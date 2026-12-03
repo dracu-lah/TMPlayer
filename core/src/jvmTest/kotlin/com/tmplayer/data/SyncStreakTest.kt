@@ -11,6 +11,9 @@ import kotlin.test.assertFalse
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
+/** [SyncStreak.stopped] as it stood when [status] was stored: these tests are about the count, not the day passing. */
+private fun stoppedThen(status: SyncStatus?): Boolean = SyncStreak.stopped(status, now = status?.at ?: 0L)
+
 /**
  * The three failures rule (WP-97, WP-100): a sync that failed three runs in a row stops running by
  * itself, says so with Try again and Send logs, and a run that goes through clears it.
@@ -33,8 +36,8 @@ class SyncStreakTest {
     @Test
     fun `three failed runs in a row stop it, two do not`() {
         val failed = SyncStatus.Kind.Failed
-        assertFalse(SyncStreak.stopped(after(failed, failed)))
-        assertTrue(SyncStreak.stopped(after(failed, failed, failed)))
+        assertFalse(stoppedThen(after(failed, failed)))
+        assertTrue(stoppedThen(after(failed, failed, failed)))
         assertEquals(4, after(failed, failed, failed, failed)?.failures)
     }
 
@@ -43,7 +46,7 @@ class SyncStreakTest {
         val failed = SyncStatus.Kind.Failed
         val held = after(failed, failed, SyncStatus.Kind.Done, failed, failed)
         assertEquals(2, held?.failures)
-        assertFalse(SyncStreak.stopped(held))
+        assertFalse(stoppedThen(held))
     }
 
     @Test
@@ -51,10 +54,10 @@ class SyncStreakTest {
         val failed = SyncStatus.Kind.Failed
         val held = after(failed, failed, SyncStatus.Kind.NoConnection, SyncStatus.Kind.WaitingForUnmetered, SyncStatus.Kind.WaitingForFile, failed)
         assertEquals(3, held?.failures)
-        assertTrue(SyncStreak.stopped(held))
+        assertTrue(stoppedThen(held))
         // And stays stopped through an offline try of the viewer's, until one goes through.
         val offline = after(failed, failed, failed, SyncStatus.Kind.NoConnection)
-        assertTrue(SyncStreak.stopped(offline))
+        assertTrue(stoppedThen(offline))
     }
 
     @Test
@@ -67,7 +70,7 @@ class SyncStreakTest {
 
     @Test
     fun `no status yet is not stopped, and a garbage count is capped`() {
-        assertFalse(SyncStreak.stopped(null))
+        assertFalse(stoppedThen(null))
         assertEquals(1, SyncStreak.next(null, status(SyncStatus.Kind.Failed)))
         assertEquals(SyncStreak.COUNT_MAX, SyncStreak.next(status(SyncStatus.Kind.Failed, failures = 5_000), status(SyncStatus.Kind.Failed)))
     }
@@ -97,17 +100,17 @@ class SyncStreakTest {
         // Closed today: it stays closed.
         assertEquals(GlobalLine.Idle, decide(stopped = true, dismissed = true))
         // Filed as Failed for the once a day registry, whatever the last run said.
-        assertEquals(SyncStatus.Kind.Failed, GlobalStatusRules.hintKind(status(SyncStatus.Kind.NoConnection, failures = 3)))
-        assertEquals(SyncStatus.Kind.NoConnection, GlobalStatusRules.hintKind(status(SyncStatus.Kind.NoConnection, failures = 1)))
+        assertEquals(SyncStatus.Kind.Failed, GlobalStatusRules.hintKind(status(SyncStatus.Kind.NoConnection, failures = 3), now = 1L))
+        assertEquals(SyncStatus.Kind.NoConnection, GlobalStatusRules.hintKind(status(SyncStatus.Kind.NoConnection, failures = 1), now = 1L))
         assertNull(GlobalStatusRules.hintKind(null))
     }
 
     @Test
     fun `the words say it stopped and why`() {
-        val stopped = SyncWords.status(status(SyncStatus.Kind.Failed, failures = 3, detail = "channel refuses"), 0L, false)
+        val stopped = SyncWords.status(status(SyncStatus.Kind.Failed, failures = 3, detail = "channel refuses"), 0L, false, now = 1L)
         assertTrue(stopped.startsWith(L.settingsResumeSyncStopped), stopped)
         assertTrue(stopped.contains("channel refuses"), stopped)
-        val plain = SyncWords.status(status(SyncStatus.Kind.Failed, failures = 2, detail = "x"), 0L, false)
+        val plain = SyncWords.status(status(SyncStatus.Kind.Failed, failures = 2, detail = "x"), 0L, false, now = 1L)
         assertEquals(L.settingsResumeSyncFailed("x"), plain)
     }
 

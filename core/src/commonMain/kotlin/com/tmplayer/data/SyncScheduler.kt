@@ -36,9 +36,10 @@ class SyncScheduler(
     private val onRan: (Long) -> Unit = {},
     /**
      * True when runs nobody asked for are to be left alone (the last three runs failed, see
-     * [SyncStreak]). A run the viewer asked for ([Why.Manual], [Why.TurnedOn]) still goes. Never throws.
+     * [SyncStreak]), given the run's [Why]. A run the viewer asked for ([Why.Manual], [Why.TurnedOn])
+     * still goes. Never throws.
      */
-    private val stopped: suspend () -> Boolean = { false },
+    private val stopped: suspend (Why) -> Boolean = { false },
 ) {
     enum class Why(val settleMs: Long) {
         /** The app started, or Telegram connected. */
@@ -80,7 +81,7 @@ class SyncScheduler(
                 delay(more)
             }
             // Looked at last, after the waits, so a run that failed meanwhile stops the ones queued behind it.
-            if (!viewerAsked && stopped()) return@launch
+            if (!viewerAsked && stopped(why)) return@launch
             // Only the wait is cancelled by a newer ask: a sync under way finishes.
             withContext(NonCancellable) {
                 runs++

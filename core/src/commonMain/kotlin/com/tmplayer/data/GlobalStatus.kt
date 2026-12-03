@@ -83,8 +83,8 @@ object GlobalStatusRules {
      * The kind the sync line is filed under for "once per day": [SyncStatus.Kind.Failed] once the
      * sync gave up ([SyncStreak.stopped]), whatever the last run said, else the last run's kind.
      */
-    fun hintKind(status: SyncStatus?): SyncStatus.Kind? =
-        if (SyncStreak.stopped(status)) SyncStatus.Kind.Failed else status?.kind
+    fun hintKind(status: SyncStatus?, now: Long = System.currentTimeMillis()): SyncStatus.Kind? =
+        if (SyncStreak.stopped(status, now)) SyncStatus.Kind.Failed else status?.kind
 
     fun syncHintId(kind: SyncStatus.Kind, day: String): String =
         ("sync_" + kind.code + "_" + day.filter { it.isDigit() }.take(8)).take(HintRegistry.MAX_ID)

@@ -77,7 +77,7 @@ class BackupCoverageTest {
         // its last sync and for which account, when it last sent a file, and the last result. This
         // device's bookkeeping: found again by its caption on a restored device.
         "resume_sync_message", "resume_sync_keys", "resume_sync_file", "resume_sync_favourites", "resume_sync_at",
-        "resume_sync_account", "resume_sync_sent_at", "resume_sync_status",
+        "resume_sync_account", "resume_sync_sent_at", "resume_sync_status", "resume_sync_conflict",
         // Where the sync file and the backups are kept (HX87): the private channel the viewer chose
         // is a chat id of one account (and the backup is read out of it, so it cannot say where to
         // look), its title and account, why it is not used right now (a refused post, a missing

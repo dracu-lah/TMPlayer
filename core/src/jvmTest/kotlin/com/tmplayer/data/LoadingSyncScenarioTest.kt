@@ -15,6 +15,9 @@ import kotlin.test.assertFalse
 import kotlin.test.assertNotEquals
 import kotlin.test.assertTrue
 
+/** [SyncStreak.stopped] as it stood when [status] was stored: these tests are about the count, not the day passing. */
+private fun stoppedThen(status: SyncStatus?): Boolean = SyncStreak.stopped(status, now = status?.at ?: 0L)
+
 /**
  * WP-102, the sync half of the loading and sync machine suite: whole timelines on a virtual clock
  * (no real sleep anywhere) through the pieces WP-91 to WP-101 built, so a later change cannot
@@ -46,7 +49,7 @@ class LoadingSyncScenarioTest {
             waitSeconds = waitSeconds,
             sync = sync?.kind,
             syncDismissed = dismissed,
-            syncStopped = SyncStreak.stopped(sync),
+            syncStopped = stoppedThen(sync),
         )
     }
 
@@ -139,7 +142,7 @@ class LoadingSyncScenarioTest {
                 true
             },
             onRan = { lastRun = it },
-            stopped = { SyncStreak.stopped(held) },
+            stopped = { stoppedThen(held) },
         )
 
         companion object {
@@ -169,7 +172,7 @@ class LoadingSyncScenarioTest {
         runCurrent()
         assertEquals(1, rig.held?.failures)
         assertEquals(GlobalLine.Idle, cornerNow())
-        assertEquals(L.settingsResumeSyncFailed("channel refuses"), SyncWords.status(rig.held, 0L, false))
+        assertEquals(L.settingsResumeSyncFailed("channel refuses"), SyncWords.status(rig.held, 0L, false, now = (rig.held)?.at ?: 0L))
         settleAndWait(rig)
         assertEquals(2, rig.held?.failures)
         assertEquals(GlobalLine.Idle, cornerNow())
@@ -177,9 +180,9 @@ class LoadingSyncScenarioTest {
         assertEquals(3, rig.ran.size)
 
         // The third stops it: the corner says so, the Settings row says why.
-        assertTrue(SyncStreak.stopped(rig.held))
+        assertTrue(stoppedThen(rig.held))
         assertEquals(GlobalLine.SyncNeedsYou(SyncStatus.Kind.Failed), cornerNow())
-        assertEquals(L.settingsResumeSyncStopped + " channel refuses", SyncWords.status(rig.held, 0L, false))
+        assertEquals(L.settingsResumeSyncStopped + " channel refuses", SyncWords.status(rig.held, 0L, false, now = (rig.held)?.at ?: 0L))
 
         // Once per day: closing it files the hint, the same day stays quiet, the next day asks again.
         hints = HintRegistry.raise(hints, syncHint(rig.held!!))
@@ -201,22 +204,22 @@ class LoadingSyncScenarioTest {
         runCurrent()
         assertEquals(4, rig.ran.size)
         assertEquals(4, rig.held?.failures)
-        assertTrue(SyncStreak.stopped(rig.held))
+        assertTrue(stoppedThen(rig.held))
 
         // A try by the viewer with no connection neither clears it nor adds to it.
         rig.scheduler.ask(SyncScheduler.Why.Manual)
         runCurrent()
         assertEquals(SyncStatus.Kind.NoConnection, rig.held?.kind)
         assertEquals(4, rig.held?.failures)
-        assertTrue(SyncStreak.stopped(rig.held))
-        assertEquals(SyncStatus.Kind.Failed, GlobalStatusRules.hintKind(rig.held))
+        assertTrue(stoppedThen(rig.held))
+        assertEquals(SyncStatus.Kind.Failed, GlobalStatusRules.hintKind(rig.held, now = (rig.held)?.at ?: 0L))
         assertEquals(syncHint(rig.held!!), GlobalStatusRules.syncHintId(SyncStatus.Kind.Failed, "20261124"))
 
         // A run that goes through: the count is nothing, the corner is empty and the background resumes.
         rig.scheduler.ask(SyncScheduler.Why.Manual)
         runCurrent()
         assertEquals(0, rig.held?.failures)
-        assertFalse(SyncStreak.stopped(rig.held))
+        assertFalse(stoppedThen(rig.held))
         assertEquals(GlobalLine.Idle, corner(sync = rig.held))
         settleAndWait(rig)
         assertEquals(7, rig.ran.size)
@@ -224,18 +227,18 @@ class LoadingSyncScenarioTest {
     }
 
     private fun syncHint(status: SyncStatus, day: String = "20261124"): String =
-        GlobalStatusRules.syncHintId(GlobalStatusRules.hintKind(status) ?: status.kind, day)
+        GlobalStatusRules.syncHintId(GlobalStatusRules.hintKind(status, now = (status)?.at ?: 0L) ?: status.kind, day)
 
     @Test
     fun `two failures with a run that did not try between them still count, and a good run in between does not`() = runTest {
         val counting = SyncRig(this, listOf(failed, ResumeSync.Outcome.NoConnection, ResumeSync.Outcome.WaitingForUnmetered, failed, failed))
         repeat(5) { settleAndWait(counting) }
         assertEquals(5, counting.ran.size)
-        assertTrue(SyncStreak.stopped(counting.held), "3 failures with two waits between: ${counting.held}")
+        assertTrue(stoppedThen(counting.held), "3 failures with two waits between: ${counting.held}")
         val reset = SyncRig(this, listOf(failed, failed, done, failed, failed))
         repeat(5) { settleAndWait(reset) }
         assertEquals(2, reset.held?.failures)
-        assertFalse(SyncStreak.stopped(reset.held))
+        assertFalse(stoppedThen(reset.held))
     }
 
     @Test
@@ -251,7 +254,7 @@ class LoadingSyncScenarioTest {
             assertEquals(0, rig.held?.failures, "$kind starts the count again")
             assertEquals(GlobalLine.SyncNeedsYou(kind), corner(sync = rig.held), "$kind")
             // The words are the sync's own, never the raw reason.
-            assertTrue(SyncWords.status(rig.held, 0L, false).isNotBlank())
+            assertTrue(SyncWords.status(rig.held, 0L, false, now = (rig.held)?.at ?: 0L).isNotBlank())
             // Once the viewer has seen today's line, it stays gone.
             assertEquals(GlobalLine.Idle, corner(sync = rig.held, dismissed = true), "$kind")
             // The viewer's run that goes through clears it.
@@ -268,7 +271,7 @@ class LoadingSyncScenarioTest {
         val stored = SyncStatus(SyncStatus.Kind.Failed, at = 7, detail = "x", failures = 3)
         val back = SyncStatus.decode(stored.encode())
         assertEquals(stored, back)
-        assertTrue(SyncStreak.stopped(back))
+        assertTrue(stoppedThen(back))
         // Garbage in the stored count is held to its limits, never a crash.
         val garbage = listOf("failed", "5", "0", "0", "x", "999999999999").joinToString("\u001F")
         assertEquals(0, SyncStatus.decode(garbage)?.failures)
