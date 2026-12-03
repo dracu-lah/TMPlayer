@@ -25,4 +25,13 @@ object PauseControls {
         downBeforePause -> minOf(usualMs, QUICK_HIDE_MS)
         else -> usualMs
     }
+
+    /**
+     * Whether a press of play or pause resumes (true) or pauses (false), read the way the button
+     * draws itself (HX106): it shows pause while the video plays and while a video asked to play
+     * waits for data ([buffering]). Asking only whether it was playing made a press during a stall
+     * call play again, which did nothing while the button showed pause.
+     */
+    fun pressResumes(isPlaying: Boolean, playWhenReady: Boolean, buffering: Boolean): Boolean =
+        !(isPlaying || (playWhenReady && buffering))
 }
