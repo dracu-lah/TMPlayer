@@ -20,7 +20,7 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyRow
-import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.rememberScrollState
@@ -30,6 +30,14 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
+import androidx.compose.ui.focus.focusProperties
+import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.ui.platform.LocalWindowInfo
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.withTimeoutOrNull
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
@@ -98,6 +106,9 @@ const val PLAYER_END_MORE_TAG = "player_end_more"
 const val PLAYER_END_RECENT_TAG = "player_end_recent"
 const val PLAYER_END_NEXT_TAG = "player_end_next"
 
+/** The tag of one video's card, for tests. */
+fun playerEndTileTag(item: MediaItem): String = "player_end_tile_${item.id}"
+
 /** The words of an ended episode for the card's title: "S2 E9", or the film's own name. */
 fun playerEndTitle(item: MediaItem, s: com.tmplayer.i18n.Messages): Pair<String, String?> {
     val words = ContinueWords.of(item, s)
@@ -121,12 +132,19 @@ fun PlayerEndScreen(
     val s = LocalStrings.current
     val tv = !isTouch()
     val replay = remember { FocusRequester() }
+    // Down from Replay or Back lands on the first card of the first row, not on whichever card stands under the button.
+    val entry = remember { FocusRequester() }
+    var replayFocused by remember { mutableStateOf(false) }
+    val window = LocalWindowInfo.current
     LaunchedEffect(focusReplay) {
         if (!focusReplay) return@LaunchedEffect
-        // The buttons are attached after the first frame: asked then, and once more a frame later.
-        withFrameNanos { }
-        if (runCatching { replay.requestFocus() }.isFailure) {
+        // Only once the window has focus, which on a slow television can take a moment (the same wait
+        // as the episode list): the buttons are attached after the first frame, so it is asked on
+        // each of the next few until it has taken.
+        withTimeoutOrNull(WINDOW_FOCUS_WAIT_MS) { snapshotFlow { window.isWindowFocused }.first { it } }
+        repeat(FOCUS_TRIES) {
             withFrameNanos { }
+            if (replayFocused) return@LaunchedEffect
             runCatching { replay.requestFocus() }
         }
     }
@@ -139,6 +157,12 @@ fun PlayerEndScreen(
         val compact = maxHeight < 520.dp
         val side = if (tv) 48.dp else 16.dp
         val rows = state.rows
+        val entryRow = when {
+            rows.moreFromChat.isNotEmpty() -> PLAYER_END_MORE_TAG
+            rows.recent.isNotEmpty() -> PLAYER_END_RECENT_TAG
+            rows.nextSeries != null -> PLAYER_END_NEXT_TAG
+            else -> null
+        }
         Column(
             Modifier
                 .fillMaxSize()
@@ -148,15 +172,15 @@ fun PlayerEndScreen(
             horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.spacedBy(if (compact) 14.dp else 24.dp, Alignment.CenterVertically),
         ) {
-            EndedCard(state, actions, replay, compact, Modifier.padding(horizontal = side))
+            EndedCard(state, actions, replay, { replayFocused = it }, entry.takeIf { entryRow != null }, compact, Modifier.padding(horizontal = side))
             if (rows.moreFromChat.isNotEmpty()) {
-                EndRow(s.playerEndMoreChat, rows.moreFromChat, actions.onPlay, side, PLAYER_END_MORE_TAG)
+                EndRow(s.playerEndMoreChat, rows.moreFromChat, actions.onPlay, side, PLAYER_END_MORE_TAG, entry.takeIf { entryRow == PLAYER_END_MORE_TAG })
             }
             if (rows.recent.isNotEmpty()) {
-                EndRow(s.playerEndRecent, rows.recent, actions.onPlay, side, PLAYER_END_RECENT_TAG)
+                EndRow(s.playerEndRecent, rows.recent, actions.onPlay, side, PLAYER_END_RECENT_TAG, entry.takeIf { entryRow == PLAYER_END_RECENT_TAG })
             }
             rows.nextSeries?.let { next ->
-                EndRow(s.playerEndNextSeries, listOf(next.play), actions.onPlay, side, PLAYER_END_NEXT_TAG) { item ->
+                EndRow(s.playerEndNextSeries, listOf(next.play), actions.onPlay, side, PLAYER_END_NEXT_TAG, entry.takeIf { entryRow == PLAYER_END_NEXT_TAG }) { item ->
                     val words = ContinueWords.of(item, s)
                     EndCaption(next.title, words.label?.let { s.playerEndNextSeriesFrom(it) })
                 }
@@ -173,6 +197,8 @@ private fun EndedCard(
     state: PlayerEndState,
     actions: PlayerEndActions,
     replay: FocusRequester,
+    onReplayFocus: (Boolean) -> Unit,
+    entry: FocusRequester?,
     compact: Boolean,
     modifier: Modifier = Modifier,
 ) {
@@ -221,15 +247,19 @@ private fun EndedCard(
         ) {
             EndButton(
                 s.playerEndReplay, actions.onReplay, primary = true,
-                Modifier.weight(1f).focusRequester(replay).testTag(PLAYER_END_REPLAY_TAG),
+                Modifier.weight(1f).focusRequester(replay).onFocusChanged { onReplayFocus(it.isFocused) }.downTo(entry).testTag(PLAYER_END_REPLAY_TAG),
             )
             EndButton(
                 if (state.episode) s.playerEndBackSeries else s.playerEndBack, actions.onBack, primary = false,
-                Modifier.weight(1f).testTag(PLAYER_END_BACK_TAG),
+                Modifier.weight(1f).downTo(entry).testTag(PLAYER_END_BACK_TAG),
             )
         }
     }
 }
+
+/** Down from this button goes to [entry] where there is one. */
+private fun Modifier.downTo(entry: FocusRequester?): Modifier =
+    if (entry == null) this else this.focusProperties { down = entry }
 
 @Composable
 private fun EndButton(label: String, onClick: () -> Unit, primary: Boolean, modifier: Modifier = Modifier) {
@@ -281,6 +311,7 @@ private fun EndRow(
     onPlay: (MediaItem) -> Unit,
     side: androidx.compose.ui.unit.Dp,
     tag: String,
+    entry: FocusRequester? = null,
     caption: (@Composable (MediaItem) -> EndCaption)? = null,
 ) {
     Column(Modifier.fillMaxWidth().testTag(tag), verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -298,8 +329,8 @@ private fun EndRow(
             contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = side, vertical = 6.dp),
             horizontalArrangement = Arrangement.spacedBy(12.dp),
         ) {
-            items(items, key = { it.id }) { item ->
-                EndTile(item, tileWidth, caption?.invoke(item), onClick = { onPlay(item) })
+            itemsIndexed(items, key = { _, item -> item.id }) { index, item ->
+                EndTile(item, tileWidth, caption?.invoke(item), if (index == 0) entry else null, onClick = { onPlay(item) })
             }
         }
     }
@@ -311,6 +342,7 @@ private fun EndTile(
     item: MediaItem,
     width: androidx.compose.ui.unit.Dp,
     caption: EndCaption?,
+    entry: FocusRequester?,
     onClick: () -> Unit,
 ) {
     val s = LocalStrings.current
@@ -323,6 +355,8 @@ private fun EndTile(
     Column(
         Modifier
             .width(width)
+            .then(if (entry != null) Modifier.focusRequester(entry) else Modifier)
+            .testTag(playerEndTileTag(item))
             .clip(shape)
             .focusRingOnTv(focused, shape)
             .then(if (focused) Modifier.border(2.dp, Tone.focusFill, shape) else Modifier)
@@ -366,3 +400,9 @@ private fun EndTile(
         }
     }
 }
+
+/** How long the open-time focus waits for the window to take focus before trying anyway. */
+private const val WINDOW_FOCUS_WAIT_MS = 600L
+
+/** Frames Replay is asked for focus on before giving up. */
+private const val FOCUS_TRIES = 12

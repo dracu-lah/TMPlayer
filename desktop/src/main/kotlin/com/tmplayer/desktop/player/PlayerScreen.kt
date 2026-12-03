@@ -2184,6 +2184,22 @@ private class PlayerSession(
             fileId = current.item.fileId,
         )
 
+        // The screen after the last video (HX107): what to watch next, chosen from what the app holds.
+        val endRows by androidx.compose.runtime.produceState(com.tmplayer.data.EndScreenRows.Rows(), phase == Phase.Finished, item.id) {
+            value = com.tmplayer.data.EndScreenRows.Rows()
+            if (phase != Phase.Finished) return@produceState
+            val kids = runCatching { settings.kidsAllowedChats.first() }.getOrNull()
+            val min = runCatching { settings.minSizeBytes.first() }.getOrDefault(com.tmplayer.data.SizeFilter.DEFAULT_MIN)
+            val max = runCatching { settings.maxSizeBytes.first() }.getOrDefault(com.tmplayer.data.SizeFilter.DEFAULT_MAX)
+            value = com.tmplayer.data.EndScreenData.rows(item, watchedKeys.keys, kids, min, max)
+        }
+        val endState = if (phase == Phase.Finished) {
+            val (endTitle, endShow) = com.tmplayer.ui.player.playerEndTitle(item, s)
+            com.tmplayer.ui.player.PlayerEndState(endTitle, endShow, episode = endShow != null || episodes.current != null, rows = endRows)
+        } else {
+            null
+        }
+
         StatusSheet(
             phase = phase,
             title = title,
@@ -2199,6 +2215,11 @@ private class PlayerSession(
             onCancelNext = { p.cancelNext() },
             onKeepWatching = { (p.phase as? Phase.StillWatching)?.let { p.keepWatching(it) } },
             nextLabel = { ui.episodes.labelFor(it) },
+            end = endState,
+            onPlayOther = {
+                p.switchTo(it)
+                p.refocus()
+            },
         )
     }
 

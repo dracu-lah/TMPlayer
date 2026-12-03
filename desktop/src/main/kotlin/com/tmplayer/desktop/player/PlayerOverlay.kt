@@ -1962,9 +1962,18 @@ internal fun BoxScope.StatusSheet(
     onFreeUpSpace: (() -> Unit)? = null,
     /** What to call the episode a countdown or "Still watching?" offers: see [labelFor]. */
     nextLabel: (MediaItem) -> String = { Episodes().labelFor(it) },
+    /** The screen after the last video (HX107): shown for [Phase.Finished] when given. */
+    end: com.tmplayer.ui.player.PlayerEndState? = null,
+    onPlayOther: (MediaItem) -> Unit = {},
 ) {
     val s = LocalStrings.current
     if (phase == Phase.Playing || phase is Phase.Loading) return
+    if (phase == Phase.Finished && end != null) {
+        Box(Modifier.matchParentSize().swallowClicks()) {
+            com.tmplayer.ui.player.PlayerEndScreen(end, com.tmplayer.ui.player.PlayerEndActions(onWatchAgain, onBack, onPlayOther))
+        }
+        return
+    }
     Box(Modifier.matchParentSize().background(Color(0xCC000000)).swallowClicks(), contentAlignment = Alignment.Center) {
         Column(Modifier.widthIn(max = 520.dp).padding(24.dp), horizontalAlignment = Alignment.CenterHorizontally) {
             Text(title, color = Color.White, fontSize = 22.sp, fontWeight = FontWeight.SemiBold, textAlign = TextAlign.Center, maxLines = 2, overflow = TextOverflow.Ellipsis)
