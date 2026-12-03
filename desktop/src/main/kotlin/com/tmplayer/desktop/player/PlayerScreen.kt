@@ -2637,6 +2637,8 @@ private fun PlayerSession.Opening() {
             subtitleStyle = ownLook ?: runCatching { settings.subtitleStyleNow() }.getOrDefault(SubtitleStyle()),
             delays = delays,
             resume = resumed,
+            toneMapping = runCatching { settings.pictureToneMappingNow() }.getOrDefault(com.tmplayer.player.ToneMapChoice.Auto),
+            videoRange = runCatching { settings.pictureRangeNow() }.getOrDefault(com.tmplayer.player.RangeChoice.Auto),
         )
         // A slow open (the whole video downloading first) says what it is waiting on; Back on the
         // loading screen cancels it.

@@ -963,6 +963,10 @@ class PlayerActivity : FragmentActivity(), TrackPickerHost {
     /** Settings, Playback, Advanced, Tunneled playback; read as the video opens. */
     private var tunneledMode = com.tmplayer.player.TunneledMode.Auto
 
+    /** Settings, Playback, Advanced, HDR tone mapping and Video range (HX114); read as the video opens. */
+    private var pictureTone = ToneMapChoice.Auto
+    private var pictureRange = RangeChoice.Auto
+
     /**
      * Settings, Playback, Advanced, Audio passthrough (on by default); read as the video opens, so
      * a change applies from the next video. Off builds the player's sound output PCM only (A2).
@@ -1149,6 +1153,31 @@ class PlayerActivity : FragmentActivity(), TrackPickerHost {
         } else {
             fpsEstimator = FrameRateEstimator()
             exo.setVideoFrameMetadataListener(fpsListener)
+        }
+    }
+
+    /**
+     * One line in the log for each video format the decoder gets (HX114): its colour, the screen's
+     * HDR types and what the tone mapping and range choices do, so a "too dark" report's log says
+     * whether the video was HDR on a screen without it, or full range. No file name.
+     */
+    private fun logPicture(format: androidx.media3.common.Format) {
+        runCatching {
+            val display = SessionFacts.display(this)
+            val line = PictureColour.line(
+                engine = "exoplayer",
+                facts = PictureColourCodec.facts(format),
+                tone = pictureTone,
+                range = pictureRange,
+                toneMapping = PictureColour.androidToneMapping(pictureTone, android.os.Build.VERSION.SDK_INT),
+                extra = listOf(
+                    "display-hdr" to PictureColourCodec.displayHdr(display["dsp.hdr"]),
+                    "display-mode" to (display["dsp.mode"] ?: "unknown"),
+                    "tunneled" to tunnelingActive.toString(),
+                    "sdk" to android.os.Build.VERSION.SDK_INT.toString(),
+                ),
+            )
+            com.tmplayer.platform.Logger.i(PictureColour.LOG_TAG, line)
         }
     }
 
@@ -2710,6 +2739,8 @@ class PlayerActivity : FragmentActivity(), TrackPickerHost {
             val silenceRead = async { runCatching { settings.skipSilenceNow() }.getOrDefault(false) }
             val decoderRead = async { runCatching { settings.videoDecoderNow() }.getOrDefault(com.tmplayer.data.VideoDecoder.Automatic) }
             val tunnelRead = async { runCatching { settings.tunneledModeNow() }.getOrDefault(com.tmplayer.player.TunneledMode.Auto) }
+            val toneRead = async { runCatching { settings.pictureToneMappingNow() }.getOrDefault(ToneMapChoice.Auto) }
+            val rangeRead = async { runCatching { settings.pictureRangeNow() }.getOrDefault(RangeChoice.Auto) }
             val passthroughRead = async { runCatching { settings.audioPassthroughNow() }.getOrDefault(true) }
             val statsRead = async { runCatching { settings.playbackStatsNow() }.getOrDefault(false) }
             val styleRead = async { runCatching { settings.subtitleStyleNow() }.getOrDefault(SubtitleStyle()) }
@@ -2812,6 +2843,8 @@ class PlayerActivity : FragmentActivity(), TrackPickerHost {
             skipSilence = silenceRead.await()
             videoDecoder = decoderRead.await()
             tunneledMode = tunnelRead.await()
+            pictureTone = toneRead.await()
+            pictureRange = rangeRead.await()
             audioPassthrough = AudioPolicy.passthroughAllowed(passthroughRead.await(), FormFactor.isTv(this@PlayerActivity))
             statsOn = statsRead.await()
             subtitleStyle = styleRead.await()
@@ -4727,7 +4760,9 @@ class PlayerActivity : FragmentActivity(), TrackPickerHost {
              */
             override fun getCodecAdapterFactory(): androidx.media3.exoplayer.mediacodec.MediaCodecAdapter.Factory {
                 val stock = super.getCodecAdapterFactory()
-                val inner = if (maskHdr10Plus) Hdr10PlusMaskingCodecAdapterFactory(stock) else stock
+                val masked = if (maskHdr10Plus) Hdr10PlusMaskingCodecAdapterFactory(stock) else stock
+                // HDR tone mapping and Video range (HX114): nothing changes while both are Automatic.
+                val inner = PictureColourCodecAdapterFactory(masked, pictureTone, pictureRange)
                 // The codec's output format (colour standard, transfer, range, crop) for the trace (RL12).
                 return OutputFactsCodecAdapterFactory(inner) { facts -> loopHandler.post { traceRecorder.noteFacts(facts) } }
             }
@@ -5155,6 +5190,7 @@ class PlayerActivity : FragmentActivity(), TrackPickerHost {
                         watch.interrupted()
                         crashNote.format(format.sampleMimeType, format.width, format.height)
                         watchFrameRate(format)
+                        logPicture(format)
                     }
 
                     override fun onVideoFrameProcessingOffset(

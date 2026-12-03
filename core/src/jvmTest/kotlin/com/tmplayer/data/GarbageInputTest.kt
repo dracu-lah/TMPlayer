@@ -508,6 +508,13 @@ class GarbageInputTest {
             survive("EngineChoice.from", text) { com.tmplayer.player.EngineChoice.from(text) }
             survive("PlayerChoice.parse", text) { com.tmplayer.player.PlayerChoice.parse(text) }
             survive("TunneledMode.from", text) { com.tmplayer.player.TunneledMode.from(text) }
+            // HX114: the stored picture choices, and what an engine says about a video's colour.
+            survive("ToneMapChoice.from", text) { com.tmplayer.player.ToneMapChoice.from(text) }
+            survive("RangeChoice.from", text) { com.tmplayer.player.RangeChoice.from(text) }
+            survive("PictureColour.line", text) {
+                val facts = com.tmplayer.player.PictureColour.Facts(text, text, text, text, text.length)
+                com.tmplayer.player.PictureColour.line(text, facts, com.tmplayer.player.ToneMapChoice.Auto, com.tmplayer.player.RangeChoice.Auto, text, listOf(text to text))
+            }
             survive("ExternalExtras.forApp", text) { com.tmplayer.player.ExternalExtras.forApp(text, text, text.length.toLong() - 5, text) }
             survive("EngineHistory.decode", text) { com.tmplayer.player.EngineHistory.decode(text) }
             survive("EngineMark.decode", text) { com.tmplayer.player.EngineMark.decode(text) }

@@ -37,7 +37,9 @@ import com.tmplayer.desktop.os.DesktopLog
 import com.tmplayer.desktop.os.FilePicker
 import com.tmplayer.desktop.os.OpenExternal
 import com.tmplayer.online.OnlineMetadata
+import com.tmplayer.player.RangeChoice
 import com.tmplayer.player.SubtitleStyle
+import com.tmplayer.player.ToneMapChoice
 import com.tmplayer.player.TouchPrefs
 import com.tmplayer.player.TrackPreferences
 import com.tmplayer.ui.about.About
@@ -280,6 +282,18 @@ internal fun PlaybackRows(state: ShellState, jumps: Map<SetupStep, JumpTarget>) 
             onDismiss = { addingTv = false },
         )
     }
+    // The picture (HX114, issue #40: "every video too dark"): mpv's tone mapping curve and the
+    // range the decoded picture is read with. Automatic is mpv's own, as every build before; a
+    // change applies from the next video.
+    Group(s.settingsPicture)
+    val tone by settings.pictureToneMapping.collectAsState(initial = ToneMapChoice.Auto)
+    Setting(s.settingsPictureTone, s.settingsPictureToneDetail, icon = TmIcons.Palette) {
+        Segments(ToneMapChoice.entries, tone, { s.toneWord(it) }) { scope.launch { settings.setPictureToneMapping(it) } }
+    }
+    val range by settings.pictureRange.collectAsState(initial = RangeChoice.Auto)
+    Setting(s.settingsPictureRange, s.settingsPictureRangeDetail, icon = TmIcons.Image) {
+        Segments(RangeChoice.entries, range, { s.rangeWord(it) }) { scope.launch { settings.setPictureRange(it) } }
+    }
     // The mouse where the phone has its gestures, then the decoder choice last, under Advanced:
     // a first screen with "Force software decoding" on it read as jargon (Raju pass 2, 11.3).
     Group(s.settingsPageMouse)
@@ -291,6 +305,18 @@ internal fun PlaybackRows(state: ShellState, jumps: Map<SetupStep, JumpTarget>) 
         desktop.softwareDecoding,
         icon = TmIcons.Frames,
     ) { on -> state.extras.prefs.update { it.copy(softwareDecoding = on) } }
+}
+
+private fun com.tmplayer.i18n.Strings.toneWord(choice: ToneMapChoice): String = when (choice) {
+    ToneMapChoice.Auto -> settingsPictureToneAuto
+    ToneMapChoice.On -> settingsPictureToneOn
+    ToneMapChoice.Off -> settingsPictureToneOff
+}
+
+private fun com.tmplayer.i18n.Strings.rangeWord(choice: RangeChoice): String = when (choice) {
+    RangeChoice.Auto -> settingsPictureRangeAuto
+    RangeChoice.Limited -> settingsPictureRangeLimited
+    RangeChoice.Full -> settingsPictureRangeFull
 }
 
 /**
