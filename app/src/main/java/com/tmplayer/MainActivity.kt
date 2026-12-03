@@ -2384,7 +2384,7 @@ private fun Root() {
                         else pickedTabKey = BrowseSection.encode(section)
                     },
                     homeRows = homeRows.value,
-                    homeRowsReady = homeViewModel.rowsSettled,
+                    homeRowsReady = homeViewModel.loadState(homeRows.value).ready,
                     homeLayout = homeLayout ?: com.tmplayer.data.HomeLayout(),
                     onOpenHomeSettings = {
                         openSettings()
