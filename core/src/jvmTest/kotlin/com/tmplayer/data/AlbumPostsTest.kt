@@ -298,6 +298,6 @@ class AlbumPostsTest {
     fun theGridOnTheDiskKeepsThemToo() {
         val folded = AlbumPosts.fold(listOf(video(11, 7, name = "video.mp4")), photos(photo(10, 7, caption = "Kept")))
         val json = HomeCache.itemJson(folded.single())
-        assertEquals(500, HomeCache.itemOf(json)!!.albumPhotoFileId)
+        assertEquals(500, HomeCache.itemOf(json, keepIds = true)!!.albumPhotoFileId)
     }
 }

@@ -17,9 +17,10 @@ import java.util.Base64
  * copy too. The videos keep their blurred previews, so the first frame has pictures, and the
  * online posters are on the disk already ([com.tmplayer.online.MetadataCache]).
  *
- * TDLib's file ids are kept as they are: with its file database on they hold across restarts,
- * and the player checks a file id against the message's size before trusting it
- * ([Td.fileIdFits]). Telegram's lighter copies and seek thumbnails are left out; the refresh a
+ * TDLib's file ids are kept as they are for the video itself, and the player checks one against
+ * the message's size before trusting it ([Td.fileIdFits]). The picture ids are kept only for the
+ * client that wrote them ([sameClient], HX97): after a restart or a switch the same number names
+ * another file. Telegram's lighter copies and seek thumbnails are left out; the refresh a
  * moment later brings them back.
  *
  * One JSON file, written whole through a temporary file, read once per process. Forgotten on sign
@@ -145,6 +146,7 @@ object HomeCache {
 
     fun encode(snapshot: Snapshot): String = JSONObject()
         .put("v", VERSION)
+        .put("ids", FileIdScope.token)
         .put("saved", snapshot.savedAt)
         .put("chats", JSONArray(snapshot.loaded.map { (chatId, items) -> JSONObject().put("id", chatId).put("items", items.toJson()) }))
         .put("recent", snapshot.recent?.toJson() ?: JSONObject.NULL)
@@ -157,15 +159,16 @@ object HomeCache {
     fun decode(text: String): Snapshot? {
         val json = runCatching { JSONObject(text) }.getOrNull() ?: return null
         if (json.optInt("v") != VERSION) return null
+        val keepIds = sameClient(json)
         val loaded = LinkedHashMap<Long, List<MediaItem>>()
         objects(json.optJSONArray("chats")).forEach { chat ->
-            loaded[chat.optLong("id")] = items(chat.optJSONArray("items"))
+            loaded[chat.optLong("id")] = items(chat.optJSONArray("items"), keepIds)
         }
-        val recent = if (json.isNull("recent")) null else items(json.optJSONArray("recent"))
+        val recent = if (json.isNull("recent")) null else items(json.optJSONArray("recent"), keepIds)
         val partial = json.optJSONArray("partial")?.let { list -> (0 until list.length()).mapTo(HashSet()) { list.optLong(it) } }.orEmpty()
         val art = LinkedHashMap<String, MediaItem>()
         objects(json.optJSONArray("art")).forEach { entry ->
-            val item = entry.optJSONObject("item")?.let(::item) ?: return@forEach
+            val item = entry.optJSONObject("item")?.let { item(it, keepIds) } ?: return@forEach
             art[entry.optString("key")] = item
         }
         val chats = objects(json.optJSONArray("homeChats")).mapNotNull(::chat)
@@ -195,8 +198,20 @@ object HomeCache {
     /** One video in this file's spelling, for the other caches on the disk ([ChatGridDisk]). */
     internal fun itemJson(item: MediaItem): JSONObject = item.toJson()
 
-    /** One video read back from [itemJson], or null when it cannot be read. */
-    internal fun itemOf(json: JSONObject): MediaItem? = item(json)
+    /**
+     * One video read back from [itemJson], or null when it cannot be read. [keepIds] is whether its
+     * picture ids are the live client's ([sameClient]); otherwise they are dropped.
+     */
+    internal fun itemOf(json: JSONObject, keepIds: Boolean): MediaItem? = item(json, keepIds)
+
+    /**
+     * Whether the file ids in [json] were handed out by the client running now (HX97). A cache read
+     * back by a later run, or after a profile switch, holds another client's numbers, and the same
+     * number there names another file: the card of a video drew a chat's profile picture, and a
+     * chat's circle a video's frame. Such a cache keeps its inline previews (bytes, not ids), so the
+     * first frame still has pictures, and the refresh a moment later brings the sharp ones.
+     */
+    internal fun sameClient(json: JSONObject): Boolean = json.optString("ids") == FileIdScope.token
 
     private fun List<MediaItem>.toJson(): JSONArray = JSONArray(map { it.toJson() })
 
@@ -230,9 +245,9 @@ object HomeCache {
             if (pieces.isNotEmpty()) put("pieces", pieces.toJson())
         }
 
-    private fun items(list: JSONArray?): List<MediaItem> = objects(list).mapNotNull(::item)
+    private fun items(list: JSONArray?, keepIds: Boolean): List<MediaItem> = objects(list).mapNotNull { item(it, keepIds) }
 
-    private fun item(json: JSONObject): MediaItem? = runCatching {
+    private fun item(json: JSONObject, keepIds: Boolean): MediaItem? = runCatching {
         val locality = MediaItem.Locality.entries.firstOrNull { it.name == json.optString("loc") } ?: MediaItem.Locality.Remote
         MediaItem(
             chatId = json.getLong("c"),
@@ -242,7 +257,7 @@ object HomeCache {
             sizeBytes = json.optLong("s"),
             durationSec = json.optInt("d"),
             mimeType = json.optString("mt"),
-            thumbnailFileId = json.optInt("th"),
+            thumbnailFileId = if (keepIds) json.optInt("th") else 0,
             miniThumbnail = json.optString("mini").takeIf { it.isNotEmpty() }?.let { Base64.getDecoder().decode(it) },
             date = json.optInt("dt"),
             fileName = json.optString("fn"),
@@ -252,15 +267,15 @@ object HomeCache {
             caption = json.optString("cap"),
             width = json.optInt("w"),
             height = json.optInt("h"),
-            versions = items(json.optJSONArray("versions")),
+            versions = items(json.optJSONArray("versions"), keepIds),
             topicId = json.optInt("topic"),
-            parts = items(json.optJSONArray("parts")),
+            parts = items(json.optJSONArray("parts"), keepIds),
             extra = ExtraKind.entries.firstOrNull { it.name == json.optString("extra") },
             albumId = json.optLong("album"),
-            pieces = items(json.optJSONArray("pieces")),
+            pieces = items(json.optJSONArray("pieces"), keepIds),
             startSec = json.optInt("start"),
             // A cache written before albums read as one post has neither key: both read as none.
-            albumPhotoFileId = json.optInt("aph"),
+            albumPhotoFileId = if (keepIds) json.optInt("aph") else 0,
             hasCover = json.optBoolean("cov"),
         )
     }.getOrNull()

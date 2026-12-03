@@ -9,7 +9,8 @@ import java.io.File
  * and brings it up to date behind ([PageQueries]), as Home does with [HomeCache].
  *
  * Kept in [HomeCache]'s spelling: one JSON file written whole through a temporary file, the videos
- * as Telegram gave them (before the size limits), TDLib's file ids as they are. Forgotten on sign
+ * as Telegram gave them (before the size limits), the picture ids only for the client that wrote
+ * them ([HomeCache.sameClient]). Forgotten on sign
  * out ([clear]). The JVM only: the browser keeps its listings in memory. Each profile keeps its own
  * copy beside [base] ([Accounts.scopedFile], HX88).
  */
@@ -73,6 +74,7 @@ class ChatGridDisk(private val base: File) : GridStore {
 
         fun encode(grids: List<SavedGrid>): String = JSONObject()
             .put("v", VERSION)
+            .put("ids", FileIdScope.token)
             .put("grids", JSONArray(grids.map { saved ->
                 val grid = saved.grid
                 val c = grid.cursors
@@ -99,12 +101,14 @@ class ChatGridDisk(private val base: File) : GridStore {
         fun decode(text: String): List<SavedGrid> {
             val json = runCatching { JSONObject(text) }.getOrNull() ?: return emptyList()
             if (json.optInt("v") != VERSION) return emptyList()
+            // Another client's picture ids name other files (HX97): kept only for this one's.
+            val keepIds = HomeCache.sameClient(json)
             return objects(json.optJSONArray("grids")).mapNotNull { g ->
                 runCatching {
                     val cur = g.getJSONArray("cur")
                     val done = g.getJSONArray("done")
                     val grid = ChatGrid(
-                        items = objects(g.optJSONArray("items")).mapNotNull { HomeCache.itemOf(it) },
+                        items = objects(g.optJSONArray("items")).mapNotNull { HomeCache.itemOf(it, keepIds) },
                         cursors = MediaCursors(
                             video = cur.getLong(0),
                             document = cur.getLong(1),

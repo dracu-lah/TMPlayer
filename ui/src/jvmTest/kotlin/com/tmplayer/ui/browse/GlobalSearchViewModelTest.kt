@@ -158,6 +158,36 @@ class GlobalSearchViewModelTest {
         assertEquals(listOf(40L), model.state.value.groups.map { it.lead.messageId })
     }
 
+    /**
+     * HX98 (2026-12-03): "harbour notes" found the small captioned copy, and the large file named
+     * as a release (one word to Telegram) answers only "harbour.notes". The release spellings were
+     * asked only when the first answer was empty, so the big file never showed.
+     */
+    @Test
+    fun `the release spellings are asked beside a first answer, so the big release-named file shows`() = runTest(dispatcher) {
+        val small = video(10, "Harbour Notes 720p.mp4").copy(sizeBytes = 300L * 1024 * 1024)
+        val big = video(11, "Harbour.Notes.2023.2160p.mkv").copy(sizeBytes = 9L * 1024 * 1024 * 1024)
+        val spelledSource = VideoSearchSource { query, cursor, filters ->
+            asked += query to filters
+            when {
+                cursor.videoOffset == "w2" -> AllChatsPage(emptyList(), done)
+                query == "harbour notes" -> AllChatsPage(listOf(small), AllChatsCursor(videoOffset = "w2", documentDone = true))
+                query == "harbour.notes" -> AllChatsPage(listOf(big), done)
+                query == "harbour_notes" -> throw IllegalStateException("spelling failed")
+                else -> AllChatsPage(emptyList(), done)
+            }
+        }
+        val model = GlobalSearchViewModel(spelledSource, known = { emptyList() }, work = dispatcher, settleMs = 0)
+        model.type("harbour notes")
+        advanceUntilIdle()
+        val shown = model.state.value.shown.flatMap { g -> g.copies.map { it.messageId } }.toSet()
+        assertTrue("the big file shows: $shown", 11L in shown)
+        assertTrue("the small copy stays: $shown", 10L in shown)
+        // A failed spelling is not the search failing, and the next pages are the words' own.
+        assertEquals(null, model.state.value.error)
+        assertEquals(listOf("harbour notes", "harbour_notes", "harbour.notes", "harbour notes"), asked.map { it.first })
+    }
+
     @Test
     fun `a quality or a sort never asks again, a chat type does`() = runTest(dispatcher) {
         val model = GlobalSearchViewModel(source, known = { emptyList() }, work = dispatcher, settleMs = 0)
