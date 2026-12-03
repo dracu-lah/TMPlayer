@@ -76,4 +76,18 @@ class HomeLoadStateTest {
         assertEquals(HomeLoad.Rows, model.loadState(listOf(row)))
         assertEquals(HomeLoad.Empty, model.loadState(emptyList()))
     }
+
+    @Test
+    fun `a first video added to an empty Home goes Empty to Rows with no skeleton between`() {
+        val model = model()
+        val sequence = mutableListOf(model.loadState(emptyList()))
+        model.rowsSettled = true
+        model.lastRows = emptyList()
+        sequence += model.loadState(emptyList())
+        // The refresh built rows; the page does not hold them yet.
+        model.lastRows = listOf(row)
+        sequence += model.loadState(emptyList())
+        sequence += model.loadState(listOf(row))
+        assertEquals(listOf(HomeLoad.Loading, HomeLoad.Empty, HomeLoad.Empty, HomeLoad.Rows), sequence)
+    }
 }
