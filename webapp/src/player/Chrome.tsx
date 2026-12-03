@@ -26,6 +26,7 @@ import {
 } from './keep'
 import type { VideoItem } from '../tg/types'
 import { PlaySolid, PauseSolid, CopiesIcon, SPEEDS, SPEED_MIN, SPEED_MAX, HIDE_MS, HIDE_TV_MS, SIDE, WIDE_ROW, NOTE_MS, PEEK_MS, UNLOCK_PILL_MS, MAC, shapeIcon, shapeName, clock, speedLabel } from './chrome/parts'
+import { SPEEDS as RAIL_SPEEDS } from './holdRail'
 import type { Ctl, Sheet } from './chrome/types'
 import { SeekBar } from './chrome/SeekBar'
 import { DetailsSheet, StillSheet } from './chrome/Dialogs'
@@ -858,7 +859,15 @@ export function Chrome(props: { ctl: Ctl; children?: JSX.Element }) {
 
             {/* What a gesture or a key puts on the picture while it happens (PlayerFeedback). */}
             <Show when={hold()}>
-                <div class="pc-note hold" role="status">{speedLabel(2)}</div>
+                {(speed) => (
+                    <>
+                        <div class="pc-note hold" role="status">{speedLabel(speed())}</div>
+                        {/* The rail a held finger slides along (HX105): fastest at the top, the step it plays at lit. */}
+                        <div class="pc-rail" aria-hidden="true">
+                            <For each={[...RAIL_SPEEDS].reverse()}>{(step) => <span classList={{ on: step === speed() }}>{speedLabel(step)}</span>}</For>
+                        </div>
+                    </>
+                )}
             </Show>
             <Show when={note()}>{(n) => <div class={`pc-note ${n().side}`} role={n().quiet ? undefined : 'status'} aria-hidden={n().quiet ? 'true' : undefined}>{n().text}</div>}</Show>
             {/* Where a held seek key has got to, said to a screen reader at most every 800 ms (seekStepper.ANNOUNCE_MS). */}

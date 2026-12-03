@@ -96,6 +96,7 @@ import com.tmplayer.player.PauseControls
 import com.tmplayer.player.StillWatching
 import com.tmplayer.player.SubtitleStyle
 import com.tmplayer.player.SyncDelays
+import com.tmplayer.player.HoldRail
 import com.tmplayer.player.TouchPrefs
 import com.tmplayer.player.TrackPreferences
 import com.tmplayer.player.TrackRules
@@ -395,6 +396,8 @@ private class PlayerUi(
     var listPicking by mutableStateOf<com.tmplayer.data.WatchLaterRecord?>(null)
     // The speed to go back to when a hold ends; null while no hold has changed it.
     var speedBeforeHold by mutableStateOf<Float?>(null)
+    // The rail step a hold plays at, shown at the right of the picture while the button is down (HX105).
+    var holdStep by mutableStateOf<Float?>(null)
     // The resume after a pause lets the controls go sooner when they were down before it (PauseControls).
     var quickHide by mutableStateOf(false)
     // Whether Compose's focus is on the picture or inside it, where [PlayerSession.playerKey] hears the keys itself.
@@ -532,6 +535,8 @@ private class PlayerSession(
     var timePrompt by ui::timePrompt
     var listPicking by ui::listPicking
     var speedBeforeHold by ui::speedBeforeHold
+    var holdStep by ui::holdStep
+    private var holdRail: HoldRail.Tracker? = null
     var quickHide by ui::quickHide
     var focusInside by ui::focusInside
     val wheelStepper = ui.wheelStepper
@@ -1437,6 +1442,8 @@ private class PlayerSession(
         notePrompt = null
         speedBeforeHold?.let { engine.setSpeed(it) }
         speedBeforeHold = null
+        holdRail = null
+        holdStep = null
         controlsUp = false
         screenLocked = true
         unlockWanted = System.nanoTime()
@@ -1745,17 +1752,34 @@ private class PlayerSession(
         playerScope.launch { runCatching { settings.updateTouchPrefs { it.copy(showRemaining = value) } } }
     }
 
-    /** A hold on the picture: the phone's "Hold to speed up", and the speed before it back on letting go. */
+    /**
+     * A hold on the picture: the phone's "Hold to speed up", and the speed before it back on letting
+     * go. While the button is down, moving the mouse up or down steps the phone's rail ([HoldRail]).
+     */
     fun hold(on: Boolean) {
         if (on && !ignoreClicks && holdSpeed > 0f && status.playing && speedBeforeHold == null) {
             // Not remembered as the series' speed, as a pick in the speed menu is.
             speedBeforeHold = status.speed
-            engine.setSpeed(holdSpeed)
-            showFlash(Flash.Kind.Text, "${TouchPrefs.holdLabel(holdSpeed)}  \u25B6\u25B6")
+            val rail = HoldRail.Tracker(HoldRail.startIndex(holdSpeed))
+            holdRail = rail
+            holdStep = rail.speed
+            engine.setSpeed(rail.speed)
+            showFlash(Flash.Kind.Text, "${TouchPrefs.holdLabel(rail.speed)}  \u25B6\u25B6")
         } else if (!on) {
             speedBeforeHold?.let { engine.setSpeed(it) }
             speedBeforeHold = null
+            holdRail = null
+            holdStep = null
         }
+    }
+
+    /** The held button's pointer is [travelUpDp] above where the hold began: the rail's step for that. */
+    fun holdSlide(travelUpDp: Float) {
+        val rail = holdRail ?: return
+        if (!rail.move(travelUpDp)) return
+        holdStep = rail.speed
+        engine.setSpeed(rail.speed)
+        showFlash(Flash.Kind.Text, "${TouchPrefs.holdLabel(rail.speed)}  \u25B6\u25B6")
     }
 
     suspend fun onlineTarget(): SubtitleTarget {
@@ -1924,6 +1948,7 @@ private class PlayerSession(
             canPan = { p.zoom.zoomed && p.zoomAllowed() },
             onPan = { delta -> p.zoomFrame()?.let { frame -> p.applyZoom(p.zoom.panBy(delta.x, delta.y, frame), say = false) } },
             onHold = { on -> p.hold(on) },
+            onHoldSlide = { travel -> p.holdSlide(travel) },
         )
     }
 
@@ -2005,6 +2030,7 @@ private class PlayerSession(
             flash = flash,
             spinner = phase == Phase.Playing && status.buffering && !showControls,
             chip = if (phase == Phase.Playing && status.buffering && !showControls) s.playerBuffering else null,
+            holdStep = holdStep,
         )
 
         // A button that goes away as it is clicked takes the keyboard with it, so each of

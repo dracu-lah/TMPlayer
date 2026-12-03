@@ -1,5 +1,7 @@
 package com.tmplayer.desktop.player
 
+import com.tmplayer.player.HoldRail
+import com.tmplayer.player.TouchPrefs
 import com.tmplayer.ui.browse.copyHeading
 import com.tmplayer.ui.browse.copyDetail
 import com.tmplayer.data.copyQuality
@@ -312,8 +314,9 @@ private val BookmarkColor = Color(0xE6FFFFFF)
 /**
  * The picture itself as a click target (B2.3): a single click plays or pauses 300 ms after the
  * button comes up, so a double click (fullscreen) does not flicker the picture first; holding the
- * left button down past [HOLD_MS] plays fast until it is let go ([onHold], the phone's "Hold to
- * speed up"), and is no click; right click opens the More options panel; the mouse's back button
+ * left button down past [HoldRail.ARM_MOUSE_MS] plays fast until it is let go ([onHold], the
+ * phone's "Hold to speed up"), and moving it up or down meanwhile steps the speed rail
+ * ([onHoldSlide]); a hold is no click; right click opens the More options panel; the mouse's back button
  * goes back. While the picture is zoomed ([canPan]) a left drag past the touch slop moves it
  * ([onPan]) and is neither a click nor a hold; a press that stays put still clicks, holds and
  * double clicks as ever.
@@ -327,6 +330,8 @@ internal fun BoxScope.VideoGestures(
     scope: CoroutineScope,
     /** True as a hold starts, false as it ends. */
     onHold: (Boolean) -> Unit = {},
+    /** While a hold is down: how far the pointer is above where the hold began, in dp (the speed rail). */
+    onHoldSlide: (Float) -> Unit = {},
     /** Whether a drag moves the picture now: only while it is zoomed. */
     canPan: () -> Boolean = { false },
     /** A drag's step on the zoomed picture, in pixels. */
@@ -339,6 +344,7 @@ internal fun BoxScope.VideoGestures(
     val right by rememberUpdatedState(onRightClick)
     val back by rememberUpdatedState(onMouseBack)
     val hold by rememberUpdatedState(onHold)
+    val holdSlide by rememberUpdatedState(onHoldSlide)
     var pending by remember { mutableStateOf<Job?>(null) }
     Box(
         Modifier.matchParentSize().testTag("video").pointerInput(Unit) {
@@ -354,12 +360,21 @@ internal fun BoxScope.VideoGestures(
                 var pressedAt = Offset.Zero
                 var lastAt = Offset.Zero
                 var dragging = false
+                // Where the pointer is now, and where it was when the hold began (the rail's zero).
+                var pointerAt = Offset.Zero
+                var holdFrom = Offset.Zero
                 while (true) {
                     val event = awaitPointerEvent()
                     when (event.type) {
                         PointerEventType.Move -> {
-                            if (!down || holding || doubled || !event.buttons.isPrimaryPressed) continue
                             val at = event.changes.firstOrNull()?.position ?: continue
+                            pointerAt = at
+                            if (down && holding && event.buttons.isPrimaryPressed) {
+                                holdSlide((holdFrom.y - at.y) / density)
+                                event.changes.forEach { it.consume() }
+                                continue
+                            }
+                            if (!down || holding || doubled || !event.buttons.isPrimaryPressed) continue
                             if (!dragging) {
                                 if (!panNow() || (at - pressedAt).getDistance() < viewConfiguration.touchSlop) continue
                                 dragging = true
@@ -378,6 +393,7 @@ internal fun BoxScope.VideoGestures(
                                 event.buttons.isPrimaryPressed && !down -> {
                                     down = true
                                     pressedAt = at
+                                    pointerAt = at
                                     dragging = false
                                     val waiting = pending
                                     if (waiting != null && waiting.isActive) {
@@ -387,8 +403,9 @@ internal fun BoxScope.VideoGestures(
                                         double()
                                     } else {
                                         holdTimer = scope.launch {
-                                            delay(HOLD_MS)
+                                            delay(HoldRail.ARM_MOUSE_MS)
                                             holding = true
+                                            holdFrom = pointerAt
                                             hold(true)
                                         }
                                     }
@@ -437,8 +454,6 @@ internal fun doubleClickMs(read: () -> Any? = { java.awt.Toolkit.getDefaultToolk
 private const val DOUBLE_CLICK_MS = 300L
 private val DOUBLE_CLICK_WAIT_MS: Long by lazy { doubleClickMs() }
 
-/** How long the left button stays down before a press is a hold rather than a click. */
-private const val HOLD_MS = 500L
 
 @OptIn(ExperimentalComposeUiApi::class)
 @Composable
@@ -1542,8 +1557,9 @@ private fun ratioIcon(ratio: Double): ImageVector = ratioIcons.getOrPut(ratio) {
 
 /** The flashes of A4.1 and A4.2, the volume HUD, and the spinner for a stall with the controls down. */
 @Composable
-internal fun BoxScope.FeedbackLayer(flash: Flash?, spinner: Boolean, chip: String?) {
+internal fun BoxScope.FeedbackLayer(flash: Flash?, spinner: Boolean, chip: String?, holdStep: Float? = null) {
     val s = LocalStrings.current
+    if (holdStep != null) HoldRailColumn(holdStep)
     if (spinner) {
         CircularProgressIndicator(Modifier.align(Alignment.Center).size(48.dp), color = Color.White, strokeWidth = 3.dp)
     }
@@ -1602,6 +1618,31 @@ internal fun BoxScope.FeedbackLayer(flash: Flash?, spinner: Boolean, chip: Strin
             layer.align(Alignment.TopCenter).padding(top = 80.dp).clip(CircleShape).background(PlayerTonal)
                 .padding(horizontal = 16.dp, vertical = 8.dp),
         ) { Text(f.text, color = Color.White, fontSize = 15.sp) }
+    }
+}
+
+/**
+ * The hold's speed rail at the right of the picture (HX105), as on the phone: fastest at the top,
+ * the step the hold plays at lit and the others dim. Moving the held pointer up or down steps it.
+ */
+@Composable
+private fun BoxScope.HoldRailColumn(current: Float) {
+    Column(
+        Modifier.align(Alignment.CenterEnd).padding(end = 40.dp).clip(RoundedCornerShape(22.dp)).background(PlayerTonal)
+            .padding(horizontal = 6.dp, vertical = 8.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+    ) {
+        HoldRail.SPEEDS.asReversed().forEach { step ->
+            val lit = step == current
+            Box(Modifier.size(width = 52.dp, height = 40.dp), contentAlignment = Alignment.Center) {
+                Text(
+                    TouchPrefs.holdLabel(step),
+                    color = Color.White.copy(alpha = if (lit) 1f else 0.45f),
+                    fontSize = 15.sp,
+                    fontWeight = if (lit) FontWeight.Bold else FontWeight.Normal,
+                )
+            }
+        }
     }
 }
 

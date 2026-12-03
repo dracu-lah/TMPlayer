@@ -32,8 +32,6 @@ export const HIDE_MS = 3500
 export const HIDE_TV_MS = 5000
 /** A second press inside this is a double tap or click (VideoGestures' DOUBLE_CLICK_MS). */
 export const DOUBLE_MS = 300
-/** A finger held this long plays fast until it lifts. */
-export const HOLD_MS = 450
 /** A side tap within this of the last jump adds another (the running total). */
 export const RUN_MS = 700
 /** A finger that moved further than this is a drag, not a tap. */

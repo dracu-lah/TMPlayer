@@ -3,12 +3,14 @@ package com.tmplayer.player
 import android.annotation.SuppressLint
 import android.content.Context
 import android.media.AudioManager
+import android.os.Handler
+import android.os.Looper
 import android.os.SystemClock
 import android.provider.Settings
 import android.view.GestureDetector
 import android.view.MotionEvent
+import android.view.ViewConfiguration
 import android.view.Window
-import kotlin.math.abs
 import kotlin.math.roundToInt
 
 /**
@@ -17,7 +19,8 @@ import kotlin.math.roundToInt
  * A remote has buttons for all of this, so none of it exists on the TV. On a phone: a tap raises
  * the controls (or plays and pauses, if the viewer chose that); a double tap on a side jumps, and
  * every further tap on the same side adds another jump with a running total; a double tap in the
- * middle plays and pauses; a held finger plays fast until it lifts; a sideways drag scrubs; a
+ * middle plays and pauses; a held finger plays fast until it lifts, and sliding it up or down while
+ * it is held steps a speed rail ([HoldRail]); a sideways drag scrubs; a
  * vertical drag on the left is brightness and on the right volume; a pinch zooms the picture
  * freely around the fingers, and once it is enlarged one or two fingers move it about, as in VLC
  * (on Android 6, where the video surface cannot follow a zoom, a pinch steps the fitting instead).
@@ -67,6 +70,8 @@ class PlayerGestures(
     private val onSeekTo: (Long) -> Unit = {},
     /** Held down for a fast-forward that lasts as long as the finger does. */
     private val onHold: (holding: Boolean) -> Unit = {},
+    /** The held finger slid to another step of the rail ([HoldRail.SPEEDS]): play at this speed now. */
+    private val onHoldSpeed: (speed: Float) -> Unit = {},
     /** A single tap on the picture, which raises or drops the controls. */
     private val onTapControls: () -> Unit = {},
     /** Play or pause from the picture: a double tap in the middle, or a tap under that setting. */
@@ -120,8 +125,54 @@ class PlayerGestures(
     /** Where the brightness drag under the finger has got to, 0 to 1; negative between drags. */
     private var finalBrightness = -1f
 
-    /** True between a long press and the finger lifting: the hold-to-speed-up gesture. */
+    /** True between the hold arming and the finger lifting: the hold-to-speed-up gesture. */
     private var holding = false
+
+    /**
+     * True from the hold arming to the next finger down. The detector's confirmed single tap can
+     * arrive after a short hold has already lifted (a hold of 250 to 300 ms ends inside the double
+     * tap window), and that tap must not raise the controls.
+     */
+    private var heldThisTouch = false
+
+    /** True when this touch is the second of a double tap: holding on after it never arms the hold. */
+    private var doubleTapThisTouch = false
+
+    /** The rail of the hold under way, and the height the finger was at when it armed. */
+    private var rail: HoldRail.Tracker? = null
+    private var railFromY = 0f
+
+    /** Where this touch went down, for the hold's slop test and its edge guard. */
+    private var downX = 0f
+    private var downY = 0f
+    private var lastY = 0f
+    /** The furthest this touch has wandered from where it went down, in pixels. */
+    private var movedPx = 0f
+    private val slopPx = ViewConfiguration.get(context).scaledTouchSlop.toFloat()
+
+    /**
+     * Arms the hold on its own timer ([HoldRail.ARM_MS], 250 ms) rather than the detector's long
+     * press (400 ms from Android 12, 500 ms before), which was the lag felt after the press.
+     */
+    private val handler = Handler(Looper.getMainLooper())
+    private val armHold = Runnable {
+        val armed = HoldRail.arms(
+            holdSpeed = prefs.holdSpeed,
+            heldMs = HoldRail.ARM_MS,
+            movedDp = movedPx / density,
+            slopDp = slopPx / density,
+            busy = scaling || pinched || dragKind != DRAG_NONE,
+            // A thumb resting on the bezel or in the system's gesture strip is not asking for 2x.
+            inEdge = inEdgeGuard(downX),
+            tapRun = doubleTapThisTouch || counter.isLive(SystemClock.uptimeMillis()),
+        )
+        if (!armed) return@Runnable
+        holding = true
+        heldThisTouch = true
+        rail = HoldRail.Tracker(HoldRail.startIndex(prefs.holdSpeed))
+        railFromY = lastY
+        onHold(true)
+    }
 
     /** True for the whole of a touch that began on the controls; the picture ignores it. */
     private var onChrome = false
@@ -142,18 +193,11 @@ class PlayerGestures(
             override fun onDown(event: MotionEvent): Boolean = true
 
             /**
-             * Hold anywhere on the picture to run it fast, let go to drop back.
-             *
-             * A hold rather than a toggle on purpose: there is no state left behind to notice
-             * later and wonder about.
+             * Nothing: the hold (anywhere on the picture to run it fast, let go to drop back) arms
+             * on its own, earlier timer ([armHold]). A hold rather than a toggle on purpose: there
+             * is no state left behind to notice later and wonder about.
              */
-            override fun onLongPress(event: MotionEvent) {
-                if (prefs.holdSpeed <= 0f || scaling || dragKind != DRAG_NONE) return
-                // A thumb resting on the bezel or in the system's gesture strip is not asking for 2x.
-                if (inEdgeGuard(event.x)) return
-                holding = true
-                onHold(true)
-            }
+            override fun onLongPress(event: MotionEvent) = Unit
 
             /**
              * The third and later taps of a run. The detector reports a double tap only for the
@@ -161,6 +205,7 @@ class PlayerGestures(
              * is counted here, the moment the finger lifts.
              */
             override fun onSingleTapUp(event: MotionEvent): Boolean {
+                if (heldThisTouch) return true
                 val now = SystemClock.uptimeMillis()
                 val zone = TapZone.of(event.x, viewWidth)
                 if (zone != TapZone.Centre && counter.isLive(now) && counter.zone == zone) {
@@ -176,13 +221,15 @@ class PlayerGestures(
              * last tap of a run cannot also raise the row.
              */
             override fun onSingleTapConfirmed(event: MotionEvent): Boolean {
-                if (scaling || holding || dragKind != DRAG_NONE) return false
+                if (scaling || holding || heldThisTouch || dragKind != DRAG_NONE) return false
                 if (counter.isLive(SystemClock.uptimeMillis())) return true
                 if (prefs.tapPlaysPauses) onTogglePlay(true) else onTapControls()
                 return true
             }
 
             override fun onDoubleTap(event: MotionEvent): Boolean {
+                doubleTapThisTouch = true
+                handler.removeCallbacks(armHold)
                 if (viewWidth <= 0) return false
                 val now = SystemClock.uptimeMillis()
                 when (val zone = TapZone.of(event.x, viewWidth)) {
@@ -211,10 +258,10 @@ class PlayerGestures(
                 if (dragKind == DRAG_NONE && zoomed() && startsInLevelStrip(from)) {
                     val travelX = event.x - from.x
                     val travelY = event.y - from.y
-                    val arm = viewHeight * ARM_FRACTION
+                    val drag = GestureTuning.classify(travelX / density, travelY / density)
                     // Not yet far enough to say which it is: the picture holds still for those pixels.
-                    if (abs(travelY) < arm && abs(travelX) < arm) return true
-                    if (abs(travelY) > abs(travelX) * VERTICAL_RATIO && begin(from, event)) {
+                    if (drag == GestureTuning.Drag.Undecided) return true
+                    if (drag == GestureTuning.Drag.Vertical && begin(from, event)) {
                         // A level drag: carry on below.
                     } else {
                         dragKind = DRAG_PAN
@@ -239,7 +286,7 @@ class PlayerGestures(
                     applySeek(tracker, from.x)
                     return true
                 }
-                val travel = (from.y - event.y) / (viewHeight * DRAG_RANGE)
+                val travel = GestureTuning.levelChange(from.y - event.y, viewHeight)
                 if (dragKind == DRAG_BRIGHTNESS) {
                     applyBrightness(dragFrom + travel)
                 } else {
@@ -323,6 +370,9 @@ class PlayerGestures(
         viewWidth = width
         viewHeight = height
         if (event.actionMasked == MotionEvent.ACTION_DOWN) {
+            handler.removeCallbacks(armHold)
+            heldThisTouch = false
+            doubleTapThisTouch = false
             onChrome = isOnChrome(event.rawX, event.rawY)
             // The platform's own palm label only: devices report 0 or a constant for touchMajor, so
             // no contact size gate (engineer correction 26).
@@ -338,6 +388,7 @@ class PlayerGestures(
             if (finished) onChrome = false
             return false
         }
+        trackHold(event)
         pinch.onTouchEvent(event)
         detector.onTouchEvent(event)
         if (finished) {
@@ -345,10 +396,7 @@ class PlayerGestures(
             if (dragKind == DRAG_SEEK && seekTarget >= 0) onSeekTo(seekTarget)
             if (dragKind == DRAG_BRIGHTNESS && finalBrightness >= 0f) onBrightnessSettled(finalBrightness)
             finalBrightness = -1f
-            if (holding) {
-                holding = false
-                onHold(false)
-            }
+            endHold()
             seekTarget = -1L
             fine = null
             dragKind = DRAG_NONE
@@ -360,6 +408,48 @@ class PlayerGestures(
     }
 
     /**
+     * The hold's own part of a touch: starts the arming clock on the way down, stops it once the
+     * finger has moved past the touch slop (a drag) or a second finger lands (a pinch), and once
+     * armed steps the rail as the one finger slides up or down.
+     */
+    private fun trackHold(event: MotionEvent) {
+        when (event.actionMasked) {
+            MotionEvent.ACTION_DOWN -> {
+                downX = event.x
+                downY = event.y
+                lastY = event.y
+                movedPx = 0f
+                if (prefs.holdSpeed > 0f) handler.postDelayed(armHold, HoldRail.ARM_MS)
+            }
+            MotionEvent.ACTION_POINTER_DOWN -> handler.removeCallbacks(armHold)
+            MotionEvent.ACTION_MOVE -> {
+                lastY = event.y
+                if (!holding) {
+                    movedPx = maxOf(movedPx, kotlin.math.hypot(event.x - downX, event.y - downY))
+                    // Past the slop it is a drag (volume, brightness, a scrub): the hold stands down.
+                    if (movedPx > slopPx) handler.removeCallbacks(armHold)
+                }
+                val tracker = rail
+                if (holding && tracker != null && !scaling && event.pointerCount == 1 &&
+                    tracker.move((railFromY - event.y) / density)
+                ) {
+                    onHoldSpeed(tracker.speed)
+                }
+            }
+        }
+    }
+
+    /** The finger lifted, or the touch was taken: back to the chosen speed, at once. */
+    private fun endHold() {
+        handler.removeCallbacks(armHold)
+        rail = null
+        if (holding) {
+            holding = false
+            onHold(false)
+        }
+    }
+
+    /**
      * Ends a touch whose lift the activity kept from [onTouchEvent], because a sheet came up over
      * the picture while the finger was down: the end of the video, an error, "Still watching?".
      * A hold drops back to the chosen speed and a scrub is let go without its seek; otherwise the
@@ -367,10 +457,7 @@ class PlayerGestures(
      */
     fun cancel() {
         if (dragKind == DRAG_SEEK) onScrubEnd()
-        if (holding) {
-            holding = false
-            onHold(false)
-        }
+        endHold()
         seekTarget = -1L
         fine = null
         dragKind = DRAG_NONE
@@ -414,11 +501,9 @@ class PlayerGestures(
      * case the next move event asks again.
      */
     private fun begin(start: MotionEvent, event: MotionEvent): Boolean {
-        val travelX = event.x - start.x
-        val travelY = event.y - start.y
-        val arm = viewHeight * ARM_FRACTION
-        if (abs(travelY) < arm && abs(travelX) < arm) return false
-        if (abs(travelY) <= abs(travelX) * VERTICAL_RATIO) {
+        val drag = GestureTuning.classify((event.x - start.x) / density, (event.y - start.y) / density)
+        if (drag == GestureTuning.Drag.Undecided) return false
+        if (drag == GestureTuning.Drag.Sideways) {
             // Sideways: scrubbing. The double tap moves in fixed jumps and the scrub bar needs the
             // controls up first, so this is the only way to travel a few minutes through a video
             // with the picture still fully visible. Not from inside the system's edge strips,
@@ -466,7 +551,7 @@ class PlayerGestures(
         val length = durationMs()
         if (viewWidth <= 0 || length <= 0) return
         // Held to the video's two ends, so travel past one is not banked and owed back later.
-        val pxPerMs = viewWidth / SEEK_RANGE_MS
+        val pxPerMs = density / GestureTuning.SEEK_MS_PER_DP
         tracker.clamp(startX - dragFromMs * pxPerMs, startX + (length - dragFromMs) * pxPerMs)
         val delta = ((tracker.x - startX) / pxPerMs).toLong()
         val target = (dragFromMs + delta).coerceIn(0L, length)
@@ -524,16 +609,6 @@ class PlayerGestures(
         const val SIDE_CENTRE = 0
         const val SIDE_RIGHT = 1
 
-        /**
-         * How far a finger travels before the drag is classified, as a fraction of the picture's
-         * height. Short enough not to be felt as a delay, long enough that the first noisy sample
-         * off the digitiser does not decide between volume and a seek.
-         */
-        private const val ARM_FRACTION = 0.04f
-
-        /** How much taller than it is wide a drag has to be to count as vertical. */
-        private const val VERTICAL_RATIO = 2f
-
         /** The outer fraction of the width, each side, where brightness and volume survive a zoom. */
         private const val ZOOMED_STRIP = 0.2f
 
@@ -542,13 +617,6 @@ class PlayerGestures(
 
         /** [MotionEvent.TOOL_TYPE_PALM] (API 29), by value so the app's API 23 floor and the iOS stand-in need nothing. */
         const val TOOL_TYPE_PALM = 5
-
-        /** A drag from one edge of the picture to the other covers three minutes of video. */
-        private const val SEEK_RANGE_MS = 180_000f
-
-
-        /** A drag of 70 per cent of the screen's height covers the whole range. */
-        private const val DRAG_RANGE = 0.7f
 
         private const val MIN_BRIGHTNESS = 0.02f
 
