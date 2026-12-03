@@ -10,6 +10,7 @@
 // lists) before one message is left.
 import { MAX_READ_BYTES, apply, decode, droppedTotal, emptyDoc, encode, mergeCounting, sameLists, type SyncDoc } from './format.ts'
 import { applyLocal, collect, earlyBase, nextBase, noBase, type Base, type Lists, type Writer } from './local.ts'
+import { check, resolve, type Choice, type Conflict } from './conflict.ts'
 
 /** What a sync keeps between runs. */
 export interface State {
@@ -34,6 +35,8 @@ export type Outcome =
     | { kind: 'waitingForFile' }
     | { kind: 'twoCopies' }
     | { kind: 'done'; received: number; wrote: boolean; dropped: number }
+    /** This browser and the file disagree on the main things: nothing taken in or written, the viewer is asked (HX96). */
+    | { kind: 'choose'; conflict: Conflict }
     | { kind: 'failed'; reason: string }
 
 export interface SyncFile {
@@ -56,6 +59,8 @@ export interface Deps {
     appVersion: string
     /** The words the file's caption carries after its tag. */
     caption: string
+    /** This device's name as the file carries it (HX96); '' to leave it out. */
+    device?: string
     state: { get(): Promise<State>; set(patch: Partial<State>): Promise<void> }
     transport: Transport
     lists(): Promise<Lists>
@@ -71,7 +76,7 @@ export const RESEND_GUARD_MS = 15 * 60 * 1000
 const FILE_TAG = '#TMPlayerSyncFile'
 
 /** [replace] writes this device's lists over a file that could not be read, which only the viewer asks for. */
-export async function runSync(d: Deps, o: { push?: boolean; replace?: boolean } = {}): Promise<Outcome> {
+export async function runSync(d: Deps, o: { push?: boolean; replace?: boolean; choice?: Choice } = {}): Promise<Outcome> {
     const push = o.push ?? true
     const state = await d.state.get()
     if (!state.on) return { kind: 'off' }
@@ -103,7 +108,13 @@ export async function runSync(d: Deps, o: { push?: boolean; replace?: boolean } 
 
         const lists = await d.lists()
         const local = collect(lists, state.base, remote, d.account, now, d.appVersion)
-        const { doc: merged, dropped } = mergeCounting(remote, local, now)
+        // The main lists differ (HX96): nothing is taken in or written until the viewer says which to keep.
+        if (!o.choice) {
+            const conflict = check(local, remote, state.base)
+            if (conflict) return { kind: 'choose', conflict }
+        }
+        const sides = resolve(o.choice ?? 'merge', local, remote, now)
+        const { doc: merged, dropped } = mergeCounting(sides.remote, sides.local, now)
         const change = apply(local, merged)
         const applied = await applyLocal(change, d.writer)
         // The named lists the file holds (the apps' and other tabs'), joined into this device's.
@@ -114,7 +125,7 @@ export async function runSync(d: Deps, o: { push?: boolean; replace?: boolean } 
         const received = applied.changes
         if (!push) return { kind: 'done', received, wrote: false, dropped: 0 }
 
-        const encoded = await encode({ ...merged, account: d.account, updatedAt: now, appVersion: d.appVersion })
+        const encoded = await encode({ ...merged, account: d.account, updatedAt: now, appVersion: d.appVersion, ...(d.device ? { device: d.device } : {}) })
         // One copy is the apps' to tidy up; a file that reads and says what it said is not written again.
         const changed = found.length === 0 || unreadable || !sameLists(remote, encoded.doc)
         const caption = `${FILE_TAG}\n${d.caption}`

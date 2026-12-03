@@ -9,3 +9,7 @@
 /* No modal dialog in this browser (iOS before 15.4): shown in place, centred, the page dimmed by a shadow. */
 .confirm-fallback { position: fixed; inset: 0; margin: auto; height: fit-content; z-index: 1000; box-shadow: 0 0 0 100vmax rgb(0 0 0 / .5); }
 .confirm-ask:not([open]) { display: none; }
+/* Which lists to keep (SyncConflict.tsx, HX96): three answers stacked, each its words and what it keeps. */
+.sync-conflict { width: min(520px, calc(100vw - 32px)); max-height: calc(100dvh - 32px); overflow-y: auto; }
+.sync-conflict-choices { display: flex; flex-direction: column; gap: 8px; }
+.sync-conflict-choices button { display: flex; flex-direction: column; align-items: flex-start; gap: 2px; text-align: start; min-height: 56px; padding: 10px 14px; white-space: normal; }

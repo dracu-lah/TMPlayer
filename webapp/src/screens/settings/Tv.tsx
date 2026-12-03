@@ -137,7 +137,7 @@ export function TvSettings() {
                         <p class="muted small">{t('syncplace.privacy')}</p>
                         <Show when={syncOn()}>
                             <p class="muted small" role="status">{statusLine()}</p>
-                            <button class="outline-button" style={{ 'align-self': 'start' }} type="button" disabled={syncRunning()} onClick={() => void syncNow()}>{!syncRunning() && syncStatus()?.kind === 'failed' ? t('common.try_again') : t('settings.resume_sync_now')}</button>
+                            <button class="outline-button" style={{ 'align-self': 'start' }} type="button" disabled={syncRunning()} onClick={() => void syncNow({ manual: true })}>{!syncRunning() && syncStatus()?.kind === 'failed' ? t('common.try_again') : t('settings.resume_sync_now')}</button>
                         </Show>
                     </Match>
                     <Match when={page() === 'playback'}>
