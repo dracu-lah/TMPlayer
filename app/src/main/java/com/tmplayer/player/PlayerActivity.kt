@@ -549,6 +549,20 @@ class PlayerActivity : FragmentActivity(), TrackPickerHost {
     private var orientation = lastOrientation
     private var orientationChosen = false
 
+    /**
+     * What the window was before a tall video turned it on its own, so the next wide episode puts it
+     * back. Without it the window stayed on [ScreenOrientation.Follow] for the rest of the series,
+     * and a wide episode could open upright first (HX101).
+     */
+    private var orientationBeforeTall: ScreenOrientation? = null
+
+    /** The turn and pixel shape the decoder left to the view, for [PictureTurn]. */
+    private var videoRotation = 0
+    private var videoPixelRatio = 1f
+
+    /** True from the first picture of this video: the shape is final, so the window may turn for it. */
+    private var pictureShown = false
+
     /** The video surface, on every device. Null until playback starts. */
     private var touchSurface: PlayerView? = null
 
@@ -2681,7 +2695,6 @@ class PlayerActivity : FragmentActivity(), TrackPickerHost {
                 // playing with there, over the series' speed and languages. See [ResumeState].
                 if (hasMessage()) runCatching { settings.resumeRecord(chatId, messageId)?.state }.getOrNull() else null
             }
-            val scaleRead = async { runCatching { VideoScale.remembered(settings.videoScaleNow()) }.getOrDefault(VideoScale.Fit) }
             val tracksRead = async { runCatching { settings.trackChoice(seriesKey) }.getOrDefault(TrackChoice()) }
             val trackPrefsRead = async { runCatching { settings.trackPreferencesNow() }.getOrDefault(TrackPreferences()) }
             val downmixRead = async { runCatching { settings.downmixChoiceNow() }.getOrNull() }
@@ -2774,9 +2787,9 @@ class PlayerActivity : FragmentActivity(), TrackPickerHost {
             speedSwap.opened(playbackSpeed)
             controls?.showSpeed(playbackSpeed)
             resumeTracks = resumed
-            // A fixed shape (16:9, 4:3...) is about this player's videos: the episode that plays
-            // next in it keeps it, and only a new player goes back to the remembered one.
-            scaleRead.await().let { remembered -> if (!videoScale.fixed) videoScale = remembered }
+            // Original, unless the viewer picked another shape in this series folder: it holds for
+            // each of its episodes, and another series opens on Original again. Memory only (HX102).
+            videoScale = SeriesShape.process.opening(seriesKey)
             // Read before the player is built, because the track selector is configured once and
             // a preference applied after the first frame means the first line of dialogue is in
             // the wrong language.
@@ -4365,7 +4378,7 @@ class PlayerActivity : FragmentActivity(), TrackPickerHost {
         controls?.setShape(scale, animate = true)
         showGestureFeedback(scale.label)
         updatePictureInPictureParams()
-        if (!scale.fixed) lifecycleScope.launch { runCatching { settings.setVideoScale(scale.name) } }
+        SeriesShape.process.picked(seriesKey, scale)
     }
 
     /**
@@ -5507,6 +5520,9 @@ class PlayerActivity : FragmentActivity(), TrackPickerHost {
         onWatchedList = false
         videoWidth = 0
         videoHeight = 0
+        videoRotation = 0
+        videoPixelRatio = 1f
+        pictureShown = false
         copies = emptyList()
         controls?.setCopy(null)
         bookmarkList.value = emptyList()
@@ -5581,6 +5597,8 @@ class PlayerActivity : FragmentActivity(), TrackPickerHost {
         }
 
         override fun onRenderedFirstFrame() {
+            pictureShown = true
+            followVideoOrientation()
             logFirstFrame()
             remedies.firstFrame()
             saySoundOptions()
@@ -5603,9 +5621,13 @@ class PlayerActivity : FragmentActivity(), TrackPickerHost {
             if (videoHiddenUnseen && (size.width <= 0 || size.height <= 0)) return
             videoWidth = size.width
             videoHeight = size.height
+            videoRotation = size.unappliedRotationDegrees
+            videoPixelRatio = size.pixelWidthHeightRatio
             // The size libVLC reports is the one it has; ExoPlayer's input format said it already.
             if (vlcEngine != null) crashNote.format("", size.width, size.height)
-            followVideoOrientation()
+            // Only once a picture is up: the first size a decoder reports can differ from the shape on
+            // screen, and the window turning for it and back is the flash HX101 is about.
+            if (pictureShown) followVideoOrientation()
             // After PlayerView's own listener has set the frame to the video's aspect: a fixed
             // shape goes back on, the subtitles find the picture, and a decoder switched to
             // FFmpeg takes the shape out of the pipeline.
@@ -8290,15 +8312,28 @@ class PlayerActivity : FragmentActivity(), TrackPickerHost {
      *
      * It has one vote and the viewer has the other, and the viewer's wins: once the rotation button
      * has been pressed, a tall video arriving later does not get to undo that. A wide video is left
-     * entirely alone, since the player already opened sideways for it.
+     * alone, since the player already opened sideways for it, except that it puts back what a tall
+     * episode before it turned (HX101). Judged by [PictureTurn], at the first picture, never by the
+     * first size report.
      */
     private fun followVideoOrientation() {
         if (FormFactor.isTv(this)) return
         if (orientationChosen) return
         if (videoWidth <= 0 || videoHeight <= 0) return
-        if (videoWidth >= videoHeight) return
+        if (!PictureTurn.isTall(videoWidth, videoHeight, videoRotation, videoPixelRatio)) {
+            // A wide episode after a tall one: back to what the window was, once the shape is known.
+            val before = orientationBeforeTall ?: return
+            orientationBeforeTall = null
+            orientation = before
+            applyOrientation()
+            renderOrientationButton()
+            layOutSheetForThisScreen()
+            return
+        }
+        if (orientation == ScreenOrientation.Follow) return
         // Not locked to portrait: a tall video is still watchable sideways, and somebody
         // lying down should be allowed to decide that for themselves.
+        orientationBeforeTall = orientation
         orientation = ScreenOrientation.Follow
         applyOrientation()
         renderOrientationButton()
@@ -10231,18 +10266,10 @@ class PlayerActivity : FragmentActivity(), TrackPickerHost {
     }
 
     /**
-     * Subtitles climb clear of the raised row rather than being covered by it, and settle back
-     * once it goes. Only as far as the row actually reaches over them: a picture that stops well
-     * above the row, as on a phone held upright, leaves them where they are. Posted so the first
-     * raise measures a laid-out cluster rather than the zero height it had while gone.
-     *
-     * Never into the centre buttons, though: a phone held sideways has little room between the
-     * bar and the transport, and two lines of large subtitles lifted clear of the bar landed in
-     * the middle of the picture among the buttons. The climb stops two lines' height below the
-     * centre cluster (one on a television, whose centre is the lone play disc), and only where
-     * even the least climb that clears the row does not fit do they stand down while the row is
-     * up. A television keeps its 48 dp off the edge while the row is down, and while it is up sits
-     * the lines just over the row's top line rather than hiding them ([SubtitleLift]).
+     * A television's subtitles climb just clear of the raised row and settle back once it goes
+     * ([SubtitleLift]), never into the centre disc. A phone's do not move: they stay at the bottom
+     * of the picture and the row covers them for the moment (HX103). Posted so the first raise
+     * measures a laid-out cluster rather than the zero height it had while gone.
      */
     private fun liftSubtitles() {
         val cluster = findViewById<View>(R.id.controls_cluster)
@@ -10253,8 +10280,7 @@ class PlayerActivity : FragmentActivity(), TrackPickerHost {
                 pickerOpen = pickerOpen,
                 textBottom = subtitleTextBottom(),
                 rowTop = rowTop(cluster),
-                reach = cluster.height - subtitleGapBelow,
-                room = roomUnderCentre(lines = if (tv) 1 else 2),
+                room = if (tv) roomUnderCentre(lines = 1) else null,
                 gap = (8 * resources.displayMetrics.density).toInt(),
                 tv = tv,
             )
