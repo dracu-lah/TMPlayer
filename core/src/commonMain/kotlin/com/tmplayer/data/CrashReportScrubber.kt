@@ -128,7 +128,7 @@ object CrashReportScrubber {
         """(?<![\w.])(?:[A-Za-z]:[\\/]|\\\\[^\s\\"']+\\)(?:[^\\/"'\n:;()\[\]]+[\\/])*[^\s"':,;()\[\]]*""",
     )
 
-    fun redact(text: String): String = SubMakerSecret.scrub(text)
+    fun redact(text: String): String = ApiSecretScrub.scrub(SubMakerSecret.scrub(text))
         .replace(QUOTED_VIDEO, "[file]")
         .replace(WINDOWS_PATH, "[path]")
         .replace(PATH, "[path]")

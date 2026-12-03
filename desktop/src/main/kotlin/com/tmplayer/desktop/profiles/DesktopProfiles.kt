@@ -188,6 +188,8 @@ internal suspend fun desktopForgetProfile(
         withContext(Dispatchers.IO) { downloads.forEach { runCatching { com.tmplayer.desktop.DownloadIndex.delete(settings, it) } } }
     }
     runCatching { withTimeoutOrNull(CLEAR_CACHE_MS) { Td.clearMediaCache() } }
+    // The profile is leaving the list: its own API pair goes now, not at the next sweep (HX112).
+    runCatching { Td.forgetApiPair(keepPending = false) }
     runCatching { settings.clearAccountData(keepDownloads = !deleteDownloads) }
     watched?.let {
         runCatching { it.clear() }

@@ -51,6 +51,10 @@ object Failures {
             raw.contains("CHAT_NOT_FOUND") || raw.contains("PEER_ID_INVALID") ->
                 L.errorsChatGone
 
+            // A viewer's own API ID (HX112) that Telegram does not accept: typed wrong, or revoked.
+            raw.contains("API_ID_INVALID") || raw.contains("API_ID_PUBLISHED_FLOOD") ->
+                L.apiidRefused
+
             raw.contains("CHANNEL_PRIVATE") ->
                 L.errorsChannelPrivate
 

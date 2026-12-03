@@ -140,6 +140,32 @@
     "title": "Who's watching?",
     "unnamed": "Profile {number}"
   },
+  "apiid": {
+    "blurb": "Telegram gives every app an API ID and a hash. TMPlayer signs in with its own. If your network limits or blocks it, you can sign in with a pair you make yourself.",
+    "built_in": "Using TMPlayer's built in ID",
+    "failed": "This device could not save it. Try again.",
+    "hash_first": "API hash, characters 1 to 16",
+    "hash_label": "API hash",
+    "hash_second": "API hash, characters 17 to 32",
+    "hash_wrong": "The API hash is 32 characters, made of 0 to 9 and a to f.",
+    "how": "Sign in at my.telegram.org, open API development tools and create an app. Then enter its App api_id and App api_hash here.",
+    "id_label": "API ID",
+    "id_wrong": "The API ID is a number, like 1234567.",
+    "in_use_own": "Using your own API ID {id}",
+    "open_site": "Open my.telegram.org",
+    "pending": "Saved. Used from the next sign in on this account.",
+    "per_account": "This is for the account open now, on this device only. Other accounts here keep their own.",
+    "privacy": "The hash stays on this device. TMPlayer sends it only to Telegram, to connect, and never anywhere else: not in logs, backups, sync or crash reports.",
+    "refused": "Telegram did not accept this API ID. Check it at my.telegram.org, or use the built in ID again.",
+    "reset": "Use the built in ID again",
+    "restarting": "Starting the sign in again with the new ID",
+    "save": "Use this ID",
+    "save_sign_out": "Save and sign out",
+    "sign_out_needed": "Telegram ties this account's data on this device to the ID it signed in with, so a new ID needs a sign out first. Your chats and videos stay on Telegram, and you sign in again with the new ID.",
+    "sign_out_profiles": "With more than one account here, signing out takes this one off the list. Add it again and set the ID on its sign in screen.",
+    "site_tv": "On your phone or computer, go to my.telegram.org",
+    "title": "Your own API ID"
+  },
   "auth": {
     "unofficial": "TMPlayer is an unofficial app that uses the Telegram API. It is not made by Telegram."
   },

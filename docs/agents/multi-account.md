@@ -36,6 +36,12 @@ in each database; the app's own proxy list is shared), the app lock and its PIN,
 switch, crash report consent, updates, support card bookkeeping, TMDB and image caches, online
 subtitle and metadata settings.
 
+The viewer's own API ID and hash (HX112) are per profile, on this device only: TDLib ties a
+database to the `api_id` it was made with, so the pair lives in `<database folder>-api-pair.txt`
+beside each profile's database (`ApiPairStore`), not in a store. A pair asked for while signed in
+waits for that profile's sign out; the sleeping profiles keep theirs. `AccountDirs.wipe` deletes
+it with the database, and a sign out forgets it unless the sign out is how a new pair is taken up.
+
 [AccountKeys] is the one list: every name `SettingsStore` writes is named there as account or
 device, and `AccountKeysTest` fails when a new key is in neither (as `BackupCoverageTest` does for
 backups). An unknown name is treated as the device's.

@@ -464,6 +464,15 @@ class GarbageInputTest {
     fun textParsersNeverThrow() {
         for (text in texts) {
             survive("UpdateFeed.parseFeed", text) { UpdateFeed.parseFeed(text) }
+            // The viewer's own API pair (HX112): typed in, read back from its file, and scrubbed out of logs.
+            survive("ApiPairRules", text) {
+                ApiPairRules.check(text, text)
+                ApiPairRules.check(text.take(10), text.repeat(3))
+                ApiPairRecord.decode(text)
+                ApiPairRecord.decode("wanted_id=$text\nwanted_hash=$text\nbound_id=$text\nbound_hash=$text")
+                ApiSecretScrub.scrub(text)
+                ApiSecretScrub.scrub(text.repeat(50))
+            }
             // The ordered language lists (WP-80): a stored value with garbage entries, absurd length or none at all.
             survive("TrackPreferences.from ordered lists", text) {
                 val prefs = com.tmplayer.player.TrackPreferences.from(text, text + ",en,," + text, text)

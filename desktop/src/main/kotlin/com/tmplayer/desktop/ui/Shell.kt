@@ -282,6 +282,11 @@ fun DesktopShell(
                 }
                 if (com.tmplayer.ui.connect.ProxyScreenState.open) CoverWindowControls()
                 com.tmplayer.ui.connect.ProxyScreenHost()
+                // The viewer's own API ID (HX112): signed in, a new one waits for the app's own sign out.
+                var apiSignOut by remember { mutableStateOf(false) }
+                if (com.tmplayer.ui.connect.ApiIdScreenState.open) CoverWindowControls()
+                com.tmplayer.ui.connect.ApiIdScreenHost(onSignOut = if (signedIn) ({ apiSignOut = true }) else null)
+                if (apiSignOut && signedIn) SignOutDialog(state, onDismiss = { apiSignOut = false })
             }
             }
                 // At the foot, centred ToastLayout.Gap above the floating bar or a chat's bar, by

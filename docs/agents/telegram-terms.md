@@ -8,6 +8,12 @@ change touches sign in, what is shown from a chat, the manifest, the updater or 
   in any app or store title and no paper plane logo; "unofficial, not affiliated with Telegram" in
   every description. Telegram's sponsored messages stay shown in channels. Nothing is done on the
   user's behalf without them knowing, and read state is never faked or hidden.
+- **The viewer's own API ID (HX112).** Optional, off by default: someone may sign in with an
+  `api_id` and hash they made at my.telegram.org in place of the app's. It is their own app ID
+  under their own account, which the terms allow; the copy says what it is, links my.telegram.org
+  and says the hash goes only to Telegram. The hash stays on the device (`ApiPairStore`: a file
+  beside the profile's TDLib database, owner only, outside settings, backups and sync), never in a
+  log or crash report (`ApiSecretScrub`), and a pair is whole or not used at all (`ApiPairRules`).
 - **Telegram's own restrictions stay on.** Never set TDLib's `ignore_platform_restrictions`, and
   keep `MediaMapper` skipping messages with a restriction reason.
 - **The loopback hand-off stays on the device.** The external player hand-off and the VLC engine
