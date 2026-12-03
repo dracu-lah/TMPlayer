@@ -161,4 +161,43 @@ class PlayerEndHostTest {
         host.hide()
         assertFalse(host.shown)
     }
+
+    @Test
+    @Config(sdk = [35], qualifiers = "w960dp-h540dp-land-television-night-xhdpi")
+    fun `the D-pad stays on the end screen and never reaches the sheet's button under it`() {
+        FormFactor.override(true)
+        val activity = Robolectric.buildActivity(FragmentActivity::class.java).setup().get()
+        activity.setTheme(R.style.Theme_TMPlayer_Player)
+        val root = android.view.LayoutInflater.from(activity).inflate(R.layout.activity_player, null) as FrameLayout
+        activity.setContentView(root)
+        // The sheet as showFinished leaves it: visible, with its Watch again button focusable.
+        val sheetButton = root.findViewById<android.widget.Button>(R.id.status_retry)
+        root.findViewById<android.view.View>(R.id.status_overlay).visibility = android.view.View.VISIBLE
+        sheetButton.visibility = android.view.View.VISIBLE
+        sheetButton.isFocusable = true
+        val host = PlayerEndHost(root, tv = true, scope = CoroutineScope(SupervisorJob() + Dispatchers.Main)) { EndScreenRows.Rows() }
+        host.present(
+            item = ended, episode = true, next = null, nextLabel = null,
+            onReplay = { replays++ }, onBack = { backs++ }, onPlay = { played += it.id },
+        )
+        idle()
+        leaveTouchMode(activity.window.decorView.parent)
+        idle()
+        waitFocused("Replay")
+        val focused = root.findFocus()
+        assertTrue("the screen holds the focus, not the sheet", focused != null && focused !== sheetButton)
+        for (direction in listOf(android.view.View.FOCUS_UP, android.view.View.FOCUS_LEFT, android.view.View.FOCUS_RIGHT, android.view.View.FOCUS_DOWN)) {
+            // What the window does with a key Compose could not use: ask for the next view.
+            assertEquals("no search leaves the screen ($direction)", null, host.view.focusSearch(focused, direction))
+            val found = android.view.FocusFinder.getInstance().findNextFocus(root, focused, direction)
+            assertFalse("the sheet's button is not a target ($direction)", found === sheetButton)
+        }
+        press(Key.DirectionUp)
+        focusedHas("Replay")
+        assertFalse(sheetButton.hasFocus())
+        press(Key.Enter)
+        assertEquals("OK ran Replay, not the sheet's button", 1, replays)
+        host.hide()
+        assertEquals(android.view.ViewGroup.FOCUS_BEFORE_DESCENDANTS, (root.findViewById<android.view.ViewGroup>(R.id.status_overlay)).descendantFocusability)
+    }
 }

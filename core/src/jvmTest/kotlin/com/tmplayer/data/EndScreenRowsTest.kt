@@ -164,4 +164,18 @@ class EndScreenRowsTest {
         val rows = select(here, listOf(here, odd))
         assertEquals(listOf(odd.id), rows.moreFromChat.map { it.id })
     }
+
+    @Test
+    fun `the same id twice in a cached list is offered once, in either row`() {
+        val here = video("Night.Train.2019.1080p.mkv", date = 500)
+        val a = video("Quiet.Harbour.2021.1080p.mkv", date = 900)
+        val b = video("Red.Lantern.2018.1080p.mkv", date = 700)
+        val fresh = video("Blue.Ferry.2023.1080p.mkv", date = 950)
+        val rows = select(here, listOf(here, a, b, a, b, a), recent = listOf(fresh, fresh, a, fresh))
+        assertEquals(listOf(a.id, b.id), rows.moreFromChat.map { it.id })
+        assertEquals("a LazyRow keyed by id would throw on a repeat", rows.moreFromChat.size, rows.moreFromChat.map { it.id }.toSet().size)
+        assertEquals(listOf(fresh.id), rows.recent.map { it.id })
+        val all = rows.moreFromChat + rows.recent
+        assertEquals("nothing shows in both rows", all.size, all.map { it.id }.toSet().size)
+    }
 }

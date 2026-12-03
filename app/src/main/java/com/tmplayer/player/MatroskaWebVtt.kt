@@ -147,81 +147,11 @@ class MatroskaWebVtt(
     }
 
     companion object {
-        private val ARROW = "-->".toByteArray()
-        private const val LF = '\n'.code.toByte()
-        private const val CR = '\r'.code.toByte()
-        private const val SPACE = ' '.code.toByte()
-        private const val TAB = '\t'.code.toByte()
-
         /**
-         * One cue of a WebM WebVTT track as Media3's extractor hands it over, the block after its
-         * WebVTT header and timing line (`WEBVTT`, a blank line, `00:00:00.000 --> 00:00:01.500`),
-         * rebuilt as WebVTT: the block's id line goes above the timing line and its settings line
-         * after it, so Media3's parser reads the text that follows as the cue's. A sample that is
-         * not laid out that way is returned unchanged (and shows as Media3 would show it).
+         * One cue of a WebM WebVTT track as Media3's extractor hands it over, rebuilt as WebVTT;
+         * the rule lives in core, where its garbage test is ([WebmCue.rebuild]).
          */
-        fun webmCue(sample: ByteArray): ByteArray {
-            val arrow = indexOf(sample, ARROW, 0)
-            if (arrow < 0) return sample
-            val timingStart = lastIndexOf(sample, LF, arrow) + 1
-            val timingEnd = indexOf(sample, LF, arrow)
-            if (timingStart <= 0 || timingEnd < 0) return sample
-            val idEnd = indexOf(sample, LF, timingEnd + 1)
-            if (idEnd < 0) return sample
-            val settingsEnd = indexOf(sample, LF, idEnd + 1)
-            if (settingsEnd < 0) return sample
-            val id = line(sample, timingEnd + 1, idEnd)
-            val settings = line(sample, idEnd + 1, settingsEnd)
-            // The bytes are copied, never decoded, so the text keeps its own encoding.
-            return ByteArrayOutputStream(sample.size + 2).apply {
-                write(sample, 0, timingStart)
-                if (id != null) {
-                    write(sample, id.first, id.last - id.first + 1)
-                    write(LF.toInt())
-                }
-                write(sample, timingStart, timingEnd - timingStart)
-                if (settings != null) {
-                    write(' '.code)
-                    write(sample, settings.first, settings.last - settings.first + 1)
-                }
-                write(LF.toInt())
-                write(sample, settingsEnd + 1, sample.size - settingsEnd - 1)
-            }.toByteArray()
-        }
-
-        /**
-         * The bytes of the line from [from] to [to] without its blanks and carriage return, or null
-         * when it is empty or holds an arrow (it would read as a timing line).
-         */
-        private fun line(bytes: ByteArray, from: Int, to: Int): IntRange? {
-            var start = from
-            var end = to
-            while (start < end && bytes[start].isBlank()) start++
-            while (end > start && bytes[end - 1].isBlank()) end--
-            if (start == end) return null
-            for (i in start..end - ARROW.size) if (ARROW.indices.all { bytes[i + it] == ARROW[it] }) return null
-            return start until end
-        }
-
-        private fun Byte.isBlank() = this == SPACE || this == TAB || this == CR
-
-        private fun indexOf(bytes: ByteArray, byte: Byte, from: Int): Int {
-            for (i in from until bytes.size) if (bytes[i] == byte) return i
-            return -1
-        }
-
-        private fun lastIndexOf(bytes: ByteArray, byte: Byte, before: Int): Int {
-            for (i in before - 1 downTo 0) if (bytes[i] == byte) return i
-            return -1
-        }
-
-        private fun indexOf(bytes: ByteArray, needle: ByteArray, from: Int): Int {
-            outer@ for (i in from..bytes.size - needle.size) {
-                for (j in needle.indices) if (bytes[i + j] != needle[j]) continue@outer
-                return i
-            }
-            return -1
-        }
+        fun webmCue(sample: ByteArray): ByteArray = WebmCue.rebuild(sample)
     }
 }
 

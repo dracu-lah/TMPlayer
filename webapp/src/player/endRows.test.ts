@@ -74,3 +74,13 @@ test('a watched show is not the next series, and a finished show says it is comp
     assert.equal(pick({ current: e2, own: [e1, e2], watched: new Set() }).seriesComplete, false)
     assert.equal(pick({ current: video(1, 9) }).seriesComplete, false)
 })
+
+test('the same video twice in a cached list shows once, in either row', () => {
+    const here = video(1, 1)
+    const a = video(1, 2)
+    const b = video(1, 3)
+    const fresh = video(9, 3)
+    const rows = pick({ current: here, chat: [tile(a), tile(b), tile(a), tile(b)], recent: [tile(fresh), tile(fresh), tile(a)] })
+    assert.deepEqual(rows.more.map((t) => t.key), ['1:2', '1:3'])
+    assert.deepEqual(rows.recent.map((t) => t.key), ['9:3'])
+})

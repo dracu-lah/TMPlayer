@@ -13,6 +13,7 @@ import androidx.compose.ui.platform.ViewCompositionStrategy
 import androidx.compose.ui.unit.dp
 import androidx.core.view.ViewCompat
 import androidx.core.view.WindowInsetsCompat
+import com.tmplayer.R
 import com.tmplayer.data.EndScreenData
 import com.tmplayer.data.EndScreenRows
 import com.tmplayer.data.MediaItem
@@ -48,11 +49,34 @@ class PlayerEndHost(
 
     val shown: Boolean get() = view.visibility == View.VISIBLE
 
-    private val view = ComposeView(root.context).apply {
+    /**
+     * The sheet under the screen. Its "Watch again" button stays visible there (it is the fallback
+     * when composing fails), so while the end screen is up its views take no focus: Up from Replay,
+     * with nothing above it, otherwise left Compose for that button and OK ran the replay by it.
+     */
+    private val sheet: ViewGroup? = root.findViewById(R.id.status_overlay)
+    private var sheetFocus = ViewGroup.FOCUS_BEFORE_DESCENDANTS
+
+    /**
+     * Holds the ComposeView and keeps the D-pad inside it: when Compose has nowhere further to move
+     * (Up from the first row of buttons, Left at the first, Right at the last) the view system would
+     * look for the next focusable view anywhere in the window, so the search is answered with none.
+     * (ComposeView is final, so the trap is the frame around it.)
+     */
+    private class TrappingFrame(context: android.content.Context) : FrameLayout(context) {
+        override fun focusSearch(focused: View?, direction: Int): View? = null
+    }
+
+    internal val view: FrameLayout = TrappingFrame(root.context).apply {
         visibility = View.GONE
-        setViewCompositionStrategy(ViewCompositionStrategy.DisposeOnViewTreeLifecycleDestroyed)
-        // Not named Content: inside apply that would resolve to ComposeView.Content.
-        setContent { EndContent() }
+        addView(
+            ComposeView(root.context).apply {
+                setViewCompositionStrategy(ViewCompositionStrategy.DisposeOnViewTreeLifecycleDestroyed)
+                // Not named Content: inside apply that would resolve to ComposeView.Content.
+                setContent { EndContent() }
+            },
+            FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT),
+        )
     }
 
     init {
@@ -87,6 +111,10 @@ class PlayerEndHost(
         actions = PlayerEndActions(onReplay, onBack, onPlay)
         state = card
         insets = readInsets()
+        if (view.visibility != View.VISIBLE) {
+            sheetFocus = sheet?.descendantFocusability ?: sheetFocus
+            sheet?.descendantFocusability = ViewGroup.FOCUS_BLOCK_DESCENDANTS
+        }
         view.visibility = View.VISIBLE
         view.post { if (tv) view.requestFocus() }
         scope.launch {
@@ -98,6 +126,7 @@ class PlayerEndHost(
     fun hide() {
         if (view.visibility != View.VISIBLE) return
         view.visibility = View.GONE
+        sheet?.descendantFocusability = sheetFocus
         state = null
     }
 

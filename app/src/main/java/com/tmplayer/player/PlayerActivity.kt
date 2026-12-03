@@ -4141,6 +4141,17 @@ class PlayerActivity : FragmentActivity(), TrackPickerHost {
         holdFastForward(false)
     }
 
+    /**
+     * Ends every hold at once: the held finger ([PlayerGestures.cancel] gives the chosen speed
+     * back and hides the pill and the rail) and the held key. For a window that goes away with the
+     * finger still down (picture in picture, a call, the power key) or a player that is let go:
+     * neither reports the lift, and the video would keep its hold speed.
+     */
+    private fun cancelHolds() {
+        gestures?.cancel()
+        endRemoteHold()
+    }
+
     private fun holdFastForward(holding: Boolean, withRail: Boolean = false) {
         val exo = playing ?: return
         if (holding) {
@@ -4811,19 +4822,27 @@ class PlayerActivity : FragmentActivity(), TrackPickerHost {
                 val output = AudioTrackAudioOutputProvider.Builder(context)
                     .setAudioTrackBufferSizeProvider(if (fireTv) PassthroughBufferCap(audioBuffers) else audioBuffers)
                     .build()
-                return DefaultAudioSink.Builder(context)
+                val trackSpeed = AudioSpeedPath.useAudioTrackParams(
+                    media3Default = enableAudioTrackPlaybackParams,
+                    isTv = FormFactor.isTv(context),
+                    holdSpeed = touchPrefs.holdSpeed,
+                )
+                val sink = DefaultAudioSink.Builder(context)
                     .setEnableFloatOutput(enableFloatOutput)
-                    // On a phone the speed goes to the AudioTrack itself (HX105). Through Media3's own
-                    // processor a new speed only reached the ear, and the picture that follows the
-                    // sound's clock, once the 1.5 s of sound already in the track had played out
-                    // ([PCM_BUFFER_US]): that was the lag after a held finger went down and after it
-                    // lifted. A bitstream keeps the processor path (Media3 decides per output), and a
-                    // television is left as it was, its held key included.
-                    .setEnableAudioOutputPlaybackParameters(enableAudioTrackPlaybackParams || !FormFactor.isTv(context))
+                    // On a phone with the hold on, the speed goes to the AudioTrack itself (HX105).
+                    // Through Media3's own processor a new speed only reached the ear, and the
+                    // picture that follows the sound's clock, once the 1.5 s of sound already in
+                    // the track had played out ([PCM_BUFFER_US]): that was the lag after a held
+                    // finger went down and after it lifted. A bitstream keeps the processor path
+                    // (Media3 decides per output). A television, and a phone with the hold off, are
+                    // left as they were, and a track that refuses the speed puts every later
+                    // player back on the processor ([AudioSpeedPath]).
+                    .setEnableAudioOutputPlaybackParameters(trackSpeed)
                     .setAudioProcessors(processors)
                     // Passthrough off (A2, or Settings): the output takes PCM only.
                     .setAudioOutputProvider(PcmOnlyOutputProvider.of(output, policy.passthroughOff))
                     .build()
+                return if (trackSpeed) SpeedCheckedAudioSink(sink) else sink
             }
 
             /**
@@ -6095,6 +6114,8 @@ class PlayerActivity : FragmentActivity(), TrackPickerHost {
      * picture and background audio keep the player playing and go nowhere near it.
      */
     private fun letGoOfPlayer() {
+        // While the player is still there to be given its speed back.
+        cancelHolds()
         // A crash after this is not about the video that was playing (S2).
         crashNote.ended()
         stopStats()
@@ -8498,6 +8519,7 @@ class PlayerActivity : FragmentActivity(), TrackPickerHost {
         // At thumbnail size there is room for the picture and nothing else. The system draws its
         // own play and pause over the window, fed by the media session (Android 8 to 10: [PipActions]).
         if (isInPictureInPictureMode) {
+            cancelHolds()
             morePanel?.closeNow()
             controls?.hideNow()
             feedback?.clear()
@@ -11575,14 +11597,20 @@ class PlayerActivity : FragmentActivity(), TrackPickerHost {
         }
     }
 
+    override fun onPause() {
+        // Before the window goes: a call, the power key or the picture in picture arrives with the finger down.
+        cancelHolds()
+        super.onPause()
+    }
+
     override fun onStop() {
         super.onStop()
         // The pause mark's timers never run in the background (WP-21), and a scan that was not let go
         // lands nowhere: nothing was sought, so there is nothing to save (WP-79).
         controls?.stopPauseDim()
         cancelScan()
-        // A key that was held when the window went away never reports its release.
-        endRemoteHold()
+        // A key or a finger that was held when the window went away never reports its release.
+        cancelHolds()
         // A SubMaker translation waits while nobody can see it, and carries on when they are back.
         OnlineSubtitles.current?.translations?.setForeground(false)
         // Counted again from the start when the viewer is back ([onStart]).
