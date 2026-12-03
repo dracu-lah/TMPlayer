@@ -70,6 +70,13 @@ object ChatSearch {
     }
 
     /**
+     * The release name spellings among [spellings]: the words joined by underscores and by dots.
+     * Asked even after the words as typed found something (HX98), since a release-named file is
+     * one word to Telegram and only these find it. Nothing for one word.
+     */
+    fun releaseSpellings(raw: String): List<String> = GlobalSearch.variants(Fuzzy.tokens(clean(raw)).joinToString(" "))
+
+    /**
      * Whether [text] answers [raw] the strict way, for the matches found here: every word of the
      * query starts a word of the text, in any order. Case, accents, dots, underscores, dashes and
      * plus signs do not count ([Fuzzy.normalize]).
@@ -242,14 +249,25 @@ class ChatSearchRun(
      * the cursors kept for [more]. Empty when none did, null when Telegram could not be asked.
      */
     private suspend fun askTelegram(): List<MediaItem>? {
-        for (word in ChatSearch.spellings(query)) {
+        val spellings = ChatSearch.spellings(query)
+        for ((index, word) in spellings.withIndex()) {
             val page = ask(word, MediaCursors()) ?: return null
             val found = ChatSearch.rank(page.items, query)
             if (found.isEmpty()) continue
             spelling = word
             cursors = page.cursors
             serverDone = page.endReached
-            return found
+            // The release spellings still to come are asked once more, their first page only
+            // (HX98): the words as typed find the captioned small copies, and the large files
+            // named "Harbour.Notes.2160p.mkv" answer only the dotted spelling. A failure of one
+            // leaves the answer standing.
+            val release = ChatSearch.releaseSpellings(query).filter { it in spellings.drop(index + 1) }
+            var more = found
+            for (other in release) {
+                val extra = ask(other, MediaCursors()) ?: continue
+                more = ChatSearch.merge(more, ChatSearch.rank(extra.items, query))
+            }
+            return more
         }
         return emptyList()
     }

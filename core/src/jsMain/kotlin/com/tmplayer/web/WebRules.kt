@@ -312,6 +312,12 @@ fun rank(texts: Array<String>, query: String): Array<Int> =
  */
 fun chatSearchSpellings(query: String): Array<String> = com.tmplayer.data.ChatSearch.spellings(query).toTypedArray()
 
+/**
+ * The release name spellings of [query] ([com.tmplayer.data.ChatSearch.releaseSpellings]), asked even
+ * after the words as typed found something (HX98). Empty for one word or a blank query.
+ */
+fun chatSearchReleaseSpellings(query: String): Array<String> = com.tmplayer.data.ChatSearch.releaseSpellings(query).toTypedArray()
+
 /** Whether [text] answers [query] with every word a prefix of one of its words, in any order. */
 fun chatSearchMatches(text: String, query: String): Boolean = com.tmplayer.data.ChatSearch.matches(text, query)
 

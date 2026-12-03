@@ -330,13 +330,23 @@ async function searchChat(tg: TelegramClient, s: ChatState, query: string): Prom
             return absorb(r, s, [...hits, ...photoHits, ...neighbours], s.hits)
         }
         if (st.spelling === null) {
-            for (const spelling of r.chatSearchSpellings(query)) {
+            const spellings = r.chatSearchSpellings(query)
+            for (const [index, spelling] of spellings.entries()) {
                 const feeds: Feed[] = [VIDEO_FILTER, DOC_FILTER].map((filter) => ({ filter, next: undefined, done: false }))
                 const added = await pageOf(spelling, feeds)
                 if (!r.rank(added.map((v) => `${v.title} ${v.fileName} ${v.caption}`), query).length) continue
                 st.spelling = spelling
                 st.feeds = feeds
                 st.done = feeds.every((f) => f.done)
+                // The release spellings still to come, their first page once (HX98): the words as
+                // typed find the captioned small copies, and "Harbour.Notes.2160p.mkv" answers only
+                // the dotted spelling. A failure of one leaves what was found standing.
+                const later = new Set(spellings.slice(index + 1))
+                for (const other of r.chatSearchReleaseSpellings(query)) {
+                    if (!later.has(other)) continue
+                    const once: Feed[] = [VIDEO_FILTER, DOC_FILTER].map((filter) => ({ filter, next: undefined, done: false }))
+                    await pageOf(other, once).catch(() => [])
+                }
                 return
             }
             st.done = true
@@ -672,8 +682,36 @@ export async function across(
                 // A photo whose caption names the title leads to its album's videos; beside a query
                 // only, and a failure of this search leaves the others' answer standing.
                 query ? tg.searchGlobal({ query, filter: PHOTO_FILTER, limit: ALBUM_READS * 2 }).catch(() => []) : Promise.resolve([]),
-            ]).then(async ([a, b, c]) => {
-                const found = [...a, ...b] as Message[]
+                // The release spellings ("harbour.notes", "harbour_notes"), asked beside the words
+                // (HX98): a release-named file is one word to Telegram, so the words as typed found
+                // the small captioned copies and never the large files. A failure of one leaves the
+                // rest standing, and a hit counts only when its own name or caption has the words.
+                Promise.all(
+                    r.chatSearchReleaseSpellings(query).map((spelling) =>
+                        (own
+                            ? inAddedChats(tg, spelling, own)
+                            : Promise.all([
+                                  tg.searchGlobal({ query: spelling, filter: VIDEO_FILTER, limit }),
+                                  tg.searchGlobal({ query: spelling, filter: DOC_FILTER, limit }),
+                              ]).then(([v, d]) => [...v, ...d] as Message[])
+                        ).catch(() => [] as Message[]),
+                    ),
+                ).then((answers) =>
+                    answers.flat().filter((msg) => {
+                        const m = msg.media
+                        const name = m && (m.type === 'video' || m.type === 'document') ? (m.fileName ?? '') : ''
+                        return r.chatSearchMatches(`${name} ${msg.text ?? ''}`, query)
+                    }),
+                ),
+            ]).then(async ([a, b, c, spelled]) => {
+                const seen = new Set([...a, ...b].map((m) => `${m.chat?.id}:${m.id}`))
+                const fresh = spelled.filter((m) => {
+                    const id = `${m.chat?.id}:${m.id}`
+                    if (seen.has(id)) return false
+                    seen.add(id)
+                    return true
+                })
+                const found = [...a, ...b, ...fresh] as Message[]
                 const photoHits = [...c] as Message[]
                 // One read of each hit's album, six a page: the search is kept two minutes, so it is read once.
                 const neighbours = query ? await albumNeighbours(tg, photoHits, found) : []

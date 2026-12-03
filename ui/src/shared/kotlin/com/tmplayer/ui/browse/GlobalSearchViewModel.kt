@@ -333,6 +333,11 @@ class GlobalSearchViewModel(
         cache?.update<Answer>(keyOf(query, filters)) { it?.copy(pages = it.pages + page, cursor = page.cursor) }
     }
 
+    /** A page of another spelling (HX98), kept with the answer for [query] while its cursor stays the words' own. */
+    private fun keepBeside(query: SearchQuery, filters: SearchFilters, page: AllChatsPage) {
+        cache?.update<Answer>(keyOf(query, filters)) { it?.copy(pages = it.pages + page) }
+    }
+
     private val _state = MutableStateFlow(GlobalSearchState())
     val state: StateFlow<GlobalSearchState> = _state.asStateFlow()
 
@@ -826,6 +831,22 @@ class GlobalSearchViewModel(
             serverQuery = query.server
             var page = fetch(serverQuery, AllChatsCursor(), filters)
             pages++
+            // The release spellings' first pages, asked even when the words as typed found
+            // something (HX98): a caption that names the title in plain words finds the small
+            // copies posted as videos, while the large files (a 4K release, the pieces of a split
+            // one) are named "Harbour.Notes.2160p.mkv", one word to Telegram, and were never seen.
+            val alsoSpelled = ArrayList<AllChatsPage>()
+            if (page.items.isNotEmpty()) {
+                for (spelling in GlobalSearch.variants(query.server)) {
+                    try {
+                        alsoSpelled += fetch(spelling, AllChatsCursor(), filters)
+                    } catch (e: CancellationException) {
+                        throw e
+                    } catch (_: Exception) {
+                        // The answer to the words as typed stands; a spelling that failed is not the search failing.
+                    }
+                }
+            }
             if (page.items.isEmpty()) {
                 // Telegram matches whole words, and to it "Harbour_Notes" is one: try the query
                 // spelled as release names spell it, then its longest word alone.
@@ -843,6 +864,14 @@ class GlobalSearchViewModel(
             cursor = page.cursor
             keepFirst(query, filters, page)
             absorb(page, keepTo = query, fresh = fresh)
+            for (spelled in alsoSpelled) {
+                // Matched here against the words (a spelling is looser than they are), and kept
+                // beside the answer without taking its cursor: Load more pages the words as typed.
+                val answering = spelled.copy(items = withContext(work) { spelled.items.filter { GlobalSearch.matchesLocally(it, query, onlineNames(it)) } })
+                if (answering.items.isEmpty()) continue
+                keepBeside(query, filters, answering)
+                absorb(answering, keepTo = query)
+            }
             _state.update { it.copy(searching = false, endReached = page.cursor.done) }
             while (GlobalSearch.wantsMore(_state.value.shown.size, pages, cursor.done)) {
                 _state.update { it.copy(stillSearching = true) }
