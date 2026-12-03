@@ -372,6 +372,19 @@ object Td {
     }
 
     /**
+     * The open profile is signing out (Forget account, HX112): its own pair goes with it, unless
+     * [keepPending] and the sign out is how a newly chosen pair is taken up, which then waits for the
+     * new database. A profile that is being removed passes false: nothing of it should stay.
+     */
+    suspend fun forgetApiPair(keepPending: Boolean = true) {
+        val file = apiPairFile() ?: return
+        withContext(Dispatchers.IO) {
+            if (keepPending) ApiPairStore.afterSignOut(file) else runCatching { file.delete() }
+        }
+        refreshApiPair()
+    }
+
+    /**
      * A new client over a new database, from a sign in step (nobody signed in): TDLib's destroy,
      * which needs no line to Telegram, unlike a log out. The sign in method chosen is kept.
      */
@@ -448,8 +461,6 @@ object Td {
             this.basePaths = paths
             this.currentPaths = AccountDirs.pathsFor(paths, Accounts.active)
         }
-        // A removed profile's own API pair goes with its database (HX112).
-        Accounts.onPurge { folder -> basePaths?.let { ApiPairStore.forget(it, folder) } }
         // Folders of profiles removed or half made before the last stop: never the open one's.
         // Once the platform's stores and caches are registered, so their copies go too (LOW 1).
         Accounts.book?.let { book -> scope.launch { Accounts.sweepOnceRegistered(book, paths) } }

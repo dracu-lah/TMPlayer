@@ -109,10 +109,12 @@ object AccountDirs {
 
     /**
      * Deletes a removed profile's database and files folders, and its downloads folder only when
-     * it is empty: downloads are the viewer's files, deleted only when Sign out was asked to.
+     * it is empty: downloads are the viewer's files, deleted only when Sign out was asked to. The
+     * viewer's own API pair beside the database goes with it (HX112), adopted profile or not.
      */
     fun wipe(paths: Paths) {
         runCatching { deleteTree(paths.databaseDir) }
+        ApiPairStore.forget(paths.databaseDir)
         runCatching { deleteTree(paths.filesDir) }
         runCatching { paths.downloadsDir.takeIf { it.isDirectory && it.list().isNullOrEmpty() }?.delete() }
     }

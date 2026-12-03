@@ -132,13 +132,92 @@ class ApiPairTest {
             assertTrue(ApiPairStore.write(adopted, ApiPairRecord(wanted = pair)))
             assertEquals(ApiPairRecord(wanted = pair), ApiPairStore.read(adopted))
             assertEquals(ApiPairRecord(), ApiPairStore.read(other))
-            assertFalse(java.io.File(dir, adopted.name + ".tmp").exists())
+            // No temporary copy left beside it.
+            assertEquals(listOf(adopted.name), dir.list()!!.toList())
+            // Written again over itself, in one step.
+            assertTrue(ApiPairStore.write(adopted, ApiPairRecord(wanted = pair, bound = pair)))
+            assertEquals(ApiPairRecord(wanted = pair, bound = pair), ApiPairStore.read(adopted))
+            assertEquals(listOf(adopted.name), dir.list()!!.toList())
             // Back to the built in pair: nothing is left on the disk.
             assertTrue(ApiPairStore.write(adopted, ApiPairRecord()))
             assertFalse(adopted.exists())
             // A file that is not ours, or too big, reads as built in.
             adopted.writeText("x".repeat(10_000))
             assertEquals(ApiPairRecord(), ApiPairStore.read(adopted))
+        } finally {
+            dir.deleteRecursively()
+        }
+    }
+
+    @Test
+    fun theFileIsOwnerOnlyFromTheStart() {
+        val dir = Files.createTempDirectory("api-pair-mode").toFile()
+        try {
+            val file = ApiPairStore.file(java.io.File(dir, "tdlib"))
+            assertTrue(ApiPairStore.write(file, ApiPairRecord(wanted = ApiPair.of(42, hash))))
+            if ("posix" in java.nio.file.FileSystems.getDefault().supportedFileAttributeViews()) {
+                assertEquals("rw-------", java.nio.file.attribute.PosixFilePermissions.toString(Files.getPosixFilePermissions(file.toPath())))
+            }
+            // The path an Android 6 or 7 takes, with no java.nio.file: locked before the secret goes in, then renamed over.
+            val legacy = java.io.File(dir, "legacy" + ApiPairStore.SUFFIX)
+            assertTrue(ApiPairStore.writeLegacy(dir, legacy, ApiPairRecord(wanted = ApiPair.of(7, other)).encode().toByteArray()))
+            assertEquals(ApiPairRecord(wanted = ApiPair.of(7, other)), ApiPairStore.read(legacy))
+            assertTrue(ApiPairStore.writeLegacy(dir, legacy, ApiPairRecord(bound = ApiPair.of(8, other)).encode().toByteArray()))
+            assertEquals(ApiPairRecord(bound = ApiPair.of(8, other)), ApiPairStore.read(legacy))
+            assertFalse(java.io.File(dir, legacy.name + ".tmp").exists())
+            if ("posix" in java.nio.file.FileSystems.getDefault().supportedFileAttributeViews()) {
+                assertEquals("rw-------", java.nio.file.attribute.PosixFilePermissions.toString(Files.getPosixFilePermissions(legacy.toPath())))
+            }
+        } finally {
+            dir.deleteRecursively()
+        }
+    }
+
+    @Test
+    fun aWipedProfileTakesItsPairWithItAdoptedOrNot() {
+        val base = TempPaths()
+        try {
+            val pair = ApiPair.of(42, hash)!!
+            val adopted = AccountDirs.pathsFor(base, Profile(id = "a", folder = null))
+            val named = AccountDirs.pathsFor(base, Profile(id = "b", folder = "p4k2q9"))
+            for (paths in listOf(adopted, named)) {
+                paths.databaseDir.mkdirs()
+                assertTrue(ApiPairStore.write(ApiPairStore.file(paths.databaseDir), ApiPairRecord(wanted = pair, bound = pair)))
+            }
+            AccountDirs.wipe(named)
+            assertFalse(ApiPairStore.file(named.databaseDir).exists())
+            assertTrue(ApiPairStore.file(adopted.databaseDir).exists())
+            AccountDirs.wipe(adopted)
+            assertFalse(ApiPairStore.file(adopted.databaseDir).exists())
+        } finally {
+            base.root.deleteRecursively()
+        }
+    }
+
+    @Test
+    fun forgetAccountDropsThePairUnlessTheSignOutIsHowANewOneIsTakenUp() {
+        val dir = Files.createTempDirectory("api-pair-signout").toFile()
+        try {
+            val pair = ApiPair.of(42, hash)!!
+            val newer = ApiPair.of(43, other)!!
+            for (database in listOf("tdlib", "tdlib-p4k2q9")) {
+                val file = ApiPairStore.file(java.io.File(dir, database))
+                // In use, nothing waiting: a plain sign out forgets it.
+                ApiPairStore.write(file, ApiPairRecord(wanted = pair, bound = pair))
+                ApiPairStore.afterSignOut(file)
+                assertFalse(database, file.exists())
+                // A new pair asked for while signed in: the sign out is what applies it, so it stays.
+                ApiPairStore.write(file, ApiPairRecord(wanted = newer, bound = pair))
+                ApiPairStore.afterSignOut(file)
+                assertEquals(database, ApiPairRecord(wanted = newer), ApiPairStore.read(file))
+                // And the next new database takes it.
+                assertEquals(Credentials(43, other), ApiPairStore.pick(builtIn, ApiPairStore.read(file), databaseOnDisk = false).credentials)
+                // Back to the built in one, asked for while signed in: nothing of the old pair is left after the sign out.
+                ApiPairStore.write(file, ApiPairRecord(wanted = null, bound = pair))
+                ApiPairStore.afterSignOut(file)
+                assertFalse(database, file.exists())
+                assertEquals(builtIn, ApiPairStore.pick(builtIn, ApiPairStore.read(file), databaseOnDisk = false).credentials)
+            }
         } finally {
             dir.deleteRecursively()
         }
