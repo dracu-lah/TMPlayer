@@ -2424,6 +2424,20 @@ fun SettingsScreen(
                         onClick = { com.tmplayer.ui.connect.ProxyScreenState.open = true },
                     )
                 }
+                // Beside the proxy (HX112): the viewer's own API ID, for a network that limits or blocks TMPlayer's.
+                item {
+                    val pair by com.tmplayer.data.Td.apiPair.collectAsStateWithLifecycle()
+                    ActionRow(
+                        title = s.apiidTitle,
+                        subtitle = when {
+                            pair.pending -> s.apiidPending
+                            pair.inUse != null -> s.apiidInUseOwn(pair.inUse?.id.toString())
+                            else -> s.apiidBuiltIn
+                        },
+                        icon = TmIcons.Lock,
+                        onClick = { com.tmplayer.ui.connect.ApiIdScreenState.open = true },
+                    )
+                }
                 // The logs to attach to that report (CP59), scrubbed of names and ids before they are written.
                 item {
                     ActionRow(

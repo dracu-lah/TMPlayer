@@ -215,6 +215,8 @@ private fun HelpBody(
                     Text(network, style = MaterialTheme.typography.labelMedium, color = Tone.muted.copy(alpha = 0.8f), textAlign = TextAlign.Center)
                 }
                 SetupButton(if (proxyOn) s.connectProxyOn else s.connectUseProxy, onClick = onOpenProxies)
+                // A network that limits or blocks TMPlayer's own API ID (HX112).
+                QuietButton(s.apiidTitle, onClick = { ApiIdScreenState.open = true })
                 sendLogs()
             }
         }

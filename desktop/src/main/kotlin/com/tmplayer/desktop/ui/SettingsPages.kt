@@ -837,6 +837,16 @@ internal fun TroubleshootingRows(state: ShellState) {
     Action(s.proxyTitle, if (proxyOn) s.proxyInUse else s.proxySettingsDetailOff, TmIcons.Wifi) {
         com.tmplayer.ui.connect.ProxyScreenState.open = true
     }
+    // Beside the proxy (HX112): the viewer's own API ID, for a network that limits or blocks TMPlayer's.
+    val pair by com.tmplayer.data.Td.apiPair.collectAsState()
+    val pairLine = when {
+        pair.pending -> s.apiidPending
+        pair.inUse != null -> s.apiidInUseOwn(pair.inUse?.id.toString())
+        else -> s.apiidBuiltIn
+    }
+    Action(s.apiidTitle, pairLine, TmIcons.Lock) {
+        com.tmplayer.ui.connect.ApiIdScreenState.open = true
+    }
     // The logs to attach to that report (CP59), scrubbed of names and ids before they are written.
     Action(s.logsSave, s.logsSaveDetail, TmIcons.Logs, end = RowEnd.None) {
         scope.launch {
