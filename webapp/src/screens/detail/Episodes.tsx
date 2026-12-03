@@ -2,11 +2,12 @@
 import { Round } from './Round'
 import { createMemo, createResource, createSignal, For, onCleanup, onMount, Show, untrack } from 'solid-js'
 import { A, useNavigate } from '@solidjs/router'
-import { Cancel01Icon, Clock01Icon, FilterHorizontalIcon, LeftToRightListBulletIcon, ListVideoIcon, Search01Icon, Tick02Icon } from '@hugeicons/core-free-icons'
+import { Cancel01Icon, Clock01Icon, FilterHorizontalIcon, LeftToRightListBulletIcon, ListVideoIcon, MoreVerticalIcon, Search01Icon, Tick02Icon } from '@hugeicons/core-free-icons'
 import { t } from '../../i18n'
 import { laterIds, setShowLater, setWatchedMany, showLaterId, watchedList, watchedTick } from '../../store'
 import { openListPicker } from '../Lists'
-import { showChoices, type MarkChoice } from '../showMarks'
+import { episodeChoices, showChoices, type MarkChoice } from '../showMarks'
+import { holdMenu, openVideoMenu } from '../../ui/CardMenu'
 import { agrees, counted, hasGaps, numbering, rekey, rows as guideRows, seasons as guideSeasons, seasonsFor, type HeldSeason, type ProviderEpisode, type Row as GuideRow, type SeasonStop } from '../seriesGuide'
 import { loadSeason } from '../seasonFetch'
 import { placeholder } from '../../../shared/animeGuide'
@@ -139,9 +140,35 @@ export function Episodes(props: { info: WatchInfo; current: VideoItem; extras: E
         setSaid(choice.watched ? t('series.marked_watched', { count: choice.episodes.length }) : t('series.marked_unwatched', { count: choice.episodes.length }))
     }
     const label = (c: MarkChoice<VideoItem>) =>
-        c.scope === 'season'
-            ? t(c.watched ? 'series.mark_season_watched' : 'series.mark_season_unwatched', { number: c.season ?? 1 })
-            : t(c.watched ? 'series.mark_show_watched' : 'series.mark_show_unwatched')
+        c.scope === 'through'
+            ? t('series.mark_through')
+            : c.scope === 'following'
+              ? t('series.mark_following')
+              : c.scope === 'season'
+                ? t(c.watched ? 'series.mark_season_watched' : 'series.mark_season_unwatched', { number: c.season ?? 1 })
+                : t(c.watched ? 'series.mark_show_watched' : 'series.mark_show_unwatched')
+    // An episode's own menu (HX108): a long press, a right click or a remote's held OK on its card.
+    // A video menu is one line away for what it had before; with nothing to mark the hold opens that.
+    const [held, setHeld] = createSignal<VideoItem | null>(null)
+    let episodeMenu!: HTMLDialogElement
+    const around = createMemo(() => {
+        const a = held()
+        return a ? episodeChoices(seasons(), a, watchedSet()) : []
+    })
+    const heldTitle = () => {
+        const v = held()
+        const ep = v && season()?.episodes.find((x) => x.item.messageId === v.messageId && x.item.chatId === v.chatId)
+        return ep ? t('series.episode_short', { season: shown(), episode: numberOf(ep.code) }) : ''
+    }
+    const openEpisode = (item: VideoItem) => {
+        setHeld(item)
+        if (around().length) episodeMenu.showModal()
+        else openVideoMenu(item)
+    }
+    const pickAround = (choice: MarkChoice<VideoItem>) => {
+        episodeMenu.close()
+        pick(choice)
+    }
     return (
         <section class="detail-episodes" id="detail-episodes">
             <h2 class="detail-section with-icon">
@@ -234,6 +261,28 @@ export function Episodes(props: { info: WatchInfo; current: VideoItem; extras: E
                     </Show>
                 </div>
             </Show>
+            <dialog class="confirm card-menu" ref={episodeMenu} aria-labelledby="episode-menu-title" onClick={(e) => e.target === episodeMenu && episodeMenu.close()}>
+                <h2 id="episode-menu-title">{heldTitle()}</h2>
+                <p class="muted">{props.info.title}</p>
+                <For each={around()}>
+                    {(c) => (
+                        <button class="menu-row" type="button" onClick={() => pickAround(c)}>
+                            <Icon icon={Tick02Icon} size={22} />
+                            <span>
+                                {label(c)}
+                                <small>{t('series.episodes_count', { count: c.episodes.length })}</small>
+                            </span>
+                        </button>
+                    )}
+                </For>
+                <button class="menu-row" type="button" onClick={() => { episodeMenu.close(); const v = held(); if (v) openVideoMenu(v) }}>
+                    <Icon icon={MoreVerticalIcon} size={22} />
+                    <span>{t('common.more_options')}</span>
+                </button>
+                <div class="confirm-buttons">
+                    <button class="link" type="button" onClick={() => episodeMenu.close()}>{t('common.cancel')}</button>
+                </div>
+            </dialog>
             <dialog class="confirm card-menu" ref={gapCard} aria-labelledby="gap-title" onClick={(e) => e.target === gapCard && gapCard.close()}>
                 <h2 id="gap-title">{gap() ? code(gap()!.number) : ''}</h2>
                 <p class="muted">{props.info.title}</p>
@@ -286,7 +335,7 @@ export function Episodes(props: { info: WatchInfo; current: VideoItem; extras: E
                                     const here = () => e.item.messageId === props.current.messageId && e.item.chatId === props.current.chatId
                                     return (
                                         <li>
-                                            <A class="episode" classList={{ playing: here() }} href={watchPath(e.item)} state={{ video: e.item }} aria-current={here() ? 'true' : undefined}>
+                                            <A class="episode" classList={{ playing: here() }} href={watchPath(e.item)} state={{ video: e.item }} aria-current={here() ? 'true' : undefined} {...holdMenu(() => openEpisode(e.item))}>
                                                 <HeldStill
                                                     item={e.item}
                                                     still={meta().get(line.number)?.still ?? null}
