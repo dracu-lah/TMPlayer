@@ -122,6 +122,8 @@ export function Episodes(props: { info: WatchInfo; current: VideoItem; extras: E
     const spokenUpcoming = (n: number, airDate: string | null) => t('series.gap_spoken_upcoming', { number: n, date: airDate ? day(airDate) : t('detail.upcoming') })
     const [seen] = createResource(watchedTick, async () => new Set((await watchedList()).map((w) => `${w.chatId}:${w.messageId}`)))
     const watchedSet = () => seen.latest ?? new Set<string>()
+    // Until the watched list has answered the set is empty, and every episode would be offered as unwatched: the mark actions wait for it.
+    const seenReady = () => seen.latest !== undefined
     const seasons = () => props.info.seasons.map((s) => ({ number: s.number, episodes: s.episodes.map((e) => e.item) }))
     const choices = createMemo(() => {
         const all = seasons()
@@ -161,6 +163,8 @@ export function Episodes(props: { info: WatchInfo; current: VideoItem; extras: E
         return ep ? t('series.episode_short', { season: shown(), episode: numberOf(ep.code) }) : ''
     }
     const openEpisode = (item: VideoItem) => {
+        // Before the watched list is in, the hold has nothing true to offer: it does nothing rather than offer watched episodes in its ranges.
+        if (!seenReady()) return
         setHeld(item)
         if (around().length) episodeMenu.showModal()
         else openVideoMenu(item)
@@ -176,7 +180,7 @@ export function Episodes(props: { info: WatchInfo; current: VideoItem; extras: E
                 {t('detail.episodes')}
             </h2>
             <div class="detail-rounds show-actions">
-                <Round icon={Tick02Icon} label={t('series.mark_title')} on={choices().length > 0 && choices().every((c) => !c.watched)} onClick={() => marks.showModal()} />
+                <Round icon={Tick02Icon} label={t('series.mark_title')} on={choices().length > 0 && choices().every((c) => !c.watched)} onClick={() => marks.showModal()} disabled={!seenReady()} />
                 <Round
                     icon={Clock01Icon}
                     label={showLater() ? t('detail.watch_later_remove') : t('detail.watch_later_add')}
