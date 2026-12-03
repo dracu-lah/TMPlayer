@@ -3349,7 +3349,8 @@ class PlayerActivity : FragmentActivity(), TrackPickerHost {
                 positionMs = { playing?.currentPosition ?: 0L },
                 durationMs = { playing?.duration?.takeIf { it > 0 } ?: 0L },
                 onSeekTo = { at -> if (!refuseSeek()) playing?.seekTo(at) },
-                onHold = ::holdFastForward,
+                onHold = { holding -> holdFastForward(holding, withRail = true) },
+                onHoldSpeed = ::holdAtSpeed,
                 onTapControls = ::toggleControls,
                 onTogglePlay = ::togglePlaybackFromPicture,
                 isOnChrome = { x, y ->
@@ -3454,7 +3455,11 @@ class PlayerActivity : FragmentActivity(), TrackPickerHost {
      */
     private fun togglePlayback() {
         val exo = playing ?: return
-        val nowPlaying = !exo.isPlaying
+        val nowPlaying = PauseControls.pressResumes(
+            isPlaying = exo.isPlaying,
+            playWhenReady = exo.playWhenReady,
+            buffering = exo.playbackState == Player.STATE_BUFFERING,
+        )
         if (!nowPlaying) raiseRowForPause()
         if (nowPlaying) exo.play() else exo.pause()
     }
@@ -4132,18 +4137,26 @@ class PlayerActivity : FragmentActivity(), TrackPickerHost {
         holdFastForward(false)
     }
 
-    private fun holdFastForward(holding: Boolean) {
+    private fun holdFastForward(holding: Boolean, withRail: Boolean = false) {
         val exo = playing ?: return
         if (holding) {
-            val speed = touchPrefs.holdSpeed.takeIf { it > 0f } ?: TouchPrefs.HOLD_DEFAULT
+            // The rail's step for the setting (1.5x, 2x or 3x are all on it), so the two agree.
+            val speed = HoldRail.SPEEDS.getOrNull(HoldRail.startIndex(touchPrefs.holdSpeed)) ?: TouchPrefs.HOLD_DEFAULT
             exo.setPlaybackSpeed(speed)
             // The picture is what the viewer is skimming; the row would only be in the way.
             controls?.hideAnimated()
-            feedback?.holdStarted(speed)
+            feedback?.holdStarted(speed, withRail)
         } else {
             exo.setPlaybackSpeed(playbackSpeed)
             feedback?.holdEnded()
         }
+    }
+
+    /** The held finger slid along the rail ([HoldRail]): this speed now, until it lifts. */
+    private fun holdAtSpeed(speed: Float) {
+        val exo = playing ?: return
+        exo.setPlaybackSpeed(speed)
+        feedback?.holdSpeed(speed)
     }
 
     /**
@@ -4796,7 +4809,13 @@ class PlayerActivity : FragmentActivity(), TrackPickerHost {
                     .build()
                 return DefaultAudioSink.Builder(context)
                     .setEnableFloatOutput(enableFloatOutput)
-                    .setEnableAudioOutputPlaybackParameters(enableAudioTrackPlaybackParams)
+                    // On a phone the speed goes to the AudioTrack itself (HX105). Through Media3's own
+                    // processor a new speed only reached the ear, and the picture that follows the
+                    // sound's clock, once the 1.5 s of sound already in the track had played out
+                    // ([PCM_BUFFER_US]): that was the lag after a held finger went down and after it
+                    // lifted. A bitstream keeps the processor path (Media3 decides per output), and a
+                    // television is left as it was, its held key included.
+                    .setEnableAudioOutputPlaybackParameters(enableAudioTrackPlaybackParams || !FormFactor.isTv(context))
                     .setAudioProcessors(processors)
                     // Passthrough off (A2, or Settings): the output takes PCM only.
                     .setAudioOutputProvider(PcmOnlyOutputProvider.of(output, policy.passthroughOff))
