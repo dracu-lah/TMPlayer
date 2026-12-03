@@ -42,4 +42,29 @@ object OpeningStall {
         !local && nowMs - lastProgressAtMs >= NUDGE_MS
 
     fun reason(link: TelegramLink): Reason = if (link.isUp) Reason.Slow else Reason.NoLine
+
+    /**
+     * How long the nudge watches TDLib's count of a file's bytes before it decides the download is
+     * stuck rather than slow ([stillArriving]).
+     */
+    const val ARRIVING_SAMPLE_MS = 1_500L
+
+    /**
+     * Whether a download the player waits on is still bringing bytes, however slowly: TDLib calls
+     * it active and its count of bytes on the disk grew from [before] to [after] over
+     * [ARRIVING_SAMPLE_MS]. Such a download is Telegram's cap on an account without Premium, or a
+     * slow line, and the nudge leaves it running: dropping it throws away the parts in flight, and
+     * a stall that is only slow became one that never ended (HX111, desktop on Windows, 2026-12-03).
+     * Negative counts (a garbled answer) say nothing is arriving.
+     */
+    fun stillArriving(active: Boolean, before: Long, after: Long): Boolean =
+        active && before >= 0 && after > before
+
+    /**
+     * Whether the stall panel should say the longer line: Try again was pressed in this wait already
+     * ([tries]) and the line to Telegram is up, so it is not the connection. What is left is a
+     * network that blocks the server holding this video, or Telegram not sending it, and the viewer
+     * is told so with what to try, instead of the same "hasn't started yet" every ten seconds.
+     */
+    fun saysBlocked(tries: Int, link: TelegramLink): Boolean = tries > 0 && link.isUp
 }

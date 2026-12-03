@@ -1266,7 +1266,9 @@ object Td {
         if (_auth.value !is AuthState.Connecting) {
             // On a sign in screen with no line: the client is fine, its sockets are not. Telling
             // it the network again reopens every connection at once instead of after its backoff.
-            Logger.i(TAG, "no line to Telegram; reopening connections")
+            // The line's state goes in the log as it is: the stream's nudge comes here with the
+            // line up too, and "no line" there sent a reader of the log the wrong way (HX111).
+            Logger.i(TAG, "reopening connections; line to Telegram: ${_link.value}")
             tellNetworkType(td, force = true)
             return
         }
@@ -1278,13 +1280,48 @@ object Td {
      * A video's bytes stopped coming ([OpeningStall.nudgeDue]): the connections reopened once, as
      * the stall sheet's Try again does, before the sheet is shown at all. TDLib's download carries
      * on over the new connections by itself.
+     *
+     * Nothing the player is reading is cancelled here: no read, and no download that is still
+     * bringing bytes. With [fileId], TDLib's count of the file's bytes is watched for
+     * [OpeningStall.ARRIVING_SAMPLE_MS] first and written to the log (what a report from a slow
+     * line needs to tell a cap from a block), and the download is dropped ([dropStalledDownload])
+     * only when [dropDownload] and nothing arrived ([OpeningStall.stillArriving]). The desktop's
+     * reads re-aim the download themselves ([com.tmplayer.player.TdByteWindow.awaitBytesAt]), so it
+     * passes false and gets the log line alone.
      */
-    fun nudgeForStream(fileId: Int = 0) {
+    fun nudgeForStream(fileId: Int = 0, dropDownload: Boolean = true) {
         Logger.i(TAG, "a video's bytes stopped; reopening connections")
         scope.launch {
+            val arriving = if (fileId > 0) runCatching { sampleArriving(fileId) }.getOrDefault(false) else false
             runCatching { retryConnecting() }
-            runCatching { dropStalledDownload(fileId) }
+            if (dropDownload && !arriving) runCatching { dropStalledDownload(fileId) }
         }
+    }
+
+    /**
+     * Whether [fileId]'s download brings bytes over [OpeningStall.ARRIVING_SAMPLE_MS], logged with
+     * TDLib's own figures. False when there is no client or TDLib cannot say.
+     */
+    private suspend fun sampleArriving(fileId: Int): Boolean {
+        val td = current ?: return false
+        val before = td.getFile(fileId).valueOrNull ?: return false
+        delay(OpeningStall.ARRIVING_SAMPLE_MS)
+        val after = td.getFile(fileId).valueOrNull ?: return false
+        val arriving = OpeningStall.stillArriving(
+            active = after.local.isDownloadingActive,
+            before = before.local.downloadedSize,
+            after = after.local.downloadedSize,
+        )
+        val size = if (after.size > 0) after.size else after.expectedSize
+        val moved = (after.local.downloadedSize - before.local.downloadedSize).coerceAtLeast(0)
+        Logger.i(
+            TAG,
+            "file $fileId: ${after.local.downloadedSize / 1024} of ${size / 1024} KB on the disk, " +
+                "${moved / 1024} KB in ${OpeningStall.ARRIVING_SAMPLE_MS} ms, " +
+                "downloading ${after.local.isDownloadingActive}, line ${_link.value}, " +
+                "speed limited ${speedLimitedNow()}" + if (arriving) "; still arriving, so the download is kept" else "",
+        )
+        return arriving
     }
 
     /**
