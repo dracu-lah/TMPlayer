@@ -121,6 +121,14 @@ Found while pinning the table (WP-69):
   Home, search results and list tiles have no tip and no pill: they rely on Menu or a held OK (and
   the details page's row), so a Google TV remote reaches their options from the video's page.
 
+- **The end screen (HX107).** After the last video, or a single one, with no next episode to play
+  by itself, the shared `PlayerEndScreen` (`PlayerEndHost` over the status sheet) takes the keys, no
+  key is bound for it: focus starts on Replay, Left and Right move between Replay and Back and along a
+  row, Down from either goes to the first card of the first row (and to a "Next: episode" button first
+  when Autoplay next is off), Up and Down walk the rows, OK plays or replays, Back leaves to where the
+  player was opened from (`leaveByBack`), and the content scrolls to the focused card. Pinned by
+  `PlayerEndHostTest` (TV) and the desktop `PlayerEndScreenTest`.
+
 ## Who may claim a key today
 
 The test lists, per key, the source files that bind it. A file not on the list that starts binding
