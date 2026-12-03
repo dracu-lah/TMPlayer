@@ -99,6 +99,7 @@ import com.tmplayer.player.SyncDelays
 import com.tmplayer.player.TouchPrefs
 import com.tmplayer.player.TrackPreferences
 import com.tmplayer.player.TrackRules
+import com.tmplayer.player.SeriesShape
 import com.tmplayer.player.VideoScale
 import com.tmplayer.platform.Logger
 import kotlinx.coroutines.flow.distinctUntilChanged
@@ -320,8 +321,6 @@ private class PlayerUi(
     var openingStartMs by mutableStateOf(0L)
     val openingBytesAt = longArrayOf(0L)
     var episodes by mutableStateOf(Episodes())
-    // A fixed picture shape (16:9, 4:3...) picked in this player, which the next video keeps.
-    val heldShape = arrayOfNulls<VideoScale>(1)
     // The media handed on to a Telegram copy before it ever opened, whose leaving saves nothing.
     val neverOpened = arrayOfNulls<PlayerMedia>(1)
     var resumedFrom by mutableStateOf<Long?>(null)
@@ -487,7 +486,6 @@ private class PlayerSession(
     var openingStartMs by ui::openingStartMs
     val openingBytesAt = ui.openingBytesAt
     var episodes by ui::episodes
-    val heldShape = ui.heldShape
     val neverOpened = ui.neverOpened
     var resumedFrom by ui::resumedFrom
     var autoplayNext by ui::autoplayNext
@@ -1052,9 +1050,8 @@ private class PlayerSession(
         resetZoom(say = false)
         engine.setScale(scale)
         showFlash(Flash.Kind.Text, scale.label)
-        // A fixed shape is for this player only; the other three are kept for every video.
-        heldShape[0] = scale.takeIf { it.fixed }
-        if (!scale.fixed) playerScope.launch { runCatching { settings.setVideoScale(scale.name) } }
+        // Held for every episode of this series folder, in memory only (HX102).
+        SeriesShape.process.picked(seriesKey, scale)
     }
 
     fun setVolume(value: Int) {
@@ -2563,9 +2560,9 @@ private fun PlayerSession.Opening() {
             speed = runCatching { settings.openingSpeed(resumed?.speed, speedScopes) }
                 .getOrDefault(resumed?.speed ?: PlaybackSpeed.DEFAULT)
                 .coerceIn(SeekMath.MIN_SPEED, SeekMath.MAX_SPEED),
-            // A fixed shape chosen in this player carries to the next episode; a new player starts
-            // from the last of Original, Fill and Stretch (HX16).
-            scale = heldShape[0] ?: runCatching { VideoScale.remembered(settings.videoScaleNow()) }.getOrDefault(VideoScale.Fit),
+            // Original, unless the viewer picked a shape in this series folder: it holds for each of
+            // its episodes, another series opens on Original again (HX102).
+            scale = SeriesShape.process.opening(seriesKey),
             downmix = prefs.now.downmix,
             volume = prefs.now.volume,
             muted = prefs.now.muted,
