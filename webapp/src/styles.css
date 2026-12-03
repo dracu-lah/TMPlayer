@@ -585,8 +585,8 @@ html[data-form=tv] .panel .set-block-title { font-size: calc(var(--dp) * 16); li
 .set-page-title { font-size: 1.5rem; line-height: 2rem; font-weight: 400; padding: 0 4px; }
 .set-card { background: var(--surface); border-radius: 24px; overflow: hidden; display: flex; flex-direction: column; }
 .set-card > * { position: relative; }
-.set-card > * + *::before { content: ''; position: absolute; top: 0; left: 68px; right: 0; border-top: 1px solid var(--line); }
-.set-card > .set-block::before { left: 16px; }
+/* The line between two rows runs the card's full width, both sides (it started at the words and read as a broken border, HX117). */
+.set-card > * + *::before { content: ''; position: absolute; top: 0; inset-inline: 0; border-top: 1px solid var(--line); }
 .set-row {
   display: flex; align-items: center; gap: 16px; width: 100%; min-height: 72px; padding: 12px 16px; border: 0; background: none;
   color: inherit; text-align: start; text-decoration: none; font: inherit; cursor: pointer; transition: background var(--fast);
@@ -609,7 +609,7 @@ html[data-form=tv] .panel .set-block-title { font-size: calc(var(--dp) * 16); li
 /* Settings > Home, Order of rows: a row's name, then Move up and Move down. */
 .order-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; }
 .order-row { display: flex; align-items: center; gap: 4px; min-height: 56px; padding: 4px 8px 4px 16px; position: relative; }
-.order-row + .order-row::before { content: ''; position: absolute; top: 0; left: 16px; right: 0; border-top: 1px solid var(--line); }
+.order-row + .order-row::before { content: ''; position: absolute; top: 0; inset-inline: 0; border-top: 1px solid var(--line); }
 :root[data-form="desktop"] .order-row { cursor: grab; }
 .order-dragging { opacity: 0.5; }
 .order-move { flex: none; display: grid; place-items: center; width: 44px; height: 44px; border: 0; border-radius: 999px; background: none; color: var(--fg); cursor: pointer; }

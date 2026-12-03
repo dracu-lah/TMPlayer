@@ -62,6 +62,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.SnackbarResult
+import com.tmplayer.ui.components.showTimed
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -259,7 +260,7 @@ internal fun PhoneSearchScreen(
                         onClearAll = {
                             val before = onClearRecent()
                             scope.launch {
-                                val answer = snackbar.showSnackbar(s.searchRecentCleared, actionLabel = s.searchUndo)
+                                val answer = snackbar.showTimed(s.searchRecentCleared, actionLabel = s.searchUndo)
                                 if (answer == SnackbarResult.ActionPerformed) onRestoreRecent(before)
                             }
                         },

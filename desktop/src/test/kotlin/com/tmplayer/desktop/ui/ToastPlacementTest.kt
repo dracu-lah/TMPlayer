@@ -17,6 +17,8 @@ import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performMouseInput
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.test.runComposeUiTest
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
@@ -134,5 +136,59 @@ class ToastPlacementTest {
 
     private fun androidx.compose.ui.test.SemanticsNodeInteraction.performClickCompat() {
         performClick()
+    }
+
+    /** Waits (the clock moving) until nothing says [text], and returns the milliseconds of test time it took. */
+    private fun androidx.compose.ui.test.ComposeUiTest.goneIn(text: String): Long {
+        val from = mainClock.currentTime
+        mainClock.autoAdvance = true
+        // The dismissal resumes the notice's coroutine on the real main dispatcher, so the last step is awaited.
+        waitUntil(timeoutMillis = 20_000) { onAllNodes(hasText(text)).fetchSemanticsNodes().isEmpty() }
+        return mainClock.currentTime - from
+    }
+
+    @Test
+    fun `a toast with an action goes by itself after 8 s, not before, and a plain one after 4 s`() = runComposeUiTest {
+        open(barHeight = 62)
+        runOnIdle { undoToast("Chat hidden", "Undo") { undone++ } }
+        waitUntil(timeoutMillis = 20_000) { onAllNodes(hasText("Chat hidden")).fetchSemanticsNodes().isNotEmpty() }
+        val start = mainClock.currentTime
+        mainClock.autoAdvance = false
+        mainClock.advanceTimeBy(7_000)
+        onNodeWithText("Chat hidden").assertExists()
+        mainClock.advanceTimeBy(1_200)
+        goneIn("Chat hidden")
+        val took = mainClock.currentTime - start
+        assertTrue("went at about 8 s, not before and not 3 s after: $took", took in 7_900L..9_500L)
+        assertEquals("timing out is not pressing Undo", 0, undone)
+
+        mainClock.autoAdvance = true
+        runOnIdle { toast("Copied", ToastKind.Success) }
+        waitUntil(timeoutMillis = 20_000) { onAllNodes(hasText("Copied")).fetchSemanticsNodes().isNotEmpty() }
+        val shownAt = mainClock.currentTime
+        mainClock.autoAdvance = false
+        mainClock.advanceTimeBy(3_000)
+        onNodeWithText("Copied").assertExists()
+        mainClock.advanceTimeBy(1_200)
+        goneIn("Copied")
+        val plain = mainClock.currentTime - shownAt
+        assertTrue("a plain toast went at about 4 s: $plain", plain in 3_900L..5_500L)
+    }
+
+    @Test
+    fun `the timer stands still while the mouse is over the toast`() = runComposeUiTest {
+        open(barHeight = 62)
+        runOnIdle { toast("Copied", ToastKind.Success) }
+        waitUntil(timeoutMillis = 20_000) { onAllNodes(hasText("Copied")).fetchSemanticsNodes().isNotEmpty() }
+        mainClock.autoAdvance = false
+        mainClock.advanceTimeBy(500)
+        onNodeWithText("Copied").performMouseInput { moveTo(center) }
+        mainClock.advanceTimeBy(20_000)
+        onNodeWithText("Copied").assertExists()
+        onNodeWithText("Copied").performMouseInput { moveTo(Offset(-50f, -50f)) }
+        mainClock.advanceTimeBy(3_000)
+        onNodeWithText("Copied").assertExists()
+        mainClock.advanceTimeBy(1_500)
+        goneIn("Copied")
     }
 }
