@@ -16,9 +16,9 @@ import { forgetTitle, setTitles, TITLES_MAX, titles } from './titles'
 // in from the file is the file's own) and keep the times the file gave.
 
 /** Removals the viewer made, by the apps' key, for the sync file (see `tombOf`); anything older than `since` is swept. */
-export async function syncTombs(since: number): Promise<{ list: 'watched' | 'later' | 'correction'; key: string; at: number }[]> {
-    const out: { list: 'watched' | 'later' | 'correction'; key: string; at: number }[] = []
-    for (const [prefix, list] of [['xw:', 'watched'], ['xl:', 'later'], ['xfix:', 'correction']] as const) {
+export async function syncTombs(since: number): Promise<{ list: 'watched' | 'later' | 'correction' | 'resume' | 'favourite'; key: string; at: number }[]> {
+    const out: { list: 'watched' | 'later' | 'correction' | 'resume' | 'favourite'; key: string; at: number }[] = []
+    for (const [prefix, list] of [['xw:', 'watched'], ['xl:', 'later'], ['xfix:', 'correction'], ['xr:', 'resume'], ['xs:', 'favourite']] as const) {
         for (const [k, at] of await allEntries<number>(prefix)) {
             if (typeof at !== 'number' || at < since) removeRaw(k)
             else out.push({ list, key: k.slice(prefix.length), at })

@@ -11,7 +11,7 @@ enum class SyncChoice(val code: String) {
     /** This device's Continue watching, Watch later and favourites; what only the file had goes, here and on the other devices. */
     KeepHere("here"),
 
-    /** The file's; what only this device had goes from it. */
+    /** The file's; what only this device had goes, here and on the other devices. */
     TakeThere("there"),
     ;
 
@@ -23,6 +23,29 @@ enum class SyncChoice(val code: String) {
 /** How many entries one side holds in each of the lists the viewer is asked about. */
 data class SyncSide(val resume: Int = 0, val watchLater: Int = 0, val favourites: Int = 0) {
     val total: Int get() = resume + watchLater + favourites
+}
+
+/**
+ * The viewer's answer kept until the sync that applies it goes through (HX96 review): a failed try
+ * does not lose it, and the question is not asked again. [fileAt] is the time of the file it
+ * answered ([SyncConflict.at]): once another device has written the file since, the answer no
+ * longer fits what was shown, and the question is asked again. [answeredAt] tells the backup taken
+ * for this answer ([SyncAnswerBackup]) from an older one.
+ */
+data class SyncAnswer(val choice: SyncChoice, val fileAt: Long, val answeredAt: Long) {
+    fun encode(): String = "${choice.code}|$fileAt|$answeredAt"
+
+    companion object {
+        fun decode(text: String?): SyncAnswer? {
+            val parts = text?.takeIf { it.length <= 100 }?.split('|') ?: return null
+            if (parts.size != 3) return null
+            return SyncAnswer(
+                choice = SyncChoice.ofCode(parts[0]) ?: return null,
+                fileAt = parts[1].toLongOrNull()?.takeIf { it >= 0 } ?: return null,
+                answeredAt = parts[2].toLongOrNull()?.takeIf { it >= 0 } ?: return null,
+            )
+        }
+    }
 }
 
 /**
@@ -38,13 +61,29 @@ data class SyncConflict(
     val there: SyncSide,
     /** This device had never synced before (or turned sync on again): the first sync with local history. */
     val firstSync: Boolean,
+    /**
+     * What only this device holds and what only the file holds (HX96 review): what "Use the other
+     * device" and "Use this device" would take away from every device, said before either is done.
+     * Null for a question stored by a build that did not count it.
+     */
+    val onlyHere: SyncSide? = null,
+    val onlyThere: SyncSide? = null,
 ) {
+    /** What [choice] takes away from all the devices, or null when it takes nothing or is not known. */
+    fun removes(choice: SyncChoice): SyncSide? = when (choice) {
+        SyncChoice.Merge -> null
+        SyncChoice.KeepHere -> onlyThere
+        SyncChoice.TakeThere -> onlyHere
+    }
+
     fun encode(): String = JSONObject()
         .put("device", device.take(SyncConflicts.NAME_MAX))
         .put("at", at)
         .put("here", side(here))
         .put("there", side(there))
         .put("first", firstSync)
+        .apply { onlyHere?.let { put("onlyHere", side(it)) } }
+        .apply { onlyThere?.let { put("onlyThere", side(it)) } }
         .toString()
 
     private fun side(s: SyncSide) = JSONObject().put("resume", s.resume).put("later", s.watchLater).put("favourites", s.favourites)
@@ -71,6 +110,8 @@ data class SyncConflict(
                 here = side("here") ?: return null,
                 there = side("there") ?: return null,
                 firstSync = root.opt("first") as? Boolean ?: false,
+                onlyHere = side("onlyHere"),
+                onlyThere = side("onlyThere"),
             )
         }
     }
@@ -116,8 +157,54 @@ object SyncConflicts {
             here = side(local),
             there = side(remote),
             firstSync = first,
+            onlyHere = sideOf(onlyHere),
+            onlyThere = sideOf(onlyThere),
         )
     }
+
+    private fun sideOf(keys: List<Pair<SyncList, String>>) = SyncSide(
+        resume = keys.count { it.first == SyncList.Resume },
+        watchLater = keys.count { it.first == SyncList.WatchLater },
+        favourites = keys.count { it.first == SyncList.Favourite },
+    )
+
+    /**
+     * The two sides for a sync while a question waits (HX96 review): what loses nothing comes in.
+     * Of the main lists only the entries both sides hold (the newest of each wins); every other
+     * list joins; no removal of either side is taken in or written. What only one side holds is
+     * the question's, and stays out until it is answered.
+     */
+    fun pullOnly(local: SyncDocument, remote: SyncDocument): Pair<SyncDocument, SyncDocument> {
+        val here = keys(local)
+        return local.copy(removed = emptyList()) to remote.copy(
+            resume = remote.resume.filter { (SyncList.Resume to ProgressKeys.of(it.chatId, it.messageId)) in here },
+            watchLater = remote.watchLater.filter { (SyncList.WatchLater to it.id) in here },
+            favourites = remote.favourites.filterKeys { (SyncList.Favourite to it.toString()) in here },
+            removed = emptyList(),
+        )
+    }
+
+    /**
+     * What a backup before a destructive answer keeps ([SyncAnswerBackup]): the main lists of both
+     * sides, the newest of each entry, no removals, nothing else. Restoring it puts back whatever
+     * either answer took away.
+     */
+    fun snapshot(local: SyncDocument, remote: SyncDocument, now: Long): SyncDocument {
+        fun main(doc: SyncDocument) = SyncDocument(account = doc.account, resume = doc.resume, watchLater = doc.watchLater, favourites = doc.favourites)
+        return SyncDocuments.merge(main(local), main(remote), now).copy(account = local.account, updatedAt = now)
+    }
+
+    /**
+     * [snapshot] as a restore offers it to the merge: every entry dated just now, the order kept
+     * (the newest first, a millisecond apart), so it is newer than the removals the answer wrote.
+     */
+    fun restored(snapshot: SyncDocument, now: Long): SyncDocument = SyncDocument(
+        account = snapshot.account,
+        updatedAt = now,
+        resume = snapshot.resume.sortedByDescending { it.updatedAt }.mapIndexed { i, r -> r.copy(updatedAt = now - i) },
+        watchLater = snapshot.watchLater.sortedByDescending { it.addedAt }.mapIndexed { i, l -> l.copy(addedAt = now - i) },
+        favourites = snapshot.favourites.mapValues { now },
+    )
 
     /**
      * The two sides as the merge is to see them for [choice]: [SyncChoice.KeepHere] puts a removal in

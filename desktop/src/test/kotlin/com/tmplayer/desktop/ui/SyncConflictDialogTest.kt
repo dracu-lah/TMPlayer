@@ -36,7 +36,10 @@ import org.junit.Test
 @OptIn(ExperimentalTestApi::class)
 class SyncConflictDialogTest {
 
-    private val asked = SyncConflict("Mi TV", 1_780_000_000_000L, SyncSide(3, 1, 2), SyncSide(4, 0, 1), firstSync = true)
+    private val asked = SyncConflict(
+        "Mi TV", 1_780_000_000_000L, SyncSide(3, 1, 2), SyncSide(4, 0, 1), firstSync = true,
+        onlyHere = SyncSide(2, 1, 0), onlyThere = SyncSide(12, 0, 0),
+    )
 
     @Test
     fun theWordsAndEachAnswer() = runComposeUiTest {
@@ -53,10 +56,35 @@ class SyncConflictDialogTest {
         onNodeWithText(L.syncplaceConflictMessageFirst).assertExists()
         onNodeWithText(L.syncplaceConflictThere("Mi TV")).assertExists()
         onNodeWithText(L.syncplaceConflictCounts(3, 1, 2), substring = true).assertExists()
+        // "Use Mi TV" takes what only this device has from every device: it asks once more, with the
+        // counts, and Back goes back to the three answers (HX96 review).
         onNodeWithTag(SyncConflictTags.THERE).performClick()
+        waitForIdle()
+        assertNull(chosen)
+        onNodeWithText(L.syncplaceConflictConfirmTitle).assertExists()
+        onNodeWithText(L.syncplaceConflictConfirmThere(L.syncplaceConflictCounts(2, 1, 0))).assertExists()
+        onNodeWithTag(SyncConflictTags.BACK).performClick()
+        waitForIdle()
+        onNodeWithTag(SyncConflictTags.MERGE).assertExists()
+        onNodeWithTag(SyncConflictTags.HERE).performClick()
+        waitForIdle()
+        onNodeWithText(L.syncplaceConflictConfirmHere(L.syncplaceConflictCounts(12, 0, 0))).assertExists()
+        onNodeWithTag(SyncConflictTags.BACK).performClick()
+        waitForIdle()
+        onNodeWithTag(SyncConflictTags.THERE).performClick()
+        waitForIdle()
+        onNodeWithTag(SyncConflictTags.CONFIRM).performClick()
         waitForIdle()
         assertEquals(SyncChoice.TakeThere, chosen)
         assertEquals(0, later)
+
+        // Merge loses nothing: one press.
+        chosen = null
+        open = true
+        waitUntilExactlyOneExists(hasTestTag(SyncConflictTags.MERGE), 10_000)
+        onNodeWithTag(SyncConflictTags.MERGE).performClick()
+        waitForIdle()
+        assertEquals(SyncChoice.Merge, chosen)
 
         chosen = null
         open = true
@@ -89,5 +117,37 @@ class SyncConflictDialogTest {
         waitForIdle()
         assertNull(chosen)
         assertEquals(1, later)
+    }
+
+    @Test
+    fun underARemoteTheSecondPressStartsOnBackAndBackReturnsToTheAnswer() = runComposeUiTest {
+        var chosen: SyncChoice? = null
+        setContent {
+            ProvideStrings {
+                CompositionLocalProvider(LocalRemoteArrows provides true) {
+                    SyncConflictDialog(asked, onChoose = { chosen = it }, onLater = {})
+                }
+            }
+        }
+        waitUntilExactlyOneExists(hasTestTag(SyncConflictTags.MERGE), 10_000)
+        waitForIdle()
+        onNodeWithTag(SyncConflictTags.MERGE).performKeyInput { pressKey(Key.DirectionDown) }
+        waitForIdle()
+        onNodeWithTag(SyncConflictTags.HERE).performKeyInput { pressKey(Key.Enter) }
+        waitForIdle()
+        // The safe press is the one under the remote.
+        onNodeWithTag(SyncConflictTags.BACK).assertIsFocused()
+        onNodeWithTag(SyncConflictTags.BACK).performKeyInput { pressKey(Key.Enter) }
+        waitForIdle()
+        onNodeWithTag(SyncConflictTags.HERE).assertIsFocused()
+        assertNull(chosen)
+        onNodeWithTag(SyncConflictTags.HERE).performKeyInput { pressKey(Key.Enter) }
+        waitForIdle()
+        onNodeWithTag(SyncConflictTags.BACK).performKeyInput { pressKey(Key.DirectionDown) }
+        waitForIdle()
+        onNodeWithTag(SyncConflictTags.CONFIRM).assertIsFocused()
+        onNodeWithTag(SyncConflictTags.CONFIRM).performKeyInput { pressKey(Key.Enter) }
+        waitForIdle()
+        assertEquals(SyncChoice.KeepHere, chosen)
     }
 }

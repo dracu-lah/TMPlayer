@@ -90,4 +90,30 @@ class ChatGridDiskTest {
             FileIdScope.started(before)
         }
     }
+
+    /**
+     * HX96 review (2026-12-03): the stamp keeps this process, not only the client generation. Every
+     * run counts its clients from the same start, so the first client of the next launch has the
+     * generation of this one; TDLib's file database does not keep the integer ids across restarts
+     * ([FileIdScope]), so a cache written by an earlier run with the same generation must still
+     * drop its picture ids.
+     */
+    @Test
+    fun anEarlierRunWithTheSameGenerationIsAnotherClient() {
+        val item = MediaItem(
+            chatId = 9, messageId = 78, fileId = 5, title = "Harbour Days", sizeBytes = 1_000, durationSec = 60,
+            mimeType = "video/mp4", thumbnailFileId = 3, miniThumbnail = byteArrayOf(1), date = 10, fileName = "a.mp4",
+        )
+        val grid = ChatGrid(items = listOf(item), cursors = MediaCursors(), endReached = false)
+        val gridText = ChatGridDisk.encode(listOf(SavedGrid(9, 0, grid, 1)))
+        val token = FileIdScope.token
+        assertTrue(token.endsWith(":${FileIdScope.generation}"))
+        assertTrue(token.substringBeforeLast(':').isNotBlank())
+        val earlierRun = gridText.replace(token, "earlier-run:${FileIdScope.generation}")
+        assertTrue(earlierRun != gridText)
+        assertEquals(3, ChatGridDisk.decode(gridText).single().grid.items.single().thumbnailFileId)
+        val read = ChatGridDisk.decode(earlierRun).single().grid.items.single()
+        assertEquals(0, read.thumbnailFileId)
+        assertEquals(5, read.fileId)
+    }
 }

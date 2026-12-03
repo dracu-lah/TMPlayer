@@ -28,14 +28,28 @@ export function Search() {
     // "Search my other chats" (HX62): the same words over every chat, once. The next words go back to the added chats.
     const [everyChatFor, setEveryChatFor] = createSignal('')
     const everyChat = () => !!params.q && everyChatFor() === params.q.trim()
-    const [results, { refetch }] = createResource(
+    // Each ask's number, so the release spellings' answer of an older ask never lands over a newer one.
+    let asked = 0
+    const [results, { refetch, mutate }] = createResource(
         () => {
             const q = params.q?.trim()
             // The added chats travel with every ask, even one the gate itself did not change (a watched tick): `addedView()` is cheap.
             return q ? ([q, addedMode(), [...(addedIds() ?? [])].join(), everyChat()] as const) : false
         },
         // A search names the video the viewer is after, so the size floor stands aside for it (as the apps' chat search).
-        async ([q, , , wide]) => api.search(q, { minBytes: 0, maxBytes: Number.MAX_SAFE_INTEGER, added: addedView(), ...(await progress()) }, wide),
+        async ([q, , , wide]) => {
+            const ask = ++asked
+            const view = { minBytes: 0, maxBytes: Number.MAX_SAFE_INTEGER, added: addedView(), ...(await progress()) }
+            const first = await api.search(q, view, wide)
+            // The release spellings (HX98) once this answer is on screen: the large release-named files join it, and a failure leaves it as it is.
+            if (first.spellingsPending) {
+                api.search(q, view, wide, true).then(
+                    (more) => ask === asked && mutate(more),
+                    () => undefined,
+                )
+            }
+            return first
+        },
     )
     onBackOnline(() => results.error && refetch())
     let debounce = 0

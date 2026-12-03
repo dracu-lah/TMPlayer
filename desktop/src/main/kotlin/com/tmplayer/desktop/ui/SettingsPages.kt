@@ -580,6 +580,7 @@ internal fun AccountRows(state: ShellState) {
     val resumeSyncStatus by settings.resumeSyncStatus.collectAsState(initial = null)
     val resumeSyncAt by settings.resumeSyncAt.collectAsState(initial = 0L)
     val resumeSyncRunning by com.tmplayer.data.ResumeSync.running.collectAsState()
+    val syncBackupAt by com.tmplayer.data.SyncAnswerBackup.savedAt.collectAsState()
     var syncConfirm by remember { mutableStateOf<Confirm?>(null) }
     Toggle(s.syncplaceSwitch, if (resumeSync) s.syncplaceSwitchOn else s.syncplaceSwitchOff, resumeSync, icon = TmIcons.History) { on ->
         if (on) {
@@ -633,6 +634,19 @@ internal fun AccountRows(state: ShellState) {
                 }
             } else {
                 com.tmplayer.platform.Background.scope.launch { com.tmplayer.data.ResumeSync.sync(settings, manual = true) }
+            }
+        }
+        // The lists from before a destructive answer, put back through a sync (HX96 review).
+        if (com.tmplayer.data.SyncAnswerBackup.fresh(syncBackupAt, System.currentTimeMillis())) {
+            Action(
+                s.syncplaceConflictRestore,
+                s.syncplaceConflictRestoreDetail(s.formatter.dateTime(syncBackupAt)),
+                TmIcons.History,
+                end = RowEnd.None,
+                enabled = !resumeSyncRunning,
+            ) {
+                toast(s.syncplaceConflictRestored, ToastKind.Success)
+                com.tmplayer.platform.Background.scope.launch { runCatching { com.tmplayer.data.ResumeSync.restoreBefore(settings) } }
             }
         }
         Action(s.settingsResumeSyncDelete, s.settingsResumeSyncDeleteDetail, TmIcons.Delete, end = RowEnd.None) {

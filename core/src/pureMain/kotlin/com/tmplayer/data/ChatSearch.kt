@@ -110,6 +110,14 @@ object ChatSearch {
     fun rank(items: List<MediaItem>, raw: String): List<MediaItem> = Fuzzy.rank(items, raw) { it.searchText }
 
     /**
+     * Pages of several spellings as one answer: each message once, ranked against what was typed,
+     * and among equally good matches the newest first, so which spelling found a file (the words or
+     * a release name's dots) never decides where it is listed.
+     */
+    fun rankTogether(items: List<MediaItem>, raw: String): List<MediaItem> =
+        rank(items.distinctBy { it.messageId }.sortedByDescending { it.messageId }, raw)
+
+    /**
      * [page] added under [shown]: what is listed stays where it is (no card moves under the
      * viewer's finger), and what is new goes after it, in its own order, each once by message id.
      */
@@ -262,12 +270,14 @@ class ChatSearchRun(
             // named "Harbour.Notes.2160p.mkv" answer only the dotted spelling. A failure of one
             // leaves the answer standing.
             val release = ChatSearch.releaseSpellings(query).filter { it in spellings.drop(index + 1) }
-            var more = found
+            var more = page.items
             for (other in release) {
                 val extra = ask(other, MediaCursors()) ?: continue
-                more = ChatSearch.merge(more, ChatSearch.rank(extra.items, query))
+                more = ChatSearch.merge(more, extra.items)
             }
-            return more
+            // Ranked together, not the spellings' finds after the words' (HX96 review): the large
+            // release-named files answer only a spelling, and were always listed last.
+            return if (more === page.items) found else ChatSearch.rankTogether(more, query)
         }
         return emptyList()
     }

@@ -10,7 +10,10 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
@@ -48,6 +51,25 @@ object SyncConflictWords {
     }
 
     fun hereDetail(s: Messages, conflict: SyncConflict): String = s.syncplaceConflictHereDetail(counts(s, conflict.here))
+
+    /**
+     * What [choice] takes away from every device (HX96 review): the entries only the losing side
+     * holds, or, for a question stored before they were counted, that whole side (no fewer go).
+     */
+    fun removed(conflict: SyncConflict, choice: SyncChoice): SyncSide = conflict.removes(choice) ?: when (choice) {
+        SyncChoice.Merge -> SyncSide()
+        SyncChoice.KeepHere -> conflict.there
+        SyncChoice.TakeThere -> conflict.here
+    }
+
+    /** Whether [choice] asks once more before it is done: it takes something away from every device. */
+    fun confirms(conflict: SyncConflict, choice: SyncChoice): Boolean = choice != SyncChoice.Merge && removed(conflict, choice).total > 0
+
+    /** "Removes 12 in Continue watching, ... from all your devices", with where the copy is kept. */
+    fun confirm(s: Messages, conflict: SyncConflict, choice: SyncChoice): String {
+        val counts = counts(s, removed(conflict, choice))
+        return if (choice == SyncChoice.KeepHere) s.syncplaceConflictConfirmHere(counts) else s.syncplaceConflictConfirmThere(counts)
+    }
 }
 
 /** Test tags of the three answers, for the focus tests of every platform. */
@@ -56,6 +78,8 @@ object SyncConflictTags {
     const val HERE = "sync-conflict-here"
     const val THERE = "sync-conflict-there"
     const val LATER = "sync-conflict-later"
+    const val CONFIRM = "sync-conflict-confirm"
+    const val BACK = "sync-conflict-back"
 }
 
 /**
@@ -72,6 +96,39 @@ fun SyncConflictChoices(
 ) {
     val s = LocalStrings.current
     val first = remember { FocusRequester() }
+    val hereRow = remember { FocusRequester() }
+    val thereRow = remember { FocusRequester() }
+    val back = remember { FocusRequester() }
+    // The answer that takes entries away from every device, waiting for its second press (HX96 review).
+    var pending by remember(conflict) { mutableStateOf<SyncChoice?>(null) }
+    // The row to give the remote back to after Back, so the viewer is where they were.
+    var returnTo by remember(conflict) { mutableStateOf<SyncChoice?>(null) }
+    val confirming = pending
+    if (confirming != null) {
+        Column(modifier, verticalArrangement = Arrangement.spacedBy(4.dp)) {
+            Text(s.syncplaceConflictConfirmTitle, style = MaterialTheme.typography.titleMedium, color = Tone.text)
+            Text(SyncConflictWords.confirm(s, conflict, confirming), style = MaterialTheme.typography.bodyMedium, color = Tone.text)
+            // Back first and focused: the press that loses nothing is the easy one.
+            ChoiceRow(
+                title = s.commonBack,
+                icon = TmIcons.ArrowBack,
+                modifier = Modifier.fillMaxWidth().focusRequester(back).testTag(SyncConflictTags.BACK),
+                onClick = {
+                    returnTo = confirming
+                    pending = null
+                },
+            )
+            ChoiceRow(
+                title = s.syncplaceConflictConfirmYes,
+                icon = TmIcons.Delete,
+                modifier = Modifier.fillMaxWidth().testTag(SyncConflictTags.CONFIRM),
+                onClick = { onChoose(confirming) },
+            )
+        }
+        if (takeFocus) LaunchedEffect(confirming) { runCatching { back.requestFocus() } }
+        return
+    }
+    val choose = { choice: SyncChoice -> if (SyncConflictWords.confirms(conflict, choice)) pending = choice else onChoose(choice) }
     Column(modifier, verticalArrangement = Arrangement.spacedBy(4.dp)) {
         ChoiceRow(
             title = s.syncplaceConflictMerge,
@@ -84,18 +141,27 @@ fun SyncConflictChoices(
             title = s.syncplaceConflictHere,
             detail = SyncConflictWords.hereDetail(s, conflict),
             icon = TmIcons.Phone,
-            modifier = Modifier.fillMaxWidth().testTag(SyncConflictTags.HERE),
-            onClick = { onChoose(SyncChoice.KeepHere) },
+            modifier = Modifier.fillMaxWidth().focusRequester(hereRow).testTag(SyncConflictTags.HERE),
+            onClick = { choose(SyncChoice.KeepHere) },
         )
         ChoiceRow(
             title = SyncConflictWords.there(s, conflict),
             detail = SyncConflictWords.thereDetail(s, conflict),
             icon = TmIcons.Tv,
-            modifier = Modifier.fillMaxWidth().testTag(SyncConflictTags.THERE),
-            onClick = { onChoose(SyncChoice.TakeThere) },
+            modifier = Modifier.fillMaxWidth().focusRequester(thereRow).testTag(SyncConflictTags.THERE),
+            onClick = { choose(SyncChoice.TakeThere) },
         )
     }
-    if (takeFocus) LaunchedEffect(Unit) { runCatching { first.requestFocus() } }
+    if (takeFocus) {
+        LaunchedEffect(returnTo) {
+            val target = when (returnTo) {
+                SyncChoice.KeepHere -> hereRow
+                SyncChoice.TakeThere -> thereRow
+                else -> first
+            }
+            runCatching { target.requestFocus() }
+        }
+    }
 }
 
 /**

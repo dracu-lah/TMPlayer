@@ -81,7 +81,8 @@ object SameVideo {
         return group(listOf(a, b), corrections, durationOf).size == 1
     }
 
-    internal val NEWEST_FIRST = compareByDescending<MediaItem> { it.date }.thenBy { it.messageId }
+    // The chat breaks the last tie, so files of several chats (search) never depend on the order they came in.
+    internal val NEWEST_FIRST = compareByDescending<MediaItem> { it.date }.thenBy { it.messageId }.thenBy { it.chatId }
 
     /**
      * What may be one video: a whole file, or the pieces of a split one ([members], in order, the
@@ -123,7 +124,14 @@ object SameVideo {
             }
         }
         val candidates = (wholes.map { Candidate(listOf(it.first), split = false, durationOf) } + sets)
-            .sortedWith(compareByDescending<Candidate> { c -> c.members.maxOf { it.date } }.thenBy { it.lead.messageId })
+            .sortedWith(compareByDescending<Candidate> { c -> c.members.maxOf { it.date } }.thenBy { it.lead.messageId }.thenBy { it.lead.chatId })
+        // Being one video is not transitive: a file with no part mark matches "Part 1" and "Part 2",
+        // which do not match each other. A cluster takes a candidate only when it matches every
+        // member already in it, so no cluster ever holds two files the rules keep apart, and the
+        // candidates are met newest first by a total order (date, message, chat), so the outcome
+        // depends on the files alone, never on the order a caller listed them in. Which part an
+        // unmarked copy joins is decided by that order (the newest one it matches); joining every
+        // file linked by a chain of matches instead would fold the two parts back into one card.
         val clusters = ArrayList<MutableList<Candidate>>()
         for (candidate in candidates) {
             // One piece on its own is not the film, so it is never a copy of the film either.
@@ -172,7 +180,11 @@ object SameVideo {
     // Case folded by the option, not an inline (?i): the web app runs these rules as JavaScript.
     // No "1/2": a date ("3/12") would read as a part.
     private val PART_WORD = Regex("""(?<![\p{L}\p{N}])(?:part|pt|cd|dis[ck])[\s._-]*0*(\d{1,2})(?!\p{N})""", RegexOption.IGNORE_CASE)
-    private val PART_OF = Regex("""(?<![\p{L}\p{N}])(\d{1,2})\s+of\s+(\d{1,2})(?!\p{N})""", RegexOption.IGNORE_CASE)
+
+    // "N of M" only in brackets, "(2 of 3)" or "[2 of 3]", or as the whole line: loose in a sentence
+    // it is a rating ("Rated 4 of 5") or a ranking ("Top 5 of 10"), never a part (HX96 review).
+    // "Part 2 of 3" is read by PART_WORD.
+    private val PART_OF = Regex("""(?:[(\[]\s*|^\s*)(\d{1,2})\s+of\s+(\d{1,2})(?:\s*[)\]]|\s*$)""", RegexOption.IGNORE_CASE)
 
     /** Pieces of one cut are about the same size: none more than twice another. Unknown sizes pass. */
     private fun alikeInSize(pieces: List<MediaItem>): Boolean {

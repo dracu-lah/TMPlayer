@@ -244,6 +244,21 @@ object SyncDocuments {
     const val WATCHED_REMOVAL_PREFIX = "xw_"
     const val LATER_REMOVAL_PREFIX = "xl_"
 
+    /**
+     * The names the settings keep the viewer's own removals of a place and of a favourite under, with
+     * when each was made ([SyncRemovals.resume], [SyncRemovals.favourite]), so a removal told from the
+     * last sync's base is dated with its own time, not the base's (HX96 review).
+     */
+    const val RESUME_REMOVAL_PREFIX = "xr_"
+    const val FAVOURITE_REMOVAL_PREFIX = "xs_"
+
+    /**
+     * A removal told from the base whose time is not known (made before its time was noted, or by a
+     * path that does not note it) is dated no further back than this, so a device that last synced
+     * longer ago than [REMOVAL_DAYS] does not have it forgotten by the very merge that carries it.
+     */
+    const val UNKNOWN_REMOVAL_FLOOR_DAYS = 30L
+
     private const val DAY_MS = 24 * 60 * 60 * 1000L
 
     // ---- collecting -------------------------------------------------------------------------
@@ -276,19 +291,27 @@ object SyncDocuments {
         val favourites = favouriteIds.associateWith { id ->
             remoteFavourites[id] ?: if (id in base.favourites && base.at > 0) base.at else now
         }
-        // When a place or a favourite went is not known, only that it was after the last sync: it is
-        // dated just after that sync (HX96), so a place another device saved since then is kept and a
-        // removal never beats what happened after it. Dated now, it took the newer place with it.
-        val removedAt = if (base.at in 1 until now) base.at + 1 else now
+        // A place or a favourite gone since the last sync is dated with the time the viewer removed it,
+        // as the settings noted it (RESUME_REMOVAL_PREFIX); without one, just after that sync (HX96),
+        // so a place another device saved since then is kept. See [baseRemovalAt].
+        fun noted(prefix: String, key: String): Long? = (settings[prefix + key] as? Long)?.takeIf { it > 0 }
         // A full history lets its oldest place go by itself (SettingsStore.MAX_HISTORY): that is no
-        // removal, or one device's cap would empty the same places on every other device.
+        // removal, or one device's cap would empty the same places on every other device. A place the
+        // viewer removed by hand says so with its noted time, and is a removal whatever the cap.
         val atCap = resume.size >= SettingsStore.MAX_HISTORY
         val oldestHere = resume.minOfOrNull { it.updatedAt } ?: Long.MIN_VALUE
         val remoteAt = remoteResume.associate { ProgressKeys.of(it.chatId, it.messageId) to it.updatedAt }
-        fun evicted(key: String): Boolean = atCap && (remoteAt[key] ?: Long.MIN_VALUE) <= oldestHere
+        fun evicted(key: String): Boolean =
+            atCap && noted(RESUME_REMOVAL_PREFIX, key) == null && (remoteAt[key] ?: Long.MIN_VALUE) <= oldestHere
         val removed = buildList {
-            for (key in base.resumeKeys) if (key !in resumeKeys && !evicted(key)) add(SyncRemoval(SyncList.Resume, key, removedAt))
-            for (id in base.favourites) if (id !in favouriteIds) add(SyncRemoval(SyncList.Favourite, id.toString(), removedAt))
+            for (key in base.resumeKeys) {
+                if (key in resumeKeys || evicted(key)) continue
+                add(SyncRemoval(SyncList.Resume, key, baseRemovalAt(noted(RESUME_REMOVAL_PREFIX, key), base.at, now)))
+            }
+            for (id in base.favourites) {
+                if (id in favouriteIds) continue
+                add(SyncRemoval(SyncList.Favourite, id.toString(), baseRemovalAt(noted(FAVOURITE_REMOVAL_PREFIX, id.toString()), base.at, now)))
+            }
             addAll(storedRemovals(watched))
             addAll(extraRemovals(settings, bookmarks))
         }
@@ -305,6 +328,19 @@ object SyncDocuments {
             bookmarks = bookmarksOf(bookmarks),
             corrections = correctionsOf(settings),
         )
+    }
+
+    /**
+     * When a removal told from the base ([collect]) is dated (HX96 review): [noted], the time the
+     * viewer made it, kept between just after the last sync ([baseAt]) and [now]; without one, just
+     * after the last sync. Either way never older than [UNKNOWN_REMOVAL_FLOOR_DAYS] when it is only a
+     * guess, so a device away for longer than [REMOVAL_DAYS] does not lose it to the merge's own
+     * forgetting, and the merge forgets a noted one [REMOVAL_DAYS] after it was made.
+     */
+    internal fun baseRemovalAt(noted: Long?, baseAt: Long, now: Long): Long {
+        val after = if (baseAt in 1 until now) baseAt + 1 else now
+        if (noted != null && noted > 0) return noted.coerceIn(after, now)
+        return maxOf(after, now - UNKNOWN_REMOVAL_FLOOR_DAYS * DAY_MS)
     }
 
     /**
@@ -404,18 +440,22 @@ object SyncDocuments {
         SyncList.Bookmark -> key.split('_').let { it.size == 3 && it.all { part -> part.toLongOrNull() != null } }
     }
 
-    /** [doc] with every time past [now] plus [MAX_SKEW_MS] read as [now]: see [MAX_SKEW_MS]. */
+    /**
+     * [doc] with every time past [now] plus [MAX_SKEW_MS] read as [now]: see [MAX_SKEW_MS]. An entry
+     * at the limit itself counts as past it too (HX96 review): a removal the viewer's answer dates is
+     * kept to the limit ([SyncConflicts.resolve]), and a tie with the entry would let the entry win.
+     */
     internal fun clamped(doc: SyncDocument, now: Long): SyncDocument {
         val limit = now + MAX_SKEW_MS
-        fun t(at: Long) = if (at > limit) now else at
+        fun t(at: Long) = if (at >= limit) now else at
         return doc.copy(
-            resume = doc.resume.map { if (it.updatedAt > limit) it.copy(updatedAt = now) else it },
-            watched = doc.watched.map { if (it.watchedAt > limit) it.copy(watchedAt = now) else it },
-            watchLater = doc.watchLater.map { if (it.addedAt > limit) it.copy(addedAt = now) else it },
+            resume = doc.resume.map { if (it.updatedAt >= limit) it.copy(updatedAt = now) else it },
+            watched = doc.watched.map { if (it.watchedAt >= limit) it.copy(watchedAt = now) else it },
+            watchLater = doc.watchLater.map { if (it.addedAt >= limit) it.copy(addedAt = now) else it },
             favourites = doc.favourites.mapValues { t(it.value) },
             removed = doc.removed.map { if (it.at > limit) it.copy(at = now) else it },
-            bookmarks = doc.bookmarks.map { if (it.at > limit) it.copy(at = now) else it },
-            corrections = doc.corrections.map { if (it.at > limit) it.copy(at = now) else it },
+            bookmarks = doc.bookmarks.map { if (it.at >= limit) it.copy(at = now) else it },
+            corrections = doc.corrections.map { if (it.at >= limit) it.copy(at = now) else it },
         )
     }
 

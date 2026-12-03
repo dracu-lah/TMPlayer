@@ -94,4 +94,37 @@ class SyncConflictTvFocusTest {
         press(Key.DirectionCenter)
         assertEquals(listOf(SyncChoice.Merge), chosen)
     }
+
+    @Test
+    fun `use the other device asks once more, the remote starts on Back, and Back returns to the answer`() {
+        FormFactor.override(true)
+        val chosen = mutableListOf<SyncChoice>()
+        val asked = SyncConflict(
+            "Mi TV", 1_780_000_000_000L, SyncSide(2, 0, 1), SyncSide(4, 1, 0), firstSync = false,
+            onlyHere = SyncSide(12, 0, 0), onlyThere = SyncSide(14, 1, 0),
+        )
+        remoteWindow()
+        rule.setContent {
+            TmMaterialTheme(dark = true) {
+                Column(Modifier.fillMaxSize()) {
+                    SyncConflictChoices(asked, onChoose = { chosen += it }, takeFocus = true)
+                }
+            }
+        }
+        rule.waitForIdle()
+        press(Key.DirectionDown)
+        press(Key.DirectionDown)
+        rule.onNode(hasTestTag(SyncConflictTags.THERE)).assertIsFocused()
+        press(Key.DirectionCenter)
+        // Nothing answered yet: the second step, with the safe press under the remote.
+        assertEquals(emptyList<SyncChoice>(), chosen)
+        rule.onNode(hasTestTag(SyncConflictTags.BACK)).assertIsFocused()
+        press(Key.DirectionCenter)
+        rule.onNode(hasTestTag(SyncConflictTags.THERE)).assertIsFocused()
+        press(Key.DirectionCenter)
+        press(Key.DirectionDown)
+        rule.onNode(hasTestTag(SyncConflictTags.CONFIRM)).assertIsFocused()
+        press(Key.DirectionCenter)
+        assertEquals(listOf(SyncChoice.TakeThere), chosen)
+    }
 }
