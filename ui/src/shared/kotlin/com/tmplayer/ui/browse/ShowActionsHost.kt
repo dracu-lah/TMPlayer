@@ -5,6 +5,7 @@ import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
+import com.tmplayer.data.HistoryEdits
 import com.tmplayer.data.Series
 import com.tmplayer.data.SettingsStore
 import com.tmplayer.data.ShowEdits
@@ -35,6 +36,13 @@ fun rememberShowActions(
      * would take a scope of its own with it before the write was done.
      */
     scope: kotlinx.coroutines.CoroutineScope = com.tmplayer.platform.Background.scope,
+    /**
+     * The line with Undo a Mark as watched is said in (HX108), where the platform has one: the
+     * phone, the tablet and the desktop pass theirs, a television passes none (a remote cannot
+     * reach that line) and asks first instead ([EpisodeMarksMenu]). Undo puts the saved places
+     * and Watch later lines back and takes off only the marks that Mark wrote.
+     */
+    undoToast: com.tmplayer.ui.components.ActionToaster? = null,
 ): ShowActions {
     val s = LocalStrings.current
 
@@ -46,7 +54,7 @@ fun rememberShowActions(
     val say by rememberUpdatedState(onMessage)
     // The host's list picker (phone, television, desktop), when there is one above.
     val pickList = LocalListPicker.current
-    return remember(series.key, chatId, onList, chatTitle, onOpenChat, settings, watched, s, pickList) {
+    return remember(series.key, chatId, onList, chatTitle, onOpenChat, settings, watched, s, pickList, undoToast) {
         ShowActions(
             watchLater = onList,
             onWatchLater = { add ->
@@ -78,20 +86,28 @@ fun rememberShowActions(
                 val finishesShow = choice.watched && show.episodes.count { !w.finishedEpisode(it) } <= choice.count
                 scope.launch {
                     val done = runCatching {
-                        ShowEdits.apply(settings, watched, choice, chatTitle, System.currentTimeMillis()) { w.pick(it, progress) }
+                        if (choice.watched) {
+                            ShowEdits.applyWatched(settings, watched, choice, chatTitle, System.currentTimeMillis()) { w.pick(it, progress) }
+                        } else {
+                            ShowEdits.apply(settings, watched, choice, chatTitle, System.currentTimeMillis()) { w.pick(it, progress) } to null
+                        }
                     }
                     done.exceptionOrNull()?.let { if (it is CancellationException) throw it }
-                    val count = done.getOrNull()
+                    val count = done.getOrNull()?.first
+                    val undo = done.getOrNull()?.second
                     if (count != null && finishesShow) {
                         runCatching { watched.watchLater.removeShow(chatId, show.key) }
                     }
-                    kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Main) { say(
+                    kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Main) {
                         when {
-                            count == null -> s.errorsScreenFailedTitle
-                            choice.watched -> s.seriesMarkedWatched(count)
-                            else -> s.seriesMarkedUnwatched(count)
-                        },
-                    ) }
+                            count == null -> say(s.errorsScreenFailedTitle)
+                            choice.watched && undo != null && undoToast != null -> undoToast(s.seriesMarkedWatched(count), s.browseUndo) {
+                                scope.launch { runCatching { HistoryEdits.undo(settings, watched, undo) } }
+                            }
+                            choice.watched -> say(s.seriesMarkedWatched(count))
+                            else -> say(s.seriesMarkedUnwatched(count))
+                        }
+                    }
                 }
             },
             onOpenChat = onOpenChat,

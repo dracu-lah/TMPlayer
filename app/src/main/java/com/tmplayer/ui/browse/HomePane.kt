@@ -746,7 +746,7 @@ internal fun HomePane(
                                     val strings = LocalStrings.current
                                     VideoTile(
                                         // The name under the picture, then Telegram's facts; none on the picture.
-                                        title = remember(item, strings) { continueCardTitle(item, strings) },
+                                        title = remember(item, strings) { continueLines(item, strings).title },
                                         onClick = { onResume(record) },
                                         // The detail panel, as on every other tile here: it already
                                         // offers Resume, Start over and Mark watched for a video with
@@ -759,7 +759,7 @@ internal fun HomePane(
                                         modifier = Modifier.width(continueWidth(touch))
                                             .then(if (isFirst && record === row.records.first()) Modifier.focusRequester(first) else Modifier)
                                             .then(if (record === continueStandIn) Modifier.focusRequester(continueRefocus) else Modifier),
-                                        meta = { ink -> CaptionLine(telegramFacts(chat, item), ink) },
+                                        meta = { ink -> CaptionLine(continueFactsLine(continueLines(item, strings), telegramFacts(chat, item)), ink) },
                                     ) {
                                         ContinueCardArt(record, item, Modifier.fillMaxSize())
                                     }
