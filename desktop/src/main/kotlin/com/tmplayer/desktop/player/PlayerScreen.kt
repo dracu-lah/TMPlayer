@@ -2195,7 +2195,8 @@ private class PlayerSession(
         }
         val endState = if (phase == Phase.Finished) {
             val (endTitle, endShow) = com.tmplayer.ui.player.playerEndTitle(item, s)
-            com.tmplayer.ui.player.PlayerEndState(endTitle, endShow, episode = endShow != null || episodes.current != null, rows = endRows)
+            com.tmplayer.ui.player.PlayerEndState(endTitle, endShow, episode = endShow != null || episodes.current != null, rows = endRows,
+                next = episodes.next, nextLabel = episodes.next?.let { episodes.labelFor(it) })
         } else {
             null
         }

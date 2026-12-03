@@ -8,6 +8,7 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.aspectRatio
@@ -88,6 +89,12 @@ class PlayerEndState(
     /** An episode: Back reads "Back to the series". */
     val episode: Boolean,
     val rows: EndScreenRows.Rows,
+    /**
+     * The next episode when there is one the end did not go on to by itself (Autoplay next is
+     * off or was stopped), with its words ("S2 E10"): a button under Replay and Back plays it.
+     */
+    val next: MediaItem? = null,
+    val nextLabel: String? = null,
 )
 
 @Immutable
@@ -102,6 +109,7 @@ const val PLAYER_END_TAG = "player_end"
 const val PLAYER_END_CARD_TAG = "player_end_card"
 const val PLAYER_END_REPLAY_TAG = "player_end_replay"
 const val PLAYER_END_BACK_TAG = "player_end_back"
+const val PLAYER_END_NEXT_EPISODE_TAG = "player_end_next_episode"
 const val PLAYER_END_MORE_TAG = "player_end_more"
 const val PLAYER_END_RECENT_TAG = "player_end_recent"
 const val PLAYER_END_NEXT_TAG = "player_end_next"
@@ -128,6 +136,10 @@ fun PlayerEndScreen(
     actions: PlayerEndActions,
     modifier: Modifier = Modifier,
     focusReplay: Boolean = !isTouch(),
+    /** The sheet's colour over what is behind it; a host with a sheet of its own under it makes it near opaque. */
+    scrim: Color = Color.Black.copy(alpha = 0.88f),
+    /** The bars and the cutout, where the host knows them; else the window's safe area is read. */
+    insets: PaddingValues? = null,
 ) {
     val s = LocalStrings.current
     val tv = !isTouch()
@@ -151,7 +163,7 @@ fun PlayerEndScreen(
     BoxWithConstraints(
         modifier
             .fillMaxSize()
-            .background(Color.Black.copy(alpha = 0.88f))
+            .background(scrim)
             .testTag(PLAYER_END_TAG),
     ) {
         val compact = maxHeight < 520.dp
@@ -166,7 +178,7 @@ fun PlayerEndScreen(
         Column(
             Modifier
                 .fillMaxSize()
-                .windowInsetsPadding(WindowInsets.safeDrawing)
+                .then(if (insets != null) Modifier.padding(insets) else Modifier.windowInsetsPadding(WindowInsets.safeDrawing))
                 .verticalScroll(rememberScrollState())
                 .padding(vertical = if (compact) 12.dp else 24.dp),
             horizontalAlignment = Alignment.CenterHorizontally,
@@ -247,11 +259,17 @@ private fun EndedCard(
         ) {
             EndButton(
                 s.playerEndReplay, actions.onReplay, primary = true,
-                Modifier.weight(1f).focusRequester(replay).onFocusChanged { onReplayFocus(it.isFocused) }.downTo(entry).testTag(PLAYER_END_REPLAY_TAG),
+                Modifier.weight(1f).focusRequester(replay).onFocusChanged { onReplayFocus(it.isFocused) }.downTo(entry.takeIf { state.next == null }).testTag(PLAYER_END_REPLAY_TAG),
             )
             EndButton(
                 if (state.episode) s.playerEndBackSeries else s.playerEndBack, actions.onBack, primary = false,
-                Modifier.weight(1f).downTo(entry).testTag(PLAYER_END_BACK_TAG),
+                Modifier.weight(1f).downTo(entry.takeIf { state.next == null }).testTag(PLAYER_END_BACK_TAG),
+            )
+        }
+        state.next?.let { upcoming ->
+            EndButton(
+                s.playerNextUp(state.nextLabel.orEmpty().ifBlank { upcoming.title }), { actions.onPlay(upcoming) }, primary = false,
+                Modifier.fillMaxWidth().downTo(entry).testTag(PLAYER_END_NEXT_EPISODE_TAG),
             )
         }
     }
@@ -326,7 +344,7 @@ private fun EndRow(
         )
         val tileWidth = if (isTouch()) 168.dp else 232.dp
         LazyRow(
-            contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = side, vertical = 6.dp),
+            contentPadding = PaddingValues(horizontal = side, vertical = 6.dp),
             horizontalArrangement = Arrangement.spacedBy(12.dp),
         ) {
             itemsIndexed(items, key = { _, item -> item.id }) { index, item ->

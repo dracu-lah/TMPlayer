@@ -1796,6 +1796,9 @@ class PlayerActivity : FragmentActivity(), TrackPickerHost {
 
     /** The pre-roll over the opening wait. See [PlayerLoaderHost]. */
     private var loaderHost: PlayerLoaderHost? = null
+
+    /** The screen after the last video (HX107): what to watch next, over the status sheet. */
+    private var endHost: PlayerEndHost? = null
     private val speed = SpeedMeter()
 
     /** The loader's line, filled in stages from what the player measures. See [OpeningProgress]. */
@@ -2194,6 +2197,7 @@ class PlayerActivity : FragmentActivity(), TrackPickerHost {
             fallbackTitle = mediaTitle,
             durationSec = durationSec,
         )
+        endHost = PlayerEndHost(findViewById(R.id.player_root), FormFactor.isTv(this), lifecycleScope) { PlayerEndHost.rowsFromMemory(settings, watchedStore, it) }
         rebufferChip = findViewById(R.id.rebuffer_chip)
         rebufferText = findViewById(R.id.rebuffer_text)
         downloadChip = findViewById(R.id.download_chip)
@@ -6996,7 +7000,7 @@ class PlayerActivity : FragmentActivity(), TrackPickerHost {
         if (piecesIncomplete) {
             // Only up to a missing piece: said again, and nothing marked or played next.
             piecesNotice?.let { showGestureFeedback(it) }
-            showFinished()
+            showFinished(endScreen = false)
             return
         }
         recordFinished()
@@ -7095,7 +7099,7 @@ class PlayerActivity : FragmentActivity(), TrackPickerHost {
     }
 
     /** The end of the last video there is: the picture stays, with a way to watch it again. */
-    private fun showFinished() {
+    private fun showFinished(endScreen: Boolean = true) {
         openingFilm = false
         keepScreenOn(false)
         statusOverlay.visibility = View.VISIBLE
@@ -7108,18 +7112,35 @@ class PlayerActivity : FragmentActivity(), TrackPickerHost {
         statusTitle.text = mediaTitle.ifBlank { L.playerFinished }
         statusText.text = L.playerTheEnd
         hideFailureActions()
+        val watchAgain = {
+            statusRetry?.apply {
+                text = L.commonTryAgain
+                setOnClickListener { retryPlayback() }
+            }
+            quietly { playing?.seekTo(0) }
+            playing?.playWhenReady = true
+            hideStatus()
+            keepScreenOn(true)
+        }
+        // HX107: the end screen draws over the sheet, so the sheet's button takes no focus under it.
+        val end = if (endScreen) endHost else null
+        if (end != null) {
+            val steps = _episodes.value
+            end.present(
+                item = currentItem(),
+                episode = steps.current != null,
+                next = steps.next,
+                nextLabel = steps.nextTag?.label,
+                onReplay = watchAgain,
+                onBack = ::leaveByBack,
+                onPlay = { picked -> if (picked.chatId == chatId) playEpisode(picked) else playEpisode(picked, "") },
+            )
+        }
         statusRetry?.apply {
             text = L.playerWatchAgain
             visibility = View.VISIBLE
-            setOnClickListener {
-                text = L.commonTryAgain
-                setOnClickListener { retryPlayback() }
-                quietly { playing?.seekTo(0) }
-                playing?.playWhenReady = true
-                hideStatus()
-                keepScreenOn(true)
-            }
-            requestFocus()
+            setOnClickListener { watchAgain() }
+            if (end == null) requestFocus()
         }
         updateDownloadChip()
     }
@@ -10589,6 +10610,7 @@ class PlayerActivity : FragmentActivity(), TrackPickerHost {
         !FormFactor.isTv(this) && effectiveOrientation() == ScreenOrientation.Landscape
 
     private fun showStatus(message: String) {
+        endHost?.hide()
         openingFilm = true
         slowStartUp = false
         watchOpening()
@@ -11469,6 +11491,7 @@ class PlayerActivity : FragmentActivity(), TrackPickerHost {
     }
 
     private fun hideStatus() {
+        endHost?.hide()
         slowStartUp = false
         stalledMidPlay = false
         failedRetryable = false
