@@ -7,7 +7,7 @@ import { createSignal, onMount, Show } from 'solid-js'
 import { t, language } from '../i18n'
 import { locked } from '../accounts'
 import { answerConflict, deferConflict, syncConflict } from '../sync'
-import type { Choice, Conflict, Side } from '../sync/conflict'
+import { confirms, removes, type Choice, type Conflict, type Side } from '../sync/conflict'
 import { closeModal, isOpen, openModal } from './confirmCore'
 import './confirm.css'
 
@@ -21,7 +21,12 @@ function Question(props: { c: Conflict }) {
     const c = props.c
     let dialog!: HTMLDialogElement
     let merge!: HTMLButtonElement
+    let back: HTMLButtonElement | undefined
     let chosen: Choice | null = null
+    // "Use this device" and "Use <device>" take entries from every device: a second press, with the
+    // counts, before either is done; Back (where focus goes) returns to the three answers (HX96 review).
+    const [pending, setPending] = createSignal<Choice | null>(null)
+    let returnTo: HTMLElement | null = null
     const [native, setNative] = createSignal(true)
     onMount(() => {
         setNative(openModal(dialog))
@@ -42,6 +47,16 @@ function Question(props: { c: Conflict }) {
         if (isOpen(dialog)) closeModal(dialog)
         else finish()
     }
+    const ask = (choice: Choice, e: MouseEvent) => {
+        if (!confirms(c, choice)) return choose(choice)
+        returnTo = e.currentTarget as HTMLElement
+        setPending(choice)
+        queueMicrotask(() => back?.focus())
+    }
+    const goBack = () => {
+        setPending(null)
+        queueMicrotask(() => (returnTo ?? merge)?.focus())
+    }
     const other = c.device.trim() || t('syncplace.conflict_other_device')
     const when = c.at > 0 ? new Intl.DateTimeFormat(language(), { dateStyle: 'medium', timeStyle: 'short' }).format(c.at) : ''
     return (
@@ -59,16 +74,30 @@ function Question(props: { c: Conflict }) {
         >
             <h2 id="sync-conflict-title">{t('syncplace.conflict_title')}</h2>
             <p id="sync-conflict-message">{c.firstSync ? t('syncplace.conflict_message_first') : t('syncplace.conflict_message')}</p>
-            <div class="sync-conflict-choices">
+            <Show when={pending()}>
+                {(p) => (
+                    <div class="sync-conflict-choices" role="group" aria-labelledby="sync-conflict-confirm">
+                        <strong id="sync-conflict-confirm">{t('syncplace.conflict_confirm_title')}</strong>
+                        <p>{t(p() === 'here' ? 'syncplace.conflict_confirm_here' : 'syncplace.conflict_confirm_there', { counts: counts(removes(c, p())) })}</p>
+                        <button type="button" class="outline-button" ref={back} data-choice="back" onClick={goBack}>
+                            <strong>{t('common.back')}</strong>
+                        </button>
+                        <button type="button" class="outline-button" data-choice="confirm" onClick={() => choose(p())}>
+                            <strong>{t('syncplace.conflict_confirm_yes')}</strong>
+                        </button>
+                    </div>
+                )}
+            </Show>
+            <div class="sync-conflict-choices" hidden={pending() !== null}>
                 <button type="button" class="outline-button" ref={merge} data-choice="merge" onClick={() => choose('merge')}>
                     <strong>{t('syncplace.conflict_merge')}</strong>
                     <span class="muted">{t('syncplace.conflict_merge_detail')}</span>
                 </button>
-                <button type="button" class="outline-button" data-choice="here" onClick={() => choose('here')}>
+                <button type="button" class="outline-button" data-choice="here" onClick={(e) => ask('here', e)}>
                     <strong>{t('syncplace.conflict_here')}</strong>
                     <span class="muted">{t('syncplace.conflict_here_detail', { counts: counts(c.here) })}</span>
                 </button>
-                <button type="button" class="outline-button" data-choice="there" onClick={() => choose('there')}>
+                <button type="button" class="outline-button" data-choice="there" onClick={(e) => ask('there', e)}>
                     <strong>{t('syncplace.conflict_there', { device: other })}</strong>
                     <span class="muted">{when ? t('syncplace.conflict_there_detail', { time: when, counts: counts(c.there) }) : `${counts(c.there)}.`}</span>
                 </button>

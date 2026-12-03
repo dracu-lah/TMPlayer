@@ -310,19 +310,23 @@ const gunzip = (bytes: Uint8Array) => pipe(bytes, new DecompressionStream('gzip'
 
 // ---- merging ----------------------------------------------------------------------------------
 
-/** Every time past `now` plus MAX_SKEW_MS read as `now` (SyncDocuments.clamped). */
+/**
+ * Every time past `now` plus MAX_SKEW_MS read as `now` (SyncDocuments.clamped). An entry at the limit
+ * itself counts as past it (HX96 review): an answer's removal is kept to the limit, and a tie would
+ * let the entry win. A removal at the limit stays.
+ */
 export function clamped(doc: SyncDoc, now: number): SyncDoc {
     const limit = now + MAX_SKEW_MS
-    const t = (at: number) => (at > limit ? now : at)
+    const t = (at: number) => (at >= limit ? now : at)
     return {
         ...doc,
-        resume: doc.resume.map((r) => (r.updatedAt > limit ? { ...r, updatedAt: now } : r)),
-        watched: doc.watched.map((w) => (w.watchedAt > limit ? { ...w, watchedAt: now } : w)),
-        later: doc.later.map((l) => (l.addedAt > limit ? { ...l, addedAt: now } : l)),
+        resume: doc.resume.map((r) => (r.updatedAt >= limit ? { ...r, updatedAt: now } : r)),
+        watched: doc.watched.map((w) => (w.watchedAt >= limit ? { ...w, watchedAt: now } : w)),
+        later: doc.later.map((l) => (l.addedAt >= limit ? { ...l, addedAt: now } : l)),
         favourites: new Map([...doc.favourites].map(([k, v]) => [k, t(v)])),
         removed: doc.removed.map((r) => (r.at > limit ? { ...r, at: now } : r)),
-        bookmarks: doc.bookmarks.map((b) => (b.at > limit ? { ...b, at: now } : b)),
-        corrections: doc.corrections.map((c) => (c.at > limit ? { ...c, at: now } : c)),
+        bookmarks: doc.bookmarks.map((b) => (b.at >= limit ? { ...b, at: now } : b)),
+        corrections: doc.corrections.map((c) => (c.at >= limit ? { ...c, at: now } : c)),
     }
 }
 
