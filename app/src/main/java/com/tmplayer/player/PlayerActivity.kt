@@ -4999,19 +4999,24 @@ class PlayerActivity : FragmentActivity(), TrackPickerHost {
         // an Ogg with Theora) goes to FFmpeg's libavformat last ([FfmpegExtractors]), still read
         // from TDLib's window at the offsets the demuxer asks for.
         //
+        // An MKV's WebVTT track under its WebM name (D_WEBVTT/SUBTITLES, what ffmpeg writes) is
+        // read as Matroska's S_TEXT/WEBVTT, which Media3 knows ([MatroskaWebVtt], HX95).
+        //
         // Wrapped last so a Dolby Vision track this device would not show as Dolby Vision reaches
         // the player as its HEVC base layer, which both decoders take ([DolbyVisionBaseLayer]).
         val extractors = DolbyVisionBaseLayer(
             this,
             CuelessMatroskaSeek(
                 com.tmplayer.player.demux.FfmpegExtractors(
-                    DefaultExtractorsFactory()
-                        .setConstantBitrateSeekingEnabled(true)
-                        .setTsExtractorFlags(
-                            androidx.media3.extractor.ts.DefaultTsPayloadReaderFactory.FLAG_ENABLE_HDMV_DTS_AUDIO_STREAMS or
-                                androidx.media3.extractor.ts.DefaultTsPayloadReaderFactory.FLAG_ALLOW_NON_IDR_KEYFRAMES,
-                        )
-                        .setTsExtractorTimestampSearchBytes(TS_TIMESTAMP_SEARCH_BYTES),
+                    MatroskaWebVtt(
+                        DefaultExtractorsFactory()
+                            .setConstantBitrateSeekingEnabled(true)
+                            .setTsExtractorFlags(
+                                androidx.media3.extractor.ts.DefaultTsPayloadReaderFactory.FLAG_ENABLE_HDMV_DTS_AUDIO_STREAMS or
+                                    androidx.media3.extractor.ts.DefaultTsPayloadReaderFactory.FLAG_ALLOW_NON_IDR_KEYFRAMES,
+                            )
+                            .setTsExtractorTimestampSearchBytes(TS_TIMESTAMP_SEARCH_BYTES),
+                    ),
                 ),
                 durationHintUs = { durationSec.takeIf { it > 0 }?.let { it * 1_000_000L } ?: C.TIME_UNSET },
             ),
