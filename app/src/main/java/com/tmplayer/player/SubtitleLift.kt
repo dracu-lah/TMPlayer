@@ -40,7 +40,7 @@ internal object SubtitleLift {
         if (!controlsUp || !tv) return Place(0, hidden = false)
         val needed = rowTop?.let { (textBottom + gap - it).coerceAtLeast(0) } ?: 0
         if (room == null) return Place(needed, hidden = false)
-        val lift = maxOf(needed, minOf(needed, room.coerceAtLeast(0)))
-        return Place(lift, hidden = !pickerOpen && room < needed)
+        // The lift is what clearing the row takes; the room only decides whether that is too much to show.
+        return Place(needed, hidden = !pickerOpen && room < needed)
     }
 }
