@@ -203,7 +203,7 @@ fun HomePage(state: ShellState, chats: ChatListViewModel) {
     // Offline (R4): the rows as an offline Home draws them, and the cards' greying.
     com.tmplayer.ui.browse.OfflineHomeScope(rows) { offlineRows ->
     HomeRowsView(
-        rowsReady = model.rowsSettled,
+        rowsReady = model.loadState(rows).ready,
         layout = layout ?: HomeLayout(),
         onOpenHomeSettings = { state.openSettings(SettingsCategory.Library) },
         state = state,
