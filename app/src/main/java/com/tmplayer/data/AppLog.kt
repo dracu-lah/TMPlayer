@@ -65,8 +65,11 @@ object AppLog {
 /** What the app log keeps, decided apart from the sink so a test can pin it. */
 object AppLogPolicy {
 
-    /** Info lines the stable summary keeps: where the layout came from and the safe-mode notice. */
-    val SUMMARY_TAGS = setOf("tm-form", "tm-safe")
+    /**
+     * Info lines the stable summary keeps: where the layout came from, the safe-mode notice, and a
+     * video's colour and tone mapping (HX114: a "too dark" report needs it from a stable build).
+     */
+    val SUMMARY_TAGS = setOf("tm-form", "tm-safe", com.tmplayer.player.PictureColour.LOG_TAG)
 
     /** On in a beta, preview or debug build, off in a stable one. */
     fun defaultDetailed(buildType: String, versionName: String): Boolean = TraceCadence.isTesterBuild(buildType, versionName)
