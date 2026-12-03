@@ -313,7 +313,8 @@ object HomeRows {
         val continueWatching = if (layout.continueWatching) continueWatching else emptyList()
 
         val distinct = continueWatching.distinctBy { keyOf(it.chatId, it.messageId) }
-        val everyResume = foldCopies(distinct)
+        // One card per show (HX109): the episode watched last stands for the show, in whichever chat.
+        val everyResume = foldSeries(foldCopies(distinct))
         val resume = everyResume.take(LIMIT)
         resume.forEach { seen += keyOf(it.chatId, it.messageId) }
         // A copy folded under the one watched last is in Continue too, through that one.
@@ -571,6 +572,46 @@ object HomeRows {
         val placed = HashSet<String>()
         return records.mapNotNull { record ->
             val key = foldKeyOf(record) ?: return@mapNotNull record
+            if (placed.add(key)) latest.getValue(key) else null
+        }
+    }
+
+    /**
+     * Which show [record] is an episode of, in any chat: the show's name as [SeriesShelf.keyOf]
+     * keys it, or null for a film, a lesson or a file that names no show (an old line whose title
+     * alone is a caption's "S02E04" is read cautiously: it folds with nothing).
+     */
+    fun seriesKeyOf(record: ResumeRecord): String? {
+        val parsed = SeriesShelf.episodeOf(record.toMediaItem())
+        if (parsed.episode == null || parsed.extra != null) return null
+        val title = parsed.title.trim()
+        if (title.isEmpty() || BARE_CODE.matches(title)) return null
+        return SeriesShelf.keyOf(title).takeIf { it.isNotBlank() }
+    }
+
+    /** A title that is only an episode's code ("S01E02", "1x03", "E5"): it names no show. */
+    private val BARE_CODE = Regex("""(?i)(s\d{1,2}\s*e\d{1,3}|\d{1,2}x\d{1,3}|e\d{1,3}|ep(isode)?\.?\s*\d{1,3})""")
+
+    /**
+     * Continue watching as one card per show (HX109): the episodes of one show, from any chat, fold
+     * into the one watched last, with its own place; where that card stood, the newest of them. A
+     * film, a lesson or a video that names no show stays a card of its own. Applied after
+     * [foldCopies], so the copies of an episode are one before the show is.
+     *
+     * The folded episodes keep their places: finishing the card brings the next one in progress
+     * back, and removing the card ([HistoryEdits]) takes only that episode's place.
+     */
+    fun foldSeries(records: List<ResumeRecord>): List<ResumeRecord> {
+        val latest = HashMap<String, ResumeRecord>()
+        records.forEach { record ->
+            val key = seriesKeyOf(record) ?: return@forEach
+            val held = latest[key]
+            if (held == null || record.updatedAt > held.updatedAt) latest[key] = record
+        }
+        if (latest.isEmpty()) return records
+        val placed = HashSet<String>()
+        return records.mapNotNull { record ->
+            val key = seriesKeyOf(record) ?: return@mapNotNull record
             if (placed.add(key)) latest.getValue(key) else null
         }
     }

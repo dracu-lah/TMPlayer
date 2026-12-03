@@ -86,7 +86,6 @@ import com.tmplayer.data.WatchLaterRecord
 import com.tmplayer.ui.browse.BrowseSection
 import com.tmplayer.ui.browse.BrowseTab
 import com.tmplayer.ui.browse.ChatListViewModel
-import com.tmplayer.ui.browse.continueCardTitle
 import com.tmplayer.ui.browse.ContinueCardArt
 import com.tmplayer.ui.browse.FirstVideoCard
 import com.tmplayer.ui.browse.HomeViewModel
@@ -759,9 +758,9 @@ private fun ContinueCell(
         progress = null,
         art = { OnHome { ContinueCardArt(record, item, Modifier.fillMaxSize()) } },
         // The name under the picture, then Telegram's facts; none on the picture.
-        titleText = androidx.compose.runtime.remember(item, s) { continueCardTitle(item, s) },
-        // Where it came from and what the file is: Telegram's facts.
-        subtitle = telegramFacts(chatTitle, item),
+        titleText = androidx.compose.runtime.remember(item, s) { com.tmplayer.ui.browse.continueLines(item, s).title },
+        // The episode ("S2 E4") first, then where it came from and what the file is: Telegram's facts.
+        subtitle = com.tmplayer.ui.browse.continueFactsLine(com.tmplayer.ui.browse.continueLines(item, s), telegramFacts(chatTitle, item)),
         onDetails = { refocus ->
             state.openDetail(DetailRequest(item = item, chatTitle = chatTitle, outsideChat = true, onClosed = refocus))
         },
