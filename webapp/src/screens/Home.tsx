@@ -104,7 +104,7 @@ export function Home() {
         const l = homeLayout()
         return !l.carousel && !l.continueWatching && !l.recentlyAdded && !l.starredRows
     }
-    const listRows = useListRows()
+    const [listRows, listsLoading] = useListRows()
     // Home's rows and the named lists' rows (HX43) in the viewer's order (Settings > Home): a list's row moves like any other.
     const rows = createMemo(() => {
         const all = [...(page()?.rows ?? []), ...listRows()]
@@ -114,7 +114,7 @@ export function Home() {
     // Row keys and rows apart: the list of keys is the same while the rows' answers change under them.
     const rowKeys = createMemo(() => rows().map((r) => r.key))
     const rowByKey = createMemo(() => new Map(rows().map((r) => [r.key, r])))
-    const firstRun = () => !allOff() && page()?.settled && !page()!.rows.length && !listRows().length
+    const firstRun = () => !allOff() && page()?.settled && !page()!.rows.length && !listRows().length && !listsLoading()
     return (
         <>
             {/* The app's Home opens on its mark and name, not on a heading (the page is still called Home). */}
@@ -229,7 +229,9 @@ function useListRows() {
                 }),
             ),
     )
-    return () => (rows.latest ?? []).filter((r) => r.tiles.length)
+    // Still loading: a Home whose only rows are lists is not empty yet (HX113), so the first run's card waits.
+    const rowsOf = () => (rows.latest ?? []).filter((r) => r.tiles.length)
+    return [rowsOf, () => rows.loading] as const
 }
 
 function rowTitle(row: HomeRow, selfId: number | null): string {
