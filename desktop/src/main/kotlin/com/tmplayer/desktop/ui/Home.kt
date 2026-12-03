@@ -747,6 +747,9 @@ private fun ContinueCell(
     val chatTitle = record.chatTitle.ifEmpty { titles[record.chatId].orEmpty() }
     val s = LocalStrings.current
     val offlineHome = com.tmplayer.ui.browse.LocalOfflineHome.current
+    // Parsed once per card, not on each recomposition.
+    val lines = remember(item, s) { com.tmplayer.ui.browse.continueLines(item, s) }
+    val factsLine = remember(lines, chatTitle, item) { com.tmplayer.ui.browse.continueFactsLine(lines, telegramFacts(chatTitle, item)) }
     Poster(
         state = state,
         nav = null,
@@ -758,9 +761,9 @@ private fun ContinueCell(
         progress = null,
         art = { OnHome { ContinueCardArt(record, item, Modifier.fillMaxSize()) } },
         // The name under the picture, then Telegram's facts; none on the picture.
-        titleText = androidx.compose.runtime.remember(item, s) { com.tmplayer.ui.browse.continueLines(item, s).title },
+        titleText = lines.title,
         // The episode ("S2 E4") first, then where it came from and what the file is: Telegram's facts.
-        subtitle = com.tmplayer.ui.browse.continueFactsLine(com.tmplayer.ui.browse.continueLines(item, s), telegramFacts(chatTitle, item)),
+        subtitle = factsLine,
         onDetails = { refocus ->
             state.openDetail(DetailRequest(item = item, chatTitle = chatTitle, outsideChat = true, onClosed = refocus))
         },
