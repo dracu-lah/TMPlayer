@@ -147,6 +147,27 @@ class PlayerGesturesTest {
         assertFalse(gestures.controlsVisible)
     }
 
+    @Test
+    fun cancelDuringAHoldDropsBackAtOnceAndTheLaterLiftDoesNotRepeatIt() {
+        // PiP, a call or the power key: the activity stops with the finger down and no CANCEL.
+        send(MotionEvent.ACTION_DOWN, width / 2f, 500f)
+        idle(HoldRail.ARM_MS + 40)
+        assertEquals(listOf(true), holds)
+        gestures.cancel()
+        assertEquals("the speed is given back", listOf(true, false), holds)
+        gestures.cancel()
+        send(MotionEvent.ACTION_UP, width / 2f, 500f)
+        assertEquals("ended once, never twice", listOf(true, false), holds)
+    }
+
+    @Test
+    fun cancelBeforeTheHoldArmsKeepsItFromArmingLater() {
+        send(MotionEvent.ACTION_DOWN, width / 2f, 500f)
+        gestures.cancel()
+        idle(HoldRail.ARM_MS + 200)
+        assertTrue("a stopped activity never starts a hold", holds.isEmpty())
+    }
+
     private fun idle(ms: Long) {
         shadowOf(Looper.getMainLooper()).idleFor(java.time.Duration.ofMillis(ms))
         clock = SystemClock.uptimeMillis()
