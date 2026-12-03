@@ -17,6 +17,8 @@ object ShowEdits {
      * and the marks it wrote, only those it wrote itself, so an episode that was marked in the
      * meantime keeps its day when the others are undone. One write for the marks however many
      * episodes there are. Null undo when nothing changed (every episode was already watched).
+     * An undo of marks that never synced still notes a removal for each ([WatchedStore.markUnwatchedMany]):
+     * pruned to its cap, so not a cost at any real show size.
      */
     suspend fun applyWatched(
         settings: SettingsStore,
