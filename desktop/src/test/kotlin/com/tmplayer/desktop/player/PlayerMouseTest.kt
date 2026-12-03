@@ -722,7 +722,8 @@ class PlayerMouseTest {
         onNodeWithText("Cancel").performClick()
         mainClock.advanceTimeBy(12_000)
         assertTrue(media.switchedTo.isEmpty())
-        onNodeWithText("Watch again").assertExists()
+        // The finished screen is the shared end screen (HX107): its first button is Replay.
+        onNodeWithText("Replay").assertExists()
     }
 
     @Test
@@ -743,8 +744,8 @@ class PlayerMouseTest {
         assertEquals(1, engine.count("toggle"))
         engine.end()
         waitForIdle()
-        waitUntil(timeoutMillis = 5_000) { onAllNodesWithText("Watch again").fetchSemanticsNodes().isNotEmpty() }
-        onNodeWithText("Watch again").performClick()
+        waitUntil(timeoutMillis = 5_000) { onAllNodesWithText("Replay").fetchSemanticsNodes().isNotEmpty() }
+        onNodeWithText("Replay").performClick()
         waitForIdle()
         press(Key.K)
         assertEquals(2, engine.count("toggle"))
@@ -763,7 +764,7 @@ class PlayerMouseTest {
         assertEquals(1, engine.count("stop"))
         onNodeWithText("Keep watching").performClick()
         waitForIdle()
-        onNodeWithText("Watch again").performClick()
+        onNodeWithText("Replay").performClick()
         waitUntil(timeoutMillis = 5_000) { engine.count("open") == 2 && engine.state.value.opened }
         assertEquals(0L, engine.state.value.positionMs)
     }
