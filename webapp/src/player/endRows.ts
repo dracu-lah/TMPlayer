@@ -49,7 +49,15 @@ export function selectEndRows(input: {
         if (t.kind === 'show' && nextSeries === null) nextSeries = t
         else candidates.push(t)
     }
-    const more = candidates.slice(0, ROW_MAX)
+    // One card per video, as the app's row: the same id twice in a cached list shows once.
+    const nextId = nextSeries ? idOf(nextSeries.item) : null
+    const seenIds = new Set<string>()
+    const more = candidates
+        .filter((t) => {
+            const id = idOf(t.item)
+            return id !== nextId && !seenIds.has(id) && !!seenIds.add(id)
+        })
+        .slice(0, ROW_MAX)
     const offered = new Set(more.map((t) => idOf(t.item)))
     if (nextSeries) offered.add(idOf(nextSeries.item))
     const taken = new Set<string>()

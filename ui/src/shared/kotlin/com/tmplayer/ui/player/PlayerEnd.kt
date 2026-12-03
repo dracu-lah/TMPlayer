@@ -343,11 +343,13 @@ private fun EndRow(
             modifier = Modifier.padding(horizontal = side).semantics { heading() },
         )
         val tileWidth = if (isTouch()) 168.dp else 232.dp
+        // One tile per id: a repeat in the list would crash the keyed row.
+        val tiles = remember(items) { items.distinctBy { it.id } }
         LazyRow(
             contentPadding = PaddingValues(horizontal = side, vertical = 6.dp),
             horizontalArrangement = Arrangement.spacedBy(12.dp),
         ) {
-            itemsIndexed(items, key = { _, item -> item.id }) { index, item ->
+            itemsIndexed(tiles, key = { _, item -> item.id }) { index, item ->
                 EndTile(item, tileWidth, caption?.invoke(item), if (index == 0) entry else null, onClick = { onPlay(item) })
             }
         }

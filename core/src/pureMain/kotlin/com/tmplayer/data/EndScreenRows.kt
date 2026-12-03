@@ -83,7 +83,12 @@ object EndScreenRows {
                 }
             }
         }
-        val more = candidates.sortedByDescending { it.date }.take(ROW_MAX)
+        // One tile per video: a cached chat list can hold the same id twice, and the row keys by id.
+        val nextId = next?.play?.id
+        val more = candidates.sortedByDescending { it.date }
+            .distinctBy { it.id }
+            .filter { it.id != nextId }
+            .take(ROW_MAX)
         val offered = HashSet<String>().apply {
             more.forEach { add(it.id) }
             next?.let { add(it.play.id) }
