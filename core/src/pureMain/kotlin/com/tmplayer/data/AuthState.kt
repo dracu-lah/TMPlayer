@@ -139,8 +139,9 @@ sealed interface AuthState {
     /**
      * [waitSeconds] when Telegram said how long to wait before trying again (a flood wait), so the
      * screen can count it down rather than offer a Try again that will fail the same way.
+     * [apiPair] when the viewer's own API pair stopped the start (HX112), for the screen's way out.
      */
-    data class Failed(val message: String, val waitSeconds: Int = 0) : AuthState
+    data class Failed(val message: String, val waitSeconds: Int = 0, val apiPair: ApiPairTrouble? = null) : AuthState
 }
 
 /**

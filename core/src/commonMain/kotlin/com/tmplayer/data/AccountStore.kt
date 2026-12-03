@@ -119,6 +119,16 @@ object AccountDirs {
         runCatching { paths.downloadsDir.takeIf { it.isDirectory && it.list().isNullOrEmpty() }?.delete() }
     }
 
+    /**
+     * Empties a profile's TDLib database and files folders and makes them again, for a new database
+     * in the same place (HX112's start over). Downloads stay. True when both folders are back.
+     */
+    fun clearTdlib(paths: Paths): Boolean {
+        runCatching { deleteTree(paths.databaseDir) }
+        runCatching { deleteTree(paths.filesDir) }
+        return make(paths)
+    }
+
     /** Bytes under [dir], counted without following anything outside it; 0 when unreadable. */
     fun bytesUnder(dir: File, limit: Int = 200_000): Long {
         var total = 0L

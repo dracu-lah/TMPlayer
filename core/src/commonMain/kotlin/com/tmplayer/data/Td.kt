@@ -342,11 +342,19 @@ object Td {
     /** The open profile's pair file, beside its database, or null before [start]. */
     private fun apiPairFile(): File? = currentPaths?.let { ApiPairStore.file(it.databaseDir) }
 
+    /**
+     * The pair file whose damage stopped the sign in ([ApiPairTrouble.Damaged]): TDLib was given no
+     * parameters, so the client waits for the pair to be entered again ([chooseApiPair]) or for
+     * [startOverApiPair]. Null otherwise; a new client clears it ([sendParameters]).
+     */
+    @Volatile
+    private var pairHeldFor: File? = null
+
     /** Reads the open profile's pair file into [apiPair]: when the screen opens, and after a switch. */
     suspend fun refreshApiPair() {
         val file = apiPairFile() ?: return
         val record = withContext(Dispatchers.IO) { ApiPairStore.read(file) }
-        _apiPair.value = ApiPairStatus(inUse = record.bound, wanted = record.wanted)
+        _apiPair.value = record?.let { ApiPairStatus(inUse = it.bound, wanted = it.wanted) } ?: ApiPairStatus(damaged = true)
     }
 
     /**
@@ -355,15 +363,34 @@ object Td {
      * database: at once when nobody is signed in (the sign in starts over, its database destroyed,
      * which holds no account), after a sign out when somebody is ([ApiPairOutcome.NeedsSignOut]; the
      * screen offers the app's own sign out). Never logs the hash.
+     *
+     * Over a damaged file the database's pair is not known. While the sign in is held for it, the
+     * pair entered is the viewer's word for the one this account signed in with: it is recorded as
+     * the database's, and the held client starts with it. With a client running, the pair it was
+     * given is the database's.
      */
     suspend fun chooseApiPair(pair: ApiPair?): ApiPairOutcome {
         val file = apiPairFile() ?: return ApiPairOutcome.Failed
+        val held = pairHeldFor == file
+        val databaseDir = currentPaths?.databaseDir
+        val running = ownPairInUse
         val next = withContext(Dispatchers.IO) {
-            val record = ApiPairStore.read(file)
-            val next = record.copy(wanted = pair)
-            if (next != record && !ApiPairStore.write(file, next)) null else next
+            val onDisk = databaseDir != null && runCatching { File(databaseDir, "td.binlog").isFile }.getOrDefault(false)
+            ApiPairStore.change(file) { record ->
+                when {
+                    record != null -> record.copy(wanted = pair)
+                    held -> ApiPairRecord(wanted = pair, bound = if (onDisk) pair else null)
+                    else -> ApiPairRecord(wanted = pair, bound = running)
+                }
+            }
         } ?: return ApiPairOutcome.Failed
         _apiPair.value = ApiPairStatus(inUse = next.bound, wanted = next.wanted)
+        if (held) {
+            Logger.i(TAG, "API pair entered again over a damaged file: ${if (pair == null) "built in" else "own"}; starting")
+            pairHeldFor = null
+            restartSignIn()
+            return ApiPairOutcome.Restarting
+        }
         val state = gate.withLock { lastHandled }?.let(AuthReducer::neutral)
         val outcome = ApiPairChoice.outcome(state, next.pending)
         Logger.i(TAG, "API pair chosen: ${if (pair == null) "built in" else "own"}, $outcome")
@@ -372,14 +399,36 @@ object Td {
     }
 
     /**
+     * The way out of a damaged pair file when the pair is not known any more (HX112): this profile's
+     * TDLib database and files are deleted, with its pair file, and the sign in starts afresh with
+     * the built in pair. Only while the sign in is held for that file, so TDLib never had the
+     * database open; the downloads, the other profiles and the settings stay. The screen confirms first.
+     */
+    suspend fun startOverApiPair() {
+        val paths = currentPaths ?: return
+        val file = ApiPairStore.file(paths.databaseDir)
+        if (pairHeldFor != file) return
+        Logger.i(TAG, "starting over: the API pair file could not be read")
+        withContext(NonCancellable + Dispatchers.IO) {
+            AccountDirs.clearTdlib(paths)
+            ApiPairStore.forget(paths.databaseDir)
+            runCatching { renewDatabaseMarker() }
+        }
+        pairHeldFor = null
+        refreshApiPair()
+        restartSignIn()
+    }
+
+    /**
      * The open profile is signing out (Forget account, HX112): its own pair goes with it, unless
      * [keepPending] and the sign out is how a newly chosen pair is taken up, which then waits for the
      * new database. A profile that is being removed passes false: nothing of it should stay.
      */
     suspend fun forgetApiPair(keepPending: Boolean = true) {
-        val file = apiPairFile() ?: return
+        val paths = currentPaths ?: return
+        val file = ApiPairStore.file(paths.databaseDir)
         withContext(Dispatchers.IO) {
-            if (keepPending) ApiPairStore.afterSignOut(file) else runCatching { file.delete() }
+            if (keepPending) ApiPairStore.afterSignOut(file) else ApiPairStore.forget(paths.databaseDir)
         }
         refreshApiPair()
     }
@@ -1109,11 +1158,29 @@ object Td {
         val onDisk = runCatching { binlog.isFile }.getOrDefault(false)
         // The viewer's own API pair (HX112): the one this database was made with, or for a new
         // database the one asked for, which the database is bound to from then on.
+        // Read and recorded in one step under the store's lock ([ApiPairStore.forClient]). Nothing
+        // starts over a file that could not be read or a new database whose pair could not be
+        // recorded: either way the next client could open the database with the wrong api_id.
         val pairFile = ApiPairStore.file(paths.databaseDir)
-        val pick = withContext(Dispatchers.IO) {
-            val record = ApiPairStore.read(pairFile)
-            ApiPairStore.pick(credentials, record, onDisk).also { if (it.record != record) ApiPairStore.write(pairFile, it.record) }
+        val pick = when (val start = withContext(Dispatchers.IO) { ApiPairStore.forClient(pairFile, credentials, onDisk) }) {
+            is ApiPairStart.Start -> start.pick
+            ApiPairStart.Damaged -> {
+                Logger.w(TAG, "the API pair file could not be read; the sign in waits for it (database on the disk: $onDisk)")
+                ownPairInUse = null
+                pairHeldFor = pairFile
+                _apiPair.value = ApiPairStatus(damaged = true)
+                _auth.value = AuthState.Failed(L.apiidDamaged, apiPair = ApiPairTrouble.Damaged)
+                return
+            }
+            ApiPairStart.Unsaved -> {
+                Logger.w(TAG, "the API pair for the new database could not be saved; not starting")
+                ownPairInUse = null
+                pairHeldFor = null
+                _auth.value = AuthState.Failed(L.apiidUnsaved, apiPair = ApiPairTrouble.Unsaved)
+                return
+            }
         }
+        pairHeldFor = null
         ownPairInUse = pick.own
         _apiPair.value = ApiPairStatus(inUse = pick.record.bound, wanted = pick.record.wanted)
         val chosen = pick.credentials
@@ -1324,6 +1391,12 @@ object Td {
         // No client to log out of: the last one could not start, and this is the Try again.
         clientRetry?.let {
             it.complete(Unit)
+            return
+        }
+        // TDLib never took its parameters (a refusal, or the own API pair held the start, HX112):
+        // there is no session to log out of, so the parameters are sent again instead.
+        if (gate.withLock { lastHandled }?.let(AuthReducer::neutral) == TdAuthorization.WaitParameters) {
+            replay()
             return
         }
         runCatching { current?.logOut() }
