@@ -116,8 +116,9 @@ private object TopMessages {
  * Where [showMessage] draws: a [ToastCard] at the foot, centred, [ToastLayout.Gap] over the
  * floating bar, the keyboard or the system bar, whichever stands highest. A phone's card fills the
  * width less 16 dp at each side up to 560 dp, and a swipe sends it away; a television's wraps its
- * words, 18 sp, inside the 5 per cent margin and Back closes it. About two and a half seconds
- * (longer with an action and on a television), a newer message replacing the one showing. Put
+ * words, 18 sp, inside the 5 per cent margin and Back closes it. How long it stays is
+ * [ToastTiming] (4 s, 8 s with an action, 10 s at most, longer on a television), a newer message
+ * replacing the one showing. Put
  * once over the whole app.
  */
 @Composable
@@ -143,7 +144,7 @@ fun BoxScope.TopMessageHost(
     }
     LaunchedEffect(serial) {
         val message = shown ?: return@LaunchedEffect
-        delay(toastDurationMs(message.text, message.action != null, touch))
+        delay(ToastTiming.durationMs(message.text, message.action != null, message.kind, remote = !touch))
         shown = null
     }
     // A remote has no swipe to send a message away: Back closes it (the next Back leaves as usual).
@@ -203,17 +204,6 @@ fun BoxScope.TopMessageHost(
     }
 }
 
-/**
- * How long a message stays. A touch screen reads it at arm's length in a moment; a television is read
- * from the sofa, so a message there stays for its length (a short one 4 s, a long one up to 9 s) and
- * a line with an action holds 12 s, so the remote has time to walk to the action (2026-11-23).
- */
-fun toastDurationMs(text: String, hasAction: Boolean, touch: Boolean): Long = when {
-    hasAction -> if (touch) SHOWN_WITH_ACTION_MS else SHOWN_WITH_ACTION_TV_MS
-    touch -> SHOWN_MS
-    else -> (TV_BASE_MS + text.length * TV_PER_CHAR_MS).coerceIn(SHOWN_TV_MIN_MS, SHOWN_TV_MAX_MS)
-}
-
 /** The action of a message on a television: a pill that fills under the remote, as every pill does. */
 @Composable
 private fun ToastAction(label: String, kind: ToastKind, onClick: () -> Unit) {
@@ -233,15 +223,3 @@ private fun ToastAction(label: String, kind: ToastKind, onClick: () -> Unit) {
 }
 
 private const val TV_SAFE = 0.05f
-private const val SHOWN_MS = 2_500L
-private const val SHOWN_WITH_ACTION_TV_MS = 12_000L
-private const val SHOWN_TV_MIN_MS = 4_000L
-private const val SHOWN_TV_MAX_MS = 9_000L
-private const val TV_BASE_MS = 2_000L
-private const val TV_PER_CHAR_MS = 60L
-
-/**
- * A line with Undo stays long enough to reach for it: five seconds was gone before a viewer who
- * read it first got there (2026-10-27), and Gmail and Google Photos hold theirs about as long as this.
- */
-private const val SHOWN_WITH_ACTION_MS = 8_000L

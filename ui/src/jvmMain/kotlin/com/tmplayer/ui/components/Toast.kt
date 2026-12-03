@@ -1,6 +1,9 @@
 package com.tmplayer.ui.components
 
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.foundation.hoverable
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsHoveredAsState
 import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.widthIn
@@ -9,6 +12,8 @@ import androidx.compose.material3.SnackbarDuration
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.SnackbarResult
 import androidx.compose.material3.SnackbarVisuals
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -27,6 +32,7 @@ import com.tmplayer.platform.Logger
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
 /**
@@ -79,15 +85,24 @@ fun rememberActionToast(): ActionToaster {
 /** One notice: its words, its kind, and an action (Undo) that keeps the long length. */
 private class Notice(val message: String, val action: String?, val onAction: (() -> Unit)?, val kind: ToastKind)
 
-/** What [SnackbarHostState] shows for a [Notice]: the words, and the kind [ToastHost] draws. */
+/**
+ * What [SnackbarHostState] shows for a [Notice]: the words, and the kind [ToastHost] draws. The
+ * duration is Indefinite for Material, which has no timer here: [ToastHost] ends the toast by
+ * [ToastTiming] (a duration of Short or Long would never end either, since only Material's own
+ * SnackbarHost counts it).
+ */
 private class ToastVisuals(
     override val message: String,
     override val actionLabel: String?,
     val kind: ToastKind,
-    override val duration: SnackbarDuration,
 ) : SnackbarVisuals {
+    override val duration: SnackbarDuration get() = SnackbarDuration.Indefinite
     override val withDismissAction: Boolean get() = false
 }
+
+/** How long the toast in [visuals] stays: [ToastTiming] for the words, the action and the kind, whoever raised it. */
+internal fun timeoutOf(visuals: SnackbarVisuals): Long =
+    ToastTiming.durationMs(visuals.message, visuals.actionLabel != null, (visuals as? ToastVisuals)?.kind ?: ToastKind.Info)
 
 /** The queue and the snackbar host it feeds; one per host. */
 private class Shelf(private val host: SnackbarHostState) {
@@ -105,8 +120,7 @@ private class Shelf(private val host: SnackbarHostState) {
         // A waiting notice has no job yet: one starts when the one showing has ended.
         noticeScope.launch {
             try {
-                val duration = if (notice.action == null) SnackbarDuration.Short else SnackbarDuration.Long
-                val answer = host.showSnackbar(ToastVisuals(notice.message, notice.action, notice.kind, duration))
+                val answer = host.showSnackbar(ToastVisuals(notice.message, notice.action, notice.kind))
                 if (answer == SnackbarResult.ActionPerformed) notice.onAction?.invoke()
             } finally {
                 queue.finished(entry)?.let { run(it) }
@@ -127,7 +141,8 @@ private val noticeScope = CoroutineScope(SupervisorJob() + Dispatchers.Main + co
  * than [safeBottom], wrapping its words between [ToastLayout.DesktopMin] and [ToastLayout.DesktopMax].
  * It comes up and in over 160 ms and fades out over 120; a click sends it away, Esc does while its
  * action has the keyboard, and the action is reached by Tab like any button. A newer message
- * replaces the one showing (the queue is [ToastQueue]'s).
+ * replaces the one showing (the queue is [ToastQueue]'s). It goes by itself after [ToastTiming]
+ * (4 s, 8 s with an action, 10 s at most), the timer standing still while the mouse is over it.
  */
 @Composable
 fun BoxScope.ToastHost(host: SnackbarHostState, modifier: Modifier = Modifier, safeBottom: Dp = 0.dp) {
@@ -140,6 +155,19 @@ fun BoxScope.ToastHost(host: SnackbarHostState, modifier: Modifier = Modifier, s
         ToastLayout.clearancePx(ToastFloor.px, 0, safeBottom.roundToPx(), ToastLayout.Gap.roundToPx()).toDp()
     }
     val still = rememberLessMotion()
+    val hover = remember { MutableInteractionSource() }
+    val hovered by hover.collectIsHoveredAsState()
+    val paused by rememberUpdatedState(hovered)
+    // Material's SnackbarHost would count the duration; this host draws the snackbar itself, so it counts.
+    LaunchedEffect(data) {
+        val current = data ?: return@LaunchedEffect
+        var left = timeoutOf(current.visuals)
+        while (left > 0) {
+            delay(ToastTiming.TICK_MS)
+            if (!paused) left -= ToastTiming.TICK_MS
+        }
+        current.dismiss()
+    }
     AnimatedVisibility(
         visible = data != null,
         modifier = modifier.align(Alignment.BottomCenter).padding(bottom = bottom, start = 24.dp, end = 24.dp),
@@ -154,6 +182,7 @@ fun BoxScope.ToastHost(host: SnackbarHostState, modifier: Modifier = Modifier, s
                 message = visuals.message,
                 modifier = Modifier
                     .widthIn(min = ToastLayout.DesktopMin, max = ToastLayout.DesktopMax)
+                    .hoverable(hover)
                     .onPreviewKeyEvent { event ->
                         if (event.type == KeyEventType.KeyDown && event.key == Key.Escape) {
                             shown.dismiss()

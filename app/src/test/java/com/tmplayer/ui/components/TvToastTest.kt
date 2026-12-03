@@ -61,14 +61,12 @@ class TvToastTest {
     }
 
     @Test
-    fun `a television holds a message for its length and an action longer, a phone as before`() {
-        assertEquals(4_000L, toastDurationMs("Saved", hasAction = false, touch = false))
-        assertEquals(9_000L, toastDurationMs("x".repeat(400), hasAction = false, touch = false))
-        assertEquals(2_500L, toastDurationMs("Saved", hasAction = false, touch = true))
-        assertEquals(12_000L, toastDurationMs("Hidden", hasAction = true, touch = false))
-        assertEquals(8_000L, toastDurationMs("Hidden", hasAction = true, touch = true))
-        val mid = toastDurationMs("x".repeat(60), hasAction = false, touch = false)
-        assertTrue("a longer line stays longer", mid > 4_000L && mid < 9_000L)
+    fun `a television holds a message and an action longer than a phone, never forever`() {
+        assertEquals(6_000L, ToastTiming.durationMs("Saved", hasAction = false, remote = true))
+        assertEquals(12_000L, ToastTiming.durationMs("x".repeat(400), hasAction = false, remote = true))
+        assertEquals(12_000L, ToastTiming.durationMs("Hidden", hasAction = true, remote = true))
+        assertEquals(4_000L, ToastTiming.durationMs("Saved", hasAction = false))
+        assertEquals(8_000L, ToastTiming.durationMs("Hidden", hasAction = true))
     }
 
     private fun open() {
