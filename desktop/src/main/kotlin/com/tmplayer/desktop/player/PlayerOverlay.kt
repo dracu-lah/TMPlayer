@@ -45,6 +45,7 @@ import androidx.compose.foundation.hoverable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsHoveredAsState
 import androidx.compose.foundation.interaction.collectIsPressedAsState
+import androidx.compose.foundation.layout.absolutePadding
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxScope
@@ -1621,14 +1622,20 @@ internal fun BoxScope.FeedbackLayer(flash: Flash?, spinner: Boolean, chip: Strin
     }
 }
 
+/** The right edge, centred, whichever way the text runs: the phone's and the web's rail are fixed right too. */
+internal val RightCentre = Alignment { size, space, _ ->
+    androidx.compose.ui.unit.IntOffset(space.width - size.width, (space.height - size.height) / 2)
+}
+
 /**
  * The hold's speed rail at the right of the picture (HX105), as on the phone: fastest at the top,
  * the step the hold plays at lit and the others dim. Moving the held pointer up or down steps it.
+ * Right in a right-to-left language as well.
  */
 @Composable
 private fun BoxScope.HoldRailColumn(current: Float) {
     Column(
-        Modifier.align(Alignment.CenterEnd).padding(end = 40.dp).clip(RoundedCornerShape(22.dp)).background(PlayerTonal)
+        Modifier.align(RightCentre).absolutePadding(right = 40.dp).clip(RoundedCornerShape(22.dp)).background(PlayerTonal)
             .padding(horizontal = 6.dp, vertical = 8.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
