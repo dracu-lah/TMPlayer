@@ -222,6 +222,58 @@ class SameVideoTest {
         assertEquals(null, SameVideo.partMark(video("Coast Run (5 of 2).mkv")))
     }
 
+    /**
+     * HX96 review (2026-12-03): "N of M" loose in a name or a caption read as a part, so a rating or
+     * a ranking kept two copies apart. It counts only in brackets or as the whole line now, and a
+     * part word needs its number.
+     */
+    @Test
+    fun `a rating, a ranking or a title with Part in it is no part mark`() {
+        assertEquals(null, SameVideo.partMark(video("Part Time Lover (2019) 720p.mkv")))
+        assertEquals(null, SameVideo.partMark(video("Night Lantern (2022) 720p.mkv", caption = "Rated 4 of 5")))
+        assertEquals(null, SameVideo.partMark(video("Night Lantern (2022) 720p.mkv", caption = "Top 5 of 10 films this year")))
+        assertEquals(null, SameVideo.partMark(video("Night Lantern 2022 Rated 4 of 5.mkv")))
+        // Still parts: in brackets, as the whole caption line, or after a part word.
+        assertEquals(2, SameVideo.partMark(video("Night Lantern 2022 [2 of 3].mkv")))
+        assertEquals(1, SameVideo.partMark(video("Night.Lantern.2022.mkv", caption = "1 of 2\nMore below")))
+        assertEquals(2, SameVideo.partMark(video("Night Lantern 2022 Part 2 of 3.mkv")))
+        // Two copies whose captions rate them differently are one video, as are a title posted twice.
+        val rated = listOf(
+            video("Night.Lantern.2022.720p.mp4", duration = 3_600, caption = "Rated 4 of 5"),
+            video("Night.Lantern.2022.1080p.mp4", duration = 3_610, caption = "Rated 3 of 5"),
+        )
+        assertEquals(1, SameVideo.group(rated, emptyMap()).size)
+        val ranked = listOf(
+            video("Night.Lantern.2022.720p.mp4", duration = 3_600, caption = "Top 5 of 10"),
+            video("Night.Lantern.2022.1080p.mp4", duration = 3_610, caption = "Top 6 of 10"),
+        )
+        assertEquals(1, SameVideo.group(ranked, emptyMap()).size)
+        val twice = listOf(video("Part Time Lover (2019) 720p.mkv", size = 700 * MB), video("Part Time Lover (2019) 720p.mkv", size = 700 * MB))
+        assertEquals(1, SameVideo.group(twice, emptyMap()).size)
+    }
+
+    /**
+     * HX96 review: being one video is not transitive (an unmarked copy matches Part 1 and Part 2,
+     * which stay apart), so the folding must not depend on the order a caller lists the files in.
+     */
+    @Test
+    fun `the folding is the same whatever order the files come in`() {
+        val files = listOf(
+            video("Night.Lantern.2022.720p.mp4", duration = 3_600, caption = "Part 1", date = 10),
+            video("Night.Lantern.2022.720p.mp4", duration = 3_550, caption = "Part 2", date = 20),
+            video("Night.Lantern.2022.1080p.mp4", duration = 3_580, date = 30),
+            video("Night.Lantern.2022.480p.mp4", duration = 3_590, date = 30),
+            video("Night.Lantern.2022.480p.mp4", duration = 3_590, date = 30).copy(chatId = 8, messageId = 3),
+        )
+        fun shape(list: List<MediaItem>) = SameVideo.group(list, emptyMap()).map { group -> group.map { it.id }.toSet() }.toSet()
+        val expected = shape(files)
+        // The two parts never share a group.
+        assertTrue(expected.none { group -> files[0].id in group && files[1].id in group })
+        fun permutations(list: List<MediaItem>): List<List<MediaItem>> =
+            if (list.size <= 1) listOf(list) else list.flatMap { head -> permutations(list - head).map { listOf(head) + it } }
+        for (order in permutations(files)) assertEquals(expected, shape(order))
+    }
+
     @Test
     fun `language dubs are copies of one film, told apart by their language`() {
         val tamil = video("Night Lantern (2022) Tamil 720p.mkv")
