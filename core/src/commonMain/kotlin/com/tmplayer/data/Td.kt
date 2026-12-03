@@ -586,7 +586,7 @@ object Td {
                 TdlClient.create().also { current = it }
             }
             retiring = null
-            _session.value = TdSession(td, generation.incrementAndGet())
+            _session.value = TdSession(td, generation.incrementAndGet().also(FileIdScope::started))
             lastHandled = null
             method = methodAfterRestart
             methodAfterRestart = SignInMethod.Undecided

@@ -404,7 +404,21 @@ class GarbageInputTest {
             }
             survive("HomeCache.decode album keys", text) {
                 HomeCache.decode(text)
-                HomeCache.itemOf(org.json.JSONObject("{\"c\":1,\"m\":2,\"f\":3,\"aph\":" + (text.hashCode()) + ",\"cov\":\"x\"}"))
+                HomeCache.itemOf(org.json.JSONObject("{\"c\":1,\"m\":2,\"f\":3,\"aph\":" + (text.hashCode()) + ",\"cov\":\"x\"}"), keepIds = true)
+            }
+            // HX99: the part a name or a caption names, from any text, and two such files weighed as one video.
+            survive("SameVideo.partMark", text) {
+                val named = video(60, 0, text, text)
+                val mark = SameVideo.partMark(named)
+                check(mark == null || mark in 1..20)
+                SameVideo.partMark(video(61, 0, "", "Part 99 of 2\n$text"))
+                SameVideo.group(listOf(named, video(62, 0, "$text Part 2", "Part 1")), emptyMap())
+            }
+            // HX97: the client stamp on a cache, any shape, never throws, and a foreign one drops the picture ids.
+            survive("HomeCache and ChatGridDisk client stamp", text) {
+                val home = HomeCache.decode("{\"v\":1,\"ids\":" + org.json.JSONObject.quote(text) + ",\"chats\":[{\"id\":1,\"items\":[{\"c\":1,\"m\":2,\"f\":3,\"th\":4}]}]}")
+                check(home == null || home.loaded.values.flatten().all { it.thumbnailFileId == 0 || text == FileIdScope.token })
+                ChatGridDisk.decode("{\"v\":1,\"ids\":[" + text.length + "],\"grids\":" + org.json.JSONObject.quote(text) + "}")
             }
         }
         assertNoFailures()

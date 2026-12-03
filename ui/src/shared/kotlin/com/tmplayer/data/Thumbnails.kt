@@ -128,10 +128,14 @@ object Thumbnails {
     /** Downloads the real thumbnail if needed. Returns null when there isn't one. */
     suspend fun full(fileId: Int): ImageBitmap? {
         if (fileId <= 0) return null
-        val key = "file:$fileId"
-        cache.get(key)?.let { return it }
+        cache.get(fileKey(fileId))?.let { return it }
 
-        val path = withContext(Dispatchers.IO) { downloadThumbnail(fileId) } ?: return null
+        // The client the id is asked of, and the key under it: a picture downloaded across a
+        // switch is kept for the client that answered, never for the one before (HX97).
+        val session = Td.awaitAuthorizedSession()
+        val key = fileKey(fileId, session.generation)
+        cache.get(key)?.let { return it }
+        val path = withContext(Dispatchers.IO) { downloadThumbnail(fileId, session) } ?: return null
         // Another tile with the same video (Home's rows and the carousel share many) may have
         // decoded it while this one waited for the file.
         cache.get(key)?.let { return it }
@@ -149,7 +153,14 @@ object Thumbnails {
         if (fileId <= 0) null else withContext(Dispatchers.IO) { runCatching { downloadThumbnail(fileId) }.getOrNull() }
 
     /** A thumbnail already decoded, for the first frame, so a tile scrolled back to does not fade in again. */
-    fun peekFull(fileId: Int): ImageBitmap? = if (fileId <= 0) null else cache.get("file:$fileId")
+    fun peekFull(fileId: Int): ImageBitmap? = if (fileId <= 0) null else cache.get(fileKey(fileId))
+
+    /**
+     * A TDLib picture's key: its file id under the client that gave it (HX97). The same number on
+     * the next client (a restart, another profile after a switch) names another file, and keyed by
+     * the number alone a chat's profile picture came back for a video's card, and the other way round.
+     */
+    internal fun fileKey(fileId: Int, generation: Long = FileIdScope.generation): String = "file:$generation:$fileId"
 
     /**
      * A soft colour field for behind a hero or a page: the full thumbnail (or, until there is
@@ -162,7 +173,7 @@ object Thumbnails {
      * is kept under the preview's own key, so the full one still replaces it when it arrives.
      */
     suspend fun backdrop(fileId: Int, mini: ByteArray?): ImageBitmap? {
-        val key = "backdrop:$fileId"
+        val key = "backdrop:" + fileKey(fileId)
         if (fileId > 0) cache.get(key)?.let { return it }
         full(fileId)?.let { source ->
             return withContext(Dispatchers.Default) { soften(source) }.also { cache.put(key, it) }
@@ -295,8 +306,8 @@ object Thumbnails {
         Semaphore(if (com.tmplayer.ui.theme.Motion.television) DOWNLOADS_AT_ONCE_TV else DOWNLOADS_AT_ONCE)
     }
 
-    private suspend fun downloadThumbnail(fileId: Int): String? {
-        val td = Td.awaitAuthorizedSession().client
+    private suspend fun downloadThumbnail(fileId: Int, session: TdSession? = null): String? {
+        val td = (session ?: Td.awaitAuthorizedSession()).client
         val file = td.getFile(fileId).valueOrNull ?: return null
         if (file.local.isDownloadingCompleted && !file.local.path.isNullOrEmpty()) {
             return file.local.path
