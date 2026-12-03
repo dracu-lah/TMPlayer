@@ -216,6 +216,8 @@ function homeLayout(): HomeView['layout'] {
 
 /** Lines read for a list's row: its first cards are among them however its shows fold. */
 const LIST_ROW_LINES = 200
+/** How long a list row waits for its cards before Home goes on without it. */
+const LIST_TILES_TIMEOUT_MS = 8000
 const ROW_CARDS = 10
 
 /** A row for each named list put on Home, its first cards grouped by the app's rules in the worker. */
@@ -226,14 +228,19 @@ function useListRows() {
         (lists) =>
             Promise.all(
                 lists.map(async (l): Promise<HomeRow> => {
-                    const tiles = await call('listTiles', [l.lines.map((x) => ({ item: x.item, show: x.show }))]).catch(() => [])
+                    // A call that never answers must not hold the first run's card back: after the timeout the row is simply empty.
+                    const tiles = await Promise.race([
+                        call('listTiles', [l.lines.map((x) => ({ item: x.item, show: x.show }))]).catch(() => []),
+                        new Promise<never[]>((done) => setTimeout(() => done([]), LIST_TILES_TIMEOUT_MS)),
+                    ])
                     return { key: `list-${l.id}`, kind: 'list', listId: l.id, chatId: null, title: l.name, loaded: true, starredOnly: false, tiles: tiles.slice(0, ROW_CARDS), hasMore: true, asRow: true, noneChosen: false }
                 }),
             ),
     )
-    // Still loading: a Home whose only rows are lists is not empty yet (HX113), so the first run's card waits.
+    // Still loading: a Home whose only rows are lists is not empty yet (HX113), so the first run's card waits,
+    // but only for the first answer: a refetch (a list edited) keeps the rows it has, and the card never blinks.
     const rowsOf = () => (rows.latest ?? []).filter((r) => r.tiles.length)
-    return [rowsOf, () => rows.loading] as const
+    return [rowsOf, () => rows.latest === undefined && !rows.error] as const
 }
 
 function rowTitle(row: HomeRow, selfId: number | null): string {
