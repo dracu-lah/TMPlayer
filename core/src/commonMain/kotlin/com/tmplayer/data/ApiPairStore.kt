@@ -3,19 +3,6 @@ package com.tmplayer.data
 import com.tmplayer.platform.Credentials
 import com.tmplayer.platform.Logger
 import java.io.File
-import java.nio.file.AtomicMoveNotSupportedException
-import java.nio.file.FileSystems
-import java.nio.file.Files
-import java.nio.file.Path
-import java.nio.file.StandardCopyOption
-import java.nio.file.StandardOpenOption
-import java.nio.file.attribute.AclEntry
-import java.nio.file.attribute.AclEntryPermission
-import java.nio.file.attribute.AclEntryType
-import java.nio.file.attribute.AclFileAttributeView
-import java.nio.file.attribute.PosixFilePermission
-import java.nio.file.attribute.PosixFilePermissions
-import java.util.EnumSet
 
 /** What a new client is given: the credentials, whether they are the viewer's own, and the record to keep. */
 data class ApiPairPick(val credentials: Credentials, val own: ApiPair?, val record: ApiPairRecord)
@@ -59,12 +46,12 @@ object ApiPairStore {
         val target = file.absoluteFile
         val dir = target.parentFile ?: return false
         if (!dir.isDirectory && !dir.mkdirs()) return false
-        val bytes = record.encode().toByteArray(Charsets.UTF_8)
+        val bytes = record.encode().encodeToByteArray()
         return try {
-            writeNio(dir.toPath(), target.toPath(), bytes)
-        } catch (e: LinkageError) {
-            // Android 6 and 7 have no java.nio.file: the plain file calls instead.
-            writeLegacy(dir, target, bytes)
+            // Android 6 and 7, and iOS, have no java.nio.file: the plain file calls instead.
+            val written = PrivateFiles.write(dir, target, bytes) ?: writeLegacy(dir, target, bytes)
+            if (!written) Logger.w(TAG, "the own API pair was not saved: its file could not be made private")
+            written
         } catch (e: Exception) {
             // The exception's class alone, never the record.
             Logger.w(TAG, "the own API pair could not be saved: ${e::class.simpleName}")
@@ -99,54 +86,10 @@ object ApiPairStore {
     }
 
     /**
-     * Linux, macOS and Android 8 and later: a temporary file created rw------- (POSIX), or on Windows
-     * one whose access list is set to its owner alone before anything is written (Windows has no
-     * POSIX modes; the ACL is the nearest it has), then moved over the old file in one step.
-     */
-    private fun writeNio(dir: Path, target: Path, bytes: ByteArray): Boolean {
-        // Made here, not as a field: a field would load java.nio.file with the object, which an
-        // Android 6 or 7 does not have, and take [read] down with it.
-        val ownerOnly: Set<PosixFilePermission> = EnumSet.of(PosixFilePermission.OWNER_READ, PosixFilePermission.OWNER_WRITE)
-        val posix = "posix" in FileSystems.getDefault().supportedFileAttributeViews()
-        val temp = if (posix) {
-            Files.createTempFile(dir, target.fileName.toString(), ".tmp", PosixFilePermissions.asFileAttribute(ownerOnly))
-        } else {
-            Files.createTempFile(dir, target.fileName.toString(), ".tmp")
-        }
-        try {
-            val locked = if (posix) Files.getPosixFilePermissions(temp).all { it in ownerOnly } else ownerOnlyAcl(temp)
-            if (!locked) {
-                Logger.w(TAG, "the own API pair was not saved: its file could not be made private")
-                return false
-            }
-            Files.write(temp, bytes, StandardOpenOption.WRITE, StandardOpenOption.TRUNCATE_EXISTING)
-            try {
-                Files.move(temp, target, StandardCopyOption.ATOMIC_MOVE, StandardCopyOption.REPLACE_EXISTING)
-            } catch (e: AtomicMoveNotSupportedException) {
-                Files.move(temp, target, StandardCopyOption.REPLACE_EXISTING)
-            }
-            return true
-        } finally {
-            runCatching { Files.deleteIfExists(temp) }
-        }
-    }
-
-    /** The owner alone in [path]'s access list (Windows). False where the file system has none. */
-    private fun ownerOnlyAcl(path: Path): Boolean {
-        val view = Files.getFileAttributeView(path, AclFileAttributeView::class.java) ?: return false
-        val entry = AclEntry.newBuilder()
-            .setType(AclEntryType.ALLOW)
-            .setPrincipal(view.owner)
-            .setPermissions(EnumSet.allOf(AclEntryPermission::class.java))
-            .build()
-        view.acl = listOf(entry)
-        return view.acl.all { it.principal() == view.owner }
-    }
-
-    /**
-     * Android 6 and 7: an empty file made owner only (every permission call checked) before the
-     * secret goes in, then renamed over the old one, which on Linux replaces it in one step. The
-     * app's own folder is private to it already; this is the second lock.
+     * Where java.nio.file is missing (Android 6 and 7, iOS): an empty file made owner only, every
+     * permission call checked, before the secret goes in, then renamed over the old one, which on
+     * POSIX replaces it in one step. The app's own folder is private to it already; this is the
+     * second lock. False, with nothing written, when a permission could not be set.
      */
     internal fun writeLegacy(dir: File, target: File, bytes: ByteArray): Boolean {
         val temp = File(dir, target.name + ".tmp")
@@ -156,10 +99,7 @@ object ApiPairStore {
             val locked = temp.setReadable(false, false) && temp.setReadable(true, true) &&
                 temp.setWritable(false, false) && temp.setWritable(true, true) &&
                 temp.setExecutable(false, false)
-            if (!locked) {
-                Logger.w(TAG, "the own API pair was not saved: its file could not be made private")
-                return false
-            }
+            if (!locked) return false
             temp.writeBytes(bytes)
             return temp.renameTo(target)
         } catch (e: Exception) {

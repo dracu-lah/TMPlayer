@@ -412,6 +412,8 @@ kotlin {
                     "com/tmplayer/data/CrashReportScrubber.kt",
                     "com/tmplayer/data/CrashLimits.kt",
                     "com/tmplayer/data/StutterReport.kt",
+                    // java.nio.file's owner only write; iOS has its own (PrivateFiles.ios.kt, HX112).
+                    "com/tmplayer/data/PrivateFiles.kt",
                 )
                 // The originals of the copies with real locks, and of the Apple variant's.
                 kotlin.exclude(lockedForIos)

@@ -209,13 +209,13 @@ object ApiSecretScrub {
             while (end < text.length && isHex(text[end])) end++
             if (end - i == ApiPairRules.HASH_LENGTH) {
                 val builder = out ?: StringBuilder(text.length).also { out = it }
-                builder.append(text, copied, i).append(MARK)
+                builder.appendRange(text, copied, i).append(MARK)
                 copied = end
             }
             i = end
         }
         val builder = out ?: return text
-        return builder.append(text, copied, text.length).toString()
+        return builder.appendRange(text, copied, text.length).toString()
     }
 
     private fun isHex(c: Char): Boolean = c in '0'..'9' || c in 'a'..'f' || c in 'A'..'F'
