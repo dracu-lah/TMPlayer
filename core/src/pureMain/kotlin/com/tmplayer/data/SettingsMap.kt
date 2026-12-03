@@ -216,6 +216,10 @@ object SettingsMap {
         // A phone's output and the desktop's mpv never pass a bitstream through, so the row would change nothing there.
         row("audio_passthrough", g, "settings.audio_passthrough", T, onOff("settings.audio_passthrough"), SettingsNeed.Advanced)
         row("playback_stats", g, "settings.playback_stats", PT, onOff("settings.playback_stats"), SettingsNeed.Advanced)
+        // The picture (HX114): HDR tone mapping and the video range. A phone and a television draw them last,
+        // in Playback's Advanced group; the desktop draws them in the open, before its mouse rows.
+        row("picture_tone", g, "settings.picture_tone", PT, listOf("settings.picture_tone_detail"), SettingsNeed.Advanced)
+        row("picture_range", g, "settings.picture_range", PT, listOf("settings.picture_range_detail"), SettingsNeed.Advanced)
 
         // Touch only (a remote has a button for each), then the mouse where the phone has these: the player's
         // own controls, after the rows about what plays. The decoder choice on a desktop comes last, under Advanced.
@@ -230,6 +234,8 @@ object SettingsMap {
         row("volume_gesture", m, "settings.volume_gesture", P, listOf("settings.volume_gesture_detail"))
 
         val mouse = g
+        row("picture_tone_desktop", mouse, "settings.picture_tone", D, listOf("settings.picture_tone_detail"))
+        row("picture_range_desktop", mouse, "settings.picture_range", D, listOf("settings.picture_range_detail"))
         row("mouse_hold_speed", mouse, "settings.hold_speed", D, listOf("settings.hold_speed_detail_desktop"))
         row("wheel_seeks", mouse, "settings.wheel_seeks", D, onOff("settings.wheel_seeks"))
         // Esc outside full screen leaves the video, or does nothing (WP-47): a stray Esc cannot close one.
@@ -375,6 +381,8 @@ object SettingsMap {
 
         val fix = SettingsGroup.Troubleshooting
         row("proxy", fix, "proxy.title", PTD, listOf("proxy.settings_detail_off"), from = was2)
+        // Beside the proxy (HX112): the viewer's own API ID, for a network that limits or blocks TMPlayer's.
+        row("api_id", fix, "apiid.title", PTD, listOf("apiid.blurb"))
         row("save_logs", fix, "logs.save", PTD, listOf("logs.save_detail"), from = was2)
         row("detailed_logs", fix, "logs.detailed", PT, onOff("logs.detailed"), from = was2)
         row("playback_test", fix, "playbacktest.title", PT, listOf("playbacktest.detail"), from = was2)
