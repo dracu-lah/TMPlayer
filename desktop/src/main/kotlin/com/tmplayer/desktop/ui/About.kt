@@ -29,7 +29,6 @@ import androidx.compose.ui.unit.dp
 import com.tmplayer.desktop.os.OpenExternal
 import com.tmplayer.i18n.L
 import com.tmplayer.ui.about.About
-import com.tmplayer.ui.components.SettingsDividerStart
 import com.tmplayer.ui.components.liveMessage
 import androidx.compose.ui.platform.testTag
 import com.tmplayer.ui.i18n.LocalStrings
@@ -142,7 +141,7 @@ private fun Links(version: String, supporter: Boolean, onRead: () -> Unit) {
         Text(About.WARRANTY, style = MaterialTheme.typography.bodySmall, color = Tone.muted)
     }
 
-    SettingsColumn(Modifier.padding(vertical = 4.dp), dividerStart = SettingsDividerStart) {
+    SettingsColumn(Modifier.padding(vertical = 4.dp)) {
         About.groups(version, supporter = supporter).forEachIndexed { index, group ->
             Group(group.title)
             // TMDB's logo with its notice, smaller than TMPlayer's own mark; the support group's
