@@ -880,6 +880,7 @@ internal fun TroubleshootingRows(state: ShellState) {
     // Beside the proxy (HX112): the viewer's own API ID, for a network that limits or blocks TMPlayer's.
     val pair by com.tmplayer.data.Td.apiPair.collectAsState()
     val pairLine = when {
+        pair.damaged -> s.apiidDamagedEnter
         pair.pending -> s.apiidPending
         pair.inUse != null -> s.apiidInUseOwn(pair.inUse?.id.toString())
         else -> s.apiidBuiltIn

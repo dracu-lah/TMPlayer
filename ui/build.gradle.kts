@@ -126,6 +126,7 @@ val desktopPiecesForIos = tasks.register<Sync>("desktopPiecesForIos") {
             "com/tmplayer/ui/nav/BackHandler.kt",
             "com/tmplayer/ui/online/TrailerPlayer.kt",
             "com/tmplayer/ui/auth/PlatformRegion.kt",
+            "com/tmplayer/ui/connect/SecretEntry.kt",
         )
     }
     into(layout.buildDirectory.dir("ios-desktop-pieces/kotlin"))

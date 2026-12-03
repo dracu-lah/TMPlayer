@@ -468,8 +468,9 @@ class GarbageInputTest {
             survive("ApiPairRules", text) {
                 ApiPairRules.check(text, text)
                 ApiPairRules.check(text.take(10), text.repeat(3))
-                ApiPairRecord.decode(text)
-                ApiPairRecord.decode("wanted_id=$text\nwanted_hash=$text\nbound_id=$text\nbound_hash=$text")
+                ApiPairRules.isHashHalf(text)
+                ApiPairRecord.parse(text)
+                ApiPairRecord.parse("v=1\nwanted_id=$text\nwanted_hash=$text\nbound_id=$text\nbound_hash=$text")
                 ApiSecretScrub.scrub(text)
                 ApiSecretScrub.scrub(text.repeat(50))
             }

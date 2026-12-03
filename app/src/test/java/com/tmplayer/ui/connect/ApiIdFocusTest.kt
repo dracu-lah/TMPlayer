@@ -1,6 +1,11 @@
 package com.tmplayer.ui.connect
 
+import android.view.View
+import android.view.WindowManager
 import androidx.activity.ComponentActivity
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.assertIsDisplayed
@@ -125,7 +130,8 @@ class ApiIdFocusTest {
         // The remote is taken to the first box to fix, and its reason is in view.
         rule.onNodeWithTag(API_ID_FIELD_TAG).assertIsFocused()
         rule.onNodeWithText(L.apiidIdWrong).assertIsDisplayed()
-        rule.onNodeWithText(L.apiidHashWrong).assertExists()
+        rule.onNodeWithText(L.apiidHashSecondWrong).assertExists()
+        rule.onNodeWithText(L.apiidHashFirstWrong).assertDoesNotExist()
         assertTrue(chosen.isEmpty())
 
         rule.onNodeWithTag(API_ID_FIELD_TAG).performTextReplacement("42")
@@ -166,5 +172,106 @@ class ApiIdFocusTest {
             rule.waitForIdle()
         }
         assertTrue(chosen.toString(), chosen.isEmpty())
+    }
+
+    @Test
+    @Config(sdk = [35], qualifiers = "w960dp-h540dp-land-television-night-xhdpi")
+    fun `tv, each box holds 16, a whole hash flows on, and the wrong half takes the focus`() {
+        show(tv = true)
+        rule.onNodeWithTag(API_ID_FIELD_TAG).performTextInput("42")
+        // A whole hash put in the first box fills both halves, and the remote moves on to the second.
+        rule.onNodeWithTag(API_HASH_FIELD_TAG).performTextReplacement(hash)
+        rule.waitForIdle()
+        rule.onNodeWithTag(API_HASH_SECOND_TAG).assertIsFocused()
+        // Only the second half wrong: the remote is taken there, not to the first box.
+        rule.onNodeWithTag(API_HASH_SECOND_TAG).performTextReplacement(hash.drop(16).dropLast(1) + "g")
+        rule.onNodeWithTag(API_SAVE_TAG).requestFocus()
+        rule.onNodeWithTag(API_SAVE_TAG).performKeyInput { pressKey(Key.DirectionCenter) }
+        rule.waitForIdle()
+        rule.onNodeWithTag(API_HASH_SECOND_TAG).assertIsFocused()
+        rule.onNodeWithText(L.apiidHashSecondWrong).assertIsDisplayed()
+        rule.onNodeWithText(L.apiidHashFirstWrong).assertDoesNotExist()
+        // The first half short: its own box and reason.
+        rule.onNodeWithTag(API_HASH_FIELD_TAG).performTextReplacement(hash.take(15))
+        rule.onNodeWithTag(API_HASH_SECOND_TAG).performTextReplacement(hash.drop(16))
+        rule.onNodeWithTag(API_SAVE_TAG).requestFocus()
+        rule.onNodeWithTag(API_SAVE_TAG).performKeyInput { pressKey(Key.DirectionCenter) }
+        rule.waitForIdle()
+        rule.onNodeWithTag(API_HASH_FIELD_TAG).assertIsFocused()
+        rule.onNodeWithText(L.apiidHashFirstWrong).assertIsDisplayed()
+        assertTrue(chosen.isEmpty())
+        // 24 typed into the first box no longer passes with 8 in the second: the first keeps 16.
+        rule.onNodeWithTag(API_HASH_FIELD_TAG).performTextReplacement(hash.take(24))
+        rule.onNodeWithTag(API_SAVE_TAG).requestFocus()
+        rule.onNodeWithTag(API_SAVE_TAG).performKeyInput { pressKey(Key.DirectionCenter) }
+        rule.waitForIdle()
+        // The 8 that flowed on replaced the second box, so the pair is short and refused.
+        assertTrue(chosen.toString(), chosen.isEmpty())
+        rule.onNodeWithTag(API_HASH_SECOND_TAG).performTextReplacement(hash.drop(16))
+        rule.onNodeWithTag(API_SAVE_TAG).requestFocus()
+        rule.onNodeWithTag(API_SAVE_TAG).performKeyInput { pressKey(Key.DirectionCenter) }
+        rule.waitForIdle()
+        assertEquals(listOf(ApiPair.of(42, hash)), chosen)
+    }
+
+    @Test
+    @Config(sdk = [35], qualifiers = "w411dp-h891dp-port-night-xhdpi")
+    fun `phone, the window is secure while the screen is up and not after`() {
+        FormFactor.override(false)
+        var up by mutableStateOf(true)
+        rule.setContent {
+            TMPlayerTheme {
+                if (up) {
+                    ApiIdPane(status = ApiPairStatus(), onSignOut = null, severalAccounts = false, choose = { ApiPairOutcome.InUse }, onClose = {})
+                }
+            }
+        }
+        rule.waitForIdle()
+        fun secure() = rule.activity.window.attributes.flags and WindowManager.LayoutParams.FLAG_SECURE
+        assertEquals(WindowManager.LayoutParams.FLAG_SECURE, secure())
+        assertEquals(View.IMPORTANT_FOR_AUTOFILL_NO_EXCLUDE_DESCENDANTS, rule.activity.window.decorView.importantForAutofill)
+        up = false
+        rule.waitForIdle()
+        assertEquals(0, secure())
+        assertTrue(rule.activity.window.decorView.importantForAutofill != View.IMPORTANT_FOR_AUTOFILL_NO_EXCLUDE_DESCENDANTS)
+    }
+
+    @Test
+    @Config(sdk = [35], qualifiers = "w960dp-h540dp-land-television-night-xhdpi")
+    fun `tv, a damaged pair file starts on Enter again and asks before starting over`() {
+        FormFactor.override(true)
+        leaveTouchMode()
+        Motion.reduced = true
+        var entered = 0
+        var startedOver = 0
+        rule.setContent {
+            TMPlayerTheme {
+                ApiPairDamagedPane(onEnterAgain = { entered++ }, onStartOver = { startedOver++ })
+            }
+        }
+        rule.waitForIdle()
+        rule.onNodeWithText(L.apiidDamaged).assertIsDisplayed()
+        rule.onNodeWithTag(API_DAMAGED_ENTER_TAG).assertIsFocused()
+        rule.onNodeWithTag(API_DAMAGED_ENTER_TAG).performKeyInput { pressKey(Key.DirectionCenter) }
+        rule.waitForIdle()
+        assertEquals(1, entered)
+        // Start over asks first, with the remote on Cancel.
+        rule.onNodeWithTag(API_DAMAGED_START_OVER_TAG).requestFocus()
+        rule.onNodeWithTag(API_DAMAGED_START_OVER_TAG).performKeyInput { pressKey(Key.DirectionCenter) }
+        rule.waitForIdle()
+        rule.onNodeWithText(L.apiidDamagedStartOverAsk).assertIsDisplayed()
+        rule.onNodeWithTag(API_DAMAGED_CANCEL_TAG).assertIsFocused()
+        assertEquals(0, startedOver)
+        rule.onNodeWithTag(API_DAMAGED_CANCEL_TAG).performKeyInput { pressKey(Key.DirectionCenter) }
+        rule.waitForIdle()
+        rule.onNodeWithText(L.apiidDamagedStartOverAsk).assertDoesNotExist()
+        assertEquals(0, startedOver)
+        rule.onNodeWithTag(API_DAMAGED_START_OVER_TAG).requestFocus()
+        rule.onNodeWithTag(API_DAMAGED_START_OVER_TAG).performKeyInput { pressKey(Key.DirectionCenter) }
+        rule.waitForIdle()
+        rule.onNodeWithTag(API_DAMAGED_CONFIRM_TAG).requestFocus()
+        rule.onNodeWithTag(API_DAMAGED_CONFIRM_TAG).performKeyInput { pressKey(Key.DirectionCenter) }
+        rule.waitForIdle()
+        assertEquals(1, startedOver)
     }
 }

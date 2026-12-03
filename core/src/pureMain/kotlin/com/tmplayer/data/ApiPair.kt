@@ -40,6 +40,9 @@ sealed interface ApiPairInput {
 object ApiPairRules {
     const val HASH_LENGTH = 32
 
+    /** One of the two boxes a television types the hash in: characters 1 to 16, or 17 to 32. */
+    const val HALF_LENGTH = HASH_LENGTH / 2
+
     /** The longest id typed in: an Int has ten digits at most. */
     private const val ID_MAX_DIGITS = 10
 
@@ -63,6 +66,23 @@ object ApiPairRules {
         if (kept.length != HASH_LENGTH || !kept.all(::isHex)) return null
         return kept.lowercase()
     }
+
+    /** Whether [text] is one whole half of a hash: exactly 16 hex characters (capitals count), nothing else. */
+    fun isHashHalf(text: String): Boolean = text.length == HALF_LENGTH && text.all(::isHex)
+
+    /**
+     * What a television's first hash box keeps of [typed]: spaces dropped, 16 characters at most,
+     * and what is past them (16 at most) for the second box, or null when nothing flows on. A whole
+     * hash pasted into the first box so fills both.
+     */
+    fun firstHalf(typed: String): Pair<String, String?> {
+        val kept = typed.take(HASH_LENGTH * 4).filterNot(::isSpace)
+        if (kept.length <= HALF_LENGTH) return kept to null
+        return kept.take(HALF_LENGTH) to kept.drop(HALF_LENGTH).take(HALF_LENGTH)
+    }
+
+    /** What a television's second hash box keeps of [typed]: spaces dropped, 16 characters at most. */
+    fun secondHalf(typed: String): String = typed.take(HASH_LENGTH * 4).filterNot(::isSpace).take(HALF_LENGTH)
 
     /** Both fields at once: the pair, or which of the two is wrong (both when both are). */
     fun check(idText: String, hashText: String): ApiPairInput {
@@ -101,34 +121,61 @@ data class ApiPairRecord(val wanted: ApiPair? = null, val bound: ApiPair? = null
 
     companion object {
         /** The longest file read; a real one is a few lines. */
-        private const val MAX_TEXT = 4_096
+        const val MAX_TEXT = 4_096
+
+        private val KEYS = setOf("v", "wanted_id", "wanted_hash", "bound_id", "bound_hash")
 
         /**
-         * The record in [text], never throwing: a missing, cut short or tampered file, or a half of a
-         * pair whose other half is missing or wrong, reads as the built in pair for that half.
+         * The record in [text] exactly as [encode] writes it, or null when the file is damaged:
+         * empty, too big, binary, cut short, a key it never writes, a key twice, a version it does
+         * not know, or half of a pair. Never throws. A damaged file is never read as the built in
+         * pair: the database beside it may have been made with an own one (HX112).
          */
-        fun decode(text: String?): ApiPairRecord {
-            if (text.isNullOrEmpty() || text.length > MAX_TEXT) return ApiPairRecord()
+        fun parse(text: String): ApiPairRecord? {
+            if (text.isEmpty() || text.length > MAX_TEXT) return null
             val fields = HashMap<String, String>()
-            for (line in text.lineSequence()) {
+            for (raw in text.split('\n')) {
+                val line = raw.removeSuffix("\r")
+                if (line.isEmpty()) continue
                 val at = line.indexOf('=')
-                if (at <= 0) continue
-                fields[line.substring(0, at).trim()] = line.substring(at + 1).trim()
+                if (at <= 0) return null
+                val key = line.substring(0, at)
+                if (key !in KEYS || fields.put(key, line.substring(at + 1)) != null) return null
             }
-            fun pair(prefix: String): ApiPair? {
-                val id = fields["${prefix}_id"]?.let(ApiPairRules::id) ?: return null
-                val hash = fields["${prefix}_hash"]?.let(ApiPairRules::hash) ?: return null
-                return ApiPair.of(id, hash)
-            }
-            return ApiPairRecord(wanted = pair("wanted"), bound = pair("bound"))
+            if (fields["v"] != "1") return null
+            val wanted = half(fields, "wanted") ?: return null
+            val bound = half(fields, "bound") ?: return null
+            return ApiPairRecord(wanted = wanted.pair, bound = bound.pair)
         }
+
+        /** Both of a pair's lines or neither ([Side] of null); anything else is damage: null. */
+        private fun half(fields: Map<String, String>, prefix: String): Side? {
+            val id = fields["${prefix}_id"]
+            val hash = fields["${prefix}_hash"]
+            if (id == null && hash == null) return Side(null)
+            if (id == null || hash == null || id.isEmpty() || id.length > 10 || !id.all { it in '0'..'9' }) return null
+            val number = id.toIntOrNull() ?: return null
+            return ApiPair.of(number, hash)?.let(::Side)
+        }
+
+        private class Side(val pair: ApiPair?)
     }
 }
 
-/** What the API ID screen shows: the pair the open profile's database uses, and the one asked for. Null: built in. */
-data class ApiPairStatus(val inUse: ApiPair? = null, val wanted: ApiPair? = null) {
-    val pending: Boolean get() = wanted != inUse
+/**
+ * What the API ID screen shows: the pair the open profile's database uses, and the one asked for
+ * (null: built in), or [damaged] when its file could not be read and neither is known.
+ */
+data class ApiPairStatus(val inUse: ApiPair? = null, val wanted: ApiPair? = null, val damaged: Boolean = false) {
+    val pending: Boolean get() = !damaged && wanted != inUse
 }
+
+/**
+ * Why a sign in stopped before TDLib was started, over the viewer's own pair (HX112): its file
+ * could not be saved ([Unsaved]: Try again), or could not be read ([Damaged]: the screen asks for
+ * the pair again or offers to start over, never a guess at which pair the database was made with).
+ */
+enum class ApiPairTrouble { Unsaved, Damaged }
 
 /** What became of a pair chosen on the API ID screen. */
 enum class ApiPairOutcome {

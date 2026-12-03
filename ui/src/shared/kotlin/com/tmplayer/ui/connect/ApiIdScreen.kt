@@ -26,6 +26,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -72,19 +73,27 @@ import kotlinx.coroutines.launch
 @Composable
 fun ApiIdScreen(onClose: () -> Unit, onSignOut: (() -> Unit)?, modifier: Modifier = Modifier) {
     val status by Td.apiPair.collectAsState()
-    LaunchedEffect(Unit) { runCatching { Td.refreshApiPair() } }
-    val several = (AccountSwitcher.current()?.profiles?.value?.profiles?.size ?: 1) > 1
+    val profilesFlow = remember { AccountSwitcher.current()?.profiles }
+    val profiles = profilesFlow?.collectAsState()?.value
+    val profileId = profiles?.activeId
+    // Read again for each profile: a switch while the screen is up shows the new one's pair.
+    LaunchedEffect(profileId) { runCatching { Td.refreshApiPair() } }
     ApiIdPane(
         status = status,
         onSignOut = onSignOut,
-        severalAccounts = several,
+        severalAccounts = (profiles?.profiles?.size ?: 1) > 1,
         choose = { pair -> Td.chooseApiPair(pair) },
         onClose = onClose,
         modifier = modifier,
+        profileKey = profileId,
     )
 }
 
-/** [ApiIdScreen]'s content, given what it reads, so a test drives it without TDLib. */
+/**
+ * [ApiIdScreen]'s content, given what it reads, so a test drives it without TDLib. Everything typed
+ * belongs to [profileKey], the open profile: a switch clears it, so a half typed pair is never
+ * saved to the account switched to.
+ */
 @Composable
 fun ApiIdPane(
     status: ApiPairStatus,
@@ -93,6 +102,23 @@ fun ApiIdPane(
     choose: suspend (ApiPair?) -> ApiPairOutcome,
     onClose: () -> Unit,
     modifier: Modifier = Modifier,
+    profileKey: String? = null,
+) {
+    SecretEntry {
+        key(profileKey) {
+            ApiIdForm(status, onSignOut, severalAccounts, choose, onClose, modifier)
+        }
+    }
+}
+
+@Composable
+private fun ApiIdForm(
+    status: ApiPairStatus,
+    onSignOut: (() -> Unit)?,
+    severalAccounts: Boolean,
+    choose: suspend (ApiPair?) -> ApiPairOutcome,
+    onClose: () -> Unit,
+    modifier: Modifier,
 ) {
     val s = LocalStrings.current
     val form = deviceForm()
@@ -108,11 +134,14 @@ fun ApiIdPane(
     var hashSecond by remember { mutableStateOf("") }
     var shown by remember { mutableStateOf(false) }
     var idWrong by remember { mutableStateOf(false) }
+    // The one hash box, or on a television the first half; the second half has its own.
     var hashWrong by remember { mutableStateOf(false) }
+    var secondWrong by remember { mutableStateOf(false) }
     var notice by remember { mutableStateOf<String?>(null) }
     var busy by remember { mutableStateOf(false) }
     val idFocus = remember { FocusRequester() }
     val hashFocus = remember { FocusRequester() }
+    val secondFocus = remember { FocusRequester() }
     val signedIn = onSignOut != null
 
     fun answer(outcome: ApiPairOutcome) {
@@ -150,14 +179,23 @@ fun ApiIdPane(
             is ApiPairInput.Valid -> {
                 idWrong = false
                 hashWrong = false
+                secondWrong = false
                 run(input.pair)
             }
             is ApiPairInput.Invalid -> {
                 idWrong = input.idWrong
-                hashWrong = input.hashWrong
+                // On a television each half is exactly 16 characters, so the box that is wrong is named.
+                hashWrong = if (tv) input.hashWrong && !ApiPairRules.isHashHalf(hash) else input.hashWrong
+                secondWrong = tv && input.hashWrong && !ApiPairRules.isHashHalf(hashSecond)
                 // To the first box to fix, which brings it and its reason into view (a remote's
                 // focus was on the button at the foot, the reason scrolled away above it).
-                runCatching { (if (input.idWrong) idFocus else hashFocus).requestFocus() }
+                val first = when {
+                    idWrong -> idFocus
+                    hashWrong -> hashFocus
+                    secondWrong -> secondFocus
+                    else -> hashFocus
+                }
+                runCatching { first.requestFocus() }
             }
         }
     }
@@ -184,9 +222,16 @@ fun ApiIdPane(
             Text(s.apiidTitle, style = MaterialTheme.typography.headlineMedium, color = Tone.text)
             Text(s.apiidBlurb, style = MaterialTheme.typography.bodyMedium, color = Tone.muted)
             Text(
-                status.inUse?.let { s.apiidInUseOwn(it.id.toString()) } ?: s.apiidBuiltIn,
+                when {
+                    status.damaged -> s.apiidDamaged
+                    else -> status.inUse?.let { s.apiidInUseOwn(it.id.toString()) } ?: s.apiidBuiltIn
+                },
                 style = MaterialTheme.typography.labelLarge,
-                color = if (status.inUse != null) Tone.accent else Tone.muted,
+                color = when {
+                    status.damaged -> Tone.danger
+                    status.inUse != null -> Tone.accent
+                    else -> Tone.muted
+                },
                 modifier = Modifier.testTag(API_ID_STATUS_TAG),
             )
             if (status.pending) {
@@ -212,35 +257,48 @@ fun ApiIdPane(
                 modifier = Modifier.fillMaxWidth().focusRequester(idFocus).dpadLeavesFieldOnTv().testTag(API_ID_FIELD_TAG),
             )
             val masked = if (shown) VisualTransformation.None else PasswordVisualTransformation()
+            // A password field whether shown or not: keyboards neither suggest nor learn from it
+            // (and SecretEntry tells Android's not to learn at all).
             val hashKeys = KeyboardOptions(
-                keyboardType = if (shown) KeyboardType.Ascii else KeyboardType.Password,
+                keyboardType = KeyboardType.Password,
                 imeAction = ImeAction.Next,
                 autoCorrectEnabled = false,
             )
             if (tv) {
-                // Sixteen characters a box: a remote's on-screen keyboard has no paste, and a half is
-                // easier to check against the page than all 32 at once.
+                // Exactly 16 characters a box, as the labels say: a remote's on-screen keyboard has
+                // no paste, and a half is easier to check against the page than all 32 at once. A
+                // whole hash put in the first box (a keyboard that can paste) flows on into the second.
                 OutlinedTextField(
                     value = hash,
-                    onValueChange = { hash = it.take(HALF_MAX); hashWrong = false },
+                    onValueChange = { typed ->
+                        val (first, rest) = ApiPairRules.firstHalf(typed)
+                        hash = first
+                        hashWrong = false
+                        if (rest != null) {
+                            hashSecond = rest
+                            secondWrong = false
+                            runCatching { secondFocus.requestFocus() }
+                        }
+                    },
                     label = { Text(s.apiidHashFirst) },
                     singleLine = true,
                     isError = hashWrong,
+                    supportingText = if (hashWrong) ({ Text(s.apiidHashFirstWrong) }) else null,
                     visualTransformation = masked,
                     keyboardOptions = hashKeys,
                     modifier = Modifier.fillMaxWidth().focusRequester(hashFocus).dpadLeavesFieldOnTv().testTag(API_HASH_FIELD_TAG),
                 )
                 OutlinedTextField(
                     value = hashSecond,
-                    onValueChange = { hashSecond = it.take(HALF_MAX); hashWrong = false },
+                    onValueChange = { hashSecond = ApiPairRules.secondHalf(it); secondWrong = false },
                     label = { Text(s.apiidHashSecond) },
                     singleLine = true,
-                    isError = hashWrong,
-                    supportingText = if (hashWrong) ({ Text(s.apiidHashWrong) }) else null,
+                    isError = secondWrong,
+                    supportingText = if (secondWrong) ({ Text(s.apiidHashSecondWrong) }) else null,
                     visualTransformation = masked,
                     keyboardOptions = hashKeys.copy(imeAction = ImeAction.Done),
                     keyboardActions = KeyboardActions(onDone = { submit() }),
-                    modifier = Modifier.fillMaxWidth().dpadLeavesFieldOnTv().testTag(API_HASH_SECOND_TAG),
+                    modifier = Modifier.fillMaxWidth().focusRequester(secondFocus).dpadLeavesFieldOnTv().testTag(API_HASH_SECOND_TAG),
                 )
             } else {
                 OutlinedTextField(
@@ -271,7 +329,9 @@ fun ApiIdPane(
                     busy = busy,
                     onClick = submit,
                 )
-                if (status.inUse != null || status.wanted != null) {
+                // Not over a damaged file: which pair the database was made with is not known, so the
+                // built in one would be a guess. The pair is entered again, or the sign in starts over.
+                if (!status.damaged && (status.inUse != null || status.wanted != null)) {
                     QuietButton(s.apiidReset, modifier = Modifier.testTag(API_RESET_TAG), onClick = {
                         notice = null
                         run(null)
@@ -301,9 +361,75 @@ fun ApiIdScreenHost(onSignOut: (() -> Unit)?, modifier: Modifier = Modifier) {
     if (ApiIdScreenState.open) ApiIdScreen(onClose = { ApiIdScreenState.open = false }, onSignOut = onSignOut, modifier = modifier)
 }
 
+/**
+ * The sign in stopped because this profile's API pair file could not be read (HX112,
+ * [com.tmplayer.data.ApiPairTrouble.Damaged]): the database may have been made with an own pair, so
+ * nothing guesses. Two ways out: enter the pair again ([onEnterAgain], the API ID screen), or start
+ * over, which deletes this profile's data on this device after a confirm ([onStartOver]). On a
+ * television the remote starts on the first, and on Cancel once the confirm is up.
+ */
+@Composable
+fun ApiPairDamagedPane(onEnterAgain: () -> Unit, onStartOver: suspend () -> Unit, modifier: Modifier = Modifier) {
+    val s = LocalStrings.current
+    val tv = deviceForm() == DeviceForm.Tv
+    val scope = rememberCoroutineScope()
+    var asking by remember { mutableStateOf(false) }
+    var busy by remember { mutableStateOf(false) }
+    val enterFocus = remember { FocusRequester() }
+    val cancelFocus = remember { FocusRequester() }
+    Column(modifier.widthIn(max = 620.dp).fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        Text(s.apiidTitle, style = MaterialTheme.typography.titleLarge, color = Tone.text)
+        Text(s.apiidDamaged, style = MaterialTheme.typography.bodyMedium, color = Tone.muted, modifier = Modifier.liveMessage())
+        if (!asking) {
+            Row(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
+                SetupButton(
+                    s.apiidDamagedEnter,
+                    primary = true,
+                    modifier = Modifier.focusRequester(enterFocus).testTag(API_DAMAGED_ENTER_TAG),
+                    onClick = onEnterAgain,
+                )
+                QuietButton(s.apiidDamagedStartOver, modifier = Modifier.testTag(API_DAMAGED_START_OVER_TAG), onClick = { asking = true })
+            }
+            LaunchedEffect(Unit) { if (tv) runCatching { enterFocus.requestFocus() } }
+        } else {
+            Text(s.apiidDamagedStartOverAsk, style = MaterialTheme.typography.bodyMedium, color = Tone.text)
+            Row(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
+                // Cancel first and focused: on a remote the press that deletes is never the one by habit.
+                SetupButton(
+                    s.commonCancel,
+                    modifier = Modifier.focusRequester(cancelFocus).testTag(API_DAMAGED_CANCEL_TAG),
+                    onClick = { asking = false },
+                )
+                SetupButton(
+                    s.apiidDamagedStartOver,
+                    tonal = true,
+                    busy = busy,
+                    modifier = Modifier.testTag(API_DAMAGED_CONFIRM_TAG),
+                    onClick = {
+                        if (!busy) {
+                            busy = true
+                            scope.launch {
+                                try {
+                                    onStartOver()
+                                } catch (e: kotlinx.coroutines.CancellationException) {
+                                    throw e
+                                } catch (e: Exception) {
+                                    asking = false
+                                } finally {
+                                    busy = false
+                                }
+                            }
+                        }
+                    },
+                )
+            }
+            LaunchedEffect(Unit) { runCatching { cancelFocus.requestFocus() } }
+        }
+    }
+}
+
 private const val SITE = "https://my.telegram.org"
 private const val ID_MAX = 12
-private const val HALF_MAX = 24
 private const val HASH_MAX = 48
 
 const val API_ID_FIELD_TAG = "api-id"
@@ -313,3 +439,7 @@ const val API_SHOW_TAG = "api-show"
 const val API_SAVE_TAG = "api-save"
 const val API_RESET_TAG = "api-reset"
 const val API_ID_STATUS_TAG = "api-status"
+const val API_DAMAGED_ENTER_TAG = "api-damaged-enter"
+const val API_DAMAGED_START_OVER_TAG = "api-damaged-start-over"
+const val API_DAMAGED_CANCEL_TAG = "api-damaged-cancel"
+const val API_DAMAGED_CONFIRM_TAG = "api-damaged-confirm"

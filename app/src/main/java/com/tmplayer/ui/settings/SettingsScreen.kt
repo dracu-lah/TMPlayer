@@ -2452,6 +2452,7 @@ fun SettingsScreen(
                     ActionRow(
                         title = s.apiidTitle,
                         subtitle = when {
+                            pair.damaged -> s.apiidDamagedEnter
                             pair.pending -> s.apiidPending
                             pair.inUse != null -> s.apiidInUseOwn(pair.inUse?.id.toString())
                             else -> s.apiidBuiltIn

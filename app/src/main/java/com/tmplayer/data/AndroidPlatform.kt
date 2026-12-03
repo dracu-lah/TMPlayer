@@ -86,6 +86,9 @@ fun openAccounts(context: Context) = com.tmplayer.data.Accounts.open(File(contex
 
 /** [Td.start] with everything Android supplies. Safe to call from every entry point. */
 fun Td.start(context: Context) {
+    // Below Android 8 java.nio.file is the desugared copy, with no POSIX attributes: the own API
+    // pair's file takes the plain file calls there (HX112).
+    ApiPairStore.androidSdk = android.os.Build.VERSION.SDK_INT
     openAccounts(context)
     start(AndroidPaths(context), androidDeviceInfo(), buildCredentials())
 }

@@ -143,10 +143,16 @@
   "apiid": {
     "blurb": "Telegram gives every app an API ID and a hash. TMPlayer signs in with its own. If your network limits or blocks it, you can sign in with a pair you make yourself.",
     "built_in": "Using TMPlayer's built in ID",
+    "damaged": "The API ID saved for this account on this device could not be read. Enter the API ID and hash this account signed in with, or start over on this device.",
+    "damaged_enter": "Enter your API ID again",
+    "damaged_start_over": "Start over",
+    "damaged_start_over_ask": "Start over on this device? This account's data on this device is deleted and you sign in again with TMPlayer's built in ID. Your chats and videos stay on Telegram, and your downloads stay here.",
     "failed": "This device could not save it. Try again.",
     "hash_first": "API hash, characters 1 to 16",
+    "hash_first_wrong": "Characters 1 to 16 of the API hash: 16 of 0 to 9 and a to f.",
     "hash_label": "API hash",
     "hash_second": "API hash, characters 17 to 32",
+    "hash_second_wrong": "Characters 17 to 32 of the API hash: 16 of 0 to 9 and a to f.",
     "hash_wrong": "The API hash is 32 characters, made of 0 to 9 and a to f.",
     "how": "Sign in at my.telegram.org, open API development tools and create an app. Then enter its App api_id and App api_hash here.",
     "id_label": "API ID",
@@ -158,13 +164,13 @@
     "privacy": "The hash stays on this device. TMPlayer sends it only to Telegram, to connect, and never anywhere else: not in logs, backups, sync or crash reports.",
     "refused": "Telegram did not accept this API ID. Check it at my.telegram.org, or use the built in ID again.",
     "reset": "Use the built in ID again",
-    "restarting": "Starting the sign in again with the new ID",
     "save": "Use this ID",
     "save_sign_out": "Save and sign out",
     "sign_out_needed": "Telegram ties this account's data on this device to the ID it signed in with, so a new ID needs a sign out first. Your chats and videos stay on Telegram, and you sign in again with the new ID.",
     "sign_out_profiles": "With more than one account here, signing out takes this one off the list. Add it again and set the ID on its sign in screen.",
     "site_tv": "On your phone or computer, go to my.telegram.org",
-    "title": "Your own API ID"
+    "title": "Your own API ID",
+    "unsaved": "Could not save your API ID on this device, so the sign in did not start. Free some space and try again."
   },
   "auth": {
     "unofficial": "TMPlayer is an unofficial app that uses the Telegram API. It is not made by Telegram."
