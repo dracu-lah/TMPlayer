@@ -324,8 +324,70 @@ object Td {
     private lateinit var device: DeviceInfo
     private lateinit var credentials: Credentials
 
-    /** The API id this app signs in with, or 0 before [start]: how TMPlayer's own sessions are told apart. */
-    val apiId: Int get() = if (::credentials.isInitialized) credentials.apiId else 0
+    /**
+     * The API id this app signs in with, or 0 before [start]: how TMPlayer's own sessions are told
+     * apart. The viewer's own id (HX112) once a client runs with it.
+     */
+    val apiId: Int get() = ownPairInUse?.id ?: if (::credentials.isInitialized) credentials.apiId else 0
+
+    /** The viewer's own pair the live client was given (HX112), or null for the built in one. */
+    @Volatile
+    private var ownPairInUse: ApiPair? = null
+
+    private val _apiPair = MutableStateFlow(ApiPairStatus())
+
+    /** The open profile's API pair (HX112): the one its database uses and the one asked for. */
+    val apiPair: StateFlow<ApiPairStatus> = _apiPair.asStateFlow()
+
+    /** The open profile's pair file, beside its database, or null before [start]. */
+    private fun apiPairFile(): File? = currentPaths?.let { ApiPairStore.file(it.databaseDir) }
+
+    /** Reads the open profile's pair file into [apiPair]: when the screen opens, and after a switch. */
+    suspend fun refreshApiPair() {
+        val file = apiPairFile() ?: return
+        val record = withContext(Dispatchers.IO) { ApiPairStore.read(file) }
+        _apiPair.value = ApiPairStatus(inUse = record.bound, wanted = record.wanted)
+    }
+
+    /**
+     * Asks for [pair] (null: the built in one) on the open profile (HX112). TDLib ties a database to
+     * the api_id it was made with, so the pair is saved as wanted and taken up by the next new
+     * database: at once when nobody is signed in (the sign in starts over, its database destroyed,
+     * which holds no account), after a sign out when somebody is ([ApiPairOutcome.NeedsSignOut]; the
+     * screen offers the app's own sign out). Never logs the hash.
+     */
+    suspend fun chooseApiPair(pair: ApiPair?): ApiPairOutcome {
+        val file = apiPairFile() ?: return ApiPairOutcome.Failed
+        val next = withContext(Dispatchers.IO) {
+            val record = ApiPairStore.read(file)
+            val next = record.copy(wanted = pair)
+            if (next != record && !ApiPairStore.write(file, next)) null else next
+        } ?: return ApiPairOutcome.Failed
+        _apiPair.value = ApiPairStatus(inUse = next.bound, wanted = next.wanted)
+        val state = gate.withLock { lastHandled }?.let(AuthReducer::neutral)
+        val outcome = ApiPairChoice.outcome(state, next.pending)
+        Logger.i(TAG, "API pair chosen: ${if (pair == null) "built in" else "own"}, $outcome")
+        if (outcome == ApiPairOutcome.Restarting) startWithNewDatabase()
+        return outcome
+    }
+
+    /**
+     * A new client over a new database, from a sign in step (nobody signed in): TDLib's destroy,
+     * which needs no line to Telegram, unlike a log out. The sign in method chosen is kept.
+     */
+    private suspend fun startWithNewDatabase() {
+        methodAfterRestart = method
+        logOutAsked = true
+        _auth.value = AuthState.Connecting
+        clientRetry?.let {
+            it.complete(Unit)
+            return
+        }
+        withContext(NonCancellable) {
+            runCatching { current?.destroy() }
+            runCatching { renewDatabaseMarker() }
+        }
+    }
 
     /** The directories the running client was given (the open profile's), or null before [start]. */
     val paths: Paths? get() = currentPaths
@@ -386,6 +448,8 @@ object Td {
             this.basePaths = paths
             this.currentPaths = AccountDirs.pathsFor(paths, Accounts.active)
         }
+        // A removed profile's own API pair goes with its database (HX112).
+        Accounts.onPurge { folder -> basePaths?.let { ApiPairStore.forget(it, folder) } }
         // Folders of profiles removed or half made before the last stop: never the open one's.
         // Once the platform's stores and caches are registered, so their copies go too (LOW 1).
         Accounts.book?.let { book -> scope.launch { Accounts.sweepOnceRegistered(book, paths) } }
@@ -1030,16 +1094,27 @@ object Td {
 
     private suspend fun sendParameters(td: TdlClient) {
         val paths = currentPaths ?: return
-        if (!credentials.present) {
+        val binlog = File(paths.databaseDir, "td.binlog")
+        val onDisk = runCatching { binlog.isFile }.getOrDefault(false)
+        // The viewer's own API pair (HX112): the one this database was made with, or for a new
+        // database the one asked for, which the database is bound to from then on.
+        val pairFile = ApiPairStore.file(paths.databaseDir)
+        val pick = withContext(Dispatchers.IO) {
+            val record = ApiPairStore.read(pairFile)
+            ApiPairStore.pick(credentials, record, onDisk).also { if (it.record != record) ApiPairStore.write(pairFile, it.record) }
+        }
+        ownPairInUse = pick.own
+        _apiPair.value = ApiPairStatus(inUse = pick.record.bound, wanted = pick.record.wanted)
+        val chosen = pick.credentials
+        if (!chosen.present) {
             _auth.value = AuthState.Failed(
                 L.errorsNoCredentials,
             )
             return
         }
-        val binlog = File(paths.databaseDir, "td.binlog")
-        val onDisk = runCatching { binlog.isFile }.getOrDefault(false)
         databaseAtStart = onDisk
         Logger.i(TAG, if (onDisk) "TDLib's database is on the disk (${binlog.length() / 1024} KB)" else "TDLib's database is not on the disk")
+        if (pick.own != null) Logger.i(TAG, "signing in with the viewer's own API ID")
         val result = td.setTdlibParameters(
             useTestDc = false,
             databaseDirectory = paths.databaseDir.absolutePath,
@@ -1049,8 +1124,8 @@ object Td {
             useChatInfoDatabase = true,
             useMessageDatabase = true,
             useSecretChats = false,
-            apiId = credentials.apiId,
-            apiHash = credentials.apiHash,
+            apiId = chosen.apiId,
+            apiHash = chosen.apiHash,
             systemLanguageCode = "en",
             deviceModel = device.model,
             systemVersion = device.systemVersion,
