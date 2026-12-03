@@ -57,6 +57,7 @@ import com.tmplayer.player.Mp4Chapters
 import com.tmplayer.player.PlaybackTrace
 import com.tmplayer.player.PlaybackTraceRing
 import com.tmplayer.player.StutterVerdict
+import com.tmplayer.player.WebmCue
 import com.tmplayer.player.TimeEntry
 import com.tmplayer.platform.KeptLogLines
 import kotlinx.coroutines.runBlocking
@@ -766,6 +767,13 @@ class GarbageInputTest {
             survive("Mp4Chapters.parseChpl", shown) { Mp4Chapters.parseChpl(data) }
             survive("SyncDocuments.decode bytes", shown) { SyncDocuments.decode(data, account = 5); SyncDocuments.decode(byteArrayOf(0x1f, 0x8b.toByte()) + data, 5) }
             survive("MkvChapters.parseElement", shown) { MkvChapters.parseElement(data) }
+            survive("WebmCue.rebuild", shown) {
+                val head = "WEBVTT\n\n00:00:00.000 --> 00:00:01.500\n".encodeToByteArray()
+                for (sample in listOf(data, head + data, head + "id\nline:5\n".encodeToByteArray() + data)) {
+                    val out = WebmCue.rebuild(sample)
+                    check(out.size <= sample.size + 2) { "grew by more than the two separators" }
+                }
+            }
             survive("MkvClusters.find", shown) {
                 MkvClusters.find(data, data.size, atEnd = false)
                 MkvClusters.find(data, data.size, atEnd = true, bytesLeft = data.size / 2L)
