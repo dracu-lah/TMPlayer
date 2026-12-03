@@ -16,17 +16,23 @@ import type { Tile, VideoItem, WatchInfo } from '../tg/types'
  */
 export function EndScreen(props: { item: VideoItem; info: WatchInfo | null; onReplay: () => void; onBack: () => void }) {
     let replay!: HTMLButtonElement
+    // Never rejects: a failure anywhere (the progress call, a malformed tile, the selection) hides the rows
+    // and leaves the card with Replay and Back, and a resource in the error state would throw when read.
     const [rows] = createResource<EndRows>(async () => {
-        const seen = await progress().catch(() => ({ watched: [] as string[], started: [] as string[] }))
-        const home = lastHome()?.rows.find((row) => row.kind === 'recent' && row.asRow) ?? lastHome()?.rows.find((row) => row.kind === 'recent')
-        return selectEndRows({
-            current: props.item,
-            own: (props.info?.seasons ?? []).flatMap((season) => season.episodes.map((e) => e.item)),
-            ownTitle: props.info?.episode?.show ?? null,
-            chat: props.info?.more ?? [],
-            recent: home?.tiles ?? [],
-            watched: new Set(seen.watched),
-        })
+        try {
+            const seen = await progress().catch(() => ({ watched: [] as string[], started: [] as string[] }))
+            const home = lastHome()?.rows.find((row) => row.kind === 'recent' && row.asRow) ?? lastHome()?.rows.find((row) => row.kind === 'recent')
+            return selectEndRows({
+                current: props.item,
+                own: (props.info?.seasons ?? []).flatMap((season) => season.episodes.map((e) => e.item)),
+                ownTitle: props.info?.episode?.show ?? null,
+                chat: props.info?.more ?? [],
+                recent: home?.tiles ?? [],
+                watched: new Set(seen.watched),
+            })
+        } catch {
+            return noRows()
+        }
     })
     const shown = () => rows() ?? noRows()
     const episode = () => !!props.info?.episode
