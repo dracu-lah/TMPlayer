@@ -162,6 +162,7 @@ internal fun SeriesPoster(
             chatTitle = state.chatTitleOf(series.cover.chatId),
             onMessage = toast,
             onOpenChat = if (outsideChat) state.chatOf(series.cover.chatId)?.let { chat -> { state.go(Destination.Chats); state.openChat(chat) } } else null,
+            undoToast = com.tmplayer.ui.components.rememberActionToast(),
         )
         ShowMenu(whole, watch, actions, onDismiss = { menu = false; runCatching { requester.requestFocus() } }, onOpen = onOpen)
     }
@@ -281,6 +282,7 @@ internal fun SeriesPage(
                 chatTitle = state.chatTitleOf(series.cover.chatId),
                 onMessage = toast,
                 onOpenChat = if (outsideChat) state.chatOf(series.cover.chatId)?.let { chat -> { onClose(); state.go(Destination.Chats); state.openChat(chat) } } else null,
+                undoToast = com.tmplayer.ui.components.rememberActionToast(),
             ),
         )
     }

@@ -11,8 +11,11 @@ package com.tmplayer.data
  */
 object ShowMarks {
 
-    /** What a choice covers. */
-    enum class Scope { Season, Show }
+    /**
+     * What a choice covers. [Through] and [Following] are an episode's own lines (HX108): that
+     * episode and every one before it, or every one after it.
+     */
+    enum class Scope { Season, Show, Through, Following }
 
     /**
      * One line of the choice: mark (or unmark) [episodes] of [scope]. [season] is the season's
@@ -23,6 +26,8 @@ object ShowMarks {
         val watched: Boolean,
         val season: Int?,
         val episodes: List<SeriesEpisode>,
+        /** The episode the menu was opened on, for [Scope.Through] and [Scope.Following]; null otherwise. */
+        val anchor: SeriesEpisode? = null,
     ) {
         /** How many episodes this changes: those not yet in the state it puts them in. */
         val count: Int get() = episodes.size
@@ -51,6 +56,47 @@ object ShowMarks {
         } else {
             if (wholeTodo.isNotEmpty()) add(Choice(Scope.Show, true, null, wholeTodo))
             if (wholeDone.isNotEmpty()) add(Choice(Scope.Show, false, null, wholeDone))
+        }
+    }
+
+    /** The season specials are filed under. */
+    const val SPECIALS_SEASON = 0
+
+    /**
+     * The episode of [series] that [item] is a copy of (or a file holding it), or null when the
+     * show has no such episode: a video with no number is no episode of it (see [SeriesShelf]), so
+     * it has no place in an order to mark from.
+     */
+    fun anchorOf(series: Series, item: MediaItem): SeriesEpisode? =
+        series.episodes.firstOrNull { episode -> episode.item.id == item.id || episode.copies.any { it.id == item.id } }
+            ?: series.episodes.firstOrNull { episode -> episode.alsoIn.any { it.id == item.id } }
+
+    /**
+     * An episode's own lines (HX108): Mark this and earlier as watched, Mark following as watched,
+     * each only when it would change something, each naming how many episodes it changes.
+     *
+     * The order is the one the show's page lists: season, then episode, then part, with the copies
+     * of an episode folded into its row ([Series.episodes]); a second row under the same number (a
+     * copy the viewer set apart) comes after the first. An episode already watched is left out of
+     * the lines, so its day on the Watched list is not touched.
+     *
+     * Specials (season 0) are a run of their own: they are neither before the first episode nor
+     * after the last, so marking from episode 3 never ticks a special and marking from a special
+     * never ticks a season. A show of one episode offers nothing: its own page says Mark as watched.
+     */
+    fun around(series: Series, anchor: SeriesEpisode, finished: (SeriesEpisode) -> Boolean): List<Choice> {
+        val special = anchor.season == SPECIALS_SEASON
+        val run = series.episodes.filter { (it.season == SPECIALS_SEASON) == special }
+        if (run.size < 2) return emptyList()
+        val at = run.indexOfFirst { it.item.id == anchor.item.id }.takeIf { it >= 0 } ?: run.indexOfFirst { it.sameAs(anchor) }
+        if (at < 0) return emptyList()
+        val before = run.subList(0, at).filterNot(finished)
+        val through = before + run[at].takeUnless(finished)?.let(::listOf).orEmpty()
+        val following = run.subList(at + 1, run.size).filterNot(finished)
+        return buildList {
+            // "And earlier" needs something earlier to change: from the first episode it is the page's own line.
+            if (before.isNotEmpty()) add(Choice(Scope.Through, true, null, through, anchor))
+            if (following.isNotEmpty()) add(Choice(Scope.Following, true, null, following, anchor))
         }
     }
 

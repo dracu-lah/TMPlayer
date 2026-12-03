@@ -128,7 +128,7 @@ object HistoryEdits {
     /** Puts back what [undo] took. Safe to call twice: what is there already stays. */
     suspend fun undo(settings: SettingsStore, watched: WatchedStore, undo: HistoryUndo) {
         // A tick Mark as watched made goes first, so the tick it replaced (if any) goes back after.
-        for ((chat, message) in undo.marked) watched.markUnwatched(chat, message)
+        watched.markUnwatchedMany(undo.marked)
         settings.putBackResume(undo.resume)
         watched.putBackMarks(undo.marks)
         watched.watchLater.putBack(undo.later)

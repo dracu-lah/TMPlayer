@@ -107,6 +107,12 @@ Found while pinning the table (WP-69):
   takes its place, so the first key only brings the row back (PB2-03); with the row up the keys
   are the row's again, so Back puts the row down and the next Back leaves.
 
+- **An episode's hold on a show's page (HX108).** Held OK on an episode card opens its menu (Mark this
+  and earlier as watched, Mark following as watched, each with its episode count); the first line takes
+  the remote, Down reaches the next, and OK on a line asks "Mark N episodes as watched?" before it marks
+  (a remote cannot reach an Undo line). Plain OK still plays; Cancel and Back close. Pinned by
+  `EpisodeMarksMenuTest` (app). A show with nothing to mark (one episode, or all watched) opens nothing.
+
 - **Options without a Menu key (WP-14).** A video tile and a History row keep Menu, Info and a held OK
   for their options (`Holdable.kt`) and OK plays at once. A remote with none of those (Google TV)
   has the "Options for {name}" button in the video grid's header (beside Sort, hidden until a tile
