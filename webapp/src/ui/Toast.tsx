@@ -1,5 +1,6 @@
-// A short message at the foot with one action (Undo), gone by itself after 8 s: 5 s was gone before
-// a viewer reached it on the apps (5246be8). One at a time; a new one replaces the last. On a TV
+// A short message at the foot with one action (Undo), gone by itself: 4 s, 8 s with an action, 10 s
+// at most (toastTiming.ts, the apps' ToastTiming rule; 5 s was gone before a viewer reached an Undo
+// on the apps, 5246be8). The timer stands still while the mouse is over it. One at a time; a new one replaces the last. On a TV
 // the remote reaches its Undo from the bar or the page's foot (focus.ts, HX22), and it stays up
 // while the remote is in it, its 8 s starting again once the remote leaves.
 //
@@ -11,6 +12,7 @@
 // the text or a swipe away dismisses it; it never takes focus.
 import { createEffect, createSignal, onCleanup, Show } from 'solid-js'
 import { clearanceOf, TOAST_GAP } from './toastPlace'
+import { toastDurationMs } from './toastTiming'
 
 export type ToastKind = 'success' | 'info' | 'warning' | 'error'
 
@@ -28,8 +30,6 @@ let timer = 0
 let leave = 0
 const LEAVE_MS = 120
 
-const SHOWN_MS = 8000
-
 export function showToast(next: Toast) {
     clearTimeout(leave)
     setLeaving(false)
@@ -39,7 +39,10 @@ export function showToast(next: Toast) {
 
 function restart() {
     clearTimeout(timer)
-    timer = window.setTimeout(hide, SHOWN_MS)
+    const t = toast()
+    if (!t) return
+    const tv = document.documentElement.dataset.form === 'tv'
+    timer = window.setTimeout(hide, toastDurationMs(t.text, !!t.action, t.kind ?? 'info', tv))
 }
 
 /** Fades out, then goes. */
@@ -121,6 +124,12 @@ export function Toaster() {
                         aria-live={kind() === 'error' ? 'assertive' : 'polite'}
                         data-tv-reach="bottom"
                         style={clear() === null ? undefined : { '--toast-bottom': `${clear()! + TOAST_GAP}px` }}
+                        onPointerEnter={(e) => {
+                            if (e.pointerType === 'mouse') clearTimeout(timer)
+                        }}
+                        onPointerLeave={(e) => {
+                            if (e.pointerType === 'mouse' && !e.currentTarget.contains(document.activeElement)) restart()
+                        }}
                         onFocusIn={() => clearTimeout(timer)}
                         onFocusOut={(e) => {
                             if (!e.currentTarget.contains(e.relatedTarget as Node | null)) restart()
