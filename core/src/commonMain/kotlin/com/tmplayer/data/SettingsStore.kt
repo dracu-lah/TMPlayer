@@ -2098,10 +2098,11 @@ class SettingsStore(private val prefs: DataStore<Preferences>) : AllowedChatsSou
     }
 
     /**
-     * How the picture was last fitted to the screen.
+     * How the picture was last fitted to the screen, saved before HX102.
      *
-     * Remembered for the same reason the speed is ([openingSpeed]): a viewer whose television overscans, or who
-     * cannot stand black bars, should not have to choose Crop again every episode.
+     * No longer read or written by the players: a picked shape now holds for its series folder in memory only
+     * ([com.tmplayer.player.SeriesShape]) and every video opens on Original. The key stays so an old backup still
+     * restores and the setting is not reported as unknown.
      */
     suspend fun videoScaleNow(): String? = prefs.data.first()[VIDEO_SCALE]
 

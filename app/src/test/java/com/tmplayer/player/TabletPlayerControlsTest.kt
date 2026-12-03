@@ -20,7 +20,7 @@ import java.lang.reflect.Proxy
 /**
  * WP-37: the transport's sizes on a tablet (play 88 dp, steps 64, seek 56, bar touch 56, times 15 sp,
  * row buttons 56), the phone's unchanged, the rotate button gone where Android ignores it, and the
- * lock in the top bar while the row has no room for it.
+ * lock on the right edge (HX104).
  */
 @RunWith(RobolectricTestRunner::class)
 class TabletPlayerControlsTest {
@@ -137,27 +137,30 @@ class TabletPlayerControlsTest {
 
     @Test
     @Config(sdk = [35], qualifiers = "w320dp-h693dp-port-night-xhdpi")
-    fun theLockIsInTheTopBarWhenTheRowHasNoRoom() {
+    fun theLockIsOnTheRightEdgeWhateverTheRowsRoom() {
         val s = open()
-        assertFalse(s.controls.lockOnRow)
-        assertTrue(s.controls.lockInTopBar)
-        assertEquals(View.VISIBLE, s.root.findViewById<View>(R.id.control_lock_top).visibility)
+        assertTrue(s.controls.lockOnEdge)
+        assertEquals(View.VISIBLE, s.root.findViewById<View>(R.id.control_lock_edge).visibility)
     }
 
     @Test
     @Config(sdk = [35], qualifiers = "w891dp-h411dp-land-night-xhdpi")
-    fun theLockIsOnTheRowWhenThereIsRoomAndNotInTheTopBar() {
+    fun theLockIsOnTheRightEdgeAtItsCentreAndAFingerWide() {
         val s = open()
-        assertTrue(s.controls.lockOnRow)
-        assertFalse(s.controls.lockInTopBar)
+        assertTrue(s.controls.lockOnEdge)
+        val lock = s.root.findViewById<View>(R.id.control_lock_edge)
+        val params = lock.layoutParams as android.widget.FrameLayout.LayoutParams
+        val density = lock.resources.displayMetrics.density
+        assertEquals(android.view.Gravity.RIGHT or android.view.Gravity.CENTER_VERTICAL, params.gravity)
+        assertTrue("48dp at least", params.width >= 48 * density && params.height >= 48 * density)
     }
 
     @Test
-    @Config(sdk = [35], qualifiers = "w320dp-h693dp-port-night-xhdpi")
-    fun theTopBarLockPressesTheLock() {
+    @Config(sdk = [35], qualifiers = "w891dp-h411dp-land-night-xhdpi")
+    fun theEdgeLockPressesTheLock() {
         var locked = 0
         val s = open(onLock = { locked++ })
-        s.root.findViewById<View>(R.id.control_lock_top).performClick()
+        s.root.findViewById<View>(R.id.control_lock_edge).performClick()
         assertEquals(1, locked)
     }
 }
