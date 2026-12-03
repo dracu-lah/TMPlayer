@@ -29,6 +29,8 @@ class TwoDeviceSyncSimulationTest {
         val dir = Files.createTempDirectory("tm-sim-$name").toFile()
         val settings = SettingsStore(SettingsStore.openDataStore(dir.resolve(SettingsStore.FILE_NAME)))
         val watched = WatchedStore(WatchedStore.openDataStore(dir.resolve(WatchedStore.FILE_NAME)))
+        /** The copy [SyncAnswerBackup] keeps before a destructive answer. */
+        var backup: SyncDocument? = null
     }
 
     private val chat = -100L
@@ -39,32 +41,50 @@ class TwoDeviceSyncSimulationTest {
         durationSec = 600, positionMs = position, durationMs = 600_000, updatedAt = at,
     )
 
-    /** One run of [ResumeSync.run] against [saved]; [choice] answers a question, null asks it. */
-    private fun sync(device: Device, saved: SavedMessages, now: Long, choice: SyncChoice? = null): ResumeSync.Outcome = runBlocking {
-        val remote = saved.file?.let { (SyncDocuments.decode(it, 1L) as? SyncRead.Ok)?.doc } ?: SyncDocument(account = 1L)
+    /**
+     * One run of [ResumeSync.run] against [saved]; [choice] answers a question, null asks it.
+     * [restore] is "Restore my lists from before" with the copy [backups] kept for the device.
+     */
+    private fun sync(
+        device: Device,
+        saved: SavedMessages,
+        now: Long,
+        choice: SyncChoice? = null,
+        restore: SyncDocument? = null,
+    ): ResumeSync.Outcome = runBlocking {
+        val read = saved.file?.let { (SyncDocuments.decode(it, 1L) as? SyncRead.Ok)?.doc } ?: SyncDocument(account = 1L)
+        val remote = restore?.let { SyncDocuments.merge(read, SyncConflicts.restored(it, now), now) } ?: read
         val base = device.settings.resumeSyncBaseNow()
         val local = SyncDocuments.collect(
             device.settings.rawEntries(), device.watched.rawEntries(), base, remote.favourites, 1L, now, "sim",
             remoteResume = remote.resume,
         )
-        if (choice == null) SyncConflicts.check(local, remote, base)?.let {
+        suspend fun takeIn(merged: SyncDocument): Set<String> {
+            val apply = SyncDocuments.apply(local, merged)
+            val imported = HashSet<String>()
+            for (record in apply.resumeIn) {
+                if (device.settings.importSyncedResume(record, record.fileId.coerceAtLeast(1), record.title, "")) imported += ProgressKeys.of(record.chatId, record.messageId)
+            }
+            for ((k, at) in apply.resumeOut) device.settings.dropSyncedResume(k, at)
+            device.watched.applySync(apply)
+            device.settings.applySyncedFavourites(apply.favouritesIn, apply.favouritesOut)
+            return imported
+        }
+        if (choice == null && restore == null) SyncConflicts.check(local, remote, base)?.let {
             device.settings.setSyncConflict(it)
+            // While it waits, what loses nothing comes in; nothing is written (HX96 review).
+            val (l, r) = SyncConflicts.pullOnly(local, remote)
+            takeIn(SyncDocuments.merge(r, l, now))
             return@runBlocking ResumeSync.Outcome.Choose
         }
         device.settings.setSyncConflict(null)
+        if (choice == SyncChoice.KeepHere || choice == SyncChoice.TakeThere) device.backup = SyncConflicts.snapshot(local, remote, now)
         val (l, r) = SyncConflicts.resolve(choice ?: SyncChoice.Merge, local, remote, now)
         val (merged, _) = SyncDocuments.mergeCounting(r, l, now)
         val apply = SyncDocuments.apply(local, merged)
-        val imported = HashSet<String>()
-        for (record in apply.resumeIn) {
-            if (device.settings.importSyncedResume(record, record.fileId.coerceAtLeast(1), record.title, "")) imported += ProgressKeys.of(record.chatId, record.messageId)
-        }
-        for ((k, at) in apply.resumeOut) device.settings.dropSyncedResume(k, at)
-        device.watched.applySync(apply)
-        device.settings.applySyncedFavourites(apply.favouritesIn, apply.favouritesOut)
+        val imported = takeIn(merged)
         val encoded = SyncDocuments.encode(merged.copy(updatedAt = now, device = device.name))
-        val before = saved.file?.let { (SyncDocuments.decode(it, 1L) as? SyncRead.Ok)?.doc }
-        if (before == null || lists(before) != lists(encoded.doc)) {
+        if (saved.file == null || lists(read) != lists(encoded.doc)) {
             saved.file = encoded.bytes
             saved.writes++
         }
@@ -188,6 +208,88 @@ class TwoDeviceSyncSimulationTest {
             // Asked once: the next runs on either device go through.
             assertTrue(sync(phone, saved, ++clock) is ResumeSync.Outcome.Done, "$answer: asked again")
             assertTrue(sync(tv, saved, ++clock) is ResumeSync.Outcome.Done, "$answer: the TV is asked")
+            // A destructive answer kept a copy of both sides first; restoring it puts back what went,
+            // on both devices, and nothing is asked (HX96 review, finding 1).
+            if (answer != SyncChoice.Merge) {
+                val copy = assertNotNull(phone.backup, "$answer: no backup")
+                assertTrue(sync(phone, saved, ++clock, restore = copy) is ResumeSync.Outcome.Done)
+                sync(tv, saved, ++clock)
+                assertEquals(setOf(key(1), key(2), key(3)), places(phone).keys, "$answer restored on the phone")
+                assertEquals(setOf(key(1), key(2), key(3)), places(tv).keys, "$answer restored on the TV")
+                assertEquals(setOf(50L), favourites(phone), "$answer favourites restored")
+                assertEquals(setOf(50L), favourites(tv), "$answer favourites restored on the TV")
+            } else {
+                assertNull(phone.backup, "Merge takes nothing away and keeps no copy")
+            }
         }
+    }
+
+    @Test
+    fun `a third device keeps nothing an answer took away once the copy is put back`() {
+        // A phone answers "Use this device"; the file's entries go from every device, a third one
+        // too. "Restore my lists from before" on the phone brings them back on all three.
+        val saved = SavedMessages()
+        val tv = Device("tv-third")
+        val laptop = Device("laptop-third")
+        val phone = Device("phone-third")
+        var clock = 1_780_000_000_000L
+        runBlocking { tv.settings.importSyncedResume(place(1, clock, 10_000), 101, "Video 1", "") }
+        sync(tv, saved, ++clock)
+        sync(laptop, saved, ++clock)
+        assertEquals(setOf(key(1)), places(laptop).keys)
+        runBlocking { phone.settings.importSyncedResume(place(2, clock, 20_000), 102, "Video 2", "") }
+        assertEquals(ResumeSync.Outcome.Choose, sync(phone, saved, ++clock))
+        sync(phone, saved, ++clock, SyncChoice.KeepHere)
+        sync(laptop, saved, ++clock)
+        assertEquals(setOf(key(2)), places(laptop).keys, "the answer reaches the third device")
+        sync(phone, saved, ++clock, restore = phone.backup)
+        listOf(tv, laptop).forEach { sync(it, saved, ++clock) }
+        for (d in listOf(phone, tv, laptop)) assertEquals(setOf(key(1), key(2)), places(d).keys, "${d.name} after the restore")
+    }
+
+    @Test
+    fun `a removal made long after the last sync goes everywhere, not back (finding 2)`() {
+        val saved = SavedMessages()
+        val phone = Device("phone-away")
+        val tv = Device("tv-away")
+        var clock = 1_780_000_000_000L
+        runBlocking { tv.settings.importSyncedResume(place(1, clock, 10_000), 101, "Video 1", "") }
+        sync(tv, saved, ++clock)
+        sync(phone, saved, ++clock)
+        assertEquals(setOf(key(1)), places(phone).keys)
+        // The phone is away for 120 days, then the viewer removes the place and it syncs.
+        clock += 120L * 24 * 60 * 60 * 1000
+        runBlocking { phone.settings.clearResumePosition(chat, 1) }
+        clock += 60_000
+        sync(phone, saved, ++clock)
+        sync(tv, saved, ++clock)
+        assertEquals(emptySet(), places(phone).keys, "came back on the phone")
+        assertEquals(emptySet(), places(tv).keys, "the TV kept it")
+    }
+
+    @Test
+    fun `while a question waits, what loses nothing comes in and nothing is written (finding 4)`() {
+        val saved = SavedMessages()
+        val tv = Device("tv-wait")
+        val phone = Device("phone-wait")
+        var clock = 1_780_000_000_000L
+        runBlocking {
+            tv.settings.importSyncedResume(place(1, clock, 10_000), 101, "Video 1", "")
+            tv.settings.importSyncedResume(place(3, clock + 5, 90_000), 103, "Video 3", "")
+            tv.watched.markWatched(WatchedRecord(chatId = chat, messageId = 7, fileId = 3, title = "Video 7", chatTitle = "", sizeBytes = 1, durationSec = 1, watchedAt = clock, manual = true))
+            phone.settings.importSyncedResume(place(2, clock, 20_000), 102, "Video 2", "")
+            phone.settings.importSyncedResume(place(3, clock, 30_000), 103, "Video 3", "")
+        }
+        sync(tv, saved, ++clock)
+        val writes = saved.writes
+        assertEquals(ResumeSync.Outcome.Choose, sync(phone, saved, ++clock))
+        // Put off, and the next runs: the place both hold moved to the newer one, the mark came in,
+        // nothing only one side held came or went, the file was never written.
+        repeat(2) { assertEquals(ResumeSync.Outcome.Choose, sync(phone, saved, ++clock)) }
+        assertEquals(writes, saved.writes)
+        assertEquals(setOf(key(2), key(3)), places(phone).keys)
+        assertEquals(90_000L, places(phone)[key(3)])
+        assertTrue(ProgressKeys.of(chat, 7) in marks(phone))
+        assertNotNull(runBlocking { phone.settings.syncConflictNow() })
     }
 }

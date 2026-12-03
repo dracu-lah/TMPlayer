@@ -251,6 +251,8 @@ object ResumeSync {
         replace: Boolean = false,
         /** The viewer's answer to the question about which lists to keep (HX96); null asks it when it applies. */
         choice: SyncChoice? = null,
+        /** The copy taken before a destructive answer, to put back ([restoreBefore]). */
+        restore: SyncDocument? = null,
     ): Outcome {
         // The profile this run is for (HX88): taken when it is asked, before it waits for the lock.
         // Every store write of the run is that profile's, and dropped once another is open, so a
@@ -268,7 +270,7 @@ object ResumeSync {
                     val lineDown = java.util.concurrent.atomic.AtomicBoolean(false)
                     val watch = launch { Td.connected.drop(1).collect { if (!it) lineDown.set(true) } }
                     val ran = try {
-                        run(settings, push, manual, replace, choice)
+                        run(settings, push, manual, replace, choice, restore)
                     } finally {
                         watch.cancel()
                     }
@@ -292,7 +294,7 @@ object ResumeSync {
     /** [status] with the count of failed runs in a row ([SyncStreak]) worked out from the one stored before it. */
     private suspend fun withStreak(settings: SettingsStore, status: SyncStatus): SyncStatus {
         val before = runCatching { settings.resumeSyncStatus.first() }.getOrNull()
-        return status.copy(failures = SyncStreak.next(before, status))
+        return SyncStreak.carry(before, status)
     }
 
     /** True when the last runs failed [SyncStreak.STOP_AFTER] times in a row: nothing runs by itself until the viewer asks. */
@@ -344,9 +346,27 @@ object ResumeSync {
     fun answerConflict(settings: SettingsStore, choice: SyncChoice) {
         val owner = Accounts.stamp
         Background.scope.launch(AccountOwner(owner)) {
-            runCatching { settings.setSyncConflict(null) }
+            // Kept until a sync applies it (HX96 review): this one failing does not lose it, and the
+            // question is not asked again while the file is the one it answered.
+            val asked = runCatching { settings.syncConflictNow() }.getOrNull()
+            runCatching { settings.setSyncConflictAnswer(SyncAnswer(choice, asked?.at ?: 0L, System.currentTimeMillis())) }
+            conflictDeferred.remove(owner.folder.orEmpty())
             runCatching { sync(settings, manual = true, choice = choice) }
         }
+    }
+
+    /**
+     * "Restore my lists from before" (HX96 review): the copy taken before the viewer answered "Use
+     * this device" or "Use <device>" ([SyncAnswerBackup]) goes into a sync as if every entry of it
+     * were made just now, so it comes back here and on the other devices. The copy is forgotten once
+     * that sync goes through; a sync that does not keeps it for another try.
+     */
+    suspend fun restoreBefore(settings: SettingsStore): Outcome {
+        val owner = currentCoroutineContext()[AccountOwner]?.stamp ?: Accounts.stamp
+        val copy = withContext(Dispatchers.IO) { SyncAnswerBackup.load(stamp = owner) } ?: return Outcome.Off
+        val outcome = withContext(AccountOwner(owner)) { sync(settings, manual = true, restore = copy) }
+        if (outcome is Outcome.Done) SyncAnswerBackup.clear(owner)
+        return outcome
     }
 
     /**
@@ -355,6 +375,8 @@ object ResumeSync {
      * the app, or when the viewer presses Sync now.
      */
     fun deferConflict(settings: SettingsStore) {
+        // While it waits, a sync still takes in what loses nothing (HX96 review); Settings' sync row
+        // reads "Choose which lists to keep" and asks again at once ([SyncWords.action]).
         val owner = Accounts.stamp
         conflictDeferred += owner.folder.orEmpty()
         Background.scope.launch(AccountOwner(owner)) { runCatching { settings.setSyncConflict(null) } }
@@ -408,7 +430,14 @@ object ResumeSync {
         }
     }
 
-    private suspend fun run(settings: SettingsStore, push: Boolean, manual: Boolean, replace: Boolean, choice: SyncChoice?): Outcome {
+    private suspend fun run(
+        settings: SettingsStore,
+        push: Boolean,
+        manual: Boolean,
+        replace: Boolean,
+        choice: SyncChoice?,
+        restore: SyncDocument? = null,
+    ): Outcome {
         if (!settings.resumeSyncNow()) return Outcome.Off
         val watched = watchedStore ?: return Outcome.Failed("not ready")
         val bookmarks = bookmarkStore
@@ -476,6 +505,13 @@ object ResumeSync {
             }
             if (newest > 0) return Outcome.TooNew(newest)
             if (unreadable && !replace) return Outcome.Unreadable
+            // The file as read, for telling whether the write below changes it.
+            val read = remote
+            // "Restore my lists from before" (HX96 review): the copy taken before a destructive answer
+            // joins the file as if every entry of it were made now, so the merge brings back what the
+            // answer took away, here and on the other devices.
+            val putBack = restore?.takeIf { it.account == 0L || it.account == myId }
+            if (putBack != null) remote = SyncDocuments.merge(remote, SyncConflicts.restored(putBack, now), now)
 
             val base = settings.resumeSyncBaseNow()
             val local = SyncDocuments.collect(
@@ -492,39 +528,79 @@ object ResumeSync {
             // This device and the file disagree on the main things (HX96): nothing is taken in or
             // written until the viewer says which to keep. A question put off is asked again at the
             // next start, or at once when the viewer presses Sync now.
-            val ownerKey = (currentCoroutineContext()[AccountOwner]?.stamp ?: Accounts.stamp).folder.orEmpty()
-            if (choice == null) {
+            val ownerKey = runOwner.folder.orEmpty()
+
+            // In: the places through Telegram, so each has this device's own file id; the newest
+            // first, as many as the budget allows, the rest at the next sync.
+            suspend fun takeIn(merged: SyncDocument, apply: SyncApply, withLists: Boolean): Set<String> {
+                val imported = HashSet<String>()
+                for (record in apply.resumeIn.sortedByDescending { it.updatedAt }) {
+                    if (!budget.take()) break
+                    val found = repository.lookupMedia(record.chatId, record.messageId) as? MessageLookup.Found ?: continue
+                    if (settings.importSyncedResume(record, found.item.fileId, found.item.title, chatTitle(record.chatId))) {
+                        imported += ProgressKeys.of(record.chatId, record.messageId)
+                    }
+                }
+                for ((key, at) in apply.resumeOut) settings.dropSyncedResume(key, at)
+                val listChanges = watched.applySync(apply) + (if (withLists) watched.lists.mergeIn(merged.lists) else 0) +
+                    (bookmarks?.applySync(apply.bookmarksIn, apply.bookmarksOut) ?: 0) +
+                    settings.applySyncedCorrections(apply.correctionsIn, apply.correctionsOut)
+                settings.applySyncedFavourites(apply.favouritesIn, apply.favouritesOut)
+                received += imported.size + listChanges + apply.favouritesIn.size + apply.favouritesOut.size
+                heal(watched, repository, budget, ::chatTitle)
+                return imported
+            }
+
+            // While a question waits (HX96 review), what loses nothing still comes in: the newest of
+            // each entry both sides hold, and the marks, bookmarks and corrections. No removal is taken
+            // in, nothing is written, and the base stays, so the answer finds both sides as they were.
+            suspend fun pullWhileAsked() {
+                val (localSide, remoteSide) = SyncConflicts.pullOnly(local, remote)
+                val merged = SyncDocuments.merge(remoteSide, localSide, now)
+                takeIn(merged, SyncDocuments.apply(local, merged), withLists = false)
+            }
+
+            // An answer kept from a try that did not go through stands while the file is the one it
+            // answered (HX96 review); once another device has written the file since, it is asked again.
+            val kept = settings.syncConflictAnswerNow()
+            val keptFits = kept?.takeIf { it.fileAt == read.updatedAt.coerceAtLeast(0L) }
+            if (kept != null && keptFits == null && choice == null) settings.setSyncConflictAnswer(null)
+            val answer = choice ?: keptFits?.choice
+            // This device and the file disagree on the main things (HX96): nothing is taken away or
+            // written until the viewer says which to keep. A question put off is asked again at the
+            // next start, or at once when the viewer presses Sync now.
+            if (answer == null && putBack == null) {
                 val conflict = SyncConflicts.check(local, remote, base)
                 if (conflict != null) {
                     if (manual) conflictDeferred.remove(ownerKey)
-                    if (ownerKey !in conflictDeferred) settings.setSyncConflict(conflict)
+                    if (ownerKey !in conflictDeferred) settings.setSyncConflictIfOn(conflict)
+                    pullWhileAsked()
                     return Outcome.Choose
                 }
             } else {
                 conflictDeferred.remove(ownerKey)
             }
+            val destructive = answer == SyncChoice.KeepHere || answer == SyncChoice.TakeThere
+            // A pull before a video opens never applies an answer that takes entries away: the next
+            // full sync does, with its backup first.
+            if (destructive && !push) {
+                pullWhileAsked()
+                return Outcome.Done(received, wrote = false, dropped = 0)
+            }
             if (settings.syncConflictNow() != null) settings.setSyncConflict(null)
-            val (localSide, remoteSide) = SyncConflicts.resolve(choice ?: SyncChoice.Merge, local, remote, now)
-            val (merged, cappedOut) = SyncDocuments.mergeCounting(remoteSide, localSide, now)
-            val apply = SyncDocuments.apply(local, merged)
-
-            // In: the places through Telegram, so each has this device's own file id; the newest
-            // first, as many as the budget allows, the rest at the next sync.
-            val imported = HashSet<String>()
-            for (record in apply.resumeIn.sortedByDescending { it.updatedAt }) {
-                if (!budget.take()) break
-                val found = repository.lookupMedia(record.chatId, record.messageId) as? MessageLookup.Found ?: continue
-                if (settings.importSyncedResume(record, found.item.fileId, found.item.title, chatTitle(record.chatId))) {
-                    imported += ProgressKeys.of(record.chatId, record.messageId)
+            if (destructive) {
+                // Both sides' main lists, kept before anything is taken away (HX96 review), by the first
+                // try of this answer only: a retry after a failed write keeps the copy from before.
+                val answeredAt = keptFits?.answeredAt ?: now
+                val before = withContext(Dispatchers.IO) { SyncAnswerBackup.load(now, runOwner) }
+                if (before == null || before.updatedAt < answeredAt) {
+                    withContext(Dispatchers.IO) { SyncAnswerBackup.save(SyncConflicts.snapshot(local, remote, now), runOwner) }
                 }
             }
-            for ((key, at) in apply.resumeOut) settings.dropSyncedResume(key, at)
-            val listChanges = watched.applySync(apply) + watched.lists.mergeIn(merged.lists) +
-                (bookmarks?.applySync(apply.bookmarksIn, apply.bookmarksOut) ?: 0) +
-                settings.applySyncedCorrections(apply.correctionsIn, apply.correctionsOut)
-            settings.applySyncedFavourites(apply.favouritesIn, apply.favouritesOut)
-            received += imported.size + listChanges + apply.favouritesIn.size + apply.favouritesOut.size
-            heal(watched, repository, budget, ::chatTitle)
+            val (localSide, remoteSide) = SyncConflicts.resolve(answer ?: SyncChoice.Merge, local, remote, now)
+            val (merged, cappedOut) = SyncDocuments.mergeCounting(remoteSide, localSide, now)
+            val apply = SyncDocuments.apply(local, merged)
+            val imported = takeIn(merged, apply, withLists = true)
 
             // What changed here because of the file, and nothing else, until the push below goes
             // through: a removal made here since the last push still has to be pushed.
@@ -537,7 +613,7 @@ object ResumeSync {
             if (!push) return Outcome.Done(received, wrote = false, dropped = 0)
 
             val encoded = SyncDocuments.encode(merged.copy(account = myId, updatedAt = now, appVersion = appVersion, device = deviceName))
-            val changed = files.isEmpty() || unreadable || files.size > 1 || !sameLists(remote, encoded.doc)
+            val changed = files.isEmpty() || unreadable || files.size > 1 || !sameLists(read, encoded.doc)
             var wrote = false
             if (changed) {
                 // The channel is checked again right before the write: the reads and the merge took time,
@@ -570,6 +646,8 @@ object ResumeSync {
                 ),
             )
             settings.setResumeSyncAccount(myId)
+            // Applied and written: the answer kept for a retry has done its work.
+            if (kept != null) settings.setSyncConflictAnswer(null)
             Outcome.Done(received, wrote, dropped = cappedOut.total + encoded.dropped.total)
         } catch (e: CancellationException) {
             throw e

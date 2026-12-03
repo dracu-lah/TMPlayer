@@ -18,7 +18,17 @@ data class SyncStatus(
      * behind "three failed tries and it stops trying by itself" ([SyncStreak]). 0 for any other kind.
      */
     val failures: Int = 0,
+    /**
+     * When the last [Kind.Failed] run of the count ended (HX96 review): a later run that found no
+     * connection or waits for the viewer keeps the count and this time, so the one-day stop is
+     * counted from the failure, never from the last run of any kind. 0 for a line from before it
+     * was kept, read as [at] ([lastFailureAt]).
+     */
+    val failedAt: Long = 0L,
 ) {
+    /** When the count's last failure was: [failedAt], or [at] for a line that did not keep it. */
+    val lastFailureAt: Long get() = if (failedAt > 0L) failedAt else at
+
     enum class Kind(val code: String) {
         Done("done"),
         NoConnection("offline"),
@@ -53,6 +63,8 @@ data class SyncStatus(
         detail.replace(SEP, ' ').replace('\n', ' ').take(DETAIL_MAX),
         // Last, so a build that does not know it still reads the five before it.
         failures.coerceIn(0, SyncStreak.COUNT_MAX).toString(),
+        // After the count, so a build that does not know it reads the six before it.
+        failedAt.coerceAtLeast(0L).toString(),
     ).joinToString(SEP.toString())
 
     companion object {
@@ -70,6 +82,7 @@ data class SyncStatus(
                 dropped = parts[3].toIntOrNull()?.coerceAtLeast(0) ?: 0,
                 detail = parts.getOrNull(4).orEmpty().take(DETAIL_MAX),
                 failures = parts.getOrNull(5)?.toIntOrNull()?.coerceIn(0, SyncStreak.COUNT_MAX) ?: 0,
+                failedAt = parts.getOrNull(6)?.toLongOrNull()?.coerceAtLeast(0L) ?: 0L,
             )
         }
     }
@@ -109,9 +122,16 @@ object SyncWords {
     fun stopped(status: SyncStatus): String =
         L.settingsResumeSyncStopped + status.detail.trim().takeIf { it.isNotEmpty() }?.let { " $it" }.orEmpty()
 
-    /** "Sync now", or "Replace the sync file" when the file there could not be read. */
-    fun action(status: SyncStatus?): String =
-        if (status?.kind == SyncStatus.Kind.Unreadable) L.settingsResumeSyncReplace else L.settingsResumeSyncNow
+    /**
+     * "Sync now", "Replace the sync file" when the file there could not be read, or "Choose which
+     * lists to keep" while a question waits (HX96 review): the row is the way back to a question put
+     * off, and pressing it asks at once.
+     */
+    fun action(status: SyncStatus?): String = when (status?.kind) {
+        SyncStatus.Kind.Unreadable -> L.settingsResumeSyncReplace
+        SyncStatus.Kind.Choose -> L.syncplaceConflictChoose
+        else -> L.settingsResumeSyncNow
+    }
 }
 
 /**
@@ -142,8 +162,10 @@ object SyncStreak {
 
     /** The count to store with [now], the status of the run that just ended, given the status before it. */
     fun next(previous: SyncStatus?, now: SyncStatus): Int {
-        // A count from a day ago or more (or from a clock that has since gone back) is no count.
-        val before = previous?.takeIf { now.at - it.at in 0 until FORGET_AFTER_MS }?.failures ?: 0
+        // A count whose last failure is a day old or more (or from a clock that has since gone back)
+        // is no count. Measured from that failure (HX96 review): a run that found no connection since
+        // does not make the stop last longer.
+        val before = previous?.takeIf { now.at - it.lastFailureAt in 0 until FORGET_AFTER_MS }?.failures ?: 0
         return when (now.kind) {
             SyncStatus.Kind.Failed -> (before + 1).coerceAtMost(COUNT_MAX)
             SyncStatus.Kind.Done -> 0
@@ -160,7 +182,21 @@ object SyncStreak {
      * passing since the last failure ([FORGET_AFTER_MS]).
      */
     fun stopped(status: SyncStatus?, now: Long = System.currentTimeMillis()): Boolean =
-        status != null && status.failures >= STOP_AFTER && now - status.at in 0 until FORGET_AFTER_MS
+        status != null && status.failures >= STOP_AFTER && now - status.lastFailureAt in 0 until FORGET_AFTER_MS
+
+    /**
+     * [now] as it is to be stored after [previous]: the count ([next]) and when its last failure
+     * was, kept across the runs that neither add to it nor clear it.
+     */
+    fun carry(previous: SyncStatus?, now: SyncStatus): SyncStatus {
+        val count = next(previous, now)
+        val failedAt = when {
+            count == 0 -> 0L
+            now.kind == SyncStatus.Kind.Failed -> now.at
+            else -> previous?.lastFailureAt ?: 0L
+        }
+        return now.copy(failures = count, failedAt = failedAt)
+    }
 }
 
 /**

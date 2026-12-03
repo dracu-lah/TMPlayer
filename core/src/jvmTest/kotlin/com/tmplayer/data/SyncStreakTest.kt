@@ -80,7 +80,7 @@ class SyncStreakTest {
         val line = status(SyncStatus.Kind.Failed, failures = 3, detail = "no room").encode()
         assertEquals(3, SyncStatus.decode(line)?.failures)
         // A line written before the count existed: five parts.
-        val old = line.substringBeforeLast('\u001F')
+        val old = line.split('\u001F').take(5).joinToString("\u001F")
         assertEquals(0, SyncStatus.decode(old)?.failures)
         // Wrong type or negative or absurd: no failures, or the cap.
         assertEquals(0, SyncStatus.decode("$old\u001Fnot a number")?.failures)
