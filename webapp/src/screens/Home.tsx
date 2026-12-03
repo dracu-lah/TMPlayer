@@ -6,6 +6,7 @@ import { online, onBackOnline } from '../net'
 import { t } from '../i18n'
 import { addedIds, addedMode, addedView, namedLists, progress, rememberHomeChats, resumes, settings, starredIds, watchedTick } from '../store'
 import { copiesTick } from '../copies'
+import { lastHome, setLastHome } from '../store/homeSeen'
 import { arrangeOrder, parseOrder } from '../ui/homeOrder'
 import { forgetGone } from '../goneVideos'
 import { scrollBehavior } from '../ui/motion'
@@ -29,7 +30,8 @@ const TvHero = lazy(() => import('../tv').then((m) => ({ default: m.TvHero })))
 const Hero = lazy(() => import('./Hero').then((m) => ({ default: m.Hero })))
 
 /** Home as last drawn, so coming back to it paints at once while it is asked for again. */
-const [last, setLast] = createSignal<HomePage | null>(null)
+const last = lastHome
+const setLast = setLastHome
 
 /**
  * Home as the app fills it: Continue watching, Recently added across Home's chats, then a row

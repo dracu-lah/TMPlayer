@@ -927,10 +927,11 @@ export async function watchInfo(tg: TelegramClient, chatId: number, messageId: n
     }
     if (packs.length) seasons.sort((a, b) => a.number - b.number)
     let more: Tile[] = []
-    if (!seasons.length) {
+    // A film's page lists twelve; the last episode of a show has the end screen's rows to fill (HX107), from more than twelve, as its own show's card is left out there.
+    if (!seasons.length || !steps.next) {
         more = arrange(s, { ...view, sort: 'Newest', query: '' })
             .tiles.filter((t) => videoId(t.item) !== id)
-            .slice(0, 12)
+            .slice(0, seasons.length ? 40 : 12)
     }
     // One read of the picture for the badge, the copies list and the order (QualityRead, HX38).
     const read = r.qualityRead(current)

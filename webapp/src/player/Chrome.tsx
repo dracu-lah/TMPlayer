@@ -42,6 +42,7 @@ import { useSleep } from './chrome/useSleep'
 import { useSubtitles } from './chrome/useSubtitles'
 import { timed } from '../ui/timed'
 import { SeekStepper } from './seekStepper'
+import { EndScreen } from './EndScreen'
 import { FrameClock } from './frameStep'
 import { chatDetail, EpisodesPanel, msoneTarget, SpeedSheet, subtitleLine, VolumeControl } from './chrome/menus'
 
@@ -504,7 +505,8 @@ export function Chrome(props: { ctl: Ctl; children?: JSX.Element }) {
             clearSleep()
             return askStill('sleep_end')
         }
-        if (!next) return
+        // Nothing more to play: the end screen offers what to watch next (HX107).
+        if (!next) return setEndShown(true)
         setNextUp(true)
         if (!(autoplay() || c.playAll?.()) || nextHidden()) return
         if (watching.autoplayed >= AUTOPLAY_LIMIT) return askStill('autoplay')
@@ -522,9 +524,12 @@ export function Chrome(props: { ctl: Ctl; children?: JSX.Element }) {
         }
         flash(on ? t('player.repeat_video_on') : t('player.repeat_off'))
     }
-    // Anything the viewer does with the picture stops the countdown.
+    // Anything the viewer does with the picture stops the countdown, and takes the end screen off.
+    const [endShown, setEndShown] = createSignal(false)
     listen('seeking', stopCount)
     listen('play', stopCount)
+    listen('play', () => setEndShown(false))
+    listen('seeking', () => setEndShown(false))
 
     const { fullscreen, canFullscreen, canTurn, toggle: toggleFullscreen, rotate } = useFullscreen(c, phone, flash)
 
@@ -943,6 +948,19 @@ export function Chrome(props: { ctl: Ctl; children?: JSX.Element }) {
                     <span>{t('player.resuming_from', { time: clock(c.resumedAt()!) })}</span>
                     <button type="button" onClick={() => (c.startOver(), setOffer(false))}>{t('player.start_over')}</button>
                 </div>
+            </Show>
+
+            <Show when={endShown() && !c.blocked()}>
+                <EndScreen
+                    item={c.item}
+                    info={info()}
+                    onReplay={() => {
+                        setEndShown(false)
+                        v.currentTime = 0
+                        v.play().catch(() => {})
+                    }}
+                    onBack={c.close}
+                />
             </Show>
 
             <Show when={nextUp() && !nextHidden() && info()?.next && !c.blocked()}>
