@@ -109,7 +109,8 @@ class WatchedStore(private val store: DataStore<Preferences>) {
     /**
      * [markUnwatched] for many videos in one edit (Undo of a show's or an episode's range of
      * marks, HX108): one write for 500 episodes, each noted for resume on other devices, the
-     * removals pruned to their cap once after.
+     * removals pruned to their cap once after. Known cost: a removal note is written for each video
+     * even for a mark that never synced; pruned to the cap, so 5000 episodes cost nothing lasting.
      */
     suspend fun markUnwatchedMany(videos: Collection<Pair<Long, Long>>) {
         if (videos.isEmpty()) return

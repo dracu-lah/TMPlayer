@@ -834,8 +834,9 @@ html[data-motion="reduce"] .loader { animation-duration: 2s; }
 .detail-rounds { display: flex; justify-content: center; gap: 12px; flex-wrap: wrap; }
 .detail-round { display: flex; flex-direction: column; align-items: center; gap: 8px; width: 72px; padding: 0; border: 0; background: none; color: var(--fg); cursor: pointer; }
 .detail-round-disc { width: 48px; height: 48px; display: grid; place-items: center; border-radius: 50%; background: var(--surface-high); transition: background-color var(--fast), transform var(--fast); }
-.detail-round:hover .detail-round-disc { background: color-mix(in srgb, var(--fg) 16%, var(--surface-high)); }
-.detail-round:active .detail-round-disc { transform: scale(.92); }
+.detail-round:disabled { opacity: .5; cursor: default; }
+.detail-round:hover:not(:disabled) .detail-round-disc { background: color-mix(in srgb, var(--fg) 16%, var(--surface-high)); }
+.detail-round:active:not(:disabled) .detail-round-disc { transform: scale(.92); }
 .detail-round[aria-pressed="true"] .detail-round-disc { background: var(--accent-container); color: var(--on-accent-container); }
 .detail-round-label { font-size: 0.75rem; line-height: 1rem; font-weight: 500; text-align: center; }
 .detail-section { margin: 8px 0 8px; font-size: 1.125rem; line-height: 1.5rem; font-weight: 600; }

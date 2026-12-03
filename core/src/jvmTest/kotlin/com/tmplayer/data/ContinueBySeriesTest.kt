@@ -96,6 +96,33 @@ class ContinueBySeriesTest {
     }
 
     @Test
+    fun `a remake with another year is another show, in one chat or two`() {
+        val old = record("Doctor.Who.1963.S01E02.mkv", updatedAt = 10)
+        val new = record("Doctor.Who.2005.S01E03.mkv", updatedAt = 20)
+        val elsewhere = record("Doctor.Who.2005.S01E04.mkv", chatId = 9, updatedAt = 5)
+        assertEquals(setOf(old.messageId, new.messageId), continueRow(listOf(old, new))!!.records.map { it.messageId }.toSet())
+        // The 2005 episodes still fold with each other, across chats.
+        assertEquals(2, continueRow(listOf(old, new, elsewhere))!!.records.size)
+    }
+
+    @Test
+    fun `a show with a year and the same title with none are never folded`() {
+        val plain = record("Fargo.S01E02.mkv", updatedAt = 10)
+        val dated = record("Fargo.2014.S01E03.mkv", updatedAt = 20)
+        assertEquals(2, continueRow(listOf(plain, dated))!!.records.size)
+        val moreDated = record("Fargo.2014.S01E05.mkv", chatId = 9, updatedAt = 30)
+        assertEquals(listOf(plain.messageId, moreDated.messageId), continueRow(listOf(plain, dated, moreDated))!!.records.map { it.messageId })
+    }
+
+    @Test
+    fun `a film with an episode-like name and a year never folds with a show`() {
+        val show = record("Harbour.Notes.S01E02.mkv", updatedAt = 10)
+        val film = record("Harbour.Notes.2021.1080p.mkv", updatedAt = 20)
+        assertNull(HomeRows.seriesKeyOf(film))
+        assertEquals(2, continueRow(listOf(show, film))!!.records.size)
+    }
+
+    @Test
     fun `an empty history and Continue off leave no row`() {
         assertNull(continueRow(emptyList()))
         val a = record("Harbour.Notes.S01E02.mkv")

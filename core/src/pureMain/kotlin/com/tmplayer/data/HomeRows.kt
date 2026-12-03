@@ -578,15 +578,24 @@ object HomeRows {
 
     /**
      * Which show [record] is an episode of, in any chat: the show's name as [SeriesShelf.keyOf]
-     * keys it, or null for a film, a lesson or a file that names no show (an old line whose title
-     * alone is a caption's "S02E04" is read cautiously: it folds with nothing).
+     * keys it, with the year the file names for it, or null for a film, a lesson or a file that
+     * names no show (an old line whose title alone is a caption's "S02E04" is read cautiously: it
+     * folds with nothing).
+     *
+     * The year rule is the shelf's ([SeriesShelf]): a remake keeps its own year, so "Doctor.Who.1963"
+     * and "Doctor.Who.2005" are two shows, and "Fargo" (no year) and "Fargo 2014" are never folded
+     * either: a year on one side only is no evidence that they are one show, and two cards for one
+     * show cost a tap while one card hiding a second show costs the video. Two episodes with no year
+     * on either side fold by the title alone, as before (in any chat: nothing else tells them apart).
      */
-    fun seriesKeyOf(record: ResumeRecord): String? {
-        val parsed = SeriesShelf.episodeOf(record.toMediaItem())
+    fun seriesKeyOf(record: ResumeRecord): String? = seriesKeyOf(SeriesShelf.episodeOf(record.toMediaItem()))
+
+    private fun seriesKeyOf(parsed: ParsedName): String? {
         if (parsed.episode == null || parsed.extra != null) return null
         val title = parsed.title.trim()
         if (title.isEmpty() || BARE_CODE.matches(title)) return null
-        return SeriesShelf.keyOf(title).takeIf { it.isNotBlank() }
+        val name = SeriesShelf.keyOf(title).takeIf { it.isNotBlank() } ?: return null
+        return "$name|${parsed.year ?: ""}"
     }
 
     /** A title that is only an episode's code ("S01E02", "1x03", "E5"): it names no show. */
@@ -602,17 +611,22 @@ object HomeRows {
      * back, and removing the card ([HistoryEdits]) takes only that episode's place.
      */
     fun foldSeries(records: List<ResumeRecord>): List<ResumeRecord> {
+        // One parse per record: the key is read once here, not again in each pass.
+        val keys = arrayOfNulls<String>(records.size)
         val latest = HashMap<String, ResumeRecord>()
-        records.forEach { record ->
-            val key = seriesKeyOf(record) ?: return@forEach
+        records.forEachIndexed { index, record ->
+            val key = seriesKeyOf(record) ?: return@forEachIndexed
+            keys[index] = key
             val held = latest[key]
             if (held == null || record.updatedAt > held.updatedAt) latest[key] = record
         }
         if (latest.isEmpty()) return records
         val placed = HashSet<String>()
-        return records.mapNotNull { record ->
-            val key = seriesKeyOf(record) ?: return@mapNotNull record
-            if (placed.add(key)) latest.getValue(key) else null
+        return buildList(records.size) {
+            records.forEachIndexed { index, record ->
+                val key = keys[index]
+                if (key == null) add(record) else if (placed.add(key)) add(latest.getValue(key))
+            }
         }
     }
 
