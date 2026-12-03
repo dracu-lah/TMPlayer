@@ -343,6 +343,9 @@ private val REMEDY_MEMORY = stringPreferencesKey("remedy_memory")
 private val FRAME_RATE_MATCHING = booleanPreferencesKey("frame_rate_matching")
 private val SCAN_THEN_JUMP = booleanPreferencesKey("scan_then_jump")
 private val TUNNELED_PLAYBACK = stringPreferencesKey("tunneled_playback")
+// HDR tone mapping and Video range (HX114): this device's screen, so never in a backup.
+private val PICTURE_TONE_MAPPING = stringPreferencesKey("picture_tone_mapping")
+private val PICTURE_RANGE = stringPreferencesKey("picture_range")
 // Dolby and DTS to the television or receiver as they are (A2); off decodes them to plain sound here.
 private val AUDIO_PASSTHROUGH = booleanPreferencesKey("audio_passthrough")
 private val PLAYBACK_STATS = booleanPreferencesKey("playback_stats")
@@ -2468,6 +2471,24 @@ class SettingsStore(private val prefs: DataStore<Preferences>) : AllowedChatsSou
 
     suspend fun setTunneledMode(mode: com.tmplayer.player.TunneledMode) {
         prefs.edit { it[TUNNELED_PLAYBACK] = mode.key }
+    }
+
+    /** HDR tone mapping (HX114); Automatic until chosen. Read as a video opens. */
+    val pictureToneMapping: Flow<com.tmplayer.player.ToneMapChoice> = read { com.tmplayer.player.ToneMapChoice.from(it[PICTURE_TONE_MAPPING]) }
+
+    suspend fun pictureToneMappingNow(): com.tmplayer.player.ToneMapChoice = com.tmplayer.player.ToneMapChoice.from(prefs.data.first()[PICTURE_TONE_MAPPING])
+
+    suspend fun setPictureToneMapping(choice: com.tmplayer.player.ToneMapChoice) {
+        prefs.edit { it[PICTURE_TONE_MAPPING] = choice.key }
+    }
+
+    /** Video range (HX114); Automatic until chosen. Read as a video opens. */
+    val pictureRange: Flow<com.tmplayer.player.RangeChoice> = read { com.tmplayer.player.RangeChoice.from(it[PICTURE_RANGE]) }
+
+    suspend fun pictureRangeNow(): com.tmplayer.player.RangeChoice = com.tmplayer.player.RangeChoice.from(prefs.data.first()[PICTURE_RANGE])
+
+    suspend fun setPictureRange(choice: com.tmplayer.player.RangeChoice) {
+        prefs.edit { it[PICTURE_RANGE] = choice.key }
     }
 
     /**
