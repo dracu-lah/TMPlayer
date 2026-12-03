@@ -319,6 +319,8 @@ private class PlayerUi(
     // The opening's start point and [StreamReads] when it began, for the loader's staged line.
     var openingStartMs by mutableStateOf(0L)
     val openingBytesAt = longArrayOf(0L)
+    // The Telegram stream opened last, for Try again while a read of it waits (HX111).
+    val openedStream = arrayOfNulls<TdMediaData>(1)
     var episodes by mutableStateOf(Episodes())
     // A fixed picture shape (16:9, 4:3...) picked in this player, which the next video keeps.
     val heldShape = arrayOfNulls<VideoScale>(1)
@@ -486,6 +488,7 @@ private class PlayerSession(
     var phase by ui::phase
     var openingStartMs by ui::openingStartMs
     val openingBytesAt = ui.openingBytesAt
+    val openedStream = ui.openedStream
     var episodes by ui::episodes
     val heldShape = ui.heldShape
     val neverOpened = ui.neverOpened
@@ -1819,7 +1822,20 @@ private class PlayerSession(
 
     fun retryOpening() {
         scope.launch { runCatching { com.tmplayer.data.Td.retryConnecting() } }
-        attempt++
+        // A read of the video waiting on Telegram is kept, and TDLib asked afresh for the bytes
+        // there: opening the video again cancelled the very reads the retry was for and started the
+        // opening over from nothing (HX111). With no read waiting, the video is opened again.
+        val stream = openedStream[0]?.takeIf { it.waitingAt() != null }
+        if (stream != null) {
+            scope.launch {
+                val asked = runCatching { stream.askAgainWhereWaiting() }
+                    .onFailure { Logger.w("PlayerScreen", "Asking again for a waiting read failed", it) }
+                    .getOrDefault(false)
+                if (!asked) attempt++
+            }
+        } else {
+            attempt++
+        }
         refocus()
     }
 
@@ -2142,6 +2158,7 @@ private class PlayerSession(
             },
             onBack = onBack,
             lighter = lighterAction,
+            fileId = current.item.fileId,
         )
 
         StatusSheet(
@@ -2590,6 +2607,7 @@ private fun PlayerSession.Opening() {
         } finally {
             preparing.cancel()
         }
+        openedStream[0] = data as? TdMediaData
         phase = Phase.Loading(if (start > 0) s.playerResumingFrom(SeekMath.clock(start)) else s.playerOpeningVideo)
         Logger.i("PlayerStart", "open to media ready ${System.currentTimeMillis() - openStartedAt} ms (file ${item.fileId}, resume $start ms)")
         launch {
@@ -2608,7 +2626,15 @@ private fun PlayerSession.Opening() {
         val error = engine.state.value.error
         // On a TV the casting panel says what went wrong, with Play here beside it.
         if (error != null && engine.cast == null) {
-            phase = Phase.Failed(error, format = engine.state.value.failedFormat, details = engine.state.value.failedDetails)
+            // A read that gave up on Telegram reaches mpv as the end of the file, and mpv names a
+            // format it could not read: the bytes never came, and that is what the viewer is told,
+            // with mpv's words kept for the details (HX111).
+            val starved = (data as? TdMediaData)?.gaveUpOnTelegram() == true
+            phase = Phase.Failed(
+                if (starved) s.playerStalledGaveUp else error,
+                format = engine.state.value.failedFormat,
+                details = if (starved) listOf(error, engine.state.value.failedDetails).filter { it.isNotBlank() }.joinToString("\n") else engine.state.value.failedDetails,
+            )
             return@LaunchedEffect
         }
         ignoreSavedPosition = false
@@ -2685,6 +2711,16 @@ private fun PlayerSession.Ending() {
     // The end: the next episode after a countdown, or the last frame with a way to watch again.
     LaunchedEffect(status.ended) {
         if (!status.ended || phase != Phase.Playing) return@LaunchedEffect
+        // Not the end: a read gave up on Telegram and mpv took it for the end of the file. Never
+        // marked watched, its place never cleared, nothing played next: the viewer is told the
+        // bytes stopped, and Try again opens the video where it stopped (HX111).
+        val at = liveStatus.value.positionMs
+        if (StarvedEnd.isStarved(openedStream[0]?.gaveUpOnTelegram() == true, at, status.durationMs)) {
+            Logger.i("PlayerScreen", "Ended at $at of ${status.durationMs} ms after Telegram stopped sending; not the end")
+            reopenAt = at
+            phase = Phase.Failed(s.playerStalledGaveUp)
+            return@LaunchedEffect
+        }
         // Repeat this video: again from the start, not watched,
         // no next-up and no count towards "Still watching?". A sleep timer for the end wins.
         if (com.tmplayer.data.RepeatVideo.replaysAtEnd(current.item, keepRepeat, sleepAtTheEnd)) {

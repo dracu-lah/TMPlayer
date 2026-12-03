@@ -12,6 +12,7 @@ import org.openani.mediamp.source.MediaExtraFiles
 import org.openani.mediamp.source.SeekableInputMediaData
 import java.io.EOFException
 import java.io.IOException
+import java.util.concurrent.CopyOnWriteArrayList
 import java.util.concurrent.atomic.AtomicBoolean
 import kotlin.coroutines.CoroutineContext
 
@@ -39,17 +40,56 @@ class TdMediaData(
 
     private val closed = AtomicBoolean(false)
 
+    /** The inputs mpv reads through now, for [waitingAt] and [askAgainWhereWaiting]. */
+    private val inputs = CopyOnWriteArrayList<StreamInput>()
+
     override fun fileLength(): Long = bytes.size
 
     override suspend fun createInput(coroutineContext: CoroutineContext): SeekableInput {
         if (closed.get()) throw IOException("Media closed")
         // The scrub preview's own decoder reads only what is on the disk ([PreviewReads]).
         if (PreviewReads.active.get() > 0) return DiskOnlyInput(bytes)
-        return StreamInput(bytes, coroutineContext[Job])
+        return StreamInput(bytes, coroutineContext[Job], onClosed = ::forget).also { inputs += it }
+    }
+
+    /** A closed input leaves the list, and what it learned of Telegram stays here. */
+    private fun forget(input: StreamInput) {
+        if (input.gaveUpOnTelegram) gaveUp = true
+        inputs.remove(input)
+    }
+
+    /** Where a read of this video waits on Telegram now, or null when none does. */
+    fun waitingAt(): Long? = inputs.firstNotNullOfOrNull { it.waitingAt }
+
+    /**
+     * Whether a read of this video gave up waiting on Telegram (the read timeout, or "Telegram
+     * stopped sending"): mpv hears a failed read as the end of the file and names a format error,
+     * which said nothing true to a viewer whose bytes simply never came (HX111). The player says
+     * this instead.
+     */
+    fun gaveUpOnTelegram(): Boolean = gaveUp || inputs.any { it.gaveUpOnTelegram }
+
+    @Volatile
+    private var gaveUp = false
+
+    /**
+     * Try again while a read waits: TDLib asked afresh for the bytes there, the read left waiting
+     * rather than the video opened again, which cancelled the very reads the retry was for and
+     * started the opening over (HX111). False when no read waits, for the caller to reopen instead.
+     */
+    suspend fun askAgainWhereWaiting(): Boolean {
+        var asked = false
+        for (input in inputs) {
+            val at = input.waitingAt ?: continue
+            bytes.askAgain(at)
+            asked = true
+        }
+        return asked
     }
 
     override fun close() {
         if (!closed.compareAndSet(false, true)) return
+        if (inputs.any { it.gaveUpOnTelegram }) gaveUp = true
         runCatching { bytes.close() }
         runCatching { onClose() }
     }
@@ -61,6 +101,24 @@ class TdMediaData(
  */
 object StreamReads {
     val delivered = java.util.concurrent.atomic.AtomicLong()
+}
+
+/**
+ * Whether mpv's end of a video is really a read that gave up on Telegram: mpv takes a failed read
+ * for the end of the file, and without this a minute's stall mid-video marked it watched, cleared
+ * its place and played the next one (HX111).
+ */
+object StarvedEnd {
+    /** How near the end a stop may come and still be the end, whatever the reads did. */
+    const val END_SLACK_MS = 5_000L
+
+    /**
+     * True when a read of the video gave up on Telegram ([gaveUp]) and the stop at [positionMs] is
+     * short of the end of [durationMs]. An unknown duration (0 or less) or a garbled position
+     * (negative) is taken as the end, as before.
+     */
+    fun isStarved(gaveUp: Boolean, positionMs: Long, durationMs: Long): Boolean =
+        gaveUp && durationMs > 0 && positionMs >= 0 && positionMs < durationMs - END_SLACK_MS
 }
 
 /**
@@ -116,12 +174,21 @@ class DiskOnlyInput(private val bytes: StreamBytes) : SeekableInput {
  *
  * A read that has to wait blocks that thread, which is what mpv expects of a stream. The wait is a
  * child of the session job mediamp hands [TdMediaData.createInput], and of this input's own job,
- * so stopping the playback or closing the input fails a stuck read at once with an IOException
- * instead of leaving mpv's teardown waiting for TDLib.
+ * so stopping the playback or closing the input ends a stuck read at once instead of leaving
+ * mpv's teardown waiting for TDLib.
+ *
+ * A read ended that way returns -1, the end of the stream, after one line in the log for the
+ * input, rather than throwing: mediamp's native bridge prints every exception a read throws as a
+ * whole stack trace, and mpv tries the read again a few times, so one Back or Try again wrote four
+ * traces of "Read cancelled" into a viewer's log (HX111). mpv takes an error and the end alike
+ * (a read of 0 or less sets its end of file), so nothing changes for the player, which is letting
+ * go of the video anyway. A read that gives up on Telegram (the timeout, "Telegram stopped
+ * sending") still throws, and is noted in [gaveUpOnTelegram] for the player's message.
  */
 class StreamInput(
     private val bytes: StreamBytes,
     sessionJob: Job?,
+    private val onClosed: (StreamInput) -> Unit = {},
 ) : SeekableInput {
 
     private val inputJob = SupervisorJob(sessionJob)
@@ -131,6 +198,19 @@ class StreamInput(
 
     @Volatile
     private var closed = false
+
+    /** Where a read waits on the bytes now, or null. */
+    @Volatile
+    var waitingAt: Long? = null
+        private set
+
+    /** Whether a read gave up waiting on Telegram's bytes ([isStall]). */
+    @Volatile
+    var gaveUpOnTelegram = false
+        private set
+
+    /** Set by the first read ended by the player letting go, so the log has one line, not one a retry. */
+    private val endedQuietly = AtomicBoolean(false)
 
     override val position: Long get() = pos
     override val size: Long get() = bytes.size
@@ -143,14 +223,26 @@ class StreamInput(
     }
 
     override fun read(buffer: ByteArray, offset: Int, length: Int): Int {
-        if (closed) throw IOException("Input closed")
+        if (closed || !inputJob.isActive) return letGo("the input was closed")
         if (length == 0) return 0
         repeat(SHORT_READ_RETRIES) {
             val at = pos
             if (at >= bytes.size) return -1
 
             // Fast path: no coroutine and no TDLib round trip, which is nearly every read.
-            val available = bytes.cachedAvailable(at) ?: blocking { bytes.awaitBytesAt(at) }
+            val available = bytes.cachedAvailable(at) ?: try {
+                waitingAt = at
+                blocking { bytes.awaitBytesAt(at) }
+            } catch (_: ReadLetGo) {
+                return letGo("the player let go of the video")
+            } catch (e: IOException) {
+                // The source closed under a waiting read is the player letting go too.
+                if (closed || !inputJob.isActive) return letGo("the video was closed")
+                if (isStall(e)) gaveUpOnTelegram = true
+                throw e
+            } finally {
+                waitingAt = null
+            }
             val wanted = minOf(length.toLong(), available, bytes.size - at).toInt()
             try {
                 val read = bytes.read(at, buffer, offset, wanted)
@@ -170,11 +262,21 @@ class StreamInput(
         if (closed) return
         closed = true
         inputJob.cancel()
+        onClosed(this)
+    }
+
+    /** The end of the stream for a read the player no longer wants, logged once for this input. */
+    private fun letGo(why: String): Int {
+        if (endedQuietly.compareAndSet(false, true)) {
+            Logger.i(TAG, "Reads ended at $pos of ${bytes.size}: $why")
+        }
+        return -1
     }
 
     /**
-     * Runs [block] on this thread until it returns, failing with an IOException when the session
-     * or this input is cancelled, or when the wait outlives the read timeout.
+     * Runs [block] on this thread until it returns. Throws [ReadLetGo] when the session or this
+     * input is cancelled, and an IOException when the wait outlives the read timeout or [block]
+     * gives up.
      */
     private fun <T> blocking(block: suspend () -> T): T {
         val job = Job(inputJob)
@@ -183,14 +285,30 @@ class StreamInput(
         } catch (e: TimeoutCancellationException) {
             throw IOException("Telegram did not respond in time", e)
         } catch (e: CancellationException) {
+            // Only the player's own letting go is quiet; a cancellation from anywhere else while
+            // the input is still wanted is a failed read, as before.
+            if (!inputJob.isActive) throw ReadLetGo()
             throw IOException("Read cancelled", e)
         } finally {
             job.complete()
         }
     }
 
+    /** A wait ended because the player let go of the video: never an error for the log. */
+    private class ReadLetGo : Exception() {
+        override fun fillInStackTrace(): Throwable = this
+    }
+
     companion object {
         private const val TAG = "StreamInput"
+
+        /**
+         * Whether [e] is a wait on Telegram that ran out: this input's own timeout, or
+         * [com.tmplayer.player.TdByteWindow.awaitBytesAt]'s "Telegram stopped sending". Anything
+         * else (a refused request, a file gone) keeps its own words.
+         */
+        fun isStall(e: IOException): Boolean =
+            e.cause is TimeoutCancellationException || e.message.orEmpty().startsWith("Telegram stopped sending")
 
         /** A little above [com.tmplayer.player.TdByteWindow.STALL_TIMEOUT_MS], which decides first. */
         const val READ_TIMEOUT_MS = 70_000L

@@ -157,7 +157,9 @@ internal fun BoxScope.LoaderSheet(
             stage = opening.stage
             if (!nudged && OpeningStall.nudgeDue(local = (fraction ?: 0f) >= 1f, lastProgressAtMs = lastAt, nowMs = now)) {
                 nudged = true
-                com.tmplayer.data.Td.nudgeForStream()
+                // The reads re-aim the download themselves, so the nudge only reconnects and logs
+                // what TDLib says of the file; nothing the player waits on is cancelled (HX111).
+                com.tmplayer.data.Td.nudgeForStream(item.fileId, dropDownload = false)
             }
             stalled = OpeningStall.stalled(opening = true, local = (fraction ?: 0f) >= 1f, lastProgressAtMs = lastAt, nowMs = now)
             fraction?.let { meter.sample((it * item.sizeBytes).toLong(), now) }
@@ -231,6 +233,7 @@ internal fun BoxScope.LoaderSheet(
                     onDownloadFirst = onDownloadFirst,
                     onBack = onBack,
                     lighter = lighter,
+                    tries = tries,
                 )
             }
             Box(Modifier.align(Alignment.TopStart).padding(12.dp)) {
@@ -255,6 +258,8 @@ internal fun BoxScope.PlaybackStall(
     onDownloadFirst: (() -> Unit)?,
     onBack: () -> Unit,
     lighter: Pair<String, () -> Unit>? = null,
+    /** The playing file, for the nudge's log line; 0 for none. */
+    fileId: Int = 0,
 ) {
     val fraction by rememberUpdatedState(downloaded)
     val buffered by rememberUpdatedState(bufferedMs)
@@ -277,14 +282,14 @@ internal fun BoxScope.PlaybackStall(
             }
             if (!nudged && OpeningStall.nudgeDue(local = (fraction ?: 0f) >= 1f, lastProgressAtMs = lastAt, nowMs = now)) {
                 nudged = true
-                com.tmplayer.data.Td.nudgeForStream()
+                com.tmplayer.data.Td.nudgeForStream(fileId, dropDownload = false)
             }
             stalled = OpeningStall.stalled(opening = true, local = (fraction ?: 0f) >= 1f, lastProgressAtMs = lastAt, nowMs = now)
             delay(TICK_MS)
         }
     }
     if (buffering && stalled) {
-        StalledPanel(onRetry = { tries++; onRetry() }, onDownloadFirst = onDownloadFirst, onBack = onBack, midPlay = true, lighter = lighter)
+        StalledPanel(onRetry = { tries++; onRetry() }, onDownloadFirst = onDownloadFirst, onBack = onBack, midPlay = true, lighter = lighter, tries = tries)
     }
 }
 
@@ -296,6 +301,8 @@ private fun BoxScope.StalledPanel(
     onBack: () -> Unit,
     midPlay: Boolean = false,
     lighter: Pair<String, () -> Unit>? = null,
+    /** How often Try again was pressed in this wait: after one, the line says what else to try. */
+    tries: Int = 0,
 ) {
     val s = LocalStrings.current
     val link by Td.link.collectAsState()
@@ -308,9 +315,13 @@ private fun BoxScope.StalledPanel(
         ) {
             Text(if (midPlay) s.playerStalledMidTitle else s.playerStalledTitle, style = MaterialTheme.typography.headlineSmall, color = Color.White, textAlign = TextAlign.Center)
             Text(
-                when (OpeningStall.reason(link)) {
-                    OpeningStall.Reason.NoLine -> s.playerStalledNoLinePlain
-                    OpeningStall.Reason.Slow -> if (midPlay) s.playerStalledMidSlow else s.playerStalledSlow
+                when {
+                    // Connected, Try again pressed, still nothing: not the same line again, but
+                    // what is left to try (HX111: a friend on Windows saw only the spinner).
+                    OpeningStall.saysBlocked(tries, link) -> s.playerStalledBlocked
+                    OpeningStall.reason(link) == OpeningStall.Reason.NoLine -> s.playerStalledNoLinePlain
+                    midPlay -> s.playerStalledMidSlow
+                    else -> s.playerStalledSlow
                 },
                 color = Color.White.copy(alpha = 0.8f),
                 textAlign = TextAlign.Center,
