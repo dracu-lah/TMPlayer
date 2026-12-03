@@ -14,6 +14,7 @@ import { touchesFor } from './touchCache'
 import { createVideoCounter } from './counts'
 import { forgetDialogs } from './dialogs'
 import { forgetRecent } from './recent'
+import { firstThenSpelled } from './spelled'
 import type { CopyRef, ChatPage, ChatView, Found, ListView, SponsoredItem, Tile, VideoItem, WatchInfo } from './types'
 
 export const PAGE = 100
@@ -72,6 +73,8 @@ interface ChatSearch {
     /** Every spelling was asked and none answered, or the pages ran out. */
     done: boolean
     loading: Promise<void> | null
+    /** The release spellings' first pages (HX98), asked after the first answer and not waited for by it; null once they came back. */
+    later: Promise<void> | null
 }
 
 interface ChatState {
@@ -298,7 +301,7 @@ async function searchChat(tg: TelegramClient, s: ChatState, query: string): Prom
     const key = query.toLowerCase()
     let state = s.searches.get(key)
     if (!state) {
-        state = { spelling: null, feeds: [], done: false, loading: null }
+        state = { spelling: null, feeds: [], done: false, loading: null, later: null }
         s.searches.set(key, state)
         // Each chat keeps a handful of queries' searches; the oldest goes first.
         while (s.searches.size > KEEP_SEARCHES) s.searches.delete(s.searches.keys().next().value!)
@@ -340,12 +343,21 @@ async function searchChat(tg: TelegramClient, s: ChatState, query: string): Prom
                 st.done = feeds.every((f) => f.done)
                 // The release spellings still to come, their first page once (HX98): the words as
                 // typed find the captioned small copies, and "Harbour.Notes.2160p.mkv" answers only
-                // the dotted spelling. A failure of one leaves what was found standing.
+                // the dotted spelling. Asked after this answer and not waited for by it (as the
+                // apps do), so the first cards show at once; the page asks for them with the
+                // 'later' mode. A failure of one leaves what was found standing.
                 const later = new Set(spellings.slice(index + 1))
-                for (const other of r.chatSearchReleaseSpellings(query)) {
-                    if (!later.has(other)) continue
-                    const once: Feed[] = [VIDEO_FILTER, DOC_FILTER].map((filter) => ({ filter, next: undefined, done: false }))
-                    await pageOf(other, once).catch(() => [])
+                const release = r.chatSearchReleaseSpellings(query).filter((other) => later.has(other))
+                if (release.length) {
+                    st.later = (async () => {
+                        for (const other of release) {
+                            const once: Feed[] = [VIDEO_FILTER, DOC_FILTER].map((filter) => ({ filter, next: undefined, done: false }))
+                            await pageOf(other, once).catch(() => [])
+                        }
+                    })().finally(() => {
+                        st.later = null
+                        s.version++
+                    })
                 }
                 return
             }
@@ -569,7 +581,7 @@ let rulesNow: Awaited<ReturnType<typeof rules>> | null = null
  * A chat's grid. `open` loads its first page if it has none yet, `more` the next one, `refresh`
  * starts over from Telegram, `view` only arranges again (another order, size limits or words).
  */
-export async function chatPage(tg: TelegramClient, chatId: number, view: ChatView, mode: 'open' | 'more' | 'refresh' | 'view'): Promise<ChatPage> {
+export async function chatPage(tg: TelegramClient, chatId: number, view: ChatView, mode: 'open' | 'more' | 'refresh' | 'view' | 'later'): Promise<ChatPage> {
     rulesNow = await rules()
     // A topic of a forum chat (the apps' topic tab): its own state, read through the topic's thread.
     const topic = Number.isSafeInteger(view.topic) && view.topic! > 0 ? view.topic! : 0
@@ -579,7 +591,11 @@ export async function chatPage(tg: TelegramClient, chatId: number, view: ChatVie
     if (!s) s = await fresh(tg, chatId, topic)
     const query = view.query.trim()
     const st = s
-    if (query && mode !== 'more') {
+    if (query && mode === 'later') {
+        // The release spellings asked after the first answer (searchChat): their cards join it once they are in.
+        const later = st.searches.get(query.toLowerCase())?.later
+        if (later) await later
+    } else if (query && mode !== 'more') {
         // Words: Telegram's search of the whole chat, not only the pages loaded so far.
         await searchChat(tg, st, query)
     } else if (query && mode === 'more' && !(st.searches.get(query.toLowerCase())?.done ?? false)) {
@@ -598,7 +614,8 @@ export async function chatPage(tg: TelegramClient, chatId: number, view: ChatVie
         chats.set(chatId, s)
         while (chats.size > KEEP_CHATS) chats.delete(chats.keys().next().value!)
     }
-    return arrange(s, view)
+    const arranged = arrange(s, view)
+    return query && s.searches.get(query.toLowerCase())?.later ? { ...arranged, spellingsPending: true } : arranged
 }
 
 /** Home's chats, read from their newest message and kept a few minutes; an opened chat's own state is reused. */
@@ -619,7 +636,7 @@ export async function newestOf(tg: TelegramClient, chatId: number): Promise<{ vi
 // Search across chats, within the size limits
 
 /** Kept for two minutes, so a change of size limits arranges again without asking Telegram. */
-const searches = new Map<string, { time: number; messages: Promise<Message[]> }>()
+const searches = new Map<string, { time: number; messages: Promise<Message[]>; spelled: Promise<Message[]> | null }>()
 
 /** Added chats searched side by side (two calls each, a video and a document search), as the apps' CHATS_AT_ONCE. */
 const ADDED_AT_ONCE = 6
@@ -659,14 +676,16 @@ async function inAddedChats(tg: TelegramClient, query: string, added: Set<number
 /**
  * The newest videos across every chat for [query] (all of them for a blank one), through the
  * rules, with their items. `added` leaves out chats not in the viewer's choice (HX27), null for
- * every chat.
+ * every chat. `pending`: the release spellings are still to be asked, by a second call with
+ * `withSpellings` (see spelled.ts).
  */
 export async function across(
     tg: TelegramClient,
     query: string,
     added: Set<number> | null = null,
     everyChat = false,
-): Promise<{ videos: Video[]; items: Map<string, VideoItem> }> {
+    withSpellings = false,
+): Promise<{ videos: Video[]; items: Map<string, VideoItem>; pending: boolean }> {
     const r = await rules()
     // The viewer's added chats are read one by one; every chat (nothing added, or the one-off "Search my other chats") in one search across the account.
     const own = added && !everyChat ? added : null
@@ -682,36 +701,8 @@ export async function across(
                 // A photo whose caption names the title leads to its album's videos; beside a query
                 // only, and a failure of this search leaves the others' answer standing.
                 query ? tg.searchGlobal({ query, filter: PHOTO_FILTER, limit: ALBUM_READS * 2 }).catch(() => []) : Promise.resolve([]),
-                // The release spellings ("harbour.notes", "harbour_notes"), asked beside the words
-                // (HX98): a release-named file is one word to Telegram, so the words as typed found
-                // the small captioned copies and never the large files. A failure of one leaves the
-                // rest standing, and a hit counts only when its own name or caption has the words.
-                Promise.all(
-                    r.chatSearchReleaseSpellings(query).map((spelling) =>
-                        (own
-                            ? inAddedChats(tg, spelling, own)
-                            : Promise.all([
-                                  tg.searchGlobal({ query: spelling, filter: VIDEO_FILTER, limit }),
-                                  tg.searchGlobal({ query: spelling, filter: DOC_FILTER, limit }),
-                              ]).then(([v, d]) => [...v, ...d] as Message[])
-                        ).catch(() => [] as Message[]),
-                    ),
-                ).then((answers) =>
-                    answers.flat().filter((msg) => {
-                        const m = msg.media
-                        const name = m && (m.type === 'video' || m.type === 'document') ? (m.fileName ?? '') : ''
-                        return r.chatSearchMatches(`${name} ${msg.text ?? ''}`, query)
-                    }),
-                ),
-            ]).then(async ([a, b, c, spelled]) => {
-                const seen = new Set([...a, ...b].map((m) => `${m.chat?.id}:${m.id}`))
-                const fresh = spelled.filter((m) => {
-                    const id = `${m.chat?.id}:${m.id}`
-                    if (seen.has(id)) return false
-                    seen.add(id)
-                    return true
-                })
-                const found = [...a, ...b, ...fresh] as Message[]
+            ]).then(async ([a, b, c]) => {
+                const found = [...a, ...b] as Message[]
                 const photoHits = [...c] as Message[]
                 // One read of each hit's album, six a page: the search is kept two minutes, so it is read once.
                 const neighbours = query ? await albumNeighbours(tg, photoHits, found) : []
@@ -721,12 +712,23 @@ export async function across(
                 const kept = neighbours.filter((m) => m.media?.type === 'photo' || named.has(`${m.chat?.id}:${m.groupedId?.toString()}`))
                 return [...found, ...photoHits, ...kept]
             }),
+            spelled: null,
         }
         hit.messages.catch(() => searches.delete(key))
         searches.set(key, hit)
         for (const [k, v] of searches) if (Date.now() - v.time > 120_000) searches.delete(k)
     }
-    const messages = await hit.messages
+    const held = hit
+    const spellings = query ? r.chatSearchReleaseSpellings(query) : []
+    // The release spellings ("harbour.notes", "harbour_notes", HX98) after the first answer: a second
+    // call (`withSpellings`) asks them, so the words' answer is on screen without waiting for them.
+    const { messages, pending } = await firstThenSpelled({
+        first: held.messages,
+        spelled: () => (held.spelled ??= spelledAcross(tg, r, query, spellings, own, query ? 60 : 100)),
+        spellings: spellings.length,
+        withSpellings,
+        key: messageKey,
+    })
     const byId = new Map<string, Message>()
     const raws = []
     const inChats = messages.filter((msg) => !own || own.has(msg.chat?.id))
@@ -745,7 +747,43 @@ export async function across(
         items.set(v.id, item)
         videos.push(v)
     }
-    return { videos, items }
+    return { videos, items, pending }
+}
+
+const messageKey = (m: Message) => `${m.chat?.id}:${m.id}`
+
+/**
+ * The first page of each release spelling of `query` across the chats (every chat, or `own`), each
+ * hit kept only when its own name or caption has the words (a spelling is looser than they are), with
+ * the photos of the albums they sit in. A failure of one spelling leaves the rest standing.
+ */
+async function spelledAcross(
+    tg: TelegramClient,
+    r: Awaited<ReturnType<typeof rules>>,
+    query: string,
+    spellings: string[],
+    own: Set<number> | null,
+    limit: number,
+): Promise<Message[]> {
+    const answers = await Promise.all(
+        spellings.map((spelling) =>
+            (own
+                ? inAddedChats(tg, spelling, own)
+                : Promise.all([
+                      tg.searchGlobal({ query: spelling, filter: VIDEO_FILTER, limit }),
+                      tg.searchGlobal({ query: spelling, filter: DOC_FILTER, limit }),
+                  ]).then(([v, d]) => [...v, ...d] as Message[])
+            ).catch(() => [] as Message[]),
+        ),
+    )
+    const found = answers.flat().filter((msg) => {
+        const m = msg.media
+        const name = m && (m.type === 'video' || m.type === 'document') ? (m.fileName ?? '') : ''
+        return r.chatSearchMatches(`${name} ${msg.text ?? ''}`, query)
+    })
+    // Of a video hit's album only the photo is wanted (its caption and picture).
+    const neighbours = found.length ? await albumNeighbours(tg, [], found).catch(() => [] as Message[]) : []
+    return [...found, ...neighbours.filter((m) => m.media?.type === 'photo')]
 }
 
 /**
@@ -783,14 +821,18 @@ export async function listTiles(lines: { item: VideoItem; show?: string }[]): Pr
     return out.sort((a, b) => a.at - b.at).map((o) => o.tile)
 }
 
-/** Videos across every chat within the size limits, grouped into shows, copies and pieces as a chat's are, newest first. */
-export async function searchAll(tg: TelegramClient, query: string, view: ListView, everyChat = false): Promise<Found> {
+/**
+ * Videos across every chat within the size limits, grouped into shows, copies and pieces as a chat's
+ * are, newest first. `spellingsPending` asks for a second call with `withSpellings` (the large
+ * release-named files, HX98), made by the page once the first answer is on screen.
+ */
+export async function searchAll(tg: TelegramClient, query: string, view: ListView, everyChat = false, withSpellings = false): Promise<Found> {
     const r = await rules()
     const added = addedSetOf(view)
-    const { videos, items } = await across(tg, query, added, everyChat)
+    const { videos, items, pending } = await across(tg, query, added, everyChat, withSpellings)
     const shelf = r.shelf(videos, 'Newest', view.minBytes, view.maxBytes, view.watched, view.started)
     const tiles = tilesOf(shelf, items, view, { r, videoOf: lookup(videos) })
-    return { tiles, hiddenBySize: shelf.hiddenBySize, ...tally(tiles), addedOnly: !!added }
+    return { tiles, hiddenBySize: shelf.hiddenBySize, ...tally(tiles), addedOnly: !!added, ...(pending ? { spellingsPending: true } : {}) }
 }
 
 // The chats the viewer added (HX27): a rough video count, without reading or screening any of
