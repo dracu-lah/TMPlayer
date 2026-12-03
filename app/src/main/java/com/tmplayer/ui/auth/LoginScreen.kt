@@ -217,6 +217,17 @@ fun LoginScreen(
 @Composable
 private fun FailedPane(state: AuthState.Failed, onStartOver: () -> Unit) {
     val s = LocalStrings.current
+    // The own API pair's file could not be read (HX112): Try again would fail the same way, so the
+    // ways out are to enter the pair again or to start over on this device.
+    if (state.apiPair == com.tmplayer.data.ApiPairTrouble.Damaged) {
+        Box(Modifier.fillMaxSize().padding(24.dp), contentAlignment = Alignment.Center) {
+            com.tmplayer.ui.connect.ApiPairDamagedPane(
+                onEnterAgain = { com.tmplayer.ui.connect.ApiIdScreenState.open = true },
+                onStartOver = { Td.startOverApiPair() },
+            )
+        }
+        return
+    }
     val left = rememberCountdown(state.waitSeconds, state)
     if (left > 0) {
         BigError("${state.message}\n${s.loginTryAgainIn(SignInWords.clock(left))}", onRetry = null)

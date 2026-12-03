@@ -1,7 +1,11 @@
 package com.tmplayer.desktop.ui
 
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
@@ -72,5 +76,54 @@ class ApiIdScreenTest {
         onNodeWithTag(API_RESET_TAG).performClick()
         waitForIdle()
         assertEquals(listOf(ApiPair.of(42, hash), null), chosen)
+    }
+
+    @Test
+    fun `a profile switch clears what was typed, so it is never saved to the other account`() = runComposeUiTest {
+        val chosen = ArrayList<ApiPair?>()
+        var profile by mutableStateOf("a")
+        setContent {
+            ProvideStrings {
+                TmMaterialTheme(dark = true) {
+                    ApiIdPane(
+                        status = ApiPairStatus(),
+                        onSignOut = null,
+                        severalAccounts = true,
+                        choose = { pair -> chosen += pair; ApiPairOutcome.Pending },
+                        onClose = {},
+                        profileKey = profile,
+                    )
+                }
+            }
+        }
+        onNodeWithTag(API_ID_FIELD_TAG).performTextReplacement("42")
+        onNodeWithTag(API_HASH_FIELD_TAG).performTextReplacement(hash.take(20))
+        profile = "b"
+        waitForIdle()
+        onNodeWithTag(API_HASH_FIELD_TAG).performTextInput(hash.drop(20))
+        onNodeWithTag(API_SAVE_TAG).performClick()
+        waitForIdle()
+        // The id typed for "a" is gone and the hash half is not whole: nothing reaches profile b.
+        assertTrue(chosen.toString(), chosen.isEmpty())
+        onNodeWithText(L.apiidIdWrong).assertIsDisplayed()
+    }
+
+    @Test
+    fun `a damaged pair file shows, and the built in ID is not offered as a guess`() = runComposeUiTest {
+        setContent {
+            ProvideStrings {
+                TmMaterialTheme(dark = true) {
+                    ApiIdPane(
+                        status = ApiPairStatus(damaged = true),
+                        onSignOut = null,
+                        severalAccounts = false,
+                        choose = { ApiPairOutcome.Restarting },
+                        onClose = {},
+                    )
+                }
+            }
+        }
+        onNodeWithText(L.apiidDamaged).assertIsDisplayed()
+        onNodeWithTag(API_RESET_TAG).assertDoesNotExist()
     }
 }
