@@ -1230,7 +1230,11 @@ private fun Root() {
 
     // The corner's line for catching up, a wait Telegram asked for and a sync that needs the viewer (WP-100). A
     // connection state above wins; one effect, ticking only while a count down needs it; a locked profile sees none.
-    val syncStatus by settings.resumeSyncStatus.collectAsStateWithLifecycle(initialValue = null)
+    val storedSyncStatus by settings.resumeSyncStatus.collectAsStateWithLifecycle(initialValue = null)
+    val syncOn by settings.resumeSync.collectAsStateWithLifecycle(initialValue = false)
+    val syncTried by com.tmplayer.data.ResumeSync.tried.collectAsStateWithLifecycle()
+    // Only what a run of this start found, and only while sync is on (HX96): never last week's stop on a cold start.
+    val syncStatus = com.tmplayer.data.SyncBanner.shown(storedSyncStatus, syncOn, syncTried)
     val hintsSeen by settings.hintsSeen.collectAsStateWithLifecycle(initialValue = emptySet())
     val statusDay = remember { java.text.SimpleDateFormat("yyyyMMdd", java.util.Locale.ROOT).format(java.util.Date()) }
     // Filed as Failed once three runs in a row failed (WP-97, WP-100): that line has Try again and Send logs.
@@ -2682,8 +2686,9 @@ private fun Root() {
                                 syncStatus = syncStatus,
                                 onRetry = { scope.launch { Td.retryConnecting() } },
                                 // The viewer's own run: the only thing that tries again once the sync has stopped.
+                                // A real run at once (HX96): the line stays until it ends, then says what that run found,
+                                // or goes when it went through.
                                 onTryAgainSync = {
-                                    syncHintId?.let { id -> scope.launch { runCatching { settings.markHintSeen(id) } } }
                                     com.tmplayer.platform.Background.scope.launch { runCatching { com.tmplayer.data.ResumeSync.sync(settings, manual = true) } }
                                 },
                                 onSendLogs = syncSendLogs,
@@ -2774,6 +2779,12 @@ private fun Root() {
                 onDismiss = { markWatchedAsk = null },
             )
         }
+
+        // Which lists to keep, when this device and the sync file disagree (HX96).
+        com.tmplayer.ui.components.SyncConflictHost(
+            settings = settings,
+            active = auth is AuthState.Ready && !com.tmplayer.data.ProfileUnlock.hiddenNow(),
+        )
 
         lowStorageAsk?.let { (ask, refusal) ->
             // An invitation, so focus starts on "Switch and play": it does what the viewer pressed.
