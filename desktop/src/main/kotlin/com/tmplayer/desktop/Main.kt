@@ -173,6 +173,8 @@ fun main(args: Array<String>) {
         com.tmplayer.online.UserSkipMarks.open(com.tmplayer.online.FileSkipMarks(java.io.File(DesktopPaths.dataDir, "skip-marks.json")))
         // Home as it was last built, read now so its first frame finds it in memory (HomeCache).
         com.tmplayer.data.HomeCache.file = java.io.File(DesktopPaths.dataDir, "home-cache.json")
+        // The lists from before a destructive sync answer, kept 30 days (HX96 review).
+        com.tmplayer.data.SyncAnswerBackup.file = java.io.File(DesktopPaths.dataDir, "sync-before-answer.json")
         Background.scope.launch { runCatching { com.tmplayer.data.HomeCache.preload() } }
         // And the chats opened most recently, so a cold start opens one of them at once (PageQueries).
         com.tmplayer.data.PageQueries.store = com.tmplayer.data.ChatGridDisk(java.io.File(DesktopPaths.dataDir, "chat-grids.json"))

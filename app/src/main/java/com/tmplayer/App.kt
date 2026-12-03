@@ -233,6 +233,8 @@ class App : Application() {
         // and pictures under the app's cache. Off until the viewer turns it on in Settings.
         // Home as it was last built, read now so its first frame finds it in memory (HomeCache).
         com.tmplayer.data.HomeCache.file = java.io.File(filesDir, "home/home-cache.json")
+        // The lists from before a destructive sync answer, kept 30 days (HX96 review).
+        com.tmplayer.data.SyncAnswerBackup.file = java.io.File(filesDir, "sync/before-answer.json")
         if (!safe) backgroundScope.launch { runCatching { com.tmplayer.data.HomeCache.preload() } }
         // And the chats opened most recently, so a cold start opens one of them at once (PageQueries).
         com.tmplayer.data.PageQueries.store = com.tmplayer.data.ChatGridDisk(java.io.File(filesDir, "home/chat-grids.json"))
