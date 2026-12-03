@@ -31,6 +31,7 @@ import com.tmplayer.data.MediaItem
 import com.tmplayer.ui.player.PLAYER_END_BACK_TAG
 import com.tmplayer.ui.player.PLAYER_END_CARD_TAG
 import com.tmplayer.ui.player.PLAYER_END_MORE_TAG
+import com.tmplayer.ui.player.PLAYER_END_NEXT_EPISODE_TAG
 import com.tmplayer.ui.player.PLAYER_END_NEXT_TAG
 import com.tmplayer.ui.player.PLAYER_END_RECENT_TAG
 import com.tmplayer.ui.player.PLAYER_END_REPLAY_TAG
@@ -224,5 +225,19 @@ class PlayerEndScreenTest {
         assertTrue("Replay ($replay) starts at the right of Back ($back)", replay.left > back.left)
         onNodeWithTag(PLAYER_END_NEXT_TAG).performScrollTo().assertIsDisplayed()
         shot("phone-landscape-rtl")
+    }
+
+    @Test
+    fun `with autoplay off a next episode button sits under Replay and Back, and Down from them reaches it first`() = runDesktopComposeUiTest(1280, 720) {
+        val taps = Taps()
+        val following = video("Harbour.Notes.S02E10.1080p")
+        open(PlayerEndState("S2 E9", "Harbour Notes", episode = true, rows = EndScreenRows.Rows(more), next = following, nextLabel = "S02E10"), taps)
+        onNodeWithTag(PLAYER_END_REPLAY_TAG).assertIsFocused()
+        move(androidx.compose.ui.focus.FocusDirection.Down)
+        onNodeWithTag(PLAYER_END_NEXT_EPISODE_TAG).assertIsFocused()
+        onNodeWithTag(PLAYER_END_NEXT_EPISODE_TAG).performClick()
+        assertEquals(listOf(following.id), taps.played)
+        move(androidx.compose.ui.focus.FocusDirection.Down)
+        onNodeWithTag(playerEndTileTag(more[0])).assertIsFocused()
     }
 }
