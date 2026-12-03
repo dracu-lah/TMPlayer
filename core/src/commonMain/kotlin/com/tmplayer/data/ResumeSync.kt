@@ -24,6 +24,7 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
@@ -73,11 +74,26 @@ object ResumeSync {
     @Volatile private var connectivity: Connectivity? = null
     @Volatile private var television = false
     @Volatile private var appVersion = ""
+    @Volatile private var deviceName = ""
 
     private val _running = MutableStateFlow(false)
 
     /** True while a sync runs, for the Settings row's "Syncing" line. */
     val running: StateFlow<Boolean> = _running.asStateFlow()
+
+    private val _tried = MutableStateFlow(false)
+
+    /**
+     * True once a run of the open profile ended in this app's life (HX96): until then the stored
+     * status is the last life's, and the status corner says nothing about it ([SyncBanner]).
+     */
+    val tried: StateFlow<Boolean> = _tried.asStateFlow()
+
+    /** Profiles whose first run at start was given its try although the sync had stopped (HX96). */
+    private val startTried: MutableSet<String> = java.util.concurrent.ConcurrentHashMap.newKeySet()
+
+    /** Profiles whose viewer put the question off ([deferConflict]): asked again when the app starts next. */
+    private val conflictDeferred: MutableSet<String> = java.util.concurrent.ConcurrentHashMap.newKeySet()
 
     /**
      * Called once at start by each app: the watched store this process shares, the line's metered
@@ -92,7 +108,10 @@ object ResumeSync {
         bookmarks: BookmarkStore? = null,
         /** A device short of memory: nothing runs by itself while the app is in the background. */
         lowEnd: Boolean = false,
+        /** This device's name as the file carries it, for the question another device may ask ([SyncConflicts]). */
+        deviceName: String = "",
     ) {
+        this.deviceName = deviceName.replace('\n', ' ').trim().take(SyncConflicts.NAME_MAX)
         watchedStore = watched
         bookmarkStore = bookmarks
         this.lowEnd = lowEnd
@@ -111,8 +130,27 @@ object ResumeSync {
         data class TooNew(val version: Int) : Outcome
         data object Unreadable : Outcome
         data class Done(val received: Int, val wrote: Boolean, val dropped: Int) : Outcome
-        data class Failed(val reason: String) : Outcome
+
+        /**
+         * [transient]: the line to Telegram went or was never there, or Telegram asked to wait (HX96).
+         * Filed as [SyncStatus.Kind.NoConnection], so it never counts towards the three failures.
+         */
+        data class Failed(val reason: String, val transient: Boolean = false) : Outcome
+
+        /** This device and the file disagree on the main things: nothing was taken in or written; the viewer is asked. */
+        data object Choose : Outcome
     }
+
+    /**
+     * [outcome] as it is to be filed (HX96): a failure while the line to Telegram was down at some
+     * point of the run ([lineDown]) is no failure of the sync, only of the line, and the next
+     * connection tries again. Pure, for the tests.
+     */
+    fun settle(outcome: Outcome, lineDown: Boolean): Outcome =
+        if (outcome is Outcome.Failed && !outcome.transient && lineDown) outcome.copy(transient = true) else outcome
+
+    /** Whether Telegram's own error text [raw] is the line or a wait rather than a refusal. */
+    internal fun transientError(raw: String?): Boolean = Failures.isNetwork(raw) || Failures.floodWaitSeconds(raw) != null
 
     /**
      * A sync in the background, soon: after sign in, at start, and when a list changed. [afterMs]
@@ -148,8 +186,13 @@ object ResumeSync {
             foreground = { foreground },
             lowEnd = lowEnd,
             lastRunAt = { lastAutoAtNow() },
-            // Three failed runs in a row (WP-97, WP-100): what the viewer did not ask for is left alone.
-            stopped = { stoppedByFailures(settings) },
+            // Three failed runs in a row (WP-97, WP-100): what the viewer did not ask for is left alone,
+            // except the first run of each app start (HX96), so a stop is not for ever and a cold
+            // start finds out for itself whether the sync works now.
+            stopped = { why ->
+                stoppedByFailures(settings) &&
+                    !(why == SyncScheduler.Why.Start && startTried.add(Accounts.stamp.folder.orEmpty()))
+            },
             // As the profile open when the run starts (HX88): when it ran is that profile's, kept
             // here and in its store, or nowhere once another profile is open.
             job = { why ->
@@ -206,6 +249,8 @@ object ResumeSync {
         push: Boolean = true,
         manual: Boolean = false,
         replace: Boolean = false,
+        /** The viewer's answer to the question about which lists to keep (HX96); null asks it when it applies. */
+        choice: SyncChoice? = null,
     ): Outcome {
         // The profile this run is for (HX88): taken when it is asked, before it waits for the lock.
         // Every store write of the run is that profile's, and dropped once another is open, so a
@@ -218,8 +263,23 @@ object ResumeSync {
                 _running.value = true
                 current = currentCoroutineContext()[Job]
                 try {
-                    val outcome = run(settings, push, manual, replace)
-                    if (outcome != Outcome.Off) runCatching { settings.setResumeSyncStatus(withStreak(settings, statusOf(outcome))) }
+                    // The line watched for the whole run (HX96): a drop at any point makes a failure
+                    // the line's, not the sync's. The state before the run is not news, only a change.
+                    val lineDown = java.util.concurrent.atomic.AtomicBoolean(false)
+                    val watch = launch { Td.connected.drop(1).collect { if (!it) lineDown.set(true) } }
+                    val ran = try {
+                        run(settings, push, manual, replace, choice)
+                    } finally {
+                        watch.cancel()
+                    }
+                    val outcome = settle(ran, lineDown.get() || !Td.connected.value)
+                    if (outcome is Outcome.Failed) Logger.w(TAG, "Sync failed (${if (outcome.transient) "line" else "counted"}): ${outcome.reason}")
+                    if (outcome != Outcome.Off) {
+                        runCatching {
+                            settings.setResumeSyncStatusIfOn(withStreak(settings, statusOf(outcome)), always = outcome == Outcome.OtherAccount)
+                        }
+                        if (OwnedSessions.mayAct(owner)) _tried.value = true
+                    }
                     outcome
                 } finally {
                     current = null
@@ -259,6 +319,8 @@ object ResumeSync {
 
     init {
         BeforeSwitch.add(stopBeforeSwitch) { if (current != null) com.tmplayer.i18n.L.profilesWaitingSync else null }
+        // Another profile open: what this life's runs found was the last profile's (HX96).
+        Accounts.onSwitch { _tried.value = false }
     }
 
     /**
@@ -272,6 +334,30 @@ object ResumeSync {
     suspend fun changeDestination(settings: SettingsStore, choice: SyncChannelChoice?): String? {
         val owner = currentCoroutineContext()[AccountOwner]?.stamp ?: Accounts.stamp
         return lock.withLock { withContext(AccountOwner(owner)) { SyncDestinations.applyChoice(settings, choice) } }
+    }
+
+    /**
+     * The viewer's answer to the question about which lists to keep (HX96): the question goes, and
+     * a sync runs at once with [choice] (in the app's own scope, so leaving the screen does not stop
+     * it half way).
+     */
+    fun answerConflict(settings: SettingsStore, choice: SyncChoice) {
+        val owner = Accounts.stamp
+        Background.scope.launch(AccountOwner(owner)) {
+            runCatching { settings.setSyncConflict(null) }
+            runCatching { sync(settings, manual = true, choice = choice) }
+        }
+    }
+
+    /**
+     * The question put off (Back on the television, a tap outside the dialog): this device's lists
+     * stay as they are, nothing is taken in or written, and it is asked again at the next start of
+     * the app, or when the viewer presses Sync now.
+     */
+    fun deferConflict(settings: SettingsStore) {
+        val owner = Accounts.stamp
+        conflictDeferred += owner.folder.orEmpty()
+        Background.scope.launch(AccountOwner(owner)) { runCatching { settings.setSyncConflict(null) } }
     }
 
     /**
@@ -322,7 +408,7 @@ object ResumeSync {
         }
     }
 
-    private suspend fun run(settings: SettingsStore, push: Boolean, manual: Boolean, replace: Boolean): Outcome {
+    private suspend fun run(settings: SettingsStore, push: Boolean, manual: Boolean, replace: Boolean, choice: SyncChoice?): Outcome {
         if (!settings.resumeSyncNow()) return Outcome.Off
         val watched = watchedStore ?: return Outcome.Failed("not ready")
         val bookmarks = bookmarkStore
@@ -359,19 +445,33 @@ object ResumeSync {
             var received = legacy?.let { takeInLegacy(it, settings, repository, budget, ::chatTitle) } ?: 0
 
             // The file: every copy found, read and merged; nothing is written over one not read.
-            val files = findFiles(td, chat, knownFileFor(settings, chat, saved))
+            val found = findFiles(td, chat, knownFileFor(settings, chat, saved))
             var remote = SyncDocument(account = myId)
             var unreadable = false
             var newest = 0
-            for (message in files) {
+            // The copies that are this account's own file: only those are edited, merged into one or
+            // deleted. Another account's file (HX96: one the viewer saved here by hand) is left alone,
+            // neither read nor written over, and does not stop the sync.
+            val files = ArrayList<Message>()
+            for (message in found) {
                 when (val read = download(td, message)) {
-                    is Download.Failed -> return Outcome.Failed(read.reason)
+                    is Download.Failed -> return Outcome.Failed(read.reason, read.transient)
                     is Download.Bytes -> when (val doc = SyncDocuments.decode(read.bytes, myId)) {
-                        is SyncRead.Ok -> remote = SyncDocuments.merge(remote, doc.doc, now)
+                        is SyncRead.Ok -> {
+                            remote = SyncDocuments.merge(remote, doc.doc, now)
+                            files += message
+                        }
                         is SyncRead.TooNew -> newest = maxOf(newest, doc.version)
-                        is SyncRead.OtherAccount, SyncRead.NotASyncFile -> unreadable = true
+                        is SyncRead.OtherAccount -> Logger.w(TAG, "A sync file of another account is in this chat: left alone")
+                        SyncRead.NotASyncFile -> {
+                            unreadable = true
+                            files += message
+                        }
                     }
-                    Download.TooLarge -> unreadable = true
+                    Download.TooLarge -> {
+                        unreadable = true
+                        files += message
+                    }
                 }
             }
             if (newest > 0) return Outcome.TooNew(newest)
@@ -387,8 +487,25 @@ object ResumeSync {
                 now = now,
                 appVersion = appVersion,
                 bookmarks = bookmarks?.rawEntries().orEmpty(),
+                remoteResume = remote.resume,
             )
-            val (merged, cappedOut) = SyncDocuments.mergeCounting(remote, local, now)
+            // This device and the file disagree on the main things (HX96): nothing is taken in or
+            // written until the viewer says which to keep. A question put off is asked again at the
+            // next start, or at once when the viewer presses Sync now.
+            val ownerKey = (currentCoroutineContext()[AccountOwner]?.stamp ?: Accounts.stamp).folder.orEmpty()
+            if (choice == null) {
+                val conflict = SyncConflicts.check(local, remote, base)
+                if (conflict != null) {
+                    if (manual) conflictDeferred.remove(ownerKey)
+                    if (ownerKey !in conflictDeferred) settings.setSyncConflict(conflict)
+                    return Outcome.Choose
+                }
+            } else {
+                conflictDeferred.remove(ownerKey)
+            }
+            if (settings.syncConflictNow() != null) settings.setSyncConflict(null)
+            val (localSide, remoteSide) = SyncConflicts.resolve(choice ?: SyncChoice.Merge, local, remote, now)
+            val (merged, cappedOut) = SyncDocuments.mergeCounting(remoteSide, localSide, now)
             val apply = SyncDocuments.apply(local, merged)
 
             // In: the places through Telegram, so each has this device's own file id; the newest
@@ -419,7 +536,7 @@ object ResumeSync {
             )
             if (!push) return Outcome.Done(received, wrote = false, dropped = 0)
 
-            val encoded = SyncDocuments.encode(merged.copy(account = myId, updatedAt = now, appVersion = appVersion))
+            val encoded = SyncDocuments.encode(merged.copy(account = myId, updatedAt = now, appVersion = appVersion, device = deviceName))
             val changed = files.isEmpty() || unreadable || files.size > 1 || !sameLists(remote, encoded.doc)
             var wrote = false
             if (changed) {
@@ -432,7 +549,10 @@ object ResumeSync {
                     is WriteResult.Failed -> {
                         // Telegram refused the account a post in the channel: Saved Messages for the next hour.
                         if (inChannel && write.refused) SyncDestinations.notePostingRefused(settings)
-                        return Outcome.Failed(if (inChannel && write.refused) SyncChannelBlock.PostingBlocked().words() else write.reason)
+                        return Outcome.Failed(
+                            if (inChannel && write.refused) SyncChannelBlock.PostingBlocked().words() else write.reason,
+                            transient = !write.refused && transientError(write.raw),
+                        )
                     }
                 }
                 // Every other copy is in the file now: gone, so one message stays.
@@ -455,7 +575,7 @@ object ResumeSync {
             throw e
         } catch (e: Exception) {
             Logger.w(TAG, "Resume sync failed", e)
-            Outcome.Failed(Failures.humanise(e))
+            Outcome.Failed(Failures.humanise(e), transient = e is java.io.IOException || transientError(e.message))
         }
     }
 
@@ -467,7 +587,7 @@ object ResumeSync {
 
     /** The lists of two files alike, whoever wrote them and when. */
     private fun sameLists(a: SyncDocument, b: SyncDocument): Boolean =
-        a.copy(account = 0, updatedAt = 0, appVersion = "") == b.copy(account = 0, updatedAt = 0, appVersion = "")
+        a.copy(account = 0, updatedAt = 0, appVersion = "", device = "") == b.copy(account = 0, updatedAt = 0, appVersion = "", device = "")
 
     fun statusOf(outcome: Outcome, now: Long = System.currentTimeMillis()): SyncStatus = when (outcome) {
         is Outcome.Done -> SyncStatus(SyncStatus.Kind.Done, now, outcome.received, outcome.dropped)
@@ -477,7 +597,9 @@ object ResumeSync {
         Outcome.OtherAccount -> SyncStatus(SyncStatus.Kind.OtherAccount, now)
         is Outcome.TooNew -> SyncStatus(SyncStatus.Kind.TooNew, now)
         Outcome.Unreadable -> SyncStatus(SyncStatus.Kind.Unreadable, now)
-        is Outcome.Failed -> SyncStatus(SyncStatus.Kind.Failed, now, detail = outcome.reason)
+        // A failure of the line is filed as waiting for it, with its words kept for the logs (HX96).
+        is Outcome.Failed -> SyncStatus(if (outcome.transient) SyncStatus.Kind.NoConnection else SyncStatus.Kind.Failed, now, detail = outcome.reason)
+        Outcome.Choose -> SyncStatus(SyncStatus.Kind.Choose, now)
     }
 
     // ---- the file ------------------------------------------------------------------------------
@@ -496,7 +618,8 @@ object ResumeSync {
     private suspend fun findFiles(td: TdlClient, chatId: Long, known: Long): List<Message> {
         val found = LinkedHashMap<Long, Message>()
         fun keep(message: Message?) {
-            if (message != null && isFile(message) && message.sendingState == null) found[message.id] = message
+            // A forwarded copy is the viewer's own message (HX96): never merged into one and deleted.
+            if (message != null && isFile(message) && message.sendingState == null && message.forwardInfo == null) found[message.id] = message
         }
         if (known != 0L) keep(waited { td.getMessage(chatId, known) }.valueOrNull)
         waited { td.searchChatMessages(chatId, null, FILE_TAG, null, 0, 0, SEARCH_LIMIT, SearchMessagesFilterDocument()) }
@@ -518,7 +641,8 @@ object ResumeSync {
     private sealed interface Download {
         class Bytes(val bytes: ByteArray) : Download
         data object TooLarge : Download
-        class Failed(val reason: String) : Download
+        /** [transient]: the line, not the file (a download that timed out, a dropped connection). */
+        class Failed(val reason: String, val transient: Boolean = false) : Download
     }
 
     private suspend fun download(td: TdlClient, message: Message): Download {
@@ -526,11 +650,11 @@ object ResumeSync {
         if (file.size > SyncDocuments.MAX_READ_BYTES || file.expectedSize > SyncDocuments.MAX_READ_BYTES) return Download.TooLarge
         if (file.local?.isDownloadingCompleted != true) {
             val result = withTimeoutOrNull(DOWNLOAD_TIMEOUT_MS) { waited { td.downloadFile(file.id, 1, 0, 0, true) } }
-                ?: return Download.Failed(L.settingsResumeSyncOffline)
-            if (result !is TdlResult.Success) return Download.Failed(Failures.humanise(result.errorMessage ?: "download"))
+                ?: return Download.Failed(L.settingsResumeSyncOffline, transient = true)
+            if (result !is TdlResult.Success) return Download.Failed(Failures.humanise(result.errorMessage ?: "download"), transientError(result.errorMessage))
         }
         val data = waited { td.readFilePart(file.id, 0, 0) }
-        val bytes = data.valueOrNull?.data ?: return Download.Failed(Failures.humanise(data.errorMessage ?: "read"))
+        val bytes = data.valueOrNull?.data ?: return Download.Failed(Failures.humanise(data.errorMessage ?: "read"), transientError(data.errorMessage))
         return Download.Bytes(bytes)
     }
 
@@ -539,7 +663,7 @@ object ResumeSync {
         data object WaitingForFile : WriteResult
 
         /** [refused]: Telegram's own word that this account may not post in that chat. */
-        class Failed(val reason: String, val refused: Boolean = false) : WriteResult
+        class Failed(val reason: String, val refused: Boolean = false, val raw: String? = null) : WriteResult
     }
 
     /**
@@ -578,7 +702,7 @@ object ResumeSync {
                 is TdlResult.Success -> false
                 is TdlResult.Failure -> StaleEntries.classify(answer.code, answer.message) is MessageLookup.Gone
             }
-            if (!gone) return WriteResult.Failed(Failures.humanise(edited.errorMessage ?: "edit"), SyncChannelCheck.refusedPosting(edited.errorMessage))
+            if (!gone) return WriteResult.Failed(Failures.humanise(edited.errorMessage ?: "edit"), SyncChannelCheck.refusedPosting(edited.errorMessage), edited.errorMessage)
         }
         // The pause after a new file was sent holds for the chat it was sent to (a file sent to
         // Saved Messages says nothing about the channel); a chat not recorded is taken as this one.
@@ -594,7 +718,7 @@ object ResumeSync {
         settings.setSyncFileChat(chatId)
         val options = MessageSendOptions(null, true, false, false, false, 0L, false, null, 0L, 0, false)
         val sent = waited { td.sendMessage(chatId, null, null, options, null, content) }
-        if (sent !is TdlResult.Success) return WriteResult.Failed(Failures.humanise(sent.errorMessage ?: "send"), SyncChannelCheck.refusedPosting(sent.errorMessage))
+        if (sent !is TdlResult.Success) return WriteResult.Failed(Failures.humanise(sent.errorMessage ?: "send"), SyncChannelCheck.refusedPosting(sent.errorMessage), sent.errorMessage)
         // The id given is a stand in until Telegram confirms it: the confirmed one is looked for
         // briefly, then pinned so the viewer sees what it is. Not found yet: found by caption later.
         repeat(CONFIRM_TRIES) {

@@ -32,6 +32,12 @@ data class SyncStatus(
         Unreadable("unreadable"),
         TooNew("newer"),
         OtherAccount("account"),
+
+        /**
+         * This device's lists and the file differ on the main things (HX96): nothing was taken in or
+         * written, and the viewer is asked which to keep ([SyncConflict]).
+         */
+        Choose("choose"),
         ;
 
         companion object {
@@ -76,7 +82,7 @@ object SyncWords {
      * One line under "Sync now": how the last try went, and when the last one that went through
      * was, when the two differ.
      */
-    fun status(status: SyncStatus?, lastSyncedAt: Long, syncing: Boolean): String {
+    fun status(status: SyncStatus?, lastSyncedAt: Long, syncing: Boolean, now: Long = System.currentTimeMillis()): String {
         if (syncing) return L.settingsResumeSyncSyncing
         val f = L.messages.formatter
         val last = if (lastSyncedAt > 0) L.settingsResumeSyncLast(f.dateTime(lastSyncedAt)) else L.settingsResumeSyncNever
@@ -87,10 +93,11 @@ object SyncWords {
                 if (status.dropped > 0) done + " " + L.settingsResumeSyncDropped(status.dropped) else done
             }
             SyncStatus.Kind.NoConnection -> L.settingsResumeSyncOffline
+            SyncStatus.Kind.Choose -> L.syncplaceConflictPending
             SyncStatus.Kind.WaitingForUnmetered -> L.settingsResumeSyncMetered
             SyncStatus.Kind.WaitingForFile -> L.settingsResumeSyncPending
             SyncStatus.Kind.Failed ->
-                if (SyncStreak.stopped(status)) stopped(status) else L.settingsResumeSyncFailed(status.detail.ifBlank { "?" })
+                if (SyncStreak.stopped(status, now)) stopped(status) else L.settingsResumeSyncFailed(status.detail.ifBlank { "?" })
             SyncStatus.Kind.Unreadable -> L.settingsResumeSyncUnreadable
             SyncStatus.Kind.TooNew -> L.settingsResumeSyncTooNew
             SyncStatus.Kind.OtherAccount -> L.settingsResumeSyncOtherAccount
@@ -114,7 +121,13 @@ object SyncWords {
  * channel that refuses posts or a Telegram that keeps saying no costs three tries, not a loop.
  *
  * Runs that did not try ([SyncStatus.Kind.NoConnection], waiting for an unmetered line or for a
- * file) neither add to the count nor clear it: the failures before them still stand.
+ * file) neither add to the count nor clear it: the failures before them still stand. A try made
+ * while the line to Telegram was down is one of those (HX96): [ResumeSync] files it as
+ * [SyncStatus.Kind.NoConnection], never as a failure, so a phone that starts before its network
+ * does cannot stop its own sync.
+ *
+ * A stop does not last for ever (HX96): a count whose last failure is [FORGET_AFTER_MS] old or
+ * more is no count, so the sync tries by itself again the next day and the corner stops saying so.
  */
 object SyncStreak {
 
@@ -124,18 +137,42 @@ object SyncStreak {
     /** The count is kept to this, so a stored line stays short and a bad one cannot be huge. */
     const val COUNT_MAX = 99
 
+    /** A failure this old no longer counts: the streak starts again, and a stop ends (HX96). */
+    const val FORGET_AFTER_MS = 24 * 60 * 60 * 1000L
+
     /** The count to store with [now], the status of the run that just ended, given the status before it. */
-    fun next(previous: SyncStatus?, now: SyncStatus): Int = when (now.kind) {
-        SyncStatus.Kind.Failed -> ((previous?.failures ?: 0) + 1).coerceAtMost(COUNT_MAX)
-        SyncStatus.Kind.Done -> 0
-        SyncStatus.Kind.NoConnection, SyncStatus.Kind.WaitingForUnmetered, SyncStatus.Kind.WaitingForFile -> previous?.failures ?: 0
-        // A file that needs the viewer is its own line, and its own way out.
-        SyncStatus.Kind.Unreadable, SyncStatus.Kind.TooNew, SyncStatus.Kind.OtherAccount -> 0
+    fun next(previous: SyncStatus?, now: SyncStatus): Int {
+        // A count from a day ago or more (or from a clock that has since gone back) is no count.
+        val before = previous?.takeIf { now.at - it.at in 0 until FORGET_AFTER_MS }?.failures ?: 0
+        return when (now.kind) {
+            SyncStatus.Kind.Failed -> (before + 1).coerceAtMost(COUNT_MAX)
+            SyncStatus.Kind.Done -> 0
+            SyncStatus.Kind.NoConnection, SyncStatus.Kind.WaitingForUnmetered, SyncStatus.Kind.WaitingForFile,
+            SyncStatus.Kind.Choose -> before
+            // A file that needs the viewer is its own line, and its own way out.
+            SyncStatus.Kind.Unreadable, SyncStatus.Kind.TooNew, SyncStatus.Kind.OtherAccount -> 0
+        }
     }
 
     /**
      * True when the sync gave up trying by itself. Whatever the last run said (a try by the viewer
-     * that found no connection keeps the count), only a run that goes through clears it.
+     * that found no connection keeps the count), only a run that goes through clears it, or a day
+     * passing since the last failure ([FORGET_AFTER_MS]).
      */
-    fun stopped(status: SyncStatus?): Boolean = status != null && status.failures >= STOP_AFTER
+    fun stopped(status: SyncStatus?, now: Long = System.currentTimeMillis()): Boolean =
+        status != null && status.failures >= STOP_AFTER && now - status.at in 0 until FORGET_AFTER_MS
+}
+
+/**
+ * What the status corner and the television's top bar may say about the sync (HX96): the stored
+ * status is the last run's, possibly from days ago or from before sync was turned off, so it is
+ * shown only once a run of this app's life has ended ([triedHere]) and only while sync is on. The
+ * one exception is "another account": that run turned sync off itself and says so.
+ */
+object SyncBanner {
+    fun shown(status: SyncStatus?, on: Boolean, triedHere: Boolean): SyncStatus? {
+        status ?: return null
+        if (!on) return status.takeIf { it.kind == SyncStatus.Kind.OtherAccount }
+        return status.takeIf { triedHere }
+    }
 }

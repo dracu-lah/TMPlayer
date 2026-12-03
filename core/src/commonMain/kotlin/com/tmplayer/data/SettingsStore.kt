@@ -58,6 +58,8 @@ private val RESUME_SYNC_AT = longPreferencesKey("resume_sync_at")
 private val RESUME_SYNC_ACCOUNT = longPreferencesKey("resume_sync_account")
 private val RESUME_SYNC_SENT_AT = longPreferencesKey("resume_sync_sent_at")
 private val RESUME_SYNC_STATUS = stringPreferencesKey("resume_sync_status")
+// HX96: the question waiting for the viewer when this device and the sync file disagree ([SyncConflict]).
+private val RESUME_SYNC_CONFLICT = stringPreferencesKey("resume_sync_conflict")
 // HX87, where the sync file and the backups are kept: the private channel the viewer chose (0 is
 // Saved Messages), its title, whose account chose it, why it is not used right now, which chat the
 // remembered file message and the last new file belong to, and where an older copy was left.
@@ -1177,6 +1179,7 @@ class SettingsStore(private val prefs: DataStore<Preferences>) : AllowedChatsSou
                 it.remove(RESUME_SYNC_AT)
                 it.remove(RESUME_SYNC_ACCOUNT)
                 it.remove(RESUME_SYNC_STATUS)
+                it.remove(RESUME_SYNC_CONFLICT)
                 it.remove(KEEP_PLACE_WROTE_AT)
                 it.remove(SYNC_CHANNEL_BLOCK)
                 it.remove(SYNC_FILE_CHAT)
@@ -1328,6 +1331,24 @@ class SettingsStore(private val prefs: DataStore<Preferences>) : AllowedChatsSou
 
     suspend fun setResumeSyncStatus(status: SyncStatus) {
         prefs.edit { it[RESUME_SYNC_STATUS] = status.encode() }
+    }
+
+    /**
+     * The status of a run, written only while sync is still on (HX96): a run that ends after the
+     * viewer turned it off must not bring back a line about a sync that is off. [always] is the run
+     * that turned it off itself (another account signed in), which has to say so.
+     */
+    suspend fun setResumeSyncStatusIfOn(status: SyncStatus, always: Boolean = false) {
+        prefs.edit { if (always || it[RESUME_SYNC] == true) it[RESUME_SYNC_STATUS] = status.encode() }
+    }
+
+    /** The question waiting for the viewer when this device and the sync file disagree (HX96); null for none. */
+    val syncConflict: Flow<SyncConflict?> = read { p -> if (p[RESUME_SYNC] == true) SyncConflict.decode(p[RESUME_SYNC_CONFLICT]) else null }
+
+    suspend fun syncConflictNow(): SyncConflict? = SyncConflict.decode(prefs.data.first()[RESUME_SYNC_CONFLICT])
+
+    suspend fun setSyncConflict(conflict: SyncConflict?) {
+        prefs.edit { if (conflict == null) it.remove(RESUME_SYNC_CONFLICT) else it[RESUME_SYNC_CONFLICT] = conflict.encode() }
     }
 
     /**

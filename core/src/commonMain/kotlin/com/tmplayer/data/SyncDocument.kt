@@ -85,6 +85,12 @@ data class SyncDocument(
     /** The viewer's corrections (version 3): "Not the same video", "Wrong match", a rename, a poster pick. */
     val corrections: List<SyncCorrection> = emptyList(),
     val version: Int = SyncDocuments.VERSION,
+    /**
+     * The name of the device that wrote the file last ("Mi TV", "Pixel 8", "Desktop"), for the
+     * question asked when this device and the file disagree ([SyncConflicts]). Blank when a build
+     * that did not write it did. Not a list: two files that differ only here are alike.
+     */
+    val device: String = "",
 )
 
 /** What reading a sync file came to. */
@@ -261,6 +267,8 @@ object SyncDocuments {
         now: Long,
         appVersion: String,
         bookmarks: Map<String, Any> = emptyMap(),
+        /** The file's places, to tell a place this device's history cap let go from one the viewer removed. */
+        remoteResume: List<ResumeRecord> = emptyList(),
     ): SyncDocument {
         val resume = Backups.resumeOf(settings).mapNotNull(::strip)
         val resumeKeys = resume.mapTo(HashSet()) { ProgressKeys.of(it.chatId, it.messageId) }
@@ -268,9 +276,19 @@ object SyncDocuments {
         val favourites = favouriteIds.associateWith { id ->
             remoteFavourites[id] ?: if (id in base.favourites && base.at > 0) base.at else now
         }
+        // When a place or a favourite went is not known, only that it was after the last sync: it is
+        // dated just after that sync (HX96), so a place another device saved since then is kept and a
+        // removal never beats what happened after it. Dated now, it took the newer place with it.
+        val removedAt = if (base.at in 1 until now) base.at + 1 else now
+        // A full history lets its oldest place go by itself (SettingsStore.MAX_HISTORY): that is no
+        // removal, or one device's cap would empty the same places on every other device.
+        val atCap = resume.size >= SettingsStore.MAX_HISTORY
+        val oldestHere = resume.minOfOrNull { it.updatedAt } ?: Long.MIN_VALUE
+        val remoteAt = remoteResume.associate { ProgressKeys.of(it.chatId, it.messageId) to it.updatedAt }
+        fun evicted(key: String): Boolean = atCap && (remoteAt[key] ?: Long.MIN_VALUE) <= oldestHere
         val removed = buildList {
-            for (key in base.resumeKeys) if (key !in resumeKeys) add(SyncRemoval(SyncList.Resume, key, now))
-            for (id in base.favourites) if (id !in favouriteIds) add(SyncRemoval(SyncList.Favourite, id.toString(), now))
+            for (key in base.resumeKeys) if (key !in resumeKeys && !evicted(key)) add(SyncRemoval(SyncList.Resume, key, removedAt))
+            for (id in base.favourites) if (id !in favouriteIds) add(SyncRemoval(SyncList.Favourite, id.toString(), removedAt))
             addAll(storedRemovals(watched))
             addAll(extraRemovals(settings, bookmarks))
         }
@@ -498,6 +516,7 @@ object SyncDocuments {
             account = maxOf(a.account, b.account),
             updatedAt = newest.updatedAt,
             appVersion = newest.appVersion,
+            device = newest.device,
             resume = resume,
             watched = watched,
             watchLater = later,
@@ -692,6 +711,8 @@ object SyncDocuments {
         put("account", doc.account)
         put("updatedAt", doc.updatedAt)
         put("app", doc.appVersion)
+        // Only when known: a file without it reads the same in every build, the web's included.
+        if (doc.device.isNotBlank()) put("device", doc.device.take(SyncConflicts.NAME_MAX))
         put("resume", JSONArray(doc.resume.map(Backups::resumeJson)))
         put("watched", JSONArray(doc.watched.map(Backups::watchedJson)))
         put("watchLater", JSONArray(doc.watchLater.map(Backups::watchLaterJson)))
@@ -758,6 +779,7 @@ object SyncDocuments {
                 account = owner,
                 updatedAt = (root.opt("updatedAt") as? Number)?.toLong() ?: 0L,
                 appVersion = (root.opt("app") as? String).orEmpty().take(40),
+                device = (root.opt("device") as? String).orEmpty().replace('\n', ' ').trim().take(SyncConflicts.NAME_MAX),
                 resume = Backups.objects(root.optJSONArray("resume")).take(MAX_RESUME * 2).mapNotNull { json ->
                     Backups.resumeOf(json)?.let(::strip)
                 },

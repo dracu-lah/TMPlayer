@@ -12,6 +12,7 @@ import { names, writesOpen } from '../accounts'
 import { language, t } from '../i18n'
 import { REMOVAL_DAYS } from './format'
 import { freshState, parseState, runSync, type Deps, type Outcome, type State } from './run'
+import type { Choice, Conflict } from './conflict'
 import type { Lists, Writer } from './local'
 import type { VideoItem } from '../tg/types'
 import {
@@ -54,7 +55,7 @@ export const LEAVE_GAP_MS = 30 * 1000
 
 /** What the last run came to, for the Settings row (SyncStatus). */
 export interface Status {
-    kind: 'done' | 'noConnection' | 'waitingForFile' | 'twoCopies' | 'failed' | 'unreadable' | 'tooNew' | 'otherAccount'
+    kind: 'done' | 'noConnection' | 'waitingForFile' | 'twoCopies' | 'failed' | 'unreadable' | 'tooNew' | 'otherAccount' | 'choose'
     at: number
     received: number
     dropped: number
@@ -165,6 +166,7 @@ function deps(): Deps {
         now: () => Date.now(),
         account: me()?.id ?? 0,
         appVersion: 'web',
+        device: browserName(),
         caption: t('settings.resume_sync_caption'),
         state: { get: async () => currentState(), set: patch },
         transport: {
@@ -190,6 +192,7 @@ const statusOf = (o: Outcome, at: number): Status | null => {
         case 'tooNew':
         case 'unreadable':
         case 'otherAccount':
+        case 'choose':
         case 'noConnection':
         case 'waitingForFile':
         case 'twoCopies':
@@ -200,13 +203,39 @@ const statusOf = (o: Outcome, at: number): Status | null => {
 let busy: Promise<Outcome> | null = null
 let lastRunAt = 0
 
+// ---- the question when this browser and the file disagree (HX96, SyncConflicts) -------------------
+
+const [conflict, setConflict] = createRoot(() => createSignal<Conflict | null>(null))
+/** Put off by the viewer: asked again when the app opens next, or at once on Sync now. */
+let conflictDeferred = false
+
+/** The question waiting for the viewer, or null. */
+export const syncConflict = conflict
+
+/** The viewer's answer: the question goes and a sync runs at once with it. */
+export function answerConflict(choice: Choice): Promise<Outcome> {
+    setConflict(null)
+    conflictDeferred = false
+    return syncNow({ choice })
+}
+
+/** Ask me next time: this browser's lists stay as they are until the app opens again. */
+export function deferConflict() {
+    conflictDeferred = true
+    setConflict(null)
+}
+
 /** One sync now. [manual] is "Sync now"; [replace] writes this device's lists over a file that could not be read, which only the viewer asks for. */
-export function syncNow(o: { push?: boolean; replace?: boolean } = {}): Promise<Outcome> {
+export function syncNow(o: { push?: boolean; replace?: boolean; choice?: Choice; manual?: boolean } = {}): Promise<Outcome> {
+    if (o.manual) conflictDeferred = false
     // A second ask while one runs waits for it, as the apps' lock does.
     busy ??= (async () => {
         setRunning(true)
         try {
             const outcome = await runSync(deps(), o)
+            if (outcome.kind === 'choose') {
+                if (!conflictDeferred) setConflict(outcome.conflict)
+            } else if (outcome.kind !== 'off') setConflict(null)
             if (outcome.kind === 'done' && outcome.received > 0) syncWrote()
             lastRunAt = Date.now()
             const s = statusOf(outcome, lastRunAt)
@@ -363,5 +392,13 @@ export function statusLine(): string {
             return t('settings.resume_sync_too_new')
         case 'otherAccount':
             return t('settings.resume_sync_other_account')
+        case 'choose':
+            return t('syncplace.conflict_pending')
     }
+}
+
+/** What the other devices call this browser when they ask which lists to keep (HX96): its system, never more. */
+export function browserName(ua: string = typeof navigator !== 'undefined' ? navigator.userAgent : ''): string {
+    const system = /iPhone/.test(ua) ? 'iPhone' : /iPad/.test(ua) ? 'iPad' : /Android/.test(ua) ? 'Android' : /Mac OS X|Macintosh/.test(ua) ? 'Mac' : /Windows/.test(ua) ? 'Windows' : /CrOS/.test(ua) ? 'Chromebook' : /Linux/.test(ua) ? 'Linux' : ''
+    return system ? `Web app, ${system}` : 'Web app'
 }

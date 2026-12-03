@@ -147,8 +147,11 @@ export function collect(lists: Lists, base: Base, remote: SyncDoc, account: numb
 
     const removed: Removal[] = []
     const held = new Set(doc.resume.map((r) => keyOf(r.chat, r.msg)))
-    for (const key of base.resumeKeys) if (!held.has(key)) removed.push({ list: 'resume', key, at: now })
-    for (const id of base.favourites) if (!starred.has(id)) removed.push({ list: 'favourite', key: String(id), at: now })
+    // When a place or a favourite went is not known, only that it was after the last sync: dated just
+    // after it (HX96, SyncDocuments.collect), so a place another device saved since then stands.
+    const removedAt = base.at > 0 && base.at < now ? base.at + 1 : now
+    for (const key of base.resumeKeys) if (!held.has(key)) removed.push({ list: 'resume', key, at: removedAt })
+    for (const id of base.favourites) if (!starred.has(id)) removed.push({ list: 'favourite', key: String(id), at: removedAt })
 
     // Poster picks and renames are the corrections the web has: each joined to the other lines the file holds for that video.
     const others = new Map(remote.corrections.map((c) => [keyOf(c.chat, c.msg), c] as const))

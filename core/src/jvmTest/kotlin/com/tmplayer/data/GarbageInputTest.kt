@@ -574,6 +574,10 @@ class GarbageInputTest {
             }
             survive("ResumeState.decode", text) { ResumeState.decode(text) }
             survive("SyncStatus.decode", text) { SyncStatus.decode(text); SyncStatus.decode("done\u001F$text\u001F$text\u001F$text\u001F$text") }
+            survive("SyncConflict.decode", text) {
+                SyncConflict.decode(text)
+                SyncConflict.decode("{\"here\":$text,\"there\":{\"resume\":$text},\"device\":$text,\"at\":$text}")
+            }
             survive("ResumeRecord.decode", text) {
                 ResumeRecord.decode("1_2", text, 0, 0)
                 ResumeRecord.decode(text, text, -1, -1)

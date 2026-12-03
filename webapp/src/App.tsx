@@ -11,6 +11,7 @@ import { afterSessionRead, attachSignedIn, cleanStaleProfiles, sessionUnreadable
 import { loadSubmaker } from './submakerBase'
 import { chatsGated as gated, loadSettings, setChatsGateWaived } from './store'
 import { openSync, stopSync } from './sync'
+import { SyncConflictAsk } from './ui/SyncConflict'
 import { form, holdForm } from './form'
 import { Home } from './screens/Home'
 import { Nav } from './ui/Nav'
@@ -325,6 +326,7 @@ function Shell(props: ParentProps) {
                 </Show>
             </Show>
             <Toaster />
+            <SyncConflictAsk />
             <SaveStatus />
             <CardMenu />
             <ListPicker />

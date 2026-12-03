@@ -47,7 +47,7 @@ test('a place is written in the apps\' ids and units, its title kept from the fi
 test('a place taken off since the last sync is a removal; a favourite starred since is stamped now, one held then keeps the last sync\'s time', () => {
     const base = { resumeKeys: [keyOf(1, tdlibMessageId(2)), keyOf(1, tdlibMessageId(3))], favourites: [10, 11], at: NOW - 5_000 }
     const doc = collect(lists({ resumes: [{ chatId: 1, messageId: 3, position: 60, length: 100, time: NOW - 1 }], stars: [{ chatId: 10, time: 5 }, { chatId: 12, time: 6 }] }), base, emptyDoc(1), 1, NOW, 'web')
-    assert.deepEqual(doc.removed.map((r) => `${r.list}:${r.key}@${r.at}`).sort(), [`favourite:11@${NOW}`, `resume:${keyOf(1, tdlibMessageId(2))}@${NOW}`].sort())
+    assert.deepEqual(doc.removed.map((r) => `${r.list}:${r.key}@${r.at}`).sort(), [`favourite:11@${NOW - 4_999}`, `resume:${keyOf(1, tdlibMessageId(2))}@${NOW - 4_999}`].sort()) // dated just after the last sync (HX96)
     assert.equal(doc.favourites.get(10), NOW - 5_000)
     assert.equal(doc.favourites.get(12), NOW)
     // A favourite the file already has keeps the file's time.

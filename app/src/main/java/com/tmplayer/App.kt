@@ -277,6 +277,15 @@ class App : Application() {
             appVersion = BuildConfig.VERSION_NAME,
             bookmarks = com.tmplayer.data.BookmarkStore(this),
             lowEnd = (getSystemService(android.content.Context.ACTIVITY_SERVICE) as? android.app.ActivityManager)?.isLowRamDevice == true,
+            // The name the viewer gave the device (Android 7.1 and later), else its model: what the
+            // other devices call it when they ask which lists to keep (HX96). Never more than that.
+            deviceName = runCatching {
+                if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.N_MR1) {
+                    android.provider.Settings.Global.getString(contentResolver, android.provider.Settings.Global.DEVICE_NAME)
+                } else {
+                    null
+                }
+            }.getOrNull()?.takeIf { it.isNotBlank() } ?: android.os.Build.MODEL.orEmpty(),
         )
         NetworkMonitor.start(this)
         // TDLib takes a moment to open its database; starting here means the login screen is
