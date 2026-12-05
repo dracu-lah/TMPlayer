@@ -21,11 +21,13 @@ import com.google.common.util.concurrent.ListenableFuture
 import com.tmplayer.data.PlayerEngine
 
 /**
- * libVLC as an [Engine] (PR2), over a [VlcBackend] so its rules run on the JVM in the contract
- * test. A video not fully downloaded is read from a [com.tmplayer.cast.LoopbackStream] URL (the
+ * A native engine as an [Engine]: libVLC (PR2), and since T9 libmpv and the system's MediaPlayer,
+ * each over an [EngineBackend] so the rules run on the JVM in the contract test. [kind] says which,
+ * [decoderName] is what the playback details show. Written for libVLC first, so the notes below
+ * name it; the other backends answer the same calls the same way. A video not fully downloaded is read from a [com.tmplayer.cast.LoopbackStream] URL (the
  * Java binding has no input callbacks), a finished one by its path or descriptor.
  *
- * [player] is a Media3 [Player] ([VlcPlayer]) over this engine, so the activity's overlay, its
+ * [player] is a Media3 [Player] ([BackendPlayer]) over this engine, so the activity's overlay, its
  * listener, the track picker and the media session drive VLC as they drive ExoPlayer. VLC draws
  * its own subtitles (libass, with FriBidi and HarfBuzz for right to left and joined scripts)
  * into the surface, so the activity's subtitle view gets no lines from it.
@@ -34,18 +36,18 @@ import com.tmplayer.data.PlayerEngine
  * asked to play, pauses it as soon as it plays ([pauseWhenPlaying]).
  */
 @OptIn(UnstableApi::class)
-class VlcEngine(
-    private val backend: VlcBackend,
+class BackendEngine(
+    private val backend: EngineBackend,
     looper: Looper = Looper.getMainLooper(),
+    override val kind: PlayerEngine = PlayerEngine.Vlc,
+    private val decoderName: String = "libVLC",
     /** Runs once after [release]: closes the loopback stream and clears the crash marker. */
     private val onRelease: () -> Unit = {},
     /** VLC is opening or meant to play (true), or not (false): the native crash mark ([EngineCrashWatch]). */
     private val onActive: (Boolean) -> Unit = {},
 ) : Engine {
 
-    override val kind: PlayerEngine get() = PlayerEngine.Vlc
-
-    private val adapter = VlcPlayer(this, looper)
+    private val adapter = BackendPlayer(this, looper)
 
     override val player: Player get() = adapter
 
@@ -214,7 +216,7 @@ class VlcEngine(
 
     override fun stats(): EngineStats = EngineStats(
         engine = kind,
-        decoder = "libVLC",
+        decoder = decoderName,
         width = videoWidth,
         height = videoHeight,
     )
@@ -247,12 +249,12 @@ class VlcEngine(
         return true
     }
 
-    private fun onEvent(event: VlcEvent) {
+    private fun onEvent(event: BackendEvent) {
         if (released) return
         when (event) {
-            VlcEvent.Opening -> if (state != Player.STATE_READY) state = Player.STATE_BUFFERING
-            is VlcEvent.Buffering -> state = if (event.percent < 100f) Player.STATE_BUFFERING else Player.STATE_READY
-            VlcEvent.Playing -> {
+            BackendEvent.Opening -> if (state != Player.STATE_READY) state = Player.STATE_BUFFERING
+            is BackendEvent.Buffering -> state = if (event.percent < 100f) Player.STATE_BUFFERING else Player.STATE_READY
+            BackendEvent.Playing -> {
                 state = Player.STATE_READY
                 if (pauseWhenPlaying) {
                     pauseWhenPlaying = false
@@ -260,20 +262,20 @@ class VlcEngine(
                     active(false)
                 }
             }
-            VlcEvent.Paused -> if (state == Player.STATE_BUFFERING) state = Player.STATE_READY
-            VlcEvent.Ended -> {
+            BackendEvent.Paused -> if (state == Player.STATE_BUFFERING) state = Player.STATE_READY
+            BackendEvent.Ended -> {
                 state = Player.STATE_ENDED
                 active(false)
             }
-            VlcEvent.Stopped -> if (state != Player.STATE_ENDED && error == null) state = Player.STATE_IDLE
-            VlcEvent.Error -> {
+            BackendEvent.Stopped -> if (state != Player.STATE_ENDED && error == null) state = Player.STATE_IDLE
+            BackendEvent.Error -> {
                 error = PlaybackException(VLC_ERROR, null, PlaybackException.ERROR_CODE_DECODING_FAILED)
                 state = Player.STATE_IDLE
                 // Failed, not crashed: the process lives on, so the crash mark goes.
                 active(false)
             }
-            VlcEvent.TracksChanged -> pendingCarry?.let { restore(it) }
-            VlcEvent.VideoOut -> if (!firstFrameSent && videoWidth > 0) {
+            BackendEvent.TracksChanged -> pendingCarry?.let { restore(it) }
+            BackendEvent.VideoOut -> if (!firstFrameSent && videoWidth > 0) {
                 firstFrameSent = true
                 firstFrameDue = true
             }
@@ -286,7 +288,7 @@ class VlcEngine(
     }
 
     /** The session reads [mediaItem] again: its metadata changed (HX88, the private one while hidden). */
-    internal fun metadataChanged() = changed()
+    fun metadataChanged() = changed()
 
     private fun active(on: Boolean) {
         runCatching { onActive(on) }
@@ -315,14 +317,14 @@ class VlcEngine(
 }
 
 /**
- * [VlcEngine] as a Media3 [Player], so everything that drives ExoPlayer (the overlay, the
+ * [BackendEngine] as a Media3 [Player], so everything that drives ExoPlayer (the overlay, the
  * activity's listener, the track picker, the media session and its notification) drives VLC too.
  * Each soundtrack and subtitle is a group of one, its id `vlc-a-<id>` or `vlc-s-<id>`, so a
  * track override names the libVLC track. No picture group is listed: libVLC picks and draws the
  * picture itself, and the activity's "no decoder for the picture" check is ExoPlayer's.
  */
 @OptIn(UnstableApi::class)
-internal class VlcPlayer(private val engine: VlcEngine, looper: Looper) : SimpleBasePlayer(looper) {
+internal class BackendPlayer(private val engine: BackendEngine, looper: Looper) : SimpleBasePlayer(looper) {
 
     private var parameters: TrackSelectionParameters = TrackSelectionParameters.DEFAULT
 

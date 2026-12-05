@@ -6,7 +6,7 @@ import com.tmplayer.data.PlayerEngine
 
 /**
  * One playback engine behind the player's own overlay (PR2): ExoPlayer ([ExoEngine]) or libVLC
- * ([VlcEngine]). The overlay, the subtitles' look, the progress, the next-up card, the skip pill
+ * ([BackendEngine]). The overlay, the subtitles' look, the progress, the next-up card, the skip pill
  * and the television's focus stay the activity's; an engine only plays.
  *
  * [player] is the engine as a Media3 [Player], which is what the overlay, the track picker and the

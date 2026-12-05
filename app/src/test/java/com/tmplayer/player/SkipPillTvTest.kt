@@ -102,7 +102,7 @@ class SkipPillTvTest {
     /** Both engines, prepared at [atMs] and playing, as the activity has them on screen. */
     private fun engines(atMs: Long): List<Pair<String, Engine>> = listOf(
         "ExoPlayer" to ExoEngine(FakeMedia3Player()),
-        "VLC" to VlcEngine(FakeVlcBackend()),
+        "VLC" to BackendEngine(FakeVlcBackend()),
     ).onEach { (_, engine) ->
         engine.prepare(EngineSource.File("/downloads/Harbour.Lights.S01E03.mkv"), atMs)
         engine.play()
