@@ -131,6 +131,7 @@
     "sign_out": "Sign out of this profile",
     "sign_out_message": "{name} is signed out of Telegram on this browser, with its lists, places and watched marks. The other profiles and this browser's settings stay.",
     "sign_out_title": "Sign out of {name}?",
+    "signed_out_here_only": "Signed out on this browser. Telegram did not confirm it, so the account may still be signed in there. End it in Devices, in Telegram's settings on another device.",
     "signed_out_toast": "Signed out of that profile",
     "signout_failed": "That profile could not be signed out: its sign in could not be read. Remove it from this browser instead",
     "switch": "Switch profile",
