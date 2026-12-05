@@ -1,5 +1,7 @@
 package com.tmplayer.ui.browse
 
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.padding
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
@@ -7,6 +9,7 @@ import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.unit.dp
 import com.tmplayer.data.MatchChoice
 import com.tmplayer.ui.components.ChoiceLine
 import com.tmplayer.ui.components.ChoiceList
@@ -46,6 +49,7 @@ internal fun FixVideoSheet(
     val keyboard = LocalSoftwareKeyboardController.current
     val fix = state.fix
     val marked = remember { FocusRequester() }
+    val pickOwn = rememberOwnPosterPicker(state)
     val save: () -> Unit = {
         keyboard?.hide()
         if (state.takeSave()) onSave()
@@ -87,6 +91,32 @@ internal fun FixVideoSheet(
                 selected = fix.match == MatchChoice.None,
             ) { state.choose(MatchChoice.None) }
 
+            // A picture from this device. Phone only: a television has no picker, and its remote cannot browse files.
+            if (touch) {
+                ChoiceSection(s.fixOwnSection)
+                if (fix.ownPoster) {
+                    Box(Modifier.padding(horizontal = 20.dp, vertical = 4.dp).testTag(FIX_OWN_PREVIEW_TAG)) {
+                        OwnPosterPreview(state, description = s.fixOwnPicture)
+                    }
+                }
+                ChoiceLine(
+                    fixOwnLabel(state),
+                    modifier = Modifier.testTag(FIX_OWN_TAG),
+                    detail = if (state.ownBusy) null else fixOwnDetail(state),
+                    icon = TmIcons.Image,
+                    enabled = !state.ownBusy,
+                    onClick = pickOwn,
+                )
+                if (fix.ownPoster) {
+                    ChoiceLine(
+                        s.fixOwnRemove,
+                        modifier = Modifier.testTag(FIX_OWN_REMOVE_TAG),
+                        detail = s.fixOwnRemoveDetail,
+                        icon = TmIcons.Delete,
+                    ) { state.removeOwn() }
+                }
+            }
+
             if (state.canReportTitle) {
                 ChoiceSection(s.fixReport)
                 ChoiceLine(
@@ -113,6 +143,11 @@ internal fun FixVideoSheet(
         )
     }
 }
+
+/** The own picture lines' tags, for the tests. */
+internal const val FIX_OWN_TAG = "fix_own"
+internal const val FIX_OWN_REMOVE_TAG = "fix_own_remove"
+internal const val FIX_OWN_PREVIEW_TAG = "fix_own_preview"
 
 /** The name field's tag, for the tests. */
 internal const val FIX_NAME_TAG = "fix_name"

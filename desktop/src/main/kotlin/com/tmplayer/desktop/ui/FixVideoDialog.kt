@@ -22,6 +22,10 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
@@ -34,7 +38,12 @@ import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.unit.dp
 import com.tmplayer.data.MatchChoice
 import com.tmplayer.data.VideoCorrections
+import com.tmplayer.desktop.os.FilePicker
 import com.tmplayer.ui.browse.FixVideoState
+import com.tmplayer.ui.browse.OwnPosterPreview
+import com.tmplayer.ui.browse.fixOwnDetail
+import com.tmplayer.ui.browse.fixOwnLabel
+import com.tmplayer.ui.browse.prepareOwnPoster
 import com.tmplayer.ui.browse.fixAutomaticDetail
 import com.tmplayer.ui.browse.fixPickedDetail
 import com.tmplayer.ui.browse.fixReportDetail
@@ -66,6 +75,21 @@ internal fun FixVideoDialog(state: FixVideoState, onSave: () -> Unit, onDismiss:
     val fix = state.fix
     val field = remember { FocusRequester() }
     val save: () -> Unit = { if (state.takeSave()) onSave() }
+    val scope = rememberCoroutineScope()
+    // The OS's own file dialog; the file is read here, checked and cut, never uploaded or sent anywhere.
+    val chooseOwn: () -> Unit = {
+        state.ownBusy = true
+        state.ownFault = null
+        scope.launch {
+            val file = runCatching { FilePicker.openImages(s.fixOwn, 1).firstOrNull() }.getOrNull()
+            if (file == null) {
+                state.ownBusy = false
+            } else {
+                val read = withContext(Dispatchers.IO) { readPickedImage(file) }
+                state.chooseOwn(prepareOwnPoster(read.first, read.second))
+            }
+        }
+    }
     TmAlertDialog(
         onDismissRequest = onDismiss,
         title = { Text(s.fixTitle) },
@@ -106,6 +130,20 @@ internal fun FixVideoDialog(state: FixVideoState, onSave: () -> Unit, onDismiss:
                     MatchRow(s.fixNone, s.fixNoneDetail, fix.match == MatchChoice.None, "fix-none") { state.choose(MatchChoice.None) }
                 }
 
+                FixHeading(s.fixOwnSection)
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                    if (fix.ownPoster) OwnPosterPreview(state, Modifier.testTag("fix-own-preview"), description = s.fixOwnPicture)
+                    Column(Modifier.weight(1f)) {
+                        Text(fixOwnDetail(state), color = Tone.muted, style = MaterialTheme.typography.bodySmall)
+                        Row {
+                            TextButton(onClick = chooseOwn, enabled = !state.ownBusy, modifier = Modifier.testTag("fix-own")) { Text(fixOwnLabel(state)) }
+                            if (fix.ownPoster) {
+                                TextButton(onClick = { state.removeOwn() }, modifier = Modifier.testTag("fix-own-remove")) { Text(s.fixOwnRemove) }
+                            }
+                        }
+                    }
+                }
+
                 if (state.canReportTitle) {
                     FixHeading(s.fixReport)
                     Text(fixReportDetail(state), color = Tone.muted, style = MaterialTheme.typography.bodySmall)
@@ -139,6 +177,23 @@ private fun FixHeading(text: String) {
         color = Tone.accent,
         modifier = Modifier.padding(top = 8.dp).semantics { heading() },
     )
+}
+
+/**
+ * The bytes of the picture [file], never more than [com.tmplayer.data.CustomPoster.MAX_FILE_BYTES]:
+ * a bigger file is "too big" after reading none of it. A file that cannot be opened has no bytes.
+ */
+internal fun readPickedImage(file: java.io.File): Pair<ByteArray?, Boolean> = try {
+    val max = com.tmplayer.data.CustomPoster.MAX_FILE_BYTES
+    if (file.length() > max) {
+        null to true
+    } else {
+        // Read one past the cap: a file that grew, or a stream that lies about its length, still stops.
+        val bytes = file.inputStream().use { it.readNBytes(max + 1) }
+        if (bytes.size > max) null to true else bytes to false
+    }
+} catch (e: Exception) {
+    null to false
 }
 
 /** One of the three match choices: a radio, its words and its second line, as one control. */

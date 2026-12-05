@@ -162,6 +162,10 @@ fun main(args: Array<String>) {
         com.tmplayer.data.AddedChats.follow(settings)
         // The viewer's corrections to names and groups, for every screen that arranges a chat.
         com.tmplayer.data.VideoCorrections.follow(settings)
+        // The pictures viewers chose as a video's poster, in the app's own data folder, per profile.
+        com.tmplayer.platform.Background.scope.launch(kotlinx.coroutines.Dispatchers.IO) {
+            runCatching { com.tmplayer.data.CustomPosters.start(java.io.File(DesktopPaths.dataDir, "custom-posters"), settings) }
+        }
         // "Wrong title?" (N1): the process's sender, none without an inbox address in the build.
         com.tmplayer.data.TitleReports.install(settings.titleLedger, BuildInfo.LOG_UPLOAD_URL)
         com.tmplayer.data.TitleReports.flushSoon()

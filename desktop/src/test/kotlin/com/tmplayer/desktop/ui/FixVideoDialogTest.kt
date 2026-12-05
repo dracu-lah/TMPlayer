@@ -151,4 +151,38 @@ class FixVideoDialogTest {
         waitForIdle()
         onNodeWithTag("fix-auto").assertIsSelected()
     }
+
+    @Test
+    fun `Your own picture, a refusal is said in words, a chosen one offers Remove, and Remove takes it back`() = runComposeUiTest {
+        lateinit var state: FixVideoState
+        setContent {
+            TmMaterialTheme(dark = true) {
+                state = rememberFixVideoState(fixFixture(), null, null, canReportTitle = false)
+                FixVideoDialog(state, onSave = {}, onDismiss = {})
+            }
+        }
+        waitForIdle()
+        onNodeWithTag("fix-own").assertExists()
+        assertTrue(onAllNodes(androidx.compose.ui.test.hasTestTag("fix-own-remove")).fetchSemanticsNodes().isEmpty())
+        assertTrue(onAllNodes(androidx.compose.ui.test.hasTestTag("fix-own-preview")).fetchSemanticsNodes().isEmpty())
+        // A file that is not a picture: refused in words, nothing is held, nothing to save.
+        runOnIdle { state.chooseOwn(com.tmplayer.ui.browse.OwnPosterPrep.Refused(com.tmplayer.ui.browse.OwnPosterFault.Type)) }
+        waitForIdle()
+        assertEquals(com.tmplayer.ui.browse.OwnPosterFault.Type, state.ownFault)
+        assertFalse(state.fix.changed)
+        assertTrue(onAllNodes(androidx.compose.ui.test.hasTestTag("fix-own-remove")).fetchSemanticsNodes().isEmpty())
+        // A good one: the preview and Remove appear, the correction changes, and Remove undoes it.
+        runOnIdle { state.chooseOwn(com.tmplayer.ui.browse.OwnPosterPrep.Ready(byteArrayOf(1, 2, 3), null)) }
+        waitForIdle()
+        assertNull(state.ownFault)
+        assertTrue(state.fix.changed)
+        onNodeWithTag("fix-own-remove").assertExists()
+        onNodeWithTag("fix-own-preview").assertExists()
+        assertTrue(state.fix.applyTo(VideoCorrection()).ownPoster)
+        onNodeWithTag("fix-own-remove").performClick()
+        waitForIdle()
+        assertFalse(state.fix.changed)
+        assertFalse(state.fix.applyTo(VideoCorrection()).ownPoster)
+        assertTrue(onAllNodes(androidx.compose.ui.test.hasTestTag("fix-own-remove")).fetchSemanticsNodes().isEmpty())
+    }
 }

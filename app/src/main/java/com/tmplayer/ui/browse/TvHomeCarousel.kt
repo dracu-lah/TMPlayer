@@ -361,8 +361,10 @@ private fun TvFeaturedArt(pick: FeaturedPick, chatTitle: (Long) -> String, watch
     val cover = rememberCover(item, chat)
     // An uploader's advert on the cover is not the hero's picture: the generated cover stands in, and a provider's art still wins.
     val promo = com.tmplayer.ui.components.rememberIsPromoCover(item.miniThumbnail)
-    val source = remember(item, meta?.wideUrl, meta?.posterUrl, cover, promo) {
-        if (promo) BackdropSource(null, 0, cover, meta?.wideUrl, meta?.posterUrl) else BackdropSource(item.miniThumbnail, item.thumbnailFileId, cover, meta?.wideUrl, meta?.posterUrl)
+    // The picture the viewer chose for this video ("Fix this video"), where there is no wide one.
+    val ownPoster = com.tmplayer.ui.browse.rememberOwnPosterUrl(item).takeIf { !pick.isShow }
+    val source = remember(item, meta?.wideUrl, meta?.posterUrl, ownPoster, cover, promo) {
+        if (promo) BackdropSource(null, 0, cover, meta?.wideUrl, ownPoster ?: meta?.posterUrl) else BackdropSource(item.miniThumbnail, item.thumbnailFileId, cover, meta?.wideUrl, ownPoster ?: meta?.posterUrl)
     }
     val title = remember(pick) { series?.title?.ifBlank { null } ?: pick.loneEpisode?.title ?: SeriesShelf.tileTitle(item) }
     val facts = remember(pick, chat, s) { featuredFacts(pick, title, chat, s) }

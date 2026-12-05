@@ -3,6 +3,7 @@ package com.tmplayer.data
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.first
 import java.io.File
 import java.io.IOException
 
@@ -31,9 +32,32 @@ object CustomPosters {
 
     val count: Int get() = versions.value.size
 
-    /** Points the store at [folder] and reads which pictures are there. Called once at start, off the main thread. */
+    /** Where the adopted profile's pictures are; another profile's are in [AccountDirs.beside] it (HX88). */
+    private var base: File? = null
+    private var hooked = false
+
+    /**
+     * Points the store at [folder] (the adopted profile's; another profile keeps its own beside it,
+     * `custom-posters-<folder>`, like every per-profile folder) and reads which pictures are there.
+     * Called once at start, off the main thread. A profile switch reads the new profile's folder, and
+     * a removed profile's goes with it ([Accounts.onPurge]).
+     */
     fun init(folder: File) {
         synchronized(lock) {
+            base = folder
+            if (!hooked) {
+                hooked = true
+                Accounts.onSwitch { open() }
+                Accounts.onPurge { gone -> purge(gone) }
+            }
+        }
+        open()
+    }
+
+    private fun open() {
+        synchronized(lock) {
+            val root = base ?: return
+            val folder = Accounts.active.folder?.let { AccountDirs.beside(root, it) } ?: root
             dir = folder
             val found = HashMap<String, Long>()
             runCatching { folder.listFiles() }.getOrNull()?.forEach { file ->
@@ -42,6 +66,28 @@ object CustomPosters {
             }
             versions.value = found
         }
+    }
+
+    /** A removed profile's pictures: its folder, or for the adopted profile ("") the loose files in the base folder. */
+    private fun purge(gone: String) {
+        val root = synchronized(lock) { base } ?: return
+        if (gone.isEmpty()) {
+            runCatching { root.listFiles { f -> f.isFile && (f.name.endsWith(".jpg") || f.name.endsWith(".tmp")) }?.forEach { it.delete() } }
+        } else {
+            runCatching { AccountDirs.beside(root, gone).deleteRecursively() }
+        }
+        open()
+    }
+
+    /**
+     * Opens the store at [folder] and, once the corrections are read, deletes the pictures no
+     * correction of the open profile asks for any more (a restore or a reset that happened while the
+     * app was closed). Called once at start from the process's scope.
+     */
+    suspend fun start(folder: File, source: CorrectionsSource) {
+        init(folder)
+        val keep = source.corrections.first().filterValues { it.ownPoster }.keys
+        sweep(keep)
     }
 
     fun has(id: String): Boolean = id in versions.value
@@ -132,6 +178,7 @@ object CustomPosters {
     internal fun reset() {
         synchronized(lock) {
             dir = null
+            base = null
             versions.value = emptyMap()
         }
     }

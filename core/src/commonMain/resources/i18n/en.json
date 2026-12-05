@@ -1128,7 +1128,7 @@
     "own_remove_detail": "Back to the online poster, or the video's own picture",
     "own_saved_not": "Your picture could not be kept: {reason}",
     "own_section": "Your own picture",
-    "own_unsaved": "Chosen. Shown after Save.",
+    "own_unsaved": "Chosen. Shown after Save. Stays on this device.",
     "picked": "Choose the right title",
     "picked_detail": "Pick from a list of titles on TMDB",
     "picked_now": "Your pick: {title}",

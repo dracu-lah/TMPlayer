@@ -279,6 +279,8 @@ fun MediaDetailPanel(
     val art = rememberArtItem(item)
     val source = remember(item.id, art, cover, meta?.wideUrl) { BackdropSource(art.miniThumbnail, art.thumbnailFileId, cover, meta?.wideUrl) }
     val facts = remember(item) { MediaFacts.of(item) }
+    // The picture the viewer chose for this video ("Fix this video"), over any online poster.
+    val ownPoster = rememberOwnPosterUrl(item)
     val online = OnlineMetadata.current
     // Collected once here: read behind the conditions below, a collector started and stopped as
     // the poster or the overview came and went.
@@ -321,7 +323,7 @@ fun MediaDetailPanel(
         }
 
         Row(horizontalArrangement = Arrangement.spacedBy(14.dp), verticalAlignment = Alignment.Bottom) {
-            meta?.posterUrl?.let { url ->
+            (ownPoster ?: meta?.posterUrl)?.let { url ->
                 Box(
                     Modifier
                         .width(if (compactArt) DETAIL_POSTER_TV else DETAIL_POSTER)
@@ -339,7 +341,7 @@ fun MediaDetailPanel(
                 Text(
                     heading,
                     // The page's display size, a step down beside a poster in a pane this narrow.
-                    style = if (meta?.posterUrl != null) MaterialTheme.typography.headlineSmall else MaterialTheme.typography.displaySmall.trackedFor(heading),
+                    style = if (ownPoster != null || meta?.posterUrl != null) MaterialTheme.typography.headlineSmall else MaterialTheme.typography.displaySmall.trackedFor(heading),
                     fontWeight = FontWeight.Bold,
                     color = Tone.text,
                     maxLines = 3,

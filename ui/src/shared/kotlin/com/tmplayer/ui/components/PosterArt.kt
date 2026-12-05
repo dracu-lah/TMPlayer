@@ -97,6 +97,8 @@ fun PosterArt(
     var posterFailed by remember(posterUrl) { mutableStateOf(false) }
     LaunchedEffect(thumbnailFileId, posterUrl, posterPending, posterFailed, promo) {
         if (full != null || promo) return@LaunchedEffect
+        // The viewer's own picture is on this device: Telegram's thumbnail is not fetched under it.
+        if (com.tmplayer.data.CustomPoster.isCustom(posterUrl) && !posterFailed) return@LaunchedEffect
         // The provider's poster comes first: when it is on this device already, it is what the
         // card shows, and the video's own thumbnail is not fetched from Telegram at all.
         val online = com.tmplayer.online.OnlineMetadata.current

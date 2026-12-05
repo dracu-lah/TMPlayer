@@ -143,7 +143,11 @@ fun WideDetailPanel(
     TrailerHost(trailers)
     val cover = rememberCover(item)
     val art = rememberArtItem(item)
-    val source = remember(item.id, art, cover, meta?.wideUrl, meta?.posterUrl) { BackdropSource(art.miniThumbnail, art.thumbnailFileId, cover, meta?.wideUrl, meta?.posterUrl) }
+    // The picture the viewer chose for this video ("Fix this video"), over any online poster.
+    val ownPoster = rememberOwnPosterUrl(item)
+    val source = remember(item.id, art, cover, meta?.wideUrl, meta?.posterUrl, ownPoster) {
+        BackdropSource(art.miniThumbnail, art.thumbnailFileId, cover, meta?.wideUrl, ownPoster ?: meta?.posterUrl)
+    }
     val facts = remember(item) { MediaFacts.of(item) }
     val online = OnlineMetadata.current
     val lookupsOn = online?.settings?.collectAsState()?.value?.enabled == true

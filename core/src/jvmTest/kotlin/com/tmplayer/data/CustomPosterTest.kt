@@ -185,4 +185,30 @@ class CustomPosterTest {
         bad[8] = 0x7F
         assertTrue(CustomPoster.probe(bad) is Probe.Refused)
     }
+
+    @Test fun `the upright matrix puts every corner of a turned picture inside the upright box`() {
+        val w = 300
+        val h = 200
+        for (orientation in 1..8) {
+            val m = CustomPoster.uprightMatrix(orientation, w, h)
+            val turned = orientation in 5..8
+            val boxW = if (turned) h else w
+            val boxH = if (turned) w else h
+            val xs = HashSet<Int>()
+            for ((x, y) in listOf(0 to 0, w to 0, 0 to h, w to h)) {
+                val tx = m[0] * x + m[1] * y + m[2]
+                val ty = m[3] * x + m[4] * y + m[5]
+                assertTrue("o$orientation x $tx", tx >= -0.001f && tx <= boxW + 0.001f)
+                assertTrue("o$orientation y $ty", ty >= -0.001f && ty <= boxH + 0.001f)
+                xs.add(Math.round(tx * 10) * 1000 + Math.round(ty * 10))
+            }
+            assertEquals("o$orientation keeps four distinct corners", 4, xs.size)
+        }
+        // Orientation 6 (turn right): the top left corner goes to the top right.
+        val six = CustomPoster.uprightMatrix(6, w, h)
+        assertEquals(h.toFloat(), six[0] * 0 + six[1] * 0 + six[2], 0.001f)
+        // Garbage orientations are the identity.
+        assertEquals(listOf(1f, 0f, 0f, 0f, 1f, 0f), CustomPoster.uprightMatrix(0, w, h).toList())
+        assertEquals(listOf(1f, 0f, 0f, 0f, 1f, 0f), CustomPoster.uprightMatrix(99, w, h).toList())
+    }
 }

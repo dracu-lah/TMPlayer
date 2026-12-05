@@ -10,6 +10,9 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.graphics.asAndroidBitmap
+import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.test.onAllNodesWithTag
+import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.SemanticsMatcher
@@ -222,6 +225,60 @@ class FixVideoSheetTest {
     }
 
     @Test
+    fun `the television has no picker row for your own picture, and the remote walk is the same`() {
+        show(null, tv = true)
+        waitFocused(line("Automatic"))
+        assertTrue(rule.onAllNodesWithTag(FIX_OWN_TAG).fetchSemanticsNodes().isEmpty())
+        assertTrue(rule.onAllNodes(hasText("Choose your own picture")).fetchSemanticsNodes().isEmpty())
+        press(Key.DirectionDown)
+        press(Key.DirectionDown)
+        press(Key.DirectionDown)
+        rule.onNode(line("Save")).assertIsFocused()
+    }
+
+    @Test
+    @Config(qualifiers = "w411dp-h891dp-port-notnight-xxhdpi")
+    fun `a phone offers Choose, and Remove with the preview once a picture is chosen`() {
+        show(null, tv = false)
+        rule.onNodeWithTag(FIX_OWN_TAG).assertExists()
+        assertTrue(rule.onAllNodesWithTag(FIX_OWN_REMOVE_TAG).fetchSemanticsNodes().isEmpty())
+        rule.runOnUiThread { state.chooseOwn(OwnPosterPrep.Refused(OwnPosterFault.Animated)) }
+        idle()
+        rule.onNode(hasText("Animated pictures cannot be used", substring = true)).assertExists()
+        assertFalse(state.fix.changed)
+        rule.runOnUiThread { state.chooseOwn(OwnPosterPrep.Ready(byteArrayOf(1), null)) }
+        idle()
+        rule.onNodeWithTag(FIX_OWN_REMOVE_TAG).assertExists()
+        rule.onNodeWithTag(FIX_OWN_PREVIEW_TAG).assertExists()
+        rule.onNode(hasText("Chosen. Shown after Save.", substring = true)).assertExists()
+        assertTrue(state.fix.changed)
+        rule.runOnUiThread { state.removeOwn() }
+        idle()
+        assertTrue(rule.onAllNodesWithTag(FIX_OWN_REMOVE_TAG).fetchSemanticsNodes().isEmpty())
+        assertFalse(state.fix.changed)
+    }
+
+    @Test
+    @Config(qualifiers = "w360dp-h780dp-port-notnight-xxhdpi")
+    fun `picture on a phone 360 with a picture of your own`() = shot("fix-video-own-phone360.png", tv = false, own = true)
+
+    @Test
+    @Config(qualifiers = "w393dp-h852dp-port-notnight-xxhdpi")
+    fun `picture on a phone 393 with a picture of your own`() = shot("fix-video-own-phone393.png", tv = false, own = true)
+
+    @Test
+    @Config(qualifiers = "w800dp-h1280dp-port-notnight-xhdpi")
+    fun `picture on a tablet with a picture of your own`() = shot("fix-video-own-tablet.png", tv = false, own = true)
+
+    @Test
+    @Config(qualifiers = "w393dp-h852dp-port-notnight-xxhdpi")
+    fun `picture on a phone at font scale 1_3 with a picture of your own`() = shot("fix-video-own-phone-1_3.png", tv = false, own = true, fontScale = 1.3f)
+
+    @Test
+    @Config(qualifiers = "w393dp-h852dp-port-notnight-xxhdpi")
+    fun `picture on a phone laid out right to left with a picture of your own`() = shot("fix-video-own-phone-rtl.png", tv = false, own = true, rtl = true)
+
+    @Test
     fun `picture on a television`() = shot("fix-video-tv.png", tv = true)
 
     @Test
@@ -232,13 +289,15 @@ class FixVideoSheetTest {
     @Config(qualifiers = "w800dp-h1280dp-port-notnight-xhdpi")
     fun `picture on a tablet`() = shot("fix-video-tablet.png", tv = false)
 
-    private fun shot(name: String, tv: Boolean) {
+    private fun shot(name: String, tv: Boolean, own: Boolean = false, fontScale: Float = 1f, rtl: Boolean = false) {
+        org.robolectric.RuntimeEnvironment.setFontScale(fontScale)
         // Drawn in place through the page host (as the player's More draws a picker): a dialog's
         // window is not in the picture Robolectric takes.
         FormFactor.override(tv)
         rule.setContent {
             TmMaterialTheme(dark = true) {
                 CompositionLocalProvider(
+                    androidx.compose.ui.platform.LocalLayoutDirection provides (if (rtl) androidx.compose.ui.unit.LayoutDirection.Rtl else androidx.compose.ui.unit.LayoutDirection.Ltr),
                     com.tmplayer.ui.components.LocalChoicePageHost provides { page ->
                         Column(Modifier.fillMaxSize().background(com.tmplayer.ui.theme.Tone.surface).padding(24.dp)) {
                             androidx.tv.material3.Text(page.title, color = com.tmplayer.ui.theme.Tone.text)
@@ -252,6 +311,13 @@ class FixVideoSheetTest {
             }
         }
         waitFor("Fix this video")
+        if (own) {
+            val sample = android.graphics.Bitmap.createBitmap(100, 150, android.graphics.Bitmap.Config.ARGB_8888).apply { eraseColor(android.graphics.Color.rgb(200, 60, 60)) }
+            rule.runOnUiThread { state.chooseOwn(OwnPosterPrep.Ready(byteArrayOf(1), sample.asImageBitmap())) }
+            idle()
+            rule.onNodeWithTag(FIX_OWN_REMOVE_TAG).assertIsDisplayed()
+            rule.onNodeWithTag(FIX_OWN_PREVIEW_TAG).assertIsDisplayed()
+        }
         // Every part's heading and the marked match are drawn.
         for (text in listOf("Name", "Poster and details", "Choose the right title")) {
             rule.onAllNodes(hasText(text)).onFirst().assertIsDisplayed()

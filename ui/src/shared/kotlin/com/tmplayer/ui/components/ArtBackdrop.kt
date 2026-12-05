@@ -191,6 +191,10 @@ internal fun rememberBackdropArt(source: BackdropSource, drawn: Int): BackdropAr
         // No wide picture and Telegram's own too small to stand: the online poster, sharp.
         if (full == null || full.width < SHARP_MIN_WIDTH) {
             val poster = source.posterUrl?.let { url ->
+                // The viewer's own picture is a file on this device, not the provider's.
+                if (com.tmplayer.data.CustomPoster.isCustom(url)) {
+                    return@let Thumbnails.online(url, POSTER_WIDTH) { com.tmplayer.data.CustomPosters.fileOf(url) }
+                }
                 online?.let { provider -> Thumbnails.sharp(url, POSTER_WIDTH, POSTER_WIDTH, MetaImageSize::atLeast) { provider.image(it) } }
             }
             if (poster != null && poster.width >= SHARP_MIN_WIDTH) {
