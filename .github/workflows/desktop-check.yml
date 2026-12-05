@@ -26,14 +26,14 @@ jobs:
   # natives without them. This is where Windows is compiled, tested and packaged at
   # all, since the developer has only a Linux machine.
   #
-  # Ubuntu 24.04 rather than ubuntu-latest: a pinned image keeps the result the same when "latest"
+  # Ubuntu 26.04 rather than ubuntu-latest: a pinned image keeps the result the same when "latest"
   # moves. The bundled TDLib and libmpv are the glibc 2.35 builds (.github/actions/linux-natives,
   # built in an Ubuntu 22.04 container and cached by recipe), swapped into the jars by the Gradle
   # build, and glibc-floor.sh fails the job if any native needs more than 2.35.
   desktop-linux:
     name: Desktop (Linux)
     timeout-minutes: 75
-    runs-on: ubuntu-24.04
+    runs-on: ubuntu-26.04
     steps:
       - uses: actions/checkout@v7
 

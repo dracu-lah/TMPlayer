@@ -42,7 +42,7 @@ runs:
       if: steps.cache.outputs.cache-hit != 'true'
       shell: bash
       run: |
-        # GitHub's ubuntu-24.04 image carries it; the install is for a runner image that does not.
+        # GitHub's Ubuntu images carry it; the install is for a runner image that does not.
         command -v podman >/dev/null || { sudo apt-get update -qq && sudo apt-get install -y -qq podman; }
         podman --version
 
