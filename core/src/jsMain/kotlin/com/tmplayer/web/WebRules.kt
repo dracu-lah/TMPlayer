@@ -534,6 +534,7 @@ fun archive(fileName: String, mimeType: String?): Archive? {
     return plain(
         "kind" to kind.label,
         "volume" to volume,
+        "badge" to (Archives.badge(fileName) ?: Archives.label(kind)),
         "reason" to Archives.reason(
             ArchiveFile(0, 0, 0, fileName, 0, 0, kind, volume = volume, locked = Archives.looksLocked(fileName)),
         ),
@@ -651,6 +652,7 @@ private fun tile(entry: ShelfEntry): ShelfTile = when (entry) {
             "piecesFirstMissing" to (report?.firstMissing ?: 0),
             "piecesPlayable" to (report?.playable ?: 0),
             "extra" to item.extra?.name,
+            "badge" to Archives.badge(item),
             "seasons" to emptyArray<WebSeason>(),
             "packs" to emptyArray<WebPack>(),
         )
@@ -670,6 +672,7 @@ private fun show(key: String, series: Series): ShelfTile = plain(
     "piecesFirstMissing" to 0,
     "piecesPlayable" to 0,
     "extra" to null,
+    "badge" to null,
     "seasons" to series.seasons.map { season ->
         plain<WebSeason>(
             "number" to season.number,

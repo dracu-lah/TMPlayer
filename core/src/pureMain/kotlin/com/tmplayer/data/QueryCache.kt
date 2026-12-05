@@ -338,7 +338,7 @@ data class ChatGrid(
 ) {
     /** The next page appended. */
     fun plus(page: MediaPage): ChatGrid = copy(
-        items = (items + page.items).distinctBy { it.messageId },
+        items = PageHorizon.append(items, page.items),
         cursors = page.cursors,
         endReached = page.endReached,
         archives = Archives.merge(archives, page.archives),
@@ -381,7 +381,7 @@ data class ChatGrid(
                 return of(fresh, old.serverQuery).copy(scrollIndex = old.scrollIndex, scrollOffset = old.scrollOffset)
             }
             return old.copy(
-                items = fresh.items.distinctBy { it.messageId } + tail,
+                items = PageHorizon.append(fresh.items.distinctBy { it.messageId }, tail),
                 archives = Archives.merge(fresh.archives, old.archives),
             )
         }

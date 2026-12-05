@@ -49,8 +49,9 @@ function alternatives(msg: Message, media: tl.TypeMessageMedia | undefined): { c
     return { copies, storyboard: sprite && map ? { sprite, map } : null }
 }
 
-/** A ZIP's name, or one piece of a split ZIP ("Name.1080p.zip.001"). */
-const ZIP_NAME = /\.zip(?:\.[^.]{0,8})?$/i
+/** A ZIP's or a RAR's name, or one piece of a split one ("Name.1080p.zip.001"); a RAR's real volumes ("Name.part1.rar") are not. */
+const ZIP_NAME = /\.(?:zip|rar)(?:\.[^.]{0,8})?$/i
+const RAR_VOLUME = /\.part\d{1,4}\.rar$/i
 
 const VIDEO_NAME = /\.(mkv|mp4|m4v|mov|webm|avi|ts|m2ts|wmv|flv|3gp)$/i
 
@@ -125,7 +126,7 @@ export function itemOf(
         thumb: thumb?.uniqueFileId ?? null,
         cover: coverKey(m),
         fileName: m.fileName ?? undefined,
-        zip: ZIP_NAME.test(m.fileName ?? '') || undefined,
+        zip: (ZIP_NAME.test(m.fileName ?? '') && !RAR_VOLUME.test(m.fileName ?? '')) || undefined,
         ...alternatives(msg, raw?.media),
         canBeSaved: !raw?.noforwards && !chatProtects(msg),
         poster: poster ?? null,

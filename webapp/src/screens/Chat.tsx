@@ -551,7 +551,16 @@ export function Chat() {
                 <details class="archives">
                     <summary>{t('grid.archives_heading', { count: page()!.archives.length })}</summary>
                     <ul>
-                        <For each={page()!.archives}>{(name) => <li>{name}</li>}</For>
+                        <For each={page()!.archives}>
+                            {(row) => (
+                                <li title={row.reason}>
+                                    <Show when={row.badge}>
+                                        <span class="archive-mark">{row.badge}</span>{' '}
+                                    </Show>
+                                    {row.name}
+                                </li>
+                            )}
+                        </For>
                     </ul>
                 </details>
             </Show>

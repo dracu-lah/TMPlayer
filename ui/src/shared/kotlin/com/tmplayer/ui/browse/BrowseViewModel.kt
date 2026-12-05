@@ -2145,7 +2145,7 @@ class MediaListViewModel(
                     val page = seen.copy(items = keep(seen.items))
                     cursors = page.cursors
                     archives = com.tmplayer.data.Archives.merge(archives, page.archives)
-                    items = (items + page.items).distinctBy { it.messageId }
+                    items = com.tmplayer.data.PageHorizon.append(items, page.items)
                     reachedEnd = page.endReached
                 }
                 .onFailure {

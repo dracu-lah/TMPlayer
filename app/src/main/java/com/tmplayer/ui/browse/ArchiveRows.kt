@@ -48,9 +48,9 @@ private fun ArchivesHeading(count: Int, noVideos: Boolean) {
 private fun ArchiveRow(file: ArchiveFile, onExplain: (String) -> Unit, modifier: Modifier = Modifier) {
     val size = file.sizeBytes.takeIf { it > 0 }?.let { Translator.messages.formatter.bytes(it) }
     TvChoiceRow(
-        title = file.fileName.ifBlank { file.kind.label },
+        title = file.fileName.ifBlank { com.tmplayer.data.Archives.label(file.kind) },
         detail = file.reason,
-        trailing = listOfNotNull(file.kind.label, size).joinToString(" · "),
+        trailing = listOfNotNull(com.tmplayer.data.Archives.badge(file.fileName) ?: com.tmplayer.data.Archives.label(file.kind), size).joinToString(" · "),
         icon = TmIcons.Archive,
         // Greyed: it is listed so a chat of archives is not read as empty, but it cannot be played.
         modifier = modifier.alpha(0.78f),

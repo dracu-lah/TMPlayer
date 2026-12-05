@@ -188,6 +188,15 @@ export interface Tile {
     pieces: number
     /** "Trailer", "Sample"... for an extra. */
     extra: string | null
+    /** The card's mark from the app's rules (Archives.badge): "5 parts", "4 of 5 parts", "ZIP"; null for an ordinary video. */
+    badge?: string | null
+}
+
+/** A compressed file the chat posted: its name, the app's mark for it ("RAR") and why it is not played. */
+export interface ArchiveRow {
+    name: string
+    badge: string | null
+    reason: string
 }
 
 export interface ChatPage {
@@ -209,8 +218,8 @@ export interface ChatPage {
     loaded: number
     /** Every video in the chat is loaded. */
     done: boolean
-    /** Names of compressed files posted in the chat, which cannot be played. */
-    archives: string[]
+    /** The compressed files posted in the chat, which cannot be played. */
+    archives: ArchiveRow[]
     selfDestructing: number
     /** The chat restricts saving content: its videos stream only. */
     protected: boolean

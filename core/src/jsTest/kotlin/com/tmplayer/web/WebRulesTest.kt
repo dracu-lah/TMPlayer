@@ -257,6 +257,21 @@ class WebRulesTest {
     }
 
     @Test
+    fun `archives and cut videos carry the one badge the apps use`() {
+        assertEquals("ZIP", archive("Harbour Notes S01.zip", null)!!.badge)
+        assertEquals("RAR", archive("Harbour.Notes.part2.rar", null)!!.badge)
+        assertEquals("7z", archive("notes", "application/x-7z-compressed")!!.badge)
+        // A stored RAR of video size is a video now, as a ZIP is; its volumes stay archives.
+        assertTrue(looksLikeVideoArchive("Quiet.Valley.2019.1080p.BluRay.rar", 2_000 * mb))
+        assertFalse(looksLikeVideoArchive("Quiet.Valley.2019.1080p.BluRay.part1.rar", 2_000 * mb))
+        val pieces = (1..3).map { raw(it, "Quiet.Valley.2019.1080p.mkv.00$it", size = 3_900 * mb, mime = "application/octet-stream") }
+        val videos = screen(pieces.toTypedArray()).videos
+        val tile = shelf(videos, "Newest", 50 * mb, 8 * 1024 * mb, emptyArray(), emptyArray()).tiles.single()
+        assertEquals("3 parts", tile.badge)
+        isPlain(tile)
+    }
+
+    @Test
     fun `a video kept in a zip is listed, its pieces fold into one card with the summed size`() {
         val gb4 = 4_194_304_000.0
         val zip = "application/zip"

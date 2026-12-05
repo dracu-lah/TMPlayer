@@ -14,7 +14,7 @@ import { touchesFor } from './touchCache'
 import { createVideoCounter } from './counts'
 import { forgetDialogs } from './dialogs'
 import { forgetRecent } from './recent'
-import type { CopyRef, ChatPage, ChatView, Found, ListView, SponsoredItem, Tile, VideoItem, WatchInfo } from './types'
+import type { ArchiveRow, CopyRef, ChatPage, ChatView, Found, ListView, SponsoredItem, Tile, VideoItem, WatchInfo } from './types'
 
 export const PAGE = 100
 /** Messages asked per filter of Telegram's search inside a chat. */
@@ -92,7 +92,7 @@ interface ChatState {
     hits: Map<string, Video>
     /** Telegram's search of the chat, per query (lower case): the spelling that answered and its pages. */
     searches: Map<string, ChatSearch>
-    archives: Map<number, string>
+    archives: Map<number, ArchiveRow>
     /** The first photo message of each album met so far (by album id), drawn as its videos' picture; bounded. */
     albumPhotos: Map<string, Message>
     selfDestructing: number
@@ -215,7 +215,7 @@ function absorb(r: Awaited<ReturnType<typeof rules>>, s: ChatState, messages: Me
             // A release-named zip (or one piece of a split one) is a video kept in a box: listed, and played out of the archive.
             const archive = r.looksLikeVideoArchive(raw.fileName, raw.size) ? null : r.archive(raw.fileName, raw.mimeType)
             if (archive) {
-                s.archives.set(msg.id, raw.fileName)
+                s.archives.set(msg.id, { name: raw.fileName, badge: archive.badge ?? null, reason: archive.reason })
                 continue
             }
         }
@@ -427,6 +427,7 @@ export function tilesOf(
             parts: t.parts.length,
             pieces: t.pieces.length,
             extra: t.extra ?? null,
+            badge: t.badge ?? null,
         })
     }
     return tiles
@@ -521,7 +522,7 @@ function arrange(s: ChatState, view: ChatView): ChatPage {
         languages: shelf.languages.slice(0, 40),
         loaded: s.videos.size,
         done: query ? searchDone(s, query) : done(s),
-        archives: [...s.archives.entries()].sort((a, b) => b[0] - a[0]).map(([, name]) => name),
+        archives: [...s.archives.entries()].sort((a, b) => b[0] - a[0]).map(([, row]) => row),
         selfDestructing: s.selfDestructing,
         protected: s.protected,
         sponsored: s.sponsored,

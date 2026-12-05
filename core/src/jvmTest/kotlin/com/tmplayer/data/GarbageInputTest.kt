@@ -782,6 +782,43 @@ class GarbageInputTest {
                     ZipArchive.looksLikeZip(data)
                 }
             }
+            // A RAR's signature in front of anything: both versions read the rest as headers.
+            survive("RarArchive.inspect (signature then garbage)", shown) {
+                runBlocking {
+                    for (signature in listOf(byteArrayOf(0x52, 0x61, 0x72, 0x21, 0x1A, 0x07, 0x00), byteArrayOf(0x52, 0x61, 0x72, 0x21, 0x1A, 0x07, 0x01, 0x00))) {
+                        val all = signature + data
+                        RarArchive.inspect(object : ZipSource {
+                            override val size get() = all.size.toLong()
+                            override suspend fun read(offset: Long, length: Int): ByteArray? =
+                                if (offset < 0 || offset > all.size) null else all.copyOfRange(offset.toInt(), minOf(all.size.toLong(), offset + length).toInt())
+                        })
+                    }
+                    RarArchive.looksLikeRar(data)
+                }
+            }
+        }
+        assertNoFailures()
+    }
+
+    /** A real RAR 4 and RAR 5 with bytes of the block headers overwritten with nonsense: sizes, flags, counts. */
+    @Test
+    fun rarHeadersWithLyingFieldsNeverThrow() {
+        val random = Random(77)
+        val values = listOf(0, 1, 0x7F, 0x80, 0xFF)
+        val entry = RarFixtures.Entry("a.mkv", ByteArray(3000))
+        val bases = listOf(RarFixtures.rar4(entry), RarFixtures.rar5(entry), RarFixtures.rar5(entry, headersLocked = true))
+        repeat(900) { round ->
+            val copy = bases[round % bases.size].copyOf()
+            repeat(1 + round % 5) { copy[random.nextInt(minOf(copy.size, 120))] = values[random.nextInt(values.size)].toByte() }
+            survive("RarArchive.inspect (lying fields)", round) {
+                runBlocking {
+                    ZipArchive.inspect(object : ZipSource {
+                        override val size get() = copy.size.toLong()
+                        override suspend fun read(offset: Long, length: Int): ByteArray? =
+                            if (offset < 0 || offset > copy.size) null else copy.copyOfRange(offset.toInt(), minOf(copy.size.toLong(), offset + length).toInt())
+                    })
+                }
+            }
         }
         assertNoFailures()
     }

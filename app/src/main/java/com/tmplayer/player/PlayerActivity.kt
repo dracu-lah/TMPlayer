@@ -6588,8 +6588,8 @@ class PlayerActivity : FragmentActivity(), TrackPickerHost {
     private fun mayBeJoined(): Boolean =
         hasMessage() && (pieces.isNotEmpty() || com.tmplayer.data.SplitPieces.pieceOf(mediaFileName)?.certain == true || isZipName(mediaFileName))
 
-    /** A video kept in a ZIP: the one file, or the pieces of a split one ([ZipArchive]). */
-    private fun isZipName(name: String): Boolean = com.tmplayer.data.SplitPieces.baseOf(name).endsWith(".zip", ignoreCase = true)
+    /** A video kept in a ZIP or a RAR: the one file, or the pieces of a split one ([ZipArchive], [com.tmplayer.data.RarArchive]). */
+    private fun isZipName(name: String): Boolean = com.tmplayer.data.Archives.opensAsContainer(name)
 
     /**
      * The pieces of the video, from the intent or else from the chat ([SplitPieces.lookUp]), for a
