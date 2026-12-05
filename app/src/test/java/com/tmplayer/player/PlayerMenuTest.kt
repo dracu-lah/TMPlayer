@@ -217,27 +217,32 @@ class PlayerMenuTest {
         assertEquals(
             listOf(
                 PhoneMenuEntry.LockScreen,
+                // Picture
                 PhoneMenuEntry.PictureInPicture,
-                PhoneMenuEntry.Speed,
+                // Sound
                 PhoneMenuEntry.VolumeBoost,
                 PhoneMenuEntry.NightMode,
                 PhoneMenuEntry.PassthroughOff,
                 PhoneMenuEntry.EvenVolume,
+                // Playback
+                PhoneMenuEntry.Speed,
                 PhoneMenuEntry.SleepTimer,
                 PhoneMenuEntry.AbLoop,
                 PhoneMenuEntry.NextChapter,
                 PhoneMenuEntry.PreviousChapter,
                 PhoneMenuEntry.NextFrame,
                 PhoneMenuEntry.PreviousFrame,
-                PhoneMenuEntry.SaveFrame,
                 PhoneMenuEntry.AddBookmark,
                 PhoneMenuEntry.Bookmarks,
+                PhoneMenuEntry.LoadSubtitleFile,
+                // Library
+                PhoneMenuEntry.SaveFrame,
+                PhoneMenuEntry.SaveToDownloads,
                 PhoneMenuEntry.OpenInAnotherApp,
                 PhoneMenuEntry.CopyLinkAtTime,
-                PhoneMenuEntry.LoadSubtitleFile,
-                PhoneMenuEntry.SaveToDownloads,
                 PhoneMenuEntry.MarkWatched,
                 PhoneMenuEntry.AddToList,
+                // Help
                 PhoneMenuEntry.ReportStutter,
                 PhoneMenuEntry.ReportWrongPicture,
                 PhoneMenuEntry.PlaybackDetails,
@@ -280,12 +285,12 @@ class PlayerMenuTest {
     }
 
     @Test
-    fun `picture shape is in the phone's panel for any picture, before the speed`() {
+    fun `picture shape is in the phone's panel for any picture, in the Picture group before the speed`() {
         assertFalse(PhoneMenuEntry.PictureShape in PlayerMenu.phoneEntries(true, true, true, true))
         val picture = PlayerMenu.phoneEntries(true, true, true, true, pictureShape = true)
         // After the lock and picture in picture, the other lines about the screen itself.
         assertEquals(2, picture.indexOf(PhoneMenuEntry.PictureShape))
-        assertEquals(3, picture.indexOf(PhoneMenuEntry.Speed))
+        assertTrue(picture.indexOf(PhoneMenuEntry.Speed) > picture.indexOf(PhoneMenuEntry.PictureShape))
         assertEquals("Picture shape (Fill)", PhoneMenuEntry.PictureShape.label(shape = VideoScale.Crop))
     }
 
@@ -323,10 +328,10 @@ class PlayerMenuTest {
         assertEquals(
             listOf(
                 PhoneMenuEntry.LockScreen,
-                PhoneMenuEntry.Speed,
                 PhoneMenuEntry.VolumeBoost,
                 PhoneMenuEntry.NightMode,
                 PhoneMenuEntry.EvenVolume,
+                PhoneMenuEntry.Speed,
                 PhoneMenuEntry.SleepTimer,
                 PhoneMenuEntry.AbLoop,
                 PhoneMenuEntry.LoadSubtitleFile,
@@ -403,7 +408,10 @@ class PlayerMenuTest {
     @Test
     fun `try the other engine sits above open in another app on the phone, in Playback ahead of start over on the television`() {
         val phone = PlayerMenu.phoneEntries(true, true, true, true, otherEngine = true)
-        assertEquals(phone.indexOf(PhoneMenuEntry.OtherEngine) + 1, phone.indexOf(PhoneMenuEntry.OpenInAnotherApp))
+        // T5: the phone groups it under Playback, with the engine line, and open in another app under Library.
+        assertEquals(PlayerMenuGroup.Playback, PlayerMenu.phoneGroupOf(PhoneMenuEntry.OtherEngine))
+        assertEquals(PlayerMenuGroup.Library, PlayerMenu.phoneGroupOf(PhoneMenuEntry.OpenInAnotherApp))
+        assertTrue(phone.indexOf(PhoneMenuEntry.OtherEngine) < phone.indexOf(PhoneMenuEntry.OpenInAnotherApp))
         assertFalse(PhoneMenuEntry.OtherEngine in PlayerMenu.phoneEntries(true, true, true, true))
         val tv = PlayerMenu.tvEntries(pictureInPicture = true, otherEngine = true)
         assertEquals(PlayerMenuGroup.Playback, PlayerMenu.groupOf(PlayerMenuEntry.OtherEngine))

@@ -84,6 +84,29 @@ class PlayerFeedback(private val root: FrameLayout, insertBelow: View?) {
             null,
         )
     }
+    private var onShapeReset: (() -> Unit)? = null
+    private var shapeChipText: String? = null
+    private var shapeFlash = false
+    private val endShapeFlash = Runnable {
+        shapeFlash = false
+        renderShapeChip()
+    }
+
+    /**
+     * "Stretched. Tap to reset" (T5): up while a shape that bends the picture is in force and the row
+     * is up, and for a few seconds after it is chosen. At the top left, under the title: the offer
+     * stands in the middle there, the play disc below it, so nothing meets.
+     */
+    private val shapeChip = pill().apply {
+        layoutParams = FrameLayout.LayoutParams(wrap, wrap, Gravity.TOP or Gravity.START)
+            .apply { topMargin = dp(SHAPE_CHIP_TOP_DP); marginStart = dp(16f) }
+        minHeight = dp(48f)
+        gravity = Gravity.CENTER_VERTICAL
+        maxLines = 2
+        accessibilityLiveRegion = View.ACCESSIBILITY_LIVE_REGION_POLITE
+        isClickable = true
+        setOnClickListener { onShapeReset?.invoke() }
+    }
     private val level = LevelPill(context)
     private val scrub = ScrubCard(context)
     private val offer = OfferPill(context)
@@ -103,7 +126,7 @@ class PlayerFeedback(private val root: FrameLayout, insertBelow: View?) {
     init {
         val at = insertBelow?.let { root.indexOfChild(it) }?.takeIf { it >= 0 } ?: root.childCount
         // Inserted in reverse so they land in this order, bottom to top.
-        listOf(spinner, scrub, level, hold, zoomChip, note, offer, ripple).forEach { view ->
+        listOf(spinner, scrub, level, hold, zoomChip, shapeChip, note, offer, ripple).forEach { view ->
             if (view.layoutParams == null) {
                 view.layoutParams = FrameLayout.LayoutParams(
                     ViewGroup.LayoutParams.MATCH_PARENT,
@@ -134,6 +157,7 @@ class PlayerFeedback(private val root: FrameLayout, insertBelow: View?) {
     fun controlsShown(up: Boolean) {
         controlsUp = up
         renderSpinner()
+        renderShapeChip()
     }
 
     private fun renderSpinner() {
@@ -173,6 +197,9 @@ class PlayerFeedback(private val root: FrameLayout, insertBelow: View?) {
                 note.layoutParams = params
             }
         }
+        // Standing on the middle it drew over the play disc and its glyph (T5): the answer to a press
+        // on the row sits above the transport instead, and a side figure stays beside the finger.
+        note.translationY = if (side == PlayerGestures.SIDE_CENTRE) -dp(NoteLift.dp(root.height / density)).toFloat() else 0f
         note.removeCallbacks(hideNote)
         note.animate().cancel()
         note.alpha = 1f
@@ -278,6 +305,45 @@ class PlayerFeedback(private val root: FrameLayout, insertBelow: View?) {
         val at = IntArray(2)
         zoomChip.getLocationInWindow(at)
         return rawX >= at[0] && rawX < at[0] + zoomChip.width && rawY >= at[1] && rawY < at[1] + zoomChip.height
+    }
+
+    /**
+     * The chip for a shape that bends the picture: [text] is what it says (null: the shape is
+     * Original or Fill, no chip); [onReset] puts the picture back. Shown for a few seconds as the
+     * shape is chosen, then only while the row is up.
+     */
+    fun shapeDistorted(text: String?, onReset: () -> Unit) {
+        onShapeReset = onReset
+        val changed = text != shapeChipText
+        shapeChipText = text
+        shapeChip.removeCallbacks(endShapeFlash)
+        shapeFlash = text != null && changed
+        if (shapeFlash) shapeChip.postDelayed(endShapeFlash, SHAPE_FLASH_MS)
+        renderShapeChip()
+    }
+
+    private fun renderShapeChip() {
+        val text = shapeChipText
+        val show = ShapeChip.visible(text != null, controlsUp, shapeFlash)
+        if (text != null && shapeChip.text.toString() != text) shapeChip.text = text
+        if (show) {
+            shapeChip.animate().cancel()
+            shapeChip.alpha = 1f
+            shapeChip.visibility = View.VISIBLE
+        } else if (shapeChip.visibility == View.VISIBLE) {
+            shapeChip.visibility = View.GONE
+        }
+    }
+
+    /** Whether the shape chip is on screen now. */
+    val shapeChipShown: Boolean get() = shapeChip.visibility == View.VISIBLE
+
+    /** Whether a touch at these window coordinates lands on the shape chip, which takes it. */
+    fun isOnShapeChip(rawX: Float, rawY: Float): Boolean {
+        if (shapeChip.visibility != View.VISIBLE) return false
+        val at = IntArray(2)
+        shapeChip.getLocationInWindow(at)
+        return rawX >= at[0] && rawX < at[0] + shapeChip.width && rawY >= at[1] && rawY < at[1] + shapeChip.height
     }
 
     // ---- brightness and volume ---------------------------------------------------------------
@@ -659,8 +725,15 @@ class PlayerFeedback(private val root: FrameLayout, insertBelow: View?) {
             addView(tickView, LayoutParams(dp(22f), dp(22f)).apply { marginEnd = dp(10f) })
             addView(label, LayoutParams(wrap, wrap).apply { marginEnd = dp(8f) })
             addView(button, LayoutParams(wrap, wrap))
-            layoutParams = FrameLayout.LayoutParams(wrap, wrap, Gravity.BOTTOM or Gravity.CENTER_HORIZONTAL)
-                .apply { bottomMargin = dp(OFFER_BOTTOM_DP) }
+            // A phone puts it under the top bar (T5): low in the picture it stood over the transport buttons
+            // and the bar while the row was up. A television keeps the foot, where its focused button is.
+            layoutParams = if (com.tmplayer.data.FormFactor.isTv(context)) {
+                FrameLayout.LayoutParams(wrap, wrap, Gravity.BOTTOM or Gravity.CENTER_HORIZONTAL)
+                    .apply { bottomMargin = dp(OFFER_BOTTOM_DP) }
+            } else {
+                FrameLayout.LayoutParams(wrap, wrap, Gravity.TOP or Gravity.CENTER_HORIZONTAL)
+                    .apply { topMargin = dp(OFFER_TOP_DP) }
+            }
             // The pill takes its own touches; the picture's gestures never see them.
             isClickable = true
         }
@@ -737,6 +810,15 @@ class PlayerFeedback(private val root: FrameLayout, insertBelow: View?) {
         const val TICK_MS = 260L
         const val OFFER_BOTTOM_DP = 148f
 
+        /** Under the phone's top bar (its title block ends near 78 dp). */
+        const val OFFER_TOP_DP = 88f
+
+        /** The shape chip stands at the same height, to the left, clear of the offer in the middle. */
+        const val SHAPE_CHIP_TOP_DP = 88f
+
+        /** How long the chip stays after the shape is chosen with the row down. */
+        const val SHAPE_FLASH_MS = 4_000L
+
         /** What the offer leaves of the screen's width for its text: the button, the padding and a margin. */
         const val OFFER_SIDE_ROOM_DP = 160f
         const val SPINNER_DELAY_MS = 400L
@@ -759,4 +841,27 @@ internal fun seekLabel(seconds: Long, pace: Float, back: Boolean): String {
     if (pace <= 1f) return total
     val glyph = if (back) "◀◀" else "▶▶"
     return "$total   $glyph ${TouchPrefs.holdLabel(pace)}"
+}
+
+/**
+ * How far above the middle of the screen the text pill stands (T5). The play disc is 72 dp (88 on a
+ * tablet) and sits on the middle, so half of it, a gap and half of the pill's own height clears it;
+ * a short window (a phone held sideways is about 360 dp) takes at most 30 per cent of its height,
+ * so the pill never rides up under the top bar.
+ */
+internal object NoteLift {
+    /** Half the largest disc (44), the gap (14) and half the pill (20), in dp. */
+    const val CLEAR_DP = 78f
+
+    /** The share of the window's height the lift may take. */
+    const val MAX_SHARE = 0.3f
+
+    fun dp(windowHeightDp: Float): Float =
+        if (windowHeightDp <= 0f) CLEAR_DP else minOf(CLEAR_DP, windowHeightDp * MAX_SHARE)
+}
+
+/** When the "Stretched. Tap to reset" chip shows (T5). */
+internal object ShapeChip {
+    /** Up while the shape bends the picture and the row is up, or for a moment after the shape was chosen. */
+    fun visible(distorted: Boolean, controlsUp: Boolean, justChosen: Boolean): Boolean = distorted && (controlsUp || justChosen)
 }

@@ -2073,6 +2073,7 @@ class PlayerActivity : FragmentActivity(), TrackPickerHost {
         // fragment manager means the fragment below is always built against a live player, and
         // nothing here is worth restoring: the resume position lives on disk.
         super.onCreate(null)
+        lastPortrait = resources.configuration.orientation == Configuration.ORIENTATION_PORTRAIT
         // An update that installs while this is open (picture in picture, the sound playing on)
         // ends the process: the place is written first (HX5).
         com.tmplayer.data.SelfInstaller.addBeforeInstall(saveBeforeInstall)
@@ -2199,6 +2200,8 @@ class PlayerActivity : FragmentActivity(), TrackPickerHost {
             onCopies = ::openCopies,
             // The row's picture shape button: the next shape along, as W does on the desktop.
             onCycleShape = { applyScale(videoScale.next()) },
+            // A long press on it opens every shape as a page (T5); More carries no second line for them.
+            onShapes = { controls?.let { showShapesPage(it.shapeAnchor()) } },
             onLock = ::lockScreen,
             // Back and forward beside play (R5): ten seconds each way, the figure on the button.
             onSeekButton = { forward -> jumpFromRemote(forward, fixedStepMs = Skip.BUTTON_MS) },
@@ -2681,7 +2684,7 @@ class PlayerActivity : FragmentActivity(), TrackPickerHost {
                 // playing with there, over the series' speed and languages. See [ResumeState].
                 if (hasMessage()) runCatching { settings.resumeRecord(chatId, messageId)?.state }.getOrNull() else null
             }
-            val scaleRead = async { runCatching { VideoScale.remembered(settings.videoScaleNow()) }.getOrDefault(VideoScale.Fit) }
+            val scaleRead = async { runCatching { VideoScale.rememberedUndistorted(settings.videoScaleNow()) }.getOrDefault(VideoScale.Fit) }
             val tracksRead = async { runCatching { settings.trackChoice(seriesKey) }.getOrDefault(TrackChoice()) }
             val trackPrefsRead = async { runCatching { settings.trackPreferencesNow() }.getOrDefault(TrackPreferences()) }
             val downmixRead = async { runCatching { settings.downmixChoiceNow() }.getOrNull() }
@@ -3296,6 +3299,7 @@ class PlayerActivity : FragmentActivity(), TrackPickerHost {
         findViewById<FrameLayout>(R.id.playback_container).addView(view)
         touchSurface = view
         controls?.setShape(videoScale)
+        syncShapeChip()
         // On a television only while 3D is drawn for a headset, which needs a copy per eye.
         view.findViewById<View>(androidx.media3.ui.R.id.exo_content_frame)
             ?.addOnLayoutChangeListener { frame, _, _, _, _, _, _, _, _ ->
@@ -3338,10 +3342,11 @@ class PlayerActivity : FragmentActivity(), TrackPickerHost {
                 onSeekTo = { at -> if (!refuseSeek()) playing?.seekTo(at) },
                 onHold = ::holdFastForward,
                 onTapControls = ::toggleControls,
+                onTapAt = { x, y -> !locked && !inPictureInPicture && controls?.actOnHiddenTap(x, y) == true },
                 onTogglePlay = ::togglePlaybackFromPicture,
                 isOnChrome = { x, y ->
                     controls?.isOnChrome(x, y) == true || isOnNextUpCard(x, y) || isOnSkipPill(x, y) || isOnUndoChip(x, y) ||
-                        feedback?.isOnZoomChip(x, y) == true || feedback?.isOnBrightnessPill(x, y) == true
+                        feedback?.isOnZoomChip(x, y) == true || feedback?.isOnShapeChip(x, y) == true || feedback?.isOnBrightnessPill(x, y) == true
                 },
                 systemEdges = ::systemGestureEdges,
                 onDragBegin = { controls?.hideAnimated() },
@@ -3737,12 +3742,15 @@ class PlayerActivity : FragmentActivity(), TrackPickerHost {
         // The listed copy carries Telegram's picture size, which the start arguments do not.
         val playing = all.firstOrNull { it.id == here.id } ?: here
         val qualities = telegramQualities()
+        val playingNow = if (playingQuality != 0) {
+            com.tmplayer.data.TelegramQualities.label(playingQuality)
+        } else {
+            playing.copyQuality() ?: postItem?.copyQuality() ?: L.detailUploadQuality
+        }
+        // The button says what it opens (how many copies), not the quality that is playing (T5).
         controls?.setCopy(
-            when {
-                playingQuality != 0 -> com.tmplayer.data.TelegramQualities.label(playingQuality)
-                all.size > 1 || qualities.isNotEmpty() -> playing.copyQuality() ?: postItem?.copyQuality() ?: L.detailUploadQuality
-                else -> null
-            },
+            if (all.size > 1 || qualities.isNotEmpty()) L.playerCopiesCount(all.size + qualities.size) else null,
+            playingNow,
         )
     }
 
@@ -3977,6 +3985,7 @@ class PlayerActivity : FragmentActivity(), TrackPickerHost {
         // A touch that starts on the zoom's figure is the figure's tap (Reset zoom), controls or not.
         if (event.actionMasked == android.view.MotionEvent.ACTION_DOWN) {
             touchOnZoomChip = feedback?.isOnZoomChip(event.rawX, event.rawY) == true ||
+                feedback?.isOnShapeChip(event.rawX, event.rawY) == true ||
                 feedback?.isOnBrightnessPill(event.rawX, event.rawY) == true
         }
         gestures?.onTouchEvent(event, surface.width, surface.height)
@@ -4166,12 +4175,26 @@ class PlayerActivity : FragmentActivity(), TrackPickerHost {
         // and then the viewer's choice again, which could turn a phone twice on the way out
         // (PB2-13). It keeps the orientation it had; only a real change of the answer writes it.
         if (inPictureInPicture || (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.N && isInPictureInPictureMode)) return
+        // A shape that bends the picture does not survive the turn upright (T5): Stretch filled a
+        // sideways screen and bent everything on an upright one, with the only reset in More.
+        val portrait = newConfig.orientation == Configuration.ORIENTATION_PORTRAIT
+        if (portrait != lastPortrait) {
+            lastPortrait = portrait
+            val straight = videoScale.afterTurn(portrait)
+            if (straight != videoScale) {
+                applyScale(straight)
+                showGestureFeedback(L.playerShapeResetTurn(straight.label))
+            }
+        }
         val honoured = orientationHonoured()
         controls?.setRotateAvailable(honoured)
         if (honoured == lastHonoured) return
         lastHonoured = honoured
         if (!locked) applyOrientation()
     }
+
+    /** Whether the screen was upright at the last configuration change, so only a turn resets the shape. */
+    private var lastPortrait = false
 
     /** What [orientationHonoured] said at the last configuration change, so only a change of it writes the orientation. */
     private var lastHonoured: Boolean? = null
@@ -4364,8 +4387,21 @@ class PlayerActivity : FragmentActivity(), TrackPickerHost {
         renderShape()
         controls?.setShape(scale, animate = true)
         showGestureFeedback(scale.label)
+        syncShapeChip()
         updatePictureInPictureParams()
-        if (!scale.fixed) lifecycleScope.launch { runCatching { settings.setVideoScale(scale.name) } }
+        // What bends the picture (Stretch, the fixed ratios) is never written down: the next video
+        // and the next orientation start on a straight one (T5).
+        if (!scale.distorts) lifecycleScope.launch { runCatching { settings.setVideoScale(scale.name) } }
+    }
+
+    /** The "Stretched. Tap to reset" chip follows the shape: up for one that bends the picture, gone for Original and Fill. */
+    private fun syncShapeChip() {
+        val text = when {
+            videoScale == VideoScale.Stretch -> L.playerShapeStretchedReset
+            videoScale.distorts -> L.playerShapeForcedReset(videoScale.label)
+            else -> null
+        }
+        feedback?.shapeDistorted(text) { applyScale(VideoScale.Fit) }
     }
 
     /**
@@ -8476,6 +8512,19 @@ class PlayerActivity : FragmentActivity(), TrackPickerHost {
         panel.open()
     }
 
+    /** The panel on the page of every picture shape (T5): the long press of the shape button, wherever it sits. */
+    private fun showShapesPage(anchor: View) {
+        val panel = morePanel ?: return
+        if (panel.isOpen) {
+            panel.close()
+            return
+        }
+        moreAnchor = anchor
+        menuOpen = true
+        holdControls()
+        panel.openOnShapes()
+    }
+
     /** What the panel reads and does: the player's own state, nothing fetched on open. */
     private val moreHost = object : PlayerMoreHost {
         override val tv: Boolean get() = FormFactor.isTv(this@PlayerActivity)
@@ -8512,6 +8561,9 @@ class PlayerActivity : FragmentActivity(), TrackPickerHost {
             airPlay = hasAirPlay() && savable == true &&
                 (downloadedVideo != null || NetworkMonitor.status.value != NetworkStatus.Offline),
             passthroughOff = passthroughOffOffered(),
+            // T5: the speed button and the shape button (the row's, or the top bar's upright) carry these.
+            speedOnRow = controls?.speedOnRow == true,
+            shapeOnBar = controls != null,
         )
         override fun zoomDetail(): String? =
             zoom.takeIf { it.zoomed }?.let { L.messages.formatter.scalePercent(it.percent) }

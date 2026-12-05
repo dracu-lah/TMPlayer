@@ -23,6 +23,31 @@ class VideoScaleTest {
     }
 
     @Test
+    fun `only Stretch and the fixed ratios bend the picture`() {
+        assertEquals(setOf(VideoScale.Stretch, VideoScale.Ratio16x9, VideoScale.Ratio4x3, VideoScale.Ratio21x9, VideoScale.Ratio235, VideoScale.Square), VideoScale.entries.filter { it.distorts }.toSet())
+        assertEquals(false, VideoScale.Fit.distorts)
+        assertEquals(false, VideoScale.Crop.distorts)
+    }
+
+    @Test
+    fun `a phone starts on Original or Fill, never on a stretch left from another day`() {
+        assertEquals(VideoScale.Crop, VideoScale.rememberedUndistorted("Crop"))
+        assertEquals(VideoScale.Fit, VideoScale.rememberedUndistorted("Fit"))
+        assertEquals(VideoScale.Fit, VideoScale.rememberedUndistorted("Stretch"))
+        assertEquals(VideoScale.Fit, VideoScale.rememberedUndistorted("Ratio4x3"))
+        assertEquals(VideoScale.Fit, VideoScale.rememberedUndistorted(null))
+        assertEquals(VideoScale.Fit, VideoScale.rememberedUndistorted("\u0000garbage"))
+    }
+
+    @Test
+    fun `turning upright takes a distorting shape back to Original and leaves the others`() {
+        assertEquals(VideoScale.Fit, VideoScale.Stretch.afterTurn(portrait = true))
+        assertEquals(VideoScale.Fit, VideoScale.Ratio21x9.afterTurn(portrait = true))
+        assertEquals(VideoScale.Crop, VideoScale.Crop.afterTurn(portrait = true))
+        assertEquals(VideoScale.Stretch, VideoScale.Stretch.afterTurn(portrait = false))
+    }
+
+    @Test
     fun `a pinch steps the first three only`() {
         assertEquals(VideoScale.Crop, VideoScale.Fit.pinch(wider = true))
         assertEquals(VideoScale.Stretch, VideoScale.Stretch.pinch(wider = true))

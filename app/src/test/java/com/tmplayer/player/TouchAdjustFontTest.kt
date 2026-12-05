@@ -87,7 +87,7 @@ class TouchAdjustFontTest {
     /** The words of the touch controls, every one of which has to fit whole. */
     private fun controlWords(): List<String> =
         listOf(L.tracksEarlier, L.tracksLater, SyncDelays.label(0L), L.tracksDelayNone, L.subtitlesDefaultLook) +
-            SubtitleSize.entries.map { it.label } +
+            SubtitleSize.entries.map { it.shortLabel } +
             SubtitlePosition.entries.map { it.label }
 
     private fun assertWordsFit() {

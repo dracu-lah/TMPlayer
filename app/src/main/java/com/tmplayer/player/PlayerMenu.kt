@@ -459,6 +459,10 @@ object PlayerMenu {
      * alone, which has its own repeat in the list). [addToList] offers "Add to a list" under Mark as
      * watched (a video from a message; see [tvEntries]). [airPlay] is iOS's AirPlay line, after
      * picture in picture (never on Android; a chat that restricts saving leaves it out). The lock stays first: the line people come here for.
+     * [speedOnRow] and [shapeOnBar] (T5) leave out the Speed and Picture shape lines while the row or the top
+     * bar has the button for it: a tap on the shape button steps the shapes and a long press opens the page, a
+     * long press on Speed opens its list, so the panel does not carry twins. The lines come in
+     * [phoneGroupOf]'s groups.
      */
     fun phoneEntries(
         pictureInPicture: Boolean,
@@ -486,21 +490,31 @@ object PlayerMenu {
         airPlay: Boolean = false,
         decoder: Boolean = false,
         passthroughOff: Boolean = false,
+        speedOnRow: Boolean = false,
+        shapeOnBar: Boolean = false,
     ): List<PhoneMenuEntry> = buildList {
+        // T5: the lines sit in the television's groups (Picture, Sound, Playback, Library, Help), each
+        // under a short header in the panel, so about 25 flat rows read as five short lists.
         add(PhoneMenuEntry.LockScreen)
+        // Picture
         if (pictureInPicture) add(PhoneMenuEntry.PictureInPicture)
         if (airPlay) add(PhoneMenuEntry.AirPlay)
-        if (pictureShape) add(PhoneMenuEntry.PictureShape)
+        // The shape's own button (the row's, or the top bar's upright) cycles the shapes and a long
+        // press on it opens this page, so the line is left out while a button carries it (no twin).
+        if (pictureShape && !shapeOnBar) add(PhoneMenuEntry.PictureShape)
         if (pictureShape && zoomed) add(PhoneMenuEntry.ResetZoom)
         if (rotatePicture) add(PhoneMenuEntry.RotatePicture)
         if (stereo) add(PhoneMenuEntry.Stereo)
-        add(PhoneMenuEntry.Speed)
-        if (playerVolume) add(PhoneMenuEntry.PlayerVolume)
         if (brightness) add(PhoneMenuEntry.Brightness)
+        // Sound
+        if (playerVolume) add(PhoneMenuEntry.PlayerVolume)
         add(PhoneMenuEntry.VolumeBoost)
         add(PhoneMenuEntry.NightMode)
         if (passthroughOff) add(PhoneMenuEntry.PassthroughOff)
         add(PhoneMenuEntry.EvenVolume)
+        // Playback. Speed is the row's button (a tap swaps the last two speeds, a long press opens the
+        // list), so its line stays only while the row has no room for the button.
+        if (!speedOnRow) add(PhoneMenuEntry.Speed)
         add(PhoneMenuEntry.SleepTimer)
         add(PhoneMenuEntry.AbLoop)
         if (repeatVideo) add(PhoneMenuEntry.RepeatVideo)
@@ -513,26 +527,49 @@ object PlayerMenu {
             add(PhoneMenuEntry.NextFrame)
             add(PhoneMenuEntry.PreviousFrame)
         }
-        if (saveFrame) add(PhoneMenuEntry.SaveFrame)
         if (bookmarks) {
             add(PhoneMenuEntry.AddBookmark)
             add(PhoneMenuEntry.Bookmarks)
         }
         if (markIntro) add(PhoneMenuEntry.MarkIntro)
         if (removeIntroMark) add(PhoneMenuEntry.RemoveIntroMark)
+        add(PhoneMenuEntry.LoadSubtitleFile)
         if (decoder) add(PhoneMenuEntry.Decoder)
         if (otherEngine) add(PhoneMenuEntry.OtherEngine)
+        // Library
+        if (saveFrame) add(PhoneMenuEntry.SaveFrame)
+        if (saveToDownloads) add(PhoneMenuEntry.SaveToDownloads)
         if (openInAnotherApp) add(PhoneMenuEntry.OpenInAnotherApp)
         if (copyLinkAtTime) add(PhoneMenuEntry.CopyLinkAtTime)
-        add(PhoneMenuEntry.LoadSubtitleFile)
-        if (saveToDownloads) add(PhoneMenuEntry.SaveToDownloads)
         if (markWatched) add(PhoneMenuEntry.MarkWatched)
         if (addToList) add(PhoneMenuEntry.AddToList)
+        // Help
         if (reportStutter) {
             add(PhoneMenuEntry.ReportStutter)
             add(PhoneMenuEntry.ReportWrongPicture)
         }
         add(PhoneMenuEntry.PlaybackDetails)
+    }
+
+    /** The group a phone line belongs to (T5): the television's groups, so one header text serves both. */
+    fun phoneGroupOf(entry: PhoneMenuEntry): PlayerMenuGroup = when (entry) {
+        PhoneMenuEntry.LockScreen -> PlayerMenuGroup.Top
+        PhoneMenuEntry.PictureInPicture, PhoneMenuEntry.AirPlay, PhoneMenuEntry.PictureShape, PhoneMenuEntry.ResetZoom,
+        PhoneMenuEntry.RotatePicture, PhoneMenuEntry.Stereo, PhoneMenuEntry.Brightness,
+        -> PlayerMenuGroup.Picture
+        PhoneMenuEntry.PlayerVolume, PhoneMenuEntry.VolumeBoost, PhoneMenuEntry.NightMode,
+        PhoneMenuEntry.PassthroughOff, PhoneMenuEntry.EvenVolume,
+        -> PlayerMenuGroup.Sound
+        PhoneMenuEntry.Speed, PhoneMenuEntry.SleepTimer, PhoneMenuEntry.AbLoop, PhoneMenuEntry.RepeatVideo,
+        PhoneMenuEntry.Chapters, PhoneMenuEntry.NextChapter, PhoneMenuEntry.PreviousChapter, PhoneMenuEntry.NextFrame,
+        PhoneMenuEntry.PreviousFrame, PhoneMenuEntry.AddBookmark, PhoneMenuEntry.Bookmarks, PhoneMenuEntry.MarkIntro,
+        PhoneMenuEntry.RemoveIntroMark, PhoneMenuEntry.LoadSubtitleFile, PhoneMenuEntry.Decoder, PhoneMenuEntry.OtherEngine,
+        -> PlayerMenuGroup.Playback
+        PhoneMenuEntry.SaveFrame, PhoneMenuEntry.SaveToDownloads, PhoneMenuEntry.OpenInAnotherApp,
+        PhoneMenuEntry.CopyLinkAtTime, PhoneMenuEntry.MarkWatched, PhoneMenuEntry.AddToList,
+        -> PlayerMenuGroup.Library
+        PhoneMenuEntry.ReportStutter, PhoneMenuEntry.ReportWrongPicture, PhoneMenuEntry.PlaybackDetails,
+        -> PlayerMenuGroup.Help
     }
 }
 
