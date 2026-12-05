@@ -536,8 +536,8 @@ object SeriesShelf {
      * The film's own name for a tile that stands for several copies: "Night Train (2019)" rather
      * than whichever file name happened to be newest. The item's title when the name reads as nothing.
      */
-    fun filmTitle(item: MediaItem): String {
-        val name = episodeOf(item)
+    fun filmTitle(item: MediaItem, corrections: Map<String, VideoCorrection> = VideoCorrections.current): String {
+        val name = episodeOf(item, corrections)
         if (name.title.isBlank()) return item.title
         return if (name.year != null) "${name.title} (${name.year})" else name.title
     }
