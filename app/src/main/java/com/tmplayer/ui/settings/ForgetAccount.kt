@@ -45,6 +45,8 @@ suspend fun forgetAccount(context: Context, settings: SettingsStore, watchedStor
     withContext(Dispatchers.IO) {
         runCatching { com.tmplayer.online.OnlineSubtitles.current?.picks?.clear() }
         com.tmplayer.online.SubtitlePicks.wipe(java.io.File(context.filesDir, "online/picks.json"))
+        // The subtitle files loaded from the device for each video, and their copies.
+        com.tmplayer.online.FileSubtitlePicks.wipe(java.io.File(context.filesDir, "online/file-picks.json"))
     }
 }
 

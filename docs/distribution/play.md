@@ -167,7 +167,9 @@ play, and the user generated content rules. A removal can also come without a st
 - **Don't let the Data safety form drift** from the privacy page or the real behaviour (Sentry is
   opt in, the Telegram session stays on the device).
 - **Don't change the foreground service types or permissions** after approval without a new
-  declaration and video.
+  declaration and video. `READ_EXTERNAL_STORAGE` (up to Android 12 only) is declared for the TV
+  subtitle file browser, asked at the press of "Allow access to files" and never at launch; it needs
+  no declaration form. Never add `MANAGE_EXTERNAL_STORAGE`: it is for file managers and backup tools.
 - **Don't ignore a complaint.** Reply within the stated days, with a counter-notice if the claim is
   wrong. Don't upload a second listing or a second account to get around a removal: that
   endangers the whole developer account.
