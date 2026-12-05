@@ -12,6 +12,7 @@
 // browser that refuses it still sends); the screen is ui/FeedbackForm.tsx.
 
 import { buildBundle, suppliedParts, type Bundle } from '../logs.ts'
+import { MAX_SHOTS, check, mimeOf, shotMemory, type Shot } from './shots.ts'
 
 export const MAX_MESSAGE = 4000
 export const MAX_CONTACT = 120
@@ -133,6 +134,8 @@ export interface Report {
     facts: Facts
     /** The code of a log report the viewer sent to the inbox just before (`TMP-7K3Q`), or null. Nothing sets it until the web uploads logs (WB28). */
     logs: string | null
+    /** How many screenshots go after this report, one request each (0 to 3); the viewer saw them before Send. */
+    shots: number
 }
 
 /** The inbox's log report code (workers/log-inbox LOG_CODE); anything else is dropped, as the Worker drops it. */
@@ -142,7 +145,7 @@ const LOG_CODE = /^TMP-[23456789ABCDEFGHJKMNPQRSTUVWXYZ]{4}$/u
  * The report, or null when [problem] says it cannot go or [id] is not one. Nothing typed is ever
  * cut: too long is null, never half.
  */
-export function makeReport(id: string, kind: Kind, message: string, contact: string | null, facts: Facts, logs: string | null = null): Report | null {
+export function makeReport(id: string, kind: Kind, message: string, contact: string | null, facts: Facts, logs: string | null = null, shots = 0): Report | null {
     if (!ID.test(id)) return null
     if (problem(message, contact ?? '') !== null) return null
     return {
@@ -151,6 +154,7 @@ export function makeReport(id: string, kind: Kind, message: string, contact: str
         message: cleanMessage(message),
         contact: cleanLine(contact ?? '') || null,
         logs: typeof logs === 'string' && LOG_CODE.test(logs) ? logs : null,
+        shots: Number.isInteger(shots) ? Math.min(MAX_SHOTS, Math.max(0, shots)) : 0,
         facts: {
             version: cut(cleanLine(facts.version), 40),
             platform: cut(cleanLine(facts.platform), 60),
@@ -165,6 +169,7 @@ export function toJson(r: Report): string {
     const o: Record<string, unknown> = { v: 1, id: r.id, kind: r.kind, message: r.message }
     if (r.contact !== null) o.contact = r.contact
     if (r.logs !== null) o.logs = r.logs
+    if (r.shots > 0) o.shots = r.shots
     o.app = { version: r.facts.version, platform: r.facts.platform || 'other', device: r.facts.device, language: r.facts.language }
     return JSON.stringify(o)
 }
@@ -188,11 +193,13 @@ export function parseReport(text: unknown): Report | null {
         platform: fact('platform'),
         device: fact('device'),
         language: fact('language'),
-    }, typeof o.logs === 'string' ? o.logs : null)
+    }, typeof o.logs === 'string' ? o.logs : null, typeof o.shots === 'number' && Number.isInteger(o.shots) && o.shots >= 0 && o.shots <= MAX_SHOTS ? o.shots : 0)
 }
 
 /** The lines the confirm step shows, word for word what [toJson] holds, in the order the apps show them. */
 export interface ReviewLines {
+    /** How many screenshots follow the report. */
+    shots: number
     kind: Kind
     message: string
     /** Null when the viewer gave no way to reply. */
@@ -206,7 +213,7 @@ export function aboutLine(f: Facts): string {
 }
 
 export function reviewLines(r: Report): ReviewLines {
-    return { kind: r.kind, message: r.message, contact: r.contact, about: aboutLine(r.facts) }
+    return { shots: r.shots, kind: r.kind, message: r.message, contact: r.contact, about: aboutLine(r.facts) }
 }
 
 // ---- What the browser says about itself -------------------------------------------------------
@@ -377,6 +384,16 @@ export function feedbackUrl(address: string | null | undefined): string | null {
     return `${base}/v1/feedback`
 }
 
+/**
+ * The inbox's address for a screenshot (`https://host/v1/feedback/image?id=<draft id>&n=<1 to 3>`), or
+ * null where there is no inbox, or for an id or number that is not one.
+ */
+export function feedbackShotUrl(address: string | null | undefined, id: string, n: number): string | null {
+    const base = feedbackUrl(address)
+    if (base === null || !ID.test(id) || !Number.isInteger(n) || n < 1 || n > MAX_SHOTS) return null
+    return `${base}/image?id=${id}&n=${n}`
+}
+
 /** The build's address: set by vite.config.ts from LOG_UPLOAD_URL, the same one the apps read. */
 export const BUILT_IN_ADDRESS: string = typeof __LOG_UPLOAD_URL__ === 'string' ? __LOG_UPLOAD_URL__ : ''
 
@@ -456,6 +473,45 @@ export function poster(url: string, fetcher: typeof fetch = (...a) => fetch(...a
     }
 }
 
+export type ShotPoster = (id: string, n: number, shot: Shot) => Promise<Outcome>
+
+/**
+ * Sends one screenshot to the inbox ([address] is the build's one address), after its report was
+ * filed: the picture's own type as the content type, no cookies, no referrer, no redirects followed,
+ * at most [timeoutMs]. Never throws: no connection, a timeout and a blocked answer are `offline`.
+ */
+export function shotPoster(address: string | null | undefined, fetcher: typeof fetch = (...a) => fetch(...a), timeoutMs = 60_000, online: () => boolean = () => navigator.onLine !== false): ShotPoster {
+    return async (id, n, shot) => {
+        const url = feedbackShotUrl(address, id, n)
+        // A picture the inbox could not be asked for is refused here, never retried.
+        if (url === null || check(shot.bytes) !== null) return { kind: 'failed', status: 400 }
+        if (!online()) return { kind: 'offline' }
+        const controller = new AbortController()
+        const timer = setTimeout(() => controller.abort(), timeoutMs)
+        try {
+            const res = await fetcher(url, {
+                method: 'POST',
+                headers: { 'Content-Type': mimeOf(shot.type) },
+                body: shot.bytes as BodyInit,
+                cache: 'no-store',
+                credentials: 'omit',
+                referrerPolicy: 'no-referrer',
+                redirect: 'error',
+                signal: controller.signal,
+            })
+            let body = ''
+            try {
+                body = (await res.text()).slice(0, MAX_REPLY_CHARS)
+            } catch {}
+            return outcome(res.status, body, res.headers.get('Retry-After'))
+        } catch {
+            return { kind: 'offline' }
+        } finally {
+            clearTimeout(timer)
+        }
+    }
+}
+
 // ---- The draft ---------------------------------------------------------------------------------
 
 /**
@@ -470,20 +526,29 @@ export interface Draft {
     contact: string
     id: string
     pending: string | null
+    /** The report's code once the inbox filed it: what is left (its screenshots) goes without the report again. */
+    filed: string | null
+    /** How many of the screenshots the inbox took (taken or refused for good), so a retry sends only the rest. */
+    shotsDone: number
+    /** How many of those it would not take, for the result's line. */
+    shotsMissed: number
 }
 
 export const DRAFT_KEY = 'tmplayer-feedback'
 /** A stored draft bigger than this is not ours. */
 const MAX_STORED = 64 * 1024
 
-export const blankDraft = (kind: Kind = 'problem', random?: (n: number) => Uint8Array): Draft => ({ kind, message: '', contact: '', id: newId(random), pending: null })
+export const blankDraft = (kind: Kind = 'problem', random?: (n: number) => Uint8Array): Draft => ({ kind, message: '', contact: '', id: newId(random), pending: null, filed: null, shotsDone: 0, shotsMissed: 0 })
 
 /** Nothing worth keeping. */
-export const isBlank = (d: Draft) => d.message.trim() === '' && d.contact.trim() === '' && d.pending === null
+export const isBlank = (d: Draft) => d.message.trim() === '' && d.contact.trim() === '' && d.pending === null && d.filed === null
 
 export function encodeDraft(d: Draft): string {
     const o: Record<string, unknown> = { kind: d.kind, message: d.message, contact: d.contact, id: d.id }
     if (d.pending !== null) o.pending = d.pending
+    if (d.filed !== null) o.filed = d.filed
+    if (d.shotsDone > 0) o.shotsDone = d.shotsDone
+    if (d.shotsMissed > 0) o.shotsMissed = d.shotsMissed
     return JSON.stringify(o)
 }
 
@@ -506,8 +571,17 @@ export function decodeDraft(text: unknown): Draft | null {
         contact: typeof o.contact === 'string' ? stripLone(cut(o.contact, MAX_CONTACT * 2)) : '',
         id,
         pending,
+        filed: typeof o.filed === 'string' && FEEDBACK_CODE.test(o.filed) ? o.filed : null,
+        shotsDone: count(o.shotsDone),
+        shotsMissed: count(o.shotsMissed),
     }
 }
+
+/** A stored count: a whole number from 0 to the cap of screenshots, anything else is 0. */
+const count = (v: unknown): number => (typeof v === 'number' && Number.isInteger(v) ? Math.min(MAX_SHOTS, Math.max(0, v)) : 0)
+
+/** A feedback code as the inbox makes it. */
+const FEEDBACK_CODE = /^FB-[23456789ABCDEFGHJKMNPQRSTUVWXYZ]{4}-[23456789ABCDEFGHJKMNPQRSTUVWXYZ]{4}$/u
 
 /** Where the one draft lives: `localStorage` on a page, a variable in a test. A refused store loses nothing already sent. */
 export interface DraftStore {
@@ -595,7 +669,7 @@ export function saver(store: DraftStore, delay = SAVE_DELAY_MS, timers: Timers =
 // ---- Sending ---------------------------------------------------------------------------------
 
 export type Step =
-    | { step: 'sent'; code: string; duplicate: boolean }
+    | { step: 'sent'; code: string; duplicate: boolean; shotsSent: number; shotsMissed: number }
     /** Kept on this device for later; [wait] above 0 when it was the inbox's limit. */
     | { step: 'queued'; draft: Draft; wait: number }
     /** The inbox will never take it ([status]); the draft stays to edit. */
@@ -613,34 +687,76 @@ export const sending = (id: string) => inflight.has(id)
  * the device as `pending` before it goes, so a tab closed during the send sends the same one under
  * the same id on the next try. Sent clears the draft; a slow down, no connection or an inbox failing
  * keeps it queued; any other refusal keeps the words for editing.
+ *
+ * With [shots] and a [postShot] the pictures go only once the report is filed, one request each, in
+ * order, and the draft records how far they got (`filed`, `shotsDone`), so a line that drops between
+ * two keeps the report filed and the next try sends only the rest. A picture the inbox will never
+ * take (an inbox that does not know the route, a refusal) is counted as missed and the rest go on.
  */
-export function send(draft: Draft, facts: Facts, post: Poster, store: DraftStore): Promise<Step> {
+export function send(draft: Draft, facts: Facts, post: Poster, store: DraftStore, shots: readonly Shot[] = [], postShot: ShotPoster | null = null): Promise<Step> {
     const running = inflight.get(draft.id)
     if (running) return running
     const run = (async (): Promise<Step> => {
-        const report = makeReport(draft.id, draft.kind, draft.message, draft.contact, facts)
-        if (report === null) return { step: 'editing', problem: problem(draft.message, draft.contact) ?? 'empty' }
-        const json = toJson(report)
-        const kept: Draft = { ...draft, pending: json }
-        store.write(kept)
-        const out = await post(json)
-        if (out.kind === 'sent') {
-            store.write(null)
-            return { step: 'sent', code: out.code, duplicate: out.duplicate }
+        const pictures = postShot ? shots : []
+        let working = draft
+        let code = draft.filed
+        let duplicate = false
+        if (code === null) {
+            const report = makeReport(draft.id, draft.kind, draft.message, draft.contact, facts, null, pictures.length)
+            if (report === null) return { step: 'editing', problem: problem(draft.message, draft.contact) ?? 'empty' }
+            const json = toJson(report)
+            const kept: Draft = { ...draft, pending: json }
+            store.write(kept)
+            const out = await post(json)
+            if (out.kind !== 'sent') {
+                if (worthRetrying(out)) return { step: 'queued', draft: kept, wait: out.kind === 'slow' ? out.seconds : 0 }
+                const words: Draft = { ...draft, pending: null }
+                store.write(words)
+                return { step: 'refused', draft: words, status: out.kind === 'failed' ? out.status : 0 }
+            }
+            code = out.code
+            duplicate = out.duplicate
+            // Filed: what is left is only its pictures, which never send the words again (the report text stays, for how many were announced).
+            working = { ...kept, filed: code, shotsDone: 0, shotsMissed: 0 }
         }
-        if (worthRetrying(out)) return { step: 'queued', draft: kept, wait: out.kind === 'slow' ? out.seconds : 0 }
-        const words: Draft = { ...draft, pending: null }
-        store.write(words)
-        return { step: 'refused', draft: words, status: out.kind === 'failed' ? out.status : 0 }
+        const left = await sendShots(working, pictures, postShot, store)
+        if (left.wait !== null) return { step: 'queued', draft: left.draft, wait: left.wait }
+        store.write(null)
+        shotMemory.set(draft.id, [])
+        return { step: 'sent', code, duplicate, shotsSent: Math.max(0, pictures.length - left.draft.shotsMissed), shotsMissed: left.draft.shotsMissed }
     })().finally(() => inflight.delete(draft.id))
     inflight.set(draft.id, run)
     return run
 }
 
+/**
+ * The pictures of a filed [start], from the first the inbox has not taken. `wait` is null when all
+ * went (or were refused for good), else the seconds to wait (0 when the line is down): the draft is
+ * then kept with how far it got.
+ */
+async function sendShots(start: Draft, shots: readonly Shot[], postShot: ShotPoster | null, store: DraftStore): Promise<{ draft: Draft; wait: number | null }> {
+    let draft = start
+    if (!postShot || shots.length === 0) return { draft, wait: null }
+    store.write(draft)
+    while (draft.shotsDone < shots.length) {
+        const out = await postShot(draft.id, draft.shotsDone + 1, shots[draft.shotsDone])
+        if (out.kind !== 'sent') {
+            if (worthRetrying(out)) {
+                store.write(draft)
+                return { draft, wait: out.kind === 'slow' ? out.seconds : 0 }
+            }
+            draft = { ...draft, shotsMissed: draft.shotsMissed + 1 }
+        }
+        draft = { ...draft, shotsDone: draft.shotsDone + 1 }
+        store.write(draft)
+    }
+    return { draft, wait: null }
+}
+
 /** The draft after the viewer changed [change]: a changed draft that was tried before is a new one, with a new id. */
 export function edited(was: Draft, next: Draft): Draft {
     const changed = next.kind !== was.kind || next.message !== was.message || next.contact !== was.contact
-    return changed && was.pending !== null ? { ...next, id: newId(), pending: null } : next
+    return changed && (was.pending !== null || was.filed !== null) ? { ...next, id: newId(), pending: null, filed: null, shotsDone: 0, shotsMissed: 0 } : next
 }
 
 let formOpen = false
@@ -652,19 +768,31 @@ export const setFormOpen = (open: boolean) => {
 /**
  * Tries a report that was confirmed and is waiting, once, with no window: the connection was down
  * when the viewer pressed Send. Never while the form is open; the same id means a report that
- * did reach the inbox is not filed twice.
+ * did reach the inbox is not filed twice. Its pictures go too while the page still holds them (they
+ * are kept for the page's life only): in a page opened since, the report goes without the count of
+ * pictures it announced, and a filed report whose pictures are gone is cleared.
  */
-export async function flush(post: Poster, store: DraftStore): Promise<boolean> {
+export async function flush(post: Poster, store: DraftStore, postShot: ShotPoster | null = null): Promise<boolean> {
     if (formOpen) return false
     const draft = store.read()
-    if (!draft?.pending || sending(draft.id)) return false
-    const out = await post(draft.pending)
-    if (out.kind === 'sent' && !formOpen) {
-        // Only if the stored draft is still this one: typing since then is kept.
-        if (store.read()?.id === draft.id) store.write(null)
-        return true
+    if (!draft || sending(draft.id)) return false
+    const held = postShot ? shotMemory.get(draft.id) : []
+    let working = draft
+    if (draft.filed === null) {
+        if (!draft.pending) return false
+        // Pictures this page no longer has are not announced: the report says what it will really bring.
+        const wanted = parseReport(draft.pending)
+        const text = wanted && wanted.shots !== held.length ? toJson({ ...wanted, shots: held.length }) : draft.pending
+        const out = await post(text)
+        if (out.kind !== 'sent' || formOpen) return false
+        working = { ...draft, filed: out.code, shotsDone: 0, shotsMissed: 0 }
     }
-    return false
+    const left = await sendShots(working, held, postShot, store)
+    if (left.wait !== null || formOpen) return false
+    // Only if the stored draft is still this one: typing since then is kept.
+    if (store.read()?.id === draft.id) store.write(null)
+    shotMemory.set(draft.id, [])
+    return true
 }
 
 /** One retry, a minute after the page starts, and never on its own again (main.tsx). */
@@ -672,5 +800,5 @@ export const FLUSH_DELAY_MS = 60_000
 export function flushSoon(): void {
     const url = inboxUrl()
     if (!url) return
-    void flush(poster(url), localDraftStore()).catch(() => {})
+    void flush(poster(url), localDraftStore(), shotPoster(BUILT_IN_ADDRESS)).catch(() => {})
 }
