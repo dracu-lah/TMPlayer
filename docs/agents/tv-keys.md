@@ -74,6 +74,12 @@ Found while pinning the table (WP-69):
   every key to their own view. In the More panel on a TV, Page Up and Page Down (and Channel,
   Fast forward, Rewind) jump between its groups (`PlayerMorePanel`, `PlayerMenu.pageTarget`, WP-20):
   down to the next group's first line, up to this group's first line, then the one before.
+- **Subtitle file browser (TV).** A page of the subtitles panel (`SubtitleBrowserSheet`), no key of its
+  own: Up and Down walk the lines, OK opens a folder or loads a file, Back goes up one folder and
+  lands on the folder it left, then to the volumes, then leaves (to the track list, or closes when
+  opened from More). Page and Channel keys jump a screenful through `pageKeys`, as in every long list.
+  Reached without a key: the subtitles panel's "Browse files" line, and More, Load a subtitle file
+  where the television has no system picker.
 - **Stop, Channel and Media Next, Previous and Skip.** Stop saves the place and leaves like Back.
   Channel up and down, Next, Previous and Skip step the video (`PlayerRemoteKeys.episodeStep`), once
   per press. Page Up and Page Down step a chapter, or a minute without

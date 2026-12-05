@@ -80,6 +80,7 @@ import com.tmplayer.online.SubtitleHit
 import com.tmplayer.online.TranslationState
 import com.tmplayer.online.SubtitleNotice
 import com.tmplayer.online.SubtitleTarget
+import com.tmplayer.player.browse.SubtitleBrowserSheet
 import com.tmplayer.ui.components.ChoiceLine
 import com.tmplayer.ui.components.ChoiceColumns
 import com.tmplayer.ui.components.ChoiceList
@@ -133,7 +134,7 @@ class TrackPickerFragment : Fragment() {
         val service: com.tmplayer.ui.components.Service? = null,
     )
 
-    private enum class Page { Tracks, Online, Msone, SubMaker, Chat }
+    private enum class Page { Tracks, Online, Msone, SubMaker, Chat, Files }
 
     /** The groups a page's lines fall into, in order, with the heading each one carries. */
     private enum class Group(val heading: () -> String?) {
@@ -175,7 +176,8 @@ class TrackPickerFragment : Fragment() {
     @Composable
     private fun PickerPanel() {
         val startOnline = requireArguments().getBoolean(ARG_ONLINE)
-        var page by remember { mutableStateOf(if (startOnline) Page.Online else Page.Tracks) }
+        val startOnFiles = requireArguments().getBoolean(ARG_FILES)
+        var page by remember { mutableStateOf(if (startOnFiles) Page.Files else if (startOnline) Page.Online else Page.Tracks) }
         val touch = isTouch()
         val closeFocus = remember { FocusRequester() }
         val firstFocus = remember { FocusRequester() }
@@ -219,6 +221,7 @@ class TrackPickerFragment : Fragment() {
                             onOnline = { page = Page.Online },
                             onMsone = { page = Page.Msone },
                             onSubmaker = { page = Page.SubMaker },
+                            onFiles = { page = Page.Files },
                             onInPlace = { tick++ },
                             lookIcon = lookIcon,
                         )
@@ -236,16 +239,33 @@ class TrackPickerFragment : Fragment() {
                     FocusOnOpen(firstFocus)
                 }
             }
-            Page.Online -> OnlinePage(closeFocus, firstFocus, back, msone = false)
-            Page.Msone -> OnlinePage(closeFocus, firstFocus, { page = Page.Tracks }, msone = true)
-            Page.SubMaker -> OnlinePage(closeFocus, firstFocus, { page = Page.Tracks }, msone = false, submaker = true)
+            Page.Online -> OnlinePage(closeFocus, firstFocus, back, msone = false, onFiles = { page = Page.Files })
+            Page.Msone -> OnlinePage(closeFocus, firstFocus, { page = Page.Tracks }, msone = true, onFiles = { page = Page.Files })
+            Page.SubMaker -> OnlinePage(closeFocus, firstFocus, { page = Page.Tracks }, msone = false, submaker = true, onFiles = { page = Page.Files })
+            Page.Files -> {
+                val browse = host?.subtitleBrowse
+                if (browse == null) {
+                    LaunchedEffect(Unit) { page = Page.Tracks }
+                } else {
+                    SubtitleBrowserSheet(
+                        browse = browse,
+                        systemPicker = host?.pickSubtitleFile?.let { pick -> { close(); pick() } },
+                        onLeave = { if (startOnFiles) close() else page = Page.Tracks },
+                        onClose = ::close,
+                        onPick = { file ->
+                            host?.loadSubtitlePath(file)
+                            close()
+                        },
+                    )
+                }
+            }
             Page.Chat -> ChatPage(closeFocus, firstFocus) { if (chatHits.isEmpty() || startOnline) close() else page = Page.Tracks }
         }
     }
 
     // ---- the tracks ---------------------------------------------------------------------------
 
-    private fun trackLines(onChat: () -> Unit, onOnline: () -> Unit, onMsone: () -> Unit, onSubmaker: () -> Unit, onInPlace: () -> Unit, lookIcon: ImageVector): List<Line> {
+    private fun trackLines(onChat: () -> Unit, onOnline: () -> Unit, onMsone: () -> Unit, onSubmaker: () -> Unit, onFiles: () -> Unit, onInPlace: () -> Unit, lookIcon: ImageVector): List<Line> {
         val host = host ?: return emptyList()
         val player = host.trackPlayer ?: return emptyList()
         // Tracks the player cannot decode on this device: listed dimmed below, so a file with only
@@ -281,6 +301,7 @@ class TrackPickerFragment : Fragment() {
                     onlineLine(onOnline)?.let(::add)
                     msoneLine(onMsone)?.let(::add)
                     submakerLine(onSubmaker)?.let(::add)
+                    fileLines(onFiles).forEach(::add)
                 }
                 if (trackType == C.TRACK_TYPE_AUDIO && options.isNotEmpty()) addAll(timingLines(host, onInPlace))
                 return@buildList
@@ -296,6 +317,7 @@ class TrackPickerFragment : Fragment() {
                     onlineLine(onOnline)?.let(::add)
                     msoneLine(onMsone)?.let(::add)
                     submakerLine(onSubmaker)?.let(::add)
+                    fileLines(onFiles).forEach(::add)
                 }
                 return@buildList
             }
@@ -322,6 +344,7 @@ class TrackPickerFragment : Fragment() {
                 onlineLine(onOnline)?.let(::add)
                 msoneLine(onMsone)?.let(::add)
                 submakerLine(onSubmaker)?.let(::add)
+                fileLines(onFiles).forEach(::add)
             }
             addAll(timingLines(host, onInPlace))
             if (trackType == C.TRACK_TYPE_TEXT) addAll(styleLines(host, onInPlace, lookIcon))
@@ -369,6 +392,25 @@ class TrackPickerFragment : Fragment() {
     private fun submakerLine(onSubmaker: () -> Unit): Line? {
         if (OnlineSubtitles.current?.submakerOn != true) return null
         return Line("submaker", L.submakerSearch, L.submakerSearchDetail, icon = TmIcons.Search, service = com.tmplayer.ui.components.Service.SubMaker, group = Group.Online, onClick = onSubmaker)
+    }
+
+    /**
+     * A subtitle file from the device, on a television (the phone has the More menu's line and the
+     * system picker): "Browse files", always, and "Load a file" beside it where the system picker
+     * exists. Nothing where the host has no browser (a phone, the promo fixture).
+     */
+    private fun fileLines(onFiles: () -> Unit): List<Line> {
+        if (trackType != C.TRACK_TYPE_TEXT || host?.subtitleBrowse == null) return emptyList()
+        val picker = host?.pickSubtitleFile
+        return listOfNotNull(
+            Line("files", L.tracksBrowseFiles, L.tracksBrowseFilesDetail, icon = TmIcons.FolderOpen, group = Group.Online, onClick = onFiles),
+            picker?.let { pick ->
+                Line("file", L.playerLoadSubtitleFile, icon = TmIcons.Folder, group = Group.Online) {
+                    close()
+                    pick()
+                }
+            },
+        )
     }
 
     /** The offset now in force, under each timing line, so a press shows where it got to. */
@@ -461,7 +503,7 @@ class TrackPickerFragment : Fragment() {
      * with the gateway's own words under it, Check again, and a subtitle file of the viewer's own.
      */
     @Composable
-    private fun OnlinePage(closeFocus: FocusRequester, firstFocus: FocusRequester, onBack: () -> Unit, msone: Boolean, submaker: Boolean = false) {
+    private fun OnlinePage(closeFocus: FocusRequester, firstFocus: FocusRequester, onBack: () -> Unit, msone: Boolean, submaker: Boolean = false, onFiles: () -> Unit = {}) {
         val online = OnlineSubtitles.current ?: return close()
         // SubMaker's translations run outside this page: it only shows them, and starts or ends them.
         val jobs by online.translations.states.collectAsState()
@@ -634,6 +676,10 @@ class TrackPickerFragment : Fragment() {
                         close()
                         pick()
                     })
+                }
+                // On a television, with or without the system picker, the browser is the way to a file.
+                if (shown.hits.isEmpty() && (notice == null || msone) && host?.subtitleBrowse != null) {
+                    add(Line("files", L.tracksBrowseFiles, icon = TmIcons.FolderOpen, group = Group.Online, onClick = onFiles))
                 }
             }
             val focusKey = lines.firstOrNull { it.enabled }?.key
@@ -1029,6 +1075,8 @@ class TrackPickerFragment : Fragment() {
         return buildList {
             Translator.messages.formatter.trackLanguageVariant(format.language)?.let(::add)
             if (format.selectionFlags and C.SELECTION_FLAG_FORCED != 0) add(L.tracksForced)
+            // A file loaded from this device (or remembered from one): a small marker, so it is told from an online or embedded track.
+            if (format.id?.contains("external-") == true && host?.isSubtitleFromDevice(format.label) == true) add(L.tracksFromFile)
             when {
                 format.roleFlags and C.ROLE_FLAG_DESCRIBES_MUSIC_AND_SOUND != 0 -> add("SDH")
                 format.roleFlags and C.ROLE_FLAG_CAPTION != 0 -> add("CC")
@@ -1107,6 +1155,7 @@ class TrackPickerFragment : Fragment() {
         /** Earlier and Later: room for the word beside its arrow in half a phone's width. */
         private val STEP_PADDING = PaddingValues(horizontal = 12.dp, vertical = 8.dp)
         private const val ARG_ONLINE = "online"
+        private const val ARG_FILES = "files"
         private const val TAG = "track_picker"
         private const val BACK_STACK = "track_picker"
 
@@ -1134,14 +1183,16 @@ class TrackPickerFragment : Fragment() {
 
         /**
          * Opens the picker for [trackType] over [container]; with [online] straight on the
-         * subtitles' "Search online" results, which Back then closes.
+         * subtitles' "Search online" results, which Back then closes, or with [files] straight on
+         * the television's file browser, which Back leaves from its volumes.
          */
-        fun show(fm: FragmentManager, container: Int, trackType: Int, online: Boolean = false) {
+        fun show(fm: FragmentManager, container: Int, trackType: Int, online: Boolean = false, files: Boolean = false) {
             if (isOpen(fm) || fm.isStateSaved) return
             val picker = TrackPickerFragment().apply {
                 arguments = Bundle().apply {
                     putInt(ARG_TRACK_TYPE, trackType)
                     putBoolean(ARG_ONLINE, online)
+                    putBoolean(ARG_FILES, files)
                 }
             }
             fm.beginTransaction().add(container, picker, TAG).addToBackStack(BACK_STACK).commit()

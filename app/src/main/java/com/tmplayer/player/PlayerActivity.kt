@@ -418,9 +418,56 @@ class PlayerActivity : FragmentActivity(), TrackPickerHost {
     /** Subtitle files loaded from the phone; a field because its picker registers before start. */
     private val subtitleFiles = SubtitleFiles(this, { player }, { showGestureFeedback(it) }).also { files ->
         // A file of the viewer's own, or one from the chat, replaces any online pick remembered for this video (HX25).
-        files.onViewerChose = { OnlineSubtitles.current?.forgetPick(com.tmplayer.online.SubtitlePicks.keysOf(currentItem())) }
+        files.onViewerChose = {
+            val keys = com.tmplayer.online.SubtitlePicks.keysOf(currentItem())
+            OnlineSubtitles.current?.forgetPick(keys)
+            runCatching { filePicks.forget(keys) }
+        }
+        // A file from the device (the phone's picker or the television's browser) is remembered for this video.
+        files.onFilePicked = { file, name -> rememberFilePick(file, name) }
         // A growing translation is swapped in only when no scrub is under way (the swap rebuffers the video).
         files.isScrubbing = { controls?.isScrubbing == true || gestureScrubbing }
+    }
+
+    /** The subtitle file the viewer loaded from the device for each video, kept on this device only (see [FileSubtitlePicks]). */
+    private val filePicks by lazy { com.tmplayer.online.FileSubtitlePicks(File(filesDir, "online/file-picks.json")) }
+
+    /** The video's remembered subtitle file has been looked for: once per video. */
+    private var filePickChecked = false
+
+    private fun rememberFilePick(file: File, name: String) {
+        val keys = com.tmplayer.online.SubtitlePicks.keysOf(currentItem())
+        if (keys.isEmpty()) return
+        // A copy of up to 4 MB and a hash: not on the main thread.
+        lifecycleScope.launch(Dispatchers.IO) { runCatching { filePicks.remember(keys, name, file) } }
+    }
+
+    /**
+     * The subtitle file the viewer loaded from the device for this video before comes back by itself,
+     * as an online pick does (HX25), from its own copy. Not when an online pick is remembered too
+     * (choosing either forgets the other, so that is a stale state), and never a download or a
+     * network call: the copy is on the disk or there is nothing to do.
+     */
+    private fun restoreRememberedFile(current: Tracks) {
+        if (filePickChecked || current.groups.isEmpty() || player == null) return
+        filePickChecked = true
+        val keys = com.tmplayer.online.SubtitlePicks.keysOf(currentItem())
+        if (keys.isEmpty()) return
+        lifecycleScope.launch {
+            try {
+                val pick = withContext(Dispatchers.IO) {
+                    if (OnlineSubtitles.current?.picks?.recall(keys) != null) null else filePicks.recall(keys)
+                } ?: return@launch
+                if (isFinishing || isDestroyed || player == null) return@launch
+                suggestHandled = true
+                pickRestored = true
+                subtitleFiles.attachFile(pick.kept, pick.name, fromDevice = true)
+            } catch (e: kotlin.coroutines.cancellation.CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                com.tmplayer.platform.JobFailures.handle("restoreSubtitleFile", e)
+            }
+        }
     }
 
     /** A swipe scrub is under way (set by the gestures); see [SubtitleFiles.isScrubbing]. */
@@ -769,6 +816,7 @@ class PlayerActivity : FragmentActivity(), TrackPickerHost {
         suggestAction = null
         suggestHandled = false
         pickRestored = false
+        filePickChecked = false
         suggestMeteredOk = false
         suggestBusy = false
         suggestHits = emptyList()
@@ -5575,6 +5623,7 @@ class PlayerActivity : FragmentActivity(), TrackPickerHost {
             if (checkSoftwareDecode(tracks)) return
             restoreResumeTracks(tracks)
             applySettingsSubtitles(tracks)
+            restoreRememberedFile(tracks)
             restoreRememberedSubtitle(tracks)
             rememberTracks(tracks)
             subtitleFiles.onTracksChanged(tracks)
@@ -7303,12 +7352,17 @@ class PlayerActivity : FragmentActivity(), TrackPickerHost {
     }
 
     override fun onlineSubtitlePicked(hit: com.tmplayer.online.SubtitleHit, file: File) {
-        OnlineSubtitles.current?.rememberPick(com.tmplayer.online.SubtitlePicks.keysOf(currentItem()), hit, file)
+        val keys = com.tmplayer.online.SubtitlePicks.keysOf(currentItem())
+        // The latest choice wins: an online pick ends a remembered file.
+        runCatching { filePicks.forget(keys) }
+        OnlineSubtitles.current?.rememberPick(keys, hit, file)
     }
 
     override fun subtitleChoiceMade(off: Boolean, external: Boolean) {
-        val online = OnlineSubtitles.current ?: return
         val keys = com.tmplayer.online.SubtitlePicks.keysOf(currentItem())
+        // Off or an embedded track ends a remembered file; another side file leaves it.
+        if (!external) runCatching { filePicks.forget(keys) }
+        val online = OnlineSubtitles.current ?: return
         when {
             off -> online.rememberOff(keys)
             external -> online.clearOff(keys)
@@ -7325,8 +7379,29 @@ class PlayerActivity : FragmentActivity(), TrackPickerHost {
     override suspend fun attachChatSubtitle(hit: ChatSubtitles.Hit): String? =
         chatSubtitleLoader.attach(chatId, messageId, hit, mediaFileName.ifBlank { mediaTitle }, mediaCaption, handover = savable != false)
 
+    // The phone always has its picker; a television only where an app answers it (most sticks have none), and then beside the browser.
     override val pickSubtitleFile: (() -> Unit)?
-        get() = if (FormFactor.isTv(this)) null else ({ subtitleFiles.pick() })
+        get() = if (FormFactor.isTv(this) && !documentPickerAvailable(this)) null else ({ subtitleFiles.pick() })
+
+    /** The television's file browser over the real disk, made when the subtitle picker first asks (nothing is read before that). */
+    private val browseAccess by lazy {
+        val browser = com.tmplayer.player.browse.SubtitleBrowser(
+            com.tmplayer.player.browse.NioBrowseFs(),
+            com.tmplayer.player.browse.StorageRoots.forContext(this),
+        )
+        object : com.tmplayer.player.browse.SubtitleBrowseAccess {
+            override val browser = browser
+            override fun access() = com.tmplayer.player.browse.StorageRoots.access(this@PlayerActivity)
+            override fun requestAccess(done: (Boolean) -> Unit) = subtitleFiles.requestStorageAccess(done)
+        }
+    }
+
+    override val subtitleBrowse: com.tmplayer.player.browse.SubtitleBrowseAccess?
+        get() = if (FormFactor.isTv(this)) browseAccess else null
+
+    override fun loadSubtitlePath(file: com.tmplayer.player.browse.SubtitleBrowser.Resolved) = subtitleFiles.loadPath(file)
+
+    override fun isSubtitleFromDevice(label: String?): Boolean = subtitleFiles.isFromDevice(label)
 
     fun showTrackPicker(trackType: Int) {
         TrackPickerFragment.show(supportFragmentManager, R.id.overlay_container, trackType)
@@ -8536,7 +8611,8 @@ class PlayerActivity : FragmentActivity(), TrackPickerHost {
             rotatePicture = stereoOffered(),
             playerVolume = !castUp(),
             addToList = hasMessage(),
-            loadSubtitleFile = documentPickerAvailable(this@PlayerActivity),
+            // A television always has the line: the system picker where there is one, else the browser.
+            loadSubtitleFile = documentPickerAvailable(this@PlayerActivity) || FormFactor.isTv(this@PlayerActivity),
             passthroughOff = passthroughOffOffered(),
         )
         override fun shape() = videoScale
@@ -8673,7 +8749,9 @@ class PlayerActivity : FragmentActivity(), TrackPickerHost {
             PlayerMenuEntry.ReportStutter -> reportStutter()
             PlayerMenuEntry.ReportWrongPicture -> reportWrongPicture()
             PlayerMenuEntry.CopyLinkAtTime -> copyLinkAtTime()
-            PlayerMenuEntry.LoadSubtitleFile -> subtitleFiles.pick()
+            PlayerMenuEntry.LoadSubtitleFile ->
+                if (documentPickerAvailable(this)) subtitleFiles.pick()
+                else TrackPickerFragment.show(supportFragmentManager, R.id.overlay_container, C.TRACK_TYPE_TEXT, files = true)
             PlayerMenuEntry.MarkIntro -> markIntroTap()
             PlayerMenuEntry.RemoveIntroMark -> removeIntroMark()
             // Pages of the panel itself, opened there.

@@ -61,6 +61,19 @@ interface TrackPickerHost {
     val pickSubtitleFile: (() -> Unit)? get() = null
 
     /**
+     * The television's own file browser for a subtitle file, offered whatever the system picker does:
+     * most sticks have no picker, and those that do have one still reach a USB drive more easily here.
+     * Null on a phone, a tablet and the fixture, which keep the system picker.
+     */
+    val subtitleBrowse: com.tmplayer.player.browse.SubtitleBrowseAccess? get() = null
+
+    /** Loads a file the browser listed over the video, as a picked one would be. */
+    fun loadSubtitlePath(file: com.tmplayer.player.browse.SubtitleBrowser.Resolved) = Unit
+
+    /** Whether the subtitle track called [label] is a file loaded from this device, for its small marker. */
+    fun isSubtitleFromDevice(label: String?): Boolean = false
+
+    /**
      * Subtitle files posted in the video's chat, best first, for "In this chat" (EG-F48). Empty
      * when there are none, the device is offline, the kids lock leaves the chat out, or the host
      * has no chat (the fixture); the entry is then not drawn.
