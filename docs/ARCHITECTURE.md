@@ -372,6 +372,30 @@ is the same card as `UpdateDialog` with the store's words, on the phone, the tab
 (first button focused, the remote steps along). Settings keeps its check row and update row in
 the Play build and drops the GitHub-only switches (`SettingsNeed.UpdateFeed`).
 
+### The Supporter purchase (Google Play build only, T10b)
+
+One one-time, non-consumable product, `supporter`, that locks nothing: a thank-you and a badge.
+Telegram's sponsored messages stay on for everyone (API terms 3.3). The layers:
+
+- `Entitlements` (`core/pureMain`): the live `SupporterStatus` (None, Pending, Supporter), None by
+  default and in every build without a store. `SupporterBadge` (`ui/shared`) reads it: the
+  Settings account header, the phone's account menu and About's masthead.
+- `SupporterRecord` and `SupporterCache` (`core/pureMain`): the cached state, one `key=value` file
+  in `noBackupFilesDir` (`SupporterRecordFile`), never synced or backed up, trusted for 7 days
+  while Play cannot be asked; garbage reads as none (`GarbageInputTest`).
+- `SupporterBilling` (`core/commonMain`): the rules over a `BillingPort` (connect with doubling
+  retries, the price, restore, acknowledge on grant and on every start, Pending never granted,
+  a refund or revoke removes it, the thank-you only for a purchase made in this run). Held by
+  `SupporterBillingTest` with `FakeBilling`.
+- `StoreBilling` (`app/.../data/StoreBilling.kt`, on `Store.billing`): `PortStoreBilling` with
+  `PlayBillingPort` (`app/src/playlib`, Play Billing, created by `createStoreBilling` in `src/play`)
+  in the Play build; `NoStoreBilling` in every other, which has no billing library and no BILLING
+  permission (`StoreBillingFlavorTest`). MainActivity attaches itself for Play's sheet and asks
+  again on resume.
+- The Settings row (About page, `SettingsNeed.StoreBilling`, `supporterRowModel`) and
+  `SupporterThanks` (phone dialog, TV floating panel with Close focused). The row is drawn only
+  once Play answered, so a TV without Play never shows it.
+
 ## Constraints the design answers to
 
 The target device is a 1 GB RAM, 8 GB storage Android TV stick. That is why the app caches one

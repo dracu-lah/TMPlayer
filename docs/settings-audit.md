@@ -183,6 +183,7 @@ bounds a stream on a metered line for whoever set it; the setup choices' Mobile 
 | Send crash reports | `settings.crash_reports` | `_on/_off` | `crash_reports` | P T, build with a DSN |
 | Lawful use | `about.lawful_use` | `_detail` | none | P T |
 | Support | `About.SUPPORT_TITLE` | `settings.support_detail` | support counters | P T, ladder on |
+| Supporter | `supporter.title` | `supporter.detail` | Google Play's answer, a device-local cache | P T, Google Play build with Play on the device |
 | About TMPlayer | `settings.about` | `_detail` | none | P T |
 | Note | `settings.privacy_note` | none | none | P T |
 
