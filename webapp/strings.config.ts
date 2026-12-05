@@ -864,17 +864,12 @@ export const PAGE_STRINGS = [
     'grid.play_random',
     'grid.sort_last_played',
     'grid.sort_loaded_note',
-    // WB14 Rename a video (the apps' rename sheet).
-    'grid.rename',
+    // Fix this video (the apps' one sheet, 2026-12-05): name, match, the opt in title report (ui/FixSheet.tsx).
+    'fix',
     'grid.rename_copies_failed',
-    'grid.rename_detail',
-    'grid.rename_hint',
-    'grid.rename_reset',
-    'grid.rename_save',
-    'grid.rename_title',
-    // WB28 reads these when the title report has its inbox: the hook is ready and hidden (ui/RenameSheet.tsx).
-    'titles.menu',
-    'titles.menu_detail',
+    // The report's two lines, as the apps' review names them (shown once WB28's inbox exists).
+    'titles.file_name',
+    'titles.title_chosen',
     // WB15 Volume boost and Rotate picture (GitHub #33, #34).
     'player.label_rotate',
     'player.rotate_picture',

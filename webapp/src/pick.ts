@@ -28,6 +28,19 @@ export function decodePick(text: unknown): Pick | null {
     return null
 }
 
+/**
+ * The match a stored correction stands for, as the apps read it: "wrong" (No match) beats a pick,
+ * a pick comes next, else null (automatic). Outside data: anything else is null.
+ */
+export function decodeMatch(text: unknown): Pick | 'none' | null {
+    if (typeof text !== 'string') return null
+    if (text.slice(0, 4_000).split(/\r\n|\r|\n/).some((l) => l.trim() === 'wrong')) return 'none'
+    return decodePick(text)
+}
+
+/** The stored text for "No match": the apps' `wrong` line. */
+export const NO_MATCH = 'wrong'
+
 /** Whether `v` is a title the picker's worker answer can carry (guards what comes over the network). */
 export function isPick(v: unknown): v is Pick {
     const p = v as Pick | null

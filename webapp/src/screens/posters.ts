@@ -1,4 +1,4 @@
-import { pickOf, POSTERS } from '../store'
+import { noMatchOf, pickOf, POSTERS } from '../store'
 import { isPick, withPick, type PickedAsk } from '../pick'
 import { touch } from '../cacheBounds'
 import type { PosterAsk } from '../rules'
@@ -37,6 +37,8 @@ export interface Want {
  * the name asks nothing and nothing was picked.
  */
 export function askOf(item: { chatId: number; messageId: number; poster: PosterAsk | null; title: string }): PickedAsk | null {
+    // "No match" (the apps' Wrong match) beats everything: nothing is asked, the file's own name and picture stay.
+    if (noMatchOf(item.chatId, item.messageId)) return null
     const pick = pickOf(item.chatId, item.messageId)
     return pick ? withPick(item.poster, pick, item.title) : item.poster
 }
