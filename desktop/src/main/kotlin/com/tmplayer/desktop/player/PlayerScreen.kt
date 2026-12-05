@@ -312,6 +312,10 @@ private class PlayerUi(
     // The free zoom over the picture shape (PictureZoom), and the size of the area the picture is
     // drawn in, which its pointer positions and its clamp are measured against.
     var zoom by mutableStateOf(PictureZoom.NONE)
+
+    /** Each video's zoom for as long as this player lives (T15): the next episode and back finds it as left. */
+    val zoomMemory = com.tmplayer.player.ZoomMemory()
+    var zoomKey: String? = null
     var videoBox by mutableStateOf(androidx.compose.ui.unit.IntSize.Zero)
 
     var attempt by mutableIntStateOf(0)
@@ -481,6 +485,8 @@ private class PlayerSession(
     val castTitle = ui.castTitle
     val engineBlocked = ui.engineBlocked
     var zoom by ui::zoom
+    val zoomMemory get() = ui.zoomMemory
+    var zoomKey by ui::zoomKey
     var videoBox by ui::videoBox
     var attempt by ui::attempt
     var phase by ui::phase
@@ -640,7 +646,7 @@ private class PlayerSession(
     /** [next], held inside the picture, to mpv; [say] puts the figure up ("Zoom 135%"). */
     fun applyZoom(next: PictureZoom, say: Boolean) {
         val frame = zoomFrame()
-        val held = if (frame == null || !next.zoomed) PictureZoom.NONE else next.clampedTo(frame)
+        val held = if (frame == null || !next.changed) PictureZoom.NONE else next.clampedTo(frame)
         if (held != zoom) {
             zoom = held
             val (x, y) = frame?.let(held::mpvPan) ?: (0.0 to 0.0)
@@ -658,7 +664,7 @@ private class PlayerSession(
     }
 
     fun resetZoom(say: Boolean) {
-        if (!zoom.zoomed && !say) return
+        if (!zoom.changed && !say) return
         applyZoom(PictureZoom.NONE, say)
     }
 
@@ -1906,7 +1912,7 @@ private class PlayerSession(
         val p by latest
         // A resized window, another picture size or shape: the zoom stays, its move held inside.
         LaunchedEffect(videoBox, status.videoWidth, status.videoHeight, status.scale) {
-            if (zoom.zoomed) applyZoom(zoom, say = false)
+            if (zoom.changed) applyZoom(zoom, say = false)
         }
         val casting = activeEngine as? com.tmplayer.desktop.cast.CastPlaybackEngine
         if (casting == null) {
@@ -2621,8 +2627,19 @@ private fun PlayerSession.Opening() {
             }
             if (playing != null) Logger.i("PlayerStart", "open to playing ${System.currentTimeMillis() - openStartedAt} ms (file ${item.fileId})")
         }
-        // Every file opens whole; the engine puts mpv's own zoom back as it opens.
+        // Every file opens whole; the engine puts mpv's own zoom back as it opens. The video being left keeps
+        // its zoom, and a video that had one gets it back once its picture has a size (T15).
+        zoomMemory.remember(zoomKey, zoom)
+        zoomKey = com.tmplayer.player.ZoomMemory.keyOf(item.chatId, item.messageId, item.fileId)
         zoom = PictureZoom.NONE
+        val kept = zoomMemory.recall(zoomKey)
+        if (kept != null) {
+            launch {
+                kotlinx.coroutines.withTimeoutOrNull(30_000) { engine.state.first { it.opened && it.videoWidth > 0 } }
+                kotlinx.coroutines.delay(300)
+                if (activeEngine === engine.local && !screenLocked) applyZoom(kept, say = false)
+            }
+        }
         // What the file declares goes to the badges on its details page once mpv lists its tracks.
         // Not for Telegram's lighter copy, whose picture is not the upload the page is about.
         if (item.playingQuality == 0) engine.probeFor(item.id)

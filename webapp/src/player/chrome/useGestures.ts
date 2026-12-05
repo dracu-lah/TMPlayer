@@ -4,7 +4,7 @@
 import { createEffect, createSignal, onCleanup } from 'solid-js'
 import { t } from '../../i18n'
 import { fineRate } from '../extras'
-import { panBy, pinch as pinchZoom, settled, wheelSteps, zoomed, type Zoom } from '../zoom'
+import { enlarged, panBy, pinch as pinchZoom, settled, wheelSteps, zoomed, type Zoom } from '../zoom'
 import { DOUBLE_MS, FIXED_VOLUME, HOLD_MS, RUN_MS, SIDE, SLOP } from './parts'
 import type { usePicture } from './usePicture'
 import type { Ctl } from './types'
@@ -186,7 +186,7 @@ export function useGestures(d: GestureDeps) {
         if (!d.phone() && mouse) {
             d.show()
             // The mouse's drag moves an enlarged picture (the desktop app's pan); otherwise a move is only a move.
-            if (!down || e.pointerId !== down.id || !(e.buttons & 1) || (mode !== 'pan' && !(mode === 'tap' && zoomed(pic.zoom())))) return
+            if (!down || e.pointerId !== down.id || !(e.buttons & 1) || (mode !== 'pan' && !(mode === 'tap' && enlarged(pic.zoom())))) return
         }
         if (!down || e.pointerId !== down.id || mode === 'hold') return
         const p = local(e)
@@ -200,7 +200,7 @@ export function useGestures(d: GestureDeps) {
             try {
                 ;(e.currentTarget as HTMLElement).setPointerCapture?.(e.pointerId)
             } catch {}
-            if (zoomed(pic.zoom()) && pic.zoomAllowed()) {
+            if (enlarged(pic.zoom()) && pic.zoomAllowed()) {
                 // Enlarged, a drag moves the picture and the scrub waits until it is back at 100 per
                 // cent; an up or down drag from the side strips still sets brightness and volume.
                 const strip = !mouse && (down.x < w * SIDE || down.x > w * (1 - SIDE))
@@ -297,7 +297,8 @@ export function useGestures(d: GestureDeps) {
         if (now - lastTap.at < DOUBLE_MS && lastTap.zone === zone) {
             clearTimeout(tapTimer)
             lastTap.at = 0
-            if (zone === 'centre') d.togglePlay()
+            // Off its fit (T15), a double tap in the middle brings the picture back instead of playing or pausing.
+            if (zone === 'centre') (zoomed(pic.zoom()) ? pic.resetZoom() : d.togglePlay())
             else jump(zone, start.x, start.y)
             return
         }
