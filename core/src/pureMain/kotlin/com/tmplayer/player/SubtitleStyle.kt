@@ -122,9 +122,16 @@ enum class SubtitleBox(val percent: Int) {
     val label: String get() = if (this == Off) L.commonOff else L.subtitlesBoxPercent(percent)
 
     /** Black at [percent], as an ARGB colour; transparent for [Off]. */
-    val argb: Int get() = ((percent * 255 + 50) / 100) shl 24
+    val argb: Int get() = blackAt(percent)
 
     companion object {
+        /** Black at [percent] (clamped to 0..100) as an ARGB colour. */
+        fun blackAt(percent: Int): Int = ((percent.coerceIn(0, 100) * 255 + 50) / 100) shl 24
+
+        /** The step nearest to [percent], so a figure from the slider still names a step for the preset rows. */
+        fun nearest(percent: Int): SubtitleBox = entries.minByOrNull { kotlin.math.abs(it.percent - percent) } ?: Off
+
+
         /**
          * What a stored "box on" from before the darkness steps meant. The phone drew the box
          * at 75 % and the desktop at 70 %; the nearest step is Dark.
@@ -152,16 +159,62 @@ data class SubtitleStyle(
     val face: SubtitleFace = SubtitleFace.Default,
     val bold: Boolean = false,
     /**
-     * The size as a fine step, 50 to 250 per cent of Medium in tens (WP-29), or 0 to use the preset
+     * The size as a figure, 50 to 300 per cent of Medium (WP-29, a slider since T15), or 0 to use the preset
      * [size]. A style stored before the fine steps has 0 here, so nothing changes size on the upgrade;
      * [fineSizePercent] is the nearest step a preset stands for.
      */
     val sizePercent: Int = 0,
-    /** How far up the picture the bottom line sits, 0 to 30 per cent of its height, or -1 for the preset [position]. */
+    /** How far up the picture the bottom line sits, 0 to 50 per cent of its height, or -1 for the preset [position]. */
     val positionPercent: Int = -1,
     /** A colour of [CUSTOM_COLOURS] for the letters, or 0 for the preset [colour]. */
     val customColour: Int = 0,
+    /**
+     * The box's opacity as a free figure, 0 to 100 per cent, or -1 to use the step [boxLevel] stands
+     * for. A style stored before the slider has -1, so every old step keeps its darkness; a figure that
+     * is exactly a step is kept as that step ([withBoxOpacity]), so one look has one form.
+     */
+    val boxPercent: Int = -1,
+    /** The outline's or shadow's opacity, 0 to 100 per cent, or -1 for full (what both drew before the slider). */
+    val edgePercent: Int = -1,
 ) {
+    /** The box's opacity now, 0 to 100. */
+    val boxOpacity: Int get() = if (boxPercent >= 0) boxPercent else boxLevel.percent
+
+    /** The box as an ARGB colour: black at [boxOpacity]. */
+    val boxArgb: Int get() = SubtitleBox.blackAt(boxOpacity)
+
+    /** The edge's opacity now, 0 to 100. */
+    val edgeOpacity: Int get() = if (edgePercent >= 0) edgePercent else EDGE_FULL
+
+    /** The outline's colour as an ARGB: black at [edgeOpacity]. */
+    val edgeArgb: Int get() = SubtitleBox.blackAt(edgeOpacity)
+
+    /** The box's opacity set to [percent]; a figure that is a step is stored as the step. */
+    fun withBoxOpacity(percent: Int): SubtitleStyle {
+        val p = percent.coerceIn(0, 100)
+        val step = SubtitleBox.nearest(p)
+        return if (step.percent == p) copy(boxLevel = step, boxPercent = -1) else copy(boxLevel = step, boxPercent = p)
+    }
+
+    /** The edge's opacity set to [percent]; full is the default form. */
+    fun withEdgeOpacity(percent: Int): SubtitleStyle {
+        val p = percent.coerceIn(0, 100)
+        return copy(edgePercent = if (p == EDGE_FULL) -1 else p)
+    }
+
+    /** The size as a free figure, 50 to 300; 100 is Medium, kept as the preset. */
+    fun withSizePercent(percent: Int): SubtitleStyle {
+        val p = percent.coerceIn(SIZE_MIN, SIZE_MAX_PERCENT)
+        return if (p == 100) copy(size = SubtitleSize.Medium, sizePercent = 0) else copy(sizePercent = p)
+    }
+
+    /** The height of the bottom line as a free figure, 0 (the very bottom) to [POSITION_MAX] (the middle). */
+    fun withPositionPercent(percent: Int): SubtitleStyle {
+        val p = percent.coerceIn(0, POSITION_MAX)
+        val preset = SubtitlePosition.entries.firstOrNull { kotlin.math.round(it.bottomFraction * 100f).toInt() == p }
+        return if (preset != null) copy(position = preset, positionPercent = -1) else copy(positionPercent = p)
+    }
+
     /** The size against Medium: 1 at Medium, from the fine step when there is one. */
     val sizeScale: Float get() = if (sizePercent > 0) sizePercent / 100f else size.cueScale
 
@@ -199,16 +252,16 @@ data class SubtitleStyle(
     /** "#FFE14D" for [colourArgb]. */
     val colourHex: String get() = "#" + (colourArgb and 0xFFFFFF).toString(16).uppercase().padStart(6, '0')
 
-    /** One fine step larger or smaller ([direction] 1 or -1), held between 50 and 250 per cent. */
+    /** One fine step larger or smaller ([direction] 1 or -1), held between 50 and 300 per cent. */
     fun stepSize(direction: Int): SubtitleStyle =
         copy(sizePercent = (fineSizePercent + direction * SIZE_STEP).coerceIn(SIZE_MIN, SIZE_MAX_PERCENT))
 
-    /** The bottom line higher ([direction] 1) or lower (-1) by two per cent of the height, held between 0 and 30. */
+    /** The bottom line higher ([direction] 1) or lower (-1) by two per cent of the height, held between 0 and 50. */
     fun stepPosition(direction: Int): SubtitleStyle =
         copy(positionPercent = (positionNowPercent + direction * POSITION_STEP).coerceIn(0, POSITION_MAX))
 
     /** Whether there is a box at all. */
-    val box: Boolean get() = boxLevel != SubtitleBox.Off
+    val box: Boolean get() = boxOpacity > 0
 
     /** Nothing changed from the look subtitles have out of the box, so "Back to the default look" has nothing to do. */
     val isDefault: Boolean get() = this == SubtitleStyle()
@@ -224,7 +277,7 @@ data class SubtitleStyle(
 
     fun nextFace(): SubtitleStyle = copy(face = SubtitleFace.entries.cycle(face))
 
-    fun nextBox(): SubtitleStyle = copy(boxLevel = SubtitleBox.entries.cycle(boxLevel))
+    fun nextBox(): SubtitleStyle = SubtitleBox.entries.cycle(SubtitleBox.nearest(boxOpacity)).let { copy(boxLevel = it, boxPercent = -1) }
 
     /** "Regular" or "Bold". */
     val weightLabel: String get() = if (bold) L.subtitlesWeightBold else L.subtitlesWeightRegular
@@ -236,7 +289,7 @@ data class SubtitleStyle(
     fun summary(): String = listOfNotNull(
         if (sizePercent > 0) L.messages.formatter.scalePercent(sizePercent) else size.label,
         if (customColour != 0) colourHex else colour.label,
-        if (box) L.subtitlesBoxSummary(boxLevel.percent) else edge.label,
+        if (box) L.subtitlesBoxSummary(boxOpacity) else edge.label,
         face.label.takeIf { face != SubtitleFace.Default },
         weightLabel.takeIf { bold },
         if (positionPercent >= 0) L.messages.formatter.scalePercent(positionPercent) else position.label,
@@ -262,7 +315,7 @@ data class SubtitleStyle(
         add("sub-font" to font)
         add("sub-bold" to if (bold) "yes" else "no")
         if (box) {
-            add("sub-back-color" to mpvColour(boxLevel.argb))
+            add("sub-back-color" to mpvColour(boxArgb))
             add("sub-border-size" to "0")
             add("sub-shadow-offset" to "0")
             add("sub-border-style" to "background-box")
@@ -271,14 +324,15 @@ data class SubtitleStyle(
         add("sub-border-style" to "outline-and-shadow")
         when (edge) {
             SubtitleEdge.Outline -> {
-                add("sub-outline-color" to "#FF000000")
-                add("sub-border-size" to MPV_OUTLINE)
+                add("sub-outline-color" to mpvColour(edgeArgb))
+                // Nothing to see at 0 per cent: no border at all rather than a clear one.
+                add("sub-border-size" to if (edgeOpacity > 0) MPV_OUTLINE else "0")
                 add("sub-shadow-offset" to "0")
             }
             SubtitleEdge.Shadow -> {
                 add("sub-border-size" to "0")
-                add("sub-shadow-color" to MPV_SHADOW_COLOUR)
-                add("sub-shadow-offset" to MPV_SHADOW_OFFSET)
+                add("sub-shadow-color" to mpvColour(((MPV_SHADOW_ALPHA * edgeOpacity + 50) / 100) shl 24))
+                add("sub-shadow-offset" to if (edgeOpacity > 0) MPV_SHADOW_OFFSET else "0")
             }
             SubtitleEdge.None -> {
                 add("sub-border-size" to "0")
@@ -291,7 +345,11 @@ data class SubtitleStyle(
         /** What both players drew before the setting, in mpv's units of a 720 line frame. */
         const val MPV_OUTLINE = "2.5"
         const val MPV_SHADOW_OFFSET = "2"
-        const val MPV_SHADOW_COLOUR = "#C0000000"
+        /** The shadow's alpha at a full edge: 0xC0, mpv's "#C0000000", as before the slider. */
+        const val MPV_SHADOW_ALPHA = 192
+
+        /** The edge's opacity when nothing is stored. */
+        const val EDGE_FULL = 100
 
         /** "#B3000000" for black at 70 %. */
         fun mpvColour(argb: Int): String = "#" + (argb.toLong() and 0xFFFFFFFFL).toString(16).uppercase().padStart(8, '0')
@@ -315,6 +373,8 @@ data class SubtitleStyle(
             sizePercent: Long? = null,
             positionPercent: Long? = null,
             customColour: Long? = null,
+            boxPercent: Long? = null,
+            edgePercent: Long? = null,
         ) = SubtitleStyle(
             size = SubtitleSize.entries.firstOrNull { it.name == size } ?: SubtitleSize.Medium,
             boxLevel = SubtitleBox.entries.firstOrNull { it.name == boxLevel }
@@ -327,15 +387,17 @@ data class SubtitleStyle(
             sizePercent = sanitiseSizePercent(sizePercent),
             positionPercent = sanitisePositionPercent(positionPercent),
             customColour = sanitiseCustomColour(customColour),
+            boxPercent = sanitiseOpacity(boxPercent),
+            edgePercent = sanitiseOpacity(edgePercent),
         )
 
-        /** The fine size steps: 50 to 250 per cent of Medium in tens. */
+        /** The size, 50 to 300 per cent of Medium: a slider's figure, a stepper's tens (an older store only had tens up to 250). */
         const val SIZE_MIN = 50
-        const val SIZE_MAX_PERCENT = 250
+        const val SIZE_MAX_PERCENT = 300
         const val SIZE_STEP = 10
 
-        /** The bottom line's height, 0 to 30 per cent, by two. */
-        const val POSITION_MAX = 30
+        /** The bottom line's height, 0 (the very bottom) to 50 per cent (the middle); a stepper moves it by two. */
+        const val POSITION_MAX = 50
         const val POSITION_STEP = 2
 
         /**
@@ -349,10 +411,13 @@ data class SubtitleStyle(
 
         /** A stored size off the steps (or garbage) is no fine size: the preset stays. */
         fun sanitiseSizePercent(value: Long?): Int =
-            value?.takeIf { it in SIZE_MIN..SIZE_MAX_PERCENT && it % SIZE_STEP == 0L }?.toInt() ?: 0
+            value?.takeIf { it in SIZE_MIN..SIZE_MAX_PERCENT }?.toInt() ?: 0
 
         fun sanitisePositionPercent(value: Long?): Int =
             value?.takeIf { it in 0..POSITION_MAX }?.toInt() ?: -1
+
+        /** A stored opacity outside 0 to 100 (or none) is no figure: -1 keeps the step or the full edge. */
+        fun sanitiseOpacity(value: Long?): Int = value?.takeIf { it in 0..100 }?.toInt() ?: -1
 
         /** Only a colour of [CUSTOM_COLOURS], stored as its unsigned value, counts; anything else is the preset. */
         fun sanitiseCustomColour(value: Long?): Int {
@@ -375,7 +440,7 @@ data class SubtitleStyle(
             "size=${style.size.name}", "box=${style.boxLevel.name}", "pos=${style.position.name}",
             "col=${style.colour.name}", "edge=${style.edge.name}", "face=${style.face.name}",
             "bold=${if (style.bold) 1 else 0}", "sp=${style.sizePercent}", "pp=${style.positionPercent}",
-            "cc=${storedColour(style.customColour)}",
+            "cc=${storedColour(style.customColour)}", "bp=${style.boxPercent}", "ep=${style.edgePercent}",
         ).joinToString(";")
 
         /** Null for nothing stored, or anything cut short, wrong typed, too long or not a look at all. */
@@ -393,6 +458,7 @@ data class SubtitleStyle(
                 colour = parts["col"], edge = parts["edge"], face = parts["face"], bold = parts["bold"] == "1",
                 sizePercent = parts["sp"]?.toLongOrNull(), positionPercent = parts["pp"]?.toLongOrNull(),
                 customColour = parts["cc"]?.toLongOrNull(),
+                boxPercent = parts["bp"]?.toLongOrNull(), edgePercent = parts["ep"]?.toLongOrNull(),
             )
         }
 
