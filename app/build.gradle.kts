@@ -247,7 +247,9 @@ android {
             // Reading the task names at configuration time is what makes that possible; it is
             // also the one thing here that would need rethinking if the configuration cache is
             // ever switched on in gradle.properties.
-            isEnable = gradle.startParameter.taskNames.any { it.contains("Release") }
+            // Not for a bundle (the Google Play build): AGP refuses an app bundle with per-ABI APKs
+            // switched on, and Play cuts each device its own ABI from the bundle anyway.
+            isEnable = gradle.startParameter.taskNames.any { it.contains("Release") && !it.contains("bundle", ignoreCase = true) }
             reset()
             include(*releaseAbis.toTypedArray())
             isUniversalApk = true
