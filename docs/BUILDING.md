@@ -281,8 +281,9 @@ stable line for minSdk 23).
   compiled as Kotlin). AGP 9 also only makes unit test tasks for the tested build type, so the
   app's tests are `:app:testDebugUnitTest` and there is no `testReleaseUnitTest`.
 - **Kotlin and AGP compatibility.** The Kotlin Gradle plugin's own table lists 2.5.0 as fully
-  supported with Gradle up to 9.8.1 and AGP up to 9.4.1; if a later Gradle or AGP bump
-  misbehaves, that is the officially tested pair to fall back to. Check
+  supported with Gradle up to 9.8.1 and AGP up to 9.4.1. Gradle 9.9.3 (2026-12-05) is one minor
+  above it and builds, tests and packages everything here with no compatibility warning, so it is
+  used; if a later Gradle or AGP bump misbehaves, the table's pair is the one to fall back to. Check
   https://kotlinlang.org/docs/gradle-configure-project.html before moving either.
 - **`:core` and `:ui` use `com.android.kotlin.multiplatform.library`**, AGP's plugin for the
   Android target of a Kotlin Multiplatform library, configured in `kotlin { android { } }`
