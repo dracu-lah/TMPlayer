@@ -31,6 +31,8 @@ const SETTINGS = {
     // Reduce motion and High contrast: Automatic follows the system, On and Off are the viewer's word.
     reduceMotion: z.enum(['auto', 'on', 'off']),
     contrast: z.enum(['auto', 'on', 'off']),
+    // The apps' group_episode_versions: one row per episode with a versions chip (on by default).
+    groupVersions: z.boolean(),
     // The order of Home's rows (HomeOrder.kt) is text; anything else, or an absurd length, is no order.
     homeOrder: z.string().check(z.maxLength(100_000)),
 }

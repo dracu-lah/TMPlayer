@@ -20,13 +20,20 @@ export function getResume(chatId: number, messageId: number): Promise<Resume | u
     return read<unknown>(`resume:${id(chatId, messageId)}`).then((r) => cleanResume(r) ?? undefined)
 }
 
-/** The position, or, near the end, the video as watched and its position dropped. */
-export function saveResume(r: Omit<Resume, 'time'>) {
+/**
+ * The position, or, near the end, the video as watched and its position dropped. `also` are the
+ * episode's other versions (issue #43): an episode is watched as a whole, so each shows watched too.
+ */
+export function saveResume(r: Omit<Resume, 'time'>, also: readonly { chatId: number; messageId: number }[] = []) {
     const key = id(r.chatId, r.messageId)
     if (r.length > 0 && r.position > r.length - 30) {
         remove(`resume:${key}`)
         write(`watched:${key}`, Date.now())
         keepLast({ key, watched: Date.now() })
+        for (const v of also.slice(0, ALSO_MAX)) {
+            const other = id(v.chatId, v.messageId)
+            if (other !== key) write(`watched:${other}`, Date.now())
+        }
     } else if (r.position > 10) {
         const resume = { ...r, position: Math.floor(r.position), time: Date.now() }
         write(`resume:${key}`, resume)
@@ -112,13 +119,21 @@ export async function touches(): Promise<{ ids: string[]; times: number[] }> {
     return { ids: newest.map(([k]) => k), times: newest.map(([, t]) => t) }
 }
 
-/** Marks a video watched (its place forgotten, as finishing it does) or not watched. */
-export function setWatched(chatId: number, messageId: number, on: boolean) {
-    const key = id(chatId, messageId)
-    if (on) {
-        remove(`resume:${key}`)
-        write(`watched:${key}`, Date.now())
-    } else remove(`watched:${key}`)
+/** The most other versions of one episode a mark reaches: a post forwarded a thousand times is not a thousand marks. */
+const ALSO_MAX = 60
+
+/**
+ * Marks a video watched (its place forgotten, as finishing it does) or not watched. `also` are the
+ * episode's other versions (issue #43), marked or unmarked with it so every version shows the same.
+ */
+export function setWatched(chatId: number, messageId: number, on: boolean, also: readonly { chatId: number; messageId: number }[] = []) {
+    for (const v of [{ chatId, messageId }, ...also.slice(0, ALSO_MAX)]) {
+        const key = id(v.chatId, v.messageId)
+        if (on) {
+            remove(`resume:${key}`)
+            write(`watched:${key}`, Date.now())
+        } else remove(`watched:${key}`)
+    }
     setWatchedTick(watchedTick() + 1)
 }
 

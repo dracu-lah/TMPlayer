@@ -26,6 +26,7 @@ import { t, waitPhrase } from '../i18n'
 import { watchStutter, type StutterWatch } from './stutter-watch'
 import { form } from '../form'
 import { Icon } from '../ui/Icon'
+import { siblingsOf } from '../tg/episodeVersions'
 import { dropResume, getResume, isWatched, saveResume as storeResume, setWatched, settings } from '../store'
 import { activeId, beforeSwitch } from '../accounts'
 import type { VideoItem, WatchInfo } from '../tg/types'
@@ -108,6 +109,8 @@ export function Player(props: {
     /** How much of the file has arrived (0 to 1); null once all of it has. */
     const [loaded, setLoaded] = createSignal<number | null>(null)
     const [watched, setWatchedNow] = createSignal(false)
+    // The episode's other versions (issue #43): finishing or marking one marks them all, as the apps do.
+    const siblings = () => (settings().groupVersions ? siblingsOf(props.info, item) : [])
     /** Marked watched from the menu: the place is not saved again on leaving, or the video would be back in Continue. */
     let markedWatched = false
 
@@ -126,7 +129,7 @@ export function Player(props: {
         if (!(position > 0) || markedWatched) return
         const length = video.duration && isFinite(video.duration) ? video.duration : source().duration
         const value = kept && Math.abs(kept.at - position) < 1.5 ? kept.value : position
-        storeResume({ chatId: item.chatId, messageId: item.messageId, position: value, length })
+        storeResume({ chatId: item.chatId, messageId: item.messageId, position: value, length }, siblings())
     }
 
     const fail = (e: unknown) => {
@@ -870,7 +873,7 @@ export function Player(props: {
                             watched,
                             markWatched: (on) => {
                                 markedWatched = on
-                                setWatched(item.chatId, item.messageId, on)
+                                setWatched(item.chatId, item.messageId, on, siblings())
                                 setWatchedNow(on)
                             },
                         }}

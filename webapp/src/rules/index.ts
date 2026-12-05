@@ -42,6 +42,7 @@ export type WebTopicBudget = Plain<core.WebTopicBudget>
 export type WebTopicChat = Plain<core.WebTopicChat>
 export type WebTopic = Plain<core.WebTopic>
 export type WebTopicHit = Plain<core.WebTopicHit>
+export type WebVersion = Plain<core.WebVersion>
 
 let loading: Promise<Rules> | null = null
 

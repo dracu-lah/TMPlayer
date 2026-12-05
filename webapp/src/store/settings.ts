@@ -34,6 +34,8 @@ export interface Settings {
     rememberSearches: boolean
     reduceMotion: 'auto' | 'on' | 'off'
     contrast: 'auto' | 'on' | 'off'
+    /** The 1080p and 720p files of one episode are one row with a versions chip (the apps' `group_episode_versions`, issue #43), on by default; off, every file is a row of its own. */
+    groupVersions: boolean
     /** The order of Home's rows (the apps' HomeOrder): row keys, comma separated; empty is Home's own order. */
     homeOrder: string
 }
@@ -58,6 +60,7 @@ export const DEFAULTS: Settings = {
     rememberSearches: true,
     reduceMotion: 'auto',
     contrast: 'auto',
+    groupVersions: true,
     homeOrder: '',
 }
 
