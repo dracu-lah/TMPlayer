@@ -4,7 +4,7 @@ import com.tmplayer.desktop.os.OsInfo
 import java.io.File
 
 /**
- * The TDLib that tdl-coroutines 15.0.0 ships for macOS links OpenSSL 3 dynamically, by the path it
+ * The TDLib that tdl-coroutines 15.0.0 shipped for macOS linked OpenSSL 3 dynamically, by the path it
  * had on the machine that built it (`/opt/homebrew/opt/openssl@3/...`), and macOS has no public
  * libssl of its own: on a Mac without that Homebrew formula, sign in failed with "Library not
  * loaded" (upstream g000sha256/tdl-coroutines#163). The build rewrites those references, and the
@@ -12,6 +12,10 @@ import java.io.File
  * `libssl.3.dylib` with the same `@rpath` install names in the app's macOS resources. Loading them
  * here, before the first TdlClient, is what TDLib's references then resolve to; `@rpath/libjvm.dylib`
  * is the JVM already running.
+ *
+ * From tdl-coroutines 16.0.0 the macOS TDLib links OpenSSL statically (17.0.0's loads only
+ * /usr/lib libraries), so this preload no longer feeds TDLib; it stays until a Mac run confirms
+ * the app signs in without it.
  */
 object MacOpenSsl {
 

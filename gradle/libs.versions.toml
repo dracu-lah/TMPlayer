@@ -5,7 +5,7 @@
 # table lists AGP up to 9.3.1 and Gradle up to 9.7.0 as fully supported; 9.4.1 on Gradle 9.8.1
 # builds and tests cleanly here, and 9.3.x on Gradle 9.7.x is the tested pair to fall back to.
 agp = "9.4.1"
-# tdl-coroutines 15.0.0 is built against kotlin-stdlib 2.4.10, so the compiler has to be at least 2.4.
+# tdl-coroutines 17.0.0 is built against kotlin-stdlib 2.4.21, so the compiler has to be at least 2.4.
 # The Kotlin Gradle plugin still comes from here: AGP 9 builds :app with it, and :core, :ui and
 # :desktop apply the multiplatform and jvm plugins at this version.
 kotlin = "2.4.21"
@@ -15,7 +15,7 @@ composeBom = "2026.09.00"
 tvMaterial = "1.1.0"
 lifecycle = "2.11.0"
 coroutines = "1.11.0"
-tdl = "15.0.0"
+tdl = "17.0.0"
 zxing = "3.5.4"
 # 1.8.0 was the release that began surfacing transient AudioTrack underruns as visible
 # freeze-then-resume buffering; 1.9.1 added the 100 ms grace period that debounces them, which is
@@ -81,8 +81,9 @@ slf4j = "2.0.20"
 # Casting to a Chromecast or Google TV from the phone (CP73): Google's Cast framework and the
 # MediaRouter it finds receivers with. The regular APK only; an F-Droid build has neither
 # (app/build.gradle.kts, fdroidBuild).
-# JSON for the shared core's documents. At the version Kotlin 2.4 and Compose 1.12 resolve to.
-kotlinxSerialization = "1.11.0"
+# JSON for the shared core's documents. At the version tdl-coroutines 17.0.0 brings in (it would win
+# on Android and the JVM anyway), so the js and iOS targets build against the same one.
+kotlinxSerialization = "1.12.0"
 playServicesCast = "22.3.1"
 # Play In-App Updates (the Play build only, see StoreUpdates in :app). 2.1.0 is the newest stable
 # (checked 2026-12-05 on Google Maven); FakeAppUpdateManager for the tests is inside app-update itself.
