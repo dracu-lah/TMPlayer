@@ -54,7 +54,7 @@ object TraceFacts {
         "Ladder" to listOf("class", "rung", "visited", "hops"),
         "Decoder" to listOf(
             "dec.name", "dec.hw", "dec.sw", "dec.vendor", "dec.alias", "dec.instances", "dec.levels",
-            "dec.perf", "dec.fits", "dec.fps",
+            "dec.perf", "dec.fits", "dec.fps", "dec.error",
         ),
         "Codec output" to listOf("out.standard", "out.transfer", "out.range", "out.size", "out.crop", "out.fps", "out.pixfmt"),
         "Counters" to listOf(
