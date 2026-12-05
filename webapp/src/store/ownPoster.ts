@@ -4,7 +4,7 @@
 // read or written on the web. At most MAX_COUNT are kept; none is evicted to make room.
 import { createSignal } from 'solid-js'
 import { del, get, set } from 'idb-keyval'
-import { fits, VIDEO } from '../ownPoster'
+import { fits, putAll, VIDEO } from '../ownPoster'
 import { id, raw, read, stor, write } from './kv'
 
 const INDEX = 'ownposters'
@@ -54,9 +54,9 @@ export async function putOwnPosters(videos: readonly { chatId: number; messageId
     try {
         const bytes = await jpeg.arrayBuffer()
         const next = new Set(ids())
-        for (const v of videos) {
-            const key = id(v.chatId, v.messageId)
-            await raw((db) => set(stor(IMAGE + key), bytes, db))
+        const keys = videos.map((v) => id(v.chatId, v.messageId))
+        await putAll(keys, ids(), (key) => raw((db) => set(stor(IMAGE + key), bytes, db)), (key) => raw((db) => del(stor(IMAGE + key), db)))
+        for (const key of keys) {
             forgetUrl(key)
             next.add(key)
         }

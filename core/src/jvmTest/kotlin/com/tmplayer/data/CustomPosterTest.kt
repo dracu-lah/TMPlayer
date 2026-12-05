@@ -211,4 +211,22 @@ class CustomPosterTest {
         assertEquals(listOf(1f, 0f, 0f, 0f, 1f, 0f), CustomPoster.uprightMatrix(0, w, h).toList())
         assertEquals(listOf(1f, 0f, 0f, 0f, 1f, 0f), CustomPoster.uprightMatrix(99, w, h).toList())
     }
+
+    @Test
+    fun `a decoder samples a long strip down so it never holds the whole picture at full size`() {
+        // 999 x 16000: the cut is 999 wide, so the old rule sampled by 1 and held 16 M pixels (64 MB).
+        val crop = CustomPoster.cropFor(999, 16_000)!!
+        val sample = CustomPoster.sampleFor(999, 16_000, crop)
+        assertTrue("sample $sample", sample >= 2)
+        assertTrue((999 / sample).toLong() * (16_000 / sample) <= CustomPoster.DECODE_PIXELS)
+        // The cut stays within a tenth of the result's width.
+        assertTrue(crop.width / sample >= crop.outWidth * 9 / 10)
+        // An ordinary photo is sampled as before: as far as the cut (2000 wide) is still 500 wide.
+        val photo = CustomPoster.cropFor(4_000, 3_000)!!
+        assertEquals(4, CustomPoster.sampleFor(4_000, 3_000, photo))
+        // A small picture and a poster-sized one are not sampled at all, and garbage sizes never loop.
+        assertEquals(1, CustomPoster.sampleFor(200, 300, CustomPoster.cropFor(200, 300)!!))
+        assertEquals(1, CustomPoster.sampleFor(500, 750, CustomPoster.cropFor(500, 750)!!))
+        assertEquals(1, CustomPoster.sampleFor(0, 0, photo.copy(width = 1, outWidth = 1)))
+    }
 }

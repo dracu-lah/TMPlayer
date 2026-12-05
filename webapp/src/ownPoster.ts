@@ -169,3 +169,24 @@ export const VIDEO = /^-?\d{1,20}:\d{1,12}$/
 
 /** Whether `count` pictures plus `adding` new ones fit under `MAX_COUNT`. */
 export const fits = (count: number, adding: number): boolean => count + adding <= MAX_COUNT
+
+/**
+ * Writes every key in `keys` with `put`, all or none: when one write fails (a full disk after the
+ * second of three copies), the keys of this call that were not there before (`had`) are removed
+ * with `drop` and the failure is passed on, so no blob is left that the index does not list.
+ * Returns the keys written.
+ */
+export async function putAll(keys: readonly string[], had: ReadonlySet<string>, put: (key: string) => Promise<void>, drop: (key: string) => Promise<void>): Promise<string[]> {
+    const written: string[] = []
+    try {
+        for (const key of keys) {
+            written.push(key)
+            await put(key)
+        }
+        return written
+    } catch (e) {
+        // The key being written may be half there too, so it is dropped with the finished ones.
+        await Promise.all(written.filter((key) => !had.has(key)).map((key) => drop(key).catch(() => {})))
+        throw e
+    }
+}

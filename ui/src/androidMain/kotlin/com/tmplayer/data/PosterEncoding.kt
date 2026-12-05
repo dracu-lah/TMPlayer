@@ -23,9 +23,9 @@ internal fun encodeOwnPoster(bytes: ByteArray, picture: CustomPoster.Probe.Pictu
         val turned = picture.orientation in 5..8
         val rawWidth = if (turned) picture.height else picture.width
         val rawHeight = if (turned) picture.width else picture.height
-        // Sampling halves: stop while the cut would still be at least as wide as the result.
-        var sample = 1
-        while (crop.width / (sample * 2) >= crop.outWidth) sample *= 2
+        // Sampling halves while the cut stays at least as wide as the result, and a long strip is
+        // sampled further so the whole picture never decodes at 64 MB or more ([CustomPoster.sampleFor]).
+        val sample = CustomPoster.sampleFor(rawWidth, rawHeight, crop)
         val options = BitmapFactory.Options().apply {
             inSampleSize = sample
             inPreferredConfig = Bitmap.Config.ARGB_8888

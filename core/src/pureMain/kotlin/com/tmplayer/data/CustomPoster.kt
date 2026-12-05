@@ -104,6 +104,26 @@ object CustomPoster {
         return Crop((width - cutWidth) / 2, (height - cutHeight) / 2, cutWidth, cutHeight, outWidth, outHeight)
     }
 
+    /** The most pixels a sampled decode holds for the cut: 4 million is 16 MB as ARGB, safe on a 1 GB TV. */
+    const val DECODE_PIXELS: Long = 4_000_000L
+
+    /**
+     * The power of two a decoder samples a [rawWidth] by [rawHeight] picture down by for [crop]: as far as the
+     * cut stays at least [Crop.outWidth] wide, then, for a long strip whose cut is narrow but whose
+     * picture is huge, further while the decode would hold more than [DECODE_PIXELS] and the cut
+     * stays within a tenth of the result's width (so nothing is blurred visibly).
+     */
+    fun sampleFor(rawWidth: Int, rawHeight: Int, crop: Crop): Int {
+        var sample = 1
+        while (crop.width / (sample * 2) >= crop.outWidth) sample *= 2
+        while ((rawWidth / sample).toLong() * (rawHeight / sample) > DECODE_PIXELS &&
+            sample < 1024 && crop.width / (sample * 2) >= crop.outWidth * 9 / 10
+        ) {
+            sample *= 2
+        }
+        return sample
+    }
+
     /**
      * The 2 by 3 matrix (x', y' = a x + b y + c, d x + e y + f, as `[a, b, c, d, e, f]`) that stands a
      * [width] by [height] picture upright for EXIF [orientation] 1 to 8. The platforms draw with it,
