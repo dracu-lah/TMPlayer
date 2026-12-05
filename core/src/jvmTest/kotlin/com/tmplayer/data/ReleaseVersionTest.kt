@@ -92,6 +92,31 @@ class ReleaseVersionTest {
         assertFalse(ReleaseVersion.isTest("nonsense"))
     }
 
+    @Test
+    fun `a store's version code reads back as the version name`() {
+        assertEquals("1.28.2", ReleaseVersion.fromAndroidCode(1280299))
+        assertEquals("1.28.2-beta.1", ReleaseVersion.fromAndroidCode(1280201))
+        assertEquals("1.0.0", ReleaseVersion.fromAndroidCode(1000099))
+        // The round trip holds for every version the table lists that has a code and no dev stage.
+        for (case in cases) {
+            val code = case.code ?: continue
+            val back = ReleaseVersion.fromAndroidCode(code) ?: continue
+            assertEquals("${case.version} -> $code", code, ReleaseVersion.androidCode(back))
+        }
+    }
+
+    @Test
+    fun `a version code that is not of the scheme has no name, whatever it is`() {
+        for (code in listOf(Int.MIN_VALUE, -1, 0, 1, 999_999, 1280200, Int.MAX_VALUE)) {
+            val name = ReleaseVersion.fromAndroidCode(code)
+            // Whatever comes back must itself be a version of the scheme; the rest is null, never a throw.
+            if (name != null) assertEquals(code, ReleaseVersion.androidCode(name))
+        }
+        assertEquals(null, ReleaseVersion.fromAndroidCode(0))
+        assertEquals(null, ReleaseVersion.fromAndroidCode(1280200))
+        assertEquals(null, ReleaseVersion.fromAndroidCode(-5))
+    }
+
     /** An MSI version as a number Windows Installer would order the same way. */
     private fun msi(version: String): Long {
         val (major, minor, build) = ReleaseVersion.installerVersion(version)!!.split('.').map(String::toLong)
