@@ -210,35 +210,87 @@ internal fun Versions(
         }
     }
     if ((sheet != null || tv) && open) {
-        val cover = rememberCover(item)
-        val wide = com.tmplayer.ui.online.rememberMeta(item, showOnly = true)?.wideUrl
-        val art = rememberArtItem(item)
-        val source = remember(item.id, art, cover, wide) {
-            com.tmplayer.ui.components.BackdropSource(art.miniThumbnail, art.thumbnailFileId, cover, wide)
-        }
-        if (tv) {
-            TvCopiesPage(
+        CopiesOverlay(item, files, chatTitle, tv, onClose = { open = false }, list = list)
+    }
+}
+
+/**
+ * The copies list over the page: a phone's and the desktop's full screen sheet, a television's page
+ * of its own, the video's picture and title at its top. Shared by [Versions] (a film's page) and
+ * [VersionsPicker] (an episode's chip). Without a sheet host to put the list in, the page is used.
+ */
+@Composable
+private fun CopiesOverlay(
+    item: MediaItem,
+    files: List<Pair<MediaItem, List<MediaItem>>>,
+    chatTitle: String,
+    tv: Boolean,
+    onClose: () -> Unit,
+    list: @Composable (Boolean, androidx.compose.ui.focus.FocusRequester?) -> Unit,
+) {
+    val s = LocalStrings.current
+    val sheet = com.tmplayer.ui.components.LocalSheetHost.current?.takeIf { !tv }
+    val cover = rememberCover(item)
+    val wide = com.tmplayer.ui.online.rememberMeta(item, showOnly = true)?.wideUrl
+    val art = rememberArtItem(item)
+    val source = remember(item.id, art, cover, wide) {
+        com.tmplayer.ui.components.BackdropSource(art.miniThumbnail, art.thumbnailFileId, cover, wide)
+    }
+    if (sheet == null) {
+        TvCopiesPage(
+            source = source,
+            title = SeriesShelf.tileTitle(item),
+            subtitle = copiesSubtitle(item, files, chatTitle, s),
+            onClose = onClose,
+            list = { focus -> list(false, focus) },
+        )
+        return
+    }
+    sheet.Sheet(onDismiss = onClose, fullScreen = true) {
+        // As tall as the list, so a host that is not the whole screen (the desktop's centred
+        // card) is no taller than it needs to be; a full screen sheet fills the rest itself.
+        Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState())) {
+            CopiesHeader(
                 source = source,
                 title = SeriesShelf.tileTitle(item),
                 subtitle = copiesSubtitle(item, files, chatTitle, s),
-                onClose = { open = false },
-                list = { focus -> list(false, focus) },
+                onClose = onClose,
             )
-            return
+            Column(Modifier.padding(horizontal = 16.dp).padding(bottom = 24.dp)) { list(false, null) }
         }
-        sheet!!.Sheet(onDismiss = { open = false }, fullScreen = true) {
-            // As tall as the list, so a host that is not the whole screen (the desktop's centred
-            // card) is no taller than it needs to be; a full screen sheet fills the rest itself.
-            Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState())) {
-                CopiesHeader(
-                    source = source,
-                    title = SeriesShelf.tileTitle(item),
-                    subtitle = copiesSubtitle(item, files, chatTitle, s),
-                    onClose = { open = false },
-                )
-                Column(Modifier.padding(horizontal = 16.dp).padding(bottom = 24.dp)) { list(false, null) }
-            }
-        }
+    }
+}
+
+/**
+ * An episode's versions, chosen from its chip (issue #43): [item] is the version now playing, with
+ * the episode's other versions in [MediaItem.versions]. The same list as a film's page
+ * ([CopyChooser]: quality groups, the one playing marked): a sheet on a phone, a page on a
+ * television (focus on the chosen one, Back closes) and a card on the desktop. [onPick] is handed
+ * the version chosen, once; choosing the one already playing only closes.
+ */
+@Composable
+fun VersionsPicker(
+    item: MediaItem,
+    onDismiss: () -> Unit,
+    onPick: (MediaItem) -> Unit,
+    chatTitle: String = "",
+    started: (MediaItem) -> Boolean = { false },
+) {
+    val files = remember(item.versions) { VideoCopies.distinctFiles(item.versions) }
+    if (files.size <= 1) return
+    CopiesOverlay(item, files, chatTitle, tv = !isTouch(), onClose = onDismiss) { withHeader, focus ->
+        CopyChooser(
+            header = withHeader,
+            item = item,
+            files = files,
+            chatTitle = chatTitle,
+            started = started,
+            chosenFocus = focus,
+            onChoose = { copy ->
+                onDismiss()
+                if (copy.id != item.id) onPick(copy.asVersion(item))
+            },
+        )
     }
 }
 
@@ -278,7 +330,8 @@ private fun TvCopiesPage(
         // The dialog's window takes a frame or two to be laid out and handed the focus.
         repeat(5) {
             kotlinx.coroutines.delay(60)
-            if (runCatching { chosen.requestFocus() }.isSuccess) return@LaunchedEffect
+            // A request the window refuses (it has no focus yet) answers false rather than throwing: ask again.
+            if (runCatching { chosen.requestFocus() }.getOrDefault(false)) return@LaunchedEffect
         }
     }
 }

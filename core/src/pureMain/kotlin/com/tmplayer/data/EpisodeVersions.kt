@@ -116,6 +116,12 @@ object EpisodeVersions {
         }
     }
 
+    /** [ungrouped] over a whole show, its seasons kept; the same show when no episode has two copies. */
+    fun ungrouped(series: Series): Series {
+        if (series.episodes.none { it.copies.size > 1 }) return series
+        return series.copy(seasons = series.seasons.map { it.copy(episodes = ungrouped(it.episodes)) })
+    }
+
     /**
      * Where to resume a version: the place saved in another version of the same episode, carried
      * over only where the lengths agree ([VideoCopies.carryOver]: within 3%, scaled to 5%, else a

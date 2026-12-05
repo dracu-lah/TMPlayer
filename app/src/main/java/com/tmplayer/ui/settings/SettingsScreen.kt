@@ -437,6 +437,7 @@ fun SettingsScreen(
     val keepRepeat by settings.keepRepeat.collectAsStateWithLifecycle(initialValue = false)
     val resumeRewindMs by settings.resumeRewindMs.collectAsStateWithLifecycle(initialValue = ResumeRewind.DEFAULT_MS)
     val detailFirst by settings.detailFirst.collectAsStateWithLifecycle(initialValue = true)
+    val groupVersions by settings.groupEpisodeVersions.collectAsStateWithLifecycle(initialValue = true)
     val rememberSearches by settings.rememberSearches.collectAsStateWithLifecycle(initialValue = true)
     val resumeSync by settings.resumeSync.collectAsStateWithLifecycle(initialValue = false)
     val resumeSyncStatus by settings.resumeSyncStatus.collectAsStateWithLifecycle(initialValue = null)
@@ -1169,6 +1170,16 @@ fun SettingsScreen(
                         icon = TmIcons.StarOutline,
                         checked = homeLayout.starredRows,
                         onToggle = { scope.launch { settings.setHomeStarredRows(!homeLayout.starredRows) } },
+                    )
+                }
+                // Group versions of an episode (issue #43): the library, on a show's page.
+                item(key = "home_group_versions") {
+                    ToggleRow(
+                        title = s.settingsHomeGroupVersions,
+                        subtitle = if (groupVersions) s.settingsHomeGroupVersionsOn else s.settingsHomeGroupVersionsOff,
+                        icon = TmIcons.Layers,
+                        checked = groupVersions,
+                        onToggle = { scope.launch { settings.setGroupEpisodeVersions(!groupVersions) } },
                     )
                 }
                 settingsNote { SettingsNoteText(s.settingsHomeFollowsAddedChosen) }
