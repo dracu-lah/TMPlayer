@@ -29,7 +29,7 @@ class RemoveVersionMessageTest {
         assertTrue(text, text.contains(sd.title))
         assertTrue(text, text.contains("Only this version"))
         assertTrue(text, text.contains("watched mark"))
-        assertFalse(text.contains('—') || text.contains('–'))
+        assertFalse(text.contains('\u2014') || text.contains('\u2013'))
     }
 
     @Test
