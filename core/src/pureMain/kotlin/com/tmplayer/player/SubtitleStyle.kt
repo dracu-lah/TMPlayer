@@ -22,6 +22,12 @@ enum class SubtitleSize(private val labelText: () -> String, val fraction: Float
 
     val label: String get() = labelText()
 
+    /**
+     * The word on a segment of four in a narrow column (T5): "Extra large" wrapped to two lines and made
+     * its own box taller than the other three. The others are short enough as they are.
+     */
+    val shortLabel: String get() = if (this == ExtraLarge) L.subtitlesSizeExtraLargeShort else label
+
     /** How much a cue that carries its own size is scaled on the phone and the television: 1 at Medium. */
     val cueScale: Float get() = fraction / Medium.fraction
 
