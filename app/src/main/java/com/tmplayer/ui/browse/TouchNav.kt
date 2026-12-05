@@ -1714,6 +1714,8 @@ private fun AccountMenuHead(
                 if (username != null) {
                     Text("@$username", style = MaterialTheme.typography.bodyMedium, color = Tone.muted, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 }
+                // The Supporter badge (T10b, the Google Play build): nothing for everyone else.
+                com.tmplayer.ui.components.SupporterBadge(Modifier.padding(top = 4.dp))
             }
         }
         if (onRefresh != null) HeadButton(TmIcons.Refresh, s.commonRefresh, REFRESH_BUTTON_TAG, onRefresh)

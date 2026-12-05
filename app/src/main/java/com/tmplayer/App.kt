@@ -87,6 +87,11 @@ class App : Application() {
             com.tmplayer.data.Store.updates = com.tmplayer.data.createStoreUpdates(this)
             Updates.viaStore = com.tmplayer.data.Store.updates.active
         }
+        // The one-time Supporter thank-you (T10b): Google Play Billing in the Play build, nothing
+        // in any other (NoStoreBilling). It unlocks nothing; the cached state shows at once and
+        // Play is asked in the background.
+        com.tmplayer.data.Store.billing = com.tmplayer.data.createStoreBilling(this)
+        com.tmplayer.data.Store.billing.start()
         SupportReminder.enabled = BuildConfig.SUPPORT_LINKS
         // The UI language: the Settings choice, else the system's list, else English. Before the
         // promo return, so the screenshot fixture speaks whatever the emulator is set to. Only a

@@ -362,6 +362,9 @@ class MainActivity : FragmentActivity() {
         enableEdgeToEdge()
         super.onCreate(savedInstanceState)
         if (Updates.viaStore) com.tmplayer.data.Store.updates.attach(storeUpdateLauncher)
+        // The Supporter purchase sheet opens over this activity (the Play build only). Held weakly
+        // and skipped once destroyed, so a recreated activity simply takes its place.
+        com.tmplayer.data.Store.billing.attach(this)
         // `--ez lowend true` on a debug build: the low-end device verdict, short of memory and of
         // storage, so the setup step, the Settings card and the hint can be seen anywhere (CP68).
         if (BuildConfig.DEBUG && intent?.hasExtra("lowend") == true) {
@@ -528,6 +531,8 @@ class MainActivity : FragmentActivity() {
         super.onResume()
         // Play's update may have downloaded while the app was away, or an immediate one stalled.
         if (Updates.viaStore) com.tmplayer.data.Store.updates.onResume()
+        // A Supporter payment may have gone through, or been refunded, while the app was away.
+        com.tmplayer.data.Store.billing.onResume()
         // Back from the player (or never left): no press of Play is still on its way.
         com.tmplayer.ui.components.PlayPress.end()
         lifecycleScope.launch {

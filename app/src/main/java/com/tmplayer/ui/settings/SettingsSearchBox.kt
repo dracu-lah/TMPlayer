@@ -90,6 +90,7 @@ internal class SettingsNeeds(
         SettingsNeed.LogInbox -> logInbox
         SettingsNeed.LauncherPlayNext -> playNext
         SettingsNeed.LauncherChannels -> channels
+        SettingsNeed.StoreBilling -> com.tmplayer.data.Store.billing.let { it.active && it.state.value.offered }
         // What the viewer has (favourites to clear, a PIN to change): the row is not always there
         // to be taken to, so the search leaves it out.
         SettingsNeed.State -> false
