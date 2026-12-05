@@ -135,6 +135,7 @@ fun ConnectingHelp(onOpenProxies: () -> Unit, sendLogs: @Composable () -> Unit) 
     val proxyOn by Td.proxyOn.collectAsState()
     val ended by Td.sessionEnded.collectAsState()
     val evidence by Td.lineEvidence.collectAsState()
+    val loggingOut by Td.logOutWaiting.collectAsState()
     val retry = rememberRetry()
     val hint = ConnectAdvice.hint(link, network, proxyOn, evidence)
     ConnectingHelpView(
@@ -154,6 +155,8 @@ fun ConnectingHelp(onOpenProxies: () -> Unit, sendLogs: @Composable () -> Unit) 
         onRetry = retry.run,
         onOpenProxies = onOpenProxies,
         sendLogs = sendLogs,
+        // A sign out that Telegram does not answer is never waited for without a way out (GitHub #25).
+        onSignOutHere = if (loggingOut) Td::skipLogOut else null,
     )
 }
 
@@ -168,11 +171,12 @@ fun ConnectingHelpView(
     onRetry: () -> Unit,
     onOpenProxies: () -> Unit,
     sendLogs: @Composable () -> Unit,
+    onSignOutHere: (() -> Unit)? = null,
 ) {
     Column(horizontalAlignment = Alignment.CenterHorizontally) {
         LiveStatus(status)
         AnimatedVisibility(stalled, enter = fadeIn(tween(FADE_MS)), exit = fadeOut(tween(FADE_MS))) {
-            HelpBody(hint, network, proxyOn, onRetry, onOpenProxies, sendLogs)
+            HelpBody(hint, network, proxyOn, onRetry, onOpenProxies, sendLogs, onSignOutHere)
         }
     }
 }
@@ -185,10 +189,13 @@ private fun HelpBody(
     onRetry: () -> Unit,
     onOpenProxies: () -> Unit,
     sendLogs: @Composable () -> Unit,
+    onSignOutHere: (() -> Unit)? = null,
 ) {
     val s = LocalStrings.current
     val form = deviceForm()
     val focus = remember { FocusRequester() }
+    // One press only: the choice goes once it is made.
+    var signOutPressed by remember { mutableStateOf(false) }
     // Plain words and one button first (Raju group F): the proxy, the device's report and the logs
     // wait behind More help, one press away.
     var more by remember { mutableStateOf(false) }
@@ -203,6 +210,12 @@ private fun HelpBody(
         val buttons: @Composable () -> Unit = {
             SetupButton(s.commonTryAgain, primary = true, modifier = Modifier.focusRequester(focus), onClick = onRetry)
             QuietButton(if (more) s.connectLessHelp else s.connectMoreHelp, onClick = { more = !more })
+            if (onSignOutHere != null && !signOutPressed) {
+                QuietButton(s.profilesSignOutHereAnyway, onClick = {
+                    signOutPressed = true
+                    onSignOutHere()
+                })
+            }
         }
         if (form == DeviceForm.Phone) {
             Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(10.dp)) { buttons() }
