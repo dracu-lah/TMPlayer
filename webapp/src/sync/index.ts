@@ -12,6 +12,8 @@ import { names, writesOpen } from '../accounts'
 import { language, t } from '../i18n'
 import { REMOVAL_DAYS } from './format'
 import { freshState, parseState, runSync, type Deps, type Outcome, type State } from './run'
+import { after, failing, holdUntil, readTiming, scrub, type Timing } from './retry'
+import { log } from '../logs'
 import type { Lists, Writer } from './local'
 import type { VideoItem } from '../tg/types'
 import {
@@ -52,13 +54,17 @@ export const LEAVE_SETTLE_MS = 2_000
 export const MIN_GAP_MS = 3 * 60 * 1000
 export const LEAVE_GAP_MS = 30 * 1000
 
-/** What the last run came to, for the Settings row (SyncStatus). */
-export interface Status {
+/** What the last run came to, for the Settings row (SyncStatus), and when it tries again by itself (T11). */
+export interface Status extends Timing {
     kind: 'done' | 'noConnection' | 'waitingForFile' | 'twoCopies' | 'failed' | 'unreadable' | 'tooNew' | 'otherAccount'
     at: number
     received: number
     dropped: number
     detail: string
+    /** When a run last went through, kept over the failures after it ("Last synced"); 0 before any. */
+    lastOk?: number
+    /** The step and Telegram's code of a failure, scrubbed, for the log only. */
+    cause?: string
 }
 
 const [state, setState] = createRoot(() => createSignal<State>(freshState()))
@@ -79,7 +85,12 @@ export async function loadSync(): Promise<void> {
     const saved = readShared() ?? parseState(await kvRead<State>(STATE_KEY))
     if (saved) setState(saved)
     const last = await kvRead<Status>(STATUS_KEY)
-    if (last && typeof last === 'object' && typeof last.at === 'number') setStatus(last)
+    if (last && typeof last === 'object' && typeof last.at === 'number') {
+        // Times and counts as a run could have set them: a garbage record never holds the sync for long.
+        const kept: Status = { ...last, ...readTiming(last), cause: scrub(last.cause) }
+        setStatus(kept)
+        if (kept.kind !== 'done') logStatus('stored', kept)
+    }
     setCardSeen((await kvRead<boolean>(CARD_KEY)) === true)
     setLoaded(true)
 }
@@ -186,7 +197,7 @@ const statusOf = (o: Outcome, at: number): Status | null => {
         case 'done':
             return { kind: 'done', at, received: o.received, dropped: o.dropped, detail: '' }
         case 'failed':
-            return { kind: 'failed', at, received: 0, dropped: 0, detail: o.reason }
+            return { kind: 'failed', at, received: 0, dropped: 0, detail: o.reason, cause: scrub([o.where, o.code].filter(Boolean).join(': ')) }
         case 'tooNew':
         case 'unreadable':
         case 'otherAccount':
@@ -209,8 +220,15 @@ export function syncNow(o: { push?: boolean; replace?: boolean } = {}): Promise<
             const outcome = await runSync(deps(), o)
             if (outcome.kind === 'done' && outcome.received > 0) syncWrote()
             lastRunAt = Date.now()
-            const s = statusOf(outcome, lastRunAt)
-            if (s) note(s)
+            const fresh = statusOf(outcome, lastRunAt)
+            if (fresh) {
+                const before = status()
+                const s = after(before, { ...fresh, lastOk: fresh.kind === 'done' ? fresh.at : (before?.lastOk ?? (before?.kind === 'done' ? before.at : 0)) }, outcome.kind === 'failed' ? (outcome.floodWaitS ?? 0) : 0, Math.random())
+                note(s)
+                if (s.kind !== 'done' || (before && before.kind !== 'done')) logStatus(o.push === false ? 'pull' : 'run', s)
+                // Did not go through: tried again by itself once the wait is over (T11).
+                if ((s.retryAt ?? 0) > 0) ask('retry')
+            }
             return outcome
         } finally {
             setRunning(false)
@@ -222,15 +240,25 @@ export function syncNow(o: { push?: boolean; replace?: boolean } = {}): Promise<
 
 // ---- the schedule (SyncScheduler) ---------------------------------------------------------------
 
-type Why = 'turnedOn' | 'start' | 'settled' | 'left'
+type Why = 'turnedOn' | 'start' | 'settled' | 'left' | 'retry'
 let timer = 0
 let due = 0
 
+/** One line per run that did not go through (and the first that did after one): the kind, the step and code, the count and the next try. No names or ids. */
+function logStatus(source: string, s: Status) {
+    const now = Date.now()
+    const next = Math.max(s.retryAt ?? 0, s.floodUntil ?? 0)
+    const flood = (s.floodUntil ?? 0) > now ? ` flood ${Math.ceil(((s.floodUntil ?? 0) - now) / 1000)} s` : ''
+    log('I', 'sync', `sync ${source}: ${s.kind} x${s.failures ?? 0} cause=${s.cause || '-'}${flood}, ${next > now ? `retry in ${Math.ceil((next - now) / 1000)} s` : 'no timed retry'}`)
+}
+
 function ask(why: Why) {
     if (!state().on || !me()) return
-    const delay = why === 'turnedOn' ? 0 : why === 'start' ? START_DELAY_MS : why === 'left' ? LEAVE_SETTLE_MS : SETTLE_MS
+    const delay = why === 'turnedOn' ? 0 : why === 'start' ? START_DELAY_MS : why === 'left' ? LEAVE_SETTLE_MS : why === 'retry' ? 0 : SETTLE_MS
     const gap = why === 'turnedOn' ? 0 : why === 'left' ? LEAVE_GAP_MS : MIN_GAP_MS
-    const at = Math.max(Date.now() + delay, lastRunAt + gap)
+    // After a failure: the back off, and a flood wait; a start or the line back waits only for the flood wait (T11).
+    const hold = why === 'turnedOn' ? 0 : holdUntil(status(), why === 'start')
+    const at = Math.max(Date.now() + delay, lastRunAt + gap, hold)
     // A sooner ask takes the timer; a later one waits behind it.
     if (timer && due <= at) return
     clearTimeout(timer)
@@ -239,6 +267,8 @@ function ask(why: Why) {
         timer = 0
         due = 0
         if (document.visibilityState === 'hidden' && why !== 'left') return
+        // A run that failed since this was set moves it back to the end of its wait.
+        if (why !== 'turnedOn' && holdUntil(status(), why === 'start') > Date.now()) return ask(why)
         void syncNow()
     }, Math.max(0, at - Date.now()))
 }
@@ -355,8 +385,14 @@ export function statusLine(): string {
             return t('settings.resume_sync_pending')
         case 'twoCopies':
             return t('settings.resume_sync_two_copies')
-        case 'failed':
-            return t('settings.resume_sync_failed', { reason: s.detail || '?' })
+        case 'failed': {
+            const reason = s.detail || '?'
+            const line = failing(s) ? t('settings.resume_sync_failing', { reason }) : t('settings.resume_sync_failed', { reason })
+            const next = Math.max(s.retryAt ?? 0, s.floodUntil ?? 0)
+            const again = next > Date.now() ? t('settings.resume_sync_retry_at', { time: when(next) }) : t('settings.resume_sync_retry_soon')
+            const last = s.lastOk ? t('settings.resume_sync_last', { time: when(s.lastOk) }) : t('settings.resume_sync_never')
+            return `${line} ${again} ${last}`
+        }
         case 'unreadable':
             return t('settings.resume_sync_unreadable')
         case 'tooNew':
