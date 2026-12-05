@@ -1,8 +1,6 @@
 allowBuilds:
   # Its postinstall only prints a funding message.
   core-js: false
-patchedDependencies:
-  '@hevcjs/core': patches/@hevcjs__core.patch
 # Held on purpose (2026-12-05), revisit when the reason is gone:
 # - solid-js 1.9.x, @solidjs/router 1.0.x, @solid-primitives/i18n 2.2.x, vite-plugin-solid 2.11.x: the Solid 2 line
 #   (solid-js 2.0.4, router 2.0.1, i18n 3.0.1 are `latest`) needs a Solid 2 compiler, and vite-plugin-solid's stable
@@ -10,3 +8,7 @@ patchedDependencies:
 #   tag (3.0.0-next.27) and babel-preset-solid 2 is only rc.2. No betas or next tags in this sweep.
 # - @mtcute/web 0.32.8: 0.32.9 was published 2026-12-05 12:30 UTC and pnpm 12's default minimumReleaseAge (1 day)
 #   rejects the lockfile until 2026-12-06 12:30 UTC. Take 0.32.9 (TL layer 236, ack and reconnect fixes) after that.
+# - @videojs/html 10.7.1: 10.8.0 was published 2026-12-05 01:03 UTC, inside the same 1 day release age until
+#   2026-12-06 01:03 UTC. Take 10.8.0 after that.
+patchedDependencies:
+  '@hevcjs/core': patches/@hevcjs__core.patch
