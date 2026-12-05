@@ -399,7 +399,7 @@ class FeedbackSenderShotsTest {
         assertEquals(0, report(-4).shots)
         for (n in 1..3) assertEquals(n, FeedbackReport.parse(report(n).toJson())?.shots)
         // Nonsense in the field is none.
-        for (bad in listOf("\"2\"", "1.5", "-1", "null", "[]", "{}", "1e30")) {
+        for (bad in listOf("\"2\"", "1.5", "-1", "5", "null", "[]", "{}", "1e30")) {
             val text = report(0).toJson().replace("\"v\":1", "\"v\":1,\"shots\":$bad")
             assertEquals(0, FeedbackReport.parse(text)?.shots ?: -1, bad)
         }

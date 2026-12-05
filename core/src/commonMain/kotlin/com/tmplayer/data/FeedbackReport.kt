@@ -148,7 +148,7 @@ class FeedbackReport private constructor(
                 device = fact("device"),
                 language = fact("language"),
             )
-            val shots = (json.opt("shots") as? Number)?.toDouble()?.takeIf { it == it.toInt().toDouble() }?.toInt() ?: 0
+            val shots = (json.opt("shots") as? Number)?.toDouble()?.takeIf { it == it.toInt().toDouble() }?.toInt()?.takeIf { it in 0..FeedbackShots.MAX_COUNT } ?: 0
             return of(id, kind, message, json.opt("contact") as? String, json.opt("logs") as? String, facts, shots)
         }
     }
