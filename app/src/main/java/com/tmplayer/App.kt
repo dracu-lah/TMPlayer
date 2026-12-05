@@ -81,6 +81,12 @@ class App : Application() {
         com.tmplayer.data.PerfLog.processStart
         Updates.configureForAndroid(this)
         Updates.enabled = BuildConfig.UPDATE_CHECK
+        // The Google Play build is updated by Play, which tells the app (StoreUpdates, Play's In-App
+        // Updates): the update surfaces show though nothing is fetched from the release feed.
+        if (BuildConfig.STORE_UPDATES) {
+            com.tmplayer.data.Store.updates = com.tmplayer.data.createStoreUpdates(this)
+            Updates.viaStore = com.tmplayer.data.Store.updates.active
+        }
         SupportReminder.enabled = BuildConfig.SUPPORT_LINKS
         // The UI language: the Settings choice, else the system's list, else English. Before the
         // promo return, so the screenshot fixture speaks whatever the emulator is set to. Only a

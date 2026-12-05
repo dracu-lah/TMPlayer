@@ -2484,14 +2484,18 @@ fun SettingsScreen(
                 // Not in a build that a store keeps up to date (Updates.enabled, the F-Droid
                 // build): the store is what updates it, and the version is still on the About
                 // row and the About screen. The page then lands on the first help row instead.
-                if (Updates.enabled) {
+                if (Updates.visible) {
                     sectionTitle { s.settingsVersion }
                     updateState.release?.let { offered ->
                         item {
                             ActionRow(
                                 title = UpdateWords.settingsRow(offered),
                                 modifier = Modifier.focusRequester(landing),
-                                subtitle = s.settingsUpdateDetail(s.formatter.bytes(Updates.apkFor(offered)?.size ?: 0L)),
+                                subtitle = if (Updates.viaStore) {
+                                    s.settingsUpdateDetailStore
+                                } else {
+                                    s.settingsUpdateDetail(s.formatter.bytes(Updates.apkFor(offered)?.size ?: 0L))
+                                },
                                 icon = TmIcons.Refresh,
                                 tint = Tone.caution,
                                 onClick = { showUpdate = true },
@@ -2502,65 +2506,73 @@ fun SettingsScreen(
                         ActionRow(
                             title = s.settingsCheckUpdates,
                             modifier = if (updateState.release == null) Modifier.focusRequester(landing) else Modifier,
-                            subtitle = s.settingsCheckUpdatesDetail(Updates.installedVersion, Updates.RELEASES_PAGE),
+                            subtitle = if (Updates.viaStore) {
+                                s.settingsCheckUpdatesDetailStore(Updates.installedVersion)
+                            } else {
+                                s.settingsCheckUpdatesDetail(Updates.installedVersion, Updates.RELEASES_PAGE)
+                            },
                             icon = TmIcons.Refresh,
                             onClick = {
                                 showUpdate = true
                                 // Past the six hour wait and the skipped version: the viewer asked.
-                                scope.launch { updateScheduler(context).checkNow() }
+                                scope.launch { com.tmplayer.data.checkUpdatesNow(context) }
                             },
                         )
                     }
-                    item {
-                        ToggleRow(
-                            title = s.settingsUpdateNotify,
-                            subtitle = s.settingsUpdateNotifyDetail,
-                            icon = TmIcons.Bell,
-                            checked = updateNotify,
-                            onToggle = { scope.launch { settings.setUpdateNotify(!updateNotify) } },
-                        )
-                    }
-                    // GitHub pre-releases (RL1). On asks first, with what it means; off is not asked.
-                    item {
-                        ToggleRow(
-                            title = s.settingsTestVersions,
-                            subtitle = if (updateTestVersions) s.settingsTestVersionsOn else s.settingsTestVersionsOff,
-                            icon = TmIcons.Warning,
-                            checked = updateTestVersions,
-                            onToggle = {
-                                if (updateTestVersions) {
-                                    scope.launch {
-                                        settings.setUpdateTestVersions(false)
-                                        Updates.testVersionsSwitched(on = false, skipped = settings.updatePrefs.skippedVersion())
-                                    }
-                                } else {
-                                    prompt = Prompt.TestVersions
-                                }
-                            },
-                        )
-                    }
-                    // "Install updates by itself" (HX5): Android 12 and later only, where Android can
-                    // install an update without asking. Off by default; nothing more to answer.
-                    if (com.tmplayer.data.AutoUpdater.supported) {
+                    // The release feed's own switches: not in the build Play updates (Play's own
+                    // settings decide when it updates, so there is nothing here to turn on or off).
+                    if (Updates.enabled) {
                         item {
-                            // Read on each pass: the install permission may have changed meanwhile.
-                            val mayInstall = Updates.canInstall(context)
                             ToggleRow(
-                                title = s.settingsAutoInstall,
-                                subtitle = when {
-                                    !updateAutoInstall -> s.settingsAutoInstallOff
-                                    !mayInstall -> s.settingsAutoInstallBlocked
-                                    else -> s.settingsAutoInstallOn
-                                },
-                                icon = TmIcons.Refresh,
-                                checked = updateAutoInstall,
+                                title = s.settingsUpdateNotify,
+                                subtitle = s.settingsUpdateNotifyDetail,
+                                icon = TmIcons.Bell,
+                                checked = updateNotify,
+                                onToggle = { scope.launch { settings.setUpdateNotify(!updateNotify) } },
+                            )
+                        }
+                        // GitHub pre-releases (RL1). On asks first, with what it means; off is not asked.
+                        item {
+                            ToggleRow(
+                                title = s.settingsTestVersions,
+                                subtitle = if (updateTestVersions) s.settingsTestVersionsOn else s.settingsTestVersionsOff,
+                                icon = TmIcons.Warning,
+                                checked = updateTestVersions,
                                 onToggle = {
-                                    scope.launch {
-                                        settings.setUpdateAutoInstall(!updateAutoInstall)
-                                        runCatching { com.tmplayer.data.BackgroundChecks.schedule(context) }
+                                    if (updateTestVersions) {
+                                        scope.launch {
+                                            settings.setUpdateTestVersions(false)
+                                            Updates.testVersionsSwitched(on = false, skipped = settings.updatePrefs.skippedVersion())
+                                        }
+                                    } else {
+                                        prompt = Prompt.TestVersions
                                     }
                                 },
                             )
+                        }
+                        // "Install updates by itself" (HX5): Android 12 and later only, where Android can
+                        // install an update without asking. Off by default; nothing more to answer.
+                        if (com.tmplayer.data.AutoUpdater.supported) {
+                            item {
+                                // Read on each pass: the install permission may have changed meanwhile.
+                                val mayInstall = Updates.canInstall(context)
+                                ToggleRow(
+                                    title = s.settingsAutoInstall,
+                                    subtitle = when {
+                                        !updateAutoInstall -> s.settingsAutoInstallOff
+                                        !mayInstall -> s.settingsAutoInstallBlocked
+                                        else -> s.settingsAutoInstallOn
+                                    },
+                                    icon = TmIcons.Refresh,
+                                    checked = updateAutoInstall,
+                                    onToggle = {
+                                        scope.launch {
+                                            settings.setUpdateAutoInstall(!updateAutoInstall)
+                                            runCatching { com.tmplayer.data.BackgroundChecks.schedule(context) }
+                                        }
+                                    },
+                                )
+                            }
                         }
                     }
                 }
@@ -2570,7 +2582,7 @@ fun SettingsScreen(
                         subtitle = s.aboutLawfulUseDetail,
                         icon = TmIcons.Gavel,
                         // Without the version rows (a store build) the remote lands here.
-                        modifier = if (Updates.enabled) Modifier else Modifier.focusRequester(landing),
+                        modifier = if (Updates.visible) Modifier else Modifier.focusRequester(landing),
                         onClick = { openPage(About.LEGAL, s.settingsQrLawfulUsePage) },
                     )
                 }
