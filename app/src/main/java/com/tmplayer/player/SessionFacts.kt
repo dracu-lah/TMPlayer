@@ -107,14 +107,33 @@ object SessionFacts {
         )
     }
 
-    /** How the last run of the app ended (Android 11 and later): the system's own reason number, nothing else. */
+    /**
+     * How the last run of the app ended (Android 11 and later): the system's own numbers, nothing
+     * else. The reason alone could not tell a kill for memory while a video played from the
+     * ordinary end of an app left in the background (TMP-8H4B, TMP-2SJQ: "crash.reason=3" on every
+     * session of one run read as five kills), so how important the process was when it went, its
+     * memory then and how long ago go with it.
+     */
     fun earlierExit(context: Context): Map<String, String> {
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.R) return emptyMap()
         return runCatching {
             val am = context.getSystemService(Context.ACTIVITY_SERVICE) as ActivityManager
             val last = am.getHistoricalProcessExitReasons(null, 0, 1).firstOrNull() ?: return@runCatching emptyMap()
-            mapOf("crash.reason" to last.reason.toString())
+            exitFacts(last.reason, last.importance, last.pss, last.rss, last.timestamp, System.currentTimeMillis())
         }.getOrDefault(emptyMap())
+    }
+
+    /**
+     * [earlierExit]'s facts from the system's numbers: the reason, the importance (100 in front,
+     * 125 a foreground service, 400 and up cached), the memory in MB and the minutes since. A
+     * number the system left at zero, or a time in the future, is left out.
+     */
+    fun exitFacts(reason: Int, importance: Int, pssKb: Long, rssKb: Long, atMs: Long, nowMs: Long): Map<String, String> = buildMap {
+        put("crash.reason", reason.toString())
+        if (importance > 0) put("crash.importance", importance.toString())
+        if (pssKb > 0) put("crash.pssMb", (pssKb / 1024).toString())
+        if (rssKb > 0) put("crash.rssMb", (rssKb / 1024).toString())
+        if (atMs in 1..nowMs) put("crash.ageMin", ((nowMs - atMs) / 60_000).toString())
     }
 
     /** The ladder: its class, the remedies taken, the paths visited and the hops so far. */

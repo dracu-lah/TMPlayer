@@ -72,7 +72,7 @@ object TraceFacts {
         ),
         "Display" to listOf("dsp.modes", "dsp.hdr", "dsp.dv", "dsp.mode", "dsp.match", "dsp.surface"),
         "Audio" to listOf("aud.encodings", "aud.sink", "aud.buffer", "aud.underruns", "aud.bluetooth"),
-        "Crash" to listOf("crash.reason", "crash.marker"),
+        "Crash" to listOf("crash.reason", "crash.importance", "crash.pssMb", "crash.rssMb", "crash.ageMin", "crash.marker"),
     )
 
     /** Every key a fact may have. */
