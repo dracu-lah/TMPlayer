@@ -646,6 +646,15 @@ class GarbageInputTest {
                     f.delete()
                 }
             }
+            survive("FileSubtitlePicks.load", text) {
+                val f = java.io.File.createTempFile("filepicks", ".json")
+                try {
+                    f.writeText(text)
+                    com.tmplayer.online.FileSubtitlePicks(f).recall(listOf("a", "msg:1:1"))
+                } finally {
+                    f.delete()
+                }
+            }
             survive("QualityRead", text) {
                 val item = com.tmplayer.data.MediaItem(
                     chatId = 1, messageId = 1, fileId = 1, title = text, sizeBytes = 1, durationSec = 1, mimeType = text,
