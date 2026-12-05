@@ -272,7 +272,8 @@ test('a connection that fails is a failure in words, not a thrown error, and not
     a.lists.resumes.push(place(5, 300, T0 - 10))
     const deps = a.deps()
     deps.transport = { ...deps.transport, files: async () => { throw new Error('FLOOD_WAIT_30') } }
-    assert.deepEqual(await runSync(deps), { kind: 'failed', reason: 'FLOOD_WAIT_30' })
+    // The flood wait is carried to the next try by itself (T11), and the step and code for the log.
+    assert.deepEqual(await runSync(deps), { kind: 'failed', reason: 'FLOOD_WAIT_30', where: 'run', code: 'FLOOD_WAIT_30', floodWaitS: 30 })
     const down = a.deps()
     down.offline = () => true
     assert.deepEqual(await runSync(down), { kind: 'noConnection' })

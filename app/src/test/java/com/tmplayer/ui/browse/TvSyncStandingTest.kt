@@ -72,7 +72,7 @@ class TvSyncStandingTest {
 
     private val stopped = SyncStatus(SyncStatus.Kind.Failed, at = 1_800_000_000_000L, detail = "No answer.", failures = 3)
 
-    private fun bar(current: TvBarTab?, searchOpen: Boolean = false, downloadsShown: Boolean = false, note: String? = L.stateSyncStoppedTv(name = L.syncplaceSwitch)) {
+    private fun bar(current: TvBarTab?, searchOpen: Boolean = false, downloadsShown: Boolean = false, note: String? = L.stateSyncFailingTv(name = L.syncplaceSwitch)) {
         FormFactor.override(true)
         Motion.reduced = true
         TvBarSignals.statusSync.value = stopped
@@ -98,7 +98,7 @@ class TvSyncStandingTest {
         rule.waitForIdle()
     }
 
-    private fun pill() = rule.onAllNodes(hasAnyAncestor(hasTestTag("tv-bar-status")) and hasText(L.stateSyncStoppedShortTv), useUnmergedTree = true).fetchSemanticsNodes().size
+    private fun pill() = rule.onAllNodes(hasAnyAncestor(hasTestTag("tv-bar-status")) and hasText(L.stateSyncFailingShortTv), useUnmergedTree = true).fetchSemanticsNodes().size
 
     private fun dot() = rule.onAllNodes(hasTestTag("tv-bar-update-dot"), useUnmergedTree = true).fetchSemanticsNodes().size
 
@@ -138,7 +138,7 @@ class TvSyncStandingTest {
         FormFactor.override(true)
         Motion.reduced = true
         var opened = 0
-        val sentence = L.stateSyncStoppedTv(name = L.syncplaceSwitch)
+        val sentence = L.stateSyncFailingTv(name = L.syncplaceSwitch)
         rule.setContent {
             TMPlayerTheme {
                 androidx.compose.foundation.layout.BoxWithConstraints(Modifier.fillMaxSize().background(Tone.background)) {

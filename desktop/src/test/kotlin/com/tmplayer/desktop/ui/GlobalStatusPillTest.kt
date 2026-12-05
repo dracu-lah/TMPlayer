@@ -121,7 +121,7 @@ class GlobalStatusPillTest {
     }
 
     @Test
-    fun `three failed tries says it stopped with Try again and Send logs, and no Open settings`() = runComposeUiTest {
+    fun `three failed tries says it keeps failing and tries again by itself, with Try again and Send logs, and no Open settings`() = runComposeUiTest {
         var again = 0
         var logs = 0
         var closed = 0
@@ -130,14 +130,16 @@ class GlobalStatusPillTest {
                 GlobalStatusPill(
                     line = GlobalLine.SyncNeedsYou(SyncStatus.Kind.Failed),
                     syncStatus = stopped,
-                    onOpenSettings = { error("Settings is not the way out of a stopped sync") },
+                    onOpenSettings = { error("Settings is not the way out of a failing sync") },
                     onTryAgainSync = { again++ },
                     onSendLogs = { logs++ },
                     onDismiss = { closed++ },
                 )
             }
         }
-        onNodeWithText(SyncWords.stopped(stopped)).assertExists()
+        onNodeWithText(SyncWords.failing(stopped)).assertExists()
+        // It says what happens next: another try by itself (T11), never that it stopped.
+        org.junit.Assert.assertTrue(SyncWords.failing(stopped).endsWith(L.settingsResumeSyncRetrySoon))
         assertEquals(0, shown(L.notifyOpenSettings))
         onNodeWithText(L.commonTryAgain).performClick()
         onNodeWithText(L.logsSend).performClick()
@@ -158,7 +160,7 @@ class GlobalStatusPillTest {
         mainClock.advanceTimeBy(2_000)
         waitForIdle()
         assertEquals(0, shown(L.commonTryAgain))
-        assertEquals(0, shown(SyncWords.stopped(stopped)))
+        assertEquals(0, shown(SyncWords.failing(stopped)))
     }
     @Test
     fun `in a narrow window the stopped line keeps clear of the window buttons, its Close included`() = runComposeUiTest {
