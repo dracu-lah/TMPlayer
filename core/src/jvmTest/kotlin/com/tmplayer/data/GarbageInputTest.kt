@@ -559,7 +559,16 @@ class GarbageInputTest {
                 SyncDocuments.decode("{\"format\":\"tmplayer-sync\",\"version\":1,\"watched\":[$text],\"removed\":[$text]}".encodeToByteArray(), 0)
             }
             survive("ResumeState.decode", text) { ResumeState.decode(text) }
-            survive("SyncStatus.decode", text) { SyncStatus.decode(text); SyncStatus.decode("done\u001F$text\u001F$text\u001F$text\u001F$text") }
+            survive("SyncStatus.decode", text) {
+                SyncStatus.decode(text)
+                SyncStatus.decode("done\u001F$text\u001F$text\u001F$text\u001F$text")
+                // The retry fields (T11): garbage times never hold a sync for longer than a run could have set.
+                SyncStatus.decode("failed\u001F5\u001F0\u001F0\u001Fx\u001F$text\u001F$text\u001F$text\u001F$text")?.let {
+                    check(it.retryAt <= 5 + SyncRetry.CAP_MS + SyncRetry.MAX_FLOOD_MS && it.floodUntil <= 5 + SyncRetry.MAX_FLOOD_MS)
+                    check(it.cause.length <= SyncRetry.CAUSE_MAX)
+                }
+                SyncRetry.scrub(text)
+            }
             survive("ResumeRecord.decode", text) {
                 ResumeRecord.decode("1_2", text, 0, 0)
                 ResumeRecord.decode(text, text, -1, -1)

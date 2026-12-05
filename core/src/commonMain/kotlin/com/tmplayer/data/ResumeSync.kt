@@ -31,6 +31,7 @@ import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
 import java.io.File
+import kotlin.random.Random
 
 /**
  * Resume on other devices (U7), opt in (Settings, [SettingsStore.resumeSync]): every device signed
@@ -48,7 +49,11 @@ import java.io.File
  * and a little after the player saves a place ([pushSoon]), at most once in [MIN_INTERVAL_MS] on
  * its own, and with Save mobile data on not over a metered line unless the viewer asks ("Sync
  * now"). Every call that meets a FLOOD_WAIT waits it out itself, up to [MAX_FLOOD_WAIT_S], a few
- * times, then gives up until the next sync: nothing retries on its own.
+ * times, then gives up for this run. A run that did not go through is tried again by itself
+ * ([SyncRetry], T11): after a growing wait with jitter, never before a flood wait ends, and at once
+ * (after the start delay) when the app starts or Telegram connects again. Nothing local is lost on
+ * the way: this device's lists are only ever merged into, and a removal is told until a write goes
+ * through. Each run that fails logs its step and Telegram's code, scrubbed ([SyncStatus.cause]).
  *
  * Older TMPlayers kept the places in one text message ([ResumeSyncDoc]). While that message is
  * there it is read and kept current with the places, so a device not updated yet still resumes;
@@ -111,7 +116,13 @@ object ResumeSync {
         data class TooNew(val version: Int) : Outcome
         data object Unreadable : Outcome
         data class Done(val received: Int, val wrote: Boolean, val dropped: Int) : Outcome
-        data class Failed(val reason: String) : Outcome
+
+        /**
+         * [reason] in the viewer's words; [where] the step that failed and [code] Telegram's or the
+         * error's own words, for the log only ([SyncRetry.scrub]); [floodWaitS] a flood wait the
+         * step met, which the next try waits out.
+         */
+        data class Failed(val reason: String, val where: String = "", val code: String = "", val floodWaitS: Int = 0) : Outcome
     }
 
     /**
@@ -148,8 +159,8 @@ object ResumeSync {
             foreground = { foreground },
             lowEnd = lowEnd,
             lastRunAt = { lastAutoAtNow() },
-            // Three failed runs in a row (WP-97, WP-100): what the viewer did not ask for is left alone.
-            stopped = { stoppedByFailures(settings) },
+            // After a failure (T11): the back off, and a flood wait Telegram asked for, before any run nobody pressed for.
+            holdUntil = { why -> SyncRetry.holdUntil(storedStatus(settings), forStart = why == SyncScheduler.Why.Start) },
             // As the profile open when the run starts (HX88): when it ran is that profile's, kept
             // here and in its store, or nowhere once another profile is open.
             job = { why ->
@@ -174,6 +185,8 @@ object ResumeSync {
                     val stored = runCatching { settings.resumeSyncWroteAtNow() }.getOrDefault(0L)
                     val key = owner.folder.orEmpty()
                     lastAutoAt[key] = maxOf(lastAutoAt[key] ?: 0L, stored)
+                    // How the last run ended, in the log of this run too: a report sent days later still says why.
+                    storedStatus(settings)?.takeIf { it.kind != SyncStatus.Kind.Done }?.let { logStatus("stored", it) }
                 }
             }
             load()
@@ -188,8 +201,9 @@ object ResumeSync {
      */
     suspend fun pullFor(settings: SettingsStore) {
         if (!runCatching { settings.resumeSyncNow() }.getOrDefault(false)) return
-        if (stoppedByFailures(settings)) return
         val now = System.currentTimeMillis()
+        // Waiting out a failure or a flood wait: the player does not knock on Telegram meanwhile.
+        if (SyncRetry.holdUntil(storedStatus(settings), forStart = false) > now) return
         if (now - lastPullAt < MIN_PULL_INTERVAL_MS) return
         lastPullAt = now
         // runCatching goes outside the timeout: inside it would swallow the timeout's own cancellation.
@@ -217,9 +231,21 @@ object ResumeSync {
             withContext(Dispatchers.IO + AccountOwner(owner)) {
                 _running.value = true
                 current = currentCoroutineContext()[Job]
+                floodSeen = 0
                 try {
-                    val outcome = run(settings, push, manual, replace)
-                    if (outcome != Outcome.Off) runCatching { settings.setResumeSyncStatus(withStreak(settings, statusOf(outcome))) }
+                    val raw = run(settings, push, manual, replace)
+                    // A flood wait met on the way is the step's, even when another answer ended the run.
+                    val outcome = if (raw is Outcome.Failed && raw.floodWaitS <= 0 && floodSeen > 0) raw.copy(floodWaitS = floodSeen) else raw
+                    if (outcome != Outcome.Off) {
+                        runCatching {
+                            val before = storedStatus(settings)
+                            val status = SyncRetry.after(before, statusOf(outcome), floodWaitS = (outcome as? Outcome.Failed)?.floodWaitS ?: 0, random = Random.nextDouble())
+                            settings.setResumeSyncStatus(status)
+                            if (status.kind != SyncStatus.Kind.Done || before?.kind != SyncStatus.Kind.Done) logStatus(if (manual) "manual" else "run", status)
+                            // Sync now or Try again that failed is tried again by itself too (the scheduler's own runs already are).
+                            if (status.retryAt > 0L) scheduler(settings).retryLater()
+                        }
+                    }
                     outcome
                 } finally {
                     current = null
@@ -229,15 +255,26 @@ object ResumeSync {
         }
     }
 
-    /** [status] with the count of failed runs in a row ([SyncStreak]) worked out from the one stored before it. */
-    private suspend fun withStreak(settings: SettingsStore, status: SyncStatus): SyncStatus {
-        val before = runCatching { settings.resumeSyncStatus.first() }.getOrNull()
-        return status.copy(failures = SyncStreak.next(before, status))
+    /** The status the last run stored, null before any or when it cannot be read. */
+    private suspend fun storedStatus(settings: SettingsStore): SyncStatus? =
+        runCatching { settings.resumeSyncStatus.first() }.getOrNull()
+
+    /**
+     * One line per run that did not go through (and the first that did after one), so a report
+     * shows the cause: the kind, the step and code ([SyncStatus.cause], scrubbed), the count in a
+     * row and how long until the next try by itself. No names, titles or ids.
+     */
+    private fun logStatus(source: String, status: SyncStatus) {
+        val now = System.currentTimeMillis()
+        val next = maxOf(status.retryAt, status.floodUntil)
+        val retry = if (next > now) "retry in ${(next - now + 999) / 1000} s" else "no timed retry"
+        val flood = if (status.floodUntil > now) " flood ${(status.floodUntil - now + 999) / 1000} s" else ""
+        val cause = status.cause.ifEmpty { "-" }
+        Logger.i(TAG, "sync $source: ${status.kind.code} x${status.failures} cause=$cause$flood, $retry")
     }
 
-    /** True when the last runs failed [SyncStreak.STOP_AFTER] times in a row: nothing runs by itself until the viewer asks. */
-    private suspend fun stoppedByFailures(settings: SettingsStore): Boolean =
-        SyncStreak.stopped(runCatching { settings.resumeSyncStatus.first() }.getOrNull())
+    /** The last flood wait (seconds) a call of the run under way was handed back; runs take turns under [lock]. */
+    @Volatile private var floodSeen = 0
 
     /** The run under way, for a switch to stop and wait for. */
     @Volatile private var current: Job? = null
@@ -324,7 +361,7 @@ object ResumeSync {
 
     private suspend fun run(settings: SettingsStore, push: Boolean, manual: Boolean, replace: Boolean): Outcome {
         if (!settings.resumeSyncNow()) return Outcome.Off
-        val watched = watchedStore ?: return Outcome.Failed("not ready")
+        val watched = watchedStore ?: return Outcome.Failed(Failures.DEFAULT, where = "start", code = "not installed")
         val bookmarks = bookmarkStore
         if (!manual && holdForLine(settings)) return Outcome.WaitingForUnmetered
         // The owner's own client, never the next profile's that came up while this waited.
@@ -343,7 +380,7 @@ object ResumeSync {
             // Where the file lives: the viewer's private channel only while it is provably theirs alone,
             // else Saved Messages (HX87). A channel that could not be checked: nothing is done this time.
             val place = SyncDestinations.resolve(settings, myId, saved, TdChannelProbe(td))
-            if (place is SyncPlace.Unreachable) return Outcome.Failed(place.reason)
+            if (place is SyncPlace.Unreachable) return Outcome.Failed(place.reason, where = "channel check", code = place.reason)
             val chat = place.chatId
             val inChannel = place is SyncPlace.Channel
             val now = System.currentTimeMillis()
@@ -365,7 +402,7 @@ object ResumeSync {
             var newest = 0
             for (message in files) {
                 when (val read = download(td, message)) {
-                    is Download.Failed -> return Outcome.Failed(read.reason)
+                    is Download.Failed -> return Outcome.Failed(read.reason, where = read.where, code = read.code)
                     is Download.Bytes -> when (val doc = SyncDocuments.decode(read.bytes, myId)) {
                         is SyncRead.Ok -> remote = SyncDocuments.merge(remote, doc.doc, now)
                         is SyncRead.TooNew -> newest = maxOf(newest, doc.version)
@@ -425,14 +462,18 @@ object ResumeSync {
             if (changed) {
                 // The channel is checked again right before the write: the reads and the merge took time,
                 // and nobody may have joined since. Not safe or not known: nothing is written.
-                if (inChannel) SyncDestinations.verifyBeforeWrite(settings, TdChannelProbe(td), chat)?.let { return Outcome.Failed(it) }
+                if (inChannel) SyncDestinations.verifyBeforeWrite(settings, TdChannelProbe(td), chat)?.let { return Outcome.Failed(it, where = "channel recheck", code = it) }
                 when (val write = write(td, chat, files.firstOrNull(), encoded.bytes, settings, pin = !inChannel)) {
                     WriteResult.Written -> wrote = true
                     WriteResult.WaitingForFile -> return Outcome.WaitingForFile
                     is WriteResult.Failed -> {
                         // Telegram refused the account a post in the channel: Saved Messages for the next hour.
                         if (inChannel && write.refused) SyncDestinations.notePostingRefused(settings)
-                        return Outcome.Failed(if (inChannel && write.refused) SyncChannelBlock.PostingBlocked().words() else write.reason)
+                        return Outcome.Failed(
+                            if (inChannel && write.refused) SyncChannelBlock.PostingBlocked().words() else write.reason,
+                            where = write.where,
+                            code = write.code,
+                        )
                     }
                 }
                 // Every other copy is in the file now: gone, so one message stays.
@@ -453,9 +494,12 @@ object ResumeSync {
             Outcome.Done(received, wrote, dropped = cappedOut.total + encoded.dropped.total)
         } catch (e: CancellationException) {
             throw e
+        } catch (e: OwnedSessions.ProfileGone) {
+            // Another profile opened part way (HX88): not this profile's failure, and nothing more of it is written.
+            Outcome.Off
         } catch (e: Exception) {
             Logger.w(TAG, "Resume sync failed", e)
-            Outcome.Failed(Failures.humanise(e))
+            Outcome.Failed(Failures.humanise(e), where = "run", code = "${e::class.simpleName}: ${e.message.orEmpty()}")
         }
     }
 
@@ -477,7 +521,12 @@ object ResumeSync {
         Outcome.OtherAccount -> SyncStatus(SyncStatus.Kind.OtherAccount, now)
         is Outcome.TooNew -> SyncStatus(SyncStatus.Kind.TooNew, now)
         Outcome.Unreadable -> SyncStatus(SyncStatus.Kind.Unreadable, now)
-        is Outcome.Failed -> SyncStatus(SyncStatus.Kind.Failed, now, detail = outcome.reason)
+        is Outcome.Failed -> SyncStatus(
+            SyncStatus.Kind.Failed,
+            now,
+            detail = outcome.reason,
+            cause = SyncRetry.scrub(listOf(outcome.where, outcome.code).filter { it.isNotBlank() }.joinToString(": ")),
+        )
     }
 
     // ---- the file ------------------------------------------------------------------------------
@@ -518,19 +567,35 @@ object ResumeSync {
     private sealed interface Download {
         class Bytes(val bytes: ByteArray) : Download
         data object TooLarge : Download
-        class Failed(val reason: String) : Download
+        /** [where] and [code]: the step and Telegram's own words, for the log. */
+        class Failed(val reason: String, val where: String, val code: String) : Download
     }
 
+    /**
+     * The file's bytes. A file TDLib already holds is read in place and never fetched again; a
+     * copy TDLib says it holds but that is gone (a cache sweep took it) is fetched once more
+     * instead of failing every run after (T11).
+     */
     private suspend fun download(td: TdlClient, message: Message): Download {
         val file = (message.content as? MessageDocument)?.document?.document ?: return Download.TooLarge
         if (file.size > SyncDocuments.MAX_READ_BYTES || file.expectedSize > SyncDocuments.MAX_READ_BYTES) return Download.TooLarge
-        if (file.local?.isDownloadingCompleted != true) {
-            val result = withTimeoutOrNull(DOWNLOAD_TIMEOUT_MS) { waited { td.downloadFile(file.id, 1, 0, 0, true) } }
-                ?: return Download.Failed(L.settingsResumeSyncOffline)
-            if (result !is TdlResult.Success) return Download.Failed(Failures.humanise(result.errorMessage ?: "download"))
+        if (file.local?.isDownloadingCompleted == true) {
+            val kept = waited { td.readFilePart(file.id, 0, 0) }
+            kept.valueOrNull?.data?.let { return Download.Bytes(it) }
+            Logger.i(TAG, "sync file: the kept copy could not be read (${SyncRetry.scrub(kept.errorMessage)}), fetched again")
+        }
+        // The time limit is each try's own, inside the flood wait: a wait Telegram asked for is waited
+        // out, not cut short and called a lost connection. Above the background warm ups' priority, so
+        // a Home full of videos warming never starves a file of a few KB.
+        val result = waitedOrNull { withTimeoutOrNull(DOWNLOAD_TIMEOUT_MS) { td.downloadFile(file.id, DOWNLOAD_PRIORITY, 0, 0, true) } }
+            // No answer within the limit: Telegram's own "didn't answer", which the next try by itself follows.
+            ?: return Download.Failed(Failures.DEFAULT, "download", "no answer in ${DOWNLOAD_TIMEOUT_MS / 1000} s")
+        if (result !is TdlResult.Success) {
+            val raw = result.errorMessage
+            return Download.Failed(Failures.humanise(raw ?: "download"), "download", raw ?: "no answer")
         }
         val data = waited { td.readFilePart(file.id, 0, 0) }
-        val bytes = data.valueOrNull?.data ?: return Download.Failed(Failures.humanise(data.errorMessage ?: "read"))
+        val bytes = data.valueOrNull?.data ?: return Download.Failed(Failures.humanise(data.errorMessage ?: "read"), "read", data.errorMessage ?: "no answer")
         return Download.Bytes(bytes)
     }
 
@@ -538,8 +603,8 @@ object ResumeSync {
         data object Written : WriteResult
         data object WaitingForFile : WriteResult
 
-        /** [refused]: Telegram's own word that this account may not post in that chat. */
-        class Failed(val reason: String, val refused: Boolean = false) : WriteResult
+        /** [refused]: Telegram's own word that this account may not post in that chat; [where] and [code] for the log. */
+        class Failed(val reason: String, val refused: Boolean = false, val where: String = "write", val code: String = "") : WriteResult
     }
 
     /**
@@ -554,10 +619,10 @@ object ResumeSync {
         settings: SettingsStore,
         pin: Boolean = true,
     ): WriteResult {
-        val dir = uploadDir() ?: return WriteResult.Failed("no folder")
+        val dir = uploadDir() ?: return WriteResult.Failed(Failures.DEFAULT, where = "write", code = "no upload folder")
         sweep(dir)
         // Nothing half written: the copy for the upload needs room first, and a full disk is said so.
-        if (!hasRoomFor(dir, bytes.size.toLong())) return WriteResult.Failed(L.syncchannelNoSpace)
+        if (!hasRoomFor(dir, bytes.size.toLong())) return WriteResult.Failed(L.syncchannelNoSpace, where = "write", code = "no space")
         val now = System.currentTimeMillis()
         val folder = File(dir, now.toString()).apply { mkdirs() }
         val local = File(folder, "$FILE_STEM.json.gz")
@@ -571,6 +636,12 @@ object ResumeSync {
                 settings.setSyncFileChat(chatId)
                 return WriteResult.Written
             }
+            // Telegram has this very file already: nothing to write, and not a failure (the web does the same).
+            if (edited.errorMessage?.contains("MESSAGE_NOT_MODIFIED") == true) {
+                settings.setResumeSyncFile(target.id)
+                settings.setSyncFileChat(chatId)
+                return WriteResult.Written
+            }
             // Gone since it was read (deleted by the viewer): sent anew below. Anything else is tried next time.
             // Only Telegram's own "no such message" counts as gone: an outage or a flood wait on this
             // lookup too would otherwise send a second sync file.
@@ -578,7 +649,14 @@ object ResumeSync {
                 is TdlResult.Success -> false
                 is TdlResult.Failure -> StaleEntries.classify(answer.code, answer.message) is MessageLookup.Gone
             }
-            if (!gone) return WriteResult.Failed(Failures.humanise(edited.errorMessage ?: "edit"), SyncChannelCheck.refusedPosting(edited.errorMessage))
+            if (!gone) {
+                return WriteResult.Failed(
+                    Failures.humanise(edited.errorMessage ?: "edit"),
+                    SyncChannelCheck.refusedPosting(edited.errorMessage),
+                    where = "edit",
+                    code = edited.errorMessage ?: "no answer",
+                )
+            }
         }
         // The pause after a new file was sent holds for the chat it was sent to (a file sent to
         // Saved Messages says nothing about the channel); a chat not recorded is taken as this one.
@@ -594,7 +672,14 @@ object ResumeSync {
         settings.setSyncFileChat(chatId)
         val options = MessageSendOptions(null, true, false, false, false, 0L, false, null, 0L, 0, false)
         val sent = waited { td.sendMessage(chatId, null, null, options, null, content) }
-        if (sent !is TdlResult.Success) return WriteResult.Failed(Failures.humanise(sent.errorMessage ?: "send"), SyncChannelCheck.refusedPosting(sent.errorMessage))
+        if (sent !is TdlResult.Success) {
+            return WriteResult.Failed(
+                Failures.humanise(sent.errorMessage ?: "send"),
+                SyncChannelCheck.refusedPosting(sent.errorMessage),
+                where = "send",
+                code = sent.errorMessage ?: "no answer",
+            )
+        }
         // The id given is a stand in until Telegram confirms it: the confirmed one is looked for
         // briefly, then pinned so the viewer sees what it is. Not found yet: found by caption later.
         repeat(CONFIRM_TRIES) {
@@ -724,13 +809,19 @@ object ResumeSync {
      * [call], with a FLOOD_WAIT waited out by this call alone, up to [MAX_FLOOD_WAIT_S] and
      * [TRIES] times; any other answer, or a longer wait, is handed back as it came.
      */
-    private suspend fun <T> waited(call: suspend () -> TdlResult<T>): TdlResult<T> {
+    private suspend fun <T> waited(call: suspend () -> TdlResult<T>): TdlResult<T> = waitedOrNull(call)!!
+
+    /** [waited] for a call that may give no answer at all (null: its own time limit ran out), handed back as null. */
+    private suspend fun <T> waitedOrNull(call: suspend () -> TdlResult<T>?): TdlResult<T>? {
         // Each call of a run: only while its profile is open (HX88), checked before every try.
         OwnedSessions.ensure()
-        return waitingOutFlood(TRIES, MAX_FLOOD_WAIT_S, { result -> (result as? TdlResult.Failure)?.let { Failures.floodWaitSeconds(it.message) } }) {
+        val result = waitingOutFlood(TRIES, MAX_FLOOD_WAIT_S, { result -> (result as? TdlResult.Failure)?.let { Failures.floodWaitSeconds(it.message) } }) {
             OwnedSessions.ensure()
             call()
         }
+        // A wait still asked for after the tries (or longer than this call waits): the next run waits it out (T11).
+        (result as? TdlResult.Failure)?.let { Failures.floodWaitSeconds(it.message) }?.let { floodSeen = maxOf(floodSeen, it) }
+        return result
     }
 
     /** The caption the file is found by; a hashtag, so Telegram's search finds it at once. */
@@ -743,7 +834,11 @@ object ResumeSync {
 
     /** Automatic syncs, at most this often. */
     const val MIN_INTERVAL_MS = SyncScheduler.MIN_GAP_MS
-    private const val DOWNLOAD_TIMEOUT_MS = 30_000L
+    /** Each try of the file's download; a few KB, so this is Telegram not answering, not a slow line. */
+    private const val DOWNLOAD_TIMEOUT_MS = 45_000L
+
+    /** Above the warm ups' 24 ([com.tmplayer.player.StreamWarmup]), below playback's 32. */
+    private const val DOWNLOAD_PRIORITY = 28
     private const val SEARCH_LIMIT = 10
     private const val HISTORY_LIMIT = 30
     private const val RESEND_GUARD_MS = 15 * 60 * 1000L
