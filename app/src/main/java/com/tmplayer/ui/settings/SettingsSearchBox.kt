@@ -83,7 +83,8 @@ internal class SettingsNeeds(
         SettingsNeed.PictureInPicture -> pictureInPicture
         SettingsNeed.OnlineSubtitles -> com.tmplayer.online.OnlineSubtitles.available
         SettingsNeed.OnlineMetadata -> com.tmplayer.online.OnlineMetadata.current != null
-        SettingsNeed.Updates -> com.tmplayer.data.Updates.enabled
+        SettingsNeed.Updates -> com.tmplayer.data.Updates.visible
+        SettingsNeed.UpdateFeed -> com.tmplayer.data.Updates.enabled
         SettingsNeed.AutoInstall -> com.tmplayer.data.Updates.enabled && com.tmplayer.data.AutoUpdater.supported
         SettingsNeed.CrashReports -> com.tmplayer.data.CrashReports.available
         SettingsNeed.LogInbox -> logInbox

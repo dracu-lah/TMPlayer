@@ -68,6 +68,7 @@ object VersionLine {
             is UpdateState.Downloading -> VersionState.Available(shown(update.release.version))
             is UpdateState.Ready -> VersionState.Available(shown(update.release.version))
             is UpdateState.Installing -> VersionState.Available(shown(update.release.version))
+            is UpdateState.Downloaded -> VersionState.Available(shown(update.release.version))
             is UpdateState.Failed -> VersionState.Failed
             is UpdateState.Idle -> if (lastCheck > 0L) VersionState.UpToDate else VersionState.None
         }

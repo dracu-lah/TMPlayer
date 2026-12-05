@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  Merged over main's manifest in the Google Play build only (-PtmPlay=true, see app/build.gradle.kts).
+  Play's Device and Network Abuse policy forbids an app from Play updating itself any other way than
+  through Play, and REQUEST_INSTALL_PACKAGES is a restricted permission that needs a declared core
+  use, which TMPlayer has none for here: the GitHub updater (SelfInstaller) is off in this build
+  (BuildConfig.UPDATE_CHECK), and Play's In-App Updates deliver the update (StoreUpdates).
+-->
+<manifest xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:tools="http://schemas.android.com/tools">
+
+    <uses-permission
+        android:name="android.permission.REQUEST_INSTALL_PACKAGES"
+        tools:node="remove" />
+
+</manifest>

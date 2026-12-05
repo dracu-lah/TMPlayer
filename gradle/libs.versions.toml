@@ -84,6 +84,9 @@ slf4j = "2.0.20"
 # JSON for the shared core's documents. At the version Kotlin 2.4 and Compose 1.12 resolve to.
 kotlinxSerialization = "1.11.0"
 playServicesCast = "22.3.1"
+# Play In-App Updates (the Play build only, see StoreUpdates in :app). 2.1.0 is the newest stable
+# (checked 2026-12-05 on Google Maven); FakeAppUpdateManager for the tests is inside app-update itself.
+playAppUpdate = "2.1.0"
 playServicesAuthApiPhone = "18.1.0"
 mediarouter = "1.8.1"
 
@@ -167,6 +170,8 @@ slf4j-nop = { group = "org.slf4j", name = "slf4j-nop", version.ref = "slf4j" }
 play-services-cast-framework = { group = "com.google.android.gms", name = "play-services-cast-framework", version.ref = "playServicesCast" }
 kotlinx-serialization-json = { group = "org.jetbrains.kotlinx", name = "kotlinx-serialization-json", version.ref = "kotlinxSerialization" }
 play-services-auth-api-phone = { group = "com.google.android.gms", name = "play-services-auth-api-phone", version.ref = "playServicesAuthApiPhone" }
+play-app-update = { group = "com.google.android.play", name = "app-update", version.ref = "playAppUpdate" }
+play-app-update-ktx = { group = "com.google.android.play", name = "app-update-ktx", version.ref = "playAppUpdate" }
 androidx-mediarouter = { group = "androidx.mediarouter", name = "mediarouter", version.ref = "mediarouter" }
 
 [plugins]

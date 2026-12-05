@@ -48,7 +48,7 @@ val releaseAbis: List<String> = (findProperty("tmAbis") as String?)
 // Off, which is every other build, nothing changes.
 val fdroidBuild: Boolean = (findProperty("tmFdroid") as String?)?.trim()?.toBoolean() ?: false
 
-// The build for Google Play, switched on by its own recipe (not built yet, CP35):
+// The build for Google Play, switched on by its own recipe:
 //
 //     ./gradlew :app:bundleRelease -PtmPlay=true
 //
@@ -56,6 +56,14 @@ val fdroidBuild: Boolean = (findProperty("tmFdroid") as String?)?.trim()?.toBool
 // (docs/distribution/play.md), so that build has no support window, no Settings row, no About group
 // and no reminder: BuildConfig.SUPPORT_LINKS is false, which App reads into SupportReminder.enabled.
 // Every other build keeps them (F-Droid and Amazon allow voluntary links that unlock nothing).
+//
+// Play also bans an app updating itself any other way than through Play, and
+// REQUEST_INSTALL_PACKAGES without a declared core use. So in this build UPDATE_CHECK is false (no
+// release feed check, no APK download, no installer session), the release manifest drops the
+// permission (src/play/AndroidManifest.xml), and the update dot, pill and dialog are driven by
+// Play's In-App Updates instead: BuildConfig.STORE_UPDATES, the library behind StoreUpdates
+// (src/play and src/playlib), which no other build has. Off, which is every other build, nothing
+// changes.
 val playBuild: Boolean = (findProperty("tmPlay") as String?)?.trim()?.toBoolean() ?: false
 
 // libVLC as a second engine (PR2). Since T9 (user, 2026-12-05) every release, preview and Play
@@ -72,6 +80,8 @@ val shippingBuild: Boolean = gradle.startParameter.taskNames.any { name ->
     listOf("Release", "Preview", "bundle").any { name.contains(it, ignoreCase = it == "bundle") }
 }
 val vlcBuild: Boolean = !fdroidBuild && ((findProperty("tmVlc") as String?)?.trim()?.toBoolean() ?: shippingBuild)
+
+if (playBuild && fdroidBuild) throw GradleException("-PtmPlay and -PtmFdroid are different stores: pass one")
 
 // versionCode from the version name, under the release numbering (docs/RELEASING.md, and
 // ReleaseVersion.androidCode in :core, which an app test holds this to): major*1000000 +
@@ -114,7 +124,7 @@ if (!media3extAar.isFile) {
 android {
     namespace = "com.tmplayer"
     // 37 because tdl-coroutines 14+ refuses to be compiled against anything older. targetSdk is
-    // separate and stays where it is.
+    // separate: 36, which Google Play has required for new apps and updates since 2026-08-31.
     compileSdk = 37
 
     dependenciesInfo {
@@ -130,7 +140,7 @@ android {
         // install it. What only Android 8 and later have is guarded where it is called
         // (LegacyApiCompat.kt); `:app:lintRelease` reports a new one in :app as NewApi.
         minSdk = 23
-        targetSdk = 35
+        targetSdk = 36
         // A release is cut by pushing a git tag, and the workflow passes the version through as
         // Gradle properties. The name below is what a local build gets, and it tracks the most
         // recent tag: leaving it behind means a local build cannot be installed over the release
@@ -201,8 +211,12 @@ android {
         buildConfigField("boolean", "SUPPORT_LINKS", "${!playBuild}")
 
         // The update check and the APK install that follows it, off in the F-Droid build (see
-        // fdroidBuild above): F-Droid is what updates that build.
-        buildConfigField("boolean", "UPDATE_CHECK", "${!fdroidBuild}")
+        // fdroidBuild above): F-Droid is what updates that build. Off in the Play build too (see
+        // playBuild above): Play updates that one, and tells the app through STORE_UPDATES.
+        buildConfigField("boolean", "UPDATE_CHECK", "${!fdroidBuild && !playBuild}")
+        // Google Play's In-App Updates drive the update dot, pill and dialog (StoreUpdates). Only
+        // the Play build has the library; the preview build below turns UPDATE_CHECK off alone.
+        buildConfigField("boolean", "STORE_UPDATES", "$playBuild")
 
         // libVLC is in this build (see vlcBuild above); whether it loads on the device is
         // EngineAvailability's question.
@@ -238,7 +252,9 @@ android {
             // Reading the task names at configuration time is what makes that possible; it is
             // also the one thing here that would need rethinking if the configuration cache is
             // ever switched on in gradle.properties.
-            isEnable = gradle.startParameter.taskNames.any { it.contains("Release") }
+            // Not for a bundle (the Google Play build): AGP refuses an app bundle with per-ABI APKs
+            // switched on, and Play cuts each device its own ABI from the bundle anyway.
+            isEnable = gradle.startParameter.taskNames.any { it.contains("Release") && !it.contains("bundle", ignoreCase = true) }
             reset()
             include(*releaseAbis.toTypedArray())
             isUniversalApk = true
@@ -338,9 +354,23 @@ android {
     if (fdroidBuild) {
         sourceSets.getByName("release").manifest.srcFile("src/fdroid/AndroidManifest.xml")
     }
+    // The Google Play build's overlay: no REQUEST_INSTALL_PACKAGES (Play bans the self updater).
+    if (playBuild) {
+        sourceSets.getByName("release").manifest.srcFile("src/play/AndroidManifest.xml")
+    }
     // Casting (CP73): Google's Cast framework behind CastBuild in the regular build, a stand-in
     // with no Google code in the F-Droid one. Every build type of one build gets the same side.
     sourceSets.getByName("main").kotlin.directories += if (fdroidBuild) "src/nocast/java" else "src/cast/java"
+    // Play's In-App Updates (T10a): the library behind StoreUpdates in the Play build, a stand-in
+    // that offers nothing in every other. The implementation (src/playlib) is also compiled into
+    // the unit tests of any build, against the library as a test dependency, so the fake
+    // AppUpdateManager tests run without -PtmPlay; the shipped code of the other builds has none.
+    sourceSets.getByName("main").kotlin.directories += if (playBuild) "src/play/java" else "src/noplay/java"
+    if (playBuild) {
+        sourceSets.getByName("main").kotlin.directories += "src/playlib/java"
+    } else {
+        sourceSets.getByName("test").kotlin.directories += "src/playlib/java"
+    }
     // The VLC engine (PR2): libVLC behind VlcRuntime in a build with it, a stand-in without.
     sourceSets.getByName("main").kotlin.directories += if (vlcBuild) "src/vlc/java" else "src/novlc/java"
 
@@ -472,6 +502,25 @@ dependencies {
         // SMS User Consent for the sign in code (ui/auth/SmsCodeConsent.kt in src/cast): no SMS
         // permission, the viewer allows each message in a system prompt.
         implementation(catalog.findLibrary("play-services-auth-api-phone").get())
+    }
+
+    // Play's In-App Updates, only in the Google Play build (-PtmPlay=true, see playBuild): looked up
+    // by name like the Cast library, so a recipe that deletes a catalog line still has a script that
+    // compiles. The tests of every build get them too (FakeAppUpdateManager is inside app-update),
+    // which no shipped file does.
+    run {
+        val catalog = project.extensions.getByType<VersionCatalogsExtension>().named("libs")
+        val update = catalog.findLibrary("play-app-update")
+        val updateKtx = catalog.findLibrary("play-app-update-ktx")
+        if (update.isPresent && updateKtx.isPresent) {
+            if (playBuild) {
+                implementation(update.get())
+                implementation(updateKtx.get())
+            } else {
+                testImplementation(update.get())
+                testImplementation(updateKtx.get())
+            }
+        }
     }
 
     // libVLC (PR2), only with -PtmVlc=true: see vlcBuild. Looked up by name, as the Cast library
