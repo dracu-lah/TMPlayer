@@ -17,6 +17,13 @@ import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performKeyInput
+import androidx.compose.ui.test.performMouseInput
+import androidx.compose.ui.test.pressKey
+import androidx.compose.ui.test.requestFocus
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.input.key.Key
+import com.tmplayer.ui.components.ToastTimeout
 import androidx.compose.ui.test.runComposeUiTest
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
@@ -130,6 +137,92 @@ class ToastPlacementTest {
         waitUntil(timeoutMillis = 20_000) { undone >= 1 }
         waitForIdle()
         assertEquals(1, undone)
+    }
+
+    @Test
+    fun `a plain toast goes by itself, with no click`() = runComposeUiTest {
+        open(barHeight = 62)
+        mainClock.autoAdvance = false
+        runOnIdle { toast("Copied", ToastKind.Success) }
+        pass(500)
+        assertTrue("the toast is up", onAllNodes(hasText("Copied")).fetchSemanticsNodes().isNotEmpty())
+        pass(ToastTimeout.forNotice("Copied", hasAction = false) + 1_000)
+        pass(1_000)
+        assertTrue("the toast timed out", onAllNodes(hasText("Copied")).fetchSemanticsNodes().isEmpty())
+    }
+
+    @Test
+    fun `a toast with an action stays longer, but it also goes by itself`() = runComposeUiTest {
+        open(barHeight = 62)
+        mainClock.autoAdvance = false
+        runOnIdle { undoToast("Chat hidden", "Undo") { undone++ } }
+        pass(500)
+        val plain = ToastTimeout.forNotice("Chat hidden", hasAction = false)
+        pass(plain + 500)
+        assertTrue("still there after the plain length", onAllNodes(hasText("Chat hidden")).fetchSemanticsNodes().isNotEmpty())
+        pass(ToastTimeout.forNotice("Chat hidden", hasAction = true) + 1_000)
+        assertTrue("gone with the action unpressed", onAllNodes(hasText("Chat hidden")).fetchSemanticsNodes().isEmpty())
+        assertEquals("timing out is not pressing Undo", 0, undone)
+    }
+
+    @Test
+    fun `the next toast waits for the first to time out and then shows`() = runComposeUiTest {
+        open(barHeight = 62)
+        mainClock.autoAdvance = false
+        runOnIdle { toast("First one", ToastKind.Info); toast("Second one", ToastKind.Info) }
+        pass(500)
+        assertTrue(onAllNodes(hasText("First one")).fetchSemanticsNodes().isNotEmpty())
+        pass(ToastTimeout.forNotice("First one", hasAction = false) + 1_000)
+        assertTrue("the second took its turn", onAllNodes(hasText("Second one")).fetchSemanticsNodes().isNotEmpty())
+        pass(ToastTimeout.forNotice("Second one", hasAction = false) + 2_000)
+        assertTrue(onAllNodes(hasText("Second one")).fetchSemanticsNodes().isEmpty())
+    }
+
+    @Test
+    fun `a pointer resting on the toast holds it, and it goes once the pointer leaves`() = runComposeUiTest {
+        open(barHeight = 62)
+        mainClock.autoAdvance = false
+        runOnIdle { toast("Hold me", ToastKind.Info) }
+        pass(500)
+        onNodeWithText("Hold me").performMouseInput { moveTo(center) }
+        pass(ToastTimeout.forNotice("Hold me", hasAction = false) * 2)
+        assertTrue("held under the pointer", onAllNodes(hasText("Hold me")).fetchSemanticsNodes().isNotEmpty())
+        onNodeWithTag("window").performMouseInput { moveTo(Offset(2f, 2f)) }
+        pass(ToastTimeout.forNotice("Hold me", hasAction = false) + 2_000)
+        assertTrue("goes after the pointer left", onAllNodes(hasText("Hold me")).fetchSemanticsNodes().isEmpty())
+    }
+
+    @Test
+    fun `a held toast still goes at the hard cap`() = runComposeUiTest {
+        open(barHeight = 62)
+        mainClock.autoAdvance = false
+        runOnIdle { toast("Held for good", ToastKind.Info) }
+        pass(500)
+        onNodeWithText("Held for good").performMouseInput { moveTo(center) }
+        pass(ToastTimeout.HardCapMs + 2_000)
+        assertTrue("never stuck", onAllNodes(hasText("Held for good")).fetchSemanticsNodes().isEmpty())
+    }
+
+    @Test
+    fun `Esc closes a toast whose action has the keyboard`() = runComposeUiTest {
+        open(barHeight = 62)
+        runOnIdle { undoToast("Chat hidden", "Undo") { undone++ } }
+        waitUntil(timeoutMillis = 20_000) { onAllNodes(hasText("Undo")).fetchSemanticsNodes().isNotEmpty() }
+        waitForIdle()
+        onNodeWithText("Undo").requestFocus()
+        onNodeWithText("Undo").performKeyInput { pressKey(Key.Escape) }
+        waitUntil(timeoutMillis = 20_000) { onAllNodes(hasText("Chat hidden")).fetchSemanticsNodes().isEmpty() }
+        assertEquals("Esc dismisses, it does not press Undo", 0, undone)
+    }
+
+    /** Time passes in 250 ms steps, so each frame's coroutines run in order as they would on screen. */
+    private fun androidx.compose.ui.test.ComposeUiTest.pass(ms: Long) {
+        var left = ms
+        while (left > 0) {
+            val step = minOf(250L, left)
+            mainClock.advanceTimeBy(step)
+            left -= step
+        }
     }
 
     private fun androidx.compose.ui.test.SemanticsNodeInteraction.performClickCompat() {
