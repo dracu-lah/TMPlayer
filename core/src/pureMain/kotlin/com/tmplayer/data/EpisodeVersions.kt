@@ -84,11 +84,12 @@ object EpisodeVersions {
      * watched, the best for this device). A remembered id that is gone (a deleted post) or
      * garbage falls through, never throws.
      */
-    fun resolve(episode: SeriesEpisode, picks: Map<String, String>, fallback: MediaItem): MediaItem {
+    fun resolve(episode: SeriesEpisode, picks: Map<String, String>, fallback: MediaItem, allowed: Set<Long>? = ChatGate.browsing.value): MediaItem {
         if (episode.copies.size < 2 || picks.isEmpty()) return fallback
         val key = VideoCopies.keyOf(episode.item) ?: return fallback
         val id = picks[key.take(KEY_LENGTH)] ?: return fallback
-        return episode.copies.firstOrNull { it.id == id } ?: fallback
+        // A remembered pick in a chat the profile now hides is gone, as it is from [ordered].
+        return VideoCopies.visible(episode.copies, allowed).firstOrNull { it.id == id } ?: fallback
     }
 
     /** The key length [SettingsStore] stores a pick under, so a lookup finds what was saved. */
@@ -145,13 +146,20 @@ object EpisodeVersions {
      * [CARRY_SECONDS], whichever allowance is larger. No scaling and no guessing: a longer or
      * shorter version is another cut, where the same timestamp is another scene, so the version
      * starts from its own progress instead. Null too where either length is unknown (nothing says
-     * they match), the place is not past the start, or a length is garbage.
+     * they match: the caller then uses the version's own progress, never 0 when it has some), the
+     * place is not past the start, or a length is garbage. The place never lies past the end of the
+     * version it is carried to: a place within [END_MARGIN_MS] of its end (a version a few seconds
+     * shorter) is brought back to that margin, so the player does not end at once.
      */
     fun carriedMs(positionMs: Long, fromMs: Long, toMs: Long): Long? {
         if (positionMs <= 0 || fromMs <= 0 || toMs <= 0) return null
         val allowance = maxOf(CARRY_SECONDS * 1000.0, CARRY_SHARE * maxOf(fromMs, toMs))
-        return positionMs.takeIf { kotlin.math.abs(fromMs - toMs) <= allowance }
+        if (kotlin.math.abs(fromMs - toMs) > allowance) return null
+        return positionMs.coerceAtMost(toMs - END_MARGIN_MS).takeIf { it > 0 }
     }
+
+    /** A carried place stops this far before the end of the version it is carried to. */
+    const val END_MARGIN_MS = 5_000L
 
     /** [carriedMs] for lengths in seconds, as a [MediaItem] states them. */
     fun carried(positionMs: Long, fromDurationSec: Int, toDurationSec: Int): Long? =
@@ -168,13 +176,21 @@ object EpisodeVersions {
      * Only the marking and showing act on the group. Deleting a download, and "Remove after watching"
      * (which hears of [record] alone, never of these), act on the one version.
      */
-    fun markedAlong(record: WatchedRecord, copies: List<MediaItem>): List<WatchedRecord> {
+    fun markedAlong(record: WatchedRecord, copies: List<MediaItem>, allowed: Set<Long>? = ChatGate.browsing.value): List<WatchedRecord> {
         if (copies.size < 2 || SeriesShelf.episodeOf(record.toMediaItem()).episode == null) return emptyList()
-        return copies
+        // Only the copies the viewer can see, the newest [MAX_ALONG] of them: a channel that reposts one
+        // episode a thousand times must not write a thousand marks and push the real history off the end.
+        return VideoCopies.visible(copies, allowed)
             .filter { it.messageId != 0L && !(it.chatId == record.chatId && it.messageId == record.messageId) }
             .distinctBy { it.chatId to it.messageId }
-            .map { WatchedRecord.of(it, record.chatTitle, record.watchedAt, record.manual) }
+            .sortedByDescending { it.date }
+            .take(MAX_ALONG)
+            // Each copy under its own chat's name, not the record's; a copy in a chat whose name is not known has none.
+            .map { WatchedRecord.of(it, if (it.chatId == record.chatId) record.chatTitle else CopyHandoff.chatTitleOf(it).orEmpty(), record.watchedAt, record.manual) }
     }
+
+    /** The most marks one "watched" writes along with the one itself: the same cap as the web's [MAX_VERSIONS] list. */
+    const val MAX_ALONG = 60
 
     /**
      * Whether [item] is one version of an episode that has others: deleting it, or removing it from
