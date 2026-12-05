@@ -131,7 +131,7 @@ object GoneVideos {
         val inLists = watched.lists.now().entries.mapNotNullTo(HashSet()) { if (it.record.isShow) null else it.record.key }
         val candidates = byKey.keys.filter { it in inContinue || it in inWatched || it in inLater || it in inLists }
         val doomed = candidates.filter { key ->
-            val entry = byKey.getValue(key)
+            val entry = byKey[key] ?: return@filter false
             val kept = runCatching { keptOnDevice(entry.chatId, entry.messageId) }.getOrDefault(true)
             StaleEntries.shouldForget(MessageLookup.Gone(entry.reason), kept)
         }

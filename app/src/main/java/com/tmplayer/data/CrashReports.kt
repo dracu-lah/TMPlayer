@@ -254,6 +254,11 @@ object CrashReports {
         }.getOrDefault(emptyList())
         val previous = Thread.getDefaultUncaughtExceptionHandler()
         Thread.setDefaultUncaughtExceptionHandler { thread, error ->
+            // TDLib's wrapper failing on an update missing a field (issue 29) is dropped: no crash record, no death.
+            if (com.tmplayer.platform.TdUpdateFailure.contain(error, onMainThread = thread === android.os.Looper.getMainLooper().thread)) {
+                runCatching { Log.w("tm-crash", "TDLib update could not be decoded, the app carries on: $error") }
+                return@setDefaultUncaughtExceptionHandler
+            }
             if (!enabledNow) {
                 runCatching {
                     // The record still waiting, if nobody answered it, carries the count of
