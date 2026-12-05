@@ -92,6 +92,19 @@ each tile and nothing else, because the codec was never going to change anyone's
 cuts a long filename short, so the whole name sits in the bottom corner of the screen for whatever
 the remote is standing on, the way a browser shows the link under the cursor.
 
+**Your own poster.** Fix this video can take a picture from your own device as one video's poster,
+on a phone, a computer and the web (a television shows it but has no picker, its remote cannot browse
+files). The file is checked by its bytes (a JPEG, PNG or WebP, up to 15 MB and 48 megapixels; animated
+and other formats are refused, the camera's turn is applied, its details are dropped), cut to a poster
+from the centre with a preview, never scaled up, and kept as a small JPEG in the app's own folder, per
+profile (the browser's own storage on the web). Up to 500; none is dropped to make room, and the sheet
+says when the limit is reached. It stays on that device: nothing is uploaded and nothing is written to
+Telegram. A backup and the sync file carry only the correction (the "own picture" mark), not the
+picture, so on another device the poster falls back to the online one or the video's own picture.
+Grouped copies of one video share it, and the sheet says so. It shows on the grid, the page,
+Continue Watching and search; the widget, Watch Next and the TV channels keep the online art.
+Resetting the correction removes the file (on the web, Remove does).
+
 **Catches up on demand.** A Refresh button beside every listing, for a video posted while the
 screen was open. Nothing is on a timer: a television that re-fetches by itself is a television
 that moves what you were about to press. Coming back after the TV has been asleep, the app waits
