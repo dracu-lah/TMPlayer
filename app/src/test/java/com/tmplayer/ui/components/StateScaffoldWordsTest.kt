@@ -128,7 +128,7 @@ class StateScaffoldWordsTest {
                 Box(Modifier.fillMaxSize()) {
                     StateScaffold(state, loading = { ChatListSkeleton(columns = 2) }) {
                         Box(Modifier.size(40.dp).testTag("tile").focusRequester(tile).focusable())
-                        androidx.compose.runtime.LaunchedEffect(Unit) { runCatching { tile.requestFocus() } }
+                        androidx.compose.runtime.LaunchedEffect(Unit) { val _ = runCatching { tile.requestFocus() } }
                     }
                 }
             }

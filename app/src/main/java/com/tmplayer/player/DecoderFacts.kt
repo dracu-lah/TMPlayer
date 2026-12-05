@@ -36,15 +36,15 @@ object DecoderFacts {
         val out = LinkedHashMap<String, String>()
         out["dec.name"] = info.name
         if (sdk >= Build.VERSION_CODES.Q) {
-            runCatching { out["dec.hw"] = info.isHardwareAccelerated.toString() }
-            runCatching { out["dec.sw"] = info.isSoftwareOnly.toString() }
-            runCatching { out["dec.vendor"] = info.isVendor.toString() }
-            runCatching { out["dec.alias"] = info.isAlias.toString() }
+            val _ = runCatching { out["dec.hw"] = info.isHardwareAccelerated.toString() }
+            val _ = runCatching { out["dec.sw"] = info.isSoftwareOnly.toString() }
+            val _ = runCatching { out["dec.vendor"] = info.isVendor.toString() }
+            val _ = runCatching { out["dec.alias"] = info.isAlias.toString() }
         } else {
             out["dec.hw"] = (!DecoderNames.isSoftware(info.name)).toString()
             out["dec.sw"] = DecoderNames.isSoftware(info.name).toString()
         }
-        runCatching {
+        val _ = runCatching {
             val caps = info.getCapabilitiesForType(mime)
             out["dec.instances"] = caps.maxSupportedInstances.toString()
             caps.profileLevels.orEmpty().take(MAX_LEVELS).joinToString(",") { "${it.profile}/${it.level}" }
@@ -110,7 +110,7 @@ internal class OutputFactsCodecAdapterFactory(
         return object : MediaCodecAdapter by adapter {
             override fun getOutputFormat(): MediaFormat {
                 val format = adapter.outputFormat
-                runCatching { onOutput(DecoderFacts.output(format)) }
+                val _ = runCatching { onOutput(DecoderFacts.output(format)) }
                 return format
             }
         }

@@ -241,7 +241,7 @@ fun QrExpiredVeil(expired: Boolean, onRefresh: () -> Unit, modifier: Modifier = 
                 QrRefreshButton(onRefresh, Modifier.focusRequester(focus), onWhite = true)
             }
         }
-        if (!com.tmplayer.ui.components.isTouch()) LaunchedEffect(Unit) { runCatching { focus.requestFocus() } }
+        if (!com.tmplayer.ui.components.isTouch()) LaunchedEffect(Unit) { val _ = runCatching { focus.requestFocus() } }
     }
 }
 

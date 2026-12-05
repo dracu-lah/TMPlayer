@@ -138,7 +138,7 @@ class StoryboardThumbnails(
         fetch = null
         scope.launch(worker) {
             loading.withLock {
-                runCatching { decoder?.recycle() }
+                val _ = runCatching { decoder?.recycle() }
                 decoder = null
             }
         }

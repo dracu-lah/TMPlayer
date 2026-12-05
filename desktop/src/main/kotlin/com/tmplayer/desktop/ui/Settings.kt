@@ -391,9 +391,9 @@ fun SettingsPage(
             if (wide || !keyboard.keyboard || jumpTo != null) return@LaunchedEffect
             withFrameNanos { }
             if (open != null) {
-                runCatching { backFocus.requestFocus() }
+                val _ = runCatching { backFocus.requestFocus() }
             } else {
-                returnTo?.let { runCatching { categoryFocus.getValue(it).requestFocus() } }
+                returnTo?.let { val _ = runCatching { categoryFocus.getValue(it).requestFocus() } }
             }
         }
         CompositionLocalProvider(LocalKeyboardFocus provides keyboard, LocalSettingsSeek provides seek) {

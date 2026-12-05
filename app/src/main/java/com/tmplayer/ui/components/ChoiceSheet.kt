@@ -284,7 +284,7 @@ fun FocusOnOpen(requester: FocusRequester, key: Any? = Unit) {
     if (isTouch()) return
     LaunchedEffect(key) {
         withFrameNanos { }
-        runCatching { requester.requestFocus() }
+        val _ = runCatching { requester.requestFocus() }
     }
 }
 

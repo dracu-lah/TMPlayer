@@ -175,12 +175,12 @@ object AlbumPosts {
     ): List<MediaItem> {
         val wanted = LinkedHashMap<Pair<Long, Long>, Pair<Long, AlbumPhoto?>>()
         for (hit in hitsOf(hits).sortedByDescending { it.messageId }) {
-            wanted.getOrPut(hit.chatId to hit.albumId) { hit.messageId to hit }
+            val _ = wanted.getOrPut(hit.chatId to hit.albumId) { hit.messageId to hit }
         }
         for (item in items.sortedByDescending { it.messageId }) {
             if (item.albumId == 0L || item.albumPhotoFileId != 0) continue
             if (item.caption.isNotBlank() && item.hasCover) continue
-            wanted.getOrPut(item.chatId to item.albumId) { item.messageId to null }
+            val _ = wanted.getOrPut(item.chatId to item.albumId) { item.messageId to null }
         }
         if (wanted.isEmpty()) return items
         val reads = wanted.entries.take(ALBUMS_PER_PAGE)

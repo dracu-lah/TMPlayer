@@ -244,11 +244,17 @@ and `done` (`ok ...` or `failed: ...`). Every file is written whole and then ren
 ## Toolchain notes
 
 These version constraints are not free choices, and changing them breaks the build. The whole
-toolchain was moved forward on 2026-10-18 (Gradle 9.8.1, AGP 9.4.1, Kotlin 2.4.21, media3 1.11.1).
+toolchain was last moved forward on 2026-12-05 (Kotlin 2.5.0; media3 stays on 1.11.1, the last
+stable line for minSdk 23).
 
 - **Kotlin must be 2.4.x or newer.** `dev.g000sha256:tdl-coroutines` 17 is built against
   `kotlin-stdlib` 2.4.21 and ships Kotlin 2.4 metadata; an older compiler rejects it outright. It
-  also brings `kotlinx-serialization-json` 1.12.0, which the catalog pins too.
+  also brings `kotlinx-serialization-json` 1.12.0; the catalog pins 1.13.0 (never 1.12.0's
+  JsonException wrapping, which 1.13.0 rolled back).
+- **Kotlin 2.5's unused return value checker** is on by default and warns where a value from a
+  function the standard library marks as must-use is dropped, `runCatching { }` above all. A
+  deliberate drop is written `val _ = runCatching { ... }` (a branch without braces gets them:
+  `if (x) { val _ = runCatching { ... } }`), so a new warning of that kind is a real dropped value.
 - **tdl-coroutines 15.0.0 killed TDLib's receiver (HX34); 17.0.0 fixes the root cause.** The
   wrapper decodes each update from TDLib's JSON on its own receive loop (`TdlEngine`, a private
   scope with a plain `Job` and no exception handler), and in 15.0.0 a field it required but TDLib
@@ -274,11 +280,10 @@ toolchain was moved forward on 2026-10-18 (Gradle 9.8.1, AGP 9.4.1, Kotlin 2.4.2
   `android.sourceSets.<name>.kotlin.directories` (a folder added to `java` is no longer
   compiled as Kotlin). AGP 9 also only makes unit test tasks for the tested build type, so the
   app's tests are `:app:testDebugUnitTest` and there is no `testReleaseUnitTest`.
-- **Kotlin and AGP compatibility.** The Kotlin Gradle plugin's own table lists 2.4.21 as fully
-  supported with Gradle up to 9.7.0 and AGP up to 9.3.1. Gradle 9.8.1 and AGP 9.4.1 build, test
-  and package everything here with no compatibility warning, so they are used; if a later Kotlin
-  or AGP bump misbehaves, AGP 9.3.x on Gradle 9.7.x is the officially tested pair to fall back
-  to. Check https://kotlinlang.org/docs/gradle-configure-project.html before moving either.
+- **Kotlin and AGP compatibility.** The Kotlin Gradle plugin's own table lists 2.5.0 as fully
+  supported with Gradle up to 9.8.1 and AGP up to 9.4.1; if a later Gradle or AGP bump
+  misbehaves, that is the officially tested pair to fall back to. Check
+  https://kotlinlang.org/docs/gradle-configure-project.html before moving either.
 - **`:core` and `:ui` use `com.android.kotlin.multiplatform.library`**, AGP's plugin for the
   Android target of a Kotlin Multiplatform library, configured in `kotlin { android { } }`
   (`androidLibrary { }` is the deprecated spelling). AGP 9 does not allow

@@ -94,7 +94,7 @@ class SeriesPhoneScrollTest {
         repeat(3) { Thread.sleep(250); idle() }
 
         // Down to the season tabs (the second item of the page's list).
-        nodes(activity).first { it.config.getOrNull(SemanticsActions.ScrollToIndex) != null }
+        val _ = nodes(activity).first { it.config.getOrNull(SemanticsActions.ScrollToIndex) != null }
             .config[SemanticsActions.ScrollToIndex].action?.invoke(1)
         idle()
         // The tabs row scrolls sideways: 18 tabs are wider than the phone.
@@ -102,15 +102,15 @@ class SeriesPhoneScrollTest {
         assertTrue("the tab row has room to scroll", row.config[SemanticsProperties.HorizontalScrollAxisRange].maxValue() > 0f)
 
         // Pick the long season, then a finger flick to the end of the list.
-        nodes(activity).first { words(it).contains("Season 18") && it.config.getOrNull(SemanticsActions.OnClick) != null }
+        val _ = nodes(activity).first { words(it).contains("Season 18") && it.config.getOrNull(SemanticsActions.OnClick) != null }
             .config[SemanticsActions.OnClick].action?.invoke()
         idle()
         val list = nodes(activity).first { it.config.getOrNull(SemanticsActions.ScrollToIndex) != null }
-        list.config[SemanticsActions.ScrollToIndex].action?.invoke(7)
+        val _ = list.config[SemanticsActions.ScrollToIndex].action?.invoke(7)
         idle()
         val middle = nodes(activity).flatMap(::words)
         assertTrue("the halves are two cards with their own labels: $middle", middle.contains("S18 E6a") && middle.contains("S18 E6b"))
-        list.config[SemanticsActions.ScrollToIndex].action?.invoke(32)
+        val _ = list.config[SemanticsActions.ScrollToIndex].action?.invoke(32)
         idle()
         val end = nodes(activity).flatMap(::words)
         assertTrue("the last episode is reachable: $end", end.contains("S18 E30"))

@@ -336,7 +336,7 @@ private fun BoxScope.StalledPanel(
             }
         }
     }
-    LaunchedEffect(Unit) { runCatching { focus.requestFocus() } }
+    LaunchedEffect(Unit) { val _ = runCatching { focus.requestFocus() } }
 }
 
 private const val SLOW_MS = OpeningProgress.SPEED_NOTE_AFTER_MS

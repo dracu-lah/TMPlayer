@@ -160,7 +160,7 @@ internal fun TvSearchScreen(
         val from = watchFrom
         if (!watchOpen && from != null) {
             withFrameNanos { }
-            runCatching { titleFocus[from]?.requestFocus() }
+            val _ = runCatching { titleFocus[from]?.requestFocus() }
             watchFrom = null
         }
     }
@@ -192,7 +192,7 @@ internal fun TvSearchScreen(
             }
         }.isSuccess
         // A pill not laid out yet: the field, never nowhere.
-        if (!landed) runCatching { fieldFocus.requestFocus() }
+        if (!landed) { val _ = runCatching { fieldFocus.requestFocus() } }
     }
     // Clear: the words, the filters and the sort go at once, and the remote returns to the field.
     val clear: () -> Unit = {
@@ -201,14 +201,14 @@ internal fun TvSearchScreen(
         onSort(SearchSort.BestMatch)
         // From a poster the field is scrolled out of the list and cannot take the remote: the
         // keys beside the list always can, so the remote is never left on nothing.
-        if (!runCatching { fieldFocus.requestFocus() }.getOrDefault(false)) runCatching { firstKey.requestFocus() }
+        if (!runCatching { fieldFocus.requestFocus() }.getOrDefault(false)) { val _ = runCatching { firstKey.requestFocus() } }
     }
     // Back with words in the field clears them first; the next Back leaves as it always did.
     com.tmplayer.ui.nav.BackHandler(enabled = text.isNotEmpty(), onBack = clear)
     // A frame first: the field is an item of the results' list now, composed as the list is laid out.
     LaunchedEffect(Unit) {
         withFrameNanos { }
-        runCatching { if (voice != null) micFocus.requestFocus() else firstKey.requestFocus() }
+        val _ = runCatching { if (voice != null) micFocus.requestFocus() else firstKey.requestFocus() }
     }
 
     // The viewer's own chats only (HX62): no username is looked up on Telegram.

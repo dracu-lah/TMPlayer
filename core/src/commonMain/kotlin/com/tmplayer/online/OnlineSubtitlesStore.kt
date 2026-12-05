@@ -84,7 +84,7 @@ class OnlineSubtitlesStore(private val file: File) {
 
     private fun load(): OnlineAccount {
         val p = Properties()
-        runCatching { if (file.isFile) file.inputStream().use { p.load(it) } }
+        val _ = runCatching { if (file.isFile) file.inputStream().use { p.load(it) } }
         fun s(name: String) = p.getProperty(name).orEmpty()
         fun i(name: String, default: Int) = p.getProperty(name)?.toIntOrNull() ?: default
         fun l(name: String) = p.getProperty(name)?.toLongOrNull() ?: 0L
@@ -137,7 +137,7 @@ class OnlineSubtitlesStore(private val file: File) {
         p["msone_checked_at"] = a.msoneCheckedAt.toString()
         p["submaker_base"] = a.submakerBase
         p["submaker_asked"] = a.submakerAsked.joinToString("|")
-        runCatching {
+        val _ = runCatching {
             file.parentFile?.mkdirs()
             val temp = File(file.parentFile, file.name + ".tmp")
             temp.outputStream().use { p.store(it, null) }

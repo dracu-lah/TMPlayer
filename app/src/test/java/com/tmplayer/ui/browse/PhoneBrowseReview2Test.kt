@@ -249,7 +249,7 @@ class PhoneBrowseReview2Test {
         )
         val activity = open { TelegramQualityLine(item) }
         // The line is shut; its one press opens the copies.
-        nodes(activity).first { it.config.getOrNull(SemanticsActions.OnClick) != null }.config.getOrNull(SemanticsActions.OnClick)?.action?.invoke()
+        val _ = nodes(activity).first { it.config.getOrNull(SemanticsActions.OnClick) != null }.config.getOrNull(SemanticsActions.OnClick)?.action?.invoke()
         idle()
         val names = nodes(activity).filter { it.config.getOrNull(SemanticsProperties.Role) == Role.RadioButton }.map { described(it).joinToString() }
         assertEquals("three copies: the upload and two of Telegram's: $names", 3, names.size)
@@ -283,7 +283,7 @@ class PhoneBrowseReview2Test {
     private fun textLayout(node: SemanticsNode): TextLayoutResult? {
         val out = mutableListOf<TextLayoutResult>()
         fun walk(n: SemanticsNode) {
-            n.config.getOrNull(SemanticsActions.GetTextLayoutResult)?.action?.invoke(out)
+            val _ = n.config.getOrNull(SemanticsActions.GetTextLayoutResult)?.action?.invoke(out)
             n.children.forEach(::walk)
         }
         walk(node)

@@ -90,7 +90,7 @@ class InstanceLock(
     fun acquire(args: List<String>, onMessage: (List<String>) -> Unit): Boolean {
         dir.mkdirs()
         if (tryLock() || forward(args) != Answer.Shown && takeOver()) {
-            runCatching { pidFile.writeText(ProcessHandle.current().pid().toString()) }
+            val _ = runCatching { pidFile.writeText(ProcessHandle.current().pid().toString()) }
             listen(onMessage)
             return true
         }
@@ -113,7 +113,7 @@ class InstanceLock(
         if (age < stuckAfterMs) return false
         Logger.w(TAG, "TMPlayer $pid has held the lock for ${age / 1000} s without a window, ending it")
         holder.destroyForcibly()
-        runCatching { holder.onExit().get(KILL_WAIT_MS, java.util.concurrent.TimeUnit.MILLISECONDS) }
+        val _ = runCatching { holder.onExit().get(KILL_WAIT_MS, java.util.concurrent.TimeUnit.MILLISECONDS) }
         // Windows lets go of a dead process's file lock a moment after it is gone.
         repeat(CONNECT_ATTEMPTS) {
             if (tryLock()) return true
@@ -124,11 +124,11 @@ class InstanceLock(
 
     override fun close() {
         closed = true
-        runCatching { server?.close() }
-        runCatching { if (fileLock != null) Files.deleteIfExists(socketFile.toPath()) }
-        runCatching { if (fileLock != null) Files.deleteIfExists(pidFile.toPath()) }
-        runCatching { fileLock?.release() }
-        runCatching { channel?.close() }
+        val _ = runCatching { server?.close() }
+        val _ = runCatching { if (fileLock != null) Files.deleteIfExists(socketFile.toPath()) }
+        val _ = runCatching { if (fileLock != null) Files.deleteIfExists(pidFile.toPath()) }
+        val _ = runCatching { fileLock?.release() }
+        val _ = runCatching { channel?.close() }
         server = null
         fileLock = null
         channel = null

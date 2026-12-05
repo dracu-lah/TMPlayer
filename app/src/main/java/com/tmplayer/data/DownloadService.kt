@@ -348,15 +348,15 @@ class DownloadService : Service() {
     override fun onTimeout(startId: Int, fgsType: Int) {
         Log.w(TAG, "The system's time for this foreground service is up, stopping (type $fgsType)")
         stopping = true
-        runCatching { stopForegroundRemoving() }
-        runCatching { notifier().cancel(SUMMARY_ID) }
+        val _ = runCatching { stopForegroundRemoving() }
+        val _ = runCatching { notifier().cancel(SUMMARY_ID) }
         stopSelf()
     }
 
     override fun onDestroy() {
         // Nothing draws the summary from here on, whichever thread is part way through something.
         stopping = true
-        runCatching { notifier().cancel(SUMMARY_ID) }
+        val _ = runCatching { notifier().cancel(SUMMARY_ID) }
         // Whatever was moving has stopped moving, and the rows have to say so: a service torn down
         // by the system leaving rows reading "downloading" is the one lie this screen can tell.
         val stopped = synchronized(lock) {
@@ -845,7 +845,7 @@ class DownloadService : Service() {
                 }
                 ownRows { OfflineDownloads.forget(id) }
                 lines.remove(id)
-                runCatching { notifier().cancel(id.notificationId()) }
+                val _ = runCatching { notifier().cancel(id.notificationId()) }
                 // A new notification, not the progress one updated: it pops even for a viewer
                 // who swiped the progress away. One per season or cut video, once it is all here.
                 settled(request, ok = true)
@@ -891,7 +891,7 @@ class DownloadService : Service() {
         synchronized(lock) { requests.remove(request.fileId) }
         ownRows { OfflineDownloads.forget(request.fileId) }
         lines.remove(request.fileId)
-        runCatching { notifier().cancel(request.fileId.notificationId()) }
+        val _ = runCatching { notifier().cancel(request.fileId.notificationId()) }
         enqueue(moved)
         persistNow()
         return true
@@ -919,7 +919,7 @@ class DownloadService : Service() {
      * toast hears of a finished group at the same moment, which is how a TV is told.
      */
     private fun settled(request: DownloadRequest, ok: Boolean, reason: String? = null) {
-        runCatching { notifier().cancel(request.fileId.notificationId()) }
+        val _ = runCatching { notifier().cancel(request.fileId.notificationId()) }
         val outstanding = OfflineDownloads.ordered
             .filter { it.fileId != request.fileId && it.stage != OfflineDownloads.Stage.Failed }
             .map { it.request }
@@ -932,7 +932,7 @@ class DownloadService : Service() {
         com.tmplayer.App.backgroundScope.launch {
             // Hidden behind its PIN (HX88): no result with its titles in the shade; the Downloads
             // screen has it once the profile is open again.
-            if (!ProfileUnlock.hiddenNow()) runCatching { AppNotices.postDownloadResult(app, result, reason.takeIf { result.total == 1 }) }
+            if (!ProfileUnlock.hiddenNow()) { val _ = runCatching { AppNotices.postDownloadResult(app, result, reason.takeIf { result.total == 1 }) } }
         }
     }
 
@@ -1012,7 +1012,7 @@ class DownloadService : Service() {
         // Asked for by hand as well. STOP_FOREGROUND_REMOVE only takes down a notification this
         // service is actually in the foreground with, and an earlier refresh may have replaced it
         // with an ordinary one of the same id, which that flag leaves exactly where it is.
-        runCatching { notifier().cancel(SUMMARY_ID) }
+        val _ = runCatching { notifier().cancel(SUMMARY_ID) }
         stopSelf(lastStartId)
     }
 
@@ -1068,7 +1068,7 @@ class DownloadService : Service() {
         // Nothing draws the summary again once it has been taken down. The per-video notifications
         // are a different matter: "downloaded" and "did not finish" are posted as the queue empties
         // and are meant to outlive the service.
-        runCatching {
+        val _ = runCatching {
             if (!stopping) com.tmplayer.data.ProfileNotifications.post(this, SUMMARY_ID, ongoing(), com.tmplayer.data.ProfileNotifications.Kind.Ongoing)
             perVideoNotifications()
         }

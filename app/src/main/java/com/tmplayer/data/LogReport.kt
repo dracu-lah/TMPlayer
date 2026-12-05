@@ -65,7 +65,7 @@ object LogReport {
         add("Android ${Build.VERSION.RELEASE} (API ${Build.VERSION.SDK_INT}), security patch ${Build.VERSION.SECURITY_PATCH}")
         add("ABIs: ${Build.SUPPORTED_ABIS.joinToString()}")
         add("CPU cores: ${Runtime.getRuntime().availableProcessors()}")
-        runCatching {
+        val _ = runCatching {
             val am = context.getSystemService(Context.ACTIVITY_SERVICE) as ActivityManager
             val info = ActivityManager.MemoryInfo().also { am.getMemoryInfo(it) }
             add(

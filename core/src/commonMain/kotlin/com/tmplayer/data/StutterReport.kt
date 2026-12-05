@@ -345,7 +345,7 @@ class StutterLimits(
     }.getOrDefault(emptyList())
 
     private fun write(day: Long, kinds: List<String>) {
-        runCatching {
+        val _ = runCatching {
             file.parentFile?.mkdirs()
             val partial = File(file.path + ".part")
             partial.writeText(JSONObject().put("day", day).put("kinds", JSONArray(kinds)).toString())

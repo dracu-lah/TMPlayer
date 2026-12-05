@@ -92,7 +92,7 @@ class CastFinder(
             val device = outcome.device
             store?.add(device.location, device.udn, device.name)
             synchronized(dlnaFound) { dlnaFound[device.udn] = device }
-            runCatching { discovery?.adopt(device) }
+            val _ = runCatching { discovery?.adopt(device) }
             savedTvs.value = readSaved()
             publish()
         }
@@ -137,7 +137,7 @@ class CastFinder(
 
     private fun end() {
         stopCast()
-        runCatching { discovery?.stop() }
+        val _ = runCatching { discovery?.stop() }
         watching?.cancel()
         watching = null
         _searching.value = false

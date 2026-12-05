@@ -158,7 +158,7 @@ class CastClient(val device: CastDevice) {
         }
         val transport = transportId ?: throw IOException("The receiver did not start")
         send(transport, CastNamespaces.CONNECTION, JSONObject().put("type", "CONNECT").put("userAgent", "TMPlayer"))
-        runCatching { request(transport, CastNamespaces.MEDIA, JSONObject().put("type", "GET_STATUS")) }
+        val _ = runCatching { request(transport, CastNamespaces.MEDIA, JSONObject().put("type", "GET_STATUS")) }
     }
 
     private fun runningApp(status: JSONObject): String? =
@@ -214,7 +214,7 @@ class CastClient(val device: CastDevice) {
     fun setVolume(level: Double) {
         _volume.value = _volume.value.copy(level = level.coerceIn(0.0, 1.0))
         scope.launch {
-            runCatching {
+            val _ = runCatching {
                 send(CastNamespaces.PLATFORM, CastNamespaces.RECEIVER, JSONObject().put("type", "SET_VOLUME").put("requestId", requestIds.getAndIncrement()).put("volume", JSONObject().put("level", level.coerceIn(0.0, 1.0))))
             }
         }
@@ -223,7 +223,7 @@ class CastClient(val device: CastDevice) {
     fun setMuted(muted: Boolean) {
         _volume.value = _volume.value.copy(muted = muted)
         scope.launch {
-            runCatching {
+            val _ = runCatching {
                 send(CastNamespaces.PLATFORM, CastNamespaces.RECEIVER, JSONObject().put("type", "SET_VOLUME").put("requestId", requestIds.getAndIncrement()).put("volume", JSONObject().put("muted", muted)))
             }
         }
@@ -234,13 +234,13 @@ class CastClient(val device: CastDevice) {
         val session = _media.value.mediaSessionId.takeIf { it > 0 } ?: return
         val body = JSONObject().put("type", type).put("mediaSessionId", session).put("requestId", requestIds.getAndIncrement())
         fill(body)
-        scope.launch { runCatching { send(transport, CastNamespaces.MEDIA, body) } }
+        scope.launch { val _ = runCatching { send(transport, CastNamespaces.MEDIA, body) } }
     }
 
     /** Stops the receiver app (the TV goes back to its idle screen) and closes the channel. */
     fun stopReceiver() {
         val session = appSessionId
-        runCatching {
+        val _ = runCatching {
             if (session != null) send(CastNamespaces.PLATFORM, CastNamespaces.RECEIVER, JSONObject().put("type", "STOP").put("sessionId", session).put("requestId", requestIds.getAndIncrement()))
         }
         close()
@@ -248,8 +248,8 @@ class CastClient(val device: CastDevice) {
 
     /** Leaves the receiver as it is and closes the channel. */
     fun close() {
-        runCatching { transportId?.let { send(it, CastNamespaces.CONNECTION, JSONObject().put("type", "CLOSE")) } }
-        runCatching { socket?.close() }
+        val _ = runCatching { transportId?.let { send(it, CastNamespaces.CONNECTION, JSONObject().put("type", "CLOSE")) } }
+        val _ = runCatching { socket?.close() }
         socket = null
         pending.values.forEach { it.completeExceptionally(IOException("Closed")) }
         pending.clear()
@@ -294,7 +294,7 @@ class CastClient(val device: CastDevice) {
         val type = json.optString("type")
         when (message.namespace) {
             CastNamespaces.HEARTBEAT -> if (type == "PING") {
-                runCatching { send(message.sourceId, CastNamespaces.HEARTBEAT, JSONObject().put("type", "PONG")) }
+                val _ = runCatching { send(message.sourceId, CastNamespaces.HEARTBEAT, JSONObject().put("type", "PONG")) }
             }
             CastNamespaces.CONNECTION -> if (type == "CLOSE" && message.sourceId == transportId) {
                 transportId = null
@@ -361,7 +361,7 @@ class CastClient(val device: CastDevice) {
             if ((System.nanoTime() - lastHeard) / 1_000_000 > LOST_AFTER_MS) {
                 Logger.i(TAG, "${device.name} stopped answering")
                 _lost.value = true
-                runCatching { socket?.close() }
+                val _ = runCatching { socket?.close() }
                 break
             }
         }

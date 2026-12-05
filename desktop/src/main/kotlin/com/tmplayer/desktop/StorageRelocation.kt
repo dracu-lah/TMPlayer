@@ -336,7 +336,7 @@ class StorageRelocation(
         StorageRelocationPlan.toMove(records, to.downloadsDir).forEach { record ->
             val name = File(record.localPath.orEmpty()).name
             val ours = setOf(name, DownloadFiles.freeName(to.downloadsDir, name).name)
-            for (candidate in ours) runCatching { Files.deleteIfExists(File(to.downloadsDir, candidate + DownloadFiles.PART_SUFFIX).toPath()) }
+            for (candidate in ours) { val _ = runCatching { Files.deleteIfExists(File(to.downloadsDir, candidate + DownloadFiles.PART_SUFFIX).toPath()) } }
         }
     }
 
@@ -521,7 +521,7 @@ class StorageRelocation(
                     if (!cancelled) throw e
                     // Heard after the file landed but before it was recorded: finish the record.
                     if (!recorded && !src.exists() && expected.isFile) {
-                        runCatching { record(expected) }
+                        val _ = runCatching { record(expected) }
                     }
                     if (recorded) moved++
                     stop = Stop.Cancelled

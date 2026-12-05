@@ -64,7 +64,7 @@ class FormRestartActivity : Activity() {
         super.onCreate(savedInstanceState)
         val old = intent?.getIntExtra(FormRestart.EXTRA_PID, -1) ?: -1
         if (old > 0 && old != Process.myPid()) Process.killProcess(old)
-        runCatching {
+        val _ = runCatching {
             startActivity(
                 Intent(this, MainActivity::class.java)
                     .setAction(Intent.ACTION_MAIN)

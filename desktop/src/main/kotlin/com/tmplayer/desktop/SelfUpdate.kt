@@ -465,7 +465,7 @@ class SelfUpdate(
         private fun rpmOwnsTmplayer(): Boolean = runCatching {
             if (!OsInfo.onPath("rpm")) return false
             val p = ProcessBuilder("rpm", "-q", "tmplayer").redirectErrorStream(true).start()
-            p.inputStream.readBytes()
+            val _ = p.inputStream.readBytes()
             p.waitFor(5, TimeUnit.SECONDS) && p.exitValue() == 0
         }.getOrDefault(false)
 

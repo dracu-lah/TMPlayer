@@ -137,7 +137,7 @@ class AddChatsClearTest {
         val activity = open(tv = false, model)
         val cross = clearControl(activity)
         assertNotNull("a cross over the words", cross)
-        cross!!.config.getOrNull(SemanticsActions.OnClick)!!.action!!.invoke()
+        val _ = cross!!.config.getOrNull(SemanticsActions.OnClick)!!.action!!.invoke()
         idle()
         assertEquals("the cross empties the words", "", model.state.value.query)
         assertNull("and goes", clearControl(activity))
@@ -175,7 +175,7 @@ class AddChatsClearTest {
         repeat(5) { press(field, KeyEvent.KEYCODE_DPAD_DOWN) }
         press(field, KeyEvent.KEYCODE_DPAD_CENTER)
         assertEquals("the remote lands on the keyboard's first key", listOf("A"), focusedWords(field))
-        nodes(field).first { words(it).contains("search probe") }.config.getOrNull(SemanticsActions.OnClick)!!.action!!.invoke()
+        val _ = nodes(field).first { words(it).contains("search probe") }.config.getOrNull(SemanticsActions.OnClick)!!.action!!.invoke()
         idle()
         assertEquals("abc", typing.state.value.query)
         assertNull("still no cross with words in", clearControl(field))

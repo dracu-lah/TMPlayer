@@ -140,7 +140,7 @@ class ChatListViewModel(
         // (HX86): a star added or taken off changes who is in [BrowseData.withStarred].
         val store = settings ?: return
         viewModelScope.launch {
-            runCatching {
+            val _ = runCatching {
                 store.favorites.collect { stars ->
                     if (stars == starred) return@collect
                     starred = stars
@@ -655,7 +655,7 @@ class ChatListViewModel(
         // On the background scope rather than this one: it outlives the screen on purpose, since
         // the whole value of the write is to the launch after this one.
         // As the profile whose chats these are (HX88): a snapshot never lands in the next profile.
-        Background.scope.launch(com.tmplayer.data.AccountOwner(com.tmplayer.data.Accounts.stamp)) { runCatching { store.saveChatSnapshot(chats) } }
+        Background.scope.launch(com.tmplayer.data.AccountOwner(com.tmplayer.data.Accounts.stamp)) { val _ = runCatching { store.saveChatSnapshot(chats) } }
     }
 
     private var syncBox: Job? = null
@@ -746,7 +746,7 @@ class ChatListViewModel(
                 // cold-start snapshot, whose photo id is a placeholder. Written down afterwards
                 // for the next launch; content-equal writes are skipped in the store.
                 account = runCatching { Td.me(session) }.getOrNull() ?: account
-                account?.let { fresh ->
+                val _ = account?.let { fresh ->
                     settings?.let { store -> runCatching { store.saveAccountSnapshot(fresh) } }
                 }
                 // Handed what the local read already produced, so the sync fetches only chats it
@@ -827,10 +827,10 @@ class ChatListViewModel(
         // The cold-start snapshots go with it: they exist so the next launch opens on the last
         // sync, and after a sign-out "the last sync" is somebody else's name, face and chats.
         settings?.let { store ->
-            Background.scope.launch { runCatching { store.clearColdStartSnapshots() } }
+            Background.scope.launch { val _ = runCatching { store.clearColdStartSnapshots() } }
         }
         // And Home's copy of its rows, for the same reason.
-        Background.scope.launch { runCatching { com.tmplayer.data.HomeCache.clear() } }
+        Background.scope.launch { val _ = runCatching { com.tmplayer.data.HomeCache.clear() } }
     }
 
     private companion object {
@@ -1201,7 +1201,7 @@ class MediaListViewModel(
         viewModelScope.launch(kotlinx.coroutines.Dispatchers.Default) {
             _state.collect { state ->
                 val items = (state as? UiState.Content)?.value?.items ?: return@collect
-                runCatching { com.tmplayer.ui.components.PromoCoverBook.observe(items) }
+                val _ = runCatching { com.tmplayer.ui.components.PromoCoverBook.observe(items) }
             }
         }
     }
@@ -1364,7 +1364,7 @@ class MediaListViewModel(
         if (id == topicId) return
         topicId = id
         PageQueries.noteTopic(chatId, id)
-        topicMemory?.let { memory -> viewModelScope.launch { runCatching { memory.remember(chatId, id) } } }
+        topicMemory?.let { memory -> viewModelScope.launch { val _ = runCatching { memory.remember(chatId, id) } } }
         recordJob?.cancel()
         load(preserveContent = false)
     }
@@ -1522,7 +1522,7 @@ class MediaListViewModel(
         recordJob?.cancel()
         recordJob = viewModelScope.launch {
             delay(RECORD_AFTER_MS)
-            if (searched == query) runCatching { record(searched) }
+            if (searched == query) { val _ = runCatching { record(searched) } }
         }
     }
 

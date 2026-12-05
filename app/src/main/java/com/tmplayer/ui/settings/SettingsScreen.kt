@@ -1896,7 +1896,7 @@ fun SettingsScreen(
                                     settings.setWatchNext(!turningOff)
                                     // Off means off: what was already put on the home screen comes back out.
                                     if (turningOff) {
-                                        withContext(Dispatchers.IO) { runCatching { WatchNextPublisher.clearAll(context) } }
+                                        withContext(Dispatchers.IO) { val _ = runCatching { WatchNextPublisher.clearAll(context) } }
                                     }
                                 }
                             },
@@ -2569,7 +2569,7 @@ fun SettingsScreen(
                                     onToggle = {
                                         scope.launch {
                                             settings.setUpdateAutoInstall(!updateAutoInstall)
-                                            runCatching { com.tmplayer.data.BackgroundChecks.schedule(context) }
+                                            val _ = runCatching { com.tmplayer.data.BackgroundChecks.schedule(context) }
                                         }
                                     },
                                 )
@@ -2859,7 +2859,7 @@ fun SettingsScreen(
     LaunchedEffect(syncChannelClosed) {
         if (syncChannelClosed && !touch) {
             kotlinx.coroutines.delay(60)
-            runCatching { syncChannelFocus.requestFocus() }
+            val _ = runCatching { syncChannelFocus.requestFocus() }
         }
         syncChannelClosed = false
     }
@@ -2867,7 +2867,7 @@ fun SettingsScreen(
     LaunchedEffect(devicesClosed) {
         if (devicesClosed && !touch) {
             kotlinx.coroutines.delay(60)
-            runCatching { devicesFocus.requestFocus() }
+            val _ = runCatching { devicesFocus.requestFocus() }
         }
         devicesClosed = false
     }
@@ -4281,19 +4281,19 @@ private fun TvSubtitleStyle(style: SubtitleStyle, onChange: (SubtitleStyle) -> U
                             .onFocusChanged { if (it.isFocused) group = g }
                             .onPreviewKeyEvent { event ->
                                 if (event.key == towardsOptions) {
-                                    if (event.type == KeyEventType.KeyDown) runCatching { chosen.requestFocus() }
+                                    if (event.type == KeyEventType.KeyDown) { val _ = runCatching { chosen.requestFocus() } }
                                     true
                                 } else {
                                     false
                                 }
                             },
-                    ) { runCatching { chosen.requestFocus() } }
+                    ) { val _ = runCatching { chosen.requestFocus() } }
                 }
             },
             end = {
                 val toGroups = Modifier.onPreviewKeyEvent { event ->
                     if (event.key == towardsGroups) {
-                        if (event.type == KeyEventType.KeyDown) runCatching { groupFocus.getValue(open).requestFocus() }
+                        if (event.type == KeyEventType.KeyDown) { val _ = runCatching { groupFocus.getValue(open).requestFocus() } }
                         true
                     } else {
                         false

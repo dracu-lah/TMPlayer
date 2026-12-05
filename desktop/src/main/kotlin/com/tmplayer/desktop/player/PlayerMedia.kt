@@ -246,7 +246,7 @@ class TelegramPlayerMedia(
         val streamsLow = startLowStorageIfOn(fileId)
         // The player claims the cache for every video it opens (the phone's rule): this one is
         // the cached video now, and the one before it goes, unless either is a download.
-        cache?.let { c -> background.launch { runCatching { c.claim(item, chatTitle, fileId) } } }
+        cache?.let { c -> background.launch { val _ = runCatching { c.claim(item, chatTitle, fileId) } } }
         // Fetching the whole film first is exactly what Low storage mode is there to avoid.
         if (!streamsLow && Td.localFileAvailability(fileId) != LocalFileAvailability.Complete &&
             runCatching { downloadFirst() }.getOrDefault(false)
@@ -331,7 +331,7 @@ class TelegramPlayerMedia(
         val notice = if (loneZip) null else SplitPieces.playerNotice(all)
         val playable = if (loneZip) all else SplitPieces.playablePieces(all)
         // Remembered for "Missing parts of a video" (CP76); a video found whole is forgotten.
-        if (!loneZip) background.launch { runCatching { com.tmplayer.data.PieceAlerts.notePlayed(DesktopServices.settings, all, chatTitle) } }
+        if (!loneZip) background.launch { val _ = runCatching { com.tmplayer.data.PieceAlerts.notePlayed(DesktopServices.settings, all, chatTitle) } }
         if (playable.isEmpty()) throw IOException(notice ?: L.playerNothingToPlay)
         joinedNotice = notice
         joinedIncomplete = notice != null
@@ -355,7 +355,7 @@ class TelegramPlayerMedia(
         val streamed = sources.filter { it.file == null }
         playingId = streamed.firstOrNull()?.fileId ?: playingId
         if (streamed.isNotEmpty()) {
-            cache?.let { c -> background.launch { runCatching { c.claimAll(streamed.map { it.piece.copy(title = item.title) to it.fileId }, chatTitle) } } }
+            cache?.let { c -> background.launch { val _ = runCatching { c.claimAll(streamed.map { it.piece.copy(title = item.title) to it.fileId }, chatTitle) } } }
             boundPieces(streamed.map { it.fileId })
         }
         _downloaded.value = if (streamed.isEmpty()) 1f else null
@@ -379,7 +379,7 @@ class TelegramPlayerMedia(
                     val lowStorage = LowStorageStreams.isRolling(id)
                     stopDownload(id)
                     // In Low storage mode the window is per piece: the one left goes.
-                    if (lowStorage) background.launch { runCatching { Td.deleteFile(id) } }
+                    if (lowStorage) background.launch { val _ = runCatching { Td.deleteFile(id) } }
                 }
             },
         )
@@ -504,7 +504,7 @@ class TelegramPlayerMedia(
             }
         } catch (cancelled: CancellationException) {
             withContext(NonCancellable) {
-                if (!OfflineDownloads.isDownloading(fileId)) runCatching { Td.cancelDownload(fileId) }
+                if (!OfflineDownloads.isDownloading(fileId)) { val _ = runCatching { Td.cancelDownload(fileId) } }
             }
             throw cancelled
         } finally {
@@ -543,7 +543,7 @@ class TelegramPlayerMedia(
         background.launch {
             // Opened again straight away (a retry, the same episode): leave the new one be.
             if (ActiveStreams.isOpen(fileId)) return@launch
-            runCatching { Td.cancelDownload(fileId) }
+            val _ = runCatching { Td.cancelDownload(fileId) }
         }
     }
 
@@ -729,13 +729,13 @@ class TelegramPlayerMedia(
         when (decision) {
             RoomOnDisk.Decision.Proceed -> Unit
             is RoomOnDisk.Decision.Evict -> decision.fileIds.forEach { id ->
-                runCatching { Td.deleteFile(id) }
-                byId[id]?.let { runCatching { settings.forgetCachedVideo(it.chatId, it.messageId) } }
+                val _ = runCatching { Td.deleteFile(id) }
+                byId[id]?.let { val _ = runCatching { settings.forgetCachedVideo(it.chatId, it.messageId) } }
             }
             is RoomOnDisk.Decision.NotEnoughSpace -> {
                 // Asked every time the video would fit in Low storage mode; "Not now" is the refusal.
                 if (decision.fitsInLowStorage && LowStorageQuestion.ask(item)) {
-                    runCatching { settings.setLowStorageMode(true) }
+                    val _ = runCatching { settings.setLowStorageMode(true) }
                     return ensureRoom()
                 }
                 throw com.tmplayer.desktop.NotEnoughRoom(RoomOnDisk.refusal(decision.shortBytes, DesktopPaths.filesDir))

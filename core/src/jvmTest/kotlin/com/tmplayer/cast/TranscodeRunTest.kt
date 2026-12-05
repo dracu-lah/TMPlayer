@@ -97,7 +97,7 @@ class TranscodeRunTest {
         val t = EngineTranscoder({ engine })
         val returned = CountDownLatch(1)
         thread {
-            runCatching { t.write(job(), ByteArrayOutputStream()) {} }
+            val _ = runCatching { t.write(job(), ByteArrayOutputStream()) {} }
             returned.countDown()
         }
         assertTrue(engine.started.await(2, TimeUnit.SECONDS))
@@ -115,7 +115,7 @@ class TranscodeRunTest {
         val t = EngineTranscoder({ stubborn }, cancelWaitMs = 100)
         val returned = CountDownLatch(1)
         thread {
-            runCatching { t.write(job(), ByteArrayOutputStream()) {} }
+            val _ = runCatching { t.write(job(), ByteArrayOutputStream()) {} }
             returned.countDown()
         }
         Thread.sleep(100)
@@ -130,7 +130,7 @@ class TranscodeRunTest {
         val slot = TranscodeSlot({ EngineTranscoder({ engines.removeFirst() }) })
         val firstDone = CountDownLatch(1)
         thread {
-            runCatching { slot.run(job(), ByteArrayOutputStream()) }
+            val _ = runCatching { slot.run(job(), ByteArrayOutputStream()) }
             firstDone.countDown()
         }
         assertTrue(first.started.await(2, TimeUnit.SECONDS))
@@ -194,10 +194,10 @@ class TranscodeRunTest {
             override fun write(b: Int) = throw IOException("Broken pipe")
             override fun write(b: ByteArray, off: Int, len: Int) = throw IOException("Broken pipe")
         }
-        runCatching { slot.run(job(), gone) }
+        val _ = runCatching { slot.run(job(), gone) }
         assertEquals(TranscodeStop.ReceiverGone, slot.progress.value?.stop)
         val failing = TranscodeSlot({ EngineTranscoder({ FakeEngine(failWith = IOException("Decoder")) }) })
-        runCatching { failing.run(job(), ByteArrayOutputStream()) }
+        val _ = runCatching { failing.run(job(), ByteArrayOutputStream()) }
         assertEquals(TranscodeStop.Failed, failing.progress.value?.stop)
         assertEquals("Decoder", failing.progress.value?.message)
     }
@@ -208,7 +208,7 @@ class TranscodeRunTest {
         val slot = TranscodeSlot({ EngineTranscoder({ engine }) })
         val done = CountDownLatch(1)
         thread {
-            runCatching { slot.run(job(), ByteArrayOutputStream()) }
+            val _ = runCatching { slot.run(job(), ByteArrayOutputStream()) }
             done.countDown()
         }
         assertTrue(engine.started.await(2, TimeUnit.SECONDS))

@@ -138,8 +138,8 @@ fun UpdateDialog(onDismiss: () -> Unit) {
         when {
             // A second press while it runs does nothing: one download, one install.
             state.busy() -> Unit
-            offer != null && !allowed -> runCatching {
-                context.startActivity(Updates.unknownSourcesIntent(context))
+            offer != null && !allowed -> {
+                val _ = runCatching { context.startActivity(Updates.unknownSourcesIntent(context)) }
             }
             // Outlives the dialog: Back on a remote closes it, and the download carries on, with
             // the rail item there to reopen it. The install after it too.
@@ -247,7 +247,7 @@ fun UpdateDialog(onDismiss: () -> Unit) {
     // question answered with no puts the button back under the remote).
     val busy = state.busy()
     LaunchedEffect(offer != null, busy) {
-        if (!busy) runCatching { confirm.requestFocus() }
+        if (!busy) { val _ = runCatching { confirm.requestFocus() } }
     }
 }
 

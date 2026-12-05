@@ -263,7 +263,7 @@ class PhoneRefreshGlitchTest {
     private fun scrollTo(px: Int) {
         val node = list().fetchSemanticsNodes().first()
         val now = scrolled()
-        node.config.getOrNull(SemanticsActions.ScrollBy)!!.action!!.invoke(0f, (px - now).toFloat())
+        val _ = node.config.getOrNull(SemanticsActions.ScrollBy)!!.action!!.invoke(0f, (px - now).toFloat())
         rule.waitForIdle()
     }
 

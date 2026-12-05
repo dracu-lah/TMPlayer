@@ -548,7 +548,7 @@ internal fun PrivacyRows(state: ShellState, onPin: (DesktopPinFlow) -> Unit, onK
             icon = TmIcons.Warning,
         ) { on ->
             scope.launch {
-                runCatching { settings.setCrashReports(on) }
+                val _ = runCatching { settings.setCrashReports(on) }
                 withContext(Dispatchers.IO) {
                     if (on) com.tmplayer.desktop.DesktopCrashReports.start(true) else com.tmplayer.desktop.DesktopCrashReports.stop()
                 }
@@ -977,7 +977,7 @@ internal fun AboutRows(state: ShellState, version: String, onShowAbout: () -> Un
         modifier = Modifier.padding(start = SETTING_INSET, end = SETTING_INSET, top = 12.dp),
     )
 
-    if (supporting) SupportPopup(onClose = { supporting = false }, onStarred = { Background.scope.launch { runCatching { settings.markSupportStarred() } } })
+    if (supporting) SupportPopup(onClose = { supporting = false }, onStarred = { Background.scope.launch { val _ = runCatching { settings.markSupportStarred() } } })
 }
 
 /**

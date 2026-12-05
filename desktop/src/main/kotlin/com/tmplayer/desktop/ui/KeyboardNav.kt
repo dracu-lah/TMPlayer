@@ -241,7 +241,7 @@ fun Modifier.navKeys(nav: KeyboardNav, count: () -> Int): Modifier = onPreviewKe
 fun Modifier.navCell(nav: KeyboardNav, index: Int, requester: FocusRequester = remember { FocusRequester() }): Modifier {
     LaunchedEffect(nav.pending, index) {
         if (nav.pending == index) {
-            runCatching { requester.requestFocus() }
+            val _ = runCatching { requester.requestFocus() }
             nav.pending = null
         }
     }

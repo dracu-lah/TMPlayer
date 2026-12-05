@@ -71,7 +71,7 @@ class BackendEngine(
     private var pendingCarry: EngineCarry? = null
 
     init {
-        backend.listener = { event -> runCatching { onEvent(event) } }
+        backend.listener = { event -> val _ = runCatching { onEvent(event) } }
     }
 
     override fun prepare(source: EngineSource, startMs: Long) {
@@ -156,27 +156,27 @@ class BackendEngine(
     override fun selectAudio(id: String) {
         val vlcId = id.toIntOrNull() ?: return
         if (released) return
-        runCatching { backend.setAudioTrack(vlcId) }
+        val _ = runCatching { backend.setAudioTrack(vlcId) }
         changed()
     }
 
     override fun selectSubtitle(id: String?) {
         if (released) return
         val vlcId = if (id == null) -1 else id.toIntOrNull() ?: return
-        runCatching { backend.setSpuTrack(vlcId) }
+        val _ = runCatching { backend.setSpuTrack(vlcId) }
         changed()
     }
 
     override fun addSubtitleFile(uri: String) {
         if (released || uri.isBlank()) return
-        runCatching { backend.addSubtitle(uri) }
+        val _ = runCatching { backend.addSubtitle(uri) }
     }
 
     override var speed: Float
         get() = if (released) 1f else runCatching { backend.rate }.getOrDefault(1f).takeIf { it > 0f } ?: 1f
         set(value) {
             if (released) return
-            runCatching { backend.rate = PlaybackSpeed.sanitise(value) }
+            val _ = runCatching { backend.rate = PlaybackSpeed.sanitise(value) }
             changed()
         }
 
@@ -186,23 +186,23 @@ class BackendEngine(
             if (released) return
             // libVLC takes whole per cents: a quiet Player volume rounds, and never down to silence.
             val percent = kotlin.math.round(value.coerceIn(0f, 1f) * 100).toInt()
-            runCatching { backend.volumePercent = if (value > 0f) percent.coerceAtLeast(1) else 0 }
+            val _ = runCatching { backend.volumePercent = if (value > 0f) percent.coerceAtLeast(1) else 0 }
             changed()
         }
 
     override fun setAspect(widthOverHeight: Double?) {
         if (released) return
-        runCatching { backend.setAspect(aspectText(widthOverHeight)) }
+        val _ = runCatching { backend.setAspect(aspectText(widthOverHeight)) }
     }
 
     override fun attachSurface(view: SurfaceView?) {
         if (released) return
-        runCatching { backend.attach(view) }
+        val _ = runCatching { backend.attach(view) }
     }
 
     override fun setVideoEnabled(enabled: Boolean) {
         if (released) return
-        runCatching { backend.setVideoTrackEnabled(enabled) }
+        val _ = runCatching { backend.setVideoTrackEnabled(enabled) }
     }
 
     /**
@@ -211,7 +211,7 @@ class BackendEngine(
      */
     fun setDelays(audioMs: Long, subtitleMs: Long) {
         if (released) return
-        runCatching { backend.setDelays(audioMs.coerceIn(-MAX_DELAY_MS, MAX_DELAY_MS) * 1000, subtitleMs.coerceIn(-MAX_DELAY_MS, MAX_DELAY_MS) * 1000) }
+        val _ = runCatching { backend.setDelays(audioMs.coerceIn(-MAX_DELAY_MS, MAX_DELAY_MS) * 1000, subtitleMs.coerceIn(-MAX_DELAY_MS, MAX_DELAY_MS) * 1000) }
     }
 
     override fun stats(): EngineStats = EngineStats(
@@ -225,11 +225,11 @@ class BackendEngine(
         if (released) return
         released = true
         backend.listener = null
-        runCatching { backend.stop() }
-        runCatching { backend.release() }
+        val _ = runCatching { backend.stop() }
+        val _ = runCatching { backend.release() }
         state = Player.STATE_IDLE
         active(false)
-        runCatching { onRelease() }
+        val _ = runCatching { onRelease() }
         changed()
     }
 
@@ -258,7 +258,7 @@ class BackendEngine(
                 state = Player.STATE_READY
                 if (pauseWhenPlaying) {
                     pauseWhenPlaying = false
-                    runCatching { backend.pause() }
+                    val _ = runCatching { backend.pause() }
                     active(false)
                 }
             }
@@ -291,7 +291,7 @@ class BackendEngine(
     fun metadataChanged() = changed()
 
     private fun active(on: Boolean) {
-        runCatching { onActive(on) }
+        val _ = runCatching { onActive(on) }
     }
 
     companion object {
@@ -329,7 +329,7 @@ internal class BackendPlayer(private val engine: BackendEngine, looper: Looper) 
     private var parameters: TrackSelectionParameters = TrackSelectionParameters.DEFAULT
 
     fun refresh() {
-        runCatching { invalidateState() }
+        val _ = runCatching { invalidateState() }
     }
 
     override fun getState(): State {

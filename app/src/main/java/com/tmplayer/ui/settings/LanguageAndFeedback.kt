@@ -269,7 +269,7 @@ internal fun WhatsNewPanel(
             }
         }
     }
-    if (!touch) LaunchedEffect(Unit) { runCatching { close.requestFocus() } }
+    if (!touch) LaunchedEffect(Unit) { val _ = runCatching { close.requestFocus() } }
 }
 
 /** What a report from this device says about it. No account, chat or file: see [Feedback]. */
@@ -365,7 +365,7 @@ fun FeedbackDialog(onClose: () -> Unit, kind: FeedbackReport.Kind = FeedbackRepo
             }
         }
     }
-    if (!touch) LaunchedEffect(Unit) { runCatching { close.requestFocus() } }
+    if (!touch) LaunchedEffect(Unit) { val _ = runCatching { close.requestFocus() } }
 }
 
 /**
@@ -439,7 +439,7 @@ internal fun FeedbackTvContent(
     }
     // The press that changes nothing is focused at each step after the form (where the message
     // field takes the remote): a stray OK from the press that got here never sends.
-    LaunchedEffect(state::class) { if (state !is FeedbackSender.State.Editing) runCatching { safe.requestFocus() } }
+    LaunchedEffect(state::class) { if (state !is FeedbackSender.State.Editing) { val _ = runCatching { safe.requestFocus() } } }
 }
 
 /** Opens a mailto link in the mail app, false when there is none. */

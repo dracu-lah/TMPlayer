@@ -519,7 +519,7 @@ internal fun BoxScope.PlayerOverlay(
             openedFromMore = false
             // After the player's own refocus, which runs as the panel closes.
             androidx.compose.runtime.withFrameNanos { }
-            if (visible) runCatching { moreFocus.requestFocus() }
+            if (visible) { val _ = runCatching { moreFocus.requestFocus() } }
         }
     }
 
@@ -736,7 +736,7 @@ private fun BoxScope.MenuPanel(
         val first = remember { FocusRequester() }
         LaunchedEffect(open.page) {
             androidx.compose.runtime.withFrameNanos { }
-            runCatching { first.requestFocus() }
+            val _ = runCatching { first.requestFocus() }
         }
         Surface(
             color = FloatingTone.menu,
@@ -1969,13 +1969,13 @@ internal fun BoxScope.StatusSheet(
                             val free = remember { FocusRequester() }
                             Button(onClick = onFreeUpSpace, modifier = Modifier.focusRequester(free)) { Text(s.downloadsFreeUpSpace) }
                             Spacer(Modifier.width(8.dp))
-                            LaunchedEffect(phase) { runCatching { free.requestFocus() } }
+                            LaunchedEffect(phase) { val _ = runCatching { free.requestFocus() } }
                         }
                         // Otherwise Try again takes the keyboard, so Enter answers the sheet.
                         val retry = remember { FocusRequester() }
                         TextButton(onClick = onRetry, modifier = Modifier.focusRequester(retry)) { Text(s.commonTryAgain) }
                         TextButton(onClick = onBack) { Text(s.commonBack) }
-                        if (!(phase.noRoom && onFreeUpSpace != null)) LaunchedEffect(phase) { runCatching { retry.requestFocus() } }
+                        if (!(phase.noRoom && onFreeUpSpace != null)) LaunchedEffect(phase) { val _ = runCatching { retry.requestFocus() } }
                     }
                     // The logs to send with a report of it: saved and shown, or straight to GitHub.
                     Spacer(Modifier.height(8.dp))
@@ -1997,7 +1997,7 @@ internal fun BoxScope.StatusSheet(
                         TextButton(onClick = { onPlayNext(phase.next) }, modifier = Modifier.focusRequester(now)) { Text(s.playerPlayNow) }
                         TextButton(onClick = onCancelNext) { Text(s.commonCancel) }
                         // Keyed on the episode, not the second, so the count does not steal focus each tick.
-                        LaunchedEffect(phase.next) { runCatching { now.requestFocus() } }
+                        LaunchedEffect(phase.next) { val _ = runCatching { now.requestFocus() } }
                     }
                 }
                 Phase.Finished -> {
@@ -2007,7 +2007,7 @@ internal fun BoxScope.StatusSheet(
                         val again = remember { FocusRequester() }
                         TextButton(onClick = onWatchAgain, modifier = Modifier.focusRequester(again)) { Text(s.playerWatchAgain) }
                         TextButton(onClick = onBack) { Text(s.commonBack) }
-                        LaunchedEffect(Unit) { runCatching { again.requestFocus() } }
+                        LaunchedEffect(Unit) { val _ = runCatching { again.requestFocus() } }
                     }
                 }
                 is Phase.StillWatching -> {
@@ -2028,7 +2028,7 @@ internal fun BoxScope.StatusSheet(
                         TextButton(onClick = onBack) { Text(s.commonBack) }
                     }
                     // Enter answers it from the keyboard, as the remote's OK does on TV.
-                    LaunchedEffect(phase) { runCatching { keep.requestFocus() } }
+                    LaunchedEffect(phase) { val _ = runCatching { keep.requestFocus() } }
                 }
                 Phase.Playing -> Unit
             }

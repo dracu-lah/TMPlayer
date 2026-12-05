@@ -68,7 +68,7 @@ object RestoreRun {
         val owner = stamp()
         return scope.launch {
             val outcome = run(work)
-            if (stamp() == owner) runCatching { tell(outcome) }
+            if (stamp() == owner) { val _ = runCatching { tell(outcome) } }
         }
     }
 }

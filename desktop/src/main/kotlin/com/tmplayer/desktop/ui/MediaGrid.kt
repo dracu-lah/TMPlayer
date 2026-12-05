@@ -254,14 +254,14 @@ fun MediaGridPage(state: ShellState, chat: ChatSummary) {
         DisposableEffect(state, chat.id) {
             state.searchOpener = {
                 searching = true
-                runCatching { state.searchFocus.requestFocus() }
+                val _ = runCatching { state.searchFocus.requestFocus() }
             }
             onDispose { state.searchOpener = null }
         }
         LaunchedEffect(searching) {
             if (!searching) return@LaunchedEffect
             androidx.compose.runtime.withFrameNanos { }
-            runCatching { state.searchFocus.requestFocus() }
+            val _ = runCatching { state.searchFocus.requestFocus() }
         }
         // F5 and Ctrl+R, the desktop's pull to refresh: Telegram has new posts since the listing ran.
         RegisterRefresh(state) { model.load() }
@@ -1166,7 +1166,7 @@ internal fun Poster(
         } else if (ticksOnClick) {
             selection?.toggle(index)
         } else if (needsInternet) {
-            state.openDetail(DetailRequest(item = item, chatTitle = chatTitle, outsideChat = true, onClosed = { runCatching { requester.requestFocus() } }))
+            state.openDetail(DetailRequest(item = item, chatTitle = chatTitle, outsideChat = true, onClosed = { val _ = runCatching { requester.requestFocus() } }))
         } else {
             if (onOpen != null) onOpen() else state.openPlayer(item, startFromBeginning = false)
         }
@@ -1178,11 +1178,11 @@ internal fun Poster(
     val download = downloadNow
     val record = LocalDownloadIndex.current[item.id]
     val selected = selection?.isSelected(item.id) == true
-    val details: (() -> Unit)? = onDetails?.let { open -> { open { runCatching { requester.requestFocus() } } } }
+    val details: (() -> Unit)? = onDetails?.let { open -> { open { val _ = runCatching { requester.requestFocus() } } } }
     // A click's and Enter's: the detail pane first, by Settings; a page that keeps the menu for
     // its own lines (Continue watching, Watched) still opens the pane here.
     val page: () -> Unit = details ?: {
-        state.openDetail(DetailRequest(item = item, chatTitle = chatTitle, outsideChat = true, onClosed = { runCatching { requester.requestFocus() } }))
+        state.openDetail(DetailRequest(item = item, chatTitle = chatTitle, outsideChat = true, onClosed = { val _ = runCatching { requester.requestFocus() } }))
     }
     val detailFirst = state.detailFirst
     val click: () -> Unit = {
@@ -1375,7 +1375,7 @@ internal fun Poster(
                 TileMenu(state, item, chatTitle, expanded = menu, onDismiss = {
                     menu = false
                     // Back to the poster, so the arrows carry on from where the menu was opened.
-                    if (hasFocus || nav?.current == index) runCatching { requester.requestFocus() }
+                    if (hasFocus || nav?.current == index) { val _ = runCatching { requester.requestFocus() } }
                 }, extra = extraMenu, watchedToggle = if (markToggle) finished else null, fileMenu = fileMenu)
             }
         }
@@ -1476,7 +1476,7 @@ internal fun TileMenu(
                     }
                 } else {
                     // Not said: the tick on the card shows it.
-                    scope.launch { runCatching { setWatched(state.watched, state.settings, item, title, false) } }
+                    scope.launch { val _ = runCatching { setWatched(state.watched, state.settings, item, title, false) } }
                 }
             })
         }
@@ -1484,7 +1484,7 @@ internal fun TileMenu(
         DropdownMenuItem(text = { Text(if (later) s.detailWatchLaterRemove else s.detailWatchLaterAdd) }, onClick = {
             onDismiss()
             scope.launch {
-                runCatching { setWatchLater(state.watched, item, title, add = !later) }
+                val _ = runCatching { setWatchLater(state.watched, item, title, add = !later) }
                 toast(if (later) s.detailWatchLaterRemoved(item.title) else s.detailWatchLaterAdded(item.title))
             }
         })
@@ -1666,7 +1666,7 @@ internal fun MetaInviteDialog(state: ShellState) {
     fun answer(turnOn: Boolean) {
         answered = true
         if (turnOn) online.setEnabled(true)
-        scope.launch { runCatching { state.settings.markOnlineMetaInviteSeen(turnedOn = turnOn) } }
+        scope.launch { val _ = runCatching { state.settings.markOnlineMetaInviteSeen(turnedOn = turnOn) } }
     }
     TmAlertDialog(
         onDismissRequest = { answer(turnOn = false) },
@@ -1701,7 +1701,7 @@ internal fun MetaNoticeCard(state: ShellState, modifier: Modifier = Modifier) {
     val toast = rememberToast()
     val scope = rememberCoroutineScope()
     fun dismiss() {
-        scope.launch { runCatching { state.settings.setOnlineMetaNoticeDismissed() } }
+        scope.launch { val _ = runCatching { state.settings.setOnlineMetaNoticeDismissed() } }
     }
     // The floating chrome's own look (its shadow, fill and edge), as it floats over the posters.
     val shape = RoundedCornerShape(NOTICE_CORNER)

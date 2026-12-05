@@ -119,7 +119,7 @@ fun OnboardingStepScreen(
                 withFrameNanos { }
                 if (it > 0) delay(FOCUS_RETRY_MS)
                 if (landed) return@LaunchedEffect
-                runCatching { target.requestFocus() }
+                val _ = runCatching { target.requestFocus() }
             }
         }
     }

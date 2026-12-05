@@ -1645,7 +1645,7 @@ class OnlineMetadata(
         warmLogos()
         if (!store.now.enabled) return
         listOf("https://api.themoviedb.org/3/", "https://image.tmdb.org/t/p/w92/").forEach { url ->
-            runCatching { http.send(HttpRequest("HEAD", url, mapOf("User-Agent" to userAgent))) }
+            val _ = runCatching { http.send(HttpRequest("HEAD", url, mapOf("User-Agent" to userAgent))) }
         }
     }
 

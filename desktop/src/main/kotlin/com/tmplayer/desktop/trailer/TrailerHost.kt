@@ -127,7 +127,7 @@ internal fun EngineConsentDialog(offer: EngineOffer, onDownload: () -> Unit, onY
         },
     )
     // Focus starts on the choice that downloads nothing, so an Enter out of habit costs nothing.
-    LaunchedEffect(Unit) { runCatching { youTubeFocus.requestFocus() } }
+    LaunchedEffect(Unit) { val _ = runCatching { youTubeFocus.requestFocus() } }
 }
 
 /** The download and the unpacking, with Cancel, which leaves nothing on disk. */
@@ -162,7 +162,7 @@ internal fun EngineProgressDialog(progress: EngineProgress?, onCancel: () -> Uni
             TextButton(onClick = onCancel, modifier = Modifier.focusRequester(cancelFocus)) { Text(s.commonCancel) }
         },
     )
-    LaunchedEffect(Unit) { runCatching { cancelFocus.requestFocus() } }
+    LaunchedEffect(Unit) { val _ = runCatching { cancelFocus.requestFocus() } }
 }
 
 /**
@@ -226,7 +226,7 @@ internal fun TrailerSheet(trailers: DesktopTrailers, video: @Composable (Trailer
         LaunchedEffect(Unit) {
             repeat(FOCUS_TRIES) {
                 if (holdsFocus) return@LaunchedEffect
-                runCatching { focus.requestFocus() }
+                val _ = runCatching { focus.requestFocus() }
                 androidx.compose.runtime.withFrameNanos { }
             }
         }

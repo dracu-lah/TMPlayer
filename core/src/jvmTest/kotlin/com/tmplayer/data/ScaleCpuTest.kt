@@ -97,7 +97,7 @@ class ScaleCpuTest {
     fun `the search across chats folds three hundred cards quickly`() {
         val query = GlobalSearch.parse("Show")
         val pages = (0 until 10).map { p -> chat(60, chatId = p + 1L) }
-        repeat(2) { pages.fold(emptyList<ResultGroup>()) { acc, page -> GlobalSearch.merge(acc, page, query) } }
+        repeat(2) { val _ = pages.fold(emptyList<ResultGroup>()) { acc, page -> GlobalSearch.merge(acc, page, query) } }
         var groups = emptyList<ResultGroup>()
         val ms = timed { pages.forEach { page -> groups = GlobalSearch.merge(groups, page, query) } }
         report("GlobalSearch.merge: 10 pages of 60 into ${groups.size} cards in $ms ms")

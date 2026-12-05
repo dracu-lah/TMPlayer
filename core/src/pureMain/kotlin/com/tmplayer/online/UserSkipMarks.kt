@@ -148,7 +148,7 @@ object UserSkipMarks {
         val json = JSONObject()
             .put("own", write(own))
             .put("season", write(season))
-        runCatching { persistence?.write(json.toString()) }
+        val _ = runCatching { persistence?.write(json.toString()) }
     }
 
     private fun write(map: Map<String, SkipMark>): JSONArray =

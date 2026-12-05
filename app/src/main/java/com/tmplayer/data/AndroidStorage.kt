@@ -113,7 +113,7 @@ object AndroidStorage {
             probe.delete()
             true
         }.getOrDefault(false)
-        if (!existed) runCatching { base.delete() }
+        if (!existed) { val _ = runCatching { base.delete() } }
         return StorageRelocationPlan.Candidate(
             root = root,
             writable = writable,

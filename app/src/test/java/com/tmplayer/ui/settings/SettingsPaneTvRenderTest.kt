@@ -218,7 +218,7 @@ class SettingsPaneTvRenderTest {
             assertTrue("$tag has text", nodes.isNotEmpty())
             for (node in nodes) {
                 val layouts = mutableListOf<TextLayoutResult>()
-                node.config[SemanticsActions.GetTextLayoutResult].action?.invoke(layouts)
+                val _ = node.config[SemanticsActions.GetTextLayoutResult].action?.invoke(layouts)
                 val layout = layouts.firstOrNull() ?: continue
                 val sp = layout.layoutInput.style.fontSize.value
                 assertTrue("$tag: ${layout.layoutInput.text} at $sp sp", sp >= 14f)

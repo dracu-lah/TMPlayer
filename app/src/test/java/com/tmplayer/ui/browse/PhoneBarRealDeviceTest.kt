@@ -153,7 +153,7 @@ class PhoneBarRealDeviceTest {
             val nodes = rule.onAllNodes(hasText(label), useUnmergedTree = true).fetchSemanticsNodes()
             val found = nodes.firstNotNullOfOrNull { node ->
                 val results = ArrayList<TextLayoutResult>()
-                node.config.getOrNull(SemanticsActions.GetTextLayoutResult)?.action?.invoke(results)
+                val _ = node.config.getOrNull(SemanticsActions.GetTextLayoutResult)?.action?.invoke(results)
                 results.firstOrNull()?.let { node to it }
             }
             if (found != null) {

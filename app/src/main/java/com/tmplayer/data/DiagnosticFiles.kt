@@ -31,11 +31,11 @@ object DiagnosticFiles {
     /** Removes all of it; one that is missing or cannot be removed is skipped, never an error. */
     fun forgetIn(filesDir: File, cacheDir: File) {
         for (name in FILES_NAMES) {
-            runCatching { File(filesDir, name).delete() }
-            runCatching { File(filesDir, "$name.part").delete() }
+            val _ = runCatching { File(filesDir, name).delete() }
+            val _ = runCatching { File(filesDir, "$name.part").delete() }
         }
-        runCatching { File(filesDir, APP_LOG_DIR).deleteRecursively() }
-        runCatching { File(cacheDir, SHARE_DIR).deleteRecursively() }
+        val _ = runCatching { File(filesDir, APP_LOG_DIR).deleteRecursively() }
+        val _ = runCatching { File(cacheDir, SHARE_DIR).deleteRecursively() }
     }
 
     fun forget(context: Context) {

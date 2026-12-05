@@ -96,9 +96,9 @@ class PhoneRefreshActionTest {
         val asked = AskedRefresh(floodWait = { 0 })
         val activity = page(refresh = { asked.ask { runs++ } })
         val action = refreshAction(activity)!!
-        action.action!!.invoke()
-        action.action!!.invoke()
-        action.action!!.invoke()
+        val _ = action.action!!.invoke()
+        val _ = action.action!!.invoke()
+        val _ = action.action!!.invoke()
         assertEquals("one refresh, not three", 1, runs)
     }
 

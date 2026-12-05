@@ -107,7 +107,7 @@ object TvReach {
 
     /** Notes which item inside [at] has the remote now, for [putBack] to find it again. */
     internal fun keep(at: FocusRequester?) {
-        runCatching { at?.saveFocusedChild() }
+        val _ = runCatching { at?.saveFocusedChild() }
     }
 
     /** The remote back on the item inside this it was on ([keep]), else on this. */
@@ -232,7 +232,7 @@ fun Modifier.tvHoldsFocus(first: FocusRequester): Modifier {
     val gate = remember { Gate() }
     LaunchedEffect(Unit) {
         TvReach.keep(back)
-        runCatching { first.requestFocus() }
+        val _ = runCatching { first.requestFocus() }
     }
     DisposableEffect(Unit) { onDispose { if (gate.hadIt()) TvReach.giveBackTo(back) } }
     return this

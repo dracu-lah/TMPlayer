@@ -212,7 +212,7 @@ fun rememberTitleLogoReady(meta: MetaInfo?, metaSettled: Boolean): Boolean {
     val known = remember(meta) { logoInMemory(online, meta) }
     val ready by produceState(known, meta) {
         if (value) return@produceState
-        runCatching { prefetchTitleLogo(meta) }
+        val _ = runCatching { prefetchTitleLogo(meta) }
         value = true
     }
     return ready

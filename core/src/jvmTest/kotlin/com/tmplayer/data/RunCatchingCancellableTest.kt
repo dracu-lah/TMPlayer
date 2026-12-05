@@ -30,7 +30,7 @@ class RunCatchingCancellableTest {
         var asked = 0
         val job = launch {
             while (true) {
-                runCatchingCancellable { delay(1_000); asked++ }.getOrNull()
+                val _ = runCatchingCancellable { delay(1_000); asked++ }.getOrNull()
             }
         }
         advanceTimeBy(2_500)

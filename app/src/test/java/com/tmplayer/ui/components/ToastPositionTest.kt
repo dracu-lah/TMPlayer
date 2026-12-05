@@ -132,7 +132,7 @@ class ToastPositionTest {
         val card = node.boundsInRoot
         assertTrue("inside the 5 per cent margin", dp(window.bottom - card.bottom) >= heightDp * 0.05f - 1f)
         val results = mutableListOf<androidx.compose.ui.text.TextLayoutResult>()
-        node.config.getOrNull(SemanticsActions.GetTextLayoutResult)?.action?.invoke(results)
+        val _ = node.config.getOrNull(SemanticsActions.GetTextLayoutResult)?.action?.invoke(results)
         val size = results.firstOrNull()?.layoutInput?.style?.fontSize?.value
         assertTrue("the words are at least 16 sp on a television, got $size", size != null && size >= 16f)
     }

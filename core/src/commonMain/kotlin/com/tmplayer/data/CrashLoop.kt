@@ -20,7 +20,7 @@ class CrashLoop(
     /** Counts a crash [sinceStartMs] into its run, if it was an early one. Never throws. */
     fun note(sinceStartMs: Long) {
         if (sinceStartMs > EARLY_MS) return
-        runCatching {
+        val _ = runCatching {
             val kept = read().takeLast(KEPT - 1) + clock()
             file.parentFile?.mkdirs()
             file.writeText(kept.joinToString("\n"))
@@ -35,7 +35,7 @@ class CrashLoop(
 
     /** Forgets the crashes: this run has stayed up long enough. */
     fun clean() {
-        runCatching { file.delete() }
+        val _ = runCatching { file.delete() }
     }
 
     private fun read(): List<Long> = runCatching {

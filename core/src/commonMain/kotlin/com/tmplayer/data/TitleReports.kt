@@ -64,7 +64,7 @@ object TitleReports {
         val current = sender ?: return
         Background.scope.launch {
             delay(FLUSH_DELAY_MS)
-            runCatching { current.flush() }
+            val _ = runCatching { current.flush() }
         }
     }
 

@@ -186,7 +186,7 @@ internal fun TvSettingsPane(
                 onEnter = {
                     if (!arrived[0]) {
                         arrived[0] = true
-                        runCatching { entry.requestFocus() }
+                        val _ = runCatching { entry.requestFocus() }
                     }
                 }
             }
@@ -204,8 +204,8 @@ internal fun TvSettingsPane(
                         onClick = openFind,
                         requester = findFocus,
                         // Down goes into the page, Left to the rail: the arrows leave the header the way they came.
-                        onDown = { runCatching { landing.requestFocus() } },
-                        onTowardsRail = { runCatching { railFocus.getValue(open).requestFocus() } },
+                        onDown = { val _ = runCatching { landing.requestFocus() } },
+                        onTowardsRail = { val _ = runCatching { railFocus.getValue(open).requestFocus() } },
                         towardsRailKey = if (ltr) Key.DirectionLeft else Key.DirectionRight,
                     )
                 }
@@ -224,7 +224,7 @@ internal fun TvSettingsPane(
                     .focusProperties {
                         // In from the pane: on the open category, wherever the row was.
                         onEnter = {
-                            if (requestedFocusDirection == towardsRail) runCatching { railFocus.getValue(open).requestFocus() }
+                            if (requestedFocusDirection == towardsRail) { val _ = runCatching { railFocus.getValue(open).requestFocus() } }
                         }
                         // The ends stop, the far side stays; only the pane side leaves.
                         onExit = {
@@ -268,7 +268,7 @@ internal fun TvSettingsPane(
                     // Up from the page's first row: the header's Find a setting (WP-09).
                     .onPreviewKeyEvent { event ->
                         if (onFind != null && event.key == Key.DirectionUp && breadcrumb.onFirstRow) {
-                            if (event.type == KeyEventType.KeyDown) runCatching { findFocus.requestFocus() }
+                            if (event.type == KeyEventType.KeyDown) { val _ = runCatching { findFocus.requestFocus() } }
                             return@onPreviewKeyEvent true
                         }
                         false
@@ -281,7 +281,7 @@ internal fun TvSettingsPane(
                         if (jumping[0]) return@onPreviewKeyEvent true
                         jumping[0] = true
                         if (PageKeys.isPageOrChannel(event.key) && hints != null) {
-                            scope.launch { runCatching { hints.markHintSeen(HintIds.PAGE_KEY_ARRIVED) } }
+                            scope.launch { val _ = runCatching { hints.markHintSeen(HintIds.PAGE_KEY_ARRIVED) } }
                         }
                         scope.launch {
                             try {
@@ -295,7 +295,7 @@ internal fun TvSettingsPane(
                     .focusProperties {
                         // In from the rail by an arrow: the page's first row, not the nearest one.
                         onEnter = {
-                            if (requestedFocusDirection == towardsPane) runCatching { landing.requestFocus() }
+                            if (requestedFocusDirection == towardsPane) { val _ = runCatching { landing.requestFocus() } }
                         }
                         // Up from the first row and Down from the last stay; the rail side goes to the rail.
                         onExit = {
@@ -655,7 +655,7 @@ internal class SettingsBreadcrumb {
         }
         if (list != null && base != null) {
             val total = list.layoutInfo.totalItemsCount
-            if (total > 0) runCatching { list.scrollToItem((base + row).coerceIn(0, total - 1)) }
+            if (total > 0) { val _ = runCatching { list.scrollToItem((base + row).coerceIn(0, total - 1)) } }
             repeat(EXACT_FRAMES) {
                 androidx.compose.runtime.withFrameNanos { }
                 if (take(row)) return true

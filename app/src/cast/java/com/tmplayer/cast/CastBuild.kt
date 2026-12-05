@@ -97,7 +97,7 @@ private class GoogleCastSupport(private val context: Context) : CastSupport {
         // A switch, sign out or remove ends a cast (HX88): the video on the TV is the last
         // profile's. On the main thread, as the Cast framework wants.
         com.tmplayer.platform.Background.scope.launch {
-            com.tmplayer.data.Accounts.activeFolder.drop(1).collect { main.post { runCatching { endSession() } } }
+            com.tmplayer.data.Accounts.activeFolder.drop(1).collect { main.post { val _ = runCatching { endSession() } } }
         }
     }
     private val selector = MediaRouteSelector.Builder()
@@ -242,10 +242,10 @@ private class GoogleCastSupport(private val context: Context) : CastSupport {
     private var currentSession: CastSession? = null
 
     private fun detach() {
-        client?.let { c -> runCatching { c.unregisterCallback(mediaCallback) } }
-        runCatching { router?.removeCallback(volumeCallback) }
+        val _ = client?.let { c -> runCatching { c.unregisterCallback(mediaCallback) } }
+        val _ = runCatching { router?.removeCallback(volumeCallback) }
         client = null
-        currentSession?.let { runCatching { it.removeCastListener(castListener) } }
+        val _ = currentSession?.let { runCatching { it.removeCastListener(castListener) } }
         currentSession = null
         _remote.value = RemoteStatus()
     }
@@ -365,7 +365,7 @@ private class GoogleCastSupport(private val context: Context) : CastSupport {
     private fun releaseHeldDiscovery() {
         if (!discoveryHeld) return
         discoveryHeld = false
-        if (discovering == 0) runCatching { router?.removeCallback(routeCallback) }
+        if (discovering == 0) { val _ = runCatching { router?.removeCallback(routeCallback) } }
     }
 
     /**
@@ -493,14 +493,14 @@ private class GoogleCastSupport(private val context: Context) : CastSupport {
         val v = level.coerceIn(0.0, 1.0)
         val route = router?.selectedRoute?.takeIf { !it.isDefault && it.volumeHandling == MediaRouter.RouteInfo.PLAYBACK_VOLUME_VARIABLE && it.volumeMax > 0 }
         if (route != null) route.requestSetVolume(Math.round(v * route.volumeMax).toInt())
-        else runCatching { currentSession?.volume = v }
-        if (v > 0 && _remote.value.muted) runCatching { currentSession?.isMute = false }
+        else { val _ = runCatching { currentSession?.volume = v } }
+        if (v > 0 && _remote.value.muted) { val _ = runCatching { currentSession?.isMute = false } }
         // Shown at once; the TV's own word follows.
         _remote.value = _remote.value.copy(volume = v, muted = if (v > 0) false else _remote.value.muted)
     }
 
     override fun setMuted(muted: Boolean) {
-        runCatching { currentSession?.isMute = muted }
+        val _ = runCatching { currentSession?.isMute = muted }
         _remote.value = _remote.value.copy(muted = muted)
     }
 

@@ -323,8 +323,8 @@ fun ShellNotices(state: ShellState, modifier: Modifier = Modifier) {
     if (SettingsStore.tipsDue(tour) && language == null && !whatsNew.showing && !playing && !state.updatePopup) {
         val scope = rememberCoroutineScope()
         com.tmplayer.ui.onboarding.TipsCard(
-            onShow = { scope.launch { runCatching { state.settings.openTour() } } },
-            onDismiss = { scope.launch { runCatching { state.settings.markTourSkipped() } } },
+            onShow = { scope.launch { val _ = runCatching { state.settings.openTour() } } },
+            onDismiss = { scope.launch { val _ = runCatching { state.settings.markTourSkipped() } } },
             modifier = modifier.widthIn(max = 640.dp),
         )
     }

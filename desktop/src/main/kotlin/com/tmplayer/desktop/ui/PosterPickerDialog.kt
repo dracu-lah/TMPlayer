@@ -141,7 +141,7 @@ internal fun PosterPickerBody(
                         scope.launch {
                             listState.scrollToItem(to)
                             withFrameNanos { }
-                            runCatching { requesters[to].requestFocus() }
+                            val _ = runCatching { requesters[to].requestFocus() }
                         }
                     }
                     true

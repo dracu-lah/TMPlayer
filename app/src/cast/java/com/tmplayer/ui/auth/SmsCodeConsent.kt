@@ -62,7 +62,7 @@ fun SmsCodeConsent(active: Boolean, onMessage: (String) -> Unit) {
                 ContextCompat.RECEIVER_EXPORTED,
             )
         }.onFailure { Logger.w(TAG, "SMS User Consent unavailable: ${it.message}") }.isSuccess
-        onDispose { if (started) runCatching { context.unregisterReceiver(receiver) } }
+        onDispose { if (started) { val _ = runCatching { context.unregisterReceiver(receiver) } } }
     }
 }
 

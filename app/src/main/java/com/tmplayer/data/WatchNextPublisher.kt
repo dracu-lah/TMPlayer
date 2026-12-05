@@ -99,7 +99,7 @@ object WatchNextPublisher {
         if (android.os.Build.VERSION.SDK_INT < android.os.Build.VERSION_CODES.O) return
         withContext(Dispatchers.IO) {
             lock.withLock {
-                ownRows(context).values.forEach { runCatching { delete(context, it.id) } }
+                ownRows(context).values.forEach { val _ = runCatching { delete(context, it.id) } }
                 pruneArt(context)
             }
         }

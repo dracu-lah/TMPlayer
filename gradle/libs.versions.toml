@@ -1,14 +1,15 @@
 [versions]
 # AGP 9 because the current AndroidX generation (core 1.19, Compose 1.12 in BOM 2026.09.00 and on)
 # declares minAndroidGradlePluginVersion 9.1.0. AGP 9.4 needs Gradle 9.6 or newer, compiles Kotlin
-# itself (no org.jetbrains.kotlin.android plugin) and supports compileSdk 37. Kotlin 2.4.21's own
-# table lists AGP up to 9.3.1 and Gradle up to 9.7.0 as fully supported; 9.4.1 on Gradle 9.8.1
-# builds and tests cleanly here, and 9.3.x on Gradle 9.7.x is the tested pair to fall back to.
+# itself (no org.jetbrains.kotlin.android plugin) and supports compileSdk 37. Kotlin 2.5.0's own
+# table lists AGP up to 9.4.1 and Gradle up to 9.8.1 as fully supported, the tested pair to fall
+# back to if a newer AGP or Gradle misbehaves.
 agp = "9.4.1"
 # tdl-coroutines 17.0.0 is built against kotlin-stdlib 2.4.21, so the compiler has to be at least 2.4.
 # The Kotlin Gradle plugin still comes from here: AGP 9 builds :app with it, and :core, :ui and
-# :desktop apply the multiplatform and jvm plugins at this version.
-kotlin = "2.4.21"
+# :desktop apply the multiplatform and jvm plugins at this version. 2.5.0 (2026-12-05) lists Gradle
+# up to 9.8.1 and AGP up to 9.4.1 as fully supported.
+kotlin = "2.5.0"
 coreKtx = "1.19.1"
 activityCompose = "1.13.0"
 composeBom = "2026.09.00"
@@ -81,9 +82,10 @@ slf4j = "2.0.20"
 # Casting to a Chromecast or Google TV from the phone (CP73): Google's Cast framework and the
 # MediaRouter it finds receivers with. The regular APK only; an F-Droid build has neither
 # (app/build.gradle.kts, fdroidBuild).
-# JSON for the shared core's documents. At the version tdl-coroutines 17.0.0 brings in (it would win
-# on Android and the JVM anyway), so the js and iOS targets build against the same one.
-kotlinxSerialization = "1.12.0"
+# JSON for the shared core's documents. At least the version tdl-coroutines 17.0.0 brings in (1.12.0),
+# and the same on every target. 1.13.0 (2026-12-05) rolls back 1.12.0's wrapping of serializer
+# exceptions in JsonException.
+kotlinxSerialization = "1.13.0"
 playServicesCast = "22.3.1"
 # Play In-App Updates (the Play build only, see StoreUpdates in :app). 2.1.0 is the newest stable
 # (checked 2026-12-05 on Google Maven); FakeAppUpdateManager for the tests is inside app-update itself.

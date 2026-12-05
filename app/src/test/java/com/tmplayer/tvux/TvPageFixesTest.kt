@@ -179,7 +179,7 @@ class TvPageFixesTest {
         val node = rule.onAllNodes(hasAnyAncestor(hasTestTag(railTag(SettingsPage.Appearance))) and androidx.compose.ui.test.SemanticsMatcher.keyIsDefined(SemanticsActions.GetTextLayoutResult), useUnmergedTree = true)
             .fetchSemanticsNodes().first()
         val layouts = mutableListOf<TextLayoutResult>()
-        node.config[SemanticsActions.GetTextLayoutResult].action?.invoke(layouts)
+        val _ = node.config[SemanticsActions.GetTextLayoutResult].action?.invoke(layouts)
         val layout = layouts.first()
         assertTrue("the label is long enough to need two lines: ${layout.layoutInput.text}", layout.layoutInput.text.text.length > 16)
         assertTrue("two lines, not an ellipsis: ${layout.lineCount} lines", layout.lineCount <= 2 && !layout.hasVisualOverflow)

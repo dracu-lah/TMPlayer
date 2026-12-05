@@ -151,7 +151,7 @@ internal fun SeriesOpened(
     // from, as the video page's Start over does.
     val startOver: (MediaItem) -> Unit = { item ->
         scope.launch {
-            runCatching { settings.clearResumePosition(item.chatId, item.messageId, item) }
+            val _ = runCatching { settings.clearResumePosition(item.chatId, item.messageId, item) }
             onPlay(item)
         }
     }
@@ -173,7 +173,7 @@ internal fun SeriesOpened(
         val show = com.tmplayer.data.KeepNextShow(keepChat, whole.key)
         KeepNextSwitch(on = show in keepShows) { on ->
             scope.launch {
-                runCatching { settings.setKeepNext(show, on) }
+                val _ = runCatching { settings.setKeepNext(show, on) }
                 if (on) {
                     com.tmplayer.ui.components.showMessage(context, com.tmplayer.i18n.L.downloadsKeepNextDetail)
                     KeepNextDownloads.ask()

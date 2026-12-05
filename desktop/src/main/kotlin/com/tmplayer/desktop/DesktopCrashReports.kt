@@ -115,7 +115,7 @@ object DesktopCrashReports {
         val previous = Thread.getDefaultUncaughtExceptionHandler()
         Thread.setDefaultUncaughtExceptionHandler { thread, error ->
             lastUncaught = error
-            if (!enabledNow) runCatching { record(error) }
+            if (!enabledNow) { val _ = runCatching { record(error) } }
             previous?.uncaughtException(thread, error)
         }
     }
@@ -246,7 +246,7 @@ object DesktopCrashReports {
      * Always send box, in the viewer's language where the settings can still be read.
      */
     private fun askBeforeStart(settings: SettingsStore) {
-        runCatching {
+        val _ = runCatching {
             val saved = runBlocking { withTimeout(READ_MILLIS) { settings.language.first() } }
             Translator.select(saved, listOf(Locale.getDefault().toLanguageTag()))
         }
@@ -270,7 +270,7 @@ object DesktopCrashReports {
             answer == null -> _pending.value = true
             answer.first -> {
                 if (answer.second) {
-                    runCatching { runBlocking { settings.setCrashReports(true) } }
+                    val _ = runCatching { runBlocking { settings.setCrashReports(true) } }
                     start(true)
                 }
                 sendPending()
@@ -325,7 +325,7 @@ object DesktopCrashReports {
      */
     fun beforeStartupFailure(error: Throwable) {
         if (!available) return
-        runCatching {
+        val _ = runCatching {
             if (error !== lastUncaught) {
                 if (enabledNow && started) {
                     val mechanism = Mechanism().apply {
@@ -350,7 +350,7 @@ object DesktopCrashReports {
      */
     fun handled(error: Throwable) {
         if (!available || !enabledNow || !started) return
-        runCatching { Sentry.captureException(error) { scope -> scope.level = SentryLevel.ERROR } }
+        val _ = runCatching { Sentry.captureException(error) { scope -> scope.level = SentryLevel.ERROR } }
     }
 
     /**
@@ -361,7 +361,7 @@ object DesktopCrashReports {
      */
     fun contained(error: Throwable) {
         if (!available) return
-        runCatching {
+        val _ = runCatching {
             if (enabledNow && started) {
                 val mechanism = Mechanism().apply {
                     type = "WindowException"
@@ -385,7 +385,7 @@ object DesktopCrashReports {
     fun stop() {
         enabledNow = false
         if (!started) return
-        runCatching { Sentry.close() }
+        val _ = runCatching { Sentry.close() }
         started = false
         Logger.i(TAG, "Crash reporting is off.")
     }

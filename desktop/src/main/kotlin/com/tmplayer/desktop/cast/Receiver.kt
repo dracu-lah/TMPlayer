@@ -364,7 +364,7 @@ class DlnaReceiver(
     override fun stopReceiver() {
         // The Stop is the last thing the TV hears; it goes on its own thread, as it waits on the TV.
         Thread({
-            runCatching { renderer.stop() }
+            val _ = runCatching { renderer.stop() }
             close()
         }, "dlna-stop").apply { isDaemon = true }.start()
     }

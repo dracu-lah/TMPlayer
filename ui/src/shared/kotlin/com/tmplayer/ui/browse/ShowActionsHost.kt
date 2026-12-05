@@ -83,7 +83,7 @@ fun rememberShowActions(
                     done.exceptionOrNull()?.let { if (it is CancellationException) throw it }
                     val count = done.getOrNull()
                     if (count != null && finishesShow) {
-                        runCatching { watched.watchLater.removeShow(chatId, show.key) }
+                        val _ = runCatching { watched.watchLater.removeShow(chatId, show.key) }
                     }
                     kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Main) { say(
                         when {

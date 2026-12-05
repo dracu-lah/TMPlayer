@@ -239,7 +239,7 @@ fun AboutScreen(onBack: () -> Unit) {
         // A frame first: the row is a lazy item, composed only once the list has been measured.
         LaunchedEffect(Unit) {
             withFrameNanos { }
-            runCatching { first.requestFocus() }
+            val _ = runCatching { first.requestFocus() }
         }
     }
 
@@ -415,7 +415,7 @@ private fun NoticesScreen(onBack: () -> Unit) {
         list()
         LaunchedEffect(Unit) {
             withFrameNanos { }
-            runCatching { page.requestFocus() }
+            val _ = runCatching { page.requestFocus() }
         }
     }
 }

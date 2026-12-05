@@ -47,13 +47,13 @@ fun SetupFlowEffects(settings: SettingsStore, next: SetupFlow.Next, replay: Bool
         if (!asking || applied || now == null) return@LaunchedEffect
         applied = true
         withContext(NonCancellable) {
-            runCatching {
+            val _ = runCatching {
                 settings.applyRecommendations(DeviceFitRules.recommendations(fit, now, seekThumbnails, pictures = hasPictureSettings))
             }
         }
     }
 
     LaunchedEffect(next) {
-        if (next == SetupFlow.Next.Finish) withContext(NonCancellable) { runCatching { settings.markSetupDone() } }
+        if (next == SetupFlow.Next.Finish) withContext(NonCancellable) { val _ = runCatching { settings.markSetupDone() } }
     }
 }

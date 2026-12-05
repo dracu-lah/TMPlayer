@@ -103,13 +103,13 @@ internal fun TvTopBar(
     // picture's.
     var wasOpen by remember { mutableStateOf(false) }
     LaunchedEffect(state.profileOpen) {
-        if (wasOpen && !state.profileOpen) runCatching { bar.picture.requestFocus() }
+        if (wasOpen && !state.profileOpen) { val _ = runCatching { bar.picture.requestFocus() } }
         wasOpen = state.profileOpen
     }
     // The search across chats is the bar's Search: closing it lands back there.
     var paletteWasOpen by remember { mutableStateOf(false) }
     LaunchedEffect(state.paletteOpen) {
-        if (paletteWasOpen && !state.paletteOpen && !state.playerUp) runCatching { bar.search.requestFocus() }
+        if (paletteWasOpen && !state.paletteOpen && !state.playerUp) { val _ = runCatching { bar.search.requestFocus() } }
         paletteWasOpen = state.paletteOpen
     }
     // Nothing is behind the bar but the page: Home's carousel picture runs up under it, and only
@@ -130,7 +130,7 @@ internal fun TvTopBar(
             bar.chooseChatsPressed = false
             // A frame for the page behind to settle first, then the button takes the remote.
             androidx.compose.runtime.withFrameNanos { }
-            runCatching { bar.chooseChats.requestFocus() }
+            val _ = runCatching { bar.chooseChats.requestFocus() }
         }
         chooseChatsWasOpen = chooseChatsOpen
     }
@@ -152,7 +152,7 @@ internal fun TvTopBar(
                 .focusProperties {
                     onEnter = {
                         if (requestedFocusDirection != FocusDirection.Enter) {
-                            runCatching { bar.requesterFor(navPlaceOf(state)).requestFocus() }
+                            val _ = runCatching { bar.requesterFor(navPlaceOf(state)).requestFocus() }
                         }
                     }
                 }

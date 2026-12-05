@@ -264,8 +264,8 @@ internal suspend fun downloadSelected(
     val held = records.map { CacheShelf.Held(it.fileId, runCatching { Td.localDownloadedBytes(it.fileId) }.getOrDefault(0L), it.updatedAt) }
     val batch = CacheShelf.planBatch(candidates, held, DesktopPaths.disk().freeBytes)
     for (id in batch.reclaimFileIds) {
-        runCatching { Td.deleteFile(id) }
-        records.firstOrNull { it.fileId == id }?.let { runCatching { settings.forgetCachedVideo(it.chatId, it.messageId) } }
+        val _ = runCatching { Td.deleteFile(id) }
+        val _ = records.firstOrNull { it.fileId == id }?.let { runCatching { settings.forgetCachedVideo(it.chatId, it.messageId) } }
     }
     val starting = (batch.alreadyHere + batch.fits).sorted().map { wanted[it] }
     starting.forEach { OfflineDownloads.start(runner, it, chatTitle) }

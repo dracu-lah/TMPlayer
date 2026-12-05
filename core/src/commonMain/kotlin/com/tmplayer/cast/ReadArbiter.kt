@@ -95,7 +95,7 @@ class ReadArbiter(
             if (busy != null || shared == null || clock() - lastReadMs < idleMs) return false
             shared.also { shared = null }
         }
-        runCatching { idle?.close() }
+        val _ = runCatching { idle?.close() }
         return true
     }
 
@@ -110,7 +110,7 @@ class ReadArbiter(
             // A read in progress closes the shared reader itself when it comes back.
             if (busy == null) shared.also { shared = null } else null
         }
-        runCatching { drop?.close() }
+        val _ = runCatching { drop?.close() }
     }
 
     private fun owner(): Reader? = open.lastOrNull()
@@ -196,12 +196,12 @@ class ReadArbiter(
                 lock.notifyAll()
                 if (failed || this@ReadArbiter.closed) shared.also { shared = null } else null
             }
-            runCatching { drop?.close() }
+            val _ = runCatching { drop?.close() }
         }
 
         /** The shared reader standing at [at], moved or opened there if need be; only while [busy]. */
         private fun positioned(): CastReader {
-            shared?.let { s ->
+            val _ = shared?.let { s ->
                 if (sharedAt == at) return s
                 val gap = at - sharedAt
                 if (gap in 1..skipLimit && skip(s, gap)) return s

@@ -45,8 +45,8 @@ class JumpTarget {
         repeat(MAX_TRIES) {
             withFrameNanos { }
             if (placed) {
-                runCatching { bring.bringIntoView() }
-                if (focus) runCatching { this.focus.requestFocus() }
+                val _ = runCatching { bring.bringIntoView() }
+                if (focus) { val _ = runCatching { this.focus.requestFocus() } }
                 flashes++
                 return
             }

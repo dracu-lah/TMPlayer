@@ -1003,7 +1003,7 @@ fun ProfilesGate(
                 val shellFocus = remember { FocusRequester() }
                 val overlayUp = flow.stage != ProfileFlow.Stage.Picker || flow.notice != null || flow.adding
                 // Kept as the panel comes up, before it takes the remote a frame later.
-                LaunchedEffect(overlayUp) { if (overlayUp) runCatching { shellFocus.saveFocusedChild() } }
+                LaunchedEffect(overlayUp) { if (overlayUp) { val _ = runCatching { shellFocus.saveFocusedChild() } } }
                 val seenAsk = remember { mutableIntStateOf(flow.focusAsk) }
                 LaunchedEffect(flow.focusAsk) {
                     if (flow.focusAsk == seenAsk.intValue) return@LaunchedEffect
@@ -1012,7 +1012,7 @@ fun ProfilesGate(
                     withFrameNanos { }
                     snapshotFlow { flow.stage == ProfileFlow.Stage.Picker && flow.notice == null && !flow.adding }.first { it }
                     withFrameNanos { }
-                    runCatching { if (!shellFocus.restoreFocusedChild()) shellFocus.requestFocus() }
+                    val _ = runCatching { if (!shellFocus.restoreFocusedChild()) shellFocus.requestFocus() }
                 }
                 Box(Modifier.fillMaxSize().focusRequester(shellFocus).focusGroup()) {
                     key(list.activeId) { content() }

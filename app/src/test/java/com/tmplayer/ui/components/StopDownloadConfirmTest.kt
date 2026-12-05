@@ -75,7 +75,7 @@ class StopDownloadConfirmTest {
             TmMaterialTheme(dark = true) {
                 val ask = rememberStopDownload(active = queue) { stopped += it.fileId }
                 val first = remember { FocusRequester() }
-                LaunchedEffect(Unit) { runCatching { first.requestFocus() } }
+                LaunchedEffect(Unit) { val _ = runCatching { first.requestFocus() } }
                 Column {
                     Button(onClick = { queue.value[1]?.let(ask) }, modifier = Modifier.focusRequester(first)) { Text("Cancel one") }
                     Button(onClick = { queue.value[2]?.let(ask) }) { Text("Cancel two") }

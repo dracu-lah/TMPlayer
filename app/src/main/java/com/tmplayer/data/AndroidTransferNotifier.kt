@@ -85,13 +85,13 @@ class AndroidTransferNotifier(context: Context) : TransferNotifier {
     private fun drop(id: Long) {
         titles.remove(id)
         kinds.remove(id)
-        runCatching { manager().cancel(id.progressId()) }
+        val _ = runCatching { manager().cancel(id.progressId()) }
     }
 
     private fun post(id: Int, notification: Notification, kind: com.tmplayer.data.ProfileNotifications.Kind = com.tmplayer.data.ProfileNotifications.Kind.Ongoing) {
         ensureChannel(app)
         // A refused permission is not a failure of the transfer: it simply goes unseen.
-        runCatching { com.tmplayer.data.ProfileNotifications.post(app, id, notification, kind, owner) }
+        val _ = runCatching { com.tmplayer.data.ProfileNotifications.post(app, id, notification, kind, owner) }
     }
 
     private fun builder(): Notification.Builder =

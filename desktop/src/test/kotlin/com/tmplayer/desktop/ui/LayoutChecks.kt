@@ -106,7 +106,7 @@ class LayoutChecks(
         val root = node.fetchSemanticsNode()
         val found = mutableListOf<TextLayoutResult>()
         fun walk(n: SemanticsNode) {
-            n.config.getOrNull(SemanticsActions.GetTextLayoutResult)?.action?.invoke(found)
+            val _ = n.config.getOrNull(SemanticsActions.GetTextLayoutResult)?.action?.invoke(found)
             if (found.isEmpty()) n.children.forEach(::walk)
         }
         walk(root)

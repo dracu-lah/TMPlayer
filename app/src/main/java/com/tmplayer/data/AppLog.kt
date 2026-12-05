@@ -45,7 +45,7 @@ object AppLog {
 
     /** Sign-out and "Delete your data": the files go, and a line written after starts a fresh one. */
     fun forget(context: Context) {
-        runCatching { get(context).clear() }
+        val _ = runCatching { get(context).clear() }
     }
 
     /**
@@ -83,7 +83,7 @@ class AsyncLineWriter(private val executor: Executor) {
 
     fun submit(job: () -> Unit) {
         try {
-            executor.execute { runCatching(job) }
+            executor.execute { val _ = runCatching(job) }
         } catch (e: Throwable) {
             // Rejected: the queue is full or the pool is gone. The line is lost, the caller is not held.
         }
@@ -118,14 +118,14 @@ class AppLogSink(
 ) : LogSink {
 
     override fun i(tag: String, message: String) {
-        runCatching { next.i(tag, message) }
+        val _ = runCatching { next.i(tag, message) }
         if (!AppLogPolicy.keepsInfo(tag, detailed())) return
         val at = clock()
         writer.submit { FileLogSink(log(), null) { at }.i(tag, message) }
     }
 
     override fun w(tag: String, message: String, error: Throwable?) {
-        runCatching { next.w(tag, message, error) }
+        val _ = runCatching { next.w(tag, message, error) }
         val at = clock()
         writer.submit { FileLogSink(log(), null) { at }.w(tag, message, error) }
     }

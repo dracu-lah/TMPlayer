@@ -190,22 +190,22 @@ fun DesktopShell(
                         // The video the old session was playing goes with it, not back on screen
                         // after the next sign in.
                         state.closePlayer()
-                        runCatching { Td.clearMediaCache() }
+                        val _ = runCatching { Td.clearMediaCache() }
                         // Telegram ended the session: the database it signs in to next is a new
                         // one (HX88), so nothing stored with this one's file ids is resumed on it.
-                        runCatching { Td.renewDatabaseMarker() }
-                        runCatching { state.settings.clearColdStartSnapshots() }
+                        val _ = runCatching { Td.renewDatabaseMarker() }
+                        val _ = runCatching { state.settings.clearColdStartSnapshots() }
                     }
                     if (Setup.isSignInStep(auth)) {
                         // The setup is for a new start: after an ended session the preferences stay.
-                        if (!Td.sessionEnded.value) runCatching { state.settings.armSetup() }
+                        if (!Td.sessionEnded.value) { val _ = runCatching { state.settings.armSetup() } }
                         // The account is gone, however it went (signed out from Telegram's
                         // Devices list is the way back from a forgotten PIN): so is its lock.
                         // Unless other profiles share the computer (HX88): the lock is the
                         // device's, and a new profile's sign in, or one profile's ended login,
                         // is not theirs.
                         val others = com.tmplayer.data.AccountSwitcher.current()?.profiles?.value?.profiles?.size ?: 1
-                        if (others <= 1) runCatching { state.settings.clearAppLock() }
+                        if (others <= 1) { val _ = runCatching { state.settings.clearAppLock() } }
                     }
                 }
                 val appLock by state.settings.appLock.collectAsState(initial = null)
@@ -386,20 +386,20 @@ private fun Browse(state: ShellState, player: PlayerContent) {
     DesktopChecks(state)
     // "Only my folders" is retired, and the folders themselves moved into Add chats (HX29): the
     // old switch is read once and dropped, and nothing is hidden because of it.
-    LaunchedEffect(Unit) { runCatching { state.settings.takeOnlyFolders() } }
+    LaunchedEffect(Unit) { val _ = runCatching { state.settings.takeOnlyFolders() } }
     // The chips over Chats and History: the saved choice first, then every change written back.
     LaunchedEffect(state) {
-        runCatching {
+        val _ = runCatching {
             state.chatFilter = ChatFilter.decode(state.settings.chatFilter.first())
             state.chatSort = ChatSort.decode(state.settings.chatSort.first())
             state.historyTab = HistoryTab.decode(state.settings.historyTab.first())
             state.historySort = ChatSort.decode(state.settings.historySort.first())
         }
         launch {
-            snapshotFlow { state.historySort }.drop(1).collect { runCatching { state.settings.setHistorySort(it.name) } }
+            snapshotFlow { state.historySort }.drop(1).collect { val _ = runCatching { state.settings.setHistorySort(it.name) } }
         }
         snapshotFlow { Triple(state.chatFilter, state.chatSort, state.historyTab) }.drop(1).collect { (filter, sort, tab) ->
-            runCatching {
+            val _ = runCatching {
                 state.settings.setChatFilter(filter.name)
                 state.settings.setChatSort(sort.name)
                 state.settings.setHistoryTab(tab.name)
@@ -419,7 +419,7 @@ private fun Browse(state: ShellState, player: PlayerContent) {
     // settled. The update check is not here: it runs from Main.kt, sign in or not.
     LaunchedEffect(Unit) {
         delay(HOUSEKEEPING_DELAY_MS)
-        runCatching { com.tmplayer.desktop.DesktopStorage.housekeeping(state.extras.watchCache) }
+        val _ = runCatching { com.tmplayer.desktop.DesktopStorage.housekeeping(state.extras.watchCache) }
     }
     val update = rememberNavUpdate(state)
     UpdatePopupTrigger(state, update)
@@ -491,7 +491,7 @@ private fun Browse(state: ShellState, player: PlayerContent) {
     // Back online is not said: the card going is the news, and the lists refresh in place.
     val connection = rememberConnectionNotice(offline, telegramConnected) {
         chats.load()
-        browseScope.launch { runCatching { state.extras.updates?.checkIfDue() } }
+        browseScope.launch { val _ = runCatching { state.extras.updates?.checkIfDue() } }
     }
 
     // The corner's line for catching up, a wait Telegram asked for and a sync that needs the viewer (WP-100): a
@@ -659,8 +659,8 @@ private fun Browse(state: ShellState, player: PlayerContent) {
             CoverWindowControls()
             Surface(Modifier.fillMaxSize().windowDrag(), color = Tone.background) {
                 com.tmplayer.ui.onboarding.TourOnly(
-                    onDone = { tourScope.launch { runCatching { state.settings.markTourDone() } } },
-                    onSkip = { tourScope.launch { runCatching { state.settings.markTourSkipped() } } },
+                    onDone = { tourScope.launch { val _ = runCatching { state.settings.markTourDone() } } },
+                    onSkip = { tourScope.launch { val _ = runCatching { state.settings.markTourSkipped() } } },
                 )
             }
         }
@@ -676,7 +676,7 @@ private fun Browse(state: ShellState, player: PlayerContent) {
             val stepScope = rememberCoroutineScope()
             val mark: (com.tmplayer.data.OnboardingSteps.Outcome) -> Unit = { outcome ->
                 stepScope.launch {
-                    runCatching { state.settings.markOnboardingStep(com.tmplayer.data.OnboardingSteps.Step.Support, outcome) }
+                    val _ = runCatching { state.settings.markOnboardingStep(com.tmplayer.data.OnboardingSteps.Step.Support, outcome) }
                 }
             }
             CoverWindowControls()
@@ -702,8 +702,8 @@ private fun Browse(state: ShellState, player: PlayerContent) {
             onRetry = { browseScope.launch { Td.retryConnecting() } },
             // The viewer's own run, now: the sync also tries again by itself after its back off (T11).
             onTryAgainSync = {
-                syncHintId?.let { id -> browseScope.launch { runCatching { state.settings.markHintSeen(id) } } }
-                com.tmplayer.platform.Background.scope.launch { runCatching { com.tmplayer.data.ResumeSync.sync(state.settings, manual = true) } }
+                syncHintId?.let { id -> browseScope.launch { val _ = runCatching { state.settings.markHintSeen(id) } } }
+                com.tmplayer.platform.Background.scope.launch { val _ = runCatching { com.tmplayer.data.ResumeSync.sync(state.settings, manual = true) } }
             },
             onSendLogs = {
                 browseScope.launch {
@@ -717,10 +717,10 @@ private fun Browse(state: ShellState, player: PlayerContent) {
                 }
             },
             onOpenSettings = {
-                syncHintId?.let { id -> browseScope.launch { runCatching { state.settings.markHintSeen(id) } } }
+                syncHintId?.let { id -> browseScope.launch { val _ = runCatching { state.settings.markHintSeen(id) } } }
                 state.go(Destination.Settings)
             },
-            onDismiss = { syncHintId?.let { id -> browseScope.launch { runCatching { state.settings.markHintSeen(id) } } } },
+            onDismiss = { syncHintId?.let { id -> browseScope.launch { val _ = runCatching { state.settings.markHintSeen(id) } } } },
         )
 
         // Over the page rather than instead of it, so the page keeps its scroll position and its
@@ -762,7 +762,7 @@ private fun SetupOverlay(
                     settings = state.settings,
                     chatsViewModel = chats,
                     model = model,
-                    onClose = { scope.launch { runCatching { state.settings.markSetupDone() } } },
+                    onClose = { scope.launch { val _ = runCatching { state.settings.markSetupDone() } } },
                     required = com.tmplayer.data.SetupFlow.required(replay),
                     sendLogs = { SendLogsActions() },
                 )

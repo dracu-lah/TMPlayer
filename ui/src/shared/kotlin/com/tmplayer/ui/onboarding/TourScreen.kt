@@ -150,7 +150,7 @@ fun TourScreen(
                 withFrameNanos { }
                 if (it > 0) delay(FOCUS_RETRY_MS)
                 if (focusedOn == page) return@LaunchedEffect
-                runCatching { next.requestFocus() }
+                val _ = runCatching { next.requestFocus() }
             }
         }
     }

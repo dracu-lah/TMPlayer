@@ -243,7 +243,7 @@ class AccountSwitcher(
         _state.value = SwitchState.Switching(id)
         val flip = { book.update { l -> if (l.byId(id) == null) l.copy(switchingTo = null) else l.copy(activeId = id, switchingTo = null) } }
         try {
-            if (!host.reopen(paths, closeTimeoutMs, onClosed = { flip() })) {
+            if (!host.reopen(paths, closeTimeoutMs, onClosed = { val _ = flip() })) {
                 Logger.i(TAG, "the last client is slow to close; waiting for it before the next one opens")
                 _state.value = SwitchState.ClosingSlowly(id)
                 host.awaitOpen()
@@ -422,7 +422,7 @@ class AccountSwitcher(
                     l.replace(it.copy(telegramId = 0L, name = "", photo = null, adding = false, pin = null, pinFailures = 0, pinWaitLeftMs = 0L, pinWaitStamp = 0L))
                 } ?: l
             }
-            target.photo?.let { runCatching { File(it).delete() } }
+            val _ = target.photo?.let { runCatching { File(it).delete() } }
             return SignOutResult.SignedOut(null, partial, remoteEnded)
         }
         // Only now that another client holds the live folders does this profile's go.
@@ -520,7 +520,7 @@ class AccountSwitcher(
                     val flip = {
                         book.update { l -> AccountList(listOf(fresh), fresh.id, trash = (l.trash + l.profiles.filter { !it.adopted }.map { it.folder ?: "" }).distinct()) }
                     }
-                    if (!host.reopen(base, closeTimeoutMs, onClosed = { flip() })) host.awaitOpen()
+                    if (!host.reopen(base, closeTimeoutMs, onClosed = { val _ = flip() })) host.awaitOpen()
                     if (book.list.value.switchingTo != null) book.update { it.copy(switchingTo = null) }
                     book.sweep(base)
                 }
@@ -718,7 +718,7 @@ object TdClientHost : ClientHost {
         val anyOn = have.any { it.enabled }
         for (entry in from) {
             if (have.any { it.spec == entry.spec }) continue
-            runCatching { Td.addProxy(entry.spec, enable = entry.enabled && !anyOn) }
+            val _ = runCatching { Td.addProxy(entry.spec, enable = entry.enabled && !anyOn) }
         }
     }
 

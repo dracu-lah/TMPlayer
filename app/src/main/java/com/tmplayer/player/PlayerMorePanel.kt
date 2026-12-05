@@ -440,7 +440,7 @@ class PlayerMorePanel(
         // Closed from the panel (a line chosen, ⋮ again): the sheet goes down before it goes.
         LaunchedEffect(state.targetState) {
             if (!state.targetState) {
-                runCatching { sheetState.hide() }
+                val _ = runCatching { sheetState.hide() }
                 finish()
             }
         }
@@ -940,7 +940,7 @@ class PlayerMorePanel(
             LaunchedEffect(choice.title) {
                 withFrameNanos { }
                 withFrameNanos { }
-                if (!focusInside) runCatching { backFocus.requestFocus() }
+                if (!focusInside) { val _ = runCatching { backFocus.requestFocus() } }
             }
         }
     }

@@ -39,7 +39,7 @@ import kotlin.coroutines.EmptyCoroutineContext
 class DrainMainLooperRule : TestWatcher() {
 
     override fun starting(description: Description) {
-        runCatching {
+        val _ = runCatching {
             val looper = shadowOf(Looper.getMainLooper())
             if (!looper.isIdle) return
             val dispatcher = AndroidUiDispatcher.Main[ContinuationInterceptor] as? CoroutineDispatcher ?: return
@@ -59,7 +59,7 @@ class DrainMainLooperRule : TestWatcher() {
     }
 
     override fun finished(description: Description) {
-        runCatching { drain(shadowOf(Looper.getMainLooper()), ROUNDS, STEP_MS) }
+        val _ = runCatching { drain(shadowOf(Looper.getMainLooper()), ROUNDS, STEP_MS) }
     }
 
     /**

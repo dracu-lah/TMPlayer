@@ -157,7 +157,7 @@ object SameTitle {
                 held is ShelfEntry.File && entry is ShelfEntry.Show -> entry
                 else -> held
             }
-            keys.forEach { at.getOrPut(it) { index } }
+            keys.forEach { val _ = at.getOrPut(it) { index } }
         }
         return out.filterNotNull()
     }

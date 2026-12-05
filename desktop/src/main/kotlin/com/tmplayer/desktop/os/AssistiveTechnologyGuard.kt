@@ -36,7 +36,7 @@ object AssistiveTechnologyGuard {
         missing
     }.getOrElse {
         // Whatever went wrong reading the files, the safe answer is a toolkit with no bridge.
-        runCatching { properties[PROPERTY] = "" }
+        val _ = runCatching { properties[PROPERTY] = "" }
         emptyList()
     }
 

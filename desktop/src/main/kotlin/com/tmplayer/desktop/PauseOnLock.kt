@@ -15,7 +15,7 @@ import kotlinx.coroutines.flow.Flow
 internal suspend fun pauseWhenLocked(unlocked: Flow<String?>, pause: () -> Unit) {
     var was: String? = null
     unlocked.collect { now ->
-        if (was != null && now == null) runCatching(pause)
+        if (was != null && now == null) { val _ = runCatching(pause) }
         was = now
     }
 }

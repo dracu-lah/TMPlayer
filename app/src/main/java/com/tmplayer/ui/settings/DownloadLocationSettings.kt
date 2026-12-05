@@ -105,7 +105,7 @@ internal fun DownloadLocationRow(onMoved: () -> Unit) {
     }
     // A card put back finishes a move that was waiting for it; one still out is shown on the row.
     LaunchedEffect(volumesTick) {
-        runCatching {
+        val _ = runCatching {
             DownloadRelocation.resumePending(context, settings)
             waiting = DownloadRelocation.waitingFor(context, settings)
         }
@@ -268,7 +268,7 @@ internal fun DownloadLocationRow(onMoved: () -> Unit) {
                         onCancelled = { toast(s.storageAndroidCancelled) },
                     )
                     if (started) {
-                        runCatching { context.startForegroundServiceCompat(Intent(context, DownloadRelocationService::class.java)) }
+                        val _ = runCatching { context.startForegroundServiceCompat(Intent(context, DownloadRelocationService::class.java)) }
                     }
                 } else {
                     scope.launch {
@@ -312,7 +312,7 @@ private fun VolumeChanges(onChange: () -> Unit) {
             addDataScheme("file")
         }
         val registered = runCatching { androidx.core.content.ContextCompat.registerReceiver(context, receiver, filter, androidx.core.content.ContextCompat.RECEIVER_EXPORTED) }.isSuccess
-        onDispose { if (registered) runCatching { context.unregisterReceiver(receiver) } }
+        onDispose { if (registered) { val _ = runCatching { context.unregisterReceiver(receiver) } } }
     }
 }
 

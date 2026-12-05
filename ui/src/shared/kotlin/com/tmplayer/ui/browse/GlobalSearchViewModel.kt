@@ -434,7 +434,7 @@ class GlobalSearchViewModel(
     fun remember(text: String = _state.value.query.text) {
         val clean = GlobalSearch.clean(text)
         if (!GlobalSearch.searchable(clean)) return
-        viewModelScope.launch { runCatching { onSearched?.invoke(clean) } }
+        viewModelScope.launch { val _ = runCatching { onSearched?.invoke(clean) } }
     }
 
     fun setFilters(filters: SearchFilters) {

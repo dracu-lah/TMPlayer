@@ -196,7 +196,7 @@ class LoopbackStreamTest {
                 assertArrayEquals(PatternSource.expected(at, 4096), request(stream.port, p, "Range: bytes=$at-", limit = 4096).body)
             }
         }
-        hanging.forEach { runCatching { it.close() } }
+        hanging.forEach { val _ = runCatching { it.close() } }
         assertEquals(1, source.maxOpen.get())
         assertTrue(stream.running)
     }
@@ -296,7 +296,7 @@ class LoopbackStreamTest {
         assertEquals(206, request(stream.port, p, "Range: bytes=0-99").code)
         file.delete()
         // The request in flight fails; the ones after it get a 404, not a loop of retries.
-        runCatching { request(stream.port, p, "Range: bytes=100-199") }
+        val _ = runCatching { request(stream.port, p, "Range: bytes=100-199") }
         assertEquals(404, request(stream.port, p, "Range: bytes=100-199").code)
         assertTrue(failures.isNotEmpty())
         assertTrue(stream.running)

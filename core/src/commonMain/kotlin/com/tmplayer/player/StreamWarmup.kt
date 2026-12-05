@@ -208,7 +208,7 @@ object StreamWarmup {
             withContext(NonCancellable) {
                 lock.withLock {
                     if (!isClaimed(fileId) && !OfflineDownloads.isDownloading(fileId)) {
-                        runCatching { td.cancelDownloadFile(fileId, onlyIfPending = false) }
+                        val _ = runCatching { td.cancelDownloadFile(fileId, onlyIfPending = false) }
                     }
                 }
             }
@@ -272,7 +272,7 @@ object StreamWarmup {
                 val file = td.getFile(fileId).valueOrNull ?: return@withLock
                 if (file.local.isDownloadingCompleted || file.local.downloadedSize <= 0L) return@withLock
                 Logger.i(TAG, "Low storage: file $fileId was warmed and not played, deleting it again")
-                runCatching { td.deleteFile(fileId) }
+                val _ = runCatching { td.deleteFile(fileId) }
             }
         }
     }

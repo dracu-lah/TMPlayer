@@ -65,7 +65,7 @@ object SelfTest {
         NativeInventory.report().forEach { say("info $it") }
         say(if (failed == 0) "SELF-TEST PASSED" else "SELF-TEST FAILED ($failed)")
 
-        arg.substringAfter("=", "").takeIf { it.isNotBlank() }?.let { path ->
+        val _ = arg.substringAfter("=", "").takeIf { it.isNotBlank() }?.let { path ->
             runCatching { File(path).writeText(out.toString()) }
         }
         return if (failed == 0) 0 else 1
@@ -121,7 +121,7 @@ object SelfTest {
             val entries = Translator.parse(json)
             val stray = entries.keys - keys
             check(stray.isEmpty()) { "$tag has keys English does not: ${stray.take(3)}" }
-            entries.forEach { (key, text) -> runCatching { Icu.parse(text) }.getOrElse { throw IllegalStateException("$tag $key: ${it.message}") } }
+            entries.forEach { (key, text) -> val _ = runCatching { Icu.parse(text) }.getOrElse { throw IllegalStateException("$tag $key: ${it.message}") } }
             check(Translator.load(tag).tag == tag)
             "$tag ${entries.size}"
         }

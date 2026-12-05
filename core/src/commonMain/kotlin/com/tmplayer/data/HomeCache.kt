@@ -40,8 +40,8 @@ object HomeCache {
             val base = file ?: return@onPurge
             val doomed = Accounts.scopedFile(base, folder.ifEmpty { null })
             synchronized(this) {
-                runCatching { doomed.delete() }
-                runCatching { File(doomed.path + ".tmp").delete() }
+                val _ = runCatching { doomed.delete() }
+                val _ = runCatching { File(doomed.path + ".tmp").delete() }
                 if (readFor?.folder == folder.ifEmpty { null }) readFor = null
             }
         }
@@ -112,7 +112,7 @@ object HomeCache {
         ) {
             return
         }
-        synchronized(this) {
+        val _ = synchronized(this) {
             if (!snapshot.stamp.isCurrent) return
             memory = snapshot
             readFor = snapshot.stamp
@@ -131,7 +131,7 @@ object HomeCache {
 
     /** Forgets the open profile's, on the disk and in memory: for sign out. */
     fun clear() {
-        synchronized(this) {
+        val _ = synchronized(this) {
             val stamp = Accounts.stamp
             memory = null
             readFor = stamp

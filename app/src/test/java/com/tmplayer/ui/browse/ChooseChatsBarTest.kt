@@ -205,8 +205,8 @@ class ChooseChatsBarTest {
     fun `a press asks for the screen once even when pressed twice`() {
         val activity = chatsBar(fontScale = 1f)
         val click = button(activity)!!.config.getOrNull(SemanticsActions.OnClick)!!.action!!
-        click()
-        click()
+        val _ = click()
+        val _ = click()
         idle()
         assertTrue(AddChatsRequest.take())
         assertFalse("the second press made no second page", AddChatsRequest.take())
@@ -256,7 +256,7 @@ class ChooseChatsBarTest {
 
     /** What BrowseScreen's return to the bar does: asked for a few frames, the bar's own entry taking the first. */
     private fun land(activity: ComponentActivity, on: FocusRequester) = repeat(4) {
-        runCatching { on.requestFocus() }
+        val _ = runCatching { on.requestFocus() }
         idle()
     }
 

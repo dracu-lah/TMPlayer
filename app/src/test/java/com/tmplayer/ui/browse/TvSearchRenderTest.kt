@@ -177,7 +177,7 @@ abstract class TvSearchWalk {
                 node.config.getOrNull(androidx.compose.ui.semantics.SemanticsActions.RequestFocus) != null
         }
         assertTrue("the search field is in the semantics tree", field != null)
-        field?.config?.getOrNull(androidx.compose.ui.semantics.SemanticsActions.RequestFocus)?.action?.invoke()
+        val _ = field?.config?.getOrNull(androidx.compose.ui.semantics.SemanticsActions.RequestFocus)?.action?.invoke()
     }
 
     private fun key(code: Int) {

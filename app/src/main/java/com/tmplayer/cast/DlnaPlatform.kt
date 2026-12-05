@@ -43,7 +43,7 @@ class AndroidDlnaPlatform(context: Context) : DlnaPlatform {
 
     @Synchronized
     override fun releaseMulticast() {
-        runCatching { multicast?.takeIf { it.isHeld }?.release() }
+        val _ = runCatching { multicast?.takeIf { it.isHeld }?.release() }
         multicast = null
     }
 
@@ -56,7 +56,7 @@ class AndroidDlnaPlatform(context: Context) : DlnaPlatform {
     }
 
     override fun releaseKeepAlive() {
-        runCatching { app.stopService(DlnaCastService.intent(app, "", "")) }
+        val _ = runCatching { app.stopService(DlnaCastService.intent(app, "", "")) }
     }
 
     private companion object {

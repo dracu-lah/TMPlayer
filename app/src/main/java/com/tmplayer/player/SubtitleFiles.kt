@@ -213,7 +213,7 @@ class SubtitleFiles(
         }
         val mime = ExternalSubtitle.mimeTypeOf(extension) ?: return false
         val file = ChatSubtitleLoad.write(File(activity.cacheDir, "subtitles"), chatId, hit, loaded, text, extension) ?: return false
-        runCatching { onViewerChose?.invoke() }
+        val _ = runCatching { onViewerChose?.invoke() }
         attach(Copy.Done(file, mime), loaded.label, handover)
         return true
     }
@@ -233,7 +233,7 @@ class SubtitleFiles(
                 null -> say(L.tracksFileUnreadable(name))
                 is Copy.Refused -> say(copied.reason)
                 is Copy.Done -> {
-                    runCatching { onViewerChose?.invoke() }
+                    val _ = runCatching { onViewerChose?.invoke() }
                     attach(copied, name)
                 }
             }
@@ -252,11 +252,11 @@ class SubtitleFiles(
             .build()
         if (onCastFile?.invoke(copy.file, copy.mimeType, name) == true) {
             // Kept in [loaded] for when the video comes back here; the cast shows it now.
-            if (handover) runCatching { onAttached?.invoke(copy.file) }
+            if (handover) { val _ = runCatching { onAttached?.invoke(copy.file) } }
             say(L.tracksFileLoaded(name))
             return
         }
-        if (handover) runCatching { onAttached?.invoke(copy.file) }
+        if (handover) { val _ = runCatching { onAttached?.invoke(copy.file) } }
         pending = id to name
         exo.setMediaItem(item(video), exo.currentPosition)
         if (exo.playbackState == Player.STATE_IDLE) exo.prepare()
@@ -311,7 +311,7 @@ class SubtitleFiles(
 
     /** Keeps the copies of loaded files bounded: the oldest go once there are more than [KEEP_COPIES]. */
     private fun trimFolder(folder: File) {
-        runCatching {
+        val _ = runCatching {
             val files = folder.listFiles { f -> f.isFile }?.sortedBy { it.lastModified() } ?: return
             files.take((files.size - KEEP_COPIES + 1).coerceAtLeast(0)).forEach { it.delete() }
         }

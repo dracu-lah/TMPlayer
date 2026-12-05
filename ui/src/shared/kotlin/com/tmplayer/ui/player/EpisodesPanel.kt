@@ -317,7 +317,7 @@ fun EpisodesPanel(
                 bringIntoView(list, lead + at)
                 if (!focusCurrent) return@LaunchedEffect
                 withFrameNanos { }
-                runCatching { currentFocus.requestFocus() }
+                val _ = runCatching { currentFocus.requestFocus() }
                 withFrameNanos { }
                 if (currentFocused) return@LaunchedEffect
             }

@@ -88,7 +88,7 @@ fun rememberWhatsNew(settings: SettingsStore, installed: String, hold: Boolean =
         decided = true
         val launch = runCatching { WhatsNew.onLaunch(settings.lastSeenVersion.first(), installed) }.getOrNull()
             ?: return@LaunchedEffect
-        launch.remember?.let { runCatching { settings.setLastSeenVersion(it) } }
+        val _ = launch.remember?.let { runCatching { settings.setLastSeenVersion(it) } }
         if (launch.show) state.showing = true
     }
     return state

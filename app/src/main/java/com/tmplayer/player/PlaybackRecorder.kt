@@ -101,7 +101,7 @@ class PlaybackRecorder(
             val rate = maxOf(format.averageBitrate, format.bitrate)
             if (rate > 0) bitrateKbps = rate / 1000
             // The codec, kept for Send logs' list of the decoders the device has for it (L5).
-            format.sampleMimeType?.let { mime -> writer?.let { w -> runCatching { w.execute { LastVideoCodec.remember(DiagnosticFiles.codecFile(context), mime) } } } }
+            val _ = format.sampleMimeType?.let { mime -> writer?.let { w -> runCatching { w.execute { LastVideoCodec.remember(DiagnosticFiles.codecFile(context), mime) } } } }
         }
 
         override fun onAudioInputFormatChanged(eventTime: AnalyticsListener.EventTime, format: Format, decoderReuseEvaluation: DecoderReuseEvaluation?) {
@@ -155,11 +155,11 @@ class PlaybackRecorder(
             }
         }
         writer = thread
-        runCatching { thread.execute { file.startSession(started) } }
-        runCatching { exo.addAnalyticsListener(listener) }
+        val _ = runCatching { thread.execute { file.startSession(started) } }
+        val _ = runCatching { exo.addAnalyticsListener(listener) }
         // The device, the screen and how the last run ended: once per session, off the main thread.
         collect { SessionFacts.device(context) + SessionFacts.display(context) + SessionFacts.earlierExit(context) }
-        runCatching {
+        val _ = runCatching {
             context.applicationContext.registerComponentCallbacks(trimCallbacks)
             registered = true
         }
@@ -174,9 +174,9 @@ class PlaybackRecorder(
         if (windowOpen) takeSample()
         setWindow(false)
         noteCounters()
-        runCatching { exo.removeAnalyticsListener(listener) }
+        val _ = runCatching { exo.removeAnalyticsListener(listener) }
         if (registered) {
-            runCatching { context.applicationContext.unregisterComponentCallbacks(trimCallbacks) }
+            val _ = runCatching { context.applicationContext.unregisterComponentCallbacks(trimCallbacks) }
             registered = false
         }
         player = null
@@ -214,7 +214,7 @@ class PlaybackRecorder(
         ring.addFacts(clean)
         val at = wallClock()
         val thread = writer ?: return
-        runCatching { thread.execute { file.appendFacts(at, clean) } }
+        val _ = runCatching { thread.execute { file.appendFacts(at, clean) } }
     }
 
     /** The decoder's counters now, as facts: at a hop and at the end of the session (research: "frozen versus slow"). */
@@ -226,7 +226,7 @@ class PlaybackRecorder(
      */
     private fun collect(read: () -> Map<String, String>) {
         val thread = writer ?: return
-        runCatching {
+        val _ = runCatching {
             thread.execute {
                 val facts = runCatching(read).getOrNull() ?: return@execute
                 handler.post { if (player != null) noteFacts(facts) }
@@ -238,7 +238,7 @@ class PlaybackRecorder(
     fun noteHop(hop: TraceHop) {
         ring.addHop(hop)
         val thread = writer ?: return
-        runCatching { thread.execute { file.appendHop(hop) } }
+        val _ = runCatching { thread.execute { file.appendHop(hop) } }
     }
 
     /** The facts of this session so far. */
@@ -303,7 +303,7 @@ class PlaybackRecorder(
         if (sample.intervalMs < MIN_WINDOW_MS && sample.droppedFrames == 0 && sample.underruns == 0 && sample.readWaitMs == 0L) return
         ring.add(sample)
         val thread = writer ?: return
-        runCatching { thread.execute { file.append(sample) } }
+        val _ = runCatching { thread.execute { file.append(sample) } }
     }
 
     private fun cpuTimeMs(): Long = runCatching { android.os.Process.getElapsedCpuTime() }.getOrDefault(-1L)

@@ -108,7 +108,7 @@ class GrowingFileBytes(
 
     override fun close() {
         stopped = true
-        runCatching { handle.close() }
+        val _ = runCatching { handle.close() }
     }
 
     fun downloadedBytes(): Long = synchronized(lock) { ranges.sumOf { it[1] - it[0] } }

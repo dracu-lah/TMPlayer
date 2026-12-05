@@ -36,12 +36,12 @@ object SessionFacts {
         out["dev.device"] = Build.DEVICE
         out["dev.sdk"] = Build.VERSION.SDK_INT.toString()
         out["dev.bits"] = if (Build.SUPPORTED_64_BIT_ABIS.isNotEmpty() && android.os.Process.is64Bit()) "64" else "32"
-        runCatching {
+        val _ = runCatching {
             val am = context.getSystemService(Context.ACTIVITY_SERVICE) as ActivityManager
             out["dev.lowRam"] = am.isLowRamDevice.toString()
             out["dev.memClass"] = am.memoryClass.toString()
         }
-        runCatching {
+        val _ = runCatching {
             val power = context.getSystemService(Context.POWER_SERVICE) as android.os.PowerManager
             out["dev.saver"] = power.isPowerSaveMode.toString()
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) out["dev.thermal"] = power.currentThermalStatus.toString()
@@ -52,7 +52,7 @@ object SessionFacts {
     /** The screen: its current mode, how many modes it has and which HDR types it takes. */
     fun display(context: Context): Map<String, String> {
         val out = LinkedHashMap<String, String>()
-        runCatching {
+        val _ = runCatching {
             val display = (context.getSystemService(Context.DISPLAY_SERVICE) as DisplayManager).getDisplay(android.view.Display.DEFAULT_DISPLAY)
                 ?: return@runCatching
             val mode = display.mode

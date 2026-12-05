@@ -168,14 +168,14 @@ internal class WindowsNotifications(
 
     /** Waits until every call made so far has run, for tests. */
     internal fun flush() {
-        runCatching { worker.submit {}.get(FLUSH_WAIT_MS, java.util.concurrent.TimeUnit.MILLISECONDS) }
+        val _ = runCatching { worker.submit {}.get(FLUSH_WAIT_MS, java.util.concurrent.TimeUnit.MILLISECONDS) }
     }
 
     private fun openTarget(open: OpenTarget) {
         when (open) {
             is OpenTarget.File -> OpenExternal.reveal(java.io.File(open.path))
             is OpenTarget.Folder -> OpenExternal.open(java.io.File(open.path))
-            OpenTarget.DownloadsScreen -> runCatching(onOpenDownloads)
+            OpenTarget.DownloadsScreen -> { val _ = runCatching(onOpenDownloads) }
         }
     }
 
@@ -219,7 +219,7 @@ internal class WindowsNotifications(
     private fun keyTag(key: Long) = "r$key"
 
     private fun post(block: () -> Unit) {
-        runCatching {
+        val _ = runCatching {
             worker.execute { runCatching(block).onFailure { Logger.w(TAG, "toast failed: ${it.message}") } }
         }
     }
@@ -237,7 +237,7 @@ internal class WindowsNotifications(
         ) {
             Logger.w(TAG, "the toast host stopped; toasts are off for this session")
             toastsOff = true
-            runCatching { shell?.stop() }
+            val _ = runCatching { shell?.stop() }
         }
     }
 
@@ -263,7 +263,7 @@ internal class WindowsNotifications(
         }.onFailure {
             Logger.w(TAG, "no PowerShell for toasts: ${it.message}")
             toastsOff = true
-            runCatching { host.stop() }
+            val _ = runCatching { host.stop() }
         }.getOrNull()
     }
 

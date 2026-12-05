@@ -104,7 +104,7 @@ class PhoneLayoutFixesTest {
         assertTrue("the name is whole on the screen: $name", name.left >= 0f && name.right <= window.width)
         val layout = rule.onAllNodes(hasText("TMPlayer"), useUnmergedTree = true).fetchSemanticsNodes().firstNotNullOfOrNull { node ->
             val out = ArrayList<TextLayoutResult>()
-            node.config.getOrNull(SemanticsActions.GetTextLayoutResult)?.action?.invoke(out)
+            val _ = node.config.getOrNull(SemanticsActions.GetTextLayoutResult)?.action?.invoke(out)
             out.firstOrNull()
         }
         // The name is measured at its own width: what it needs is what its box has (hasVisualOverflow

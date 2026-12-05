@@ -44,7 +44,7 @@ class ClearAllConfirmTest {
                     detail = "The videos stay in their chats.",
                 ) { cleared += cards.intValue }
                 val first = remember { FocusRequester() }
-                LaunchedEffect(Unit) { runCatching { first.requestFocus() } }
+                LaunchedEffect(Unit) { val _ = runCatching { first.requestFocus() } }
                 Column {
                     Button(onClick = ask, modifier = Modifier.focusRequester(first)) { Text("Clear history") }
                     Button(onClick = { ask(); ask() }) { Text("Twice") }

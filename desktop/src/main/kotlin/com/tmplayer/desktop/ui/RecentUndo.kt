@@ -24,7 +24,7 @@ internal fun clearRecentWithUndo(
         if (before.isEmpty()) return@launch
         if (runCatching { settings.clearRecentSearches() }.isFailure) return@launch
         undoToast(said, undoLabel) {
-            Background.scope.launch { runCatching { settings.restoreRecentSearches(before) } }
+            Background.scope.launch { val _ = runCatching { settings.restoreRecentSearches(before) } }
         }
     }
 }

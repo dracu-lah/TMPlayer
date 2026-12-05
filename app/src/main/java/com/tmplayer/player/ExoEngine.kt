@@ -137,7 +137,7 @@ class ExoEngine(override val player: Player) : Engine {
     override fun release() {
         if (released) return
         released = true
-        runCatching { player.stop() }
-        runCatching { player.release() }
+        val _ = runCatching { player.stop() }
+        val _ = runCatching { player.release() }
     }
 }

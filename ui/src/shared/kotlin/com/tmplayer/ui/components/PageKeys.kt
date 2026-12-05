@@ -237,7 +237,7 @@ class PageTiles(internal val settings: SettingsStore? = null) {
     internal suspend fun arrived() {
         if (told) return
         told = true
-        runCatching { settings?.markHintSeen(HintIds.PAGE_KEY_ARRIVED) }
+        val _ = runCatching { settings?.markHintSeen(HintIds.PAGE_KEY_ARRIVED) }
     }
 }
 

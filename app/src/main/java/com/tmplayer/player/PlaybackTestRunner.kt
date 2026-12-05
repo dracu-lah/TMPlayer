@@ -177,7 +177,7 @@ class PlaybackTestRunner(
     private fun finish(position: Long) {
         handler.removeCallbacks(tick)
         val exo = player
-        if (exo != null) runCatching { takeSample(wallClock(), exo) }
+        if (exo != null) { val _ = runCatching { takeSample(wallClock(), exo) } }
         val played = position.coerceIn(0L, PlaybackTest.WINDOW_MS)
         release()
         val verdict = PlaybackTest.verdict(samples.toList(), played, failed)
@@ -191,8 +191,8 @@ class PlaybackTestRunner(
     private fun release() {
         val exo = player ?: return
         player = null
-        runCatching { exo.removeAnalyticsListener(listener) }
-        runCatching { exo.release() }
+        val _ = runCatching { exo.removeAnalyticsListener(listener) }
+        val _ = runCatching { exo.release() }
     }
 
     private fun thermalStatus(): Int {

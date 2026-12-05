@@ -163,7 +163,7 @@ object DownloadRelocation {
     suspend fun useWithoutMoving(settings: SettingsStore, destination: Destination) {
         settings.setDownloadRoot(destination.key)
         AndroidStorage.currentRoot = destination.key
-        AndroidStorage.appContext?.let { runCatching { DownloadTree.releaseUnused(it, settings) } }
+        val _ = AndroidStorage.appContext?.let { runCatching { DownloadTree.releaseUnused(it, settings) } }
     }
 
     /**
@@ -395,7 +395,7 @@ object DownloadRelocation {
             if (to != null) removeIfEmpty(File(pending.oldDownloads), to)
         }
         // A folder the viewer gave up keeps its grant only while a download is still in it.
-        runCatching { DownloadTree.releaseUnused(context, settings) }
+        val _ = runCatching { DownloadTree.releaseUnused(context, settings) }
         return Outcome(movedCount, failed, to, label, stoppedBy)
     }
 

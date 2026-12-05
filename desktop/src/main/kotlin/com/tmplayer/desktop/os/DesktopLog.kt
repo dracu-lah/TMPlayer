@@ -58,29 +58,29 @@ object DesktopLog {
      */
     fun recentLines(max: Int): List<String> {
         val current = file ?: return emptyList()
-        runCatching { System.err.flush() }
+        val _ = runCatching { System.err.flush() }
         val previous = File(current.parentFile, PREVIOUS)
         val lines = buildList {
-            if (previous.isFile) runCatching { addAll(previous.readLines(Charsets.UTF_8)) }
-            if (current.isFile) runCatching { addAll(current.readLines(Charsets.UTF_8)) }
+            if (previous.isFile) { val _ = runCatching { addAll(previous.readLines(Charsets.UTF_8)) } }
+            if (current.isFile) { val _ = runCatching { addAll(current.readLines(Charsets.UTF_8)) } }
         }
         return lines.takeLast(max)
     }
 
     private class Tee(private val a: OutputStream, private val b: OutputStream) : OutputStream() {
         override fun write(b0: Int) {
-            runCatching { a.write(b0) }
-            runCatching { b.write(b0) }
+            val _ = runCatching { a.write(b0) }
+            val _ = runCatching { b.write(b0) }
         }
 
         override fun write(bytes: ByteArray, off: Int, len: Int) {
-            runCatching { a.write(bytes, off, len) }
-            runCatching { b.write(bytes, off, len) }
+            val _ = runCatching { a.write(bytes, off, len) }
+            val _ = runCatching { b.write(bytes, off, len) }
         }
 
         override fun flush() {
-            runCatching { a.flush() }
-            runCatching { b.flush() }
+            val _ = runCatching { a.flush() }
+            val _ = runCatching { b.flush() }
         }
     }
 

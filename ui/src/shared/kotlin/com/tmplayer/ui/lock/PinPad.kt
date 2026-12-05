@@ -342,8 +342,8 @@ private fun PinPadBody(
     LaunchedEffect(Unit) {
         withFrameNanos { }
         when (form) {
-            DeviceForm.Tv -> runCatching { keyFocus.requestFocus() }
-            DeviceForm.Desktop -> runCatching { padFocus.requestFocus() }
+            DeviceForm.Tv -> { val _ = runCatching { keyFocus.requestFocus() } }
+            DeviceForm.Desktop -> { val _ = runCatching { padFocus.requestFocus() } }
             DeviceForm.Phone -> Unit
         }
     }

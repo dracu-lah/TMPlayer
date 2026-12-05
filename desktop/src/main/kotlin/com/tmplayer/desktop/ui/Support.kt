@@ -179,9 +179,9 @@ fun SupportAskHost(state: ShellState) {
         } else if (System.getProperty("tmplayer.supportReminder") == "true" || System.getenv("TMPLAYER_SUPPORT_REMINDER") == "1") {
             SupportReminder.forced = true
         }
-        runCatching { settings.noteSupportFirstSeen(System.currentTimeMillis()) }
+        val _ = runCatching { settings.noteSupportFirstSeen(System.currentTimeMillis()) }
         SupportReminder.finished.collect { done ->
-            runCatching { settings.noteSupportCompleted(done.key, done.at) }
+            val _ = runCatching { settings.noteSupportCompleted(done.key, done.at) }
         }
     }
     val moment by SupportReminder.moment.collectAsState()
@@ -197,7 +197,7 @@ fun SupportAskHost(state: ShellState) {
             if (!SupportReminder.takeOpenRequest()) return@LaunchedEffect
             val now = System.currentTimeMillis()
             counters = runCatching { settings.supportCountersNow() }.getOrNull() ?: SupportReminder.Counters()
-            runCatching { settings.recordSupportAsk(now) }
+            val _ = runCatching { settings.recordSupportAsk(now) }
             SupportReminder.sessionShown = true
             asking = true
             return@LaunchedEffect
@@ -227,13 +227,13 @@ fun SupportAskHost(state: ShellState) {
             onLater = { asking = false },
             onNever = {
                 asking = false
-                if (SupportReminder.forcedRung == 0) Background.scope.launch { runCatching { settings.markSupportNever() } }
+                if (SupportReminder.forcedRung == 0) Background.scope.launch { val _ = runCatching { settings.markSupportNever() } }
             },
-            onStarred = { Background.scope.launch { runCatching { settings.markSupportStarred() } } },
+            onStarred = { Background.scope.launch { val _ = runCatching { settings.markSupportStarred() } } },
             onSupporter = if (coffeeOffersSupporter) {
                 {
                     asking = false
-                    if (SupportReminder.forcedRung == 0) Background.scope.launch { runCatching { settings.markSupporter() } }
+                    if (SupportReminder.forcedRung == 0) Background.scope.launch { val _ = runCatching { settings.markSupporter() } }
                 }
             } else {
                 null

@@ -27,8 +27,8 @@ class ChatGridDisk(private val base: File) : GridStore {
         Accounts.onPurge { folder ->
             val doomed = Accounts.scopedFile(base, folder.ifEmpty { null })
             synchronized(this) {
-                runCatching { doomed.delete() }
-                runCatching { File(doomed.path + ".tmp").delete() }
+                val _ = runCatching { doomed.delete() }
+                val _ = runCatching { File(doomed.path + ".tmp").delete() }
                 if (written?.first == doomed) written = null
             }
         }
@@ -46,7 +46,7 @@ class ChatGridDisk(private val base: File) : GridStore {
         val text = encode(grids)
         val file = Accounts.scopedFile(base, stamp)
         if (written == (file to text)) return
-        synchronized(this) {
+        val _ = synchronized(this) {
             if (!stamp.isCurrent) return
             runCatching {
                 file.parentFile?.mkdirs()
@@ -62,7 +62,7 @@ class ChatGridDisk(private val base: File) : GridStore {
     }
 
     override fun clear() {
-        synchronized(this) {
+        val _ = synchronized(this) {
             written = null
             runCatching { file.delete() }
         }

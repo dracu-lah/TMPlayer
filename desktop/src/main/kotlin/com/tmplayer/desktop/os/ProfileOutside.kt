@@ -114,8 +114,8 @@ object ProfileOutside {
      */
     fun follow(scope: CoroutineScope, hidden: Flow<Boolean> = ProfileUnlock.hidden(), switches: Flow<Any?> = Accounts.activeFolder.drop(1)): Job =
         scope.launch {
-            launch { hidden.collect { runCatching { guarded?.refresh() } } }
-            launch { switches.collect { runCatching { clearProfile() } } }
+            launch { hidden.collect { val _ = runCatching { guarded?.refresh() } } }
+            launch { switches.collect { val _ = runCatching { clearProfile() } } }
         }
 }
 

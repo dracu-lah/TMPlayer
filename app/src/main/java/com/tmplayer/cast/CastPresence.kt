@@ -44,7 +44,7 @@ class CastPresenceScan(
         }
         presence.scanStarted()
         discovering = true
-        runCatching { support.startDiscovery() }
+        val _ = runCatching { support.startDiscovery() }
         publish()
         watch = scope.launch {
             combine(support.devices, support.session) { list, _ -> list }.collect { list ->
@@ -71,7 +71,7 @@ class CastPresenceScan(
         if (!discovering) return
         discovering = false
         presence.scanEnded()
-        runCatching { support.stopDiscovery() }
+        val _ = runCatching { support.stopDiscovery() }
     }
 
     private fun publish() {

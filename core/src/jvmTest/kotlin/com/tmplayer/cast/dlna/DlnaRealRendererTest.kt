@@ -239,7 +239,7 @@ class DlnaRealRendererTest {
             "fails: nothing to fetch", f1 == DlnaFailure.NeverFetched || f1 == DlnaFailure.CouldNotOpen || f1 == DlnaFailure.NoAnswer,
             "load $l1, failure $f1, says: ${f1?.text()}",
         )
-        runCatching { r1.stop() }
+        val _ = runCatching { r1.stop() }
         r1.close()
 
         // The server answers, but 404: the TV came for the video and stopped.
@@ -264,7 +264,7 @@ class DlnaRealRendererTest {
                 else -> steps.fail("fails: 404 from the server", detail)
             }
         } finally {
-            runCatching { r2.stop() }
+            val _ = runCatching { r2.stop() }
             r2.close()
             server.stop()
         }

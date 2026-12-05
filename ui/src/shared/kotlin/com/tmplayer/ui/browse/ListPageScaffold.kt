@@ -112,7 +112,7 @@ fun ListPageScaffold(
         if (!backToDelete) return@LaunchedEffect
         withFrameNanos { }
         backToDelete = false
-        if (tv) runCatching { deleteFocus.requestFocus() }
+        if (tv) { val _ = runCatching { deleteFocus.requestFocus() } }
     }
 
     // F2 renames and Delete deletes the list shown, each through its own dialog (WP-51). Nothing

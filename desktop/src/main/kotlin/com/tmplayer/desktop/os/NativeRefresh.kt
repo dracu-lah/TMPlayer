@@ -123,7 +123,7 @@ object NativeRefresh {
         try {
             Files.write(tmp, id.toByteArray(Charsets.UTF_8))
         } catch (e: IOException) {
-            runCatching { Files.deleteIfExists(tmp) }
+            val _ = runCatching { Files.deleteIfExists(tmp) }
             Logger.w(TAG, "Cannot write in ${dir.path} (${e.javaClass.simpleName}: ${e.message}), keeping the mpv runtime there as it is", e)
             return Outcome.Failed
         }
@@ -131,7 +131,7 @@ object NativeRefresh {
         var failed = 0
         for (name in present) if (!remove(File(dir, name).toPath())) failed++
         if (failed > 0) {
-            runCatching { Files.deleteIfExists(tmp) }
+            val _ = runCatching { Files.deleteIfExists(tmp) }
             Logger.w(TAG, "Could not remove $failed of ${present.size} old mpv files from ${dir.path}, the marker is not written")
             return Outcome.Failed
         }
@@ -142,7 +142,7 @@ object NativeRefresh {
                 Files.move(tmp, marker, StandardCopyOption.REPLACE_EXISTING)
             }
         } catch (e: IOException) {
-            runCatching { Files.deleteIfExists(tmp) }
+            val _ = runCatching { Files.deleteIfExists(tmp) }
             Logger.w(TAG, "Removed ${present.size} old mpv files but could not write $MARKER (${e.message})", e)
             return Outcome.Failed
         }

@@ -256,11 +256,11 @@ object CrashReports {
         Thread.setDefaultUncaughtExceptionHandler { thread, error ->
             // TDLib's wrapper failing on an update missing a field (issue 29) is dropped: no crash record, no death.
             if (com.tmplayer.platform.TdUpdateFailure.contain(error, onMainThread = thread === android.os.Looper.getMainLooper().thread)) {
-                runCatching { Log.w("tm-crash", "TDLib update could not be decoded, the app carries on: $error") }
+                val _ = runCatching { Log.w("tm-crash", "TDLib update could not be decoded, the app carries on: $error") }
                 return@setDefaultUncaughtExceptionHandler
             }
             if (!enabledNow) {
-                runCatching {
+                val _ = runCatching {
                     // The record still waiting, if nobody answered it, carries the count of
                     // start-up crashes on.
                     CrashRecord.of(
@@ -428,7 +428,7 @@ object CrashReports {
             sendingRecord = null
         }
         Sentry.flush(FLUSH_MILLIS)
-        if (!wasStarted) runCatching { Sentry.close() }
+        if (!wasStarted) { val _ = runCatching { Sentry.close() } }
         Log.i(TAG, "The last crash was sent, at the viewer's request.")
     }
 
@@ -457,7 +457,7 @@ object CrashReports {
         } finally {
             acceptedExit = null
             exitSent = null
-            runCatching { Sentry.close() }
+            val _ = runCatching { Sentry.close() }
         }
         Log.i(TAG, "The last ${exit.kind} was sent, at the viewer's request.")
     }
@@ -499,9 +499,9 @@ object CrashReports {
     fun stop() {
         enabledNow = false
         // The plays counted for stutter rates were kept for reporting alone.
-        runCatching { stutterReporter?.forgetPlays() }
+        val _ = runCatching { stutterReporter?.forgetPlays() }
         if (!started) return
-        runCatching { Sentry.close() }
+        val _ = runCatching { Sentry.close() }
         started = false
         Log.i(TAG, "Crash reporting is off.")
     }
@@ -515,7 +515,7 @@ object CrashReports {
      */
     fun handled(error: Throwable) {
         if (!available || !enabledNow || !started) return
-        runCatching { Sentry.captureException(error) { scope -> scope.level = SentryLevel.ERROR } }
+        val _ = runCatching { Sentry.captureException(error) { scope -> scope.level = SentryLevel.ERROR } }
     }
 
     @Volatile

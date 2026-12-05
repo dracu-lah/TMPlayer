@@ -74,7 +74,7 @@ object PageQueries {
             cache.clear()
             cacheStamp = Accounts.stamp
             topics.value = emptyMap()
-            Background.scope.launch { runCatching { preload() } }
+            Background.scope.launch { val _ = runCatching { preload() } }
         }
     }
 
@@ -102,7 +102,7 @@ object PageQueries {
         topics.value = emptyMap()
         GoneVideos.clear()
         val disk = store ?: return
-        Background.scope.launch { runCatching { disk.clear() } }
+        Background.scope.launch { val _ = runCatching { disk.clear() } }
     }
 
     /**

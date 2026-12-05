@@ -44,7 +44,7 @@ object DecoderLister {
         var height = 0
         var rate = 0
         var secure = false
-        runCatching {
+        val _ = runCatching {
             val caps = info.getCapabilitiesForType(type)
             caps.videoCapabilities?.let { video ->
                 width = video.supportedWidths.upper

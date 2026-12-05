@@ -188,7 +188,7 @@ private fun TestPanel(
     }
     // Each step focuses its own step (Start, Add, Try again) or its only button, so the remote always
     // has somewhere to land; a Back press is the way out.
-    LaunchedEffect(state::class) { runCatching { primary.requestFocus() } }
+    LaunchedEffect(state::class) { val _ = runCatching { primary.requestFocus() } }
 }
 
 @Composable

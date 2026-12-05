@@ -105,7 +105,7 @@ class SettingsLargeFontTest {
         // Whole words: a button reads on one line, it is the row that wraps.
         for (label in labels) {
             val results = mutableListOf<androidx.compose.ui.text.TextLayoutResult>()
-            rule.onAllNodesWithText(label).onFirst().fetchSemanticsNode().config
+            val _ = rule.onAllNodesWithText(label).onFirst().fetchSemanticsNode().config
                 .getOrNull(androidx.compose.ui.semantics.SemanticsActions.GetTextLayoutResult)?.action?.invoke(results)
             assertEquals("$label wraps inside its button", 1, results.first().lineCount)
         }

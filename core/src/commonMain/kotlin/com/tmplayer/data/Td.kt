@@ -284,14 +284,14 @@ object Td {
             watched[chatId] = count + 1
             count == 0
         }
-        if (first) current?.let { runCatching { it.openChat(chatId) } }
+        if (first) { val _ = current?.let { runCatching { it.openChat(chatId) } } }
         return AutoCloseable {
             val last = synchronized(watched) {
                 val count = watched.getOrDefault(chatId, 0) - 1
                 if (count <= 0) watched.remove(chatId) else watched[chatId] = count
                 count <= 0
             }
-            if (last) current?.let { client -> scope.launch { runCatching { client.closeChat(chatId) } } }
+            if (last) current?.let { client -> scope.launch { val _ = runCatching { client.closeChat(chatId) } } }
         }
     }
 
@@ -674,10 +674,10 @@ object Td {
             val primer = launch {
                 // TDLib's own log: logcat on Android, where it writes by itself; a file the app
                 // keeps on iOS ([KeptLog]), which has no log an app may read back.
-                KeptLog.tdlibLogPath?.let { path ->
+                val _ = KeptLog.tdlibLogPath?.let { path ->
                     runCatching { td.setLogStream(LogStreamFile(path, KeptLog.tdlibMaxBytes, false)) }
                 }
-                runCatching { td.setLogVerbosityLevel(KeptLog.tdlibVerbosity) }
+                val _ = runCatching { td.setLogVerbosityLevel(KeptLog.tdlibVerbosity) }
                 when (val now = td.getAuthorizationState()) {
                     is TdlResult.Success -> apply(td, now.result)
                     // Not fatal: the update flow still delivers the state. Logged because it is
@@ -844,7 +844,7 @@ object Td {
         delay(LOG_OUT_NUDGE_MS)
         if (td !== current || !_endingSession.value) return
         Logger.i(TAG, "logging out is slow; reopening connections")
-        runCatching { tellNetworkType(td, force = true) }
+        val _ = runCatching { tellNetworkType(td, force = true) }
         delay(LOG_OUT_GIVE_UP_MS)
         if (td !== current || !_endingSession.value) return
         Logger.i(TAG, "logging out did not finish; starting a new client")
@@ -883,7 +883,7 @@ object Td {
             // TDLib answers with Closing and then Closed, and Closed is reduced to RecreateClient
             // above: the replacement is started there, once the old client has let go of the
             // database, rather than here, where it would find the database still locked.
-            AuthAction.Close -> runCatching { td.close() }
+            AuthAction.Close -> { val _ = runCatching { td.close() } }
             AuthAction.None -> Unit
         }
     }
@@ -1069,7 +1069,7 @@ object Td {
 
     private suspend fun onReady(td: TdlClient) {
         // Cheap wins on a 1 GB stick: no animated stickers or presence chatter we never render.
-        runCatching {
+        val _ = runCatching {
             td.setOption("ignore_inline_thumbnails", OptionValueBoolean(false))
             td.setOption("disable_animated_emoji", OptionValueBoolean(true))
             td.setOption("ignore_background_updates", OptionValueBoolean(true))
@@ -1272,7 +1272,7 @@ object Td {
             it.complete(Unit)
             return
         }
-        runCatching { current?.logOut() }
+        val _ = runCatching { current?.logOut() }
     }
 
     /**
@@ -1314,8 +1314,8 @@ object Td {
     fun nudgeForStream(fileId: Int = 0) {
         Logger.i(TAG, "a video's bytes stopped; reopening connections")
         scope.launch {
-            runCatching { retryConnecting() }
-            runCatching { dropStalledDownload(fileId) }
+            val _ = runCatching { retryConnecting() }
+            val _ = runCatching { dropStalledDownload(fileId) }
         }
     }
 
@@ -1342,7 +1342,7 @@ object Td {
         retiring = td
         val before = _session.value?.generation
         val signal = closedSignal
-        runCatching { td.close() }
+        val _ = runCatching { td.close() }
         val replaced = withTimeoutOrNull(RESTART_TIMEOUT_MS) {
             _session.first { it != null && it.generation != before }
         }
@@ -1685,7 +1685,7 @@ object Td {
      */
     suspend fun deleteFile(fileId: Int) {
         val td = current ?: return
-        runCatching { td.deleteFile(fileId) }
+        val _ = runCatching { td.deleteFile(fileId) }
     }
 
     /**
@@ -1747,7 +1747,7 @@ object Td {
      */
     suspend fun clearPicturesAndPreviews() {
         val td = current ?: return
-        runCatching {
+        val _ = runCatching {
             td.optimizeStorage(
                 size = 0,
                 ttl = Int.MAX_VALUE,
@@ -1819,7 +1819,7 @@ object Td {
      */
     suspend fun trimStorage(maxBytes: Long = cacheCeilingBytes()) {
         val td = current ?: return
-        runCatching {
+        val _ = runCatching {
             td.optimizeStorage(
                 size = maxBytes,
                 ttl = CACHE_TTL_SECONDS,
@@ -1842,7 +1842,7 @@ object Td {
      */
     suspend fun cancelDownload(fileId: Int) {
         val td = current ?: return
-        runCatching { td.cancelDownloadFile(fileId, onlyIfPending = false) }
+        val _ = runCatching { td.cancelDownloadFile(fileId, onlyIfPending = false) }
     }
 
     /**

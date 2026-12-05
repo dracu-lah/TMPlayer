@@ -963,7 +963,7 @@ fun SeriesPanel(
         while (System.nanoTime() < until) {
             withFrameNanos { }
             if (playFocused || keyPressed) return@LaunchedEffect
-            runCatching { playFocus.requestFocus() }
+            val _ = runCatching { playFocus.requestFocus() }
         }
     }
     // Download is for the season shown, so its buttons follow the season picked.
@@ -1078,7 +1078,7 @@ fun SeriesPanel(
                 scope.launch {
                     list.scrollToItem((FIRST_EPISODE_ITEM + upNextAt - 1).coerceAtLeast(SEASONS_ITEM))
                     withFrameNanos { }
-                    runCatching { upNextFocus.requestFocus() }
+                    val _ = runCatching { upNextFocus.requestFocus() }
                 }
             }
             true
@@ -1097,7 +1097,7 @@ fun SeriesPanel(
                 false
             }
             // Should focus come into the page from outside before Play has it, it goes to Play.
-            .then(if (tv) Modifier.focusProperties { onEnter = { runCatching { playFocus.requestFocus() } } } else Modifier)
+            .then(if (tv) Modifier.focusProperties { onEnter = { val _ = runCatching { playFocus.requestFocus() } } } else Modifier)
             .focusGroup(),
     ) {
         val wide = maxWidth > maxHeight || maxWidth >= WIDE_PAGE
@@ -1402,7 +1402,7 @@ fun SeriesPanel(
                         onClick = {
                             val open = onOpenEpisode
                             if (open != null) {
-                                open(chosen) { runCatching { rowFocus.requestFocus() } }
+                                open(chosen) { val _ = runCatching { rowFocus.requestFocus() } }
                             } else {
                                 if (episodeReturn) returnEpisode = episode.item.id
                                 onPlay(chosen)
@@ -1435,7 +1435,7 @@ fun SeriesPanel(
                         row.episode,
                         large = large,
                         modifier = cardModifier,
-                        onClick = if (missing) ({ gapPrompt.show(row.episode) { runCatching { gapFocus.requestFocus() } } }) else null,
+                        onClick = if (missing) ({ gapPrompt.show(row.episode) { val _ = runCatching { gapFocus.requestFocus() } } }) else null,
                         focusRequester = gapFocus,
                     )
                 }
@@ -1446,7 +1446,7 @@ fun SeriesPanel(
                         large = large,
                         onClick = {
                             val open = onOpenEpisode
-                            if (open != null) open(row.pack.item) { runCatching { packFocus.requestFocus() } } else onPlay(row.pack.item)
+                            if (open != null) open(row.pack.item) { val _ = runCatching { packFocus.requestFocus() } } else onPlay(row.pack.item)
                         },
                         modifier = cardModifier,
                         focusRequester = packFocus,
