@@ -235,66 +235,26 @@ internal fun MediaDetailOpened(
     val correction = corrections[item.id]
     val shownMatch = com.tmplayer.ui.online.rememberMatched(item)?.info
     val matched = shownMatch != null
-    // "Choose the right poster" is a window over the page (or the hold menu), so the focus the
-    // row had is where the remote is back to when it closes.
-    var choosingPoster by remember { mutableStateOf(false) }
-    if (choosingPoster) {
-        val closePicker: () -> Unit = { choosingPoster = false; if (asMenu) onDismiss() }
-        PosterPickerSheet(
-            item = item,
-            correction = correction,
-            shown = shownMatch,
-            onPick = { pick, others ->
-                // Every copy of the tile, so the pick holds whichever one it shows; the others of the
-                // title in this chat only when the viewer ticked it.
-                App.backgroundScope.launch {
-                    runCatching {
-                        settings.correct(com.tmplayer.data.VideoCorrections.filesOf(item) + others.flatMap { com.tmplayer.data.VideoCorrections.filesOf(it) }, correctionFor(pick))
-                    }
-                }
-                closePicker()
-            },
-            onReset = {
-                App.backgroundScope.launch {
-                    runCatching { settings.correct(com.tmplayer.data.VideoCorrections.filesOf(item), correctionFor(null)) }
-                }
-                closePicker()
-            },
-            onDismiss = closePicker,
+    // "Fix this video" is a window over the page (or the hold menu), so the focus the row had is
+    // where the remote is back to when it closes, and the page stays where it was under it.
+    var fixing by remember { mutableStateOf(false) }
+    if (fixing) {
+        val fixState = com.tmplayer.ui.browse.rememberFixVideoState(
+            item, correction, shownMatch, canReportTitle = com.tmplayer.data.TitleReports.canReport(item),
         )
-    }
-    var renaming by remember { mutableStateOf(false) }
-    // "Wrong title?" for a video not renamed yet: the rename comes first, and its save opens the review.
-    var renamingToReport by remember { mutableStateOf(false) }
-    if (renaming) {
-        com.tmplayer.player.BookmarkNoteSheet(
-            title = s.gridRenameTitle,
-            initial = correction?.title ?: com.tmplayer.data.SeriesShelf.filmTitle(item),
-            saveLabel = s.gridRenameSave,
-            onSave = { text ->
-                // After the save, once per title (or at once when "Wrong title?" asked for the rename),
-                // the sheet that shows what would be sent. It outlives this page.
-                com.tmplayer.data.TitleReports.askAfterRename(
-                    item, shownBefore = correction?.title ?: com.tmplayer.data.SeriesShelf.filmTitle(item), newTitle = text,
-                    chatName = chatTitle.ifBlank { null }, force = renamingToReport,
-                )
-                renamingToReport = false
-                // Every copy of the tile, so the title holds whichever one it shows. Empty goes
-                // back to the file name.
+        val closeFix: () -> Unit = { fixing = false; if (asMenu) onDismiss() }
+        FixVideoSheet(
+            state = fixState,
+            onSave = {
+                // On the app's scope: the sheet (and a hold menu) closes at once and takes its own with it.
+                // The review the viewer ticked outlives this page, as the rename's question did.
                 App.backgroundScope.launch {
-                    runCatching { settings.correct(com.tmplayer.data.VideoCorrections.filesOf(item)) { it.copy(title = text.trim().ifEmpty { null }) } }
+                    runCatching { com.tmplayer.ui.browse.saveFix(settings, fixState, chatTitle.ifBlank { null }) }
                 }
-                leave()
+                closeFix()
             },
-            // Backing out of the name leaves the page as it was, rather than closing it too.
-            onDismiss = { renamingToReport = false; if (asMenu) onDismiss() else renaming = false },
-            onClose = { renamingToReport = false; if (asMenu) onDismiss() else renaming = false },
-            hint = if (renamingToReport) s.titlesTitleRenameHint else s.gridRenameHint,
-            maxLength = com.tmplayer.data.VideoCorrections.TITLE_MAX,
+            onDismiss = closeFix,
         )
-        // A window over the page (or the hold menu), as the poster's is: the page stays under it
-        // rather than giving way to whatever the page was opened from, which showed through while
-        // the keyboard was up (iPad, 2026-11-14).
     }
 
     // The comments under a channel post (CP81).
@@ -446,23 +406,7 @@ internal fun MediaDetailOpened(
                 App.backgroundScope.launch { runCatching { settings.correct(listOf(item)) { it.copy(separate = apart) } } }
                 leave()
             } }
-            DetailAction.WrongMatch, DetailAction.UseMatch -> { {
-                val wrong = action == DetailAction.WrongMatch
-                App.backgroundScope.launch { runCatching { settings.correct(com.tmplayer.data.VideoCorrections.filesOf(item)) { it.withWrongMatch(wrong) } } }
-                leave()
-            } }
-            DetailAction.ChoosePoster -> { { choosingPoster = true } }
-            DetailAction.Rename -> { { renaming = true } }
-            DetailAction.WrongTitle -> { {
-                val chosen = correction?.title?.takeIf { it.isNotBlank() }
-                if (chosen != null) {
-                    com.tmplayer.data.TitleReports.open(item, chosen, chatTitle.ifBlank { null })
-                    if (asMenu) onDismiss()
-                } else {
-                    renamingToReport = true
-                    renaming = true
-                }
-            } }
+            DetailAction.FixVideo -> { { fixing = true } }
             DetailAction.CommentVideos -> { { commentsOpen = true } }
             DetailAction.ExportCopy -> { {
                 // A second press while this video is copying is the same press again.

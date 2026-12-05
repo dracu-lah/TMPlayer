@@ -15,12 +15,9 @@ import com.tmplayer.data.DetailAction.Resume
 import com.tmplayer.data.DetailAction.SaveToDownloads
 import com.tmplayer.data.DetailAction.Share
 import com.tmplayer.data.DetailAction.StartOver
+import com.tmplayer.data.DetailAction.FixVideo
 import com.tmplayer.data.DetailAction.JoinCopies
-import com.tmplayer.data.DetailAction.ChoosePoster
-import com.tmplayer.data.DetailAction.Rename
 import com.tmplayer.data.DetailAction.SplitCopy
-import com.tmplayer.data.DetailAction.UseMatch
-import com.tmplayer.data.DetailAction.WrongMatch
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -137,25 +134,26 @@ class DetailActionsTest {
     }
 
     @Test
-    fun `corrections come last, each with its undo, and none of them keeps a copy`() {
+    fun `corrections come last, Fix this video after Not the same video, and none of them keeps a copy`() {
         val base = DetailContext(canBeSaved = false, canCorrect = true)
-        assertEquals(listOf(Play, MarkWatched, ChoosePoster, Rename), DetailActions.of(base))
-        assertEquals(listOf(SplitCopy, WrongMatch, ChoosePoster, Rename), DetailActions.of(base.copy(grouped = true, matched = true)).takeLast(4))
-        assertEquals(listOf(JoinCopies, UseMatch, ChoosePoster, Rename), DetailActions.of(base.copy(separated = true, wrongMatch = true)).takeLast(4))
-        assertFalse(DetailActions.of(DetailContext(canBeSaved = true)).contains(Rename))
-        assertFalse(listOf(SplitCopy, JoinCopies, WrongMatch, UseMatch, ChoosePoster, Rename).any(DetailActions::keepsACopy))
+        assertEquals(listOf(Play, MarkWatched, FixVideo), DetailActions.of(base))
+        // One line whatever the match is: matched, turned down or never found.
+        assertEquals(listOf(SplitCopy, FixVideo), DetailActions.of(base.copy(grouped = true, matched = true)).takeLast(2))
+        assertEquals(listOf(JoinCopies, FixVideo), DetailActions.of(base.copy(separated = true, wrongMatch = true)).takeLast(2))
+        assertEquals(DetailActions.of(base.copy(matched = true)), DetailActions.of(base.copy(wrongMatch = true)))
+        assertFalse(DetailActions.of(DetailContext(canBeSaved = true)).contains(FixVideo))
+        assertFalse(listOf(SplitCopy, JoinCopies, FixVideo).any(DetailActions::keepsACopy))
     }
 
     @Test
-    fun `Wrong title is offered right after Rename where there is an inbox, and nowhere else`() {
+    fun `the report lives inside Fix this video, so an inbox adds no line of its own`() {
         val base = DetailContext(canBeSaved = true, canCorrect = true)
-        assertFalse(DetailActions.of(base).contains(DetailAction.WrongTitle))
-        assertEquals(listOf(ChoosePoster, Rename, DetailAction.WrongTitle), DetailActions.of(base.copy(canReportTitle = true)).takeLast(3))
-        // Where nothing can be corrected (a screen that would not redraw), there is no report either.
-        assertFalse(DetailActions.of(DetailContext(canBeSaved = true, canReportTitle = true)).contains(DetailAction.WrongTitle))
+        assertEquals(DetailActions.of(base), DetailActions.of(base.copy(canReportTitle = true)))
+        assertEquals(1, DetailActions.of(base.copy(canReportTitle = true, matched = true, grouped = true)).count { it == FixVideo })
+        // Where nothing can be corrected (a screen that would not redraw), there is no sheet either.
+        assertFalse(DetailActions.of(DetailContext(canBeSaved = true, canReportTitle = true)).contains(FixVideo))
         // It sends names, never a copy of the video: a chat that restricts saving still gets it.
-        assertTrue(DetailActions.of(base.copy(canBeSaved = false, canReportTitle = true)).contains(DetailAction.WrongTitle))
-        assertFalse(DetailActions.keepsACopy(DetailAction.WrongTitle))
+        assertTrue(DetailActions.of(base.copy(canBeSaved = false, canReportTitle = true)).contains(FixVideo))
     }
 
     @Test

@@ -68,9 +68,9 @@ fun rememberPosterWhy(item: MediaItem, matched: Boolean, settled: Boolean): Post
     }
 }
 
-/** The page's Fix match: the "Choose the right poster" action of [rows], or null where it is not offered. */
+/** The page's Fix match: the "Fix this video" action of [rows], or null where it is not offered. */
 fun fixMatchOf(rows: List<DetailRow>): (() -> Unit)? =
-    rows.firstOrNull { it.action == DetailAction.ChoosePoster }?.onSelect
+    rows.firstOrNull { it.action == DetailAction.FixVideo }?.onSelect
 
 /** The line's words for [why]. */
 internal fun posterWhyText(why: PosterWhy.Why, s: Messages): String = when (why.reason) {
