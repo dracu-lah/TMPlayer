@@ -196,6 +196,7 @@ fun FeedbackPopup(onClose: () -> Unit, kind: FeedbackReport.Kind = FeedbackRepor
             onDone = onClose,
             onGithub = { OpenExternal.browse(issue) },
             onEmail = { OpenExternal.mail(Feedback.mailto(facts, feature)) },
+            shotKit = rememberShotKit(),
         )
         return
     }
