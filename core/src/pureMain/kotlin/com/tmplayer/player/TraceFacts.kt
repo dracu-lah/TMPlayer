@@ -119,7 +119,7 @@ object TraceFacts {
         for ((title, keys) in GROUPS) {
             val present = keys.filter { facts[it]?.isNotEmpty() == true }
             if (present.isEmpty()) continue
-            add("  $title: " + present.joinToString(", ") { "$it=${facts.getValue(it)}" })
+            add("  $title: " + present.joinToString(", ") { "$it=${facts[it].orEmpty()}" })
         }
         val first = hops.firstOrNull()?.atMs ?: return@buildList
         for (hop in hops) {

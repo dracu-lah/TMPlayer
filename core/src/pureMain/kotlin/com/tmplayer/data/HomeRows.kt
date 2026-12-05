@@ -571,7 +571,7 @@ object HomeRows {
         val placed = HashSet<String>()
         return records.mapNotNull { record ->
             val key = foldKeyOf(record) ?: return@mapNotNull record
-            if (placed.add(key)) latest.getValue(key) else null
+            if (placed.add(key)) latest[key] ?: record else null
         }
     }
 

@@ -205,7 +205,7 @@ object DecoderReport {
         return buildList {
             for (mime in order) {
                 add(mime + if (mime == videoMime?.lowercase()) " (the last video played)" else "")
-                val list = byMime.getValue(mime).sortedWith(compareBy<Decoder>({ kindRank(it) }, { it.name }))
+                val list = byMime[mime].orEmpty().sortedWith(compareBy<Decoder>({ kindRank(it) }, { it.name }))
                 for (d in list) {
                     add("  ${safeName(d.name)}, ${kind(d)}, ${size(d)}${if (d.secureOnly) ", secure only" else ""}")
                 }

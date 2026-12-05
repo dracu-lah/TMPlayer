@@ -941,12 +941,12 @@ class HomeViewModel(
             // came after the change and is right as it stands.
             _loaded.update { now ->
                 now.mapValues { (chatId, items) ->
-                    if (items === loadedBefore[chatId]) loaded.getValue(chatId) else items
+                    if (items === loadedBefore[chatId]) (loaded[chatId] ?: items) else items
                 }
             }
             _recent.update { now -> if (now != null && now === recentBefore) recent else now }
             _art.update { now ->
-                now.mapValues { (key, item) -> if (item === artBefore[key]) art.getValue(key) else item }
+                now.mapValues { (key, item) -> if (item === artBefore[key]) (art[key] ?: item) else item }
             }
         }
     }
