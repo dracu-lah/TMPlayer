@@ -220,7 +220,7 @@ source at <https://github.com/adoptium/jdk21u>.
 
 ### Desktop libraries
 
-- Compose Multiplatform 1.12.2 and Material 3 for Compose Multiplatform: Apache License 2.0:
+- Compose Multiplatform 1.13.0 and Material 3 for Compose Multiplatform: Apache License 2.0:
   <https://github.com/JetBrains/compose-multiplatform>
 - Skiko (Skia for Kotlin), which Compose for desktop draws with, including the Skia library it
   bundles: Apache License 2.0 (Skiko) and BSD-3-Clause (Skia): <https://github.com/JetBrains/skiko>
@@ -351,7 +351,7 @@ the app's own source, with what it takes to build and sign it, is this repositor
 
 - TDLib on iOS, built into the app through tdl-coroutines (see "Shared"), links OpenSSL 3.1.5
   (Apache-2.0) and zlib 1.3.0.1 (Zlib).
-- Compose Multiplatform 1.12.2 for iOS, with Skiko and the Skia library it bundles: Apache License
+- Compose Multiplatform 1.13.0 for iOS, with Skiko and the Skia library it bundles: Apache License
   2.0 (Compose and Skiko) and BSD-3-Clause (Skia): <https://github.com/JetBrains/compose-multiplatform>
   and <https://github.com/JetBrains/skiko>.
 - The app icon is TMPlayer's own, made from the Android launcher icon by `iosApp/make-app-icon.py`.

@@ -2,6 +2,7 @@ package android.graphics
 
 import org.jetbrains.skia.FontMgr
 import org.jetbrains.skia.FontStyle
+import org.jetbrains.skia.FontWeight
 import org.jetbrains.skia.PaintMode
 import org.jetbrains.skia.PaintStrokeCap
 import org.jetbrains.skia.PaintStrokeJoin
@@ -135,7 +136,7 @@ class Typeface private constructor(internal val skia: org.jetbrains.skia.Typefac
     val isItalic: Boolean get() = style and ITALIC != 0
 
     // A style asked for that the font itself does not have, which Paint then fakes, as Android's.
-    internal val lacksBold: Boolean get() = isBold && (skia?.fontStyle?.weight ?: 400) < 600
+    internal val lacksBold: Boolean get() = isBold && (skia?.fontStyle?.weight?.value ?: 400) < 600
     internal val lacksItalic: Boolean get() = isItalic && skia?.fontStyle?.slant == org.jetbrains.skia.FontSlant.UPRIGHT
 
     companion object {
@@ -158,7 +159,7 @@ class Typeface private constructor(internal val skia: org.jetbrains.skia.Typefac
                     else -> listOf("Roboto", "Helvetica Neue", "Helvetica", "Arial")
                 }
                 val slant = if (italic) FontStyle.ITALIC.slant else FontStyle.NORMAL.slant
-                val skiaStyle = FontStyle(weight, FontStyle.NORMAL.width, slant)
+                val skiaStyle = FontStyle(FontWeight(weight), FontStyle.NORMAL.width, slant)
                 val typeface = names.firstNotNullOfOrNull { name -> runCatching { FontMgr.default.matchFamilyStyle(name, skiaStyle) }.getOrNull() }
                 Typeface(typeface, (if (weight >= 600) BOLD else 0) or (if (italic) ITALIC else 0), weight)
             }
@@ -180,7 +181,7 @@ class Typeface private constructor(internal val skia: org.jetbrains.skia.Typefac
             if (style == family.style) return family
             return cache.getOrPut("face:${face.familyName}/$weight/$italic") {
                 val slant = if (italic) FontStyle.ITALIC.slant else FontStyle.NORMAL.slant
-                val match = runCatching { FontMgr.default.matchFamilyStyle(face.familyName, FontStyle(weight, FontStyle.NORMAL.width, slant)) }.getOrNull()
+                val match = runCatching { FontMgr.default.matchFamilyStyle(face.familyName, FontStyle(FontWeight(weight), FontStyle.NORMAL.width, slant)) }.getOrNull()
                 // A font from a file has no family the system knows: its own face, faked.
                 val same = match?.takeIf { it.familyName == face.familyName } ?: face
                 Typeface(same, style and BOLD_ITALIC, weight)
@@ -212,8 +213,8 @@ object PorterDuff {
     enum class Mode { CLEAR, SRC, DST, SRC_OVER, DST_OVER, SRC_IN, DST_IN, SRC_OUT, DST_OUT, SRC_ATOP, DST_ATOP, XOR, MULTIPLY, SCREEN, ADD, OVERLAY }
 }
 
-/** A colour filter, Android's. */
-open class ColorFilter internal constructor(internal val skia: org.jetbrains.skia.ColorFilter)
+/** A colour filter, Android's. Skia answers no filter (null) for a blend that changes nothing. */
+open class ColorFilter internal constructor(internal val skia: org.jetbrains.skia.ColorFilter?)
 
 /** A tint, Android's: [color] blended in [mode]. */
 class PorterDuffColorFilter(val color: Int, val mode: PorterDuff.Mode) : ColorFilter(

@@ -287,6 +287,16 @@ stable line for minSdk 23).
   to fall back to. AGP 9.5's R8 (9.5.29) still writes the whole mapping that the Sentry plugin
   uploads (9.5.0 fixed `l8DexDesugarLib` overwriting it). Check
   https://kotlinlang.org/docs/gradle-configure-project.html before moving either.
+- **Compose Multiplatform 1.13 on the desktop and iOS, Compose 1.12 on Android.** `:ui`'s jvm and
+  iOS targets and `:desktop` build against Compose Multiplatform 1.13.0 (Material 3 1.13.0, no
+  longer an alpha); `:app` and `:ui`'s android target stay on the BOM (2026.09.00, Compose 1.12),
+  because Compose 1.13's Android AARs need minSdk 24 (`./gradlew :app:dependencies` shows no
+  `org.jetbrains.compose` artifact). So shared code must build on both: 1.13 made
+  `onFocusedBoundsChanged` a no-op, and `keepTopInSight` hears the focused row through
+  bring-into-view instead (tested on both, `KeepTopInSightTest` and `IntentModifiersTest`).
+  1.13 also sends a pointer move at the same place when the content under a resting pointer
+  changes, so the desktop player only counts a move to a new place as the viewer's, and a plain
+  JVM test that makes an `ImageBitmap` without a scene opens a throwaway `ImageComposeScene` first.
 - **`:core` and `:ui` use `com.android.kotlin.multiplatform.library`**, AGP's plugin for the
   Android target of a Kotlin Multiplatform library, configured in `kotlin { android { } }`
   (`androidLibrary { }` is the deprecated spelling). AGP 9 does not allow

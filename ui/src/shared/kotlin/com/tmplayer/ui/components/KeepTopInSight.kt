@@ -1,17 +1,22 @@
 package com.tmplayer.ui.components
 
-import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.grid.LazyGridState
-import androidx.compose.foundation.onFocusedBoundsChanged
+import androidx.compose.runtime.snapshotFlow
+import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.layout.LayoutCoordinates
 import androidx.compose.ui.node.GlobalPositionAwareModifierNode
 import androidx.compose.ui.node.ModifierNodeElement
+import androidx.compose.ui.node.requireLayoutCoordinates
 import androidx.compose.ui.platform.InspectorInfo
+import androidx.compose.ui.relocation.BringIntoViewModifierNode
+import androidx.compose.ui.relocation.bringIntoView
 import com.tmplayer.ui.theme.Motion
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 
 /**
@@ -35,23 +40,16 @@ fun Modifier.keepTopInSight(state: LazyGridState, enabled: Boolean = true): Modi
     if (!enabled) this else keepTopInSight(TopLink(state))
 
 /**
- * The list's own node keeps the list's place and the scroll it started; the focused-bounds
- * observer reaches it through [link]. Both elements carry the same link, and both compare equal
- * while the list's state is the same, so a recomposition replaces neither and the link the
- * observer holds is still the one the node answers to.
+ * The list's own node keeps the list's place, hears where a newly focused row is and starts the
+ * scroll. It hears it as the list passes on the row's request to be brought into view (a row asks
+ * when it takes focus), not from `onFocusedBoundsChanged`: Compose 1.13 made that a no-op, and the
+ * desktop and iOS builds are on 1.13 while Android's BOM is still on 1.12. The element compares
+ * equal while the list's state is the same, so a recomposition does not replace the node.
  */
-@OptIn(ExperimentalFoundationApi::class)
-private fun Modifier.keepTopInSight(link: TopLink): Modifier =
-    this then KeepTopElement(link) then Modifier.onFocusedBoundsChanged(link)
+private fun Modifier.keepTopInSight(link: TopLink): Modifier = this then KeepTopElement(link)
 
-/** Calls through to the node on [state]'s list; equal for the same state. */
-private class TopLink(val state: Any) : (LayoutCoordinates?) -> Unit {
-    var node: KeepTopNode? = null
-
-    override fun invoke(focused: LayoutCoordinates?) {
-        node?.onFocusedBounds(focused)
-    }
-
+/** Names the list's state; equal for the same state. */
+private class TopLink(val state: Any) {
     override fun equals(other: Any?): Boolean = other is TopLink && other.state === state
 
     override fun hashCode(): Int = state.hashCode()
@@ -72,42 +70,65 @@ private class KeepTopElement(private val link: TopLink) : ModifierNodeElement<Ke
     override fun hashCode(): Int = link.hashCode()
 }
 
-private class KeepTopNode(private var link: TopLink) : Modifier.Node(), GlobalPositionAwareModifierNode {
+private class KeepTopNode(private var link: TopLink) :
+    Modifier.Node(), GlobalPositionAwareModifierNode, BringIntoViewModifierNode {
     private var list: LayoutCoordinates? = null
     private var job: Job? = null
+    private var check: Job? = null
 
     fun relink(next: TopLink) {
-        if (link.node === this) link.node = null
         link = next
-        if (isAttached) next.node = this
-    }
-
-    override fun onAttach() {
-        link.node = this
     }
 
     override fun onDetach() {
-        if (link.node === this) link.node = null
         list = null
         job = null
+        check = null
     }
 
     override fun onGloballyPositioned(coordinates: LayoutCoordinates) {
         list = coordinates
     }
 
-    fun onFocusedBounds(focused: LayoutCoordinates?) {
+    /**
+     * A row inside asked to be shown, through the list's own scroll, which moves to it first.
+     * Once that scroll has settled the row's place is read again ([boundsProvider] is asked
+     * afresh), and the request goes on up to whatever holds the list, as it did without this node.
+     */
+    override suspend fun bringIntoView(childCoordinates: LayoutCoordinates, boundsProvider: () -> Rect?) {
+        check?.cancel()
+        check = coroutineScope.launch {
+            withFrameNanos { }
+            snapshotFlow { scrolling() }.first { !it }
+            val rect = boundsProvider() ?: return@launch
+            onFocusedBounds(childCoordinates, rect)
+        }
+        val mine = requireLayoutCoordinates()
+        bringIntoView {
+            val rect = boundsProvider()
+            if (rect == null || !childCoordinates.isAttached || !mine.isAttached) null
+            else rect.translate(mine.localPositionOf(childCoordinates, Offset.Zero))
+        }
+    }
+
+    private fun onFocusedBounds(from: LayoutCoordinates, focused: Rect) {
         if (!isAttached) return
         val list = list ?: return
-        if (focused == null || !list.isAttached || !focused.isAttached) return
+        if (!list.isAttached || !from.isAttached) return
         // Already at the top, or scrolled past the first item: nothing to bring back.
         val offset = firstOffset()
         if (firstIndex() != 0 || offset == 0) return
         if (job?.isActive == true) return
         // Where the focused row's foot would be with the list at its top.
-        val top = list.localPositionOf(focused, Offset.Zero).y
-        val foot = top + focused.size.height + offset
+        val top = list.localPositionOf(from, focused.topLeft).y
+        val foot = top + focused.height + offset
         if (foot <= list.size.height) job = coroutineScope.launch { scrollToTop() }
+    }
+
+    private fun scrolling(): Boolean = when (val state = link.state) {
+        is LazyListState -> state.isScrollInProgress
+        is LazyGridState -> state.isScrollInProgress
+        else -> false
     }
 
     private fun firstIndex(): Int = when (val state = link.state) {

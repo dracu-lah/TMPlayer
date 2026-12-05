@@ -345,6 +345,8 @@ private class PlayerUi(
 
     var controlsUp by mutableStateOf(true)
     var activity by mutableLongStateOf(0L)
+    /** Where the pointer last moved to over the player; not state, nothing draws from it. */
+    var lastPointer: Offset? = null
     var overControls by mutableStateOf(false)
     var menu by mutableStateOf(MenuPage.entries.firstOrNull { it.name.equals(menuOpen, ignoreCase = true) }?.let { MenuAt(it, MenuAt.Anchor.Cursor, Offset(240f, 120f)) })
     var showDetails by mutableStateOf(detailsOpen)
@@ -509,6 +511,7 @@ private class PlayerSession(
     var tdlibVersion by ui::tdlibVersion
     var controlsUp by ui::controlsUp
     var activity by ui::activity
+    var lastPointer by ui::lastPointer
     var overControls by ui::overControls
     var menu by ui::menu
     var showDetails by ui::showDetails
@@ -2969,7 +2972,15 @@ private fun PlayerSession.Body(modifier: Modifier) {
                 }
                 .focusRequester(focus)
                 .focusable()
-                .onPointerEvent(PointerEventType.Move, PointerEventPass.Initial) { poke() }
+                .onPointerEvent(PointerEventType.Move, PointerEventPass.Initial) { event ->
+                    // Only a move the viewer made: Compose also sends a move, at the same place,
+                    // when what lies under a resting pointer changes, and taking that for the
+                    // viewer kept the controls up for good (and, on Compose 1.13, never idle).
+                    val at = event.changes.firstOrNull()?.position ?: return@onPointerEvent
+                    if (at == lastPointer) return@onPointerEvent
+                    lastPointer = at
+                    poke()
+                }
                 .onPointerEvent(PointerEventType.Press, PointerEventPass.Initial) {
                     navByKeyboard = false
                     noteInput()

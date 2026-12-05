@@ -60,15 +60,15 @@ json = "20260814"
 # through java.nio.file (File.toPath(), Files.move, FileChannel.open) and the plain one stops at
 # java.time.
 desugarJdkLibs = "2.1.5"
-# Desktop (Part B of the 2026-10-03 plan). Compose Multiplatform 1.12.2 maps to Jetpack Compose
-# 1.12; mediamp 0.5.2 is built against 1.12 and wraps libmpv. Its native runtime is a separate
+# Desktop (Part B of the 2026-10-03 plan). Compose Multiplatform 1.13.0 maps to Jetpack Compose
+# 1.13 on the JVM only (:app and :ui's android target stay on the BOM, minSdk 23); mediamp wraps libmpv. Its native runtime is a separate
 # artifact per OS and does not come in transitively, so :desktop names the ones it ships.
-composeMultiplatform = "1.12.2"
+composeMultiplatform = "1.13.0"
 mediamp = "0.5.2"
 appdirs = "1.5.0"
-# Material3 for Compose Multiplatform 1.12 (maps to Jetpack Material3 1.5 alphas); icons stay on
+# Material3 for Compose Multiplatform 1.13 (maps to Jetpack Material3 1.5.0), desktop and iOS only; icons stay on
 # the last published core set, the same handful :app uses.
-cmpMaterial3 = "1.12.0-alpha03"
+cmpMaterial3 = "1.13.0"
 # Desktop OS services (com.tmplayer.desktop.os). dbus-java carries MPRIS and the Linux sleep
 # inhibit; its native unix socket transport needs nothing beyond JDK 16+. JNA is pinned to what
 # Compose, mediamp and FileKit already resolve to, so the classpath carries one copy.
