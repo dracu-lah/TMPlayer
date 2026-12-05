@@ -130,7 +130,9 @@ class ChatRepository(private val td: TdlClient) {
      * Next page of playable media in [chatId], newest first.
      *
      * The three searches run concurrently and are merged by message id, which is monotonic
-     * per chat, so a straight descending sort restores true chronological order.
+     * per chat, so a straight descending sort restores true chronological order. A page lists
+     * only what every search still open has been read back past ([PageHorizon]), so the next
+     * page never holds a video newer than the last of this one.
      */
     suspend fun mediaPage(
         chatId: Long,
@@ -149,16 +151,26 @@ class ChatRepository(private val td: TdlClient) {
         coroutineScope {
             // TDLib answers getChat from memory for any chat it has listed, so this is no round trip.
             val chatProtected = td.getChat(chatId).valueOrNull?.hasProtectedContent ?: false
+            // Only the searches furthest toward the newest posts are asked, and a page lists only
+            // what every open search has been read back past ([PageHorizon]): a page of documents
+            // reaches far further back than one of videos, and appending each as it came put old
+            // documents above newer videos (issue 44).
+            val lanes = listOf(
+                PageHorizon.Lane(cursors.video, cursors.videoDone),
+                PageHorizon.Lane(cursors.document, cursors.documentDone),
+                PageHorizon.Lane(cursors.animation, cursors.animationDone),
+            )
+            val ask = PageHorizon.toAsk(lanes)
             val videos = async {
-                if (cursors.videoDone) null
+                if (!ask[0]) null
                 else attempt { search(chatId, cursors.video, SearchMessagesFilterVideo(), query, chatProtected, pageSize, topicId) }
             }
             val documents = async {
-                if (cursors.documentDone) null
+                if (!ask[1]) null
                 else attempt { search(chatId, cursors.document, SearchMessagesFilterDocument(), query, chatProtected, pageSize, topicId) }
             }
             val animations = async {
-                if (cursors.animationDone) null
+                if (!ask[2]) null
                 else attempt { search(chatId, cursors.animation, SearchMessagesFilterAnimation(), query, chatProtected, pageSize, topicId) }
             }
 
@@ -174,14 +186,16 @@ class ChatRepository(private val td: TdlClient) {
             // when every search asked for failed is it the chat that failed, and that is thrown.
             val asked = attempts.filterNotNull()
             if (asked.isNotEmpty() && asked.all { it.isFailure }) throw asked.first().exceptionOrNull()!!
-            val (videoResult, documentResult, animationResult) = attempts.map { it?.getOrNull() }
+            val results = attempts.map { it?.getOrNull() }
+            val documentResult = results[1]
 
             val photoResult = photos.await()?.getOrNull()
-            val found = buildList {
-                videoResult?.let { addAll(it.items) }
-                documentResult?.let { addAll(it.items) }
-                animationResult?.let { addAll(it.items) }
-            }
+            val settled = PageHorizon.settle(
+                lanes,
+                ask,
+                results.map { result -> result?.let { PageHorizon.Read(it.items, it.next, it.done) } },
+            )
+            val found = settled.items
             // Search hits only: one read of each album's neighbourhood, a few a page, never per item
             // of a listing.
             val items = (if (query.isBlank()) found else AlbumPosts.enrich(found, photoResult?.photos.orEmpty(), albumReader))
@@ -190,16 +204,16 @@ class ChatRepository(private val td: TdlClient) {
                 .let(MediaMapper::shareAlbumCaptions)
 
             val next = cursors.copy(
-                video = videoResult?.next ?: cursors.video,
-                document = documentResult?.next ?: cursors.document,
-                animation = animationResult?.next ?: cursors.animation,
-                videoDone = cursors.videoDone || videoResult?.done ?: (attempts[0] == null),
-                documentDone = cursors.documentDone || documentResult?.done ?: (attempts[1] == null),
-                animationDone = cursors.animationDone || animationResult?.done ?: (attempts[2] == null),
+                video = settled.lanes[0].next,
+                document = settled.lanes[1].next,
+                animation = settled.lanes[2].next,
+                videoDone = settled.lanes[0].done,
+                documentDone = settled.lanes[1].done,
+                animationDone = settled.lanes[2].done,
                 photo = photoResult?.next ?: cursors.photo,
                 photoDone = cursors.photoDone || photoResult?.done ?: false,
             )
-            val hidden = listOfNotNull(videoResult, documentResult, animationResult).sumOf { it.selfDestructing }
+            val hidden = results.withIndex().sumOf { (i, result) -> if (result == null || settled.again[i]) 0 else result.selfDestructing }
             // "More like this" offers only titles the viewer has; this is how it knows them.
             com.tmplayer.online.KnownMedia.note(items)
             MediaPage(items, next, next.allDone, hidden, documentResult?.archives.orEmpty())

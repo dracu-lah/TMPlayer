@@ -61,6 +61,58 @@ object Archives {
     fun isVolume(fileName: String): Boolean = VOLUME.containsMatchIn(fileName.trim().lowercase())
 
     /**
+     * The short mark a row, a card or a selection wears for [fileName], one word or two on every
+     * platform: "RAR", "ZIP", "7z", "Archive" (a tarball or one compressed stream), or, for one
+     * piece of a video cut into parts, "Part 2 of 5" (the total from [total], else from the name when it
+     * says "of 5", else just "Part 2"). Null for an ordinary file. Pure, and the one place the
+     * words are chosen, so the phone, the television, the desktop and the web agree.
+     */
+    fun badge(fileName: String, total: Int? = null): String? {
+        val name = fileName.trim()
+        if (name.isEmpty()) return null
+        SplitPieces.pieceOf(name)?.let { return partMark(it.number, total ?: ofTotal(name)) }
+        kindOf(name)?.let { return label(it) }
+        // "Name.Part 2 of 5.mkv": a film posted in parts, each a whole video with its own header.
+        OF_TOTAL.find(name)?.let { match ->
+            val number = match.groupValues[1].toIntOrNull()
+            val of = match.groupValues[2].toIntOrNull()
+            if (number != null && of != null) return partMark(number, of)
+        }
+        return null
+    }
+
+    /**
+     * What a tile of [item] wears: a video cut into parts says how many ("5 parts", or "3 of 5
+     * parts" when some are not in the chat), a lone ZIP its kind, a named part its place. Null for
+     * an ordinary video. A piece the grid leaves as an ordinary file ([SplitPiece.certain] false) wears nothing.
+     */
+    fun badge(item: MediaItem): String? {
+        if (item.pieces.isNotEmpty()) {
+            val report = SplitPieces.report(item.pieces)
+            return when {
+                report.total < 2 -> null
+                report.complete -> L.gridPartsCount(report.total)
+                else -> L.gridBadgePartsHave(have = report.total - report.missing.size, total = report.total)
+            }
+        }
+        if (item.splitPiece?.certain == false) return null
+        return badge(item.fileName)
+    }
+
+    /** The word for a kind of archive. */
+    fun label(kind: ArchiveKind): String = if (kind == ArchiveKind.Other) L.gridBadgeArchive else kind.label
+
+    private fun partMark(number: Int, total: Int?): String =
+        if (total != null && total >= number && total in 2..MAX_PARTS) L.gridBadgePartOf(number = number, total = total) else L.gridPartNumber(number)
+
+    private fun ofTotal(name: String): Int? = OF_TOTAL.find(name)?.groupValues?.get(2)?.toIntOrNull()
+
+    /** More parts than this in a name is a number that means something else (a year, a size). */
+    private const val MAX_PARTS = 999
+
+    private val OF_TOTAL = Regex("""\bpart[\s._-]*(\d{1,3})[\s._-]*(?:of|/)[\s._-]*(\d{1,3})\b""", RegexOption.IGNORE_CASE)
+
+    /**
      * The sentence a row carries. A volume needs all of its fellows, and every archive needs
      * unpacking before what is inside it can be played: TMPlayer streams a video straight from
      * Telegram, and a compressed file has to be read whole and unpacked first.

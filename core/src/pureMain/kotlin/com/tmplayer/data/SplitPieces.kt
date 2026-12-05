@@ -100,8 +100,8 @@ object SplitPieces {
 
     /**
      * [items] with the pieces of each cut video folded into one item: the first piece, carrying
-     * every piece in order as [MediaItem.pieces], its size the pieces' added up. It sits where its
-     * newest piece was, so the listing still reads newest first. Everything else is untouched.
+     * every piece in order as [MediaItem.pieces], its size the pieces' added up and its date the
+     * newest piece's. It sits where its newest piece was, so the listing still reads newest first. Everything else is untouched.
      *
      * Pieces are grouped by the name they share within one chat, whoever sent them. A number
      * posted twice keeps its newest post. A set whose name could be an ordinary file's needs its
@@ -153,6 +153,10 @@ object SplitPieces {
         }
         return lead.copy(
             pieces = pieces,
+            // Posted when its last piece was: a list that sorts by date ("Recently added", a
+            // feed merged from several chats) puts the video where its newest piece is. The first
+            // piece's own date put a video posted today among last month's (issue 44).
+            date = pieces.maxOf { it.date },
             sizeBytes = pieces.sumOf { it.sizeBytes.coerceAtLeast(0) },
             canBeSaved = pieces.all { it.canBeSaved },
         ).withLocality(locality)
