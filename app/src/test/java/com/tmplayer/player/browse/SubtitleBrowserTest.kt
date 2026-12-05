@@ -24,6 +24,7 @@ class SubtitleBrowserTest {
     ) : BrowseFs {
         var lastLimit = -1
         var listCalls = 0
+        var canonicalCalls = 0
         val sizes = mutableMapOf<String, Long>()
 
         private fun normalise(path: String): String {
@@ -39,6 +40,7 @@ class SubtitleBrowserTest {
         }
 
         override fun canonical(path: String): String? {
+            canonicalCalls++
             val clean = normalise(path)
             links[clean]?.let { return it }
             // Anything under a folder or file the map knows, or a link, exists.
@@ -229,6 +231,49 @@ class SubtitleBrowserTest {
         assertEquals(SubtitleBrowser.MAX_SCANNED, fs.lastLimit)
         assertTrue(listing.cut)
         assertEquals(SubtitleBrowser.MAX_SHOWN, listing.files.size)
+    }
+
+    @Test
+    fun `a folder past the shown limit keeps the first entries by name, not the first on the disk`() {
+        val fs = FakeFs()
+        // Disk order is the reverse of the name order: the cut must still keep the lowest names.
+        fs.folders[root.path] = (SubtitleBrowser.MAX_SHOWN + 200 downTo 1).map { file("f%05d.srt".format(it)) }
+        val listing = ok(browserOver(fs).list(root.path))
+        assertTrue(listing.cut)
+        assertEquals(SubtitleBrowser.MAX_SHOWN, listing.files.size)
+        assertEquals("f00001.srt", listing.files.first().name)
+        assertEquals("f%05d.srt".format(SubtitleBrowser.MAX_SHOWN), listing.files.last().name)
+    }
+
+    @Test
+    fun `making the browser touches no disk, the roots are resolved on the first listing`() {
+        val fs = FakeFs()
+        fs.folders[root.path] = listOf(file("a.srt"))
+        val browser = browserOver(fs)
+        assertEquals(0, fs.canonicalCalls)
+        ok(browser.list(root.path))
+        assertTrue(fs.canonicalCalls > 0)
+    }
+
+    @Test
+    fun `a file whose folder turned into a link after the check is refused once it is open`() {
+        val dir = java.nio.file.Files.createTempDirectory("subs").toFile()
+        try {
+            val real = java.io.File(dir, "real").apply { mkdirs() }
+            java.io.File(real, "a.srt").writeText("1\n00:00:01,000 --> 00:00:02,000\nHi\n")
+            val path = java.io.File(real, "a.srt").canonicalPath
+            // As it was listed: opens.
+            SubtitleBrowser.openChecked(path)!!.close()
+            // The folder is swapped for a link to another place: the same path now leads elsewhere.
+            val other = java.io.File(dir, "other").apply { mkdirs() }
+            java.io.File(other, "a.srt").writeText("elsewhere")
+            real.deleteRecursively()
+            java.nio.file.Files.createSymbolicLink(real.toPath(), other.toPath())
+            assertNull(SubtitleBrowser.openChecked(path))
+            assertNull(SubtitleBrowser.openChecked("${dir.path}/missing.srt"))
+        } finally {
+            dir.deleteRecursively()
+        }
     }
 
     @Test

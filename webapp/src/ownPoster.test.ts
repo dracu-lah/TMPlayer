@@ -1,7 +1,7 @@
 // "Choose your own picture" on the web: which file is taken, by its bytes, and the cut. Garbage never throws.
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { cropFor, fits, MAX_COUNT, MAX_FILE_BYTES, probe } from './ownPoster.ts'
+import { cropFor, fits, MAX_COUNT, MAX_FILE_BYTES, probe, putAll } from './ownPoster.ts'
 import { prepare } from './ownPosterFile.ts'
 
 const be32 = (v: number) => [(v >>> 24) & 255, (v >>> 16) & 255, (v >>> 8) & 255, v & 255]
@@ -121,4 +121,22 @@ test('prepare refuses an empty, huge, wrong and animated file before any decodin
     const out = new Blob(['jpeg'])
     const done = await prepare(new Blob([png(500, 750)]), async () => out)
     assert.equal(done.ok && done.jpeg, out)
+})
+
+test('putAll is all or none: a failure after the second of three copies removes the new blobs, never an old one', async () => {
+    const blobs = new Map<string, string>([['b', 'old']])
+    const put = async (key: string) => {
+        if (key === 'c') throw new Error('quota')
+        blobs.set(key, 'new')
+    }
+    const drop = async (key: string) => void blobs.delete(key)
+    await assert.rejects(putAll(['a', 'b', 'c'], new Set(['b']), put, drop), /quota/)
+    // 'a' was new and is gone; 'b' was already kept (its blob is the replacement, still listed); 'c' never landed.
+    assert.deepEqual([...blobs.keys()].sort(), ['b'])
+    // A clean run writes every key and says which.
+    const ok = new Map<string, string>()
+    assert.deepEqual(await putAll(['x', 'y'], new Set(), async (k) => void ok.set(k, '1'), drop), ['x', 'y'])
+    assert.deepEqual([...ok.keys()], ['x', 'y'])
+    // A failing drop never hides the original failure.
+    await assert.rejects(putAll(['a', 'c'], new Set(), put, async () => { throw new Error('drop failed') }), /quota/)
 })

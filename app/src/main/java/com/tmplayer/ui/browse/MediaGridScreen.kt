@@ -109,6 +109,7 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.boundsInWindow
 import androidx.compose.ui.layout.findRootCoordinates
 import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.layout.positionInWindow
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.input.ImeAction
@@ -174,7 +175,7 @@ import com.tmplayer.data.Td
 import com.tmplayer.data.WatchPoint
 import com.tmplayer.data.WatchedRecord
 import com.tmplayer.data.cancel
-import com.tmplayer.data.isSponsoredTextFullyVisible
+import com.tmplayer.data.isSponsoredBlockShown
 import com.tmplayer.data.placeSponsored
 import com.tmplayer.data.start
 import com.tmplayer.ui.components.ChoiceLine
@@ -2085,10 +2086,12 @@ private fun SponsoredCard(
     val s = LocalStrings.current
     var textTop by remember(item.messageId) { mutableStateOf(Float.NaN) }
     var textBottom by remember(item.messageId) { mutableStateOf(Float.NaN) }
+    var shownTop by remember(item.messageId) { mutableStateOf(Float.NaN) }
+    var shownBottom by remember(item.messageId) { mutableStateOf(Float.NaN) }
     var viewportHeight by remember(item.messageId) { mutableStateOf(0f) }
-    val fullyVisible = remember(textTop, textBottom, viewportHeight) {
-        !textTop.isNaN() && !textBottom.isNaN() &&
-            isSponsoredTextFullyVisible(textTop, textBottom, viewportHeight)
+    val fullyVisible = remember(textTop, textBottom, shownTop, shownBottom, viewportHeight) {
+        !textTop.isNaN() && !textBottom.isNaN() && !shownTop.isNaN() && !shownBottom.isNaN() &&
+            isSponsoredBlockShown(textTop, textBottom, shownTop, shownBottom, viewportHeight)
     }
     LaunchedEffect(item.messageId, fullyVisible) {
         if (fullyVisible) onFullyVisible()
@@ -2141,9 +2144,13 @@ private fun SponsoredCard(
                 Modifier
                     .weight(if (isTouch()) 1f - TOUCH_ART_SHARE else 1f)
                     .onGloballyPositioned { coordinates ->
+                        // `boundsInWindow` is clipped (an empty rect for a block scrolled out), so the
+                        // unclipped place is measured too and both must agree that all of it is shown.
                         val bounds = coordinates.boundsInWindow()
-                        textTop = bounds.top
-                        textBottom = bounds.bottom
+                        shownTop = bounds.top
+                        shownBottom = bounds.bottom
+                        textTop = coordinates.positionInWindow().y
+                        textBottom = textTop + coordinates.size.height
                         viewportHeight = coordinates.findRootCoordinates().size.height.toFloat()
                     },
                 verticalArrangement = Arrangement.spacedBy(5.dp),

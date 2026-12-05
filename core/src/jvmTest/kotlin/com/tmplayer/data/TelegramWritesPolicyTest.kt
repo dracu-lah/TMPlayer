@@ -53,20 +53,47 @@ class TelegramWritesPolicyTest {
     private val writes: Set<String> =
         tdlMethods.filter { !isRead(it) && it !in LOCAL_OR_SIGN_IN && it[0].isLowerCase() }.toSet()
 
-    /** File path (from the repo root) to the write methods it calls, as `x.method(` or `::method`. */
+    /**
+     * A call by NAME, whatever the receiver is called: `x.method(...)`, `x?.method(...)`, a call
+     * wrapped onto the next line, an unqualified `method(...)` inside `with(client) { }` or an extension,
+     * a generic `method<T>(...)`, a trailing lambda `method { }`, and a reference `x::method`.
+     * Groups: `r1` and `n1` the receiver and name of a call, `r2` and `n2` of a reference.
+     */
+    private val callRegex = Regex("(?:(?<r1>\\w+)\\s*\\??\\s*\\.\\s*)?\\b(?<n1>\\w+)\\b(?=\\s*[({]|\\s*<[^<>\\n]*>\\s*[({])|(?<r2>\\w+)?\\s*::\\s*(?<n2>\\w+)")
+
+    /** A declaration (`fun name(`, `func name(`) is not a call. */
+    private val declaration = Regex("\\b(?:fun|func)\\s*(?:<[^>]*>\\s*)?$")
+
+    /** Names a file declares itself: its own functions and function-typed parameters (`logOut: suspend () -> Unit`). */
+    private val ownNames = Regex("\\b(?:fun|func)\\s*(?:<[^>]*>\\s*)?(?:\\w+\\.)?(\\w+)|\\b(\\w+)\\s*:\\s*(?:suspend\\s+)?\\(")
+
+    /** File path (from the repo root) to the write methods it calls, by name, on any receiver. */
     private fun calls(): Map<String, Set<String>> {
-        val call = Regex("(\\w+)?\\s*\\??(?:\\.\\s*(\\w+)\\s*\\(|::\\s*(\\w+))")
         val found = sortedMapOf<String, Set<String>>()
         for (file in sources()) {
-            val names = call.findAll(code(file)).mapNotNull { m ->
-                val receiver = m.groupValues[1]
-                val name = m.groupValues[2].ifEmpty { m.groupValues[3] }
-                // `Td.logOut()` is the wrapper whose body is checked in Td.kt; `state.closeChat()` is the desktop's own screen state.
-                if (name in writes && receiver !in WRAPPER_RECEIVERS) name else null
-            }.toSet()
+            val names = callsIn(code(file))
             if (names.isNotEmpty()) found[file.relativeTo(root).invariantSeparatorsPath] = names
         }
         return found
+    }
+
+    /** The write methods [text] (already without comments) calls, by name. */
+    private fun callsIn(text: String): Set<String> {
+        val own = ownNames.findAll(text).flatMap { listOf(it.groupValues[1], it.groupValues[2]) }.filter { it.isNotEmpty() }.toSet()
+        return callRegex.findAll(text).mapNotNull { m ->
+            val receiver = m.groups["r1"]?.value ?: m.groups["r2"]?.value ?: ""
+            val name = m.groups["n1"]?.value ?: m.groups["n2"]?.value ?: return@mapNotNull null
+            when {
+                name !in writes -> null
+                // `Td.logOut()` is the wrapper object whose body is checked in Td.kt, and the desktop's own screen state has its own openChat and closeChat.
+                receiver == "Td" || (receiver == "state" && name in SCREEN_STATE_CALLS) -> null
+                // Our own function of that name being declared here is not a call of the client's.
+                declaration.containsMatchIn(text.substring(maxOf(0, m.range.first - 40), m.range.first)) -> null
+                // An unqualified call of a function or function-typed parameter this very file declares (its own `openChat(chat)`).
+                receiver.isEmpty() && name in own -> null
+                else -> name
+            }
+        }.toSet()
     }
 
     @Test
@@ -82,6 +109,26 @@ class TelegramWritesPolicyTest {
         }
         assertTrue("getChat is a read", "getChat" !in writes)
         assertTrue("sources are found", sources().size > 500)
+    }
+
+    @Test
+    fun `the scan finds a write call whatever the client variable is called or however the call is written`() {
+        val probe = listOf(
+            "val a = chatClient.sendMessage(1)",
+            "val b = foo",
+            "    ?.forwardMessages(2)",
+            "with(c) { joinChat(3) }",
+            "client.viewMessages<Int>(4)",
+            "tg.reportChat { }",
+            "val f = ::addMessageReaction",
+            "fun deleteMessages() = Unit",
+            "val own = Td.openChat(5)",
+            "state.closeChat()",
+            "state.sendMessage(6)",
+        ).joinToString("\n")
+        val found = callsIn(probe)
+        assertEquals(setOf("sendMessage", "forwardMessages", "joinChat", "viewMessages", "reportChat", "addMessageReaction"), found)
+        assertTrue("deleteMessages is only declared", "deleteMessages" !in found)
     }
 
     @Test
@@ -149,8 +196,8 @@ class TelegramWritesPolicyTest {
         /** TDLib methods that only read. */
         val READ_PREFIXES = listOf("get", "search", "check", "test", "can", "is", "parse", "load")
 
-        /** Calls on these receivers are wrappers or screen state, not the TDLib client. */
-        val WRAPPER_RECEIVERS = setOf("Td", "state")
+        /** The desktop's own screen state (`state.openChat`, `state.closeChat`) is not the TDLib client; no other name is excused on it. */
+        val SCREEN_STATE_CALLS = setOf("openChat", "closeChat")
 
         /**
          * Methods that do not change Telegram data: files and downloads on this device, TDLib's

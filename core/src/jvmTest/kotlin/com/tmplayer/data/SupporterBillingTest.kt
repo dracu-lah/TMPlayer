@@ -1,5 +1,6 @@
 package com.tmplayer.data
 
+import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.advanceUntilIdle
 import kotlinx.coroutines.test.runTest
@@ -96,7 +97,7 @@ class SupporterBillingTest {
     @AfterTest
     fun tearDown() = Entitlements.reset()
 
-    private fun TestScope.billing() = SupporterBilling(fake, records, this, now = { clock }, pause = { pauses += it })
+    private fun TestScope.billing() = SupporterBilling(fake, records, this, now = { clock }, pause = { pauses += it }, io = StandardTestDispatcher(testScheduler))
 
     private fun TestScope.started(): SupporterBilling = billing().also {
         it.start()
@@ -158,6 +159,26 @@ class SupporterBillingTest {
         val billing = started()
         assertEquals(BillingProblem.Developer, billing.state.value.problem)
         assertEquals(1, fake.calls.count { it == "connect" })
+    }
+
+    @Test
+    fun `a developer error after a timed out attempt is Play still connecting, so it is retried and never reads as the store refused this app`() = runTest {
+        fake.connects += BillingCode.ServiceTimeout
+        fake.connects += BillingCode.DeveloperError
+        fake.connects += BillingCode.Ok
+        val billing = started()
+        assertEquals(3, fake.calls.count { it == "connect" })
+        assertNull(billing.state.value.problem)
+        assertEquals("₹89.00", billing.state.value.price)
+
+        // Still answering that way on the last try: a slow service, not a refused app.
+        val slow = FakeBilling().also { it.connectDefault = BillingCode.ServiceTimeout }
+        slow.connects += BillingCode.ServiceTimeout
+        repeat(SupporterBilling.CONNECT_TRIES - 1) { slow.connects += BillingCode.DeveloperError }
+        val again = SupporterBilling(slow, MemoryRecords(), this, now = { 0L }, pause = { }, io = StandardTestDispatcher(testScheduler))
+        again.start()
+        advanceUntilIdle()
+        assertEquals(BillingProblem.Service, again.state.value.problem)
     }
 
     @Test
