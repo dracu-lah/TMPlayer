@@ -28,6 +28,9 @@ object RarArchive {
     /** The largest header read: RAR 5.0 allows 2 MB, RAR 4 64 KB. A bigger claim is not a header. */
     const val MAX_HEADER = 1L * 1024 * 1024
 
+    /** Records in one RAR 5 extra area that are looked at; a real header holds a handful. */
+    private const val MAX_EXTRA_RECORDS = 256
+
     private val SIG4 = byteArrayOf(0x52, 0x61, 0x72, 0x21, 0x1A, 0x07, 0x00)
     private val SIG5 = byteArrayOf(0x52, 0x61, 0x72, 0x21, 0x1A, 0x07, 0x01, 0x00)
 
@@ -137,7 +140,9 @@ object RarArchive {
                     if (flags and F4_UNICODE != 0) nameBytes.indexOf(0).takeIf { it >= 0 }?.let { nameBytes = nameBytes.copyOfRange(0, it) }
                     val name = nameBytes.decodeToString().replace('\\', '/')
                     val dataStart = pos + size
-                    if (dataStart + packed > total && flags and F4_SPLIT_AFTER == 0) return Walked(null)
+                    // Compared as room left, never as a sum: a header claiming 2^63 bytes must not wrap round.
+                    val beyond = packed > total - dataStart
+                    if (beyond && flags and F4_SPLIT_AFTER == 0) return Walked(null)
                     val directory = flags and F4_DIRECTORY == F4_DIRECTORY
                     found += ZipEntry(
                         name = if (directory && !name.endsWith('/')) "$name/" else name,
@@ -149,7 +154,7 @@ object RarArchive {
                         dataStart = dataStart,
                         split = flags and (F4_SPLIT_BEFORE or F4_SPLIT_AFTER) != 0,
                     )
-                    pos = dataStart + packed
+                    pos = if (beyond) total else dataStart + packed
                     continue
                 }
             }
@@ -160,7 +165,8 @@ object RarArchive {
                 if (full.size < 11) return Walked(null)
                 add = u32(full, 7)
             }
-            pos += size + add
+            // Forward by at least the header's own size (7 or more), and never past the end.
+            pos = if (add > total - pos - size) total else pos + size + add
         }
         return Walked(found)
     }
@@ -199,14 +205,16 @@ object RarArchive {
             if (body.size < headerSize) return Walked(null)
 
             val cursor = Vint(body, 0)
-            val type = cursor.next() ?: return Walked(null)
+            val typeValue = cursor.next() ?: return Walked(null)
+            // A type that does not fit a byte is no type: it must not wrap into a known one.
+            val type = if (typeValue in 0L..255L) typeValue.toInt() else -1
             val flags = cursor.next() ?: return Walked(null)
             val extraSize = if (flags and H5_EXTRA != 0L) cursor.next() ?: return Walked(null) else 0L
             val dataSize = if (flags and H5_DATA != 0L) cursor.next() ?: return Walked(null) else 0L
             if (extraSize < 0 || extraSize > headerSize || dataSize < 0) return Walked(null)
             val dataStart = bodyStart + headerSize
 
-            when (type.toInt()) {
+            when (type) {
                 T5_ENCRYPTION -> return Walked(null, headersLocked = true)
                 T5_END -> return Walked(found)
                 T5_FILE -> {
@@ -219,13 +227,13 @@ object RarArchive {
                     cursor.next() ?: return Walked(null) // host OS
                     val nameLength = cursor.next() ?: return Walked(null)
                     val nameAt = cursor.position
-                    if (nameLength < 0 || nameAt + nameLength > headerSize - extraSize) return Walked(null)
+                    if (nameLength < 0 || nameLength > headerSize - extraSize - nameAt) return Walked(null)
                     val name = body.decodeToString(nameAt, (nameAt + nameLength).toInt())
                     val method = ((compression shr 7) and 7).toInt()
                     // The extra area closes the header: a file encryption record in it locks the data.
                     val locked = hasEncryptionRecord(body, (headerSize - extraSize).toInt(), headerSize.toInt())
                     val directory = fileFlags and FILE5_DIRECTORY != 0L
-                    if (dataStart + dataSize > total && flags and H5_SPLIT_AFTER == 0L) return Walked(null)
+                    if (dataSize > total - dataStart && flags and H5_SPLIT_AFTER == 0L) return Walked(null)
                     found += ZipEntry(
                         name = if (directory && !name.endsWith('/')) "$name/" else name,
                         method = method,
@@ -240,21 +248,32 @@ object RarArchive {
                 }
                 T5_MAIN -> Unit
             }
-            pos = dataStart + dataSize
+            // Past this header by its data, never past the end and never back: dataStart is beyond pos.
+            pos = if (dataSize > total - dataStart) total else dataStart + dataSize
         }
         return Walked(found)
     }
 
+    /**
+     * Whether the extra area (body bytes [from] until [to]) holds a file encryption record. Every
+     * record's length is checked against the room left before it is used, each step must move
+     * forward, and only [MAX_EXTRA_RECORDS] are looked at, so a crafted area ends the walk.
+     */
     private fun hasEncryptionRecord(body: ByteArray, from: Int, to: Int): Boolean {
+        if (from < 0 || to > body.size) return false
         var at = from
-        while (at < to) {
-            val size = Vint(body, at)
-            val length = size.next() ?: return false
-            val end = size.position + length
-            if (length <= 0 || end > to) return false
-            val kind = size.next() ?: return false
+        var records = 0
+        while (at in 0 until to) {
+            if (records++ >= MAX_EXTRA_RECORDS) return false
+            val cursor = Vint(body, at)
+            val length = cursor.next() ?: return false
+            val room = to - cursor.position
+            if (length <= 0 || length > room) return false
+            val end = cursor.position + length.toInt()
+            val kind = cursor.next() ?: return false
             if (kind == EXTRA5_ENCRYPTION) return true
-            at = end.toInt()
+            if (end <= at) return false
+            at = end
         }
         return false
     }
