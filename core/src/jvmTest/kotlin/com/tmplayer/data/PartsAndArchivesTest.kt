@@ -65,7 +65,6 @@ class PartsAndArchivesTest {
         listOf(
             "Darkness.2024.1080p.part1.rar",
             "Darkness.2024.1080p.part02.rar",
-            "Darkness.2024.1080p.rar",
             "Darkness.2024.1080p.r00",
             "Darkness.2024.1080p.r12",
             "Darkness.2024.1080p.z01",

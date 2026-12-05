@@ -1,0 +1,302 @@
+package com.tmplayer.data
+
+/**
+ * Reads the block headers of a RAR (version 4 or 5) to find where a stored (method 0, not
+ * encrypted) video's bytes sit, so a video kept in a RAR plays straight out of it exactly as one
+ * kept in a ZIP does ([ZipArchive]), with seeking. Nothing here unpacks: a compressed or locked
+ * entry is named as such and left alone, and a video split over several volumes is named too.
+ *
+ * Written from the published format description (RARLAB's "RAR 5.0 archive format" technical note
+ * and the long documented RAR 1.5 to 4.x block layout), for READING headers only. No code of
+ * UnRAR or of any other RAR library is used or copied, so nothing of the UnRAR licence (which bars
+ * building a RAR compressor from its source) applies. The decompressor is never needed: only a
+ * stored entry plays.
+ *
+ * Raw byte pieces (`Name.rar.001`, `.002`) are joined into one stream before they get here, as for
+ * a ZIP. Real multi-volume sets (`Name.part1.rar`, `.r00`) are not joined: each volume holds a part
+ * of the video behind its own headers, which no player reads through.
+ *
+ * Reads outside data, so nothing here throws and nothing trusts a size: a bad archive answers
+ * null or [ZipVerdict.Kind.Unreadable]. The walk reads one header at a time and at most
+ * [MAX_BLOCKS] of them, so a stream read from Telegram is touched only where headers are.
+ */
+object RarArchive {
+
+    /** More blocks than this (every file, comment and recovery record counts) is named, not opened. */
+    const val MAX_BLOCKS = 200
+
+    /** The largest header read: RAR 5.0 allows 2 MB, RAR 4 64 KB. A bigger claim is not a header. */
+    const val MAX_HEADER = 1L * 1024 * 1024
+
+    private val SIG4 = byteArrayOf(0x52, 0x61, 0x72, 0x21, 0x1A, 0x07, 0x00)
+    private val SIG5 = byteArrayOf(0x52, 0x61, 0x72, 0x21, 0x1A, 0x07, 0x01, 0x00)
+
+    /** Which RAR the first bytes of a stream are: 4 (also 1.5 to 3.x), 5, or 0 for not a RAR. */
+    fun versionOf(head: ByteArray): Int = when {
+        head.size >= SIG5.size && startsWith(head, SIG5) -> 5
+        head.size >= SIG4.size && startsWith(head, SIG4) -> 4
+        else -> 0
+    }
+
+    fun looksLikeRar(head: ByteArray): Boolean = versionOf(head) != 0
+
+    /** What the player says about the RAR in [source]: the video it can stream, or why it cannot. */
+    suspend fun inspect(source: ZipSource): ZipVerdict {
+        val walked = try {
+            walk(source)
+        } catch (cancelled: kotlinx.coroutines.CancellationException) {
+            throw cancelled
+        } catch (failure: Throwable) {
+            return ZipVerdict(ZipVerdict.Kind.Unreadable, rar = true)
+        }
+        if (walked.huge) return ZipVerdict(ZipVerdict.Kind.TooLarge, rar = true)
+        if (walked.headersLocked) return ZipVerdict(ZipVerdict.Kind.Encrypted, rar = true)
+        val entries = walked.entries ?: return ZipVerdict(ZipVerdict.Kind.Unreadable, rar = true)
+        val videos = entries.filter { !it.isDirectory && ZipArchive.isVideoName(it.name) }
+        // The video lies across volumes: stored or not, the bytes after this archive are in others.
+        videos.filter { it.split }.maxByOrNull { it.uncompressedSize }?.let { return ZipVerdict(ZipVerdict.Kind.Volumes, it, rar = true) }
+        ZipArchive.bestVideo(entries)?.let { return ZipVerdict(ZipVerdict.Kind.Playable, it, rar = true) }
+        val blocked = ZipArchive.blockedVideo(entries)
+        return when (blocked?.blocker) {
+            ZipBlocker.Encrypted -> ZipVerdict(ZipVerdict.Kind.Encrypted, blocked, rar = true)
+            ZipBlocker.Compressed -> ZipVerdict(ZipVerdict.Kind.Compressed, blocked, rar = true)
+            null -> ZipVerdict(ZipVerdict.Kind.NoVideo, rar = true)
+        }
+    }
+
+    /** The entries of the archive in [source], or null when it is not a RAR, is cut short or its headers are locked. */
+    suspend fun entries(source: ZipSource): List<ZipEntry>? = try {
+        walk(source).entries
+    } catch (cancelled: kotlinx.coroutines.CancellationException) {
+        throw cancelled
+    } catch (failure: Throwable) {
+        null
+    }
+
+    private class Walked(val entries: List<ZipEntry>?, val huge: Boolean = false, val headersLocked: Boolean = false)
+
+    private suspend fun walk(source: ZipSource): Walked {
+        val total = source.size
+        val head = source.read(0, SIG5.size) ?: return Walked(null)
+        return when (versionOf(head)) {
+            5 -> walk5(source, total, SIG5.size.toLong())
+            4 -> walk4(source, total, SIG4.size.toLong())
+            else -> Walked(null)
+        }
+    }
+
+    // ---- RAR 1.5 to 4.x ---------------------------------------------------------------------
+
+    private const val HEAD4_BASE = 7
+    private const val T4_MAIN = 0x73
+    private const val T4_FILE = 0x74
+    private const val T4_END = 0x7B
+    private const val F4_LONG = 0x8000
+    private const val F4_MAIN_PASSWORD = 0x0080
+    private const val F4_SPLIT_BEFORE = 0x01
+    private const val F4_SPLIT_AFTER = 0x02
+    private const val F4_PASSWORD = 0x04
+    private const val F4_DIRECTORY = 0xE0
+    private const val F4_LARGE = 0x100
+    private const val F4_UNICODE = 0x200
+    private const val M4_STORE = 0x30
+
+    private suspend fun walk4(source: ZipSource, total: Long, start: Long): Walked {
+        var pos = start
+        val found = ArrayList<ZipEntry>()
+        var blocks = 0
+        while (pos + HEAD4_BASE <= total) {
+            if (blocks++ >= MAX_BLOCKS) return Walked(null, huge = true)
+            val base = source.read(pos, HEAD4_BASE) ?: return Walked(null)
+            if (base.size < HEAD4_BASE) return Walked(null)
+            val type = base[2].toInt() and 0xFF
+            val flags = u16(base, 3)
+            val size = u16(base, 5)
+            if (size < HEAD4_BASE) return Walked(null)
+            if (pos + size > total) return Walked(null)
+            when (type) {
+                T4_MAIN -> if (flags and F4_MAIN_PASSWORD != 0) return Walked(null, headersLocked = true)
+                T4_END -> return Walked(found)
+                T4_FILE -> {
+                    val header = source.read(pos, size) ?: return Walked(null)
+                    if (header.size < size || size < 32) return Walked(null)
+                    var packed = u32(header, 7)
+                    var unpacked = u32(header, 11)
+                    val method = header[25].toInt() and 0xFF
+                    val nameLength = u16(header, 26)
+                    var at = 32
+                    if (flags and F4_LARGE != 0) {
+                        if (size < 40) return Walked(null)
+                        packed += u32(header, 32) shl 32
+                        unpacked += u32(header, 36) shl 32
+                        at = 40
+                    }
+                    if (packed < 0 || unpacked < 0 || at + nameLength > size) return Walked(null)
+                    var nameBytes = header.copyOfRange(at, at + nameLength)
+                    // A unicode name is the plain one, a zero, then an encoding of the rest: the plain one names the file.
+                    if (flags and F4_UNICODE != 0) nameBytes.indexOf(0).takeIf { it >= 0 }?.let { nameBytes = nameBytes.copyOfRange(0, it) }
+                    val name = nameBytes.decodeToString().replace('\\', '/')
+                    val dataStart = pos + size
+                    if (dataStart + packed > total && flags and F4_SPLIT_AFTER == 0) return Walked(null)
+                    val directory = flags and F4_DIRECTORY == F4_DIRECTORY
+                    found += ZipEntry(
+                        name = if (directory && !name.endsWith('/')) "$name/" else name,
+                        method = if (method == M4_STORE) 0 else (method - M4_STORE + 1).coerceAtLeast(1),
+                        compressedSize = packed,
+                        uncompressedSize = unpacked,
+                        headerOffset = pos,
+                        encrypted = flags and F4_PASSWORD != 0,
+                        dataStart = dataStart,
+                        split = flags and (F4_SPLIT_BEFORE or F4_SPLIT_AFTER) != 0,
+                    )
+                    pos = dataStart + packed
+                    continue
+                }
+            }
+            // Any other block with its data after it (a comment, a recovery record) carries its size too.
+            var add = 0L
+            if (flags and F4_LONG != 0) {
+                val full = source.read(pos, 11) ?: return Walked(null)
+                if (full.size < 11) return Walked(null)
+                add = u32(full, 7)
+            }
+            pos += size + add
+        }
+        return Walked(found)
+    }
+
+    // ---- RAR 5.0 ----------------------------------------------------------------------------
+
+    private const val T5_MAIN = 1
+    private const val T5_FILE = 2
+    private const val T5_ENCRYPTION = 4
+    private const val T5_END = 5
+    private const val H5_EXTRA = 0x1L
+    private const val H5_DATA = 0x2L
+    private const val H5_SPLIT_BEFORE = 0x8L
+    private const val H5_SPLIT_AFTER = 0x10L
+    private const val FILE5_DIRECTORY = 0x1L
+    private const val FILE5_TIME = 0x2L
+    private const val FILE5_CRC = 0x4L
+    private const val FILE5_UNKNOWN_SIZE = 0x8L
+    private const val EXTRA5_ENCRYPTION = 1L
+
+    private suspend fun walk5(source: ZipSource, total: Long, start: Long): Walked {
+        var pos = start
+        val found = ArrayList<ZipEntry>()
+        var blocks = 0
+        while (pos + 6 <= total) {
+            if (blocks++ >= MAX_BLOCKS) return Walked(null, huge = true)
+            // The checksum, then the size of the rest of the header as a variable length number.
+            val lead = source.read(pos, 4 + 5) ?: return Walked(null)
+            if (lead.size < 6) return Walked(null)
+            val sizeAt = Vint(lead, 4).read() ?: return Walked(null)
+            val headerSize = sizeAt.value
+            if (headerSize <= 0 || headerSize > MAX_HEADER) return Walked(null)
+            val bodyStart = pos + 4 + sizeAt.length
+            if (bodyStart + headerSize > total) return Walked(null)
+            val body = source.read(bodyStart, headerSize.toInt()) ?: return Walked(null)
+            if (body.size < headerSize) return Walked(null)
+
+            val cursor = Vint(body, 0)
+            val type = cursor.next() ?: return Walked(null)
+            val flags = cursor.next() ?: return Walked(null)
+            val extraSize = if (flags and H5_EXTRA != 0L) cursor.next() ?: return Walked(null) else 0L
+            val dataSize = if (flags and H5_DATA != 0L) cursor.next() ?: return Walked(null) else 0L
+            if (extraSize < 0 || extraSize > headerSize || dataSize < 0) return Walked(null)
+            val dataStart = bodyStart + headerSize
+
+            when (type.toInt()) {
+                T5_ENCRYPTION -> return Walked(null, headersLocked = true)
+                T5_END -> return Walked(found)
+                T5_FILE -> {
+                    val fileFlags = cursor.next() ?: return Walked(null)
+                    val unpacked = cursor.next() ?: return Walked(null)
+                    cursor.next() ?: return Walked(null) // attributes
+                    if (fileFlags and FILE5_TIME != 0L) cursor.skip(4) ?: return Walked(null)
+                    if (fileFlags and FILE5_CRC != 0L) cursor.skip(4) ?: return Walked(null)
+                    val compression = cursor.next() ?: return Walked(null)
+                    cursor.next() ?: return Walked(null) // host OS
+                    val nameLength = cursor.next() ?: return Walked(null)
+                    val nameAt = cursor.position
+                    if (nameLength < 0 || nameAt + nameLength > headerSize - extraSize) return Walked(null)
+                    val name = body.decodeToString(nameAt, (nameAt + nameLength).toInt())
+                    val method = ((compression shr 7) and 7).toInt()
+                    // The extra area closes the header: a file encryption record in it locks the data.
+                    val locked = hasEncryptionRecord(body, (headerSize - extraSize).toInt(), headerSize.toInt())
+                    val directory = fileFlags and FILE5_DIRECTORY != 0L
+                    if (dataStart + dataSize > total && flags and H5_SPLIT_AFTER == 0L) return Walked(null)
+                    found += ZipEntry(
+                        name = if (directory && !name.endsWith('/')) "$name/" else name,
+                        method = method,
+                        compressedSize = dataSize,
+                        // An entry whose size is not known up front cannot be sliced.
+                        uncompressedSize = if (fileFlags and FILE5_UNKNOWN_SIZE != 0L) -1 else unpacked,
+                        headerOffset = pos,
+                        encrypted = locked,
+                        dataStart = dataStart,
+                        split = flags and (H5_SPLIT_BEFORE or H5_SPLIT_AFTER) != 0L,
+                    )
+                }
+                T5_MAIN -> Unit
+            }
+            pos = dataStart + dataSize
+        }
+        return Walked(found)
+    }
+
+    private fun hasEncryptionRecord(body: ByteArray, from: Int, to: Int): Boolean {
+        var at = from
+        while (at < to) {
+            val size = Vint(body, at)
+            val length = size.next() ?: return false
+            val end = size.position + length
+            if (length <= 0 || end > to) return false
+            val kind = size.next() ?: return false
+            if (kind == EXTRA5_ENCRYPTION) return true
+            at = end.toInt()
+        }
+        return false
+    }
+
+    /** A cursor over RAR 5's variable length numbers: seven bits a byte, low group first, the top bit says more follow. */
+    private class Vint(private val bytes: ByteArray, start: Int) {
+        var position: Int = start
+            private set
+
+        class Read(val value: Long, val length: Int)
+
+        /** The number at the start, with how many bytes it took, without moving. */
+        fun read(): Read? {
+            var value = 0L
+            var shift = 0
+            var at = position
+            while (at < bytes.size && shift <= 56) {
+                val b = bytes[at].toInt() and 0xFF
+                value = value or ((b and 0x7F).toLong() shl shift)
+                at++
+                if (b and 0x80 == 0) return Read(value, at - position)
+                shift += 7
+            }
+            return null
+        }
+
+        fun next(): Long? = read()?.also { position += it.length }?.value
+
+        /** Steps over [count] bytes, or null when they run past the end. */
+        fun skip(count: Int): Boolean? {
+            if (position + count > bytes.size) return null
+            position += count
+            return true
+        }
+    }
+
+    private fun startsWith(head: ByteArray, signature: ByteArray): Boolean {
+        for (i in signature.indices) if (head[i] != signature[i]) return false
+        return true
+    }
+
+    private fun u16(b: ByteArray, at: Int): Int = (b[at].toInt() and 0xFF) or ((b[at + 1].toInt() and 0xFF) shl 8)
+
+    private fun u32(b: ByteArray, at: Int): Long = u16(b, at).toLong() or (u16(b, at + 2).toLong() shl 16)
+}
