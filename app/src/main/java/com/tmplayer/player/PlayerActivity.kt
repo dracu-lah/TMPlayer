@@ -2834,6 +2834,9 @@ class PlayerActivity : FragmentActivity(), TrackPickerHost {
         val heapMb = manager.memoryClass
         return when {
             manager.isLowRamDevice || heapMb < LOW_HEAP_MB -> LOW_RAM_BUFFER_BYTES
+            // A 32-bit process on about 2 GB, whatever heap it is given (TMP-8H4B): the device's
+            // memory, not the heap, is what ran out.
+            com.tmplayer.data.LowEndProbe.isMemoryTight(this) -> LOW_RAM_BUFFER_BYTES
             // A TV stick or box reports a roomy heap but has 1 to 2 GB in all, shared with the
             // decoder and the picture: 1.27.1's 20 MB played there, the 64 MB that followed lagged.
             FormFactor.isTv(this) && heapMb < LARGE_HEAP_MB -> LOW_RAM_BUFFER_BYTES
@@ -3026,7 +3029,8 @@ class PlayerActivity : FragmentActivity(), TrackPickerHost {
     /** libVLC's player over this video's bytes, or null when the library does not start here. */
     private suspend fun buildVlcEngine(client: TdlClient): Pair<VlcEngine, EngineSource>? {
         val manager = getSystemService(Context.ACTIVITY_SERVICE) as? android.app.ActivityManager
-        val lowMemory = manager == null || manager.isLowRamDevice || manager.memoryClass < LOW_HEAP_MB
+        val lowMemory = manager == null || manager.isLowRamDevice || manager.memoryClass < LOW_HEAP_MB ||
+            com.tmplayer.data.LowEndProbe.isMemoryTight(this)
         val options = VlcOptions(hardwareDecoding = videoDecoder != com.tmplayer.data.VideoDecoder.Software, lowMemory = lowMemory)
         val backend = VlcRuntime.backend(this, options)
         if (backend == null) {
@@ -4659,12 +4663,14 @@ class PlayerActivity : FragmentActivity(), TrackPickerHost {
         // constructor gets round to it.
         val maskHdr10Plus = HevcHdr10PlusMasker.affectedDevice(android.os.Build.MANUFACTURER, android.os.Build.MODEL)
         val fireTv = DeviceQuirks.isFireTv(this@PlayerActivity)
-        // Null on a normal device: NextLib's one thread per core, as before.
+        // Null on a normal device: NextLib's one thread per core, as before. A 32-bit process on
+        // about 2 GB counts as well (TMP-8H4B): each frame thread holds frames of its own, and
+        // that TV's FFmpeg on all four cores is what it was killed for memory beside.
         val ffmpegVideoThreads = com.tmplayer.data.LowEndDevice.softwareVideoThreads(
             Runtime.getRuntime().availableProcessors(),
-            com.tmplayer.data.LowEndProbe.isLowEnd(this@PlayerActivity),
+            com.tmplayer.data.LowEndProbe.isMemoryTight(this@PlayerActivity),
         )
-        if (ffmpegVideoThreads != null) Log.i(START_TAG, "Low-end device: FFmpeg video decodes on $ffmpegVideoThreads threads")
+        if (ffmpegVideoThreads != null) Log.i(START_TAG, "Low-end or tight memory device: FFmpeg video decodes on $ffmpegVideoThreads threads")
         // The remedy ladder's path for this build: decoder names left out, queueing, software first ([DecoderPolicy]).
         val policy = decoderPolicyForBuild().also {
             builtPolicy = it
@@ -5687,6 +5693,11 @@ class PlayerActivity : FragmentActivity(), TrackPickerHost {
                     if (!controlsShownOnStart) {
                         controlsShownOnStart = true
                         controls?.show()
+                        // The picture is up, so the loader's art is done with: on a tight device
+                        // Home's posters go too (up to an eighth of the heap in bitmaps that
+                        // nothing on screen shows) and come back from the disk on the way out
+                        // (TMP-8H4B, a 2 GB TV the system killed for memory).
+                        if (com.tmplayer.data.LowEndProbe.isMemoryTight(this@PlayerActivity)) Thumbnails.trim(everything = true)
                     }
                     // A video whose pieces stop at a gap says so as it starts, long enough to read.
                     if (!piecesNoticeShown) {

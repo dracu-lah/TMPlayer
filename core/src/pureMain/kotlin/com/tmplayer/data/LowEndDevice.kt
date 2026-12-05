@@ -23,6 +23,21 @@ object LowEndDevice {
     }
 
     /**
+     * Whether the player's memory levers take their small settings (the read ahead, VLC's cache,
+     * FFmpeg's decoding threads, Home's pictures while a video plays): [lowEnd], or a 32-bit
+     * process on a device with about 2 GB or less. Such a process has the memory of a 2 GB device
+     * and FFmpeg's frames, TDLib and the codec all in it (TMP-8H4B, 2026-12-03: a TCL TV, Android
+     * 11, armeabi-v7a only, 2 GB, which [isLowEnd] leaves out as a TV over 1.5 GiB; its H.264 went
+     * from the chip to FFmpeg on all four cores and the app was killed for memory). A 64-bit
+     * process on the same memory, and every device over [TIGHT_32_BIT_BYTES], is left as it was.
+     */
+    fun tightMemory(lowEnd: Boolean, process64Bit: Boolean, totalMemoryBytes: Long?): Boolean =
+        lowEnd || (!process64Bit && totalMemoryBytes != null && totalMemoryBytes in 1 until TIGHT_32_BIT_BYTES)
+
+    /** A "2 GB" device reports anything from 1.8 to 2 GiB, a 3 GB one over 2.7 GiB: the line is between. */
+    const val TIGHT_32_BIT_BYTES: Long = 5L * 1024 * 1024 * 1024 / 2
+
+    /**
      * The decoding threads for FFmpeg's software video decoder: null leaves NextLib's own (one per
      * core). On a low-end device, half the cores rounded up and never all of them, so at least
      * one is free for the screen and the sound: 2 of 4, 4 of 8, 1 of 2 or of 1.
