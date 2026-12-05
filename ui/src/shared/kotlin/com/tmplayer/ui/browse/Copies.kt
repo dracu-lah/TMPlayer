@@ -62,6 +62,18 @@ import com.tmplayer.ui.theme.Tone
 import com.tmplayer.ui.theme.focusRing
 
 /**
+ * What a "delete this download" confirmation says for [item]. For one version of an episode that has
+ * others it names the version and says that only it goes (the episode's other versions and its
+ * watched mark stay); otherwise the usual line.
+ */
+fun removeDownloadMessage(item: MediaItem, s: Messages): String =
+    if (com.tmplayer.data.EpisodeVersions.hasOtherVersions(item)) {
+        s.gridRemoveDownloadVersionMessage(title = item.title, version = com.tmplayer.data.EpisodeVersions.labelOf(item))
+    } else {
+        s.gridRemoveDownloadMessage(item.title)
+    }
+
+/**
  * One copy's name on a line of its own: its quality and codec, "1080p  ·  HEVC", or its size
  * where the name and Telegram say nothing about the picture.
  */
@@ -275,6 +287,8 @@ fun VersionsPicker(
     onPick: (MediaItem) -> Unit,
     chatTitle: String = "",
     started: (MediaItem) -> Boolean = { false },
+    /** The episode is watched (in any version): every version row says Watched. */
+    watched: Boolean = false,
 ) {
     val files = remember(item.versions) { VideoCopies.distinctFiles(item.versions) }
     if (files.size <= 1) return
@@ -285,6 +299,7 @@ fun VersionsPicker(
             files = files,
             chatTitle = chatTitle,
             started = started,
+            watched = watched,
             chosenFocus = focus,
             onChoose = { copy ->
                 onDismiss()
@@ -326,13 +341,11 @@ private fun TvCopiesPage(
             ) { Column(Modifier.widthIn(max = 760.dp)) { list(chosen) } }
         }
     }
+    val pause = com.tmplayer.ui.components.LocalFocusPause.current
     androidx.compose.runtime.LaunchedEffect(Unit) {
-        // The dialog's window takes a frame or two to be laid out and handed the focus.
-        repeat(5) {
-            kotlinx.coroutines.delay(60)
-            // A request the window refuses (it has no focus yet) answers false rather than throwing: ask again.
-            if (runCatching { chosen.requestFocus() }.getOrDefault(false)) return@LaunchedEffect
-        }
+        // The dialog's window takes a frame or two to be laid out and handed the focus: ask for the
+        // version playing, again after a pause where the window refuses (it has no focus yet).
+        com.tmplayer.ui.components.requestFocusWhenReady(chosen, pause)
     }
 }
 
@@ -424,17 +437,17 @@ private fun CopyChooser(
     files: List<Pair<MediaItem, List<MediaItem>>>,
     chatTitle: String,
     started: (MediaItem) -> Boolean,
+    /** Every row says Watched (an episode watched in any version is watched in all). */
+    watched: Boolean = false,
     /** Put on the copy that plays, for a remote to land on when the list opens. */
     chosenFocus: androidx.compose.ui.focus.FocusRequester? = null,
     onChoose: (MediaItem) -> Unit,
 ) {
     val s = LocalStrings.current
     val rows = remember(files, item.id) {
+        // Best first by the one rule the versions list in core shares: height, bitrate, size ([EpisodeVersions.byQuality]).
         files.map { (lead, same) -> (same.firstOrNull { it.id == item.id } ?: lead) to same }
-            .sortedWith(
-                compareByDescending<Pair<MediaItem, List<MediaItem>>> { VideoCopies.heightOf(it.first) ?: 0 }
-                    .thenByDescending { it.first.sizeBytes },
-            )
+            .sortedWith { a, b -> com.tmplayer.data.EpisodeVersions.byQuality.compare(a.first, b.first) }
     }
     val datesDiffer = remember(rows) { rows.map { it.first.date / 86_400 }.distinct().size > 1 }
     val chatOf: (MediaItem) -> String? = { copyChat(it, item, chatTitle) }
@@ -510,7 +523,8 @@ private fun CopyChooser(
                             MediaItem.Locality.Cached -> s.detailCopyOnDevice
                             MediaItem.Locality.Remote -> null
                         },
-                        s.detailCopyStarted.takeIf { same.any(started) },
+                        s.seriesWatchedLabel.takeIf { watched },
+                        s.detailCopyStarted.takeIf { same.any(started) && !watched },
                         postedAgain(same, s),
                     ).joinToString("  ·  "),
                     chosen = picked?.let { id -> same.any { it.id == id } } ?: same.any { it.id == item.id },

@@ -516,7 +516,7 @@ private fun DetailPane(state: ShellState, request: DetailRequest) {
     if (confirmingRemove) {
         ConfirmDialog(
             title = s.gridRemoveDownloadTitle,
-            message = s.gridRemoveDownloadMessage(item.title),
+            message = com.tmplayer.ui.browse.removeDownloadMessage(item, s),
             confirmLabel = s.commonRemove,
             onDismiss = { confirmingRemove = false },
             onConfirm = {

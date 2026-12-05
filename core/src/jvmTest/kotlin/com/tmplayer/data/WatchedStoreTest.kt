@@ -54,6 +54,37 @@ class WatchedStoreTest {
         assertTrue(store.history.first().isEmpty())
     }
 
+    private fun episodeVersion(messageId: Long, quality: String) = MediaItem(
+        chatId = -100L, messageId = messageId, fileId = messageId.toInt(), title = "Harbour Notes", sizeBytes = 1_000 * messageId,
+        durationSec = 1_400, mimeType = "video/mp4", thumbnailFileId = 0, miniThumbnail = null, date = 0,
+        fileName = "Harbour.Notes.S01E01.$quality.mkv",
+    )
+
+    @Test
+    fun `an episode marked watched, by hand or at the end, shows watched in every version and unmarks together`() = runBlocking {
+        val a = episodeVersion(1, "1080p")
+        val b = episodeVersion(2, "720p")
+        val c = episodeVersion(3, "480p")
+        val versions = listOf(a, b, c)
+        store.markWatched(WatchedRecord.of(b, "Show", 50, manual = false), copies = versions)
+        assertTrue(store.isWatched(-100L, 1L) && store.isWatched(-100L, 2L) && store.isWatched(-100L, 3L))
+        store.markUnwatched(-100L, 2L, copies = versions)
+        assertTrue(store.history.first().isEmpty())
+        // A film's copies keep the one mark.
+        val film = copy(7).copy(fileName = "Night.Train.2019.1080p.mkv")
+        val filmCopy = copy(8).copy(fileName = "Night.Train.2019.720p.mkv")
+        store.markWatched(WatchedRecord.of(film, "Films", 60, manual = true), copies = listOf(film, filmCopy))
+        assertEquals(listOf(7L), store.history.first().map { it.messageId })
+    }
+
+    @Test
+    fun `marking a season watched marks the other versions of its episodes`() = runBlocking {
+        val a = episodeVersion(1, "1080p")
+        val b = episodeVersion(2, "720p")
+        store.markAllWatched(listOf(WatchedRecord.of(a, "Show", 70, manual = true)), copies = listOf(a, b))
+        assertTrue(store.isWatched(-100L, 2L))
+    }
+
     @Test
     fun `finishing a video the viewer already marked keeps it marked by hand`() = runBlocking {
         store.markWatched(record(1, at = 10, manual = true))

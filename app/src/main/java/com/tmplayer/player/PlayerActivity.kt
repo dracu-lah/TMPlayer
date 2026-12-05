@@ -4051,7 +4051,7 @@ class PlayerActivity : FragmentActivity(), TrackPickerHost {
         if (copy.id == currentItem().id) return
         val at = playing?.currentPosition ?: 0L
         val from = playing?.duration?.takeIf { it > 0 } ?: durationSec * 1000L
-        VideoCopies.carryOver(at, from, copy.durationSec * 1000L)?.takeIf { it > 0 }?.let {
+        VideoCopies.carryFor(copy, at, from, copy.durationSec * 1000L)?.takeIf { it > 0 }?.let {
             BookmarkJump.request(copy.chatId, copy.messageId, it)
         }
         // A copy the player took by itself for smoothness is not the viewer's pick.
@@ -10533,10 +10533,11 @@ class PlayerActivity : FragmentActivity(), TrackPickerHost {
         val title = chatTitle
         track(App.backgroundScope.launch(com.tmplayer.data.AccountOwner(accountOwner)) {
             runCatching {
+                val versions = CopyHandoff.copiesOf(item)
                 if (store.isWatched(item.chatId, item.messageId)) {
-                    store.markUnwatched(item.chatId, item.messageId)
+                    store.markUnwatched(item.chatId, item.messageId, copies = versions)
                 } else {
-                    store.markWatched(WatchedRecord.of(item, title, System.currentTimeMillis(), manual = true))
+                    store.markWatched(WatchedRecord.of(item, title, System.currentTimeMillis(), manual = true), copies = versions)
                     settings.clearResumePosition(item.chatId, item.messageId, item)
                 }
             }
@@ -12148,9 +12149,11 @@ class PlayerActivity : FragmentActivity(), TrackPickerHost {
         onWatchedList = true
         val record = watchedRecord(manual = false)
         val store = watchedStore
+        // The episode as a whole: its other versions show watched too ([EpisodeVersions.markedAlong]).
+        val versions = copies
         // As the profile this player opened under (HX88): a late mark never lands in the next
         // profile's list, and a switch waits for it ([stopBeforeSwitch]).
-        track(App.backgroundScope.launch(com.tmplayer.data.AccountOwner(accountOwner)) { runCatching { store.markWatched(record) } })
+        track(App.backgroundScope.launch(com.tmplayer.data.AccountOwner(accountOwner)) { runCatching { store.markWatched(record, copies = versions) } })
     }
 
     /** The watched writes of this player still under way, which a switch waits for. */
@@ -12170,16 +12173,18 @@ class PlayerActivity : FragmentActivity(), TrackPickerHost {
         if (onWatchedList) {
             onWatchedList = false
             markedWatchedHere = false
-            track(App.backgroundScope.launch(com.tmplayer.data.AccountOwner(accountOwner)) { runCatching { store.markUnwatched(chat, message) } })
+            val versions = copies
+            track(App.backgroundScope.launch(com.tmplayer.data.AccountOwner(accountOwner)) { runCatching { store.markUnwatched(chat, message, copies = versions) } })
             showGestureFeedback(L.playerMarkedUnwatched)
         } else {
             onWatchedList = true
             markedWatchedHere = true
             val record = watchedRecord(manual = true)
             val item = currentItem()
+            val versions = copies
             track(App.backgroundScope.launch(com.tmplayer.data.AccountOwner(accountOwner)) {
                 runCatching {
-                    store.markWatched(record)
+                    store.markWatched(record, copies = versions)
                     settings.clearResumePosition(chat, message, item)
                 }
             })

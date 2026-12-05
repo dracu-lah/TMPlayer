@@ -81,6 +81,14 @@ class WatchedStore(private val store: DataStore<Preferences>) {
             SyncRemovals.forgetWatched(prefs, record.key)
             prefs.remove(WatchLaterStore.keyOf(record.chatId, record.messageId))
             for (copy in copies) prefs.remove(WatchLaterStore.keyOf(copy.chatId, copy.messageId))
+            // An episode is watched as a whole: every other version of it shows watched too.
+            for (along in EpisodeVersions.markedAlong(kept, copies)) {
+                val alongKey = keyOf(along.chatId, along.messageId)
+                if (prefs[alongKey] == null) {
+                    prefs[alongKey] = along.encode()
+                    SyncRemovals.forgetWatched(prefs, along.key)
+                }
+            }
             evictOldest(prefs)
         }
         // A mark made here, now, for the profile it was written for: what "Remove after
@@ -114,6 +122,7 @@ class WatchedStore(private val store: DataStore<Preferences>) {
     suspend fun markAllWatched(records: List<WatchedRecord>, copies: List<MediaItem> = emptyList()) {
         if (records.isEmpty()) return
         val fresh = HashSet<String>()
+        val byKey = copies.groupBy { VideoCopies.keyOf(it) }
         store.edit { prefs ->
             fresh.clear()
             for (record in records) {
@@ -126,11 +135,26 @@ class WatchedStore(private val store: DataStore<Preferences>) {
                     fresh += record.key
                 }
                 prefs.remove(WatchLaterStore.keyOf(record.chatId, record.messageId))
+                // The versions of the episodes marked are marked with them (not told to Remove after watching).
+                for (along in EpisodeVersions.markedAlong(record, versionsOf(record, byKey))) {
+                    val alongKey = keyOf(along.chatId, along.messageId)
+                    if (prefs[alongKey] == null) {
+                        prefs[alongKey] = along.encode()
+                        SyncRemovals.forgetWatched(prefs, along.key)
+                    }
+                }
             }
             for (copy in copies) prefs.remove(WatchLaterStore.keyOf(copy.chatId, copy.messageId))
             evictOldest(prefs)
         }
         noteMarked(fresh)
+    }
+
+    /** The copies read as the same video as [record], with [record]'s own post among them: what [EpisodeVersions.markedAlong] needs. */
+    private fun versionsOf(record: WatchedRecord, byKey: Map<String?, List<MediaItem>>): List<MediaItem> {
+        val key = VideoCopies.keyOf(record.toMediaItem()) ?: return emptyList()
+        val same = byKey[key] ?: return emptyList()
+        return same + record.toMediaItem()
     }
 
     /**

@@ -45,6 +45,11 @@ class WatchedBook(
             entries[key] = kept.encode()
             entries.remove(WatchLaterBook.keyOf(record.chatId, record.messageId))
             for (copy in copies) entries.remove(WatchLaterBook.keyOf(copy.chatId, copy.messageId))
+            // An episode is watched as a whole: every other version of it shows watched too.
+            for (along in EpisodeVersions.markedAlong(kept, copies)) {
+                val alongKey = keyOf(along.chatId, along.messageId)
+                if (entries[alongKey] == null) entries[alongKey] = along.encode()
+            }
             evictOldest(entries)
         }
         if (!record.manual) onFinished(record.key)
