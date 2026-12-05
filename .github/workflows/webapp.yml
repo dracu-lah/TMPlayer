@@ -201,7 +201,7 @@ jobs:
         run: |
           set -o pipefail
           ls -la functions/tmdb
-          npx --yes wrangler@4.149.0 pages deploy dist \
+          npx --yes wrangler@4.171.0 pages deploy dist \
             --project-name=tmplayer-webapp \
             --branch=${{ inputs.deploy == 'production' && 'main' || 'solid-preview' }} \
             --commit-hash=${{ github.sha }} \

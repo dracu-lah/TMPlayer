@@ -40,7 +40,7 @@ jobs:
         # resource" (found 2026-11-08).
         run: |
           set -o pipefail
-          npx --yes wrangler@4.149.0 deploy --config wrangler.toml | tee "$RUNNER_TEMP/deploy.log"
+          npx --yes wrangler@4.171.0 deploy --config wrangler.toml | tee "$RUNNER_TEMP/deploy.log"
 
   dry-run:
     name: Dry run
@@ -55,4 +55,4 @@ jobs:
         with:
           node-version: 24
       - name: Check the worker builds
-        run: npx --yes wrangler@4.149.0 deploy --dry-run
+        run: npx --yes wrangler@4.171.0 deploy --dry-run
