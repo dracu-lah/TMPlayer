@@ -13,6 +13,9 @@ import { renamedTitle, renameVideo } from '../copies'
 import { AUTO, canReport, changes, matchOf, planOf, type Match } from '../fix'
 import { cleanTitle, countOf, groupStep, RENAME_MAX, typed } from '../rename'
 import { noMatchOf, pickOf, setNoMatch, setPick } from '../store'
+import { hasOwnPoster, ownPosterFits, ownPosterUrl, putOwnPosters, removeOwnPosters } from '../store/ownPoster'
+import { prepare } from '../ownPosterFile'
+import { MAX_COUNT, type Refusal } from '../ownPoster'
 import type { VideoItem } from '../tg/types'
 import { canReportTitle, fixTarget as target, reportTitle, setFixTarget as setTarget, type Ref } from './fixTarget'
 import { openPosterPicker } from './PosterPicker'
@@ -27,6 +30,28 @@ export function FixSheet() {
     const [pickedLabel, setPickedLabel] = createSignal<string | null>(null)
     const [pickOthers, setPickOthers] = createSignal<VideoItem[]>([])
     const [report, setReport] = createSignal(false)
+    // "Choose your own picture": a file from this device, cut and kept in this browser only. `ownNew` is the cut
+    // picture waiting for Save, `ownGone` the viewer's "Remove", `ownShown` the picture on show (new or kept).
+    const [ownNew, setOwnNew] = createSignal<Blob | null>(null)
+    const [ownGone, setOwnGone] = createSignal(false)
+    const [ownShown, setOwnShown] = createSignal<string | null>(null)
+    const [ownWhy, setOwnWhy] = createSignal<Refusal | null>(null)
+    const [ownBusy, setOwnBusy] = createSignal(false)
+    let picker: HTMLInputElement | undefined
+    const ownKept = () => !!target() && hasOwnPoster(target()!.item.chatId, target()!.item.messageId)
+    const hasPicture = () => !ownGone() && (ownNew() !== null || ownKept())
+    const ownChanged = () => ownNew() !== null || (ownGone() && ownKept())
+    // A preview of a file chosen here is this sheet's own blob URL (revoked when replaced); a kept picture's is the store's.
+    const showOwn = (url: string | null) => {
+        const old = ownShown()
+        if (old && ownMine.has(old) && old !== url) {
+            URL.revokeObjectURL(old)
+            ownMine.delete(old)
+        }
+        if (url && ownNew()) ownMine.add(url)
+        setOwnShown(url)
+    }
+    const ownMine = new Set<string>()
     // A second press while the first is written is the same press again.
     let done = false
     let alone = false
@@ -43,6 +68,14 @@ export function FixSheet() {
             setPickedLabel(null)
             setPickOthers([])
             setReport(false)
+            setOwnNew(null)
+            setOwnGone(false)
+            setOwnWhy(null)
+            setOwnBusy(false)
+            showOwn(null)
+            if (hasOwnPoster(now.item.chatId, now.item.messageId)) {
+                void ownPosterUrl(now.item.chatId, now.item.messageId).then((url) => target() === now && !ownNew() && setOwnShown(url))
+            }
             find()
             dialog.showModal()
             field?.focus()
@@ -83,7 +116,7 @@ export function FixSheet() {
         if (!now || !p || done) return
         done = true
         const sending = report() && reportable()
-        if (changes(p)) {
+        if (changes(p) || ownChanged()) {
             const others = await group
             if (groupStep(others, alone) === 'ask') {
                 // The others were not found: say so and keep the sheet; Save again fixes this copy only, Try again looks once more.
@@ -92,6 +125,16 @@ export function FixSheet() {
                 return
             }
             const files: Ref[] = [now.item, ...(others ?? [])]
+            // The picture first: if this browser will not keep it nothing else is half written, and the sheet stays to say so.
+            const chosen = ownNew()
+            if (chosen) {
+                const kept = await putOwnPosters(files, chosen)
+                if (kept !== 'done') {
+                    setOwnWhy(kept === 'full' ? 'full' : 'space')
+                    done = false
+                    return
+                }
+            } else if (ownGone() && ownKept()) removeOwnPosters(files)
             if (p.rename) renameVideo(now.item, p.rename === 'reset' ? null : cleanTitle(value()), others ?? [])
             if (p.match?.kind === 'pick') setPick([...files, ...pickOthers()], p.match.pick)
             else if (p.match?.kind === 'none') setNoMatch(files, true)
@@ -115,6 +158,33 @@ export function FixSheet() {
             },
             onReset: match().kind === 'pick' ? () => setMatch(AUTO) : undefined,
         })
+    }
+    // A file chosen: checked by its bytes, cut and kept for Save; a refusal is a plain sentence under the line.
+    const chooseFile = async (file: File | undefined) => {
+        const now = target()
+        if (!file || !now) return
+        setOwnWhy(null)
+        if (!ownPosterFits([now.item])) return void setOwnWhy('full')
+        setOwnBusy(true)
+        const made = await prepare(file)
+        setOwnBusy(false)
+        if (target() !== now) return
+        if (!made.ok) return void setOwnWhy(made.why)
+        setOwnNew(made.jpeg)
+        setOwnGone(false)
+        showOwn(URL.createObjectURL(made.jpeg))
+    }
+    const removeOwn = () => {
+        setOwnNew(null)
+        setOwnGone(true)
+        setOwnWhy(null)
+        showOwn(null)
+    }
+    const ownWords = () => {
+        const why = ownWhy()
+        if (why) return t(`fix.own_err_${why}`, { count: MAX_COUNT })
+        if (ownNew()) return t('fix.own_unsaved')
+        return hasPicture() ? t('fix.own_change_detail') : t('fix.own_detail')
     }
     const lines = () => [
         { kind: 'auto' as const, label: t('fix.automatic'), detail: t('fix.automatic_detail'), run: () => setMatch(AUTO) },
@@ -205,6 +275,40 @@ export function FixSheet() {
                         </For>
                     </div>
 
+                    <h3 class="fix-heading" id="fix-own">{t('fix.own_section')}</h3>
+                    <div class="fix-own" role="group" aria-labelledby="fix-own">
+                        <Show when={hasPicture() && ownShown()}>
+                            <img class="fix-own-preview" src={ownShown()!} alt={t('fix.own_picture')} width="72" height="108" />
+                        </Show>
+                        <div class="fix-own-text">
+                            <p class="muted small" role="status" aria-live="polite" data-own-note>
+                                {ownWords()}
+                            </p>
+                            <input
+                                ref={picker}
+                                class="fix-own-input"
+                                type="file"
+                                accept="image/jpeg,image/png,image/webp"
+                                hidden
+                                aria-label={t('fix.own')}
+                                onChange={(e) => {
+                                    const file = e.currentTarget.files?.[0]
+                                    // The same file again must fire again.
+                                    e.currentTarget.value = ''
+                                    void chooseFile(file)
+                                }}
+                            />
+                            <div class="fix-own-buttons">
+                                <button class="link" type="button" data-own="choose" disabled={ownBusy()} onClick={() => picker?.click()}>
+                                    {hasPicture() ? t('fix.own_change') : t('fix.own')}
+                                </button>
+                                <Show when={hasPicture()}>
+                                    <button class="link" type="button" data-own="remove" onClick={removeOwn}>{t('fix.own_remove')}</button>
+                                </Show>
+                            </div>
+                        </div>
+                    </div>
+
                     <Show when={canReportTitle()}>
                         <h3 class="fix-heading">{t('fix.report')}</h3>
                         <label class="choice-others fix-report">
@@ -218,7 +322,7 @@ export function FixSheet() {
 
                     <div class="confirm-buttons rename-buttons">
                         <button class="link" type="button" onClick={close}>{t('common.cancel')}</button>
-                        <button class="primary" type="submit" disabled={!plan() || (!changes(plan()!) && !(report() && reportable()))}>{t('fix.save')}</button>
+                        <button class="primary" type="submit" disabled={!plan() || (!changes(plan()!) && !ownChanged() && !(report() && reportable()))}>{t('fix.save')}</button>
                     </div>
                 </form>
             </Show>

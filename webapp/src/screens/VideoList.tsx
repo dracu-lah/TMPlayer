@@ -3,6 +3,7 @@ import { A, useNavigate } from '@solidjs/router'
 import { PlayCircleIcon, PlayIcon } from '@hugeicons/core-free-icons'
 import { Icon } from '../ui/Icon'
 import { resumes, settings, watchedTick } from '../store'
+import { hasOwnPoster, ownPosterUrl } from '../store/ownPoster'
 import { AskGate, useCardThumb } from './cardAsk'
 import { coverBackground } from './cover'
 import { isPromoCover, useObservedCovers } from './promo'
@@ -68,7 +69,7 @@ const cardPath = (v: VideoItem, direct?: boolean) => (direct ? watchPath(v) : de
  * a pointer over the card shows Play in the middle, which plays at once past the video's page
  * (the desktop app's poster hover).
  */
-function CardArt(props: { thumb: string | null; cover?: string | null; title: string; poster: PosterAsk | null; tile?: string; badge?: string | null; progress?: number; onPlay?: (e: MouseEvent) => void }) {
+function CardArt(props: { own?: { chatId: number; messageId: number }; thumb: string | null; cover?: string | null; title: string; poster: PosterAsk | null; tile?: string; badge?: string | null; progress?: number; onPlay?: (e: MouseEvent) => void }) {
     let el!: HTMLDivElement
     const [src, setSrc] = createSignal<string | null>(null)
     const [picture, setPicture] = createSignal<string | null>(null)
@@ -77,6 +78,13 @@ function CardArt(props: { thumb: string | null; cover?: string | null; title: st
     const { seen } = useCardThumb({ el: () => el, thumb: () => props.thumb, skip: () => isPromoCover(props.cover), open: useContext(AskGate), onUrl: setSrc })
     createEffect(() => {
         const ask = props.poster
+        // The picture the viewer chose for this video ("Fix this video"), kept in this browser: over TMDB's, and shown with posters off too.
+        const own = props.own
+        if (own && seen() && hasOwnPoster(own.chatId, own.messageId)) {
+            let live = true
+            void ownPosterUrl(own.chatId, own.messageId).then((url) => live && url && setPicture(url))
+            return onCleanup(() => (live = false))
+        }
         if (!seen() || !ask || !settings().posters) return void setPicture(null)
         let live = true
         // The size the card is drawn at, so a phone's small cards take the lighter file.
@@ -239,7 +247,7 @@ export function Card(props: { card: CardData; progress?: number; replace?: boole
     }
     return (
         <A class="card" {...cardLink(props.card.item, props.direct, props.replace, props.history, props.card.versions, props.card.show ? null : props.card.title)}>
-            <CardArt thumb={props.card.item.thumb} cover={props.card.item.cover} title={props.card.title} poster={askOf(props.card.item)} tile={props.card.item.tile} badge={props.card.badge} progress={props.progress} onPlay={play} />
+            <CardArt own={props.card.item} thumb={props.card.item.thumb} cover={props.card.item.cover} title={props.card.title} poster={askOf(props.card.item)} tile={props.card.item.tile} badge={props.card.badge} progress={props.progress} onPlay={play} />
             {/* Under the card, as the apps write it (two lines kept, so the facts line up along a row). */}
             <div class="card-name">{props.card.title}</div>
             <div class="card-facts">{props.card.facts}</div>
