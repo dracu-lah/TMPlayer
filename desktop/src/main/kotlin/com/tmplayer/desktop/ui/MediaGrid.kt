@@ -512,6 +512,7 @@ fun MediaGridPage(state: ShellState, chat: ChatSummary) {
                 loadingMore = content.loadingMore,
                 footerSlow = { SlowAnswerLine(content.items.size, onRetry = model::retryMore) },
                 scrollLabel = { key -> entryByKey[key]?.let { com.tmplayer.ui.browse.ScrollLabels.video(it, shownSort, s) } },
+                archives = content.archives,
                 // Compressed files named like videos follow the videos, greyed with why (U10).
                 footer = if (!content.moreFailed && content.archives.isEmpty() && content.searchNote == null && shownHidden == 0 && !workShown(work)) null else {
                     {
@@ -701,6 +702,8 @@ internal fun VideoGrid(
     footerSlow: (@Composable () -> Unit)? = null,
     /** The fast scroller's bubble for a cell's key (`media-<id>`), or null for none. */
     scrollLabel: ((Any) -> String?)? = null,
+    /** The chat's archives under the cells, which a selection says it cannot pick ([com.tmplayer.data.SelectionMix]). */
+    archives: List<com.tmplayer.data.ArchiveFile> = emptyList(),
 ) {
     val watch = if (series.isEmpty()) null else rememberSeriesWatch(state)
     // Every file on its own, episodes included: a chat lists what was posted, one by one.
@@ -771,7 +774,7 @@ internal fun VideoGrid(
             )
         }
         if (selection.active) {
-            SelectionBar(state, selection, items, chatTitle, index, Modifier.align(Alignment.BottomCenter).padding(bottom = 16.dp))
+            SelectionBar(state, selection, items, chatTitle, index, Modifier.align(Alignment.BottomCenter).padding(bottom = 16.dp), archives = archives)
         } else if (bottomBar != null) {
             Box(Modifier.align(Alignment.BottomCenter)) { bottomBar() }
         }
@@ -1333,8 +1336,11 @@ internal fun Poster(
             }
             // The top end corner: the caller's mark, else on a poster the resolution (720p and up, FormatFacts.tileTag).
             val quality = remember(item.width, item.height, item.fileName, item.title) { com.tmplayer.data.FormatFacts.tileTag(item) }
+            // A video cut into parts says how many, a lone ZIP or RAR its kind (Archives.badge).
+            val partMark = remember(item.fileName, item.pieces) { com.tmplayer.data.Archives.badge(item) }
             if (!showing) when {
                 badge != null -> Box(Modifier.align(Alignment.TopEnd).padding(TileBadgeInset)) { badge() }
+                partMark != null -> TileBadge(partMark, Modifier.align(Alignment.TopEnd).padding(TileBadgeInset))
                 // Only on its own: two chips across a narrow poster would meet in the middle.
                 poster && quality != null && !selected && record == null && download == null && !item.onDevice && !finished -> com.tmplayer.ui.components.FormatBadge(quality, Modifier.align(Alignment.TopEnd).padding(TileBadgeInset), onArt = true)
             }
@@ -1786,11 +1792,11 @@ internal fun ArchiveList(archives: List<com.tmplayer.data.ArchiveFile>, noVideos
                     Icon(TmIcons.Archive, contentDescription = null, tint = Tone.muted, modifier = Modifier.size(22.dp))
                     Spacer(Modifier.width(16.dp))
                     Column(Modifier.weight(1f)) {
-                        Text(file.fileName.ifBlank { file.kind.label }, maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
+                        Text(file.fileName.ifBlank { com.tmplayer.data.Archives.label(file.kind) }, maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
                         Text(file.reason, color = Tone.muted, style = MaterialTheme.typography.bodySmall)
                     }
                     Spacer(Modifier.width(12.dp))
-                    Text(listOfNotNull(file.kind.label, size).joinToString(" · "), color = Tone.muted, style = MaterialTheme.typography.bodySmall)
+                    Text(listOfNotNull(com.tmplayer.data.Archives.badge(file.fileName) ?: com.tmplayer.data.Archives.label(file.kind), size).joinToString(" · "), color = Tone.muted, style = MaterialTheme.typography.bodySmall)
                 }
             }
         }

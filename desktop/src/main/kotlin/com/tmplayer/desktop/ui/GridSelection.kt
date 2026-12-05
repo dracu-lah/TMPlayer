@@ -1,8 +1,10 @@
 package com.tmplayer.desktop.ui
 
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.material3.Button
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
@@ -13,6 +15,7 @@ import androidx.compose.runtime.Stable
 import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.staticCompositionLocalOf
@@ -168,11 +171,15 @@ internal fun SelectionBar(
     chatTitle: String,
     index: Map<String, ResumeRecord>,
     modifier: Modifier = Modifier,
+    /** The chat's archives, which cannot be picked: said with the cut videos that are picked whole. */
+    archives: List<com.tmplayer.data.ArchiveFile> = emptyList(),
 ) {
     val s = LocalStrings.current
     val scope = rememberCoroutineScope()
     val toast = rememberToast()
+    val mixNote = remember(items, archives) { com.tmplayer.data.SelectionMix.of(items, archives).note }
     Surface(shape = MaterialTheme.shapes.large, color = Tone.surfaceHigh, tonalElevation = 6.dp, modifier = modifier) {
+      Column(Modifier.widthIn(max = 640.dp)) {
         Row(
             Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
             verticalAlignment = Alignment.CenterVertically,
@@ -191,6 +198,15 @@ internal fun SelectionBar(
                 }
             }) { Text(s.browseDownloadSelected) }
         }
+        if (mixNote != null) {
+            Text(
+                mixNote,
+                style = MaterialTheme.typography.bodySmall,
+                color = Tone.muted,
+                modifier = Modifier.padding(start = 16.dp, end = 16.dp, bottom = 8.dp),
+            )
+        }
+      }
     }
 }
 

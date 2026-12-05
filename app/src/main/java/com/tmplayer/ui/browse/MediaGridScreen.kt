@@ -746,6 +746,9 @@ fun MediaGridScreen(
             // Self-destructing videos are left out (only Telegram opens them): a quiet line says so.
             val selfDestructing by viewModel.selfDestructing.collectAsStateWithLifecycle()
             val selfDestructNote = query.isBlank() && selfDestructing > 0
+            // What ticking mixes in (WP: archives and cut videos): archives cannot be picked and a cut
+            // video is picked with all its parts, said above the tiles while ticking.
+            val mixNote = if (selecting) remember(list.items, list.archives) { com.tmplayer.data.SelectionMix.of(list.items, list.archives).note } else null
             val courseHeader: @Composable () -> Unit = {
                 if (filterNote) {
                     FilterNote(
@@ -770,6 +773,14 @@ fun MediaGridScreen(
                 if (selfDestructNote) {
                     Text(
                         s.gridSelfDestructingHidden(selfDestructing),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = Tone.muted,
+                        modifier = Modifier.padding(horizontal = if (touch) 4.dp else 0.dp).padding(bottom = 6.dp),
+                    )
+                }
+                if (mixNote != null) {
+                    Text(
+                        mixNote,
                         style = MaterialTheme.typography.bodySmall,
                         color = Tone.muted,
                         modifier = Modifier.padding(horizontal = if (touch) 4.dp else 0.dp).padding(bottom = 6.dp),
@@ -897,7 +908,7 @@ fun MediaGridScreen(
                     if (metaNotice) {
                         item(key = "meta-notice", span = { GridItemSpan(maxLineSpan) }) { metaNoticeCard() }
                     }
-                    if (course != null || loadedOnly || filterNote || selfDestructNote) {
+                    if (course != null || loadedOnly || filterNote || selfDestructNote || mixNote != null) {
                         item(key = "course", span = { GridItemSpan(maxLineSpan) }) { courseHeader() }
                     }
                     if (hidesAll) {
@@ -1213,7 +1224,7 @@ fun MediaGridScreen(
                 if (at < 0) return@scroll false
                 // The notes the listing may start with are items of their own.
                 val lead = (if (metaNotice) 1 else 0) +
-                    (if (course != null || loadedOnly || filterNote || selfDestructNote) 1 else 0) +
+                    (if (course != null || loadedOnly || filterNote || selfDestructNote || mixNote != null) 1 else 0) +
                     (if (hidesAll) 1 else 0)
                 gridState.scrollToItem(lead + at)
                 true
@@ -2952,8 +2963,12 @@ private fun MediaArt(
         // from the stated size, else the name: FormatFacts.tileTag), which a film's card shows
         // where a video's carries it in its line of facts.
         val quality = remember(item.width, item.height, item.fileName, item.title) { com.tmplayer.data.FormatFacts.tileTag(item) }
+        // A video cut into parts says how many, a lone ZIP or RAR its kind (Archives.badge): the same
+        // words as the archive rows, the desktop and the web.
+        val partMark = remember(item.fileName, item.pieces) { com.tmplayer.data.Archives.badge(item) }
         when {
             badge != null -> Box(Modifier.align(Alignment.TopEnd).padding(inset)) { badge() }
+            partMark != null -> TileBadge(partMark, Modifier.align(Alignment.TopEnd).padding(inset))
             // Only on its own: two chips across a narrow poster would meet in the middle.
             poster && !thumb && quality != null && waiting == null && !item.onDevice && !finished -> com.tmplayer.ui.components.FormatBadge(quality, Modifier.align(Alignment.TopEnd).padding(inset), onArt = true)
         }
