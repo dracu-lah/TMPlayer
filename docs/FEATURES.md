@@ -200,9 +200,27 @@ PowerShell line (`irm https://tmplayer.org/install.ps1 | iex`) installs it with 
 
 ## What it is not
 
-It hosts nothing, indexes nothing and uploads nothing. There is no server, no bot, and no account
+It hosts nothing, indexes nothing and uploads no videos. There is no server, no bot, and no account
 except your own. It shows you media from chats you already joined, and what you do with that is
 your responsibility.
 
 It is also not a general Telegram client. You cannot read messages, reply, or send anything. It
 plays videos, and that is all it does.
+
+**It does not manipulate your Telegram.** It never sends messages, forwards, joins, reports, marks
+anything as read or starts live streams, and never changes your chats, folders or contacts. The
+only things it writes to Telegram, each on purpose and listed on the
+[privacy page](https://tmplayer.org/privacy/):
+
+- the optional sync file in your own Saved Messages (or a private channel of your own you chose);
+- the settings backup posted to your own Saved Messages when you sign out, if you leave the box ticked;
+- ending other sessions in Devices, only when you tap it and confirm;
+- opening and closing the chat on screen, which Telegram needs to deliver its videos, without
+  marking anything read;
+- Telegram's sponsored messages: where Telegram serves an ad in a public channel, TMPlayer shows it
+  and tells Telegram it was seen, tapped or reported, as Telegram's terms require. The Google Play
+  listing says "Contains ads" for that reason. The optional Supporter purchase (Google Play only,
+  one time, a thank-you and a badge, nothing locked) does not hide them.
+
+Your own poster picture stays on the device, and the TV subtitle file browser reads only the folder
+you open (the storage permission is asked up to Android 12 only); neither is sent anywhere.

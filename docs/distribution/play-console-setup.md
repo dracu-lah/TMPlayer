@@ -119,7 +119,7 @@ image, so none of this was run by Claude; the app's states are covered by `Suppo
 - **Title:** `TMPlayer` (30 max). Never "Telegram" in the title (Telegram API terms 2.3).
 - **Short description (80):** `Play the videos in your Telegram chats on Android TV, phone and PC. Unofficial.`
 - **Full description (4,000):** paste [play-full-description.txt](play-full-description.txt)
-  (3,981 characters). It is the F-Droid master with the last paragraph but one rewritten for Play:
+  (3,990 characters). It is the F-Droid master with the last paragraph but one rewritten for Play:
   the Telegram API statement (terms 2.2), every monetisation method (terms 3.1 and 3.2: the
   optional one-time Supporter purchase, and Telegram's sponsored messages), and no Buy Me a
   Coffee or UPI link (Play bans outside payment prompts). The last line keeps "unofficial ... not
@@ -186,6 +186,12 @@ both before every submission. "Collected" means it leaves the device.
 - **Processed ephemerally:** No (crash reports up to 90 days, uploads 30 days).
 - **Telegram:** the session, chats and media go between the device and Telegram directly; the
   developer receives none of it, so it is not "collected" by the developer.
+  The writes TMPlayer makes to Telegram (the opt in sync file in the user's own Saved Messages or
+  private channel, the sign out backup, ending a session the user taps, telling Telegram which chat
+  is open, and the sponsored message seen, tap and report signals) go to Telegram, never to the
+  developer; the privacy page lists them under "What TMPlayer does to your Telegram" and
+  `TelegramWritesPolicyTest` keeps the list closed. Do not describe the app as "read only" in any
+  answer or text.
 - **YouTube trailers:** loaded only when the viewer opens one; YouTube sees what an embedded player
   sees. Read the form's question on third party SDKs and embedded content before submitting
   ([play.md](play.md), Data safety after S1).

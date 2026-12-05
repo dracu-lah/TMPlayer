@@ -35,7 +35,7 @@ Playing well:
 Keep my place on all my devices:
 - Optional, off until you say yes. Where you stopped, what you watched, Watch later, favourites, bookmarks and the titles you fixed are kept in one small file in your own Saved Messages, so your phone, TV and computer agree. There is no TMPlayer server in between.
 
-Free, with no ads of its own, no analytics and no server run by the developer. TMPlayer talks to Telegram directly through TDLib, Telegram's own library, and your data stays on your devices. Optional lookups for posters, subtitles and skip times send only a title or an id, never your videos or anything from Telegram. If it is useful to you, you can support it through Buy Me a Coffee or UPI; nothing is locked behind it.
+Free, with no ads of its own, no analytics and no server run by the developer. TMPlayer talks to Telegram directly through TDLib, Telegram's own library, and never sends or marks anything read. Optional lookups for posters, subtitles and skip times send only a title or an id, never your videos or anything from Telegram. If it is useful to you, you can support it through Buy Me a Coffee or UPI; nothing is locked behind it.
 
 TMPlayer only plays what is already in your chats. Use it with videos you are allowed to watch.
 
