@@ -14,6 +14,7 @@ import com.tmplayer.data.ContentProtection
 import com.tmplayer.data.DeviceForm
 import com.tmplayer.data.EpisodeNeighbours
 import com.tmplayer.data.EpisodeTag
+import com.tmplayer.data.EpisodeVersions
 import com.tmplayer.data.FormatFacts
 import com.tmplayer.data.Fuzzy
 import com.tmplayer.data.GlobalSearch
@@ -862,6 +863,30 @@ fun habitNoted(habit: String?, height: Int?): String = QualityHabit.decode(habit
  */
 fun versionCount(copies: Array<Video>): Int =
     if (copies.size < 2) 1 else VideoCopies.distinctFiles(copies.map(::toItem), null).size.coerceAtLeast(1)
+
+/**
+ * The quality versions of one episode ([copies]: every file of it, [WebEpisode.copies]), best first
+ * as the apps' picker lists them (height, bitrate, size: [EpisodeVersions.byQuality]), each with
+ * its label. The same file posted twice is one version. Empty for no copies. The null gate is on
+ * purpose, as in [versionCount].
+ */
+fun episodeVersions(copies: Array<Video>): Array<WebVersion> =
+    EpisodeVersions.ordered(copies.map(::toItem), null).map { version ->
+        plain<WebVersion>(
+            "id" to version.item.id,
+            "label" to version.label,
+            "height" to version.height,
+            "otherLanguage" to version.otherLanguage,
+        )
+    }.toTypedArray()
+
+/**
+ * Where version B of an episode resumes from the place [positionMs] saved in version A: the same
+ * moment where the lengths (seconds) match within 1.5% or 20 s, else null, and B starts from its own
+ * place ([EpisodeVersions.carried]).
+ */
+fun episodeCarry(positionMs: Double, fromSec: Double, toSec: Double): Double? =
+    EpisodeVersions.carried(positionMs.toLong(), fromSec.toInt(), toSec.toInt())?.toDouble()
 
 // ---- the chat's language as a hint for the poster lookup (HX24) -----------------------------------
 

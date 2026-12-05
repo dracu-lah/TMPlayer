@@ -6,6 +6,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import com.tmplayer.data.CustomPosters
 import com.tmplayer.data.MatchChoice
 import com.tmplayer.data.MediaItem
 import com.tmplayer.data.SeriesShelf
@@ -18,6 +19,8 @@ import com.tmplayer.data.VideoFix
 import com.tmplayer.online.MetaInfo
 import com.tmplayer.online.PosterChoice
 import com.tmplayer.ui.i18n.LocalStrings
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 
 /*
  * "Fix this video" (2026-12-05): what the phone's and television's sheet (`FixVideoSheet` in the
@@ -53,6 +56,51 @@ class FixVideoState internal constructor(
 
     /** The nested "Choose the right title" list is up. Back closes it first. */
     var picking by mutableStateOf(false)
+
+    /** The picture chosen in this sheet, as it will be stored (a JPEG), until Save writes it. */
+    var ownJpeg by mutableStateOf<ByteArray?>(null)
+        private set
+
+    /** That picture decoded, the crop the viewer sees. */
+    var ownPreview by mutableStateOf<androidx.compose.ui.graphics.ImageBitmap?>(null)
+        private set
+
+    /** Why the last file chosen was not taken, shown under the line; cleared by the next try. */
+    var ownFault by mutableStateOf<OwnPosterFault?>(null)
+
+    /** A file is being read and prepared (a big photo takes a moment). */
+    var ownBusy by mutableStateOf(false)
+
+    /** How many files this tile stands for (its copies and pieces): the one picture is kept for each. */
+    val ownCopies: Int = VideoCorrections.filesOf(item).size
+
+    /** A file chosen: ready to keep after Save, or the plain reason it is not. */
+    fun chooseOwn(prep: OwnPosterPrep) {
+        ownBusy = false
+        when (prep) {
+            is OwnPosterPrep.Refused -> ownFault = prep.fault
+            is OwnPosterPrep.Ready -> {
+                // Counted now, so the viewer hears about the limit here and not after Save.
+                val ids = VideoCorrections.filesOf(item).map { it.id }
+                if (!CustomPosters.fits(ids)) {
+                    ownFault = OwnPosterFault.Full
+                    return
+                }
+                ownFault = null
+                ownJpeg = prep.jpeg
+                ownPreview = prep.preview
+                fix = fix.withOwnPoster()
+            }
+        }
+    }
+
+    /** "Remove your picture", or taking back the one just chosen. */
+    fun removeOwn() {
+        ownFault = null
+        ownJpeg = null
+        ownPreview = null
+        fix = fix.withoutOwnPoster()
+    }
 
     /** Saved once: a second press while the first is being written is the same press. */
     var saved by mutableStateOf(false)
@@ -123,6 +171,30 @@ fun fixPickedDetail(state: FixVideoState): String {
     return if (title != null) s.fixPickedNow(title) else s.fixPickedDetail
 }
 
+/** The "Choose your own picture" line's title: Change once one is held or chosen. */
+@Composable
+fun fixOwnLabel(state: FixVideoState): String {
+    val s = LocalStrings.current
+    return if (state.fix.ownPoster) s.fixOwnChange else s.fixOwn
+}
+
+/**
+ * That line's second line: why the last file was refused, else what the picture will do. Always says
+ * it stays on this device, and, for a tile of several copies, that all of them get it.
+ */
+@Composable
+fun fixOwnDetail(state: FixVideoState): String {
+    val s = LocalStrings.current
+    val fault = state.ownFault
+    if (fault != null) return ownPosterMessage(fault, s)
+    val base = when {
+        state.ownJpeg != null -> s.fixOwnUnsaved
+        state.fix.ownPoster -> s.fixOwnChangeDetail
+        else -> s.fixOwnDetail
+    }
+    return if (state.ownCopies > 1) "$base ${s.fixOwnCopies(state.ownCopies)}." else base
+}
+
 /**
  * The report line's second line. Once there is a title to send, the exact two lines that would go
  * (the file name with private parts taken out, then the title), before anything else; until then,
@@ -146,8 +218,21 @@ fun fixReportDetail(state: FixVideoState): String {
  * follow, and nothing at all when nothing changed (no stamp moves, so sync is not disturbed). Then,
  * where the viewer ticked it, the review that shows the exact pair before anything is sent.
  */
-suspend fun saveFix(settings: SettingsStore, state: FixVideoState, chatName: String?) {
-    val fix = state.fix
+suspend fun saveFix(settings: SettingsStore, state: FixVideoState, chatName: String?): OwnPosterFault? {
+    var fix = state.fix
+    var fault: OwnPosterFault? = null
+    if (fix.ownPosterNew) {
+        // The picture first, so a correction never says "own picture" for a file that was not written;
+        // a failure keeps everything else and tells the viewer, the match and name still save.
+        val jpeg = state.ownJpeg
+        val put = if (jpeg == null) CustomPosters.Put.Failed else withContext(Dispatchers.IO) {
+            CustomPosters.put(VideoCorrections.filesOf(state.item).map { it.id }, jpeg)
+        }
+        if (put != CustomPosters.Put.Done) {
+            fault = faultOf(put)
+            fix = fix.copy(ownPoster = fix.startOwnPoster, ownPosterNew = false)
+        }
+    }
     if (fix.changed) {
         settings.correct(VideoCorrections.filesOf(state.item)) { fix.applyTo(it) }
         val picked = fix.match as? MatchChoice.Picked
@@ -158,4 +243,5 @@ suspend fun saveFix(settings: SettingsStore, state: FixVideoState, chatName: Str
     fix.reportTitle()?.let { title ->
         TitleReports.askAfterRename(state.item, shownBefore = fix.automaticName, newTitle = title, chatName = chatName, force = true)
     }
+    return fault
 }

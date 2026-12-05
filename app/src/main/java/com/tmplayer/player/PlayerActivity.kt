@@ -433,9 +433,56 @@ class PlayerActivity : FragmentActivity(), TrackPickerHost {
     /** Subtitle files loaded from the phone; a field because its picker registers before start. */
     private val subtitleFiles = SubtitleFiles(this, { player }, { showGestureFeedback(it) }).also { files ->
         // A file of the viewer's own, or one from the chat, replaces any online pick remembered for this video (HX25).
-        files.onViewerChose = { OnlineSubtitles.current?.forgetPick(com.tmplayer.online.SubtitlePicks.keysOf(currentItem())) }
+        files.onViewerChose = {
+            val keys = com.tmplayer.online.SubtitlePicks.keysOf(currentItem())
+            OnlineSubtitles.current?.forgetPick(keys)
+            runCatching { filePicks.forget(keys) }
+        }
+        // A file from the device (the phone's picker or the television's browser) is remembered for this video.
+        files.onFilePicked = { file, name -> rememberFilePick(file, name) }
         // A growing translation is swapped in only when no scrub is under way (the swap rebuffers the video).
         files.isScrubbing = { controls?.isScrubbing == true || gestureScrubbing }
+    }
+
+    /** The subtitle file the viewer loaded from the device for each video, kept on this device only (see [FileSubtitlePicks]). */
+    private val filePicks by lazy { com.tmplayer.online.FileSubtitlePicks(File(filesDir, "online/file-picks.json")) }
+
+    /** The video's remembered subtitle file has been looked for: once per video. */
+    private var filePickChecked = false
+
+    private fun rememberFilePick(file: File, name: String) {
+        val keys = com.tmplayer.online.SubtitlePicks.keysOf(currentItem())
+        if (keys.isEmpty()) return
+        // A copy of up to 4 MB and a hash: not on the main thread.
+        lifecycleScope.launch(Dispatchers.IO) { runCatching { filePicks.remember(keys, name, file) } }
+    }
+
+    /**
+     * The subtitle file the viewer loaded from the device for this video before comes back by itself,
+     * as an online pick does (HX25), from its own copy. Not when an online pick is remembered too
+     * (choosing either forgets the other, so that is a stale state), and never a download or a
+     * network call: the copy is on the disk or there is nothing to do.
+     */
+    private fun restoreRememberedFile(current: Tracks) {
+        if (filePickChecked || current.groups.isEmpty() || player == null) return
+        filePickChecked = true
+        val keys = com.tmplayer.online.SubtitlePicks.keysOf(currentItem())
+        if (keys.isEmpty()) return
+        lifecycleScope.launch {
+            try {
+                val pick = withContext(Dispatchers.IO) {
+                    if (OnlineSubtitles.current?.picks?.recall(keys) != null) null else filePicks.recall(keys)
+                } ?: return@launch
+                if (isFinishing || isDestroyed || player == null) return@launch
+                suggestHandled = true
+                pickRestored = true
+                subtitleFiles.attachFile(pick.kept, pick.name, fromDevice = true)
+            } catch (e: kotlin.coroutines.cancellation.CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                com.tmplayer.platform.JobFailures.handle("restoreSubtitleFile", e)
+            }
+        }
     }
 
     /** A swipe scrub is under way (set by the gestures); see [SubtitleFiles.isScrubbing]. */
@@ -784,6 +831,7 @@ class PlayerActivity : FragmentActivity(), TrackPickerHost {
         suggestAction = null
         suggestHandled = false
         pickRestored = false
+        filePickChecked = false
         suggestMeteredOk = false
         suggestBusy = false
         suggestHits = emptyList()
@@ -2874,6 +2922,9 @@ class PlayerActivity : FragmentActivity(), TrackPickerHost {
         val heapMb = manager.memoryClass
         return when {
             manager.isLowRamDevice || heapMb < LOW_HEAP_MB -> LOW_RAM_BUFFER_BYTES
+            // A 32-bit process on about 2 GB, whatever heap it is given (TMP-8H4B): the device's
+            // memory, not the heap, is what ran out.
+            com.tmplayer.data.LowEndProbe.isMemoryTight(this) -> LOW_RAM_BUFFER_BYTES
             // A TV stick or box reports a roomy heap but has 1 to 2 GB in all, shared with the
             // decoder and the picture: 1.27.1's 20 MB played there, the 64 MB that followed lagged.
             FormFactor.isTv(this) && heapMb < LARGE_HEAP_MB -> LOW_RAM_BUFFER_BYTES
@@ -3106,7 +3157,8 @@ class PlayerActivity : FragmentActivity(), TrackPickerHost {
         val backend: EngineBackend = when (kind) {
             com.tmplayer.data.PlayerEngine.Vlc -> {
                 val manager = getSystemService(Context.ACTIVITY_SERVICE) as? android.app.ActivityManager
-                val lowMemory = manager == null || manager.isLowRamDevice || manager.memoryClass < LOW_HEAP_MB
+                val lowMemory = manager == null || manager.isLowRamDevice || manager.memoryClass < LOW_HEAP_MB ||
+                    com.tmplayer.data.LowEndProbe.isMemoryTight(this)
                 val options = VlcOptions(hardwareDecoding = videoDecoder != com.tmplayer.data.VideoDecoder.Software, lowMemory = lowMemory, subtitleStyle = subtitleStyle)
                 VlcRuntime.backend(this, options) ?: run {
                     EngineAvailability.markLoadFailed(this)
@@ -3415,7 +3467,7 @@ class PlayerActivity : FragmentActivity(), TrackPickerHost {
         val failure = if (vlcRunning) {
             if (vlcStreamFailed) EngineFailure.Source else EngineFailure.Decoder
         } else {
-            EngineFailures.of(error.errorCode)
+            EngineFailures.of(error)
         }
         Log.w(START_TAG, "Engine ${running.key} failed (${failure.name}, ${error.errorCodeName}) on file $fileId")
         if (failure == EngineFailure.Decoder) {
@@ -4047,7 +4099,7 @@ class PlayerActivity : FragmentActivity(), TrackPickerHost {
         if (copy.id == currentItem().id) return
         val at = playing?.currentPosition ?: 0L
         val from = playing?.duration?.takeIf { it > 0 } ?: durationSec * 1000L
-        VideoCopies.carryOver(at, from, copy.durationSec * 1000L)?.takeIf { it > 0 }?.let {
+        VideoCopies.carryFor(copy, at, from, copy.durationSec * 1000L)?.takeIf { it > 0 }?.let {
             BookmarkJump.request(copy.chatId, copy.messageId, it)
         }
         // A copy the player took by itself for smoothness is not the viewer's pick.
@@ -4979,12 +5031,14 @@ class PlayerActivity : FragmentActivity(), TrackPickerHost {
         // constructor gets round to it.
         val maskHdr10Plus = HevcHdr10PlusMasker.affectedDevice(android.os.Build.MANUFACTURER, android.os.Build.MODEL)
         val fireTv = DeviceQuirks.isFireTv(this@PlayerActivity)
-        // Null on a normal device: NextLib's one thread per core, as before.
+        // Null on a normal device: NextLib's one thread per core, as before. A 32-bit process on
+        // about 2 GB counts as well (TMP-8H4B): each frame thread holds frames of its own, and
+        // that TV's FFmpeg on all four cores is what it was killed for memory beside.
         val ffmpegVideoThreads = com.tmplayer.data.LowEndDevice.softwareVideoThreads(
             Runtime.getRuntime().availableProcessors(),
-            com.tmplayer.data.LowEndProbe.isLowEnd(this@PlayerActivity),
+            com.tmplayer.data.LowEndProbe.isMemoryTight(this@PlayerActivity),
         )
-        if (ffmpegVideoThreads != null) Log.i(START_TAG, "Low-end device: FFmpeg video decodes on $ffmpegVideoThreads threads")
+        if (ffmpegVideoThreads != null) Log.i(START_TAG, "Low-end or tight memory device: FFmpeg video decodes on $ffmpegVideoThreads threads")
         // The remedy ladder's path for this build: decoder names left out, queueing, software first ([DecoderPolicy]).
         val policy = decoderPolicyForBuild().also {
             builtPolicy = it
@@ -5895,6 +5949,7 @@ class PlayerActivity : FragmentActivity(), TrackPickerHost {
             if (checkSoftwareDecode(tracks)) return
             restoreResumeTracks(tracks)
             applySettingsSubtitles(tracks)
+            restoreRememberedFile(tracks)
             restoreRememberedSubtitle(tracks)
             rememberTracks(tracks)
             subtitleFiles.onTracksChanged(tracks)
@@ -6009,6 +6064,11 @@ class PlayerActivity : FragmentActivity(), TrackPickerHost {
                     if (!controlsShownOnStart) {
                         controlsShownOnStart = true
                         controls?.show()
+                        // The picture is up, so the loader's art is done with: on a tight device
+                        // Home's posters go too (up to an eighth of the heap in bitmaps that
+                        // nothing on screen shows) and come back from the disk on the way out
+                        // (TMP-8H4B, a 2 GB TV the system killed for memory).
+                        if (com.tmplayer.data.LowEndProbe.isMemoryTight(this@PlayerActivity)) Thumbnails.trim(everything = true)
                     }
                     // A video whose pieces stop at a gap says so as it starts, long enough to read.
                     if (!piecesNoticeShown) {
@@ -6076,6 +6136,8 @@ class PlayerActivity : FragmentActivity(), TrackPickerHost {
             // Worked out before anything else looks at the failure: the sheet shows the button
             // only when the other decoder can take this format.
             decoderPlan = DecoderSwitch.planFor(player, error)
+            // The failed decoder's own words, before any hop rebuilds the player (TMP-8H4B).
+            runCatching { traceRecorder.noteFacts(SessionFacts.decoderError(error)) }
             lastPlaybackError = error
             formatErrorPending = error
             // Refused as signed out: no retry or new id helps, and the sign in comes next (HX23).
@@ -6511,7 +6573,9 @@ class PlayerActivity : FragmentActivity(), TrackPickerHost {
      * exception rather than replacing it, so the error code alone would throw all of it away.
      */
     private fun friendlyError(error: PlaybackException): String =
-        specificCause(error) ?: byErrorCode(error)
+        // Media3's own words for a player that stopped moving name nothing a viewer can act on, and
+        // went to the log as an unmapped failure each time (TMP-8H4B).
+        if (EngineFailures.isStuckPlaying(error)) L.playerErrorStuck else specificCause(error) ?: byErrorCode(error)
 
     private fun specificCause(error: PlaybackException): String? {
         var cause: Throwable? = error.cause
@@ -7627,12 +7691,17 @@ class PlayerActivity : FragmentActivity(), TrackPickerHost {
     }
 
     override fun onlineSubtitlePicked(hit: com.tmplayer.online.SubtitleHit, file: File) {
-        OnlineSubtitles.current?.rememberPick(com.tmplayer.online.SubtitlePicks.keysOf(currentItem()), hit, file)
+        val keys = com.tmplayer.online.SubtitlePicks.keysOf(currentItem())
+        // The latest choice wins: an online pick ends a remembered file.
+        runCatching { filePicks.forget(keys) }
+        OnlineSubtitles.current?.rememberPick(keys, hit, file)
     }
 
     override fun subtitleChoiceMade(off: Boolean, external: Boolean) {
-        val online = OnlineSubtitles.current ?: return
         val keys = com.tmplayer.online.SubtitlePicks.keysOf(currentItem())
+        // Off or an embedded track ends a remembered file; another side file leaves it.
+        if (!external) runCatching { filePicks.forget(keys) }
+        val online = OnlineSubtitles.current ?: return
         when {
             off -> online.rememberOff(keys)
             external -> online.clearOff(keys)
@@ -7649,8 +7718,29 @@ class PlayerActivity : FragmentActivity(), TrackPickerHost {
     override suspend fun attachChatSubtitle(hit: ChatSubtitles.Hit): String? =
         chatSubtitleLoader.attach(chatId, messageId, hit, mediaFileName.ifBlank { mediaTitle }, mediaCaption, handover = savable != false)
 
+    // The phone always has its picker; a television only where an app answers it (most sticks have none), and then beside the browser.
     override val pickSubtitleFile: (() -> Unit)?
-        get() = if (FormFactor.isTv(this)) null else ({ subtitleFiles.pick() })
+        get() = if (FormFactor.isTv(this) && !documentPickerAvailable(this)) null else ({ subtitleFiles.pick() })
+
+    /** The television's file browser over the real disk, made when the subtitle picker first asks (nothing is read before that). */
+    private val browseAccess by lazy {
+        val browser = com.tmplayer.player.browse.SubtitleBrowser(
+            com.tmplayer.player.browse.NioBrowseFs(),
+            com.tmplayer.player.browse.StorageRoots.forContext(this),
+        )
+        object : com.tmplayer.player.browse.SubtitleBrowseAccess {
+            override val browser = browser
+            override fun access() = com.tmplayer.player.browse.StorageRoots.access(this@PlayerActivity)
+            override fun requestAccess(done: (Boolean) -> Unit) = subtitleFiles.requestStorageAccess(done)
+        }
+    }
+
+    override val subtitleBrowse: com.tmplayer.player.browse.SubtitleBrowseAccess?
+        get() = if (FormFactor.isTv(this)) browseAccess else null
+
+    override fun loadSubtitlePath(file: com.tmplayer.player.browse.SubtitleBrowser.Resolved) = subtitleFiles.loadPath(file)
+
+    override fun isSubtitleFromDevice(label: String?): Boolean = subtitleFiles.isFromDevice(label)
 
     fun showTrackPicker(trackType: Int) {
         TrackPickerFragment.show(supportFragmentManager, R.id.overlay_container, trackType)
@@ -8884,7 +8974,8 @@ class PlayerActivity : FragmentActivity(), TrackPickerHost {
             rotatePicture = stereoOffered(),
             playerVolume = !castUp(),
             addToList = hasMessage(),
-            loadSubtitleFile = documentPickerAvailable(this@PlayerActivity),
+            // A television always has the line: the system picker where there is one, else the browser.
+            loadSubtitleFile = documentPickerAvailable(this@PlayerActivity) || FormFactor.isTv(this@PlayerActivity),
             passthroughOff = passthroughOffOffered(),
         )
         override fun shape() = videoScale
@@ -9021,7 +9112,9 @@ class PlayerActivity : FragmentActivity(), TrackPickerHost {
             PlayerMenuEntry.ReportStutter -> reportStutter()
             PlayerMenuEntry.ReportWrongPicture -> reportWrongPicture()
             PlayerMenuEntry.CopyLinkAtTime -> copyLinkAtTime()
-            PlayerMenuEntry.LoadSubtitleFile -> subtitleFiles.pick()
+            PlayerMenuEntry.LoadSubtitleFile ->
+                if (documentPickerAvailable(this)) subtitleFiles.pick()
+                else TrackPickerFragment.show(supportFragmentManager, R.id.overlay_container, C.TRACK_TYPE_TEXT, files = true)
             PlayerMenuEntry.ZoomOut -> zoomStep(-1)
             PlayerMenuEntry.ZoomIn -> zoomStep(1)
             PlayerMenuEntry.ResetZoom -> resetZoom()
@@ -10518,10 +10611,11 @@ class PlayerActivity : FragmentActivity(), TrackPickerHost {
         val title = chatTitle
         track(App.backgroundScope.launch(com.tmplayer.data.AccountOwner(accountOwner)) {
             val _ = runCatching {
+                val versions = CopyHandoff.copiesOf(item)
                 if (store.isWatched(item.chatId, item.messageId)) {
-                    store.markUnwatched(item.chatId, item.messageId)
+                    store.markUnwatched(item.chatId, item.messageId, copies = versions)
                 } else {
-                    store.markWatched(WatchedRecord.of(item, title, System.currentTimeMillis(), manual = true))
+                    store.markWatched(WatchedRecord.of(item, title, System.currentTimeMillis(), manual = true), copies = versions)
                     settings.clearResumePosition(item.chatId, item.messageId, item)
                 }
             }
@@ -12133,9 +12227,11 @@ class PlayerActivity : FragmentActivity(), TrackPickerHost {
         onWatchedList = true
         val record = watchedRecord(manual = false)
         val store = watchedStore
+        // The episode as a whole: its other versions show watched too ([EpisodeVersions.markedAlong]).
+        val versions = copies
         // As the profile this player opened under (HX88): a late mark never lands in the next
         // profile's list, and a switch waits for it ([stopBeforeSwitch]).
-        track(App.backgroundScope.launch(com.tmplayer.data.AccountOwner(accountOwner)) { val _ = runCatching { store.markWatched(record) } })
+        track(App.backgroundScope.launch(com.tmplayer.data.AccountOwner(accountOwner)) { val _ = runCatching { store.markWatched(record, copies = versions) } })
     }
 
     /** The watched writes of this player still under way, which a switch waits for. */
@@ -12155,16 +12251,18 @@ class PlayerActivity : FragmentActivity(), TrackPickerHost {
         if (onWatchedList) {
             onWatchedList = false
             markedWatchedHere = false
-            track(App.backgroundScope.launch(com.tmplayer.data.AccountOwner(accountOwner)) { val _ = runCatching { store.markUnwatched(chat, message) } })
+            val versions = copies
+            track(App.backgroundScope.launch(com.tmplayer.data.AccountOwner(accountOwner)) { val _ = runCatching { store.markUnwatched(chat, message, copies = versions) } })
             showGestureFeedback(L.playerMarkedUnwatched)
         } else {
             onWatchedList = true
             markedWatchedHere = true
             val record = watchedRecord(manual = true)
             val item = currentItem()
+            val versions = copies
             track(App.backgroundScope.launch(com.tmplayer.data.AccountOwner(accountOwner)) {
                 val _ = runCatching {
-                    store.markWatched(record)
+                    store.markWatched(record, copies = versions)
                     settings.clearResumePosition(chat, message, item)
                 }
             })

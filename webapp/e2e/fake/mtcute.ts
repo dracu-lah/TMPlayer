@@ -6,6 +6,7 @@
 // `password` (signed out, the QR code is taken at once and the account asks its two-step password),
 // `huge` (a very large account for e2e/scale.spec.ts, described below the dialogs),
 // `forums` (three forum chats with topics, for e2e/search-topics.spec.ts, described below the dialogs),
+// `versions` (episode 1 of Test Shows in 1080p and 720p, for e2e/episode-versions.spec.ts),
 // `hinted` (Test Shows is named for a language: "Test Shows Malayalam", for the chat language hints of e2e/posters.spec.ts).
 // Read live, so a test can change them while the page runs (the cookie is read again): `stall` (a
 // file read answers nothing until the flag goes), `late` (it answers after 6 s), `flood:N` (file reads are told to wait N seconds, from the first one), `linkdown` (the line to
@@ -255,7 +256,15 @@ const messages = new Map<number, Msg[]>([
             msg(clips, 'Notes.pdf', { size: 20_000 }),
         ],
     ],
-    [shows.id, [1, 2, 3].map((e) => msg(shows, `Harbour.Notes.S01E0${e}.mkv`, { file: 'h264-aac.mkv' }))],
+    // `versions`: episode 1 is posted twice, in 1080p and in 720p (issue #43), so the show's page draws one row with a versions chip.
+    [
+        shows.id,
+        [1, 2, 3].flatMap((e) =>
+            flags.has('versions') && e === 1
+                ? ['1080p.x265', '720p.x264'].map((q) => msg(shows, `Harbour.Notes.S01E01.${q}.mkv`, { file: 'h264-aac.mkv' }))
+                : [msg(shows, `Harbour.Notes.S01E0${e}.mkv`, { file: 'h264-aac.mkv' })],
+        ),
+    ],
     [locked.id, [msg(locked, 'Locked Clip.mp4', { file: 'h264-aac.mp4' })]],
     [quiet.id, [msg(quiet, 'readme.pdf', { size: 2000 })]],
     [me.id, [msg(me, 'Saved Clip.mp4', { file: 'h264-aac.mp4' })]],

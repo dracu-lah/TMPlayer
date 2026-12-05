@@ -156,14 +156,25 @@ object VideoCopies {
      * Null when none was started, or the newest was started in a different cut.
      */
     fun resumeOf(item: MediaItem, records: List<ResumeRecord>): ResumeRecord? {
-        val newest = records
+        val newestFirst = records
             .filter { sameVideo(item, it) }
-            .maxWithOrNull(compareBy<ResumeRecord> { it.updatedAt }.thenBy { it.chatId == item.chatId && it.messageId == item.messageId })
-            ?: return null
+            .sortedWith(compareByDescending<ResumeRecord> { it.updatedAt }.thenByDescending { it.chatId == item.chatId && it.messageId == item.messageId })
+        val newest = newestFirst.firstOrNull() ?: return null
         if (newest.chatId == item.chatId && newest.messageId == item.messageId) return newest
-        val at = carryOver(newest.positionMs, newest.durationMs, item.durationSec * 1000L) ?: return null
-        return newest.copy(positionMs = at)
+        carryFor(item, newest.positionMs, newest.durationMs, item.durationSec * 1000L)?.let { return newest.copy(positionMs = it) }
+        // The newest place was in a version of another length (a different cut): this one starts
+        // from its own progress when it has some, else from nothing.
+        return newestFirst.firstOrNull { it.chatId == item.chatId && it.messageId == item.messageId }
     }
+
+    /**
+     * [carryOver], except for an episode of a show: its versions are the same cut at another quality,
+     * so a place carries only where the lengths match closely ([EpisodeVersions.carriedMs]: 1.5% or
+     * 20 seconds, whichever is larger), unscaled, and a longer or shorter version starts from its
+     * own progress. A film keeps [carryOver]'s allowance for a copy at another frame rate.
+     */
+    fun carryFor(item: MediaItem, positionMs: Long, fromMs: Long, toMs: Long): Long? =
+        if (SeriesShelf.episodeOf(item).episode != null) EpisodeVersions.carriedMs(positionMs, fromMs, toMs) else carryOver(positionMs, fromMs, toMs)
 
     /**
      * A place in one copy, in another: the same moment where the lengths agree within

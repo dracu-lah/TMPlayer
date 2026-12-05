@@ -9,7 +9,7 @@ The web player (web.tmplayer.org): SolidJS, pnpm, Vite. iPhone first, then deskt
   it re-exports), `tmdb/` the poster proxy worker, `shared/` code both the page and that worker import (never put it under `tmdb/`: every `/tmdb/` URL is a proxy call), `functions/` the Cloudflare Pages routes, `tv/` the
   TV build, `e2e/` Playwright, `libav/` the decoder build.
 - Reads from `core/`: `src/rules` (generated), `vite.config.ts` (i18n json), `skipTable.ts` and
-  `formatline.ts` (mirror Kotlin). Change both sides together.
+  `formatline.ts` and `ownPoster.ts` (the own-picture file rules and the 2:3 cut, mirror `core` `CustomPoster.kt`; the picture stays in this browser and is never synced). Change both sides together.
 - `functions/` and `tmdb/` are bundled by the deploy job from a sparse checkout (`functions`, `tmdb`, `shared`): an import from any
   other folder must be added to that job in `.github/workflows/webapp.yml`.
 - A new e2e test that counts real time is tagged `@slow`. Screenshots go into `design/` only with

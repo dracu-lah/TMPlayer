@@ -95,6 +95,39 @@ class VideoCorrectionsTest {
     }
 
     @Test
+    fun `the own picture flag round trips, is a correction on its own, and old readers skip its line`() {
+        val own = VideoCorrection(ownPoster = true)
+        assertFalse(own.isEmpty)
+        assertEquals("poster=own", own.encode())
+        assertEquals(own, VideoCorrection.decode("poster=own"))
+        val all = VideoCorrection(separate = true, wrongMatch = true, title = "Mine", pick = PosterPick(5), ownPoster = true)
+        assertEquals(all, VideoCorrection.decode(all.encode()))
+        // A title that happens to read like the flag is a title, not the flag.
+        assertFalse(VideoCorrection.decode("title=poster=own").ownPoster)
+        assertEquals("poster=own", VideoCorrection.decode("title=poster=own").title)
+        // Anything near it is not it, and the lines around it still read.
+        for (near in listOf("poster=owned", "poster=", "poster", "POSTER=OWN", "poster= own")) {
+            assertFalse(near, VideoCorrection.decode("separate\n$near").ownPoster)
+            assertTrue(near, VideoCorrection.decode("separate\n$near").separate)
+        }
+        // A reset of the match leaves the picture, a title and Not the same video alone.
+        assertEquals(own, all.copy(separate = false, wrongMatch = true, title = null, pick = PosterPick(5)).resetMatch())
+        assertTrue(VideoCorrection(ownPoster = false).isEmpty)
+    }
+
+    @Test
+    fun `the own picture flag travels in a backup and sync as a line, the picture itself does not`() {
+        val stored = VideoCorrection(title = "Mine", ownPoster = true).encode()
+        val backup = Backups.collect(mapOf<String, Any>("fix_-1001234_56" to stored), emptyMap(), MetaSettings(), createdAt = 0, appVersion = "test")
+        val restored = (Backups.decode(Backups.encode(backup)) as BackupRead.Ok).backup
+        assertTrue(VideoCorrection.decode(restored.memory["fix_-1001234_56"] as? String).ownPoster)
+        val sync = SyncDocuments.correctionsOf(mapOf("fix_-1001234_56" to stored, "fixat_-1001234_56" to 5L))
+        assertEquals(stored, sync.single().text)
+        // A device that never had the file reads the flag and draws no picture of its own.
+        assertNull(CustomPosters.urlOf("-1001234:56"))
+    }
+
+    @Test
     fun `a poster pick travels in a backup and reads back after a restore`() {
         val stored = VideoCorrection(wrongMatch = false, title = "Idiot", pick = PosterPick(321, show = true)).encode()
         val settings = mapOf<String, Any>("fix_-1001234_56" to stored, "fix_-1001234_57" to "tmdb=film:oops")

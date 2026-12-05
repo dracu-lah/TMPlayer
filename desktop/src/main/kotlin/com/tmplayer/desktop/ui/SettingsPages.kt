@@ -450,6 +450,16 @@ internal fun LibraryRows(state: ShellState, chatList: List<com.tmplayer.data.Cha
         com.tmplayer.ui.browse.chosenChatsDetail(added, s),
         TmIcons.ChatsMany,
     ) { com.tmplayer.ui.browse.AddChatsState.open = true }
+    // The size limit's one switch, also in a chat's Sort menu (R1): here so it is found by looking in
+    // Settings (issue 44). On is any floor above 0; off removes it.
+    val minSizeBytes by settings.minSizeBytes.collectAsState(initial = com.tmplayer.data.SizeFilter.DEFAULT_MIN)
+    val hidingSmall = com.tmplayer.data.SizeFilter.hidesSmallClips(minSizeBytes)
+    Toggle(
+        s.settingsHideSmallClips,
+        if (hidingSmall) s.settingsHideSmallClipsOn else s.settingsHideSmallClipsOff,
+        hidingSmall,
+        icon = TmIcons.FilterHorizontal,
+    ) { on -> scope.launch { runCatching { settings.setHideSmallClips(on) }.onFailure { toast(com.tmplayer.data.Failures.humanise(it)) } } }
     if (favourites.isNotEmpty()) Action(s.settingsClearFavourites, s.settingsClearFavouritesDetail(favourites.size), TmIcons.Close, end = RowEnd.None) {
         confirm = Confirm(
             title = s.settingsFavouritesClearTitle,

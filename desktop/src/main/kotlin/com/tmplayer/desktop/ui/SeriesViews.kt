@@ -214,7 +214,11 @@ internal fun SeriesPage(
     outsideChat: Boolean = true,
 ) {
     // Every episode its chat holds, not only those the screen behind had read.
-    val series = com.tmplayer.ui.browse.rememberWholeSeries(shown)
+    val whole = com.tmplayer.ui.browse.rememberWholeSeries(shown)
+    // Group versions of an episode (issue #43): one row with a versions chip, or a row per version.
+    val groupVersions by state.settings.groupEpisodeVersions.collectAsState(initial = true)
+    val picks by state.settings.copyPicks.collectAsState(initial = emptyMap())
+    val series = remember(whole, groupVersions) { if (groupVersions) whole else com.tmplayer.data.EpisodeVersions.ungrouped(whole) }
     val s = LocalStrings.current
     BackHandler(enabled = true) { onClose() }
     val scope = rememberCoroutineScope()
@@ -233,6 +237,13 @@ internal fun SeriesPage(
         SeriesPanel(
             series = series,
             watch = watch,
+            versions = if (groupVersions) {
+                remember(picks) {
+                    com.tmplayer.ui.browse.EpisodeVersionChoice(picks) { copy -> scope.launch { runCatching { state.settings.setCopyPick(copy) } } }
+                }
+            } else {
+                null
+            },
             // The Play pill plays, always: it names the episode it starts, and one that opened
             // the pane instead was pressed again and again for the same pane.
             onPlay = { state.openPlayer(it, startFromBeginning = false) },

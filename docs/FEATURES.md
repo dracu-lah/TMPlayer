@@ -92,6 +92,19 @@ each tile and nothing else, because the codec was never going to change anyone's
 cuts a long filename short, so the whole name sits in the bottom corner of the screen for whatever
 the remote is standing on, the way a browser shows the link under the cursor.
 
+**Your own poster.** Fix this video can take a picture from your own device as one video's poster,
+on a phone, a computer and the web (a television shows it but has no picker, its remote cannot browse
+files). The file is checked by its bytes (a JPEG, PNG or WebP, up to 15 MB and 48 megapixels; animated
+and other formats are refused, the camera's turn is applied, its details are dropped), cut to a poster
+from the centre with a preview, never scaled up, and kept as a small JPEG in the app's own folder, per
+profile (the browser's own storage on the web). Up to 500; none is dropped to make room, and the sheet
+says when the limit is reached. It stays on that device: nothing is uploaded and nothing is written to
+Telegram. A backup and the sync file carry only the correction (the "own picture" mark), not the
+picture, so on another device the poster falls back to the online one or the video's own picture.
+Grouped copies of one video share it, and the sheet says so. It shows on the grid, the page,
+Continue Watching and search; the widget, Watch Next and the TV channels keep the online art.
+Resetting the correction removes the file (on the web, Remove does).
+
 **Catches up on demand.** A Refresh button beside every listing, for a video posted while the
 screen was open. Nothing is on a timer: a television that re-fetches by itself is a television
 that moves what you were about to press. Coming back after the TV has been asleep, the app waits
@@ -187,9 +200,27 @@ PowerShell line (`irm https://tmplayer.org/install.ps1 | iex`) installs it with 
 
 ## What it is not
 
-It hosts nothing, indexes nothing and uploads nothing. There is no server, no bot, and no account
+It hosts nothing, indexes nothing and uploads no videos. There is no server, no bot, and no account
 except your own. It shows you media from chats you already joined, and what you do with that is
 your responsibility.
 
 It is also not a general Telegram client. You cannot read messages, reply, or send anything. It
 plays videos, and that is all it does.
+
+**It does not manipulate your Telegram.** It never sends messages, forwards, joins, reports, marks
+anything as read or starts live streams, and never changes your chats, folders or contacts. The
+only things it writes to Telegram, each on purpose and listed on the
+[privacy page](https://tmplayer.org/privacy/):
+
+- the optional sync file in your own Saved Messages (or a private channel of your own you chose);
+- the settings backup posted to your own Saved Messages when you sign out, if you leave the box ticked;
+- ending other sessions in Devices, only when you tap it and confirm;
+- opening and closing the chat on screen, which Telegram needs to deliver its videos, without
+  marking anything read;
+- Telegram's sponsored messages: where Telegram serves an ad in a public channel, TMPlayer shows it
+  and tells Telegram it was seen, tapped or reported, as Telegram's terms require. The Google Play
+  listing says "Contains ads" for that reason. The optional Supporter purchase (Google Play only,
+  one time, a thank-you and a badge, nothing locked) does not hide them.
+
+Your own poster picture stays on the device, and the TV subtitle file browser reads only the folder
+you open (the storage permission is asked up to Android 12 only); neither is sent anywhere.

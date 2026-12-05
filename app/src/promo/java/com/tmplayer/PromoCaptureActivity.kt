@@ -501,11 +501,11 @@ private object PromoSearch {
     @Volatile
     var query = "harbor lines"
 
-    /** Cinema Lounge's videos matched as the chat's search would, every file on its own. */
+    /** Open Videos' videos matched as the chat's search would, every file on its own. */
     fun results(): List<MediaItem> = Fuzzy.rank(promoMedia(), query) { it.searchText }
 }
 
-private val PROMO_FOLDERS = listOf(ChatFolderSummary(1, "Films"), ChatFolderSummary(2, "Family"))
+private val PROMO_FOLDERS = listOf(ChatFolderSummary(1, "Shows"), ChatFolderSummary(2, "Family"))
 
 /** `--ez groups_demo true`: the demo chats placed in the demo folders (see [promoChats]). */
 private object PromoGroups {
@@ -515,8 +515,8 @@ private object PromoGroups {
 
 @Composable
 private fun promoChats(): List<ChatSummary> {
-    // With the groups demo, Films holds Cinema Lounge and Anime Vault and Family the two personal
-    // groups; Study Hub and Nature Docs are in no folder, so starring them gives the "Only my
+    // With the groups demo, Shows holds Open Videos and Animation Club and Family the two personal
+    // groups; Study Hub and Nature Videos are in no folder, so starring them gives the "Only my
     // folders" prompt two favourites to count.
     val inFolder: (Long) -> List<Int> = { id ->
         val folder = when (id) {
@@ -802,7 +802,7 @@ private fun TvMediaScreen(variant: String) {
     held?.let { PromoDetail(it) { held = null } }
 }
 
-/** The Cinema Lounge chat: the films, each copy on its own, then Harbour Lines' episodes. */
+/** The Open Videos chat: the films, each copy on its own, then Harbour Lines' episodes. */
 private fun promoMedia(): List<MediaItem> = PromoMeta.library.cinema
 
 /**
@@ -954,7 +954,7 @@ private fun ComponentActivity.promoWatchNext() {
     val supported = com.tmplayer.data.DeviceQuirks.remote(context).watchNextSupported
     fun episode(n: Int) = com.tmplayer.data.WatchNext.Video(
         chatId = 1, messageId = n.toLong(), fileId = n, title = "The Coast S01E0$n",
-        chatTitle = "Nature Channel", sizeBytes = 1_400_000_000, durationSec = 2_634,
+        chatTitle = "Nature Videos", sizeBytes = 1_400_000_000, durationSec = 2_634,
     )
     Thread {
         val enabled = runBlocking { SettingsStore(context).watchNextNow() }
@@ -1046,7 +1046,7 @@ private fun ComponentActivity.promoChannels() {
 /** A demo frame for a video the library keeps without a picture, for its home screen card. */
 private fun promoChannelFrame(item: MediaItem): String = when {
     item.chatId == PromoCatalog.STUDY -> "demo_tutorial"
-    "Kestrel" in item.fileName -> "demo_coast"
+    "Kestrel" in item.fileName -> "promo_harbour_lines_backdrop"
     "Tiffin" in item.fileName -> "demo_kitchen"
     "ladakh" in item.fileName -> "demo_forest"
     else -> "demo_workshop"
@@ -1062,13 +1062,15 @@ internal fun promoFireOs(asked: String?) {
 
 /** Saves [tag] as the UI language and switches to it now, ahead of the first composition. */
 internal fun ComponentActivity.promoLanguage(asked: String?) {
+    // Whatever language is asked for, English gets the promo wording: see [PromoWording].
+    PromoWording.install(this)
     // `--es lang system` follows the system again: adb cannot pass an empty string.
     val tag = if (asked == "system") "" else asked ?: return
     runBlocking { SettingsStore(applicationContext).setLanguage(tag) }
     Translator.select(tag, com.tmplayer.data.AppLocales.system(applicationContext))
 }
 
-/** The Cinema Lounge chat's picture, for the listing's header as the chat list shows it. */
+/** The Open Videos chat's picture, for the listing's header as the chat list shows it. */
 private fun cinemaAvatar(): ByteArray? =
     PromoCatalog.chats.first { it.id == PromoCatalog.CINEMA }.avatar?.let(PromoMeta.pictures::bytes)
 

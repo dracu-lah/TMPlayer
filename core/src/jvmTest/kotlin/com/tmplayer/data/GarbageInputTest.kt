@@ -247,6 +247,22 @@ class GarbageInputTest {
         assertNoFailures()
     }
 
+    /** The Supporter cache file (T10b): device-local, but cut short or written by anything. Garbage is never a Supporter. */
+    @Test
+    fun supporterRecordNeverThrows() {
+        for (text in texts) {
+            survive("SupporterRecord", text) {
+                val record = SupporterRecord.decode(text)
+                if (record != null) check(SupporterRecord.decode(record.encode()) == record)
+                SupporterCache.status(record, text.length.toLong())
+            }
+            survive("SupporterRecord v1", text) {
+                SupporterRecord.decode("v=1\nowned=$text\nconfirmed=$text")
+            }
+        }
+        assertNoFailures()
+    }
+
     /** iOS's kept log reads TDLib's own log file back (KeptLog): cut short, or written by anything. */
     @Test
     fun keptLogLinesNeverThrow() {
@@ -527,6 +543,19 @@ class GarbageInputTest {
                     VideoCorrection.decode(saved.encode())
                 }
             }
+            survive("CustomPoster.probe and its address", text) {
+                // A file the viewer picked: whatever bytes it holds, a header is read or refused, never thrown on.
+                val bytes = text.encodeToByteArray()
+                CustomPoster.probe(bytes)
+                CustomPoster.probe(byteArrayOf(0xFF.toByte(), 0xD8.toByte(), 0xFF.toByte()) + bytes)
+                CustomPoster.probe(byteArrayOf(0x89.toByte(), 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A) + bytes)
+                CustomPoster.probe("RIFF\u0000\u0000\u0000\u0000WEBPVP8X".encodeToByteArray() + bytes)
+                CustomPoster.idOf(text)
+                CustomPoster.idOf(CustomPoster.SCHEME + text)
+                CustomPoster.idOfFileName(text)
+                CustomPoster.fileNameOf(text)
+                VideoCorrection.decode("poster=own\n$text").encode()
+            }
             survive("WebVtt.parseSrt", text) { WebVtt.parseSrt(text) }
             survive("WebVtt.parseAss", text) { WebVtt.parseAss(text) }
             survive("WebVtt.parseVtt", text) { WebVtt.parseVtt(text) }
@@ -670,6 +699,15 @@ class GarbageInputTest {
                 try {
                     f.writeText(text)
                     com.tmplayer.online.SubtitlePicks(f).recall(listOf("a", "msg:1:1"))
+                } finally {
+                    f.delete()
+                }
+            }
+            survive("FileSubtitlePicks.load", text) {
+                val f = java.io.File.createTempFile("filepicks", ".json")
+                try {
+                    f.writeText(text)
+                    com.tmplayer.online.FileSubtitlePicks(f).recall(listOf("a", "msg:1:1"))
                 } finally {
                     f.delete()
                 }

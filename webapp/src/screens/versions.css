@@ -20,3 +20,55 @@ html[data-form=tv] .detail-copy-repair { max-width: calc(var(--dp) * 720); }
 /* The TV scales by its density (tv.css --dp): the copy's heading and tag in step with the lines under them. */
 html[data-form=tv] .detail-copy-line { font-size: calc(var(--dp) * 16); line-height: calc(var(--dp) * 22); }
 html[data-form=tv] .detail-copy-best { font-size: calc(var(--dp) * 14); line-height: calc(var(--dp) * 18); padding: calc(var(--dp) * 2) calc(var(--dp) * 8); }
+
+/* An episode's versions chip and picker (issue #43; the apps' versions chip). The chip is its own control beside the row's link
+   (a button inside a link is not valid), so a press on the row still plays the version chosen. A row with versions is the same
+   height whichever version it plays, so choosing one never moves the list. */
+.episode-list li.has-versions { position: relative; container-type: inline-size; }
+.versions-chip { display: inline-flex; align-items: center; min-height: 48px; padding: 0 2px; background: none; border: 0; color: inherit; font: inherit; cursor: pointer; }
+.versions-pill { display: inline-block; padding: 4px 14px; border-radius: 999px; background: var(--surface-high); font-size: 0.75rem; line-height: 1rem; white-space: nowrap; }
+.versions-chip:hover .versions-pill { background: color-mix(in srgb, var(--accent) 16%, var(--surface-high)); }
+.versions-chip:focus-visible { outline: none; }
+.versions-chip:focus-visible .versions-pill { outline: 2px solid var(--accent); outline-offset: 2px; }
+/* A phone: the chip goes under the row's facts, in the text column (the still is 40% of the row, 136 to 220 px, and a 12 px gap). */
+:root[data-form="phone"] .episode-list li.has-versions > .episode:not(.gap) { padding-block-end: 52px; }
+:root[data-form="phone"] .episode-list li.has-versions > .versions-chip { position: absolute; bottom: 2px; inset-inline-start: calc(8px + clamp(136px, 0.4 * (100cqw - 16px), 220px) + 12px); }
+/* The desktop and the TV: the chip at the row's end. */
+:root[data-form="desktop"] .episode-list li.has-versions, html[data-form=tv] .episode-list li.has-versions { display: flex; align-items: center; gap: 8px; }
+:root[data-form="desktop"] .episode-list li.has-versions > .episode, html[data-form=tv] .episode-list li.has-versions > .episode { flex: 1 1 0; width: auto; min-width: 0; }
+html[data-form=tv] .versions-chip { min-height: calc(var(--dp) * 48); padding: 0 calc(var(--dp) * 4); }
+html[data-form=tv] .versions-pill { padding: calc(var(--dp) * 6) calc(var(--dp) * 16); font-size: calc(var(--dp) * 14); line-height: calc(var(--dp) * 18); }
+html[data-form=tv] .versions-chip:focus-visible .versions-pill { outline: calc(var(--dp) * 3) solid var(--accent); outline-offset: calc(var(--dp) * 2); }
+
+/* The picker: a bottom sheet on a phone width, a centred dialog on the desktop and the TV. */
+dialog.versions-picker {
+  width: min(480px, calc(100% - 32px)); max-height: min(80dvh, 640px); padding: 0 0 8px; overflow-y: auto; overscroll-behavior: contain;
+  border: 1px solid var(--line); border-radius: 20px; background: var(--dialog); color: var(--fg);
+}
+dialog.versions-picker:not([open]) { display: none; }
+dialog.versions-picker::backdrop { background: rgb(0 0 0 / .5); }
+.versions-grip { display: none; }
+.versions-head { padding: 20px 20px 8px; }
+.versions-head h2 { font-size: 1.25rem; line-height: 1.75rem; font-weight: 500; overflow-wrap: anywhere; }
+.versions-list { list-style: none; margin: 0; padding: 0 8px; display: flex; flex-direction: column; }
+.versions-option { display: flex; align-items: center; justify-content: space-between; gap: 12px; width: 100%; min-height: 56px; padding: 8px 12px; text-align: start; background: none; border: 0; border-radius: var(--r-m); color: inherit; font: inherit; cursor: pointer; }
+.versions-option:hover { background: var(--surface); }
+.versions-option[aria-selected="true"] { background: color-mix(in srgb, var(--accent) 14%, transparent); }
+.versions-option:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
+.versions-text { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.versions-label { font-size: 1rem; line-height: 1.5rem; font-weight: 500; overflow-wrap: anywhere; }
+.versions-more { margin: 4px 20px; }
+dialog.versions-picker .confirm-buttons { padding: 8px 20px 0; }
+@keyframes versions-sheet-up { from { transform: translateY(100%); } }
+:root[data-form="phone"] dialog.versions-picker {
+  position: fixed; inset: auto 0 0 0; margin: 0 auto; width: 100%; max-width: 560px; max-height: min(88dvh, 100% - 8px); padding-bottom: env(safe-area-inset-bottom);
+  border-bottom: 0; border-radius: 24px 24px 0 0; animation: versions-sheet-up 240ms var(--ease);
+}
+:root[data-form="phone"] .versions-grip { display: block; width: 40px; height: 4px; margin: 12px auto 0; border-radius: 2px; background: var(--line-strong, var(--muted)); opacity: .6; }
+html[data-form=tv] dialog.versions-picker { width: calc(var(--dp) * 560); max-height: calc(var(--dp) * 460); border-radius: calc(var(--dp) * 20); }
+html[data-form=tv] .versions-head { padding: calc(var(--dp) * 20) calc(var(--dp) * 24) calc(var(--dp) * 8); }
+html[data-form=tv] .versions-head h2 { font-size: calc(var(--dp) * 22); line-height: calc(var(--dp) * 28); }
+html[data-form=tv] .versions-option { min-height: calc(var(--dp) * 56); padding: calc(var(--dp) * 8) calc(var(--dp) * 16); }
+html[data-form=tv] .versions-label { font-size: calc(var(--dp) * 18); line-height: calc(var(--dp) * 24); }
+html[data-form=tv] .versions-option:focus-visible { outline: calc(var(--dp) * 3) solid var(--accent); outline-offset: calc(var(--dp) * -3); }
+@media (prefers-reduced-motion: reduce) { :root[data-form="phone"] dialog.versions-picker { animation: none; } }

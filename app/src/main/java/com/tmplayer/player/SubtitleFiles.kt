@@ -21,6 +21,7 @@ import com.tmplayer.data.ChatSubtitleLoaded
 import com.tmplayer.i18n.L
 import com.tmplayer.online.SubtitleSwap
 import com.tmplayer.online.SubtitleText
+import com.tmplayer.player.browse.SubtitleBrowser
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
@@ -28,6 +29,7 @@ import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.io.File
+import java.io.InputStream
 import java.util.Locale
 
 /**
@@ -76,8 +78,48 @@ class SubtitleFiles(
     /** The id of the file just loaded, until its track shows up and is selected. */
     private var pending: Pair<String, String>? = null
 
+    /** Told of each file the viewer loaded from the device (the phone's picker or the browser): the copy as UTF-8 and the name shown, for remembering it for the video. */
+    var onFilePicked: ((File, String) -> Unit)? = null
+
+    /** The names of the files laid over this video that came from the device, for the picker's marker. */
+    private val fromDevice = mutableSetOf<String>()
+
+    /** Whether the track called [label] is a file loaded from the device (or one remembered from before). */
+    fun isFromDevice(label: String?): Boolean = label != null && label in fromDevice
+
     private val picker = activity.registerForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
         if (uri != null) load(uri)
+    }
+
+    private var permissionDone: ((Boolean) -> Unit)? = null
+
+    private val storagePermission = activity.registerForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
+        permissionDone?.invoke(granted)
+        permissionDone = null
+    }
+
+    /**
+     * Asks for the read permission the file browser needs on Android 12 and earlier; [done] runs
+     * with whether it is held. Never asked on Android 13 and later, where it does nothing, and never
+     * for all files access (`MANAGE_EXTERNAL_STORAGE`, which Google Play keeps for file managers).
+     */
+    fun requestStorageAccess(done: (Boolean) -> Unit) {
+        val access = com.tmplayer.player.browse.StorageRoots.access(activity)
+        if (access.granted || !access.askable) {
+            done(access.granted)
+            return
+        }
+        permissionDone = done
+        runCatching { storagePermission.launch(android.Manifest.permission.READ_EXTERNAL_STORAGE) }
+            .onFailure {
+                permissionDone = null
+                done(false)
+            }
+    }
+
+    /** Loads a file the browser listed, checked again just now ([SubtitleBrowser.resolveFile]). */
+    fun loadPath(file: SubtitleBrowser.Resolved) {
+        loadFrom({ file.name }, { java.io.FileInputStream(file.path) })
     }
 
     /** Opens the document picker. Every file is offered; the extension is checked on the way back. */
@@ -121,12 +163,13 @@ class SubtitleFiles(
     }
 
     /** A subtitle already on the disk as UTF-8, such as one downloaded from online, loaded as is. */
-    fun attachFile(file: File, label: String) {
+    fun attachFile(file: File, label: String, fromDevice: Boolean = false) {
         val mime = ExternalSubtitle.mimeTypeOf(ExternalSubtitle.extensionOf(file.name))
         if (mime == null) {
             say(L.onlineNoticeUnreadable)
             return
         }
+        if (fromDevice) this.fromDevice += label
         attach(Copy.Done(file, mime), label)
     }
 
@@ -219,8 +262,12 @@ class SubtitleFiles(
     }
 
     private fun load(uri: Uri) {
+        loadFrom({ displayName(uri) }, { activity.contentResolver.openInputStream(uri) })
+    }
+
+    private fun loadFrom(nameOf: () -> String?, open: () -> InputStream?) {
         activity.lifecycleScope.launch {
-            val name = withContext(Dispatchers.IO) { displayName(uri) } ?: L.tracksFileFallbackName
+            val name = withContext(Dispatchers.IO) { nameOf() } ?: L.tracksFileFallbackName
             val extension = ExternalSubtitle.extensionOf(name)
             if (!ExternalSubtitle.accepts(name)) {
                 say(L.tracksChooseFile)
@@ -228,13 +275,15 @@ class SubtitleFiles(
             }
             // Read on the main thread before the copy: the player belongs to it.
             val fps = player()?.videoFormat?.frameRate?.let { FrameRates.plausible(it).toDouble() }?.takeIf { it > 0 } ?: ExternalSubtitle.DEFAULT_FPS
-            val copied = withContext(Dispatchers.IO) { runCatching { copy(uri, name, extension, fps) }.getOrNull() }
+            val copied = withContext(Dispatchers.IO) { runCatching { copy(open, name, extension, fps) }.getOrNull() }
             when (copied) {
                 null -> say(L.tracksFileUnreadable(name))
                 is Copy.Refused -> say(copied.reason)
                 is Copy.Done -> {
                     val _ = runCatching { onViewerChose?.invoke() }
+                    fromDevice += name
                     attach(copied, name)
+                    runCatching { onFilePicked?.invoke(copied.file, name) }
                 }
             }
         }
@@ -268,8 +317,8 @@ class SubtitleFiles(
         data class Refused(val reason: String) : Copy
     }
 
-    private fun copy(uri: Uri, name: String, extension: String, fps: Double): Copy {
-        val bytes = activity.contentResolver.openInputStream(uri)?.use { input ->
+    private fun copy(open: () -> InputStream?, name: String, extension: String, fps: Double): Copy {
+        val bytes = open()?.use { input ->
             val out = java.io.ByteArrayOutputStream()
             val chunk = ByteArray(16 * 1024)
             while (true) {

@@ -20,6 +20,8 @@ export interface Settings {
     posters: boolean
     /** A detail page's trailer in YouTube's embedded player on the page (the apps' MetadataStore `trailers_in_app`), on by default; off, it opens on YouTube. */
     trailersInApp: boolean
+    /** Search lists only the videos of the viewer's chats (the apps' MetaSettings `search_only_mine`), off by default. The page's search names no online titles yet, so today it only keeps the choice. */
+    searchOnlyMine: boolean
     /** Taken off a saved position when a video resumes, in milliseconds; null for the app's default. */
     rewindMs: number | null
     /** The carousel at the top of Home (the apps' "Carousel on Home"), on by default. */
@@ -32,6 +34,8 @@ export interface Settings {
     rememberSearches: boolean
     reduceMotion: 'auto' | 'on' | 'off'
     contrast: 'auto' | 'on' | 'off'
+    /** The 1080p and 720p files of one episode are one row with a versions chip (the apps' `group_episode_versions`, issue #43), on by default; off, every file is a row of its own. */
+    groupVersions: boolean
     /** The order of Home's rows (the apps' HomeOrder): row keys, comma separated; empty is Home's own order. */
     homeOrder: string
 }
@@ -47,6 +51,7 @@ export const DEFAULTS: Settings = {
     sort: 'Newest',
     posters: true,
     trailersInApp: true,
+    searchOnlyMine: false,
     rewindMs: null,
     carousel: true,
     homeContinue: true,
@@ -55,6 +60,7 @@ export const DEFAULTS: Settings = {
     rememberSearches: true,
     reduceMotion: 'auto',
     contrast: 'auto',
+    groupVersions: true,
     homeOrder: '',
 }
 

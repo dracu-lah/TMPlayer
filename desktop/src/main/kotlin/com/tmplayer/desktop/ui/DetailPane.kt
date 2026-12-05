@@ -507,7 +507,11 @@ private fun DetailPane(state: ShellState, request: DetailRequest) {
                 fixing = false
                 // On the process's scope: the dialog goes now. The review the viewer ticked lives in
                 // the window, not in this pane.
-                outlives.launch { val _ = runCatching { com.tmplayer.ui.browse.saveFix(state.settings, fixState, title.ifBlank { null }) } }
+                outlives.launch {
+                    val fault = runCatching { com.tmplayer.ui.browse.saveFix(state.settings, fixState, title.ifBlank { null }) }.getOrNull()
+                    // Everything else was saved; only the picture could not be kept: say why.
+                    if (fault != null) toast(s.fixOwnSavedNot(com.tmplayer.ui.browse.ownPosterMessage(fault, s)), ToastKind.Error)
+                }
             },
             onDismiss = { fixing = false },
         )
@@ -516,7 +520,7 @@ private fun DetailPane(state: ShellState, request: DetailRequest) {
     if (confirmingRemove) {
         ConfirmDialog(
             title = s.gridRemoveDownloadTitle,
-            message = s.gridRemoveDownloadMessage(item.title),
+            message = com.tmplayer.ui.browse.removeDownloadMessage(item, s),
             confirmLabel = s.commonRemove,
             onDismiss = { confirmingRemove = false },
             onConfirm = {

@@ -211,6 +211,8 @@ kotlin {
         jvmTest.dependencies {
             implementation(libs.junit)
             implementation(libs.kotlinx.coroutines.test)
+            // Skia's native part, so the poster encoder is tested for real (the desktop app brings its own).
+            implementation(libs.skiko.awt.runtime.linux.x64)
         }
     }
 }

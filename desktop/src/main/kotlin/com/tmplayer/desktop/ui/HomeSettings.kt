@@ -64,6 +64,14 @@ internal fun HomeLayoutRows(state: ShellState, chatList: List<com.tmplayer.data.
         layout.starredRows,
         icon = TmIcons.StarOutline,
     ) { scope.launch { settings.setHomeStarredRows(it) } }
+    // Group versions of an episode (issue #43): on a show's page, one row per episode or one per version.
+    val groupVersions by settings.groupEpisodeVersions.collectAsState(initial = true)
+    Toggle(
+        s.settingsHomeGroupVersions,
+        if (groupVersions) s.settingsHomeGroupVersionsOn else s.settingsHomeGroupVersionsOff,
+        groupVersions,
+        icon = TmIcons.Layers,
+    ) { scope.launch { settings.setGroupEpisodeVersions(it) } }
     Text(
         s.settingsHomeFollowsAddedChosen,
         style = MaterialTheme.typography.bodySmall,

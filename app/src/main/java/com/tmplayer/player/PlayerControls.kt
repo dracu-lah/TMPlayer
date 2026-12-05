@@ -2,6 +2,7 @@ package com.tmplayer.player
 
 import android.graphics.Color
 import android.os.SystemClock
+import android.text.TextUtils
 import android.view.View
 import android.view.ViewGroup
 import android.widget.ImageButton
@@ -1684,17 +1685,19 @@ class PlayerControls(
             } else {
                 Translator.messages.formatter.clock(duration)
             }
-            time.text = "${Translator.messages.formatter.clock(position)} / $end" + loopBadge() + chapterBadge(position)
+            time.showText("${Translator.messages.formatter.clock(position)} / $end" + loopBadge() + chapterBadge(position))
             // What OK on the readout does, the phone's total says the same (below).
             describe(time, if (showRemaining) L.playerShowTotalLength else L.playerShowTimeRemaining)
             return
         }
-        timesPosition.text = Translator.messages.formatter.clock(position) + loopBadge() + chapterBadge(position)
-        timesDuration.text = if (showRemaining && duration > 0) {
-            "-" + Translator.messages.formatter.clock((duration - position).coerceAtLeast(0))
-        } else {
-            Translator.messages.formatter.clock(duration)
-        }
+        timesPosition.showText(Translator.messages.formatter.clock(position) + loopBadge() + chapterBadge(position))
+        timesDuration.showText(
+            if (showRemaining && duration > 0) {
+                "-" + Translator.messages.formatter.clock((duration - position).coerceAtLeast(0))
+            } else {
+                Translator.messages.formatter.clock(duration)
+            },
+        )
         describe(timesDuration, if (showRemaining) L.playerShowTotalLength else L.playerShowTimeRemaining)
     }
 
@@ -1716,7 +1719,27 @@ class PlayerControls(
      * controls and already shows the time, and a second clock beside it was just noise.
      */
     private fun renderWallClock() {
-        if (isTv) clock.text = timeOfDay(System.currentTimeMillis())
+        if (!isTv) return
+        // Once a minute, not on every tick: the formatter is built anew each time it is asked for
+        // (it reads the 12 or 24 hour setting), which was two objects and a relayout of the row
+        // every half second on a TV with a 128 MB heap (TMPLAYER-ANDROID-4Z and -55: the main
+        // thread caught in this tick on a Mi Box 4).
+        val now = System.currentTimeMillis()
+        val minute = now / MINUTE_MS
+        if (minute == wallMinute) return
+        wallMinute = minute
+        clock.showText(timeOfDay(now))
+    }
+
+    /** The minute the TV's clock last showed, so [renderWallClock] formats once a minute. */
+    private var wallMinute = -1L
+
+    /**
+     * Sets [text] only when it differs: the readouts are rendered on every tick, and the same text
+     * set again still asks the row for a layout pass.
+     */
+    private fun TextView.showText(text: CharSequence) {
+        if (!TextUtils.equals(this.text, text)) this.text = text
     }
 
     private fun timeOfDay(atMillis: Long): String =
@@ -1769,6 +1792,9 @@ class PlayerControls(
 
         /** Twice a second: faster than the eye needs on a scrub bar this size. */
         const val TICK_MS = 500L
+
+        /** The TV clock changes once a minute: [renderWallClock]. */
+        const val MINUTE_MS = 60_000L
 
         /**
          * How wide the phone's row must be, in dp inside its padding, to take picture shape and

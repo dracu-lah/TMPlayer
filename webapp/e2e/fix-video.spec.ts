@@ -3,6 +3,7 @@
 // copy of a grouped video, survives a reload and another tab, is cut at 120, and "Use the file name"
 // takes it off again. The same sheet holds the match: No match, and the list of titles over it.
 import { expect, test, type Locator, type Page } from '@playwright/test'
+import { deflateSync } from 'node:zlib'
 import { noSizeFloor } from './helpers'
 import { shotsDir, writeShots } from './shots'
 
@@ -225,6 +226,71 @@ test('a second tab opened later reads the rename the first one kept (one tab at 
     await other.getByRole('button', { name: 'Use it here' }).click()
     await expect(other.locator('.detail-title')).toHaveText('Kept For Later')
     await other.close()
+})
+
+/** A real PNG of one colour, `width` by `height`, built here so the browser has something it can decode. */
+function pngOf(width: number, height: number): Buffer {
+    const crc = (buf: Buffer) => {
+        let c = ~0
+        for (const byte of buf) {
+            c ^= byte
+            for (let k = 0; k < 8; k++) c = (c >>> 1) ^ (0xedb88320 & -(c & 1))
+        }
+        return ~c >>> 0
+    }
+    const chunk = (type: string, data: Buffer) => {
+        const body = Buffer.concat([Buffer.from(type), data])
+        const out = Buffer.alloc(8 + data.length + 4)
+        out.writeUInt32BE(data.length, 0)
+        body.copy(out, 4)
+        out.writeUInt32BE(crc(body), 8 + data.length)
+        return out
+    }
+    const head = Buffer.alloc(13)
+    head.writeUInt32BE(width, 0)
+    head.writeUInt32BE(height, 4)
+    head.set([8, 2, 0, 0, 0], 8)
+    // Each row: filter byte 0, then red pixels.
+    const row = Buffer.concat([Buffer.from([0]), Buffer.alloc(width * 3, 0)])
+    for (let i = 1; i < row.length; i += 3) row[i] = 200
+    const raw = Buffer.concat(Array.from({ length: height }, () => row))
+    return Buffer.concat([Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]), chunk('IHDR', head), chunk('IDAT', deflateSync(raw)), chunk('IEND', Buffer.alloc(0))])
+}
+
+test('Choose your own picture: a file from the device is cut to a poster, kept in this browser over a reload, shown on the page, and Remove takes it off', async ({ page }) => {
+    await page.goto('/video/-1001/1')
+    await rename(page).click()
+    const note = sheet(page).locator('[data-own-note]')
+    await expect(note).toContainText('Stays on this device')
+    await expect(sheet(page).locator('.fix-own-preview')).toHaveCount(0)
+    await sheet(page).locator('input[type="file"]').setInputFiles({ name: 'mine.png', mimeType: 'image/png', buffer: pngOf(600, 400) })
+    await expect(sheet(page).locator('.fix-own-preview')).toBeVisible()
+    await expect(note).toContainText('Shown after Save')
+    await sheet(page).getByRole('button', { name: 'Save' }).click()
+    await expect(sheet(page)).toBeHidden()
+    await expect(page.locator('img.detail-poster')).toHaveAttribute('src', /^blob:/)
+    await page.reload()
+    await expect(page.locator('img.detail-poster')).toHaveAttribute('src', /^blob:/)
+    await rename(page).click()
+    await expect(sheet(page).locator('.fix-own-preview')).toBeVisible()
+    await sheet(page).locator('[data-own="remove"]').click()
+    await expect(sheet(page).locator('.fix-own-preview')).toHaveCount(0)
+    await sheet(page).getByRole('button', { name: 'Save' }).click()
+    await expect(sheet(page)).toBeHidden()
+    await expect(page.locator('img.detail-poster')).toHaveCount(0)
+})
+
+test('Choose your own picture: a text file named .jpg, an empty file and an animated png are refused in plain words and nothing is kept', async ({ page }) => {
+    await page.goto('/video/-1001/1')
+    await rename(page).click()
+    const note = sheet(page).locator('[data-own-note]')
+    const input = sheet(page).locator('input[type="file"]')
+    await input.setInputFiles({ name: 'mine.jpg', mimeType: 'image/jpeg', buffer: Buffer.from('this is not a picture') })
+    await expect(note).toHaveText('Pick a JPEG, PNG or WebP picture.')
+    await input.setInputFiles({ name: 'empty.png', mimeType: 'image/png', buffer: Buffer.alloc(0) })
+    await expect(note).toHaveText('That file is empty.')
+    await expect(sheet(page).locator('.fix-own-preview')).toHaveCount(0)
+    await expect(sheet(page).getByRole('button', { name: 'Save' })).toBeDisabled()
 })
 
 test('with storage refused the rename still holds for the session, with no error', async ({ page }) => {

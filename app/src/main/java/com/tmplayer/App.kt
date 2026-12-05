@@ -87,6 +87,11 @@ class App : Application() {
             com.tmplayer.data.Store.updates = com.tmplayer.data.createStoreUpdates(this)
             Updates.viaStore = com.tmplayer.data.Store.updates.active
         }
+        // The one-time Supporter thank-you (T10b): Google Play Billing in the Play build, nothing
+        // in any other (NoStoreBilling). It unlocks nothing; the cached state shows at once and
+        // Play is asked in the background.
+        com.tmplayer.data.Store.billing = com.tmplayer.data.createStoreBilling(this)
+        com.tmplayer.data.Store.billing.start()
         SupportReminder.enabled = BuildConfig.SUPPORT_LINKS
         // The UI language: the Settings choice, else the system's list, else English. Before the
         // promo return, so the screenshot fixture speaks whatever the emulator is set to. Only a
@@ -205,6 +210,11 @@ class App : Application() {
         // The viewer's corrections to names and groups, read once here for every screen that
         // arranges a chat.
         com.tmplayer.data.VideoCorrections.follow(SettingsStore(this))
+        // The pictures viewers chose as a video's poster ("Choose your own picture"): kept in the app's
+        // own folder, per profile, never in a cache the system or "Clear pictures" may empty.
+        com.tmplayer.platform.Background.scope.launch(kotlinx.coroutines.Dispatchers.IO) {
+            runCatching { com.tmplayer.data.CustomPosters.start(java.io.File(filesDir, "custom-posters"), SettingsStore(this@App)) }
+        }
         // "Wrong title?" (N1): the one sender a process has, none without an inbox address in the
         // build. The pairs that waited for a connection are tried once, a minute after a normal start.
         com.tmplayer.data.TitleReports.install(SettingsStore(this).titleLedger, BuildConfig.LOG_UPLOAD_URL)
@@ -389,8 +399,9 @@ class App : Application() {
         // The bitmap cache gives back without losing anything. On a low-end device (2 GB phone,
         // 1 GB stick) all of it from RUNNING_LOW up, with the answers kept for Home's shelves and
         // the chat grids that nobody asked for in the last minute ([com.tmplayer.data.MemoryTrim]);
-        // what is on screen stays, and the rest is asked again when next needed.
-        val lowEnd = com.tmplayer.data.LowEndProbe.isLowEnd(this)
+        // what is on screen stays, and the rest is asked again when next needed. A 32-bit process
+        // on about 2 GB is treated the same (TMP-8H4B, [com.tmplayer.data.LowEndDevice.tightMemory]).
+        val lowEnd = com.tmplayer.data.LowEndProbe.isMemoryTight(this)
         Thumbnails.trim(level, lowEnd)
         if (com.tmplayer.data.MemoryTrim.of(level, lowEnd).dropIdleQueries) {
             val _ = runCatching {

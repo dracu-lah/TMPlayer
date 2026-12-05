@@ -1045,9 +1045,10 @@ internal fun MediaTile(
         },
         art = {
             val meta = com.tmplayer.ui.online.rememberMeta(item, showOnly = true)
+            val own = com.tmplayer.ui.browse.rememberOwnPosterUrl(item)
             Box(Modifier.fillMaxSize()) {
                 if (poster) {
-                    PosterArt(item.miniThumbnail, item.thumbnailFileId, rememberCover(item), meta?.posterUrl, Modifier.fillMaxSize(), showCoverTitle = false)
+                    PosterArt(item.miniThumbnail, item.thumbnailFileId, rememberCover(item), own ?: meta?.posterUrl, Modifier.fillMaxSize(), showCoverTitle = false)
                 } else {
                     // On Home, the show's or the film's own picture over the frame once a match arrives.
                     com.tmplayer.ui.online.OnlineArt(item, Modifier.fillMaxSize()) {
@@ -1441,7 +1442,7 @@ internal fun TileMenu(
     confirmingRemove?.let { doomed ->
         ConfirmDialog(
             title = s.gridRemoveDownloadTitle,
-            message = s.gridRemoveDownloadMessage(item.title),
+            message = com.tmplayer.ui.browse.removeDownloadMessage(item, s),
             confirmLabel = s.commonRemove,
             onDismiss = { confirmingRemove = null },
             onConfirm = {

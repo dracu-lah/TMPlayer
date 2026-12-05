@@ -4,6 +4,7 @@ import { ArrowLeft02Icon, ClapperboardIcon, Clock01Icon, Download04Icon, Edit02I
 import { api, errorText } from '../tg/rpc'
 import { back } from '../session'
 import { t } from '../i18n'
+import { hasOwnPoster, ownPosterUrl } from '../store/ownPoster'
 import { dropResume, getResume, laterIds, namedLists, progress as readProgress, setLater, setSetting, setWatched, settings, watchedList, watchedTick } from '../store'
 import { openListPicker } from './Lists'
 import { chatGone, forgetGone } from '../goneVideos'
@@ -23,6 +24,7 @@ import { clock, shortLength, size, watchPath } from './VideoList'
 import { warmFile } from '../stream/reader'
 import { copiesTick, renamedTitle } from '../copies'
 import './versions.css'
+import { siblingsOf } from '../tg/episodeVersions'
 import type { ChatView, VideoItem, WatchInfo } from '../tg/types'
 import { Cast } from './detail/Cast'
 import { CopyRepair, Versions } from './detail/Versions'
@@ -114,6 +116,14 @@ function Page(props: { item: VideoItem; info: WatchInfo | null; infoSettled: boo
     const navigate = useNavigate()
     const [art, setArt] = createSignal<string | null>(null)
     const [poster, setPoster] = createSignal<string | null>(null)
+    // The picture the viewer chose for this video (kept in this browser): stands over TMDB's poster and the wide picture.
+    const [own, setOwn] = createSignal<string | null>(null)
+    createEffect(() => {
+        if (!hasOwnPoster(item.chatId, item.messageId)) return void setOwn(null)
+        let live = true
+        void ownPosterUrl(item.chatId, item.messageId).then((url) => live && setOwn(url))
+        onCleanup(() => (live = false))
+    })
     const [backdrop, setBackdrop] = createSignal<string | null>(null)
     const [left] = createResource(() => getResume(item.chatId, item.messageId))
     const [watched] = createResource(watchedTick, async () => (await watchedList()).some((w) => w.chatId === item.chatId && w.messageId === item.messageId))
@@ -255,7 +265,7 @@ function Page(props: { item: VideoItem; info: WatchInfo | null; infoSettled: boo
     const overview = () => tmdbOverview() || props.info?.overview || ''
     // What stands behind the words: a film's wide picture, else a show's poster (whole, over a soft
     // copy of itself, never Telegram's thumbnail blown up behind it), else the video's own frame.
-    const shown = () => (film() && backdrop() ? 'backdrop' : poster() ? 'poster' : art() ? 'frame' : null)
+    const shown = () => (own() ? 'own' : film() && backdrop() ? 'backdrop' : poster() ? 'poster' : art() ? 'frame' : null)
     createEffect(() => (overview(), more(), queueMicrotask(() => !more() && measure())))
     const genres = () => [(extras()?.genres ?? []).join(', '), extras()?.certification ?? ''].filter(Boolean).join(dot)
     // The facts line: year, length, quality, size and the chat, with a dot between (the apps' FactLine).
@@ -311,6 +321,10 @@ function Page(props: { item: VideoItem; info: WatchInfo | null; infoSettled: boo
                     <Switch>
                         <Match when={shown() === 'backdrop'}>
                             <img class="detail-backdrop" src={backdrop()!} alt="" />
+                        </Match>
+                        <Match when={shown() === 'own'}>
+                            <img class="detail-poster-soft" src={own()!} alt="" />
+                            <img class="detail-poster" src={own()!} alt="" />
                         </Match>
                         <Match when={shown() === 'poster'}>
                             <img class="detail-poster-soft" src={poster()!} alt="" />
@@ -394,7 +408,7 @@ function Page(props: { item: VideoItem; info: WatchInfo | null; infoSettled: boo
                         <Show when={resumeAt() > 0}>
                             <Round icon={RepeatIcon} label={t('detail.start_over')} onClick={() => play('start')} />
                         </Show>
-                        <Round icon={Tick02Icon} label={t('detail.round_watched')} on={!!watched()} onClick={() => setWatched(item.chatId, item.messageId, !watched())} />
+                        <Round icon={Tick02Icon} label={t('detail.round_watched')} on={!!watched()} onClick={() => setWatched(item.chatId, item.messageId, !watched(), settings().groupVersions ? siblingsOf(props.info, item) : [])} />
                         <Show when={canSaveToDevice(item)}>
                             <Round icon={Download04Icon} label={t('web.save_to_device')} onClick={() => void saveToDevice(item)} />
                         </Show>

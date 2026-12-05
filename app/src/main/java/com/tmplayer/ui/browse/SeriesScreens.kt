@@ -181,8 +181,19 @@ internal fun SeriesOpened(
             }
         }
     }
+    // Group versions of an episode (issue #43): on, an episode's 1080p and 720p are one row with a
+    // versions chip, and the version the viewer chose is remembered on this device; off, each is a row.
+    val groupVersions by remember(settings) { settings.groupEpisodeVersions }.collectAsStateWithLifecycle(initialValue = true)
+    val picks by remember(settings) { settings.copyPicks }.collectAsStateWithLifecycle(initialValue = emptyMap())
+    val shownSeries = remember(whole, groupVersions) { if (groupVersions) whole else com.tmplayer.data.EpisodeVersions.ungrouped(whole) }
+    val versionChoice = if (groupVersions) {
+        remember(picks) { EpisodeVersionChoice(picks) { copy -> scope.launch { runCatching { settings.setCopyPick(copy) } } } }
+    } else {
+        null
+    }
     SeriesPage(
-        whole, watch, onPlay, startOver, onDismiss, onLongClick.takeIf { isTouch() }, onDownload, chatTitle, downloadedIds, showActions,
+        shownSeries, watch, onPlay, startOver, onDismiss, onLongClick.takeIf { isTouch() }, onDownload, chatTitle, downloadedIds, showActions,
+        versions = versionChoice,
         keepNext = keepNext,
         onlyMine = onlyMine,
         onOnlyMine = { on -> scope.launch { settings.setSeriesOnlyMine(on) } },
@@ -217,6 +228,7 @@ private fun SeriesPage(
     onlyMine: Boolean,
     onOnlyMine: (Boolean) -> Unit,
     onFindElsewhere: (String) -> Unit,
+    versions: EpisodeVersionChoice? = null,
 ) {
     val touch = isTouch()
     // On a phone the page grows out of the show's tile, and folds back towards it.
@@ -244,6 +256,7 @@ private fun SeriesPage(
                 onOnlyMine = onOnlyMine,
                 onFindElsewhere = onFindElsewhere,
                 keepNext = keepNext,
+                versions = versions,
                 contentPadding = if (touch) {
                     PaddingValues(start = 16.dp, end = 16.dp, bottom = 24.dp)
                 } else {

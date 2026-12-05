@@ -2897,17 +2897,19 @@ private fun MediaArt(
     val inset = if (compact) 4.dp else TileBadgeInset
     // Whether the answer is still on its way too: a television holds the thumbnail back for it.
     val meta = com.tmplayer.ui.online.rememberMetaState(item, showOnly = true)
+    // The picture the viewer chose for this video ("Fix this video"), over any online poster.
+    val own = com.tmplayer.ui.browse.rememberOwnPosterUrl(item)
     Box(modifier) {
         if (poster) {
             PosterArt(
                 item.miniThumbnail,
                 item.thumbnailFileId,
                 cover,
-                meta.value?.posterUrl,
+                own ?: meta.value?.posterUrl,
                 Modifier.fillMaxSize(),
                 compactCover = compact,
                 showCoverTitle = false,
-                posterPending = meta.pending,
+                posterPending = meta.pending && own == null,
             )
         } else {
             // On Home, the show's or the film's own picture over the frame once a match arrives.

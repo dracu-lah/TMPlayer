@@ -160,6 +160,12 @@ play, and the user generated content rules. A removal can also come without a st
   Build it with `-PtmPlay=true`: `BuildConfig.SUPPORT_LINKS` goes false, which removes the support
   window (Buy Me a Coffee and UPI cards), the Settings and About rows and the reminder (D1,
   `design/redesign/support-cards.md`). Amazon and F-Droid keep them: voluntary, unlock nothing.
+- **Don't sell anything but the one Supporter thank-you, and never let it hide Telegram's
+  sponsored messages** (T10b, 2026-12-05). Telegram's API terms 3.3: an app showing channels "may
+  not interfere" with sponsored messages; the sponsored messages page says apps that do not show
+  them get disconnected. The Supporter product (`supporter`, one-time, Play Billing in the Play
+  build only) gives a thank-you and a badge, nothing else. The console steps, the Data safety
+  answers and the checklist are in [play-console-setup.md](play-console-setup.md).
 - **Don't submit without reviewer access.** The demo mode is found from the first screen and the
   steps are in "App access". Test it on a fresh install.
 - **Don't skip Report and Block.** Chats and their videos get a Report action and a hide option
@@ -167,7 +173,9 @@ play, and the user generated content rules. A removal can also come without a st
 - **Don't let the Data safety form drift** from the privacy page or the real behaviour (Sentry is
   opt in, the Telegram session stays on the device).
 - **Don't change the foreground service types or permissions** after approval without a new
-  declaration and video.
+  declaration and video. `READ_EXTERNAL_STORAGE` (up to Android 12 only) is declared for the TV
+  subtitle file browser, asked at the press of "Allow access to files" and never at launch; it needs
+  no declaration form. Never add `MANAGE_EXTERNAL_STORAGE`: it is for file managers and backup tools.
 - **Don't ignore a complaint.** Reply within the stated days, with a counter-notice if the claim is
   wrong. Don't upload a second listing or a second account to get around a removal: that
   endangers the whole developer account.

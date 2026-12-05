@@ -40,6 +40,7 @@ private val DOWNLOAD_FIRST = booleanPreferencesKey("download_before_playing")
 private val AUTOPLAY_NEXT = booleanPreferencesKey("autoplay_next")
 private val DETAIL_FIRST = booleanPreferencesKey("detail_first")
 private val SERIES_ONLY_MINE = booleanPreferencesKey("series_only_mine")
+private val GROUP_EPISODE_VERSIONS = booleanPreferencesKey("group_episode_versions")
 private val COMPACT_NAV = booleanPreferencesKey("compact_nav")
 private val DOWNMIX_STEREO = booleanPreferencesKey("downmix_stereo")
 private val VOLUME_BOOST = booleanPreferencesKey("volume_boost")
@@ -789,6 +790,17 @@ class SettingsStore(private val prefs: DataStore<Preferences>) : AllowedChatsSou
     }
 
     /**
+     * "Group versions of an episode" (issue #43): on (the default), the 1080p and 720p copies of one
+     * episode are one row with a versions chip and a picker ([EpisodeVersions]); off, every copy is a
+     * row of its own. Kept on this device.
+     */
+    val groupEpisodeVersions: Flow<Boolean> = read { it[GROUP_EPISODE_VERSIONS] ?: true }
+
+    suspend fun setGroupEpisodeVersions(value: Boolean) {
+        prefs.edit { it[GROUP_EPISODE_VERSIONS] = value }
+    }
+
+    /**
      * Whether the television's side bar and the desktop's floating bar show their icons alone,
      * without the names. Off by default; a phone's bar is not affected.
      */
@@ -899,6 +911,8 @@ class SettingsStore(private val prefs: DataStore<Preferences>) : AllowedChatsSou
             }
         }
         updated.forEach { (item, correction) -> VideoCorrections.put(item.id, correction) }
+        // A picture of the viewer's own goes with the correction that asked for it ("Remove", or a reset).
+        CustomPosters.remove(updated.filter { (_, correction) -> !correction.ownPoster }.map { (item, _) -> item.id })
     }
 
     /**
@@ -909,6 +923,8 @@ class SettingsStore(private val prefs: DataStore<Preferences>) : AllowedChatsSou
     suspend fun applySyncedCorrections(add: List<SyncCorrection>, remove: Map<String, Long>): Int {
         if (add.isEmpty() && remove.isEmpty()) return 0
         var changed = 0
+        // The videos whose "own picture" another device took away: this device's file goes too.
+        val withoutPicture = mutableListOf<String>()
         prefs.edit { prefs ->
             for (incoming in add) {
                 val name = incoming.key
@@ -921,6 +937,10 @@ class SettingsStore(private val prefs: DataStore<Preferences>) : AllowedChatsSou
                 prefs[stamp] = incoming.at
                 prefs.remove(gone)
                 changed++
+                // The flag travels, the picture does not: no file here reads as no picture.
+                if (!VideoCorrection.decode(incoming.text).ownPoster) {
+                    VideoCorrections.idOf(VideoCorrections.PREFIX + name)?.let { withoutPicture.add(it) }
+                }
             }
             for ((name, at) in remove) {
                 val key = stringPreferencesKey(VideoCorrections.PREFIX + name)
@@ -931,8 +951,10 @@ class SettingsStore(private val prefs: DataStore<Preferences>) : AllowedChatsSou
                 prefs.remove(stamp)
                 prefs[gone] = at
                 changed++
+                VideoCorrections.idOf(VideoCorrections.PREFIX + name)?.let { withoutPicture.add(it) }
             }
         }
+        CustomPosters.remove(withoutPicture)
         return changed
     }
 

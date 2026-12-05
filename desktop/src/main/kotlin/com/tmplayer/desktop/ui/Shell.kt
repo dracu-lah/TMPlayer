@@ -603,6 +603,10 @@ private fun Browse(state: ShellState, player: PlayerContent) {
         LaunchedEffect(state.settings, searchModel) {
             state.settings.trackPreferences.collect { searchModel.audioLanguage = com.tmplayer.player.TrackLanguages.normalise(it.audioLanguage) }
         }
+        // "Search only my chats" (Settings, Posters and details): no online titles or Where to watch above the cards.
+        LaunchedEffect(searchModel) {
+            com.tmplayer.online.OnlineMetadata.current?.settings?.collect { searchModel.setOnlyMyChats(it.searchOnlyMine) }
+        }
         // What the device already holds is searched as well as what Telegram answers.
         // Followed in an effect rather than read here: a video playing saves its place every ten
         // seconds, and reading the list in the shell recomposed the whole window each time.

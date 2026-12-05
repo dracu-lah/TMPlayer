@@ -52,7 +52,19 @@ data class VideoFix(
     val startMatch: MatchChoice,
     /** What the app calls the video without a rename (`SeriesShelf.filmTitle` with no corrections). */
     val automaticName: String,
+    /** "Choose your own picture": whether the video wears the viewer's own picture after Save. */
+    val ownPoster: Boolean = false,
+    /** [ownPoster] when the sheet opened (the stored correction's flag). */
+    val startOwnPoster: Boolean = false,
+    /** The viewer chose a picture in this sheet; Save writes it ([ownPoster] is then true). */
+    val ownPosterNew: Boolean = false,
 ) {
+
+    /** A picture was chosen in this sheet (a first one or a replacement). */
+    fun withOwnPoster(): VideoFix = copy(ownPoster = true, ownPosterNew = true)
+
+    /** "Remove your picture", or taking back one chosen in this sheet. */
+    fun withoutOwnPoster(): VideoFix = copy(ownPoster = false, ownPosterNew = false)
 
     /** The field after typing [text]: one line, cut at [VideoCorrections.TITLE_MAX] at a whole character. */
     fun withName(text: String): VideoFix = copy(name = cut(text))
@@ -68,7 +80,7 @@ data class VideoFix(
     private val nameChanged: Boolean get() = clean(name) != clean(startName)
 
     /** Whether the save writes anything at all: a part changed, or the report is asked for. */
-    val changed: Boolean get() = nameChanged || match != startMatch
+    val changed: Boolean get() = nameChanged || match != startMatch || ownPoster != startOwnPoster || ownPosterNew
 
     /**
      * The title a save leaves on a file whose stored rename is [old]: [old] itself while the field
@@ -101,7 +113,9 @@ data class VideoFix(
                 MatchChoice.None -> old.withWrongMatch(true)
             }
         }
-        return matched.copy(title = titleFor(old.title))
+        // The picture's flag moves only when the viewer chose or removed one here; as it was otherwise.
+        val poster = if (ownPoster != startOwnPoster || ownPosterNew) ownPoster else old.ownPoster
+        return matched.copy(title = titleFor(old.title), ownPoster = poster)
     }
 
     /**
@@ -118,7 +132,11 @@ data class VideoFix(
         fun open(correction: VideoCorrection?, automaticName: String): VideoFix {
             val start = correction?.title?.let(::clean)?.takeIf { it.isNotEmpty() } ?: clean(automaticName)
             val match = MatchChoice.of(correction)
-            return VideoFix(name = start, match = match, startName = start, startMatch = match, automaticName = clean(automaticName))
+            val own = correction?.ownPoster == true
+            return VideoFix(
+                name = start, match = match, startName = start, startMatch = match, automaticName = clean(automaticName),
+                ownPoster = own, startOwnPoster = own,
+            )
         }
 
         /** One line, trimmed, at most [VideoCorrections.TITLE_MAX] characters, never half a character. */
