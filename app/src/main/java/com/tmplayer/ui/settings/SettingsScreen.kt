@@ -9,6 +9,8 @@ import com.tmplayer.data.SettingsSearch
 import com.tmplayer.ui.settings.LocalSettingsSeek
 import com.tmplayer.ui.settings.SettingsSeek
 import com.tmplayer.ui.components.FastScroller
+import com.tmplayer.ui.components.SubtitlePreview
+import com.tmplayer.ui.components.SubtitleSliderRow
 import com.tmplayer.ui.settings.seekable
 import com.tmplayer.ui.components.dropStaleArrowRepeats
 import com.tmplayer.ui.components.keepTopInSight
@@ -100,7 +102,6 @@ import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.Shadow
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.input.key.KeyEventType
@@ -3670,61 +3671,6 @@ internal fun StepperRow(
 }
 
 /**
- * A frame of picture with a line of subtitle on it, drawn the way [style] says.
- *
- * Sized off its own height the way the player sizes off the video's, so Large here is Large there
- * in proportion, whatever the screen.
- */
-@Composable
-private fun SubtitlePreview(style: SubtitleStyle, modifier: Modifier = Modifier) {
-    val s = LocalStrings.current
-    BoxWithConstraints(
-        modifier
-            // The cap before the fill: the other way round the fill has already made the width
-            // exact and the cap is ignored, which on a television drew a 16:9 frame the width of
-            // the whole column, taller than the screen has room for beside the rows.
-            .widthIn(max = 560.dp)
-            .fillMaxWidth()
-            .aspectRatio(16f / 9f)
-            .clip(RoundedCornerShape(Corner.Large))
-            .background(Brush.verticalGradient(listOf(Color(0xFF3A4A5C), Color(0xFF12161C)))),
-        contentAlignment = Alignment.BottomCenter,
-    ) {
-        val density = LocalDensity.current
-        val fontSize = with(density) { (maxHeight * style.fraction).toSp() }
-        M3Text(
-            s.settingsSubtitlePreview,
-            color = Color(style.colourArgb),
-            fontSize = fontSize,
-            textAlign = TextAlign.Center,
-            fontFamily = when (style.face) {
-                com.tmplayer.player.SubtitleFace.Default -> null
-                com.tmplayer.player.SubtitleFace.Serif -> androidx.compose.ui.text.font.FontFamily.Serif
-                com.tmplayer.player.SubtitleFace.Monospace -> androidx.compose.ui.text.font.FontFamily.Monospace
-            },
-            fontWeight = if (style.bold) androidx.compose.ui.text.font.FontWeight.Bold else androidx.compose.ui.text.font.FontWeight.Normal,
-            style = TextStyle(shadow = previewShadow(style)),
-            modifier = Modifier
-                .padding(bottom = maxHeight * style.bottomFraction, start = 12.dp, end = 12.dp)
-                .then(if (style.box) Modifier.background(Color(style.boxLevel.argb)) else Modifier)
-                .padding(horizontal = 6.dp, vertical = 2.dp),
-        )
-    }
-}
-
-/**
- * The edge as Compose can draw it in a preview: a tight dark halo for the outline, a soft offset
- * shadow, or nothing. With a box the box is the edge, as in the player.
- */
-private fun previewShadow(style: SubtitleStyle): Shadow? = when {
-    style.box -> null
-    style.edge == com.tmplayer.player.SubtitleEdge.Outline -> Shadow(Color.Black, blurRadius = 6f)
-    style.edge == com.tmplayer.player.SubtitleEdge.Shadow ->
-        Shadow(Color.Black.copy(alpha = 0.8f), offset = androidx.compose.ui.geometry.Offset(3f, 3f), blurRadius = 4f)
-    else -> null
-}
-
-/**
  * The signed in account at the top of Settings, above the cards, from the start: the picture, with
  * the name and @username beside it.
  */
@@ -4118,6 +4064,7 @@ private fun SubtitleStyleDialog(style: SubtitleStyle, onChange: (SubtitleStyle) 
                 .padding(bottom = 8.dp)
                 .widthIn(max = if (touch) 560.dp else 300.dp)
                 .align(Alignment.CenterHorizontally),
+            onPosition = { onChange(style.withPositionPercent(it)) },
         )
         ChoiceList {
             ChoiceSection(s.settingsSubtitleSize)
@@ -4129,16 +4076,16 @@ private fun SubtitleStyleDialog(style: SubtitleStyle, onChange: (SubtitleStyle) 
                     modifier = if (selected) Modifier.focusRequester(first) else Modifier,
                 ) { onChange(style.copy(size = size, sizePercent = 0)) }
             }
-            // The fine size beside the four presets (WP-29): 50 to 250 per cent in tens, from where the size is now.
-            val fine = com.tmplayer.i18n.Translator.messages.formatter.scalePercent(style.fineSizePercent)
-            ChoiceLine(
-                title = s.subtitlesSmaller, detail = fine, icon = TmIcons.Remove,
-                enabled = style.fineSizePercent > SubtitleStyle.SIZE_MIN,
-            ) { onChange(style.stepSize(-1)) }
-            ChoiceLine(
-                title = s.subtitlesLarger, detail = fine, icon = TmIcons.Add,
-                enabled = style.fineSizePercent < SubtitleStyle.SIZE_MAX_PERCENT,
-            ) { onChange(style.stepSize(1)) }
+            // The size as a slider beside the four presets (T15): 50 to 300 per cent, from where the size is now.
+            SubtitleSliderRow(
+                title = s.subtitlesSize,
+                value = style.fineSizePercent,
+                range = SubtitleStyle.SIZE_MIN..SubtitleStyle.SIZE_MAX_PERCENT,
+                figure = com.tmplayer.i18n.Translator.messages.formatter.scalePercent(style.fineSizePercent),
+                onChange = { onChange(style.withSizePercent(it)) },
+                step = SubtitleStyle.SIZE_STEP,
+                modifier = Modifier.padding(horizontal = 24.dp),
+            )
             ChoiceSection(s.subtitlesColour)
             com.tmplayer.player.SubtitleColour.entries.forEach { colour ->
                 ChoiceLine(title = colour.label, selected = colour == style.colour && style.customColour == 0) {
@@ -4175,9 +4122,19 @@ private fun SubtitleStyleDialog(style: SubtitleStyle, onChange: (SubtitleStyle) 
                         com.tmplayer.player.SubtitleBox.Medium -> s.settingsSubtitleBoxOn
                         else -> null
                     },
-                    selected = level == style.boxLevel,
-                ) { onChange(style.copy(boxLevel = level)) }
+                    selected = level.percent == style.boxOpacity,
+                ) { onChange(style.withBoxOpacity(level.percent)) }
             }
+            // The box's opacity as a slider, 0 to 100 per cent; the steps above are quick picks (T15).
+            SubtitleSliderRow(
+                title = s.subtitlesBoxDarkness,
+                value = style.boxOpacity,
+                range = 0..100,
+                figure = com.tmplayer.i18n.Translator.messages.formatter.scalePercent(style.boxOpacity),
+                onChange = { onChange(style.withBoxOpacity(it)) },
+                step = OPACITY_STEP,
+                modifier = Modifier.padding(horizontal = 24.dp),
+            )
             // The edge only matters without a box; with one, the box is what separates the text.
             if (!style.box) {
                 ChoiceSection(s.subtitlesEdge)
@@ -4186,6 +4143,17 @@ private fun SubtitleStyleDialog(style: SubtitleStyle, onChange: (SubtitleStyle) 
                         onChange(style.copy(edge = edge))
                     }
                 }
+                SubtitleSliderRow(
+                    title = s.subtitlesEdgeOpacity,
+                    value = style.edgeOpacity,
+                    range = 0..100,
+                    figure = com.tmplayer.i18n.Translator.messages.formatter.scalePercent(style.edgeOpacity),
+                    onChange = { onChange(style.withEdgeOpacity(it)) },
+                    step = OPACITY_STEP,
+                    enabled = style.edge != com.tmplayer.player.SubtitleEdge.None,
+                    hint = s.subtitlesEdgeOpacityHint,
+                    modifier = Modifier.padding(horizontal = 24.dp),
+                )
             }
             ChoiceSection(s.subtitlesFace)
             com.tmplayer.player.SubtitleFace.entries.forEach { face ->
@@ -4202,16 +4170,24 @@ private fun SubtitleStyleDialog(style: SubtitleStyle, onChange: (SubtitleStyle) 
                     onChange(style.copy(position = position, positionPercent = -1))
                 }
             }
-            // The fine height (WP-29): 0 to 30 per cent up from the bottom, by two.
-            val height = com.tmplayer.i18n.Translator.messages.formatter.scalePercent(style.positionNowPercent)
-            ChoiceLine(
-                title = s.subtitlesLower, detail = height, icon = TmIcons.Remove,
-                enabled = style.positionNowPercent > 0,
-            ) { onChange(style.stepPosition(-1)) }
-            ChoiceLine(
-                title = s.subtitlesHigher, detail = height, icon = TmIcons.Add,
-                enabled = style.positionNowPercent < SubtitleStyle.POSITION_MAX,
-            ) { onChange(style.stepPosition(1)) }
+            // The height as a slider (T15): from the very bottom (0) to the middle (50 per cent); the sample above can be dragged too.
+            SubtitleSliderRow(
+                title = s.subtitlesPosition,
+                value = style.positionNowPercent,
+                range = 0..SubtitleStyle.POSITION_MAX,
+                figure = com.tmplayer.i18n.Translator.messages.formatter.scalePercent(style.positionNowPercent),
+                onChange = { onChange(style.withPositionPercent(it)) },
+                step = SubtitleStyle.POSITION_STEP,
+                hint = s.subtitlesPositionHint,
+                modifier = Modifier.padding(horizontal = 24.dp),
+            )
+            // What no setting reaches: the video's own black bars (T15).
+            Text(
+                s.subtitlesBarsNote,
+                style = M3Theme.typography.bodySmall,
+                color = Tone.muted,
+                modifier = Modifier.padding(horizontal = 24.dp, vertical = 8.dp),
+            )
             // Last, and greyed out (still focusable) while the look is the default one.
             ChoiceLine(
                 title = s.subtitlesDefaultLook,
@@ -4223,6 +4199,9 @@ private fun SubtitleStyleDialog(style: SubtitleStyle, onChange: (SubtitleStyle) 
         FocusOnOpen(first)
     }
 }
+
+/** One press of a television's "More solid" or "More see-through", and a remote's step on an opacity slider. */
+private const val OPACITY_STEP = 10
 
 /** The groups of the television's Subtitle style, in the order of the phone's sheet. */
 private enum class StyleGroup { Size, Colour, Box, Edge, Font, Weight, Position, Reset }
@@ -4262,7 +4241,7 @@ private fun TvSubtitleStyle(style: SubtitleStyle, onChange: (SubtitleStyle) -> U
     fun now(g: StyleGroup): String? = when (g) {
         StyleGroup.Size -> if (style.sizePercent > 0) percent.scalePercent(style.fineSizePercent) else style.size.label
         StyleGroup.Colour -> if (style.customColour != 0) hex(style.customColour) else style.colour.label
-        StyleGroup.Box -> style.boxLevel.label
+        StyleGroup.Box -> percent.scalePercent(style.boxOpacity)
         StyleGroup.Edge -> style.edge.label
         StyleGroup.Font -> style.face.label
         StyleGroup.Weight -> if (style.bold) s.subtitlesWeightBold else s.subtitlesWeightRegular
@@ -4334,13 +4313,13 @@ private fun TvSubtitleStyle(style: SubtitleStyle, onChange: (SubtitleStyle) -> U
                         SubtitleSize.entries.forEach { o ->
                             option(o.label, o == style.size && style.sizePercent == 0) { onChange(style.copy(size = o, sizePercent = 0)) }
                         }
-                        // The fine size beside the presets (WP-29): 50 to 250 per cent in tens.
+                        // The fine size beside the presets (WP-29): 50 to 300 per cent in tens.
                         val fine = percent.scalePercent(style.fineSizePercent)
                         option(s.subtitlesSmaller, null, detail = fine, icon = TmIcons.Remove, enabled = style.fineSizePercent > SubtitleStyle.SIZE_MIN, target = style.sizePercent > 0) {
-                            onChange(style.stepSize(-1))
+                            onChange(style.withSizePercent(style.fineSizePercent - SubtitleStyle.SIZE_STEP))
                         }
                         option(s.subtitlesLarger, null, detail = fine, icon = TmIcons.Add, enabled = style.fineSizePercent < SubtitleStyle.SIZE_MAX_PERCENT) {
-                            onChange(style.stepSize(1))
+                            onChange(style.withSizePercent(style.fineSizePercent + SubtitleStyle.SIZE_STEP))
                         }
                     }
                     StyleGroup.Colour -> {
@@ -4352,18 +4331,37 @@ private fun TvSubtitleStyle(style: SubtitleStyle, onChange: (SubtitleStyle) -> U
                             option(hex(argb), style.customColour == argb) { onChange(style.copy(customColour = argb)) }
                         }
                     }
-                    StyleGroup.Box -> com.tmplayer.player.SubtitleBox.entries.forEach { o ->
-                        option(
-                            o.label,
-                            o == style.boxLevel,
-                            detail = when (o) {
-                                com.tmplayer.player.SubtitleBox.Off -> s.settingsSubtitleBoxOff
-                                com.tmplayer.player.SubtitleBox.Medium -> s.settingsSubtitleBoxOn
-                                else -> null
-                            },
-                        ) { onChange(style.copy(boxLevel = o)) }
+                    StyleGroup.Box -> {
+                        com.tmplayer.player.SubtitleBox.entries.forEach { o ->
+                            option(
+                                o.label,
+                                o.percent == style.boxOpacity,
+                                detail = when (o) {
+                                    com.tmplayer.player.SubtitleBox.Off -> s.settingsSubtitleBoxOff
+                                    com.tmplayer.player.SubtitleBox.Medium -> s.settingsSubtitleBoxOn
+                                    else -> null
+                                },
+                            ) { onChange(style.withBoxOpacity(o.percent)) }
+                        }
+                        // The opacity in tens from where it is (T15), as the size has; a slider is a touch control.
+                        val fine = percent.scalePercent(style.boxOpacity)
+                        option(s.subtitlesLessOpaque, null, detail = fine, icon = TmIcons.Remove, enabled = style.boxOpacity > 0, target = com.tmplayer.player.SubtitleBox.entries.none { it.percent == style.boxOpacity }) {
+                            onChange(style.withBoxOpacity(style.boxOpacity - OPACITY_STEP))
+                        }
+                        option(s.subtitlesMoreOpaque, null, detail = fine, icon = TmIcons.Add, enabled = style.boxOpacity < 100) {
+                            onChange(style.withBoxOpacity(style.boxOpacity + OPACITY_STEP))
+                        }
                     }
-                    StyleGroup.Edge -> com.tmplayer.player.SubtitleEdge.entries.forEach { o -> option(o.label, o == style.edge) { onChange(style.copy(edge = o)) } }
+                    StyleGroup.Edge -> {
+                        com.tmplayer.player.SubtitleEdge.entries.forEach { o -> option(o.label, o == style.edge) { onChange(style.copy(edge = o)) } }
+                        val fine = percent.scalePercent(style.edgeOpacity)
+                        option(s.subtitlesLessOpaque, null, detail = fine, icon = TmIcons.Remove, enabled = style.edgeOpacity > 0 && style.edge != com.tmplayer.player.SubtitleEdge.None, target = style.edgePercent >= 0) {
+                            onChange(style.withEdgeOpacity(style.edgeOpacity - OPACITY_STEP))
+                        }
+                        option(s.subtitlesMoreOpaque, null, detail = fine, icon = TmIcons.Add, enabled = style.edgeOpacity < 100 && style.edge != com.tmplayer.player.SubtitleEdge.None) {
+                            onChange(style.withEdgeOpacity(style.edgeOpacity + OPACITY_STEP))
+                        }
+                    }
                     StyleGroup.Font -> com.tmplayer.player.SubtitleFace.entries.forEach { o -> option(o.label, o == style.face) { onChange(style.copy(face = o)) } }
                     StyleGroup.Weight -> {
                         option(s.subtitlesWeightRegular, !style.bold) { onChange(style.copy(bold = false)) }
@@ -4373,13 +4371,13 @@ private fun TvSubtitleStyle(style: SubtitleStyle, onChange: (SubtitleStyle) -> U
                         SubtitlePosition.entries.forEach { o ->
                             option(o.label, o == style.position && style.positionPercent < 0) { onChange(style.copy(position = o, positionPercent = -1)) }
                         }
-                        // The fine height (WP-29): 0 to 30 per cent up from the bottom.
+                        // The fine height (WP-29): 0 (the very bottom) to 50 per cent (the middle), by two.
                         val height = percent.scalePercent(style.positionNowPercent)
                         option(s.subtitlesLower, null, detail = height, icon = TmIcons.Remove, enabled = style.positionNowPercent > 0, target = style.positionPercent >= 0) {
-                            onChange(style.stepPosition(-1))
+                            onChange(style.withPositionPercent(style.positionNowPercent - SubtitleStyle.POSITION_STEP))
                         }
                         option(s.subtitlesHigher, null, detail = height, icon = TmIcons.Add, enabled = style.positionNowPercent < SubtitleStyle.POSITION_MAX) {
-                            onChange(style.stepPosition(1))
+                            onChange(style.withPositionPercent(style.positionNowPercent + SubtitleStyle.POSITION_STEP))
                         }
                     }
                     // Greyed out (still focusable) while the look is the default one.

@@ -20,6 +20,8 @@ import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.focus.FocusDirection
+import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
@@ -175,6 +177,7 @@ fun SubtitleSliderRow(
     hint: String? = null,
 ) {
     val latest by rememberUpdatedState(onChange)
+    val focus = LocalFocusManager.current
     val held = value.coerceIn(range.first, range.last)
     Column(modifier.fillMaxWidth().padding(vertical = 4.dp)) {
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
@@ -194,6 +197,16 @@ fun SubtitleSliderRow(
                     stateDescription = figure
                 }
                 .onPreviewKeyEvent { event ->
+                    // Up and Down leave the slider for the next line (the slider's own keys would step it by 1).
+                    val leave = when (event.key) {
+                        Key.DirectionUp -> FocusDirection.Up
+                        Key.DirectionDown -> FocusDirection.Down
+                        else -> null
+                    }
+                    if (leave != null) {
+                        if (event.type == KeyEventType.KeyDown) focus.moveFocus(leave)
+                        return@onPreviewKeyEvent true
+                    }
                     val direction = when (event.key) {
                         Key.DirectionLeft -> -1
                         Key.DirectionRight -> 1

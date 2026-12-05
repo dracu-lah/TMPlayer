@@ -1847,6 +1847,24 @@ class PlayerActivity : FragmentActivity(), TrackPickerHost {
     private var zoom = PictureZoom.NONE
 
     /**
+     * Each video's zoom for as long as this screen lives (T15): the next episode and back, or a switch
+     * of decoder or engine that builds the picture again, finds it as it was left. Not on the disk.
+     */
+    private val zoomMemory = ZoomMemory()
+
+    private fun zoomKey(): String? = ZoomMemory.keyOf(chatId, messageId, fileId)
+
+    private fun rememberZoom() = zoomMemory.remember(zoomKey(), zoom)
+
+    /** The zoom this video had, put back on the freshly built picture. */
+    private fun restoreZoom() {
+        val kept = zoomMemory.recall(zoomKey()) ?: return
+        zoom = kept
+        renderZoom()
+        feedback?.let { showZoom(live = false) }
+    }
+
+    /**
      * The soundtrack and subtitles this series was last watched with, read before the player is
      * built and written back whenever the viewer changes either.
      */
@@ -2532,6 +2550,8 @@ class PlayerActivity : FragmentActivity(), TrackPickerHost {
         if (pressedAt > 0) Log.i(START_TAG, "player screen open at ${openedAt - pressedAt} ms since press (file $fileId)")
         // Read once: a later open of the same intent (a recreate) is not a press.
         from.removeExtra(EXTRA_PRESSED_AT)
+        // The video being left keeps its zoom (T15) before the ids are the next one's.
+        rememberZoom()
         chatId = from.getLongExtra(EXTRA_CHAT_ID, 0)
         messageId = from.getLongExtra(EXTRA_MESSAGE_ID, 0)
         readPlayAll(from)
@@ -3087,7 +3107,7 @@ class PlayerActivity : FragmentActivity(), TrackPickerHost {
             com.tmplayer.data.PlayerEngine.Vlc -> {
                 val manager = getSystemService(Context.ACTIVITY_SERVICE) as? android.app.ActivityManager
                 val lowMemory = manager == null || manager.isLowRamDevice || manager.memoryClass < LOW_HEAP_MB
-                val options = VlcOptions(hardwareDecoding = videoDecoder != com.tmplayer.data.VideoDecoder.Software, lowMemory = lowMemory)
+                val options = VlcOptions(hardwareDecoding = videoDecoder != com.tmplayer.data.VideoDecoder.Software, lowMemory = lowMemory, subtitleStyle = subtitleStyle)
                 VlcRuntime.backend(this, options) ?: run {
                     EngineAvailability.markLoadFailed(this)
                     return null
@@ -3539,6 +3559,7 @@ class PlayerActivity : FragmentActivity(), TrackPickerHost {
         touchSurface = view
         controls?.setShape(videoScale)
         syncShapeChip()
+        restoreZoom()
         // On a television only while 3D is drawn for a headset, which needs a copy per eye.
         view.findViewById<View>(androidx.media3.ui.R.id.exo_content_frame)
             ?.addOnLayoutChangeListener { frame, _, _, _, _, _, _, _, _ ->
@@ -3576,6 +3597,8 @@ class PlayerActivity : FragmentActivity(), TrackPickerHost {
                 onZoom = ::zoomBy,
                 onZoomEnd = ::zoomEnded,
                 onPan = ::panZoom,
+                offFit = { zoom.changed },
+                onResetZoom = { resetZoom() },
                 positionMs = { playing?.currentPosition ?: 0L },
                 durationMs = { playing?.duration?.takeIf { it > 0 } ?: 0L },
                 onSeekTo = { at -> if (!refuseSeek()) playing?.seekTo(at) },
@@ -4266,6 +4289,26 @@ class PlayerActivity : FragmentActivity(), TrackPickerHost {
             .takeIf { it.valid }
     }
 
+    /**
+     * Whether the zoom keys and the television's Zoom lines work now: the pinch's rules (not locked,
+     * not in the corner window, not casting, not in 3D, and a video surface that follows a view's
+     * scale) on any device, the television included, which has no pinch (T15).
+     */
+    private fun keyZoomAllowed(): Boolean =
+        !locked && !inPictureInPicture && !stereo.on && cast?.casting != true && videoFollowsTransforms(touchSurface?.videoSurfaceView)
+
+    /**
+     * One key or line step of the zoom, [direction] 1 in and -1 out, about the picture's centre and in the
+     * same range as a pinch, 50 to 400 per cent ([PictureZoom.stepped]). Settles on 100 near it.
+     */
+    private fun zoomStep(direction: Int) {
+        if (!keyZoomAllowed()) return
+        val frame = zoomFrame() ?: return
+        zoom = zoom.stepped(direction.toFloat(), frame.viewWidth / 2f, frame.viewHeight / 2f, frame)
+        renderZoom()
+        showZoom(live = false)
+    }
+
     /** One step of a pinch, from the gestures, in window pixels. */
     private fun zoomBy(factor: Float, focusX: Float, focusY: Float, dx: Float, dy: Float) {
         val frame = zoomFrame() ?: return
@@ -4303,7 +4346,7 @@ class PlayerActivity : FragmentActivity(), TrackPickerHost {
      * leaves "Zoom 100%" up a moment as the answer; a new shape says its own name instead.
      */
     private fun resetZoom(say: Boolean = true) {
-        val was = zoom.zoomed
+        val was = zoom.changed
         zoom = PictureZoom.NONE
         renderZoom()
         if (say && was) showZoom(live = false) else feedback?.zoomGone()
@@ -4313,7 +4356,7 @@ class PlayerActivity : FragmentActivity(), TrackPickerHost {
     private fun reclampZoom() {
         // The corner window is a passing size that shows no zoom: held against it, the move
         // would be lost on the way back to full screen.
-        if (!zoom.zoomed || inPictureInPicture) return
+        if (!zoom.changed || inPictureInPicture) return
         zoom = zoomFrame()?.let(zoom::clampedTo) ?: PictureZoom.NONE
         renderZoom()
     }
@@ -6362,7 +6405,8 @@ class PlayerActivity : FragmentActivity(), TrackPickerHost {
         letGoOfPlayer()
         touchSurface?.let { findViewById<FrameLayout>(R.id.playback_container).removeView(it) }
         touchSurface = null
-        // The next frame starts unzoomed, as the next video does.
+        // The next frame starts unzoomed, as the next video does; this one's zoom is kept for its return (T15).
+        rememberZoom()
         zoom = PictureZoom.NONE
         feedback?.zoomGone()
         // The listener is gone before the release, so the player's own "no cues" never arrives:
@@ -7856,6 +7900,12 @@ class PlayerActivity : FragmentActivity(), TrackPickerHost {
                 if (event.repeatCount == 0) applyScale(videoScale.next())
                 return true
             }
+            // The zoom keys some remotes and keyboards carry (T15): in and out over the same 50 to
+            // 400 per cent a pinch has, a held key repeating. Reset zoom is More, and the percent shows.
+            KeyEvent.KEYCODE_ZOOM_IN, KeyEvent.KEYCODE_ZOOM_OUT -> {
+                if (event.action == KeyEvent.ACTION_DOWN) zoomStep(if (event.keyCode == KeyEvent.KEYCODE_ZOOM_IN) 1 else -1)
+                return true
+            }
             // A remote's 3D key steps 3D: off, one eye, both eyes for a headset or a 3D TV, red and
             // cyan glasses, off again. The layout is the one in force, else the file's name's, else
             // side by side (HX16).
@@ -8788,7 +8838,7 @@ class PlayerActivity : FragmentActivity(), TrackPickerHost {
             // A picture to shape, as for 3D: not while a cast plays it.
             pictureShape = stereoOffered(),
             stereo = stereoOffered(),
-            zoomed = zoom.zoomed,
+            zoomed = zoom.changed,
             reportStutter = stutterReportable(),
             copyLinkAtTime = linkAtTimeOffered(),
             otherEngine = otherEngineOffered(),
@@ -8810,7 +8860,7 @@ class PlayerActivity : FragmentActivity(), TrackPickerHost {
             shapeOnBar = controls != null,
         )
         override fun zoomDetail(): String? =
-            zoom.takeIf { it.zoomed }?.let { L.messages.formatter.scalePercent(it.percent) }
+            zoom.takeIf { it.changed }?.let { L.playerZoomKept(L.messages.formatter.scalePercent(it.percent)) }
         override fun tvEntries() = PlayerMenu.tvEntries(
             pictureInPicture = hasPictureInPicture(),
             saveToDownloads = canSaveToDownloads(),
@@ -8822,6 +8872,8 @@ class PlayerActivity : FragmentActivity(), TrackPickerHost {
             chapterList = Chapters.listable(chapters, playing?.duration ?: 0L),
             stereo = stereoOffered(),
             pictureShape = stereoOffered(),
+            zoomPicture = stereoOffered() && keyZoomAllowed(),
+            zoomed = zoom.changed,
             reportStutter = stutterReportable(),
             copyLinkAtTime = linkAtTimeOffered(),
             otherEngine = otherEngineOffered(),
@@ -8970,6 +9022,9 @@ class PlayerActivity : FragmentActivity(), TrackPickerHost {
             PlayerMenuEntry.ReportWrongPicture -> reportWrongPicture()
             PlayerMenuEntry.CopyLinkAtTime -> copyLinkAtTime()
             PlayerMenuEntry.LoadSubtitleFile -> subtitleFiles.pick()
+            PlayerMenuEntry.ZoomOut -> zoomStep(-1)
+            PlayerMenuEntry.ZoomIn -> zoomStep(1)
+            PlayerMenuEntry.ResetZoom -> resetZoom()
             PlayerMenuEntry.MarkIntro -> markIntroTap()
             PlayerMenuEntry.RemoveIntroMark -> removeIntroMark()
             // Pages of the panel itself, opened there.

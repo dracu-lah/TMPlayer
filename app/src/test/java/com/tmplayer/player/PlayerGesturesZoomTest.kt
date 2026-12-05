@@ -44,6 +44,7 @@ class PlayerGesturesZoomTest {
     private val holds = mutableListOf<Boolean>()
     private val skips = mutableListOf<Long>()
     private val toggles = mutableListOf<Boolean>()
+    private var resets = 0
     private var zoomEnds = 0
     private var zoomSteps = 0
     private var scrubs = 0
@@ -82,6 +83,8 @@ class PlayerGesturesZoomTest {
             durationMs = { 3_600_000L },
             onHold = { holds += it },
             onTogglePlay = { toggles += it },
+            offFit = { zoom.changed },
+            onResetZoom = { resets++; zoom = PictureZoom.NONE },
             isOnChrome = { x, y -> onChromeNow(x, y) },
         )
         clock = SystemClock.uptimeMillis()
@@ -188,7 +191,7 @@ class PlayerGesturesZoomTest {
     }
 
     @Test
-    fun `a pinch in on a 300 per cent picture zooms out and settles on 100`() {
+    fun `a pinch in on a 300 per cent picture zooms out through the fit down to the 50 per cent floor`() {
         zoomInToAbout300()
         val zoomedScale = zoom.scale
         // One generous pinch in, from a wide span down to the fingers nearly touching.
@@ -197,23 +200,24 @@ class PlayerGesturesZoomTest {
         squeeze(1200f, 540f, from = 1200f, to = 120f, steps = 40)
         liftBoth()
         assertTrue("went from $zoomedScale to ${zoom.scale}", zoom.scale < zoomedScale)
-        assertEquals("a single pinch in from 1200 px to 120 px", PictureZoom.NONE, zoom)
+        assertEquals("a single pinch in from 1200 px to 120 px", PictureZoom.FLOOR, zoom.scale, 0.0001f)
+        assertEquals(0f, zoom.panX, 0.0001f)
         assertTrue(pinchSteps.isEmpty())
     }
 
     @Test
-    fun `a pinch in repeated reaches 100 per cent`() {
+    fun `a pinch in repeated reaches the floor`() {
         zoomInToAbout300()
         var tries = 0
-        while (zoom.zoomed && tries < 6) {
+        while (zoom.scale > PictureZoom.FLOOR && tries < 6) {
             down(0, 1000f, 540f)
             down(1, 1400f, 540f)
             squeeze(1200f, 540f, from = 400f, to = 100f, steps = 20)
             liftBoth()
             tries++
         }
-        assertEquals(PictureZoom.NONE, zoom)
-        println("pinches in from a 400 px start needed to go from about 300 to 100: $tries")
+        assertEquals(PictureZoom.FLOOR, zoom.scale, 0.0001f)
+        println("pinches in from a 400 px start needed to go from about 300 to 50: $tries")
     }
 
     @Test
@@ -225,7 +229,7 @@ class PlayerGesturesZoomTest {
             down(1, 1500f, 540f)
             squeeze(1200f, 540f, from = 600f, to = 300f, steps = 20)
             liftBoth()
-            assertTrue("pinch ${it + 1}: ${zoom.scale} should be under $last", zoom.scale < last || zoom.scale == 1f)
+            assertTrue("pinch ${it + 1}: ${zoom.scale} should be under $last", zoom.scale < last || zoom.scale == PictureZoom.FLOOR)
             last = zoom.scale
         }
     }
@@ -243,7 +247,8 @@ class PlayerGesturesZoomTest {
         down(1, 1800f, 540f)
         squeeze(1200f, 540f, from = 1200f, to = 120f, steps = 40)
         liftBoth()
-        assertEquals(PictureZoom.NONE, zoom)
+        assertEquals(PictureZoom.FLOOR, zoom.scale, 0.0001f)
+        assertEquals("a picture smaller than the screen is centred", 0f, zoom.panX, 0.0001f)
     }
 
     @Test
@@ -354,9 +359,7 @@ class PlayerGesturesZoomTest {
     }
 
     @Test
-    fun `a plain double tap in the middle toggles play and never touches the zoom`() {
-        zoomInToAbout300()
-        val before = zoom
+    fun `a plain double tap in the middle toggles play at the fit and never touches the zoom`() {
         down(0, 1200f, 540f)
         up(0)
         pause(80)
@@ -364,7 +367,54 @@ class PlayerGesturesZoomTest {
         up(0)
         pause(400)
         assertEquals(listOf(false), toggles)
-        assertEquals(before, zoom)
+        assertEquals(PictureZoom.NONE, zoom)
+        assertEquals(0, resets)
+    }
+
+    @Test
+    fun `a double tap in the middle of an enlarged or a shrunken picture brings it back and does not pause`() {
+        for (shrink in listOf(false, true)) {
+            toggles.clear()
+            resets = 0
+            zoom = PictureZoom.NONE
+            if (shrink) {
+                spread(1200f, 540f, from = 1200f, to = 300f)
+                liftBoth()
+                assertEquals(PictureZoom.FLOOR, zoom.scale, 0.0001f)
+            } else {
+                zoomInToAbout300()
+            }
+            down(0, 1200f, 540f)
+            up(0)
+            pause(80)
+            down(0, 1200f, 540f)
+            up(0)
+            pause(400)
+            assertEquals("shrunk=$shrink: the picture is back", PictureZoom.NONE, zoom)
+            assertEquals(1, resets)
+            assertTrue("it did not play or pause: $toggles", toggles.isEmpty())
+        }
+    }
+
+    @Test
+    fun `a pinch in at the fit goes below it, a drag on the smaller picture is the usual drag`() {
+        squeeze2()
+        assertEquals(PictureZoom.FLOOR, zoom.scale, 0.0001f)
+        assertTrue("the picture is off its fit but not enlarged", zoom.changed && !zoom.zoomed)
+        assertTrue(pinchSteps.isEmpty())
+        // One finger on the smaller picture does not pan it: pans stay empty.
+        down(0, 1200f, 540f)
+        move(10, path(0, 1200f, 540f, 600f, 300f))
+        up(0)
+        assertTrue("nothing to pan: $pans", pans.isEmpty())
+        assertEquals(PictureZoom.FLOOR, zoom.scale, 0.0001f)
+    }
+
+    private fun squeeze2() {
+        down(0, 600f, 540f)
+        down(1, 1800f, 540f)
+        squeeze(1200f, 540f, from = 1200f, to = 120f, steps = 40)
+        liftBoth()
     }
 
     // ---- a pinch that begins on the chrome --------------------------------------------------
@@ -385,7 +435,7 @@ class PlayerGesturesZoomTest {
         down(1, 1800f, 540f)
         squeeze(1200f, 540f, from = 1200f, to = 120f, steps = 40)
         liftBoth()
-        assertEquals(PictureZoom.NONE, zoom)
+        assertEquals(PictureZoom.FLOOR, zoom.scale, 0.0001f)
     }
 
     @Test
@@ -499,7 +549,7 @@ class PlayerGesturesZoomTest {
         squeeze(1000f, 470f, from = 1600f, to = 120f, steps = 40)
         liftBoth()
         assertEquals("the pinch is not a level drag", count, levels.size)
-        assertEquals(PictureZoom.NONE, zoom)
+        assertEquals(PictureZoom.FLOOR, zoom.scale, 0.0001f)
     }
 
     // ---- the end of a touch ------------------------------------------------------------------

@@ -30,6 +30,14 @@ enum class PlayerMenuEntry {
      */
     RotatePicture,
     /**
+     * Zoom out and Zoom in (T15): the television has no pinch, so the zoom is a step on a line, the
+     * panel staying up beside the picture, over the same 50 to 400 per cent ([PictureZoom]). The zoom
+     * keys of a remote do the same. Reset zoom is there only while the picture is off its fit.
+     */
+    ZoomOut,
+    ZoomIn,
+    ResetZoom,
+    /**
      * 3D video: a page of how the file keeps its two pictures and which glasses are on
      * ([Stereo3d]). Not while the video plays on a cast.
      */
@@ -335,6 +343,8 @@ object PlayerMenu {
         chapterList: Boolean = false,
         stereo: Boolean = false,
         pictureShape: Boolean = false,
+        zoomPicture: Boolean = false,
+        zoomed: Boolean = false,
         reportStutter: Boolean = false,
         copyLinkAtTime: Boolean = false,
         otherEngine: Boolean = false,
@@ -359,6 +369,11 @@ object PlayerMenu {
         if (pictureShape) add(PlayerMenuEntry.PictureShape)
         if (rotatePicture) add(PlayerMenuEntry.RotatePicture)
         if (stereo) add(PlayerMenuEntry.Stereo)
+        if (zoomPicture) {
+            add(PlayerMenuEntry.ZoomOut)
+            add(PlayerMenuEntry.ZoomIn)
+            if (zoomed) add(PlayerMenuEntry.ResetZoom)
+        }
         if (pictureInPicture) add(PlayerMenuEntry.PictureInPicture)
         // Sound
         if (playerVolume) add(PlayerMenuEntry.PlayerVolume)
@@ -407,6 +422,7 @@ object PlayerMenu {
         PlayerMenuEntry.MarkWatched, PlayerMenuEntry.SleepTimer,
         -> PlayerMenuGroup.Top
         PlayerMenuEntry.PictureShape, PlayerMenuEntry.RotatePicture, PlayerMenuEntry.Stereo,
+        PlayerMenuEntry.ZoomOut, PlayerMenuEntry.ZoomIn, PlayerMenuEntry.ResetZoom,
         PlayerMenuEntry.PictureInPicture,
         -> PlayerMenuGroup.Picture
         PlayerMenuEntry.PlayerVolume, PlayerMenuEntry.VolumeBoost, PlayerMenuEntry.NightMode,

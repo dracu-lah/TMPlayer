@@ -61,6 +61,12 @@ class PlayerGestures(
     private val onZoomEnd: () -> Unit = {},
     /** A one finger drag on the enlarged picture, in pixels. */
     private val onPan: (dx: Float, dy: Float) -> Unit = { _, _ -> },
+    /**
+     * True while the picture is off its fit either way, larger or smaller (T15): a double tap in the
+     * middle then brings it back ([onResetZoom]) instead of playing or pausing.
+     */
+    private val offFit: () -> Boolean = { false },
+    private val onResetZoom: () -> Unit = {},
     /** Where the video is now and how long it is, for the drag that scrubs. */
     private val positionMs: () -> Long = { 0L },
     private val durationMs: () -> Long = { 0L },
@@ -194,7 +200,7 @@ class PlayerGestures(
                 when (val zone = TapZone.of(event.x, viewWidth)) {
                     TapZone.Centre -> {
                         counter.reset()
-                        onTogglePlay(false)
+                        if (offFit()) onResetZoom() else onTogglePlay(false)
                     }
                     else -> step(zone, event, now)
                 }
