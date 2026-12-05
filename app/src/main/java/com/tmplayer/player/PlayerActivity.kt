@@ -3153,7 +3153,7 @@ class PlayerActivity : FragmentActivity(), TrackPickerHost {
         val failure = if (vlcRunning) {
             if (vlcStreamFailed) EngineFailure.Source else EngineFailure.Decoder
         } else {
-            EngineFailures.of(error.errorCode)
+            EngineFailures.of(error)
         }
         Log.w(START_TAG, "Engine ${running.key} failed (${failure.name}, ${error.errorCodeName}) on file $fileId")
         if (failure == EngineFailure.Decoder) {
@@ -6187,7 +6187,9 @@ class PlayerActivity : FragmentActivity(), TrackPickerHost {
      * exception rather than replacing it, so the error code alone would throw all of it away.
      */
     private fun friendlyError(error: PlaybackException): String =
-        specificCause(error) ?: byErrorCode(error)
+        // Media3's own words for a player that stopped moving name nothing a viewer can act on, and
+        // went to the log as an unmapped failure each time (TMP-8H4B).
+        if (EngineFailures.isStuckPlaying(error)) L.playerErrorStuck else specificCause(error) ?: byErrorCode(error)
 
     private fun specificCause(error: PlaybackException): String? {
         var cause: Throwable? = error.cause

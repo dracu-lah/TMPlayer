@@ -36,4 +36,29 @@ object EngineFailures {
         in 2000..2999 -> EngineFailure.Source
         else -> EngineFailure.Other
     }
+
+    /**
+     * [of] the error's code, except a player Media3 found playing with no progress
+     * ([isStuckPlaying]): that is the render path's failure, so the engine choice counts it as the
+     * decoder's and the other engine is tried or offered.
+     */
+    @androidx.annotation.OptIn(androidx.media3.common.util.UnstableApi::class)
+    fun of(error: PlaybackException): EngineFailure =
+        if (isStuckPlaying(error)) EngineFailure.Decoder else of(error.errorCode)
+
+    /**
+     * Media3's "Player stuck playing with no progress" (`STUCK_PLAYING_NO_PROGRESS`, after 10 s):
+     * ready, asked to play, the bytes loaded, and the position not moving. A stall for bytes is
+     * buffering, never this, so another engine is worth a try where waiting is not (TMP-8H4B: a
+     * TCL TV whose H.264 went from the chip to FFmpeg sat with 11 s loaded and the clock still,
+     * three times in one evening, and ended on "This video wouldn't play").
+     */
+    @androidx.annotation.OptIn(androidx.media3.common.util.UnstableApi::class)
+    fun isStuckPlaying(error: Throwable?): Boolean =
+        generateSequence(error) { it.cause }.take(MAX_CAUSE_HOPS).any {
+            it is androidx.media3.common.util.StuckPlayerException &&
+                it.stuckType == androidx.media3.common.util.StuckPlayerException.STUCK_PLAYING_NO_PROGRESS
+        }
+
+    private const val MAX_CAUSE_HOPS = 8
 }
