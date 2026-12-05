@@ -562,15 +562,20 @@ object HomeRows {
      * What Continue watching lists, on Home and in History alike.
      */
     fun foldCopies(records: List<ResumeRecord>): List<ResumeRecord> {
+        // Each key read once: it comes from the viewer's corrections and the grouping, which can
+        // change between two reads (they load a moment after start), and a second read that
+        // named another key made `latest.getValue(key)` throw (Sentry TMPLAYER-ANDROID-50, "Key
+        // episode:... is missing in the map", and the other two getValue crashes of issue 29).
+        val keys = records.map { foldKeyOf(it) }
         val latest = HashMap<String, ResumeRecord>()
-        records.forEach { record ->
-            val key = foldKeyOf(record) ?: return@forEach
+        records.forEachIndexed { index, record ->
+            val key = keys[index] ?: return@forEachIndexed
             val held = latest[key]
             if (held == null || record.updatedAt > held.updatedAt) latest[key] = record
         }
         val placed = HashSet<String>()
-        return records.mapNotNull { record ->
-            val key = foldKeyOf(record) ?: return@mapNotNull record
+        return records.mapIndexedNotNull { index, record ->
+            val key = keys[index] ?: return@mapIndexedNotNull record
             if (placed.add(key)) latest[key] ?: record else null
         }
     }

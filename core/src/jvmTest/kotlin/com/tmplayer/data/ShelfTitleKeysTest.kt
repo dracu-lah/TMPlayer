@@ -53,7 +53,7 @@ class ShelfTitleKeysTest {
 
     private val titles = listOf(
         "Background", "background", "BACKGROUND", "Background Story", "Background Story Part Two", "Background Noise",
-        "show:background", "video:background", "extra:1", "episode:s01e01", "date:2020-01-01", "alias", "other", "photo",
+        "show:background", "video:background", "episode:kung fu panda|1|3", "episode:kung fu p", "Kung Fu Panda", "photo S01E01", "background S01E02", "extra:1", "episode:s01e01", "date:2020-01-01", "alias", "other", "photo",
         "", " ", "   ", "\t", ".", "..", "-", "_", "A", "1", "2024", "720p", "S01E01", "E05", "Ep 04", "Trailer", "Sample",
         "Kerala Crime Files", "Kerala Crime Files Shiju Parayil Veedu Neendakara", "Ben 10", "Ben 10 Alien Force",
         "Kathanayakan", "Kadhanayakan", "١٢٣", "𝟎𝟏", "१२", "കഥ",
@@ -145,5 +145,30 @@ class ShelfTitleKeysTest {
         val folded = HomeRows.foldCopies(records)
         assertTrue(folded.size <= records.size)
         assertTrue(HomeRows.foldCopies(emptyList()).isEmpty())
+    }
+
+    /**
+     * Sentry TMPLAYER-ANDROID-50 ("Key episode:kung fu p... is missing in the map"): foldCopies read
+     * each record's key twice, once to fill its map and once to look it up, and the key comes from
+     * the viewer's corrections and the grouping, which can change in between. A grouping that
+     * names a different key on every read is that race made certain: the old code threw.
+     */
+    @Test
+    fun `Continue watching survives a key that changes between two reads`() {
+        val before = VideoCopies.grouping
+        var reads = 0
+        VideoCopies.grouping = VideoGrouping { "episode:kung fu panda|1|${reads++}" }
+        try {
+            val records = (1..50).map { n ->
+                ResumeRecord(
+                    chatId = 7, messageId = nextId++, fileId = 0, title = "Kung Fu Panda", chatTitle = "Background", sizeBytes = 1,
+                    durationSec = 60, positionMs = 1000L * n, durationMs = 60_000, updatedAt = n.toLong(),
+                    fileName = "Kung Fu Panda S01E01 ${n}p.mkv",
+                )
+            }
+            assertEquals(records.size, HomeRows.foldCopies(records).size)
+        } finally {
+            VideoCopies.grouping = before
+        }
     }
 }
