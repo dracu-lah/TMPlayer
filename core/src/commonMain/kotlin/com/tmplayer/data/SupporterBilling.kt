@@ -1,7 +1,10 @@
 package com.tmplayer.data
 
 import com.tmplayer.platform.Logger
+import com.tmplayer.platform.ioDispatcher
+import kotlinx.coroutines.withContext
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
@@ -169,6 +172,8 @@ class SupporterBilling(
     private val scope: CoroutineScope,
     private val now: () -> Long,
     private val pause: suspend (Long) -> Unit = { delay(it) },
+    /** Where the cache file is read and written; the tests give it their own scheduler. */
+    private val io: CoroutineDispatcher = ioDispatcher,
 ) {
     private val ui = MutableStateFlow(SupporterUi())
     val state: StateFlow<SupporterUi> = ui.asStateFlow()
@@ -191,7 +196,7 @@ class SupporterBilling(
         if (started) return null
         started = true
         return scope.launch {
-            val cached = SupporterCache.status(cache.read(), now())
+            val cached = SupporterCache.status(readCache(), now())
             publish(cached)
             if (cached == SupporterStatus.Supporter) ui.update { it.copy(offered = true) }
             lock.withLock { sync() }
@@ -273,7 +278,7 @@ class SupporterBilling(
     private suspend fun sync() {
         if (!ensureConnected()) {
             // The cache stands in while the store cannot be asked.
-            publish(SupporterCache.status(cache.read(), now()))
+            publish(SupporterCache.status(readCache(), now()))
             lastCheckOk = false
             lastCheckMs = now()
             return
@@ -300,10 +305,22 @@ class SupporterBilling(
                     ui.update { it.copy(offered = it.status == SupporterStatus.Supporter, problem = null) }
                     return false
                 }
-                BillingCode.DeveloperError -> {
+                // The store refusing the app on the FIRST answer is real. After an attempt that timed
+                // out it is Play saying "already connecting" (a slow TV, the first start): that is a
+                // store that is slow, so it is tried again and ends as a service problem, never as
+                // "the store refused this app".
+                BillingCode.DeveloperError -> if (attempt == 1) {
                     Logger.w(TAG, "The store refused this app ($code)")
                     ui.update { it.copy(offered = true, problem = BillingProblem.Developer) }
                     return false
+                } else {
+                    Logger.i(TAG, "Store still connecting ($code), try $attempt of $CONNECT_TRIES")
+                    if (attempt == CONNECT_TRIES) {
+                        ui.update { it.copy(offered = true, problem = BillingProblem.Service) }
+                    } else {
+                        pause(wait)
+                        wait = (wait * 2).coerceAtMost(MAX_RETRY_MS)
+                    }
                 }
                 else -> {
                     Logger.i(TAG, "Store not reachable ($code), try $attempt of $CONNECT_TRIES")
@@ -341,7 +358,7 @@ class SupporterBilling(
         if (answer.code != BillingCode.Ok) {
             if (answer.code == BillingCode.ServiceDisconnected) connected = false
             lastCheckOk = false
-            publish(SupporterCache.status(cache.read(), now()))
+            publish(SupporterCache.status(readCache(), now()))
             return
         }
         lastCheckOk = true
@@ -359,11 +376,11 @@ class SupporterBilling(
         when {
             paid != null -> grant(paid)
             waiting != null -> {
-                cache.write(SupporterRecord(owned = false, pending = true, confirmedAtMs = now()))
+                writeCache(SupporterRecord(owned = false, pending = true, confirmedAtMs = now()))
                 publish(SupporterStatus.Pending)
             }
             complete -> {
-                cache.write(SupporterRecord(owned = false, pending = false, confirmedAtMs = now()))
+                writeCache(SupporterRecord(owned = false, pending = false, confirmedAtMs = now()))
                 publish(SupporterStatus.None)
             }
             // An update with only an unspecified purchase, or about another product: nothing changes.
@@ -373,7 +390,7 @@ class SupporterBilling(
 
     private suspend fun grant(purchase: StorePurchase) {
         val before = ui.value.status
-        cache.write(SupporterRecord(owned = true, confirmedAtMs = now()))
+        writeCache(SupporterRecord(owned = true, confirmedAtMs = now()))
         publish(SupporterStatus.Supporter)
         if (launched && before != SupporterStatus.Supporter) {
             launched = false
@@ -397,6 +414,11 @@ class SupporterBilling(
         }
         // The next start asks again: the store lists the purchase as not acknowledged until it is.
     }
+
+    /** The cache file is read and written off the main thread (the billing scope runs on it, StrictMode disk rules). */
+    private suspend fun readCache(): SupporterRecord? = withContext(io) { cache.read() }
+
+    private suspend fun writeCache(record: SupporterRecord) = withContext(io) { cache.write(record) }
 
     private fun publish(status: SupporterStatus) {
         ui.update { it.copy(status = status, offered = it.offered || status == SupporterStatus.Supporter) }

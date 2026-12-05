@@ -15,10 +15,9 @@ import com.android.billingclient.api.QueryPurchasesParams
 import com.android.billingclient.api.acknowledgePurchase
 import com.android.billingclient.api.queryProductDetails
 import com.android.billingclient.api.queryPurchasesAsync
-import kotlinx.coroutines.suspendCancellableCoroutine
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.withTimeoutOrNull
 import java.lang.ref.WeakReference
-import kotlin.coroutines.resume
 
 /**
  * Google Play Billing behind [BillingPort], in the Play build only (and in the unit tests of every
@@ -53,24 +52,35 @@ class PlayBillingPort(context: Context) : BillingPort {
         this.listener = listener
     }
 
+    /** The connection being made, so a second ask while Play is still answering the first waits for it. */
+    private var connecting: CompletableDeferred<BillingCode>? = null
+
     override suspend fun connect(): BillingCode {
         if (client.isReady) return BillingCode.Ok
+        // One start at a time: Play answers a second startConnection during the first with a
+        // developer error ("already connecting"), which read as "the store refused this app" on a
+        // slow TV. A later ask joins the one in flight, so a late first answer is a normal answer.
+        val (pending, mine) = synchronized(this) {
+            val open = connecting?.takeUnless { it.isCompleted }
+            if (open != null) open to false else CompletableDeferred<BillingCode>().also { connecting = it } to true
+        }
+        if (mine) start(pending)
         // Play answers within seconds; one that never answers is a service that is not there.
-        return withTimeoutOrNull(CONNECT_TIMEOUT_MS) {
-            suspendCancellableCoroutine { cont ->
-                runCatching {
-                    client.startConnection(object : BillingClientStateListener {
-                        override fun onBillingSetupFinished(result: BillingResult) {
-                            if (cont.isActive) cont.resume(code(result))
-                        }
+        return withTimeoutOrNull(CONNECT_TIMEOUT_MS) { pending.await() } ?: BillingCode.ServiceTimeout
+    }
 
-                        override fun onBillingServiceDisconnected() {
-                            if (cont.isActive) cont.resume(BillingCode.ServiceDisconnected)
-                        }
-                    })
-                }.onFailure { if (cont.isActive) cont.resume(BillingCode.Error) }
-            }
-        } ?: BillingCode.ServiceTimeout
+    private fun start(pending: CompletableDeferred<BillingCode>) {
+        runCatching {
+            client.startConnection(object : BillingClientStateListener {
+                override fun onBillingSetupFinished(result: BillingResult) {
+                    pending.complete(code(result))
+                }
+
+                override fun onBillingServiceDisconnected() {
+                    pending.complete(BillingCode.ServiceDisconnected)
+                }
+            })
+        }.onFailure { pending.complete(BillingCode.Error) }
     }
 
     override suspend fun product(id: String): ProductAnswer {
