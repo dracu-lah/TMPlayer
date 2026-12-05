@@ -32,16 +32,18 @@ object SubtitleLook {
 
     /**
      * The caption style for [style]. With a box the edge is dropped, as on the desktop: the box
-     * is what separates the letters then, and an outline inside it only thickens them. [script]
+     * is what separates the letters then, and an outline inside it only thickens them. The box and
+     * the edge take their opacity from the style's two sliders (T15). [script]
      * is a bundled font the lines need ([SubtitleScripts]), which then stands in for the face.
      */
     @OptIn(UnstableApi::class)
     fun captionStyle(style: SubtitleStyle, script: Typeface? = null): CaptionStyleCompat = CaptionStyleCompat(
         style.colourArgb,
-        if (style.box) style.boxLevel.argb else Color.TRANSPARENT,
+        if (style.box) style.boxArgb else Color.TRANSPARENT,
         Color.TRANSPARENT,
-        if (style.box) CaptionStyleCompat.EDGE_TYPE_NONE else edgeType(style.edge),
-        Color.BLACK,
+        // An edge at 0 per cent draws nothing: no edge rather than a clear one. The edge's colour carries its opacity.
+        if (style.box || style.edgeOpacity == 0) CaptionStyleCompat.EDGE_TYPE_NONE else edgeType(style.edge),
+        style.edgeArgb,
         script?.let { Typeface.create(it, if (style.bold) Typeface.BOLD else Typeface.NORMAL) }
             ?: typeface(style.face, style.bold),
     )

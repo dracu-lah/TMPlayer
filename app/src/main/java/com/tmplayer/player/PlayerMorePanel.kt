@@ -480,7 +480,7 @@ class PlayerMorePanel(
 
     /** Every line the panel can carry: the phone's and the television's entries share these names. */
     private enum class Kind {
-        LockScreen, PictureInPicture, AirPlay, PlaybackDetails, StartOver, PictureShape, ResetZoom, RotatePicture, Stereo, Speed,
+        LockScreen, PictureInPicture, AirPlay, PlaybackDetails, StartOver, PictureShape, ZoomOut, ZoomIn, ResetZoom, RotatePicture, Stereo, Speed,
         PlayerVolume, Brightness, VolumeBoost, NightMode, PassthroughOff, EvenVolume, SleepTimer, AbLoop, RepeatVideo, Chapters, NextChapter, PreviousChapter,
         NextFrame, PreviousFrame, SaveFrame, AddBookmark, Bookmarks, MarkIntro, RemoveIntroMark, Decoder, OtherEngine, OpenInAnotherApp,
         CopyLinkAtTime, LoadSubtitleFile, SaveToDownloads, MarkWatched, AddToList, ReportStutter, ReportWrongPicture, RemoteKeys,
@@ -579,6 +579,8 @@ class PlayerMorePanel(
             Kind.StartOver -> Line(kind, s.playerStartOver, TmIcons.Refresh, null)
             Kind.PictureShape -> Line(kind, s.playerPictureShape, TmIcons.AspectRatio, host.shape().label)
             Kind.ResetZoom -> Line(kind, s.playerResetZoom, TmIcons.FullscreenExit, host.zoomDetail())
+            Kind.ZoomOut -> Line(kind, s.playerZoomOut, TmIcons.Remove, host.zoomDetail())
+            Kind.ZoomIn -> Line(kind, s.playerZoomIn, TmIcons.Add, host.zoomDetail())
             Kind.Stereo -> Line(kind, s.playerStereo, ImageVector.vectorResource(R.drawable.ic_stereo_3d), host.stereoDetail() ?: s.commonOff)
             Kind.Speed -> Line(kind, s.playerSpeed, ImageVector.vectorResource(R.drawable.ic_speed), PlaybackSpeed.label(host.speed()))
             Kind.RotatePicture -> Line(kind, s.playerRotatePicture, ImageVector.vectorResource(R.drawable.ic_picture_rotate), rotationDetail(host.pictureRotation()))
@@ -959,7 +961,7 @@ class PlayerMorePanel(
         const val SCRIM_ALPHA = 0.32f
 
         /** Lines that act and leave the panel up: the switches and the frame steps. */
-        val STAYS_OPEN = setOf(Kind.VolumeBoost, Kind.NightMode, Kind.EvenVolume, Kind.RepeatVideo, Kind.NextFrame, Kind.PreviousFrame)
+        val STAYS_OPEN = setOf(Kind.ZoomOut, Kind.ZoomIn, Kind.VolumeBoost, Kind.NightMode, Kind.EvenVolume, Kind.RepeatVideo, Kind.NextFrame, Kind.PreviousFrame)
     }
 }
 

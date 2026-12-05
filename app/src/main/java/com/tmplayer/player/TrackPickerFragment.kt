@@ -11,6 +11,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -82,6 +83,8 @@ import com.tmplayer.online.TranslationState
 import com.tmplayer.online.SubtitleNotice
 import com.tmplayer.online.SubtitleTarget
 import com.tmplayer.ui.components.ChoiceLine
+import com.tmplayer.ui.components.SubtitlePreview
+import com.tmplayer.ui.components.SubtitleSliderRow
 import com.tmplayer.ui.components.ChoiceColumns
 import com.tmplayer.ui.components.ChoiceList
 import com.tmplayer.ui.components.ChoiceSection
@@ -413,15 +416,40 @@ class TrackPickerFragment : Fragment() {
                     onInPlace()
                 }
             },
-            Line("size", L.tracksSubtitleSize, style.size.label, icon = icon, group = Group.Look) { change(host.subtitleStyleNow().nextSize()) },
+            Line("size", L.tracksSubtitleSize, if (style.sizePercent > 0) percent(style.fineSizePercent) else style.size.label, icon = icon, group = Group.Look) { change(host.subtitleStyleNow().nextSize()) },
+            // The size in tens, 50 to 300 per cent (T15): the remote has no slider, so a line steps it each way.
+            Line("size_less", L.subtitlesSmaller, percent(style.fineSizePercent), icon = icon, enabled = style.fineSizePercent > SubtitleStyle.SIZE_MIN, group = Group.Look) {
+                host.subtitleStyleNow().let { change(it.withSizePercent(it.fineSizePercent - SubtitleStyle.SIZE_STEP)) }
+            },
+            Line("size_more", L.subtitlesLarger, percent(style.fineSizePercent), icon = icon, enabled = style.fineSizePercent < SubtitleStyle.SIZE_MAX_PERCENT, group = Group.Look) {
+                host.subtitleStyleNow().let { change(it.withSizePercent(it.fineSizePercent + SubtitleStyle.SIZE_STEP)) }
+            },
             Line("colour", L.subtitlesColour, style.colour.label, icon = icon, group = Group.Look) { change(host.subtitleStyleNow().nextColour()) },
             Line("edge", L.subtitlesEdge, style.edge.label, icon = icon, enabled = !style.box, group = Group.Look) { change(host.subtitleStyleNow().nextEdge()) },
-            Line("box", L.tracksBackgroundBox, style.boxLevel.label, icon = icon, group = Group.Look) { change(host.subtitleStyleNow().nextBox()) },
+            Line("edge_less", L.commonWithDetail(L.subtitlesEdgeOpacity, L.subtitlesLessOpaque), percent(style.edgeOpacity), icon = icon, enabled = !style.box && style.edge != SubtitleEdge.None && style.edgeOpacity > 0, group = Group.Look) {
+                host.subtitleStyleNow().let { change(it.withEdgeOpacity(it.edgeOpacity - OPACITY_STEP)) }
+            },
+            Line("edge_more", L.commonWithDetail(L.subtitlesEdgeOpacity, L.subtitlesMoreOpaque), percent(style.edgeOpacity), icon = icon, enabled = !style.box && style.edge != SubtitleEdge.None && style.edgeOpacity < 100, group = Group.Look) {
+                host.subtitleStyleNow().let { change(it.withEdgeOpacity(it.edgeOpacity + OPACITY_STEP)) }
+            },
+            Line("box", L.tracksBackgroundBox, percent(style.boxOpacity), icon = icon, group = Group.Look) { change(host.subtitleStyleNow().nextBox()) },
+            Line("box_less", L.commonWithDetail(L.tracksBackgroundBox, L.subtitlesLessOpaque), percent(style.boxOpacity), icon = icon, enabled = style.boxOpacity > 0, group = Group.Look) {
+                host.subtitleStyleNow().let { change(it.withBoxOpacity(it.boxOpacity - OPACITY_STEP)) }
+            },
+            Line("box_more", L.commonWithDetail(L.tracksBackgroundBox, L.subtitlesMoreOpaque), percent(style.boxOpacity), icon = icon, enabled = style.boxOpacity < 100, group = Group.Look) {
+                host.subtitleStyleNow().let { change(it.withBoxOpacity(it.boxOpacity + OPACITY_STEP)) }
+            },
             Line("face", L.subtitlesFace, style.face.label, icon = icon, group = Group.Look) { change(host.subtitleStyleNow().nextFace()) },
             Line("weight", L.subtitlesWeight, style.weightLabel, icon = icon, group = Group.Look) {
                 host.subtitleStyleNow().let { change(it.copy(bold = !it.bold)) }
             },
-            Line("position", L.tracksSubtitlePosition, style.position.label, icon = icon, group = Group.Look) { change(host.subtitleStyleNow().nextPosition()) },
+            Line("position", L.tracksSubtitlePosition, if (style.positionPercent >= 0) percent(style.positionNowPercent) else style.position.label, icon = icon, group = Group.Look) { change(host.subtitleStyleNow().nextPosition()) },
+            Line("position_lower", L.subtitlesLower, percent(style.positionNowPercent), icon = icon, enabled = style.positionNowPercent > 0, group = Group.Look) {
+                host.subtitleStyleNow().let { change(it.withPositionPercent(it.positionNowPercent - SubtitleStyle.POSITION_STEP)) }
+            },
+            Line("position_higher", L.subtitlesHigher, percent(style.positionNowPercent), icon = icon, enabled = style.positionNowPercent < SubtitleStyle.POSITION_MAX, group = Group.Look) {
+                host.subtitleStyleNow().let { change(it.withPositionPercent(it.positionNowPercent + SubtitleStyle.POSITION_STEP)) }
+            },
             // Greys itself out on the default look, but keeps the remote: the row stays focusable.
             Line(
                 key = "look_reset",
@@ -832,28 +860,77 @@ class TrackPickerFragment : Fragment() {
                     Switch(checked = own, onCheckedChange = null)
                 }
             }
+            // The sample line (T15): the look as it is now, here in the sheet, and the line can be dragged up and down.
+            Box(Modifier.fillMaxWidth().padding(horizontal = ADJUST_PAD).padding(top = 4.dp, bottom = 4.dp), contentAlignment = Alignment.Center) {
+                SubtitlePreview(
+                    style,
+                    Modifier.widthIn(max = 260.dp),
+                    onPosition = { change(host.subtitleStyleNow().withPositionPercent(it)) },
+                )
+            }
+            M3Text(L.subtitlesPositionHint, style = M3Theme.typography.bodySmall, color = Tone.muted, modifier = Modifier.padding(horizontal = ADJUST_PAD))
             SegmentsLabel(L.tracksSubtitleSize)
-            Segments(SubtitleSize.entries.map { it.shortLabel }, SubtitleSize.entries.indexOf(style.size)) {
+            Segments(SubtitleSize.entries.map { it.shortLabel }, if (style.sizePercent == 0) SubtitleSize.entries.indexOf(style.size) else -1) {
                 change(host.subtitleStyleNow().copy(size = SubtitleSize.entries[it], sizePercent = 0))
             }
+            SubtitleSliderRow(
+                title = L.subtitlesSize,
+                value = style.fineSizePercent,
+                range = SubtitleStyle.SIZE_MIN..SubtitleStyle.SIZE_MAX_PERCENT,
+                figure = percent(style.fineSizePercent),
+                onChange = { change(host.subtitleStyleNow().withSizePercent(it)) },
+                step = SubtitleStyle.SIZE_STEP,
+                modifier = Modifier.padding(horizontal = ADJUST_PAD),
+            )
             SegmentsLabel(L.tracksSubtitlePosition)
-            Segments(SubtitlePosition.entries.map { it.label }, SubtitlePosition.entries.indexOf(style.position)) {
+            Segments(SubtitlePosition.entries.map { it.label }, if (style.positionPercent < 0) SubtitlePosition.entries.indexOf(style.position) else -1) {
                 change(host.subtitleStyleNow().copy(position = SubtitlePosition.entries[it], positionPercent = -1))
             }
+            SubtitleSliderRow(
+                title = L.subtitlesPosition,
+                value = style.positionNowPercent,
+                range = 0..SubtitleStyle.POSITION_MAX,
+                figure = percent(style.positionNowPercent),
+                onChange = { change(host.subtitleStyleNow().withPositionPercent(it)) },
+                step = SubtitleStyle.POSITION_STEP,
+                modifier = Modifier.padding(horizontal = ADJUST_PAD),
+            )
             val boldTick = com.tmplayer.ui.components.rememberToggleTick()
             SegmentsLabel(L.subtitlesColour)
             ColourSwatches(style.colour) { change(host.subtitleStyleNow().copy(colour = it, customColour = 0)) }
             SegmentsLabel(L.tracksBackgroundBox)
-            Segments(SubtitleBox.entries.map { it.label }, SubtitleBox.entries.indexOf(style.boxLevel)) {
-                change(host.subtitleStyleNow().copy(boxLevel = SubtitleBox.entries[it]))
+            Segments(SubtitleBox.entries.map { it.label }, SubtitleBox.entries.indexOfFirst { it.percent == style.boxOpacity }) {
+                change(host.subtitleStyleNow().withBoxOpacity(SubtitleBox.entries[it].percent))
             }
+            SubtitleSliderRow(
+                title = L.subtitlesBoxDarkness,
+                value = style.boxOpacity,
+                range = 0..100,
+                figure = percent(style.boxOpacity),
+                onChange = { change(host.subtitleStyleNow().withBoxOpacity(it)) },
+                step = OPACITY_STEP,
+                modifier = Modifier.padding(horizontal = ADJUST_PAD),
+            )
             // The edge is for text without a box; with one it has nothing to do, and says so.
             if (!style.box) {
                 SegmentsLabel(L.subtitlesEdge)
                 Segments(SubtitleEdge.entries.map { it.label }, SubtitleEdge.entries.indexOf(style.edge)) {
                     change(host.subtitleStyleNow().copy(edge = SubtitleEdge.entries[it]))
                 }
+                SubtitleSliderRow(
+                    title = L.subtitlesEdgeOpacity,
+                    value = style.edgeOpacity,
+                    range = 0..100,
+                    figure = percent(style.edgeOpacity),
+                    onChange = { change(host.subtitleStyleNow().withEdgeOpacity(it)) },
+                    step = OPACITY_STEP,
+                    enabled = style.edge != SubtitleEdge.None,
+                    hint = L.subtitlesEdgeOpacityHint,
+                    modifier = Modifier.padding(horizontal = ADJUST_PAD),
+                )
             }
+            // What no slider reaches: the video's own black bars (T15).
+            M3Text(L.subtitlesBarsNote, style = M3Theme.typography.bodySmall, color = Tone.muted, modifier = Modifier.padding(horizontal = ADJUST_PAD, vertical = 8.dp))
             SegmentsLabel(L.subtitlesFace)
             Segments(SubtitleFace.entries.map { it.label }, SubtitleFace.entries.indexOf(style.face)) {
                 change(host.subtitleStyleNow().copy(face = SubtitleFace.entries[it]))
@@ -1195,6 +1272,12 @@ internal fun rememberHoldSource(onHold: () -> Unit): HoldSource {
     }
     return holder
 }
+
+/** One press of a television line, or a remote key on an opacity slider (T15). */
+private const val OPACITY_STEP = 10
+
+/** A whole per cent as the language writes it. */
+private fun percent(value: Int): String = L.messages.formatter.scalePercent(value)
 
 private const val HOLD_START_MS = 500L
 private const val HOLD_REPEAT_MS = 250L

@@ -346,11 +346,13 @@ class GarbageInputTest {
             // The stored subtitle look with its fine values (WP-29): names, wrong-typed or huge numbers, any text.
             survive("SubtitleStyle.from", text) {
                 val n = text.toLongOrNull()
-                val style = com.tmplayer.player.SubtitleStyle.from(text, text.isEmpty(), text, text, text, text, text, text.length > 3, n, n, n)
+                val style = com.tmplayer.player.SubtitleStyle.from(text, text.isEmpty(), text, text, text, text, text, text.length > 3, n, n, n, n, n)
                 style.summary()
                 style.mpvProperties(text)
                 style.stepSize(1)
                 style.stepPosition(-1)
+                style.withBoxOpacity((n ?: 0L).toInt()).withEdgeOpacity((n ?: 0L).toInt()).mpvProperties(text)
+                style.withSizePercent((n ?: 0L).toInt()).withPositionPercent((n ?: 0L).toInt()).boxArgb
                 style.fraction
                 style.mpvScale
                 com.tmplayer.player.SyncDelays.decode(text)
@@ -358,7 +360,7 @@ class GarbageInputTest {
             // One video's own look (WP-29 "This video only"): any text reads as a look or as nothing.
             survive("SubtitleStyle.decode", text) {
                 com.tmplayer.player.SubtitleStyle.decode(text)?.summary()
-                com.tmplayer.player.SubtitleStyle.decode("size=$text;pp=$text;sp=$text;cc=$text;bold=$text")?.mpvProperties(text)
+                com.tmplayer.player.SubtitleStyle.decode("size=$text;pp=$text;sp=$text;cc=$text;bp=$text;ep=$text;bold=$text")?.mpvProperties(text)
             }
             survive("SinkCaps.parse", text) { SinkCaps.parse(text) }
             survive("SinkCaps.plan", text) {

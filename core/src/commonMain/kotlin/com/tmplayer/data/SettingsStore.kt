@@ -315,6 +315,8 @@ private val SUBTITLE_COLOUR_RGB = longPreferencesKey("subtitle_colour_rgb")
 private val SUBTITLE_BOX = booleanPreferencesKey("subtitle_box")
 private val SUBTITLE_POSITION = stringPreferencesKey("subtitle_position")
 private val SUBTITLE_BOX_LEVEL = stringPreferencesKey("subtitle_box_level")
+private val SUBTITLE_BOX_PERCENT = longPreferencesKey("subtitle_box_percent")
+private val SUBTITLE_EDGE_PERCENT = longPreferencesKey("subtitle_edge_percent")
 private val SUBTITLE_COLOUR = stringPreferencesKey("subtitle_colour")
 private val SUBTITLE_EDGE = stringPreferencesKey("subtitle_edge")
 private val SUBTITLE_FACE = stringPreferencesKey("subtitle_face")
@@ -2246,6 +2248,9 @@ class SettingsStore(private val prefs: DataStore<Preferences>) : AllowedChatsSou
             if (style.sizePercent > 0) it[SUBTITLE_SIZE_PERCENT] = style.sizePercent.toLong() else it.remove(SUBTITLE_SIZE_PERCENT)
             if (style.positionPercent >= 0) it[SUBTITLE_POSITION_PERCENT] = style.positionPercent.toLong() else it.remove(SUBTITLE_POSITION_PERCENT)
             if (style.customColour != 0) it[SUBTITLE_COLOUR_RGB] = SubtitleStyle.storedColour(style.customColour) else it.remove(SUBTITLE_COLOUR_RGB)
+            // The opacity sliders (T15): the step names above stay the whole story until a figure between two steps is chosen.
+            if (style.boxPercent >= 0) it[SUBTITLE_BOX_PERCENT] = style.boxPercent.toLong() else it.remove(SUBTITLE_BOX_PERCENT)
+            if (style.edgePercent >= 0) it[SUBTITLE_EDGE_PERCENT] = style.edgePercent.toLong() else it.remove(SUBTITLE_EDGE_PERCENT)
         }
     }
 
@@ -2261,6 +2266,8 @@ class SettingsStore(private val prefs: DataStore<Preferences>) : AllowedChatsSou
         sizePercent = prefs[SUBTITLE_SIZE_PERCENT],
         positionPercent = prefs[SUBTITLE_POSITION_PERCENT],
         customColour = prefs[SUBTITLE_COLOUR_RGB],
+        boxPercent = prefs[SUBTITLE_BOX_PERCENT],
+        edgePercent = prefs[SUBTITLE_EDGE_PERCENT],
     )
 
     // ---- video decoder (Android) --------------------------------------------------------------

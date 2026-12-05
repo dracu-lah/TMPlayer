@@ -53,6 +53,7 @@ button (Down from the scrub bar, then Left or Right) or a line of More (the row'
 | Details | Info | More, Playback details |
 | Report a stutter | held Info | More, Report stutter |
 | The handover to another app | long OK, held Menu | More, Open in another app (left off for a chat that restricts saving) |
+| Zoom out and in (50 to 400 per cent, one step a press, back to the fit at 100) | Zoom in and Zoom out keys, where a remote has them (T15) | More, Zoom out and Zoom in (kept open so they can be pressed again), and Reset zoom once the picture is off the fit |
 | Stop | Stop | Back |
 | The keys themselves | none | More, Remote keys |
 

@@ -138,6 +138,8 @@ class PlayerMenuTest {
             chapterList = true,
             stereo = true,
             pictureShape = true,
+            zoomPicture = true,
+            zoomed = true,
             reportStutter = true,
             copyLinkAtTime = true,
             otherEngine = true,
@@ -169,6 +171,8 @@ class PlayerMenuTest {
                 chapterList = true,
                 stereo = true,
                 pictureShape = true,
+                zoomPicture = true,
+                zoomed = true,
                 reportStutter = true,
                 copyLinkAtTime = true,
                 otherEngine = true,
@@ -479,6 +483,8 @@ class PlayerMenuTest {
         chapterList = true,
         stereo = true,
         pictureShape = true,
+        zoomPicture = true,
+        zoomed = true,
         reportStutter = true,
         copyLinkAtTime = true,
         otherEngine = true,
@@ -506,7 +512,7 @@ class PlayerMenuTest {
             all.filter { PlayerMenu.groupOf(it) == PlayerMenuGroup.Top }.drop(1),
         )
         assertEquals(
-            listOf(PlayerMenuEntry.PictureShape, PlayerMenuEntry.RotatePicture, PlayerMenuEntry.Stereo, PlayerMenuEntry.PictureInPicture),
+            listOf(PlayerMenuEntry.PictureShape, PlayerMenuEntry.RotatePicture, PlayerMenuEntry.Stereo, PlayerMenuEntry.ZoomOut, PlayerMenuEntry.ZoomIn, PlayerMenuEntry.ResetZoom, PlayerMenuEntry.PictureInPicture),
             all.filter { PlayerMenu.groupOf(it) == PlayerMenuGroup.Picture },
         )
         assertEquals(

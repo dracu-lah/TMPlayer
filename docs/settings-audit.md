@@ -69,7 +69,7 @@ security, About and help, Redo setup choices.
 
 | Row | Title | Detail | Stored | Forms |
 | --- | --- | --- | --- | --- |
-| Subtitle style (dialog) | `settings.subtitle_style` | style summary | `subtitle_size`, `_box`, `_position`, `_box_level`, `_colour`, `_edge`, `_face`, `_bold` | P T |
+| Subtitle style (dialog) | `settings.subtitle_style` | style summary | `subtitle_size`, `_box`, `_position`, `_box_level`, `_box_percent`, `_edge_percent`, `_colour`, `_edge`, `_face`, `_bold` | P T |
 | Subtitles on open | `settings.subtitle_mode` | mode label | `subtitle_mode` | P T |
 | Subtitle language | `settings.subtitle_language` | `subtitleSummary` | `preferred_subtitle_language` | P T |
 | Learnt languages | `settings.learnt_languages` | `_empty`, `_count` | per series memory | P T |

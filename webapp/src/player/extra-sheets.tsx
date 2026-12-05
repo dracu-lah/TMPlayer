@@ -6,7 +6,8 @@ import { Add01Icon, Delete02Icon, MinusSignIcon, PencilEdit02Icon } from '@hugei
 import { Icon } from '../ui/Icon'
 import { t } from '../i18n'
 import { PhoneSheet } from './sheets'
-import { COLOUR_HEX, DEFAULT_LOOK, MAX_NOTE, type Bookmark, type SubtitleLook } from './keep'
+import { DEFAULT_LOOK, MAX_NOTE, type Bookmark, type SubtitleLook } from './keep'
+import { LookPreview, LookSliders } from '../ui/LookControls'
 
 /** SeekMath.clock, passed in so this file does not import the controls that import it. */
 type Clock = (seconds: number) => string
@@ -130,7 +131,11 @@ export function TimingSheet(props: {
     onClose: () => void
 }) {
     const step = (up: boolean) => props.onDelay(Math.round((props.delay() + (up ? 0.1 : -0.1)) * 10) / 10)
-    const set = <K extends keyof SubtitleLook>(key: K, value: SubtitleLook[K]) => props.onLook({ ...props.look(), [key]: value })
+    const set = <K extends keyof SubtitleLook>(key: K, value: SubtitleLook[K]) => {
+        // A preset is a quick step: it replaces the free figure it stands for (T15).
+        const free = key === 'size' ? { sizePercent: undefined } : key === 'position' ? { positionPercent: undefined } : {}
+        props.onLook(JSON.parse(JSON.stringify({ ...props.look(), [key]: value, ...free })) as SubtitleLook)
+    }
     const isDefault = () => JSON.stringify(props.look()) === JSON.stringify(DEFAULT_LOOK)
     return (
         <PhoneSheet title={t('player.subtitle_style_and_timing')} onClose={props.onClose} class="timing">
@@ -152,12 +157,13 @@ export function TimingSheet(props: {
             </div>
             <div class="pc-fine">
                 <div class="pc-fine-head">{t('tracks.section_look')}</div>
-                <div class="pc-cue-preview" style={previewStyle(props.look())}>{t('subtitles.preview')}</div>
+                <LookPreview look={props.look()} onLook={props.onLook} />
                 <Row label={t('subtitles.size')} values={SIZES} current={props.look().size} text={(v) => t(`subtitles.size_${v}`)} onPick={(v) => set('size', v)} />
                 <Row label={t('subtitles.colour')} values={COLOURS} current={props.look().colour} text={(v) => t(`subtitles.colour_${v}`)} onPick={(v) => set('colour', v)} />
                 <Row label={t('subtitles.edge')} values={EDGES} current={props.look().edge} text={(v) => t(`subtitles.edge_${v}`)} onPick={(v) => set('edge', v)} />
                 <Row label={t('subtitles.box')} values={BOXES} current={props.look().box} text={(v) => (v === 0 ? t('common.off') : t('subtitles.box_percent', { percent: v }))} onPick={(v) => set('box', v)} />
                 <Row label={t('subtitles.position')} values={POSITIONS} current={props.look().position} text={(v) => t(`subtitles.position_${v}`)} onPick={(v) => set('position', v)} />
+                <LookSliders look={props.look()} onLook={props.onLook} idPrefix="sheet-look" />
                 <Show when={!isDefault()}>
                     <button type="button" class="pc-sheet-button" onClick={() => props.onLook(DEFAULT_LOOK)}>{t('subtitles.default_look')}</button>
                 </Show>
@@ -166,8 +172,4 @@ export function TimingSheet(props: {
     )
 }
 
-const previewSize = { small: 15, medium: 18, large: 22, extra_large: 26 }
-function previewStyle(l: SubtitleLook) {
-    const edge = l.edge === 'outline' ? '0 0 3px #000, 0 0 3px #000, 1px 1px 2px #000, -1px -1px 2px #000' : l.edge === 'shadow' ? '2px 2px 4px rgba(0,0,0,.9)' : 'none'
-    return { 'font-size': `${previewSize[l.size]}px`, color: COLOUR_HEX[l.colour], background: `rgba(0,0,0,${l.box / 100})`, 'text-shadow': edge }
-}
+

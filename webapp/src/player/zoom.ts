@@ -1,7 +1,7 @@
 // Free zoom over the picture (PZ1), the arithmetic of core's PictureZoom.kt for the web player:
-// a pinch that follows the fingers from 100 to 400 per cent around the point between them, a
-// drag that moves the enlarged picture, and a pinch back under SNAP that settles on the fitted
-// picture again. The page runs it on every pointer move, so it cannot wait on the rules worker:
+// a pinch that follows the fingers from FLOOR (50 per cent, T15: the picture shrinks inside its own
+// black) to 400 per cent around the point between them, a drag that moves the enlarged picture, and a
+// pinch that ends within SNAP_IN and SNAP of 100 settles on the fitted picture again. The page runs it on every pointer move, so it cannot wait on the rules worker:
 // this is a line by line copy, and zoom.test.ts holds PictureZoomTest's cases.
 //
 // It sits on top of the picture shape (shape.ts): the shape decides the picture's size at 100 per
@@ -24,33 +24,41 @@ export interface Frame {
     readonly pictureHeight: number
 }
 
-export const MIN = 1
+/** The picture as its shape draws it: 100 per cent. */
+export const FIT = 1
+/** The smallest the picture can be pinched to: half of the fit (T15). */
+export const FLOOR = 0.5
 export const MAX = 4
-/** A pinch let go under this settles on 100 per cent, so "almost back" is back. */
+/** A pinch let go under this (and over SNAP_IN) settles on 100 per cent, so "almost back" is back. */
 export const SNAP = 1.05
+export const SNAP_IN = 0.95
 /** One key press or wheel notch: four of them double the picture. */
 export const STEP = 2 ** 0.25
 /** A wheel that reports a huge turn in one event still moves a sane amount. */
 const MAX_STEPS = 8
 
-export const NONE: Zoom = Object.freeze({ scale: MIN, panX: 0, panY: 0 })
+export const NONE: Zoom = Object.freeze({ scale: FIT, panX: 0, panY: 0 })
 
 const clamp = (x: number, lo: number, hi: number) => Math.min(hi, Math.max(lo, x))
 const valid = (f: Frame) => [f.viewWidth, f.viewHeight, f.pictureWidth, f.pictureHeight].every((n) => Number.isFinite(n) && n > 0)
 
-/** True once the picture is larger than the shape draws it. */
-export const zoomed = (z: Zoom) => z.scale > MIN
+/** True once the picture is off its fit either way, larger or smaller: the chip shows and Reset zoom has work. */
+export const zoomed = (z: Zoom) => z.scale !== FIT
+
+/** True once the picture is larger than the shape draws it: it can be moved, and the side strips matter. */
+export const enlarged = (z: Zoom) => z.scale > FIT
 
 /** The zoom as the chip shows it: 135 for 1.35. */
 export const percent = (z: Zoom) => Math.round(z.scale * 100)
 
 /**
- * Held to MIN..MAX, with the picture's edge never inside the stage's edge. Called again whenever
- * the frame changes size: a phone turned, a window resized, another shape.
+ * Held to FLOOR..MAX, with the picture's edge never inside the stage's edge (a picture smaller than the
+ * stage stays centred). Called again whenever the frame changes size: a phone turned, a window resized,
+ * another shape.
  */
 export function clampedTo(z: Zoom, frame: Frame): Zoom {
     if (!valid(frame)) return NONE
-    const held = Number.isFinite(z.scale) ? clamp(z.scale, MIN, MAX) : MIN
+    const held = Number.isFinite(z.scale) ? clamp(z.scale, FLOOR, MAX) : FIT
     const reachX = Math.max(0, (held * frame.pictureWidth - frame.viewWidth) / 2)
     const reachY = Math.max(0, (held * frame.pictureHeight - frame.viewHeight) / 2)
     const x = Number.isFinite(z.panX) ? clamp(z.panX, -reachX, reachX) : 0
@@ -66,8 +74,8 @@ export function clampedTo(z: Zoom, frame: Frame): Zoom {
  */
 export function pinch(z: Zoom, factor: number, focusX: number, focusY: number, frame: Frame): Zoom {
     if (!valid(frame) || !Number.isFinite(factor) || factor <= 0 || !Number.isFinite(focusX) || !Number.isFinite(focusY)) return z
-    const from = clamp(z.scale, MIN, MAX)
-    const next = clamp(from * factor, MIN, MAX)
+    const from = clamp(z.scale, FLOOR, MAX)
+    const next = clamp(from * factor, FLOOR, MAX)
     const grow = next / from
     const fx = focusX - frame.viewWidth / 2
     const fy = focusY - frame.viewHeight / 2
@@ -77,12 +85,12 @@ export function pinch(z: Zoom, factor: number, focusX: number, focusY: number, f
 
 /** A drag of (dx, dy) pixels on the enlarged picture; nothing at 100 per cent. */
 export function panBy(z: Zoom, dx: number, dy: number, frame: Frame): Zoom {
-    if (!zoomed(z) || !valid(frame) || !Number.isFinite(dx) || !Number.isFinite(dy)) return z
+    if (!enlarged(z) || !valid(frame) || !Number.isFinite(dx) || !Number.isFinite(dy)) return z
     return clampedTo({ scale: z.scale, panX: z.panX + dx, panY: z.panY + dy }, frame)
 }
 
-/** Where a pinch comes to rest as the fingers lift: just over 100 per cent is 100 per cent. */
-export const settled = (z: Zoom, frame: Frame): Zoom => (z.scale < SNAP ? NONE : clampedTo(z, frame))
+/** Where a pinch comes to rest as the fingers lift: just over or under 100 per cent is 100 per cent. */
+export const settled = (z: Zoom, frame: Frame): Zoom => (z.scale > SNAP_IN && z.scale < SNAP ? NONE : clampedTo(z, frame))
 
 /**
  * A key's or a wheel notch's step, `steps` of STEP each (negative to zoom out), around
@@ -91,7 +99,7 @@ export const settled = (z: Zoom, frame: Frame): Zoom => (z.scale < SNAP ? NONE :
 export function stepped(z: Zoom, steps: number, focusX: number, focusY: number, frame: Frame): Zoom {
     if (!Number.isFinite(steps)) return z
     const next = pinch(z, STEP ** clamp(steps, -MAX_STEPS, MAX_STEPS), focusX, focusY, frame)
-    return steps < 0 ? settled(next, frame) : next
+    return settled(next, frame)
 }
 
 /**

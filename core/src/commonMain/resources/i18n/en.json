@@ -2828,6 +2828,9 @@
     "zip_no_video": "No video found inside this ZIP.",
     "zip_too_large": "This ZIP lists too many files to open here. Unpack it with a file manager.",
     "zip_unreadable": "This ZIP could not be read. A part may be missing or damaged.",
+    "zoom_in": "Zoom in",
+    "zoom_kept": "{percent}, kept for this video",
+    "zoom_out": "Zoom out",
     "zoom_percent": "Zoom {percent}"
   },
   "poster": {
@@ -4055,6 +4058,7 @@
     "translate_to": "Translate to {language}"
   },
   "subtitles": {
+    "bars_note": "The black bars of the video itself are part of its picture and cannot be made see-through. Fill crops them, and pinching the picture in the player zooms it.",
     "box": "Background box",
     "box_darkness": "Background box",
     "box_darkness_hint": "How dark the box behind the text is. Off leaves the edge alone",
@@ -4071,6 +4075,8 @@
     "default_look_done": "Subtitles are back to the default look",
     "edge": "Edge",
     "edge_none": "None",
+    "edge_opacity": "Edge opacity",
+    "edge_opacity_hint": "How dark the outline or shadow round the letters is. With a box there is no edge",
     "edge_outline": "Outline",
     "edge_shadow": "Shadow",
     "face": "Typeface",
@@ -4079,12 +4085,16 @@
     "face_serif": "Serif",
     "higher": "Higher",
     "larger": "Larger",
+    "less_opaque": "More see-through",
     "lower": "Lower",
+    "more_opaque": "More solid",
     "position": "Position",
     "position_bottom": "Bottom",
     "position_high": "High",
+    "position_hint": "Drag the sample line up or down, or use the slider. Bottom, Raised and High are quick steps",
     "position_raised": "Raised",
     "preview": "This is how subtitles will look.",
+    "preview_drag": "Sample subtitle. Drag up or down to move the subtitles",
     "size": "Size",
     "size_extra_large": "Extra large",
     "size_extra_large_short": "XL",

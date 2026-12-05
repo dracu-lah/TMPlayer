@@ -37,6 +37,7 @@ import java.lang.reflect.Proxy
  * | Report a stutter | held Info | More, Report stutter |
  * | The handover | long OK, held Menu | More, Open in another app |
  * | Stop | Stop | Back |
+ * | Zoom out and in | Zoom keys | More, Zoom out and Zoom in |
  * | The keys themselves | none | More, Remote keys |
  */
 @RunWith(RobolectricTestRunner::class)
@@ -93,6 +94,7 @@ class PlayerKeyFallbackTest {
         val all = PlayerMenu.tvEntries(
             pictureInPicture = true, saveToDownloads = true, markWatched = true, openInAnotherApp = true,
             bookmarks = true, chapters = true, chapterList = true, reportStutter = true, passthroughOff = false,
+            zoomPicture = true,
         )
         for (entry in listOf(
             PlayerMenuEntry.Speed,
@@ -102,6 +104,9 @@ class PlayerKeyFallbackTest {
             PlayerMenuEntry.ReportStutter,
             PlayerMenuEntry.OpenInAnotherApp,
             PlayerMenuEntry.RemoteKeys,
+            // The zoom keys have the same two steps in More (T15).
+            PlayerMenuEntry.ZoomOut,
+            PlayerMenuEntry.ZoomIn,
         )) {
             assertTrue("$entry is a line of More", entry in all)
         }
@@ -114,7 +119,7 @@ class PlayerKeyFallbackTest {
     @Test
     fun `the key table names each fallback`() {
         val table = listOf("docs/agents/tv-keys.md", "../docs/agents/tv-keys.md").map(::File).first { it.exists() }.readText()
-        for (words in listOf("More, Help", "More, Open in another app", "Back to top; row buttons; More entries", "the row's subtitle and audio buttons")) {
+        for (words in listOf("More, Help", "More, Open in another app", "Back to top; row buttons; More entries", "the row's subtitle and audio buttons", "More, Zoom out and Zoom in")) {
             assertTrue("tv-keys.md names the path: $words", words in table)
         }
         assertTrue("the player's fallback list is in the doc", "## Player actions without a key" in table)
