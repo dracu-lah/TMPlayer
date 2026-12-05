@@ -283,7 +283,7 @@ class SubtitleFiles(
                     val _ = runCatching { onViewerChose?.invoke() }
                     fromDevice += name
                     attach(copied, name)
-                    runCatching { onFilePicked?.invoke(copied.file, name) }
+                    val _ = runCatching { onFilePicked?.invoke(copied.file, name) }
                 }
             }
         }

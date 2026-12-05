@@ -1029,7 +1029,7 @@ fun SeriesPanel(
             item = open.playing,
             onDismiss = {
                 choosingVersion = null
-                runCatching { open.returnFocus.requestFocus() }
+                val _ = runCatching { open.returnFocus.requestFocus() }
             },
             onPick = { copy -> versions?.onPick?.invoke(copy) },
             chatTitle = chatTitle.orEmpty(),

@@ -436,7 +436,7 @@ class PlayerActivity : FragmentActivity(), TrackPickerHost {
         files.onViewerChose = {
             val keys = com.tmplayer.online.SubtitlePicks.keysOf(currentItem())
             OnlineSubtitles.current?.forgetPick(keys)
-            runCatching { filePicks.forget(keys) }
+            val _ = runCatching { filePicks.forget(keys) }
         }
         // A file from the device (the phone's picker or the television's browser) is remembered for this video.
         files.onFilePicked = { file, name -> rememberFilePick(file, name) }
@@ -454,7 +454,7 @@ class PlayerActivity : FragmentActivity(), TrackPickerHost {
         val keys = com.tmplayer.online.SubtitlePicks.keysOf(currentItem())
         if (keys.isEmpty()) return
         // A copy of up to 4 MB and a hash: not on the main thread.
-        lifecycleScope.launch(Dispatchers.IO) { runCatching { filePicks.remember(keys, name, file) } }
+        lifecycleScope.launch(Dispatchers.IO) { val _ = runCatching { filePicks.remember(keys, name, file) } }
     }
 
     /**
@@ -6137,7 +6137,7 @@ class PlayerActivity : FragmentActivity(), TrackPickerHost {
             // only when the other decoder can take this format.
             decoderPlan = DecoderSwitch.planFor(player, error)
             // The failed decoder's own words, before any hop rebuilds the player (TMP-8H4B).
-            runCatching { traceRecorder.noteFacts(SessionFacts.decoderError(error)) }
+            val _ = runCatching { traceRecorder.noteFacts(SessionFacts.decoderError(error)) }
             lastPlaybackError = error
             formatErrorPending = error
             // Refused as signed out: no retry or new id helps, and the sign in comes next (HX23).
@@ -7693,14 +7693,14 @@ class PlayerActivity : FragmentActivity(), TrackPickerHost {
     override fun onlineSubtitlePicked(hit: com.tmplayer.online.SubtitleHit, file: File) {
         val keys = com.tmplayer.online.SubtitlePicks.keysOf(currentItem())
         // The latest choice wins: an online pick ends a remembered file.
-        runCatching { filePicks.forget(keys) }
+        val _ = runCatching { filePicks.forget(keys) }
         OnlineSubtitles.current?.rememberPick(keys, hit, file)
     }
 
     override fun subtitleChoiceMade(off: Boolean, external: Boolean) {
         val keys = com.tmplayer.online.SubtitlePicks.keysOf(currentItem())
         // Off or an embedded track ends a remembered file; another side file leaves it.
-        if (!external) runCatching { filePicks.forget(keys) }
+        if (!external) { val _ = runCatching { filePicks.forget(keys) } }
         val online = OnlineSubtitles.current ?: return
         when {
             off -> online.rememberOff(keys)

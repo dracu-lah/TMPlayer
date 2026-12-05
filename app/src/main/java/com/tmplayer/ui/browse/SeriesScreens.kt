@@ -187,7 +187,7 @@ internal fun SeriesOpened(
     val picks by remember(settings) { settings.copyPicks }.collectAsStateWithLifecycle(initialValue = emptyMap())
     val shownSeries = remember(whole, groupVersions) { if (groupVersions) whole else com.tmplayer.data.EpisodeVersions.ungrouped(whole) }
     val versionChoice = if (groupVersions) {
-        remember(picks) { EpisodeVersionChoice(picks) { copy -> scope.launch { runCatching { settings.setCopyPick(copy) } } } }
+        remember(picks) { EpisodeVersionChoice(picks) { copy -> scope.launch { val _ = runCatching { settings.setCopyPick(copy) } } } }
     } else {
         null
     }

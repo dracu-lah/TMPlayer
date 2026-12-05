@@ -239,7 +239,7 @@ internal fun SeriesPage(
             watch = watch,
             versions = if (groupVersions) {
                 remember(picks) {
-                    com.tmplayer.ui.browse.EpisodeVersionChoice(picks) { copy -> scope.launch { runCatching { state.settings.setCopyPick(copy) } } }
+                    com.tmplayer.ui.browse.EpisodeVersionChoice(picks) { copy -> scope.launch { val _ = runCatching { state.settings.setCopyPick(copy) } } }
                 }
             } else {
                 null

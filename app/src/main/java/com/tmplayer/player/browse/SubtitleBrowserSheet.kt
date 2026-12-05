@@ -321,14 +321,14 @@ private fun FocusLanding(state: LazyListState, index: Int, rowFocus: FocusReques
     if (isTouch()) return
     LaunchedEffect(key) {
         if (index < 0) {
-            runCatching { closeFocus.requestFocus() }
+            val _ = runCatching { closeFocus.requestFocus() }
             return@LaunchedEffect
         }
         // One line above, so the line before it shows too; then a frame for the item to be placed.
-        runCatching { state.scrollToItem((index - 1).coerceAtLeast(0)) }
+        val _ = runCatching { state.scrollToItem((index - 1).coerceAtLeast(0)) }
         withFrameNanos { }
         val landed = runCatching { rowFocus.requestFocus() }.getOrDefault(false)
-        if (!landed) runCatching { closeFocus.requestFocus() }
+        if (!landed) { val _ = runCatching { closeFocus.requestFocus() } }
     }
 }
 
