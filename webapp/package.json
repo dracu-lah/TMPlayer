@@ -33,7 +33,7 @@
     "@mediabunny/aac-encoder": "1.66.5",
     "@mediabunny/ac3": "1.66.5",
     "@mediabunny/dts": "1.66.5",
-    "@mtcute/web": "0.32.6",
+    "@mtcute/web": "0.32.9",
     "@noble/hashes": "2.4.0",
     "@solid-primitives/i18n": "2.2.1",
     "@solidjs/router": "1.0.3",

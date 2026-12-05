@@ -27,8 +27,8 @@ importers:
         specifier: 1.66.5
         version: 1.66.5(mediabunny@1.66.5)
       '@mtcute/web':
-        specifier: 0.32.6
-        version: 0.32.6
+        specifier: 0.32.9
+        version: 0.32.9
       '@noble/hashes':
         specifier: 2.4.0
         version: 2.4.0
@@ -195,14 +195,14 @@ packages:
   '@emnapi/wasi-threads@2.2.0':
     resolution: {integrity: sha512-JP7OYH38Q7+pyTAe14raZHLQIK7BDKbdwji+Xi3pcd/6QkJYQH3SX4wu6EplGrGJWRepoNzedfm0G3B9Z4e9Rw==}
 
-  '@fuman/io@0.0.23':
-    resolution: {integrity: sha512-ln1hhwaX357gMK5GPjur2H8y/l2EM98VZXj/BweMwQJHqPSyL8GUIMZaom9dSfNf+n9ujSgqoHF0J5vkhSPMhQ==}
+  '@fuman/io@0.0.24':
+    resolution: {integrity: sha512-z+k7lzQ2XSuAY4kRqpzXRE3SLeRwo+1FQK5S0hKxs44aULFndjOJDdzco3I9dmf1KqMuma+LdWRgJs9TqGothg==}
 
-  '@fuman/net@0.0.23':
-    resolution: {integrity: sha512-qBLUeq6iC+bfIUeP1HPZ4Bqu9LECdKcZ8WsXtEpeXOl6B0tOAwg0gxWuh8/tV/vClUUnVBRoTxx/uMXZ9Hcfvg==}
+  '@fuman/net@0.0.24':
+    resolution: {integrity: sha512-g9rUP43+tfT/wiQYFd8IMGjUUZjWg9slGtvcsnT1scmJKIyRGPcDGVqQw8ziFYFSO7CqpIPd2YUqYdbTbKNu1g==}
 
-  '@fuman/utils@0.0.23':
-    resolution: {integrity: sha512-dTpiCi5CLkqfpf2PvsvEyX4WP3dj3r8j/ffm0/H/Xi3atCI4O4wNWhN+nn8th6k24zC1+8ooJJdiSKylepJnag==}
+  '@fuman/utils@0.0.24':
+    resolution: {integrity: sha512-sQxT4Eeg5BjXTEAF7TTynWjpewAZhg/xJRq1w2CvZL7jMFhEaqp+EfGcWQs11gQrvwEG7DnikJjEh/tkMKnA7g==}
 
   '@hevcjs/core@1.6.0':
     resolution: {integrity: sha512-m0l0xv/+WbonkfIy8ack/8VXarzK/wHwt0xNpnWUjl1Iav/J9LDHLVfki5atHWCED+jD6+vzC3rFq6tgVXun7g==}
@@ -250,20 +250,20 @@ packages:
     peerDependencies:
       mediabunny: ^1.0.0
 
-  '@mtcute/core@0.32.6':
-    resolution: {integrity: sha512-3lYFrQ/fSkjtgx+bk9IztdwXy62SIqW6gw3qgfslagsOQo7+tVUbwO7UO4svsIO03fRqsuhYMSyUrXuN0fxnCA==}
+  '@mtcute/core@0.32.9':
+    resolution: {integrity: sha512-YY2YwfFasY6paVtuNP8U9l41+qB9cZgr6EVbjun+CQEzN72qUkrQNKJJVWkpm5o8U75onypUP1XYRaTOI1fkKw==}
 
-  '@mtcute/file-id@0.32.6':
-    resolution: {integrity: sha512-qnHRstP/aCxl7L/OG3ZuiiLYiDNALCcU8ZpeASZx+BvqRRvsJORNdG80jWy8yhdpqQmWtamoq2ywgzOvTuBmgA==}
+  '@mtcute/file-id@0.32.9':
+    resolution: {integrity: sha512-UShN5uJok+8p0Hwa4A+YvXZCpva7KERKzoAO4XPF9q6Ts/3bJ2bmrGGW9fnRNDRQReX+xCok5BG1XtPNZuWLPw==}
 
-  '@mtcute/tl-runtime@0.32.6':
-    resolution: {integrity: sha512-5Y31HHeH3GoZAqtPulh5L12OEvpk7prf1jPWkN0lN8ifCImCo+txqM1OA0yOnkpcsfNkUI4J3r3kuIAFTrl38g==}
+  '@mtcute/tl-runtime@0.32.9':
+    resolution: {integrity: sha512-rJDKjYUwT2gH5ats9ckqjb7bTOGMAbrhRPc6IQMkcfx+87lnqFactyobGuDmFvCxC383/OxM+DCrCncd95ffvg==}
 
-  '@mtcute/wasm@0.32.6':
-    resolution: {integrity: sha512-vDq8YdLoaZQfDKmc/ANa3cBg0i+vkWn+LRFUPzv4dt24BNC695b1c0M8coI8+z4JcwaVFnzjBusXTe8bL0W2Qg==}
+  '@mtcute/wasm@0.32.9':
+    resolution: {integrity: sha512-LD1V7Y1H96/S9L8R2sZMUrxhRDPbxFgSZahVszYS817nI/KcXCw//z+mT5wU8dDWcEVpunWlKaSeEct/9LWfKw==}
 
-  '@mtcute/web@0.32.6':
-    resolution: {integrity: sha512-7U5N1xTSlIeuVegKVRImK2FWun5MMIV8e3nZIgHc3cbE5agEYqOKlWba63w24X/ecyZzoTXRUTodTgXo7TZDWg==}
+  '@mtcute/web@0.32.9':
+    resolution: {integrity: sha512-9Fzilfq2QS9CM5Iw6msdtfUSHEZ7zPInjZPSo/Q0pp9rPVh4ulmHy3wUVeEJj0mbr3yG8+5Io031J8AooYaP0g==}
 
   '@napi-rs/lzma-linux-x64-gnu@1.5.1':
     resolution: {integrity: sha512-oTXEIha4SsuXdTA4Iyskj0kpdx2yVXdhd75c2v3xGrHFfVMsbhTPZU/nMPL4sWKo4pBHm3aucLaqGlF696dTyQ==}
@@ -1349,16 +1349,16 @@ snapshots:
       tslib: 2.9.1
     optional: true
 
-  '@fuman/io@0.0.23':
+  '@fuman/io@0.0.24':
     dependencies:
-      '@fuman/utils': 0.0.23
+      '@fuman/utils': 0.0.24
 
-  '@fuman/net@0.0.23':
+  '@fuman/net@0.0.24':
     dependencies:
-      '@fuman/io': 0.0.23
-      '@fuman/utils': 0.0.23
+      '@fuman/io': 0.0.24
+      '@fuman/utils': 0.0.24
 
-  '@fuman/utils@0.0.23': {}
+  '@fuman/utils@0.0.24': {}
 
   '@hevcjs/core@1.6.0(patch_hash=358aff13be84d6162d8722c54536c4959402cb5c16afa291b8ab7b83973a2828)':
     dependencies:
@@ -1407,35 +1407,35 @@ snapshots:
     dependencies:
       mediabunny: 1.66.5
 
-  '@mtcute/core@0.32.6':
+  '@mtcute/core@0.32.9':
     dependencies:
-      '@fuman/io': 0.0.23
-      '@fuman/net': 0.0.23
-      '@fuman/utils': 0.0.23
-      '@mtcute/file-id': 0.32.6
-      '@mtcute/tl-runtime': 0.32.6
+      '@fuman/io': 0.0.24
+      '@fuman/net': 0.0.24
+      '@fuman/utils': 0.0.24
+      '@mtcute/file-id': 0.32.9
+      '@mtcute/tl-runtime': 0.32.9
       '@types/events': 3.0.0
       long: 5.3.2
 
-  '@mtcute/file-id@0.32.6':
+  '@mtcute/file-id@0.32.9':
     dependencies:
-      '@fuman/utils': 0.0.23
-      '@mtcute/tl-runtime': 0.32.6
+      '@fuman/utils': 0.0.24
+      '@mtcute/tl-runtime': 0.32.9
       long: 5.3.2
 
-  '@mtcute/tl-runtime@0.32.6':
+  '@mtcute/tl-runtime@0.32.9':
     dependencies:
-      '@fuman/utils': 0.0.23
+      '@fuman/utils': 0.0.24
       long: 5.3.2
 
-  '@mtcute/wasm@0.32.6': {}
+  '@mtcute/wasm@0.32.9': {}
 
-  '@mtcute/web@0.32.6':
+  '@mtcute/web@0.32.9':
     dependencies:
-      '@fuman/net': 0.0.23
-      '@fuman/utils': 0.0.23
-      '@mtcute/core': 0.32.6
-      '@mtcute/wasm': 0.32.6
+      '@fuman/net': 0.0.24
+      '@fuman/utils': 0.0.24
+      '@mtcute/core': 0.32.9
+      '@mtcute/wasm': 0.32.9
 
   '@napi-rs/lzma-linux-x64-gnu@1.5.1':
     optional: true
