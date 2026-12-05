@@ -40,6 +40,7 @@ private val DOWNLOAD_FIRST = booleanPreferencesKey("download_before_playing")
 private val AUTOPLAY_NEXT = booleanPreferencesKey("autoplay_next")
 private val DETAIL_FIRST = booleanPreferencesKey("detail_first")
 private val SERIES_ONLY_MINE = booleanPreferencesKey("series_only_mine")
+private val GROUP_EPISODE_VERSIONS = booleanPreferencesKey("group_episode_versions")
 private val COMPACT_NAV = booleanPreferencesKey("compact_nav")
 private val DOWNMIX_STEREO = booleanPreferencesKey("downmix_stereo")
 private val VOLUME_BOOST = booleanPreferencesKey("volume_boost")
@@ -779,6 +780,17 @@ class SettingsStore(private val prefs: DataStore<Preferences>) : AllowedChatsSou
 
     suspend fun setSeriesOnlyMine(value: Boolean) {
         prefs.edit { it[SERIES_ONLY_MINE] = value }
+    }
+
+    /**
+     * "Group versions of an episode" (issue #43): on (the default), the 1080p and 720p copies of one
+     * episode are one row with a versions chip and a picker ([EpisodeVersions]); off, every copy is a
+     * row of its own. Kept on this device.
+     */
+    val groupEpisodeVersions: Flow<Boolean> = read { it[GROUP_EPISODE_VERSIONS] ?: true }
+
+    suspend fun setGroupEpisodeVersions(value: Boolean) {
+        prefs.edit { it[GROUP_EPISODE_VERSIONS] = value }
     }
 
     /**
