@@ -607,4 +607,49 @@ test('every name that is, and is not, a piece of a cut video the chat can be ask
     for (const name of ['Film.mkv', 'Night.Train.2019.1080p.BluRay.mkv.zip', 'IvyWalletBackup_20260930-1830.zip', 'signed-ota_update.zip', 'Harbour.Notes.S01E02', '']) {
         assert.equal(looksSplit(name), false, name)
     }
+    // A RAR cut as raw bytes is a piece too.
+    assert.equal(looksSplit('Night.Train.2019.1080p.rar.002'), true)
+})
+
+/** A RAR 4 holding `name` stored: signature, main header, one file header and its bytes, end block. */
+function rar4Of(name: string, data: Uint8Array, opts: { method?: number; flags?: number } = {}): Uint8Array {
+    const le16 = (v: number) => [v & 0xff, (v >> 8) & 0xff]
+    const le32 = (v: number) => [v & 0xff, (v >>> 8) & 0xff, (v >>> 16) & 0xff, (v >>> 24) & 0xff]
+    const label = [...new TextEncoder().encode(name)]
+    return Uint8Array.from([
+        0x52, 0x61, 0x72, 0x21, 0x1a, 0x07, 0x00,
+        0, 0, 0x73, ...le16(0), ...le16(13), 0, 0, 0, 0, 0, 0,
+        0, 0, 0x74, ...le16(0x8000 | (opts.flags ?? 0)), ...le16(32 + label.length), ...le32(data.length), ...le32(data.length), 0, ...le32(0), ...le32(0), 29, 0x30 + (opts.method ?? 0), ...le16(label.length), ...le32(0), ...label,
+        ...data,
+        0, 0, 0x7b, ...le16(0x4000), ...le16(7),
+    ])
+}
+
+test('a stored video in a RAR cut into pieces plays as the video itself, and a compressed or locked one says why', async () => {
+    const film = video(30_000, 6)
+    const archive = rar4Of('Film.2026.1080p.mkv', film)
+    const world = cut(archive, [10_000, 10_000, archive.length - 20_000])
+    const file = world.joined()
+    assert.equal(await mountZip(file, true), true)
+    assert.equal(file.size, film.length)
+    sameBytes(await file.read(0, film.length), heldBytes(film), 0, film.length)
+    sameBytes(await file.read(9_990, 10_040), heldBytes(film), 9_990, 10_040)
+    assert.deepEqual([...(await file.read(0, 4))], [...film.subarray(0, 4)])
+    file.close()
+
+    const whole = (name: string, opts: { method?: number; flags?: number }) => {
+        const archive = rar4Of(name, video(2_000), opts)
+        return cut(archive, [archive.length]).joined()
+    }
+    const packed = whole('Film.mkv', { method: 3 })
+    await assert.rejects(mountZip(packed, true), (e: unknown) => e instanceof ZipProblem && e.rar && e.kind === 'compressed' && e.key === 'player.rar_compressed')
+    packed.close()
+    const locked = whole('Film.mkv', { flags: 4 })
+    await assert.rejects(mountZip(locked, true), (e: unknown) => e instanceof ZipProblem && e.kind === 'encrypted' && e.key === 'player.rar_encrypted')
+    locked.close()
+    const volumes = whole('Film.mkv', { flags: 2 })
+    await assert.rejects(mountZip(volumes, true), (e: unknown) => e instanceof ZipProblem && e.kind === 'volumes')
+    volumes.close()
+    // A ZIP's problem still speaks of a ZIP.
+    assert.equal(new ZipProblem('compressed').key, 'player.zip_compressed')
 })

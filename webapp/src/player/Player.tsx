@@ -139,7 +139,7 @@ export function Player(props: {
             setStall('offline')
         }
         else if (e instanceof PiecesProblem) setError(t(e.number === 1 ? 'player.pieces_first_missing' : 'player.pieces_up_to', { number: e.number, total: e.total }))
-        else if (e instanceof ZipProblem) setError(t(`player.zip_${e.kind}`))
+        else if (e instanceof ZipProblem) setError(t(e.key))
         else if (/\bgone\b/.test(String((e as Error)?.message ?? e))) {
             dropResume(item.chatId, item.messageId)
             setError(t('web.gone_from_chat'))

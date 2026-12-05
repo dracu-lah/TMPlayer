@@ -68,7 +68,7 @@ const cardPath = (v: VideoItem, direct?: boolean) => (direct ? watchPath(v) : de
  * a pointer over the card shows Play in the middle, which plays at once past the video's page
  * (the desktop app's poster hover).
  */
-function CardArt(props: { thumb: string | null; cover?: string | null; title: string; poster: PosterAsk | null; tile?: string; progress?: number; onPlay?: (e: MouseEvent) => void }) {
+function CardArt(props: { thumb: string | null; cover?: string | null; title: string; poster: PosterAsk | null; tile?: string; badge?: string | null; progress?: number; onPlay?: (e: MouseEvent) => void }) {
     let el!: HTMLDivElement
     const [src, setSrc] = createSignal<string | null>(null)
     const [picture, setPicture] = createSignal<string | null>(null)
@@ -110,6 +110,10 @@ function CardArt(props: { thumb: string | null; cover?: string | null; title: st
             {/* The resolution pill (FormatBadge on a poster tile): 720p and up, only when known; text, not a control. */}
             <Show when={props.tile}>
                 <span class="card-format">{props.tile}</span>
+            </Show>
+            {/* What the card is when it is not a plain video, from the app's rules: "5 parts", "ZIP". Top start, text, not a control. */}
+            <Show when={props.badge}>
+                <span class="card-part">{props.badge}</span>
             </Show>
             <Show when={score()}>
                 <span class="card-score" classList={{ lifted: !!props.progress }} role="img" aria-label={t('metadata.score_out_of_ten', { site: 'TMDB', score: score()! })}>
@@ -156,6 +160,8 @@ export interface CardData {
     facts: string
     /** How many versions the card stands for (HX38): the same count its page lists. */
     versions?: number
+    /** The mark over the picture's top start corner for a video cut into parts or kept in an archive. */
+    badge?: string | null
     /** A show's tile: its menu has no Rename (a title belongs to one video, renamed from its own page). */
     show?: boolean
 }
@@ -181,7 +187,7 @@ export function tileCard(tile: Tile, showChat = false): CardData {
               ]
                   .filter(Boolean)
                   .join(dot)
-    return { key: tile.key, title: tile.title, item: v, facts, versions: tile.kind === 'file' ? tile.versions : 1, ...(tile.kind === 'show' ? { show: true } : {}) }
+    return { key: tile.key, title: tile.title, item: v, facts, versions: tile.kind === 'file' ? tile.versions : 1, badge: tile.badge ?? null, ...(tile.kind === 'show' ? { show: true } : {}) }
 }
 
 /** Where each video was left, for the line on its card. */
@@ -233,7 +239,7 @@ export function Card(props: { card: CardData; progress?: number; replace?: boole
     }
     return (
         <A class="card" {...cardLink(props.card.item, props.direct, props.replace, props.history, props.card.versions, props.card.show ? null : props.card.title)}>
-            <CardArt thumb={props.card.item.thumb} cover={props.card.item.cover} title={props.card.title} poster={askOf(props.card.item)} tile={props.card.item.tile} progress={props.progress} onPlay={play} />
+            <CardArt thumb={props.card.item.thumb} cover={props.card.item.cover} title={props.card.title} poster={askOf(props.card.item)} tile={props.card.item.tile} badge={props.card.badge} progress={props.progress} onPlay={play} />
             {/* Under the card, as the apps write it (two lines kept, so the facts line up along a row). */}
             <div class="card-name">{props.card.title}</div>
             <div class="card-facts">{props.card.facts}</div>

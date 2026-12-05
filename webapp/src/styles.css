@@ -1478,6 +1478,14 @@ html[data-motion="reduce"] .title-logo-skeleton, html[data-motion="reduce"] .tit
   background: rgb(0 0 0 / .64); color: #fff; font-size: 0.75rem; line-height: 1rem; font-weight: 600; white-space: nowrap;
   overflow: hidden; text-overflow: ellipsis; pointer-events: none;
 }
+/* A video cut into parts or kept in an archive: its mark, top start, as FormatBadge but on the other corner. */
+.card-part {
+  position: absolute; top: 8px; left: 8px; max-width: calc(100% - 16px); padding: 2px 8px; border-radius: 999px;
+  background: rgb(0 0 0 / .64); color: #fff; font-size: 0.75rem; line-height: 1rem; font-weight: 600; white-space: nowrap;
+  overflow: hidden; text-overflow: ellipsis; pointer-events: none;
+}
+/* An archive's mark in the list at the foot of a chat. */
+.archives .archive-mark { font-size: 0.75rem; font-weight: 600; padding: 1px 6px; border: 1px solid var(--border, currentColor); border-radius: 999px; }
 
 /* A chat's own bar at the foot (ChatBar): Search, Favourite, Sort and Refresh in the main bar's pill. */
 .chat-bar .nav-cell[aria-pressed="true"] { color: var(--accent); }
