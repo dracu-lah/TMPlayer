@@ -1584,8 +1584,12 @@ private fun SponsoredCard(ad: SponsoredItem, model: MediaListViewModel) {
         )
     }
 
-    LaunchedEffect(ad.messageId) { model.markSponsoredViewed(ad.messageId) }
-    Surface(shape = MaterialTheme.shapes.large, color = Tone.surface, modifier = Modifier.fillMaxWidth()) {
+    // Viewed only once the whole card has been on screen, as on the phone (Telegram: shown messages only).
+    Surface(
+        shape = MaterialTheme.shapes.large,
+        color = Tone.surface,
+        modifier = Modifier.fillMaxWidth().seenOnce(ad.messageId) { model.markSponsoredViewed(ad.messageId) },
+    ) {
         Row(
             Modifier.padding(16.dp),
             horizontalArrangement = Arrangement.spacedBy(16.dp),
