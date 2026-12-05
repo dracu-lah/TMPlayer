@@ -28,7 +28,7 @@ Dolby, DTS and HDR names appear only as words describing what a file declares.
 
 ## Full description
 
-The F-Droid file `fastlane/metadata/android/en-US/full_description.txt` is the master (3,992
+The F-Droid file `fastlane/metadata/android/en-US/full_description.txt` is the master (3,994
 characters of 4,000). Play takes it as it is. Microsoft Store takes it too: it asks for a line per
 feature, so use the bullets below.
 
@@ -61,6 +61,7 @@ two lines are enough.
 - Another decoder or player tried by itself when the picture freezes
 - Sync across my devices through your own Saved Messages
 - Free and open source, no ads of its own, no analytics
+- Never sends, forwards, joins or marks anything read in your Telegram
 
 ## Support line (where a listing allows a link or a sentence)
 
@@ -74,7 +75,7 @@ in the description; the Donate and Liberapay-style fields in its metadata are se
 ## Google Play description (T10c, 2026-12-05)
 
 Play gets its own full description, [play-full-description.txt](play-full-description.txt)
-(3,981 characters): the master above with the paragraph about money rewritten, because the Play
+(3,990 characters): the master above with the paragraph about money rewritten, because the Play
 build differs. It has no Buy Me a Coffee or UPI (Play bans outside payment prompts), and Telegram's
 API terms 3.1 and 3.2 want every monetisation method in every store description, so it names the
 optional one-time Supporter purchase (a thank-you and a badge, nothing locked) and Telegram's
@@ -82,6 +83,19 @@ sponsored messages, which make the store page say "Contains ads". The fastlane m
 "no ads of its own" and the Buy Me a Coffee and UPI line, which is true of the builds it describes
 (the Supporter purchase exists only on Play). Change both files together when a feature line
 changes. The console steps are in [play-console-setup.md](play-console-setup.md).
+
+### What a store text may say about Telegram writes and ads (2026-12-05)
+
+Every store text must stay true to the allow list in
+[telegram-terms.md](../agents/telegram-terms.md) ("What TMPlayer writes to Telegram"):
+
+- Say "never sends, forwards, joins or marks anything read" and nothing wider such as "read only" or
+  "uploads nothing": the opt in sync file, the sign out backup and the sponsored message signals are
+  writes. Say "in your own Saved Messages", never "on your device only", for the sync file.
+- Ads: "no ads of its own" is true everywhere; Play adds Telegram's sponsored messages and answers
+  "Contains ads: Yes". Never write that Supporter, or anything else, hides them or makes the app
+  "ad-free" (Telegram's API terms 3.3 forbid interfering with them).
+- Supporter: "optional, one-time, a thank-you and a badge, nothing is locked". Play only.
 
 ## Microsoft Store description (if the user ever lists it)
 

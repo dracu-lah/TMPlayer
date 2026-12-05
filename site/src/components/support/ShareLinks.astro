@@ -2,7 +2,7 @@
 // "Tell a friend": the same sentence goes out by Telegram and by mail, URL encoded from one place.
 import Icon from '../Icon.astro';
 const url = 'https://tmplayer.org/';
-const pitch = 'TMPlayer plays your Telegram videos on a big screen. Free, no ads';
+const pitch = 'TMPlayer plays your Telegram videos on a big screen. Free, no ads of its own';
 const enc = encodeURIComponent;
 const telegram = `https://t.me/share/url?url=${enc(url)}&text=${enc(`${pitch}.`)}`;
 const mail = `mailto:?subject=TMPlayer&body=${enc(`${pitch}: ${url}`)}`;
