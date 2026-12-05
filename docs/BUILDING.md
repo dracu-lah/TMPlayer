@@ -296,7 +296,32 @@ toolchain was moved forward on 2026-10-18 (Gradle 9.8.1, AGP 9.4.1, Kotlin 2.4.2
   `0x4000` on its 64-bit libraries, `docs/distribution/libvlc-spike.md`) and libmpv (PR2b) are
   checked this way before they ship, and a desktop bundle folder takes the same call.
 - **`compileSdk` is 37** because `tdl-coroutines` 14+ declares that minimum in its AAR metadata.
-  `targetSdk` deliberately stays at 35.
+  **`targetSdk` is 36** (T10a, 2026-12-05): Google Play has required it for new apps and updates
+  since 2026-08-31. What Android 16 changes for an app that targets it, checked against
+  <https://developer.android.com/about/versions/16/behavior-changes-16>: edge to edge cannot be
+  opted out of (already the case at 35, `enableEdgeToEdge()` and every screen handle insets, no
+  `windowOptOutEdgeToEdgeEnforcement` is set); predictive back is on by default (the manifest has
+  declared `enableOnBackInvokedCallback="true"` all along, and Back goes through the
+  `OnBackPressedDispatcher`); orientation, resizability and aspect ratio restrictions are ignored
+  from a smallest width of 600 dp (the player is `fullUser` and the activities are resizable, so
+  only a tablet set to the TV layout, which asks for sensor landscape, now rotates freely);
+  `scheduleAtFixedRate` replays one missed run, not all (unused); the Safer Intents matching is
+  opt-in (`intentMatchingFlags`, not set); the local network permission is implicit up to 36 (below).
+  `targetSdk` 37 is the next step (see the local network note).
+- **Store builds and their flags.** `-PtmFdroid=true` (F-Droid: no updater, no Cast, no VLC),
+  `-PtmPlay=true` (Google Play, built as an AAB: `./gradlew :app:bundleRelease -PtmPlay=true
+  -PtmRequireMedia3ext=true -PtmVersionName=<v>`) and neither (GitHub, with its own updater);
+  Play and F-Droid together fail the build. The Play build has `UPDATE_CHECK` false,
+  `STORE_UPDATES` true, no support links, `REQUEST_INSTALL_PACKAGES` removed
+  (`app/src/play/AndroidManifest.xml`) and Play's In-App Updates library
+  (`com.google.android.play:app-update` and `app-update-ktx`, pinned `playAppUpdate` in
+  `gradle/libs.versions.toml`, 2.1.0 the newest stable on 2026-12-05) behind `StoreUpdates`. Check
+  a build with `aapt2 dump badging` or `aapt2 dump xmltree --file AndroidManifest.xml` on the APK,
+  or `bundletool dump manifest --bundle app-release.aab`: the Play one has no
+  `REQUEST_INSTALL_PACKAGES`, `targetSdkVersion` 36, and no `com.google.android.play` class in the
+  GitHub or F-Droid APK. `scripts/check-16kb.sh app/build/outputs/bundle/release/app-release.aab`
+  covers the native libraries of the bundle. The Play tests need no flag: `PlayStoreUpdatesTest`
+  runs the real class against `FakeAppUpdateManager` in a normal `:app:testDebugUnitTest`.
 - **Local network permission (DLNA casting).** Verified 2026-11-15 against the Android developer
   docs, not assumed. From Android 17 (API 37) an app that **targets 37 or higher** needs the runtime
   permission `ACCESS_LOCAL_NETWORK` (group `NEARBY_DEVICES`, so a user who allowed Bluetooth nearby

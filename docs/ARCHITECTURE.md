@@ -269,8 +269,41 @@ in a release yet: keep this table in step with the code when it ships.
 | Language lists | Settings, Subtitles and audio: the preferred audio and subtitle languages are ordered lists, the first match wins (`LanguageOrder`, stored as codes joined with a comma in the old keys, so one code is a list of one); Media3 and mpv take the whole list | Left and Right move a language, OK removes it after asking | Move up, Move down and Remove on each row | no language setting yet | none |
 | Status corner | `GlobalStatusLine` (`ui/shared`): Updating after 2 s, Telegram is slow to answer with Retry after 60 s, a wait Telegram asked for with its seconds, and a sync that needs the viewer (once per kind per day, through `HintRegistry`); connection states win | words only in the pill corner, never focusable | a pill under the top edge | `WorkStatusLine` (WP-98) | none |
 | Trailers | `TrailerOpener` (`ui/shared`, provided through `LocalTrailerOpener`) plays a trailer in YouTube's embed (youtube-nocookie.com) in a WebView player (`app/.../ui/trailer/`); iPhone and iPad: `docs/IOS.md` | the same, full screen, driven by the remote | `desktop/.../trailer/`: Chromium by JCEF, downloaded once with consent | `webapp/src/ui/TrailerSheet.tsx`, an iframe | none |
+| Updates | GitHub build: checks `tmplayer.org/latest.json` and installs the APK itself (`Updates`, `SelfInstaller`); F-Droid build: none, the store updates it; Google Play build: Play's In-App Updates through `StoreUpdates` (see "Updates by store" below), no GitHub check, no `REQUEST_INSTALL_PACKAGES` | the same three builds; the Play dialog is reachable by the remote | the app's own updater (`SelfUpdate`) | the site is the latest version | none |
 | Archives and pieces | stored ZIPs and pieces play; other archives are listed greyed with the reason | the same | the same | the same, read in the browser | none |
 | Audio files | none: videos only, music, audio files and voice messages are never listed (`VideosOnlyTest`); a video's sound plays on with the screen off when that setting is on | none | none | none | none |
+
+### Updates by store
+
+Three Android builds, three ways to stay current, one "update waiting" dot, pill and dialog:
+
+- **GitHub build** (the default): `Updates` (`:core`) asks the release feed, `SelfInstaller` hands the
+  APK to Android's installer. `BuildConfig.UPDATE_CHECK` is true.
+- **F-Droid build** (`-PtmFdroid=true`): `UPDATE_CHECK` false, nothing is drawn, F-Droid updates it.
+- **Google Play build** (`-PtmPlay=true`): Play bans an app that updates itself any other way, so
+  `UPDATE_CHECK` is false and `src/play/AndroidManifest.xml` removes `REQUEST_INSTALL_PACKAGES`.
+  `BuildConfig.STORE_UPDATES` is true, which makes `App` install a `PlayStoreUpdates`
+  (`app/src/playlib`, created by `createStoreUpdates` in `src/play`) behind the `StoreUpdates`
+  interface (`app/.../data/StoreUpdates.kt`). Every other build gets `NoStoreUpdates` and has no
+  Play code at all: the library is an `implementation` dependency of the Play build only (a test
+  dependency elsewhere, where `FakeAppUpdateManager` drives `PlayStoreUpdatesTest`).
+
+`PlayStoreUpdates` reports into the same state the GitHub updater uses, through
+`Updates.storeState` (it is ignored unless `Updates.viaStore`), so `offeredUpdate` in `MainActivity`
+(the dot and pill), the version line and Settings need no second path. Play reports a version
+code only, which `ReleaseVersion.fromAndroidCode` turns back into the name. The rules
+(`StoreUpdatePolicy`, pure): flexible by default (Play asks consent, downloads in the background,
+`UpdateState.Downloaded` waits for "Restart to update"); immediate only for priority 4 and 5 (set
+with `inAppUpdatePriority` through the Play Developer API) or when flexible is not allowed, and
+then it cannot be skipped; the dialog opens by itself only after 3 days of staleness or at
+priority 3 and above, the dot shows at once; an immediate update in progress is resumed on
+resume, a downloaded one asks again once per launch. No Play on the device (`ERROR_API_NOT_AVAILABLE`,
+`ERROR_PLAY_STORE_NOT_FOUND`, a copy Play did not install) is silent at launch and asked no more
+that run; the Settings button says why. The consent screen's launcher is registered by
+`MainActivity`, so a result that comes after the dialog closed is still heard. `StoreUpdateDialog`
+is the same card as `UpdateDialog` with the store's words, on the phone, the tablet and the TV
+(first button focused, the remote steps along). Settings keeps its check row and update row in
+the Play build and drops the GitHub-only switches (`SettingsNeed.UpdateFeed`).
 
 ## Constraints the design answers to
 
