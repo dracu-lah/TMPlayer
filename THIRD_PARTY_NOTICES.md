@@ -114,6 +114,11 @@ relinking note as libVLC, before it ships.
 - Google Play services Auth API Phone 18.1.0 (SMS User Consent, which offers the sign in code from
   an SMS after the viewer allows it), in the APKs published on GitHub only, like the Cast
   framework above, and under the same Google terms
+- Google Play Billing Library 9.1.0 (the optional one-time Supporter purchase) and Google Play
+  In-App Updates 2.1.0 (updates through Play), in the Google Play build only: the GitHub, F-Droid
+  and preview builds are made without them. Google's terms: the Play Core Software Development Kit
+  Terms of Service <https://developer.android.com/guide/playcore#license> and the Android Software
+  Development Kit License <https://developer.android.com/studio/terms>
 - Android desugared library (`desugar_jdk_libs_nio`) 2.1.5, which brings newer Java APIs to
   Android 6 and 7: GNU General Public License version 2 with the Classpath Exception:
   <https://github.com/google/desugar_jdk_libs>

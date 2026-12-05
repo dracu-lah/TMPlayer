@@ -6,7 +6,9 @@ change touches sign in, what is shown from a chat, the manifest, the updater or 
 
 - **Telegram API terms.** The app's own `api_id` from secrets, never a sample one. No "Telegram"
   in any app or store title and no paper plane logo; "unofficial, not affiliated with Telegram" in
-  every description. Telegram's sponsored messages stay shown in channels. Nothing is done on the
+  every description. Telegram's sponsored messages stay shown in channels, for everyone: a paid
+  Supporter included (terms 3.3 "may not interfere", checked 2026-12-05), so no purchase or
+  setting of ours ever hides them. Every store description names every monetisation method (3.2). Nothing is done on the
   user's behalf without them knowing, and read state is never faked or hidden.
 - **Telegram's own restrictions stay on.** Never set TDLib's `ignore_platform_restrictions`, and
   keep `MediaMapper` skipping messages with a restriction reason.

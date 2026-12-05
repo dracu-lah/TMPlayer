@@ -543,6 +543,12 @@ fun SettingsScreen(
     // The Support row, which the remote goes back to when its dialog closes (WP-15).
     val supportRow = remember { FocusRequester() }
     val supportCounters by settings.supportCounters.collectAsState(initial = SupportReminder.Counters())
+    // The one-time Supporter thank-you (T10b): the Google Play build only; every other build's
+    // NoStoreBilling offers nothing, so the row is never drawn there.
+    val billing = com.tmplayer.data.Store.billing
+    val supporterUi by billing.state.collectAsStateWithLifecycle()
+    val supporterRow = remember { FocusRequester() }
+    var supporterThanks by remember { mutableStateOf(false) }
     // The language picker, the "What's new" sheet and "Report a problem", each over the list.
     var pickingLanguage by remember { mutableStateOf(false) }
     var pickingLayout by remember { mutableStateOf(false) }
@@ -2626,6 +2632,30 @@ fun SettingsScreen(
                     // page with the rest (CP76).
                 }
 
+                // Supporter (T10b): one row, pressed when wanted, never a popup or a nag. Drawn once
+                // Google Play answered, so a TV without Play never shows it.
+                if (billing.active && supporterUi.offered) {
+                    item(key = "supporter") {
+                        val model = supporterRowModel(supporterUi, s)
+                        ActionRow(
+                            title = model.title,
+                            subtitle = model.subtitle,
+                            icon = TmIcons.Favorite,
+                            tint = if (model.supporter) Tone.accent else Color.Unspecified,
+                            modifier = Modifier.focusRequester(supporterRow),
+                            busy = model.busy,
+                            onClick = {
+                                when (model.action) {
+                                    SupporterAction.Buy -> billing.buy()
+                                    SupporterAction.Retry -> billing.retry()
+                                    SupporterAction.Thanks -> supporterThanks = true
+                                    SupporterAction.None -> Unit
+                                }
+                            },
+                        )
+                    }
+                }
+
                 item {
                     ActionRow(
                         title = s.settingsAbout,
@@ -3072,6 +3102,14 @@ fun SettingsScreen(
 
     qrLink?.let { (url, what) -> LinkQrDialog(url = url, what = what, onClose = { qrLink = null }) }
     if (supporting) SupportDialog(onClose = { supporting = false; if (!touch) scope.launch { supportRow.settle() } })
+    // The thank-you: once after a purchase made here went through, or from the row.
+    if (supporterThanks || supporterUi.thanks) {
+        SupporterThanks(onClose = {
+            supporterThanks = false
+            billing.thanked()
+            if (!touch) scope.launch { supporterRow.settle() }
+        })
+    }
     if (pickingLanguage) LanguageDialog(settings, onClose = { pickingLanguage = false; if (!touch) scope.launch { landing.settle() } })
     if (pickingLayout) LayoutSheet(onClose = { pickingLayout = false })
     if (sizeTrialStart != 0L) {
@@ -3741,6 +3779,8 @@ private fun AccountHeader(account: com.tmplayer.data.Account) {
                     overflow = TextOverflow.Ellipsis,
                 )
             }
+            // The Supporter badge (T10b, the Google Play build): nothing for everyone else.
+            com.tmplayer.ui.components.SupporterBadge(Modifier.padding(top = 4.dp))
         }
     }
 }

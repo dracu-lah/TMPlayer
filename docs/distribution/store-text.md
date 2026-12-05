@@ -14,7 +14,7 @@ Dolby, DTS and HDR names appear only as words describing what a file declares.
 | Store | Where the text lives | Limits |
 | --- | --- | --- |
 | F-Droid style clients and Obtainium pages | `fastlane/metadata/android/en-US/` (`title.txt`, `short_description.txt`, `full_description.txt`, `changelogs/<versionCode>.txt`) | title 30, short 80, full 4,000, changelog 500 characters |
-| Google Play (set aside, see [play.md](play.md)) | the same fastlane files, pasted in the console | title 30, short 80, full 4,000, what's new 500 |
+| Google Play (see [play.md](play.md) and [play-console-setup.md](play-console-setup.md)) | the fastlane title, short description and changelogs; the full description is [play-full-description.txt](play-full-description.txt) | title 30, short 80, full 4,000, what's new 500 |
 | Amazon Appstore | [amazon.md](amazon.md) | short 2,000 bytes (Fire TV shows the first 200 characters), long 4,000, 3 to 5 bullets |
 | Microsoft Store (not planned yet) | this file | description 10,000, short description 1,000, release notes 1,500, up to 20 feature lines of 200 characters (checked from memory, confirm in Partner Center) |
 | winget | [winget/](winget/) | ShortDescription 256, Description 10,000, ReleaseNotes 10,000 |
@@ -70,6 +70,18 @@ two lines are enough.
 Check each store's rules before putting the link in: Google Play and Amazon may want donation
 links left out of the listing (the sentence without a link is safe). F-Droid takes no payment link
 in the description; the Donate and Liberapay-style fields in its metadata are separate.
+
+## Google Play description (T10c, 2026-12-05)
+
+Play gets its own full description, [play-full-description.txt](play-full-description.txt)
+(3,981 characters): the master above with the paragraph about money rewritten, because the Play
+build differs. It has no Buy Me a Coffee or UPI (Play bans outside payment prompts), and Telegram's
+API terms 3.1 and 3.2 want every monetisation method in every store description, so it names the
+optional one-time Supporter purchase (a thank-you and a badge, nothing locked) and Telegram's
+sponsored messages, which make the store page say "Contains ads". The fastlane master keeps
+"no ads of its own" and the Buy Me a Coffee and UPI line, which is true of the builds it describes
+(the Supporter purchase exists only on Play). Change both files together when a feature line
+changes. The console steps are in [play-console-setup.md](play-console-setup.md).
 
 ## Microsoft Store description (if the user ever lists it)
 

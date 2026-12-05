@@ -521,6 +521,12 @@ dependencies {
                 testImplementation(updateKtx.get())
             }
         }
+        // Google Play Billing for the one-time Supporter thank-you (T10b, StoreBilling): the same
+        // rule, so the open source builds ship no billing code and no BILLING permission.
+        val billing = catalog.findLibrary("play-billing-ktx")
+        if (billing.isPresent) {
+            if (playBuild) implementation(billing.get()) else testImplementation(billing.get())
+        }
     }
 
     // libVLC (PR2), only with -PtmVlc=true: see vlcBuild. Looked up by name, as the Cast library

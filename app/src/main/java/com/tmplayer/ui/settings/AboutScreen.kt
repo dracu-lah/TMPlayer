@@ -300,6 +300,8 @@ private fun Masthead() {
                     .liveMessage()
                     .testTag(com.tmplayer.ui.components.VERSION_FOOTER_TAG),
             )
+            // The Supporter badge (T10b, the Google Play build): nothing for everyone else.
+            com.tmplayer.ui.components.SupporterBadge(Modifier.padding(top = 4.dp))
             val state = com.tmplayer.ui.components.rememberVersionState()
             com.tmplayer.ui.components.versionStateText(state)?.let { words ->
                 Text(

@@ -110,6 +110,12 @@ enum class SettingsNeed {
     /** The launcher has channels. */
     LauncherChannels,
 
+    /**
+     * A build that sells the one-time Supporter thank-you (the Google Play build) on a device whose
+     * store answered (T10b): never on a TV without Google Play, the desktop or the web.
+     */
+    StoreBilling,
+
     /** Shown for what the viewer has or has switched on: never searched for. */
     State,
 }
@@ -397,6 +403,7 @@ object SettingsMap {
         row("auto_install", ab, "settings.auto_install", PT, onOff("settings.auto_install"), SettingsNeed.AutoInstall)
         row("lawful_use", ab, "about.lawful_use", PTD, listOf("about.lawful_use_detail"), desktopTitle = "settings.lawful_use")
         row("support", ab, "about.support_title", PTD, listOf("settings.support_detail"), SettingsNeed.State, drawnAs = listOf("about.support_thanks_title"))
+        row("supporter", ab, "supporter.title", PT, listOf("supporter.detail_no_price", "supporter.detail_owned"), SettingsNeed.StoreBilling, drawnAs = listOf("supporter.title_owned"))
         row("about", ab, "settings.about", PTD)
     }
 
