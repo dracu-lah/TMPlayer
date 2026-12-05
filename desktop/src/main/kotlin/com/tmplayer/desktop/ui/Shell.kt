@@ -499,13 +499,13 @@ private fun Browse(state: ShellState, player: PlayerContent) {
     val syncStatus by state.settings.resumeSyncStatus.collectAsState(initial = null)
     val hintsSeen by state.settings.hintsSeen.collectAsState(initial = emptySet())
     val statusDay = remember { java.text.SimpleDateFormat("yyyyMMdd", java.util.Locale.ROOT).format(java.util.Date()) }
-    // Filed as Failed once three runs in a row failed (WP-97, WP-100): that line has Try again and Send logs.
+    // Filed as Failed once three runs in a row failed (WP-97, WP-100, T11): that line has Try again and Send logs; it retries by itself meanwhile.
     val syncHintId = com.tmplayer.data.GlobalStatusRules.hintKind(syncStatus)?.let { com.tmplayer.data.GlobalStatusRules.syncHintId(it, statusDay) }
     val globalLine = com.tmplayer.ui.components.rememberGlobalLine(
         active = connection == ConnectionNotice.Hidden && !com.tmplayer.data.ProfileUnlock.hiddenNow(),
         syncKind = syncStatus?.kind,
         syncDismissed = syncHintId != null && syncHintId in hintsSeen,
-        syncStopped = com.tmplayer.data.SyncStreak.stopped(syncStatus),
+        syncFailing = com.tmplayer.data.SyncStreak.failing(syncStatus),
     )
     val syncToast = com.tmplayer.ui.components.rememberToast()
 
@@ -700,7 +700,7 @@ private fun Browse(state: ShellState, player: PlayerContent) {
             syncStatus = syncStatus,
             modifier = Modifier.align(Alignment.TopCenter).padding(top = 12.dp),
             onRetry = { browseScope.launch { Td.retryConnecting() } },
-            // The viewer's own run: the only thing that tries again once the sync has stopped.
+            // The viewer's own run, now: the sync also tries again by itself after its back off (T11).
             onTryAgainSync = {
                 syncHintId?.let { id -> browseScope.launch { runCatching { state.settings.markHintSeen(id) } } }
                 com.tmplayer.platform.Background.scope.launch { runCatching { com.tmplayer.data.ResumeSync.sync(state.settings, manual = true) } }

@@ -139,7 +139,7 @@ class TvPageFixesTest {
         TvBarSignals.syncStanding.value = true
         val ux = settings(SettingsPage.Playback)
         val root = rule.onRoot().fetchSemanticsNode().boundsInRoot
-        val said = rule.onAllNodes(androidx.compose.ui.test.hasText(L.stateSyncStoppedShortTv), useUnmergedTree = true).fetchSemanticsNodes()
+        val said = rule.onAllNodes(androidx.compose.ui.test.hasText(L.stateSyncFailingShortTv), useUnmergedTree = true).fetchSemanticsNodes()
         assertEquals("one status pill, in the header", 1, said.size)
         val pill = bounds(SETTINGS_STATUS_TAG)
         val find = bounds(FIND_BUTTON_TAG)
@@ -151,7 +151,7 @@ class TvPageFixesTest {
         // After its first seconds the sync folds away on any page but the one of the sync switch.
         TvBarSignals.syncStanding.value = false
         ux.settle(1000); ux.settle(1000)
-        assertEquals("folded on Playback: no pill anywhere", 0, rule.onAllNodes(androidx.compose.ui.test.hasText(L.stateSyncStoppedShortTv), useUnmergedTree = true).fetchSemanticsNodes().size)
+        assertEquals("folded on Playback: no pill anywhere", 0, rule.onAllNodes(androidx.compose.ui.test.hasText(L.stateSyncFailingShortTv), useUnmergedTree = true).fetchSemanticsNodes().size)
     }
 
     private fun syncStaysOnItsPage() {
@@ -159,7 +159,7 @@ class TvPageFixesTest {
         TvBarSignals.statusLine.value = GlobalLine.SyncNeedsYou(SyncStatus.Kind.Failed)
         TvBarSignals.syncStanding.value = false
         settings(SettingsPage.Accounts)
-        assertEquals("a normal status line on the sync page, even once folded elsewhere", 1, rule.onAllNodes(androidx.compose.ui.test.hasText(L.stateSyncStoppedShortTv), useUnmergedTree = true).fetchSemanticsNodes().size)
+        assertEquals("a normal status line on the sync page, even once folded elsewhere", 1, rule.onAllNodes(androidx.compose.ui.test.hasText(L.stateSyncFailingShortTv), useUnmergedTree = true).fetchSemanticsNodes().size)
     }
 
     private fun noFootPill() {

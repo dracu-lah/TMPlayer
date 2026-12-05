@@ -1233,14 +1233,14 @@ private fun Root() {
     val syncStatus by settings.resumeSyncStatus.collectAsStateWithLifecycle(initialValue = null)
     val hintsSeen by settings.hintsSeen.collectAsStateWithLifecycle(initialValue = emptySet())
     val statusDay = remember { java.text.SimpleDateFormat("yyyyMMdd", java.util.Locale.ROOT).format(java.util.Date()) }
-    // Filed as Failed once three runs in a row failed (WP-97, WP-100): that line has Try again and Send logs.
+    // Filed as Failed once three runs in a row failed (WP-97, WP-100, T11): that line has Try again and Send logs; it retries by itself meanwhile.
     val syncHintId = com.tmplayer.data.GlobalStatusRules.hintKind(syncStatus)?.let { com.tmplayer.data.GlobalStatusRules.syncHintId(it, statusDay) }
     val syncSendLogs = com.tmplayer.ui.settings.rememberSendLogs()
     val globalLine = com.tmplayer.ui.components.rememberGlobalLine(
         active = auth is AuthState.Ready && connectionNotice == ConnectionNotice.Hidden && !com.tmplayer.data.ProfileUnlock.hiddenNow(),
         syncKind = syncStatus?.kind,
         syncDismissed = syncHintId != null && syncHintId in hintsSeen,
-        syncStopped = com.tmplayer.data.SyncStreak.stopped(syncStatus),
+        syncFailing = com.tmplayer.data.SyncStreak.failing(syncStatus),
     )
     // On a television the line is drawn by the top bar, in its free space, so it never covers a page or a key (the bar reads these).
     androidx.compose.runtime.SideEffect {
@@ -1293,7 +1293,7 @@ private fun Root() {
     // videos are showing, and coming back from either should land on the page that led there.
     var settingsPage by rememberSaveable { mutableStateOf<SettingsPage?>(null) }
 
-    // A sync status that stands (stopped, needs you) shows on the television for a few seconds when the app opens, when the
+    // A sync status that stands (failing, needs you) shows on the television for a few seconds when the app opens, when the
     // sync's state changes and when Settings is opened; then it is the avatar's dot and a row in the account sheet, and a
     // normal line in Settings' sync row. Never a pill for good.
     val tvForStanding = FormFactor.isTv(context)
@@ -2681,7 +2681,7 @@ private fun Root() {
                                 line = globalLine,
                                 syncStatus = syncStatus,
                                 onRetry = { scope.launch { Td.retryConnecting() } },
-                                // The viewer's own run: the only thing that tries again once the sync has stopped.
+                                // The viewer's own run, now: the sync also tries again by itself after its back off (T11).
                                 onTryAgainSync = {
                                     syncHintId?.let { id -> scope.launch { runCatching { settings.markHintSeen(id) } } }
                                     com.tmplayer.platform.Background.scope.launch { runCatching { com.tmplayer.data.ResumeSync.sync(settings, manual = true) } }

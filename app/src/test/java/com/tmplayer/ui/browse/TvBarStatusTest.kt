@@ -98,7 +98,7 @@ class TvBarStatusTest {
             Case("a newer sync file", L.stateSyncNeedsYouShortTv, line = GlobalLine.SyncNeedsYou(SyncStatus.Kind.TooNew)),
             Case("an unreadable sync file", L.stateSyncNeedsYouShortTv, line = GlobalLine.SyncNeedsYou(SyncStatus.Kind.Unreadable)),
             Case("another account", L.stateSyncNeedsYouShortTv, line = GlobalLine.SyncNeedsYou(SyncStatus.Kind.OtherAccount)),
-            Case("three failed tries", L.stateSyncStoppedShortTv, line = GlobalLine.SyncNeedsYou(SyncStatus.Kind.Failed)),
+            Case("three failed tries", L.stateSyncFailingShortTv, line = GlobalLine.SyncNeedsYou(SyncStatus.Kind.Failed)),
             Case("reconnecting", L.stateReconnectingTv, connection = ConnectionNotice.Reconnecting),
             Case("connecting", L.stateConnectingTv, connection = ConnectionNotice.Connecting),
             Case("a page updating", L.stateUpdatingTv, work = PageWork(WorkStatus.Syncing(), true)),
@@ -191,7 +191,7 @@ class TvBarStatusTest {
         assertTrue("idle draws nothing", rule.onAllNodesWithTagCount("tv-bar-status") == 0 || bounds("tv-bar-status").width <= 1f)
     }
 
-    /** One slot, one status: every signal at once shows only the highest in the order needs you, sync stopped, offline, connection, wait, updating. */
+    /** One slot, one status: every signal at once shows only the highest in the order needs you, sync failing, offline, connection, wait, updating. */
     private fun priority() {
         bar()
         TvBarSignals.statusSync.value = stopped
@@ -203,7 +203,7 @@ class TvBarStatusTest {
                 connection = ConnectionNotice.Reconnecting,
             ),
         )
-        assertEquals("sync stopped is the one status", 1, said(L.stateSyncStoppedShortTv))
+        assertEquals("sync failing is the one status", 1, said(L.stateSyncFailingShortTv))
         assertEquals("nothing else is said", 0, said(L.stateReconnectingTv) + said(L.stateUpdatingTv))
         send(Case("connection and work", "", connection = ConnectionNotice.Reconnecting, work = PageWork(WorkStatus.Syncing(), true)))
         assertEquals(1, said(L.stateReconnectingTv))
