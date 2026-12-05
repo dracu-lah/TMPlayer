@@ -1047,7 +1047,8 @@ private fun Thumb(item: MediaItem, pick: Pick? = null) {
             .then(if (pick?.picked == true) Modifier.border(2.dp, Tone.accent, shape) else Modifier),
     ) {
         val meta = com.tmplayer.ui.online.rememberMeta(item, showOnly = true)
-        PosterArt(item.miniThumbnail, item.thumbnailFileId, shown, meta?.posterUrl, Modifier.fillMaxSize(), compactCover = true)
+        val own = com.tmplayer.ui.browse.rememberOwnPosterUrl(item)
+        PosterArt(item.miniThumbnail, item.thumbnailFileId, shown, own ?: meta?.posterUrl, Modifier.fillMaxSize(), compactCover = true)
         if (pick != null && pick.shown) {
             val s = LocalStrings.current
             // The tick, on the poster as a photo grid has it: there under the pointer and once

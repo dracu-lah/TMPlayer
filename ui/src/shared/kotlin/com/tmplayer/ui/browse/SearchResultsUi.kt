@@ -230,12 +230,13 @@ fun SearchResultCard(
 @Composable
 fun ResultPoster(item: MediaItem, modifier: Modifier = Modifier, fraction: Float? = null) {
     val meta = rememberMeta(item)
+    val own = rememberOwnPosterUrl(item)
     Box(modifier.aspectRatio(2f / 3f).clip(RoundedCornerShape(Corner.Small))) {
         PosterArt(
             miniThumbnail = item.miniThumbnail,
             thumbnailFileId = item.thumbnailFileId,
             cover = rememberCover(item),
-            posterUrl = meta?.posterUrl,
+            posterUrl = own ?: meta?.posterUrl,
             modifier = Modifier.fillMaxSize(),
             compactCover = true,
             showCoverTitle = false,

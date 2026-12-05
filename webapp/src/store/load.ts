@@ -8,6 +8,7 @@ import { ADDED_MODE, addedChats, HOME_CHATS, setAddedIdsSignal, setAddedModeSign
 import { loadLists } from './lists'
 import { loadRecents } from './recents'
 import { loadPicks } from './picks'
+import { loadOwnPosters } from './ownPoster'
 import { loadTitles } from './titles'
 import { loadCopies } from './copies'
 
@@ -32,6 +33,7 @@ export async function loadSettings() {
     await loadLists()
     await loadRecents()
     await loadPicks()
+    await loadOwnPosters()
     await loadTitles()
     await loadCopies()
     applyTheme(settings().theme)

@@ -300,6 +300,11 @@ fun MetaPicture(
     onFailed: (() -> Unit)? = null,
 ) {
     if (url == null) return
+    // A picture the viewer chose from their own device: on this device already, no lookup, no network.
+    if (com.tmplayer.data.CustomPoster.isCustom(url)) {
+        OwnPicture(url, modifier, contentScale, alignment, maxWidth, contentDescription, onShown, onFailed)
+        return
+    }
     val online = OnlineMetadata.current ?: return
     var drawn by remember { mutableIntStateOf(0) }
     // Android samples every picture to [maxWidth] whatever it is drawn at, so only the desktop measures.
@@ -390,6 +395,44 @@ fun MetaPicture(
                 filterQuality = Thumbnails.drawFilter,
             )
         }
+    }
+}
+
+/**
+ * The viewer's own picture at [url] ([com.tmplayer.data.CustomPosters]): read from the app's folder
+ * and decoded through the same bitmap cache and widths as an online poster, so a long list holds no
+ * more pictures in memory than it did. Nothing is drawn until it is decoded; [onFailed] when the file
+ * is gone or cannot be read, so the caller's fallback (the thumbnail) shows.
+ */
+@Composable
+private fun OwnPicture(
+    url: String,
+    modifier: Modifier,
+    contentScale: ContentScale,
+    alignment: Alignment,
+    maxWidth: Int,
+    contentDescription: String?,
+    onShown: (() -> Unit)?,
+    onFailed: (() -> Unit)?,
+) {
+    var bitmap by remember(url) { mutableStateOf(Thumbnails.peekOnline(url, maxWidth)) }
+    LaunchedEffect(url) {
+        if (bitmap != null) return@LaunchedEffect
+        val decoded = Thumbnails.online(url, maxWidth) { com.tmplayer.data.CustomPosters.fileOf(url) }
+        bitmap = decoded
+        if (decoded == null) onFailed?.invoke()
+    }
+    val shown = bitmap
+    LaunchedEffect(url, shown != null) { if (shown != null) onShown?.invoke() }
+    if (shown != null) {
+        Image(
+            shown,
+            contentDescription = contentDescription,
+            modifier = modifier,
+            contentScale = contentScale,
+            alignment = alignment,
+            filterQuality = Thumbnails.drawFilter,
+        )
     }
 }
 

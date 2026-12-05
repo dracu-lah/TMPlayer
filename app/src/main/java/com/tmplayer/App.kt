@@ -205,6 +205,11 @@ class App : Application() {
         // The viewer's corrections to names and groups, read once here for every screen that
         // arranges a chat.
         com.tmplayer.data.VideoCorrections.follow(SettingsStore(this))
+        // The pictures viewers chose as a video's poster ("Choose your own picture"): kept in the app's
+        // own folder, per profile, never in a cache the system or "Clear pictures" may empty.
+        com.tmplayer.platform.Background.scope.launch(kotlinx.coroutines.Dispatchers.IO) {
+            runCatching { com.tmplayer.data.CustomPosters.start(java.io.File(filesDir, "custom-posters"), SettingsStore(this@App)) }
+        }
         // "Wrong title?" (N1): the one sender a process has, none without an inbox address in the
         // build. The pairs that waited for a connection are tried once, a minute after a normal start.
         com.tmplayer.data.TitleReports.install(SettingsStore(this).titleLedger, BuildConfig.LOG_UPLOAD_URL)

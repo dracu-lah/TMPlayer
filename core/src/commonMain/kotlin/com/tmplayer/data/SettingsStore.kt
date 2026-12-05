@@ -911,6 +911,8 @@ class SettingsStore(private val prefs: DataStore<Preferences>) : AllowedChatsSou
             }
         }
         updated.forEach { (item, correction) -> VideoCorrections.put(item.id, correction) }
+        // A picture of the viewer's own goes with the correction that asked for it ("Remove", or a reset).
+        CustomPosters.remove(updated.filter { (_, correction) -> !correction.ownPoster }.map { (item, _) -> item.id })
     }
 
     /**
@@ -921,6 +923,8 @@ class SettingsStore(private val prefs: DataStore<Preferences>) : AllowedChatsSou
     suspend fun applySyncedCorrections(add: List<SyncCorrection>, remove: Map<String, Long>): Int {
         if (add.isEmpty() && remove.isEmpty()) return 0
         var changed = 0
+        // The videos whose "own picture" another device took away: this device's file goes too.
+        val withoutPicture = mutableListOf<String>()
         prefs.edit { prefs ->
             for (incoming in add) {
                 val name = incoming.key
@@ -933,6 +937,10 @@ class SettingsStore(private val prefs: DataStore<Preferences>) : AllowedChatsSou
                 prefs[stamp] = incoming.at
                 prefs.remove(gone)
                 changed++
+                // The flag travels, the picture does not: no file here reads as no picture.
+                if (!VideoCorrection.decode(incoming.text).ownPoster) {
+                    VideoCorrections.idOf(VideoCorrections.PREFIX + name)?.let { withoutPicture.add(it) }
+                }
             }
             for ((name, at) in remove) {
                 val key = stringPreferencesKey(VideoCorrections.PREFIX + name)
@@ -943,8 +951,10 @@ class SettingsStore(private val prefs: DataStore<Preferences>) : AllowedChatsSou
                 prefs.remove(stamp)
                 prefs[gone] = at
                 changed++
+                VideoCorrections.idOf(VideoCorrections.PREFIX + name)?.let { withoutPicture.add(it) }
             }
         }
+        CustomPosters.remove(withoutPicture)
         return changed
     }
 

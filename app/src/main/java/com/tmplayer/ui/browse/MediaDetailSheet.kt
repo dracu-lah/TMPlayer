@@ -248,8 +248,15 @@ internal fun MediaDetailOpened(
             onSave = {
                 // On the app's scope: the sheet (and a hold menu) closes at once and takes its own with it.
                 // The review the viewer ticked outlives this page, as the rename's question did.
+                val app = context.applicationContext
                 App.backgroundScope.launch {
-                    runCatching { com.tmplayer.ui.browse.saveFix(settings, fixState, chatTitle.ifBlank { null }) }
+                    val fault = runCatching { com.tmplayer.ui.browse.saveFix(settings, fixState, chatTitle.ifBlank { null }) }.getOrNull()
+                    // Everything else was saved; only the picture could not be kept: say why, in a toast that outlives the sheet.
+                    if (fault != null) {
+                        withContext(Dispatchers.Main) {
+                            com.tmplayer.ui.components.showMessage(app, s.fixOwnSavedNot(com.tmplayer.ui.browse.ownPosterMessage(fault, s)))
+                        }
+                    }
                 }
                 closeFix()
             },

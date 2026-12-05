@@ -18,6 +18,13 @@
    under another with a small heading each; the sheet scrolls inside the screen on a short phone. */
 .fix-sheet { width: min(480px, calc(100vw - 32px)); max-height: calc(100dvh - 32px); overflow-y: auto; overscroll-behavior: contain; }
 .fix-heading { margin: 4px 0 0; font-size: 0.875rem; font-weight: 600; color: var(--accent); }
+/* Your own picture: the cut as it will be kept (two by three), beside its words and the two buttons. */
+.fix-own { display: flex; gap: 12px; align-items: flex-start; }
+.fix-own-preview { flex: none; width: 72px; height: 108px; border-radius: 6px; object-fit: cover; background: var(--surface-high); border: 1px solid var(--line); }
+.fix-own-text { flex: 1; min-width: 0; }
+.fix-own-text p { margin: 0 0 4px; overflow-wrap: anywhere; }
+.fix-own-buttons { display: flex; flex-wrap: wrap; gap: 4px 16px; }
+.fix-own-buttons .link { min-height: 44px; }
 .fix-name-foot { display: flex; align-items: center; gap: 8px; }
 .fix-name-foot .rename-count { margin-inline-start: auto; }
 .fix-name-foot .rename-reset { min-height: 44px; }
