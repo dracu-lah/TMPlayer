@@ -126,13 +126,17 @@ sealed interface SignOutResult {
     /**
      * Signed out; [next] is the profile now open, or null when the sign in shows. [partialWipe]:
      * the platform's own clearing failed or was cut short (its backup, its downloads); the keys and
-     * folders went anyway.
+     * folders went anyway. [remoteEnded] false: Telegram did not confirm the logout in time (or the
+     * viewer skipped the wait), so the account may still be signed in on its side; Devices ends it.
      */
-    data class SignedOut(val next: Profile?, val partialWipe: Boolean = false) : SignOutResult
+    data class SignedOut(val next: Profile?, val partialWipe: Boolean = false, val remoteEnded: Boolean = true) : SignOutResult
     data object Unknown : SignOutResult
     data object NotStarted : SignOutResult
 
-    /** The profile could not be opened to sign it out (TDLib failed part way): it is kept, nothing was wiped. */
+    /**
+     * The profile could not be opened to sign it out (TDLib failed part way), or its session files
+     * could not be cleared after a logout Telegram did not confirm: it is kept, not reported signed out.
+     */
     data object Failed : SignOutResult
 }
 
@@ -399,25 +403,62 @@ class AccountSwitcher(
             partial = true
             Logger.w(TAG, "the sign out's own clearing failed; the sweep clears the profile's keys", e)
         }
-        if (!host.endSession(LOG_OUT_TIMEOUT_MS)) Logger.w(TAG, "TDLib was slow to finish logging out")
+        val remoteEnded = host.endSession(LOG_OUT_TIMEOUT_MS)
+        if (!remoteEnded) Logger.w(TAG, "Telegram did not confirm the log out; this profile is signed out on this device only")
         // The next profile, the one open before first; never wiped, since none of them asked to sign in again.
         val candidates = others.sortedBy { if (it.id == previous) 0 else 1 }
         val next = candidates.firstOrNull { switchLocked(it.id, signInAgain = false) == SwitchResult.Switched }
         if (next == null) {
             // The last profile, or none of the others can be opened: this one stays, empty, on the sign in.
+            // With no logout Telegram confirmed, TDLib did not destroy its files either: its own database
+            // is made over afresh, or the saved session would sign in again at the next start. A wipe
+            // that did not happen is a failed sign out, never a "signed out" (the profile is kept as it is).
+            if (!remoteEnded && !startOverLocked(base, target)) {
+                Logger.w(TAG, "the profile's session files could not be cleared; nothing is reported as signed out")
+                return SignOutResult.Failed
+            }
             book.update { l ->
                 l.byId(id)?.let {
                     l.replace(it.copy(telegramId = 0L, name = "", photo = null, adding = false, pin = null, pinFailures = 0, pinWaitLeftMs = 0L, pinWaitStamp = 0L))
                 } ?: l
             }
             target.photo?.let { runCatching { File(it).delete() } }
-            return SignOutResult.SignedOut(null, partial)
+            return SignOutResult.SignedOut(null, partial, remoteEnded)
         }
         // Only now that another client holds the live folders does this profile's go.
         book.update { AccountRules.removed(it, target, next.id) }
         book.sweep(base)
         measureSleeping(base)
-        return SignOutResult.SignedOut(book.list.value.byId(next.id), partial)
+        return SignOutResult.SignedOut(book.list.value.byId(next.id), partial, remoteEnded)
+    }
+
+    /**
+     * The open profile's database and files made over empty, with the client reopened on them: the
+     * local half of a sign out whose logout Telegram never answered. The old client lets go first
+     * (the hook runs once it has), so nothing is deleted under a running one. True only when the
+     * folders were really emptied; never throws.
+     */
+    private suspend fun startOverLocked(base: Paths, profile: Profile): Boolean {
+        // Another profile's client is the live one (a switch failed part way): nothing here to make over.
+        if (book.list.value.activeId != profile.id) return false
+        val paths = AccountDirs.pathsFor(base, profile)
+        var emptied = false
+        try {
+            val hook = {
+                AccountDirs.wipe(paths)
+                // Deleting is best effort (a locked file on Windows): what is left is looked at.
+                emptied = AccountDirs.isEmpty(paths)
+                AccountDirs.make(paths)
+                Unit
+            }
+            if (!host.reopen(paths, closeTimeoutMs, onClosed = hook)) host.awaitOpen()
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            Logger.w(TAG, "the profile's own database could not be made over after a log out that was not confirmed", e)
+            return false
+        }
+        return emptied
     }
 
     /** Forgets a sleeping profile without reaching Telegram: one whose folders are broken, or one never signed in. */
@@ -450,6 +491,7 @@ class AccountSwitcher(
                 val order = start.profiles.filter { it.id != start.activeId } + listOfNotNull(start.active)
                 // Whether any profile's own clearing was cut short, said once for the lot.
                 var partial = false
+                var remote = true
                 for (profile in order) {
                     if (book.list.value.byId(profile.id) == null) continue
                     val result = signOutLocked(profile.id, wipe)
@@ -457,6 +499,7 @@ class AccountSwitcher(
                     // the fresh start below would forget it. What was signed out stays signed out.
                     if (result is SignOutResult.Failed) return@withLock SignOutResult.Failed
                     if (result is SignOutResult.SignedOut && result.partialWipe) partial = true
+                    if (result is SignOutResult.SignedOut && !result.remoteEnded) remote = false
                 }
                 val left = book.list.value
                 val adoptedLeft = left.profiles.singleOrNull()?.adopted == true
@@ -482,7 +525,7 @@ class AccountSwitcher(
                     book.sweep(base)
                 }
                 onSleepingBytes(0L)
-                SignOutResult.SignedOut(null, partial)
+                SignOutResult.SignedOut(null, partial, remote)
             }
         }
     }
@@ -651,7 +694,11 @@ object TdClientHost : ClientHost {
 
     override suspend fun endSession(timeoutMs: Long): Boolean {
         val was = Td.generationsMade
-        Td.logOut()
+        // Nothing answering, or the viewer skipping the wait: no second wait for a new client.
+        when (Td.logOut()) {
+            LogOutEnd.TimedOut, LogOutEnd.Skipped -> return false
+            LogOutEnd.Done, LogOutEnd.Failed -> Unit
+        }
         return withTimeoutOrNull(timeoutMs) { Td.sessions.first { it != null && it.generation > was } } != null
     }
 

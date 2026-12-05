@@ -85,8 +85,13 @@ class FakeHost(@Volatile var closeMs: Long = 0L) : ClientHost {
         synchronized(this) { last }?.await()
     }
 
+    /** False: Telegram never confirms the log out (the line is down), as [Td.logOut] timing out would say. */
+    @Volatile
+    var logOutConfirms: Boolean = true
+
     override suspend fun endSession(timeoutMs: Long): Boolean {
         logOuts++
+        if (!logOutConfirms) return false
         generation++
         return true
     }

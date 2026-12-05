@@ -117,6 +117,11 @@ object AccountDirs {
         runCatching { paths.downloadsDir.takeIf { it.isDirectory && it.list().isNullOrEmpty() }?.delete() }
     }
 
+    /** True when [paths]' database and files folders hold nothing (or are gone): a wipe that took. */
+    fun isEmpty(paths: Paths): Boolean = listOf(paths.databaseDir, paths.filesDir).all { dir ->
+        runCatching { !dir.exists() || dir.list().isNullOrEmpty() }.getOrDefault(false)
+    }
+
     /** Bytes under [dir], counted without following anything outside it; 0 when unreadable. */
     fun bytesUnder(dir: File, limit: Int = 200_000): Long {
         var total = 0L

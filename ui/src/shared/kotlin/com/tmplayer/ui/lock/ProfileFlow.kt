@@ -757,6 +757,7 @@ class ProfileFlow(
                 is SignOutResult.SignedOut -> {
                     platform.say(if (result.partialWipe) L.profilesWipePartial else L.profilesSignedOut(name = name))
                     afterSignOut(result)
+                    notRemoteNotice(result)
                 }
                 else -> {
                     notice = Notice(L.profilesSignOut, L.profilesSignOutFailed(name = name))
@@ -765,6 +766,15 @@ class ProfileFlow(
                 }
             }
         }
+    }
+
+    /**
+     * Telegram did not confirm the logout (a line that would not come up, or "Sign out here
+     * anyway"): said in plain words, since the account may still be signed in on its side, and
+     * Devices is where that ends. A toast would be gone before it could be read.
+     */
+    private fun notRemoteNotice(result: SignOutResult.SignedOut) {
+        if (!result.remoteEnded) notice = Notice(L.profilesSignOut, L.profilesSignedOutHereOnly)
     }
 
     /** Where a sign out lands: the picker while two profiles or more are left, else straight in. */
@@ -811,6 +821,7 @@ class ProfileFlow(
             if (result is SignOutResult.SignedOut) {
                 if (result.partialWipe) platform.say(L.profilesWipePartial)
                 afterSignOut(result)
+                notRemoteNotice(result)
             } else {
                 notice = Notice(L.profilesSignOut, L.profilesSignOutFailed(name = name))
                 resumePaused()
@@ -870,7 +881,10 @@ class ProfileFlow(
                     resumePaused()
                 }
             }
-            if (result is SignOutResult.SignedOut) enter()
+            if (result is SignOutResult.SignedOut) {
+                enter()
+                notRemoteNotice(result)
+            }
             done(result)
         }
     }
@@ -1023,6 +1037,8 @@ fun ProfilesGate(
                 }
             }
         }
+        // A sign out Telegram is slow to answer: the way out is on screen, not waited for.
+        if (!appShut) SlowSignOutOffer()
         // Nothing of a profile's notice over the app lock's pad, nor before the lock is read: its Try
         // again, Send logs and the profile's name are past the app PIN (SEC-02). It shows once unlocked.
         if (!appShut) flow.notice?.let { notice ->
@@ -1071,6 +1087,61 @@ private fun AddingPanel(flow: ProfileFlow, onCancel: (() -> Unit)? = null) {
         body = line,
         actions = actions,
         onDismiss = { cancel?.invoke() },
+        header = {
+            CircularProgressIndicator(
+                Modifier.padding(bottom = 16.dp).size(32.dp).clearAndSetSemantics { },
+                color = Tone.accent,
+                strokeWidth = 3.dp,
+            )
+        },
+    )
+}
+
+/**
+ * A sign out whose logout Telegram has not answered for [com.tmplayer.data.LogOutWait.OFFER_SKIP_MS]
+ * (GitHub #25): a panel over everything with "Sign out here anyway", which has the focus for a
+ * remote. Never drawn for a sign out that answers at once, so the common case shows nothing new.
+ */
+@Composable
+internal fun SlowSignOutOffer() {
+    val waiting by com.tmplayer.data.Td.logOutWaiting.collectAsState()
+    var slow by remember { mutableStateOf(false) }
+    LaunchedEffect(waiting) {
+        slow = false
+        if (waiting) {
+            kotlinx.coroutines.delay(com.tmplayer.data.LogOutWait.OFFER_SKIP_MS)
+            slow = true
+        }
+    }
+    if (waiting && slow) SlowSignOutPanel(onSkip = com.tmplayer.data.Td::skipLogOut)
+}
+
+/** [SlowSignOutOffer]'s panel as plain values, for a test to draw it and press it. */
+@Composable
+fun SlowSignOutPanel(onSkip: () -> Unit) {
+    // One press only: after it the choice is gone and the panel just says it is working.
+    var pressed by remember { mutableStateOf(false) }
+    ProfilePanel(
+        title = L.profilesSignOutSlowTitle,
+        body = L.profilesSignOutSlowBody,
+        actions = if (pressed) {
+            emptyList()
+        } else {
+            listOf(
+                PanelAction(
+                    L.profilesSignOutHereAnyway,
+                    onClick = {
+                        if (!pressed) {
+                            pressed = true
+                            onSkip()
+                        }
+                    },
+                    primary = true,
+                ),
+            )
+        },
+        // Back has nothing to cancel: the logout is already on its way.
+        onDismiss = {},
         header = {
             CircularProgressIndicator(
                 Modifier.padding(bottom = 16.dp).size(32.dp).clearAndSetSemantics { },
