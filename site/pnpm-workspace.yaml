@@ -1,2 +1,7 @@
 allowBuilds:
   esbuild: true
+# Held on purpose (2026-12-05), revisit when the reason is gone:
+# - typescript 6.0.3: 7.0.2 is `latest` but the native compiler has no programmatic API until 7.1, and
+#   @astrojs/check 0.9.12 (language server) peers typescript ^5.0.0 || ^6.0.0.
+# - @types/node 24.19.4: CI runs Node 24 (setup-node 24); types for Node 26 (`latest`) would allow APIs that do not
+#   exist on the runner. Move both together when CI moves to Node 26.
