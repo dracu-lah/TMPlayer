@@ -73,7 +73,7 @@ jobs:
           fetch-depth: 0
 
       - name: Set up JDK 21
-        uses: actions/setup-java@v5
+        uses: actions/setup-java@v6
         with:
           distribution: temurin
           java-version: "21"
@@ -203,7 +203,7 @@ jobs:
       # either pays the hour it takes.
       - name: Restore the FFmpeg extension
         if: steps.prebuilt.outputs.found != 'true'
-        uses: actions/cache@v4
+        uses: actions/cache@v6
         with:
           path: |
             build/media3ext/*.aar
@@ -349,7 +349,7 @@ jobs:
 
       - name: Set up JDK 21
         if: steps.prebuilt.outputs.found != 'true'
-        uses: actions/setup-java@v5
+        uses: actions/setup-java@v6
         with:
           distribution: temurin
           java-version: "21"
@@ -429,7 +429,7 @@ jobs:
       - uses: actions/checkout@v7
 
       - name: Set up JDK 21
-        uses: actions/setup-java@v5
+        uses: actions/setup-java@v6
         with:
           distribution: temurin
           java-version: "21"
@@ -497,7 +497,7 @@ jobs:
       - uses: actions/checkout@v7
 
       - name: Set up JDK 21
-        uses: actions/setup-java@v5
+        uses: actions/setup-java@v6
         with:
           distribution: temurin
           java-version: "21"
@@ -786,7 +786,7 @@ jobs:
           fi
 
       - name: Publish the release
-        uses: softprops/action-gh-release@v2
+        uses: softprops/action-gh-release@v3
         with:
           name: TMPlayer ${{ needs.version.outputs.name }}
           files: |

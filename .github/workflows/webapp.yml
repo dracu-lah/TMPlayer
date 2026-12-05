@@ -36,7 +36,7 @@ jobs:
 
       # The app's rules come from :core's JS target (pnpm rules, ./gradlew :core:webRules).
       - name: Set up JDK 21
-        uses: actions/setup-java@v5
+        uses: actions/setup-java@v6
         with:
           distribution: temurin
           java-version: "21"
