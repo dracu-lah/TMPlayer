@@ -110,7 +110,7 @@ class PlayerMouseTest {
     /**
      * Waits (real time, bounded) until the player honours the "Hide the controls after" setting just
      * written, which it reads from the settings store's flow and so takes up a moment after the
-     * write, not in step with the test clock: a move made before then is timed by the 4 s default.
+     * write, not in step with the test clock: a move made before then is timed by the 5 s default.
      * Each try moves the mouse and lets [hideAfterMs] plus half a second of test time pass; the
      * setting is in force once the controls are down (or, for "Never", still up). Leaves the test
      * clock paused with the controls in that state.
@@ -179,7 +179,8 @@ class PlayerMouseTest {
         onNode(isFocused()).performKeyInput { pressKey(Key.Spacebar) }
         mainClock.advanceTimeBy(2_500)
         onNode(hasContentDescription("More")).assertExists()
-        mainClock.advanceTimeBy(1_500)
+        // The usual time is 5 s since the controls waited 5 s (TouchPrefs.TIMEOUT_DEFAULT_MS, T5).
+        mainClock.advanceTimeBy(3_500)
         onNode(hasContentDescription("More")).assertDoesNotExist()
     }
 
@@ -238,7 +239,9 @@ class PlayerMouseTest {
         onNodeWithTag("video").performMouseInput { moveTo(onPicture) }
         mainClock.advanceTimeBy(1_000)
         onNode(hasContentDescription("More")).assertExists()
-        mainClock.advanceTimeBy(3_000)
+        // The default is 5 s since the controls waited 5 s (TouchPrefs.TIMEOUT_DEFAULT_MS, T5); the
+        // wait runs from the last activity, which can be a little before the move, so give it room.
+        mainClock.advanceTimeBy(5_500)
         onNode(hasContentDescription("More")).assertDoesNotExist()
         onNodeWithTag("video").performMouseInput { moveTo(onPicture + Offset(40f, 0f)) }
         mainClock.advanceTimeBy(500)
