@@ -133,7 +133,10 @@ sealed interface SignOutResult {
     data object Unknown : SignOutResult
     data object NotStarted : SignOutResult
 
-    /** The profile could not be opened to sign it out (TDLib failed part way): it is kept, nothing was wiped. */
+    /**
+     * The profile could not be opened to sign it out (TDLib failed part way), or its session files
+     * could not be cleared after a logout Telegram did not confirm: it is kept, not reported signed out.
+     */
     data object Failed : SignOutResult
 }
 
@@ -401,17 +404,19 @@ class AccountSwitcher(
             Logger.w(TAG, "the sign out's own clearing failed; the sweep clears the profile's keys", e)
         }
         val remoteEnded = host.endSession(LOG_OUT_TIMEOUT_MS)
-        if (!remoteEnded) {
-            Logger.w(TAG, "Telegram did not confirm the log out; this profile is signed out on this device only")
-            // The last profile has no other to switch to, so its own database is made over afresh:
-            // left as it was, the saved session would sign in again at the next start.
-            if (others.isEmpty()) startOverLocked(base, target)
-        }
+        if (!remoteEnded) Logger.w(TAG, "Telegram did not confirm the log out; this profile is signed out on this device only")
         // The next profile, the one open before first; never wiped, since none of them asked to sign in again.
         val candidates = others.sortedBy { if (it.id == previous) 0 else 1 }
         val next = candidates.firstOrNull { switchLocked(it.id, signInAgain = false) == SwitchResult.Switched }
         if (next == null) {
             // The last profile, or none of the others can be opened: this one stays, empty, on the sign in.
+            // With no logout Telegram confirmed, TDLib did not destroy its files either: its own database
+            // is made over afresh, or the saved session would sign in again at the next start. A wipe
+            // that did not happen is a failed sign out, never a "signed out" (the profile is kept as it is).
+            if (!remoteEnded && !startOverLocked(base, target)) {
+                Logger.w(TAG, "the profile's session files could not be cleared; nothing is reported as signed out")
+                return SignOutResult.Failed
+            }
             book.update { l ->
                 l.byId(id)?.let {
                     l.replace(it.copy(telegramId = 0L, name = "", photo = null, adding = false, pin = null, pinFailures = 0, pinWaitLeftMs = 0L, pinWaitStamp = 0L))
@@ -430,13 +435,19 @@ class AccountSwitcher(
     /**
      * The open profile's database and files made over empty, with the client reopened on them: the
      * local half of a sign out whose logout Telegram never answered. The old client lets go first
-     * (the hook runs once it has), so nothing is deleted under a running one. Never throws.
+     * (the hook runs once it has), so nothing is deleted under a running one. True only when the
+     * folders were really emptied; never throws.
      */
-    private suspend fun startOverLocked(base: Paths, profile: Profile) {
+    private suspend fun startOverLocked(base: Paths, profile: Profile): Boolean {
+        // Another profile's client is the live one (a switch failed part way): nothing here to make over.
+        if (book.list.value.activeId != profile.id) return false
         val paths = AccountDirs.pathsFor(base, profile)
+        var emptied = false
         try {
             val hook = {
                 AccountDirs.wipe(paths)
+                // Deleting is best effort (a locked file on Windows): what is left is looked at.
+                emptied = AccountDirs.isEmpty(paths)
                 AccountDirs.make(paths)
                 Unit
             }
@@ -445,7 +456,9 @@ class AccountSwitcher(
             throw e
         } catch (e: Exception) {
             Logger.w(TAG, "the profile's own database could not be made over after a log out that was not confirmed", e)
+            return false
         }
+        return emptied
     }
 
     /** Forgets a sleeping profile without reaching Telegram: one whose folders are broken, or one never signed in. */

@@ -140,6 +140,48 @@ class SignOutTimeoutTest {
     }
 
     @Test
+    fun `an unconfirmed log out when no other profile can be opened still clears this profile's session files`() = runBlocking {
+        switcher.noteSignedIn(host.me(book, 10L, "Main"))
+        val a = (switcher.add() as AddResult.Added).profile
+        switcher.noteSignedIn(host.me(book, 11L, "A"))
+        val b = (switcher.add() as AddResult.Added).profile
+        switcher.noteSignedIn(host.me(book, 12L, "B"))
+        // B is the open one; the other two have lost their folders, so neither can be opened.
+        val db = AccountDirs.pathsFor(base, b).databaseDir
+        File(db, "session.bin").writeText("a saved session")
+        AccountDirs.pathsFor(base, a).databaseDir.deleteRecursively()
+        AccountDirs.pathsFor(base, book.list.value.byId(AccountRules.ADOPTED_ID)).databaseDir.deleteRecursively()
+        host.logOutConfirms = false
+
+        val out = withTimeout(5_000) { switcher.signOutProfile(b.id) { _, _ -> } }
+
+        out as SignOutResult.SignedOut
+        assertFalse(out.remoteEnded)
+        assertNull(out.next)
+        assertFalse("the saved session is gone from the open profile", File(db, "session.bin").exists())
+        assertEquals("the record is empty", 0L, book.list.value.byId(b.id)?.telegramId)
+    }
+
+    @Test
+    fun `a wipe that did not happen is reported as a failure, never as signed out`() = runBlocking {
+        switcher.noteSignedIn(host.me(book, 10L, "Main"))
+        val db = AccountDirs.pathsFor(base, book.list.value.byId(AccountRules.ADOPTED_ID)).databaseDir
+        val locked = File(db, "locked").apply { mkdirs() }
+        File(locked, "session.bin").writeText("a saved session")
+        // A folder that cannot be emptied (a read only parent stands for a file Windows keeps open).
+        locked.setWritable(false)
+        org.junit.Assume.assumeFalse("running as a user who can delete anyway", runCatching { File(locked, "probe").createNewFile() }.getOrDefault(false))
+        host.logOutConfirms = false
+        try {
+            val out = withTimeout(5_000) { switcher.signOutProfile(AccountRules.ADOPTED_ID) { _, _ -> } }
+            assertEquals(SignOutResult.Failed, out)
+            assertEquals("kept as it was, still signed in here", 10L, book.list.value.active?.telegramId)
+        } finally {
+            locked.setWritable(true)
+        }
+    }
+
+    @Test
     fun `a confirmed log out still says so and keeps the session files rule`() = runBlocking {
         switcher.noteSignedIn(host.me(book, 10L, "Main"))
         val out = switcher.signOutProfile(AccountRules.ADOPTED_ID) { _, _ -> }
