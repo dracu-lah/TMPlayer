@@ -216,7 +216,7 @@ class PromoShots {
     }
 
     /**
-     * Cinema Lounge as its page draws it: the films and the show first as one block of 2:3
+     * Open Videos as its page draws it: the films and the show first as one block of 2:3
      * posters (copies of one film folded into one), each with its poster from the canned TMDB.
      */
     @Test
@@ -313,7 +313,7 @@ class PromoShots {
     }
 
     @Test
-    fun player() = both("player", before = {
+    fun player() = both("player", settleMs = 3_000, before = {
         // Controls that never hide, so the shot has them up however long the frame takes.
         runBlocking { settings.updateTouchPrefs { it.copy(controlsTimeoutMs = 0L) } }
     }) {
@@ -375,7 +375,7 @@ class PromoShots {
 
     /** The subtitle menu with "Search online" in it, in a build that has the OpenSubtitles key. */
     @Test
-    fun playerSubtitleMenu() = both("player-subtitles-online", darkOnly = true, before = {
+    fun playerSubtitleMenu() = both("player-subtitles-online", darkOnly = true, settleMs = 3_000, before = {
         runBlocking { settings.updateTouchPrefs { it.copy(controlsTimeoutMs = 0L) } }
         com.tmplayer.desktop.ui.OnlineFixture.install("signed_in")
     }) {
@@ -433,7 +433,7 @@ class PromoShots {
         }
     }
 
-    /** The raw shots of the posters step: Cinema Lounge with posters looked up, and without. */
+    /** The raw shots of the posters step: Open Videos with posters looked up, and without. */
     @Test
     fun setupPosters() {
         for (on in listOf(true, false)) {

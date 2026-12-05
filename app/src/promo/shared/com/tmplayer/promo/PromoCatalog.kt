@@ -44,11 +44,11 @@ object PromoCatalog {
     class Chat(val id: Long, val title: String, val avatar: String?, val kind: ChatKind)
 
     val chats = listOf(
-        Chat(CINEMA, "Cinema Lounge", "promo_saltwater_lanterns_backdrop", ChatKind.Channel),
-        Chat(ANIME, "Anime Vault", "promo_paper_kingdoms_backdrop", ChatKind.Group),
+        Chat(CINEMA, "Open Videos", "promo_saltwater_lanterns_backdrop", ChatKind.Channel),
+        Chat(ANIME, "Animation Club", "promo_paper_kingdoms_backdrop", ChatKind.Group),
         Chat(STUDY, "Study Hub", "demo_tutorial", ChatKind.Channel),
-        Chat(NATURE, "Nature Docs", "demo_forest", ChatKind.Channel),
-        Chat(CLIPS, "Weekend Clips", "demo_coast", ChatKind.Group),
+        Chat(NATURE, "Nature Videos", "demo_forest", ChatKind.Channel),
+        Chat(CLIPS, "Weekend Clips", "demo_workshop", ChatKind.Group),
         Chat(FAMILY, "Family Archive", "demo_birthday", ChatKind.Group),
     )
 
@@ -68,6 +68,7 @@ object PromoCatalog {
         val directors: List<String>,
         val durationSec: Int,
         val genres: List<String>,
+        /** Left empty in this fixture: a rating tag in a public picture reads as an age claim about a title. */
         val certification: String,
         val overview: String,
         /** The copies posted, the best first; a second copy folds into one poster with a pick. */
@@ -85,33 +86,33 @@ object PromoCatalog {
 
     val films = listOf(
         Film(
-            "quiet_orbit", "The Quiet Orbit", 2024, 9101, listOf("Ilse Marrow"), 7_560, listOf("Science Fiction", "Drama"), "PG-13",
+            "quiet_orbit", "The Quiet Orbit", 2024, 9101, listOf("Ilse Marrow"), 7_560, listOf("Science Fiction", "Drama"), "",
             "Alone on a research station at the end of its mission, a botanist keeps a small greenhouse alive and starts to hear from a crew that should not exist.",
             listOf(uhd("The.Quiet.Orbit.2024.2160p.WEB-DL.DDP5.1.HEVC.mkv", 6_980), hd("The.Quiet.Orbit.2024.1080p.WEB-DL.DDP5.1.x264.mkv", 2_460)),
         ),
         Film(
-            "saltwater_lanterns", "Saltwater Lanterns", 2023, 9102, listOf("Anjali Varma"), 7_080, listOf("Drama", "Family"), "PG",
+            "saltwater_lanterns", "Saltwater Lanterns", 2023, 9102, listOf("Anjali Varma"), 7_080, listOf("Drama", "Family"), "",
             "On the night of the lantern festival, two estranged sisters share one canoe across the backwaters and one long conversation they have put off for years.",
             listOf(hd("Saltwater.Lanterns.2023.1080p.WEB-DL.x264.mkv", 2_140), sd("Saltwater.Lanterns.2023.720p.WEB-DL.x264.mkv", 1_090)),
         ),
         Film(
-            "monsoon_express", "Monsoon Express", 2022, 9103, listOf("Rohan Kale"), 8_460, listOf("Thriller", "Action"), "PG-13",
+            "monsoon_express", "Monsoon Express", 2022, 9103, listOf("Rohan Kale"), 8_460, listOf("Thriller", "Action"), "",
             "A night train is cut off by a landslide in the middle of the monsoon, and a ticket inspector has until dawn to find out who on board is not who they claim.",
             listOf(hd("Monsoon.Express.2022.1080p.BluRay.x264.mkv", 2_610)),
         ),
         Film(
-            "paper_kingdoms", "Paper Kingdoms", 2021, 9104, listOf("Mei Takara", "Owen Hale"), 5_640, listOf("Animation", "Family", "Adventure"), "G",
+            "paper_kingdoms", "Paper Kingdoms", 2021, 9104, listOf("Mei Takara", "Owen Hale"), 5_640, listOf("Animation", "Family", "Adventure"), "",
             "A girl who folds paper animals finds a way into a city made entirely of origami, where a small paper fox needs her help before the rain arrives.",
             listOf(hd("Paper.Kingdoms.2021.1080p.BluRay.x264.mkv", 1_720)),
         ),
         Film(
-            "kestrel_point", "Last Light at Kestrel Point", 2020, 9105, listOf("Fiona Gale"), 6_540, listOf("Mystery", "Drama"), "PG-13",
+            "kestrel_point", "Last Light at Kestrel Point", 2020, 9105, listOf("Fiona Gale"), 6_540, listOf("Mystery", "Drama"), "",
             "When the keeper of a remote lighthouse goes missing in the fog, his daughter returns to the headland and finds the logbook stops three nights early.",
             listOf(hd("Last.Light.at.Kestrel.Point.2020.1080p.BluRay.x264.mkv", 1_980)),
             art = false,
         ),
         Film(
-            "neon_tiffin", "Neon Tiffin", 2024, 9106, listOf("Kabir Sethi"), 6_720, listOf("Comedy"), "PG",
+            "neon_tiffin", "Neon Tiffin", 2024, 9106, listOf("Kabir Sethi"), 6_720, listOf("Comedy"), "",
             "A delivery rider mixes up two tiffin orders on the busiest night of the year, and spends the rest of it putting right a chain of lunches across the city.",
             listOf(sd("Neon.Tiffin.2024.720p.WEBRip.x264.mp4", 1_160)),
             art = false,
@@ -173,7 +174,7 @@ object PromoCatalog {
 
     val harbourLines = Show(
         "harbour_lines", "Harbour Lines", 2024, 9201, anime = false,
-        genres = listOf("Drama"), creators = listOf("Tessa Morrow"), certification = "TV-14",
+        genres = listOf("Drama"), creators = listOf("Tessa Morrow"), certification = "",
         overview = "A young dock worker and an ageing ship captain are thrown together when the port they both depend on is sold, and the whole harbour picks a side.",
         episodes = listOf(
             Episode(1, "First Shift", 2_880, 1_420, "Nadia starts at the port the morning the sale is announced."),
@@ -186,7 +187,7 @@ object PromoCatalog {
 
     val skybound = Show(
         "skybound_academy", "Skybound Academy", 2025, 9301, anime = true,
-        genres = listOf("Animation", "Adventure", "Fantasy"), creators = emptyList(), certification = "TV-PG",
+        genres = listOf("Animation", "Adventure", "Fantasy"), creators = emptyList(), certification = "",
         overview = "A first-year student arrives at a school built on islands that float above the clouds, where every lesson is flown and the glider races decide who stays.",
         episodes = listOf(
             Episode(1, "Above the Clouds", 1_440, 342, ""),
@@ -199,7 +200,7 @@ object PromoCatalog {
 
     val wildCoasts = Show(
         "wild_coasts", "Wild Coasts", 2023, 9401, anime = false,
-        genres = listOf("Documentary"), creators = listOf("Ruth Ashdown"), certification = "TV-G",
+        genres = listOf("Documentary"), creators = listOf("Ruth Ashdown"), certification = "",
         overview = "A year on the edges of the world's oceans, from seabird cliffs in the north to mangrove forests and the warm reefs of the tropics.",
         episodes = listOf(
             Episode(1, "Cliffs", 3_180, 2_840, "Puffins return to the northern cliffs to raise their young above a cold sea."),
@@ -457,7 +458,7 @@ object PromoCatalog {
             "genres":[${names(f.genres)}],"runtime":${(f.durationSec + 59) / 60},"vote_average":0,"vote_count":0,
             "credits":{"cast":[],"crew":[${names(f.directors, "Director")}]},
             "videos":{"results":[]},
-            "release_dates":{"results":[{"iso_3166_1":"US","release_dates":[{"certification":"${f.certification}","type":3}]}]},
+            "release_dates":{"results":[${if (f.certification.isBlank()) "" else """{"iso_3166_1":"US","release_dates":[{"certification":"${f.certification}","type":3}]}"""}]},
             "recommendations":{"results":[${others.joinToString(",") { """{"id":${it.tmdbId},"title":"${esc(it.title)}"}""" }}]},
             "similar":{"results":[]}}"""
     }
@@ -470,7 +471,7 @@ object PromoCatalog {
         "status":"Returning Series","created_by":[${names(s.creators)}],
         "seasons":[{"season_number":1,"episode_count":${s.episodes.size},"air_date":"${s.year}-02-01"}],
         "aggregate_credits":{"cast":[]},
-        "content_ratings":{"results":[{"iso_3166_1":"US","rating":"${s.certification}"}]},
+        "content_ratings":{"results":[${if (s.certification.isBlank()) "" else """{"iso_3166_1":"US","rating":"${s.certification}"}"""}]},
         "videos":{"results":[]},
         "recommendations":{"results":[]},"similar":{"results":[]}}"""
 

@@ -44,6 +44,7 @@ FORMS = {
 SHOTS = {
     "phone": [
         ("home", CAPTURE, ["--es", "screen", "home", *META]),
+        ("chats", CAPTURE, ["--es", "screen", "chats", *META]),
         ("chat", CAPTURE, ["--es", "screen", "media", *META]),
         ("search", CAPTURE, ["--es", "screen", "media", "--es", "variant", "search", *META]),
         ("detail", CAPTURE, ["--es", "screen", "media", "--es", "variant", "resume", *META]),
@@ -85,6 +86,8 @@ SHOTS = {
     ],
     "tv": [
         ("home", CAPTURE, ["--es", "screen", "home", *META]),
+        ("chats", CAPTURE, ["--es", "screen", "chats", *META]),
+        ("nextup", PLAYER, ["--ez", "nextup", "true"]),
         ("chat", CAPTURE, ["--es", "screen", "media", *META]),
         ("series", CAPTURE, ["--es", "screen", "media", "--es", "variant", "series-open", *META]),
         ("detail", CAPTURE, ["--es", "screen", "media", "--es", "variant", "resume", *META]),
@@ -122,9 +125,9 @@ def demo_mode(serial: str, on: bool) -> None:
         adb(serial, "shell", "am", "broadcast", "-a", "com.android.systemui.demo", "-e", "command", "exit", check=False)
 
 
-def shoot(serial: str, form: str, name: str, activity: str, extras: list[str], out: Path, size: tuple[int, int]) -> None:
+def shoot(serial: str, form: str, name: str, activity: str, extras: list[str], out: Path, size: tuple[int, int], theme: str = "dark") -> None:
     adb(serial, "shell", "am", "force-stop", PACKAGE)
-    adb(serial, "shell", "am", "start", "-W", "-n", activity, "--ez", "nobars", "true", "--es", "theme", "dark",
+    adb(serial, "shell", "am", "start", "-W", "-n", activity, "--ez", "nobars", "true", "--es", "theme", theme,
         *FORMS[form][2], *extras)
     time.sleep(9.0)
     data = adb(serial, "exec-out", "screencap", "-p", binary=True)
@@ -142,6 +145,7 @@ def main() -> int:
     parser = argparse.ArgumentParser(description="Raw captures for the Play Store art")
     parser.add_argument("--serial", default="emulator-5558")
     parser.add_argument("--apk", help="install this promo APK first (adb install -r)")
+    parser.add_argument("--theme", default="dark", choices=["dark", "light"], help="light writes to build/shots-light/")
     parser.add_argument("--only", help="comma separated shot names")
     parser.add_argument("forms", nargs="*", default=list(FORMS))
     args = parser.parse_args()
@@ -157,12 +161,12 @@ def main() -> int:
             adb(args.serial, "shell", "wm", "size", f"{width}x{height}")
             adb(args.serial, "shell", "wm", "density", str(density))
             time.sleep(2.0)
-            out = ROOT / "build" / "shots" / form
+            out = ROOT / "build" / ("shots" if args.theme == "dark" else "shots-light") / form
             out.mkdir(parents=True, exist_ok=True)
             for name, activity, extras in SHOTS[form]:
                 if only and name not in only:
                     continue
-                shoot(args.serial, form, name, activity, extras, out, (width, height))
+                shoot(args.serial, form, name, activity, extras, out, (width, height), args.theme)
     finally:
         adb(args.serial, "shell", "am", "force-stop", PACKAGE, check=False)
         adb(args.serial, "shell", "wm", "size", "reset", check=False)
