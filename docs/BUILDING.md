@@ -244,8 +244,10 @@ and `done` (`ok ...` or `failed: ...`). Every file is written whole and then ren
 ## Toolchain notes
 
 These version constraints are not free choices, and changing them breaks the build. The whole
-toolchain was last moved forward on 2026-12-05 (Kotlin 2.5.0; media3 stays on 1.11.1, the last
-stable line for minSdk 23).
+toolchain was last moved forward on 2026-12-05 (Kotlin 2.5.0, Gradle 9.9.3, AGP 9.5.3). Held on
+purpose, each with its reason beside it in `gradle/libs.versions.toml`: media3 1.11.1 (the newest
+stable; 1.12 needs minSdk 24), the Compose BOM and the other AndroidX pins that would raise minSdk
+above 23, nextlib 0.16.0 (the FFmpeg patch needs a rebase) and mediamp 0.5.2 (its source archive).
 
 - **Kotlin must be 2.4.x or newer.** `dev.g000sha256:tdl-coroutines` 17 is built against
   `kotlin-stdlib` 2.4.21 and ships Kotlin 2.4 metadata; an older compiler rejects it outright. It
