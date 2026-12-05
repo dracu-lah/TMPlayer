@@ -246,18 +246,23 @@ and `done` (`ok ...` or `failed: ...`). Every file is written whole and then ren
 These version constraints are not free choices, and changing them breaks the build. The whole
 toolchain was moved forward on 2026-10-18 (Gradle 9.8.1, AGP 9.4.1, Kotlin 2.4.21, media3 1.11.1).
 
-- **Kotlin must be 2.4.x or newer.** `dev.g000sha256:tdl-coroutines` 15 is built against
-  `kotlin-stdlib` 2.4.10 and ships Kotlin 2.4 metadata; an older compiler rejects it outright.
-- **tdl-coroutines 15.0.0 can kill TDLib's receiver (HX34).** The wrapper decodes each update
-  from TDLib's JSON on its own receive loop (`TdlEngine`, a private scope with a plain `Job` and no
-  exception handler), and a field it requires but TDLib left out throws
-  `NoSuchElementException: Key background is missing in the map` (or `Key photo ...`). The throw
-  never reaches our code: it ends that loop, cancels the wrapper's scope and goes to the thread's
-  uncaught handler, so the app dies, and swallowing it there would leave a client that never
-  answers again. 17.0.0 (2026-10-27, TDLib 1.8.69) fixes the gift without a background (its
-  #162); it is a two-release TDLib jump with API breaks, so it is its own task: bump `tdl`,
-  fix the compile errors, then a phone and TV pass. 16.0.0 also fixes updates after an
-  authorization close and the receiver start.
+- **Kotlin must be 2.4.x or newer.** `dev.g000sha256:tdl-coroutines` 17 is built against
+  `kotlin-stdlib` 2.4.21 and ships Kotlin 2.4 metadata; an older compiler rejects it outright. It
+  also brings `kotlinx-serialization-json` 1.12.0, which the catalog pins too.
+- **tdl-coroutines 15.0.0 killed TDLib's receiver (HX34); 17.0.0 fixes the root cause.** The
+  wrapper decodes each update from TDLib's JSON on its own receive loop (`TdlEngine`, a private
+  scope with a plain `Job` and no exception handler), and in 15.0.0 a field it required but TDLib
+  left out threw `NoSuchElementException: Key background is missing in the map` (or
+  `Key photo ...`). The throw never reaches our code: it ends that loop, cancels the wrapper's
+  scope and goes to the thread's uncaught handler, so the app died. 17.0.0 (2026-10-27, TDLib
+  1.8.69, used since 2026-12-05) makes the gift's background nullable (its #162), and 16.0.0 fixed
+  updates after an authorization close (every update flow of a client now hears its Closed, #157)
+  and the receiver start (#158). The loop still has no handler, so the guard stays:
+  `core/.../platform/TdUpdateFailure.kt`, asked first by the uncaught handlers in `CrashReports`
+  and `SafeMode`, drops that one error off the main thread up to 5 times a run so Settings and Send
+  logs stay reachable; TDLib is then silent until the process ends. A tdl-coroutines bump also
+  means a new TDLib commit for `scripts/build-tdlib-linux.sh` and its pin in
+  `natives/linux-2-35/PINS.txt`. 18.0.0 (TDLib 1.8.70, 2026-11-17) exists and is not used yet.
 - **AGP 9, because the libraries now require it.** `androidx.core` 1.19, Compose 1.12 (the BOM
   from 2026.09.00 on) and the rest of that generation declare `minAndroidGradlePluginVersion`
   9.1.0 in their AAR metadata, so staying on AGP 8 would freeze every AndroidX dependency.

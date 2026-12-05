@@ -5,15 +5,18 @@ import kotlin.concurrent.Volatile
 /**
  * The one failure of TDLib's Kotlin wrapper the app lives through (issue 29, HX34).
  *
- * tdl-coroutines 15 decodes each update on its own receive loop, and a field it requires but
- * TDLib left out (a gift with no background, a message with no photo) throws
- * `NoSuchElementException: Key background is missing in the map` there, on a worker thread, where
- * no code of ours can catch it. Left to the thread's uncaught handler that ended the process on
- * every start, safe mode included, because TDLib starts in safe mode too. The handler asks
- * [contain] first: this one error, off the main thread, a few times a run, is logged and dropped
- * and the app stays open (the user can still reach Settings and Send logs); the TDLib client
- * restarts itself when its update flows end. Anything else, or the same error again and again,
- * is a crash as before.
+ * tdl-coroutines decodes each update on its own receive loop (`TdlEngine`, a scope with a plain
+ * `Job` and no handler), and a field it requires but TDLib left out (a gift with no background, a
+ * message with no photo) throws `NoSuchElementException: Key background is missing in the map`
+ * there, on a worker thread, where no code of ours can catch it. Left to the thread's uncaught
+ * handler that ended the process on every start, safe mode included, because TDLib starts in safe
+ * mode too. 17.0.0 makes the gift's background nullable (its #162), which was the reported case,
+ * but the loop still has no handler, so any other field TDLib leaves out would end it the same way.
+ * The handler asks [contain] first: this one error, off the main thread, a few times a run, is
+ * logged and dropped and the app stays open, so the user can still reach Settings and Send logs.
+ * TDLib then stays silent until the process ends (the wrapper's loop and scope are gone, and its
+ * update flows never end, so nothing restarts the client). Anything else, or the same error again
+ * and again, is a crash as before.
  */
 object TdUpdateFailure {
 
