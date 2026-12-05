@@ -1,0 +1,72 @@
+// Every store image: id, layout (see shot.js), exact size, output path under design/play-store,
+// backdrop or scene, capture, caption. English only for now. One idea per image, strongest first.
+// Captures are in build/shots (tools/capture.py), scenes in art/scenes (tools/composite.py).
+window.SHOTS = [
+  // Phone, 1080x1920 (9:16), Play phone slots 1 to 8.
+  {"id": "phone-01", "layout": "phone", "size": [1080, 1920], "out": "phone/01-home.png", "bg": "bg-violet",
+   "shot": "../../../build/shots/phone/home.png",
+   "title": "All your videos. One home.", "sub": "The chats you pick, sorted into rows."},
+  {"id": "phone-03", "layout": "scene", "size": [1080, 1920], "out": "phone/03-plays.png",
+   "scene": "../art/scenes/hand-player-tall.png", "position": "50% 60%", "shadeTo": 26,
+   "title": "Tap, and it plays.", "sub": "Right where you stopped, while it still loads."},
+  {"id": "phone-02", "layout": "phone", "size": [1080, 1920], "out": "phone/02-chat.png", "bg": "bg-teal",
+   "shot": "../../../build/shots/phone/chat.png",
+   "title": "Every chat, a library.", "sub": "Posters, quality and size at a glance."},
+  {"id": "phone-04", "layout": "phone", "size": [1080, 1920], "out": "phone/04-resume.png", "bg": "bg-amber",
+   "shot": "../../../build/shots/phone/detail.png",
+   "title": "Resume where you stopped.", "sub": "With sync on, on your TV and computer too."},
+  {"id": "phone-05", "layout": "phone", "size": [1080, 1920], "out": "phone/05-downloads.png", "bg": "bg-green",
+   "shot": "../../../build/shots/phone/downloads.png",
+   "title": "Download for later.", "sub": "Watch offline, then free up space in a tap."},
+  {"id": "phone-06", "layout": "phone", "size": [1080, 1920], "out": "phone/06-subtitles.png", "bg": "bg-rose",
+   "shot": "../../../build/shots/phone/settings-subtitles.png",
+   "title": "Subtitles and sound, your way.", "sub": "Size, style, languages, night mode and volume boost."},
+  {"id": "phone-07", "layout": "scene", "size": [1080, 1920], "out": "phone/07-tv.png",
+   "scene": "../art/scenes/tv-living-home-tall.png", "position": "50% 60%", "shadeTo": 22,
+   "title": "Made for the big screen.", "sub": "A full TV app, built for the remote."},
+  {"id": "phone-08", "layout": "phone", "size": [1080, 1920], "out": "phone/08-private.png", "bg": "bg-violet",
+   "shot": "../../../build/shots/phone/settings.png", "crop": 455,
+   "title": "Your chats stay yours.", "sub": "A PIN and a kids lock. It never sends, forwards, joins or marks anything read."},
+
+  // 7 inch tablet, 1920x1080 (16:9).
+  {"id": "tab7-01", "layout": "tscene", "size": [1920, 1080], "out": "tablet-7/01-home.png",
+   "scene": "../art/scenes/tablet-lap-home.png", "position": "50% 50%", "shadeTo": 30, "transform": "scale(1.12) translateY(9%)",
+   "title": "All your videos. One home.", "sub": "The chats you pick, sorted into rows."},
+  {"id": "tab7-02", "layout": "tablet", "size": [1920, 1080], "out": "tablet-7/02-series.png", "bg": "wide-violet",
+   "shot": "../../../build/shots/tablet-7/series.png",
+   "title": "Every season, in order.", "sub": "Series and episodes, grouped for you."},
+  {"id": "tab7-03", "layout": "tablet", "size": [1920, 1080], "out": "tablet-7/03-player.png", "bg": "wide-amber",
+   "shot": "../../../build/shots/tablet-7/loader.png",
+   "title": "Tap, and it plays.", "sub": "Right where you stopped, while it still loads."},
+  {"id": "tab7-04", "layout": "tablet", "size": [1920, 1080], "out": "tablet-7/04-subtitles.png", "bg": "wide-teal",
+   "shot": "../../../build/shots/tablet-7/picker.png",
+   "title": "Subtitles your way.", "sub": "Pick a track, a size and a style."},
+
+  // 10 inch tablet, 2560x1440 (16:9): the same design, larger.
+  {"id": "tab10-01", "layout": "tscene", "size": [2560, 1440], "out": "tablet-10/01-home.png",
+   "scene": "../art/scenes/tablet-lap-home.png", "position": "50% 50%", "shadeTo": 30, "transform": "scale(1.12) translateY(9%)",
+   "title": "All your videos. One home.", "sub": "The chats you pick, sorted into rows."},
+  {"id": "tab10-02", "layout": "tablet", "size": [2560, 1440], "out": "tablet-10/02-series.png", "bg": "wide-violet",
+   "shot": "../../../build/shots/tablet-10/series.png",
+   "title": "Every season, in order.", "sub": "Series and episodes, grouped for you."},
+  {"id": "tab10-03", "layout": "tablet", "size": [2560, 1440], "out": "tablet-10/03-player.png", "bg": "wide-amber",
+   "shot": "../../../build/shots/tablet-10/loader.png",
+   "title": "Tap, and it plays.", "sub": "Right where you stopped, while it still loads."},
+  {"id": "tab10-04", "layout": "tablet", "size": [2560, 1440], "out": "tablet-10/04-subtitles.png", "bg": "wide-teal",
+   "shot": "../../../build/shots/tablet-10/picker.png",
+   "title": "Subtitles your way.", "sub": "Pick a track, a size and a style."},
+
+  // Feature graphic 1024x500 (no alpha), and an alternative with the TV.
+  {"id": "feature-graphic", "layout": "feature", "size": [1024, 500], "out": "feature-graphic.png",
+   "scene": "../art/scenes/hand-player.png", "position": "50% 50%", "side": "right",
+   "shade": "linear-gradient(270deg, rgba(6,6,10,0.92) 0%, rgba(6,6,10,0.78) 36%, rgba(6,6,10,0) 62%)",
+   "title": "Your videos, on every screen."},
+  {"id": "feature-graphic-tv", "layout": "feature", "size": [1024, 500], "out": "feature-graphic-tv.png",
+   "scene": "../art/scenes/tv-living-home.png", "position": "50% 40%", "side": "left", "transform": "scale(1.4) translateX(14%)", "textWidth": 290,
+   "shade": "linear-gradient(90deg, rgba(6,6,10,0.86) 0%, rgba(6,6,10,0.55) 30%, rgba(6,6,10,0) 50%)",
+   "title": "Your videos, on every screen."},
+
+  // Android TV banner 1280x720 (no alpha) and the 512 icon.
+  {"id": "tv-banner", "layout": "banner", "size": [1280, 720], "out": "tv-banner.png", "bg": "wide-violet"},
+  {"id": "icon-512", "layout": "icon", "size": [512, 512], "out": "icon-512.png"},
+];
