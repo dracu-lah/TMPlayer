@@ -26,6 +26,7 @@ import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.assertIsFocused
+import androidx.compose.ui.test.getUnclippedBoundsInRoot
 import androidx.compose.ui.test.assertIsNotFocused
 import androidx.compose.ui.test.captureToImage
 import androidx.compose.ui.test.hasClickAction
@@ -287,6 +288,24 @@ class PhoneAccountButtonTest {
         // No gear and no "You" anywhere.
         assertTrue(rule.onAllNodesWithContentDescription(L.navYou).fetchSemanticsNodes().isEmpty())
         assertTrue(rule.onAllNodesWithContentDescription(L.navSettings).fetchSemanticsNodes().isEmpty())
+    }
+
+    @Test
+    fun `the update dot is drawn whole, its top end corner is not sliced off by the button's shape`() {
+        show(update = "1.30.0")
+        val button = button("${L.navAccountNamed("Asha Rao")}, ${L.navUpdateWaiting}").getUnclippedBoundsInRoot()
+        val dot = rule.onNodeWithTag(ACCOUNT_DOT_TAG, useUnmergedTree = true).getUnclippedBoundsInRoot()
+        assertTrue("dot starts inside the button", dot.left >= button.left && dot.top >= button.top)
+        assertTrue("dot ends inside the button", dot.right <= button.right && dot.bottom <= button.bottom)
+        // Bounds are the same with or without a clip, so look at the pixels: a circle clip on the 48 dp target
+        // cut the dot's top end quarter (seen on a phone, 2026-12-05). The dot's own centre is the reference colour.
+        val node = rule.onNodeWithTag(ACCOUNT_DOT_TAG, useUnmergedTree = true).fetchSemanticsNode().boundsInRoot
+        val bitmap = waitFor { it.getPixel(node.center.x.toInt(), node.center.y.toInt()) != 0 }
+        val fill = bitmap.getPixel(node.center.x.toInt(), node.center.y.toInt())
+        // Inside the dot's fill (radius 3.5 dp), toward its top end corner.
+        val reach = 2.4f * density
+        val corner = bitmap.getPixel((node.center.x + reach).toInt(), (node.center.y - reach).toInt())
+        assertTrue("the dot's top end quarter has the dot's colour, not the page behind", close(corner, fill, 12))
     }
 
     // (c) The menu ---------------------------------------------------------------------------
