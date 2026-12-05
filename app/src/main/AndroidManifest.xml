@@ -19,6 +19,13 @@
     <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
     <uses-permission android:name="android.permission.WAKE_LOCK" />
     <!--
+      Read a subtitle file from internal storage or a USB drive in the television's file browser.
+      Only up to Android 12 (from 13 the permission does nothing), asked for only when the viewer
+      opens the browser and presses Allow, and only to read: the app never asks for all files
+      access (MANAGE_EXTERNAL_STORAGE), which Google Play keeps for file managers.
+    -->
+    <uses-permission android:name="android.permission.READ_EXTERNAL_STORAGE" android:maxSdkVersion="32" />
+    <!--
       Sideloaded rather than on a store, so updating means fetching an APK from the project's own
       GitHub releases and handing it to Android's installer, and the TV's "allow apps from this
       source" switch has to be on first. Android always asks the viewer to confirm. It is taken out
