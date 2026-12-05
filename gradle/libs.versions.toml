@@ -13,9 +13,11 @@ agp = "9.5.3"
 kotlin = "2.5.0"
 coreKtx = "1.19.1"
 activityCompose = "1.13.0"
+# Held (2026-12-05): the last BOM on Compose 1.12 (ui 1.12.1, material3 1.4.0); 2026.11.01 and on
+# bring Compose 1.13 and material3 1.5, whose AARs declare minSdk 24, and minSdk stays 23 (Android 6).
 composeBom = "2026.09.00"
 tvMaterial = "1.1.0"
-lifecycle = "2.11.0"
+lifecycle = "2.11.1"
 coroutines = "1.11.0"
 tdl = "17.0.0"
 zxing = "3.5.4"
@@ -25,15 +27,18 @@ zxing = "3.5.4"
 # <media3 version>-<nextlib version> and its FFmpeg renderers are built against that exact media3,
 # so the two move together, to a pair that exists on Maven Central. 1.11.1-0.16.0 brings FFmpeg 9
 # and adds VP8, VP9 and AV1 (dav1d) software decoders, which is why its natives are larger.
+# Held (2026-12-05): 1.11.1 is the newest stable; 1.12 is only a release candidate and needs minSdk 24.
 media3 = "1.11.1"
 nextlib = "1.11.1-0.16.0"
 # libVLC, the second Android engine (PR2): only in a build made with -PtmVlc=true, never in the
 # F-Droid one (docs/distribution/libvlc-spike.md says why). 3.7.7 carries libVLC 3.0.25.
 libvlc = "3.7.7"
-leanback = "1.0.0"
+leanback = "1.2.0"
 fragment = "1.9.1"
 # The fingerprint or face on the app lock (WP-41): 1.1.0 is the stable line that supports API 23 and Android 6.
+# Held (2026-12-05): 1.4.0, the next stable, declares minSdk 24.
 biometric = "1.1.0"
+# Held (2026-12-05): 1.3.0 declares minSdk 24.
 datastore = "1.2.1"
 # Crash reporting, and only when the viewer switches it on. Core alone: the "sentry-android"
 # umbrella pulls in NDK, fragment, Compose and Room integrations, none of which this needs.
@@ -43,11 +48,13 @@ sentry = "8.67.0"
 sentryGradle = "6.28.0"
 junit = "4.13.2"
 # Draws the TV player's Compose overlays on the JVM, so a screen that cannot compose fails CI.
-robolectric = "4.17"
+# 4.18 sets up SDK 36 on JDK 21 (4.17 could not: every test without @Config(sdk) failed once
+# targetSdk went to 36) and dropped SDK 23, so 24 is the oldest a test can ask for.
+robolectric = "4.18.1"
 androidxTestCore = "1.7.0"
 # Android ships org.json in the platform; a plain JVM does not, so `:core`'s jvm target carries
 # this for update-response parsing (and its tests), and the Android build never bundles it.
-json = "20240303"
+json = "20260814"
 # java.time, java.nio.file and the java.util additions on Android 6 and 7 (API 23 to 25), where the
 # platform does not have them yet. The _nio flavour, because the shared core moves and opens files
 # through java.nio.file (File.toPath(), Files.move, FileChannel.open) and the plain one stops at
@@ -58,7 +65,7 @@ desugarJdkLibs = "2.1.5"
 # artifact per OS and does not come in transitively, so :desktop names the ones it ships.
 composeMultiplatform = "1.12.2"
 mediamp = "0.5.2"
-appdirs = "1.4.0"
+appdirs = "1.5.0"
 # Material3 for Compose Multiplatform 1.12 (maps to Jetpack Material3 1.5 alphas); icons stay on
 # the last published core set, the same handful :app uses.
 cmpMaterial3 = "1.12.0-alpha03"
@@ -69,7 +76,7 @@ dbusJava = "5.2.2"
 jna = "5.19.1"
 # The native folder picker for Settings > Storage location: IFileOpenDialog on Windows, the
 # FileChooser portal on Linux (so it works inside the Flatpak), NSOpenPanel on macOS.
-filekit = "0.16.0"
+filekit = "0.17.1"
 # In-app trailers on the desktop (private/TRAILERS-PLAN.md, T4): the Java Chromium Embedded
 # Framework's API and its loader. Only the Java side ships (about 3 MB of jars with commons-compress
 # and Gson, before ProGuard); Chromium itself (140 to 170 MB per OS) is downloaded on the viewer's first
@@ -87,11 +94,13 @@ slf4j = "2.0.20"
 # and the same on every target. 1.13.0 (2026-12-05) rolls back 1.12.0's wrapping of serializer
 # exceptions in JsonException.
 kotlinxSerialization = "1.13.0"
+# Held (2026-12-05): 22.3.1 is the last minSdk 23 release; 23.0.0 declares minSdk 24.
 playServicesCast = "22.3.1"
 # Play In-App Updates (the Play build only, see StoreUpdates in :app). 2.1.0 is the newest stable
 # (checked 2026-12-05 on Google Maven); FakeAppUpdateManager for the tests is inside app-update itself.
 playAppUpdate = "2.1.0"
-playServicesAuthApiPhone = "18.1.0"
+playServicesAuthApiPhone = "18.3.1"
+# Held (2026-12-05): 1.9.0 declares minSdk 24.
 mediarouter = "1.8.1"
 
 [libraries]
@@ -179,7 +188,7 @@ play-app-update-ktx = { group = "com.google.android.play", name = "app-update-kt
 androidx-mediarouter = { group = "androidx.mediarouter", name = "mediarouter", version.ref = "mediarouter" }
 
 [plugins]
-test-retry = { id = "org.gradle.test-retry", version = "1.6.2" }
+test-retry = { id = "org.gradle.test-retry", version = "1.6.6" }
 android-application = { id = "com.android.application", version.ref = "agp" }
 kotlin-compose = { id = "org.jetbrains.kotlin.plugin.compose", version.ref = "kotlin" }
 kotlin-multiplatform = { id = "org.jetbrains.kotlin.multiplatform", version.ref = "kotlin" }

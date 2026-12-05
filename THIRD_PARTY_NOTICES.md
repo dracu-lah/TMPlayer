@@ -111,7 +111,7 @@ relinking note as libVLC, before it ships.
   published on GitHub only: the F-Droid build is made without it and has no Cast button. Google's
   own terms: <https://developers.google.com/terms>, with the Android Software Development Kit
   License for the Play services libraries: <https://developer.android.com/studio/terms>
-- Google Play services Auth API Phone 18.1.0 (SMS User Consent, which offers the sign in code from
+- Google Play services Auth API Phone 18.3.1 (SMS User Consent, which offers the sign in code from
   an SMS after the viewer allows it), in the APKs published on GitHub only, like the Cast
   framework above, and under the same Google terms
 - Android desugared library (`desugar_jdk_libs_nio`) 2.1.5, which brings newer Java APIs to
@@ -228,8 +228,8 @@ source at <https://github.com/adoptium/jdk21u>.
   licence): <https://github.com/java-native-access/jna>
 - dbus-java 5.2.2 (core and the native unix socket transport): MIT:
   <https://github.com/hypfvieh/dbus-java>
-- FileKit 0.16.0: MIT: <https://github.com/vinceglb/FileKit>
-- AppDirs 1.4.0: Apache License 2.0: <https://github.com/harawata/appdirs>
+- FileKit 0.17.1: MIT: <https://github.com/vinceglb/FileKit>
+- AppDirs 1.5.0: Apache License 2.0: <https://github.com/harawata/appdirs>
 - SLF4J 2.0.20 (no-operation binding): MIT: <https://github.com/qos-ch/slf4j>
 - Sentry Java SDK 8.67.0 (crash reports, off until turned on, see the privacy page): MIT:
   <https://github.com/getsentry/sentry-java>
