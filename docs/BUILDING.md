@@ -315,7 +315,7 @@ stable line for minSdk 23).
   devices run 64-bit apps. `scripts/check-16kb.sh <apk|aab|jar|so|folder>` checks all of it
   (`--self-test` tests the script itself with generated 4 KB and 16 KB fixtures); the release job
   runs it on the universal APK, and `docs/RELEASING.md` lists it before tagging. Run it by hand on
-  a build that adds or bumps a native package before the PR opens: libVLC (PR2, 3.7.7 measured
+  a build that adds or bumps a native package before the PR opens: libVLC (PR2, 3.7.7 and 3.7.8 measured
   `0x4000` on its 64-bit libraries, `docs/distribution/libvlc-spike.md`) and libmpv (PR2b) are
   checked this way before they ship, and a desktop bundle folder takes the same call.
 - **`compileSdk` is 37** because `tdl-coroutines` 14+ declares that minimum in its AAR metadata.

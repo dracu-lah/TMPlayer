@@ -30,9 +30,10 @@ zxing = "3.5.4"
 # Held (2026-12-05): 1.11.1 is the newest stable; 1.12 is only a release candidate and needs minSdk 24.
 media3 = "1.11.1"
 nextlib = "1.11.1-0.16.0"
-# libVLC, the second Android engine (PR2): only in a build made with -PtmVlc=true, never in the
-# F-Droid one (docs/distribution/libvlc-spike.md says why). 3.7.7 carries libVLC 3.0.25.
-libvlc = "3.7.7"
+# libVLC, the second Android engine (PR2): in every release, preview and Play build, a debug one only
+# with -PtmVlc=true, never the F-Droid one (docs/distribution/libvlc-spike.md says why). 3.7.8
+# (2026-11-23) carries libVLC 3.0.25 like 3.7.7, same files, minSdk 17; 4.0.0-eap is not stable.
+libvlc = "3.7.8"
 leanback = "1.2.0"
 fragment = "1.9.1"
 # The fingerprint or face on the app lock (WP-41): 1.1.0 is the stable line that supports API 23 and Android 6.
