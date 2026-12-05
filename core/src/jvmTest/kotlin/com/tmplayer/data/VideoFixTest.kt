@@ -163,6 +163,37 @@ class VideoFixTest {
     }
 
     @Test
+    fun `choosing, replacing and removing your own picture writes only its flag, and a save that did not touch it keeps it`() {
+        val stored = VideoCorrection(separate = true, title = "Mine", pick = pick)
+        val fix = VideoFix.open(stored, automatic)
+        assertFalse(fix.ownPoster)
+        val chosen = fix.withOwnPoster()
+        assertTrue(chosen.changed)
+        assertEquals(VideoCorrection(separate = true, title = "Mine", pick = pick, ownPoster = true), chosen.applyTo(stored))
+        // Opened on a stored picture: nothing changed, nothing written, flag kept even with a rename.
+        val withPicture = stored.copy(ownPoster = true)
+        val reopened = VideoFix.open(withPicture, automatic)
+        assertTrue(reopened.ownPoster && reopened.startOwnPoster)
+        assertFalse(reopened.changed)
+        assertEquals(withPicture, reopened.applyTo(withPicture))
+        assertEquals(withPicture.copy(title = "Other"), reopened.withName("Other").applyTo(withPicture))
+        // A replacement keeps the flag but is a change (the host writes the new file).
+        val replaced = reopened.withOwnPoster()
+        assertTrue(replaced.changed)
+        assertEquals(withPicture, replaced.applyTo(withPicture))
+        // Removing clears the flag, and a correction that was only a picture is then empty.
+        assertEquals(stored, reopened.withoutOwnPoster().applyTo(withPicture))
+        assertTrue(VideoFix.open(VideoCorrection(ownPoster = true), automatic).withoutOwnPoster().applyTo(VideoCorrection(ownPoster = true)).isEmpty)
+        // Choosing and then taking it back in the same sheet changes nothing.
+        assertFalse(fix.withOwnPoster().withoutOwnPoster().changed)
+        // Each copy keeps its own other parts while all gain the flag.
+        val copyA = VideoCorrection(pick = pick)
+        val copyB = VideoCorrection(separate = true)
+        assertEquals(VideoCorrection(pick = pick, ownPoster = true), chosen.applyTo(copyA))
+        assertEquals(VideoCorrection(separate = true, ownPoster = true), chosen.applyTo(copyB))
+    }
+
+    @Test
     fun `a pick forces the lookup's question and a rename asks by its title, as before`() {
         val item = MediaItem(
             chatId = 7, messageId = 1, fileId = 1, title = "Idiot.2022.mkv", sizeBytes = 1, durationSec = 60, mimeType = "video/x-matroska",
