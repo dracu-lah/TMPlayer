@@ -60,7 +60,7 @@ import {
 
 const FACTS: Facts = { version: 'web', platform: 'Web', device: 'Safari 17 on iPhone', language: 'en-GB' }
 const ID = '0123456789abcdef0123456789abcdef'
-const draft = (over: Partial<Draft> = {}): Draft => ({ kind: 'problem', message: 'The picture stops after a minute.', contact: '', id: ID, pending: null, ...over })
+const draft = (over: Partial<Draft> = {}): Draft => ({ kind: 'problem', message: 'The picture stops after a minute.', contact: '', id: ID, pending: null, filed: null, shotsDone: 0, shotsMissed: 0, ...over })
 
 class FakeStorage implements Pick<Storage, 'getItem' | 'setItem' | 'removeItem'> {
     map = new Map<string, string>()
@@ -130,7 +130,7 @@ test('a stored or received report is parsed with garbage in every field', () => 
 test('the confirm step lists exactly what the report holds', () => {
     const r = makeReport(ID, 'feature', 'A sleep timer', '@me', FACTS)!
     const lines = reviewLines(r)
-    assert.deepEqual(lines, { kind: 'feature', message: 'A sleep timer', contact: '@me', about: 'Web, Safari 17 on iPhone, TMPlayer web, en-GB' })
+    assert.deepEqual(lines, { shots: 0, kind: 'feature', message: 'A sleep timer', contact: '@me', about: 'Web, Safari 17 on iPhone, TMPlayer web, en-GB' })
     assert.equal(reviewLines(makeReport(ID, 'problem', 'x', null, FACTS)!).contact, null)
     assert.equal(aboutLine({ version: '', platform: '', device: 'd', language: '' }), 'd')
 })
@@ -376,7 +376,7 @@ test('a send keeps the exact report before it goes, and clears the draft once fi
         return { kind: 'sent', code: 'FB-7K3Q-M4XP', duplicate: false }
     }
     const step = await send(draft(), FACTS, post, store)
-    assert.deepEqual(step, { step: 'sent', code: 'FB-7K3Q-M4XP', duplicate: false })
+    assert.deepEqual(step, { step: 'sent', code: 'FB-7K3Q-M4XP', duplicate: false, shotsSent: 0, shotsMissed: 0 })
     assert.ok(kept, 'pending was written before the post')
     assert.equal(store.draft, null)
     assert.equal(sending(ID), false)

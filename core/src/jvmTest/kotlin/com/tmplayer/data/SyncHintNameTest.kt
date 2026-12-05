@@ -33,11 +33,11 @@ class SyncHintNameTest {
 
     @Test
     fun `every sync hint names the row by that string`() {
-        assertTrue(name in L.stateSyncStoppedTv(name = name))
+        assertTrue(name in L.stateSyncFailingTv(name = name))
         assertTrue(name in L.stateSyncNeedsYouTv(name = name))
         assertTrue(name in L.stateSyncOpenSettings(name = name))
         // The television's one line holds the name whole and ends with it.
-        assertEquals("Sync stopped. Turn it on again in Settings: $name.", L.stateSyncStoppedTv(name = name))
+        assertEquals("Sync keeps failing and tries again by itself. See Settings: $name.", L.stateSyncFailingTv(name = name))
     }
 
     @Test

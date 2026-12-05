@@ -5,15 +5,14 @@
 // right click menu is turned off page wide (blockBrowserMenu) so a right click feels like the app's.
 import { createEffect, createSignal, on, onCleanup, onMount, Show } from 'solid-js'
 import { useNavigate } from '@solidjs/router'
-import { Clock01Icon, Copy01Icon, Download04Icon, Delete02Icon, Edit02Icon, InformationCircleIcon, LeftToRightListBulletIcon, Link04Icon, MoreVerticalIcon, PlayIcon, Search01Icon, Share08Icon, TelegramIcon, Tick02Icon, Unlink04Icon } from '@hugeicons/core-free-icons'
+import { Clock01Icon, Copy01Icon, Download04Icon, Delete02Icon, Edit02Icon, InformationCircleIcon, LeftToRightListBulletIcon, Link04Icon, MoreVerticalIcon, PlayIcon, Share08Icon, TelegramIcon, Tick02Icon, Unlink04Icon } from '@hugeicons/core-free-icons'
 import { t } from '../i18n'
 import { historyId, removeWithUndo } from '../historyEdits'
 import { laterIds, settings, setLater, setWatched, watchedIds, watchedTick } from '../store'
 import { Icon } from './Icon'
 import { clipName } from './optionsName'
-import { openPosterPicker } from './PosterPicker'
-import { canReportTitle, openRename, reportTitle } from './renameTarget'
-import { RenameSheet } from './RenameSheet'
+import { openFix } from './fixTarget'
+import { FixSheet } from './FixSheet'
 import { showToast } from './Toast'
 import { copyLink, isTgLink, linkOf, linkOffered } from './tgLinks'
 import { canShare, shareVideo } from './shareVideo'
@@ -228,25 +227,15 @@ export function CardMenu() {
         close()
         if (now) openListPicker(now.item)
     }
-    const choosePoster = () => {
-        const now = target()
-        close()
-        if (now) openPosterPicker(now.item)
-    }
-    // A card stands for every copy of its video; Rename is written to all of them (the apps' filesOf), found out when the sheet opens.
+    // A card stands for every copy of its video; Fix this video is written to all of them (the apps' filesOf), found out when the sheet opens.
     const copiesOf = (now: Target) => async () => {
         const info = await api.watch(now.item.chatId, now.item.messageId, { sort: settings().sort, minBytes: settings().sizeMin, maxBytes: settings().sizeMax, watched: [], started: [], query: '' })
         return info?.group.length ? info.group : (info?.copies.map((c) => c.item) ?? [])
     }
-    const rename = () => {
+    const fix = () => {
         const now = target()
         close()
-        if (now?.shown != null) openRename(now.item, now.shown, copiesOf(now))
-    }
-    const wrongTitle = () => {
-        const now = target()
-        close()
-        if (now?.shown != null) reportTitle(now.item, now.shown, copiesOf(now))
+        if (now) openFix(now.item, now.shown ?? now.item.title, copiesOf(now))
     }
     const apart = (on: boolean) => {
         const now = target()
@@ -286,13 +275,6 @@ export function CardMenu() {
                             <span>
                                 {t('lists.add_to')}
                                 <small>{t('lists.add_to_detail')}</small>
-                            </span>
-                        </button>
-                        <button class="menu-row" type="button" onClick={choosePoster}>
-                            <Icon icon={Search01Icon} size={22} />
-                            <span>
-                                {t('poster.choose')}
-                                <small>{t('poster.choose_detail')}</small>
                             </span>
                         </button>
                         {/* Save to device (WP-86): the file itself, streamed to the browser's download; never for a chat that restricts saving, nor where the browser cannot. */}
@@ -351,25 +333,14 @@ export function CardMenu() {
                                 </span>
                             </button>
                         </Show>
-                        <Show when={now().shown !== null}>
-                        <button class="menu-row" type="button" onClick={rename}>
+                        {/* Fix this video (the apps' one sheet): the name, the poster match (automatic, a TMDB title, none) and the title report. */}
+                        <button class="menu-row" type="button" onClick={fix}>
                             <Icon icon={Edit02Icon} size={22} />
                             <span>
-                                {t('grid.rename')}
-                                <small>{t('grid.rename_detail')}</small>
+                                {t('fix.title')}
+                                <small>{t('fix.detail')}</small>
                             </span>
                         </button>
-                        {/* Hidden until the title inbox exists (WB28 registers it). */}
-                        <Show when={canReportTitle()}>
-                            <button class="menu-row" type="button" onClick={wrongTitle}>
-                                <Icon icon={InformationCircleIcon} size={22} />
-                                <span>
-                                    {t('titles.menu')}
-                                    <small>{t('titles.menu_detail')}</small>
-                                </span>
-                            </button>
-                        </Show>
-                        </Show>
                         <Show when={now().history}>
                             <button class="menu-row" type="button" onClick={remove}>
                                 <Icon icon={Delete02Icon} size={22} />
@@ -386,7 +357,7 @@ export function CardMenu() {
                 )}
             </Show>
         </dialog>
-        <RenameSheet />
+        <FixSheet />
         </>
     )
 }

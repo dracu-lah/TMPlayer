@@ -27,6 +27,18 @@ fun Updates.configureForAndroid(context: Context) {
 /** The update schedule over this app's settings. Holds no state of its own, so one per caller is fine. */
 fun updateScheduler(context: Context): UpdateScheduler = UpdateScheduler(SettingsStore(context).updatePrefs)
 
+/**
+ * "Check for updates", asked by the viewer (Settings, the update dialog): the release feed past its
+ * six hour wait, or in the Google Play build Play, which also says when it cannot be reached.
+ */
+suspend fun checkUpdatesNow(context: Context) {
+    if (Updates.viaStore) {
+        Store.updates.check(skipped = SettingsStore(context).updatePrefs.skippedVersion(), userAsked = true)
+    } else {
+        updateScheduler(context).checkNow()
+    }
+}
+
 /** The sentence for a download refused because Wi-Fi only is on and this is not Wi-Fi. */
 val UPDATE_WAITS_FOR_WIFI: String get() = L.updateWaitsForWifi
 

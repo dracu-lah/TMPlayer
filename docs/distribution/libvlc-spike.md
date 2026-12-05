@@ -135,17 +135,21 @@ NDK toolchain per build; not done. Sources: <https://f-droid.org/docs/Inclusion_
 
 ## Decisions for the user
 
-- Whether the GitHub APK carries libVLC (`-PtmVlc=true` in the release workflow), and whether
-  only as per-ABI files or in the universal one too. Default until answered: not carried.
-- F-Droid: left out (default), or built from source in the recipe.
+- Whether the GitHub APK carries libVLC. **Answered 2026-12-05 (T9):** every release, preview
+  and Play build carries it in both release ABIs (`vlcBuild` in app/build.gradle.kts defaults to
+  on for those tasks), universal and per-ABI alike, so the player's engine sheet offers VLC.
+- F-Droid: left out (default), or built from source in the recipe. Still left out.
+- Memory on the 32-bit TCL TV (TMP-8H4B: 2 GB, a 192 MB app limit): not measured yet, see the T9
+  handoff. Until it is, Automatic never picks VLC there by itself (no known device entry), so VLC
+  only runs on that TV when the viewer picks it in the engine sheet.
 
 ## Each channel (PR7, 2026-11-15)
 
 | Channel | libVLC in it | Action |
 | --- | --- | --- |
-| GitHub APK (universal and per-ABI) | No, until the user decides | Build with `-PtmVlc=true` once the device checks pass; link the libVLC source in the release notes; per-ABI files only would keep the universal download as it is |
+| GitHub APK (universal and per-ABI) | Yes (T9, 2026-12-05) | Built in by default for release tasks; link the libVLC source (libvlcjni 3.7.7, VLC 3.0.25) in the release notes |
 | F-Droid | No | Leave out (the default). Building libVLC from source in the recipe is the only way in |
-| Google Play (set aside, Phase G) | Possible | Met: 16 KB, no downloaded code, Data safety unchanged ([play.md](play.md)); the AAB gives one ABI per device |
+| Google Play | Yes (T9) | Met: 16 KB, no downloaded code, Data safety unchanged ([play.md](play.md)); the AAB gives one ABI per device |
 | Amazon Appstore | Possible | Same build as Play's store file; most Fire TV sticks run 32-bit `armeabi-v7a`, which libVLC ships (unverified on a stick) |
 | Obtainium, Uptodown, XDA | Follows the GitHub APK | Nothing of their own: they take the GitHub release |
 | winget, AUR, desktop | Not applicable | The desktop plays with mpv (mediamp), no libVLC |

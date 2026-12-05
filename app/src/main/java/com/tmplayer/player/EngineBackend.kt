@@ -3,12 +3,13 @@ package com.tmplayer.player
 import android.view.SurfaceView
 
 /**
- * The few calls [VlcEngine] makes of libVLC (PR2), so the engine's own rules (the states, the
+ * The few calls [BackendEngine] makes of a native engine (libVLC since PR2; libmpv and the
+ * system MediaPlayer since T9, `MpvRuntime`, [SystemBackend]), so the engine's own rules (the states, the
  * tracks by language, a seek before the file is open, what carries over) run on the JVM in the
  * contract test over a stand-in, and the library itself is only touched in `src/vlc`
  * ([VlcRuntime]). Every call is made on the main thread; events are delivered there too.
  */
-interface VlcBackend {
+interface EngineBackend {
 
     /** Opens [source] and starts loading it at [startMs]; [play] is what starts the reading. */
     fun open(source: EngineSource, startMs: Long)
@@ -29,7 +30,7 @@ interface VlcBackend {
     val isPlaying: Boolean
 
     /** The file's soundtracks and subtitles as libVLC lists them (its "Disable" entry left out). */
-    fun tracks(): List<VlcTrack>
+    fun tracks(): List<BackendTrack>
 
     /** libVLC's id of the soundtrack playing, or -1. */
     val audioTrack: Int
@@ -63,26 +64,26 @@ interface VlcBackend {
     val videoWidth: Int
     val videoHeight: Int
 
-    var listener: ((VlcEvent) -> Unit)?
+    var listener: ((BackendEvent) -> Unit)?
 
     /** Lets go of the player, the media and the library instance. Never throws. */
     fun release()
 }
 
 /** One soundtrack or subtitle as libVLC lists it. */
-data class VlcTrack(val id: Int, val type: EngineTrack.Type, val name: String, val language: String?)
+data class BackendTrack(val id: Int, val type: EngineTrack.Type, val name: String, val language: String?)
 
-/** What libVLC says while it plays, cut down to what [VlcEngine] acts on. */
-sealed interface VlcEvent {
-    data object Opening : VlcEvent
-    data class Buffering(val percent: Float) : VlcEvent
-    data object Playing : VlcEvent
-    data object Paused : VlcEvent
-    data object Stopped : VlcEvent
-    data object Ended : VlcEvent
+/** What libVLC says while it plays, cut down to what [BackendEngine] acts on. */
+sealed interface BackendEvent {
+    data object Opening : BackendEvent
+    data class Buffering(val percent: Float) : BackendEvent
+    data object Playing : BackendEvent
+    data object Paused : BackendEvent
+    data object Stopped : BackendEvent
+    data object Ended : BackendEvent
 
     /** libVLC's EncounteredError: it says nothing more than that, so the log has the rest. */
-    data object Error : VlcEvent
-    data object TracksChanged : VlcEvent
-    data object VideoOut : VlcEvent
+    data object Error : BackendEvent
+    data object TracksChanged : BackendEvent
+    data object VideoOut : BackendEvent
 }

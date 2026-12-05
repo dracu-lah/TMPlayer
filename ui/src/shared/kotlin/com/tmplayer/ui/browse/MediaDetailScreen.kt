@@ -681,7 +681,7 @@ internal fun headlineActions(tv: Boolean): Set<DetailAction> =
 
 /**
  * The rest of a phone page's buttons, at its foot and centred: Start over, Remove download, Share,
- * Open elsewhere, the chat, the corrections (Not the same video, Wrong match, Rename) and the
+ * Open elsewhere, the chat, the corrections (Not the same video, Fix this video) and the
  * switch for posters while they are off. Things done now and then, out of the way of Play.
  */
 @OptIn(ExperimentalLayoutApi::class)

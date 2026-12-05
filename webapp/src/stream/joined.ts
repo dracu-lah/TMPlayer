@@ -6,7 +6,8 @@
 //
 // No imports of reader.ts but its types, so a Node test can run it against in-memory pieces.
 import type { MediaFile } from './reader'
-import { bestVideo, blockedVideo, blockerOf, dataOffset, looksLikeZip, zipEntries, type ZipSource } from './zip.ts'
+import { bestVideo, blockedVideo, blockerOf, dataOffset, isVideoName, looksLikeZip, zipEntries, type ZipSource } from './zip.ts'
+import { looksLikeRar, rarWalk } from './rar.ts'
 
 const KiB = 1024
 const MiB = 1024 * KiB
@@ -263,17 +264,44 @@ export class JoinedFile implements MediaFile {
     }
 }
 
-/** Why a video kept in a ZIP cannot play, as the player says it (core's player.zip_*). */
-export type ZipFailure = 'compressed' | 'encrypted' | 'no_video' | 'unreadable'
+/** Why a video kept in a ZIP or a RAR cannot play, as the player says it (core's player.zip_* and player.rar_*; `too_large` and `volumes` are a RAR's alone). */
+export type ZipFailure = 'compressed' | 'encrypted' | 'no_video' | 'unreadable' | 'too_large' | 'volumes'
 
 export class ZipProblem extends Error {
     readonly kind: ZipFailure
-    constructor(kind: ZipFailure, cause?: unknown) {
-        super(`zip: ${kind}`, { cause })
+    /** The archive is a RAR: the sentence is the RAR one. */
+    readonly rar: boolean
+    constructor(kind: ZipFailure, cause?: unknown, rar = false) {
+        super(`${rar ? 'rar' : 'zip'}: ${kind}`, { cause })
         this.kind = kind
+        this.rar = rar
         this.name = 'ZipProblem'
     }
+
+    /** The catalog key of the sentence the player shows. */
+    get key(): (typeof ZIP_KEYS)[ZipFailure] | (typeof RAR_KEYS)[ZipFailure] {
+        return this.rar ? RAR_KEYS[this.kind] : ZIP_KEYS[this.kind]
+    }
 }
+
+const ZIP_KEYS = {
+    compressed: 'player.zip_compressed',
+    encrypted: 'player.zip_encrypted',
+    no_video: 'player.zip_no_video',
+    unreadable: 'player.zip_unreadable',
+    too_large: 'player.zip_unreadable',
+    // A ZIP cut over volumes is read as one stream or not at all: a part missing is unreadable.
+    volumes: 'player.zip_unreadable',
+} as const
+
+const RAR_KEYS = {
+    compressed: 'player.rar_compressed',
+    encrypted: 'player.rar_encrypted',
+    no_video: 'player.rar_no_video',
+    unreadable: 'player.rar_unreadable',
+    too_large: 'player.rar_too_large',
+    volumes: 'player.rar_volumes',
+} as const
 
 /** Pieces of a video missing from the chat: with the first gone nothing starts, a later gap plays up to it (core's player.pieces_*). */
 export class PiecesProblem extends Error {
@@ -305,20 +333,22 @@ function sourceOf(file: JoinedFile): ZipSource {
 }
 
 /**
- * If the joined bytes are a ZIP (their first bytes say so), finds the stored video inside, reading
- * the archive's directory from the end, and shows just that video through the file's window, so the
- * player sees an ordinary video file. Returns whether it did. `expectZip`: the name said ZIP, so
- * anything else is an unreadable archive and not a video to try as it is. Throws ZipProblem with the
- * reason when the archive cannot be read, holds no video, or its video is compressed or locked.
+ * If the joined bytes are a ZIP or a RAR (their first bytes say so), finds the stored video inside,
+ * reading the ZIP's directory from the end or the RAR's block headers from the start, and shows
+ * just that video through the file's window, so the player sees an ordinary video file. Returns
+ * whether it did. `expectZip`: the name said ZIP or RAR, so anything else is an unreadable archive
+ * and not a video to try as it is. Throws ZipProblem with the reason when the archive cannot be
+ * read, holds no video, or its video is compressed, locked or cut over volumes.
  */
 export async function mountZip(file: JoinedFile, expectZip: boolean): Promise<boolean> {
     let head: Uint8Array | null = null
     try {
-        head = await file.read(0, 4)
+        head = await file.read(0, 8)
     } catch (e) {
         if (expectZip) throw new ZipProblem('unreadable', e)
         return false
     }
+    if (looksLikeRar(head)) return mountRar(file)
     if (!looksLikeZip(head)) {
         if (expectZip) throw new ZipProblem('unreadable')
         return false
@@ -338,6 +368,33 @@ export async function mountZip(file: JoinedFile, expectZip: boolean): Promise<bo
         file.window(start, video.uncompressedSize)
     } catch (e) {
         throw new ZipProblem('unreadable', e)
+    }
+    return true
+}
+
+/** The RAR case of [mountZip]: the block headers say where the stored video's bytes are, no directory at the end. */
+async function mountRar(file: JoinedFile): Promise<boolean> {
+    const problem = (kind: ZipFailure, cause?: unknown) => new ZipProblem(kind, cause, true)
+    const source = sourceOf(file)
+    const walked = await rarWalk(source)
+    if (walked.kind === 'huge') throw problem('too_large')
+    if (walked.kind === 'locked') throw problem('encrypted')
+    if (walked.kind !== 'entries') throw problem('unreadable')
+    const entries = walked.entries
+    // The video lies across volumes: stored or not, the bytes after this archive are in others.
+    const volumes = entries.filter((e) => e.split && isVideoName(e.name))
+    if (volumes.length) throw problem('volumes')
+    const video = bestVideo(entries)
+    if (!video || video.uncompressedSize <= 0) {
+        const blocked = blockedVideo(entries)
+        throw problem((blocked ? blockerOf(blocked) : null) ?? 'no_video')
+    }
+    const start = entries.find((e) => e === video)?.dataStart
+    if (start === undefined || start < 0 || video.uncompressedSize > file.joinedSize - start) throw problem('unreadable')
+    try {
+        file.window(start, video.uncompressedSize)
+    } catch (e) {
+        throw problem('unreadable', e)
     }
     return true
 }

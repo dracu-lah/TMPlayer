@@ -50,6 +50,7 @@ import { clearLogs, sizeText } from './logs'
 import { forgetLinks } from './ui/tgLinks'
 import { forgetSubmaker } from './submakerBase'
 import { askConfirm } from './ui/Confirm'
+import { boundedLogOut } from './ui/boundedLogOut'
 import { leavingPage } from './ui/modalHistory'
 import { showToast } from './ui/Toast'
 import { t } from './i18n'
@@ -238,21 +239,36 @@ export const addingHere = () => activeProfile()?.state === 'adding' && book().pr
 
 // ---- Signing out ----
 
+/** How long the page waits for the worker's logout (the worker itself waits for Telegram 5 s) before it signs out here only. */
+export const LOG_OUT_PAGE_WAIT_MS = 15_000
+
+/**
+ * Tells Telegram this session ends, and always comes back (GitHub #25): a worker that does not answer
+ * or a line that will not come up ends the wait after [LOG_OUT_PAGE_WAIT_MS], and the sign out goes on
+ * here only. True when Telegram confirmed. Never throws.
+ */
+export async function endTelegramSession(waitMs = LOG_OUT_PAGE_WAIT_MS): Promise<boolean> {
+    const told = await boundedLogOut(() => api.logOut(), waitMs)
+    if (!told) console.warn('log out was not confirmed; signing out on this device only')
+    return told
+}
+
 /**
  * Sign out of this profile while others stay: Telegram is told (at most 5 s), then its session,
  * its lists, places, picks and caches go from this browser, and the page opens the picker (or the
  * one profile left, when it has no PIN). The device's settings and every other profile stay.
  */
-export async function signOutThisProfile(then: Intent | null = { kind: 'notice', text: 'removed' }) {
+export async function signOutThisProfile(then?: Intent | null) {
     await leave()
-    await api.logOut().catch(() => {})
+    const told = await endTelegramSession()
     stopSession()
     await wipeLocal(activeId)
     clearLogs()
     forgetLinks()
     const next = B.removeProfile(freshBook(), activeId)
     saveBook(next)
-    leaveIntent(then)
+    // Telegram did not confirm: the line after the reload says the account may still be signed in there.
+    leaveIntent(then === undefined ? { kind: 'notice', text: told ? 'removed' : 'hereOnly' } : then)
     // Done: the work is no longer pending, and nothing stays unlocked.
     setPending(null)
     relock()
@@ -264,7 +280,7 @@ export async function signOutThisProfile(then: Intent | null = { kind: 'notice',
  * this browser kept goes. Its record stays with the identity emptied: the normal sign in.
  */
 export async function signOutLast() {
-    await api.logOut().catch(() => {})
+    const told = await endTelegramSession()
     await clearAll()
     // The remembered online subtitles and their copies are the account's: none stays for the next one (HX25).
     await wipeAllPicks()
@@ -272,6 +288,7 @@ export async function signOutLast() {
     keepPhoto(activeId, null)
     relock()
     saveBook(B.removeProfile(freshBook(), activeId))
+    if (!told) showToast({ kind: 'info', text: t('accounts.signed_out_here_only') })
 }
 
 /**
@@ -421,7 +438,7 @@ async function continueRemoveAll() {
     }
     const rest = book.profiles.filter((p) => p.id !== activeId)
     await leave()
-    await api.logOut().catch(() => {})
+    await endTelegramSession()
     stopSession()
     await wipeLocal(activeId)
     clearLogs()
@@ -442,7 +459,7 @@ export function showCarriedNotice() {
     const intent = peekIntent()
     if (intent?.kind !== 'notice') return
     takeIntent()
-    const text = { same: t('accounts.same_account'), removed: t('accounts.signed_out_toast'), cancelled: t('accounts.add_cancelled'), failed: t('accounts.signout_failed'), deleted: t('accounts.removed_toast') }[intent.text]
+    const text = { same: t('accounts.same_account'), removed: t('accounts.signed_out_toast'), hereOnly: t('accounts.signed_out_here_only'), cancelled: t('accounts.add_cancelled'), failed: t('accounts.signout_failed'), deleted: t('accounts.removed_toast') }[intent.text]
     // A line a reload carried over: the removals are done things, a failure is an error, the rest are notes.
     showToast({ kind: intent.text === 'failed' ? 'error' : intent.text === 'removed' || intent.text === 'deleted' ? 'success' : 'info', text })
 }
@@ -535,7 +552,7 @@ async function refuseSame() {
     const from = addingFrom()
     const wasNew = activeProfile()?.userId == null
     closeWrites()
-    await api.logOut().catch(() => {})
+    await endTelegramSession()
     stopSession()
     if (activeProfile()?.state === 'adding') {
         await wipeLocal(activeId)

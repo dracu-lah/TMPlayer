@@ -405,7 +405,9 @@ class ScreenAuditShotsTest {
                 AuditScreen("dlg-whatsnew") { over { WhatsNewPopup(onClose = {}) }() },
                 AuditScreen("dlg-language") { over { LanguagePopup(settings, onClose = {}) }() },
                 AuditScreen("dlg-support") { over { SupportPopup(onClose = {}) }() },
-                AuditScreen("dlg-rename") { over { RenameDialog("Night Train (2019) 1080p", onSave = {}, onDismiss = {}) }() },
+                AuditScreen("dlg-fix") {
+                    over { FixVideoDialog(com.tmplayer.ui.browse.rememberFixVideoState(fixFixture(), null, null, true), onSave = {}, onDismiss = {}) }()
+                },
                 AuditScreen("dlg-update") {
                     over {
                         UpdatePopup(

@@ -128,7 +128,7 @@ class PauseControlsRowTest {
         playing = true
         controls.resumed(PauseControls.hideAfterResumeMs(controls.timeoutMs, downBeforePause = false))
         controls.onPlayingChanged()
-        idle(2_000)
+        idle(4_000)
         assertTrue(controls.visible)
         idle(2_000)
         assertFalse(controls.visible)

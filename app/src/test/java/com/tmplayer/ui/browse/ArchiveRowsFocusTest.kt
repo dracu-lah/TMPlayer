@@ -9,7 +9,9 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.test.ExperimentalTestApi
+import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertIsFocused
+import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performKeyInput
@@ -107,6 +109,14 @@ class ArchiveRowsFocusTest {
         assertTrue(explained.last(), explained.last().contains("password"))
         press(Key.DirectionUp)
         rule.onNodeWithText("Night.Train.2019.1080p.part2.rar").assertIsFocused()
+    }
+
+    @Test
+    fun `each archive row wears the shared badge`() {
+        open(noVideos = false)
+        // Archives.badge: RAR for a whole archive and for a .part2.rar volume, 7z for a 7z.
+        rule.onAllNodesWithText("RAR \u00B7 ", substring = true).assertCountEquals(2)
+        rule.onAllNodesWithText("7z \u00B7 ", substring = true).assertCountEquals(1)
     }
 
     @Test

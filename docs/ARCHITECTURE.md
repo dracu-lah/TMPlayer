@@ -22,7 +22,8 @@ decoder for the picture, refuses it or fails to start it: then the FFmpeg extens
 itself (see "Decoder fallback" below). The extension carries software decoders for old and exotic
 formats too (docs/BUILDING.md lists them).
 
-A build made with `-PtmVlc=true` (never F-Droid's) adds libVLC as a second engine (PR2): the
+Every release, preview and Play build (since T9; a debug build with `-PtmVlc=true`; never
+F-Droid's) adds libVLC as a second engine (PR2): the
 `Engine` interface (`ExoEngine`, `VlcEngine`) behind the same overlay, with `VlcEngine` also a
 Media3 `Player` (`VlcPlayer`) so the controls, the track picker and the media session drive it
 unchanged. `EngineSelector` (core) picks the engine; VLC reads a stream from `LoopbackStream` on
@@ -107,6 +108,72 @@ two watches' tests); `RemedyRunner` and `DecoderPolicy` in `:app` are the glue.
   flags and the output format), by class and short video tag, so a bad device can be told from a bad
   file. The presses are not offered while a cast session runs.
   A real device is the only proof that a remedy fixes a given chip: `private/PLAYBACK-TEST-MATRIX.md`.
+
+### Engine switch (T9)
+
+The viewer can change how a video is decoded while it plays, the way MX Player's HW / HW+ / SW
+chip does. The pieces are pure and tested in `core` (`EngineSwitch.kt`: `EnginePick`,
+`EnginePicks`, `EngineCaps`, `LagWatch`; `EngineSelector` reads the pick); the player only wires
+them.
+
+- **The chip.** A short label of what plays (`HW`, `SW`, `VLC`, `MPV`, `SYS`) on the phone's top
+  bar beside More; on a TV in the top right corner, reached with Up from the scrub bar (after the
+  skip pill when that is up) and left with Down; on the desktop in the player's top bar (mpv
+  there: `HW` or `SW`, mpv's `hwdec`). Hidden while a cast runs (the TV decodes then); for a
+  video in pieces, which only ExoPlayer joins, the sheet offers HW and SW only.
+- **The sheet.** One line per engine with what it is and what it gives up (`EngineCaps`), the one
+  playing ticked; an engine this build or device does not have stays listed, greyed, with why
+  (not in this build, not for this processor, stopped here before). Under the lines, "Use for all
+  videos on this device". Picking applies at once from the same moment (`moveToEngine` with
+  `EngineCarry`: position, play or pause, audio and subtitle language, speed, volume); the HW and
+  SW lines rebuild ExoPlayer with the FFmpeg video renderer first or last
+  (`DecoderPolicy.extensionMode`), so a pick is honoured whole, not through the decoder gate.
+- **Which engine plays** (`EngineSelector.choose`, first that applies): the 3D view keeps
+  ExoPlayer; this video's pick; the device pick ("Use for all videos on this device"); Settings'
+  engine (Automatic, ExoPlayer, VLC, which travels in a backup as before); the automatic rules. A
+  picked engine that is missing here, failed to load, or crashed natively here
+  (`EngineCrashes.AUTOMATIC_LIMIT`, counted per engine by `EngineCrashWatch`) plays in ExoPlayer
+  with the reason said on the chip's sheet, and the pick stays stored for a device that gains it.
+- **What is stored.** Three device keys, never synced and left out of backups
+  (`BackupCoverageTest`, `AccountKeys.DEVICE`): `engine_picks`, one bounded line of
+  `<chat>_<message>=<pick>` for the last 300 videos picked (oldest dropped, a bad entry skipped);
+  `engine_device_pick`; `lag_quiet`, the last 300 videos whose lag offer was dismissed. A device's
+  decoders say what plays well, so another device must decide afresh.
+- **The lag offer** (`LagWatch`). While a picture plays in ExoPlayer on the device decoder: 30 or
+  more dropped frames within 10 s, in two windows in a row, or one stall (playing, ready, not
+  buffering, the position still for 4 s; Media3's own `STUCK_PLAYING_NOT_PROGRESSING` at 10 s is
+  the late backstop) raises one toast, "Choppy? Try software decoder", with a one tap button that
+  moves this video to SW. Never silent (it is a toast with a button, on TV focused), at most once
+  per video per session, and never again for a video once dismissed (`lag_quiet`). Not on SW (the
+  stutter offer of a lighter copy covers that), not during a seek's first 3 s, not while hidden.
+- **Fallback when an engine fails.** Missing library: not offered. Load failure
+  (`VlcRuntime.backend` null): marked for this version, the video goes on in
+  ExoPlayer HW with a toast. Native crash: the mark (`EngineMark`) is read at the next start, counted
+  per engine, and the next video starts on ExoPlayer. Decoding error in a picked engine: the status
+  sheet offers ExoPlayer HW. The remedy ladder and the automatic switch to VLC stay as they were and
+  never override a pick.
+
+Engine matrix (what each can do in TMPlayer; "device" means as the TV or phone can):
+
+| | ExoPlayer HW | ExoPlayer SW | libVLC | libmpv (arm64) | System MediaPlayer |
+| --- | --- | --- | --- | --- | --- |
+| Builds | all | all | GitHub, Play (not F-Droid) | none yet (`MpvRuntime`: FFmpeg library names clash with NextLib's) | all |
+| Subtitles | the app's (styles, lift, offsets) | the app's | libass draws, offsets yes, the app's styles no | libass draws, offsets yes, the app's styles no | none in this pass |
+| Audio tracks | yes | yes | yes | yes | yes (`getTrackInfo`) |
+| Speed | yes | yes | yes | yes | yes (API 23 `PlaybackParams`) |
+| Seek | exact | exact | yes | yes | yes (to a key frame below API 26) |
+| HDR10 | device | shown as SDR | MediaCodec, unverified | `hwdec=mediacodec`, unverified | device |
+| Dolby Vision | device | no | no (base layer) | no | device |
+| Passthrough | yes | yes | yes | no in this pass | no |
+| Picture in picture | yes | yes | yes | yes | yes |
+| Casting | hands over | hands over | hands over | hands over | hands over |
+| A video not all downloaded | `TdDataSource` | `TdDataSource` | `LoopbackStream` | `LoopbackStream` | `LoopbackStream` |
+| A video in pieces, 3D, picture turn, remedy ladder, stutter report | yes | yes | no | no | no |
+
+A video still downloading reaches VLC, mpv and the system player through `LoopbackStream` on
+127.0.0.1, so it needs a known size and a chat that allows saving (`vlcCanTake`); otherwise those
+lines are greyed with that reason. What ships where is in `docs/distribution/libvlc-spike.md`
+(each channel) and `THIRD_PARTY_NOTICES.md`.
 
 ### Container reader
 
@@ -269,8 +336,41 @@ in a release yet: keep this table in step with the code when it ships.
 | Language lists | Settings, Subtitles and audio: the preferred audio and subtitle languages are ordered lists, the first match wins (`LanguageOrder`, stored as codes joined with a comma in the old keys, so one code is a list of one); Media3 and mpv take the whole list | Left and Right move a language, OK removes it after asking | Move up, Move down and Remove on each row | no language setting yet | none |
 | Status corner | `GlobalStatusLine` (`ui/shared`): Updating after 2 s, Telegram is slow to answer with Retry after 60 s, a wait Telegram asked for with its seconds, and a sync that needs the viewer (once per kind per day, through `HintRegistry`); connection states win | words only in the pill corner, never focusable | a pill under the top edge | `WorkStatusLine` (WP-98) | none |
 | Trailers | `TrailerOpener` (`ui/shared`, provided through `LocalTrailerOpener`) plays a trailer in YouTube's embed (youtube-nocookie.com) in a WebView player (`app/.../ui/trailer/`); iPhone and iPad: `docs/IOS.md` | the same, full screen, driven by the remote | `desktop/.../trailer/`: Chromium by JCEF, downloaded once with consent | `webapp/src/ui/TrailerSheet.tsx`, an iframe | none |
+| Updates | GitHub build: checks `tmplayer.org/latest.json` and installs the APK itself (`Updates`, `SelfInstaller`); F-Droid build: none, the store updates it; Google Play build: Play's In-App Updates through `StoreUpdates` (see "Updates by store" below), no GitHub check, no `REQUEST_INSTALL_PACKAGES` | the same three builds; the Play dialog is reachable by the remote | the app's own updater (`SelfUpdate`) | the site is the latest version | none |
 | Archives and pieces | stored ZIPs and pieces play; other archives are listed greyed with the reason | the same | the same | the same, read in the browser | none |
 | Audio files | none: videos only, music, audio files and voice messages are never listed (`VideosOnlyTest`); a video's sound plays on with the screen off when that setting is on | none | none | none | none |
+
+### Updates by store
+
+Three Android builds, three ways to stay current, one "update waiting" dot, pill and dialog:
+
+- **GitHub build** (the default): `Updates` (`:core`) asks the release feed, `SelfInstaller` hands the
+  APK to Android's installer. `BuildConfig.UPDATE_CHECK` is true.
+- **F-Droid build** (`-PtmFdroid=true`): `UPDATE_CHECK` false, nothing is drawn, F-Droid updates it.
+- **Google Play build** (`-PtmPlay=true`): Play bans an app that updates itself any other way, so
+  `UPDATE_CHECK` is false and `src/play/AndroidManifest.xml` removes `REQUEST_INSTALL_PACKAGES`.
+  `BuildConfig.STORE_UPDATES` is true, which makes `App` install a `PlayStoreUpdates`
+  (`app/src/playlib`, created by `createStoreUpdates` in `src/play`) behind the `StoreUpdates`
+  interface (`app/.../data/StoreUpdates.kt`). Every other build gets `NoStoreUpdates` and has no
+  Play code at all: the library is an `implementation` dependency of the Play build only (a test
+  dependency elsewhere, where `FakeAppUpdateManager` drives `PlayStoreUpdatesTest`).
+
+`PlayStoreUpdates` reports into the same state the GitHub updater uses, through
+`Updates.storeState` (it is ignored unless `Updates.viaStore`), so `offeredUpdate` in `MainActivity`
+(the dot and pill), the version line and Settings need no second path. Play reports a version
+code only, which `ReleaseVersion.fromAndroidCode` turns back into the name. The rules
+(`StoreUpdatePolicy`, pure): flexible by default (Play asks consent, downloads in the background,
+`UpdateState.Downloaded` waits for "Restart to update"); immediate only for priority 4 and 5 (set
+with `inAppUpdatePriority` through the Play Developer API) or when flexible is not allowed, and
+then it cannot be skipped; the dialog opens by itself only after 3 days of staleness or at
+priority 3 and above, the dot shows at once; an immediate update in progress is resumed on
+resume, a downloaded one asks again once per launch. No Play on the device (`ERROR_API_NOT_AVAILABLE`,
+`ERROR_PLAY_STORE_NOT_FOUND`, a copy Play did not install) is silent at launch and asked no more
+that run; the Settings button says why. The consent screen's launcher is registered by
+`MainActivity`, so a result that comes after the dialog closed is still heard. `StoreUpdateDialog`
+is the same card as `UpdateDialog` with the store's words, on the phone, the tablet and the TV
+(first button focused, the remote steps along). Settings keeps its check row and update row in
+the Play build and drops the GitHub-only switches (`SettingsNeed.UpdateFeed`).
 
 ## Constraints the design answers to
 

@@ -44,7 +44,8 @@ data class TouchPrefs(
         /** Zero is "off". */
         val HOLD_CHOICES = listOf(0f, 1.5f, 2f, 3f)
 
-        const val TIMEOUT_DEFAULT_MS = 3_500L
+        /** 5 s since T5 (2026-12-05); a stored choice, even 3.5 s, stays. */
+        const val TIMEOUT_DEFAULT_MS = 5_000L
 
         /** Brightness steps of the player's page and the share of the system's own, in per cent (WP-27). */
         const val BRIGHTNESS_STEP = 10

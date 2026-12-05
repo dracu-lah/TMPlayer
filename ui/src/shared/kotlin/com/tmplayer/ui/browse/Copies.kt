@@ -738,3 +738,52 @@ fun TelegramQualityLine(item: MediaItem) {
         }
     }
 }
+
+/**
+ * One plain line for each tag the listed [copies] carry in their names (WEB-DL, HDRip, AV1, HEVC,
+ * HDR...), source first, then the format, then the colour range, each once, in the order a copy
+ * first shows it. The Copies list reads like a spec sheet to someone who never met "WEB-DL", and
+ * rows that differ only by size gave no hint which to pick (T5). Tags no line knows are left out.
+ */
+fun copyTagNotes(copies: List<MediaItem>, s: Messages): List<String> {
+    val facts = copies.map { MediaFacts.read(it.fileName.ifBlank { it.title }, it.width, it.height) }
+    val notes = ArrayList<String>()
+    fun note(line: String?) {
+        if (line != null && line !in notes) notes.add(line)
+    }
+    facts.forEach { f ->
+        note(
+            when (f.source) {
+                "WEB-DL" -> s.detailCopyTagWebDl
+                "WEBRip" -> s.detailCopyTagWebrip
+                "Blu-ray" -> s.detailCopyTagBluray
+                "HDTV" -> s.detailCopyTagHdtv
+                "HDRip" -> s.detailCopyTagHdrip
+                "DVD" -> s.detailCopyTagDvd
+                else -> null
+            },
+        )
+    }
+    facts.forEach { f ->
+        note(
+            when (val codec = f.videoCodec) {
+                "HEVC" -> s.detailCopyTagHevc
+                "H.264" -> s.detailCopyTagH264
+                "AV1" -> s.detailCopyTagAv1
+                "VP9" -> s.detailCopyTagVp9
+                "XviD", "DivX" -> s.detailCopyTagOldCodec(codec)
+                else -> null
+            },
+        )
+    }
+    facts.forEach { f ->
+        note(
+            when (val range = f.dynamicRange) {
+                "Dolby Vision" -> s.detailCopyTagDolbyVision
+                "HDR10+", "HDR10", "HDR" -> s.detailCopyTagHdr(range)
+                else -> null
+            },
+        )
+    }
+    return notes
+}

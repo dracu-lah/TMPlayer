@@ -296,7 +296,8 @@ export const api = {
         return me(await tg.checkPassword(password))
     },
 
-    async logOut(_: Ctx): Promise<void> {
+    /** True when Telegram confirmed the logout; false when it did not answer in time or refused (this device forgets the account anyway). */
+    async logOut(_: Ctx): Promise<boolean> {
         // A session Telegram ended answers auth.logOut with a 401, or over a line that will not
         // come up never answers (HX23): either way this device forgets the account, rather than
         // keeping a session that opens signed in and is refused on every call.
@@ -309,6 +310,7 @@ export const api = {
         thumbnails.clear()
         forgetAll()
         warmedDcs.clear()
+        return told
     },
 
     /** Every chat outside the archive, pinned first; pages of it arrive as `ChatsEvent`s while it loads. */

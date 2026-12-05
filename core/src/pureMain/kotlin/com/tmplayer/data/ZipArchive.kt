@@ -20,6 +20,13 @@ data class ZipEntry(
     /** Where the entry's local header starts in the joined stream. */
     val headerOffset: Long,
     val encrypted: Boolean,
+    /**
+     * Where the entry's bytes begin in the joined stream, when the format says so itself (a RAR's
+     * block headers, [RarArchive]); -1 for a ZIP, whose local header has to be read for it.
+     */
+    val dataStart: Long = -1,
+    /** A RAR entry that carries on in another volume: its bytes here are only a part. */
+    val split: Boolean = false,
 ) {
     val isDirectory: Boolean get() = name.endsWith('/')
 
@@ -42,7 +49,7 @@ enum class ZipBlocker { Compressed, Encrypted }
  * The answer [ZipArchive.inspect] gives: [entry] is the video to play for [Kind.Playable], and the
  * entry that would have been (the reason) for a compressed or locked archive.
  */
-data class ZipVerdict(val kind: Kind, val entry: ZipEntry? = null) {
+data class ZipVerdict(val kind: Kind, val entry: ZipEntry? = null, val rar: Boolean = false) {
     enum class Kind {
         /** A stored video: it plays straight out of the archive. */
         Playable,
@@ -61,17 +68,23 @@ data class ZipVerdict(val kind: Kind, val entry: ZipEntry? = null) {
 
         /** Not a ZIP, cut short, a piece missing or the bytes unreachable. */
         Unreadable,
+
+        /** A RAR whose video is cut over several volumes: no player reads through their headers. */
+        Volumes,
     }
 
     /** The sentence the player shows for this verdict, or null for [Kind.Playable]. */
     val reason: String?
-        get() = when (kind) {
-            Kind.Playable -> null
-            Kind.Compressed -> com.tmplayer.i18n.L.playerZipCompressed
-            Kind.Encrypted -> com.tmplayer.i18n.L.playerZipEncrypted
-            Kind.TooLarge -> com.tmplayer.i18n.L.playerZipTooLarge
-            Kind.NoVideo -> com.tmplayer.i18n.L.playerZipNoVideo
-            Kind.Unreadable -> com.tmplayer.i18n.L.playerZipUnreadable
+        get() = with(com.tmplayer.i18n.L) {
+            when (kind) {
+                Kind.Playable -> null
+                Kind.Compressed -> if (rar) playerRarCompressed else playerZipCompressed
+                Kind.Encrypted -> if (rar) playerRarEncrypted else playerZipEncrypted
+                Kind.TooLarge -> if (rar) playerRarTooLarge else playerZipTooLarge
+                Kind.NoVideo -> if (rar) playerRarNoVideo else playerZipNoVideo
+                Kind.Unreadable -> if (rar) playerRarUnreadable else playerZipUnreadable
+                Kind.Volumes -> playerRarVolumes
+            }
         }
 
     /** Whether trying again could change the answer: only a directory that could not be read. */
@@ -141,7 +154,8 @@ object ZipArchive {
             return ZipVerdict(ZipVerdict.Kind.Unreadable)
         }
         if (loaded.huge) return ZipVerdict(ZipVerdict.Kind.TooLarge)
-        val entries = loaded.entries ?: return ZipVerdict(ZipVerdict.Kind.Unreadable)
+        // Not a ZIP: a stored video in a RAR plays the same way ([RarArchive]), found by its signature.
+        val entries = loaded.entries ?: return rarOrUnreadable(source)
         bestVideo(entries)?.let { return ZipVerdict(ZipVerdict.Kind.Playable, it) }
         val blocked = blockedVideo(entries)
         return when (blocked?.blocker) {
@@ -149,6 +163,17 @@ object ZipArchive {
             ZipBlocker.Compressed -> ZipVerdict(ZipVerdict.Kind.Compressed, blocked)
             null -> ZipVerdict(ZipVerdict.Kind.NoVideo)
         }
+    }
+
+    private suspend fun rarOrUnreadable(source: ZipSource): ZipVerdict {
+        val head = try {
+            source.read(0, 8)
+        } catch (cancelled: kotlinx.coroutines.CancellationException) {
+            throw cancelled
+        } catch (failure: Throwable) {
+            null
+        }
+        return if (head != null && RarArchive.looksLikeRar(head)) RarArchive.inspect(source) else ZipVerdict(ZipVerdict.Kind.Unreadable)
     }
 
     /** The directory read, or why it was not: [huge] is an archive named and left alone, not a broken one. */
@@ -252,6 +277,8 @@ object ZipArchive {
      */
     suspend fun dataOffset(source: ZipSource, entry: ZipEntry): Long? {
         if (!entry.streamable) return null
+        // A RAR's headers say where the bytes are: only that they lie inside the archive is checked.
+        if (entry.dataStart >= 0) return entry.dataStart.takeIf { entry.uncompressedSize <= source.size - it }
         val header = source.read(entry.headerOffset, LOCAL_MIN) ?: return null
         if (header.size < LOCAL_MIN || u32(header, 0) != SIG_LOCAL) return null
         val start = entry.headerOffset + LOCAL_MIN + u16(header, 26) + u16(header, 28)

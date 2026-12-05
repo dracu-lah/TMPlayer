@@ -144,7 +144,7 @@ class GlobalStatusTvFocusTest {
         Triple("a newer sync file", GlobalLine.SyncNeedsYou(SyncStatus.Kind.TooNew), "Sync needs you" to L.stateSyncNeedsYouTv(name = rowName)),
         Triple("an unreadable sync file", GlobalLine.SyncNeedsYou(SyncStatus.Kind.Unreadable), "Sync needs you" to L.stateSyncNeedsYouTv(name = rowName)),
         Triple("another account", GlobalLine.SyncNeedsYou(SyncStatus.Kind.OtherAccount), "Sync needs you" to L.stateSyncNeedsYouTv(name = rowName)),
-        Triple("three failed tries", GlobalLine.SyncNeedsYou(SyncStatus.Kind.Failed), "Sync stopped" to L.stateSyncStoppedTv(name = rowName)),
+        Triple("three failed tries", GlobalLine.SyncNeedsYou(SyncStatus.Kind.Failed), "Sync failing" to L.stateSyncFailingTv(name = rowName)),
     )
 
     @Test
@@ -263,13 +263,13 @@ class GlobalStatusTvFocusTest {
     }
 
     @Test
-    fun `the three failures line says Sync stopped, and where the way out is for a screen reader, since no button is drawn`() {
+    fun `the three failures line says Sync failing, and where the way out is for a screen reader, since no button is drawn`() {
         screen()
         sync = stopped
         line = GlobalLine.SyncNeedsYou(SyncStatus.Kind.Failed)
         rule.waitForIdle()
-        rule.onNode(hasText("Sync stopped")).assertExists()
-        rule.onNode(hasContentDescription(L.stateSyncStoppedTv(name = rowName))).assertExists()
+        rule.onNode(hasText("Sync failing")).assertExists()
+        rule.onNode(hasContentDescription(L.stateSyncFailingTv(name = rowName))).assertExists()
         assertWordsOnly()
     }
 
@@ -289,8 +289,9 @@ class GlobalStatusTvFocusTest {
         val pill = rule.onNodeWithTag("global").getBoundsInRoot()
         assertTrue("one line in a narrow slot, ${pill.bottom - pill.top} tall", pill.bottom - pill.top <= 48.dp)
         assertTrue("never wider than the slot, ${pill.right - pill.left}", pill.right - pill.left <= 120.dp)
-        rule.onNode(hasText("Sync")).assertExists()
+        // The short words whole when they fit ("Sync failing" is narrower than the old "Sync stopped"), else the first word.
+        rule.onNode(hasText("Sync") or hasText(L.stateSyncFailingShortTv)).assertExists()
         rule.onAllNodes(hasText("\u2026", substring = true)).assertCountEquals(0)
-        rule.onNode(hasContentDescription(L.stateSyncStoppedTv(name = rowName))).assertExists()
+        rule.onNode(hasContentDescription(L.stateSyncFailingTv(name = rowName))).assertExists()
     }
 }

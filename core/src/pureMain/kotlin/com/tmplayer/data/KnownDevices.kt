@@ -7,10 +7,16 @@ import com.tmplayer.player.RemedyLadder
 import com.tmplayer.player.RemedyPlan
 import com.tmplayer.player.Rung
 
-/** The engine that plays a video in the app on Android: Media3 ExoPlayer, or libVLC (PR2). */
+/**
+ * The engine that plays a video in the app on Android: Media3 ExoPlayer, libVLC (PR2), libmpv or
+ * the system's own MediaPlayer (T9, picked in the player's engine sheet only: the device feed and
+ * Settings name ExoPlayer or VLC).
+ */
 enum class PlayerEngine(val key: String) {
     ExoPlayer("exoplayer"),
     Vlc("vlc"),
+    Mpv("mpv"),
+    System("system"),
     ;
 
     companion object {
@@ -261,7 +267,8 @@ object KnownDevices {
     }
 
     private fun entryOf(entry: JSONObject): KnownDevice? {
-        val engine = PlayerEngine.ofKey(entry.opt("engine") as? String)
+        // The feed may only prefer ExoPlayer or VLC: the other engines are the viewer's to pick (T9).
+        val engine = PlayerEngine.ofKey(entry.opt("engine") as? String)?.takeIf { it == PlayerEngine.ExoPlayer || it == PlayerEngine.Vlc }
         val decoder = DecoderHint.ofKey(entry.opt("decoder") as? String)
         val tunneling = entry.opt("tunneling") as? Boolean
         val async = entry.opt("async") as? Boolean

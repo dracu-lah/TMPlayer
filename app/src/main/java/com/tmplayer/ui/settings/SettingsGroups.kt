@@ -70,7 +70,9 @@ internal fun LazyListScope.settingsGroups(build: LazyListScope.() -> Unit) {
                         Modifier
                             .fillMaxWidth()
                             .padding(top = if (place.first) GROUP_GAP else 0.dp, bottom = if (place.last) GROUP_GAP else 0.dp)
-                            .groupedCard(place),
+                            // Full width on a phone: a line that starts at the words and ends at the
+                            // card's edge read as a broken border (user, 2026-12-03).
+                            .groupedCard(place, dividerStart = 0.dp),
                     ) {
                         entry.content(this@item)
                     }

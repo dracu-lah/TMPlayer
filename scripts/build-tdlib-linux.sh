@@ -2,15 +2,18 @@
 # Builds TDLib's JNI library, libtdjsonjava.so, for the desktop Linux build so that it runs on
 # glibc 2.35 (Ubuntu 22.04, Pop!_OS 22.04, Mint 21; issue #30).
 #
-# The library that comes inside tdl-coroutines-jvm-15.0.0.jar (linux/x64/libtdjsonjava.so) was
-# built on Ubuntu 24.04 with GCC 13: it asks for glibc 2.38 through one symbol (__isoc23_strtol,
+# The library that came inside tdl-coroutines-jvm-15.0.0.jar (linux/x64/libtdjsonjava.so) was
+# built on Ubuntu 24.04 with GCC 13: it asked for glibc 2.38 through one symbol (__isoc23_strtol,
 # the C23 alias the 2.38 headers pick) and for GLIBCXX_3.4.32 / CXXABI_1.3.9 from the system's
-# libstdc++. Ubuntu 22.04 has glibc 2.35 and GLIBCXX up to 3.4.30, so sign in never starts there.
+# libstdc++. Ubuntu 22.04 has glibc 2.35 and GLIBCXX up to 3.4.30, so sign in never started there.
+# From 16.0.0 upstream builds on Ubuntu 22.04 (its #165; the 17.0.0 jar's library needs GLIBC_2.34
+# and GLIBCXX_3.4.29), but this build is kept: it is reproducible, smoke tested, and needs no
+# GLIBCXX_ from the system at all.
 #
 # This script builds the same library from the same source on an Ubuntu 22.04 base, with the C++
 # runtime linked in statically:
-#   - Source: tdl-coroutines 15.0.0 pins its `td` submodule to g000sha256/TDLib at the commit below
-#     (TDLib 1.8.67). The jar's library carries the same commit hash and version string, so the
+#   - Source: tdl-coroutines 17.0.0 pins its `td` submodule to g000sha256/TDLib at the commit below
+#     (TDLib 1.8.69). The jar's library carries the same commit hash and version string, so the
 #     TL schema the Kotlin API was generated from is exactly the one built here. The archive is
 #     fetched from GitHub's permanent address for that commit and checked against its SHA-256.
 #   - Steps: the ones tdl-coroutines' "Build JVM Linux x64" job runs (see
@@ -35,11 +38,11 @@ if [ "${1:-}" = "--no-smoke" ]; then
   smoke=false
 fi
 
-TDL_VERSION="15.0.0"
-TD_COMMIT="bc9c263e2bfee06aaab41e82db51a103376030bc"
-TD_VERSION="1.8.67"
+TDL_VERSION="17.0.0"
+TD_COMMIT="0e88653dcbf4e44c73cb655a05b58cd749a91169"
+TD_VERSION="1.8.69"
 TD_URL="https://github.com/g000sha256/TDLib/archive/$TD_COMMIT.tar.gz"
-TD_SHA256="aab8cc1897b7781b131888b28860a2cf414ed6c3976881fef0372e48ae975d84"
+TD_SHA256="8741e5f6a8258afe74f26d1c00d109ab6752f4f73ba6cf55177ec6fb78f26f04"
 
 root=$(CDPATH= cd -- "$(dirname -- "$0")/.." && pwd)
 here="$root/natives/tdlib-linux"

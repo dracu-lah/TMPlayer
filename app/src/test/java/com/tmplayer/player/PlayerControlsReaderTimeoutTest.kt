@@ -88,7 +88,7 @@ class PlayerControlsReaderTimeoutTest {
     @Config(sdk = [35], qualifiers = "w411dp-h891dp-port-night-xhdpi")
     fun `without a reader the row goes after its usual time`() {
         val shown = open(touchExploration = false)
-        idleFor(3_500L + 1_500)
+        idleFor(5_000L + 1_500)
         assertFalse(shown.controls.visible)
     }
 
@@ -96,9 +96,9 @@ class PlayerControlsReaderTimeoutTest {
     @Config(sdk = [28], qualifiers = "w411dp-h891dp-port-night-xhdpi")
     fun `touch exploration on Android 9 gives the row three times the usual`() {
         val shown = open(touchExploration = true)
-        idleFor(3_500L + 1_500)
+        idleFor(5_000L + 1_500)
         assertTrue("still up past the usual time", shown.controls.visible)
-        idleFor(3_500L * 3)
+        idleFor(5_000L * 3)
         assertFalse(shown.controls.visible)
     }
 
@@ -110,7 +110,7 @@ class PlayerControlsReaderTimeoutTest {
         idleFor(60_000)
         assertTrue("held while the reader is on a button", shown.controls.visible)
         focusEvent(shown, AccessibilityEvent.TYPE_VIEW_ACCESSIBILITY_FOCUS_CLEARED)
-        idleFor(3_500L * 3 + 1_500)
+        idleFor(5_000L * 3 + 1_500)
         assertFalse(shown.controls.visible)
     }
 
@@ -123,7 +123,7 @@ class PlayerControlsReaderTimeoutTest {
         shown.controls.hideAnimated()
         idleFor(1_000)
         shown.controls.show()
-        idleFor(3_500L * 3 + 1_500)
+        idleFor(5_000L * 3 + 1_500)
         assertFalse("the row goes after its time again", shown.controls.visible)
     }
 

@@ -112,7 +112,7 @@ object AlbumPosts {
         val captions = HashMap<Long, String>()
         for ((album, members) in byAlbum) {
             if (album in mixed) continue
-            val photo = photos.getValue(album)
+            val photo = photos[album] ?: continue
             var bestId = Long.MAX_VALUE
             var best = ""
             if (photo.caption.isNotBlank()) { bestId = photo.messageId; best = photo.caption }
@@ -122,7 +122,7 @@ object AlbumPosts {
         return items.map { item ->
             val album = item.albumId
             if (album == 0L || album !in photos || album in mixed) return@map item
-            val photo = photos.getValue(album)
+            val photo = photos[album] ?: return@map item
             var next = item
             val shared = captions[album]
             if (shared != null && item.caption.isBlank()) {

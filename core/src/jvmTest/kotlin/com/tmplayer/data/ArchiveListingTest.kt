@@ -73,12 +73,13 @@ class ArchiveListingTest {
     @Test
     fun `a handed over archive says why it cannot play, except a zip the player inspects itself`() {
         val l = com.tmplayer.i18n.L
-        assertEquals(l.gridArchiveReason("RAR"), Archives.blockedOnOpen("Season 1.rar"))
+        // A whole RAR opens in the player (a stored video plays, anything else is named there); only real volumes are blocked.
+        assertNull(Archives.blockedOnOpen("Season 1.rar"))
         assertEquals(l.gridArchiveReason("7z"), Archives.blockedOnOpen("Course.7z"))
         assertEquals(l.gridArchiveReason("archive"), Archives.blockedOnOpen("backup.tar.gz"))
         assertEquals(l.gridArchiveVolumeReason("RAR"), Archives.blockedOnOpen("Lectures.part2.rar"))
         assertEquals(l.gridArchiveVolumeReason("ZIP"), Archives.blockedOnOpen("Season.z01"))
-        assertEquals(l.gridArchivePasswordReason("RAR"), Archives.blockedOnOpen("Show.rar", caption = "password: 1234"))
+        assertNull(Archives.blockedOnOpen("Show.rar", caption = "password: 1234")) // the player inspects it and says so
         assertEquals(l.gridArchiveHugeReason("7z"), Archives.blockedOnOpen("Box.7z", sizeBytes = 3 * gb))
         assertEquals(l.gridArchiveReason("RAR"), Archives.blockedOnOpen("download", "application/vnd.rar"))
         // A ZIP, or the pieces of a split one, is the player's to open and inspect.
@@ -89,7 +90,7 @@ class ArchiveListingTest {
         assertNull(Archives.blockedOnOpen("Lecture 3.mp3", "audio/mpeg"))
         assertNull(Archives.blockedOnOpen(""))
         assertNull(Archives.blockedOnOpen("a".repeat(100_000)))
-        assertEquals(l.gridArchiveReason("RAR"), Archives.blockedOnOpen("é".repeat(5_000) + ".RAR"))
+        assertNull(Archives.blockedOnOpen("é".repeat(5_000) + ".RAR"))
     }
 
     @Test

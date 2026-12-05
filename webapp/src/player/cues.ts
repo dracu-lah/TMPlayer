@@ -2,7 +2,8 @@
 // and the look (the app's size, colour, edge, box and position), shared by the player, which
 // applies them to the video, and the sheet that changes them.
 import { createSignal } from 'solid-js'
-import { BOTTOM_FRACTION, COLOUR_HEX, DEFAULT_LOOK, SIZE_FRACTION, type SubtitleLook } from './keep'
+import { DEFAULT_LOOK } from './keep'
+import { bottomFraction, boxColour, COLOUR_HEX, edgeShadow, sizeFraction, type SubtitleLook } from './look'
 
 /** Seconds the subtitles are shown later (positive) or earlier than the file says; per video. */
 export const [subDelay, setSubDelay] = createSignal(0)
@@ -32,7 +33,7 @@ export function applyDelay(video: HTMLVideoElement, delay = subDelay()) {
 
 /** Where the bottom of the lines sits: the look's position, lifted clear of the bar while the controls are up. */
 export function placeCues(video: HTMLVideoElement, controlsUp: boolean, l = look()) {
-    const bottom = Math.max(BOTTOM_FRACTION[l.position], controlsUp ? 0.2 : 0)
+    const bottom = Math.max(bottomFraction(l), controlsUp ? 0.2 : 0)
     for (const tt of Array.from(video.textTracks)) {
         if (tt.kind !== 'subtitles' && tt.kind !== 'captions') continue
         for (const cue of Array.from(tt.cues ?? [])) {
@@ -46,11 +47,10 @@ export function placeCues(video: HTMLVideoElement, controlsUp: boolean, l = look
 
 /** The look as custom properties, which `.player video::cue` reads; `height` is the picture's height in px. */
 export function lookVars(l: SubtitleLook, height: number): Record<string, string> {
-    const edge = l.edge === 'outline' ? '0 0 3px #000, 0 0 3px #000, 1px 1px 2px #000, -1px -1px 2px #000' : l.edge === 'shadow' ? '2px 2px 4px rgba(0,0,0,.9)' : 'none'
     return {
-        '--cue-size': `${Math.max(12, Math.round(height * SIZE_FRACTION[l.size]))}px`,
+        '--cue-size': `${Math.max(12, Math.round(height * sizeFraction(l)))}px`,
         '--cue-colour': COLOUR_HEX[l.colour],
-        '--cue-box': `rgba(0,0,0,${l.box / 100})`,
-        '--cue-edge': edge,
+        '--cue-box': boxColour(l),
+        '--cue-edge': edgeShadow(l),
     }
 }

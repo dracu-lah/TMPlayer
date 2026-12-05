@@ -308,7 +308,7 @@ class TelegramPlayerMedia(
         val given = item.pieces
         if (given.size > 1 && SplitPieces.report(given).complete) return given
         // A ZIP that is not split plays through the same stream, as a set of one.
-        if (item.splitPiece == null && SplitPieces.baseOf(item.fileName).endsWith(".zip", ignoreCase = true)) return listOf(item)
+        if (item.splitPiece == null && com.tmplayer.data.Archives.opensAsContainer(item.fileName)) return listOf(item)
         if (item.splitPiece?.certain != true) return null
         val found = runCatching {
             val repository = ChatRepository(Td.awaitAuthorizedSession().client)
@@ -385,8 +385,9 @@ class TelegramPlayerMedia(
         )
         var name = SplitPieces.baseOf(playable.first().fileName.ifBlank { item.fileName })
         var played: StreamBytes = bytes
-        if (name.endsWith(".zip", ignoreCase = true)) {
-            // The zip's directory is in its last piece: a missing piece means it cannot be read.
+        if (com.tmplayer.data.Archives.opensAsContainer(name)) {
+            // The zip's directory is in its last piece (a RAR's headers are read from its first on):
+            // a missing piece means it cannot be read.
             if (notice != null) throw IOException(notice)
             val (window, inner) = try {
                 zipWindow(bytes)

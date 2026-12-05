@@ -34,7 +34,7 @@ class SubtitleFineStyleTest {
     }
 
     @Test
-    fun `the size steps by ten from where it is and stops at 50 and 250`() {
+    fun `the size steps by ten from where it is and stops at 50 and 300`() {
         var style = SubtitleStyle(size = SubtitleSize.Large)
         style = style.stepSize(1)
         assertEquals(130, style.sizePercent)
@@ -43,20 +43,20 @@ class SubtitleFineStyleTest {
         repeat(40) { style = style.stepSize(-1) }
         assertEquals(50, style.sizePercent)
         repeat(40) { style = style.stepSize(1) }
-        assertEquals(250, style.sizePercent)
-        assertEquals("2.500", style.mpvScale)
+        assertEquals(300, style.sizePercent)
+        assertEquals("3.000", style.mpvScale)
     }
 
     @Test
-    fun `the height steps from the preset it stands for, zero to thirty per cent`() {
+    fun `the height steps from the preset it stands for, zero to fifty per cent`() {
         var style = SubtitleStyle(position = SubtitlePosition.Raised)
         assertEquals(16, style.positionNowPercent)
         style = style.stepPosition(1)
         assertEquals(18, style.positionPercent)
         assertEquals(0.18f, style.bottomFraction, 1e-6f)
         assertEquals(82, style.mpvSubPos)
-        repeat(30) { style = style.stepPosition(1) }
-        assertEquals(30, style.positionPercent)
+        repeat(60) { style = style.stepPosition(1) }
+        assertEquals(50, style.positionPercent)
         repeat(30) { style = style.stepPosition(-1) }
         assertEquals(0, style.positionPercent)
         assertEquals(100, style.mpvSubPos)
@@ -75,12 +75,13 @@ class SubtitleFineStyleTest {
 
     @Test
     fun `garbage in the stored fine values is the preset`() {
-        assertEquals(0, SubtitleStyle.sanitiseSizePercent(55))
-        assertEquals(0, SubtitleStyle.sanitiseSizePercent(300))
+        assertEquals(55, SubtitleStyle.sanitiseSizePercent(55))
+        assertEquals(0, SubtitleStyle.sanitiseSizePercent(49))
+        assertEquals(0, SubtitleStyle.sanitiseSizePercent(301))
         assertEquals(0, SubtitleStyle.sanitiseSizePercent(Long.MAX_VALUE))
         assertEquals(0, SubtitleStyle.sanitiseSizePercent(-100))
         assertEquals(120, SubtitleStyle.sanitiseSizePercent(120))
-        assertEquals(-1, SubtitleStyle.sanitisePositionPercent(31))
+        assertEquals(-1, SubtitleStyle.sanitisePositionPercent(51))
         assertEquals(-1, SubtitleStyle.sanitisePositionPercent(-4))
         assertEquals(0, SubtitleStyle.sanitisePositionPercent(0))
         assertEquals(0, SubtitleStyle.sanitiseCustomColour(12345))

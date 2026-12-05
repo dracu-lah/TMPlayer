@@ -10,6 +10,7 @@
 // lists) before one message is left.
 import { MAX_READ_BYTES, apply, decode, droppedTotal, emptyDoc, encode, mergeCounting, sameLists, type SyncDoc } from './format.ts'
 import { applyLocal, collect, earlyBase, nextBase, noBase, type Base, type Lists, type Writer } from './local.ts'
+import { floodSeconds, scrub } from './retry.ts'
 
 /** What a sync keeps between runs. */
 export interface State {
@@ -34,7 +35,8 @@ export type Outcome =
     | { kind: 'waitingForFile' }
     | { kind: 'twoCopies' }
     | { kind: 'done'; received: number; wrote: boolean; dropped: number }
-    | { kind: 'failed'; reason: string }
+    /** `where` and `code` (the step and Telegram's own words) are for the log only; `floodWaitS` a flood wait the next try waits out. */
+    | { kind: 'failed'; reason: string; where?: string; code?: string; floodWaitS?: number }
 
 export interface SyncFile {
     id: number
@@ -89,7 +91,7 @@ export async function runSync(d: Deps, o: { push?: boolean; replace?: boolean } 
         let newest = 0
         for (const file of found) {
             if (!file.bytes || file.failed || file.bytes.byteLength > MAX_READ_BYTES) {
-                if (file.failed === 'download') return { kind: 'failed', reason: d.humanise(new Error('download')) }
+                if (file.failed === 'download') return { kind: 'failed', reason: d.humanise(new Error('download')), where: 'download', code: 'no bytes' }
                 unreadable = true
                 continue
             }
@@ -157,7 +159,9 @@ export async function runSync(d: Deps, o: { push?: boolean; replace?: boolean } 
         await d.state.set({ base: nextBase(local, change, applied.resumed, now), account: d.account })
         return { kind: 'done', received, wrote, dropped: droppedTotal(dropped) + droppedTotal(encoded.dropped) }
     } catch (e) {
-        return d.offline() ? { kind: 'noConnection' } : { kind: 'failed', reason: d.humanise(e) }
+        if (d.offline()) return { kind: 'noConnection' }
+        const err = e as { text?: string; message?: string } | null
+        return { kind: 'failed', reason: d.humanise(e), where: 'run', code: scrub(err?.text ?? err?.message ?? e), floodWaitS: floodSeconds(e) }
     }
 }
 

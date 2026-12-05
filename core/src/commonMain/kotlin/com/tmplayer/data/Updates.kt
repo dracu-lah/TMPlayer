@@ -36,6 +36,12 @@ sealed interface UpdateState {
      */
     data class Installing(val release: Release) : UpdateState
 
+    /**
+     * A store (Google Play's in-app update) has downloaded the update in the background and waits
+     * for the viewer to restart TMPlayer: nothing is downloading, and "Restart to update" finishes.
+     */
+    data class Downloaded(val release: Release) : UpdateState
+
     /** What went wrong, in words, and the release it went wrong for when there was one. */
     data class Failed(val message: String, val release: Release? = null) : UpdateState
 }
@@ -47,6 +53,7 @@ val UpdateState.release: Release?
         is UpdateState.Downloading -> release
         is UpdateState.Ready -> release
         is UpdateState.Installing -> release
+        is UpdateState.Downloaded -> release
         is UpdateState.Failed -> release
         else -> null
     }
@@ -81,6 +88,18 @@ object Updates {
      */
     @Volatile
     var enabled: Boolean = true
+
+    /**
+     * The store delivers this build's updates and tells the app about them (Google Play's in-app
+     * updates, [StoreUpdates] in :app), so the update surfaces (the dot and pill, the dialog, the
+     * version line, the Settings row) show even though [enabled] is off: nothing is fetched from
+     * GitHub, [state] is moved by [storeState] alone.
+     */
+    @Volatile
+    var viaStore: Boolean = false
+
+    /** Whether the update surfaces are drawn: this build checks GitHub itself, or its store reports. */
+    val visible: Boolean get() = enabled || viaStore
 
     private val _state = MutableStateFlow<UpdateState>(UpdateState.Idle)
     val state: StateFlow<UpdateState> = _state.asStateFlow()
@@ -312,6 +331,18 @@ object Updates {
         return file
     }
 
+    /**
+     * The store's answer, in a build with [viaStore]: what it offers, how far its own download
+     * is, that it waits for a restart, or why it failed. Ignored in any other build, so a stray
+     * call cannot light the dot where no store reports. [answered] notes that the store replied
+     * (so the version line can say "Up to date" after a check that found nothing).
+     */
+    fun storeState(next: UpdateState, answered: Boolean = true) {
+        if (!viaStore) return
+        _state.value = next
+        if (answered) noteAnswered(System.currentTimeMillis())
+    }
+
     /** For the platform's installer to report that it could not take the file. */
     fun installFailed(message: String) {
         _state.value = UpdateState.Failed(message, _state.value.release)
@@ -353,12 +384,16 @@ object Updates {
 
     /** "Skip this version": the item and the popup go, for this version only. */
     fun skip() {
-        if (_state.value !is UpdateState.Downloading && _state.value !is UpdateState.Installing) _state.value = UpdateState.Idle
+        val now = _state.value
+        if (now !is UpdateState.Downloading && now !is UpdateState.Installing && now !is UpdateState.Downloaded) {
+            _state.value = UpdateState.Idle
+        }
     }
 
     /** A download, an APK handed over or an install under way: further along than a check. */
     private fun UpdateState.isInHand(): Boolean =
-        this is UpdateState.Downloading || this is UpdateState.Ready || this is UpdateState.Installing
+        this is UpdateState.Downloading || this is UpdateState.Ready || this is UpdateState.Installing ||
+            this is UpdateState.Downloaded
 
     private const val TAG = "Updates"
 }

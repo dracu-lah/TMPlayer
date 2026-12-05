@@ -7,8 +7,9 @@ import kotlin.math.roundToInt
 
 /**
  * Free zoom over the picture, as VLC and MX Player have it: a pinch that follows the fingers from
- * 100 to 400 per cent around the point between them, a drag that moves the enlarged picture, and a
- * pinch back under [SNAP] that settles on the plain fitted picture again.
+ * [FLOOR] (50 per cent: the picture shrinks inside its own black, T15) up to [MAX] (400) around the
+ * point between them, a drag that moves the enlarged picture, and a pinch that ends within [SNAP_IN]
+ * and [SNAP] of 100 settles on the plain fitted picture again.
  *
  * It sits on top of the chosen [VideoScale]: the shape decides the picture's size at 100 per cent
  * ([Frame.pictureWidth] and [Frame.pictureHeight]), the zoom enlarges that. Choosing a shape starts
@@ -25,7 +26,7 @@ import kotlin.math.roundToInt
  * Never fed outside data: every input is a touch, a wheel or a view size, and a size of zero or not
  * a number reads as "nothing to zoom" rather than a crash.
  */
-data class PictureZoom(val scale: Float = MIN, val panX: Float = 0f, val panY: Float = 0f) {
+data class PictureZoom(val scale: Float = FIT, val panX: Float = 0f, val panY: Float = 0f) {
 
     /** The view the picture is drawn in, and the picture's own size there at 100 per cent. */
     data class Frame(val viewWidth: Float, val viewHeight: Float, val pictureWidth: Float, val pictureHeight: Float) {
@@ -33,21 +34,24 @@ data class PictureZoom(val scale: Float = MIN, val panX: Float = 0f, val panY: F
             get() = listOf(viewWidth, viewHeight, pictureWidth, pictureHeight).all { it.isFinite() && it > 0f }
     }
 
-    /** True once the picture is larger than the shape draws it. */
-    val zoomed: Boolean get() = scale > MIN
+    /** True once the picture is larger than the shape draws it: it can be moved, and the level strips matter. */
+    val zoomed: Boolean get() = scale > FIT
+
+    /** True once the picture is off its fit either way, larger or smaller: the chip shows and Reset zoom has work. */
+    val changed: Boolean get() = scale != FIT
 
     /** The zoom as the chip shows it: 135 for 1.35. */
     val percent: Int get() = (scale * 100f).roundToInt()
 
     /**
      * One step of a pinch: the scale times [factor], around the point ([focusX], [focusY]) the
-     * fingers are centred on, which stays under them. Held between [MIN] and [MAX]; a factor that
+     * fingers are centred on, which stays under them. Held between [FLOOR] and [MAX]; a factor that
      * is not a number or not above zero changes nothing.
      */
     fun pinch(factor: Float, focusX: Float, focusY: Float, frame: Frame): PictureZoom {
         if (!frame.valid || !factor.isFinite() || factor <= 0f || !focusX.isFinite() || !focusY.isFinite()) return this
-        val from = scale.coerceIn(MIN, MAX)
-        val next = (from * factor).coerceIn(MIN, MAX)
+        val from = scale.coerceIn(FLOOR, MAX)
+        val next = (from * factor).coerceIn(FLOOR, MAX)
         val grow = next / from
         val fx = focusX - frame.viewWidth / 2f
         val fy = focusY - frame.viewHeight / 2f
@@ -62,12 +66,12 @@ data class PictureZoom(val scale: Float = MIN, val panX: Float = 0f, val panY: F
     }
 
     /**
-     * Held to [MIN]..[MAX], with the picture's edge never inside the view's edge. Called again
+     * Held to [FLOOR]..[MAX], with the picture's edge never inside the view's edge (a picture smaller than the view stays centred). Called again
      * whenever the frame changes size: a phone turned, a window resized, another shape.
      */
     fun clampedTo(frame: Frame): PictureZoom {
         if (!frame.valid) return NONE
-        val held = if (scale.isFinite()) scale.coerceIn(MIN, MAX) else MIN
+        val held = if (scale.isFinite()) scale.coerceIn(FLOOR, MAX) else FIT
         val reachX = max(0f, (held * frame.pictureWidth - frame.viewWidth) / 2f)
         val reachY = max(0f, (held * frame.pictureHeight - frame.viewHeight) / 2f)
         val x = if (panX.isFinite()) panX.coerceIn(-reachX, reachX) else 0f
@@ -75,8 +79,8 @@ data class PictureZoom(val scale: Float = MIN, val panX: Float = 0f, val panY: F
         return PictureZoom(held, x, y)
     }
 
-    /** Where a pinch comes to rest as the fingers lift: just over 100 per cent is 100 per cent. */
-    fun settled(frame: Frame): PictureZoom = if (scale < SNAP) NONE else clampedTo(frame)
+    /** Where a pinch comes to rest as the fingers lift: just over or under 100 per cent is 100 per cent. */
+    fun settled(frame: Frame): PictureZoom = if (scale > SNAP_IN && scale < SNAP) NONE else clampedTo(frame)
 
     /**
      * A key's or a wheel notch's step, [steps] of [STEP] each (negative to zoom out), around
@@ -85,11 +89,11 @@ data class PictureZoom(val scale: Float = MIN, val panX: Float = 0f, val panY: F
     fun stepped(steps: Float, focusX: Float, focusY: Float, frame: Frame): PictureZoom {
         if (!steps.isFinite()) return this
         val factor = STEP.pow(steps.coerceIn(-MAX_STEPS, MAX_STEPS))
-        return pinch(factor, focusX, focusY, frame).let { if (steps < 0f) it.settled(frame) else it }
+        return pinch(factor, focusX, focusY, frame).settled(frame)
     }
 
     /** mpv's `video-zoom`, which is a power of two: 0 for 100 per cent, 1 for 200. */
-    val mpvZoom: Double get() = log2(scale.coerceIn(MIN, MAX).toDouble())
+    val mpvZoom: Double get() = log2(scale.coerceIn(FLOOR, MAX).toDouble())
 
     /**
      * mpv's `video-pan-x` and `video-pan-y`, which count in the enlarged picture's own width and
@@ -97,18 +101,23 @@ data class PictureZoom(val scale: Float = MIN, val panX: Float = 0f, val panY: F
      */
     fun mpvPan(frame: Frame): Pair<Double, Double> {
         if (!frame.valid || !zoomed) return 0.0 to 0.0
-        val held = scale.coerceIn(MIN, MAX)
+        val held = scale.coerceIn(FLOOR, MAX)
         return (panX / (held * frame.pictureWidth)).toDouble() to (panY / (held * frame.pictureHeight)).toDouble()
     }
 
     companion object {
         val NONE = PictureZoom()
 
-        const val MIN = 1f
+        /** The picture as its shape draws it: 100 per cent. */
+        const val FIT = 1f
+
+        /** The smallest the picture can be pinched to: half of the fit (T15). */
+        const val FLOOR = 0.5f
         const val MAX = 4f
 
-        /** A pinch let go under this settles on 100 per cent, so "almost back" is back. */
+        /** A pinch let go under this (and over [SNAP_IN]) settles on 100 per cent, so "almost back" is back. */
         const val SNAP = 1.05f
+        const val SNAP_IN = 0.95f
 
         /** One key press or wheel notch: four of them double the picture. */
         val STEP: Float = 2f.pow(0.25f)

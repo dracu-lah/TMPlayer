@@ -518,13 +518,13 @@ Audit of 2026-11-17, made on Linux by reading the sources; the floor itself is u
   used. Kotlin/Native's own minimum for the compiled klibs is lower than every floor considered here.
   Compose Multiplatform's own minimum for iOS and MPVKit's (its `Package.swift`, resolved only on a
   Mac) are **unverified here**: check both when the trial below runs.
-- **The blocker is TDLib, not Swift.** tdl-coroutines 15.0.0 (`gradle/libs.versions.toml`, `tdl`)
-  ships TDLib built for iOS 26.4. `project.yml` says why the floor sits there: linking it into an app
-  for an older iOS only trades the linker's warning for crashes on those devices. A lower floor needs
-  a TDLib built for it: an older tdl-coroutines release (find the newest built for a lower minimum
-  with `vtool -show-build` on its framework, `minos`), or TDLib built from its sources for
-  `-miphoneos-version-min=17.0` (TDLib's `example/ios` build scripts, on a Mac), then published or
-  vendored the way tdl-coroutines is used.
+- **TDLib no longer holds the floor (2026-12-05).** tdl-coroutines 15.0.0 shipped TDLib built for
+  iOS 26.4, which is why `project.yml` set the floor there: linking it into an app for an older iOS
+  only trades the linker's warning for crashes on those devices. 17.0.0 (`gradle/libs.versions.toml`,
+  `tdl`; upstream's #164 set iOS 15 as the minimum from 16.0.0) ships it built for iOS 15.0: read on
+  Linux from the `LC_BUILD_VERSION` of every object in `libtdcore.a` inside its cinterop klib (390 of
+  390 say 15.0; 15.0.0's said 26.4). The floor stays 26.4 until a Mac runs steps 1, 3 and 4 below
+  (step 2 only needs `vtool -show-build` on the linked framework to confirm the 15.0).
 
 ### Why 17.0
 
@@ -604,8 +604,8 @@ Also from the port, for every platform: the browser's three-letter language code
 
 Found while bringing the port over; fixed ones are listed under the next heading.
 
-- **iOS 26.4 or later only.** tdl-coroutines 15.0.0 ships TDLib built for iOS 26.4; lower the
-  deployment target only with TDLib binaries built for an older iOS.
+- **iOS 26.4 or later only.** tdl-coroutines 15.0.0 shipped TDLib built for iOS 26.4; 17.0.0's is
+  built for iOS 15.0, so the floor can come down once a Mac run confirms it ("Steps, in order").
 - **CI covers the Kotlin compile, not the link.** A change to `app/` or `core/` that uses an API no
   stand-in has fails `apple-ci.yml`'s Linux job before merge. Linking the framework, the Xcode
   build and the Swift tests run only when the repository variable `APPLE_MAC_CI` is `true`, and a Mac

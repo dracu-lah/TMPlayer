@@ -60,6 +60,15 @@ fun rememberConnectionNotice(offline: Boolean, telegramConnected: Boolean, onBac
 }
 
 /**
+ * Where a notice that floats at the top of the window stands: centred, 12 dp down, and [StatusSlotInset]
+ * clear of each side, so it never reaches under the window buttons at the right (their Close was
+ * hidden behind them at 760 dp wide) or the logo at the left.
+ */
+internal val StatusSlotInset = 120.dp
+
+internal fun Modifier.statusSlot(): Modifier = padding(top = 12.dp, start = StatusSlotInset, end = StatusSlotInset)
+
+/**
  * Offline is the Connect banner's card with Try again and Downloads ([OfflineBanner]); Reconnecting
  * is a passive pill that never takes focus. Saved videos and playback carry on under either.
  */

@@ -25,6 +25,7 @@ import com.tmplayer.data.FeedbackSender.State
 import com.tmplayer.data.FormFactor
 import com.tmplayer.data.LogUpload
 import com.tmplayer.data.MemoryFeedbackDraft
+import com.tmplayer.data.MemoryFeedbackShots
 import com.tmplayer.data.TitleUpload
 import com.tmplayer.i18n.L
 import com.tmplayer.ui.DrainMainLooperRule
@@ -84,7 +85,21 @@ class FeedbackTvContentTest {
         onBack = sender::back,
         onSend = { sender.send(scope) },
         onClose = { sender.close(scope) },
+        // A TV has no file picker: screenshots are offered by the build but there is no kit.
+        onAddShots = sender::addShots,
+        onRemoveShot = sender::removeShot,
+        shotsOffered = sender.shotsAvailable,
+        shotKit = null,
     )
+
+    /** A sender whose inbox takes screenshots, as the real build's does. */
+    private fun senderWithShots() = FeedbackSender(
+        MemoryFeedbackDraft(),
+        upload = { text -> sent += text; TitleUpload.Outcome.Sent("FB-7K3Q-M4XP") },
+        uploadLogs = { LogUpload.Outcome.Sent("TMP-7K3Q") },
+        uploadShot = { _, _, _ -> TitleUpload.Outcome.Sent("FB-7K3Q-M4XP") },
+        shotStore = MemoryFeedbackShots(),
+    ).also { it.buildLogs = { "TMPlayer logs\nline" } }
 
     private fun show(sender: FeedbackSender, tv: Boolean) {
         FormFactor.override(tv)
@@ -162,6 +177,32 @@ class FeedbackTvContentTest {
         rule.onNodeWithText("FB-7K3Q-M4XP").assertExists()
         button(L.commonClose).assertIsFocused()
         shot("tv-sent.png")
+    }
+
+    @Test
+    @Config(sdk = [35], qualifiers = "w960dp-h540dp-land-television-night-xhdpi")
+    fun `a TV says screenshots come from the phone or the web, offers no picker, and the remote's order is unchanged`() {
+        show(senderWithShots(), tv = true)
+        rule.onNodeWithTag(FeedbackTags.SHOTS_TV).assertExists()
+        rule.onNodeWithText(L.feedbackShotsTv).assertExists()
+        rule.onNodeWithTag(FeedbackTags.SHOTS_ADD).assertDoesNotExist()
+        rule.onNodeWithTag(FeedbackTags.MESSAGE).assertIsFocused()
+        press(Key.DirectionDown)
+        rule.onNodeWithTag(FeedbackTags.CONTACT).assertIsFocused()
+        press(Key.DirectionDown)
+        rule.onNodeWithText(L.feedbackLogsTick).assertIsFocused()
+        press(Key.DirectionDown)
+        // The line is text, not a stop: the next press reaches the buttons.
+        runCatching { button(L.commonClose).assertIsFocused() }.onSuccess { press(Key.DirectionRight) }
+        button(L.feedbackNext).assertIsFocused()
+        shot("tv-form-shots.png")
+    }
+
+    @Test
+    @Config(sdk = [35], qualifiers = "w960dp-h540dp-land-television-night-xhdpi")
+    fun `a TV build whose inbox takes no pictures shows no picture line`() {
+        show(sender(), tv = true)
+        rule.onNodeWithTag(FeedbackTags.SHOTS).assertDoesNotExist()
     }
 
     private fun shot(name: String) {

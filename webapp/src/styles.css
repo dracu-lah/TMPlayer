@@ -139,7 +139,17 @@ main.page:focus, main.page h1:focus { outline: none; }
 /* Settings, Subtitles and audio (WP-60): a field's heading over its choices, and the preview over the page's ground. */
 .set-field { display: grid; gap: 8px; }
 .set-field-title { margin: 0; font-size: 0.875rem; line-height: 1.25rem; font-weight: 500; color: var(--muted); }
-.look-preview { display: grid; place-items: center; min-height: 72px; padding: 12px; border-radius: var(--r-m); background: linear-gradient(135deg, #3a4a55, #1b2329); text-align: center; }
+/* The subtitle look's sample frame and sliders (T15): the frame is a 16:9 picture, its line sits where the look puts it and takes the box and the edge at their opacity; the line is sized in the frame's own height, as the player sizes it in the video's. */
+.look-frame { position: relative; align-self: stretch; width: 100%; max-width: 560px; aspect-ratio: 16 / 9; margin: 0 auto 8px; border-radius: var(--r-m); overflow: hidden; container-type: size; background: linear-gradient(180deg, #3a4a5c, #12161c); touch-action: none; }
+.look-frame.drag { cursor: ns-resize; }
+.look-frame-band { position: absolute; left: 0; right: 0; top: 33%; height: 34%; background: rgba(255, 255, 255, 0.2); }
+.look-frame-line { position: absolute; left: 50%; transform: translateX(-50%); max-width: calc(100% - 24px); padding: 0 6px; text-align: center; line-height: 1.15; white-space: pre-wrap; }
+.look-sliders { display: grid; gap: 12px; margin-top: 8px; }
+.look-slider { display: grid; grid-template-columns: 1fr auto; gap: 2px 12px; align-items: center; }
+.look-slider label { font-size: 0.875rem; line-height: 1.25rem; color: var(--fg); }
+.look-slider output { font-size: 0.875rem; color: var(--muted); font-variant-numeric: tabular-nums; }
+.look-slider input[type="range"] { grid-column: 1 / -1; width: 100%; min-height: 32px; accent-color: var(--accent); }
+.look-hint { margin: 0; grid-column: 1 / -1; font-size: 0.75rem; line-height: 1rem; color: var(--muted); }
 /* Save to device (WP-86): the running saves over the page's foot, above the bar. */
 .save-status { position: fixed; z-index: 6; left: 16px; right: 16px; bottom: calc(108px + env(safe-area-inset-bottom)); max-width: 420px; margin: 0 auto; display: grid; gap: 8px; padding: 12px 16px; border: 1px solid var(--line); border-radius: var(--r-l); background: var(--menu); color: var(--fg); box-shadow: var(--shadow); }
 .save-line { display: grid; grid-template-columns: 1fr auto; align-items: center; gap: 4px 12px; }
@@ -1478,6 +1488,14 @@ html[data-motion="reduce"] .title-logo-skeleton, html[data-motion="reduce"] .tit
   background: rgb(0 0 0 / .64); color: #fff; font-size: 0.75rem; line-height: 1rem; font-weight: 600; white-space: nowrap;
   overflow: hidden; text-overflow: ellipsis; pointer-events: none;
 }
+/* A video cut into parts or kept in an archive: its mark, top start, as FormatBadge but on the other corner. */
+.card-part {
+  position: absolute; top: 8px; left: 8px; max-width: calc(100% - 16px); padding: 2px 8px; border-radius: 999px;
+  background: rgb(0 0 0 / .64); color: #fff; font-size: 0.75rem; line-height: 1rem; font-weight: 600; white-space: nowrap;
+  overflow: hidden; text-overflow: ellipsis; pointer-events: none;
+}
+/* An archive's mark in the list at the foot of a chat. */
+.archives .archive-mark { font-size: 0.75rem; font-weight: 600; padding: 1px 6px; border: 1px solid var(--border, currentColor); border-radius: 999px; }
 
 /* A chat's own bar at the foot (ChatBar): Search, Favourite, Sort and Refresh in the main bar's pill. */
 .chat-bar .nav-cell[aria-pressed="true"] { color: var(--accent); }

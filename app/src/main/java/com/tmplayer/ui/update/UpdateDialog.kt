@@ -85,6 +85,11 @@ import kotlinx.coroutines.launch
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun UpdateDialog(onDismiss: () -> Unit) {
+    // The Google Play build: Play downloads and installs, so this is another window on the same state.
+    if (Updates.viaStore) {
+        StoreUpdateDialog(onDismiss)
+        return
+    }
     val s = LocalStrings.current
     val context = LocalContext.current
     val scope = rememberCoroutineScope()

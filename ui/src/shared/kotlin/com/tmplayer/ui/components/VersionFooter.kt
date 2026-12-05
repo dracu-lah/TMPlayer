@@ -59,7 +59,7 @@ private const val COPIED_MS = 2_000L
 fun rememberVersionState(): VersionState {
     val update by Updates.state.collectAsState()
     val answered by Updates.answeredAt.collectAsState()
-    return VersionLine.state(update, Updates.enabled, answered)
+    return VersionLine.state(update, Updates.visible, answered)
 }
 
 /** The words for [state], or null when the version shows alone. */

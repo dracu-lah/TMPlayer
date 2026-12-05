@@ -1,0 +1,178 @@
+package com.tmplayer.data
+
+import com.tmplayer.online.MetaQuery
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+/** "Fix this video" (2026-12-05): the one sheet's rules over the stored [VideoCorrection]. */
+class VideoFixTest {
+
+    private val automatic = "Night Train (2019)"
+    private val pick = PosterPick(123)
+    private val showPick = PosterPick(77, show = true)
+
+    @Test
+    fun `the match the sheet opens on follows the screens' precedence, wrong first, then the pick`() {
+        val matrix = mapOf(
+            null to MatchChoice.Automatic,
+            VideoCorrection() to MatchChoice.Automatic,
+            VideoCorrection(title = "Mine") to MatchChoice.Automatic,
+            VideoCorrection(separate = true) to MatchChoice.Automatic,
+            VideoCorrection(pick = pick) to MatchChoice.Picked(pick),
+            VideoCorrection(pick = pick, title = "Mine") to MatchChoice.Picked(pick),
+            VideoCorrection(wrongMatch = true) to MatchChoice.None,
+            VideoCorrection(wrongMatch = true, title = "Mine") to MatchChoice.None,
+            // A stored pair that cannot be (an old or damaged value): "wrong" beats the pick, as on screen.
+            VideoCorrection(wrongMatch = true, pick = pick) to MatchChoice.None,
+            VideoCorrection(separate = true, wrongMatch = true, pick = pick, title = "Mine") to MatchChoice.None,
+        )
+        for ((stored, expected) in matrix) assertEquals("$stored", expected, MatchChoice.of(stored))
+    }
+
+    @Test
+    fun `each match choice saves as one state, never a pick and wrong together, and keeps the rename and Not the same video`() {
+        val starts = listOf(
+            VideoCorrection(),
+            VideoCorrection(separate = true, title = "Mine"),
+            VideoCorrection(pick = showPick),
+            VideoCorrection(wrongMatch = true),
+            VideoCorrection(wrongMatch = true, pick = showPick),
+        )
+        for (start in starts) {
+            val fix = VideoFix.open(start, automatic)
+            val auto = fix.withMatch(MatchChoice.Automatic).applyTo(start)
+            val picked = fix.withMatch(MatchChoice.Picked(pick)).applyTo(start)
+            val none = fix.withMatch(MatchChoice.None).applyTo(start)
+            for (saved in listOf(auto, picked, none)) {
+                assertFalse("$start -> $saved", saved.wrongMatch && saved.pick != null)
+                assertEquals(start.separate, saved.separate)
+                assertEquals(start.title, saved.title)
+            }
+            if (MatchChoice.of(start) != MatchChoice.Automatic) {
+                assertNull(auto.pick)
+                assertFalse(auto.wrongMatch)
+            }
+            assertEquals(pick, picked.pick)
+            assertTrue(none.wrongMatch)
+            assertNull(none.pick)
+            // What the screens then read is what was chosen.
+            assertEquals(MatchChoice.Picked(pick), MatchChoice.of(picked))
+            assertEquals(MatchChoice.None, MatchChoice.of(none))
+        }
+    }
+
+    @Test
+    fun `a save that changes nothing writes back exactly what was stored, old and new values alike`() {
+        val stored = listOf(
+            "separate",
+            "wrong",
+            "separate\nwrong\ntitle=Night Train",
+            "tmdb=film:9",
+            "tmdb=show:123\ntitle=Idiot (2022)",
+            "separate\ntmdb=show:123\ntitle=Idiot (2022)",
+            "title=Night Train (2019)",
+            "title=  spaced  ",
+        )
+        for (text in stored) {
+            val before = VideoCorrection.decode(text)
+            val after = VideoFix.open(before, automatic).applyTo(before)
+            assertEquals(text, before, after)
+            assertEquals(text, before.encode(), after.encode())
+            assertFalse(text, VideoFix.open(before, automatic).changed)
+        }
+    }
+
+    @Test
+    fun `the field showing the app's own name is no rename, so grouping stays as it was`() {
+        val fix = VideoFix.open(null, automatic)
+        assertEquals(automatic, fix.name)
+        assertNull(fix.applyTo(VideoCorrection()).title)
+        // Typed back to the same words after an edit: still no rename.
+        assertNull(fix.withName("Night").withName("  $automatic ").applyTo(VideoCorrection()).title)
+        assertTrue(fix.withName("Night").applyTo(VideoCorrection()).title == "Night")
+        // A real rename, then "Use the file name": back to the file's own name.
+        val renamed = VideoCorrection(title = "Mine")
+        val reset = VideoFix.open(renamed, automatic).useFileName()
+        assertTrue(reset.changed)
+        assertNull(reset.applyTo(renamed).title)
+        assertTrue(reset.applyTo(renamed).isEmpty)
+        // An emptied field is the same as Use the file name.
+        assertNull(VideoFix.open(renamed, automatic).withName("   ").applyTo(renamed).title)
+    }
+
+    @Test
+    fun `empty, huge and multi line titles are cut to one line at the cap and never split a character`() {
+        val fix = VideoFix.open(null, automatic)
+        val huge = fix.withName("a".repeat(10_000))
+        assertEquals(VideoCorrections.TITLE_MAX, huge.applyTo(VideoCorrection()).title?.length)
+        val lines = fix.withName("One\nTwo\r\nThree").applyTo(VideoCorrection()).title
+        assertEquals("One Two Three", lines)
+        // An emoji (two chars) across the cap is dropped whole, not halved.
+        val emoji = fix.withName("a".repeat(VideoCorrections.TITLE_MAX - 1) + "🎬").name
+        assertFalse(emoji.last().isHighSurrogate())
+        assertTrue(emoji.length <= VideoCorrections.TITLE_MAX)
+        // An empty automatic name (a file called ".mkv") still opens and saves.
+        val bare = VideoFix.open(null, "")
+        assertEquals("", bare.name)
+        assertNull(bare.applyTo(VideoCorrection()).title)
+        assertEquals("X", bare.withName("X").applyTo(VideoCorrection()).title)
+        // The stored title round trips through the stored format.
+        val saved = huge.applyTo(VideoCorrection())
+        assertEquals(saved, VideoCorrection.decode(saved.encode()))
+    }
+
+    @Test
+    fun `the report is off until the viewer turns it on, and only a new title can be sent`() {
+        val fix = VideoFix.open(null, automatic)
+        assertFalse(fix.report)
+        assertNull(fix.reportTitle())
+        // The app's own reading says nothing about a wrong reading: the tick cannot go on.
+        assertFalse(fix.canReport)
+        assertFalse(fix.withReport(true).report)
+        val renamed = fix.withName("Night Train (2020)")
+        assertTrue(renamed.canReport)
+        assertNull(renamed.reportTitle())
+        assertEquals("Night Train (2020)", renamed.withReport(true).reportTitle())
+        // Case alone is no new title.
+        assertNull(fix.withName("night train (2019)").withReport(true).reportTitle())
+        // A video renamed before can be reported without typing anything.
+        val before = VideoFix.open(VideoCorrection(title = "Mine"), automatic)
+        assertEquals("Mine", before.withReport(true).reportTitle())
+        // Use the file name takes the tick off.
+        assertFalse(before.withReport(true).useFileName().report)
+        // Ticking alone changes nothing stored.
+        assertFalse(before.withReport(true).changed)
+    }
+
+    @Test
+    fun `two copies of one video each keep their own parts the viewer did not touch`() {
+        val first = VideoCorrection(title = "Copy one name", pick = pick)
+        val second = VideoCorrection(separate = true)
+        val fix = VideoFix.open(first, automatic)
+        // Only the match changed: each copy keeps its own title and Not the same video.
+        val none = fix.withMatch(MatchChoice.None)
+        assertEquals(VideoCorrection(title = "Copy one name", wrongMatch = true), none.applyTo(first))
+        assertEquals(VideoCorrection(separate = true, wrongMatch = true), none.applyTo(second))
+        // Only the name changed: each copy keeps its own match.
+        val named = fix.withName("Both")
+        assertEquals(VideoCorrection(title = "Both", pick = pick), named.applyTo(first))
+        assertEquals(VideoCorrection(separate = true, title = "Both"), named.applyTo(second))
+    }
+
+    @Test
+    fun `a pick forces the lookup's question and a rename asks by its title, as before`() {
+        val item = MediaItem(
+            chatId = 7, messageId = 1, fileId = 1, title = "Idiot.2022.mkv", sizeBytes = 1, durationSec = 60, mimeType = "video/x-matroska",
+            thumbnailFileId = 0, miniThumbnail = null, date = 1, fileName = "Idiot.2022.mkv", caption = "",
+        )
+        val picked = VideoFix.open(null, "Idiot (2022)").withMatch(MatchChoice.Picked(showPick)).applyTo(VideoCorrection())
+        val query = VideoCorrections.queryOf(item, MetaQuery(title = "Idiot", year = 2022), mapOf(item.id to picked))
+        assertEquals(77, query?.tmdbId)
+        val none = VideoFix.open(picked, "Idiot (2022)").withMatch(MatchChoice.None).applyTo(picked)
+        assertEquals(MetaQuery(title = "Idiot", year = 2022), VideoCorrections.queryOf(item, MetaQuery(title = "Idiot", year = 2022), mapOf(item.id to none)))
+        assertEquals(item.id, VideoCorrections.filesOf(item).single().id)
+    }
+}

@@ -346,11 +346,13 @@ class GarbageInputTest {
             // The stored subtitle look with its fine values (WP-29): names, wrong-typed or huge numbers, any text.
             survive("SubtitleStyle.from", text) {
                 val n = text.toLongOrNull()
-                val style = com.tmplayer.player.SubtitleStyle.from(text, text.isEmpty(), text, text, text, text, text, text.length > 3, n, n, n)
+                val style = com.tmplayer.player.SubtitleStyle.from(text, text.isEmpty(), text, text, text, text, text, text.length > 3, n, n, n, n, n)
                 style.summary()
                 style.mpvProperties(text)
                 style.stepSize(1)
                 style.stepPosition(-1)
+                style.withBoxOpacity((n ?: 0L).toInt()).withEdgeOpacity((n ?: 0L).toInt()).mpvProperties(text)
+                style.withSizePercent((n ?: 0L).toInt()).withPositionPercent((n ?: 0L).toInt()).boxArgb
                 style.fraction
                 style.mpvScale
                 com.tmplayer.player.SyncDelays.decode(text)
@@ -358,7 +360,7 @@ class GarbageInputTest {
             // One video's own look (WP-29 "This video only"): any text reads as a look or as nothing.
             survive("SubtitleStyle.decode", text) {
                 com.tmplayer.player.SubtitleStyle.decode(text)?.summary()
-                com.tmplayer.player.SubtitleStyle.decode("size=$text;pp=$text;sp=$text;cc=$text;bold=$text")?.mpvProperties(text)
+                com.tmplayer.player.SubtitleStyle.decode("size=$text;pp=$text;sp=$text;cc=$text;bp=$text;ep=$text;bold=$text")?.mpvProperties(text)
             }
             survive("SinkCaps.parse", text) { SinkCaps.parse(text) }
             survive("SinkCaps.plan", text) {
@@ -488,6 +490,13 @@ class GarbageInputTest {
             survive("EngineHistory.decode", text) { com.tmplayer.player.EngineHistory.decode(text) }
             survive("EngineMark.decode", text) { com.tmplayer.player.EngineMark.decode(text) }
             survive("VlcCrashes.decode", text) { com.tmplayer.player.VlcCrashes.decode(text) }
+            survive("EnginePick.from", text) { com.tmplayer.player.EnginePick.from(text) }
+            survive("EnginePicks.decode", text) {
+                val picks = com.tmplayer.player.EnginePicks.decode(text)
+                picks.pickFor(text)
+                picks.with(text, com.tmplayer.player.EnginePick.Software).encode()
+            }
+            survive("VideoKeySet.decode", text) { com.tmplayer.player.VideoKeySet.decode(text).plus(text).encode() }
             survive("UpdateFeed.parseGitHub", text) { UpdateFeed.parseGitHub(text) }
             survive("UpdateFeed.parseGitHubList", text) { UpdateFeed.parseGitHubList(text) }
             survive("UpdateFeed.keyFor", text) { UpdateFeed.keyFor(text) }
@@ -507,6 +516,16 @@ class GarbageInputTest {
                 VideoCorrection.decode("tmdb=film:$text").encode()
                 VideoCorrection.decode("wrong\n$text\ntmdb=show:12").pick
                 VideoCorrections.idOf(text)
+            }
+            survive("VideoFix over a stored correction", text) {
+                // A sheet opened on whatever the store holds, saved with each match: never both a pick and "wrong".
+                val stored = VideoCorrection.decode(text)
+                for (choice in listOf(MatchChoice.Automatic, MatchChoice.None, MatchChoice.Picked(PosterPick(7)))) {
+                    val saved = VideoFix.open(stored, text).withName(text).withMatch(choice).applyTo(stored)
+                    check(!(saved.wrongMatch && saved.pick != null)) { "both a pick and wrong" }
+                    check((saved.title?.length ?: 0) <= VideoCorrections.TITLE_MAX) { "title over the cap" }
+                    VideoCorrection.decode(saved.encode())
+                }
             }
             survive("WebVtt.parseSrt", text) { WebVtt.parseSrt(text) }
             survive("WebVtt.parseAss", text) { WebVtt.parseAss(text) }
@@ -559,7 +578,16 @@ class GarbageInputTest {
                 SyncDocuments.decode("{\"format\":\"tmplayer-sync\",\"version\":1,\"watched\":[$text],\"removed\":[$text]}".encodeToByteArray(), 0)
             }
             survive("ResumeState.decode", text) { ResumeState.decode(text) }
-            survive("SyncStatus.decode", text) { SyncStatus.decode(text); SyncStatus.decode("done\u001F$text\u001F$text\u001F$text\u001F$text") }
+            survive("SyncStatus.decode", text) {
+                SyncStatus.decode(text)
+                SyncStatus.decode("done\u001F$text\u001F$text\u001F$text\u001F$text")
+                // The retry fields (T11): garbage times never hold a sync for longer than a run could have set.
+                SyncStatus.decode("failed\u001F5\u001F0\u001F0\u001Fx\u001F$text\u001F$text\u001F$text\u001F$text")?.let {
+                    check(it.retryAt <= 5 + SyncRetry.CAP_MS + SyncRetry.MAX_FLOOD_MS && it.floodUntil <= 5 + SyncRetry.MAX_FLOOD_MS)
+                    check(it.cause.length <= SyncRetry.CAUSE_MAX)
+                }
+                SyncRetry.scrub(text)
+            }
             survive("ResumeRecord.decode", text) {
                 ResumeRecord.decode("1_2", text, 0, 0)
                 ResumeRecord.decode(text, text, -1, -1)
@@ -674,6 +702,7 @@ class GarbageInputTest {
             survive("FeedbackUpload.outcome", text) {
                 for (status in listOf(-1, 0, 200, 201, 429, 500)) FeedbackUpload.outcome(status, text, text)
                 LogUpload.feedbackUrl(text)
+                LogUpload.feedbackShotUrl(text, text, 1)
             }
             survive("FeedbackReport.of", text) {
                 val facts = Feedback.Facts(text, Feedback.Platform.Other, text, text)
@@ -755,6 +784,16 @@ class GarbageInputTest {
             }
             survive("Mp4Probe.parseMoov", shown) { Mp4Probe.parseMoov(data) }
             survive("JpegSize.read", shown) { JpegSize.read(data) }
+            survive("FeedbackShots.check", shown) {
+                FeedbackShots.check(data)
+                // Starting like a real picture, so the structure walk runs on rubbish.
+                for (head in listOf(
+                    byteArrayOf(0x89.toByte(), 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a),
+                    byteArrayOf(0xff.toByte(), 0xd8.toByte(), 0xff.toByte(), 0xe1.toByte()),
+                    "RIFF\u0000\u0000\u0000\u0000WEBP".toByteArray(Charsets.ISO_8859_1),
+                )) FeedbackShots.check(head + data)
+                FeedbackShots.accept(data)
+            }
             survive("SubtitleText.decode", shown) { SubtitleText.decode(data); SubtitleText.decode(data, "ar") }
             survive("ChatSubtitleText.read (bytes as a file)", shown) {
                 runBlocking { for (name in listOf("a.srt", "a.ass", "a.sub", "a.zip", "a.vtt")) ChatSubtitleText.read(data, name, 1, 2, "ar") }
@@ -769,6 +808,43 @@ class GarbageInputTest {
                     ZipArchive.inspect(source)
                     ZipArchive.inspect(source, diskStarts = listOf(0L, 7L))
                     ZipArchive.looksLikeZip(data)
+                }
+            }
+            // A RAR's signature in front of anything: both versions read the rest as headers.
+            survive("RarArchive.inspect (signature then garbage)", shown) {
+                runBlocking {
+                    for (signature in listOf(byteArrayOf(0x52, 0x61, 0x72, 0x21, 0x1A, 0x07, 0x00), byteArrayOf(0x52, 0x61, 0x72, 0x21, 0x1A, 0x07, 0x01, 0x00))) {
+                        val all = signature + data
+                        RarArchive.inspect(object : ZipSource {
+                            override val size get() = all.size.toLong()
+                            override suspend fun read(offset: Long, length: Int): ByteArray? =
+                                if (offset < 0 || offset > all.size) null else all.copyOfRange(offset.toInt(), minOf(all.size.toLong(), offset + length).toInt())
+                        })
+                    }
+                    RarArchive.looksLikeRar(data)
+                }
+            }
+        }
+        assertNoFailures()
+    }
+
+    /** A real RAR 4 and RAR 5 with bytes of the block headers overwritten with nonsense: sizes, flags, counts. */
+    @Test
+    fun rarHeadersWithLyingFieldsNeverThrow() {
+        val random = Random(77)
+        val values = listOf(0, 1, 0x7F, 0x80, 0xFF)
+        val entry = RarFixtures.Entry("a.mkv", ByteArray(3000))
+        val bases = listOf(RarFixtures.rar4(entry), RarFixtures.rar5(entry), RarFixtures.rar5(entry, headersLocked = true))
+        repeat(900) { round ->
+            val copy = bases[round % bases.size].copyOf()
+            repeat(1 + round % 5) { copy[random.nextInt(minOf(copy.size, 120))] = values[random.nextInt(values.size)].toByte() }
+            survive("RarArchive.inspect (lying fields)", round) {
+                runBlocking {
+                    ZipArchive.inspect(object : ZipSource {
+                        override val size get() = copy.size.toLong()
+                        override suspend fun read(offset: Long, length: Int): ByteArray? =
+                            if (offset < 0 || offset > copy.size) null else copy.copyOfRange(offset.toInt(), minOf(copy.size.toLong(), offset + length).toInt())
+                    })
                 }
             }
         }

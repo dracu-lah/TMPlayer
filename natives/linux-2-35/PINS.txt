@@ -12,7 +12,7 @@
 # Columns: SHA-256, the file under that folder, the jar it goes into (its name up to the version)
 # and the entry it replaces there. A recipe change (natives/, the two scripts) or a tdl-coroutines
 # or mediamp bump means new hashes here. desktop/build.gradle.kts reads this file.
-ad3e1193935b9734d77e55055285fd0f75c41e9e41cd2587fbb17488dc3aa23b  tdlib/libtdjsonjava.so  tdl-coroutines-jvm  linux/x64/libtdjsonjava.so
+11d0959c7c0f39faede4a9c638db45f3403d4825f40adbbea89621eca2d62aa8  tdlib/libtdjsonjava.so  tdl-coroutines-jvm  linux/x64/libtdjsonjava.so
 a27852b473e559b1061b45c71153a14820bbc08a55c3157ae981a715213b7ab6  mpv/libass.so.9  mediamp-mpv-runtime-linux-x64  libass.so.9
 e231c2b046e9e62418082cb2939869ac48b1966c18b1df1effb1f33fe39d5665  mpv/libcrypto.so.3  mediamp-mpv-runtime-linux-x64  libcrypto.so.3
 7ed9969b876885fbcce889be9b189da0d1bf1c5cdc7b282fb1c837bcd80cc52e  mpv/libglib-2.0.so.0  mediamp-mpv-runtime-linux-x64  libglib-2.0.so.0

@@ -47,6 +47,15 @@ enum class VideoScale(val resizeMode: Int, private val labelText: () -> String, 
     fun next(): VideoScale = entries[(ordinal + 1) % entries.size]
 
     /**
+     * True where the picture no longer keeps its own shape: Stretch and every fixed ratio. A phone
+     * says so with a chip ("Stretched, tap to reset") while one is in force (T5).
+     */
+    val distorts: Boolean get() = this == Stretch || ratio != null
+
+    /** The shape after the screen turned: upright, a distorting shape goes back to Original, since it bent the picture most there. */
+    fun afterTurn(portrait: Boolean): VideoScale = if (portrait && distorts) Fit else this
+
+    /**
      * The picture's size, in pixels, drawn this way in a [boxWidth] by [boxHeight] box, for a
      * picture [aspect] wide over high in square pixels. Centred in the box; Fill comes out larger
      * than the box on one side, the part cut away. An aspect not known yet (0, or not a number)
@@ -86,5 +95,12 @@ enum class VideoScale(val resizeMode: Int, private val labelText: () -> String, 
 
         /** The shape a new player starts on: a fixed shape is never carried to another video. */
         fun remembered(stored: String?): VideoScale = from(stored).takeUnless { it.fixed } ?: Fit
+
+        /**
+         * What the phone's player starts on (T5): Stretch is not carried over either. It bends the
+         * picture, and a video opened days later in another orientation came up distorted with the
+         * only reset in More. Original and Fill stay as the viewer left them.
+         */
+        fun rememberedUndistorted(stored: String?): VideoScale = from(stored).takeUnless { it.distorts } ?: Fit
     }
 }

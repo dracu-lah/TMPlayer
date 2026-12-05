@@ -53,7 +53,7 @@ SHA-256 sums. Releases up to 1.27.x shipped NextLib's own AAR from Maven Central
 
 ### TDLib with OpenSSL 1.1.1w
 
-tdl-coroutines' Android artifact (see "Shared") bundles TDLib 1.8.67 native libraries
+tdl-coroutines' Android artifact (see "Shared") bundles TDLib 1.8.69 native libraries
 (`libtdjsonjava.so`), which link OpenSSL 1.1.1w statically.
 
 - OpenSSL 1.1.1w: OpenSSL License and the original SSLeay License (dual licence):
@@ -67,10 +67,11 @@ Because the OpenSSL License is not compatible with the GPL, TMPlayer's own code 
 additional permission to be combined with it; see
 [LICENSE-OPENSSL-EXCEPTION.md](LICENSE-OPENSSL-EXCEPTION.md).
 
-### libVLC for Android 3.7.7 (only in a build made with `-PtmVlc=true`)
+### libVLC for Android 3.7.7 (in every release, preview and Play build; never F-Droid's)
 
-The second playback engine (PR2). It is not in the default build, the F-Droid build or any store
-build; an APK that carries it says so in its release notes.
+The second playback engine (PR2), offered in the player's engine sheet (T9). Since 2026-12-05
+every release, preview and Play build carries it in both release ABIs (armeabi-v7a and
+arm64-v8a); a debug build only with `-PtmVlc=true`, and the F-Droid build never.
 
 - Author: VideoLAN and the VLC authors
 - Artifact: `org.videolan.android:libvlc-all:3.7.7` from Maven Central, unmodified
@@ -87,6 +88,16 @@ Relinking: TMPlayer loads libVLC as separate shared libraries by name and calls 
 its public Java binding, so a modified libVLC built from the source above can replace the three
 `.so` files in the APK (re-signed with your own key) without any change to TMPlayer. A release
 that carries libVLC links its corresponding source archive from its notes, as for NextLib.
+
+### libmpv on Android (not shipped)
+
+The engine sheet lists mpv (T9), greyed "Not in this version of TMPlayer": no Android build
+carries libmpv yet. The prebuilt that was checked, `dev.jdtech.mpv:libmpv:1.1.0` (Maven Central,
+<https://github.com/jarnedemeulemeester/libmpv-android/tree/v1.1.0>, mpv 0.42.0 with FFmpeg built
+`--enable-gpl --enable-version3`, so GPL-3.0-or-later as shipped; arm64 libraries 16 KB aligned,
+about 27 MB), ships FFmpeg under the same library names as NextLib above, so it cannot share an
+APK with it. A build that adds libmpv gets its entry here, with its source link and the same
+relinking note as libVLC, before it ships.
 
 ### Android libraries
 
@@ -194,11 +205,11 @@ linked as "mediamp macOS source" from the release notes.
 
 ### TDLib on the desktop
 
-tdl-coroutines' JVM artifact (see "Shared") bundles TDLib 1.8.67 for Windows, Linux and macOS. On Windows
-it ships OpenSSL 3.6.4 (`libcrypto-3-x64.dll`, `libssl-3-x64.dll`, Apache-2.0) and zlib (`z.dll`,
+tdl-coroutines' JVM artifact (see "Shared") bundles TDLib 1.8.69 for Windows, Linux and macOS. On Windows
+it ships OpenSSL 3.6.5 (`libcrypto-3-x64.dll`, `libssl-3-x64.dll`, Apache-2.0) and zlib (`z.dll`,
 Zlib) beside it; on Linux `libtdjsonjava.so` links the system's OpenSSL 3 (`libssl.so.3`, `libcrypto.so.3`, Apache-2.0) and zlib dynamically, and the bundled mpv runtime carries its own `libcrypto.so.3` (OpenSSL 3.0.13, Apache-2.0). On macOS
-it links OpenSSL 3 dynamically, so the macOS build carries `libcrypto.3.dylib` and `libssl.3.dylib`
-(Apache-2.0) in the app's resources: Homebrew's `openssl@3` bottle as installed on the Mac that
+it links OpenSSL 3.1.5 (Apache-2.0) statically, and the macOS build still carries `libcrypto.3.dylib` and `libssl.3.dylib`
+(Apache-2.0) in the app's resources, which tdl-coroutines 15.0.0 linked dynamically: Homebrew's `openssl@3` bottle as installed on the Mac that
 built that release, source at <https://github.com/openssl/openssl> and in Homebrew's formula.
 
 ### Java runtime
@@ -347,14 +358,14 @@ the app's own source, with what it takes to build and sign it, is this repositor
 
 ## Shared
 
-### tdl-coroutines 15.0.0 and TDLib 1.8.67
+### tdl-coroutines 17.0.0 and TDLib 1.8.69
 
 - Author: Georgii Ippolitov and contributors
 - Licence: Apache License 2.0
-- Source: <https://github.com/g000sha256/tdl-coroutines/tree/15.0.0>
-- Exact commit: `1e21103b4204a9dae060b8f203a4fcc1388cdb3d`
-- TDLib 1.8.67: Boost Software License 1.0:
-  <https://github.com/tdlib/td/tree/bc9c263e2bfee06aaab41e82db51a103376030bc>
+- Source: <https://github.com/g000sha256/tdl-coroutines/tree/17.0.0>
+- Exact commit: `c9ca40d5b943889bbf41cbabc03d7e3cc071c023`
+- TDLib 1.8.69: Boost Software License 1.0:
+  <https://github.com/tdlib/td/tree/0e88653dcbf4e44c73cb655a05b58cd749a91169>
 
 The exact tdl-coroutines and TDLib source revisions are linked here for reproducibility. Both are
 under permissive licences. The OpenSSL each platform links is listed in its own section above.

@@ -106,6 +106,8 @@ interface ShelfTile {
     val piecesFirstMissing: Int
     val piecesPlayable: Int
     val extra: String?
+    /** The mark the card wears ([Archives.badge]): "5 parts", "4 of 5 parts", "ZIP"; null for an ordinary video. */
+    val badge: String?
     val seasons: Array<WebSeason>
 
     /** The whole-season files of a show ("Season 2 Complete"), listed under their season; empty for a file. */
@@ -214,6 +216,8 @@ interface Archive {
     val volume: Boolean
     /** Why it is not played, in the provided catalog's words. */
     val reason: String
+    /** The row's mark ([Archives.badge]): "RAR", "ZIP", "7z", "Archive". */
+    val badge: String?
 }
 
 interface SizeLimits {

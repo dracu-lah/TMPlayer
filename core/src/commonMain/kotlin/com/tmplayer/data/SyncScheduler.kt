@@ -23,6 +23,10 @@ import kotlinx.coroutines.withContext
  *   goes out soon, still never more than twice a minute.
  * - On a low end device ([lowEnd]) nothing runs while the app is in the background ([foreground]
  *   false): the run waits, and [foregrounded] picks it up when the app is back.
+ * - A run that did not go through is tried again by itself ([Why.Retry]) once [holdUntil] says so
+ *   (the back off with jitter, or a flood wait, [SyncRetry]); every other run nobody pressed for
+ *   waits for it too, except a start (the app opened, Telegram connected), which waits only for a
+ *   flood wait. Nothing stops for good on a count of failures (T11).
  */
 class SyncScheduler(
     private val scope: CoroutineScope,
@@ -35,14 +39,19 @@ class SyncScheduler(
     private val job: suspend (Why) -> Boolean,
     private val onRan: (Long) -> Unit = {},
     /**
-     * True when runs nobody asked for are to be left alone (the last three runs failed, see
-     * [SyncStreak]). A run the viewer asked for ([Why.Manual], [Why.TurnedOn]) still goes. Never throws.
+     * Until when a run nobody pressed for waits after the last one did not go through (T11, see
+     * [SyncRetry.holdUntil]): the back off, or a flood wait. Asked again after each run: a time
+     * still ahead then is a try of its own ([Why.Retry]), so a failure is tried again by itself.
+     * 0 for no wait. A run the viewer asked for ([Why.Manual], [Why.TurnedOn]) never waits. Never throws.
      */
-    private val stopped: suspend () -> Boolean = { false },
+    private val holdUntil: suspend (Why) -> Long = { 0L },
 ) {
     enum class Why(val settleMs: Long) {
         /** The app started, or Telegram connected. */
         Start(START_DELAY_MS),
+
+        /** The try by itself after a run that did not go through, at the time [holdUntil] gave. */
+        Retry(0L),
 
         /** The player saved a place, or a list changed: let the saves settle first. */
         Settled(PUSH_SETTLE_MS),
@@ -75,12 +84,13 @@ class SyncScheduler(
                     held = why
                     return@launch
                 }
-                val more = if (viewerAsked) 0L else gapLeft(why)
+                // The few-minutes gap, and the back off of a failure (looked at after every wait,
+                // so a run that failed meanwhile moves the ones queued behind it).
+                val more = if (viewerAsked) 0L else maxOf(gapLeft(why), holdLeft(why))
                 if (more <= 0L) break
                 delay(more)
             }
-            // Looked at last, after the waits, so a run that failed meanwhile stops the ones queued behind it.
-            if (!viewerAsked && stopped()) return@launch
+            val self = coroutineContext[Job]
             // Only the wait is cancelled by a newer ask: a sync under way finishes.
             withContext(NonCancellable) {
                 runs++
@@ -93,8 +103,31 @@ class SyncScheduler(
                     true
                 }
                 if (ran) onRan(clock())
+                // Did not go through: tried again by itself at the time given, unless a newer ask already waits.
+                if (ran && pending === self && holdLeft(Why.Retry) > 0L) ask(Why.Retry)
             }
         }
+    }
+
+    /** How long the back off after a failed run still holds a run for [why]; never throws. */
+    private suspend fun holdLeft(why: Why): Long {
+        val until = try {
+            holdUntil(why)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            0L
+        }
+        return (until - clock()).coerceAtLeast(0L)
+    }
+
+    /**
+     * A run outside this scheduler (Sync now, Try again) did not go through: tried again by itself
+     * at the time [holdUntil] gives, unless a run already waits or runs here.
+     */
+    fun retryLater() {
+        if (pending?.isActive == true) return
+        ask(Why.Retry)
     }
 
     /** The app came back to the front: a run held in the background goes on. */

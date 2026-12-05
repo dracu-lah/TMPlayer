@@ -340,6 +340,15 @@ class MainActivity : FragmentActivity() {
     /** The TV layout on a device the system does not call a TV: a box, or a tablet set to TV (HX78). */
     private var forcedTv = false
 
+    /**
+     * Google Play's consent screen for an in-app update (StoreUpdates, the Play build only). Registered
+     * with the activity, not with the dialog, so a result that arrives after the dialog closed is
+     * still heard.
+     */
+    private val storeUpdateLauncher = registerForActivityResult(
+        androidx.activity.result.contract.ActivityResultContracts.StartIntentSenderForResult(),
+    ) { result -> com.tmplayer.data.Store.updates.onFlowResult(result.resultCode) }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         com.tmplayer.platform.Logger.i(
             "tm-form",
@@ -352,6 +361,7 @@ class MainActivity : FragmentActivity() {
         // everywhere. Every screen already handles its own insets.
         enableEdgeToEdge()
         super.onCreate(savedInstanceState)
+        if (Updates.viaStore) com.tmplayer.data.Store.updates.attach(storeUpdateLauncher)
         // `--ez lowend true` on a debug build: the low-end device verdict, short of memory and of
         // storage, so the setup step, the Settings card and the hint can be seen anywhere (CP68).
         if (BuildConfig.DEBUG && intent?.hasExtra("lowend") == true) {
@@ -509,8 +519,15 @@ class MainActivity : FragmentActivity() {
         lastInputAt = android.os.SystemClock.elapsedRealtime()
     }
 
+    override fun onDestroy() {
+        if (Updates.viaStore) com.tmplayer.data.Store.updates.attach(null)
+        super.onDestroy()
+    }
+
     override fun onResume() {
         super.onResume()
+        // Play's update may have downloaded while the app was away, or an immediate one stalled.
+        if (Updates.viaStore) com.tmplayer.data.Store.updates.onResume()
         // Back from the player (or never left): no press of Play is still on its way.
         com.tmplayer.ui.components.PlayPress.end()
         lifecycleScope.launch {
@@ -858,6 +875,14 @@ private fun Root() {
     var showUpdate by remember { mutableStateOf(false) }
     val updates = remember { updateScheduler(context) }
     LaunchedEffect(Unit) {
+        // The Play build asks Play, which onResume already did on the way in; a TV left on for days
+        // asks again every six hours, as the GitHub check does.
+        if (Updates.viaStore) {
+            while (true) {
+                delay(UpdateScheduler.REPEAT_MS)
+                runCatching { com.tmplayer.data.Store.updates.check(skipped = settings.updatePrefs.skippedVersion()) }
+            }
+        }
         // Never in a build a store keeps up to date (Updates.enabled, the F-Droid build).
         if (!Updates.enabled) return@LaunchedEffect
         withFrameNanos { }
@@ -913,11 +938,24 @@ private fun Root() {
     // The popup follows the item, once per version, two seconds after it appears. Not over the
     // sign in screens and not over the player (another activity, which leaves this one stopped):
     // either way the wait starts again once the shell is in front.
-    LaunchedEffect(offeredUpdate, inShell) {
+    // Play's update that is downloaded and waits for a restart asks again, once for each launch of
+    // the shell, whatever the once-per-version rule says: leaving it holds the space it took.
+    val storeWaiting by remember { derivedStateOf { updateState.value is UpdateState.Downloaded } }
+    var restartAsked by rememberSaveable { mutableStateOf(false) }
+    LaunchedEffect(offeredUpdate, inShell, storeWaiting) {
         val version = offeredUpdate ?: return@LaunchedEffect
         if (!inShell) return@LaunchedEffect
         delay(UpdateScheduler.POPUP_DELAY_MS)
-        if (updates.shouldPopUp(version)) {
+        if (Updates.viaStore && storeWaiting && !restartAsked) {
+            restartAsked = true
+            showUpdate = true
+            return@LaunchedEffect
+        }
+        // Play's update that has only just reached Play does not interrupt: the dot says it, and the
+        // dialog opens by itself after a few days or at once for an important one (StoreUpdatePolicy).
+        val storeOk = !Updates.viaStore ||
+            com.tmplayer.data.Store.updates.offer.value?.let(com.tmplayer.data.StoreUpdatePolicy::popsUp) != false
+        if (storeOk && updates.shouldPopUp(version)) {
             updates.popupShown(version)
             showUpdate = true
         }
@@ -1233,14 +1271,14 @@ private fun Root() {
     val syncStatus by settings.resumeSyncStatus.collectAsStateWithLifecycle(initialValue = null)
     val hintsSeen by settings.hintsSeen.collectAsStateWithLifecycle(initialValue = emptySet())
     val statusDay = remember { java.text.SimpleDateFormat("yyyyMMdd", java.util.Locale.ROOT).format(java.util.Date()) }
-    // Filed as Failed once three runs in a row failed (WP-97, WP-100): that line has Try again and Send logs.
+    // Filed as Failed once three runs in a row failed (WP-97, WP-100, T11): that line has Try again and Send logs; it retries by itself meanwhile.
     val syncHintId = com.tmplayer.data.GlobalStatusRules.hintKind(syncStatus)?.let { com.tmplayer.data.GlobalStatusRules.syncHintId(it, statusDay) }
     val syncSendLogs = com.tmplayer.ui.settings.rememberSendLogs()
     val globalLine = com.tmplayer.ui.components.rememberGlobalLine(
         active = auth is AuthState.Ready && connectionNotice == ConnectionNotice.Hidden && !com.tmplayer.data.ProfileUnlock.hiddenNow(),
         syncKind = syncStatus?.kind,
         syncDismissed = syncHintId != null && syncHintId in hintsSeen,
-        syncStopped = com.tmplayer.data.SyncStreak.stopped(syncStatus),
+        syncFailing = com.tmplayer.data.SyncStreak.failing(syncStatus),
     )
     // On a television the line is drawn by the top bar, in its free space, so it never covers a page or a key (the bar reads these).
     androidx.compose.runtime.SideEffect {
@@ -1293,7 +1331,7 @@ private fun Root() {
     // videos are showing, and coming back from either should land on the page that led there.
     var settingsPage by rememberSaveable { mutableStateOf<SettingsPage?>(null) }
 
-    // A sync status that stands (stopped, needs you) shows on the television for a few seconds when the app opens, when the
+    // A sync status that stands (failing, needs you) shows on the television for a few seconds when the app opens, when the
     // sync's state changes and when Settings is opened; then it is the avatar's dot and a row in the account sheet, and a
     // normal line in Settings' sync row. Never a pill for good.
     val tvForStanding = FormFactor.isTv(context)
@@ -2681,7 +2719,7 @@ private fun Root() {
                                 line = globalLine,
                                 syncStatus = syncStatus,
                                 onRetry = { scope.launch { Td.retryConnecting() } },
-                                // The viewer's own run: the only thing that tries again once the sync has stopped.
+                                // The viewer's own run, now: the sync also tries again by itself after its back off (T11).
                                 onTryAgainSync = {
                                     syncHintId?.let { id -> scope.launch { runCatching { settings.markHintSeen(id) } } }
                                     com.tmplayer.platform.Background.scope.launch { runCatching { com.tmplayer.data.ResumeSync.sync(settings, manual = true) } }

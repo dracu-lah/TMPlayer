@@ -102,8 +102,15 @@ object EngineCrashes {
     /** A mark older than this says nothing about the last run worth acting on. */
     const val STALE_MS = 7L * 24 * 60 * 60 * 1000
 
-    fun isVlcCrash(mark: EngineMark?, exit: LastExit, nowMs: Long): Boolean {
-        if (mark == null || mark.engine != PlayerEngine.Vlc) return false
+    fun isVlcCrash(mark: EngineMark?, exit: LastExit, nowMs: Long): Boolean =
+        mark?.engine == PlayerEngine.Vlc && isNativeCrash(mark, exit, nowMs)
+
+    /**
+     * The same reading for any native engine (T9: VLC, mpv, the system player, whose decoders run
+     * in the app's process too). ExoPlayer's failures are Java exceptions and never a mark.
+     */
+    fun isNativeCrash(mark: EngineMark?, exit: LastExit, nowMs: Long): Boolean {
+        if (mark == null || mark.engine == PlayerEngine.ExoPlayer) return false
         if (nowMs - mark.startedAtMs !in 0..STALE_MS) return false
         return when (exit) {
             LastExit.NativeCrash, LastExit.NotResponding, LastExit.Unknown -> true

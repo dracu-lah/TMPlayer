@@ -10,7 +10,7 @@ import { setLaterIds } from './later'
 import { setAddedIdsSignal, setAddedModeSignal, setStarredIds } from './chats'
 import { setListsDoc } from './lists'
 import { setRecentSearches } from './recents'
-import { setPicks } from './picks'
+import { setNoMatchIds, setPicks } from './picks'
 import { setTitles } from './titles'
 import { setApartIds, setChosenCopies, setCopyHabitSignal } from './copies'
 import { POSTERS } from './thumbs'
@@ -35,6 +35,7 @@ export async function clearAll() {
     setListsDoc(Lists.emptyLists())
     setRecentSearches([])
     setPicks(new Map())
+    setNoMatchIds(new Set<string>())
     setTitles(new Map())
     setApartIds(new Set<string>())
     setChosenCopies([])

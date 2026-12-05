@@ -12,7 +12,7 @@ import org.junit.Test
 
 /**
  * The television's one status ([TvStatusRules]): the short words of every kind of the global status and of
- * a page's work, the long sentence kept as the description, and the priority needs you, sync stopped, offline,
+ * a page's work, the long sentence kept as the description, and the priority needs you, sync failing, offline,
  * the connection, a wait, updating.
  */
 class TvStatusRulesTest {
@@ -27,7 +27,7 @@ class TvStatusRulesTest {
     fun `every kind says a short phrase and keeps the long sentence as its description`() {
         val row = L.syncplaceSwitch
         val cases = listOf(
-            TvStatusInput(line = GlobalLine.SyncNeedsYou(SyncStatus.Kind.Failed)) to ("Sync stopped" to L.stateSyncStoppedTv(name = row)),
+            TvStatusInput(line = GlobalLine.SyncNeedsYou(SyncStatus.Kind.Failed)) to ("Sync failing" to L.stateSyncFailingTv(name = row)),
             TvStatusInput(line = GlobalLine.SyncNeedsYou(SyncStatus.Kind.TooNew)) to ("Sync needs you" to L.stateSyncNeedsYouTv(name = row)),
             TvStatusInput(line = GlobalLine.SyncNeedsYou(SyncStatus.Kind.Unreadable)) to ("Sync needs you" to L.stateSyncNeedsYouTv(name = row)),
             TvStatusInput(line = GlobalLine.SyncNeedsYou(SyncStatus.Kind.OtherAccount)) to ("Sync needs you" to L.stateSyncNeedsYouTv(name = row)),
@@ -73,7 +73,7 @@ class TvStatusRulesTest {
     }
 
     @Test
-    fun `priority is needs you, sync stopped, offline, the connection, a wait, then updating`() {
+    fun `priority is needs you, sync failing, offline, the connection, a wait, then updating`() {
         val everything = TvStatusInput(
             line = GlobalLine.SyncNeedsYou(SyncStatus.Kind.TooNew),
             work = PageWork(WorkStatus.Syncing(), true),
@@ -81,7 +81,7 @@ class TvStatusRulesTest {
         )
         val work = ShownWork(WorkStatus.Syncing())
         assertEquals(TvStatusSay.Kind.NeedsYou, pick(everything, work)!!.kind)
-        assertEquals(TvStatusSay.Kind.SyncStopped, pick(everything.copy(line = GlobalLine.SyncNeedsYou(SyncStatus.Kind.Failed)), work)!!.kind)
+        assertEquals(TvStatusSay.Kind.SyncFailing, pick(everything.copy(line = GlobalLine.SyncNeedsYou(SyncStatus.Kind.Failed)), work)!!.kind)
         // Offline: the offline card says it, so nothing is drawn and nothing lower shows.
         val offline = pick(everything.copy(line = GlobalLine.Updating), work)!!
         assertEquals(TvStatusSay.Kind.Offline, offline.kind)
@@ -97,7 +97,7 @@ class TvStatusRulesTest {
         val stopped = TvStatusInput(line = GlobalLine.SyncNeedsYou(SyncStatus.Kind.Failed), standing = false)
         assertNull("folded: nothing in the bar", pick(stopped))
         assertNull(pick(stopped.copy(line = GlobalLine.SyncNeedsYou(SyncStatus.Kind.TooNew))))
-        assertEquals("standing: the words", "Sync stopped", pick(stopped.copy(standing = true))!!.words)
+        assertEquals("standing: the words", "Sync failing", pick(stopped.copy(standing = true))!!.words)
         // Under the sync, a lower status shows: the sync no longer holds it back.
         val work = ShownWork(WorkStatus.Syncing())
         assertEquals("Updating", pick(stopped, work)!!.words)
@@ -110,8 +110,8 @@ class TvStatusRulesTest {
     @Test
     fun `the account sheet's sentence names the sync switch and only a standing sync has one`() {
         val row = L.syncplaceSwitch
-        assertEquals(L.stateSyncStoppedTv(name = row), TvStatusRules.standingSentence(m, GlobalLine.SyncNeedsYou(SyncStatus.Kind.Failed)))
-        assertEquals("Sync stopped. Turn it on again in Settings: Sync across my devices.", TvStatusRules.standingSentence(m, GlobalLine.SyncNeedsYou(SyncStatus.Kind.Failed)))
+        assertEquals(L.stateSyncFailingTv(name = row), TvStatusRules.standingSentence(m, GlobalLine.SyncNeedsYou(SyncStatus.Kind.Failed)))
+        assertEquals("Sync keeps failing and tries again by itself. See Settings: Sync across my devices.", TvStatusRules.standingSentence(m, GlobalLine.SyncNeedsYou(SyncStatus.Kind.Failed)))
         assertEquals(L.stateSyncNeedsYouTv(name = row), TvStatusRules.standingSentence(m, GlobalLine.SyncNeedsYou(SyncStatus.Kind.TooNew)))
         assertNull(TvStatusRules.standingSentence(m, GlobalLine.Idle))
         assertNull(TvStatusRules.standingSentence(m, GlobalLine.Updating))

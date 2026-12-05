@@ -13,7 +13,7 @@
 // - A removal is told from what this device noted when the viewer took the entry off (store.ts
 //   `xw:`, `xl:`, `xfix:`, `xtitle:`), except places and favourite chats, which are told from what the last
 //   sync left, as the apps do.
-import { decodePick, type Pick } from '../pick.ts'
+import { decodeMatch, type Pick } from '../pick.ts'
 import { cleanTitle, titleLine, titleOf } from '../rename.ts'
 import type { ListsDoc } from '../ui/lists.ts'
 import { toFile } from './listsFile.ts'
@@ -81,12 +81,12 @@ const UNKNOWN_CHARS = 120
  * as `year=2019`) is kept verbatim after the others: core's decode and encode would drop it, but the
  * web has no reason to, and it never makes a correction look empty. "" when nothing is left.
  */
-export function withLines(text: string | undefined, change: { pick?: string | null; title?: string | null }): string {
+export function withLines(text: string | undefined, change: { pick?: string | null; title?: string | null; wrong?: boolean }): string {
     const lines = (text ?? '').split(/\r\n|\r|\n/)
     const separate = lines.includes('separate')
     const kept = lines.map((l) => l.trim()).find((l) => PICK_LINE.test(l)) ?? null
     const pick = change.pick === undefined ? kept : change.pick
-    const wrong = lines.includes('wrong') && !pick
+    const wrong = (change.wrong ?? lines.includes('wrong')) && !pick
     const title = change.title === undefined ? titleOf(text, TITLE_MAX) : change.title
     const unknown = lines.filter((l) => l.trim() && !KNOWN_LINE.test(l.trim())).slice(0, UNKNOWN_LINES).map((l) => l.slice(0, UNKNOWN_CHARS))
     return [separate ? 'separate' : null, wrong ? 'wrong' : null, pick, title ? titleLine(title) : null, ...unknown].filter((l): l is string => !!l).join('\n')
@@ -153,17 +153,21 @@ export function collect(lists: Lists, base: Base, remote: SyncDoc, account: numb
     // Poster picks and renames are the corrections the web has: each joined to the other lines the file holds for that video.
     const others = new Map(remote.corrections.map((c) => [keyOf(c.chat, c.msg), c] as const))
     // What this device says of a video's correction: a line to set, null to take it off, absent to leave the file's.
-    const says = new Map<string, { pick?: string | null; title?: string | null; at: number }>()
+    const says = new Map<string, { pick?: string | null; title?: string | null; wrong?: boolean; at: number }>()
     const slot = (key: string) => {
         let s = says.get(key)
         if (!s) says.set(key, (s = { at: 0 }))
         return s
     }
     for (const p of lists.picks) {
-        const pickLine = p.text.split('\n').map((l) => l.trim()).find((l) => PICK_LINE.test(l))
-        if (!pickLine) continue
+        const lines = p.text.split('\n').map((l) => l.trim())
+        // "No match" is the apps' `wrong` line, and beats a pick as it does there.
+        const none = lines.includes('wrong')
+        const pickLine = none ? undefined : lines.find((l) => PICK_LINE.test(l))
+        if (!pickLine && !none) continue
         const s = slot(keyOf(p.chatId, tdlibMessageId(p.messageId)))
-        s.pick = pickLine
+        s.pick = pickLine ?? null
+        s.wrong = none
         s.at = Math.max(s.at, p.at)
     }
     for (const t of lists.titles ?? []) {
@@ -182,7 +186,7 @@ export function collect(lists: Lists, base: Base, remote: SyncDoc, account: numb
         }
         // A pick taken off leaves the rename and "Not the same video" the apps' correction also holds.
         const s = slot(t.key)
-        if (s.pick === undefined) ((s.pick = null), (s.at = Math.max(s.at, t.at)))
+        if (s.pick === undefined) ((s.pick = null), (s.wrong = false), (s.at = Math.max(s.at, t.at)))
     }
     for (const t of lists.titleTombs ?? []) {
         if (t.at < oldest || !validKey('correction', t.key)) continue
@@ -216,7 +220,7 @@ export interface Writer {
     dropLater(chatId: number, messageId: number): void
     putStar(chatId: number, time: number): void
     dropStar(chatId: number): void
-    putPick(chatId: number, messageId: number, pick: Pick | null, at: number): void
+    putPick(chatId: number, messageId: number, pick: Pick | 'none' | null, at: number): void
     /** The video's rename from the file (null: none, the file name reads again), cleaned already. */
     putTitle(chatId: number, messageId: number, title: string | null, at: number): void
     /** The merged file's named lists (raw): joined into this device's, the lines it lacks read from Telegram. */
@@ -291,7 +295,7 @@ export async function applyLocal(apply: SyncApply, writer: Writer, budget = LATE
     for (const c of apply.correctionsIn) {
         const messageId = webMessageId(c.msg)
         if (messageId === null) continue
-        writer.putPick(c.chat, messageId, decodePick(c.text), c.at)
+        writer.putPick(c.chat, messageId, decodeMatch(c.text), c.at)
         writer.putTitle(c.chat, messageId, titleOf(c.text), c.at)
         changes++
     }

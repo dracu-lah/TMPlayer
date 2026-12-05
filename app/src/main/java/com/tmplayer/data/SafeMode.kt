@@ -47,6 +47,8 @@ object SafeMode {
             val startedAt = SystemClock.elapsedRealtime()
             val previous = Thread.getDefaultUncaughtExceptionHandler()
             Thread.setDefaultUncaughtExceptionHandler { thread, error ->
+                // The wrapper's missing-field failure (issue 29) is no start-up crash; CrashReports drops it first, this covers a build without it.
+                if (com.tmplayer.platform.TdUpdateFailure.contain(error, onMainThread = thread === android.os.Looper.getMainLooper().thread)) return@setDefaultUncaughtExceptionHandler
                 runCatching { loop.note(SystemClock.elapsedRealtime() - startedAt) }
                 previous?.uncaughtException(thread, error)
             }

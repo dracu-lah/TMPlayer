@@ -75,6 +75,9 @@ private const val QUIT_GRACE_MS = 3_000L
 private const val FULLSCREEN_SETTLE_MS = 250L
 
 fun main(args: Array<String>) {
+    // First of all, before anything can create AWT's toolkit: a screen reader bridge named in the
+    // user's Java settings that this runtime lacks would end the app there (Sentry 4M).
+    com.tmplayer.desktop.os.AssistiveTechnologyGuard.apply()
     // Loads every native library, reports, exits: no window, no second instance check.
     args.firstOrNull(SelfTest::matches)?.let { exitProcess(SelfTest.run(it)) }
     // The trailer player's start, tried in a child process first (trailer/CefProbe): no window.
@@ -164,9 +167,13 @@ fun main(args: Array<String>) {
         com.tmplayer.data.TitleReports.flushSoon()
         // "Report a problem" and "Request a feature" written in the app (HX64), to the same inbox,
         // with the scrubbed log bundle when the viewer ticks it. A report that waited is tried once.
-        com.tmplayer.data.FeedbackReports.install(settings.feedbackDraft, BuildInfo.LOG_UPLOAD_URL) {
-            com.tmplayer.desktop.ui.SendLogs.bundleText()
-        }
+        // Screenshots on it (T3) are kept in a folder of their own beside the draft, until they are sent.
+        com.tmplayer.data.FeedbackReports.install(
+            settings.feedbackDraft,
+            BuildInfo.LOG_UPLOAD_URL,
+            buildLogs = { com.tmplayer.desktop.ui.SendLogs.bundleText() },
+            shotStore = com.tmplayer.data.FileFeedbackShots(java.io.File(DesktopPaths.dataDir, "feedback-shots")),
+        )
         com.tmplayer.data.FeedbackReports.flushSoon()
         OnlineMetadata.current = desktopOnlineMetadata()
         // The intros the viewer marked in the player, kept here and sent nowhere.

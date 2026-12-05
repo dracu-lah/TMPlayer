@@ -308,8 +308,10 @@ object SeriesShelf {
         val out = ArrayList<ShelfEntry>(items.size)
         items.forEachIndexed { index, item ->
             val show = plan.showOf[index]
-            if (show != null) {
-                if (placed.add("show:$show")) out += ShelfEntry.Show(plan.shows.getValue(show))
+            // A show the plan names but holds no series for (a key that fell out of step) is read as a plain file, never a throw.
+            val series = if (show != null) plan.shows[show] else null
+            if (show != null && series != null) {
+                if (placed.add("show:$show")) out += ShelfEntry.Show(series)
                 return@forEachIndexed
             }
             emit(item, plan, placed) { out += ShelfEntry.File(it) }
@@ -394,10 +396,10 @@ object SeriesShelf {
             val found = strict[index] ?: if (readLoosely && showKeys.isNotEmpty()) loose(items[index]) else null
             when {
                 found == null -> null
-                found.key in showKeys -> alias.getValue(found.key).let { key ->
+                found.key in showKeys -> (alias[found.key] ?: found.key).let { key ->
                     if (key == found.key) found else Found(found.item, key, found.name, found.episode, emptyList())
                 }
-                else -> joining(found, showKeys)?.let { key -> Found(found.item, alias.getValue(key), found.name, found.episode, emptyList()) }
+                else -> joining(found, showKeys)?.let { key -> Found(found.item, alias[key] ?: key, found.name, found.episode, emptyList()) }
             }
         }
         // A whole-season file of an established show is part of the show, not a loose tile.
@@ -536,8 +538,8 @@ object SeriesShelf {
      * The film's own name for a tile that stands for several copies: "Night Train (2019)" rather
      * than whichever file name happened to be newest. The item's title when the name reads as nothing.
      */
-    fun filmTitle(item: MediaItem): String {
-        val name = episodeOf(item)
+    fun filmTitle(item: MediaItem, corrections: Map<String, VideoCorrection> = VideoCorrections.current): String {
+        val name = episodeOf(item, corrections)
         if (name.title.isBlank()) return item.title
         return if (name.year != null) "${name.title} (${name.year})" else name.title
     }
@@ -656,7 +658,8 @@ object SeriesShelf {
         val twins = HashMap<String, String>()
         counts.keys.groupBy { MediaName.spellingKey(it) }.forEach { (_, keys) ->
             if (keys.size < 2) return@forEach
-            val stands = keys.sortedWith(compareByDescending<String> { counts.getValue(it) }.thenBy { it.length }.thenBy { it }).first()
+            val stands = keys.sortedWith(compareByDescending<String> { counts[it] ?: 0 }.thenBy { it.length }.thenBy { it }).firstOrNull()
+                ?: return@forEach
             keys.forEach { if (it != stands) twins[it] = stands }
         }
         return twins
@@ -781,7 +784,7 @@ object SeriesShelf {
             val alternates = if (corrections[item.id]?.title != null || !trusted[index]) emptyList() else alternatesOf(item, key)
             val show = (if (key in showKeys) key else joining(Found(item, key, name, 0, alternates), showKeys)) ?: continue
             val into = out ?: HashMap<String, ArrayList<PackFound>>().also { out = it }
-            into.getOrPut(alias.getValue(show)) { ArrayList() } += PackFound(index, item, name)
+            into.getOrPut(alias[show] ?: show) { ArrayList() } += PackFound(index, item, name)
         }
         return out ?: emptyMap()
     }
@@ -823,7 +826,8 @@ object SeriesShelf {
         val (own, joined) = files.map { it.name.title }.partition { keyOf(it) == key }
         val title = own.firstOrNull { it != it.lowercase() }
             ?: own.firstOrNull()
-            ?: joined.first()
+            ?: joined.firstOrNull()
+            ?: key
         val packs = packFiles
             .mapNotNull { file -> file.name.packSeason?.let { SeriesPack(file.item, it, file.name.seasonEnd) } }
             .sortedWith(compareBy<SeriesPack> { it.season }.thenByDescending { it.item.date }.thenBy { it.item.messageId })

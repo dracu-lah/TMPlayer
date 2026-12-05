@@ -680,7 +680,8 @@ class MpvPlaybackEngine(hwdec: String = OpenPrefs.HWDEC_AUTO) : PlaybackEngine {
         runCatching { h.setPropertyDouble("video-zoom", safe(zoom)) }
         runCatching { h.setPropertyDouble("video-pan-x", safe(panX)) }
         runCatching { h.setPropertyDouble("video-pan-y", safe(panY)) }
-        val now = safe(zoom) > 0.0
+        // Off the fit either way (T15): zoomed out the picture is a smaller window, and the lines stay in the window too.
+        val now = safe(zoom) != 0.0
         if (now == zoomed) return
         zoomed = now
         val word = if (now) "yes" else "no"
@@ -872,7 +873,7 @@ class MpvPlaybackEngine(hwdec: String = OpenPrefs.HWDEC_AUTO) : PlaybackEngine {
             val set = runCatching { h.setPropertyString(name, value) }.getOrDefault(false)
             if (!set && name == "sub-border-style" && value == "background-box") {
                 runCatching {
-                    h.setPropertyString("sub-outline-color", SubtitleStyle.mpvColour(style.boxLevel.argb))
+                    h.setPropertyString("sub-outline-color", SubtitleStyle.mpvColour(style.boxArgb))
                     h.setPropertyString("sub-border-style", "opaque-box")
                 }
             }

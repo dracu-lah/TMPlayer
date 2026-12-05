@@ -1,15 +1,5 @@
 package com.tmplayer.player
 
-import androidx.compose.foundation.background
-import androidx.compose.foundation.border
-import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.heightIn
-import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.text.BasicTextField
-import androidx.compose.foundation.text.KeyboardActions
-import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -17,24 +7,10 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.withFrameNanos
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.focus.FocusDirection
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
-import androidx.compose.ui.focus.onFocusChanged
-import androidx.compose.ui.graphics.SolidColor
-import androidx.compose.ui.input.key.Key
-import androidx.compose.ui.input.key.KeyEventType
-import androidx.compose.ui.input.key.key
-import androidx.compose.ui.input.key.onPreviewKeyEvent
-import androidx.compose.ui.input.key.type
-import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
-import androidx.compose.ui.text.input.ImeAction
-import androidx.compose.ui.unit.dp
-import androidx.tv.material3.MaterialTheme
-import androidx.tv.material3.Text
 import com.tmplayer.data.Bookmark
 import com.tmplayer.data.BookmarkStore
 import com.tmplayer.i18n.Translator
@@ -45,8 +21,6 @@ import com.tmplayer.ui.components.FocusOnOpen
 import com.tmplayer.ui.components.isTouch
 import com.tmplayer.ui.i18n.LocalStrings
 import com.tmplayer.ui.icons.TmIcons
-import com.tmplayer.ui.theme.Corner
-import com.tmplayer.ui.theme.Tone
 import kotlinx.coroutines.flow.StateFlow
 
 /*
@@ -168,55 +142,19 @@ internal fun BookmarkNoteSheet(
     val s = LocalStrings.current
     val touch = isTouch()
     var note by remember { mutableStateOf(initial) }
-    var focused by remember { mutableStateOf(false) }
     val field = remember { FocusRequester() }
     val keyboard = LocalSoftwareKeyboardController.current
-    val focusManager = LocalFocusManager.current
     ChoiceSheet(title = title, onDismiss = onDismiss, onClose = onClose, ignoreRelease = !touch) {
-        Box(
-            Modifier
-                .fillMaxWidth()
-                .padding(vertical = 8.dp)
-                .heightIn(min = 52.dp)
-                .background(Tone.surfaceHigh, RoundedCornerShape(Corner.Medium))
-                .border(if (focused) 2.dp else 1.dp, if (focused) Tone.accent else Tone.outline, RoundedCornerShape(Corner.Medium))
-                .padding(horizontal = 16.dp, vertical = 14.dp),
-            contentAlignment = Alignment.CenterStart,
-        ) {
-            if (note.isEmpty()) {
-                Text(hint ?: s.playerBookmarkNoteHint, style = MaterialTheme.typography.bodyLarge, color = Tone.muted)
-            }
-            BasicTextField(
-                value = note,
-                onValueChange = { note = it.take(maxLength) },
-                singleLine = true,
-                // BasicTextField does not read LocalContentColor; without a colour it paints black.
-                textStyle = MaterialTheme.typography.bodyLarge.copy(color = Tone.text),
-                cursorBrush = SolidColor(Tone.accent),
-                keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
-                keyboardActions = KeyboardActions(onDone = {
-                    keyboard?.hide()
-                    onSave(note)
-                }),
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .focusRequester(field)
-                    .onFocusChanged { focused = it.isFocused }
-                    .onPreviewKeyEvent { event ->
-                        val direction = when (event.key) {
-                            Key.DirectionUp -> FocusDirection.Up
-                            Key.DirectionDown -> FocusDirection.Down
-                            else -> null
-                        }
-                        if (direction != null && !touch) {
-                            if (event.type == KeyEventType.KeyDown) focusManager.moveFocus(direction)
-                            true
-                        } else {
-                            false
-                        }
-                    },
-            )
-        }
+        com.tmplayer.ui.components.SheetTextField(
+            value = note,
+            onValueChange = { note = it.take(maxLength) },
+            hint = hint ?: s.playerBookmarkNoteHint,
+            onDone = {
+                keyboard?.hide()
+                onSave(note)
+            },
+            modifier = Modifier.focusRequester(field),
+        )
         ChoiceList {
             ChoiceLine(saveLabel, icon = TmIcons.Check) {
                 keyboard?.hide()

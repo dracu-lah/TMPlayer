@@ -1,0 +1,22 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Rotate picture in the More panel: a frame with a quarter-turn arrow over it, in the Hugeicons
+     stroke (1.75, round), so it no longer shares the refresh glyph with Reset zoom and the decoder (T5).
+     Original artwork. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="24dp"
+    android:height="24dp"
+    android:viewportWidth="24"
+    android:viewportHeight="24">
+    <path
+        android:pathData="M5 11.5H15A1 1 0 0 1 16 12.5V19A1 1 0 0 1 15 20H5A1 1 0 0 1 4 19V12.5A1 1 0 0 1 5 11.5Z"
+        android:strokeColor="#FFFFFFFF"
+        android:strokeWidth="1.75"
+        android:strokeLineCap="round"
+        android:strokeLineJoin="round" />
+    <path
+        android:pathData="M10 8C10 5.8 11.8 4 14 4H20M17.5 1.5L20 4L17.5 6.5"
+        android:strokeColor="#FFFFFFFF"
+        android:strokeWidth="1.75"
+        android:strokeLineCap="round"
+        android:strokeLineJoin="round" />
+</vector>

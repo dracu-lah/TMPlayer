@@ -59,7 +59,7 @@ class PosterPickerBodyTest {
         setContent {
             TmMaterialTheme(dark = true) {
                 Surface(Modifier.size(600.dp, 700.dp), color = Tone.background) {
-                    PosterPickerBody(PickerLoad.Ready(choices), null, null, emptyList(), first, { p, others -> picked += p to others.size }, {})
+                    PosterPickerBody(PickerLoad.Ready(choices), null, null, emptyList(), first, { p, others -> picked += p.pick to others.size }, {})
                 }
             }
         }
@@ -86,7 +86,7 @@ class PosterPickerBodyTest {
         val picked = mutableListOf<PosterPick>()
         setContent {
             TmMaterialTheme(dark = true) {
-                PosterPickerBody(PickerLoad.Ready(choices), null, null, emptyList(), first, { p, _ -> picked += p }, {})
+                PosterPickerBody(PickerLoad.Ready(choices), null, null, emptyList(), first, { p, _ -> picked += p.pick }, {})
             }
         }
         onNodeWithTag("choice-9").performClick()

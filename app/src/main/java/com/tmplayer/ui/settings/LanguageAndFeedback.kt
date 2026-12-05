@@ -319,6 +319,8 @@ fun FeedbackDialog(onClose: () -> Unit, kind: FeedbackReport.Kind = FeedbackRepo
             onGithub = { openLink(context, issue) },
             onEmail = { sendMail(context, Feedback.mailto(facts, feature)) },
             tvPanel = { state, logs, actions -> FeedbackTvPanel(state, logs, actions, issue, if (feature) s.feedbackFeatureQr else s.feedbackQr) },
+            // The phone picks files; a TV has no file picker (its form says to send from the phone or the web).
+            shotKit = if (touch) rememberShotKit() else null,
         )
         return
     }

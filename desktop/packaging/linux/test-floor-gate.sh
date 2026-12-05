@@ -1,7 +1,9 @@
 #!/usr/bin/env bash
 # Proves the CI gate (.github/actions/desktop-linux/plain-linux-check.sh) does its job: it must FAIL
-# on TDLib as the tdl-coroutines jar ships it (built on Ubuntu 24.04: GLIBCXX_3.4.32, GCC 13,
-# glibc 2.38) and PASS on the glibc 2.35 rebuild (scripts/build-tdlib-linux.sh). Run it after
+# on TDLib as the tdl-coroutines 15.0.0 jar ships it (built on Ubuntu 24.04: GLIBCXX_3.4.32, GCC 13,
+# glibc 2.38) and PASS on the glibc 2.35 rebuild (scripts/build-tdlib-linux.sh). The app is on a
+# newer tdl-coroutines whose own library meets the floor, so 15.0.0 stays here on purpose as the
+# known bad sample (it is in the Gradle cache of any machine that built before the bump). Run it after
 # changing the gate, glibc-floor.sh or the floor, and whenever the gate has not failed in a while.
 #
 #   CONTAINER_ENGINE=podman desktop/packaging/linux/test-floor-gate.sh

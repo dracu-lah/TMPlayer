@@ -1,6 +1,7 @@
 // What the player keeps on this device: bookmarks (BookmarkCodec's limits), the autoplay switch and
 // the subtitle look, through the page's own storage, so signing out clears them too.
 import { kvRead, kvRemove, kvWrite } from '../store'
+import { DEFAULT_LOOK, sanitiseLook, type SubtitleLook } from './look'
 
 // ---- bookmarks -----------------------------------------------------------------------------
 
@@ -86,23 +87,12 @@ export function writeKeepRepeat(on: boolean) {
     else kvRemove(KEEP_REPEAT_KEY)
 }
 
-/** How subtitles look (the app's SubtitleSize, SubtitleColour, SubtitleEdge, SubtitleBox, SubtitlePosition). */
-export interface SubtitleLook {
-    size: 'small' | 'medium' | 'large' | 'extra_large'
-    colour: 'white' | 'yellow' | 'cyan' | 'green' | 'pink'
-    edge: 'outline' | 'shadow' | 'none'
-    /** The box behind the text, as an opacity in percent. */
-    box: 0 | 35 | 60 | 80 | 100
-    position: 'bottom' | 'raised' | 'high'
-}
-export const DEFAULT_LOOK: SubtitleLook = { size: 'medium', colour: 'white', edge: 'outline', box: 0, position: 'bottom' }
-export const SIZE_FRACTION = { small: 0.052, medium: 0.065, large: 0.08, extra_large: 0.095 }
-export const COLOUR_HEX = { white: '#FFFFFF', yellow: '#FFE14D', cyan: '#5CE6FF', green: '#7CF08A', pink: '#FF9AE0' }
-export const BOTTOM_FRACTION = { bottom: 0.08, raised: 0.16, high: 0.26 }
+// How subtitles look and what the look comes to in sizes and colours is look.ts (pure, so it is tested alone).
+export { BOTTOM_FRACTION, COLOUR_HEX, DEFAULT_LOOK, SIZE_FRACTION, type SubtitleLook } from './look'
 const LOOK_KEY = 'player:subtitle-look'
+/** The stored look, with anything missing, wrong typed or out of range read as the default (look.ts sanitiseLook). */
 export async function readLook(): Promise<SubtitleLook> {
-    const saved = await kvRead<Partial<SubtitleLook>>(LOOK_KEY)
-    return { ...DEFAULT_LOOK, ...(saved ?? {}) }
+    return sanitiseLook(await kvRead<unknown>(LOOK_KEY))
 }
 export function writeLook(look: SubtitleLook) {
     if (JSON.stringify(look) === JSON.stringify(DEFAULT_LOOK)) kvRemove(LOOK_KEY)

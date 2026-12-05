@@ -238,10 +238,12 @@ fun FloatingEndButton(
                 Modifier
                     .size(FloatingChrome.PageButton)
                     .pressScale(interactions)
-                    .clip(CircleShape)
+                    // No clip: a circle clip sliced the update dot, which sits on the picture's rim
+                    // at the corner of this 48 dp target. The ripple is a circle of the target's
+                    // radius instead, so the press is still round and nothing inside is cut.
                     .clickable(
                         interactionSource = interactions,
-                        indication = ripple(),
+                        indication = ripple(bounded = false, radius = FloatingChrome.PageButton / 2),
                         role = Role.Button,
                         onClickLabel = onClickLabel,
                         onClick = onClick,

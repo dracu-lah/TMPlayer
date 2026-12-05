@@ -71,8 +71,9 @@ jobs:
           retention-days: 14
           if-no-files-found: ignore
 
-  # The Apple Silicon DMG (a preview from 1.26.0). macos-26 because the bundled TDLib is built for
-  # macOS 26, so an older runner could not load it in the self-test.
+  # The Apple Silicon DMG (a preview from 1.26.0). macos-26 because the bundled TDLib was built for
+  # macOS 26 up to tdl-coroutines 15.0.0, so an older runner could not load it in the self-test
+  # (17.0.0's asks for macOS 12; the runner stays on the app's floor, macOS 26).
   desktop-macos:
     name: Desktop (macOS)
     timeout-minutes: 75

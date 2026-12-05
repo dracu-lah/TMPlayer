@@ -315,6 +315,8 @@ private val SUBTITLE_COLOUR_RGB = longPreferencesKey("subtitle_colour_rgb")
 private val SUBTITLE_BOX = booleanPreferencesKey("subtitle_box")
 private val SUBTITLE_POSITION = stringPreferencesKey("subtitle_position")
 private val SUBTITLE_BOX_LEVEL = stringPreferencesKey("subtitle_box_level")
+private val SUBTITLE_BOX_PERCENT = longPreferencesKey("subtitle_box_percent")
+private val SUBTITLE_EDGE_PERCENT = longPreferencesKey("subtitle_edge_percent")
 private val SUBTITLE_COLOUR = stringPreferencesKey("subtitle_colour")
 private val SUBTITLE_EDGE = stringPreferencesKey("subtitle_edge")
 private val SUBTITLE_FACE = stringPreferencesKey("subtitle_face")
@@ -335,6 +337,11 @@ private val SUGGEST_VLC = booleanPreferencesKey("suggest_vlc")
 private val ENGINE_HISTORY = stringPreferencesKey("engine_history")
 // What the remedy ladder learned per class of video on this device (RL6, [RemedyMemory]): its decoders, so it stays behind.
 private val REMEDY_MEMORY = stringPreferencesKey("remedy_memory")
+// The player's engine sheet (T9): the pick per video, "Use for all videos on this device", and the
+// videos whose lag offer was dismissed. This device's decoders, so they stay behind.
+private val ENGINE_PICKS = stringPreferencesKey("engine_picks")
+private val ENGINE_DEVICE_PICK = stringPreferencesKey("engine_device_pick")
+private val LAG_QUIET = stringPreferencesKey("lag_quiet")
 private val FRAME_RATE_MATCHING = booleanPreferencesKey("frame_rate_matching")
 private val SCAN_THEN_JUMP = booleanPreferencesKey("scan_then_jump")
 private val TUNNELED_PLAYBACK = stringPreferencesKey("tunneled_playback")
@@ -2241,6 +2248,9 @@ class SettingsStore(private val prefs: DataStore<Preferences>) : AllowedChatsSou
             if (style.sizePercent > 0) it[SUBTITLE_SIZE_PERCENT] = style.sizePercent.toLong() else it.remove(SUBTITLE_SIZE_PERCENT)
             if (style.positionPercent >= 0) it[SUBTITLE_POSITION_PERCENT] = style.positionPercent.toLong() else it.remove(SUBTITLE_POSITION_PERCENT)
             if (style.customColour != 0) it[SUBTITLE_COLOUR_RGB] = SubtitleStyle.storedColour(style.customColour) else it.remove(SUBTITLE_COLOUR_RGB)
+            // The opacity sliders (T15): the step names above stay the whole story until a figure between two steps is chosen.
+            if (style.boxPercent >= 0) it[SUBTITLE_BOX_PERCENT] = style.boxPercent.toLong() else it.remove(SUBTITLE_BOX_PERCENT)
+            if (style.edgePercent >= 0) it[SUBTITLE_EDGE_PERCENT] = style.edgePercent.toLong() else it.remove(SUBTITLE_EDGE_PERCENT)
         }
     }
 
@@ -2256,6 +2266,8 @@ class SettingsStore(private val prefs: DataStore<Preferences>) : AllowedChatsSou
         sizePercent = prefs[SUBTITLE_SIZE_PERCENT],
         positionPercent = prefs[SUBTITLE_POSITION_PERCENT],
         customColour = prefs[SUBTITLE_COLOUR_RGB],
+        boxPercent = prefs[SUBTITLE_BOX_PERCENT],
+        edgePercent = prefs[SUBTITLE_EDGE_PERCENT],
     )
 
     // ---- video decoder (Android) --------------------------------------------------------------
@@ -2357,6 +2369,39 @@ class SettingsStore(private val prefs: DataStore<Preferences>) : AllowedChatsSou
     /** Counts one decoding failure of [engine] on this device. */
     suspend fun noteEngineFailure(engine: PlayerEngine) {
         prefs.edit { it[ENGINE_HISTORY] = com.tmplayer.player.EngineHistory.decode(it[ENGINE_HISTORY]).failed(engine).encode() }
+    }
+
+    // ---- the player's engine sheet (T9): device facts, never synced, left out of backups -----
+
+    /** The engine sheet's pick for the video [chatId]/[messageId], or null for none (garbage reads as none). */
+    suspend fun enginePickNow(chatId: Long, messageId: Long): com.tmplayer.player.EnginePick? =
+        com.tmplayer.player.EnginePicks.decode(prefs.data.first()[ENGINE_PICKS]).pickFor(ProgressKeys.of(chatId, messageId))
+
+    /** "Use for all videos on this device", or null when it is off. */
+    suspend fun engineDevicePickNow(): com.tmplayer.player.EnginePick? =
+        com.tmplayer.player.EnginePick.from(prefs.data.first()[ENGINE_DEVICE_PICK])
+
+    /** Stores what a press in the engine sheet decided ([com.tmplayer.player.EngineSwitch.store]), in one edit. */
+    suspend fun setEnginePick(chatId: Long, messageId: Long, perVideo: com.tmplayer.player.EnginePick?, device: com.tmplayer.player.EnginePick?) {
+        prefs.edit {
+            it[ENGINE_PICKS] = com.tmplayer.player.EnginePicks.decode(it[ENGINE_PICKS]).with(ProgressKeys.of(chatId, messageId), perVideo).encode()
+            if (device == null) it.remove(ENGINE_DEVICE_PICK) else it[ENGINE_DEVICE_PICK] = device.key
+        }
+    }
+
+    /** This video's pick alone, the device's left as it is (the desktop's chip: its device default is Settings' software decoding). */
+    suspend fun setVideoEnginePick(chatId: Long, messageId: Long, pick: com.tmplayer.player.EnginePick?) {
+        prefs.edit {
+            it[ENGINE_PICKS] = com.tmplayer.player.EnginePicks.decode(it[ENGINE_PICKS]).with(ProgressKeys.of(chatId, messageId), pick).encode()
+        }
+    }
+
+    /** Whether the lag offer was dismissed for this video: it stays quiet there. */
+    suspend fun lagQuietNow(chatId: Long, messageId: Long): Boolean =
+        ProgressKeys.of(chatId, messageId) in com.tmplayer.player.VideoKeySet.decode(prefs.data.first()[LAG_QUIET])
+
+    suspend fun quietLag(chatId: Long, messageId: Long) {
+        prefs.edit { it[LAG_QUIET] = com.tmplayer.player.VideoKeySet.decode(it[LAG_QUIET]).plus(ProgressKeys.of(chatId, messageId)).encode() }
     }
 
     /** The remedy ladder's memory per class ([RemedyMemory.decode]: anything unreadable is empty, stale entries dropped). */

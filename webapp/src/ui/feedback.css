@@ -71,3 +71,18 @@ html[data-form=tv] .feedback .confirm-buttons { justify-content: flex-start; }
 /* A field the remote has stopped on but not opened yet (read only until OK) reads as waiting. */
 html[data-form=tv][data-tv-keys] .feedback textarea[data-tv-locked]:focus,
 html[data-form=tv][data-tv-keys] .feedback input[data-tv-locked]:focus { background: var(--focus-fill); color: var(--on-focus-fill); border-color: transparent; box-shadow: none; }
+
+/* Screenshots (T3): the pictures that go after the report, each with a remove button, and the button that picks more. */
+.fb-shots { display: flex; flex-direction: column; gap: 6px; }
+.fb-shots p { margin: 0; }
+.fb-shots-title { font-size: 0.875rem; line-height: 1.25rem; font-weight: 500; margin: 0; }
+.fb-thumbs { list-style: none; margin: 0; padding: 0; display: flex; flex-wrap: wrap; gap: 8px; }
+.fb-thumb { position: relative; width: 84px; height: 84px; }
+.fb-thumb img { display: block; width: 100%; height: 100%; object-fit: cover; border-radius: var(--r-m); border: 1px solid var(--line); background: var(--surface); }
+/* A 44 px target with a round 26 px disc, in the corner, like every clear button of the page. */
+.fb-thumb-x { position: absolute; top: -9px; right: -9px; width: 44px; height: 44px; padding: 0; border: 0; background: none; color: var(--fg); display: grid; place-items: center; cursor: pointer; border-radius: 50%; }
+.fb-thumb-x svg { box-sizing: content-box; padding: 6px; border-radius: 50%; background: var(--surface-high, var(--surface)); border: 1px solid var(--line); }
+.fb-thumb-x:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
+.fb-attach { align-self: flex-start; min-height: 44px; }
+.fb-attach:disabled { opacity: 0.5; cursor: default; }
+html[data-form=tv] .fb-shots { font-size: calc(var(--dp) * 14); line-height: calc(var(--dp) * 20); }
