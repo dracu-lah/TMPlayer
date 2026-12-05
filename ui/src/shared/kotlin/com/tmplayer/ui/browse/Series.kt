@@ -472,6 +472,8 @@ fun EpisodeRow(
      */
     versions: Int = 1,
     onVersions: (() -> Unit)? = null,
+    /** Put on the versions chip, so the focus goes back to it when its picker closes. */
+    versionsFocus: FocusRequester? = null,
 ) {
     val shape = RoundedCornerShape(Corner.Medium)
     val card = modifier
@@ -495,6 +497,7 @@ fun EpisodeRow(
         versions = versions,
         onVersions = onVersions,
         versionsName = name,
+        versionsFocus = versionsFocus,
     )
 }
 
@@ -610,6 +613,7 @@ private fun EpisodeLine(
     versions: Int = 1,
     onVersions: (() -> Unit)? = null,
     versionsName: String? = null,
+    versionsFocus: FocusRequester? = null,
     /** The focus and its tracking, hung on the focusable line (the card's look is [modifier]). */
     lineModifier: Modifier = Modifier,
 ) {
@@ -746,7 +750,7 @@ private fun EpisodeLine(
                     s.detailVersions(versions),
                     chosen = false,
                     onClick = onVersions,
-                    modifier = Modifier.testTag(EPISODE_VERSIONS_TAG),
+                    modifier = Modifier.then(if (versionsFocus != null) Modifier.focusRequester(versionsFocus) else Modifier).testTag(EPISODE_VERSIONS_TAG),
                     description = s.seriesVersionsChip(versions, versionsName ?: s.seriesEpisode(episode.episode)),
                 )
             }
@@ -773,7 +777,7 @@ private fun EpisodeLine(
                 s.detailVersions(versions),
                 chosen = false,
                 onClick = onVersions,
-                modifier = Modifier.padding(end = 8.dp).testTag(EPISODE_VERSIONS_TAG),
+                modifier = Modifier.padding(end = 8.dp).then(if (versionsFocus != null) Modifier.focusRequester(versionsFocus) else Modifier).testTag(EPISODE_VERSIONS_TAG),
                 description = s.seriesVersionsChip(versions, versionsName ?: s.seriesEpisode(episode.episode)),
             )
         }
@@ -1484,6 +1488,7 @@ fun SeriesPanel(
                         EpisodeVersions.resolve(episode, versions.picks, shownCopy)
                     }
                     val rowFocus = remember { FocusRequester() }
+                    val chipFocus = remember { FocusRequester() }
                     val versionCount = if (versions == null) 1 else remember(episode.copies) { EpisodeVersions.count(episode.copies) }
                     if (episodeReturn) {
                         DisposableEffect(episode.item.id) {
@@ -1517,8 +1522,9 @@ fun SeriesPanel(
                         large = large,
                         holdOverview = holdEpisodeWords,
                         versions = versionCount,
+                        versionsFocus = chipFocus,
                         onVersions = if (versionCount > 1) {
-                            { choosingVersion = VersionsOpen(episode, chosen.asVersion(episode.item.copy(versions = episode.copies)), rowFocus) }
+                            { choosingVersion = VersionsOpen(episode, chosen.asVersion(episode.item.copy(versions = episode.copies)), chipFocus) }
                         } else {
                             null
                         },
