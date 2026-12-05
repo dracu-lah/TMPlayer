@@ -35,7 +35,7 @@ object SafeMode {
      * passes it on. Never throws.
      */
     fun watch(context: Context) {
-        runCatching {
+        val _ = runCatching {
             val loop = CrashLoop(File(context.filesDir, "crash/early.txt"))
             this.loop = loop
             // A crash while the VLC engine played (PR6) is native, so the handler below never saw
@@ -49,7 +49,7 @@ object SafeMode {
             Thread.setDefaultUncaughtExceptionHandler { thread, error ->
                 // The wrapper's missing-field failure (issue 29) is no start-up crash; CrashReports drops it first, this covers a build without it.
                 if (com.tmplayer.platform.TdUpdateFailure.contain(error, onMainThread = thread === android.os.Looper.getMainLooper().thread)) return@setDefaultUncaughtExceptionHandler
-                runCatching { loop.note(SystemClock.elapsedRealtime() - startedAt) }
+                val _ = runCatching { loop.note(SystemClock.elapsedRealtime() - startedAt) }
                 previous?.uncaughtException(thread, error)
             }
         }

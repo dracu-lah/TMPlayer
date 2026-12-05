@@ -43,7 +43,7 @@ object PipActions {
         sdk: Int = Build.VERSION.SDK_INT,
     ) {
         if (!wanted(sdk)) return
-        runCatching { builder.setActions(actions(context, playing, seekMs)) }
+        val _ = runCatching { builder.setActions(actions(context, playing, seekMs)) }
     }
 
     fun actions(context: Context, playing: Boolean, seekMs: Long): List<RemoteAction> {

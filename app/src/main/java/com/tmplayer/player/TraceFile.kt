@@ -85,7 +85,7 @@ class TraceFile(private val file: File) {
     /** Removes the file (sign-out, "Delete your data"). */
     @Synchronized
     fun delete() {
-        runCatching { file.delete() }
+        val _ = runCatching { file.delete() }
         appended = 0
     }
 

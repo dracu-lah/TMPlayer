@@ -93,7 +93,7 @@ fun TvHomeChannels(
         if (!signedIn) return@LaunchedEffect
         delay(SETTLE_MS)
         while (com.tmplayer.data.WatchCache.anyPlaying()) delay(PLAYING_RECHECK_MS)
-        runCatching { com.tmplayer.data.WatchNextPublisher.fillMissingArt(context) }
+        val _ = runCatching { com.tmplayer.data.WatchNextPublisher.fillMissingArt(context) }
     }
 
     // Off empties the channels rather than deleting them. The launcher hides an empty channel, and

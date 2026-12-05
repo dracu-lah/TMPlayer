@@ -345,6 +345,8 @@ private class PlayerUi(
 
     var controlsUp by mutableStateOf(true)
     var activity by mutableLongStateOf(0L)
+    /** Where the pointer last moved to over the player; not state, nothing draws from it. */
+    var lastPointer: Offset? = null
     var overControls by mutableStateOf(false)
     var menu by mutableStateOf(MenuPage.entries.firstOrNull { it.name.equals(menuOpen, ignoreCase = true) }?.let { MenuAt(it, MenuAt.Anchor.Cursor, Offset(240f, 120f)) })
     var showDetails by mutableStateOf(detailsOpen)
@@ -509,6 +511,7 @@ private class PlayerSession(
     var tdlibVersion by ui::tdlibVersion
     var controlsUp by ui::controlsUp
     var activity by ui::activity
+    var lastPointer by ui::lastPointer
     var overControls by ui::overControls
     var menu by ui::menu
     var showDetails by ui::showDetails
@@ -670,7 +673,7 @@ private class PlayerSession(
 
     fun refocus() {
         navByKeyboard = false
-        runCatching { focus.requestFocus() }
+        val _ = runCatching { focus.requestFocus() }
     }
 
     /**
@@ -763,7 +766,7 @@ private class PlayerSession(
         val record = WatchedRecord.of(it.copy(durationSec = known), m.chatTitle, System.currentTimeMillis(), manual)
         val versions = if (::copies.isInitialized) copies else emptyList()
         playerScope.launch {
-            runCatching {
+            val _ = runCatching {
                 // The episode as a whole: its other versions show watched too.
                 store.markWatched(record, copies = versions)
                 then()
@@ -801,7 +804,7 @@ private class PlayerSession(
             caption = it.caption,
         )
         playerScope.launch {
-            runCatching {
+            val _ = runCatching {
                 if (forget) settings.clearResumePosition(it.chatId, it.messageId, it, owner = accountOwner)
                 else settings.saveResumePosition(it.chatId, it.messageId, position, duration, description, owner = accountOwner)
             }
@@ -827,7 +830,7 @@ private class PlayerSession(
         VideoCopies.carryFor(copy, s.positionMs, from, copy.durationSec * 1000L)?.takeIf { it > 0 }?.let {
             BookmarkJump.request(copy.chatId, copy.messageId, it)
         }
-        playerScope.launch { runCatching { settings.setCopyPick(copy) } }
+        playerScope.launch { val _ = runCatching { settings.setCopyPick(copy) } }
         CopyHandoff.offer(copies)
         switchTo(copy)
     }
@@ -947,7 +950,7 @@ private class PlayerSession(
         val on = !status.volumeBoost
         engine.setVolumeBoost(on)
         showFlash(Flash.Kind.Text, if (on) L.playerVolumeBoostOn else L.playerVolumeBoostOff)
-        playerScope.launch { runCatching { settings.setVolumeBoost(on) } }
+        playerScope.launch { val _ = runCatching { settings.setVolumeBoost(on) } }
     }
 
     /**
@@ -970,7 +973,7 @@ private class PlayerSession(
         val on = !status.nightMode
         engine.setNightMode(on)
         showFlash(Flash.Kind.Text, if (on) L.playerQuietLoudScenesOn else L.playerQuietLoudScenesOff)
-        playerScope.launch { runCatching { settings.setNightMode(on) } }
+        playerScope.launch { val _ = runCatching { settings.setNightMode(on) } }
     }
 
     /** The pill, or G: past the segment, which is then left alone for the rest of this playback. */
@@ -1017,7 +1020,7 @@ private class PlayerSession(
         }
         if (updated == trackChoice) return
         trackChoice = updated
-        playerScope.launch { runCatching { settings.setTrackChoice(seriesKey, updated) } }
+        playerScope.launch { val _ = runCatching { settings.setTrackChoice(seriesKey, updated) } }
     }
 
     fun selectTrack(type: TrackType, track: MediaTrack?) {
@@ -1052,7 +1055,7 @@ private class PlayerSession(
         showFlash(Flash.Kind.Text, SeekMath.speedLabel(value))
         // For the series, the course, the chat or the topic, not only this file: 1x forgets it.
         val scopes = speedScopes
-        playerScope.launch { runCatching { settings.rememberSpeed(scopes, value) } }
+        playerScope.launch { val _ = runCatching { settings.rememberSpeed(scopes, value) } }
     }
 
     fun setScale(scale: VideoScale) {
@@ -1062,7 +1065,7 @@ private class PlayerSession(
         showFlash(Flash.Kind.Text, scale.label)
         // A fixed shape is for this player only; the other three are kept for every video.
         heldShape[0] = scale.takeIf { it.fixed }
-        if (!scale.fixed) playerScope.launch { runCatching { settings.setVideoScale(scale.name) } }
+        if (!scale.fixed) playerScope.launch { val _ = runCatching { settings.setVideoScale(scale.name) } }
     }
 
     fun setVolume(value: Int) {
@@ -1089,7 +1092,7 @@ private class PlayerSession(
         val message = item.messageId
         val delays = engine.state.value.delays
         playerScope.launch(start = CoroutineStart.UNDISPATCHED) {
-            runCatching { settings.setSyncDelays(chat, message, delays) }
+            val _ = runCatching { settings.setSyncDelays(chat, message, delays) }
         }
     }
 
@@ -1102,7 +1105,7 @@ private class PlayerSession(
         val own = styleThisVideo && hasMessage(item)
         val (chat, message) = item.chatId to item.messageId
         playerScope.launch {
-            runCatching { if (own) settings.setVideoSubtitleStyle(chat, message, style) else settings.setSubtitleStyle(style) }
+            val _ = runCatching { if (own) settings.setVideoSubtitleStyle(chat, message, style) else settings.setSubtitleStyle(style) }
         }
     }
 
@@ -1114,9 +1117,9 @@ private class PlayerSession(
         val own = engine.state.value.subtitleStyle
         playerScope.launch {
             if (on) {
-                runCatching { settings.setVideoSubtitleStyle(chat, message, own) }
+                val _ = runCatching { settings.setVideoSubtitleStyle(chat, message, own) }
             } else {
-                runCatching { settings.setVideoSubtitleStyle(chat, message, null) }
+                val _ = runCatching { settings.setVideoSubtitleStyle(chat, message, null) }
                 val shared = runCatching { settings.subtitleStyleNow() }.getOrNull() ?: return@launch
                 if (!styleThisVideo) engine.setSubtitleStyle(shared)
             }
@@ -1178,7 +1181,7 @@ private class PlayerSession(
             val chat = item.chatId
             val message = item.messageId
             val versions = if (::copies.isInitialized) copies else emptyList()
-            playerScope.launch { runCatching { store.markUnwatched(chat, message, copies = versions) } }
+            playerScope.launch { val _ = runCatching { store.markUnwatched(chat, message, copies = versions) } }
             showFlash(Flash.Kind.Text, L.playerMarkedUnwatched)
         } else {
             markedHere.add(key)
@@ -1201,7 +1204,7 @@ private class PlayerSession(
         val chatTitle = current.chatTitle
         val versions = CopyHandoff.copiesOf(target)
         playerScope.launch {
-            runCatching {
+            val _ = runCatching {
                 if (key in watchedKeys) {
                     store.markUnwatched(target.chatId, target.messageId, copies = versions)
                 } else {
@@ -1217,7 +1220,7 @@ private class PlayerSession(
         engine.play()
         resumedFrom = null
         // A short watch from here leaves a saved place alone, so starting over forgets it.
-        playerScope.launch { runCatching { settings.clearResumePosition(current.item.chatId, current.item.messageId) } }
+        playerScope.launch { val _ = runCatching { settings.clearResumePosition(current.item.chatId, current.item.messageId) } }
         showFlash(Flash.Kind.Text, L.playerFromStart)
     }
 
@@ -1317,7 +1320,7 @@ private class PlayerSession(
         val chat = editing?.chatId ?: prompt.chatId
         val message = editing?.messageId ?: prompt.messageId
         playerScope.launch {
-            runCatching {
+            val _ = runCatching {
                 if (editing != null) store.rename(chat, message, editing.id, note)
                 else store.add(chat, message, prompt.positionMs, note)
             }
@@ -1327,7 +1330,7 @@ private class PlayerSession(
 
     fun deleteBookmark(mark: Bookmark) {
         val store = bookmarks ?: return
-        playerScope.launch { runCatching { store.delete(mark.chatId, mark.messageId, mark.id) } }
+        playerScope.launch { val _ = runCatching { store.delete(mark.chatId, mark.messageId, mark.id) } }
         showFlash(Flash.Kind.Text, L.playerBookmarkDeleted)
     }
 
@@ -1412,7 +1415,7 @@ private class PlayerSession(
             if (link == null) {
                 showFlash(Flash.Kind.Text, L.commonNoLinks)
             } else {
-                runCatching {
+                val _ = runCatching {
                     java.awt.Toolkit.getDefaultToolkit().systemClipboard.setContents(java.awt.datatransfer.StringSelection(link), null)
                 }
                 showFlash(Flash.Kind.Text, L.commonLinkCopied)
@@ -1621,7 +1624,7 @@ private class PlayerSession(
                     val video = item
                     if (hasMessage(video)) {
                         val pick = DesktopEngine.pickFor(on, prefs.now.softwareDecoding)
-                        playerScope.launch { runCatching { settings.setVideoEnginePick(video.chatId, video.messageId, pick) } }
+                        playerScope.launch { val _ = runCatching { settings.setVideoEnginePick(video.chatId, video.messageId, pick) } }
                     }
                     showFlash(Flash.Kind.Text, s.playerEngineNow(if (on) s.playerEngineSw else s.playerEngineHw))
                 } else {
@@ -1645,7 +1648,7 @@ private class PlayerSession(
                 showFlash(Flash.Kind.Text, s.playerStutterMarkedDesktop)
                 if (facts != null) {
                     playerScope.launch(kotlinx.coroutines.Dispatchers.IO) {
-                        runCatching {
+                        val _ = runCatching {
                             com.tmplayer.platform.Logger.i("Player", DesktopStutter.line(facts))
                             com.tmplayer.desktop.DesktopCrashReports.reportStutter(facts)
                         }
@@ -1768,7 +1771,7 @@ private class PlayerSession(
     fun toggleRemaining() {
         showRemaining = !showRemaining
         val value = showRemaining
-        playerScope.launch { runCatching { settings.updateTouchPrefs { it.copy(showRemaining = value) } } }
+        playerScope.launch { val _ = runCatching { settings.updateTouchPrefs { it.copy(showRemaining = value) } } }
     }
 
     /** A hold on the picture: the phone's "Hold to speed up", and the speed before it back on letting go. */
@@ -1844,7 +1847,7 @@ private class PlayerSession(
     }
 
     fun retryOpening() {
-        scope.launch { runCatching { com.tmplayer.data.Td.retryConnecting() } }
+        scope.launch { val _ = runCatching { com.tmplayer.data.Td.retryConnecting() } }
         attempt++
         refocus()
     }
@@ -1869,7 +1872,7 @@ private class PlayerSession(
 
     fun retryStall() {
         // The connections reopened and the stream asked for again from where it stands.
-        scope.launch { runCatching { com.tmplayer.data.Td.retryConnecting() } }
+        scope.launch { val _ = runCatching { com.tmplayer.data.Td.retryConnecting() } }
         engine.seekToExact(liveStatus.value.positionMs)
         refocus()
     }
@@ -1900,7 +1903,7 @@ private class PlayerSession(
 
     fun setAutoplay(on: Boolean) {
         autoplayNext = on
-        playerScope.launch { runCatching { settings.setAutoplayNext(on) } }
+        playerScope.launch { val _ = runCatching { settings.setAutoplayNext(on) } }
     }
 
     // ---- what the body drew, in its order -------------------------------------------------------
@@ -2365,7 +2368,7 @@ private fun PlayerSession.Gather() {
     }
     LaunchedEffect(current.item.id) {
         val here = current.item
-        runCatching { settings.notePlayedQuality(copies.firstOrNull { it.id == here.id } ?: here) }
+        val _ = runCatching { settings.notePlayedQuality(copies.firstOrNull { it.id == here.id } ?: here) }
     }
     LaunchedEffect(current.item.chatId, current.item.messageId) {
         val here = current.item
@@ -2545,7 +2548,7 @@ private fun PlayerSession.Opening() {
         // page opens the video at its moment, once.
         val start = reopenAt ?: BookmarkJump.take(item.chatId, item.messageId) ?: if (ignoreSavedPosition) {
             // Start over forgets the old place: a short watch from here leaves a saved one alone.
-            runCatching { settings.clearResumePosition(item.chatId, item.messageId, item) }
+            val _ = runCatching { settings.clearResumePosition(item.chatId, item.messageId, item) }
             0L
         } else runCatching {
             // Resume across devices, when on: the other devices' places in first, briefly.
@@ -2746,7 +2749,7 @@ private fun PlayerSession.Ending() {
             return@LaunchedEffect
         }
         recordWatched(current, status.durationMs, manual = false)
-        runCatching { settings.clearResumePosition(item.chatId, item.messageId) }
+        val _ = runCatching { settings.clearResumePosition(item.chatId, item.messageId) }
         val next = episodes.next
         val autoplays = next != null && autoplayNext && !nextUpDismissed
         if (sleepAtTheEnd) {
@@ -2832,7 +2835,7 @@ private fun PlayerSession.Ending() {
     LaunchedEffect(earlyCredits && nextUpVisible && nextUpSeconds <= 0) {
         if (!(earlyCredits && nextUpVisible && nextUpSeconds <= 0) || next == null) return@LaunchedEffect
         recordWatched(current, status.durationMs, manual = false)
-        runCatching { settings.clearResumePosition(item.chatId, item.messageId) }
+        val _ = runCatching { settings.clearResumePosition(item.chatId, item.messageId) }
         if (StillWatching.askBeforeAutoplay(autoplayedInARow)) {
             askStillWatching(s.playerStillAutoplayLimit(StillWatching.AUTOPLAY_LIMIT), next, ended = true)
         } else {
@@ -2973,7 +2976,15 @@ private fun PlayerSession.Body(modifier: Modifier) {
                 }
                 .focusRequester(focus)
                 .focusable()
-                .onPointerEvent(PointerEventType.Move, PointerEventPass.Initial) { poke() }
+                .onPointerEvent(PointerEventType.Move, PointerEventPass.Initial) { event ->
+                    // Only a move the viewer made: Compose also sends a move, at the same place,
+                    // when what lies under a resting pointer changes, and taking that for the
+                    // viewer kept the controls up for good (and, on Compose 1.13, never idle).
+                    val at = event.changes.firstOrNull()?.position ?: return@onPointerEvent
+                    if (at == lastPointer) return@onPointerEvent
+                    lastPointer = at
+                    poke()
+                }
                 .onPointerEvent(PointerEventType.Press, PointerEventPass.Initial) {
                     navByKeyboard = false
                     noteInput()

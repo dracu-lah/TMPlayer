@@ -97,7 +97,7 @@ object DownloadFiles {
             }
             renameInPlace(part, target)
         } catch (failure: Throwable) {
-            runCatching { Files.deleteIfExists(part.toPath()) }
+            val _ = runCatching { Files.deleteIfExists(part.toPath()) }
             throw failure
         }
         // The download is whole and in place by now, so a source that will not go is logged rather

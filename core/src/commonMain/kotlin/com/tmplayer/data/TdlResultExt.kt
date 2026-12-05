@@ -38,5 +38,5 @@ val <T> TdlResult<T>.errorMessage: String?
  * session that is no longer signed in (HX23) and costs a string match otherwise.
  */
 private fun TdlResult.Failure.noted() {
-    runCatching { Td.noteRequestFailure(code, message) }
+    val _ = runCatching { Td.noteRequestFailure(code, message) }
 }

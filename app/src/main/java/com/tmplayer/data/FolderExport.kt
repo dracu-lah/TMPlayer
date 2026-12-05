@@ -149,7 +149,7 @@ object FolderExport {
     suspend fun prepare(context: Context, tree: Uri?, chosen: List<Candidate>, settings: SettingsStore) {
         val app = context.applicationContext
         _state.value = State(preparing = true, gallery = tree == null)
-        if (tree != null) runCatching { app.contentResolver.takePersistableUriPermission(tree, GRANT) }
+        if (tree != null) { val _ = runCatching { app.contentResolver.takePersistableUriPermission(tree, GRANT) } }
         val offer = runCatching { plan(app, tree, chosen, settings) }.getOrElse { error ->
             // Cancelled is not a lost folder: nothing is said, and nothing is left preparing.
             if (error is kotlinx.coroutines.CancellationException) {
@@ -158,7 +158,7 @@ object FolderExport {
             }
             // Never left "preparing" (which would refuse every later Save to folder): said, and the grant given back.
             Log.w(TAG, "Save to folder could not be prepared", error)
-            if (tree != null) runCatching { app.contentResolver.releasePersistableUriPermission(tree, GRANT) }
+            if (tree != null) { val _ = runCatching { app.contentResolver.releasePersistableUriPermission(tree, GRANT) } }
             _state.value = State(
                 outcome = FolderCopy.Outcome(folder = "", copied = 0, stop = FolderCopy.Stop.FolderLost, notReached = chosen.size),
                 gallery = tree == null,
@@ -231,7 +231,7 @@ object FolderExport {
     /** Cancel on the confirmation: nothing copied, the grant given back. */
     fun dismissOffer(context: Context) {
         val offer = _state.value.offer
-        offer?.tree?.let { tree -> runCatching { context.applicationContext.contentResolver.releasePersistableUriPermission(tree, GRANT) } }
+        val _ = offer?.tree?.let { tree -> runCatching { context.applicationContext.contentResolver.releasePersistableUriPermission(tree, GRANT) } }
         if (!running.get()) _state.value = State()
     }
 
@@ -325,7 +325,7 @@ object FolderExport {
         if (next.leftOut > 0) outcome = outcome.copy(notReached = outcome.notReached + next.leftOut)
         // Only while the owner is open: TDLib's file ids and the records are that profile's alone.
         if (next.remove && ProfileJobs.mayWrite(next.owner)) outcome = removeSaved(context, outcome, next.items.associate { it.source.key to it.record }, next.owner)
-        next.tree?.let { tree -> runCatching { resolver.releasePersistableUriPermission(tree, GRANT) } }
+        val _ = next.tree?.let { tree -> runCatching { resolver.releasePersistableUriPermission(tree, GRANT) } }
         run = null
         // A video's page shows no result dialog: the end is a toast here and a notification from
         // the service, and nothing waits for the Downloads screen to show it later.
@@ -366,7 +366,7 @@ object FolderExport {
                     val fileId = runCatching { Td.currentFileId(record.chatId, record.messageId, record.fileId) }.getOrDefault(record.fileId)
                     // Again after the lookup, which suspends: never another profile's file of that id.
                     if (!ProfileJobs.mayWrite(owner)) return@runCatching false
-                    runCatching { Td.deleteFile(fileId) }
+                    val _ = runCatching { Td.deleteFile(fileId) }
                     val left = runCatching { Td.localDownloadedBytes(fileId) }.getOrDefault(0L)
                     if (left > 0) {
                         false
@@ -575,7 +575,7 @@ class FolderExportService : Service() {
             // A switch stops the copy: it is that profile's, and its titles must not follow.
             com.tmplayer.data.ProfileJobs.stopOnSwitch(scope, owner) {
                 FolderExport.cancel()
-                runCatching { stopForegroundRemoving() }
+                val _ = runCatching { stopForegroundRemoving() }
                 stopSelf()
             }
         }
@@ -593,14 +593,14 @@ class FolderExportService : Service() {
                 val step = (progress.overall * 1000).toInt()
                 if (foreground && step / 5 != lastShown / 5) {
                     lastShown = step
-                    runCatching { com.tmplayer.data.ProfileNotifications.post(this@FolderExportService, NOTIFICATION_ID, notification(progress), com.tmplayer.data.ProfileNotifications.Kind.Ongoing, owner) }
+                    val _ = runCatching { com.tmplayer.data.ProfileNotifications.post(this@FolderExportService, NOTIFICATION_ID, notification(progress), com.tmplayer.data.ProfileNotifications.Kind.Ongoing, owner) }
                 }
             }
-            runCatching { stopForegroundRemoving() }
+            val _ = runCatching { stopForegroundRemoving() }
             // Nobody on the Downloads screen to see the result, or a copy started from a video's
             // page, which has no dialog for it: it is said in the shade as well.
             if (detached || FolderExport.watchers.get() == 0) {
-                runCatching {
+                val _ = runCatching {
                     com.tmplayer.data.ProfileNotifications.post(
                         this@FolderExportService,
                         DONE_ID,
@@ -627,7 +627,7 @@ class FolderExportService : Service() {
     override fun onTimeout(startId: Int, fgsType: Int) {
         Log.w(TAG, "The system's time for this foreground service is up, stopping (type $fgsType)")
         FolderExport.cancel()
-        runCatching { stopForegroundRemoving() }
+        val _ = runCatching { stopForegroundRemoving() }
         stopSelf()
     }
 

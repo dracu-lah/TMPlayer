@@ -248,7 +248,7 @@ fun StoreUpdateDialog(onDismiss: () -> Unit) {
     }
     // A remote needs a starting point, and the one the dialog is for: again whenever the buttons change
     // (an offer became a download, a download became a restart).
-    LaunchedEffect(model.primary, model.others) { runCatching { first.requestFocus() } }
+    LaunchedEffect(model.primary, model.others) { val _ = runCatching { first.requestFocus() } }
 }
 
 /** As wide as this dialog ever gets, on any screen (the same ceiling as [UpdateDialog]). */

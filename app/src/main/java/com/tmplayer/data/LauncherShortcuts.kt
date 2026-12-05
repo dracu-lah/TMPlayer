@@ -71,7 +71,7 @@ object LauncherShortcuts {
     fun removeLastChat(context: Context) {
         if (!supported()) return
         // profile-notifications: this only removes and relabels, so it names nothing and runs whenever the chat must go
-        runCatching {
+        val _ = runCatching {
             val manager = context.getSystemService(ShortcutManager::class.java) ?: return
             unnameLastChat(context, manager)
             manager.removeDynamicShortcuts(listOf(ID_LAST_CHAT))
@@ -82,7 +82,7 @@ object LauncherShortcuts {
     // profile-notifications: the signature only takes the manager; the body below relabels and names nothing
     private fun unnameLastChat(context: Context, manager: ShortcutManager) {
         // profile-notifications: relabels to the generic "Last chat" first, so no name stays on a pinned copy
-        runCatching { manager.updateShortcuts(listOf(build(context, ID_LAST_CHAT, L.chatsLastShortcut, R.mipmap.ic_launcher) { })) }
+        val _ = runCatching { manager.updateShortcuts(listOf(build(context, ID_LAST_CHAT, L.chatsLastShortcut, R.mipmap.ic_launcher) { })) }
     }
 
     /**
@@ -107,7 +107,7 @@ object LauncherShortcuts {
     /** Sets the shortcuts to [planIds], replacing what was there. A failure leaves them as they were. */
     fun publish(context: Context, lastChatId: Long, lastChatTitle: String?, hidden: Boolean) {
         if (!supported()) return
-        runCatching {
+        val _ = runCatching {
             // profile-notifications: planIds leaves the last chat out while [hidden] (hiddenFor, one rule with the widget's)
             val manager = context.getSystemService(ShortcutManager::class.java) ?: return
             val ids = planIds(hidden, lastChatId, lastChatTitle)

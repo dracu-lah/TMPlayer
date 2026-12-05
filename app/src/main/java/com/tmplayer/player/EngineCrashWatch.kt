@@ -39,7 +39,7 @@ object EngineCrashWatch {
 
     /** [engine] is opening or playing ([on]), or not any more. Main thread, a few bytes at most. */
     fun active(context: Context, on: Boolean, engine: PlayerEngine = PlayerEngine.Vlc) {
-        runCatching {
+        val _ = runCatching {
             val file = markFile(context)
             if (!on) {
                 file.delete()
@@ -85,7 +85,7 @@ object EngineCrashWatch {
     }.getOrNull()
 
     private fun write(context: Context, crashes: VlcCrashes) {
-        runCatching {
+        val _ = runCatching {
             val file = countFile(context)
             file.parentFile?.mkdirs()
             file.writeText(crashes.encode())

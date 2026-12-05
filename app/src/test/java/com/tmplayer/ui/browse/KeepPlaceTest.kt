@@ -125,7 +125,7 @@ class KeepPlaceTest {
         val lists = rule.onAllNodes(androidx.compose.ui.test.hasScrollToNodeAction()).fetchSemanticsNodes().size
         for (i in 0 until lists) {
             if (rule.onAllNodes(matcher).fetchSemanticsNodes().isNotEmpty()) return
-            runCatching { rule.onAllNodes(androidx.compose.ui.test.hasScrollToNodeAction())[i].performScrollToNode(matcher) }
+            val _ = runCatching { rule.onAllNodes(androidx.compose.ui.test.hasScrollToNodeAction())[i].performScrollToNode(matcher) }
         }
     }
 

@@ -86,7 +86,7 @@ class SpeedSheetFontTest {
             assertTrue("\"$word\" is not on the page", nodes.isNotEmpty())
             for (node in nodes) {
                 val layouts = mutableListOf<TextLayoutResult>()
-                node.config.getOrNull(SemanticsActions.GetTextLayoutResult)?.action?.invoke(layouts)
+                val _ = node.config.getOrNull(SemanticsActions.GetTextLayoutResult)?.action?.invoke(layouts)
                 if (layouts.any { it.hasVisualOverflow || it.lineCount > 1 }) cut += word
             }
         }

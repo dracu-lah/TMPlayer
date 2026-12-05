@@ -61,7 +61,7 @@ class SnapLayouts(
 
     class Installed(val outcome: Outcome, private val handle: AutoCloseable?) : AutoCloseable {
         override fun close() {
-            runCatching { handle?.close() }
+            val _ = runCatching { handle?.close() }
         }
     }
 

@@ -181,7 +181,7 @@ object AppLockSession {
     fun lock() {
         val was = state.value
         state.value = false
-        if (was) for (each in listeners.value) runCatching(each)
+        if (was) for (each in listeners.value) { val _ = runCatching(each) }
     }
 
     // Pure Kotlin (no JDK here): the list is replaced whole, atomically.
@@ -227,7 +227,7 @@ object SettingsUnlock {
      */
     fun appLeft() {
         state.value = false
-        for (each in leaveListeners.value) runCatching(each)
+        for (each in leaveListeners.value) { val _ = runCatching(each) }
     }
 
     /** Runs [block] each time the app leaves the screen; the returned function stops it. */

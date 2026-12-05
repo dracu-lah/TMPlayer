@@ -44,7 +44,7 @@ class CastClientTest {
             keytool, "-genkeypair", "-alias", "receiver", "-keyalg", "RSA", "-keysize", "2048", "-validity", "2",
             "-dname", "CN=receiver", "-keystore", store.path, "-storetype", "PKCS12", "-storepass", "secret", "-keypass", "secret",
         ).redirectErrorStream(true).start()
-        made.inputStream.readBytes()
+        val _ = made.inputStream.readBytes()
         check(made.waitFor() == 0) { "keytool failed" }
         val keys = KeyStore.getInstance("PKCS12").apply { FileInputStream(store).use { load(it, "secret".toCharArray()) } }
         val kmf = KeyManagerFactory.getInstance(KeyManagerFactory.getDefaultAlgorithm()).apply { init(keys, "secret".toCharArray()) }
@@ -55,7 +55,7 @@ class CastClientTest {
 
     @After
     fun tearDown() {
-        runCatching { server.close() }
+        val _ = runCatching { server.close() }
         dir.deleteRecursively()
     }
 

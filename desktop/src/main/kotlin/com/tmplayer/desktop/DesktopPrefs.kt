@@ -135,7 +135,7 @@ class DesktopPrefs(private val file: File) {
      */
     suspend fun migrateUpdatePrefs(into: suspend (LegacyUpdatePrefs) -> Unit) {
         val p = Properties()
-        runCatching { if (file.isFile) file.inputStream().use { p.load(it) } }
+        val _ = runCatching { if (file.isFile) file.inputStream().use { p.load(it) } }
         if (LEGACY_UPDATE_KEYS.none(p::containsKey)) return
         into(
             LegacyUpdatePrefs(

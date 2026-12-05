@@ -50,7 +50,7 @@ internal fun ChatInfoPanel(chat: ChatSummary, onDismiss: () -> Unit) {
     val load = com.tmplayer.ui.browse.rememberChatInfo(chat.id)
     val info = load.info
     fun copy(text: String, said: String) {
-        runCatching { Toolkit.getDefaultToolkit().systemClipboard.setContents(StringSelection(text), null) }
+        val _ = runCatching { Toolkit.getDefaultToolkit().systemClipboard.setContents(StringSelection(text), null) }
         toast(said)
     }
     DesktopSheet(onDismiss) {

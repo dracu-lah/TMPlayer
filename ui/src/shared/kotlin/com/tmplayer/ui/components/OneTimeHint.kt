@@ -93,7 +93,7 @@ fun OneTimeHint(
             active = true
             if (!counted) {
                 counted = true
-                runCatching { settings.bumpHint(id) }
+                val _ = runCatching { settings.bumpHint(id) }
             }
         }
     }

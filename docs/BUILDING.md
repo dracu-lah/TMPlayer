@@ -244,24 +244,37 @@ and `done` (`ok ...` or `failed: ...`). Every file is written whole and then ren
 ## Toolchain notes
 
 These version constraints are not free choices, and changing them breaks the build. The whole
-toolchain was moved forward on 2026-10-18 (Gradle 9.8.1, AGP 9.4.1, Kotlin 2.4.21, media3 1.11.1).
+toolchain was last moved forward on 2026-12-05 (Kotlin 2.5.0, Gradle 9.9.3, AGP 9.5.3). Held on
+purpose, each with its reason beside it in `gradle/libs.versions.toml`: media3 1.11.1 (the newest
+stable; 1.12 needs minSdk 24), the Compose BOM and the other AndroidX pins that would raise minSdk
+above 23, nextlib 0.16.0 (the FFmpeg patch needs a rebase) and mediamp 0.5.2 (its source archive).
 
-- **Kotlin must be 2.4.x or newer.** `dev.g000sha256:tdl-coroutines` 15 is built against
-  `kotlin-stdlib` 2.4.10 and ships Kotlin 2.4 metadata; an older compiler rejects it outright.
-- **tdl-coroutines 15.0.0 can kill TDLib's receiver (HX34).** The wrapper decodes each update
-  from TDLib's JSON on its own receive loop (`TdlEngine`, a private scope with a plain `Job` and no
-  exception handler), and a field it requires but TDLib left out throws
-  `NoSuchElementException: Key background is missing in the map` (or `Key photo ...`). The throw
-  never reaches our code: it ends that loop, cancels the wrapper's scope and goes to the thread's
-  uncaught handler, so the app dies, and swallowing it there would leave a client that never
-  answers again. 17.0.0 (2026-10-27, TDLib 1.8.69) fixes the gift without a background (its
-  #162); it is a two-release TDLib jump with API breaks, so it is its own task: bump `tdl`,
-  fix the compile errors, then a phone and TV pass. 16.0.0 also fixes updates after an
-  authorization close and the receiver start.
+- **Kotlin must be 2.4.x or newer.** `dev.g000sha256:tdl-coroutines` 17 is built against
+  `kotlin-stdlib` 2.4.21 and ships Kotlin 2.4 metadata; an older compiler rejects it outright. It
+  also brings `kotlinx-serialization-json` 1.12.0; the catalog pins 1.13.0 (never 1.12.0's
+  JsonException wrapping, which 1.13.0 rolled back).
+- **Kotlin 2.5's unused return value checker** is on by default and warns where a value from a
+  function the standard library marks as must-use is dropped, `runCatching { }` above all. A
+  deliberate drop is written `val _ = runCatching { ... }` (a branch without braces gets them:
+  `if (x) { val _ = runCatching { ... } }`), so a new warning of that kind is a real dropped value.
+- **tdl-coroutines 15.0.0 killed TDLib's receiver (HX34); 17.0.0 fixes the root cause.** The
+  wrapper decodes each update from TDLib's JSON on its own receive loop (`TdlEngine`, a private
+  scope with a plain `Job` and no exception handler), and in 15.0.0 a field it required but TDLib
+  left out threw `NoSuchElementException: Key background is missing in the map` (or
+  `Key photo ...`). The throw never reaches our code: it ends that loop, cancels the wrapper's
+  scope and goes to the thread's uncaught handler, so the app died. 17.0.0 (2026-10-27, TDLib
+  1.8.69, used since 2026-12-05) makes the gift's background nullable (its #162), and 16.0.0 fixed
+  updates after an authorization close (every update flow of a client now hears its Closed, #157)
+  and the receiver start (#158). The loop still has no handler, so the guard stays:
+  `core/.../platform/TdUpdateFailure.kt`, asked first by the uncaught handlers in `CrashReports`
+  and `SafeMode`, drops that one error off the main thread up to 5 times a run so Settings and Send
+  logs stay reachable; TDLib is then silent until the process ends. A tdl-coroutines bump also
+  means a new TDLib commit for `scripts/build-tdlib-linux.sh` and its pin in
+  `natives/linux-2-35/PINS.txt`. 18.0.0 (TDLib 1.8.70, 2026-11-17) exists and is not used yet.
 - **AGP 9, because the libraries now require it.** `androidx.core` 1.19, Compose 1.12 (the BOM
   from 2026.09.00 on) and the rest of that generation declare `minAndroidGradlePluginVersion`
   9.1.0 in their AAR metadata, so staying on AGP 8 would freeze every AndroidX dependency.
-  AGP 9.4 needs Gradle 9.6 or newer and supports API 37, so no `compileSdk` warning has to be
+  AGP 9.5 needs Gradle 9.6 or newer and supports API 37, so no `compileSdk` warning has to be
   silenced any more.
 - **AGP 9 compiles Kotlin itself.** There is no `org.jetbrains.kotlin.android` plugin: `:app`
   applies `com.android.application` and the Compose compiler plugin, configures Kotlin under
@@ -269,11 +282,23 @@ toolchain was moved forward on 2026-10-18 (Gradle 9.8.1, AGP 9.4.1, Kotlin 2.4.2
   `android.sourceSets.<name>.kotlin.directories` (a folder added to `java` is no longer
   compiled as Kotlin). AGP 9 also only makes unit test tasks for the tested build type, so the
   app's tests are `:app:testDebugUnitTest` and there is no `testReleaseUnitTest`.
-- **Kotlin and AGP compatibility.** The Kotlin Gradle plugin's own table lists 2.4.21 as fully
-  supported with Gradle up to 9.7.0 and AGP up to 9.3.1. Gradle 9.8.1 and AGP 9.4.1 build, test
-  and package everything here with no compatibility warning, so they are used; if a later Kotlin
-  or AGP bump misbehaves, AGP 9.3.x on Gradle 9.7.x is the officially tested pair to fall back
-  to. Check https://kotlinlang.org/docs/gradle-configure-project.html before moving either.
+- **Kotlin and AGP compatibility.** The Kotlin Gradle plugin's own table lists 2.5.0 as fully
+  supported with Gradle up to 9.8.1 and AGP up to 9.4.1. Gradle 9.9.3 and AGP 9.5.3 (2026-12-05)
+  are one minor above it each and build, test and package everything here with no compatibility
+  warning, so they are used; if a later Gradle or AGP bump misbehaves, the table's pair is the one
+  to fall back to. AGP 9.5's R8 (9.5.29) still writes the whole mapping that the Sentry plugin
+  uploads (9.5.0 fixed `l8DexDesugarLib` overwriting it). Check
+  https://kotlinlang.org/docs/gradle-configure-project.html before moving either.
+- **Compose Multiplatform 1.13 on the desktop and iOS, Compose 1.12 on Android.** `:ui`'s jvm and
+  iOS targets and `:desktop` build against Compose Multiplatform 1.13.0 (Material 3 1.13.0, no
+  longer an alpha); `:app` and `:ui`'s android target stay on the BOM (2026.09.00, Compose 1.12),
+  because Compose 1.13's Android AARs need minSdk 24 (`./gradlew :app:dependencies` shows no
+  `org.jetbrains.compose` artifact). So shared code must build on both: 1.13 made
+  `onFocusedBoundsChanged` a no-op, and `keepTopInSight` hears the focused row through
+  bring-into-view instead (tested on both, `KeepTopInSightTest` and `IntentModifiersTest`).
+  1.13 also sends a pointer move at the same place when the content under a resting pointer
+  changes, so the desktop player only counts a move to a new place as the viewer's, and a plain
+  JVM test that makes an `ImageBitmap` without a scene opens a throwaway `ImageComposeScene` first.
 - **`:core` and `:ui` use `com.android.kotlin.multiplatform.library`**, AGP's plugin for the
   Android target of a Kotlin Multiplatform library, configured in `kotlin { android { } }`
   (`androidLibrary { }` is the deprecated spelling). AGP 9 does not allow
@@ -292,7 +317,7 @@ toolchain was moved forward on 2026-10-18 (Gradle 9.8.1, AGP 9.4.1, Kotlin 2.4.2
   devices run 64-bit apps. `scripts/check-16kb.sh <apk|aab|jar|so|folder>` checks all of it
   (`--self-test` tests the script itself with generated 4 KB and 16 KB fixtures); the release job
   runs it on the universal APK, and `docs/RELEASING.md` lists it before tagging. Run it by hand on
-  a build that adds or bumps a native package before the PR opens: libVLC (PR2, 3.7.7 measured
+  a build that adds or bumps a native package before the PR opens: libVLC (PR2, 3.7.7 and 3.7.8 measured
   `0x4000` on its 64-bit libraries, `docs/distribution/libvlc-spike.md`) and libmpv (PR2b) are
   checked this way before they ship, and a desktop bundle folder takes the same call.
 - **`compileSdk` is 37** because `tdl-coroutines` 14+ declares that minimum in its AAR metadata.

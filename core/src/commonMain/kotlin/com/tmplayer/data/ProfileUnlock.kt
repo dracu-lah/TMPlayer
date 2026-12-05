@@ -55,7 +55,7 @@ object ProfileUnlock {
     fun lock() {
         val was = open.value
         open.value = null
-        if (was != null) for (each in lockListeners) runCatching(each)
+        if (was != null) for (each in lockListeners) { val _ = runCatching(each) }
     }
 
     /** Runs [block] each time an unlocked profile locks again: to take its content off the launcher. */

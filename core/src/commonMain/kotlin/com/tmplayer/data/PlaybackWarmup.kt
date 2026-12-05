@@ -37,7 +37,7 @@ object PlaybackWarmup {
         val before = last
         if (before != null && before.first == item.id && now - before.second < REPEAT_MS) return
         last = item.id to now
-        runCatching { target.warm(item) }
+        val _ = runCatching { target.warm(item) }
     }
 
     /** How long a hint for one video stands before the same one is passed on again. */

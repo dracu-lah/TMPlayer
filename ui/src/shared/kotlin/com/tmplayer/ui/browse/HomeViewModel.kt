@@ -667,7 +667,7 @@ class HomeViewModel(
     }
 
     override fun onCleared() {
-        following.values.forEach { runCatching { it.close() } }
+        following.values.forEach { val _ = runCatching { it.close() } }
         following.clear()
     }
 
@@ -1419,7 +1419,7 @@ private fun PrefetchHomeArt(rows: List<HomeRow>, model: HomeViewModel) {
                         val known = (online.peek(query) as? com.tmplayer.online.MetaResult.Found)?.info
                         if (known != null && !logo) return@withPermit
                         val info = known ?: (online.lookup(query) as? com.tmplayer.online.MetaResult.Found)?.info ?: return@withPermit
-                        if (known == null) info.posterUrl?.let { runCatching { online.image(it) } }
+                        if (known == null) { val _ = info.posterUrl?.let { runCatching { online.image(it) } } }
                         // Decoded too, not only fetched: a page turned to has its logo on the first frame.
                         if (logo) com.tmplayer.ui.online.prefetchTitleLogo(info)
                     }

@@ -18,7 +18,7 @@ class LatestWriter<T>(scope: CoroutineScope, private val write: suspend (T) -> U
 
     init {
         scope.launch {
-            for (value in pending) runCatching { write(value) }
+            for (value in pending) { val _ = runCatching { write(value) } }
         }
     }
 

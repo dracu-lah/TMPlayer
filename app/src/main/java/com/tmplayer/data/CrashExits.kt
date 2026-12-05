@@ -98,7 +98,7 @@ internal object CrashExits {
 internal class ExitAnswers(private val file: File) {
 
     private val props = Properties().apply {
-        runCatching { if (file.isFile) file.inputStream().use { load(it) } }
+        val _ = runCatching { if (file.isFile) file.inputStream().use { load(it) } }
     }
 
     @get:Synchronized
@@ -124,7 +124,7 @@ internal class ExitAnswers(private val file: File) {
     }
 
     private fun save() {
-        runCatching {
+        val _ = runCatching {
             file.parentFile?.mkdirs()
             val partial = File(file.path + ".part")
             partial.outputStream().use { props.store(it, null) }

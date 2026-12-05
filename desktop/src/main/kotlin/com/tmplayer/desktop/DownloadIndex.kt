@@ -96,9 +96,9 @@ object DownloadIndex {
             }
         } else {
             val id = runCatching { Td.currentFileId(record.chatId, record.messageId, record.fileId) }.getOrDefault(record.fileId)
-            runCatching { Td.deleteFile(id) }
+            val _ = runCatching { Td.deleteFile(id) }
         }
-        runCatching { settings.forgetDownload(record.chatId, record.messageId) }
+        val _ = runCatching { settings.forgetDownload(record.chatId, record.messageId) }
         true
     }
 

@@ -136,7 +136,7 @@ internal fun LinkStepCard(step: LinkStep, flow: LinkFlow) {
                     OpenInTelegramButton(onOpen = flow::openInTelegram, modifier = Modifier.focusRequester(joinFocus))
                     TextButton(onClick = flow::dismiss) { Text(s.commonClose) }
                 }
-                LaunchedEffect(Unit) { runCatching { joinFocus.requestFocus() } }
+                LaunchedEffect(Unit) { val _ = runCatching { joinFocus.requestFocus() } }
             }
             is LinkStep.Public -> {
                 val info = step.info
@@ -156,7 +156,7 @@ internal fun LinkStepCard(step: LinkStep, flow: LinkFlow) {
                     OutlinedButton(onClick = flow::look) { Text(s.linkLookFirst) }
                     TextButton(onClick = flow::dismiss) { Text(s.commonClose) }
                 }
-                LaunchedEffect(Unit) { runCatching { joinFocus.requestFocus() } }
+                LaunchedEffect(Unit) { val _ = runCatching { joinFocus.requestFocus() } }
             }
         }
     }

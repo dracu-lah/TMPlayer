@@ -107,7 +107,7 @@ object ProfileNotifications {
 
     fun cancel(context: Context, id: Int) {
         posted.remove(id)
-        runCatching { manager(context.applicationContext).cancel(id) }
+        val _ = runCatching { manager(context.applicationContext).cancel(id) }
     }
 
     /** [notification] as the shade may show it now. */
@@ -154,7 +154,7 @@ object ProfileNotifications {
     internal fun clearOnceAfterUpgrade(context: Context) {
         val prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
         if (prefs.getInt(CLEARED_KEY, 0) >= CLEARED_VERSION) return
-        runCatching { manager(context).cancelAll() }
+        val _ = runCatching { manager(context).cancelAll() }
         prefs.edit().putInt(CLEARED_KEY, CLEARED_VERSION).apply()
     }
 
@@ -195,7 +195,7 @@ object ProfileNotifications {
     internal fun clearLeftBehind(context: Context) {
         // Everything but the device's: marked as such, or on a device channel (a notice posted
         // before the markers existed). An unmarked one is taken for a profile's.
-        runCatching {
+        val _ = runCatching {
             val manager = manager(context)
             for (each in manager.activeNotifications) {
                 if (!isDevice(each.notification)) manager.cancel(each.tag, each.id)
@@ -211,7 +211,7 @@ object ProfileNotifications {
                 posted.remove(id)
                 continue
             }
-            runCatching {
+            val _ = runCatching {
                 // A job's notification whose owner is no longer open: neutral if it must stay up
                 // (a foreground service), never real again.
                 if (!mayPost(entry.kind, entry.owner)) {
@@ -255,7 +255,7 @@ object ProfileMedia {
 
     fun setMetadata(context: Context, session: MediaSession, real: MediaMetadata) {
         synchronized(sessions) { sessions[session] = real }
-        runCatching { session.setMetadata(shown(context, real, ProfileUnlock.hiddenNow())) }
+        val _ = runCatching { session.setMetadata(shown(context, real, ProfileUnlock.hiddenNow())) }
     }
 
     fun shown(context: Context, real: MediaMetadata, hidden: Boolean): MediaMetadata =
@@ -263,6 +263,6 @@ object ProfileMedia {
 
     internal fun reapply(context: Context, hidden: Boolean) {
         val each = synchronized(sessions) { sessions.entries.map { it.key to it.value } }
-        for ((session, real) in each) runCatching { session.setMetadata(shown(context, real, hidden)) }
+        for ((session, real) in each) { val _ = runCatching { session.setMetadata(shown(context, real, hidden)) } }
     }
 }

@@ -692,7 +692,7 @@ private fun BoxScope.ProfilePopover(
                             Key.Escape -> {
                                 state.profileOpen = false
                                 // The keyboard goes back to the picture that opened the menu.
-                                if (window) runCatching { focusBack?.requestFocus() }
+                                if (window) { val _ = runCatching { focusBack?.requestFocus() } }
                                 true
                             }
                             else -> false
@@ -743,7 +743,7 @@ private fun BoxScope.ProfilePopover(
                 MenuDivider()
                 VersionFooterRow(close { state.updatePopup = true })
             }
-            LaunchedEffect(Unit) { runCatching { first.requestFocus() } }
+            LaunchedEffect(Unit) { val _ = runCatching { first.requestFocus() } }
         }
     }
 }

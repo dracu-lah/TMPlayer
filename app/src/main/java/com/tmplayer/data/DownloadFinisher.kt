@@ -127,15 +127,15 @@ class DownloadFinisher(
         // Recorded at the size it landed at, which is what the file is checked against later:
         // the size a message advertises can be an estimate.
         record(request.item().copy(sizeBytes = target.length()), request, target.absolutePath)
-        runCatching { SupportReminder.downloadFinished() }
+        val _ = runCatching { SupportReminder.downloadFinished() }
         // Played before it was downloaded: the cache's record of it would have the next play
         // delete a file that is no longer the cache's.
-        runCatching { settings.forgetCachedVideo(request.chatId, request.messageId) }
+        val _ = runCatching { settings.forgetCachedVideo(request.chatId, request.messageId) }
         // Gone from the cache path already; this keeps TDLib's own figures honest rather than
         // waiting for it to notice. Nothing asks TDLib to stream this file again: the index is
         // asked first everywhere.
         // Only for the profile whose file it is (HX88).
-        if (runCatching { OwnedSessions.ensure() }.isSuccess) runCatching { td.deleteFile(fileId) }
+        if (runCatching { OwnedSessions.ensure() }.isSuccess) { val _ = runCatching { td.deleteFile(fileId) } }
         return Outcome.Moved(target)
     }
 
@@ -192,7 +192,7 @@ class DownloadFinisher(
             // Send logs and, when the viewer allows it, reported. Nothing here ends the process.
             JobFailures.handle("DownloadFinisher", failure)
         } else {
-            runCatching { Logger.w(TAG, "Could not finish ${request.fileId}: ${failure.message}", failure) }
+            val _ = runCatching { Logger.w(TAG, "Could not finish ${request.fileId}: ${failure.message}", failure) }
         }
         return Outcome.Failed(reason)
     }
@@ -230,11 +230,11 @@ class DownloadFinisher(
             return failed(request, failure, inTree = true, sizeBytes = size, label = runCatching { picked.label }.getOrNull())
         }
         record(request.item().copy(sizeBytes = size), request, uri)
-        runCatching { SupportReminder.downloadFinished() }
-        runCatching { settings.forgetCachedVideo(request.chatId, request.messageId) }
+        val _ = runCatching { SupportReminder.downloadFinished() }
+        val _ = runCatching { settings.forgetCachedVideo(request.chatId, request.messageId) }
         // Only for the profile whose file it is (HX88).
-        if (runCatching { OwnedSessions.ensure() }.isSuccess) runCatching { td.deleteFile(fileId) }
-        runCatching { source.delete() }
+        if (runCatching { OwnedSessions.ensure() }.isSuccess) { val _ = runCatching { td.deleteFile(fileId) } }
+        val _ = runCatching { source.delete() }
         return Outcome.MovedToTree(uri)
     }
 

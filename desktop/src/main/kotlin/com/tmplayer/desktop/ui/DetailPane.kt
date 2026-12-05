@@ -306,13 +306,13 @@ private fun DetailPane(state: ShellState, request: DetailRequest) {
                         if (undo != null && !undo.isEmpty) {
                             val name = com.tmplayer.ui.browse.continueCardTitle(item, s.messages).ifBlank { item.title }
                             undoToast(s.mainMarkedWatched(name), s.browseUndo) {
-                                outlives.launch { runCatching { com.tmplayer.data.HistoryEdits.undo(state.settings, state.watched, undo) } }
+                                outlives.launch { val _ = runCatching { com.tmplayer.data.HistoryEdits.undo(state.settings, state.watched, undo) } }
                             }
                         }
                     }
                 } else {
                     // Not said: the button and the tick on the card show it.
-                    outlives.launch { runCatching { setWatched(state.watched, state.settings, item, title, false) } }
+                    outlives.launch { val _ = runCatching { setWatched(state.watched, state.settings, item, title, false) } }
                 }
                 return
             }
@@ -322,7 +322,7 @@ private fun DetailPane(state: ShellState, request: DetailRequest) {
                     val undo = runCatching { com.tmplayer.data.HistoryEdits.removeVideo(state.settings, state.watched, item) }.getOrNull()
                     if (undo != null && !undo.isEmpty) {
                         undoToast(s.browseRemovedFromHistory(1), s.browseUndo) {
-                            outlives.launch { runCatching { com.tmplayer.data.HistoryEdits.undo(state.settings, state.watched, undo) } }
+                            outlives.launch { val _ = runCatching { com.tmplayer.data.HistoryEdits.undo(state.settings, state.watched, undo) } }
                         }
                     }
                 }
@@ -331,7 +331,7 @@ private fun DetailPane(state: ShellState, request: DetailRequest) {
             DetailAction.AddWatchLater, DetailAction.RemoveWatchLater -> {
                 val add = action == DetailAction.AddWatchLater
                 outlives.launch {
-                    runCatching { setWatchLater(state.watched, item, title, add) }
+                    val _ = runCatching { setWatchLater(state.watched, item, title, add) }
                     toast(if (add) s.detailWatchLaterAdded(item.title) else s.detailWatchLaterRemoved(item.title))
                 }
                 return
@@ -378,7 +378,7 @@ private fun DetailPane(state: ShellState, request: DetailRequest) {
             DetailAction.OpenChat -> chat?.let(state::openChat)
             DetailAction.SplitCopy, DetailAction.JoinCopies -> {
                 val apart = action == DetailAction.SplitCopy
-                outlives.launch { runCatching { state.settings.correct(listOf(item)) { it.copy(separate = apart) } } }
+                outlives.launch { val _ = runCatching { state.settings.correct(listOf(item)) { it.copy(separate = apart) } } }
             }
             DetailAction.FixVideo, DetailAction.CommentVideos -> Unit
             DetailAction.ExportCopy -> outlives.launch {
@@ -460,7 +460,7 @@ private fun DetailPane(state: ShellState, request: DetailRequest) {
                 },
                 onPickCopy = { copy ->
                     scope.launch {
-                        runCatching { state.settings.setCopyPick(copy) }
+                        val _ = runCatching { state.settings.setCopyPick(copy) }
                         turnTo(copy)
                     }
                 },

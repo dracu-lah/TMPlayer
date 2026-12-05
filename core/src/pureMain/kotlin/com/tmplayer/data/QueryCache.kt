@@ -272,7 +272,7 @@ class QueryCache(
         val entry = table.value.map[key]
         if (entry != null && !entry.invalidated && clock() - entry.updatedAt < staleTimeMs) return null
         if (isFetching(key)) return null
-        return scope.launch { runCatching { fetch(key, fetcher) } }
+        return scope.launch { val _ = runCatching { fetch(key, fetcher) } }
     }
 
     /**
@@ -289,7 +289,7 @@ class QueryCache(
             try {
                 // Low priority: whatever was already queued on the dispatcher goes first.
                 yield()
-                runCatching { fetch(key, fetcher) }
+                val _ = runCatching { fetch(key, fetcher) }
             } finally {
                 prefetching.release()
             }

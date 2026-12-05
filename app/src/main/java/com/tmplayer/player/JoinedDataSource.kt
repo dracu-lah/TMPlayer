@@ -132,7 +132,7 @@ class JoinedDataSource(
         val spot = video.map.locate(at) ?: return null
         // A seek that left one piece for another: the one left needs fetching no further.
         if (lastIndex >= 0 && lastIndex != spot.index && lastIndex != spot.index - 1) {
-            runCatching { onLeftPiece(video.uris[lastIndex]) }
+            val _ = runCatching { onLeftPiece(video.uris[lastIndex]) }
         }
         val source = pieces.createDataSource()
         listeners.forEach(source::addTransferListener)

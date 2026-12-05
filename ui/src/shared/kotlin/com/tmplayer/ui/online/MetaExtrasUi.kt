@@ -659,7 +659,7 @@ private fun PersonEnlarged(person: MetaPerson, onClose: () -> Unit) {
                 }
             }
         }
-        if (tv) LaunchedEffect(Unit) { runCatching { close.requestFocus() } }
+        if (tv) LaunchedEffect(Unit) { val _ = runCatching { close.requestFocus() } }
     }
 }
 
@@ -712,7 +712,7 @@ fun MoreLikeThisRow(
                 if (back.done) return@LaunchedEffect
                 val placed = if (tv) runCatching { returnFocus.requestFocus() }.isSuccess else true
                 if (placed && back.claim()) {
-                    runCatching { returnView.bringIntoView() }
+                    val _ = runCatching { returnView.bringIntoView() }
                     return@LaunchedEffect
                 }
             }

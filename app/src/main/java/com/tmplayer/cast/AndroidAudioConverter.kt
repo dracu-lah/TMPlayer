@@ -167,7 +167,7 @@ class AndroidAudioConverter : AudioConverter {
     override fun finish(): List<ConvertedAudio> {
         val out = ArrayList<ConvertedAudio>()
         val e = encoder ?: return out
-        runCatching {
+        val _ = runCatching {
             val index = e.dequeueInputBuffer(TIMEOUT_US * 10)
             if (index >= 0) e.queueInputBuffer(index, 0, 0, 0, MediaCodec.BUFFER_FLAG_END_OF_STREAM)
             drainEncoder(e, out, endOfStream = true)
@@ -176,10 +176,10 @@ class AndroidAudioConverter : AudioConverter {
     }
 
     override fun close() {
-        runCatching { decoder?.release() }
+        val _ = runCatching { decoder?.release() }
         decoder = null
-        runCatching { encoder?.stop() }
-        runCatching { encoder?.release() }
+        val _ = runCatching { encoder?.stop() }
+        val _ = runCatching { encoder?.release() }
         encoder = null
     }
 

@@ -50,8 +50,8 @@ class TdMediaData(
 
     override fun close() {
         if (!closed.compareAndSet(false, true)) return
-        runCatching { bytes.close() }
-        runCatching { onClose() }
+        val _ = runCatching { bytes.close() }
+        val _ = runCatching { onClose() }
     }
 }
 

@@ -271,7 +271,7 @@ internal fun BoxScope.SearchPalette(
         search.setFilters(com.tmplayer.data.SearchFilters())
         search.setSort(SearchSort.BestMatch)
         selectedKey = null
-        runCatching { field.requestFocus() }
+        val _ = runCatching { field.requestFocus() }
     }
     BackHandler(enabled = true) { if (state.paletteQuery.text.isNotEmpty()) clearAll() else state.paletteOpen = false }
     // Closed for more than two minutes (or never opened in this process): the old words are gone.
@@ -294,7 +294,7 @@ internal fun BoxScope.SearchPalette(
         } else {
             state.paletteQuery = text.copy(selection = TextRange(0, text.text.length))
         }
-        runCatching { field.requestFocus() }
+        val _ = runCatching { field.requestFocus() }
     }
     LaunchedEffect(query.text) { allChats = false; allTopics = false }
 
@@ -520,7 +520,7 @@ internal fun BoxScope.SearchPalette(
             onRetry = { search.openWhereToWatch(title) },
             onClose = {
                 search.closeWhereToWatch()
-                runCatching { field.requestFocus() }
+                val _ = runCatching { field.requestFocus() }
             },
         )
     }

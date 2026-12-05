@@ -823,7 +823,7 @@ internal fun LaterCell(
             } else if (laterLine) {
                 androidx.compose.material3.DropdownMenuItem(text = { Text(LocalStrings.current.detailWatchLaterRemove) }, onClick = {
                     close()
-                    com.tmplayer.platform.Background.scope.launch { runCatching { state.watched.watchLater.remove(record) } }
+                    com.tmplayer.platform.Background.scope.launch { val _ = runCatching { state.watched.watchLater.remove(record) } }
                 })
             }
         },

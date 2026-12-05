@@ -24,7 +24,7 @@ object OutsideSurfaces {
         switches: Flow<Any?> = Accounts.activeFolder.drop(1),
         clear: suspend () -> Unit,
     ): Job = scope.launch {
-        launch { hidden.collect { now -> if (now) runCatching { clear() } } }
-        launch { switches.collect { runCatching { clear() } } }
+        launch { hidden.collect { now -> if (now) { val _ = runCatching { clear() } } } }
+        launch { switches.collect { val _ = runCatching { clear() } } }
     }
 }

@@ -206,7 +206,7 @@ class SeriesEpisodeRowsRenderTest {
         activity.window.decorView.dispatchWindowFocusChanged(true)
         content(activity, large = false)
         idle()
-        nodes(activity).first { "S2 E1" in words(it) }.config.getOrNull(SemanticsActions.RequestFocus)?.action?.invoke()
+        val _ = nodes(activity).first { "S2 E1" in words(it) }.config.getOrNull(SemanticsActions.RequestFocus)?.action?.invoke()
         idle()
         assertTrue(here(activity), here(activity).contains("S2 E1"))
         press(activity, KeyEvent.KEYCODE_DPAD_DOWN)

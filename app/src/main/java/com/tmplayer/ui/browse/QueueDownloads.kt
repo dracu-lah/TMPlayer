@@ -230,11 +230,11 @@ private suspend fun planDownloads(
         // actually there by the time the queue starts.
         if (batch.reclaimFileIds.isNotEmpty()) {
             for (fileId in batch.reclaimFileIds) {
-                runCatching { Td.deleteFile(fileId) }
+                val _ = runCatching { Td.deleteFile(fileId) }
                 val record = owners[fileId] ?: continue
                 val left = runCatching { Td.localDownloadedBytes(fileId) }.getOrDefault(0L)
                 if (left <= 0) {
-                    runCatching { settings.forgetCachedVideo(record.chatId, record.messageId) }
+                    val _ = runCatching { settings.forgetCachedVideo(record.chatId, record.messageId) }
                 }
             }
         }

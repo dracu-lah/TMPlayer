@@ -232,7 +232,7 @@ private fun LogsSavedPanel(place: String, issueUrl: String, onClose: () -> Unit)
             }
         }
     }
-    LaunchedEffect(Unit) { runCatching { close.requestFocus() } }
+    LaunchedEffect(Unit) { val _ = runCatching { close.requestFocus() } }
 }
 
 /**

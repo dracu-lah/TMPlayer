@@ -89,7 +89,7 @@ class PlaybackService : MediaSessionService() {
             return
         }
         if (session === held) return
-        held?.let { runCatching { removeSession(it) } }
+        val _ = held?.let { runCatching { removeSession(it) } }
         held = session
         runCatching { addSession(session) }.onFailure {
             Log.w("TMPlayer", "Background audio could not take the session", it)
@@ -109,7 +109,7 @@ class PlaybackService : MediaSessionService() {
     override fun onDestroy() {
         if (live === this) live = null
         clearListener()
-        held?.let { runCatching { removeSession(it) } }
+        val _ = held?.let { runCatching { removeSession(it) } }
         held = null
         super.onDestroy()
     }
@@ -163,7 +163,7 @@ class PlaybackService : MediaSessionService() {
             ensureChannel(context)
             clearStopped(context)
             // The notification's tap brings the app back as it was left, the player on top.
-            launchIntent(context)?.let { tap ->
+            val _ = launchIntent(context)?.let { tap ->
                 runCatching { session.setSessionActivity(tap) }
             }
             return runCatching { context.startService(Intent(context, PlaybackService::class.java)) }
@@ -182,7 +182,7 @@ class PlaybackService : MediaSessionService() {
             pending = null
             onStopRequested = null
             onCannotContinue = null
-            runCatching { context.stopService(Intent(context, PlaybackService::class.java)) }
+            val _ = runCatching { context.stopService(Intent(context, PlaybackService::class.java)) }
         }
 
         /**
@@ -193,7 +193,7 @@ class PlaybackService : MediaSessionService() {
          */
         fun setPlayWhenReady(playWhenReady: Boolean) {
             meansToPlay = playWhenReady
-            live?.let { service ->
+            val _ = live?.let { service ->
                 runCatching { service.setForegroundServiceTimeoutMs(BackgroundPlayback.foregroundGraceMs(playWhenReady)) }
             }
         }
@@ -219,12 +219,12 @@ class PlaybackService : MediaSessionService() {
                 .setAutoCancel(true)
                 .apply { launchIntent(context)?.let(::setContentIntent) }
                 .build()
-            runCatching { com.tmplayer.data.ProfileNotifications.post(context, STOPPED_ID, notification, com.tmplayer.data.ProfileNotifications.Kind.Result) }
+            val _ = runCatching { com.tmplayer.data.ProfileNotifications.post(context, STOPPED_ID, notification, com.tmplayer.data.ProfileNotifications.Kind.Result) }
         }
 
         /** Takes [notifyStopped]'s notice down: the player is back, or playing unseen again. */
         fun clearStopped(context: Context) {
-            runCatching { manager(context).cancel(STOPPED_ID) }
+            val _ = runCatching { manager(context).cancel(STOPPED_ID) }
         }
 
         /** Brings the app's task back as it was left, which has the player on top. */

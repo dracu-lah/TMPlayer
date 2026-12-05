@@ -49,7 +49,7 @@ class CrashLimits(
     }.getOrNull()
 
     private fun write(state: State) {
-        runCatching {
+        val _ = runCatching {
             file.parentFile?.mkdirs()
             val partial = File(file.path + ".part")
             partial.writeText(

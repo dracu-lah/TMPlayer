@@ -31,7 +31,7 @@ object MessageLink {
             return
         }
         val clipboard = context.getSystemService(ClipboardManager::class.java)
-        runCatching { clipboard?.setPrimaryClip(ClipData.newPlainText("Telegram link", link)) }
+        val _ = runCatching { clipboard?.setPrimaryClip(ClipData.newPlainText("Telegram link", link)) }
         com.tmplayer.ui.components.showMessage(context, L.shareLinkCopied, ToastKind.Success)
     }
 }

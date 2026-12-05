@@ -223,7 +223,7 @@ fun FeedbackDialog(state: State, logsAvailable: Boolean, actions: FeedbackAction
         if (state is State.Editing) return@LaunchedEffect
         // A frame first: the step's buttons are placed in it, after the form's field has let go.
         withFrameNanos { }
-        runCatching { safe.requestFocus() }
+        val _ = runCatching { safe.requestFocus() }
     }
 }
 
@@ -360,7 +360,7 @@ private fun FeedbackFields(state: State.Editing, logsAvailable: Boolean, actions
     }
     if (actions.shotsOffered) ShotsSection(state, actions)
     // The message field takes the keyboard or the remote as the form opens.
-    LaunchedEffect(Unit) { runCatching { message.requestFocus() } }
+    LaunchedEffect(Unit) { val _ = runCatching { message.requestFocus() } }
 }
 
 /**

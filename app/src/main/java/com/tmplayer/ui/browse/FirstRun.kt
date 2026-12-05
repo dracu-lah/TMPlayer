@@ -83,7 +83,7 @@ internal fun FirstVideoEmpty(onOpen: (BrowseSection) -> Unit) {
     ) {
         com.tmplayer.ui.browse.HomeEmptyCard(onOpenSaved = { onOpen(BrowseSection.of(BrowseTab.Saved)) }, focus = focus)
     }
-    if (!touch) LaunchedEffect(Unit) { runCatching { focus.requestFocus() } }
+    if (!touch) LaunchedEffect(Unit) { val _ = runCatching { focus.requestFocus() } }
 }
 
 /** The promo build's say over the tip: null follows the stored state, true or false forces it. */
@@ -135,7 +135,7 @@ internal fun FirstVideoTip(nothingPlayed: Boolean, start: Dp, end: Dp) {
         )
         if (touch) {
             com.tmplayer.ui.components.IconTip(s.commonDismiss) {
-                IconButton(onClick = { scope.launch { runCatching { settings.setFirstVideoTipDismissed() } } }) {
+                IconButton(onClick = { scope.launch { val _ = runCatching { settings.setFirstVideoTipDismissed() } } }) {
                     Icon(TmIcons.Close, contentDescription = s.commonDismiss, tint = Tone.muted)
                 }
             }
@@ -178,7 +178,7 @@ internal fun OnlineMetaInvite(onAnswered: () -> Unit = {}) {
         MetaNoticeOverride.invite = null
         if (turnOn) online.setEnabled(true)
         scope.launch {
-            runCatching { settings.markOnlineMetaInviteSeen(turnedOn = turnOn) }
+            val _ = runCatching { settings.markOnlineMetaInviteSeen(turnedOn = turnOn) }
             onAnswered()
         }
     }
@@ -243,7 +243,7 @@ internal fun OnlineMetaNotice(
     fun dismiss() {
         MetaNoticeOverride.show = null
         scope.launch {
-            runCatching { settings.setOnlineMetaNoticeDismissed() }
+            val _ = runCatching { settings.setOnlineMetaNoticeDismissed() }
             onDismissed()
         }
     }
@@ -341,7 +341,7 @@ internal fun TvBrowseHint(keys: KeyPresses, modifier: Modifier = Modifier, onBus
             if (runCatching { settings.tvBrowseHintSeenNow() }.getOrDefault(true)) return@LaunchedEffect
             // After the chat list has drawn, so it does not land on a loading screen.
             delay(TV_HINT_DELAY_MS)
-            runCatching { settings.markTvBrowseHintSeen() }
+            val _ = runCatching { settings.markTvBrowseHintSeen() }
             shownAt = System.currentTimeMillis()
             showing = true
             // Up for TV_HINT_MS, or until a key put it away.

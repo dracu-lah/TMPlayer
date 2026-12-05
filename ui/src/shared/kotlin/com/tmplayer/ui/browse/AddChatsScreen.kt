@@ -318,7 +318,7 @@ fun AddChatsScreen(
         if (startOnDone && runCatching { ui.doneFocus.requestFocus() }.isSuccess) return@LaunchedEffect
         val first = firstId?.let { ui.rowFocus[it] }
         if (first == null || runCatching { first.requestFocus() }.isFailure) {
-            runCatching { pick.railNow().requestFocus() }
+            val _ = runCatching { pick.railNow().requestFocus() }
         }
     }
     // Pressing a fold opens it, and the remote stands on its first chat.
@@ -578,14 +578,14 @@ private class PickScreen(
                 listState.scrollToItem((index - 1).coerceAtLeast(0))
             }
             withFrameNanos { }
-            ui.rowFocus[row.id]?.let { runCatching { it.requestFocus() } }
+            ui.rowFocus[row.id]?.let { val _ = runCatching { it.requestFocus() } }
         }
     }
     fun toTop() {
         scope.launch {
             listState.scrollToItem(0)
             withFrameNanos { }
-            runCatching { (if (tv) railNow() else ui.chipFocus).requestFocus() }
+            val _ = runCatching { (if (tv) railNow() else ui.chipFocus).requestFocus() }
         }
     }
     // Right or Select on a rail entry: the scope (or folder) is chosen, and the remote goes to its
@@ -622,7 +622,7 @@ private class PickScreen(
             withFrameNanos { }
             withFrameNanos { }
             // The television types on its own keys; the field stays for the system keyboard (OK on it).
-            runCatching { if (tv) ui.keyFocus.requestFocus() else ui.searchFocus.requestFocus() }
+            val _ = runCatching { if (tv) ui.keyFocus.requestFocus() else ui.searchFocus.requestFocus() }
         }
     }
     fun backToRow() {

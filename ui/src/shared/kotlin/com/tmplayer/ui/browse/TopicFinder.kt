@@ -51,5 +51,5 @@ fun topicHitLabel(hit: TopicHit, s: Messages): String = s.searchTopicRow(chat = 
  */
 suspend fun openOnTopic(memory: MediaListViewModel.TopicMemory, chatId: Long, topicId: Int) {
     PageQueries.noteTopic(chatId, topicId)
-    runCatching { memory.remember(chatId, topicId) }
+    val _ = runCatching { memory.remember(chatId, topicId) }
 }

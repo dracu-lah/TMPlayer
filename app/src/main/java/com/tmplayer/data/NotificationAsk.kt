@@ -91,7 +91,7 @@ object NotificationAsk {
             app.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
             details.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
         }
-        runCatching { context.startActivity(app) }.recoverCatching { context.startActivity(details) }
+        val _ = runCatching { context.startActivity(app) }.recoverCatching { context.startActivity(details) }
     }
 
     private fun Context.findActivity(): Activity? {

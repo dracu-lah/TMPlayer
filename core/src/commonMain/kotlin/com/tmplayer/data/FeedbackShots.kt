@@ -258,7 +258,7 @@ class FileFeedbackShots(private val dir: File) : FeedbackShotStore {
 
     override suspend fun write(id: String, shots: List<Shot>) {
         if (!ID.matches(id)) return
-        runCatching {
+        val _ = runCatching {
             dir.mkdirs()
             val keep = shots.take(FeedbackShots.MAX_COUNT).mapIndexed { i, _ -> "$id-${i + 1}.shot" }.toSet()
             dir.listFiles()?.forEach { if (it.name !in keep) it.delete() }
@@ -275,7 +275,7 @@ class FileFeedbackShots(private val dir: File) : FeedbackShotStore {
     }
 
     override suspend fun clear() {
-        runCatching { dir.listFiles()?.forEach { it.delete() } }
+        val _ = runCatching { dir.listFiles()?.forEach { it.delete() } }
     }
 
     private companion object {

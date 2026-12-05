@@ -1495,7 +1495,7 @@ private fun AccountMenu(
     LaunchedEffect(open) {
         if (!open && wasOpen && keyboard()) {
             androidx.compose.runtime.withFrameNanos { }
-            runCatching { focusBack.requestFocus() }
+            val _ = runCatching { focusBack.requestFocus() }
         }
         wasOpen = open
     }
@@ -1536,7 +1536,7 @@ private fun AccountMenu(
                 LaunchedEffect(Unit) {
                     if (keyboard()) {
                         androidx.compose.runtime.withFrameNanos { }
-                        runCatching { first.requestFocus() }
+                        val _ = runCatching { first.requestFocus() }
                     }
                 }
             }
@@ -1596,7 +1596,7 @@ private fun AccountMenu(
             LaunchedEffect(Unit) {
                 if (keyboard()) {
                     androidx.compose.runtime.withFrameNanos { }
-                    runCatching { first.requestFocus() }
+                    val _ = runCatching { first.requestFocus() }
                 }
             }
         }

@@ -33,7 +33,7 @@ internal class SnapLayoutsWindows(private val frame: Frame) : WindowProcHooks {
         }
 
         override fun trackLeave() {
-            runCatching {
+            val _ = runCatching {
                 val hwnd = NativeFullscreen.windowsHandle(frame) ?: return
                 val track = TrackMouseEvent().apply {
                     cbSize = size()
@@ -80,7 +80,7 @@ internal class SnapLayoutsWindows(private val frame: Frame) : WindowProcHooks {
         fun detach() {
             broken = true
             val previous = old ?: return
-            runCatching {
+            val _ = runCatching {
                 val current = User32.INSTANCE.GetWindowLongPtr(hwnd, GWLP_WNDPROC).toPointer()
                 // Someone else subclassed after us: ours stays in the chain, passing everything on.
                 if (current == CallbackReference.getFunctionPointer(this)) {

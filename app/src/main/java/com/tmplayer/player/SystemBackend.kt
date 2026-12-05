@@ -222,9 +222,9 @@ class SystemBackend(private val context: Context) : EngineBackend {
         val player = media ?: return
         media = null
         prepared = false
-        runCatching { player.setOnPreparedListener(null) }
-        runCatching { player.reset() }
-        runCatching { player.release() }
+        val _ = runCatching { player.setOnPreparedListener(null) }
+        val _ = runCatching { player.reset() }
+        val _ = runCatching { player.release() }
     }
 
     /** One MediaPlayer call: a wrong state is logged, never thrown. */

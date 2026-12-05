@@ -38,7 +38,7 @@ class DownloadRelocationService : Service() {
         // A switch stops the move with its own Cancel: the files are that profile's.
         com.tmplayer.data.ProfileJobs.stopOnSwitch(scope, owner) {
             DownloadRelocation.cancel()
-            runCatching { stopForeground(STOP_FOREGROUND_REMOVE) }
+            val _ = runCatching { stopForeground(STOP_FOREGROUND_REMOVE) }
             stopSelf()
         }
     }
@@ -51,7 +51,7 @@ class DownloadRelocationService : Service() {
             return START_NOT_STICKY
         }
         AndroidTransferNotifier.ensureChannel(this)
-        runCatching {
+        val _ = runCatching {
             val first = notification(DownloadRelocation.moving.value)
             com.tmplayer.data.ProfileNotifications.foreground(this, NOTIFICATION_ID, first, com.tmplayer.data.ProfileNotifications.Kind.Ongoing, ServiceInfo.FOREGROUND_SERVICE_TYPE_DATA_SYNC, owner)
         }
@@ -61,7 +61,7 @@ class DownloadRelocationService : Service() {
                     stopSelf()
                     return@collect
                 }
-                runCatching { com.tmplayer.data.ProfileNotifications.post(this@DownloadRelocationService, NOTIFICATION_ID, notification(moving), com.tmplayer.data.ProfileNotifications.Kind.Ongoing, owner) }
+                val _ = runCatching { com.tmplayer.data.ProfileNotifications.post(this@DownloadRelocationService, NOTIFICATION_ID, notification(moving), com.tmplayer.data.ProfileNotifications.Kind.Ongoing, owner) }
             }
         }
         return START_NOT_STICKY
@@ -75,7 +75,7 @@ class DownloadRelocationService : Service() {
     override fun onTimeout(startId: Int, fgsType: Int) {
         android.util.Log.w(TAG, "The system's time for this foreground service is up, stopping (type $fgsType)")
         DownloadRelocation.cancel()
-        runCatching { stopForegroundRemoving() }
+        val _ = runCatching { stopForegroundRemoving() }
         stopSelf()
     }
 

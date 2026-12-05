@@ -61,7 +61,7 @@ object DesktopCast {
                 receiver.connect()
             } catch (e: Exception) {
                 Logger.w(TAG, "Could not connect to ${device.name}", e)
-                runCatching { receiver.close() }
+                val _ = runCatching { receiver.close() }
                 if ((state.value as? State.Connecting)?.device == device) _state.value = State.Failed(device, L.castConnectFailed(device.name))
                 return@launch
             }
@@ -73,7 +73,7 @@ object DesktopCast {
             watching = scope.launch {
                 receiver.lost.first { it }
                 if ((state.value as? State.Connected)?.receiver === receiver) _state.value = State.Lost(device)
-                runCatching { receiver.close() }
+                val _ = runCatching { receiver.close() }
             }
         }
     }
@@ -133,8 +133,8 @@ class SwitchingEngine(val local: PlaybackEngine) : PlaybackEngine {
         val old = _active.value
         if (old === engine) return
         when {
-            old === local -> runCatching { local.stop() }
-            old is CastPlaybackEngine -> runCatching { if (tellReceiver) old.close() else old.abandon() }
+            old === local -> { val _ = runCatching { local.stop() } }
+            old is CastPlaybackEngine -> { val _ = runCatching { if (tellReceiver) old.close() else old.abandon() } }
         }
         _active.value = engine
     }

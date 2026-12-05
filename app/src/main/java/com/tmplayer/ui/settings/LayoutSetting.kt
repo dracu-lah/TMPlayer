@@ -155,7 +155,7 @@ fun LayoutNudgeCard(toTv: Boolean, onSwitch: () -> Unit, onLater: () -> Unit, on
     if (touch) {
         LaunchedEffect(Unit) {
             withFrameNanos { }
-            runCatching { first.requestFocus() }
+            val _ = runCatching { first.requestFocus() }
         }
     }
 }

@@ -35,7 +35,7 @@ internal fun SetupChoicesContent(
             val name = SettingsCategory.holding(step)?.let { titles.getValue(it) }
             name?.let { SetupPlace(it) { onJump(step) } }
         },
-        onRunSetupAgain = { scope.launch { runCatching { settings.replaySetup() } } },
+        onRunSetupAgain = { scope.launch { val _ = runCatching { settings.replaySetup() } } },
         modifier = modifier,
     )
 }

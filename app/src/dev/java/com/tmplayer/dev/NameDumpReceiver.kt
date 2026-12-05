@@ -226,11 +226,11 @@ class NameDumpReceiver : BroadcastReceiver() {
                     throw e
                 } catch (e: Exception) {
                     JobFailures.handle("NameDump", e)
-                    runCatching { writeAtomically(File(outDir(app), "done"), "failed: ${e.javaClass.simpleName}\n") }
+                    val _ = runCatching { writeAtomically(File(outDir(app), "done"), "failed: ${e.javaClass.simpleName}\n") }
                 } finally {
-                    runCatching { if (lock?.isHeld == true) lock.release() }
+                    val _ = runCatching { if (lock?.isHeld == true) lock.release() }
                     running.set(false)
-                    runCatching { finished() }
+                    val _ = runCatching { finished() }
                 }
             }
             return true

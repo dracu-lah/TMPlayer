@@ -97,7 +97,7 @@ class TouchAdjustFontTest {
             assertTrue("\"$word\" is not on the panel", nodes.isNotEmpty())
             for (node in nodes) {
                 val layouts = mutableListOf<TextLayoutResult>()
-                node.config.getOrNull(SemanticsActions.GetTextLayoutResult)?.action?.invoke(layouts)
+                val _ = node.config.getOrNull(SemanticsActions.GetTextLayoutResult)?.action?.invoke(layouts)
                 if (layouts.any { it.hasVisualOverflow }) cut += word
                 // Not broken inside a word either: no more lines than the words it has.
                 val words = word.trim().split(Regex("\\s+")).size

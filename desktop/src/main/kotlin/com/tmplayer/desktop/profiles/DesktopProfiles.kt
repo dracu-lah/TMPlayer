@@ -107,7 +107,7 @@ internal class DesktopProfilePlatform(
         val now = OfflineDownloads.active.value.values.filter { it.busy }
             .map { SwitchPause.Paused(it.fileId, it.request.chatId, it.request.messageId) }
         held = SwitchPause.hold(held, stamp, rows, now)
-        if (downloading()) runCatching { OfflineDownloads.pauseAll(runner()) }
+        if (downloading()) { val _ = runCatching { OfflineDownloads.pauseAll(runner()) } }
         val pausing = downloading()
         BeforeSwitch.runAll(onWaiting = { what -> onWaiting(if (pausing && downloading()) what + L.profilesWaitingDownloads else what) })
         withTimeoutOrNull(PAUSE_WAIT_MS) {
@@ -123,14 +123,14 @@ internal class DesktopProfilePlatform(
         // Only into the profile and the rows they belong to, while they are still the open ones.
         val rowsNow = OfflineDownloads.active.value.mapValues { (_, row) -> row.request.chatId to row.request.messageId }
         val ids = SwitchPause.toResume(was, Accounts.stamp, OfflineDownloads.rowsGeneration, rowsNow)
-        for (id in ids) runCatching { OfflineDownloads.resume(runner(), id) }
+        for (id in ids) { val _ = runCatching { OfflineDownloads.resume(runner(), id) } }
     }
 
     override suspend fun wipe(profile: Profile, last: Boolean, deleteDownloads: Boolean) {
         // A sign out discards what its wait paused: the next sign in is a new database.
         if (held?.stamp?.folder == profile.folder) held = null
         // Its results and alerts leave the system's notifications with it (HX88).
-        runCatching { clearOutside() }
+        val _ = runCatching { clearOutside() }
         forget(settings(), watched(), bookmarks(), deleteDownloads, last)
     }
 
@@ -178,23 +178,23 @@ internal suspend fun desktopForgetProfile(
     deleteDownloads: Boolean,
     last: Boolean,
 ) {
-    runCatching { Td.renewDatabaseMarker() }
+    val _ = runCatching { Td.renewDatabaseMarker() }
     if (last) {
         com.tmplayer.desktop.ui.signOut(settings, deleteDownloads, watched, bookmarks)
         return
     }
     val downloads = runCatching { settings.downloadsNow() }.getOrDefault(emptyList())
     if (deleteDownloads) {
-        withContext(Dispatchers.IO) { downloads.forEach { runCatching { com.tmplayer.desktop.DownloadIndex.delete(settings, it) } } }
+        withContext(Dispatchers.IO) { downloads.forEach { val _ = runCatching { com.tmplayer.desktop.DownloadIndex.delete(settings, it) } } }
     }
-    runCatching { withTimeoutOrNull(CLEAR_CACHE_MS) { Td.clearMediaCache() } }
-    runCatching { settings.clearAccountData(keepDownloads = !deleteDownloads) }
-    watched?.let {
-        runCatching { it.clear() }
+    val _ = runCatching { withTimeoutOrNull(CLEAR_CACHE_MS) { Td.clearMediaCache() } }
+    val _ = runCatching { settings.clearAccountData(keepDownloads = !deleteDownloads) }
+    val _ = watched?.let {
+        val _ = runCatching { it.clear() }
         runCatching { it.watchLater.clear() }
     }
-    bookmarks?.let { runCatching { it.clear() } }
-    runCatching { com.tmplayer.data.SavedMessagesBackup.forgetFiles() }
+    val _ = bookmarks?.let { runCatching { it.clear() } }
+    val _ = runCatching { com.tmplayer.data.SavedMessagesBackup.forgetFiles() }
     Logger.i("DesktopProfiles", "signed out of one profile; ${downloads.size} download record(s) ${if (deleteDownloads) "deleted" else "kept"}")
 }
 
@@ -271,7 +271,7 @@ class WindowPresence(
             override fun appUnhidden(e: java.awt.desktop.AppHiddenEvent) = appHidden(false)
         }
         desktop.addAppEventListener(listener)
-        val undo: () -> Unit = { runCatching { desktop.removeAppEventListener(listener) } }
+        val undo: () -> Unit = { val _ = runCatching { desktop.removeAppEventListener(listener) } }
         undo
     }.getOrNull() ?: {}
 

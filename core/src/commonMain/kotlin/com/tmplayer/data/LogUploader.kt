@@ -92,7 +92,7 @@ object LogUploader {
                 job.await()
             } catch (e: CancellationException) {
                 // Closing the socket is what makes the blocked write or read return.
-                runCatching { connection.disconnect() }
+                val _ = runCatching { connection.disconnect() }
                 throw e
             }
         }
@@ -118,7 +118,7 @@ object LogUploader {
     } catch (e: Exception) {
         Exchange.Failed(0)
     } finally {
-        runCatching { connection.disconnect() }
+        val _ = runCatching { connection.disconnect() }
     }
 
     private fun readSmall(input: java.io.InputStream): String {

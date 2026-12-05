@@ -139,7 +139,7 @@ internal object TvArt {
 
     /** Deletes the copies of the [kinds] that no row names ([kept]) any more. */
     fun prune(context: Context, kinds: Set<String>, kept: Set<String>) {
-        runCatching {
+        val _ = runCatching {
             TvArtProvider.dir(context).listFiles()?.forEach { file ->
                 val kind = file.name.substringBefore('_', "")
                 // A half copied file left by a crash goes too; anything of another kind is not ours.

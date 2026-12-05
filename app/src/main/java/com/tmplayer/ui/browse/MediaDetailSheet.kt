@@ -333,7 +333,7 @@ internal fun MediaDetailOpened(
             // to resume from.
             DetailAction.StartOver -> { {
                 scope.launch {
-                    runCatching { settings.clearResumePosition(item.chatId, item.messageId, item) }
+                    val _ = runCatching { settings.clearResumePosition(item.chatId, item.messageId, item) }
                     if (asMenu) onDismiss()
                     onPlay()
                 }
@@ -355,7 +355,7 @@ internal fun MediaDetailOpened(
                 val add = action == DetailAction.AddWatchLater
                 // On the app's scope: the hold menu closes at once and takes its own scope with it.
                 App.backgroundScope.launch {
-                    runCatching {
+                    val _ = runCatching {
                         if (add) {
                             laterStore.add(WatchLaterRecord.of(item, chatTitle, System.currentTimeMillis()))
                         } else {
@@ -383,7 +383,7 @@ internal fun MediaDetailOpened(
                 asMenu -> onDismiss
                 kept.copy != null && onTurnTo != null -> { {
                     val copy = kept.copy
-                    if (copy != null) scope.launch { runCatching { settings.setCopyPick(copy) }; onTurnTo(copy) }
+                    if (copy != null) scope.launch { val _ = runCatching { settings.setCopyPick(copy) }; onTurnTo(copy) }
                 } }
                 else -> { {} }
             }
@@ -410,7 +410,7 @@ internal fun MediaDetailOpened(
             DetailAction.OpenChat -> { { onDismiss(); onOpenChat?.invoke() } }
             DetailAction.SplitCopy, DetailAction.JoinCopies -> { {
                 val apart = action == DetailAction.SplitCopy
-                App.backgroundScope.launch { runCatching { settings.correct(listOf(item)) { it.copy(separate = apart) } } }
+                App.backgroundScope.launch { val _ = runCatching { settings.correct(listOf(item)) { it.copy(separate = apart) } } }
                 leave()
             } }
             DetailAction.FixVideo -> { { fixing = true } }
@@ -477,7 +477,7 @@ internal fun MediaDetailOpened(
         val progress by remember(settings) { settings.watchProgress }.collectAsStateWithLifecycle(initialValue = emptyMap())
         // Remembered for the video before the page turns, or the turn would pick the old copy again.
         val onPickCopy: ((MediaItem) -> Unit)? = onTurnTo?.let { open ->
-            { copy: MediaItem -> scope.launch { runCatching { settings.setCopyPick(copy) }; open(copy) }; Unit }
+            { copy: MediaItem -> scope.launch { val _ = runCatching { settings.setCopyPick(copy) }; open(copy) }; Unit }
         }
         val started: (MediaItem) -> Boolean = { SettingsStore.progressKey(it.chatId, it.messageId) in progress }
         DetailScreen(item, chatTitle, watched, finished, rows, onDismiss, onBack, returnTo, onOpenItem, bookmarks, onPickCopy, started) { mark ->

@@ -183,9 +183,9 @@ class FeedbackSender(
 
     /** Writes the draft and its screenshots; a blank draft leaves nothing of either. */
     private suspend fun keep(draft: FeedbackDraft) {
-        runCatching { store.write(if (draft.isBlank) null else draft) }
+        val _ = runCatching { store.write(if (draft.isBlank) null else draft) }
         val pictures = shotStore ?: return
-        runCatching { if (draft.isBlank || shots.isEmpty()) pictures.clear() else pictures.write(draft.id, shots) }
+        val _ = runCatching { if (draft.isBlank || shots.isEmpty()) pictures.clear() else pictures.write(draft.id, shots) }
     }
 
     /** What the viewer picked, in order: a null is a file that could not be read. Over three, or not a safe picture, is said under them. */
@@ -315,7 +315,7 @@ class FeedbackSender(
                 is LogUpload.Outcome.Sent -> {
                     // Kept the moment it exists: a cancel or a kill from here never sends the logs twice.
                     draft = draft.copy(logsCode = got.code)
-                    runCatching { store.write(draft) }
+                    val _ = runCatching { store.write(draft) }
                     if (_state.value is State.Sending) _state.value = State.Sending(draft, facts)
                 }
                 is LogUpload.Outcome.SlowDown -> return queue(draft, facts, logs, got.retryAfterSeconds)
@@ -346,7 +346,7 @@ class FeedbackSender(
                 else -> {
                     val status = (outcome as? TitleUpload.Outcome.Failed)?.status ?: 0
                     val kept = draft.copy(pending = null)
-                    runCatching { store.write(kept) }
+                    val _ = runCatching { store.write(kept) }
                     _state.value = State.Refused(kept, facts, status)
                     return
                 }
@@ -354,7 +354,7 @@ class FeedbackSender(
             // Filed: what is left is only its screenshots, which never send the words again.
             draft = draft.copy(pending = null, filed = code)
             if (shots.isNotEmpty()) {
-                runCatching { store.write(draft) }
+                val _ = runCatching { store.write(draft) }
                 if (_state.value is State.Sending) _state.value = State.Sending(draft, facts)
             }
         }
@@ -370,7 +370,7 @@ class FeedbackSender(
 
     /** Keeps what the screenshots have come to, in the store and in the step, so a cancel or a kill from here sends only the rest. */
     private suspend fun progress(draft: FeedbackDraft, facts: Feedback.Facts) {
-        runCatching { store.write(draft) }
+        val _ = runCatching { store.write(draft) }
         if (_state.value is State.Sending) _state.value = State.Sending(draft, facts)
     }
 
@@ -408,8 +408,8 @@ class FeedbackSender(
     /** Everything of a sent report leaves the device: the draft, its pictures and the list in memory. */
     private suspend fun finish() {
         shots = emptyList()
-        runCatching { store.write(null) }
-        runCatching { shotStore?.clear() }
+        val _ = runCatching { store.write(null) }
+        val _ = runCatching { shotStore?.clear() }
     }
 
     private suspend fun queue(draft: FeedbackDraft, facts: Feedback.Facts, logs: LogsPreview?, wait: Int) {
@@ -479,8 +479,8 @@ class FeedbackSender(
         val list = if (shotsAvailable) runCatching { shotStore?.read(current.id) }.getOrNull().orEmpty() else emptyList()
         if (list.isNotEmpty()) {
             if (_state.value !is State.Idle) return
-            runCatching { store.write(current) }
-            val got = sendShots(current, list) { next -> if (_state.value is State.Idle) runCatching { store.write(next) } }
+            val _ = runCatching { store.write(current) }
+            val got = sendShots(current, list) { next -> if (_state.value is State.Idle) { val _ = runCatching { store.write(next) } } }
             if (got is ShotsRun.Wait) return
         }
         if (_state.value is State.Idle) finish()
@@ -540,7 +540,7 @@ object FeedbackReports {
         val current = sender ?: return
         Background.scope.launch {
             delay(FLUSH_DELAY_MS)
-            runCatching { current.flush() }
+            val _ = runCatching { current.flush() }
         }
     }
 }

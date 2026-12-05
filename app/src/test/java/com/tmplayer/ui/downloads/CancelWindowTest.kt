@@ -54,7 +54,7 @@ class CancelWindowTest {
         val token = window.begin(7)
         val scope = TestScope(testScheduler)
         window.schedule(scope, 1, 7, token) { error("disk gone") }
-        runCatching { advanceUntilIdle() }
+        val _ = runCatching { advanceUntilIdle() }
         assertFalse(window.isPending(7))
     }
 

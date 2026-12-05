@@ -130,7 +130,7 @@ class WatchCacheRules(
                 val kept = runCatching { settings.isKeptDownload(item.chatId, item.messageId) }.getOrDefault(false)
                 // A download is not cache and must never be recorded as it: the next claim would
                 // delete a video the viewer chose to keep.
-                if (!kept) runCatching { settings.rememberCachedVideo(item.copy(fileId = fileId), chatTitle) }
+                if (!kept) { val _ = runCatching { settings.rememberCachedVideo(item.copy(fileId = fileId), chatTitle) } }
             }
             when (val current = rule()) {
                 CacheRule.OneVideo -> evictAllBut(ids)
@@ -361,7 +361,7 @@ class WatchCacheRules(
      */
     private suspend fun forgetIfDownloaded(record: ResumeRecord): Boolean {
         val downloaded = runCatching { settings.isKeptDownload(record.chatId, record.messageId) }.getOrDefault(false)
-        if (downloaded) runCatching { settings.forgetCachedVideo(record.chatId, record.messageId) }
+        if (downloaded) { val _ = runCatching { settings.forgetCachedVideo(record.chatId, record.messageId) } }
         return downloaded
     }
 
@@ -375,9 +375,9 @@ class WatchCacheRules(
         val held = bytesOf(fileId)
         // Again after the read, which suspends: the live client may be the next profile's by now.
         if (!mayAct(ownerNow())) return 0L
-        runCatching { td.deleteFile(fileId) }
+        val _ = runCatching { td.deleteFile(fileId) }
         if (bytesOf(fileId) > 0) return 0L
-        runCatching { settings.forgetCachedVideo(record.chatId, record.messageId) }
+        val _ = runCatching { settings.forgetCachedVideo(record.chatId, record.messageId) }
         return held
     }
 

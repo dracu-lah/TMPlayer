@@ -151,7 +151,7 @@ fun CustomAccentPicker(initial: Int?, onPick: (Int) -> Unit, onDismiss: () -> Un
 private fun TvAccentControls(hue: Float, strength: Float, onHue: (Float) -> Unit, onPreset: (Float) -> Unit) {
     val s = LocalStrings.current
     val first = remember { androidx.compose.ui.focus.FocusRequester() }
-    androidx.compose.runtime.LaunchedEffect(Unit) { runCatching { first.requestFocus() } }
+    androidx.compose.runtime.LaunchedEffect(Unit) { val _ = runCatching { first.requestFocus() } }
     Text(s.accentPresets, style = MaterialTheme.typography.labelLarge, color = Tone.muted)
     androidx.compose.foundation.layout.FlowRow(
         horizontalArrangement = Arrangement.spacedBy(8.dp),

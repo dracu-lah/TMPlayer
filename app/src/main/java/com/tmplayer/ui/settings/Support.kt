@@ -64,7 +64,7 @@ private fun rememberSupportActions(): SupportActions {
             onStarred = {
                 // A star given is never asked for again (CP76).
                 val store = SettingsStore(context.applicationContext)
-                com.tmplayer.App.backgroundScope.launch { runCatching { store.markSupportStarred() } }
+                com.tmplayer.App.backgroundScope.launch { val _ = runCatching { store.markSupportStarred() } }
             },
         )
     }

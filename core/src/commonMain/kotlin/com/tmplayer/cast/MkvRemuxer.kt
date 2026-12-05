@@ -88,7 +88,7 @@ class MkvRemuxer(
             try {
                 Session(Matroska.Frames(cursor, header, from, wanted), dropBeforeNs, converter, out).run()
             } finally {
-                runCatching { converter?.close() }
+                val _ = runCatching { converter?.close() }
             }
         }
     }

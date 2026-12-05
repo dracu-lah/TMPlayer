@@ -457,7 +457,7 @@ class AddChatsRenderTest {
             "nothing pressable reads $text among " +
                 nodes(activity).map { n -> n.config.getOrNull(SemanticsProperties.Text).orEmpty().joinToString("|") { it.text } }.filter { it.isNotBlank() },
         )
-        target.config.getOrNull(SemanticsActions.OnClick)?.action?.invoke()
+        val _ = target.config.getOrNull(SemanticsActions.OnClick)?.action?.invoke()
     }
 
     private fun draw(activity: ComponentActivity): Bitmap {

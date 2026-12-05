@@ -106,7 +106,7 @@ class TrailerDialogTest {
 
     private fun androidx.compose.ui.test.SemanticsNodeInteraction.assertWhole(word: String) {
         val layouts = mutableListOf<TextLayoutResult>()
-        fetchSemanticsNode().config.getOrNull(SemanticsActions.GetTextLayoutResult)?.action?.invoke(layouts)
+        val _ = fetchSemanticsNode().config.getOrNull(SemanticsActions.GetTextLayoutResult)?.action?.invoke(layouts)
         assertTrue("\"$word\" has a layout", layouts.isNotEmpty())
         // Cut is a line past maxLines or past the height. A sub-pixel width overflow is not: the
         // labels are one line laid out at their own width, which rounds.

@@ -72,7 +72,7 @@ object PlayerKeyRoute {
             return false
         }
         // The focus back first, so the key's release and the next press take the usual way.
-        runCatching { route.refocus() }
+        val _ = runCatching { route.refocus() }
         return route.handle(event)
     }
 

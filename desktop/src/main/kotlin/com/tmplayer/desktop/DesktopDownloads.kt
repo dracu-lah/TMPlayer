@@ -361,7 +361,7 @@ class DesktopDownloadRunner(
     /** Takes on rows a restored queue left behind, so their order survives a resume. */
     private fun adoptExistingQueue() {
         for (progress in OfflineDownloads.ordered) {
-            requests.getOrPut(progress.fileId) { progress.request }
+            val _ = requests.getOrPut(progress.fileId) { progress.request }
             arrivals = maxOf(arrivals, progress.order + 1)
         }
     }
@@ -601,7 +601,7 @@ class DesktopDownloadRunner(
         if (!Td.maySave(request.chatId, request.messageId)) {
             Logger.i(TAG, "Not moving ${request.title} into Downloads: its chat does not allow saving")
             withContext(NonCancellable) {
-                runCatching { settings.rememberCachedVideo(request.item(), request.chatTitle) }
+                val _ = runCatching { settings.rememberCachedVideo(request.item(), request.chatTitle) }
                 synchronized(lock) { requests.remove(fileId) }
                 ownRows { OfflineDownloads.forget(fileId) }
                 persistNow()
@@ -654,8 +654,8 @@ class DesktopDownloadRunner(
             // It belongs to the viewer now: no cache rule may count it, and TDLib, whose copy has
             // just left its directory, is told so instead of finding out on the next stream. Only
             // while its profile's client is the live one (invariant 3).
-            runCatching { settings.forgetCachedVideo(request.chatId, request.messageId) }
-            if (OwnedSessions.mayAct(owner)) runCatching { Td.deleteFile(fileId) }
+            val _ = runCatching { settings.forgetCachedVideo(request.chatId, request.messageId) }
+            if (OwnedSessions.mayAct(owner)) { val _ = runCatching { Td.deleteFile(fileId) } }
             synchronized(lock) {
                 requests.remove(fileId)
                 stamps.forget(fileId)

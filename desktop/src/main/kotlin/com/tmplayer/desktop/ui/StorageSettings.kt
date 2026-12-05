@@ -510,7 +510,7 @@ private fun setLimit(state: ShellState, bytes: Long) {
     state.extras.prefs.update { it.copy(cacheLimitBytes = bytes) }
     // A lower limit applies now, not at the next video played.
     if (bytes < before) {
-        state.extras.watchCache?.let { cache -> com.tmplayer.platform.Background.scope.launch { runCatching { cache.evictOverCap(bytes) } } }
+        state.extras.watchCache?.let { cache -> com.tmplayer.platform.Background.scope.launch { val _ = runCatching { cache.evictOverCap(bytes) } } }
     }
 }
 
@@ -623,7 +623,7 @@ private fun inspect(root: File): StorageRelocationPlan.Candidate {
         probe.delete()
         true
     }.getOrDefault(false)
-    if (!existed) runCatching { base.delete() }
+    if (!existed) { val _ = runCatching { base.delete() } }
     return StorageRelocationPlan.Candidate(
         root = root,
         writable = writable,

@@ -25,7 +25,7 @@ before acting on them.
   with a short video of the feature.
 - **An AAB.** Play takes an Android App Bundle, so the release job builds one beside the APKs.
 - **libVLC, which every Play build carries since T9** (PR2, on by default for release and bundle tasks; see
-  [libvlc-spike.md](libvlc-spike.md)). 16 KB pages: met, every 64-bit `.so` in libvlc-all 3.7.7
+  [libvlc-spike.md](libvlc-spike.md)). 16 KB pages: met, every 64-bit `.so` in libvlc-all 3.7.8
   has 16 KB LOAD alignment (Play requires it for apps targeting Android 15 and later since
   2025-11-01, <https://developer.android.com/guide/practices/page-sizes>). Downloaded code: the
   library and its Lua scripts ship inside the bundle and nothing is fetched at run time, which

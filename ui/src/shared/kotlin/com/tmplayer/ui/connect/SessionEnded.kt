@@ -46,7 +46,7 @@ import kotlinx.coroutines.withContext
 suspend fun handleSessionEnd(auth: AuthState, settings: SettingsStore, forget: suspend () -> Unit) {
     if (auth is AuthState.Ready) {
         cleared = false
-        runCatching { settings.markSignedIn() }
+        val _ = runCatching { settings.markSignedIn() }
         return
     }
     val signInStep = Setup.isSignInStep(auth)
@@ -68,7 +68,7 @@ suspend fun handleSessionEnd(auth: AuthState, settings: SettingsStore, forget: s
             Logger.i("SessionEnd", "the session ended elsewhere ($found, Telegram ended it while the app ran: ${Td.sessionEnded.value}); clearing its cache, keeping the viewer's history")
             Td.markSessionEnded()
             runCatching { forget() }.onFailure { Logger.w("SessionEnd", "clearing the ended session failed", it) }
-            runCatching { settings.forgetSignedIn() }
+            val _ = runCatching { settings.forgetSignedIn() }
             cleared = true
         }
     }

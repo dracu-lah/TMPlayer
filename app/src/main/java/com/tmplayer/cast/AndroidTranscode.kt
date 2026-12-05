@@ -170,7 +170,7 @@ class CastSourceDataSource(private val source: CastSource) : BaseDataSource(fals
         val r = reader
         reader = null
         if (r != null) {
-            runCatching { r.close() }
+            val _ = runCatching { r.close() }
             transferEnded()
         }
     }

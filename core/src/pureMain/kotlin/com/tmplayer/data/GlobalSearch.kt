@@ -379,10 +379,10 @@ object GlobalSearch {
             // A show's card is where its match leads, ahead of a lone file matched to it.
             val online = identity.onlineKey(item)
             if (online != null) {
-                if (group.show != null) byOnline[online] = group else byOnline.getOrPut(online) { group }
+                if (group.show != null) byOnline[online] = group else { val _ = byOnline.getOrPut(online) { group } }
             }
             val film = if (group.show == null) SameTitle.filmKey(item) else null
-            if (film != null) byFilm.getOrPut(film) { group }
+            if (film != null) { val _ = byFilm.getOrPut(film) { group } }
         }
         building.filter { it.show == null }.forEach { group -> bucketOf(group.copies.first(), group.extra)?.let { buckets.getOrPut(it) { mutableListOf() } += group } }
         building.forEach { group -> group.copies.forEach { note(group, it) } }

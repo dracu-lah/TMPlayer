@@ -106,7 +106,7 @@ class SubtitleBrowserRenderTest {
         val cut = mutableListOf<String>()
         for (node in rule.onAllNodesWithText("", substring = true).fetchSemanticsNodes()) {
             val layouts = mutableListOf<TextLayoutResult>()
-            node.config.getOrNull(SemanticsActions.GetTextLayoutResult)?.action?.invoke(layouts)
+            val _ = node.config.getOrNull(SemanticsActions.GetTextLayoutResult)?.action?.invoke(layouts)
             if (layouts.any { it.hasVisualOverflow }) cut += layouts.first().layoutInput.text.text.take(40)
         }
         assertTrue("$label: cut text $cut", cut.isEmpty())

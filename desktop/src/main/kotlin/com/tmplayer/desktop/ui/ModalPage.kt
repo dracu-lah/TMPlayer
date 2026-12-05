@@ -135,7 +135,7 @@ fun ModalPageHost(state: ShellState, content: @Composable () -> Unit) {
             }
             LaunchedEffect(Unit) {
                 androidx.compose.runtime.withFrameNanos { }
-                runCatching { entry.requestFocus(FocusDirection.Enter) }
+                val _ = runCatching { entry.requestFocus(FocusDirection.Enter) }
             }
         }
     }

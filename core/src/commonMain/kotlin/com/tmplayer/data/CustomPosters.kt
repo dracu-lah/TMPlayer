@@ -72,9 +72,9 @@ object CustomPosters {
     private fun purge(gone: String) {
         val root = synchronized(lock) { base } ?: return
         if (gone.isEmpty()) {
-            runCatching { root.listFiles { f -> f.isFile && (f.name.endsWith(".jpg") || f.name.endsWith(".tmp")) }?.forEach { it.delete() } }
+            val _ = runCatching { root.listFiles { f -> f.isFile && (f.name.endsWith(".jpg") || f.name.endsWith(".tmp")) }?.forEach { it.delete() } }
         } else {
-            runCatching { AccountDirs.beside(root, gone).deleteRecursively() }
+            val _ = runCatching { AccountDirs.beside(root, gone).deleteRecursively() }
         }
         open()
     }
@@ -155,7 +155,7 @@ object CustomPosters {
             val held = versions.value
             val gone = ids.filter { it in held }
             if (gone.isEmpty()) return
-            for (id in gone) CustomPoster.fileNameOf(id)?.let { runCatching { File(folder, it).delete() } }
+            for (id in gone) CustomPoster.fileNameOf(id)?.let { val _ = runCatching { File(folder, it).delete() } }
             versions.value = held - gone.toSet()
         }
     }
@@ -169,7 +169,7 @@ object CustomPosters {
         remove(orphans)
         // Leftovers of a write that was cut short.
         synchronized(lock) {
-            runCatching { dir?.listFiles { f -> f.name.endsWith(".tmp") }?.forEach { it.delete() } }
+            val _ = runCatching { dir?.listFiles { f -> f.name.endsWith(".tmp") }?.forEach { it.delete() } }
         }
         return orphans.size
     }

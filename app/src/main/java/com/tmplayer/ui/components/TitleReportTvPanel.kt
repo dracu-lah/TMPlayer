@@ -65,5 +65,5 @@ internal fun TitleReportTvContent(state: State, actions: TitleReportActions, mod
         }
     }
     // The safe press is focused at each step: a stray OK from the press that opened this never sends.
-    LaunchedEffect(state::class) { runCatching { quiet.requestFocus() } }
+    LaunchedEffect(state::class) { val _ = runCatching { quiet.requestFocus() } }
 }

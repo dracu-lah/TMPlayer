@@ -96,7 +96,7 @@ class DownloadMigration(
         }
         if (!ownerOpen()) return null
         if (ready.isEmpty()) {
-            runCatching { settings.markDownloadsMigrated() }
+            val _ = runCatching { settings.markDownloadsMigrated() }
             return null
         }
 
@@ -126,9 +126,9 @@ class DownloadMigration(
                 kotlinx.coroutines.withContext(kotlinx.coroutines.NonCancellable + com.tmplayer.data.AccountAddress(by.folder)) {
                     settings.setDownloadPath(record.chatId, record.messageId, target.absolutePath)
                 }
-                runCatching { settings.forgetCachedVideo(record.chatId, record.messageId) }
+                val _ = runCatching { settings.forgetCachedVideo(record.chatId, record.messageId) }
                 // TDLib's copy is told gone only on the owner's own client (invariant 3).
-                if (mayAct(by)) runCatching { files.deleteFile(id) }
+                if (mayAct(by)) { val _ = runCatching { files.deleteFile(id) } }
                 moved++
             } catch (e: CancellationException) {
                 note.cancel(NOTIFY_ID)
@@ -139,7 +139,7 @@ class DownloadMigration(
             }
             done = before + src.length().coerceAtLeast(0)
         }
-        if (left == 0) runCatching { settings.markDownloadsMigrated() }
+        if (left == 0) { val _ = runCatching { settings.markDownloadsMigrated() } }
         val body = L.downloadsMigrated(moved, dir.toString())
         if (moved > 0) {
             com.tmplayer.desktop.os.ProfileOutside.asOwner(by) { note.complete(NOTIFY_ID, L.downloadsMoved, body, TransferNotifier.OpenTarget.Folder(dir.absolutePath)) }

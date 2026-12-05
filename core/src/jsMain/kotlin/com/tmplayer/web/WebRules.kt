@@ -1251,7 +1251,7 @@ fun topicHits(chatId: Double, chatTitle: String, topics: Array<WebTopic>, query:
 /** [hits] best first, one per chat and topic, at most the budget's ([TopicSearch.rank]); [chatOrder] is the chat list's order, by id. */
 fun topicRank(hits: Array<WebTopicHit>, chatOrder: Array<Double>): Array<WebTopicHit> {
     val order = HashMap<Long, Int>()
-    chatOrder.forEachIndexed { i, id -> order.getOrPut(id.toLong()) { i } }
+    chatOrder.forEachIndexed { i, id -> val _ = order.getOrPut(id.toLong()) { i } }
     return TopicSearch.rank(hits.map(::hitFrom), order).map(::hitOf).toTypedArray()
 }
 

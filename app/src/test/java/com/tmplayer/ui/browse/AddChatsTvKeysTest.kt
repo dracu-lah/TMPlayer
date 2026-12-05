@@ -625,7 +625,7 @@ class AddChatsTvKeysTest {
 
     private fun click(activity: ComponentActivity, text: String) {
         val target = nodes(activity).first { words(it).contains(text) && it.config.getOrNull(SemanticsActions.OnClick) != null }
-        target.config.getOrNull(SemanticsActions.OnClick)?.action?.invoke()
+        val _ = target.config.getOrNull(SemanticsActions.OnClick)?.action?.invoke()
     }
 
     private fun draw(activity: ComponentActivity): Bitmap {

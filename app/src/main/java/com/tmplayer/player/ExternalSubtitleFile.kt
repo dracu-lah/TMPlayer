@@ -100,7 +100,7 @@ class SubtitleMemory(private val file: File, private val max: Int = MAX_ENTRIES)
     }
 
     private fun write(map: Map<String, String>) {
-        runCatching {
+        val _ = runCatching {
             file.parentFile?.mkdirs()
             val json = JSONObject()
             for ((k, v) in map) json.put(k, v)
@@ -116,7 +116,7 @@ class SubtitleMemory(private val file: File, private val max: Int = MAX_ENTRIES)
     private fun entries(): LinkedHashMap<String, String> {
         loaded?.let { return it }
         val map = LinkedHashMap<String, String>()
-        runCatching {
+        val _ = runCatching {
             if (file.isFile && file.length() in 1..MAX_FILE) {
                 val json = JSONObject(file.readText())
                 for (key in json.keys()) {

@@ -80,7 +80,7 @@ class PlaybackMarks(private val file: File, private val clock: () -> Long = Syst
     /** Removes the marks (sign-out, "Delete your data"). */
     @Synchronized
     fun delete() {
-        runCatching { file.delete() }
+        val _ = runCatching { file.delete() }
         lastMarkAt = Long.MIN_VALUE
     }
 

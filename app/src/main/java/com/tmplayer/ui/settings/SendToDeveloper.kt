@@ -194,7 +194,7 @@ internal fun SendPanel(
     }
     // The safe choice is focused each time the step changes: Send is the viewer's own press, so it is
     // never focused by an accidental OK from the press that opened the panel (ignoreRelease above).
-    LaunchedEffect(state::class) { runCatching { primary.requestFocus() } }
+    LaunchedEffect(state::class) { val _ = runCatching { primary.requestFocus() } }
 }
 
 @Composable

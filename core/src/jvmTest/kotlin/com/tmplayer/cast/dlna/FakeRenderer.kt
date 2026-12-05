@@ -135,14 +135,14 @@ class FakeRenderer(
      */
     fun powerOff() {
         poweredOn = false
-        runCatching { http.close() }
+        val _ = runCatching { http.close() }
         httpThread.join(5_000)
     }
 
     override fun close() {
         closed = true
-        runCatching { http.close() }
-        runCatching { udp.close() }
+        val _ = runCatching { http.close() }
+        val _ = runCatching { udp.close() }
     }
 
     private fun daemon(name: String, block: () -> Unit) = Thread(block, name).apply { isDaemon = true; start() }
@@ -168,7 +168,7 @@ class FakeRenderer(
             val answer = "HTTP/1.1 200 OK\r\nCACHE-CONTROL: max-age=1800\r\nEXT:\r\nLOCATION: $location\r\n" +
                 "SERVER: Linux/0 UPnP/1.0 FakeRenderer/1\r\nST: ${if (st == Ssdp.ALL) Ssdp.ROOT_DEVICE else Ssdp.MEDIA_RENDERER}\r\nUSN: $udn::${if (st == Ssdp.ALL) Ssdp.ROOT_DEVICE else Ssdp.MEDIA_RENDERER}\r\n\r\n"
             val bytes = answer.toByteArray()
-            runCatching { udp.send(DatagramPacket(bytes, bytes.size, packet.socketAddress)) }
+            val _ = runCatching { udp.send(DatagramPacket(bytes, bytes.size, packet.socketAddress)) }
         }
     }
 
@@ -181,7 +181,7 @@ class FakeRenderer(
             } catch (e: Exception) {
                 return
             }
-            daemon("fake-conn") { runCatching { serve(socket) } }
+            daemon("fake-conn") { val _ = runCatching { serve(socket) } }
         }
     }
 
@@ -361,7 +361,7 @@ $rc
             c.readTimeout = 2000
             headers.forEach { (k, v) -> c.setRequestProperty(k, v) }
             val status = c.responseCode
-            if (method == "GET") (if (status < 400) c.inputStream else c.errorStream)?.use { it.readBytes() }
+            if (method == "GET") { val _ = (if (status < 400) c.inputStream else c.errorStream)?.use { it.readBytes() } }
             status to c.headerFields.filterKeys { it != null }.mapKeys { it.key.lowercase() }.mapValues { it.value.first() }
         } catch (e: Exception) {
             0 to emptyMap()

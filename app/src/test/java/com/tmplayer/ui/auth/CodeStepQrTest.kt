@@ -93,7 +93,7 @@ class CodeStepQrTest {
         val activity = codeStep(CodeDelivery.TelegramApp, tv = false) { asked++ }
         val button = qrButton(activity)
         assertNotNull("the QR way is offered", button)
-        button!!.config[SemanticsActions.OnClick].action?.invoke()
+        val _ = button!!.config[SemanticsActions.OnClick].action?.invoke()
         idle()
         assertEquals("the QR sign in was asked for once", 1, asked)
     }

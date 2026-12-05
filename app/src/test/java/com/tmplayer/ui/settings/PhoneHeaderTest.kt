@@ -134,7 +134,7 @@ class PhoneHeaderTest {
         val node = rule.onNodeWithTag(PAGE_HEADER_TITLE_TAG, useUnmergedTree = true).fetchSemanticsNode()
         val results = ArrayList<TextLayoutResult>()
         fun collect(n: androidx.compose.ui.semantics.SemanticsNode) {
-            n.config.getOrNull(SemanticsActions.GetTextLayoutResult)?.action?.invoke(results)
+            val _ = n.config.getOrNull(SemanticsActions.GetTextLayoutResult)?.action?.invoke(results)
             n.children.forEach { collect(it) }
         }
         collect(node)

@@ -310,7 +310,7 @@ internal fun TrailerDialog(
             if (!remote) return@LaunchedEffect
             repeat(FOCUS_TRIES) {
                 if (if (chromeShown) closeFocused else pictureFocused) return@LaunchedEffect
-                runCatching { (if (chromeShown) closeFocus else pictureFocus).requestFocus() }
+                val _ = runCatching { (if (chromeShown) closeFocus else pictureFocus).requestFocus() }
                 delay(FOCUS_RETRY_MS)
             }
         }

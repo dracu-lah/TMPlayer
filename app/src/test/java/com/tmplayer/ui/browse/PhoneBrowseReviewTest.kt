@@ -176,7 +176,7 @@ class PhoneBrowseReviewTest {
         // Unmerged: the tile's own node is the whole card, and the text's is what is measured.
         val node = nodes(activity, merged = false).firstOrNull { n -> words(n).any { it == title } } ?: return false
         val layout = ArrayList<TextLayoutResult>()
-        node.config.getOrNull(SemanticsActions.GetTextLayoutResult)?.action?.invoke(layout)
+        val _ = node.config.getOrNull(SemanticsActions.GetTextLayoutResult)?.action?.invoke(layout)
         val text = layout.firstOrNull() ?: return false
         return node.size.height >= text.multiParagraph.height.toInt()
     }
@@ -211,7 +211,7 @@ class PhoneBrowseReviewTest {
         val line = nodes(activity).first { it.config.getOrNull(SemanticsProperties.Role) == Role.Switch }
         assertEquals(ToggleableState.Off, line.config.getOrNull(SemanticsProperties.ToggleableState))
         assertTrue("a wrapped label is not cut at 56 dp", line.boundsInRoot.height >= activity.resources.displayMetrics.density * 56f)
-        line.config[SemanticsActions.OnClick].action?.invoke()
+        val _ = line.config[SemanticsActions.OnClick].action?.invoke()
         idle()
         assertEquals("a press says what it was turned to", true, told)
     }

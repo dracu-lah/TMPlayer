@@ -340,7 +340,7 @@ class TvUxChecklist(
 
     /** Puts the focus on [n] the way a screen's own request would; false when it refused. */
     fun focus(n: SemanticsNode, settleMs: Long = 400): Boolean {
-        runCatching { interaction(n).requestFocus() }
+        val _ = runCatching { interaction(n).requestFocus() }
         settle(settleMs)
         return current(n)?.config?.getOrNull(SemanticsProperties.Focused) == true
     }
@@ -479,7 +479,7 @@ class TvUxChecklist(
             if (!shown(n)) continue
             val action = n.config.getOrNull(SemanticsActions.GetTextLayoutResult) ?: continue
             val results = mutableListOf<TextLayoutResult>()
-            runCatching { action.action?.invoke(results) }
+            val _ = runCatching { action.action?.invoke(results) }
             for (r in results) {
                 val style = r.layoutInput.style
                 val d = r.layoutInput.density

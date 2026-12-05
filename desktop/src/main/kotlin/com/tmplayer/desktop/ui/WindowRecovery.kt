@@ -104,7 +104,7 @@ class WindowRecovery(
             passing.addLast(at)
             while (passing.isNotEmpty() && at - passing.first() > WINDOW_MS) passing.removeFirst()
             if (passing.size <= MAX_PASSING) {
-                runCatching {
+                val _ = runCatching {
                     System.err.println(
                         "W/Crash: a popup closed while Compose was laying it out, on ${Thread.currentThread().name}: " +
                             "that event is dropped and the window carries on",
@@ -116,7 +116,7 @@ class WindowRecovery(
             }
             // Over and over: the scene may hold a closed layer for good, so the card is the way out.
         }
-        runCatching {
+        val _ = runCatching {
             System.err.println("E/Crash: contained on ${Thread.currentThread().name}, the window shows its error card")
             error.printStackTrace()
             System.err.flush()
@@ -131,7 +131,7 @@ class WindowRecovery(
             return
         }
         swapping = true
-        runCatching { report(error) }
+        val _ = runCatching { report(error) }
         later {
             synchronized(this) {
                 failure = error
@@ -276,5 +276,5 @@ fun WindowFailureCard(onTryAgain: () -> Unit, onSettings: () -> Unit) {
             SendLogsActions()
         }
     }
-    LaunchedEffect(Unit) { runCatching { first.requestFocus() } }
+    LaunchedEffect(Unit) { val _ = runCatching { first.requestFocus() } }
 }

@@ -442,13 +442,13 @@ fun MediaGridScreen(
                 showAllThisVisit = false
             } else {
                 showAllThisVisit = false
-                recentScope.launch { runCatching { recentStore.setHideSmallClips(on) } }
+                recentScope.launch { val _ = runCatching { recentStore.setHideSmallClips(on) } }
             }
         },
         customLimits = if (SizeFilter.hasCustomLimits(minSizeBytes, maxSizeBytes)) SizeFilter.describe(minSizeBytes, maxSizeBytes) else null,
         onResetLimits = {
             showAllThisVisit = false
-            recentScope.launch { runCatching { recentStore.resetSizeLimits() } }
+            recentScope.launch { val _ = runCatching { recentStore.resetSizeLimits() } }
         },
     )
     // Small videos left out by "Hide small clips", said by the row that ends the grid and, for a
@@ -836,12 +836,12 @@ fun MediaGridScreen(
                     end = if (touch) 4.dp else 0.dp,
                     onTurnedOff = onOfflineAction,
                     // The pressed button goes with the note, so a remote is handed back to a video.
-                    onDismissed = { if (!touch) runCatching { firstItem.requestFocus() } },
+                    onDismissed = { if (!touch) { val _ = runCatching { firstItem.requestFocus() } } },
                 )
             }
             // An off left over from an older version is asked about once, here rather than over
             // Home, where it would be the first thing on screen.
-            OnlineMetaInvite(onAnswered = { if (!touch) runCatching { firstItem.requestFocus() } })
+            OnlineMetaInvite(onAnswered = { if (!touch) { val _ = runCatching { firstItem.requestFocus() } } })
             fun focusOf(entry: ShelfEntry): Modifier {
                 val first = if (entry.key == firstKey) Modifier.focusRequester(firstItem) else Modifier
                 if (entry.key !in firstRowKeys) return first
@@ -1207,13 +1207,13 @@ fun MediaGridScreen(
             LaunchedEffect(list.items.firstOrNull()?.id, touch, query, sort) {
                 val reshaped = shapedBy != (query to sort)
                 shapedBy = query to sort
-                if (!touch && !typingNow && (reshaped || !listHasFocus)) runCatching { firstItem.requestFocus() }
+                if (!touch && !typingNow && (reshaped || !listHasFocus)) { val _ = runCatching { firstItem.requestFocus() } }
             }
             // After the keyboard's Search the results take the remote, as soon as there is one:
             // the text field would otherwise keep it, and Down from there is a guess.
             LaunchedEffect(focusResults, list.items.firstOrNull()?.id) {
                 if (focusResults && !touch && list.items.isNotEmpty()) {
-                    runCatching { firstItem.requestFocus() }
+                    val _ = runCatching { firstItem.requestFocus() }
                     focusResults = false
                 }
             }
@@ -1496,7 +1496,7 @@ internal fun TouchMediaScaffold(
     val startVoice = rememberVoiceSearch(
         s.gridVoicePromptVideo,
         onKeyboard = {
-            runCatching { field.requestFocus() }
+            val _ = runCatching { field.requestFocus() }
             keyboard?.show()
         },
     ) {
@@ -1515,7 +1515,7 @@ internal fun TouchMediaScaffold(
         if (query.isNotEmpty()) {
             onQuery("")
             onSubmit()
-            runCatching { field.requestFocus() }
+            val _ = runCatching { field.requestFocus() }
             keyboard?.show()
         } else {
             closeSearch()
@@ -1669,7 +1669,7 @@ internal fun TouchMediaScaffold(
         // The field is the bar at the foot, so it is on screen whatever the grid has done; the
         // keyboard comes up with it and the field rides up on top of the keyboard.
         withFrameNanos { }
-        runCatching { field.requestFocus() }
+        val _ = runCatching { field.requestFocus() }
     }
 }
 
@@ -1868,7 +1868,7 @@ internal fun Header(
                     // Focus has to leave before the state change, because clearing the query is
                     // what removes this pill from the layout. Letting it vanish while focused
                     // strands the remote: the next press goes nowhere or jumps to the rail.
-                    runCatching { searchField.requestFocus() }
+                    val _ = runCatching { searchField.requestFocus() }
                     onQuery("")
                     onSubmit()
                 }
@@ -1884,7 +1884,7 @@ internal fun Header(
             // The options of the tile the remote left, a button for a remote with no Menu key (WP-14).
             // Its slot is kept from the first frame, so Refresh does not move when the remote first lands on a tile.
             optionsTarget?.let { target ->
-                OptionsPill(target) { onOptions { runCatching { (if (onSort != null) sortField else searchField).requestFocus() } } }
+                OptionsPill(target) { onOptions { val _ = runCatching { (if (onSort != null) sortField else searchField).requestFocus() } } }
             }
             // Telegram pushes new messages into TDLib's database, but this grid was built from a
             // search that ran when it opened, so a video posted since then needs a fresh search.
@@ -1913,13 +1913,13 @@ internal fun Header(
                 for (recent in recentSearches) {
                     Pill(recent, TmIcons.History, plain = true) {
                         // The row goes as soon as there is a query, so focus moves first, as Clear does.
-                        runCatching { searchField.requestFocus() }
+                        val _ = runCatching { searchField.requestFocus() }
                         onQuery(recent)
                         onSubmit()
                     }
                 }
                 Pill(s.gridClearRecentSearches, TmIcons.Close, showLabel = false) {
-                    runCatching { searchField.requestFocus() }
+                    val _ = runCatching { searchField.requestFocus() }
                     onClearRecent()
                 }
             }

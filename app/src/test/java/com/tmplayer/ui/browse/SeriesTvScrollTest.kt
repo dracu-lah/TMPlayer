@@ -141,7 +141,7 @@ class SeriesTvScrollTest {
     }
 
     private fun focusPlay(activity: ComponentActivity) {
-        nodes(activity).first { words(it).any { w -> w.startsWith("Play ") } }
+        val _ = nodes(activity).first { words(it).any { w -> w.startsWith("Play ") } }
             .config.getOrNull(SemanticsActions.RequestFocus)?.action?.invoke()
         idle()
     }

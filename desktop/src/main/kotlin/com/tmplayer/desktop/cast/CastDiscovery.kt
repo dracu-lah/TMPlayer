@@ -70,14 +70,14 @@ class CastDiscovery {
                 while (isActive) {
                     val query = MdnsPacket.query(SERVICE)
                     for (socket in sockets) {
-                        runCatching { socket.send(DatagramPacket(query, query.size, InetSocketAddress(GROUP, PORT))) }
+                        val _ = runCatching { socket.send(DatagramPacket(query, query.size, InetSocketAddress(GROUP, PORT))) }
                     }
                     prune()
                     // Quickly at first, as the picker opens; then at a walk.
                     delay(if (round++ < 3) 1_000 else 4_000)
                 }
             } finally {
-                sockets.forEach { runCatching { it.close() } }
+                sockets.forEach { val _ = runCatching { it.close() } }
             }
         }
     }
@@ -103,7 +103,7 @@ class CastDiscovery {
             }
             if (joined > 0) out += multicast else multicast.close()
         }.onFailure { Logger.i(TAG, "mDNS port not shared: ${it.message}") }
-        runCatching {
+        val _ = runCatching {
             out += DatagramSocket(0).apply { soTimeout = 1000 }
         }
         return out

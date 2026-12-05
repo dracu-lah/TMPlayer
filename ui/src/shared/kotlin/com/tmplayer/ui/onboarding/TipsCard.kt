@@ -61,7 +61,7 @@ fun TipsCard(onShow: () -> Unit, onDismiss: () -> Unit, modifier: Modifier = Mod
         repeat(FOCUS_TRIES) {
             if (remoteOnShow) return@LaunchedEffect
             if (it > 0) delay(FOCUS_RETRY_MS)
-            runCatching { first.requestFocus() }
+            val _ = runCatching { first.requestFocus() }
         }
     }
     val buttons: @Composable () -> Unit = {

@@ -107,23 +107,23 @@ internal class TrailerWebPage(
     }
 
     override fun run(script: String) {
-        if (!destroyed) runCatching { web.evaluateJavascript(script, null) }
+        if (!destroyed) { val _ = runCatching { web.evaluateJavascript(script, null) } }
     }
 
     override fun pause() {
         if (destroyed) return
         run(TrailerEmbed.PAUSE)
-        runCatching { web.onPause() }
+        val _ = runCatching { web.onPause() }
     }
 
     override fun resume() {
-        if (!destroyed) runCatching { web.onResume() }
+        if (!destroyed) { val _ = runCatching { web.onResume() } }
     }
 
     override fun exitFullscreen(): Boolean {
         val callback = fullscreenCallback ?: return false
         hideFullscreen()
-        runCatching { callback.onCustomViewHidden() }
+        val _ = runCatching { callback.onCustomViewHidden() }
         return true
     }
 
@@ -131,7 +131,7 @@ internal class TrailerWebPage(
         if (destroyed) return
         destroyed = true
         hideFullscreen()
-        runCatching {
+        val _ = runCatching {
             web.stopLoading()
             web.removeJavascriptInterface(TrailerEmbed.BRIDGE)
             web.loadUrl("about:blank")

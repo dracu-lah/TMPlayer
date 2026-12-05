@@ -230,9 +230,9 @@ internal class MprisMediaSession private constructor(
     override fun release() {
         if (released) return
         released = true
-        runCatching { conn.releaseBusName(busName) }
-        runCatching { conn.unExportObject(MprisMapping.OBJECT_PATH) }
-        runCatching { conn.close() }
+        val _ = runCatching { conn.releaseBusName(busName) }
+        val _ = runCatching { conn.unExportObject(MprisMapping.OBJECT_PATH) }
+        val _ = runCatching { conn.close() }
     }
 
     private fun emit(changed: Map<String, Any>) {
@@ -321,7 +321,7 @@ internal class MprisMediaSession private constructor(
                 Logger.i(TAG, "registered as ${session.busName}")
                 return session
             } catch (t: Throwable) {
-                runCatching { conn.close() }
+                val _ = runCatching { conn.close() }
                 throw t
             }
         }

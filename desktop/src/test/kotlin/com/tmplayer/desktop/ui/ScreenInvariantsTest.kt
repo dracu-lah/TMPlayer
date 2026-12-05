@@ -59,7 +59,7 @@ class ScreenInvariantsTest {
         // A text field scrolls what is typed in it and an empty line has nothing to cut: neither is a clipped label.
         if (config.contains(SemanticsProperties.EditableText)) return emptyList()
         val action = config.getOrNull(SemanticsActions.GetTextLayoutResult)?.action ?: return emptyList()
-        return mutableListOf<TextLayoutResult>().also { action(it) }.filter { it.layoutInput.text.text.isNotBlank() }
+        return mutableListOf<TextLayoutResult>().also { val _ = action(it) }.filter { it.layoutInput.text.text.isNotBlank() }
     }
 
     /** Whether some of the words are not drawn: a line ellipsised, lines past the cap, a word wider than its box, or too tall for it. */

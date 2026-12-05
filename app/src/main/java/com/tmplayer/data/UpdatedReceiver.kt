@@ -51,7 +51,7 @@ object AfterUpdate {
         if (!UpdateRestart.notifyAfterReplace(stored, BuildConfig.VERSION_NAME)) return
         val pending = UpdateRestart.Pending.decode(stored) ?: return
         if (pending.foreground) {
-            runCatching {
+            val _ = runCatching {
                 context.startActivity(
                     Intent(context, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
                 )
@@ -79,6 +79,6 @@ object AfterUpdate {
 
     /** The APK is installed, or was never going to be: no second copy of the app in the cache. */
     private fun deleteDownloads(context: Context) {
-        runCatching { File(context.cacheDir, "updates").listFiles()?.forEach { it.delete() } }
+        val _ = runCatching { File(context.cacheDir, "updates").listFiles()?.forEach { it.delete() } }
     }
 }

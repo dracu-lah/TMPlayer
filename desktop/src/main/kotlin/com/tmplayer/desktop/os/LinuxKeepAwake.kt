@@ -54,7 +54,7 @@ internal class LinuxKeepAwake(
     }
 
     override fun dispose() {
-        runCatching { bus?.close() }
+        val _ = runCatching { bus?.close() }
         bus = null
     }
 
@@ -149,7 +149,7 @@ internal class LinuxKeepAwake(
                 p.destroy()
             }
             if (xdgWindow != null) {
-                runCatching {
+                val _ = runCatching {
                     ProcessBuilder("xdg-screensaver", "resume", xdgWindow)
                         .redirectErrorStream(true).redirectOutput(ProcessBuilder.Redirect.DISCARD)
                         .start().waitFor(5, TimeUnit.SECONDS)

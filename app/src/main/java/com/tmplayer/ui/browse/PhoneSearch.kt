@@ -200,7 +200,7 @@ internal fun PhoneSearchScreen(
         onFilters(SearchFilters())
         onSort(SearchSort.BestMatch)
         if (keyboardUp) {
-            runCatching { focus.requestFocus() }
+            val _ = runCatching { focus.requestFocus() }
             keyboard?.show()
         }
     }
@@ -214,7 +214,7 @@ internal fun PhoneSearchScreen(
     val entered = LocalSearchEntered.current
     LaunchedEffect(Unit) {
         snapshotFlow { entered() }.first { it }
-        runCatching { focus.requestFocus() }
+        val _ = runCatching { focus.requestFocus() }
     }
 
     val query = text.text

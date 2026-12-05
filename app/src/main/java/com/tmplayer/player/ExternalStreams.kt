@@ -115,8 +115,8 @@ object ExternalStreams {
         val s = stream
         stream = null
         returnedAt = 0L
-        if (s != null) runCatching { s.close() }
-        runCatching { context.applicationContext.stopService(Intent(context.applicationContext, ExternalStreamService::class.java)) }
+        if (s != null) { val _ = runCatching { s.close() } }
+        val _ = runCatching { context.applicationContext.stopService(Intent(context.applicationContext, ExternalStreamService::class.java)) }
     }
 }
 

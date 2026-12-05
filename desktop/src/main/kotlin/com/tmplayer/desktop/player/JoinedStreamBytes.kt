@@ -64,7 +64,7 @@ class JoinedStreamBytes(
     override fun close() {
         closed = true
         opened.forEachIndexed { index, piece ->
-            runCatching { piece?.close() }
+            val _ = runCatching { piece?.close() }
             opened[index] = null
         }
     }
@@ -83,9 +83,9 @@ class JoinedStreamBytes(
         lastIndex = index
         if (last >= 0 && last != index && last != index - 1) {
             // Left behind by a seek: closed, so its download can stop and its bytes can go.
-            opened[last]?.let { left ->
+            val _ = opened[last]?.let { left ->
                 opened[last] = null
-                runCatching { left.close() }
+                val _ = runCatching { left.close() }
                 runCatching { onLeft(last) }
             }
         }
@@ -113,7 +113,7 @@ class LocalFileBytes(private val file: java.io.File) : StreamBytes {
     }
 
     override fun close() {
-        runCatching { channel.close() }
+        val _ = runCatching { channel.close() }
     }
 }
 

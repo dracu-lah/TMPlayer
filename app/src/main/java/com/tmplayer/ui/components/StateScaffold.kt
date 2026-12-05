@@ -278,7 +278,7 @@ fun SlowAnswerNotice(
         Box(modifier) { body() }
     }
     // The remote needs somewhere to land, as it does on the error state.
-    if (!touch) LaunchedEffect(Unit) { runCatching { focus.requestFocus() } }
+    if (!touch) LaunchedEffect(Unit) { val _ = runCatching { focus.requestFocus() } }
 }
 
 /**
@@ -458,7 +458,7 @@ fun BigEmpty(
                     }
                 }
                 if (!touch && takeFocus) {
-                    LaunchedEffect(Unit) { runCatching { focus.requestFocus() } }
+                    LaunchedEffect(Unit) { val _ = runCatching { focus.requestFocus() } }
                 }
             }
             if (linkLabel != null && onLink != null) {
@@ -505,7 +505,7 @@ private fun CompactEmptyRow(
             if (secondLabel != null && onSecondAction != null) {
                 TmButton(onClick = onSecondAction) { Text(secondLabel, maxLines = 1) }
             }
-            if (takeFocus) LaunchedEffect(Unit) { runCatching { focus.requestFocus() } }
+            if (takeFocus) LaunchedEffect(Unit) { val _ = runCatching { focus.requestFocus() } }
         }
     }
 }
@@ -580,7 +580,7 @@ fun BigError(message: String, onRetry: (() -> Unit)?, sendLogs: Boolean = true, 
                     // The remote needs somewhere to land; a finger does not, and taking focus on a
                     // phone only draws a ring around the button.
                     if (!touch && takeFocus) {
-                        LaunchedEffect(Unit) { runCatching { focus.requestFocus() } }
+                        LaunchedEffect(Unit) { val _ = runCatching { focus.requestFocus() } }
                     }
                 }
                 if (sendLogs) {

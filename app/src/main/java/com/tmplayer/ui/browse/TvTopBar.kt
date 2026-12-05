@@ -263,7 +263,7 @@ internal fun TvTopBar(
                 .height(BAR_ROW)
                 // Entering the bar from the page lands on the page's own item, never on whichever
                 // item happens to sit above the tile the remote was on.
-                .focusProperties { onEnter = { runCatching { currentFocus.requestFocus() } } }
+                .focusProperties { onEnter = { val _ = runCatching { currentFocus.requestFocus() } } }
                 // Down goes into the page, whatever stands below this item: the page's own place.
                 .onPreviewKeyEvent { event ->
                     // Menu, with the remote in the bar, opens the account's menu on its release (WP-02);
@@ -273,7 +273,7 @@ internal fun TvTopBar(
                         return@onPreviewKeyEvent true
                     }
                     if (event.type == KeyEventType.KeyDown && event.key == Key.DirectionDown) {
-                        if (onDown?.invoke() != true) runCatching { contentFocus.requestFocus() }
+                        if (onDown?.invoke() != true) { val _ = runCatching { contentFocus.requestFocus() } }
                         true
                     } else {
                         false
@@ -667,7 +667,7 @@ internal fun TvBarFrame(
         repeat(BAR_HOLD_FRAMES) {
             if (pressed[0]) return@LaunchedEffect
             androidx.compose.runtime.withFrameNanos { }
-            if (shown && !pressed[0]) runCatching { barFocus.requestFocus() }
+            if (shown && !pressed[0]) { val _ = runCatching { barFocus.requestFocus() } }
         }
     }
     Box(
@@ -704,7 +704,7 @@ internal fun Modifier.underTvBar(content: FocusRequester, bar: FocusRequester, o
             if (event.type != KeyEventType.KeyDown || event.key != Key.DirectionUp) return@onKeyEvent false
             if (!focusManager.moveFocus(FocusDirection.Up)) {
                 onUpToBar()
-                runCatching { bar.requestFocus() }
+                val _ = runCatching { bar.requestFocus() }
             }
             true
         }

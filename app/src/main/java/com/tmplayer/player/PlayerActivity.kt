@@ -436,7 +436,7 @@ class PlayerActivity : FragmentActivity(), TrackPickerHost {
         files.onViewerChose = {
             val keys = com.tmplayer.online.SubtitlePicks.keysOf(currentItem())
             OnlineSubtitles.current?.forgetPick(keys)
-            runCatching { filePicks.forget(keys) }
+            val _ = runCatching { filePicks.forget(keys) }
         }
         // A file from the device (the phone's picker or the television's browser) is remembered for this video.
         files.onFilePicked = { file, name -> rememberFilePick(file, name) }
@@ -454,7 +454,7 @@ class PlayerActivity : FragmentActivity(), TrackPickerHost {
         val keys = com.tmplayer.online.SubtitlePicks.keysOf(currentItem())
         if (keys.isEmpty()) return
         // A copy of up to 4 MB and a hash: not on the main thread.
-        lifecycleScope.launch(Dispatchers.IO) { runCatching { filePicks.remember(keys, name, file) } }
+        lifecycleScope.launch(Dispatchers.IO) { val _ = runCatching { filePicks.remember(keys, name, file) } }
     }
 
     /**
@@ -732,7 +732,7 @@ class PlayerActivity : FragmentActivity(), TrackPickerHost {
         val context = applicationContext
         // The codec list is read on the report's own thread: Media3's cache, but never the main thread's job.
         Thread {
-            runCatching {
+            val _ = runCatching {
                 // How the chip fits the picture (HX71): a hardware stutter past its rated frame rate says so.
                 val fit = format?.let { HardwareDecoders.fitOf(context, it).name.lowercase() } ?: com.tmplayer.data.StutterReport.UNKNOWN
                 com.tmplayer.data.CrashReports.reportStutter(facts.copy(hwDecoders = HardwareDecoders.listed(mime), hwFit = fit))
@@ -942,7 +942,7 @@ class PlayerActivity : FragmentActivity(), TrackPickerHost {
             } catch (e: Exception) {
                 // Whatever went wrong, the video plays on and says so in one line (HX10).
                 com.tmplayer.platform.JobFailures.handle("suggestSubtitles", e)
-                runCatching { suggestNote(L.onlineNoticeOffline) }
+                val _ = runCatching { suggestNote(L.onlineNoticeOffline) }
             } finally {
                 suggestBusy = false
             }
@@ -1000,7 +1000,7 @@ class PlayerActivity : FragmentActivity(), TrackPickerHost {
                 throw e
             } catch (e: Exception) {
                 com.tmplayer.platform.JobFailures.handle("nextSubtitle", e)
-                runCatching { suggestNote(L.onlineNoticeOffline) }
+                val _ = runCatching { suggestNote(L.onlineNoticeOffline) }
             } finally {
                 suggestBusy = false
             }
@@ -1506,7 +1506,7 @@ class PlayerActivity : FragmentActivity(), TrackPickerHost {
             host.showHeavyAsk(codec, deviceWord(), lighter?.let { com.tmplayer.data.TelegramQualities.label(it.height) }) { useLighter, dontAsk ->
                 if (dontAsk && kind != null) {
                     heavyAskSkips = heavyAskSkips + kind
-                    App.backgroundScope.launch { runCatching { settings.skipHeavyAsk(kind) } }
+                    App.backgroundScope.launch { val _ = runCatching { settings.skipHeavyAsk(kind) } }
                 }
                 when (useLighter) {
                     true -> lighter?.let { handOverTo(it, copies) }
@@ -1609,7 +1609,7 @@ class PlayerActivity : FragmentActivity(), TrackPickerHost {
                 val decoder = watchDecoder
                 val abi = android.os.Build.SUPPORTED_ABIS.firstOrNull().orEmpty()
                 if (com.tmplayer.data.CrashReports.available) {
-                    Thread { runCatching { com.tmplayer.data.CrashReports.notePlayStarted(abi, decoder) } }.start()
+                    Thread { val _ = runCatching { com.tmplayer.data.CrashReports.notePlayStarted(abi, decoder) } }.start()
                 }
             }
         }
@@ -2145,7 +2145,7 @@ class PlayerActivity : FragmentActivity(), TrackPickerHost {
     // The TV theme and player sizes follow the app's layout, not only the system's UI mode (HX78).
     override fun attachBaseContext(newBase: android.content.Context) {
         super.attachBaseContext(newBase)
-        FormFactor.uiModeOverride(newBase)?.let { runCatching { applyOverrideConfiguration(it) } }
+        val _ = FormFactor.uiModeOverride(newBase)?.let { runCatching { applyOverrideConfiguration(it) } }
     }
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -2293,7 +2293,7 @@ class PlayerActivity : FragmentActivity(), TrackPickerHost {
             onRemainingToggled = { remaining ->
                 touchPrefs = touchPrefs.copy(showRemaining = remaining)
                 lifecycleScope.launch {
-                    runCatching { settings.updateTouchPrefs { it.copy(showRemaining = remaining) } }
+                    val _ = runCatching { settings.updateTouchPrefs { it.copy(showRemaining = remaining) } }
                 }
             },
         )
@@ -2344,7 +2344,7 @@ class PlayerActivity : FragmentActivity(), TrackPickerHost {
         // the next time the player is left. A phone's setting: a television never plays on unseen.
         if (!FormFactor.isTv(this)) {
             lifecycleScope.launch {
-                runCatching { settings.backgroundAudio.collect { backgroundAudioOn = it } }
+                val _ = runCatching { settings.backgroundAudio.collect { backgroundAudioOn = it } }
             }
             // Android 8 to 10 draw no buttons in the corner window themselves: ours come back here.
             if (PipActions.wanted() && hasPictureInPicture()) {
@@ -2353,7 +2353,7 @@ class PlayerActivity : FragmentActivity(), TrackPickerHost {
             // Followed too: turning it off with a video open updates the system's request at once,
             // so Home from here no longer shrinks the video (Android 12 decided that in advance).
             lifecycleScope.launch {
-                runCatching {
+                val _ = runCatching {
                     settings.pictureInPictureOnLeave.collect {
                         pipOnLeave = it
                         updatePictureInPictureParams()
@@ -2365,7 +2365,7 @@ class PlayerActivity : FragmentActivity(), TrackPickerHost {
         // and the system's media panel name no video: the lock keeps out anybody who picks the
         // phone up, and a title on the lock screen would tell them what was on.
         lifecycleScope.launch {
-            runCatching {
+            val _ = runCatching {
                 // And while the open profile is hidden behind its PIN (HX88): away from the app,
                 // or locked again, the controls name only the app.
                 kotlinx.coroutines.flow.combine(settings.appLock, com.tmplayer.data.ProfileUnlock.hidden()) { lock, hidden -> lock to hidden }.collect { (lock, hidden) ->
@@ -2380,7 +2380,7 @@ class PlayerActivity : FragmentActivity(), TrackPickerHost {
         // waits behind this window, so a video streamed from Telegram gives way to it rather than
         // ending on "Can't play this". A downloaded file plays on: it needs no session.
         lifecycleScope.launch {
-            runCatching { Td.sessionEnded.collect { ended -> if (ended && downloadedVideo == null) leaveForSignIn() } }
+            val _ = runCatching { Td.sessionEnded.collect { ended -> if (ended && downloadedVideo == null) leaveForSignIn() } }
         }
         // On a television too: the controls timeout and the remaining time readout apply there.
         lifecycleScope.launch {
@@ -2680,7 +2680,7 @@ class PlayerActivity : FragmentActivity(), TrackPickerHost {
                 onWatchedList = runCatching { watchedStore.isWatched(chatId, messageId) }.getOrDefault(false)
             }
             itemScope.launch {
-                runCatching { bookmarkStore.bookmarks(chatId, messageId).collect { bookmarkList.value = it } }
+                val _ = runCatching { bookmarkStore.bookmarks(chatId, messageId).collect { bookmarkList.value = it } }
             }
         }
         findEpisodes()
@@ -3205,7 +3205,7 @@ class PlayerActivity : FragmentActivity(), TrackPickerHost {
             backend,
             kind = kind,
             decoderName = if (kind == com.tmplayer.data.PlayerEngine.Vlc) "libVLC" else "MediaPlayer",
-            onRelease = { runCatching { stream?.close() } },
+            onRelease = { val _ = runCatching { stream?.close() } },
             // PR6: a mark while the native engine plays, so a native crash is known at the next start.
             onActive = { on -> EngineCrashWatch.active(app, on, kind) },
         )
@@ -3223,8 +3223,8 @@ class PlayerActivity : FragmentActivity(), TrackPickerHost {
     private fun releaseVlc() {
         val vlc = sideEngine ?: return
         sideEngine = null
-        runCatching { vlc.player.removeListener(playerListener) }
-        runCatching { touchSurface?.player = null }
+        val _ = runCatching { vlc.player.removeListener(playerListener) }
+        val _ = runCatching { touchSurface?.player = null }
         vlc.release()
     }
 
@@ -3341,7 +3341,7 @@ class PlayerActivity : FragmentActivity(), TrackPickerHost {
         val video = enginePickVideo
         val chat = chatId
         val message = messageId
-        com.tmplayer.App.backgroundScope.launch { runCatching { store.setEnginePick(chat, message, video, device) } }
+        com.tmplayer.App.backgroundScope.launch { val _ = runCatching { store.setEnginePick(chat, message, video, device) } }
         engineInput = engineInput?.copy(pick = EngineSwitch.resolve(video, device), pickFromDevice = video == null && device != null)
     }
 
@@ -3360,7 +3360,7 @@ class PlayerActivity : FragmentActivity(), TrackPickerHost {
             val store = settings
             val chat = chatId
             val message = messageId
-            com.tmplayer.App.backgroundScope.launch { runCatching { store.setEnginePick(chat, message, video, device) } }
+            com.tmplayer.App.backgroundScope.launch { val _ = runCatching { store.setEnginePick(chat, message, video, device) } }
         }
         val resolved = EngineSwitch.resolve(video, device) ?: pick
         val base = engineInput ?: EngineInput(choice = EngineChoice.Automatic, device = EngineDevice.facts(), vlcAvailable = EngineAvailability.vlcOffered)
@@ -3433,7 +3433,7 @@ class PlayerActivity : FragmentActivity(), TrackPickerHost {
             val store = settings
             val chat = chatId
             val message = messageId
-            com.tmplayer.App.backgroundScope.launch { runCatching { store.quietLag(chat, message) } }
+            com.tmplayer.App.backgroundScope.launch { val _ = runCatching { store.quietLag(chat, message) } }
         }
         feedback?.offer(L.playerLagOffer, L.playerLagSwitch, holdMs = LagWatch.TOAST_MS, focus = FormFactor.isTv(this)) {
             applyEnginePick(EnginePick.Software, forAll = false)
@@ -3447,7 +3447,7 @@ class PlayerActivity : FragmentActivity(), TrackPickerHost {
     private fun alwaysUseVlc() {
         if (com.tmplayer.data.ChatGate.allowed.value != null) return
         val store = settings
-        com.tmplayer.App.backgroundScope.launch { runCatching { store.setEngineChoice(EngineChoice.Vlc) } }
+        com.tmplayer.App.backgroundScope.launch { val _ = runCatching { store.setEngineChoice(EngineChoice.Vlc) } }
         engineInput = engineInput?.copy(choice = EngineChoice.Vlc, history = EngineHistory.None)
         moveToEngine(com.tmplayer.data.PlayerEngine.Vlc, EngineReason.UserChoice)
         feedback?.message(L.playerEngineAlwaysVlcDone, holdMs = SEEK_NOTICE_MS)
@@ -3474,7 +3474,7 @@ class PlayerActivity : FragmentActivity(), TrackPickerHost {
             enginesFailed += running
             engineInput = input.copy(history = input.history.failed(running))
             val store = settings
-            com.tmplayer.App.backgroundScope.launch { runCatching { store.noteEngineFailure(running) } }
+            com.tmplayer.App.backgroundScope.launch { val _ = runCatching { store.noteEngineFailure(running) } }
         }
         if (!vlcRunning) {
             if (failure != EngineFailure.Decoder || !vlcCanTake()) return false
@@ -3879,7 +3879,7 @@ class PlayerActivity : FragmentActivity(), TrackPickerHost {
             val state = runCatching { settings.hintState.first() }.getOrNull()
             // A scan is the viewer steering, not a video playing on: the registry's playback rule does not apply.
             if (!com.tmplayer.ui.components.hintAllowed(state, com.tmplayer.data.HintIds.SCAN_JUMP, maxShows = 3, inPlayback = false)) return@launch
-            runCatching { settings.bumpHint(com.tmplayer.data.HintIds.SCAN_JUMP) }
+            val _ = runCatching { settings.bumpHint(com.tmplayer.data.HintIds.SCAN_JUMP) }
             showGestureFeedback(L.playerScanReleaseToJump)
         }
     }
@@ -4022,7 +4022,7 @@ class PlayerActivity : FragmentActivity(), TrackPickerHost {
         setCopies(CopyHandoff.copiesOf(here))
         // The quality played counts towards the one chosen for the viewer next time.
         val played = copies.firstOrNull { it.id == here.id } ?: here
-        App.backgroundScope.launch { runCatching { settings.notePlayedQuality(played) } }
+        App.backgroundScope.launch { val _ = runCatching { settings.notePlayedQuality(played) } }
         lifecycleScope.launch {
             copyHandPicked = runCatching { settings.copyPickFor(here) == here.id }.getOrDefault(false)
             heavyAskSkips = runCatching { settings.heavyAskSkipsNow() }.getOrDefault(emptySet())
@@ -4103,7 +4103,7 @@ class PlayerActivity : FragmentActivity(), TrackPickerHost {
             BookmarkJump.request(copy.chatId, copy.messageId, it)
         }
         // A copy the player took by itself for smoothness is not the viewer's pick.
-        if (remember) App.backgroundScope.launch { runCatching { settings.setCopyPick(copy) } }
+        if (remember) App.backgroundScope.launch { val _ = runCatching { settings.setCopyPick(copy) } }
         // The new player finds the same list, chats and all.
         CopyHandoff.offer(copies, copies.associate { it.chatId to copyChatTitle(it) }.filterValues { it.isNotBlank() })
         playEpisode(copy, copyChatTitle(copy).ifBlank { chatTitle })
@@ -4541,7 +4541,7 @@ class PlayerActivity : FragmentActivity(), TrackPickerHost {
         // A tall clip turning the window on its own is about that one video, not about how this
         // viewer watches things.
         lastOrientation = orientation
-        lifecycleScope.launch { runCatching { settings.setScreenOrientation(orientation.name) } }
+        lifecycleScope.launch { val _ = runCatching { settings.setScreenOrientation(orientation.name) } }
         applyOrientation()
         renderOrientationButton()
         layOutSheetForThisScreen()
@@ -4725,7 +4725,7 @@ class PlayerActivity : FragmentActivity(), TrackPickerHost {
         updatePictureInPictureParams()
         // What bends the picture (Stretch, the fixed ratios) is never written down: the next video
         // and the next orientation start on a straight one (T5).
-        if (!scale.distorts) lifecycleScope.launch { runCatching { settings.setVideoScale(scale.name) } }
+        if (!scale.distorts) lifecycleScope.launch { val _ = runCatching { settings.setVideoScale(scale.name) } }
     }
 
     /** The "Stretched. Tap to reset" chip follows the shape: up for one that bends the picture, gone for Original and Fill. */
@@ -4873,7 +4873,7 @@ class PlayerActivity : FragmentActivity(), TrackPickerHost {
         skipSilence = on
         player?.skipSilenceEnabled = on
         showGestureFeedback(if (on) L.playerSkipSilenceOn else L.playerSkipSilenceOff)
-        lifecycleScope.launch { runCatching { settings.setSkipSilence(on) } }
+        lifecycleScope.launch { val _ = runCatching { settings.setSkipSilence(on) } }
     }
 
     /**
@@ -5597,7 +5597,7 @@ class PlayerActivity : FragmentActivity(), TrackPickerHost {
         val exo = playing ?: return
         val playing = exo.currentMediaItem ?: return
         // profile-notifications: sessionMetadata() above
-        runCatching { exo.replaceMediaItem(exo.currentMediaItemIndex, playing.buildUpon().setMediaMetadata(metadata).build()) }
+        val _ = runCatching { exo.replaceMediaItem(exo.currentMediaItemIndex, playing.buildUpon().setMediaMetadata(metadata).build()) }
     }
 
     /**
@@ -5933,7 +5933,7 @@ class PlayerActivity : FragmentActivity(), TrackPickerHost {
             if (!tracks.isEmpty) markStart("tracks known", STAGE_TRACKS)
             // What the file declares, for the badges on its details page (T8). Cheap, once per listing.
             // Not for Telegram's lighter copy, whose picture is not the upload the page is about.
-            if (!tracks.isEmpty && playingQuality == 0) runCatching { com.tmplayer.data.FormatProbes.record("$chatId:$messageId", Media3Probe.of(tracks)) }
+            if (!tracks.isEmpty && playingQuality == 0) { val _ = runCatching { com.tmplayer.data.FormatProbes.record("$chatId:$messageId", Media3Probe.of(tracks)) } }
             // After a switch of engine: the languages, the speed and the volume of the one before.
             pendingCarry?.let { carry -> if (currentEngine()?.restore(carry) == true) pendingCarry = null }
             logSubtitleTracks(tracks)
@@ -6128,7 +6128,7 @@ class PlayerActivity : FragmentActivity(), TrackPickerHost {
                 handlePlayerError(error)
             } catch (e: Exception) {
                 com.tmplayer.platform.JobFailures.handle("onPlayerError", e)
-                runCatching { showError(friendlyError(error), retryable = true) }
+                val _ = runCatching { showError(friendlyError(error), retryable = true) }
             }
         }
 
@@ -6137,7 +6137,7 @@ class PlayerActivity : FragmentActivity(), TrackPickerHost {
             // only when the other decoder can take this format.
             decoderPlan = DecoderSwitch.planFor(player, error)
             // The failed decoder's own words, before any hop rebuilds the player (TMP-8H4B).
-            runCatching { traceRecorder.noteFacts(SessionFacts.decoderError(error)) }
+            val _ = runCatching { traceRecorder.noteFacts(SessionFacts.decoderError(error)) }
             lastPlaybackError = error
             formatErrorPending = error
             // Refused as signed out: no retry or new id helps, and the sign in comes next (HX23).
@@ -6316,7 +6316,7 @@ class PlayerActivity : FragmentActivity(), TrackPickerHost {
         tracks = updated
         val key = seriesKey
         val store = settings
-        App.backgroundScope.launch { runCatching { store.setTrackChoice(key, updated) } }
+        App.backgroundScope.launch { val _ = runCatching { store.setTrackChoice(key, updated) } }
     }
 
     /**
@@ -6397,7 +6397,7 @@ class PlayerActivity : FragmentActivity(), TrackPickerHost {
             // Low storage mode and "Save mobile data" were granted to the old id, which nothing
             // reads any more: decided again for the new one, or its stream would ask TDLib for the
             // whole video.
-            runCatching { boundTheStream(Td.localFileAvailability(fileId)) }
+            val _ = runCatching { boundTheStream(Td.localFileAvailability(fileId)) }
             // The old id is baked into the media source, so the player goes rather than re-prepares.
             releasePlayerAndSurface()
             retryPlayback()
@@ -6441,14 +6441,14 @@ class PlayerActivity : FragmentActivity(), TrackPickerHost {
         val exo = player ?: return
         player = null
         // The recorder stops with the player, before the release (its last reading reads the player).
-        runCatching { traceRecorder.stop() }
-        runCatching { exo.removeListener(playerListener) }
+        val _ = runCatching { traceRecorder.stop() }
+        val _ = runCatching { exo.removeListener(playerListener) }
         if (!exo.isReleased) {
-            runCatching { exo.stop() }
-            runCatching { exo.release() }
+            val _ = runCatching { exo.stop() }
+            val _ = runCatching { exo.release() }
         }
         // After the release, which is what makes this cost nothing: see above.
-        runCatching { touchSurface?.player = null }
+        val _ = runCatching { touchSurface?.player = null }
     }
 
     /**
@@ -6799,7 +6799,7 @@ class PlayerActivity : FragmentActivity(), TrackPickerHost {
                 // Asked every time a video only fits in Low storage mode, never just mentioned:
                 // "Switch and play" turns the mode on and plans again, "Not now" is today's refusal.
                 if (plan.fitsInLowStorage && askToSwitchToLowStorage()) {
-                    runCatching { settings.setLowStorageMode(true) }
+                    val _ = runCatching { settings.setLowStorageMode(true) }
                     return makeRoomForThisVideo(availability)
                 }
                 // A stream with the mode off names it: the one answer that deletes nothing.
@@ -7024,7 +7024,7 @@ class PlayerActivity : FragmentActivity(), TrackPickerHost {
         // (CP76); a video found whole is forgotten.
         val store = settings
         val chat = chatTitle
-        if (!loneZip) com.tmplayer.App.backgroundScope.launch { runCatching { com.tmplayer.data.PieceAlerts.notePlayed(store, all, chat) } }
+        if (!loneZip) com.tmplayer.App.backgroundScope.launch { val _ = runCatching { com.tmplayer.data.PieceAlerts.notePlayed(store, all, chat) } }
         if (playable.isEmpty()) {
             showError(notice ?: L.playerNothingToPlay, retryable = false)
             return false
@@ -7063,7 +7063,7 @@ class PlayerActivity : FragmentActivity(), TrackPickerHost {
             val title = chatTitle
             val context = applicationContext
             val claimed = streamed.map { it.copy(title = mediaTitle, chatId = chatId) }
-            App.backgroundScope.launch { runCatching { WatchCache.claimAll(context, claimed, title) } }
+            App.backgroundScope.launch { val _ = runCatching { WatchCache.claimAll(context, claimed, title) } }
         }
         boundPieces(streamed)
         if (isZipName(all.first().fileName)) {
@@ -7116,7 +7116,7 @@ class PlayerActivity : FragmentActivity(), TrackPickerHost {
                 } catch (e: java.io.IOException) {
                     null
                 } finally {
-                    runCatching { data.close() }
+                    val _ = runCatching { data.close() }
                 }
             }
         }
@@ -7187,7 +7187,7 @@ class PlayerActivity : FragmentActivity(), TrackPickerHost {
             App.backgroundScope.launch {
                 if (WatchCache.isPlaying(id)) return@launch
                 if (Td.localFileAvailability(id) == LocalFileAvailability.Complete) return@launch
-                runCatching { Td.cancelDownload(id) }
+                val _ = runCatching { Td.cancelDownload(id) }
             }
         }
     }
@@ -7202,8 +7202,8 @@ class PlayerActivity : FragmentActivity(), TrackPickerHost {
         if (OfflineDownloads.isDownloading(id)) return
         App.backgroundScope.launch {
             if (Td.localFileAvailability(id) == LocalFileAvailability.Complete) return@launch
-            runCatching { Td.cancelDownload(id) }
-            if (LowStorageStreams.isRolling(id)) runCatching { Td.deleteFile(id) }
+            val _ = runCatching { Td.cancelDownload(id) }
+            if (LowStorageStreams.isRolling(id)) { val _ = runCatching { Td.deleteFile(id) } }
         }
     }
 
@@ -7233,7 +7233,7 @@ class PlayerActivity : FragmentActivity(), TrackPickerHost {
         // The application context, not the activity: this work outlives the activity by design,
         // and holding a whole player for the length of two preference writes buys nothing.
         App.backgroundScope.launch {
-            runCatching { WatchCache.claim(applicationContext, item, chatTitle) }
+            val _ = runCatching { WatchCache.claim(applicationContext, item, chatTitle) }
         }
     }
 
@@ -7310,7 +7310,7 @@ class PlayerActivity : FragmentActivity(), TrackPickerHost {
         resumeHeldDownloads()
         super.finish()
         if (stranded) {
-            runCatching {
+            val _ = runCatching {
                 startActivity(
                     Intent(this, com.tmplayer.MainActivity::class.java)
                         .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_REORDER_TO_FRONT),
@@ -7510,7 +7510,7 @@ class PlayerActivity : FragmentActivity(), TrackPickerHost {
         sideEngine?.setDelays(syncDelays.audioMs, syncDelays.subtitleMs)
         if (hasMessage()) {
             val (chat, message, delays) = Triple(chatId, messageId, syncDelays)
-            lifecycleScope.launch { runCatching { settings.setSyncDelays(chat, message, delays) } }
+            lifecycleScope.launch { val _ = runCatching { settings.setSyncDelays(chat, message, delays) } }
         }
     }
 
@@ -7525,9 +7525,9 @@ class PlayerActivity : FragmentActivity(), TrackPickerHost {
         if (styleThisVideo && hasMessage()) {
             // "This video only" (WP-29): the shared look stays as it was.
             val (chat, message) = chatId to messageId
-            lifecycleScope.launch { runCatching { settings.setVideoSubtitleStyle(chat, message, style) } }
+            lifecycleScope.launch { val _ = runCatching { settings.setVideoSubtitleStyle(chat, message, style) } }
         } else {
-            lifecycleScope.launch { runCatching { settings.setSubtitleStyle(style) } }
+            lifecycleScope.launch { val _ = runCatching { settings.setSubtitleStyle(style) } }
         }
     }
 
@@ -7543,10 +7543,10 @@ class PlayerActivity : FragmentActivity(), TrackPickerHost {
         val (chat, message) = chatId to messageId
         if (on) {
             val own = subtitleStyle
-            lifecycleScope.launch { runCatching { settings.setVideoSubtitleStyle(chat, message, own) } }
+            lifecycleScope.launch { val _ = runCatching { settings.setVideoSubtitleStyle(chat, message, own) } }
         } else {
             lifecycleScope.launch {
-                runCatching { settings.setVideoSubtitleStyle(chat, message, null) }
+                val _ = runCatching { settings.setVideoSubtitleStyle(chat, message, null) }
                 val shared = runCatching { settings.subtitleStyleNow() }.getOrNull() ?: return@launch
                 // The viewer may have turned it on again while the shared look was read.
                 if (styleThisVideo) return@launch
@@ -7693,14 +7693,14 @@ class PlayerActivity : FragmentActivity(), TrackPickerHost {
     override fun onlineSubtitlePicked(hit: com.tmplayer.online.SubtitleHit, file: File) {
         val keys = com.tmplayer.online.SubtitlePicks.keysOf(currentItem())
         // The latest choice wins: an online pick ends a remembered file.
-        runCatching { filePicks.forget(keys) }
+        val _ = runCatching { filePicks.forget(keys) }
         OnlineSubtitles.current?.rememberPick(keys, hit, file)
     }
 
     override fun subtitleChoiceMade(off: Boolean, external: Boolean) {
         val keys = com.tmplayer.online.SubtitlePicks.keysOf(currentItem())
         // Off or an embedded track ends a remembered file; another side file leaves it.
-        if (!external) runCatching { filePicks.forget(keys) }
+        if (!external) { val _ = runCatching { filePicks.forget(keys) } }
         val online = OnlineSubtitles.current ?: return
         when {
             off -> online.rememberOff(keys)
@@ -8746,7 +8746,7 @@ class PlayerActivity : FragmentActivity(), TrackPickerHost {
         ) {
             return
         }
-        runCatching { enterPictureInPictureMode(pictureInPictureParams()) }
+        val _ = runCatching { enterPictureInPictureMode(pictureInPictureParams()) }
     }
 
     /** The corner window's receiver on Android 8 to 10 ([PipActions]); unregistered in [onDestroy]. */
@@ -8784,7 +8784,7 @@ class PlayerActivity : FragmentActivity(), TrackPickerHost {
         // Android 12 for the auto enter, 8 to 10 for the corner window's own buttons (WP-36).
         if (android.os.Build.VERSION.SDK_INT < android.os.Build.VERSION_CODES.S && !PipActions.wanted()) return
         if (!hasPictureInPicture()) return
-        runCatching { setPictureInPictureParams(pictureInPictureParams()) }
+        val _ = runCatching { setPictureInPictureParams(pictureInPictureParams()) }
     }
 
     @androidx.annotation.RequiresApi(android.os.Build.VERSION_CODES.O)
@@ -8861,7 +8861,7 @@ class PlayerActivity : FragmentActivity(), TrackPickerHost {
         feedback?.hapticsEnabled = touchPrefs.haptics
         controls?.haptics = touchPrefs.haptics
         // The notification's seek buttons carry the double tap amount (WP-36).
-        mediaSession?.let { session ->
+        val _ = mediaSession?.let { session ->
             runCatching {
                 session.setMediaButtonPreferences(
                     BackgroundPlayback.notificationButtons(touchPrefs.doubleTapMs, touchPrefs.doubleTapMs),
@@ -9307,7 +9307,7 @@ class PlayerActivity : FragmentActivity(), TrackPickerHost {
             .setType("image/png")
             .putExtra(Intent.EXTRA_STREAM, uri)
             .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
-        runCatching { startActivity(Intent.createChooser(send, null)) }
+        val _ = runCatching { startActivity(Intent.createChooser(send, null)) }
     }
 
     /** Runs [seek] as one the viewer did not ask for: no "Back to" offer comes of it. */
@@ -9459,7 +9459,7 @@ class PlayerActivity : FragmentActivity(), TrackPickerHost {
         val store = bookmarkStore
         val chat = chatId
         val message = messageId
-        App.backgroundScope.launch { runCatching { store.add(chat, message, positionMs, note) } }
+        App.backgroundScope.launch { val _ = runCatching { store.add(chat, message, positionMs, note) } }
         val at = Translator.messages.formatter.clock(positionMs)
         showGestureFeedback(if (FormFactor.isTv(this) && note.isEmpty()) L.playerBookmarkSavedTv(at) else L.playerBookmarkSaved(at))
     }
@@ -9471,11 +9471,11 @@ class PlayerActivity : FragmentActivity(), TrackPickerHost {
         add = ::addBookmark,
         rename = { mark, note ->
             val store = bookmarkStore
-            App.backgroundScope.launch { runCatching { store.rename(mark.chatId, mark.messageId, mark.id, note) } }
+            App.backgroundScope.launch { val _ = runCatching { store.rename(mark.chatId, mark.messageId, mark.id, note) } }
         },
         delete = { mark ->
             val store = bookmarkStore
-            App.backgroundScope.launch { runCatching { store.delete(mark.chatId, mark.messageId, mark.id) } }
+            App.backgroundScope.launch { val _ = runCatching { store.delete(mark.chatId, mark.messageId, mark.id) } }
             showGestureFeedback(L.playerBookmarkDeleted)
         },
         jump = { mark ->
@@ -9490,7 +9490,7 @@ class PlayerActivity : FragmentActivity(), TrackPickerHost {
         volumeBoostOn = on
         volumeBoost?.enabled = on
         showGestureFeedback(if (on) soundOnLine(L.playerVolumeBoostOn) else L.playerVolumeBoostOff)
-        lifecycleScope.launch { runCatching { settings.setVolumeBoost(on) } }
+        lifecycleScope.launch { val _ = runCatching { settings.setVolumeBoost(on) } }
     }
 
     /**
@@ -9502,7 +9502,7 @@ class PlayerActivity : FragmentActivity(), TrackPickerHost {
         nightModeOn = on
         volumeBoost?.night = on
         showGestureFeedback(if (on) soundOnLine(L.playerQuietLoudScenesOn) else L.playerQuietLoudScenesOff)
-        lifecycleScope.launch { runCatching { settings.setNightMode(on) } }
+        lifecycleScope.launch { val _ = runCatching { settings.setNightMode(on) } }
     }
 
     /**
@@ -9718,7 +9718,7 @@ class PlayerActivity : FragmentActivity(), TrackPickerHost {
         playerVolumeSave?.cancel()
         playerVolumeSave = lifecycleScope.launch {
             kotlinx.coroutines.delay(VOLUME_SAVE_DELAY_MS)
-            runCatching { settings.setPlayerVolume(next) }
+            val _ = runCatching { settings.setPlayerVolume(next) }
         }
     }
 
@@ -9743,7 +9743,7 @@ class PlayerActivity : FragmentActivity(), TrackPickerHost {
 
     /** Written only while "Remember brightness" is on (the store checks); the system level forgets it. */
     private fun saveBrightness(percent: Int) {
-        lifecycleScope.launch { runCatching { settings.setPlayerBrightness(percent) } }
+        lifecycleScope.launch { val _ = runCatching { settings.setPlayerBrightness(percent) } }
     }
 
     /**
@@ -9755,7 +9755,7 @@ class PlayerActivity : FragmentActivity(), TrackPickerHost {
         evenVolumeOn = on
         volumeBoost?.level = on
         showGestureFeedback(if (on) L.playerEvenVolumeOn else L.playerEvenVolumeOff)
-        lifecycleScope.launch { runCatching { settings.setEvenVolume(on) } }
+        lifecycleScope.launch { val _ = runCatching { settings.setEvenVolume(on) } }
     }
 
     /** What the menu says about a running sleep timer, or null when there is none. */
@@ -9860,7 +9860,7 @@ class PlayerActivity : FragmentActivity(), TrackPickerHost {
         // Not [stopDownload], which leaves alone a file this player is still holding, as it is here.
         val id = fileId
         if (!downloadComplete && id > 0 && !OfflineDownloads.isDownloading(id)) {
-            App.backgroundScope.launch { runCatching { Td.cancelDownload(id) } }
+            App.backgroundScope.launch { val _ = runCatching { Td.cancelDownload(id) } }
         }
         downloadsHeldForTheCard = OfflineDownloads.active.value.values.filter { it.busy }.map { it.fileId }
         if (downloadsHeldForTheCard.isNotEmpty()) OfflineDownloads.pauseAll(this)
@@ -9977,7 +9977,7 @@ class PlayerActivity : FragmentActivity(), TrackPickerHost {
         // For the series, the course, the chat or the topic, not only this file: 1x forgets it.
         val scopes = speedScopes
         val store = settings
-        App.backgroundScope.launch { runCatching { store.rememberSpeed(scopes, value) } }
+        App.backgroundScope.launch { val _ = runCatching { store.rememberSpeed(scopes, value) } }
     }
 
     /** Puts the "Resuming from" line up for [atMs] and offers the phone's way back to the start. */
@@ -10024,7 +10024,7 @@ class PlayerActivity : FragmentActivity(), TrackPickerHost {
         lifecycleScope.launch {
             val seen = runCatching { settings.playerHintSeenNow() }.getOrDefault(true)
             if (seen) return@launch
-            runCatching { settings.markPlayerHintSeen() }
+            val _ = runCatching { settings.markPlayerHintSeen() }
             if (FormFactor.isTv(this@PlayerActivity)) {
                 // Said once through the hint registry (HintIds.PLAYER); Remote keys always sits in More, Help (WP-20).
                 feedback?.message(L.playerRemoteHint + "\n" + L.playerRemoteKeysHint, holdMs = HINT_MS)
@@ -10055,7 +10055,7 @@ class PlayerActivity : FragmentActivity(), TrackPickerHost {
             val state = runCatching { settings.hintState.first() }.getOrNull()
             val playingNow = playing?.isPlaying == true
             if (!com.tmplayer.ui.components.hintAllowed(state, com.tmplayer.data.HintIds.INFO_HOLD, inPlayback = playingNow)) return@launch
-            runCatching { settings.bumpHint(com.tmplayer.data.HintIds.INFO_HOLD) }
+            val _ = runCatching { settings.bumpHint(com.tmplayer.data.HintIds.INFO_HOLD) }
             feedback?.message(L.playerInfoHoldHint, holdMs = HINT_MS)
         }
     }
@@ -10610,7 +10610,7 @@ class PlayerActivity : FragmentActivity(), TrackPickerHost {
         val store = watchedStore
         val title = chatTitle
         track(App.backgroundScope.launch(com.tmplayer.data.AccountOwner(accountOwner)) {
-            runCatching {
+            val _ = runCatching {
                 val versions = CopyHandoff.copiesOf(item)
                 if (store.isWatched(item.chatId, item.messageId)) {
                     store.markUnwatched(item.chatId, item.messageId, copies = versions)
@@ -10628,7 +10628,7 @@ class PlayerActivity : FragmentActivity(), TrackPickerHost {
         // The end watch reads the live copy: a paused video's loop sleeps, so it is told.
         endWatchWake.trySend(Unit)
         refreshEpisodes()
-        lifecycleScope.launch { runCatching { settings.setAutoplayNext(on) } }
+        lifecycleScope.launch { val _ = runCatching { settings.setAutoplayNext(on) } }
     }
 
     /** The transport row coming or going; the chips and the system bars ride with it. */
@@ -11570,7 +11570,7 @@ class PlayerActivity : FragmentActivity(), TrackPickerHost {
         val open = Intent(this, com.tmplayer.MainActivity::class.java)
             .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP)
             .putExtra(com.tmplayer.MainActivity.EXTRA_OPEN, com.tmplayer.MainActivity.OPEN_FREE_UP_SPACE)
-        runCatching { startActivity(open) }
+        val _ = runCatching { startActivity(open) }
         finish()
     }
 
@@ -11606,7 +11606,7 @@ class PlayerActivity : FragmentActivity(), TrackPickerHost {
             showStatus(Reload.status(plan))
             if (plan == Reload.Plan.StartOver) {
                 val session = Td.awaitAuthorizedSession()
-                runCatching {
+                val _ = runCatching {
                     Td.cancelDownload(fileId)
                     // Off the downloads list as well as off the disk: an entry left behind is a
                     // TDLib record of a file it no longer has, which Downloads draws as an empty
@@ -11838,7 +11838,7 @@ class PlayerActivity : FragmentActivity(), TrackPickerHost {
         showStatus(L.playerTryingAgain)
         val exo = player
         if (exo == null) {
-            App.backgroundScope.launch { runCatching { Td.retryConnecting() } }
+            App.backgroundScope.launch { val _ = runCatching { Td.retryConnecting() } }
             retryPlayback()
             return
         }
@@ -11848,7 +11848,7 @@ class PlayerActivity : FragmentActivity(), TrackPickerHost {
         // and again until another video was watched).
         lifecycleScope.launch {
             withContext(Dispatchers.IO) {
-                runCatching { Td.retryConnecting() }
+                val _ = runCatching { Td.retryConnecting() }
                 runCatching { Td.dropStalledDownload(fileId) }
             }
             val current = player ?: return@launch
@@ -11973,7 +11973,7 @@ class PlayerActivity : FragmentActivity(), TrackPickerHost {
     }
 
     override fun onDestroy() {
-        pipReceiver?.let { runCatching { unregisterReceiver(it) } }
+        val _ = pipReceiver?.let { runCatching { unregisterReceiver(it) } }
         pipReceiver = null
         // A translation belongs to the video on screen: it ends with the player.
         endTranslations()
@@ -12037,7 +12037,7 @@ class PlayerActivity : FragmentActivity(), TrackPickerHost {
             // Opened again straight away: the new player's download is the same file, and a late
             // cancel would stop it.
             if (WatchCache.isPlaying(id)) return@launch
-            runCatching { Td.cancelDownload(id) }
+            val _ = runCatching { Td.cancelDownload(id) }
         }
     }
 
@@ -12073,9 +12073,9 @@ class PlayerActivity : FragmentActivity(), TrackPickerHost {
      */
     private fun trimCache() {
         App.backgroundScope.launch {
-            runCatching { Td.trimStorage() }
+            val _ = runCatching { Td.trimStorage() }
             // And the videos with no owner, which the ceiling trim deliberately leaves alone.
-            runCatching { WatchCache.sweep(applicationContext) }
+            val _ = runCatching { WatchCache.sweep(applicationContext) }
         }
     }
 
@@ -12160,7 +12160,7 @@ class PlayerActivity : FragmentActivity(), TrackPickerHost {
         }
         val forget = watched || markedWatchedHere
         val write = App.backgroundScope.launch {
-            runCatching {
+            val _ = runCatching {
                 if (forget) store.clearResumePosition(chat, message, here, owner = accountOwner)
                 else store.saveResumePosition(chat, message, position, duration, description, owner = accountOwner)
             }
@@ -12184,7 +12184,7 @@ class PlayerActivity : FragmentActivity(), TrackPickerHost {
         val store = settings
         val context = applicationContext
         App.backgroundScope.launch {
-            runCatching {
+            val _ = runCatching {
                 val changes = WatchNext.changesFor(
                     video = video,
                     positionMs = position,
@@ -12231,7 +12231,7 @@ class PlayerActivity : FragmentActivity(), TrackPickerHost {
         val versions = copies
         // As the profile this player opened under (HX88): a late mark never lands in the next
         // profile's list, and a switch waits for it ([stopBeforeSwitch]).
-        track(App.backgroundScope.launch(com.tmplayer.data.AccountOwner(accountOwner)) { runCatching { store.markWatched(record, copies = versions) } })
+        track(App.backgroundScope.launch(com.tmplayer.data.AccountOwner(accountOwner)) { val _ = runCatching { store.markWatched(record, copies = versions) } })
     }
 
     /** The watched writes of this player still under way, which a switch waits for. */
@@ -12252,7 +12252,7 @@ class PlayerActivity : FragmentActivity(), TrackPickerHost {
             onWatchedList = false
             markedWatchedHere = false
             val versions = copies
-            track(App.backgroundScope.launch(com.tmplayer.data.AccountOwner(accountOwner)) { runCatching { store.markUnwatched(chat, message, copies = versions) } })
+            track(App.backgroundScope.launch(com.tmplayer.data.AccountOwner(accountOwner)) { val _ = runCatching { store.markUnwatched(chat, message, copies = versions) } })
             showGestureFeedback(L.playerMarkedUnwatched)
         } else {
             onWatchedList = true
@@ -12261,7 +12261,7 @@ class PlayerActivity : FragmentActivity(), TrackPickerHost {
             val item = currentItem()
             val versions = copies
             track(App.backgroundScope.launch(com.tmplayer.data.AccountOwner(accountOwner)) {
-                runCatching {
+                val _ = runCatching {
                     store.markWatched(record, copies = versions)
                     settings.clearResumePosition(chat, message, item)
                 }

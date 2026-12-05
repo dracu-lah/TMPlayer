@@ -78,8 +78,8 @@ class FileSubtitlePicks(
     @Synchronized
     fun clear() {
         entries = LinkedHashMap()
-        runCatching { file.delete() }
-        runCatching { keptDir.deleteRecursively() }
+        val _ = runCatching { file.delete() }
+        val _ = runCatching { keptDir.deleteRecursively() }
     }
 
     /** How many picks are kept. */
@@ -108,7 +108,7 @@ class FileSubtitlePicks(
     private fun load(): LinkedHashMap<String, Entry> {
         entries?.let { return it }
         val read = LinkedHashMap<String, Entry>()
-        runCatching {
+        val _ = runCatching {
             if (file.isFile && file.length() <= MAX_STATE_BYTES) {
                 val array = JSONObject(file.readText()).optJSONArray("picks") ?: JSONArray()
                 for (i in 0 until minOf(array.length(), maxEntries * 2)) {
@@ -141,7 +141,7 @@ class FileSubtitlePicks(
             }
         }.onFailure { com.tmplayer.platform.Logger.w("FileSubtitlePicks", "picks not saved: ${it.message}") }
         // Copies nothing points to any more go.
-        runCatching {
+        val _ = runCatching {
             val used = all.values.mapNotNullTo(HashSet()) { it.kept }
             keptDir.listFiles()?.forEach { if (it.name !in used) it.delete() }
         }
@@ -153,9 +153,9 @@ class FileSubtitlePicks(
     companion object {
         /** Deletes the state file and the kept copies by path, for a sign out where no instance is alive. */
         fun wipe(stateFile: File) {
-            runCatching { stateFile.delete() }
-            runCatching { File(stateFile.absolutePath + ".tmp").delete() }
-            runCatching { File(stateFile.absoluteFile.parentFile ?: return, "picked-files").deleteRecursively() }
+            val _ = runCatching { stateFile.delete() }
+            val _ = runCatching { File(stateFile.absolutePath + ".tmp").delete() }
+            val _ = runCatching { File(stateFile.absoluteFile.parentFile ?: return, "picked-files").deleteRecursively() }
         }
 
         const val MAX_ENTRIES = 200

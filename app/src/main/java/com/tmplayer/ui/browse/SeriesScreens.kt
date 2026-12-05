@@ -151,7 +151,7 @@ internal fun SeriesOpened(
     // from, as the video page's Start over does.
     val startOver: (MediaItem) -> Unit = { item ->
         scope.launch {
-            runCatching { settings.clearResumePosition(item.chatId, item.messageId, item) }
+            val _ = runCatching { settings.clearResumePosition(item.chatId, item.messageId, item) }
             onPlay(item)
         }
     }
@@ -173,7 +173,7 @@ internal fun SeriesOpened(
         val show = com.tmplayer.data.KeepNextShow(keepChat, whole.key)
         KeepNextSwitch(on = show in keepShows) { on ->
             scope.launch {
-                runCatching { settings.setKeepNext(show, on) }
+                val _ = runCatching { settings.setKeepNext(show, on) }
                 if (on) {
                     com.tmplayer.ui.components.showMessage(context, com.tmplayer.i18n.L.downloadsKeepNextDetail)
                     KeepNextDownloads.ask()
@@ -187,7 +187,7 @@ internal fun SeriesOpened(
     val picks by remember(settings) { settings.copyPicks }.collectAsStateWithLifecycle(initialValue = emptyMap())
     val shownSeries = remember(whole, groupVersions) { if (groupVersions) whole else com.tmplayer.data.EpisodeVersions.ungrouped(whole) }
     val versionChoice = if (groupVersions) {
-        remember(picks) { EpisodeVersionChoice(picks) { copy -> scope.launch { runCatching { settings.setCopyPick(copy) } } } }
+        remember(picks) { EpisodeVersionChoice(picks) { copy -> scope.launch { val _ = runCatching { settings.setCopyPick(copy) } } } }
     } else {
         null
     }

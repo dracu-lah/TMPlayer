@@ -650,7 +650,7 @@ fun DownloadsScreen(
         // and a delete through it removes nothing while the row still leaves the list.
         val fileId = runCatching { Td.currentFileId(record.chatId, record.messageId, record.fileId) }
             .getOrDefault(record.fileId)
-        runCatching { Td.deleteFile(fileId) }
+        val _ = runCatching { Td.deleteFile(fileId) }
         val left = runCatching { Td.localDownloadedBytes(fileId) }.getOrDefault(0L)
         if (left > 0) return@withContext false
         if (row.cached) {
@@ -691,8 +691,8 @@ fun DownloadsScreen(
     suspend fun dropUnfinished(fileId: Int) {
         OfflineDownloads.cancel(context, fileId)
         withContext(Dispatchers.IO) {
-            runCatching { Td.cancelDownload(fileId) }
-            if (cachedRows.none { it.fileId == fileId }) runCatching { Td.deleteFile(fileId) }
+            val _ = runCatching { Td.cancelDownload(fileId) }
+            if (cachedRows.none { it.fileId == fileId }) { val _ = runCatching { Td.deleteFile(fileId) } }
         }
     }
 
@@ -787,7 +787,7 @@ fun DownloadsScreen(
                         }
                         FreeUpReview.Group.Pictures -> if (FreeUpReview.wholePicked(picks, section)) {
                             if (runCatching { Td.clearPicturesAndPreviews() }.isSuccess) freed += section.bytes
-                            runCatching { com.tmplayer.online.OnlineMetadata.current?.purgeImages() }
+                            val _ = runCatching { com.tmplayer.online.OnlineMetadata.current?.purgeImages() }
                         }
                     }
                 }
@@ -1499,7 +1499,7 @@ fun DownloadsScreen(
                     on = lowStorageTurned,
                 ) {
                     lowStorageTurned = true
-                    scope.launch { runCatching { settings.setLowStorageMode(true) } }
+                    scope.launch { val _ = runCatching { settings.setLowStorageMode(true) } }
                 }
             } else {
                 null
@@ -2528,7 +2528,7 @@ private fun TvDownloads(
     LaunchedEffect(refocus) {
         if (refocus == 0) return@LaunchedEffect
         withFrameNanos { }
-        runCatching { tabFocus[tab].requestFocus() }
+        val _ = runCatching { tabFocus[tab].requestFocus() }
     }
     // The remote lands on the tab being shown, as the rail lands on the page being shown: before
     // this nothing held focus until the first press, which then went to Back.

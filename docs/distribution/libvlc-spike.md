@@ -19,11 +19,13 @@ Not blocked. The user decides when a published APK carries it (see "Decisions fo
 
 ## Coordinates and version (measured)
 
-- `org.videolan.android:libvlc-all:3.7.7` on Maven Central, AAR, published 2026-10-01. Resolved
-  with Gradle 9 in a scratch build (`configurations.creating { }` plus
-  `vlc("org.videolan.android:libvlc-all:3.7.7@aar")`), 92,576,688 bytes.
+- `org.videolan.android:libvlc-all:3.7.8` on Maven Central, AAR, published 2026-11-23,
+  92,582,960 bytes (3.7.7 of 2026-10-01, 92,576,688 bytes, was measured first, resolved with Gradle 9
+  in a scratch build: `configurations.creating { }` plus
+  `vlc("org.videolan.android:libvlc-all:3.7.7@aar")`). 3.7.8 has the same files, POM dependencies and
+  minSdk 17, and rebuilds libVLC 3.0.25 from a newer commit (2026-12-05).
   Source: <https://repo1.maven.org/maven2/org/videolan/android/libvlc-all/maven-metadata.xml>.
-- 3.7.7 is the newest stable line; `4.0.0-eap29` is newer but an early access build of libVLC 4,
+- 3.7.8 is the newest stable line; `4.0.0-eap29` is newer but an early access build of libVLC 4,
   whose Java API differs, so it is not used.
 - The native library inside reports itself as VLC 3.0.25 "Vetinari" (`strings libvlc.so`).
 - POM dependencies: `androidx.annotation 1.7.1`, `androidx.legacy:legacy-support-v4 1.0.0` and
@@ -71,7 +73,7 @@ With compressed native libraries the ZIP alignment does not apply. Source:
 - TMPlayer is GPL-3.0-or-later with an OpenSSL exception (`LICENSE`,
   `LICENSE-OPENSSL-EXCEPTION.md`). GPL-2.0-or-later and LGPL-2.1-or-later code combine with it.
 - Obligations when an APK carries it: name it in `THIRD_PARTY_NOTICES.md` with its licence, offer
-  the corresponding source of the exact version (VideoLAN's `libvlcjni` tag `3.7.7` and the VLC
+  the corresponding source of the exact version (VideoLAN's `libvlcjni` tag `3.7.8` and the VLC
   3.0.25 tree it builds), and keep relinking possible: the library stays a separate `.so` loaded by
   name, so a user can drop in a rebuilt one. TMPlayer's own source is public already.
   Sources: <https://code.videolan.org/videolan/libvlcjni>, <https://www.gnu.org/licenses/gpl-faq.html#AllCompatibility>.
@@ -147,7 +149,7 @@ NDK toolchain per build; not done. Sources: <https://f-droid.org/docs/Inclusion_
 
 | Channel | libVLC in it | Action |
 | --- | --- | --- |
-| GitHub APK (universal and per-ABI) | Yes (T9, 2026-12-05) | Built in by default for release tasks; link the libVLC source (libvlcjni 3.7.7, VLC 3.0.25) in the release notes |
+| GitHub APK (universal and per-ABI) | Yes (T9, 2026-12-05) | Built in by default for release tasks; link the libVLC source (libvlcjni 3.7.8, VLC 3.0.25) in the release notes |
 | F-Droid | No | Leave out (the default). Building libVLC from source in the recipe is the only way in |
 | Google Play | Yes (T9) | Met: 16 KB, no downloaded code, Data safety unchanged ([play.md](play.md)); the AAB gives one ABI per device |
 | Amazon Appstore | Possible | Same build as Play's store file; most Fire TV sticks run 32-bit `armeabi-v7a`, which libVLC ships (unverified on a stick) |

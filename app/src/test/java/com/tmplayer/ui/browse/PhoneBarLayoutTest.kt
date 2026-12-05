@@ -127,7 +127,7 @@ class PhoneBarLayoutTest {
         val nodes = rule.onAllNodes(androidx.compose.ui.test.hasText(label), useUnmergedTree = true).fetchSemanticsNodes()
         val layout = nodes.firstNotNullOfOrNull { node ->
             val results = ArrayList<androidx.compose.ui.text.TextLayoutResult>()
-            node.config.getOrNull(SemanticsActions.GetTextLayoutResult)?.action?.invoke(results)
+            val _ = node.config.getOrNull(SemanticsActions.GetTextLayoutResult)?.action?.invoke(results)
             results.firstOrNull()
         }
         layout?.layoutInput?.style?.fontSize?.value

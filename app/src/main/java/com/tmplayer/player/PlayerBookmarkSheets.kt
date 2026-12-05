@@ -165,7 +165,7 @@ internal fun BookmarkNoteSheet(
     // Straight into the field with the keyboard up: asking for a note is asking to type.
     LaunchedEffect(Unit) {
         withFrameNanos { }
-        runCatching { field.requestFocus() }
+        val _ = runCatching { field.requestFocus() }
         keyboard?.show()
     }
 }

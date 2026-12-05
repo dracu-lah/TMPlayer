@@ -26,6 +26,9 @@
 # Compose isolates Layout.TextInclusionStrategy, which only exists on API 34+, in this
 # bridge. R8 8.13 can otherwise inline the bridge into MultiParagraph and make every
 # Text fail to load on older TVs even though Compose guards the call by SDK level.
+# Re-tested with AGP 9.5.3 (R8 9.5.29, 2026-12-05): without the rule the bridge is merged into
+# another API 34 class (AccessibilityEventCompat$Api34Impl), not into MultiParagraph, so the
+# bug looks fixed; the rule stays until an Android 6 or 7 device shows Text without it.
 -keep class androidx.compose.ui.text.android.AndroidLayoutApi34 { *; }
 
 # Keeps crash reports from release builds readable.

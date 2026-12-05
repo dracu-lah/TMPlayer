@@ -1108,14 +1108,14 @@ internal fun BrowseScreen(
         LaunchedEffect(barRefocus) {
             if (barRefocus == 0) return@LaunchedEffect
             withFrameNanos { }
-            runCatching { barFocus.requestFocus() }
+            val _ = runCatching { barFocus.requestFocus() }
         }
         val homeShown = !tvSearchOpen && tab.isHome
         // Back anywhere in a page goes up to the bar first, on the page's own item, and Home
         // goes back to its top as it does; only Back on Home's bar asks to leave the app.
         BackHandler(enabled = !tvBarHasFocus) {
             if (homeShown) TvBarSignals.homeToTop.tryEmit(Unit)
-            runCatching { barFocus.requestFocus() }
+            val _ = runCatching { barFocus.requestFocus() }
         }
         // Back on the bar of any other page: Home, the remote still on the bar.
         BackHandler(enabled = tvBarHasFocus && !homeShown) {
@@ -1152,7 +1152,7 @@ internal fun BrowseScreen(
             repeat(RETURN_HOLD_FRAMES) {
                 if (pressedSinceArrival[0]) return@repeat
                 withFrameNanos { }
-                if (!pressedSinceArrival[0]) runCatching { landing.requestFocus() }
+                if (!pressedSinceArrival[0]) { val _ = runCatching { landing.requestFocus() } }
             }
             onReturnedToRail()
         }
@@ -1798,16 +1798,16 @@ private fun <T : Any> ContinueSection(
     // This is the landing tab for anyone with a video on the go, and the remote has nowhere to go
     // until something holds focus.
     LaunchedEffect(records.firstOrNull()?.let { text(it).key }, autoFocus) {
-        if (autoFocus && mayTakeFocus()) runCatching { first.requestFocus() }
+        if (autoFocus && mayTakeFocus()) { val _ = runCatching { first.requestFocus() } }
     }
     // Select mode over: the bar the remote stood on is gone, so it goes back to the list, at the
     // top, where the first card is drawn.
     LaunchedEffect(refocusSignal) {
         if (refocusSignal == 0 || !autoFocus) return@LaunchedEffect
         androidx.compose.runtime.withFrameNanos { }
-        runCatching { listState.scrollToItem(0) }
+        val _ = runCatching { listState.scrollToItem(0) }
         androidx.compose.runtime.withFrameNanos { }
-        runCatching { first.requestFocus() }
+        val _ = runCatching { first.requestFocus() }
     }
     // Back from a video's page, the remote lands on the card it was opened from, scrolled back
     // to where the list went while the page was up. Its lazy index counts the day headings.
@@ -1837,7 +1837,7 @@ private fun <T : Any> ContinueSection(
         if (!heldGone) return@LaunchedEffect
         if (autoFocus && standIn != null) {
             androidx.compose.runtime.withFrameNanos { }
-            runCatching { refocus.requestFocus() }
+            val _ = runCatching { refocus.requestFocus() }
         }
         held = null
     }
@@ -2118,7 +2118,7 @@ private fun SearchRow(
             // focused takes the focus with it, leaving the D-pad nowhere to go. Move focus to the
             // search field first, which is where the viewer wants to be next anyway.
             PillButton(s.commonClear, TmIcons.Close) {
-                runCatching { searchField.requestFocus() }
+                val _ = runCatching { searchField.requestFocus() }
                 onQuery("")
             }
         }
@@ -2281,7 +2281,7 @@ private fun ChipRowItems(
                 val onScreen = LocalPageOnScreen.current
                 if (chip.selected && size != IntSize.Zero && onScreen) {
                     LaunchedEffect(Unit) {
-                        runCatching { view.bringIntoView(Rect(-margin, 0f, size.width + margin, size.height.toFloat())) }
+                        val _ = runCatching { view.bringIntoView(Rect(-margin, 0f, size.width + margin, size.height.toFloat())) }
                     }
                 }
                 val last = chip === chips.last()
@@ -2813,13 +2813,13 @@ internal fun ChatSection(
                     }
                     settled = 0
                     val placed = runCatching { backFocus.requestFocus() }.getOrDefault(false)
-                    if (!placed) runCatching { shownGrid.scrollToItem(index) }
+                    if (!placed) { val _ = runCatching { shownGrid.scrollToItem(index) } }
                 }
             }
             ChatListReturn.forget()
             if (backOn[0]) return@LaunchedEffect
         }
-        runCatching { first.requestFocus() }
+        val _ = runCatching { first.requestFocus() }
     }
 }
 

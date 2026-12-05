@@ -163,7 +163,7 @@ internal fun SeriesPoster(
             onMessage = toast,
             onOpenChat = if (outsideChat) state.chatOf(series.cover.chatId)?.let { chat -> { state.go(Destination.Chats); state.openChat(chat) } } else null,
         )
-        ShowMenu(whole, watch, actions, onDismiss = { menu = false; runCatching { requester.requestFocus() } }, onOpen = onOpen)
+        ShowMenu(whole, watch, actions, onDismiss = { menu = false; val _ = runCatching { requester.requestFocus() } }, onOpen = onOpen)
     }
     Column(
         behaviour,
@@ -239,7 +239,7 @@ internal fun SeriesPage(
             watch = watch,
             versions = if (groupVersions) {
                 remember(picks) {
-                    com.tmplayer.ui.browse.EpisodeVersionChoice(picks) { copy -> scope.launch { runCatching { state.settings.setCopyPick(copy) } } }
+                    com.tmplayer.ui.browse.EpisodeVersionChoice(picks) { copy -> scope.launch { val _ = runCatching { state.settings.setCopyPick(copy) } } }
                 }
             } else {
                 null

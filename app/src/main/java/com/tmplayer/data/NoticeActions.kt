@@ -48,7 +48,7 @@ object NoticeActions {
 
     fun cancel(context: Context, intent: Intent?) {
         val id = intent?.getIntExtra(AppNotices.EXTRA_DISMISS, 0) ?: 0
-        if (id != 0) runCatching { AppNotices.manager(context).cancel(id) }
+        if (id != 0) { val _ = runCatching { AppNotices.manager(context).cancel(id) } }
     }
 }
 
@@ -75,10 +75,10 @@ class NoticeLinkActivity : Activity() {
         }
         if (which == NoticeActions.LINK_STAR) {
             val store = SettingsStore(applicationContext)
-            App.backgroundScope.launch { runCatching { store.markSupportStarred() } }
+            App.backgroundScope.launch { val _ = runCatching { store.markSupportStarred() } }
         }
         if (url != null) {
-            runCatching { startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url)).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }
+            val _ = runCatching { startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url)).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }
         }
         finish()
     }

@@ -24,7 +24,7 @@ private fun browse(trailer: MetaTrailer): Boolean {
             "mac" in os -> listOf("open", url)
             else -> listOf("xdg-open", url)
         }
-        runCatching { ProcessBuilder(command).redirectErrorStream(true).redirectOutput(ProcessBuilder.Redirect.DISCARD).start() }
+        val _ = runCatching { ProcessBuilder(command).redirectErrorStream(true).redirectOutput(ProcessBuilder.Redirect.DISCARD).start() }
     }, "tmplayer-trailer").apply { isDaemon = true }.start()
     return true
 }

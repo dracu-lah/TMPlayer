@@ -12,6 +12,6 @@ internal object PausedForSwitch {
 
     fun clearOldCopy(context: Context) {
         // Cleared, not deleted: deleteSharedPreferences is Android 7.0 and the floor is 6.0.
-        runCatching { context.applicationContext.getSharedPreferences(OLD_PREFS, Context.MODE_PRIVATE).edit().clear().apply() }
+        val _ = runCatching { context.applicationContext.getSharedPreferences(OLD_PREFS, Context.MODE_PRIVATE).edit().clear().apply() }
     }
 }

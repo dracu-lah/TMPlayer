@@ -554,7 +554,7 @@ class ShellState(
             return
         }
         go(Destination.Home)
-        if (BigScreen.on) runCatching { tvBar.home.requestFocus() }
+        if (BigScreen.on) { val _ = runCatching { tvBar.home.requestFocus() } }
     }
 
     /**
@@ -679,7 +679,7 @@ class ShellState(
             // The interface size, as a browser's zoom keys have it (WP-50): Ctrl+= and Ctrl+- step, Ctrl+0 resets.
             command && sizeStep(event.key, event.isShiftPressed) != null -> {
                 val direction = sizeStep(event.key, event.isShiftPressed) ?: 0
-                Background.scope.launch { runCatching { InterfaceSize.step(settings, extras.prefs, direction) } }
+                Background.scope.launch { val _ = runCatching { InterfaceSize.step(settings, extras.prefs, direction) } }
                 true
             }
             command && event.key == Key.K -> {
@@ -797,7 +797,7 @@ class ShellState(
             if (direction != null && plain) return arrow(direction, event.key)
             if (remote == RemoteKey.Home) {
                 go(Destination.Home)
-                runCatching { tvBar.home.requestFocus() }
+                val _ = runCatching { tvBar.home.requestFocus() }
                 return true
             }
         }

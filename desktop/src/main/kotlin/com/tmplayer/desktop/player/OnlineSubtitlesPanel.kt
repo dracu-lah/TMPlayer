@@ -174,7 +174,7 @@ internal fun BoxScope.OnlineSubtitlesPanel(
             fun begin(hit: SubtitleHit) {
                 val t = wanted ?: return
                 online.translations.clear(online.translationKey(t.videoKey, hit))
-                onTranslate(hit, t)
+                val _ = onTranslate(hit, t)
             }
             Column(Modifier.verticalScroll(rememberScrollState())) {
                 asking?.let { question ->

@@ -269,7 +269,7 @@ internal class SmtcBinding private constructor(private val worker: ExecutorServi
      */
     fun post(block: SmtcBinding.() -> Unit) {
         if (broken) return
-        runCatching {
+        val _ = runCatching {
             worker.execute {
                 if (broken) return@execute
                 try {
@@ -617,7 +617,7 @@ internal class SmtcBinding private constructor(private val worker: ExecutorServi
         }
 
         private fun Pointer.release() {
-            runCatching { com(IUNKNOWN_RELEASE) }
+            val _ = runCatching { com(IUNKNOWN_RELEASE) }
         }
     }
 }

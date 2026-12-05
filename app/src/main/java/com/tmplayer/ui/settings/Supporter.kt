@@ -130,7 +130,7 @@ fun SupporterThanks(onClose: () -> Unit) {
             TmButton(onClick = onClose, modifier = Modifier.focusRequester(close)) { Text(s.commonClose) }
         }
     }
-    LaunchedEffect(Unit) { runCatching { close.requestFocus() } }
+    LaunchedEffect(Unit) { val _ = runCatching { close.requestFocus() } }
 }
 
 @Composable

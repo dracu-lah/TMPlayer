@@ -58,7 +58,7 @@ fun OnboardingStepsHost(settings: SettingsStore, lockRead: Boolean, locked: Bool
         if (answers == answersBefore) return@LaunchedEffect
         val granted = NotificationAsk.lastGranted ?: return@LaunchedEffect
         val outcome = if (granted) OnboardingSteps.Outcome.Done else OnboardingSteps.Outcome.Denied
-        runCatching { settings.markOnboardingStep(OnboardingSteps.Step.Notifications, outcome) }
+        val _ = runCatching { settings.markOnboardingStep(OnboardingSteps.Step.Notifications, outcome) }
     }
 
     // iOS compiles this file too, and is not a target of these steps: its notification permission
@@ -75,7 +75,7 @@ fun OnboardingStepsHost(settings: SettingsStore, lockRead: Boolean, locked: Bool
     val position = OnboardingSteps.applicable(inputs).let { all ->
         StepOf(all.indexOf(step) + 1, all.size)
     }
-    val skip: () -> Unit = { scope.launch { runCatching { settings.markOnboardingStep(step, OnboardingSteps.Outcome.Skipped) } } }
+    val skip: () -> Unit = { scope.launch { val _ = runCatching { settings.markOnboardingStep(step, OnboardingSteps.Outcome.Skipped) } } }
 
     when (step) {
         OnboardingSteps.Step.Notifications -> {
@@ -100,7 +100,7 @@ fun OnboardingStepsHost(settings: SettingsStore, lockRead: Boolean, locked: Bool
                 } else {
                     {
                         if (openLink(context, About.supportUrl(SOURCE))) {
-                            scope.launch { runCatching { settings.markOnboardingStep(step, OnboardingSteps.Outcome.Opened) } }
+                            scope.launch { val _ = runCatching { settings.markOnboardingStep(step, OnboardingSteps.Outcome.Opened) } }
                         } else {
                             noBrowser = true
                         }

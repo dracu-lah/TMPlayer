@@ -170,7 +170,7 @@ object ResumeSync {
                     if (ran) {
                         val now = System.currentTimeMillis()
                         lastAutoAt[owner.folder.orEmpty()] = now
-                        runCatching { settings.setResumeSyncWroteAt(now) }
+                        val _ = runCatching { settings.setResumeSyncWroteAt(now) }
                     }
                     ran
                 }
@@ -207,7 +207,7 @@ object ResumeSync {
         if (now - lastPullAt < MIN_PULL_INTERVAL_MS) return
         lastPullAt = now
         // runCatching goes outside the timeout: inside it would swallow the timeout's own cancellation.
-        runCatching { withTimeoutOrNull(PULL_TIMEOUT_MS) { sync(settings, push = false) } }
+        val _ = runCatching { withTimeoutOrNull(PULL_TIMEOUT_MS) { sync(settings, push = false) } }
     }
 
     /**
@@ -237,7 +237,7 @@ object ResumeSync {
                     // A flood wait met on the way is the step's, even when another answer ended the run.
                     val outcome = if (raw is Outcome.Failed && raw.floodWaitS <= 0 && floodSeen > 0) raw.copy(floodWaitS = floodSeen) else raw
                     if (outcome != Outcome.Off) {
-                        runCatching {
+                        val _ = runCatching {
                             val before = storedStatus(settings)
                             val status = SyncRetry.after(before, statusOf(outcome), floodWaitS = (outcome as? Outcome.Failed)?.floodWaitS ?: 0, random = Random.nextDouble())
                             settings.setResumeSyncStatus(status)
@@ -690,9 +690,11 @@ object ResumeSync {
             if (confirmed != null) {
                 settings.setResumeSyncFile(confirmed.id)
                 // A pin in a channel adds a line to it; the file is found by its caption there.
-                if (pin) runCatching {
-                    OwnedSessions.ensure()
-                    td.pinChatMessage(chatId, confirmed.id, true, false)
+                if (pin) {
+                    val _ = runCatching {
+                        OwnedSessions.ensure()
+                        td.pinChatMessage(chatId, confirmed.id, true, false)
+                    }
                 }
                 return WriteResult.Written
             }

@@ -248,7 +248,7 @@ internal fun HomePane(
             }
         }
         // The remote lands on the one thing there is to press, unless the top bar holds it.
-        if (!touch) LaunchedEffect(Unit) { if (mayTakeFocus()) runCatching { focus.requestFocus() } }
+        if (!touch) LaunchedEffect(Unit) { if (mayTakeFocus()) { val _ = runCatching { focus.requestFocus() } } }
         return
     }
     if (rows.isEmpty()) {
@@ -368,7 +368,7 @@ internal fun HomePane(
         if (!heldContinueGone) return@LaunchedEffect
         if (!touch) {
             withFrameNanos { }
-            if (continueStandIn != null) runCatching { continueRefocus.requestFocus() } else runCatching { first.requestFocus() }
+            if (continueStandIn != null) { val _ = runCatching { continueRefocus.requestFocus() } } else { val _ = runCatching { first.requestFocus() } }
         }
         heldContinue = null
     }
@@ -432,7 +432,7 @@ internal fun HomePane(
         if (!carousel && !touch && focusedSpot[0] == FEATURED_KEY) {
             focusedSpot[0] = null
             withFrameNanos { }
-            runCatching { first.requestFocus() }
+            val _ = runCatching { first.requestFocus() }
         }
     }
 
@@ -835,7 +835,7 @@ internal fun HomePane(
                                 if (!touch) LaunchedEffect(returnTo) {
                                     if (returnTo != row.key) return@LaunchedEffect
                                     withFrameNanos {}
-                                    runCatching { tilesFocus.requestFocus() }
+                                    val _ = runCatching { tilesFocus.requestFocus() }
                                     returnTo = null
                                 }
                                 ShelfRows(row.entries, watch, touch, isFirst, first, chatTitle, onPlay, onHoldMedia, start, end, rowTiles, seeAllEnd) { opened.open(it) }
@@ -936,7 +936,7 @@ internal fun HomePane(
     LaunchedEffect(carouselOnly) {
         if (!carouselOnly || HomeFocusMemory.away || !mayTakeFocus()) return@LaunchedEffect
         withFrameNanos { }
-        tvPlayFocus?.let { play -> runCatching { play.requestFocus() } }
+        tvPlayFocus?.let { play -> val _ = runCatching { play.requestFocus() } }
     }
 
     // Somewhere for the remote to stand the moment Home opens. Keyed on the first row, so a row
@@ -952,7 +952,7 @@ internal fun HomePane(
         if (!bannerUp || keyed[0] || HomeFocusMemory.away || restored[0] || !mayTakeFocus()) return@LaunchedEffect
         withFrameNanos { }
         if (keyed[0] || focusedSpot[0] == FEATURED_KEY) return@LaunchedEffect
-        runCatching { tvPlayFocus?.requestFocus() }
+        val _ = runCatching { tvPlayFocus?.requestFocus() }
         listState.scrollToItem(0)
     }
     val firstKey = listed.firstOrNull()?.key
@@ -965,7 +965,7 @@ internal fun HomePane(
             // The banner first when there is one: the top of the page is where the remote starts,
             // and a ring on a card under a whole banner was a second thing that looked selected.
             val onBanner = carousel && !featured.isNullOrEmpty() && tvPlayFocus != null && !continueLeads
-            runCatching { if (onBanner) tvPlayFocus!!.requestFocus() else first.requestFocus() }
+            val _ = runCatching { if (onBanner) tvPlayFocus!!.requestFocus() else first.requestFocus() }
             // The focused row asks to be brought into view with room round it, which scrolled the
             // carousel above it half away; Home opens at its top, the carousel whole over the row.
             if (carousel) {
@@ -1019,7 +1019,7 @@ internal fun HomePane(
             if (!putBack()) break
         }
         // The place is gone (the row emptied or the carousel left): the first row, as Home opens.
-        if (focusedSpot[0] == null) runCatching { first.requestFocus() }
+        if (focusedSpot[0] == null) { val _ = runCatching { first.requestFocus() } }
     }
 
     seeAllRow?.let { row ->
@@ -1140,7 +1140,7 @@ private fun RowSeeAll(
     val firstTile = remember { FocusRequester() }
     if (!touch) LaunchedEffect(Unit) {
         withFrameNanos {}
-        runCatching { firstTile.requestFocus() }
+        val _ = runCatching { firstTile.requestFocus() }
     }
     val gap = if (touch) TILE_GAP_TOUCH else TILE_GAP_TV
     Column(

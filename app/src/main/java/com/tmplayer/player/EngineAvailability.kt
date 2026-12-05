@@ -47,7 +47,7 @@ object EngineAvailability {
      */
     fun markLoadFailed(context: Context) {
         failedThisRun = true
-        runCatching {
+        val _ = runCatching {
             val mark = failedMark(context)
             mark.parentFile?.mkdirs()
             mark.writeText(BuildConfig.VERSION_NAME)

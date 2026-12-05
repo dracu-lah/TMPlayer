@@ -111,7 +111,7 @@ class TrickplayFrames(
     override fun release() {
         job?.cancel()
         scope.launch(worker) {
-            runCatching { retriever?.release() }
+            val _ = runCatching { retriever?.release() }
             retriever = null
         }
         cache.evictAll()
@@ -149,7 +149,7 @@ class TrickplayFrames(
     }
 
     private fun open(file: String, done: Boolean, key: Pair<String, Boolean>): MediaMetadataRetriever? {
-        runCatching { retriever?.release() }
+        val _ = runCatching { retriever?.release() }
         retriever = null
         openedFor = null
         val reader = MediaMetadataRetriever()
@@ -162,7 +162,7 @@ class TrickplayFrames(
             }
         }.isSuccess
         if (!opened) {
-            runCatching { reader.release() }
+            val _ = runCatching { reader.release() }
             failedFor = key
             failedAt = android.os.SystemClock.elapsedRealtime()
             failedBytes = onDisk()

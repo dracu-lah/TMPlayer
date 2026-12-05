@@ -236,7 +236,7 @@ private fun HelpBody(
     if (form == DeviceForm.Tv) LaunchedEffect(Unit) {
         // After the first frame, so the button is laid out and attached however it came up.
         androidx.compose.runtime.withFrameNanos { }
-        runCatching { focus.requestFocus() }
+        val _ = runCatching { focus.requestFocus() }
     }
 }
 

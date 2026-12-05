@@ -197,7 +197,7 @@ class DlnaCastSupport(
     @Synchronized
     override fun stopDiscovery() {
         if (pickers > 0 && --pickers > 0) return
-        runCatching { searching?.stop() }
+        val _ = runCatching { searching?.stop() }
         searching = null
         platform.releaseMulticast()
     }
@@ -266,7 +266,7 @@ class DlnaCastSupport(
         platform.releaseKeepAlive()
         if (r != null) {
             scope.launch {
-                if (tellTv) runCatching { r.stop() }
+                if (tellTv) { val _ = runCatching { r.stop() } }
                 r.close()
             }
         }
@@ -347,7 +347,7 @@ class DlnaCastSupport(
     override fun stopMedia() {
         val r = renderer ?: return
         platform.releaseKeepAlive()
-        scope.launch { runCatching { r.stop() } }
+        scope.launch { val _ = runCatching { r.stop() } }
     }
 
     override fun setVolume(level: Double) {

@@ -195,25 +195,25 @@ internal suspend fun signOut(
     bookmarks: BookmarkStore? = null,
 ) {
     val downloads = runCatching { settings.downloadsNow() }.getOrDefault(emptyList())
-    if (deleteDownloads) downloads.forEach { runCatching { DownloadIndex.delete(settings, it) } }
+    if (deleteDownloads) downloads.forEach { val _ = runCatching { DownloadIndex.delete(settings, it) } }
     // TDLib's logOut destroys its own files as well, so a large cache is not waited on for long.
-    runCatching { withTimeoutOrNull(CLEAR_CACHE_MS) { Td.clearMediaCache() } }
+    val _ = runCatching { withTimeoutOrNull(CLEAR_CACHE_MS) { Td.clearMediaCache() } }
     // Consent was the leaving account's to give: reporting stops, and a crash waiting to be asked
     // about goes, as on the phone. clearEverything turns the switch itself off.
-    runCatching { com.tmplayer.desktop.DesktopCrashReports.stop() }
-    runCatching { com.tmplayer.desktop.DesktopCrashReports.discardPending() }
-    runCatching { settings.clearEverything(keepDownloads = !deleteDownloads) }
+    val _ = runCatching { com.tmplayer.desktop.DesktopCrashReports.stop() }
+    val _ = runCatching { com.tmplayer.desktop.DesktopCrashReports.discardPending() }
+    val _ = runCatching { settings.clearEverything(keepDownloads = !deleteDownloads) }
     // What this account watched is its own as much as the preferences are, and it lives in a
     // file of its own, so it is cleared on its own, and so is Watch later, which shares it.
-    watched?.let {
-        runCatching { it.clear() }
+    val _ = watched?.let {
+        val _ = runCatching { it.clear() }
         runCatching { it.watchLater.clear() }
     }
     // The bookmarks go with it, for the same reason.
-    bookmarks?.let { runCatching { it.clear() } }
-    runCatching { com.tmplayer.data.SavedMessagesBackup.forgetFiles() }
+    val _ = bookmarks?.let { runCatching { it.clear() } }
+    val _ = runCatching { com.tmplayer.data.SavedMessagesBackup.forgetFiles() }
     // The online subtitles picked for this account's videos, and their kept copies (HX25).
-    runCatching { com.tmplayer.online.OnlineSubtitles.current?.picks?.clear() }
+    val _ = runCatching { com.tmplayer.online.OnlineSubtitles.current?.picks?.clear() }
     com.tmplayer.online.SubtitlePicks.wipe(java.io.File(com.tmplayer.desktop.DesktopPaths.dataDir, "online-subtitle-picks.json"))
 }
 

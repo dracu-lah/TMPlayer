@@ -90,8 +90,8 @@ class DesktopFfmpeg(val executable: File, val encoders: Set<String>) {
 
         internal fun read(exe: File, launcher: ProcessLauncher): DesktopFfmpeg? {
             val p = launcher.start(listOf(exe.path, "-hide_banner", "-encoders"))
-            runCatching { p.outputStream.close() }
-            val err = thread(name = "ffmpeg-encoders-err", isDaemon = true) { runCatching { p.errorStream.readBytes() } }
+            val _ = runCatching { p.outputStream.close() }
+            val err = thread(name = "ffmpeg-encoders-err", isDaemon = true) { val _ = runCatching { p.errorStream.readBytes() } }
             val text = p.inputStream.bufferedReader().use { r ->
                 val sb = StringBuilder()
                 val buf = CharArray(8192)
@@ -173,7 +173,7 @@ class FfmpegTranscoder(
         } finally {
             process?.let { kill(it) }
             process = null
-            runCatching { input.close() }
+            val _ = runCatching { input.close() }
         }
     }
 
@@ -184,10 +184,10 @@ class FfmpegTranscoder(
         val p = launcher.start(args)
         process = p
         if (cancelled.get()) kill(p)
-        runCatching { p.outputStream.close() }
+        val _ = runCatching { p.outputStream.close() }
         val progress = FfmpegProgress()
         val reader = thread(name = "ffmpeg-progress", isDaemon = true) {
-            runCatching {
+            val _ = runCatching {
                 p.errorStream.bufferedReader().useLines { lines ->
                     lines.forEach { line -> progress.feed(line)?.let { u -> made(u.outMs) } }
                 }
@@ -224,8 +224,8 @@ class FfmpegTranscoder(
     }
 
     private fun kill(p: Process) {
-        runCatching { p.destroy() }
-        runCatching { if (!p.waitFor(1, TimeUnit.SECONDS)) p.destroyForcibly() }
+        val _ = runCatching { p.destroy() }
+        val _ = runCatching { if (!p.waitFor(1, TimeUnit.SECONDS)) p.destroyForcibly() }
     }
 
     private companion object {
