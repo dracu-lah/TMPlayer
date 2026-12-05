@@ -22,7 +22,8 @@ decoder for the picture, refuses it or fails to start it: then the FFmpeg extens
 itself (see "Decoder fallback" below). The extension carries software decoders for old and exotic
 formats too (docs/BUILDING.md lists them).
 
-A build made with `-PtmVlc=true` (never F-Droid's) adds libVLC as a second engine (PR2): the
+Every release, preview and Play build (since T9; a debug build with `-PtmVlc=true`; never
+F-Droid's) adds libVLC as a second engine (PR2): the
 `Engine` interface (`ExoEngine`, `VlcEngine`) behind the same overlay, with `VlcEngine` also a
 Media3 `Player` (`VlcPlayer`) so the controls, the track picker and the media session drive it
 unchanged. `EngineSelector` (core) picks the engine; VLC reads a stream from `LoopbackStream` on
@@ -118,8 +119,8 @@ them.
 - **The chip.** A short label of what plays (`HW`, `SW`, `VLC`, `MPV`, `SYS`) on the phone's top
   bar beside More; on a TV in the top right corner, reached with Up from the scrub bar (after the
   skip pill when that is up) and left with Down; on the desktop in the player's top bar (mpv
-  there: `HW` or `SW`, mpv's `hwdec`). Hidden while a cast runs (the TV decodes then) and for a
-  video in pieces, which only ExoPlayer joins.
+  there: `HW` or `SW`, mpv's `hwdec`). Hidden while a cast runs (the TV decodes then); for a
+  video in pieces, which only ExoPlayer joins, the sheet offers HW and SW only.
 - **The sheet.** One line per engine with what it is and what it gives up (`EngineCaps`), the one
   playing ticked; an engine this build or device does not have stays listed, greyed, with why
   (not in this build, not for this processor, stopped here before). Under the lines, "Use for all
@@ -146,7 +147,7 @@ them.
   per video per session, and never again for a video once dismissed (`lag_quiet`). Not on SW (the
   stutter offer of a lighter copy covers that), not during a seek's first 3 s, not while hidden.
 - **Fallback when an engine fails.** Missing library: not offered. Load failure
-  (`VlcRuntime.backend`, `MpvRuntime.backend` null): marked for this version, the video goes on in
+  (`VlcRuntime.backend` null): marked for this version, the video goes on in
   ExoPlayer HW with a toast. Native crash: the mark (`EngineMark`) is read at the next start, counted
   per engine, and the next video starts on ExoPlayer. Decoding error in a picked engine: the status
   sheet offers ExoPlayer HW. The remedy ladder and the automatic switch to VLC stay as they were and
@@ -156,7 +157,7 @@ Engine matrix (what each can do in TMPlayer; "device" means as the TV or phone c
 
 | | ExoPlayer HW | ExoPlayer SW | libVLC | libmpv (arm64) | System MediaPlayer |
 | --- | --- | --- | --- | --- | --- |
-| Builds | all | all | GitHub, Play (not F-Droid) | GitHub, Play arm64 (not F-Droid), behind `-PtmMpv` | all |
+| Builds | all | all | GitHub, Play (not F-Droid) | none yet (`MpvRuntime`: FFmpeg library names clash with NextLib's) | all |
 | Subtitles | the app's (styles, lift, offsets) | the app's | libass draws, offsets yes, the app's styles no | libass draws, offsets yes, the app's styles no | none in this pass |
 | Audio tracks | yes | yes | yes | yes | yes (`getTrackInfo`) |
 | Speed | yes | yes | yes | yes | yes (API 23 `PlaybackParams`) |

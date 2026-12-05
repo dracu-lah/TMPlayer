@@ -58,15 +58,20 @@ val fdroidBuild: Boolean = (findProperty("tmFdroid") as String?)?.trim()?.toBool
 // Every other build keeps them (F-Droid and Amazon allow voluntary links that unlock nothing).
 val playBuild: Boolean = (findProperty("tmPlay") as String?)?.trim()?.toBoolean() ?: false
 
-// libVLC as a second engine (PR2), off unless asked for:
+// libVLC as a second engine (PR2). Since T9 (user, 2026-12-05) every release, preview and Play
+// build carries it, in both release ABIs, so the player's engine sheet can offer VLC; a debug build
+// leaves it out unless asked for, as it adds 100 MB across a debug build's four ABIs:
 //
-//     ./gradlew :app:assembleDebug -PtmVlc=true
+//     ./gradlew :app:assembleDebug -PtmVlc=true      (and -PtmVlc=false drops it from a release)
 //
 // It adds 20 to 24 MB per architecture (45 MB to the universal APK) and is a prebuilt native
 // binary, which F-Droid does not take, so the F-Droid build never has it whatever is passed. Off,
 // the VLC code is a stand-in that offers nothing (src/novlc) and Settings shows no VLC. See
 // docs/distribution/libvlc-spike.md.
-val vlcBuild: Boolean = !fdroidBuild && ((findProperty("tmVlc") as String?)?.trim()?.toBoolean() ?: false)
+val shippingBuild: Boolean = gradle.startParameter.taskNames.any { name ->
+    listOf("Release", "Preview", "bundle").any { name.contains(it, ignoreCase = it == "bundle") }
+}
+val vlcBuild: Boolean = !fdroidBuild && ((findProperty("tmVlc") as String?)?.trim()?.toBoolean() ?: shippingBuild)
 
 // versionCode from the version name, under the release numbering (docs/RELEASING.md, and
 // ReleaseVersion.androidCode in :core, which an app test holds this to): major*1000000 +
