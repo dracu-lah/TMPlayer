@@ -547,6 +547,22 @@ class GlobalSearchViewModel(
 
     private var titleJob: Job? = null
 
+    /**
+     * "Search only my chats" (issue 44, [com.tmplayer.online.MetaSettings.searchOnlyMine]): no online
+     * titles above the cards and no "Where to watch", and nothing is asked of TMDB. Set by the screen
+     * from the setting as it changes; the videos found in the viewer's chats are the same either way.
+     */
+    @Volatile
+    private var onlyMyChats: Boolean = false
+
+    /** Applies the setting now: turning it on clears the titles on screen, turning it off asks for them again. */
+    fun setOnlyMyChats(on: Boolean) {
+        if (onlyMyChats == on) return
+        onlyMyChats = on
+        if (on) _state.update { it.copy(watching = null) }
+        findTitles(settle = 0, force = true)
+    }
+
     /** The TMDB question the titles on screen answer (or are being found for); null for none. */
     private var titleAsked: MetaQuery? = null
 
@@ -561,7 +577,7 @@ class GlobalSearchViewModel(
     private fun findTitles(settle: Long, force: Boolean) {
         val source = titleSource ?: return
         val query = _state.value.query
-        val asking = GlobalSearch.titleQuery(query)
+        val asking = if (onlyMyChats) null else GlobalSearch.titleQuery(query)
         if (asking == null) {
             titleJob?.cancel()
             titleAsked = null
@@ -604,6 +620,7 @@ class GlobalSearchViewModel(
      */
     fun openWhereToWatch(title: PosterChoice) {
         val source = titleSource ?: return
+        if (onlyMyChats) return
         val open = _state.value.watching
         if (open != null && open.first == title && open.second != WhereToWatch.Unavailable) return
         _state.update { it.copy(watching = title to null) }

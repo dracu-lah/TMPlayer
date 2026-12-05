@@ -94,6 +94,13 @@ internal fun OnlineMetadataGroup(toggleModifier: Modifier = Modifier) {
             )
         }
     }
+    // Search lists the videos of the viewer's chats alone: no online titles, no Where to watch (issue 44).
+    Toggle(
+        s.metadataSearchOnlyMine,
+        if (settings.searchOnlyMine) s.metadataSearchOnlyMineOn else s.metadataSearchOnlyMineOff,
+        settings.searchOnlyMine,
+        icon = TmIcons.Search,
+    ) { online.setSearchOnlyMine(it) }
     Action(
         s.metadataKey,
         MetaWords.key(state),
