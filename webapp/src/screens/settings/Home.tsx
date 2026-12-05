@@ -1,6 +1,6 @@
 import { createEffect, createMemo, createSignal, For, on, Show } from 'solid-js'
 import { A } from '@solidjs/router'
-import { ArrowDown01Icon, ArrowUp01Icon, ClapperboardIcon, Clock01Icon, Delete02Icon, Home03Icon, Image01Icon, Message01Icon, Search01Icon, StarIcon, VideoReplayIcon } from '@hugeicons/core-free-icons'
+import { ArrowDown01Icon, ArrowUp01Icon, ClapperboardIcon, Clock01Icon, Delete02Icon, FilterHorizontalIcon, Home03Icon, Image01Icon, Message01Icon, Search01Icon, StarIcon, VideoReplayIcon } from '@hugeicons/core-free-icons'
 import { clearSearches, homeChatRows, namedLists, settings, setSetting, starredIds } from '../../store'
 import { editorRows, encodeOrder, moveKey, parseOrder, type OrderEntry } from '../../ui/homeOrder'
 import { t } from '../../i18n'
@@ -9,6 +9,7 @@ import { form } from '../../form'
 import { Icon, type IconData } from '../../ui/Icon'
 import { ActionRow, Chevron, RowBody, TmdbCredit, ToggleRow } from '../../ui/SettingsParts'
 import { rowDomId } from '../SettingsFind'
+import { sizeLimits } from '../sizes'
 import { chosenDetail } from './shared'
 
 type Key = Parameters<typeof t>[0]
@@ -165,6 +166,19 @@ export function HomeOrder() {
     )
 }
 
+/**
+ * "Hide small clips" as the chat's Sort menu has it (R1), found here too: on is any floor above 0 (the switch's own or one chosen
+ * before), off removes it. Nothing until the worker has given the clip floor, so the switch never writes a guess.
+ */
+export function hidesSmall(): boolean {
+    return settings().sizeMin > 0
+}
+export function setHideSmall(on: boolean) {
+    const clip = sizeLimits()?.clipMin
+    if (clip === undefined) return
+    setSetting('sizeMin', on ? (settings().sizeMin > 0 ? settings().sizeMin : clip) : 0)
+}
+
 /** The library's rows, under Home's on the one Home and library page. */
 export function Library() {
     return (
@@ -174,6 +188,14 @@ export function Library() {
                     <RowBody icon={Message01Icon} title={t('picker.row_title')} subtitle={chosenDetail()} />
                     <Chevron />
                 </A>
+                <ToggleRow
+                    id="hide_small_clips"
+                    icon={FilterHorizontalIcon}
+                    title={t('settings.hide_small_clips')}
+                    subtitle={hidesSmall() ? t('settings.hide_small_clips_on') : t('settings.hide_small_clips_off')}
+                    on={hidesSmall()}
+                    onChange={setHideSmall}
+                />
                 <ToggleRow
                     id="posters"
                     icon={Image01Icon}
@@ -190,6 +212,14 @@ export function Library() {
                     subtitle={t('metadata.trailers_in_app_detail')}
                     on={settings().trailersInApp}
                     onChange={(on) => setSetting('trailersInApp', on)}
+                />
+                <ToggleRow
+                    id="search_only_mine"
+                    icon={Search01Icon}
+                    title={t('metadata.search_only_mine')}
+                    subtitle={settings().searchOnlyMine ? t('metadata.search_only_mine_on') : t('metadata.search_only_mine_off')}
+                    on={settings().searchOnlyMine}
+                    onChange={(on) => setSetting('searchOnlyMine', on)}
                 />
                 <div class="set-block set-credit">
                     <TmdbCredit />

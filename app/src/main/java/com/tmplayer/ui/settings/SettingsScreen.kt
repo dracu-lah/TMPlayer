@@ -439,6 +439,7 @@ fun SettingsScreen(
     val resumeRewindMs by settings.resumeRewindMs.collectAsStateWithLifecycle(initialValue = ResumeRewind.DEFAULT_MS)
     val detailFirst by settings.detailFirst.collectAsStateWithLifecycle(initialValue = true)
     val rememberSearches by settings.rememberSearches.collectAsStateWithLifecycle(initialValue = true)
+    val minSizeBytes by settings.minSizeBytes.collectAsStateWithLifecycle(initialValue = com.tmplayer.data.SizeFilter.DEFAULT_MIN)
     val resumeSync by settings.resumeSync.collectAsStateWithLifecycle(initialValue = false)
     val resumeSyncStatus by settings.resumeSyncStatus.collectAsStateWithLifecycle(initialValue = null)
     val resumeSyncAt by settings.resumeSyncAt.collectAsStateWithLifecycle(initialValue = 0L)
@@ -1840,6 +1841,18 @@ fun SettingsScreen(
                         subtitle = com.tmplayer.ui.browse.chosenChatsDetail(added, s),
                         icon = TmIcons.ChatsMany,
                         onClick = onOpenAddChats,
+                    )
+                }
+                // The size limit's one switch, also in a chat's Sort menu (R1): here so it is found by
+                // looking in Settings (issue 44). On is any floor above 0; off removes it.
+                item(key = "hide_small_clips") {
+                    val hiding = com.tmplayer.data.SizeFilter.hidesSmallClips(minSizeBytes)
+                    ToggleRow(
+                        title = s.settingsHideSmallClips,
+                        subtitle = if (hiding) s.settingsHideSmallClipsOn else s.settingsHideSmallClipsOff,
+                        icon = TmIcons.FilterHorizontal,
+                        checked = hiding,
+                        onToggle = { scope.launch { settings.setHideSmallClips(!hiding) } },
                     )
                 }
                 if (favorites.isNotEmpty()) {

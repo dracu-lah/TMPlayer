@@ -103,10 +103,12 @@ security, About and help, Redo setup choices.
 | Account: Sync now / Replace | `SyncWords.action` | `SyncWords.status` | sync bookkeeping | P T, while on |
 | Lists: Turn off and delete the sync file | `settings.resume_sync_delete` | `_detail` | sync file | P T, while on |
 | Lists: Chosen chats | `picker.row_title` | `chosenChatsDetail` | `added_chats`, `added_chats_mode` | P T |
+| Hide small clips | `settings.hide_small_clips` | `_on/_off` | `min_size_bytes` (any floor above 0 reads on; also the chat's Sort menu) | P T D, web |
 | Lists: Clear favourites | `settings.clear_favourites` | `_detail` | `favorite_chats` | P T, while any |
 | Lists: Clear history | `browse.clear_history` | `browse.clear_history_detail` | history | P T, while any |
 | Posters and details | `metadata.toggle` | `metadata.toggle_on/_off` | metadata settings | P T |
 | Skip intro times | `metadata.skip_times` | `metadata.skip_times_privacy` | metadata settings | P T D, while on, then four per kind rows (`settings.skip_recap` and kin) |
+| Search only my chats | `metadata.search_only_mine` | `_on/_off` | metadata settings `search_only_mine` (in a backup, off by default) | P T D, web (stored; the web search names no online titles yet) |
 | TMDB key | `metadata.key` | `MetaWords.key` | metadata settings | P T |
 | OMDb key | `metadata.omdb_key` | `MetaWords.omdbKey` | metadata settings | P T |
 | Clear details cache | `metadata.clear_cache` | `metadata.cache_detail/_empty` | cache | P T |

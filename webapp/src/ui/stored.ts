@@ -18,6 +18,8 @@ const SETTINGS = {
     sort: z.enum(['Newest', 'Oldest', 'Name', 'Year', 'Size', 'Longest', 'LastPlayed', 'Unwatched']),
     posters: z.boolean(),
     trailersInApp: z.boolean(),
+    // The apps' search_only_mine: search reads the viewer's own chats alone (off by default).
+    searchOnlyMine: z.boolean(),
     // Milliseconds taken off a saved position when a video resumes; null is the app's default.
     rewindMs: z.nullable(z.number().check(z.gte(0), z.lte(600_000))),
     carousel: z.boolean(),

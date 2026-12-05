@@ -345,12 +345,16 @@ object SettingsMap {
         row("forget_last_chat", lib, "settings.forget_last_chat", PTD, need = SettingsNeed.State)
         row("remember_searches", lib, "settings.remember_searches", PTD, onOff("settings.remember_searches"))
         row("chosen_chats", lib, "picker.row_title", PTD)
+        // The size limit's one switch, also in a chat's Sort menu (R1): here so it is found by looking in Settings (issue 44).
+        row("hide_small_clips", lib, "settings.hide_small_clips", PTD, onOff("settings.hide_small_clips"), keywords = true)
         row("clear_favourites", lib, "settings.clear_favourites", PTD, need = SettingsNeed.State)
         row("clear_history", lib, "browse.clear_history", PTD, listOf("browse.clear_history_detail"), SettingsNeed.State)
         row("posters", lib, "metadata.toggle", PTD, onOff("metadata.toggle"), SettingsNeed.OnlineMetadata)
         // A detail page's trailer in YouTube's embedded player here, or in the YouTube app and the browser.
         row("trailers_in_app", lib, "metadata.trailers_in_app", PTD, listOf("metadata.trailers_in_app_detail"), SettingsNeed.OnlineMetadata)
         row("skip_times", lib, "metadata.skip_times", PTD, listOf("metadata.skip_times_privacy"), SettingsNeed.OnlineMetadata)
+        // Search lists the videos of the viewer's chats alone: no online titles, no Where to watch (issue 44).
+        row("search_only_mine", lib, "metadata.search_only_mine", PTD, onOff("metadata.search_only_mine"), SettingsNeed.OnlineMetadata, keywords = true)
         row("tmdb_key", lib, "metadata.key", PTD, need = SettingsNeed.OnlineMetadata)
         row("omdb_key", lib, "metadata.omdb_key", PTD, need = SettingsNeed.OnlineMetadata)
         row("details_cache", lib, "metadata.clear_cache", PTD, need = SettingsNeed.OnlineMetadata)

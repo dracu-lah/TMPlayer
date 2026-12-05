@@ -72,7 +72,7 @@ class BackupTest {
         old.settings.rememberTopic(-1003L, 42)
         old.settings.saveResumePosition(-100L, 5L, 600_000L, 3_600_000L, resumeLine(updatedAt = 500))
         old.watched.markWatched(watchedRecord(1, at = 10, manual = true))
-        old.metadata.update { it.copy(enabled = true, ownKey = "secret-tmdb-key", omdbKey = "secret-omdb-key", trailersInApp = false) }
+        old.metadata.update { it.copy(enabled = true, ownKey = "secret-tmdb-key", omdbKey = "secret-omdb-key", trailersInApp = false, searchOnlyMine = true) }
 
         val text = old.service().export()
         assertFalse("no API key in the file", text.contains("secret-tmdb-key"))
@@ -108,7 +108,7 @@ class BackupTest {
         assertEquals(1.25f, resumed.state?.speed)
         assertNull(resumed.localPath)
         assertTrue(fresh.watched.history.first().single().manual)
-        assertEquals(MetaSettings(enabled = true, trailersInApp = false), fresh.metadata.now)
+        assertEquals(MetaSettings(enabled = true, trailersInApp = false, searchOnlyMine = true), fresh.metadata.now)
         assertEquals("a restore brings no key", "", fresh.metadata.now.omdbKey + fresh.metadata.now.ownKey)
     }
 
@@ -163,7 +163,7 @@ class BackupTest {
             ),
             watched = listOf(watchedRecord(1, at = 10, manual = true)),
             searches = listOf("severance", "the bear"),
-        ).copy(watchLater = listOf(laterRecord(8, at = 30)), metadata = mapOf("enabled" to true, "skip_times" to false, "trailers_in_app" to false))
+        ).copy(watchLater = listOf(laterRecord(8, at = 30)), metadata = mapOf("enabled" to true, "skip_times" to false, "trailers_in_app" to false, "search_only_mine" to true))
         val read = Backups.decode(Backups.encode(original)) as BackupRead.Ok
         assertEquals(original.copy(resume = original.resume.map { it.copy(title = "Film   one") }), read.backup)
     }
@@ -194,6 +194,21 @@ class BackupTest {
         val backup = (Backups.decode(text) as BackupRead.Ok).backup
         assertEquals(mapOf<String, Any>("trickplay" to false), backup.settings)
         assertEquals(mapOf<String, Any>("text_show" to "eng"), backup.memory)
+    }
+
+    @Test
+    fun `search only my chats travels, and a value of the wrong kind in a backup is skipped`() {
+        val text = """
+            {"format": "tmplayer-backup", "version": 1,
+             "metadata": {"enabled": true, "search_only_mine": "yes", "trailers_in_app": 1}}
+        """.trimIndent()
+        val backup = (Backups.decode(text) as BackupRead.Ok).backup
+        assertEquals(mapOf("enabled" to true), backup.metadata)
+        val current = MetaSettings(searchOnlyMine = true)
+        assertTrue("a skipped value leaves the choice as it was", Backups.metadataAfter(current, backup).searchOnlyMine)
+        val on = (Backups.decode("""{"format": "tmplayer-backup", "version": 1, "metadata": {"search_only_mine": true}}""") as BackupRead.Ok).backup
+        assertTrue(Backups.metadataAfter(MetaSettings(), on).searchOnlyMine)
+        assertEquals(1, Backups.plan(on, emptyMap(), emptyMap(), MetaSettings()).settingsChanged)
     }
 
     @Test

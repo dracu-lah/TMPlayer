@@ -435,6 +435,10 @@ internal fun BrowseScreen(
     LaunchedEffect(browseSettings, search) {
         browseSettings.trackPreferences.collect { search.audioLanguage = com.tmplayer.player.TrackLanguages.normalise(it.audioLanguage) }
     }
+    // "Search only my chats" (Settings, Posters and details): no online titles or Where to watch above the cards.
+    LaunchedEffect(search) {
+        com.tmplayer.online.OnlineMetadata.current?.settings?.collect { search.setOnlyMyChats(it.searchOnlyMine) }
+    }
     val chatFilter by remember(browseSettings) { browseSettings.chatFilter.map(ChatFilter::decode) }
         .collectAsState(initial = ChatFilter.All)
     val chatSort by remember(browseSettings) { browseSettings.chatSort.map(ChatSort::decode) }
