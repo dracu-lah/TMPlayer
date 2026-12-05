@@ -64,27 +64,13 @@ enum class DetailAction {
     /** Undoes [SplitCopy]. */
     JoinCopies,
 
-    /** "Wrong match": the provider's poster and words go, the file's own name and picture stay. */
-    WrongMatch,
-
-    /** Undoes [WrongMatch]. */
-    UseMatch,
-
     /**
-     * "Choose the right poster": a list of the TMDB titles this video could be, and the viewer's
-     * pick forced for it ([PosterPick]). Offered beside [WrongMatch], and also when nothing matched.
+     * "Fix this video" (2026-12-05): one sheet for the name, the match (automatic, a TMDB title the
+     * viewer picks, or none) and an opt in report of the title to the developer ([VideoFix]). In
+     * place of the four lines it replaced: Rename, Wrong match (and its undo), Choose the right
+     * poster and Wrong title?. Offered wherever the panel takes corrections, also when nothing matched.
      */
-    ChoosePoster,
-
-    /** The title the viewer wants to see, which grouping reads too. */
-    Rename,
-
-    /**
-     * "Wrong title?" (N1): tell the developer how this file name should have been read, after a
-     * sheet shows exactly what would be sent. Offered beside [Rename] where the build has an inbox
-     * ([DetailContext.canReportTitle]). For a video not renamed yet it opens the rename first.
-     */
-    WrongTitle,
+    FixVideo,
 
     /** "Videos in the comments": the videos posted under a channel post (CP81). */
     CommentVideos,
@@ -144,7 +130,7 @@ data class DetailContext(
     val externalDefault: Boolean = false,
     /** Another app can be fed a video that is not all here, as a stream (the phone), so Open in another app need not wait for the whole file. */
     val canStreamElsewhere: Boolean = false,
-    /** The build has a title inbox and the file has a name worth sending ([TitleReports.canReport]): "Wrong title?" is offered. */
+    /** The build has a title inbox and the file has a name worth sending ([TitleReports.canReport]): "Fix this video" offers its report. */
     val canReportTitle: Boolean = false,
 )
 
@@ -201,15 +187,9 @@ object DetailActions {
                 context.separated -> add(DetailAction.JoinCopies)
                 context.grouped -> add(DetailAction.SplitCopy)
             }
-            when {
-                context.wrongMatch -> add(DetailAction.UseMatch)
-                context.matched -> add(DetailAction.WrongMatch)
-            }
-            // Wrong or missing posters are the common complaint, so the pick is there even when
-            // lookups found nothing: the picker says plainly when they are off.
-            add(DetailAction.ChoosePoster)
-            add(DetailAction.Rename)
-            if (context.canReportTitle) add(DetailAction.WrongTitle)
+            // Wrong or missing posters are the common complaint, so it is there even when lookups
+            // found nothing: the sheet says plainly when they are off.
+            add(DetailAction.FixVideo)
         }
     }
 

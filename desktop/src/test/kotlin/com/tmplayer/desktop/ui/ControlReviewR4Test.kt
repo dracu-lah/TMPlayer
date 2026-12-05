@@ -178,8 +178,12 @@ class ControlReviewR4Test {
     }
 
     @Test
-    fun `the rename dialog opens with the keyboard in its field`() = runComposeUiTest {
-        setContent { TmMaterialTheme(dark = true) { RenameDialog("Night Train", onSave = {}, onDismiss = {}) } }
+    fun `the fix dialog opens with the keyboard in its field`() = runComposeUiTest {
+        setContent {
+            TmMaterialTheme(dark = true) {
+                FixVideoDialog(com.tmplayer.ui.browse.rememberFixVideoState(fixFixture(), null, null, true), onSave = {}, onDismiss = {})
+            }
+        }
         waitForIdle()
         onNode(hasSetTextAction()).assertIsFocused()
     }

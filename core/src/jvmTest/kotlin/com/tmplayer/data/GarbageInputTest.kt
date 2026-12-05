@@ -515,6 +515,16 @@ class GarbageInputTest {
                 VideoCorrection.decode("wrong\n$text\ntmdb=show:12").pick
                 VideoCorrections.idOf(text)
             }
+            survive("VideoFix over a stored correction", text) {
+                // A sheet opened on whatever the store holds, saved with each match: never both a pick and "wrong".
+                val stored = VideoCorrection.decode(text)
+                for (choice in listOf(MatchChoice.Automatic, MatchChoice.None, MatchChoice.Picked(PosterPick(7)))) {
+                    val saved = VideoFix.open(stored, text).withName(text).withMatch(choice).applyTo(stored)
+                    check(!(saved.wrongMatch && saved.pick != null)) { "both a pick and wrong" }
+                    check((saved.title?.length ?: 0) <= VideoCorrections.TITLE_MAX) { "title over the cap" }
+                    VideoCorrection.decode(saved.encode())
+                }
+            }
             survive("WebVtt.parseSrt", text) { WebVtt.parseSrt(text) }
             survive("WebVtt.parseAss", text) { WebVtt.parseAss(text) }
             survive("WebVtt.parseVtt", text) { WebVtt.parseVtt(text) }

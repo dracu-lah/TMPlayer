@@ -18,9 +18,9 @@ import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.unit.dp
 import com.tmplayer.data.MediaItem
-import com.tmplayer.data.PosterPick
 import com.tmplayer.data.VideoCorrection
 import com.tmplayer.online.MetaInfo
+import com.tmplayer.online.PosterChoice
 import com.tmplayer.ui.components.ChoiceLine
 import com.tmplayer.ui.components.ChoiceList
 import com.tmplayer.ui.components.ChoiceSheet
@@ -32,7 +32,8 @@ import com.tmplayer.ui.icons.TmIcons
 import com.tmplayer.ui.theme.Tone
 
 /**
- * "Choose the right poster" on the phone and the television: the TMDB titles the video could be,
+ * "Choose the right title", opened from "Fix this video" ([FixVideoSheet]) on the phone and the
+ * television: the TMDB titles the video could be,
  * a poster, name, year, language and a line of story for each, the one on show marked. Pressing a
  * title picks it ([onPick], with whether the others of its title in this chat follow); Back closes.
  * On a remote the first title has focus when it opens, and the page under it keeps the focus it
@@ -46,7 +47,7 @@ internal fun PosterPickerSheet(
     item: MediaItem,
     correction: VideoCorrection?,
     shown: MetaInfo?,
-    onPick: (PosterPick, List<MediaItem>) -> Unit,
+    onPick: (PosterChoice, List<MediaItem>) -> Unit,
     onReset: () -> Unit,
     onDismiss: () -> Unit,
 ) {
@@ -63,7 +64,7 @@ internal fun PosterPickerSheet(
     val ready = load as? PickerLoad.Ready
     val hasReset = correction?.pick != null || correction?.wrongMatch == true
     ChoiceSheet(
-        title = s.posterChoose,
+        title = s.fixPicked,
         note = s.posterNote,
         onDismiss = onDismiss,
         onClose = onDismiss,
@@ -108,7 +109,7 @@ internal fun PosterPickerSheet(
                             ) {
                                 if (!chosen) {
                                     chosen = true
-                                    onPick(choice.pick, if (alsoOthers) others else emptyList())
+                                    onPick(choice, if (alsoOthers) others else emptyList())
                                 }
                             }
                         }

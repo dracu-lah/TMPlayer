@@ -14,3 +14,21 @@
   .rename-buttons { flex-direction: column-reverse; align-items: stretch; }
   .rename-buttons .rename-reset { margin-inline-end: 0; }
 }
+/* Fix this video (FixSheet.tsx): the name, the three match choices and the opt in report, one part
+   under another with a small heading each; the sheet scrolls inside the screen on a short phone. */
+.fix-sheet { width: min(480px, calc(100vw - 32px)); max-height: calc(100dvh - 32px); overflow-y: auto; overscroll-behavior: contain; }
+.fix-heading { margin: 4px 0 0; font-size: 0.875rem; font-weight: 600; color: var(--accent); }
+.fix-name-foot { display: flex; align-items: center; gap: 8px; }
+.fix-name-foot .rename-count { margin-inline-start: auto; }
+.fix-name-foot .rename-reset { min-height: 44px; }
+.fix-choices { display: flex; flex-direction: column; gap: 4px; }
+.fix-choice { display: flex; gap: 12px; align-items: center; width: 100%; min-height: 52px; padding: 8px 12px; background: none; border: 1px solid var(--line); border-radius: var(--r-md, 12px); color: inherit; text-align: start; cursor: pointer; }
+.fix-choice:hover, .fix-choice:focus-visible { background: var(--surface-high); }
+.fix-choice:focus-visible { outline: 2px solid var(--accent); outline-offset: 0; }
+.fix-choice[aria-checked='true'] { border-color: var(--accent); }
+.fix-mark { flex: none; width: 18px; height: 18px; border: 2px solid var(--muted, currentColor); border-radius: 50%; box-sizing: border-box; }
+.fix-choice[aria-checked='true'] .fix-mark { border-color: var(--accent); background: radial-gradient(circle, var(--accent) 0 4px, transparent 5px); }
+.fix-text { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.fix-text strong { font-weight: 500; font-size: 1rem; }
+.fix-text small { font-size: 0.8125rem; overflow-wrap: anywhere; }
+.fix-sheet p.muted { white-space: pre-line; overflow-wrap: anywhere; }

@@ -1,6 +1,7 @@
-// WB14 Rename: the title a viewer gives a video, from its page and from a card's menu, in every form.
-// It reads on the page and on the cards at once, holds for every copy of a grouped video, survives a
-// reload and another tab, is cut at 120, and "Use the file name" takes it off again.
+// Fix this video (2026-12-05, was WB14 Rename): the title a viewer gives a video, from its page and
+// from a card's menu, in every form. It reads on the page and on the cards at once, holds for every
+// copy of a grouped video, survives a reload and another tab, is cut at 120, and "Use the file name"
+// takes it off again. The same sheet holds the match: No match, and the list of titles over it.
 import { expect, test, type Locator, type Page } from '@playwright/test'
 import { noSizeFloor } from './helpers'
 import { shotsDir, writeShots } from './shots'
@@ -11,9 +12,9 @@ test.beforeEach(async ({ page }) => {
     await noSizeFloor(page)
 })
 
-const sheet = (page: Page) => page.getByRole('dialog', { name: 'Rename video' })
-const field = (page: Page) => sheet(page).locator('input')
-const rename = (page: Page) => page.locator('.detail-round', { hasText: 'Rename' })
+const sheet = (page: Page) => page.getByRole('dialog', { name: 'Fix this video' })
+const field = (page: Page) => sheet(page).locator('input[type="text"]')
+const rename = (page: Page) => page.locator('.detail-round', { hasText: /^Fix$/ })
 
 /** A card's menu: a long press with a finger on a phone, a right click elsewhere (CardMenu.tsx). */
 async function menuOf(page: Page, card: Locator) {
@@ -36,7 +37,7 @@ async function shot(page: Page, name: string, info: { project: { name: string } 
     if (SHOTS) await page.screenshot({ path: `${SHOTS}${name}-${info.project.name}.png` })
 }
 
-test('Rename on the video page: the field starts with the title shown, Save puts the new one on the page, a reload keeps it, Use the file name takes it off', async ({ page }, info) => {
+test('Fix this video on the video page: the field starts with the title shown, Save puts the new one on the page, a reload keeps it, Use the file name takes it off', async ({ page }, info) => {
     await page.goto('/video/-1001/1')
     const before = await titleOf(page)
     expect(before).not.toBe('')
@@ -60,6 +61,7 @@ test('Rename on the video page: the field starts with the title shown, Save puts
     await rename(page).click()
     await expect(field(page)).toHaveValue('My Own Title (2021)')
     await sheet(page).getByRole('button', { name: 'Use the file name' }).click()
+    await sheet(page).getByRole('button', { name: 'Save' }).click()
     await expect(sheet(page)).toBeHidden()
     await expect(page.locator('.detail-title')).toHaveText(before)
     await page.reload()
@@ -144,14 +146,14 @@ test('a rename holds for every copy of a grouped video: one card, and the page o
     await expect(page.locator('.detail-title')).toHaveText('Renamed Bunny (2009)')
 })
 
-test('a card menu has Rename too, and the card shows the new title; Use the file name brings the old one back', async ({ page }, info) => {
+test('a card menu has Fix this video too, and the card shows the new title; Use the file name brings the old one back', async ({ page }, info) => {
     await page.goto('/chat/-1001')
     const first = page.locator('.card').first()
     await expect(first).toBeVisible()
     await expect(first.locator('.card-name')).not.toHaveText('')
     const before = ((await first.locator('.card-name').textContent()) ?? '').trim()
     await menuOf(page, first)
-    await page.getByRole('button', { name: /^Rename/ }).click()
+    await page.getByRole('button', { name: /^Fix this video/ }).click()
     await expect(sheet(page)).toBeVisible()
     await expect(field(page)).toHaveValue(before)
     await field(page).fill('Menu Renamed')
@@ -159,10 +161,55 @@ test('a card menu has Rename too, and the card shows the new title; Use the file
     await expect(page.locator('.card-name', { hasText: 'Menu Renamed' })).toHaveCount(1)
     await shot(page, 'card', info)
     await menuOf(page, page.locator('.card', { hasText: 'Menu Renamed' }))
-    await page.getByRole('button', { name: /^Rename/ }).click()
+    await page.getByRole('button', { name: /^Fix this video/ }).click()
     await sheet(page).getByRole('button', { name: 'Use the file name' }).click()
+    await sheet(page).getByRole('button', { name: 'Save' }).click()
     await expect(page.locator('.card-name', { hasText: 'Menu Renamed' })).toHaveCount(0)
     await expect(page.locator('.card-name', { hasText: before }).first()).toBeVisible()
+})
+
+test('No match is one of the three choices, marked when stored, kept over a reload, and Automatic takes it off', async ({ page }) => {
+    await page.goto('/video/-1001/1')
+    await titleOf(page)
+    await rename(page).click()
+    const choice = (name: RegExp) => sheet(page).getByRole('radio', { name })
+    // Nothing stored: Automatic is the marked one, and the report is not there without its inbox.
+    await expect(choice(/^Automatic/)).toHaveAttribute('aria-checked', 'true')
+    await expect(sheet(page).getByRole('checkbox')).toHaveCount(0)
+    await choice(/^No match/).click()
+    await expect(choice(/^No match/)).toHaveAttribute('aria-checked', 'true')
+    await sheet(page).getByRole('button', { name: 'Save' }).click()
+    await expect(sheet(page)).toBeHidden()
+    await page.reload()
+    await titleOf(page)
+    await rename(page).click()
+    await expect(choice(/^No match/)).toHaveAttribute('aria-checked', 'true')
+    // Saved with nothing touched, it stays as it is.
+    await expect(sheet(page).getByRole('button', { name: 'Save' })).toBeDisabled()
+    await choice(/^Automatic/).click()
+    await sheet(page).getByRole('button', { name: 'Save' }).click()
+    await page.reload({ waitUntil: 'domcontentloaded' })
+    await titleOf(page)
+    await rename(page).click()
+    await expect(choice(/^Automatic/)).toHaveAttribute('aria-checked', 'true')
+})
+
+test('Choose the right title opens the list over the sheet; Escape closes the list first, then the sheet', async ({ page }) => {
+    await page.goto('/video/-1001/1')
+    await titleOf(page)
+    await rename(page).click()
+    const choose = sheet(page).getByRole('radio', { name: /^Choose the right title/ })
+    await choose.click()
+    const list = page.locator('dialog.poster-picker')
+    await expect(list).toBeVisible()
+    await page.keyboard.press('Escape')
+    await expect(list).toBeHidden()
+    await expect(sheet(page)).toBeVisible()
+    await expect(choose).toBeFocused()
+    // Nothing was picked: the match is as it was.
+    await expect(sheet(page).getByRole('radio', { name: /^Automatic/ })).toHaveAttribute('aria-checked', 'true')
+    await page.keyboard.press('Escape')
+    await expect(sheet(page)).toBeHidden()
 })
 
 test('a second tab opened later reads the rename the first one kept (one tab at a time uses the account)', async ({ context, page }) => {
@@ -201,7 +248,7 @@ test('with storage refused the rename still holds for the session, with no error
 
 test.describe('on the TV', () => {
     test.use({ viewport: { width: 1920, height: 1080 } })
-    test('the remote reaches Rename, the field takes the keys, Back closes it, and the title shows after Save', async ({ page }, info) => {
+    test('the remote reaches Fix, the field takes the keys, Back closes it, and the title shows after Save', async ({ page }, info) => {
         test.skip(info.project.name !== 'chromium', 'the TV layout is one form: run once')
         await page.addInitScript(() => localStorage.setItem('tmplayer-layout', 'tv'))
         await page.goto('/video/-1001/1')

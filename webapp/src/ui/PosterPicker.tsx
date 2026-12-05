@@ -1,9 +1,8 @@
-// "Choose the right poster": a dialog listing the TMDB titles a video could be (poster, title, year,
-// language, a line of story; the one on show marked). Choosing one stores it for the video
-// (store.ts setPick) and every card, the hero and the video's page redraw with it at once. One
-// dialog for the whole page, opened from a card's menu and from a video's page. Keyboard and
-// remote: the first title takes focus, Up and Down walk the list, Enter picks, Escape (Back) closes
-// and the focus goes back to where it was; a failure says so with Try again.
+// "Choose the right title": a dialog listing the TMDB titles a video could be (poster, title, year,
+// language, a line of story; the one on show marked), opened over "Fix this video" (FixSheet.tsx),
+// which takes the choice and writes it with the rest of the sheet on Save. Keyboard and remote: the
+// first title takes focus, Up and Down walk the list, Enter picks, Escape (Back) closes this list
+// only and the focus goes back to the line that opened it; a failure says so with Try again.
 import { createEffect, createResource, createSignal, For, on, onCleanup, Show } from 'solid-js'
 import { t } from '../i18n'
 import { pickOf, setPick, settings } from '../store'
@@ -12,10 +11,29 @@ import { answer, askOf, ChoicesError, loadChoices, loadFile, type Choice } from 
 import type { VideoItem } from '../tg/types'
 import { dot } from './dot'
 
+/** A title chosen in the list, for the sheet that opened it. */
+export interface Chosen {
+    pick: { id: number; kind: 'film' | 'show' }
+    /** The title and year, for the sheet's line. */
+    label: string
+    /** The other videos of the title the viewer ticked "Also use it for..." for. */
+    others: VideoItem[]
+}
+
+/** What the sheet that opens the list does with its answer: it is written with the rest on its Save. */
+export interface Draft {
+    onChoose: (chosen: Chosen) => void
+    /** "Back to automatic", offered while the sheet's match is a pick. */
+    onReset?: () => void
+}
+
 interface Target {
     item: VideoItem
     /** Other videos of the title in this chat, for "Also use it for...". */
     others: VideoItem[]
+    draft?: Draft
+    /** Where the focus was, to give it back when the list closes. */
+    back: Element | null
 }
 
 const [target, setTarget] = createSignal<Target | null>(null)
@@ -26,10 +44,13 @@ export function notePool(chatId: number, items: readonly VideoItem[]) {
     pool = { chatId, items }
 }
 
-/** Opens the picker for `item`; `extra` is more videos of its title the page knows (a show's episodes). */
-export function openPosterPicker(item: VideoItem, extra: readonly VideoItem[] = []) {
+/**
+ * Opens the picker for `item`; `extra` is more videos of its title the page knows (a show's
+ * episodes). With `draft` the choice goes to the sheet that opened it; without, it is stored at once.
+ */
+export function openPosterPicker(item: VideoItem, extra: readonly VideoItem[] = [], draft?: Draft) {
     const held = pool && pool.chatId === item.chatId ? pool.items : []
-    setTarget({ item, others: sameTitle(item, [...held, ...extra]) })
+    setTarget({ item, others: sameTitle(item, [...held, ...extra]), draft, back: document.activeElement })
 }
 
 type Load = { kind: 'ok'; choices: Choice[] } | { kind: 'off' } | { kind: 'failed' }
@@ -129,20 +150,26 @@ export function PosterPicker() {
         queueMicrotask(() => (list?.querySelector<HTMLElement>('.choice-row, .link') ?? dialog.querySelector<HTMLElement>('button'))?.focus())
     })
 
-    const close = () => setTarget(null)
+    const close = () => {
+        const back = target()?.back
+        setTarget(null)
+        if (back instanceof HTMLElement && back.isConnected) queueMicrotask(() => back.focus())
+    }
     const files = (item: VideoItem) => [item, ...(alsoOthers() ? target()!.others : [])]
     const choose = (c: Choice) => {
         const now = target()
         if (!now || chosen) return
         chosen = true
-        setPick(files(now.item), { id: c.id, kind: c.kind })
+        if (now.draft) now.draft.onChoose({ pick: { id: c.id, kind: c.kind }, label: c.year ? `${c.title} (${c.year})` : c.title, others: alsoOthers() ? now.others : [] })
+        else setPick(files(now.item), { id: c.id, kind: c.kind })
         close()
     }
     const reset = () => {
         const now = target()
         if (!now || chosen) return
         chosen = true
-        setPick(files(now.item), null)
+        if (now.draft) now.draft.onReset?.()
+        else setPick(files(now.item), null)
         close()
     }
     const walk = (e: KeyboardEvent) => {
@@ -168,7 +195,7 @@ export function PosterPicker() {
             <Show when={target()}>
                 {(now) => (
                     <>
-                        <h2 id="poster-picker-title">{t('poster.choose')}</h2>
+                        <h2 id="poster-picker-title">{t('fix.picked')}</h2>
                         <p class="muted small">{t('poster.note')}</p>
                         <Show when={load()?.kind === 'ok' && now().others.length > 0}>
                             <label class="choice-others">
@@ -216,7 +243,7 @@ export function PosterPicker() {
                             </Show>
                         </div>
                         <div class="confirm-buttons">
-                            <Show when={pickOf(now().item.chatId, now().item.messageId)}>
+                            <Show when={now().draft ? now().draft!.onReset : pickOf(now().item.chatId, now().item.messageId)}>
                                 <button class="link" type="button" onClick={reset}>{t('poster.reset')}</button>
                             </Show>
                             <button class="link" type="button" onClick={close}>{t('common.cancel')}</button>

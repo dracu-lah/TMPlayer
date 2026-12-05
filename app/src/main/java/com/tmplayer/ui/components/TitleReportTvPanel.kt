@@ -25,7 +25,8 @@ import com.tmplayer.ui.theme.Tone
 import com.tmplayer.ui.theme.floatingSurface
 
 /**
- * "Wrong title?" (N1) under a remote: the same words as the phone's dialog ([TitleReportBody]) in
+ * The title report (N1) under a remote, opened by "Fix this video" when its report was ticked: the
+ * same words as the phone's dialog ([TitleReportBody]) in
  * the television's own panel. Nothing is typed. The remote starts on No thanks, the press that
  * changes nothing; Up walks the two ticks, and Send works only once the first is on. After a send
  * the short code is shown large, for the viewer to read out.

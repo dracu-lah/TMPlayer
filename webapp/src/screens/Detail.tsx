@@ -14,8 +14,7 @@ import { TmdbMark } from '../ui/TmdbMark'
 import { TitleLogo } from '../ui/TitleLogo'
 import { openTrailer } from '../ui/TrailerSheet'
 import { inApp, isValidKey, watchUrl } from '../ui/trailer'
-import { openPosterPicker } from '../ui/PosterPicker'
-import { canReportTitle, openRename, reportTitle } from '../ui/renameTarget'
+import { openFix } from '../ui/fixTarget'
 import { StarButton } from './Chats'
 import { loadThumb } from './thumbs'
 import { answer, askOf, followAnimeGuide, loadBackdropLightFirst, loadExtras, loadPoster, withAnimeGuide, type Answer, type AnimeGuide, type Extras } from './posters'
@@ -223,6 +222,7 @@ function Page(props: { item: VideoItem; info: WatchInfo | null; infoSettled: boo
     onCleanup(() => setPageName(null))
     // Every copy of this video: a rename is written to all of them, so it holds whichever one a card shows.
     const copyItems = () => props.info?.group.length ? props.info.group : (props.info?.copies.map((c) => c.item) ?? [])
+    const fix = () => openFix(item, props.info?.title || item.title, copyItems(), props.info?.seasons.flatMap((s) => s.episodes.map((e) => e.item)) ?? [])
     const ep = () => props.info?.episode ?? null
     const episodeName = () => extras()?.episode?.name || ep()?.name || ''
     const resolution = () => props.info?.quality ?? (props.info?.height ? `${props.info.height}p` : '')
@@ -404,15 +404,8 @@ function Page(props: { item: VideoItem; info: WatchInfo | null; infoSettled: boo
                         <Round icon={Clock01Icon} label={t('detail.round_watch_later')} on={later()} onClick={() => setLater(item, !later())} />
                         {/* One of the viewer's named lists (HX43): kept by name, so a restricted chat's video goes in one too. */}
                         <Round icon={LeftToRightListBulletIcon} label={t('detail.round_list')} on={inAList()} onClick={() => openListPicker(item)} />
-                        {/* Beside the other repairs a wrong poster is fixed by: TMDB's titles for this name, one chosen. */}
-                        <Show when={settings().posters}>
-                            <Round icon={Search01Icon} label={t('poster.round')} onClick={() => openPosterPicker(item, props.info?.seasons.flatMap((s) => s.episodes.map((e) => e.item)) ?? [])} />
-                        </Show>
-                        {/* Rename: the title the viewer wants to see (the apps' Rename), kept for every copy and carried by the sync file. Wrong title? (WB28) shows only once its inbox is registered. */}
-                        <Round icon={Edit02Icon} label={t('grid.rename')} popup onClick={() => openRename(item, props.info?.title || item.title, copyItems())} />
-                        <Show when={canReportTitle()}>
-                            <Round icon={InformationCircleIcon} label={t('titles.menu')} popup onClick={() => reportTitle(item, props.info?.title || item.title, copyItems())} />
-                        </Show>
+                        {/* Fix this video (the apps' one sheet): the name, the poster match (automatic, a TMDB title the viewer picks, none) and the title report once its inbox exists, kept for every copy and carried by the sync file. */}
+                        <Round icon={Edit02Icon} label={t('fix.round')} popup onClick={fix} />
                         {/* A trailer plays in YouTube's own player in a sheet, which loads only after this press (ui/TrailerSheet.tsx); with Play trailers in TMPlayer off it is a link to YouTube in another tab. A key that is not a YouTube id is never offered. */}
                         <Show when={isValidKey(extras()?.trailer) ? extras()!.trailer! : undefined} keyed>
                             {(key) => (
@@ -431,7 +424,7 @@ function Page(props: { item: VideoItem; info: WatchInfo | null; infoSettled: boo
                                 <span>{t(w() === 'off' ? 'poster.why_off' : w() === 'unread' ? 'poster.why_name_none' : 'poster.why_nothing')}</span>
                                 <Show
                                     when={w() === 'off'}
-                                    fallback={<button type="button" class="link" onClick={() => openPosterPicker(item, props.info?.seasons.flatMap((s) => s.episodes.map((e) => e.item)) ?? [])}>{t('poster.why_fix')}</button>}
+                                    fallback={<button type="button" class="link" onClick={fix}>{t('poster.why_fix')}</button>}
                                 >
                                     <button type="button" class="link" onClick={() => setSetting('posters', true)}>{t('poster.why_off_action')}</button>
                                 </Show>

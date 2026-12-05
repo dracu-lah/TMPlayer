@@ -471,7 +471,7 @@ Two choke points, one rule each:
 | Player media session and controls (Media3, `PlayerActivity`) | its own private metadata (the app's name) while hidden or while the app lock asks on open; the player closes on start when `lockedNow()` and before a switch |
 | Recents thumbnail | while the open profile has a PIN: Android 13 and later `setRecentsScreenshotEnabled(false)`; below 13 `FLAG_SECURE`, which also blocks screenshots, screen recording and some casting of that window (MainActivity and PlayerActivity); off when the open profile has no PIN |
 | Trailers, offline downloads | drawn inside `ProfilesGate`, keyed on the open profile: a switch or a lock closes them |
-| "Wrong title?" and the toasts (`TopMessageHost`) | where they always were, over everything, but only while the open profile's shell shows (`profileShellShown`); "Wrong title?" keyed on the open profile |
+| The title report (from Fix this video) and the toasts (`TopMessageHost`) | where they always were, over everything, but only while the open profile's shell shows (`profileShellShown`); the report keyed on the open profile |
 | Launcher shortcuts (WP-42) | Continue watching, Search and Downloads hold nothing of a profile; the last chat's shortcut names the chat only while `LauncherShortcuts.hiddenFor` is false (no PIN on the open profile, not hidden, no lock over the app, the lock read, outside writes allowed), followed process wide by `LauncherShortcuts.follow` (the lock, `ProfileUnlock.hidden()` and `ProfileUnlock.activeHasPin()`, so a PIN set now hides it at once) and on every switch; taking it off rewrites every copy, a copy pinned to the home screen too, as "Last chat" with no chat in its intent (`updateShortcuts`, SEC2-03), then removes the dynamic one |
 | Share target (text shared to TMPlayer) | capped at 8,000 characters and handed as a link to `LinkRequests`, which opens only behind the lock and the profile gate |
 | App lock's fingerprint or face (WP-41) | the app lock's own pad only, never Settings, sign out, profile PINs or the kids lock; Class 3 (strong) biometrics only (`BiometricPrompter.AUTHENTICATORS`, SEC2-07): a Class 2 2D camera face unlock may accept a photo, so a phone with only that sees no row (user decided strong only, 2026-11-24; a person who had it on and now has only a weaker sensor keeps the row off with a line saying the PIN is used, and the pad never offers the sensor); each prompt answers only while it is the open one (SEC2-06) |
@@ -492,7 +492,7 @@ Two choke points, one rule each:
   wipe `desktopForgetProfile`, the app lock's PIN). `DesktopShell` draws `DesktopProfilesGate` (the shared `ProfilesGate`, the arrow keys moving the focus in the picker and its panels when nothing focused took them) around the
   window's content; `ShellState` is built again for each open profile (full screen carries over),
   so no page, chat, player or search of one profile is drawn for the next. The trailer host,
-  "Wrong title?" and the toasts show only while `profileShellShown`. Add to a list lives inside
+  The title report and the toasts show only while `profileShellShown`. Add to a list lives inside
   the gate (`GatedShell`), so a lock or a switch takes an open picker down; Home's offline
   downloads are read for the open profile's shell and forgotten on a switch
   (`rememberOfflineHome`). Every other host, menu, sheet, palette, drop target and the player is
