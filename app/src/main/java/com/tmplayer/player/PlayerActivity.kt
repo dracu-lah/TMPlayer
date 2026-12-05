@@ -2155,6 +2155,9 @@ class PlayerActivity : FragmentActivity(), TrackPickerHost {
         // nothing here is worth restoring: the resume position lives on disk.
         super.onCreate(null)
         lastPortrait = resources.configuration.orientation == Configuration.ORIENTATION_PORTRAIT
+        // The television's subtitle browser asks the storage service for its roots: made off the main
+        // thread now, so the picker finds it ready (a slow SD card or a stalled USB drive must not freeze the UI).
+        if (FormFactor.isTv(this)) lifecycleScope.launch(Dispatchers.IO) { val _ = runCatching { browseAccess } }
         // An update that installs while this is open (picture in picture, the sound playing on)
         // ends the process: the place is written first (HX5).
         com.tmplayer.data.SelfInstaller.addBeforeInstall(saveBeforeInstall)

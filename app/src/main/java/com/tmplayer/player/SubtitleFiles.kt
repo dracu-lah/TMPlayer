@@ -119,7 +119,7 @@ class SubtitleFiles(
 
     /** Loads a file the browser listed, checked again just now ([SubtitleBrowser.resolveFile]). */
     fun loadPath(file: SubtitleBrowser.Resolved) {
-        loadFrom({ file.name }, { java.io.FileInputStream(file.path) })
+        loadFrom({ file.name }, { SubtitleBrowser.openChecked(file.path) })
     }
 
     /** Opens the document picker. Every file is offered; the extension is checked on the way back. */

@@ -17,8 +17,12 @@ import java.util.Locale
  */
 class SubtitleBrowser(private val fs: BrowseFs, val roots: List<BrowseRoot>) {
 
-    /** The roots' real paths (links resolved), fixed when the browser is made; a root that does not resolve is dropped. */
-    private val allowed: List<String> = roots.mapNotNull { root -> fs.canonical(root.path)?.let(::trimEnd) }
+    /**
+     * The roots' real paths (links resolved); a root that does not resolve is dropped. Worked out on
+     * first use, which is [list] or [resolveFile] on a background thread: a stalled USB drive or a slow
+     * SD card must not block the main thread when the browser is made.
+     */
+    private val allowed: List<String> by lazy { roots.mapNotNull { root -> fs.canonical(root.path)?.let(::trimEnd) } }
 
     /** A folder as listed: the screen shows [name] and opens [path]. */
     data class Folder(val name: String, val path: String)
@@ -73,7 +77,6 @@ class SubtitleBrowser(private val fs: BrowseFs, val roots: List<BrowseRoot>) {
             if (!isUsableName(name)) continue
             val shown = displayName(name) ?: continue
             if (e.directory) {
-                if (folders.size + files.size >= MAX_SHOWN) { cut = true; break }
                 // A link is followed only to a place inside the roots, and opened by its real path,
                 // so a link back to a parent is just that parent and never a longer and longer path.
                 val path = if (e.symlink) {
@@ -90,7 +93,6 @@ class SubtitleBrowser(private val fs: BrowseFs, val roots: List<BrowseRoot>) {
                     val target = fs.canonical(join(real, name))?.let(::trimEnd) ?: continue
                     if (!insideRoots(target)) continue
                 }
-                if (folders.size + files.size >= MAX_SHOWN) { cut = true; break }
                 val size = e.size.coerceAtLeast(0)
                 val note = when {
                     ExternalSubtitle.extensionOf(name) == "sub" && name.dropLast(4).lowercase(Locale.ROOT) in idxStems -> Note.VobSub
@@ -103,6 +105,12 @@ class SubtitleBrowser(private val fs: BrowseFs, val roots: List<BrowseRoot>) {
         }
         folders.sortWith(Comparator { a, b -> compareNatural(a.name, b.name) })
         files.sortWith(Comparator { a, b -> compareNatural(a.name, b.name) })
+        // Cut after sorting, so a huge folder shows its first entries by name, not an arbitrary few in disk order.
+        if (folders.size + files.size > MAX_SHOWN) {
+            cut = true
+            val shownFolders = folders.take(MAX_SHOWN)
+            return Listing.Ok(shownFolders, files.take(MAX_SHOWN - shownFolders.size), cut)
+        }
         return Listing.Ok(folders, files, cut)
     }
 
@@ -144,6 +152,19 @@ class SubtitleBrowser(private val fs: BrowseFs, val roots: List<BrowseRoot>) {
         const val MAX_NAME = 120
 
         private const val SCAN_NAME = 1024
+
+        /**
+         * Opens [path] (already resolved by [resolveFile]) and checks it again once it is open: a
+         * parent folder swapped for a link between the check and the open makes the real path
+         * differ, and the stream is closed and refused (null). Null too when it cannot be opened.
+         */
+        fun openChecked(path: String): java.io.InputStream? {
+            val stream = runCatching { java.io.FileInputStream(path) }.getOrNull() ?: return null
+            val still = runCatching { java.io.File(path).canonicalPath }.getOrNull()
+            if (still == path) return stream
+            runCatching { stream.close() }
+            return null
+        }
 
         private fun trimEnd(path: String): String = if (path.length > 1) path.trimEnd('/') else path
 
