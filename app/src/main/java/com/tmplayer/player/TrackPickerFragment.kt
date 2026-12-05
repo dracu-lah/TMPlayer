@@ -9,6 +9,7 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
@@ -832,7 +833,7 @@ class TrackPickerFragment : Fragment() {
                 }
             }
             SegmentsLabel(L.tracksSubtitleSize)
-            Segments(SubtitleSize.entries.map { it.label }, SubtitleSize.entries.indexOf(style.size)) {
+            Segments(SubtitleSize.entries.map { it.shortLabel }, SubtitleSize.entries.indexOf(style.size)) {
                 change(host.subtitleStyleNow().copy(size = SubtitleSize.entries[it], sizePercent = 0))
             }
             SegmentsLabel(L.tracksSubtitlePosition)
@@ -929,9 +930,14 @@ class TrackPickerFragment : Fragment() {
     @Composable
     private fun Segments(labels: List<String>, selected: Int, onPick: (Int) -> Unit) {
         val segmentTick = com.tmplayer.ui.components.rememberStepTick()
-        SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth().padding(horizontal = ADJUST_PAD).padding(bottom = 12.dp)) {
+        // Equal height (T5): one label that wrapped made its own box taller than its neighbours'.
+        SingleChoiceSegmentedButtonRow(
+            Modifier.fillMaxWidth().padding(horizontal = ADJUST_PAD).padding(bottom = 12.dp)
+                .height(androidx.compose.foundation.layout.IntrinsicSize.Min),
+        ) {
             labels.forEachIndexed { index, label ->
                 SegmentedButton(
+                    modifier = Modifier.fillMaxHeight(),
                     selected = index == selected,
                     onClick = { if (index != selected) segmentTick(); onPick(index) },
                     shape = SegmentedButtonDefaults.itemShape(index, labels.size),

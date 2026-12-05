@@ -39,9 +39,9 @@ class BrightnessPageTest {
     }
 
     @Test
-    fun theLineSitsBesidePlayerVolumeAndIsAPhonesOnly() {
+    fun theLineEndsThePictureGroupJustAbovePlayerVolumeAndIsAPhonesOnly() {
         val phone = PlayerMenu.phoneEntries(pictureInPicture = false, openInAnotherApp = false, saveToDownloads = false, markWatched = false, playerVolume = true, brightness = true)
-        assertEquals(phone.indexOf(PhoneMenuEntry.PlayerVolume) + 1, phone.indexOf(PhoneMenuEntry.Brightness))
+        assertEquals(phone.indexOf(PhoneMenuEntry.Brightness) + 1, phone.indexOf(PhoneMenuEntry.PlayerVolume))
         assertTrue(PhoneMenuEntry.Brightness !in PlayerMenu.phoneEntries(pictureInPicture = false, openInAnotherApp = false, saveToDownloads = false, markWatched = false, playerVolume = true))
         assertTrue(PlayerMenuEntry.entries.none { it.name == "Brightness" })
     }

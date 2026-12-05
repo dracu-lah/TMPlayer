@@ -45,6 +45,7 @@ import com.tmplayer.data.MediaItem
 import com.tmplayer.data.VideoCopies
 import com.tmplayer.ui.browse.copyDetail
 import com.tmplayer.ui.browse.copyHeading
+import com.tmplayer.ui.browse.copyTagNotes
 import com.tmplayer.i18n.Translator
 import com.tmplayer.ui.components.ChoiceLine
 import com.tmplayer.ui.components.ChoiceLazyList
@@ -971,8 +972,16 @@ internal fun CopiesSheet(
     val touch = isTouch()
     val focus = remember { FocusRequester() }
     val spans = remember(copies) { VideoCopies.spansChats(copies) }
+    // One plain line per tag the copies carry, so rows that differ by "WEB-DL", "HDRip" or "AV1" say what that is.
+    val notes = remember(copies) { copyTagNotes(copies, s) }
     ChoiceSheet(title = s.playerCopies, note = s.playerCopiesNote, onDismiss = onClose, onClose = onClose, ignoreRelease = !touch, fullScreen = true) {
         ChoiceList {
+            if (notes.isNotEmpty()) {
+                Column(Modifier.padding(bottom = 12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                    Text(s.detailCopyTagsHeading, style = MaterialTheme.typography.labelLarge, color = Tone.text)
+                    notes.forEach { line -> Text(line, style = MaterialTheme.typography.bodyMedium, color = Tone.muted) }
+                }
+            }
             copies.forEach { copy ->
                 val here = copy.id == playing
                 // The upload is ticked only while no Telegram copy stands in for it.

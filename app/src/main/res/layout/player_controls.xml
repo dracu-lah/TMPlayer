@@ -159,6 +159,20 @@
             android:tint="@color/player_control_icon"
             android:visibility="gone" />
 
+        <!-- Picture shape (T5), where a thumb finds it on an upright phone: the row has no room for it
+             there, and the only other way was More. Shown by PlayerControls while the row does not carry it. -->
+        <ImageButton
+            android:id="@+id/control_shape_top"
+            android:layout_width="48dp"
+            android:layout_height="48dp"
+            android:background="@drawable/bg_control_button"
+            android:contentDescription="Picture shape"
+            android:padding="12dp"
+            android:scaleType="fitCenter"
+            android:src="@drawable/ic_shape_fit"
+            android:tint="@color/player_control_icon"
+            android:visibility="gone" />
+
         <ImageButton
             android:id="@+id/control_more"
             android:layout_width="48dp"

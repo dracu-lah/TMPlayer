@@ -69,6 +69,11 @@ class PlayerGestures(
     private val onHold: (holding: Boolean) -> Unit = {},
     /** A single tap on the picture, which raises or drops the controls. */
     private val onTapControls: () -> Unit = {},
+    /**
+     * A single tap on the bare picture at these window coordinates, offered before it raises or drops
+     * the controls: true when it was answered (a tap on the place of a hidden button, [HiddenTap]).
+     */
+    private val onTapAt: (Float, Float) -> Boolean = { _, _ -> false },
     /** Play or pause from the picture: a double tap in the middle, or a tap under that setting. */
     private val onTogglePlay: (fromSingleTap: Boolean) -> Unit = {},
     /** True when a touch at these window coordinates lands on the controls, not the picture. */
@@ -178,6 +183,7 @@ class PlayerGestures(
             override fun onSingleTapConfirmed(event: MotionEvent): Boolean {
                 if (scaling || holding || dragKind != DRAG_NONE) return false
                 if (counter.isLive(SystemClock.uptimeMillis())) return true
+                if (!controlsVisible && onTapAt(event.rawX, event.rawY)) return true
                 if (prefs.tapPlaysPauses) onTogglePlay(true) else onTapControls()
                 return true
             }
