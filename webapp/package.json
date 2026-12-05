@@ -2,7 +2,7 @@
   "name": "tmplayer-webapp",
   "private": true,
   "type": "module",
-  "packageManager": "pnpm@11.1.2",
+  "packageManager": "pnpm@12.26.0",
   "engines": {
     "node": ">=22"
   },
@@ -33,7 +33,7 @@
     "@mediabunny/aac-encoder": "1.66.5",
     "@mediabunny/ac3": "1.66.5",
     "@mediabunny/dts": "1.66.5",
-    "@mtcute/web": "0.32.9",
+    "@mtcute/web": "0.32.8",
     "@noble/hashes": "2.4.0",
     "@solid-primitives/i18n": "2.2.1",
     "@solidjs/router": "1.0.3",
