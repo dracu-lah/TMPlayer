@@ -98,14 +98,15 @@
   } else if (L === "scene" || L === "tscene") {
     const pic = img(spec.scene, "bg");
     if (spec.position) pic.style.objectPosition = spec.position;
-    el("div", "shade", canvas, { background: `linear-gradient(180deg, rgba(6,6,10,0.82) 0%, rgba(6,6,10,0.45) ${spec.shadeTo || 30}%, rgba(6,6,10,0) ${(spec.shadeTo || 30) + 18}%)` });
+    if (spec.transform) pic.style.transform = spec.transform;
+    el("div", "shade", canvas, { background: `linear-gradient(180deg, rgba(6,6,10,0.9) 0%, rgba(6,6,10,0.62) ${spec.shadeTo || 30}%, rgba(6,6,10,0) ${(spec.shadeTo || 30) + 18}%)` });
     if (L === "scene") caption(118, spec.title, spec.sub);
     else caption(56, spec.title, spec.sub, 84, 40);
   } else if (L === "tablet") {
     img(BG(spec.bg), "bg");
     caption(56, spec.title, spec.sub, 84, 40);
-    const width = spec.width || 1240;
-    device({ left: (1920 - width) / 2, top: spec.top || 262, width, pad: 24, radius: 52, inner: 30, shot: spec.shot, status: true, statusRatio: 0.025 });
+    const width = spec.width || 1180;
+    device({ left: (1920 - width) / 2, top: spec.top || 250, width, pad: 24, radius: 52, inner: 30, shot: spec.shot, status: true, statusRatio: 0.025 });
   } else if (L === "feature") {
     const pic = img(spec.scene, "bg");
     if (spec.position) pic.style.objectPosition = spec.position;

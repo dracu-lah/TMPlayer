@@ -5,7 +5,8 @@
 
 Serves the repository root on 127.0.0.1 (Chromium will not load web fonts into a file:// page),
 opens src/shot.html?id=<id> at the image's exact size, and checks the PNG it wrote is that size.
-TV screenshots are not drawn here: they are the unaltered 1920x1080 captures, copied byte for byte
+TV screenshots are not drawn here: they are the unaltered 1920x1080 captures, only their unused alpha
+channel dropped losslessly
 (see COPIES). Play's feature graphic and TV banner take no alpha, so those two are flattened to
 8 bit RGB losslessly with ImageMagick. Global rule: Chromium, never Google Chrome.
 """
@@ -14,7 +15,6 @@ from __future__ import annotations
 import http.server
 import json
 import re
-import shutil
 import struct
 import subprocess
 import sys
@@ -30,12 +30,12 @@ NO_ALPHA = {"feature-graphic", "feature-graphic-tv", "tv-banner"}
 # Unaltered TV captures: build/shots/tv/<name>.png -> tv/<file>.
 COPIES = [
     ("home", "tv/01-home.png"),
-    ("series", "tv/02-series.png"),
-    ("player", "tv/03-player.png"),
-    ("chat", "tv/04-chat.png"),
-    ("detail", "tv/05-detail.png"),
+    ("chat", "tv/02-chat.png"),
+    ("series", "tv/03-series.png"),
+    ("player", "tv/04-player.png"),
+    ("picker", "tv/05-subtitles.png"),
     ("search", "tv/06-search.png"),
-    ("picker", "tv/07-subtitles.png"),
+    # "detail" is left out until the demo file name stops looking like a release name (review.md).
 ]
 
 
@@ -91,7 +91,8 @@ def main() -> int:
             source = ROOT / "build" / "shots" / "tv" / f"{name}.png"
             if source.exists():
                 (HERE / target).parent.mkdir(parents=True, exist_ok=True)
-                shutil.copyfile(source, HERE / target)
+                # Same pixels, alpha channel dropped losslessly: Play wants 24 bit PNG for TV shots.
+                subprocess.run(["magick", str(source), "-alpha", "off", "-depth", "8", "-type", "TrueColor", f"PNG24:{HERE / target}"], check=True)
                 print(f"copy {target}  {'x'.join(map(str, png_size(HERE / target)))}")
     return 1 if failed else 0
 
