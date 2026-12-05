@@ -1,5 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
-<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+<manifest xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:tools="http://schemas.android.com/tools">
 
     <!--
       Built for a D-pad first, but leanback stays optional: a phone reports no leanback feature at
@@ -260,6 +261,17 @@
             android:name=".player.PlaybackService"
             android:exported="false"
             android:foregroundServiceType="mediaPlayback" />
+
+        <!--
+          Media3 once declared this receiver in its own manifest (1.27.1 shipped it), and a media
+          button pressed with no session alive made it throw "Could not find any Service that
+          handles any of the actions" and end the app (Sentry TMPLAYER-ANDROID-9, 25 events on a
+          phone and a set-top box). Removed from the merged manifest whoever declares it: the live
+          session takes the buttons itself and there is no service for a receiver to start.
+        -->
+        <receiver
+            android:name="androidx.media3.session.MediaButtonReceiver"
+            tools:node="remove" />
 
         <!--
           Keeps a DLNA cast alive with the screen off (HX40): the cast server lives in the player,
