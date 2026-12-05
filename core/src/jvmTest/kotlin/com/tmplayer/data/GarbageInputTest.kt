@@ -247,6 +247,22 @@ class GarbageInputTest {
         assertNoFailures()
     }
 
+    /** The Supporter cache file (T10b): device-local, but cut short or written by anything. Garbage is never a Supporter. */
+    @Test
+    fun supporterRecordNeverThrows() {
+        for (text in texts) {
+            survive("SupporterRecord", text) {
+                val record = SupporterRecord.decode(text)
+                if (record != null) check(SupporterRecord.decode(record.encode()) == record)
+                SupporterCache.status(record, text.length.toLong())
+            }
+            survive("SupporterRecord v1", text) {
+                SupporterRecord.decode("v=1\nowned=$text\nconfirmed=$text")
+            }
+        }
+        assertNoFailures()
+    }
+
     /** iOS's kept log reads TDLib's own log file back (KeptLog): cut short, or written by anything. */
     @Test
     fun keptLogLinesNeverThrow() {
