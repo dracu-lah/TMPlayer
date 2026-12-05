@@ -2874,6 +2874,9 @@ class PlayerActivity : FragmentActivity(), TrackPickerHost {
         val heapMb = manager.memoryClass
         return when {
             manager.isLowRamDevice || heapMb < LOW_HEAP_MB -> LOW_RAM_BUFFER_BYTES
+            // A 32-bit process on about 2 GB, whatever heap it is given (TMP-8H4B): the device's
+            // memory, not the heap, is what ran out.
+            com.tmplayer.data.LowEndProbe.isMemoryTight(this) -> LOW_RAM_BUFFER_BYTES
             // A TV stick or box reports a roomy heap but has 1 to 2 GB in all, shared with the
             // decoder and the picture: 1.27.1's 20 MB played there, the 64 MB that followed lagged.
             FormFactor.isTv(this) && heapMb < LARGE_HEAP_MB -> LOW_RAM_BUFFER_BYTES
@@ -3106,7 +3109,8 @@ class PlayerActivity : FragmentActivity(), TrackPickerHost {
         val backend: EngineBackend = when (kind) {
             com.tmplayer.data.PlayerEngine.Vlc -> {
                 val manager = getSystemService(Context.ACTIVITY_SERVICE) as? android.app.ActivityManager
-                val lowMemory = manager == null || manager.isLowRamDevice || manager.memoryClass < LOW_HEAP_MB
+                val lowMemory = manager == null || manager.isLowRamDevice || manager.memoryClass < LOW_HEAP_MB ||
+                    com.tmplayer.data.LowEndProbe.isMemoryTight(this)
                 val options = VlcOptions(hardwareDecoding = videoDecoder != com.tmplayer.data.VideoDecoder.Software, lowMemory = lowMemory, subtitleStyle = subtitleStyle)
                 VlcRuntime.backend(this, options) ?: run {
                     EngineAvailability.markLoadFailed(this)
@@ -3415,7 +3419,7 @@ class PlayerActivity : FragmentActivity(), TrackPickerHost {
         val failure = if (vlcRunning) {
             if (vlcStreamFailed) EngineFailure.Source else EngineFailure.Decoder
         } else {
-            EngineFailures.of(error.errorCode)
+            EngineFailures.of(error)
         }
         Log.w(START_TAG, "Engine ${running.key} failed (${failure.name}, ${error.errorCodeName}) on file $fileId")
         if (failure == EngineFailure.Decoder) {
@@ -4979,12 +4983,14 @@ class PlayerActivity : FragmentActivity(), TrackPickerHost {
         // constructor gets round to it.
         val maskHdr10Plus = HevcHdr10PlusMasker.affectedDevice(android.os.Build.MANUFACTURER, android.os.Build.MODEL)
         val fireTv = DeviceQuirks.isFireTv(this@PlayerActivity)
-        // Null on a normal device: NextLib's one thread per core, as before.
+        // Null on a normal device: NextLib's one thread per core, as before. A 32-bit process on
+        // about 2 GB counts as well (TMP-8H4B): each frame thread holds frames of its own, and
+        // that TV's FFmpeg on all four cores is what it was killed for memory beside.
         val ffmpegVideoThreads = com.tmplayer.data.LowEndDevice.softwareVideoThreads(
             Runtime.getRuntime().availableProcessors(),
-            com.tmplayer.data.LowEndProbe.isLowEnd(this@PlayerActivity),
+            com.tmplayer.data.LowEndProbe.isMemoryTight(this@PlayerActivity),
         )
-        if (ffmpegVideoThreads != null) Log.i(START_TAG, "Low-end device: FFmpeg video decodes on $ffmpegVideoThreads threads")
+        if (ffmpegVideoThreads != null) Log.i(START_TAG, "Low-end or tight memory device: FFmpeg video decodes on $ffmpegVideoThreads threads")
         // The remedy ladder's path for this build: decoder names left out, queueing, software first ([DecoderPolicy]).
         val policy = decoderPolicyForBuild().also {
             builtPolicy = it
@@ -6009,6 +6015,11 @@ class PlayerActivity : FragmentActivity(), TrackPickerHost {
                     if (!controlsShownOnStart) {
                         controlsShownOnStart = true
                         controls?.show()
+                        // The picture is up, so the loader's art is done with: on a tight device
+                        // Home's posters go too (up to an eighth of the heap in bitmaps that
+                        // nothing on screen shows) and come back from the disk on the way out
+                        // (TMP-8H4B, a 2 GB TV the system killed for memory).
+                        if (com.tmplayer.data.LowEndProbe.isMemoryTight(this@PlayerActivity)) Thumbnails.trim(everything = true)
                     }
                     // A video whose pieces stop at a gap says so as it starts, long enough to read.
                     if (!piecesNoticeShown) {
@@ -6076,6 +6087,8 @@ class PlayerActivity : FragmentActivity(), TrackPickerHost {
             // Worked out before anything else looks at the failure: the sheet shows the button
             // only when the other decoder can take this format.
             decoderPlan = DecoderSwitch.planFor(player, error)
+            // The failed decoder's own words, before any hop rebuilds the player (TMP-8H4B).
+            runCatching { traceRecorder.noteFacts(SessionFacts.decoderError(error)) }
             lastPlaybackError = error
             formatErrorPending = error
             // Refused as signed out: no retry or new id helps, and the sign in comes next (HX23).
@@ -6511,7 +6524,9 @@ class PlayerActivity : FragmentActivity(), TrackPickerHost {
      * exception rather than replacing it, so the error code alone would throw all of it away.
      */
     private fun friendlyError(error: PlaybackException): String =
-        specificCause(error) ?: byErrorCode(error)
+        // Media3's own words for a player that stopped moving name nothing a viewer can act on, and
+        // went to the log as an unmapped failure each time (TMP-8H4B).
+        if (EngineFailures.isStuckPlaying(error)) L.playerErrorStuck else specificCause(error) ?: byErrorCode(error)
 
     private fun specificCause(error: PlaybackException): String? {
         var cause: Throwable? = error.cause

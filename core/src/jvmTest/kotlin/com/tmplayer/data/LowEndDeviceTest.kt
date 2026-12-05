@@ -33,6 +33,23 @@ class LowEndDeviceTest {
     }
 
     @Test
+    fun aThirtyTwoBitProcessOnTwoGigabytesIsTight() {
+        // TMP-8H4B: the TCL TV, 2048 MB, armeabi-v7a only, not low end as a TV over 1.5 GiB.
+        assertFalse(LowEndDevice.isLowEnd(lowRamDevice = false, totalMemoryBytes = 2 * gib, tv = true))
+        assertTrue(LowEndDevice.tightMemory(lowEnd = false, process64Bit = false, totalMemoryBytes = 2 * gib))
+        assertTrue(LowEndDevice.tightMemory(lowEnd = false, process64Bit = false, totalMemoryBytes = 1_900_000_000L))
+        // The same memory in a 64-bit process, and a 32-bit one on 3 GB or more, stay as they were.
+        assertFalse(LowEndDevice.tightMemory(lowEnd = false, process64Bit = true, totalMemoryBytes = 2 * gib))
+        assertFalse(LowEndDevice.tightMemory(lowEnd = false, process64Bit = false, totalMemoryBytes = 2_900_000_000L))
+        assertFalse(LowEndDevice.tightMemory(lowEnd = false, process64Bit = false, totalMemoryBytes = 8 * gib))
+        // Low end is always tight; unknown or nonsense memory is not tight by itself.
+        assertTrue(LowEndDevice.tightMemory(lowEnd = true, process64Bit = true, totalMemoryBytes = 8 * gib))
+        assertFalse(LowEndDevice.tightMemory(lowEnd = false, process64Bit = false, totalMemoryBytes = null))
+        assertFalse(LowEndDevice.tightMemory(lowEnd = false, process64Bit = false, totalMemoryBytes = 0))
+        assertFalse(LowEndDevice.tightMemory(lowEnd = false, process64Bit = false, totalMemoryBytes = -1))
+    }
+
+    @Test
     fun lowEndIsMemoryNotAge() {
         // A 2 GB phone reports a little under 2 GiB.
         assertTrue(LowEndDevice.isLowEnd(lowRamDevice = false, totalMemoryBytes = 1_900_000_000L, tv = false))

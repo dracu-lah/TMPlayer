@@ -389,8 +389,9 @@ class App : Application() {
         // The bitmap cache gives back without losing anything. On a low-end device (2 GB phone,
         // 1 GB stick) all of it from RUNNING_LOW up, with the answers kept for Home's shelves and
         // the chat grids that nobody asked for in the last minute ([com.tmplayer.data.MemoryTrim]);
-        // what is on screen stays, and the rest is asked again when next needed.
-        val lowEnd = com.tmplayer.data.LowEndProbe.isLowEnd(this)
+        // what is on screen stays, and the rest is asked again when next needed. A 32-bit process
+        // on about 2 GB is treated the same (TMP-8H4B, [com.tmplayer.data.LowEndDevice.tightMemory]).
+        val lowEnd = com.tmplayer.data.LowEndProbe.isMemoryTight(this)
         Thumbnails.trim(level, lowEnd)
         if (com.tmplayer.data.MemoryTrim.of(level, lowEnd).dropIdleQueries) {
             runCatching {
