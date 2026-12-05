@@ -694,11 +694,11 @@ private fun Browse(state: ShellState, player: PlayerContent) {
             SupportAskHost(state)
         }
 
-        ConnectionBanner(connection, Modifier.align(Alignment.TopCenter).padding(top = 12.dp), onOpenDownloads = { state.go(Destination.Downloads) })
+        ConnectionBanner(connection, Modifier.align(Alignment.TopCenter).statusSlot(), onOpenDownloads = { state.go(Destination.Downloads) })
         com.tmplayer.ui.components.GlobalStatusPill(
             line = globalLine,
             syncStatus = syncStatus,
-            modifier = Modifier.align(Alignment.TopCenter).padding(top = 12.dp),
+            modifier = Modifier.align(Alignment.TopCenter).statusSlot(),
             onRetry = { browseScope.launch { Td.retryConnecting() } },
             // The viewer's own run: the only thing that tries again once the sync has stopped.
             onTryAgainSync = {

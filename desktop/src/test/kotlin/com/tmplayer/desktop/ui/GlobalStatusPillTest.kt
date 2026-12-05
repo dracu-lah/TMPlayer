@@ -1,6 +1,10 @@
 package com.tmplayer.desktop.ui
 
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.width
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.unit.dp
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
@@ -155,5 +159,31 @@ class GlobalStatusPillTest {
         waitForIdle()
         assertEquals(0, shown(L.commonTryAgain))
         assertEquals(0, shown(SyncWords.stopped(stopped)))
+    }
+    @Test
+    fun `in a narrow window the stopped line keeps clear of the window buttons, its Close included`() = runComposeUiTest {
+        setContent {
+            TmMaterialTheme(dark = true) {
+                androidx.compose.ui.platform.LocalDensity.current.let {
+                    Box(Modifier.width(760.dp).height(400.dp).testTag("window")) {
+                        GlobalStatusPill(
+                            line = GlobalLine.SyncNeedsYou(SyncStatus.Kind.Failed),
+                            syncStatus = stopped,
+                            modifier = Modifier.align(Alignment.TopCenter).statusSlot(),
+                            onTryAgainSync = {},
+                            onSendLogs = {},
+                            onDismiss = {},
+                        )
+                        // The window buttons: about 90 dp at the right edge, drawn over everything.
+                        Box(Modifier.align(Alignment.TopEnd).width(90.dp).height(40.dp).testTag("buttons"))
+                    }
+                }
+            }
+        }
+        val close = onNodeWithText(L.commonClose).getBoundsInRoot()
+        val buttons = onNodeWithTag("buttons").getBoundsInRoot()
+        assert(close.right <= buttons.left) { "Close ends at ${close.right}, the window buttons start at ${buttons.left}" }
+        val window = onNodeWithTag("window").getBoundsInRoot()
+        assert(close.right <= window.right - StatusSlotInset + 1.dp) { "the line stays inside the slot" }
     }
 }
