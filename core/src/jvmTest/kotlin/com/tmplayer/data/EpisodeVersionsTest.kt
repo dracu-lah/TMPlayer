@@ -118,12 +118,106 @@ class EpisodeVersionsTest {
     }
 
     @Test
-    fun `a place carries across versions only where the lengths agree`() {
+    fun `a place carries across versions only where the lengths agree within 1_5 per cent or 20 seconds`() {
         assertEquals(600_000L, EpisodeVersions.carried(600_000, 2_700, 2_710))
+        // 1.5% of the longer (2 740 s) is 41.1 s: 40 s apart still agrees, 42 s does not.
+        assertEquals(600_000L, EpisodeVersions.carried(600_000, 2_700, 2_740))
+        assertNull(EpisodeVersions.carried(600_000, 2_700, 2_742))
+        // A short clip: 20 s is the larger allowance (1.5% of 600 s is 9 s).
+        assertEquals(100_000L, EpisodeVersions.carried(100_000, 600, 620))
+        assertNull(EpisodeVersions.carried(100_000, 600, 621))
+        // The same either way round, never scaled.
+        assertEquals(600_000L, EpisodeVersions.carried(600_000, 2_740, 2_700))
         assertNull(EpisodeVersions.carried(600_000, 2_700, 4_300))
         assertNull(EpisodeVersions.carried(0, 2_700, 2_700))
-        // Unknown length: taken as it is.
-        assertEquals(600_000L, EpisodeVersions.carried(600_000, 0, 2_700))
+        assertNull(EpisodeVersions.carried(-5, 2_700, 2_700))
+        // Unknown or garbage length: nothing says the versions match, so nothing is carried.
+        assertNull(EpisodeVersions.carried(600_000, 0, 2_700))
+        assertNull(EpisodeVersions.carried(600_000, 2_700, -1))
+        assertNull(EpisodeVersions.carriedMs(Long.MAX_VALUE, Long.MAX_VALUE, 1))
+    }
+
+    private fun resume(item: MediaItem, positionMs: Long, at: Long) = ResumeRecord(
+        item.chatId, item.messageId, item.fileId, item.title, "Show", item.sizeBytes, item.durationSec,
+        positionMs, item.durationSec * 1000L, updatedAt = at, fileName = item.fileName,
+    )
+
+    @Test
+    fun `version B resumes where A stopped only when the lengths match, else from its own progress`() {
+        val a = video(1, "Harbour.Notes.S01E01.1080p.mkv", durationSec = 2_700)
+        val same = video(2, "Harbour.Notes.S01E01.720p.mkv", size = 500L shl 20, durationSec = 2_715)
+        val longer = video(3, "Harbour.Notes.S01E01.480p.mkv", size = 300L shl 20, durationSec = 2_760)
+        val at40 = 2_700_000L * 40 / 100
+        val records = listOf(resume(a, at40, at = 100))
+        assertEquals(at40, VideoCopies.resumeOf(same, records)?.positionMs)
+        // 60 s longer: another cut, so no carried place, and no own progress either.
+        assertNull(VideoCopies.resumeOf(longer, records))
+        // With its own progress, that is what it starts from, even when A was watched more recently.
+        val own = resume(longer, 90_000, at = 50)
+        assertEquals(90_000L, VideoCopies.resumeOf(longer, records + own)?.positionMs)
+        // A film keeps the looser allowance (a 25 fps copy runs 4% short): scaled, not refused.
+        val film = video(10, "Night.Train.2019.1080p.mkv", durationSec = 7_200)
+        val filmFps = video(11, "Night.Train.2019.720p.mkv", durationSec = 6_912)
+        assertEquals(576_000L, VideoCopies.resumeOf(filmFps, listOf(resume(film, 600_000, at = 1)))?.positionMs)
+    }
+
+    // ---- one rule for the order ----------------------------------------------------------------
+
+    @Test
+    fun `byQuality orders by height, then bitrate, then size, and is total`() {
+        val tall = video(1, "Show.S01E01.1080p.mkv", size = 1_000L shl 20, durationSec = 2_700)
+        val denser = video(2, "Show.S01E01.1080p.REMUX.mkv", size = 1_000L shl 20, durationSec = 2_000)
+        val bigger = video(3, "Show.S01E01.1080p.mkv", size = 4_000L shl 20, durationSec = 2_700)
+        val low = video(4, "Show.S01E01.720p.mkv", size = 9_000L shl 20, durationSec = 2_700)
+        val unknown = video(5, "episode one.mkv", size = 9_999L shl 20, durationSec = 2_700)
+        val sorted = listOf(unknown, low, tall, bigger, denser).sortedWith(EpisodeVersions.byQuality)
+        // Same 1080p: by bitrate (the 4 GB one, then the one packing 1 GB into fewer seconds, then the rest);
+        // a lower picture never beats a higher one, however large; no stated picture goes last.
+        assertEquals(sorted.map { it.id }, listOf(denser, low, unknown, bigger, tall).sortedWith(EpisodeVersions.byQuality).map { it.id })
+        assertEquals(listOf(3L, 2L, 1L, 4L, 5L), sorted.map { it.messageId })
+        // The picker's list is that order.
+        assertEquals(sorted.map { it.id }, EpisodeVersions.ordered(listOf(unknown, low, tall, bigger, denser), allowed = null).map { it.item.id })
+        // Garbage: negative and zero sizes and lengths never throw, and the sort is stable across draws.
+        val odd = listOf(tall.copy(sizeBytes = -1), tall.copy(messageId = 9, durationSec = 0), tall.copy(messageId = 8, durationSec = -4))
+        assertEquals(odd.sortedWith(EpisodeVersions.byQuality).map { it.id }, odd.reversed().sortedWith(EpisodeVersions.byQuality).map { it.id })
+    }
+
+    // ---- watched as a whole --------------------------------------------------------------------
+
+    private fun watchedAt(item: MediaItem, manual: Boolean = true) = WatchedRecord.of(item, "Show", 5_000, manual)
+
+    @Test
+    fun `marking an episode watched marks its other versions, a film's copies and garbage get none`() {
+        val a = video(1, "Harbour.Notes.S01E01.1080p.mkv")
+        val b = video(2, "Harbour.Notes.S01E01.720p.mkv", size = 500L shl 20)
+        val c = video(3, "Harbour.Notes.S01E01.480p.mkv", size = 300L shl 20)
+        val along = EpisodeVersions.markedAlong(watchedAt(a), listOf(a, b, c, b))
+        assertEquals(listOf(2L, 3L), along.map { it.messageId })
+        assertTrue(along.all { it.watchedAt == 5_000L && it.manual })
+        assertTrue(EpisodeVersions.markedAlong(watchedAt(a), listOf(a)).isEmpty())
+        assertTrue(EpisodeVersions.markedAlong(watchedAt(a), emptyList()).isEmpty())
+        // A film's copies keep the one mark.
+        val film = video(10, "Night.Train.2019.1080p.mkv")
+        val filmCopy = video(11, "Night.Train.2019.720p.mkv")
+        assertTrue(EpisodeVersions.markedAlong(watchedAt(film), listOf(film, filmCopy)).isEmpty())
+        // A copy with no message id is skipped, never thrown over.
+        assertEquals(listOf(2L), EpisodeVersions.markedAlong(watchedAt(a), listOf(a, b, c.copy(messageId = 0))).map { it.messageId })
+        // Thousands of versions stay quick.
+        val many = (1..5_000).map { video(it.toLong(), "Harbour.Notes.S01E01.$it.mkv") }
+        val ms = measureTimeMillis { EpisodeVersions.markedAlong(watchedAt(many[0]), many) }
+        assertTrue("took $ms ms", ms < 3_000)
+    }
+
+    @Test
+    fun `deleting a download names its version only for an episode with other versions`() {
+        val a = video(1, "Harbour.Notes.S01E01.1080p.mkv")
+        val b = video(2, "Harbour.Notes.S01E01.720p.mkv", size = 500L shl 20)
+        assertTrue(EpisodeVersions.hasOtherVersions(a.copy(versions = listOf(a, b))))
+        assertTrue(!EpisodeVersions.hasOtherVersions(a))
+        assertTrue(!EpisodeVersions.hasOtherVersions(a.copy(versions = listOf(a, a.copy(chatId = 9, messageId = 77)))))
+        val film = video(10, "Night.Train.2019.1080p.mkv")
+        val filmCopy = video(11, "Night.Train.2019.720p.mkv")
+        assertTrue(!EpisodeVersions.hasOtherVersions(film.copy(versions = listOf(film, filmCopy))))
     }
 
     // ---- ungroup -------------------------------------------------------------------------------

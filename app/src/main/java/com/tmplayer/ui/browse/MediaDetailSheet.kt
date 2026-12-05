@@ -186,7 +186,7 @@ internal fun MediaDetailOpened(
     if (confirmingRemove) {
         TvConfirm(
             title = s.gridRemoveDownloadTitle,
-            message = s.gridRemoveDownloadMessage(item.title),
+            message = com.tmplayer.ui.browse.removeDownloadMessage(item, s),
             confirmLabel = s.commonRemove,
             onConfirm = {
                 if (removing) return@TvConfirm

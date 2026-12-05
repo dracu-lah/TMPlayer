@@ -353,6 +353,8 @@ object SettingsMap {
         row("chosen_chats", lib, "picker.row_title", PTD)
         // The size limit's one switch, also in a chat's Sort menu (R1): here so it is found by looking in Settings (issue 44).
         row("hide_small_clips", lib, "settings.hide_small_clips", PTD, onOff("settings.hide_small_clips"), keywords = true)
+        // One row per episode with a versions chip, or every file its own row (issue 43).
+        row("group_versions", lib, "settings.home_group_versions", PTD, onOff("settings.home_group_versions"), keywords = true)
         row("clear_favourites", lib, "settings.clear_favourites", PTD, need = SettingsNeed.State)
         row("clear_history", lib, "browse.clear_history", PTD, listOf("browse.clear_history_detail"), SettingsNeed.State)
         row("posters", lib, "metadata.toggle", PTD, onOff("metadata.toggle"), SettingsNeed.OnlineMetadata)

@@ -190,6 +190,7 @@ export function TvSettings() {
                             <TmdbCredit />
                         </TvSwitch>
                         <TvSwitch id="trailers" row="trailers_in_app" title={t('metadata.trailers_in_app')} on={settings().trailersInApp} onText={t('metadata.trailers_in_app_detail')} offText={t('metadata.trailers_in_app_detail')} onPick={(on) => setSetting('trailersInApp', on)} />
+                        <TvSwitch id="group-versions" row="group_versions" title={t('settings.home_group_versions')} on={settings().groupVersions} onText={t('settings.home_group_versions_on')} offText={t('settings.home_group_versions_off')} onPick={(on) => setSetting('groupVersions', on)} />
                         <TvSwitch id="search-only-mine" row="search_only_mine" title={t('metadata.search_only_mine')} on={settings().searchOnlyMine} onText={t('metadata.search_only_mine_on')} offText={t('metadata.search_only_mine_off')} onPick={(on) => setSetting('searchOnlyMine', on)} />
                     </Match>
                     <Match when={page() === 'help'}>

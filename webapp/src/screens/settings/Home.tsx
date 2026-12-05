@@ -1,6 +1,6 @@
 import { createEffect, createMemo, createSignal, For, on, Show } from 'solid-js'
 import { A } from '@solidjs/router'
-import { ArrowDown01Icon, ArrowUp01Icon, ClapperboardIcon, Clock01Icon, Delete02Icon, FilterHorizontalIcon, Home03Icon, Image01Icon, Message01Icon, Search01Icon, StarIcon, VideoReplayIcon } from '@hugeicons/core-free-icons'
+import { ArrowDown01Icon, ArrowUp01Icon, ClapperboardIcon, Clock01Icon, Delete02Icon, FilterHorizontalIcon, Home03Icon, Image01Icon, LayersIcon, Message01Icon, Search01Icon, StarIcon, VideoReplayIcon } from '@hugeicons/core-free-icons'
 import { clearSearches, homeChatRows, namedLists, settings, setSetting, starredIds } from '../../store'
 import { editorRows, encodeOrder, moveKey, parseOrder, type OrderEntry } from '../../ui/homeOrder'
 import { t } from '../../i18n'
@@ -212,6 +212,14 @@ export function Library() {
                     subtitle={t('metadata.trailers_in_app_detail')}
                     on={settings().trailersInApp}
                     onChange={(on) => setSetting('trailersInApp', on)}
+                />
+                <ToggleRow
+                    id="group_versions"
+                    icon={LayersIcon}
+                    title={t('settings.home_group_versions')}
+                    subtitle={settings().groupVersions ? t('settings.home_group_versions_on') : t('settings.home_group_versions_off')}
+                    on={settings().groupVersions}
+                    onChange={(on) => setSetting('groupVersions', on)}
                 />
                 <ToggleRow
                     id="search_only_mine"

@@ -507,7 +507,19 @@ fun EpisodeRow(
  * television control does.
  */
 @Composable
-fun CopyChip(label: String, chosen: Boolean, onClick: () -> Unit, modifier: Modifier = Modifier, description: String = label, enabled: Boolean = true) {
+fun CopyChip(
+    label: String,
+    chosen: Boolean,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+    description: String = label,
+    enabled: Boolean = true,
+    /**
+     * Whether the hit target is at least 48 dp tall round the slim pill. On by default for a finger;
+     * the episode's versions chip turns it on for the television too, where the pill itself stays slim.
+     */
+    minTarget: Boolean = isTouch(),
+) {
     val tv = !isTouch()
     val interactions = remember { MutableInteractionSource() }
     val focused by interactions.collectIsFocusVisibleAsState()
@@ -531,7 +543,7 @@ fun CopyChip(label: String, chosen: Boolean, onClick: () -> Unit, modifier: Modi
             .clickable(interactionSource = interactions, indication = if (tv) null else androidx.compose.foundation.LocalIndication.current, role = Role.Button, enabled = enabled, onClick = onClick)
             // A finger's 48 dp, round a pill that stays as slim as it was: the press lands on the
             // taller box, the fill and ring are drawn on the pill inside it.
-            .then(if (tv) Modifier else Modifier.minimumInteractiveComponentSize())
+            .then(if (minTarget) Modifier.minimumInteractiveComponentSize() else Modifier)
             .clip(shape)
             .background(
                 when {
@@ -752,6 +764,7 @@ private fun EpisodeLine(
                     onClick = onVersions,
                     modifier = Modifier.then(if (versionsFocus != null) Modifier.focusRequester(versionsFocus) else Modifier).testTag(EPISODE_VERSIONS_TAG),
                     description = s.seriesVersionsChip(versions, versionsName ?: s.seriesEpisode(episode.episode)),
+                    minTarget = true,
                 )
             }
             if (overview != null || holdOverview) {
@@ -779,6 +792,7 @@ private fun EpisodeLine(
                 onClick = onVersions,
                 modifier = Modifier.padding(end = 8.dp).then(if (versionsFocus != null) Modifier.focusRequester(versionsFocus) else Modifier).testTag(EPISODE_VERSIONS_TAG),
                 description = s.seriesVersionsChip(versions, versionsName ?: s.seriesEpisode(episode.episode)),
+                    minTarget = true,
             )
         }
     } else {
@@ -1020,6 +1034,8 @@ fun SeriesPanel(
             onPick = { copy -> versions?.onPick?.invoke(copy) },
             chatTitle = chatTitle.orEmpty(),
             started = { copy -> (watch.point(copy)?.fraction ?: 0f) > 0f },
+            // An episode is watched as a whole: with any version watched, every version says so.
+            watched = open.playing.versions.any(watch.finished),
         )
     }
     val height = pickedHeight ?: (progress.like ?: next?.item ?: series.cover).let(VideoCopies::heightOf)
@@ -1482,7 +1498,7 @@ fun SeriesPanel(
                     val shownCopy = if (next != null && episode.sameAs(next)) next.item else watch.pick(episode, progress)
                     // The show's chosen quality, when the viewer picked one here, outranks what was remembered
                     // per episode; else the version remembered for this episode, else the show's own choice.
-                    val chosen = if (pickedHeight != null || versions == null) {
+                    val resolved = if (pickedHeight != null || versions == null) {
                         copyOf(episode, shownCopy)
                     } else {
                         EpisodeVersions.resolve(episode, versions.picks, shownCopy)
@@ -1490,6 +1506,9 @@ fun SeriesPanel(
                     val rowFocus = remember { FocusRequester() }
                     val chipFocus = remember { FocusRequester() }
                     val versionCount = if (versions == null) 1 else remember(episode.copies) { EpisodeVersions.count(episode.copies) }
+                    // The version that plays carries the episode's other versions, so a mark as watched
+                    // (by hand or at the end of playback) reaches the episode as a whole.
+                    val chosen = if (versionCount > 1 && resolved.versions.size < 2) resolved.asVersion(episode.item.copy(versions = episode.copies)) else resolved
                     if (episodeReturn) {
                         DisposableEffect(episode.item.id) {
                             episodeFocus.attach(episode.item.id, rowFocus)

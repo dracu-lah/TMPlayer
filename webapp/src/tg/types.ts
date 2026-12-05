@@ -434,6 +434,21 @@ export interface EpisodeRef {
     code: string
     name: string | null
     item: VideoItem
+    /**
+     * The episode's quality versions best first (the apps' EpisodeVersions, through WebRules'
+     * `episodeVersions`), `item` among them; empty when the episode has one file.
+     */
+    versions: EpisodeVersionRef[]
+}
+
+/** One quality version of an episode, as its picker lists it: the file and the label the rules give it ("1080p", "4K  ·  HDR"). */
+export interface EpisodeVersionRef {
+    item: VideoItem
+    label: string
+    /** 2160 for 4K; null where nothing says. */
+    height: number | null
+    /** A dub in another audio language: listed, but not counted by the chip. */
+    otherLanguage: boolean
 }
 
 /** What the watch page shows round the player, from the chat's videos by the app's rules (WebRules' steps). */

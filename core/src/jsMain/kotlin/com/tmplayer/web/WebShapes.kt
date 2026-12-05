@@ -139,6 +139,20 @@ interface WebEpisode {
     val copies: Array<String>
 }
 
+/**
+ * One quality version of an episode, as its picker lists it ([com.tmplayer.data.EpisodeVersions.ordered]):
+ * best first, labelled from the file ("1080p", "4K  ·  HDR", "Tamil  ·  720p"). [otherLanguage] is a
+ * dub, listed under the versions but not counted in the chip.
+ */
+interface WebVersion {
+    /** The video's id ("chatId:messageId"). */
+    val id: String
+    val label: String
+    /** 2160 for 4K; null where neither the name nor the file says. */
+    val height: Int?
+    val otherLanguage: Boolean
+}
+
 interface Shelf {
     val tiles: Array<ShelfTile>
     /** Videos the size limits left out, for "N hidden by size". */

@@ -761,9 +761,11 @@ private class PlayerSession(
         if (!manual && m.incomplete) return
         val known = it.durationSec.takeIf { d -> d > 0 } ?: (durationMs / 1000).toInt().coerceAtLeast(0)
         val record = WatchedRecord.of(it.copy(durationSec = known), m.chatTitle, System.currentTimeMillis(), manual)
+        val versions = if (::copies.isInitialized) copies else emptyList()
         playerScope.launch {
             runCatching {
-                store.markWatched(record)
+                // The episode as a whole: its other versions show watched too.
+                store.markWatched(record, copies = versions)
                 then()
             }
         }
@@ -822,7 +824,7 @@ private class PlayerSession(
         if (copy.id == current.item.id) return
         val s = engine.state.value
         val from = s.durationMs.takeIf { it > 0 } ?: current.item.durationSec * 1000L
-        VideoCopies.carryOver(s.positionMs, from, copy.durationSec * 1000L)?.takeIf { it > 0 }?.let {
+        VideoCopies.carryFor(copy, s.positionMs, from, copy.durationSec * 1000L)?.takeIf { it > 0 }?.let {
             BookmarkJump.request(copy.chatId, copy.messageId, it)
         }
         playerScope.launch { runCatching { settings.setCopyPick(copy) } }
@@ -1175,7 +1177,8 @@ private class PlayerSession(
             markedHere.remove(key)
             val chat = item.chatId
             val message = item.messageId
-            playerScope.launch { runCatching { store.markUnwatched(chat, message) } }
+            val versions = if (::copies.isInitialized) copies else emptyList()
+            playerScope.launch { runCatching { store.markUnwatched(chat, message, copies = versions) } }
             showFlash(Flash.Kind.Text, L.playerMarkedUnwatched)
         } else {
             markedHere.add(key)
@@ -1196,12 +1199,13 @@ private class PlayerSession(
         if (!hasMessage(target)) return
         val key = SettingsStore.progressKey(target.chatId, target.messageId)
         val chatTitle = current.chatTitle
+        val versions = CopyHandoff.copiesOf(target)
         playerScope.launch {
             runCatching {
                 if (key in watchedKeys) {
-                    store.markUnwatched(target.chatId, target.messageId)
+                    store.markUnwatched(target.chatId, target.messageId, copies = versions)
                 } else {
-                    store.markWatched(WatchedRecord.of(target, chatTitle, System.currentTimeMillis(), manual = true))
+                    store.markWatched(WatchedRecord.of(target, chatTitle, System.currentTimeMillis(), manual = true), copies = versions)
                     settings.clearResumePosition(target.chatId, target.messageId)
                 }
             }

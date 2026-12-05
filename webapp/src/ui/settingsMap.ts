@@ -107,6 +107,7 @@ const defs: MapRow[] = [
     { id: 'posters', page: 'home', core: true, title: 'web.posters_title' },
     { id: 'trailers_in_app', page: 'home', core: true, title: 'metadata.trailers_in_app' },
     { id: 'search_only_mine', page: 'home', core: true, title: 'metadata.search_only_mine', details: ['metadata.search_only_mine_on', 'metadata.search_only_mine_off'] },
+    { id: 'group_versions', page: 'home', core: true, title: 'settings.home_group_versions', details: ['settings.home_group_versions_on', 'settings.home_group_versions_off'] },
     { id: 'clear_history', page: 'home', core: true, title: 'browse.clear_history' },
 
     // Help: the news, the reports.

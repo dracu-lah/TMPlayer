@@ -10,6 +10,7 @@ import { forgetSponsored, loadSponsored } from './sponsored'
 import { tally } from '../ui/searchTally'
 import { cleanContext, correctionLines, NO_COPY_CONTEXT, type CopyContext } from './copyFit'
 import { copyRows, groupRefs, playCopy } from './copyPick'
+import { versionsOf } from './episodeVersions'
 import { touchesFor } from './touchCache'
 import { createVideoCounter } from './counts'
 import { forgetDialogs } from './dialogs'
@@ -877,7 +878,7 @@ export async function watchInfo(tg: TelegramClient, chatId: number, messageId: n
         covered: Array.from(season.covered ?? []),
         episodes: season.episodes.flatMap((e) => {
             const it = s.items.get(e.video.id)
-            return it ? [{ code: e.code, name: e.video.id === id ? (steps.current?.name ?? null) : null, item: it }] : []
+            return it ? [{ code: e.code, name: e.video.id === id ? (steps.current?.name ?? null) : null, item: it, versions: versionsOf(r, s.videos, s.items, e) }] : []
         }),
     }))
     // A season, or a span, posted as one file; a season the chat holds only so is a season of the page too.

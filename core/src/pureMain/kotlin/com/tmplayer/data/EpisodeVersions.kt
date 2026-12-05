@@ -48,13 +48,7 @@ object EpisodeVersions {
         // The language the list is of: the commonest among the files (a tie goes to the first given).
         val own = facts.groupingBy { it.languages }.eachCount().entries.maxWith(compareBy<Map.Entry<Set<String>, Int>> { it.value }.thenBy { -facts.indexOfFirst { f -> f.languages == it.key } }).key
         val sorted = facts.sortedWith(
-            compareBy<Read> { if (it.languages == own) 0 else 1 }
-                .thenByDescending { it.height ?: -1 }
-                .thenByDescending { it.bitrate }
-                .thenByDescending { it.item.sizeBytes.coerceAtLeast(0) }
-                .thenByDescending { it.item.date }
-                .thenBy { it.item.messageId }
-                .thenBy { it.item.id },
+            compareBy<Read> { if (it.languages == own) 0 else 1 }.then { a, b -> byQuality.compare(a.item, b.item) },
         )
         val plain = sorted.map { it.baseLabel() }
         val duplicated = plain.groupingBy { it }.eachCount()
@@ -122,18 +116,77 @@ object EpisodeVersions {
         return series.copy(seasons = series.seasons.map { it.copy(episodes = ungrouped(it.episodes)) })
     }
 
+    /** Bits per second of [item], 0 where its length or its size is not known. */
+    fun bitrateOf(item: MediaItem): Long =
+        if (item.durationSec > 0 && item.sizeBytes > 0) item.sizeBytes * 8 / item.durationSec else 0L
+
     /**
-     * Where to resume a version: the place saved in another version of the same episode, carried
-     * over only where the lengths agree ([VideoCopies.carryOver]: within 3%, scaled to 5%, else a
-     * different cut and no carry). Null when there is nothing to carry.
+     * The one rule that puts versions of a video best first: picture height (unknown last), then
+     * bitrate, then size, then the newest, then the message and id so the order is total and never
+     * shuffles between draws. The picker's list ([ordered]) and the copies list a film's page and the
+     * episode picker share ([com.tmplayer.ui.browse] CopyChooser) both sort by it.
      */
+    val byQuality: Comparator<MediaItem> = compareByDescending<MediaItem> { VideoCopies.heightOf(it) ?: -1 }
+        .thenByDescending { bitrateOf(it) }
+        .thenByDescending { it.sizeBytes.coerceAtLeast(0) }
+        .thenByDescending { it.date }
+        .thenBy { it.messageId }
+        .thenBy { it.id }
+
+    /** Two lengths are the same cut when they differ by at most this share of the longer one... */
+    const val CARRY_SHARE = 0.015
+
+    /** ...or by this many seconds, whichever allowance is larger. */
+    const val CARRY_SECONDS = 20
+
+    /**
+     * Where to resume a version of an episode from the place saved in another version: the same
+     * moment, and ONLY where the two lengths match within [CARRY_SHARE] of the longer or
+     * [CARRY_SECONDS], whichever allowance is larger. No scaling and no guessing: a longer or
+     * shorter version is another cut, where the same timestamp is another scene, so the version
+     * starts from its own progress instead. Null too where either length is unknown (nothing says
+     * they match), the place is not past the start, or a length is garbage.
+     */
+    fun carriedMs(positionMs: Long, fromMs: Long, toMs: Long): Long? {
+        if (positionMs <= 0 || fromMs <= 0 || toMs <= 0) return null
+        val allowance = maxOf(CARRY_SECONDS * 1000.0, CARRY_SHARE * maxOf(fromMs, toMs))
+        return positionMs.takeIf { kotlin.math.abs(fromMs - toMs) <= allowance }
+    }
+
+    /** [carriedMs] for lengths in seconds, as a [MediaItem] states them. */
     fun carried(positionMs: Long, fromDurationSec: Int, toDurationSec: Int): Long? =
-        if (positionMs <= 0) null else VideoCopies.carryOver(positionMs, fromDurationSec * 1000L, toDurationSec * 1000L)
+        carriedMs(positionMs, fromDurationSec * 1000L, toDurationSec * 1000L)
+
+    /**
+     * The marks to write along with [record] when an episode is marked watched, by hand or by the
+     * player reaching its end: the same mark, at the same time, for every OTHER version in [copies],
+     * so each version of the episode shows watched, on this device and on one that plays another
+     * version. Only for an episode of a show (a film's copies keep the one mark and are read as one
+     * card); empty for a video that is no episode, for no copies, and for [copies] that are only the
+     * record itself. Never throws on garbage: a copy with no ids is skipped.
+     *
+     * Only the marking and showing act on the group. Deleting a download, and "Remove after watching"
+     * (which hears of [record] alone, never of these), act on the one version.
+     */
+    fun markedAlong(record: WatchedRecord, copies: List<MediaItem>): List<WatchedRecord> {
+        if (copies.size < 2 || SeriesShelf.episodeOf(record.toMediaItem()).episode == null) return emptyList()
+        return copies
+            .filter { it.messageId != 0L && !(it.chatId == record.chatId && it.messageId == record.messageId) }
+            .distinctBy { it.chatId to it.messageId }
+            .map { WatchedRecord.of(it, record.chatTitle, record.watchedAt, record.manual) }
+    }
+
+    /**
+     * Whether [item] is one version of an episode that has others: deleting it, or removing it from
+     * this device, takes only this file, which the confirmation says ([labelOf] names it).
+     */
+    fun hasOtherVersions(item: MediaItem): Boolean =
+        item.versions.size > 1 && SeriesShelf.episodeOf(item).episode != null && VideoCopies.distinctFiles(item.versions, null).size > 1
+
+    /** Whether any of [copies] is marked: an episode with one version watched is watched in every version. */
+    fun watchedAny(copies: List<MediaItem>, watched: (MediaItem) -> Boolean): Boolean = copies.any(watched)
 
     private class Read(val item: MediaItem, val height: Int?, val languages: Set<String>) {
-        /** Bits per second, 0 where the length or the size is not known. */
-        val bitrate: Long = if (item.durationSec > 0 && item.sizeBytes > 0) item.sizeBytes * 8 / item.durationSec else 0L
-
         fun baseLabel(): String {
             val facts = MediaFacts.read(item.fileName.ifBlank { item.title }, item.width, item.height)
             val quality = height?.let { if (it >= 2160) "4K" else "${it}p" }

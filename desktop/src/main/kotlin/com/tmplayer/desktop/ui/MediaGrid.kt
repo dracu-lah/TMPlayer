@@ -1442,7 +1442,7 @@ internal fun TileMenu(
     confirmingRemove?.let { doomed ->
         ConfirmDialog(
             title = s.gridRemoveDownloadTitle,
-            message = s.gridRemoveDownloadMessage(item.title),
+            message = com.tmplayer.ui.browse.removeDownloadMessage(item, s),
             confirmLabel = s.commonRemove,
             onDismiss = { confirmingRemove = null },
             onConfirm = {

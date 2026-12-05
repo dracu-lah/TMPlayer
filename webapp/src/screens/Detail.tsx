@@ -24,6 +24,7 @@ import { clock, shortLength, size, watchPath } from './VideoList'
 import { warmFile } from '../stream/reader'
 import { copiesTick, renamedTitle } from '../copies'
 import './versions.css'
+import { siblingsOf } from '../tg/episodeVersions'
 import type { ChatView, VideoItem, WatchInfo } from '../tg/types'
 import { Cast } from './detail/Cast'
 import { CopyRepair, Versions } from './detail/Versions'
@@ -407,7 +408,7 @@ function Page(props: { item: VideoItem; info: WatchInfo | null; infoSettled: boo
                         <Show when={resumeAt() > 0}>
                             <Round icon={RepeatIcon} label={t('detail.start_over')} onClick={() => play('start')} />
                         </Show>
-                        <Round icon={Tick02Icon} label={t('detail.round_watched')} on={!!watched()} onClick={() => setWatched(item.chatId, item.messageId, !watched())} />
+                        <Round icon={Tick02Icon} label={t('detail.round_watched')} on={!!watched()} onClick={() => setWatched(item.chatId, item.messageId, !watched(), settings().groupVersions ? siblingsOf(props.info, item) : [])} />
                         <Show when={canSaveToDevice(item)}>
                             <Round icon={Download04Icon} label={t('web.save_to_device')} onClick={() => void saveToDevice(item)} />
                         </Show>
