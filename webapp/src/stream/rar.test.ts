@@ -171,3 +171,69 @@ test('random bytes after a signature are unreadable or empty, never a throw', as
         }
     }
 })
+
+const SIG5_BYTES = [0x52, 0x61, 0x72, 0x21, 0x1a, 0x07, 0x01, 0x00]
+const SIG4_BYTES = [0x52, 0x61, 0x72, 0x21, 0x1a, 0x07, 0x00]
+const ENDLESS = Array.from({ length: 9 }, () => 0xff)
+const BIGGEST = [0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0x7f]
+
+function fileBody5(nameLength?: number[], unpacked: number[] = vint(1000)): number[] {
+    const name = [...enc.encode('Release.mkv')]
+    return [...vint(4), ...unpacked, ...vint(0), ...le32(0), ...vint(0), ...vint(0), ...(nameLength ?? vint(name.length)), ...name]
+}
+
+test('hostile RAR 5 headers (endless numbers, huge or zero lengths, cut numbers) end at once and are never played', async () => {
+    const main = block5(1, 0, new Uint8Array(0), vint(0))
+    const data = bytes(50)
+    const cases: Record<string, number[]> = {
+        'endless header size': [...SIG5_BYTES, 0, 0, 0, 0, ...ENDLESS, ...Array(40).fill(0)],
+        'biggest header size': [...SIG5_BYTES, 0, 0, 0, 0, ...BIGGEST, ...Array(40).fill(0)],
+        'all 0xFF': [...SIG5_BYTES, ...Array(200).fill(0xff)],
+        'name length endless': [...SIG5_BYTES, ...main, ...block5(2, 2, data, fileBody5(ENDLESS))],
+        'name length biggest': [...SIG5_BYTES, ...main, ...block5(2, 2, data, fileBody5(BIGGEST))],
+        'unpacked endless': [...SIG5_BYTES, ...main, ...block5(2, 2, data, fileBody5(undefined, ENDLESS))],
+    }
+    // A data size of 2^62 and ones at 2^53: claimed, not held.
+    for (const size of [2 ** 62, 2 ** 53, 2 ** 53 - 1, 51]) {
+        const header = [...vint(2), ...vint(2), ...vint(size), ...fileBody5()]
+        cases[`data size ${size}`] = [...SIG5_BYTES, ...main, ...le32(0), ...vint(header.length), ...header, ...data]
+    }
+    for (const [label, bytesIn] of Object.entries(cases)) {
+        const started = Date.now()
+        const walk = await rarWalk(source(Uint8Array.from(bytesIn)))
+        assert.ok(Date.now() - started < 3000, label)
+        if (walk.kind === 'entries') assert.equal(bestVideo(walk.entries), null, label)
+    }
+    // Extra area records that lie about their length: none is an encryption record.
+    const extras: Record<string, number[]> = {
+        'endless length': [...ENDLESS, 1, 0, 0],
+        'biggest length': [...BIGGEST, 1, 0, 0],
+        'zero length': [0, 1, 0, 0],
+        'longer than the area': [0x7f, 2, 0, 0],
+        'cut in a number': [0x80],
+        'length 1 forever': Array.from({ length: 300 }, (_, i) => (i % 2 === 0 ? 1 : 7)),
+        zeros: Array(2000).fill(0),
+    }
+    for (const [label, extra] of Object.entries(extras)) {
+        const walk = await rarWalk(source(Uint8Array.from([...SIG5_BYTES, ...main, ...block5(2, 3, data, fileBody5(), extra)])))
+        if (walk.kind === 'entries') assert.equal(walk.entries[0]?.encrypted ?? false, false, label)
+    }
+    // An honest encryption record among others is still found.
+    const honest = [...vint(3), ...vint(9), 0, 0, ...vint(7), ...vint(1), 0, 0, 0, 0, 0, 0]
+    const found = await rarWalk(source(Uint8Array.from([...SIG5_BYTES, ...main, ...block5(2, 3, data, fileBody5(), honest)])))
+    assert.equal(found.kind === 'entries' && found.entries[0].encrypted, true)
+})
+
+test('ten thousand headers end at the block cap, in RAR 4 and 5', async () => {
+    const tiny5 = block5(3, 0, new Uint8Array(0), vint(0))
+    const five = [...SIG5_BYTES, ...block5(1, 0, new Uint8Array(0), vint(0))]
+    for (let i = 0; i < 10_000; i++) five.push(...tiny5)
+    const four = [...SIG4_BYTES, 0, 0, 0x73, 0, 0, 13, 0, 0, 0, 0, 0, 0, 0]
+    for (let i = 0; i < 10_000; i++) four.push(0, 0, 0x75, 0, 0, 7, 0)
+    for (const archive of [five, four]) {
+        const started = Date.now()
+        const walk = await rarWalk(source(Uint8Array.from(archive)))
+        assert.equal(walk.kind, 'huge')
+        assert.ok(Date.now() - started < 3000)
+    }
+})

@@ -246,17 +246,27 @@ async function walk5(source: ZipSource, start: number): Promise<RarWalk> {
     return { kind: 'entries', entries: found }
 }
 
-/** The extra area closes a file header: a file encryption record in it locks the data. */
+/** Records in one extra area that are looked at; a real header holds a handful. */
+const MAX_EXTRA_RECORDS = 256
+
+/**
+ * The extra area closes a file header: a file encryption record in it locks the data. Each
+ * record's length is checked against the room left, every step moves forward, and only
+ * MAX_EXTRA_RECORDS are looked at, so a crafted area ends the walk.
+ */
 function hasEncryptionRecord(body: Uint8Array, from: number, to: number): boolean {
+    if (from < 0 || to > body.length) return false
     let at = from
-    while (at < to) {
+    for (let records = 0; at < to && records < MAX_EXTRA_RECORDS; records++) {
         const size = vint(body, at)
         if (!size || size.value <= 0) return false
+        const room = to - at - size.length
+        if (size.value > room) return false
         const end = at + size.length + size.value
-        if (end > to) return false
         const kind = vint(body, at + size.length)
         if (!kind) return false
         if (kind.value === EXTRA5_ENCRYPTION) return true
+        if (end <= at) return false
         at = end
     }
     return false
