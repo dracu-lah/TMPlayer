@@ -78,7 +78,7 @@ runs:
         # No FUSE on the runner: the AppImage unpacks itself and runs from there instead.
         APPIMAGE_EXTRACT_AND_RUN=1 "dist/TMPlayer-${{ inputs.version }}-x86_64.AppImage" --self-test
 
-    # The runner is Ubuntu 24.04, so the self-tests above would pass even if a library needed
+    # The runner is Ubuntu 26.04, so the self-tests above would pass even if a library needed
     # glibc 2.38 again. This runs the glibc floor check and the --self-test of the AppImage and
     # of the tarball inside a plain Ubuntu 22.04 container (glibc 2.35, libstdc++ 3.4.30, only the
     # desktop libraries a stock install has), where a native built too new does not load. In

@@ -110,8 +110,14 @@ test('the shortcuts sheet takes the keyboard and Tab cannot reach the controls b
     }
     await page.keyboard.press('Escape')
     await expect(sheet).toHaveCount(0)
-    await page.keyboard.press('Tab')
-    expect(await page.evaluate(() => !!document.activeElement?.closest('.pc-layer')), 'the controls answer again once it is closed').toBe(true)
+    // Chromium 159 (Playwright 1.65) leaves focus on the body when the sheet it was in goes away, so the
+    // first Tab only starts the walk and the second lands on Back; Chromium 148 landed on it at once (2026-12-05).
+    let onControls = false
+    for (let i = 0; i < 2 && !onControls; i++) {
+        await page.keyboard.press('Tab')
+        onControls = await page.evaluate(() => !!document.activeElement?.closest('.pc-layer'))
+    }
+    expect(onControls, 'the controls answer again once it is closed').toBe(true)
 })
 
 test.describe('without a service worker', () => {

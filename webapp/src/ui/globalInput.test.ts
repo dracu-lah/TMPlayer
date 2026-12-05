@@ -9,7 +9,8 @@ import assert from 'node:assert/strict'
 import { readdirSync, readFileSync, statSync } from 'node:fs'
 import { join, relative } from 'node:path'
 import { fileURLToPath } from 'node:url'
-import ts from 'typescript'
+// TypeScript 7 (the native compiler) has no programmatic API until 7.1, so the parser comes from the official TypeScript 6 package (2026-12-05).
+import ts from '@typescript/typescript6'
 
 const SRC = fileURLToPath(new URL('..', import.meta.url))
 

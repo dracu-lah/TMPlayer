@@ -2,9 +2,9 @@
   "name": "tmplayer-site",
   "private": true,
   "type": "module",
-  "packageManager": "pnpm@11.1.2",
+  "packageManager": "pnpm@12.26.0",
   "engines": {
-    "node": ">=22"
+    "node": ">=22.23.4"
   },
   "scripts": {
     "dev": "astro dev",
@@ -13,11 +13,11 @@
     "check": "astro check"
   },
   "dependencies": {
-    "astro": "7.3.4"
+    "astro": "7.4.14"
   },
   "devDependencies": {
-    "@astrojs/check": "0.9.10",
-    "@types/node": "24.19.0",
-    "typescript": "5.9.3"
+    "@astrojs/check": "0.9.12",
+    "@types/node": "24.19.4",
+    "typescript": "6.0.3"
   }
 }

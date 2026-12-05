@@ -36,7 +36,7 @@ jobs:
 
       # The app's rules come from :core's JS target (pnpm rules, ./gradlew :core:webRules).
       - name: Set up JDK 21
-        uses: actions/setup-java@v5
+        uses: actions/setup-java@v6
         with:
           distribution: temurin
           java-version: "21"
@@ -201,7 +201,7 @@ jobs:
         run: |
           set -o pipefail
           ls -la functions/tmdb
-          npx --yes wrangler@4.149.0 pages deploy dist \
+          npx --yes wrangler@4.171.0 pages deploy dist \
             --project-name=tmplayer-webapp \
             --branch=${{ inputs.deploy == 'production' && 'main' || 'solid-preview' }} \
             --commit-hash=${{ github.sha }} \

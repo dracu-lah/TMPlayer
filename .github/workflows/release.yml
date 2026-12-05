@@ -73,7 +73,7 @@ jobs:
           fetch-depth: 0
 
       - name: Set up JDK 21
-        uses: actions/setup-java@v5
+        uses: actions/setup-java@v6
         with:
           distribution: temurin
           java-version: "21"
@@ -203,7 +203,7 @@ jobs:
       # either pays the hour it takes.
       - name: Restore the FFmpeg extension
         if: steps.prebuilt.outputs.found != 'true'
-        uses: actions/cache@v4
+        uses: actions/cache@v6
         with:
           path: |
             build/media3ext/*.aar
@@ -297,7 +297,7 @@ jobs:
           if-no-files-found: error
 
   # The AppImage and the tarball, built and self-tested by the same composite action CI runs on
-  # every push. Ubuntu 24.04, pinned so the image does not move under a release. The bundled TDLib
+  # every push. Ubuntu 26.04 (GA since the -latest label moved to it), pinned so the image does not move under a release. The bundled TDLib
   # and libmpv are the glibc 2.35 builds (.github/actions/linux-natives, built in an Ubuntu 22.04
   # container, cached by recipe, hashes in natives/linux-2-35/PINS.txt), which is the floor the
   # downloads promise; glibc-floor.sh fails the job if any native needs more, and the action then runs
@@ -305,7 +305,7 @@ jobs:
   desktop-linux:
     name: Desktop (Linux)
     needs: version
-    runs-on: ubuntu-24.04
+    runs-on: ubuntu-26.04
     # The Telegram credentials are secrets of this environment.
     environment: release
     outputs:
@@ -349,7 +349,7 @@ jobs:
 
       - name: Set up JDK 21
         if: steps.prebuilt.outputs.found != 'true'
-        uses: actions/setup-java@v5
+        uses: actions/setup-java@v6
         with:
           distribution: temurin
           java-version: "21"
@@ -429,7 +429,7 @@ jobs:
       - uses: actions/checkout@v7
 
       - name: Set up JDK 21
-        uses: actions/setup-java@v5
+        uses: actions/setup-java@v6
         with:
           distribution: temurin
           java-version: "21"
@@ -497,7 +497,7 @@ jobs:
       - uses: actions/checkout@v7
 
       - name: Set up JDK 21
-        uses: actions/setup-java@v5
+        uses: actions/setup-java@v6
         with:
           distribution: temurin
           java-version: "21"
@@ -786,7 +786,7 @@ jobs:
           fi
 
       - name: Publish the release
-        uses: softprops/action-gh-release@v2
+        uses: softprops/action-gh-release@v3
         with:
           name: TMPlayer ${{ needs.version.outputs.name }}
           files: |
