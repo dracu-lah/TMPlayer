@@ -103,7 +103,7 @@ relinking note as libVLC, before it ships.
 
 - AndroidX Core, Activity, Compose, TV Material, Lifecycle, Media3 1.11.1, Leanback, Fragment, Biometric and
   DataStore: Apache License 2.0: <https://github.com/androidx/androidx>
-- Sentry Android SDK 8.61.0 (crash reports, see the privacy page): MIT:
+- Sentry Android SDK 8.67.0 (crash reports, see the privacy page): MIT:
   <https://github.com/getsentry/sentry-java>
 - AndroidX MediaRouter 1.8.1 (casting to a TV): Apache License 2.0:
   <https://github.com/androidx/androidx>
@@ -231,7 +231,7 @@ source at <https://github.com/adoptium/jdk21u>.
 - FileKit 0.16.0: MIT: <https://github.com/vinceglb/FileKit>
 - AppDirs 1.4.0: Apache License 2.0: <https://github.com/harawata/appdirs>
 - SLF4J 2.0.20 (no-operation binding): MIT: <https://github.com/qos-ch/slf4j>
-- Sentry Java SDK 8.61.0 (crash reports, off until turned on, see the privacy page): MIT:
+- Sentry Java SDK 8.67.0 (crash reports, off until turned on, see the privacy page): MIT:
   <https://github.com/getsentry/sentry-java>
 
 ### In-app trailers on the desktop: JCEF and Chromium

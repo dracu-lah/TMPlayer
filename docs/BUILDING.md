@@ -272,7 +272,7 @@ stable line for minSdk 23).
 - **AGP 9, because the libraries now require it.** `androidx.core` 1.19, Compose 1.12 (the BOM
   from 2026.09.00 on) and the rest of that generation declare `minAndroidGradlePluginVersion`
   9.1.0 in their AAR metadata, so staying on AGP 8 would freeze every AndroidX dependency.
-  AGP 9.4 needs Gradle 9.6 or newer and supports API 37, so no `compileSdk` warning has to be
+  AGP 9.5 needs Gradle 9.6 or newer and supports API 37, so no `compileSdk` warning has to be
   silenced any more.
 - **AGP 9 compiles Kotlin itself.** There is no `org.jetbrains.kotlin.android` plugin: `:app`
   applies `com.android.application` and the Compose compiler plugin, configures Kotlin under
@@ -281,9 +281,11 @@ stable line for minSdk 23).
   compiled as Kotlin). AGP 9 also only makes unit test tasks for the tested build type, so the
   app's tests are `:app:testDebugUnitTest` and there is no `testReleaseUnitTest`.
 - **Kotlin and AGP compatibility.** The Kotlin Gradle plugin's own table lists 2.5.0 as fully
-  supported with Gradle up to 9.8.1 and AGP up to 9.4.1. Gradle 9.9.3 (2026-12-05) is one minor
-  above it and builds, tests and packages everything here with no compatibility warning, so it is
-  used; if a later Gradle or AGP bump misbehaves, the table's pair is the one to fall back to. Check
+  supported with Gradle up to 9.8.1 and AGP up to 9.4.1. Gradle 9.9.3 and AGP 9.5.3 (2026-12-05)
+  are one minor above it each and build, test and package everything here with no compatibility
+  warning, so they are used; if a later Gradle or AGP bump misbehaves, the table's pair is the one
+  to fall back to. AGP 9.5's R8 (9.5.29) still writes the whole mapping that the Sentry plugin
+  uploads (9.5.0 fixed `l8DexDesugarLib` overwriting it). Check
   https://kotlinlang.org/docs/gradle-configure-project.html before moving either.
 - **`:core` and `:ui` use `com.android.kotlin.multiplatform.library`**, AGP's plugin for the
   Android target of a Kotlin Multiplatform library, configured in `kotlin { android { } }`

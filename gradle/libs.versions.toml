@@ -1,10 +1,11 @@
 [versions]
 # AGP 9 because the current AndroidX generation (core 1.19, Compose 1.12 in BOM 2026.09.00 and on)
-# declares minAndroidGradlePluginVersion 9.1.0. AGP 9.4 needs Gradle 9.6 or newer, compiles Kotlin
+# declares minAndroidGradlePluginVersion 9.1.0. AGP 9.5 needs Gradle 9.6 or newer, compiles Kotlin
 # itself (no org.jetbrains.kotlin.android plugin) and supports compileSdk 37. Kotlin 2.5.0's own
 # table lists AGP up to 9.4.1 and Gradle up to 9.8.1 as fully supported, the tested pair to fall
-# back to if a newer AGP or Gradle misbehaves.
-agp = "9.4.1"
+# back to if a newer AGP or Gradle misbehaves; 9.5.3 on Gradle 9.9.3 builds and tests cleanly here
+# (2026-12-05).
+agp = "9.5.3"
 # tdl-coroutines 17.0.0 is built against kotlin-stdlib 2.4.21, so the compiler has to be at least 2.4.
 # The Kotlin Gradle plugin still comes from here: AGP 9 builds :app with it, and :core, :ui and
 # :desktop apply the multiplatform and jvm plugins at this version. 2.5.0 (2026-12-05) lists Gradle
@@ -36,10 +37,10 @@ biometric = "1.1.0"
 datastore = "1.2.1"
 # Crash reporting, and only when the viewer switches it on. Core alone: the "sentry-android"
 # umbrella pulls in NDK, fragment, Compose and Room integrations, none of which this needs.
-sentry = "8.61.0"
+sentry = "8.67.0"
 # Only for the R8 mapping: a UUID in the APK and the mapping uploaded under it, so a report's
 # stack trace reads as the source does. Every other feature of the plugin is off (app/build.gradle.kts).
-sentryGradle = "6.24.0"
+sentryGradle = "6.28.0"
 junit = "4.13.2"
 # Draws the TV player's Compose overlays on the JVM, so a screen that cannot compose fails CI.
 robolectric = "4.17"
