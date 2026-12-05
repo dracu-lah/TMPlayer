@@ -1193,13 +1193,45 @@ object Td {
         return td.getPhoneNumberInfo("+$digits").valueOrNull?.country?.countryCode.orEmpty()
     }
 
-    suspend fun logOut() {
+    /**
+     * Logs the live client out of Telegram, and always comes back (GitHub #25): the answer is waited
+     * for [timeoutMs] at most, or until [skipLogOut]. Anything but [LogOutEnd.Done] means Telegram
+     * did not confirm: the account may still be signed in on its side (Devices ends it), and the
+     * caller goes on signing out on this device only.
+     */
+    suspend fun logOut(timeoutMs: Long = LogOutWait.ANSWER_MS): LogOutEnd {
         logOutAsked = true
         _auth.value = AuthState.Connecting
+        val skip = CompletableDeferred<Unit>()
+        logOutSkip = skip
+        _logOutWaiting.value = true
         // Sent whatever happens to the caller: a cancelled caller (a closing dialog's scope) left
         // the window on Connecting with TDLib still signed in, the request never sent.
-        withContext(NonCancellable) { runCatching { current?.logOut() } }
+        return try {
+            withContext(NonCancellable) {
+                LogOutWait.run(timeoutMs, skip) { current?.logOut()?.let { it is TdlResult.Success } ?: true }
+            }.also { end ->
+                // No account, number or name in it: only how the wait ended.
+                if (end != LogOutEnd.Done) Logger.w(TAG, "log out did not finish ($end); signing out on this device only")
+            }
+        } finally {
+            if (logOutSkip === skip) logOutSkip = null
+            _logOutWaiting.value = false
+        }
     }
+
+    /** "Sign out here anyway": ends the wait of a [logOut] under way. Nothing under way, nothing happens. */
+    fun skipLogOut() {
+        logOutSkip?.complete(Unit)
+    }
+
+    @Volatile
+    private var logOutSkip: CompletableDeferred<Unit>? = null
+
+    private val _logOutWaiting = MutableStateFlow(false)
+
+    /** A [logOut] is waiting for Telegram: the screens offer [skipLogOut] once it has gone on a while. */
+    val logOutWaiting: StateFlow<Boolean> = _logOutWaiting.asStateFlow()
 
     /**
      * Abandons a half-finished sign-in and goes back to the choice of method, or straight to [next].
