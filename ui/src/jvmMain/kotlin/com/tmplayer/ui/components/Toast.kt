@@ -1,6 +1,9 @@
 package com.tmplayer.ui.components
 
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.foundation.hoverable
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsHoveredAsState
 import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.widthIn
@@ -9,7 +12,13 @@ import androidx.compose.material3.SnackbarDuration
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.SnackbarResult
 import androidx.compose.material3.SnackbarVisuals
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.ui.platform.LocalAccessibilityManager
+import kotlinx.coroutines.delay
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.input.key.Key
@@ -115,6 +124,8 @@ private class Shelf(private val host: SnackbarHostState) {
     }
 }
 
+private const val TickMs = 100L
+
 private val shelves = java.util.WeakHashMap<SnackbarHostState, Shelf>()
 
 private fun shelf(host: SnackbarHostState): Shelf = shelves.getOrPut(host) { Shelf(host) }
@@ -125,8 +136,10 @@ private val noticeScope = CoroutineScope(SupervisorJob() + Dispatchers.Main + co
  * Where the window's short messages show: a [ToastCard] centred over the window, [ToastLayout.Gap]
  * above the highest floating bar ([ToastFloor], measured from what is on screen) and never lower
  * than [safeBottom], wrapping its words between [ToastLayout.DesktopMin] and [ToastLayout.DesktopMax].
- * It comes up and in over 160 ms and fades out over 120; a click sends it away, Esc does while its
- * action has the keyboard, and the action is reached by Tab like any button. A newer message
+ * It comes up and in over 160 ms and fades out over 120; it goes by itself after [ToastTimeout] (held
+ * while the pointer rests on it or its action has the keyboard, never past the hard cap); a click
+ * sends it away, Esc does while its action has the keyboard, and the action is reached by Tab like
+ * any button. A newer message
  * replaces the one showing (the queue is [ToastQueue]'s).
  */
 @Composable
@@ -140,6 +153,21 @@ fun BoxScope.ToastHost(host: SnackbarHostState, modifier: Modifier = Modifier, s
         ToastLayout.clearancePx(ToastFloor.px, 0, safeBottom.roundToPx(), ToastLayout.Gap.roundToPx()).toDp()
     }
     val still = rememberLessMotion()
+    // The toast's own clock: the snackbar host that used to run it is not in use, so nothing else ends a toast.
+    // A pointer on the card or the keyboard on its action holds it (never past ToastTimeout.HardCapMs).
+    val hover = remember(data) { MutableInteractionSource() }
+    val hovered by hover.collectIsHoveredAsState()
+    var focused by remember(data) { mutableStateOf(false) }
+    val accessibility = LocalAccessibilityManager.current
+    LaunchedEffect(data) {
+        val current = data ?: return@LaunchedEffect
+        val hasAction = current.visuals.actionLabel != null
+        val base = ToastTimeout.forNotice(current.visuals.message, hasAction)
+        val asked = accessibility?.calculateRecommendedTimeoutMillis(base, containsIcons = true, containsText = true, containsControls = hasAction)
+        val countdown = ToastCountdown(ToastTimeout.recommended(base, asked))
+        while (!countdown.tick(TickMs, hovered || focused)) delay(TickMs)
+        current.dismiss()
+    }
     AnimatedVisibility(
         visible = data != null,
         modifier = modifier.align(Alignment.BottomCenter).padding(bottom = bottom, start = 24.dp, end = 24.dp),
@@ -154,6 +182,8 @@ fun BoxScope.ToastHost(host: SnackbarHostState, modifier: Modifier = Modifier, s
                 message = visuals.message,
                 modifier = Modifier
                     .widthIn(min = ToastLayout.DesktopMin, max = ToastLayout.DesktopMax)
+                    .hoverable(hover)
+                    .onFocusChanged { focused = it.hasFocus }
                     .onPreviewKeyEvent { event ->
                         if (event.type == KeyEventType.KeyDown && event.key == Key.Escape) {
                             shown.dismiss()
