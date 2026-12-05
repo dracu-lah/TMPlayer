@@ -44,3 +44,22 @@ Findings merged below; one fix pass followed (memory: review loop cap). No secon
 | tablet 01 | B | The generated tablet looks like an iPad | Regenerate with an Android style tablet if the user keeps this slot |
 | art/scenes/laptop-grid | D | Green tinted keyboard light (generation artefact), sparse grid | Not in the store set; regenerate before using it on the site |
 | phone/06 | A | A settings list is plainer than the player | Kept: it shows the most subtitle and sound options in one readable screen |
+
+## Demo data fix and recapture (T12c, 2026-12-05)
+
+The "Not fixed" rows above that needed an app or demo data change are done in the promo build only
+(the real app and its strings are untouched):
+
+| Finding | Fix |
+| --- | --- |
+| "Film" label, "Movies" rows | `app/src/promo/java/com/tmplayer/PromoWording.kt`: a promo-only English overlay (tag `en-x-promo`) that reads "Video" and "Videos"; every other string falls back to the real English |
+| PG-13 and other rating tags | `PromoCatalog` certifications are empty, and the canned TMDB answers carry no rating |
+| "Cinema Lounge", "Anime Vault", "Nature Docs" | Renamed to "Open Videos", "Animation Club", "Nature Videos" in `PromoCatalog` (the demo folder "Films" is now "Shows") |
+| Player picture was a hand holding a phone | The promo player and its scrub thumbnails use the plain harbour backdrop; "Weekend Clips" uses the workshop picture; the TV channel card for the lighthouse video uses the harbour backdrop |
+| Live TV clock | `PromoPlayerActivity` pins the controls' clock to 9:41 |
+| Demo account name "filmfan" | Now "videofan" (Android promo and desktop fixture) |
+
+Still open: the icon accent (see the T12c hand-off), `tv-home-screen` (the launcher's Recently added
+row needs a TV emulator image; the Pixel 6 AVD has no TV launcher), the onboarding pictures under
+`ui/src/jvmMain/resources/onboarding/` and `app/src/main/res` (they still carry the old chat names).
+Site and README shots are made by `tools/site-shots.py` and `scripts/annotate-shot.py`.
