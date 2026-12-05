@@ -59,6 +59,12 @@ data class MetaSettings(
      * play here (TrailerRules), the trailer opens outside as before.
      */
     val trailersInApp: Boolean = true,
+    /**
+     * Search lists only the videos of the viewer's own chats: no online titles above the cards and
+     * no "Where to watch" (issue 44). Off by default, so nobody who has not chosen it sees a change.
+     * Any stored value that is not exactly "true" reads as off.
+     */
+    val searchOnlyMine: Boolean = false,
     /** What each kind of skip does when the playhead reaches it: Ask (the default), Skip by itself, or Off. Local, not in a backup. */
     val skipModes: SkipModes = SkipModes(),
     /**
