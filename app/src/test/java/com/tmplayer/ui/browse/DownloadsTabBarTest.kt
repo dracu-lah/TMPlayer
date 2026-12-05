@@ -180,6 +180,21 @@ class DownloadsTabBarTest {
 
     @Test
     @Config(sdk = [35], qualifiers = "w411dp-h891dp-port-night-xhdpi")
+    fun `the count badge is drawn whole, nothing slices its top end corner`() {
+        show(running = 120, current = TouchDestination.Home)
+        val node = rule.onNodeWithTag(BAR_BADGE_TAG, useUnmergedTree = true).fetchSemanticsNode().boundsInRoot
+        val bitmap = rule.onRoot().captureToImage().asAndroidBitmap()
+        // The disc's own colour, from its top middle (clear of the digits), then its top end quarter: a clip on the
+        // bar button's pill shape cut that quarter off (the avatar's update dot had the same bug, 2026-12-05).
+        val reference = bitmap.getPixel(node.center.x.toInt(), (node.top + node.height * 0.14f).toInt())
+        val corner = bitmap.getPixel((node.center.x + node.width * 0.30f).toInt(), (node.center.y - node.height * 0.30f).toInt())
+        val a = android.graphics.Color.valueOf(reference)
+        val b = android.graphics.Color.valueOf(corner)
+        assertTrue("the badge's top end quarter has the badge's colour", kotlin.math.abs(a.red() - b.red()) < 0.08f && kotlin.math.abs(a.green() - b.green()) < 0.08f && kotlin.math.abs(a.blue() - b.blue()) < 0.08f)
+    }
+
+    @Test
+    @Config(sdk = [35], qualifiers = "w411dp-h891dp-port-night-xhdpi")
     fun `a hundred and more is 99 plus, never a wide number`() {
         show(running = 120, current = TouchDestination.Home)
         rule.onNodeWithText("99+", useUnmergedTree = true).assertIsDisplayed()
