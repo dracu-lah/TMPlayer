@@ -1,0 +1,91 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Play Store art</title>
+<style>
+  :root { --bg: #f6f6f8; --surface: #ffffff; --text: #16161c; --muted: #5d5d68; --line: #dcdce3; }
+  @media (prefers-color-scheme: dark) { :root { --bg: #0d0d12; --surface: #17171f; --text: #eeeef3; --muted: #a3a3b0; --line: #2a2a35; } }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--text); font: 15px/1.5 system-ui, sans-serif; }
+  main { max-width: 1400px; margin: 0 auto; padding: 24px 16px 64px; }
+  h1 { font-size: 26px; margin: 0 0 4px; }
+  h2 { font-size: 19px; margin: 40px 0 4px; }
+  p { color: var(--muted); margin: 0 0 12px; max-width: 75ch; }
+  .grid { display: grid; gap: 14px; grid-template-columns: repeat(auto-fill, minmax(var(--min, 220px), 1fr)); }
+  figure { margin: 0; background: var(--surface); border: 1px solid var(--line); border-radius: 10px; overflow: hidden; }
+  figure img { display: block; width: 100%; height: auto; background: #000; }
+  figcaption { padding: 8px 10px; font-size: 13px; color: var(--muted); }
+  figcaption b { color: var(--text); font-weight: 600; }
+  .wide { --min: 340px; }
+  .small { --min: 180px; }
+  a { color: inherit; }
+</style>
+</head>
+<body>
+<main>
+  <h1>TMPlayer Play Store art</h1>
+  <p>Draft set, English captions, nothing uploaded. Click an image for the full size PNG. Slots and sizes are in README.md; the review is in review.md. Numbers are the store order (the first three show most).</p>
+
+  <h2>Feature graphic, icon, TV banner</h2>
+  <p>Pick one feature graphic: the phone in a hand (default) or the living room TV.</p>
+  <div class="grid wide">
+    <figure><a href="feature-graphic.png"><img src="feature-graphic.png" alt="Feature graphic: a hand holding a phone playing a video, the TMPlayer name and the line Your videos, on every screen" loading="lazy"></a><figcaption><b>feature-graphic.png</b> 1024x500, default</figcaption></figure>
+    <figure><a href="feature-graphic-tv.png"><img src="feature-graphic-tv.png" alt="Feature graphic: a living room TV showing TMPlayer's Home, with the name and line" loading="lazy"></a><figcaption><b>feature-graphic-tv.png</b> 1024x500, alternative</figcaption></figure>
+    <figure><a href="tv-banner.png"><img src="tv-banner.png" alt="Android TV banner with the TMPlayer mark and name" loading="lazy"></a><figcaption><b>tv-banner.png</b> 1280x720</figcaption></figure>
+    <figure style="max-width:260px"><a href="icon-512.png"><img src="icon-512.png" alt="App icon" loading="lazy"></a><figcaption><b>icon-512.png</b> 512x512</figcaption></figure>
+  </div>
+
+  <h2>Phone (8)</h2>
+  <div class="grid small">
+    <figure><a href="phone/01-home.png"><img src="phone/01-home.png" alt="All your videos. One home." loading="lazy"></a><figcaption><b>1</b> All your videos. One home.</figcaption></figure>
+    <figure><a href="phone/02-plays.png"><img src="phone/02-plays.png" alt="Tap, and it plays." loading="lazy"></a><figcaption><b>2</b> Tap, and it plays.</figcaption></figure>
+    <figure><a href="phone/03-search.png"><img src="phone/03-search.png" alt="Find it in any chat." loading="lazy"></a><figcaption><b>3</b> Find it in any chat.</figcaption></figure>
+    <figure><a href="phone/04-resume.png"><img src="phone/04-resume.png" alt="Pick up on any device." loading="lazy"></a><figcaption><b>4</b> Pick up on any device.</figcaption></figure>
+    <figure><a href="phone/05-downloads.png"><img src="phone/05-downloads.png" alt="Download for later." loading="lazy"></a><figcaption><b>5</b> Download for later.</figcaption></figure>
+    <figure><a href="phone/06-subtitles.png"><img src="phone/06-subtitles.png" alt="Subtitles and sound, your way." loading="lazy"></a><figcaption><b>6</b> Subtitles and sound, your way.</figcaption></figure>
+    <figure><a href="phone/07-tv.png"><img src="phone/07-tv.png" alt="Made for the big screen." loading="lazy"></a><figcaption><b>7</b> Made for the big screen.</figcaption></figure>
+    <figure><a href="phone/08-private.png"><img src="phone/08-private.png" alt="Private by design." loading="lazy"></a><figcaption><b>8</b> Private by design.</figcaption></figure>
+  </div>
+
+  <h2>7 inch tablet (4)</h2>
+  <div class="grid wide">
+    <figure><a href="tablet-7/01-home.png"><img src="tablet-7/01-home.png" alt="Tablet on a lap showing Home" loading="lazy"></a><figcaption><b>1</b> All your videos. One home.</figcaption></figure>
+    <figure><a href="tablet-7/02-series.png"><img src="tablet-7/02-series.png" alt="Series page" loading="lazy"></a><figcaption><b>2</b> Every season, in order.</figcaption></figure>
+    <figure><a href="tablet-7/03-player.png"><img src="tablet-7/03-player.png" alt="Player starting" loading="lazy"></a><figcaption><b>3</b> Tap, and it plays.</figcaption></figure>
+    <figure><a href="tablet-7/04-subtitles.png"><img src="tablet-7/04-subtitles.png" alt="Subtitle picker" loading="lazy"></a><figcaption><b>4</b> Subtitles your way.</figcaption></figure>
+  </div>
+
+  <h2>10 inch tablet (4)</h2>
+  <div class="grid wide">
+    <figure><a href="tablet-10/01-home.png"><img src="tablet-10/01-home.png" alt="Tablet on a lap showing Home" loading="lazy"></a><figcaption><b>1</b> All your videos. One home.</figcaption></figure>
+    <figure><a href="tablet-10/02-series.png"><img src="tablet-10/02-series.png" alt="Series page" loading="lazy"></a><figcaption><b>2</b> Every season, in order.</figcaption></figure>
+    <figure><a href="tablet-10/03-player.png"><img src="tablet-10/03-player.png" alt="Player starting" loading="lazy"></a><figcaption><b>3</b> Tap, and it plays.</figcaption></figure>
+    <figure><a href="tablet-10/04-subtitles.png"><img src="tablet-10/04-subtitles.png" alt="Subtitle picker" loading="lazy"></a><figcaption><b>4</b> Subtitles your way.</figcaption></figure>
+  </div>
+
+  <h2>Android TV (7, unaltered)</h2>
+  <p>Play asks for TV screenshots of the app as it is on a TV, so these carry no caption or frame.</p>
+  <div class="grid wide">
+    <figure><a href="tv/01-home.png"><img src="tv/01-home.png" alt="TV Home" loading="lazy"></a><figcaption><b>1</b> Home</figcaption></figure>
+    <figure><a href="tv/02-series.png"><img src="tv/02-series.png" alt="TV series page" loading="lazy"></a><figcaption><b>2</b> Series</figcaption></figure>
+    <figure><a href="tv/03-player.png"><img src="tv/03-player.png" alt="TV player" loading="lazy"></a><figcaption><b>3</b> Player</figcaption></figure>
+    <figure><a href="tv/04-chat.png"><img src="tv/04-chat.png" alt="TV chat grid" loading="lazy"></a><figcaption><b>4</b> A chat's videos</figcaption></figure>
+    <figure><a href="tv/05-detail.png"><img src="tv/05-detail.png" alt="TV detail page" loading="lazy"></a><figcaption><b>5</b> Detail</figcaption></figure>
+    <figure><a href="tv/06-search.png"><img src="tv/06-search.png" alt="TV search in a chat" loading="lazy"></a><figcaption><b>6</b> Search</figcaption></figure>
+    <figure><a href="tv/07-subtitles.png"><img src="tv/07-subtitles.png" alt="TV subtitle picker" loading="lazy"></a><figcaption><b>7</b> Subtitles</figcaption></figure>
+  </div>
+
+  <h2>Lifestyle scenes (for the site and the paywall too)</h2>
+  <p>Generated rooms with our own demo captures put on the screen. Full size PNG in art/scenes.</p>
+  <div class="grid wide">
+    <figure><a href="art/scenes/hand-player.png"><img src="art/scenes/hand-player.png" alt="Hand holding a phone" loading="lazy"></a><figcaption><b>hand-player</b></figcaption></figure>
+    <figure><a href="art/scenes/tv-living-home.png"><img src="art/scenes/tv-living-home.png" alt="Living room TV" loading="lazy"></a><figcaption><b>tv-living-home</b></figcaption></figure>
+    <figure><a href="art/scenes/tablet-lap-home.png"><img src="art/scenes/tablet-lap-home.png" alt="Tablet on a lap" loading="lazy"></a><figcaption><b>tablet-lap-home</b></figcaption></figure>
+    <figure><a href="art/scenes/tray-home.png"><img src="art/scenes/tray-home.png" alt="Phone on a bed tray" loading="lazy"></a><figcaption><b>tray-home</b></figcaption></figure>
+    <figure><a href="art/scenes/laptop-grid.png"><img src="art/scenes/laptop-grid.png" alt="Laptop on a desk" loading="lazy"></a><figcaption><b>laptop-grid</b></figcaption></figure>
+  </div>
+</main>
+</body>
+</html>
