@@ -2382,6 +2382,13 @@ class SettingsStore(private val prefs: DataStore<Preferences>) : AllowedChatsSou
         }
     }
 
+    /** This video's pick alone, the device's left as it is (the desktop's chip: its device default is Settings' software decoding). */
+    suspend fun setVideoEnginePick(chatId: Long, messageId: Long, pick: com.tmplayer.player.EnginePick?) {
+        prefs.edit {
+            it[ENGINE_PICKS] = com.tmplayer.player.EnginePicks.decode(it[ENGINE_PICKS]).with(ProgressKeys.of(chatId, messageId), pick).encode()
+        }
+    }
+
     /** Whether the lag offer was dismissed for this video: it stays quiet there. */
     suspend fun lagQuietNow(chatId: Long, messageId: Long): Boolean =
         ProgressKeys.of(chatId, messageId) in com.tmplayer.player.VideoKeySet.decode(prefs.data.first()[LAG_QUIET])

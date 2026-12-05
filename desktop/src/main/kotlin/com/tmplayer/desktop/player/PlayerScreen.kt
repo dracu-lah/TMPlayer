@@ -1602,6 +1602,22 @@ private class PlayerSession(
                 prefs.update { it.copy(downmix = on) }
                 showFlash(Flash.Kind.Text, if (on) s.playerDownmixOn else s.playerDownmixOff)
             }
+            MenuAction.EngineChip -> {
+                // This video only (T9): mpv's hwdec in place, the pick remembered for it on this
+                // computer; the device's default stays Settings' and the panel's software decoding.
+                val on = !status.softwareDecoding
+                engine.setSoftwareDecoding(on)
+                if (engine.state.value.softwareDecoding == on) {
+                    val video = item
+                    if (hasMessage(video)) {
+                        val pick = DesktopEngine.pickFor(on, prefs.now.softwareDecoding)
+                        playerScope.launch { runCatching { settings.setVideoEnginePick(video.chatId, video.messageId, pick) } }
+                    }
+                    showFlash(Flash.Kind.Text, s.playerEngineNow(if (on) s.playerEngineSw else s.playerEngineHw))
+                } else {
+                    showFlash(Flash.Kind.Text, s.playerDecoderSwitchFailed)
+                }
+            }
             MenuAction.ToggleSoftwareDecoding -> {
                 // mpv applies hwdec in place; kept as the setting, as the downmix is.
                 val on = !status.softwareDecoding
@@ -2571,7 +2587,13 @@ private fun PlayerSession.Opening() {
             muted = prefs.now.muted,
             volumeBoost = runCatching { settings.volumeBoostNow() }.getOrDefault(false),
             nightMode = runCatching { settings.nightModeNow() }.getOrDefault(false),
-            hwdec = OpenPrefs.hwdecFor(prefs.now.softwareDecoding),
+            // This video's engine chip pick (T9) over the device's setting.
+            hwdec = OpenPrefs.hwdecFor(
+                DesktopEngine.softwareFor(
+                    if (hasMessage(item)) runCatching { settings.enginePickNow(item.chatId, item.messageId) }.getOrNull() else null,
+                    prefs.now.softwareDecoding,
+                ),
+            ),
             subtitleStyle = ownLook ?: runCatching { settings.subtitleStyleNow() }.getOrDefault(SubtitleStyle()),
             delays = delays,
             resume = resumed,
