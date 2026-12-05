@@ -28,6 +28,16 @@ class FailuresTest {
     }
 
     @Test
+    fun `a file TDLib keeps outside its folder is said plainly, not blamed on Telegram (TMP-8H4B)`() {
+        val text = Failures.humanise("File is not inside the cache")
+        assertEquals(com.tmplayer.i18n.L.errorsFileOutsideCache, text)
+        assertTrue(Failures.isOutsideCache("400: File is not inside the cache"))
+        assertFalse(Failures.isOutsideCache("File not found"))
+        assertFalse(Failures.isOutsideCache(null))
+        assertFalse(Failures.isNetwork("File is not inside the cache"))
+    }
+
+    @Test
     fun `a private channel is distinguished from a deleted one`() {
         assertTrue(Failures.humanise("CHANNEL_PRIVATE").contains("not in this channel"))
     }

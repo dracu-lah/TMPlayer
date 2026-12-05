@@ -65,6 +65,13 @@ object Failures {
             raw.contains("FILE_REFERENCE") || raw.contains("FILE_ID_INVALID") ->
                 L.errorsFileMoved
 
+            // TDLib's readFilePart refusing a file whose copy on the disk is outside TDLib's own
+            // folder (TMP-8H4B, TMP-2SJQ: about twenty a week on one TV, read for a chat's
+            // subtitle file or the resume sync file). Not the network, not Telegram: it said
+            // "Telegram didn't answer" before.
+            isOutsideCache(raw) ->
+                L.errorsFileOutsideCache
+
             raw.contains("Timeout", ignoreCase = true) || // i18n-ok: TDLib text, matched
                 raw.contains("Connection", ignoreCase = true) || // i18n-ok: TDLib text, matched
                 raw.contains("Network", ignoreCase = true) -> // i18n-ok: TDLib text, matched
@@ -73,6 +80,10 @@ object Failures {
             else -> null
         }
     }
+
+    /** TDLib's "File is not inside the cache": the copy on the disk is outside TDLib's folder. */
+    fun isOutsideCache(message: String?): Boolean =
+        message?.contains("not inside the cache", ignoreCase = true) == true // i18n-ok: TDLib text, matched
 
     /**
      * Whether the only useful answer to this error is to ask Telegram for the message again.

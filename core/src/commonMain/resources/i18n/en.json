@@ -959,6 +959,7 @@
     "code_unavailable": "Telegram can't send the code another way. Use the one you have, or start over.",
     "email_invalid": "That email address doesn't look right. Check it and try again.",
     "file_moved": "Telegram moved this video. Press Refresh, then try again.",
+    "file_outside_cache": "TMPlayer can't read the copy of this file saved on this device, because it is outside TMPlayer's storage folder. Send logs so we can look into it.",
     "flood_wait": "Telegram has asked us to slow down. Try again in about {wait}.",
     "no_account": "This number has no Telegram account yet. Create one in the Telegram app, then sign in here.",
     "no_answer": "Telegram didn't answer. Try again in a moment.",
