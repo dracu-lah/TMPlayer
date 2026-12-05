@@ -46,6 +46,16 @@ object LogUpload {
      */
     fun feedbackUrl(url: String?): String? = titlesUrl(url)?.removeSuffix("/v1/titles")?.let { "$it/v1/feedback" }
 
+    /**
+     * The inbox's address for a feedback screenshot (T3): `https://host/v1/feedback/image`, with the
+     * draft's [id] and the picture's number [n] (1 to [FeedbackShots.MAX_COUNT]) in the query. Null where
+     * there is no inbox, or for an [id] or [n] that is not one.
+     */
+    fun feedbackShotUrl(url: String?, id: String, n: Int): String? {
+        if (!Regex("[0-9a-f]{32}").matches(id) || n !in 1..FeedbackShots.MAX_COUNT) return null
+        return feedbackUrl(url)?.let { "$it/image?id=$id&n=$n" }
+    }
+
     /** The code in the inbox's answer, or null when there is not exactly a well formed one. */
     fun parseCode(body: String?): String? {
         if (body == null) return null

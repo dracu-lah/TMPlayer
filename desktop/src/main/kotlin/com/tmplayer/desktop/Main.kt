@@ -164,9 +164,13 @@ fun main(args: Array<String>) {
         com.tmplayer.data.TitleReports.flushSoon()
         // "Report a problem" and "Request a feature" written in the app (HX64), to the same inbox,
         // with the scrubbed log bundle when the viewer ticks it. A report that waited is tried once.
-        com.tmplayer.data.FeedbackReports.install(settings.feedbackDraft, BuildInfo.LOG_UPLOAD_URL) {
-            com.tmplayer.desktop.ui.SendLogs.bundleText()
-        }
+        // Screenshots on it (T3) are kept in a folder of their own beside the draft, until they are sent.
+        com.tmplayer.data.FeedbackReports.install(
+            settings.feedbackDraft,
+            BuildInfo.LOG_UPLOAD_URL,
+            buildLogs = { com.tmplayer.desktop.ui.SendLogs.bundleText() },
+            shotStore = com.tmplayer.data.FileFeedbackShots(java.io.File(DesktopPaths.dataDir, "feedback-shots")),
+        )
         com.tmplayer.data.FeedbackReports.flushSoon()
         OnlineMetadata.current = desktopOnlineMetadata()
         // The intros the viewer marked in the player, kept here and sent nowhere.

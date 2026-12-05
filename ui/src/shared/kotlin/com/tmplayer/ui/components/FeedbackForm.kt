@@ -1,12 +1,18 @@
 package com.tmplayer.ui.components
 
+import androidx.compose.foundation.Image
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
@@ -21,14 +27,21 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
@@ -41,12 +54,18 @@ import com.tmplayer.data.Feedback
 import com.tmplayer.data.FeedbackDraft
 import com.tmplayer.data.FeedbackReport
 import com.tmplayer.data.FeedbackReports
+import com.tmplayer.data.FeedbackSender
 import com.tmplayer.data.FeedbackSender.State
+import com.tmplayer.data.FeedbackShots
 import com.tmplayer.data.FeedbackUpload
 import com.tmplayer.data.MediaText
+import com.tmplayer.data.Shot
 import com.tmplayer.i18n.Strings
 import com.tmplayer.platform.Background
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 import com.tmplayer.ui.i18n.LocalStrings
+import com.tmplayer.ui.theme.Corner
 import com.tmplayer.ui.theme.Tone
 
 /**
@@ -64,13 +83,44 @@ class FeedbackActions(
     /** The GitHub route, kept beside the inbox; null where the platform shows it its own way (the TV's QR code). */
     val onGithub: (() -> Unit)? = null,
     val onEmail: (() -> Unit)? = null,
+    /** The pictures the viewer picked (a null is a file that could not be read), for the form's list. */
+    val onAddShots: (List<Shot?>) -> Unit = {},
+    /** Takes the picture at this place of the form's list away. */
+    val onRemoveShot: (Int) -> Unit = {},
+    /** Whether this build can send screenshots at all (an inbox that takes them). On a platform with no [shotKit] the form says where to send them from. */
+    val shotsOffered: Boolean = false,
+    /** The platform's picker and preview; null on a TV, which has no file picker. */
+    val shotKit: ShotKit? = null,
 )
+
+/**
+ * What a platform brings to screenshots on a report (T3): its file picker, and a small preview of a
+ * picture it has re-encoded. The phone and the desktop supply one; the television does not (no file
+ * picker), and says to send from the phone or the web instead.
+ */
+interface ShotKit {
+    /**
+     * Opens the picker for up to [max] pictures. [onPicked] gets each choice already re-encoded on this
+     * device through the platform's own decoder (so EXIF and location are gone) and shrunk to fit
+     * [FeedbackShots.MAX_BYTES], or null for a file that could not be read; an empty list when the
+     * viewer cancelled. Called once, on the main thread.
+     */
+    fun pick(max: Int, onPicked: (List<Shot?>) -> Unit)
+
+    /** A small picture of [shot] for the form, or null when it cannot be drawn. Called off the main thread. */
+    fun preview(shot: Shot): ImageBitmap?
+}
 
 /** Test tags, for the focus and screenshot tests. */
 object FeedbackTags {
     const val MESSAGE = "feedback-message"
     const val CONTACT = "feedback-contact"
     const val LOGS = "feedback-logs"
+    const val SHOTS = "feedback-shots"
+    const val SHOTS_ADD = "feedback-shots-add"
+    const val SHOTS_TV = "feedback-shots-tv"
+    fun shot(number: Int) = "feedback-shot-$number"
+    fun shotRemove(number: Int) = "feedback-shot-remove-$number"
     const val CODE = "feedback-code"
     fun kind(kind: FeedbackReport.Kind) = "feedback-kind-${kind.wire}"
 }
@@ -89,6 +139,7 @@ fun FeedbackHost(
     onGithub: (() -> Unit)? = null,
     onEmail: (() -> Unit)? = null,
     tvPanel: (@Composable (State, Boolean, FeedbackActions) -> Unit)? = null,
+    shotKit: ShotKit? = null,
 ) {
     val sender = FeedbackReports.sender ?: return
     val state by sender.state.collectAsState()
@@ -101,7 +152,7 @@ fun FeedbackHost(
     DisposableEffect(sender) { onDispose { if (sender.state.value !is State.Idle) sender.close(Background.scope) } }
     // Closed (Close, Back, a tap beside it): the caller's flag goes too.
     LaunchedEffect(opened, state) { if (opened && state is State.Idle) onDone() }
-    val actions = remember(sender, onGithub, onEmail) {
+    val actions = remember(sender, onGithub, onEmail, shotKit) {
         FeedbackActions(
             onEdit = sender::edit,
             onNext = { sender.review(Background.scope) },
@@ -110,6 +161,10 @@ fun FeedbackHost(
             onClose = { sender.close(Background.scope) },
             onGithub = onGithub,
             onEmail = onEmail,
+            onAddShots = sender::addShots,
+            onRemoveShot = sender::removeShot,
+            shotsOffered = sender.shotsAvailable,
+            shotKit = shotKit.takeIf { sender.shotsAvailable },
         )
     }
     if (state is State.Idle || state is State.Opening) return
@@ -212,6 +267,10 @@ fun FeedbackBody(state: State, logsAvailable: Boolean, actions: FeedbackActions)
             TitleReportLine(s.feedbackContactLabel, report.contact ?: s.feedbackContactNone)
             TitleReportLine(s.feedbackAboutDevice, aboutLine(report.facts))
             TitleReportLine(s.feedbackLogsLabel, logsLine(s, state))
+            if (state.shots.isNotEmpty()) {
+                TitleReportLine(s.feedbackShotsLabel, s.feedbackShotsReview(state.shots.size))
+                ShotRow(state.shots, actions.shotKit, onRemove = null)
+            }
         }
         is State.Sending -> Busy(s.feedbackSending)
         is State.Sent -> {
@@ -230,8 +289,17 @@ fun FeedbackBody(state: State, logsAvailable: Boolean, actions: FeedbackActions)
             )
             Text(s.feedbackSentBody(FeedbackUpload.KEEP_DAYS), style = MaterialTheme.typography.bodyMedium, color = Tone.muted)
             if (state.logsMissed) Text(s.feedbackSentLogsMissed, style = MaterialTheme.typography.bodyMedium, color = Tone.muted)
+            if (state.shotsMissed > 0) Text(s.feedbackShotsSentMissed(state.shotsMissed), style = MaterialTheme.typography.bodyMedium, color = Tone.muted)
         }
-        is State.Queued -> Text(if (state.waitSeconds > 0) s.feedbackQueuedSlow else s.feedbackQueuedBody, style = MaterialTheme.typography.bodyMedium)
+        is State.Queued -> Text(
+            when {
+                // The words are in already: only the pictures wait.
+                state.draft.filed != null -> s.feedbackShotsQueued
+                state.waitSeconds > 0 -> s.feedbackQueuedSlow
+                else -> s.feedbackQueuedBody
+            },
+            style = MaterialTheme.typography.bodyMedium,
+        )
         is State.Refused -> Text(s.feedbackRefusedBody(state.status), style = MaterialTheme.typography.bodyMedium)
         State.Idle, State.Opening -> Unit
     }
@@ -290,8 +358,101 @@ private fun FeedbackFields(state: State.Editing, logsAvailable: Boolean, actions
             Text(s.feedbackLogsDetail, style = MaterialTheme.typography.bodySmall, color = Tone.muted, modifier = Modifier.padding(start = 32.dp))
         }
     }
+    if (actions.shotsOffered) ShotsSection(state, actions)
     // The message field takes the keyboard or the remote as the form opens.
     LaunchedEffect(Unit) { runCatching { message.requestFocus() } }
+}
+
+/**
+ * "Screenshots" on the form: up to [FeedbackShots.MAX_COUNT] pictures, each shown as it will be sent
+ * with a remove button, and the button that opens the platform's picker. A television has no file
+ * picker, so it only says to send the report from the phone or the web.
+ */
+@Composable
+private fun ShotsSection(state: State.Editing, actions: FeedbackActions) {
+    val s = LocalStrings.current
+    val kit = actions.shotKit
+    var preparing by remember { mutableStateOf(false) }
+    Column(Modifier.fillMaxWidth().testTag(FeedbackTags.SHOTS), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        Text(
+            s.feedbackShotsLabel,
+            style = MaterialTheme.typography.titleSmall,
+            color = Tone.text,
+            modifier = Modifier.padding(top = 4.dp).semantics { heading() },
+        )
+        if (kit == null) {
+            Text(s.feedbackShotsTv, style = MaterialTheme.typography.bodyMedium, color = Tone.muted, modifier = Modifier.testTag(FeedbackTags.SHOTS_TV))
+            return@Column
+        }
+        Text(
+            s.feedbackShotsDetail(FeedbackShots.MAX_COUNT, MediaText.formatSize(FeedbackShots.MAX_BYTES.toLong())),
+            style = MaterialTheme.typography.bodySmall,
+            color = Tone.muted,
+        )
+        ShotRow(state.shots, kit, onRemove = actions.onRemoveShot)
+        if (preparing) {
+            Busy(s.feedbackShotsPreparing)
+        } else {
+            TextButton(
+                onClick = {
+                    preparing = true
+                    kit.pick(FeedbackShots.MAX_COUNT - state.shots.size) { picked ->
+                        preparing = false
+                        if (picked.isNotEmpty()) actions.onAddShots(picked)
+                    }
+                },
+                enabled = state.shots.size < FeedbackShots.MAX_COUNT,
+                modifier = Modifier.testTag(FeedbackTags.SHOTS_ADD),
+            ) { Text(s.feedbackShotsAdd) }
+        }
+        when (state.shotNote) {
+            FeedbackSender.ShotNote.Unreadable -> Text(s.feedbackShotsUnreadable, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error)
+            FeedbackSender.ShotNote.TooLarge -> Text(s.feedbackShotsTooLarge, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error)
+            FeedbackSender.ShotNote.TooMany -> Text(s.feedbackShotsTooMany(FeedbackShots.MAX_COUNT), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error)
+            null -> Unit
+        }
+    }
+}
+
+/** The pictures side by side, each numbered for a screen reader; with [onRemove] each has its remove button. */
+@Composable
+private fun ShotRow(shots: List<Shot>, kit: ShotKit?, onRemove: ((Int) -> Unit)?) {
+    if (shots.isEmpty()) return
+    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        shots.forEachIndexed { index, shot ->
+            ShotThumb(shot, index + 1, shots.size, kit, onRemove?.let { remove -> { remove(index) } })
+        }
+    }
+}
+
+@Composable
+private fun ShotThumb(shot: Shot, number: Int, total: Int, kit: ShotKit?, onRemove: (() -> Unit)?) {
+    val s = LocalStrings.current
+    val preview by produceState<ImageBitmap?>(initialValue = null, shot, kit) {
+        value = withContext(Dispatchers.Default) { runCatching { kit?.preview(shot) }.getOrNull() }
+    }
+    Box(Modifier.size(SHOT_SIZE)) {
+        val bitmap = preview
+        Box(
+            Modifier
+                .fillMaxSize()
+                .clip(RoundedCornerShape(Corner.Medium))
+                .background(Tone.surfaceHigh)
+                .semantics { contentDescription = s.feedbackShotsPreview(number, total) }
+                .testTag(FeedbackTags.shot(number)),
+        ) {
+            if (bitmap != null) Image(bitmap, contentDescription = null, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize())
+        }
+        if (onRemove != null) {
+            ClearButton(
+                label = s.feedbackShotsRemove(number, total),
+                onClick = onRemove,
+                modifier = Modifier.align(Alignment.TopEnd).testTag(FeedbackTags.shotRemove(number)),
+                target = 44.dp,
+                disc = 26.dp,
+            )
+        }
+    }
 }
 
 @Composable
@@ -322,3 +483,4 @@ private fun logsLine(s: Strings, state: State.Review): String {
 }
 
 private val BODY_MAX = 460.dp
+private val SHOT_SIZE = 84.dp

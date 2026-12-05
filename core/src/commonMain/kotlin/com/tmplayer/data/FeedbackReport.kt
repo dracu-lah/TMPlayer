@@ -21,6 +21,8 @@ class FeedbackReport private constructor(
     val contact: String?,
     val logs: String?,
     val facts: Feedback.Facts,
+    /** How many screenshots go after this report, one request each (0 to [FeedbackShots.MAX_COUNT]); the viewer saw them before Send. */
+    val shots: Int = 0,
 ) {
 
     enum class Kind(val wire: String) {
@@ -47,6 +49,7 @@ class FeedbackReport private constructor(
             .put("message", message)
         if (contact != null) json.put("contact", contact)
         if (logs != null) json.put("logs", logs)
+        if (shots > 0) json.put("shots", shots)
         json.put("app", app)
         return json.toString()
     }
@@ -110,7 +113,7 @@ class FeedbackReport private constructor(
          * The report, or null when [problem] says it cannot go or [id] is not one. [logs] goes in
          * only when it is a log inbox code. Nothing typed is ever cut: too long is null, never half.
          */
-        fun of(id: String, kind: Kind, message: String, contact: String?, logs: String?, facts: Feedback.Facts): FeedbackReport? {
+        fun of(id: String, kind: Kind, message: String, contact: String?, logs: String?, facts: Feedback.Facts, shots: Int = 0): FeedbackReport? {
             if (!ID.matches(id)) return null
             if (problem(message, contact.orEmpty()) != null) return null
             val reply = contact?.let { cleanLine(it) }?.ifEmpty { null }
@@ -121,7 +124,7 @@ class FeedbackReport private constructor(
                 device = cleanLine(facts.device).take(160),
                 language = cleanLine(facts.language).take(20),
             )
-            return FeedbackReport(id, kind, cleanMessage(message), reply, code, clean)
+            return FeedbackReport(id, kind, cleanMessage(message), reply, code, clean, shots.coerceIn(0, FeedbackShots.MAX_COUNT))
         }
 
         /** The report [text] holds (as [toJson] writes it), or null when it is not one. Trusts nothing in it. */
@@ -145,7 +148,8 @@ class FeedbackReport private constructor(
                 device = fact("device"),
                 language = fact("language"),
             )
-            return of(id, kind, message, json.opt("contact") as? String, json.opt("logs") as? String, facts)
+            val shots = (json.opt("shots") as? Number)?.toDouble()?.takeIf { it == it.toInt().toDouble() }?.toInt()?.takeIf { it in 0..FeedbackShots.MAX_COUNT } ?: 0
+            return of(id, kind, message, json.opt("contact") as? String, json.opt("logs") as? String, facts, shots)
         }
     }
 }
@@ -164,13 +168,19 @@ data class FeedbackDraft(
     val id: String = FeedbackReport.newId(),
     val logsCode: String? = null,
     val pending: String? = null,
+    /** The report's code once the inbox filed it: what is left (its screenshots) goes without the report again. */
+    val filed: String? = null,
+    /** How many of the screenshots the inbox took, so a retry sends only the rest. */
+    val shotsDone: Int = 0,
+    /** How many of those the inbox would not take, for the result's line. */
+    val shotsMissed: Int = 0,
 ) {
 
     /** The log report's code that goes with the words: only while "Add my logs" is ticked. */
     val logsToSend: String? get() = logsCode.takeIf { includeLogs }
 
     /** Nothing worth keeping. */
-    val isBlank: Boolean get() = message.isBlank() && contact.isBlank() && pending == null
+    val isBlank: Boolean get() = message.isBlank() && contact.isBlank() && pending == null && filed == null
 
     fun encode(): String {
         val json = JSONObject()
@@ -181,6 +191,9 @@ data class FeedbackDraft(
             .put("id", id)
         if (logsCode != null) json.put("logsCode", logsCode)
         if (pending != null) json.put("pending", pending)
+        if (filed != null) json.put("filed", filed)
+        if (shotsDone > 0) json.put("shotsDone", shotsDone)
+        if (shotsMissed > 0) json.put("shotsMissed", shotsMissed)
         return json.toString()
     }
 
@@ -206,6 +219,9 @@ data class FeedbackDraft(
                 id = id,
                 logsCode = (json.opt("logsCode") as? String)?.takeIf { Regex("TMP-[23456789ABCDEFGHJKMNPQRSTUVWXYZ]{4}").matches(it) },
                 pending = pending,
+                filed = (json.opt("filed") as? String)?.takeIf { FeedbackUpload.CODE.matches(it) },
+                shotsDone = ((json.opt("shotsDone") as? Number)?.toInt() ?: 0).coerceIn(0, FeedbackShots.MAX_COUNT),
+                shotsMissed = ((json.opt("shotsMissed") as? Number)?.toInt() ?: 0).coerceIn(0, FeedbackShots.MAX_COUNT),
             )
         }
     }
@@ -223,6 +239,9 @@ object FeedbackUpload {
     const val KEEP_DAYS = 30
 
     private const val MAX_REPLY_CHARS = 4_096
+
+    /** A feedback code as the inbox makes it. */
+    val CODE = Regex("FB-[23456789ABCDEFGHJKMNPQRSTUVWXYZ]{4}-[23456789ABCDEFGHJKMNPQRSTUVWXYZ]{4}")
 
     private val CODE_FIELD = Regex(""""code"\s*:\s*"(FB-[23456789ABCDEFGHJKMNPQRSTUVWXYZ]{4}-[23456789ABCDEFGHJKMNPQRSTUVWXYZ]{4})"""")
     private val DUPLICATE = Regex(""""duplicate"\s*:\s*true""")

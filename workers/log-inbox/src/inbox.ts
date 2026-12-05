@@ -5,11 +5,12 @@
    short code (TMP-7K3Q) that the viewer says in the group or an issue.
 
    What this never does: log or store an address, a user agent or any header; accept more than
-   2 MB (2 KB for a title report, see titles.ts, 16 KB for feedback, see feedback.ts); accept anything but plain text that starts with the app's own header; keep a report past
+   2 MB (2 KB for a title report, see titles.ts, 16 KB for feedback, see feedback.ts, 2 MB for each of up to three feedback screenshots, see shots.ts); accept anything but plain text that starts with the app's own header; keep a report past
    30 days; list or serve a report to anyone (there is no read route; the developer reads them in
    the Cloudflare dashboard or with wrangler). */
 
 import { FEEDBACK_PATH, FEEDBACK_PREFIX, MAX_FEEDBACK_BYTES, storeFeedback } from './feedback.ts'
+import { MAX_SHOT_BYTES, SHOT_PATH, isImageType, parseShotAddress, storeShot } from './shots.ts'
 import { MAX_TITLE_BYTES, TITLES_PATH, TITLE_PREFIX, storePair } from './titles.ts'
 
 export interface StoredObject {
@@ -132,12 +133,21 @@ export async function handle(request: Request, env: Env, deps: Deps = realDeps):
   const url = new URL(request.url)
   const titles = url.pathname === TITLES_PATH
   const feedback = url.pathname === FEEDBACK_PATH
-  if (url.pathname !== '/v1/report' && !titles && !feedback) return json(404, { error: 'not_found' })
+  const shot = url.pathname === SHOT_PATH
+  if (url.pathname !== '/v1/report' && !titles && !feedback && !shot) return json(404, { error: 'not_found' })
   if (request.method !== 'POST') return json(405, { error: 'method_not_allowed' }, { Allow: 'POST' })
-  if (!isPlainText(request.headers.get('Content-Type'))) return json(415, { error: 'plain_text_only' })
+  // A screenshot is bytes of a picture; everything else is text. The header is only checked for being
+  // plausible: the type of a picture comes from its bytes (shots.ts).
+  if (shot) {
+    if (!isImageType(request.headers.get('Content-Type'))) return json(415, { error: 'image_only' })
+  } else if (!isPlainText(request.headers.get('Content-Type'))) {
+    return json(415, { error: 'plain_text_only' })
+  }
+  const address = shot ? parseShotAddress(url) : null
+  if (shot && address === null) return json(400, { error: 'bad_address' })
 
   // A title report is a pair of short lines and feedback a typed message, so their caps are small; a log report may be big.
-  const max = titles ? MAX_TITLE_BYTES : feedback ? MAX_FEEDBACK_BYTES : MAX_BYTES
+  const max = shot ? MAX_SHOT_BYTES : titles ? MAX_TITLE_BYTES : feedback ? MAX_FEEDBACK_BYTES : MAX_BYTES
   const declared = Number(request.headers.get('Content-Length'))
   if (Number.isFinite(declared) && declared > max) return json(413, { error: 'too_large', maxBytes: max })
 
@@ -151,6 +161,12 @@ export async function handle(request: Request, env: Env, deps: Deps = realDeps):
   const bytes = await readLimited(request.body, max)
   if (bytes === null) return json(413, { error: 'too_large', maxBytes: max })
   if (bytes.byteLength === 0) return json(400, { error: 'empty' })
+
+  if (shot && address !== null) {
+    const stored = await storeShot(env.REPORTS, address, bytes)
+    if (stored.status === 400 || stored.status === 404 || stored.status === 503) return json(stored.status, { error: stored.error })
+    return json(stored.status, { code: stored.code, n: stored.n, duplicate: stored.status === 200, keepDays: KEEP_DAYS })
+  }
 
   let text: string
   try {

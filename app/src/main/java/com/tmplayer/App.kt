@@ -205,9 +205,14 @@ class App : Application() {
         if (!safe) com.tmplayer.data.TitleReports.flushSoon()
         // "Report a problem" and "Request a feature" written in the app (HX64), to the same inbox,
         // with the scrubbed log bundle when the viewer ticks it. A report that waited is tried once.
-        com.tmplayer.data.FeedbackReports.install(SettingsStore(this).feedbackDraft, BuildConfig.LOG_UPLOAD_URL) {
-            com.tmplayer.ui.settings.logBundle(this).text
-        }
+        // Screenshots on it (T3) are kept in a private folder beside the draft until they are sent; a TV
+        // has no file picker, so its form only says to send them from the phone or the web.
+        com.tmplayer.data.FeedbackReports.install(
+            SettingsStore(this).feedbackDraft,
+            BuildConfig.LOG_UPLOAD_URL,
+            buildLogs = { com.tmplayer.ui.settings.logBundle(this).text },
+            shotStore = com.tmplayer.data.FileFeedbackShots(java.io.File(filesDir, "feedback-shots")),
+        )
         if (!safe) com.tmplayer.data.FeedbackReports.flushSoon()
         // "Ask when the app opens": the app is opened again once its last activity has left the
         // screen. Counted across activities, so the player starting in front of the browse screen
