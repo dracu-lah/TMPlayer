@@ -674,6 +674,7 @@ class GarbageInputTest {
             survive("FeedbackUpload.outcome", text) {
                 for (status in listOf(-1, 0, 200, 201, 429, 500)) FeedbackUpload.outcome(status, text, text)
                 LogUpload.feedbackUrl(text)
+                LogUpload.feedbackShotUrl(text, text, 1)
             }
             survive("FeedbackReport.of", text) {
                 val facts = Feedback.Facts(text, Feedback.Platform.Other, text, text)
@@ -755,6 +756,16 @@ class GarbageInputTest {
             }
             survive("Mp4Probe.parseMoov", shown) { Mp4Probe.parseMoov(data) }
             survive("JpegSize.read", shown) { JpegSize.read(data) }
+            survive("FeedbackShots.check", shown) {
+                FeedbackShots.check(data)
+                // Starting like a real picture, so the structure walk runs on rubbish.
+                for (head in listOf(
+                    byteArrayOf(0x89.toByte(), 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a),
+                    byteArrayOf(0xff.toByte(), 0xd8.toByte(), 0xff.toByte(), 0xe1.toByte()),
+                    "RIFF\u0000\u0000\u0000\u0000WEBP".toByteArray(Charsets.ISO_8859_1),
+                )) FeedbackShots.check(head + data)
+                FeedbackShots.accept(data)
+            }
             survive("SubtitleText.decode", shown) { SubtitleText.decode(data); SubtitleText.decode(data, "ar") }
             survive("ChatSubtitleText.read (bytes as a file)", shown) {
                 runBlocking { for (name in listOf("a.srt", "a.ass", "a.sub", "a.zip", "a.vtt")) ChatSubtitleText.read(data, name, 1, 2, "ar") }

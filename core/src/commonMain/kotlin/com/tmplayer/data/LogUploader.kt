@@ -11,7 +11,7 @@ import kotlinx.coroutines.coroutineScope
 /**
  * Posts one text to the log inbox (`workers/log-inbox`) after the viewer said yes: a report
  * ([send], [LogUpload] says how the answer reads), a title report ([sendTitle], [TitleUpload]) or
- * feedback ([sendFeedback], [FeedbackUpload]).
+ * feedback ([sendFeedback], [FeedbackUpload]) and its screenshots ([sendFeedbackShot]).
  * One request, nothing kept: no cookies, no redirects followed (a captive portal's answer is a
  * failure, not a code), no retry on its own, and the connection is closed the moment the viewer
  * cancels. The phone and the desktop share it.
@@ -63,15 +63,31 @@ object LogUploader {
         }
     }
 
-    private suspend fun exchange(url: String, text: String): Exchange {
-        val bytes = text.toByteArray(Charsets.UTF_8)
+    /**
+     * One screenshot (already re-encoded and checked, see [FeedbackShots]) to [url] (see
+     * [LogUpload.feedbackShotUrl]), sent only after its report was filed. Never throws except for
+     * cancellation.
+     */
+    suspend fun sendFeedbackShot(url: String, shot: Shot): TitleUpload.Outcome {
+        if (FeedbackShots.check(shot.bytes) != null) return TitleUpload.Outcome.Failed(413)
+        return when (val got = exchange(url, shot.bytes, shot.type.mime)) {
+            is Exchange.Answer -> FeedbackUpload.outcome(got.status, got.body, got.retryAfter)
+            Exchange.NoConnection -> TitleUpload.Outcome.NoConnection
+            is Exchange.Failed -> TitleUpload.Outcome.Failed(got.status)
+        }
+    }
+
+    private suspend fun exchange(url: String, text: String): Exchange =
+        exchange(url, text.toByteArray(Charsets.UTF_8), "text/plain; charset=utf-8")
+
+    private suspend fun exchange(url: String, bytes: ByteArray, contentType: String): Exchange {
         val connection = try {
             URL(url).openConnection() as HttpURLConnection
         } catch (e: Exception) {
             return Exchange.Failed(0)
         }
         return coroutineScope {
-            val job = async(Dispatchers.IO) { post(connection, bytes) }
+            val job = async(Dispatchers.IO) { post(connection, bytes, contentType) }
             try {
                 job.await()
             } catch (e: CancellationException) {
@@ -82,7 +98,7 @@ object LogUploader {
         }
     }
 
-    private fun post(connection: HttpURLConnection, bytes: ByteArray): Exchange = try {
+    private fun post(connection: HttpURLConnection, bytes: ByteArray, contentType: String): Exchange = try {
         connection.requestMethod = "POST"
         connection.connectTimeout = CONNECT_MS
         connection.readTimeout = READ_MS
@@ -90,7 +106,7 @@ object LogUploader {
         connection.useCaches = false
         connection.doOutput = true
         connection.setFixedLengthStreamingMode(bytes.size)
-        connection.setRequestProperty("Content-Type", "text/plain; charset=utf-8")
+        connection.setRequestProperty("Content-Type", contentType)
         connection.setRequestProperty("User-Agent", "TMPlayer")
         connection.outputStream.use { it.write(bytes) }
         val status = connection.responseCode
