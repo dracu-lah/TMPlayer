@@ -1317,6 +1317,39 @@ class PlayerControls(
         timeBar.nextFocusUpId = pillId ?: R.id.center_play_pause
     }
 
+    /** The engine chip (T9): the phone's in the top bar, the television's in the top right corner. */
+    private val engineChip: TextView = container.findViewById(if (isTv) R.id.control_engine_tv else R.id.control_engine)
+
+    /**
+     * Shows the engine chip with [label] ("HW", "SW", "VLC"...) and [description] for TalkBack, or
+     * hides it for null (a cast, a video in pieces). [onPress] opens the engine sheet. On a
+     * television the play disc's Up leads to it and its Down back, so the remote reaches it from
+     * the scrub bar in two presses without taking the skip pill's place.
+     */
+    fun setEngineChip(label: String?, description: String, onPress: () -> Unit) {
+        if (label == null) {
+            if (engineChip.hasFocus()) centerPlay.requestFocus()
+            engineChip.visibility = View.GONE
+            if (isTv) centerPlay.nextFocusUpId = View.NO_ID
+            return
+        }
+        engineChip.text = label
+        engineChip.contentDescription = description
+        engineChip.visibility = View.VISIBLE
+        wire(engineChip, onPress)
+        if (isTv) centerPlay.nextFocusUpId = engineChip.id
+    }
+
+    /** Puts the remote back on the engine chip, where the engine sheet was opened from; the row when it is hidden. */
+    fun focusEngineChip() {
+        if (!isTv || !visible) return
+        if (engineChip.visibility == View.VISIBLE) engineChip.requestFocus() else focusRow()
+        poke()
+    }
+
+    /** The chip's label in force, or null while it is hidden: for the tests and the screenshots. */
+    val engineChipLabel: String? get() = engineChip.takeIf { it.visibility == View.VISIBLE }?.text?.toString()
+
     /** Puts the remote back on the scrub bar, where a skip pill it stood on went away. */
     fun focusBar() {
         if (!isTv || !visible) return

@@ -184,17 +184,32 @@ class PlayerActivity : FragmentActivity(), TrackPickerHost {
         private set
 
     /**
-     * The VLC engine while this video plays in it (PR2), or null on ExoPlayer, which [player]
-     * holds. Never both: one is released before the other is built ([switchEngine]).
+     * The native engine while this video plays in it: VLC (PR2), or since T9 the system's
+     * MediaPlayer (libmpv later), or null on ExoPlayer, which [player] holds. Never both: one is
+     * released before the other is built ([switchEngine], [moveToEngine]).
      */
-    private var vlcEngine: VlcEngine? = null
+    private var sideEngine: BackendEngine? = null
+
+    /** The engine sheet's pick for this video and for the device (T9), read with [readEngineInput]. */
+    private var enginePickVideo: EnginePick? = null
+    private var enginePickDevice: EnginePick? = null
+
+    /**
+     * ExoPlayer's picture decoder as picked in the engine sheet: true SW (FFmpeg first), false HW,
+     * null for no pick (Settings' Video decoder and the remedy ladder decide).
+     */
+    private var pickSoftware: Boolean? = null
+
+    /** The lag offer's watch for this video (T9); quiet when the offer was dismissed for it before. */
+    private var lagWatch = LagWatch()
+    private var lagQuietVideo = false
 
     /**
      * The Media3 player on screen, whichever engine it is: what the overlay, the track picker, the
      * media session and the reads of the place and the pause state go through. ExoPlayer when VLC
      * is not playing, so in a build without VLC this is always [player].
      */
-    private val playing: Player? get() = player ?: vlcEngine?.player
+    private val playing: Player? get() = player ?: sideEngine?.player
 
     override val trackPlayer: Player? get() = playing
 
@@ -1240,7 +1255,7 @@ class PlayerActivity : FragmentActivity(), TrackPickerHost {
      * why it is silent rather than leaving the viewer to guess. Not while casting or on VLC.
      */
     private fun soundUnplayable(tracks: Tracks) {
-        if (!soundNotice.shouldSay(tracks, otherEngine = vlcEngine != null)) return
+        if (!soundNotice.shouldSay(tracks, otherEngine = sideEngine != null)) return
         val format = tracks.groups.firstOrNull { it.type == C.TRACK_TYPE_AUDIO }?.getTrackFormat(0)
         Log.w("TMPlayer", "No decoder for the sound: ${format?.sampleMimeType} ${format?.codecs.orEmpty()}")
         feedback?.message(L.playerNoSoundHere, holdMs = SEEK_NOTICE_MS)
@@ -2228,8 +2243,10 @@ class PlayerActivity : FragmentActivity(), TrackPickerHost {
             holdControls()
             if (FormFactor.isTv(this)) {
                 controls?.show()
-                controls?.focusRow()
+                // Back from the engine sheet lands on the chip that opened it (T9).
+                if (engineSheetOpen) controls?.focusEngineChip() else controls?.focusRow()
             }
+            engineSheetOpen = false
         }
         episodesList = PlayerEpisodes(
             activity = this,
@@ -2886,12 +2903,25 @@ class PlayerActivity : FragmentActivity(), TrackPickerHost {
         val decision = engineInput?.let { EngineSelector.choose(it.copy(stereo3d = stereo != Stereo3d.OFF)) }
         engineDecision = decision
         if (decision != null) Log.i(START_TAG, "Engine ${decision.engine.key} (${decision.reason}) for file $fileId")
-        if (decision?.engine == com.tmplayer.data.PlayerEngine.Vlc && vlcCanTake()) {
-            if (offerExoAfterCrashes(client)) return
-            startVlcPlayback(client, carry = null)
+        lagWatch = LagWatch(quiet = lagQuietVideo).also { it.seeked(SystemClock.elapsedRealtime()) }
+        pickSoftware = when (decision?.reason) {
+            EngineReason.VideoPick, EngineReason.DevicePick ->
+                decision.takeIf { it.engine == com.tmplayer.data.PlayerEngine.ExoPlayer }?.let { it.decoder == com.tmplayer.data.DecoderHint.Software }
+            else -> null
+        }
+        // A pick that cannot run here is said once, so the chip's HW is not a mystery (T9).
+        if (decision?.reason == EngineReason.PickUnavailable || decision?.reason == EngineReason.PickCrashed) {
+            engineInput?.pick?.let { feedback?.message(L.playerEngineFellBack(engine = engineName(it)), holdMs = SEEK_NOTICE_MS) }
+        }
+        val side = decision?.engine?.takeIf { it != com.tmplayer.data.PlayerEngine.ExoPlayer }
+        if (side != null && vlcCanTake()) {
+            if (side == com.tmplayer.data.PlayerEngine.Vlc && decision.reason == EngineReason.UserChoice && offerExoAfterCrashes(client)) return
+            startSidePlayback(client, carry = null, kind = side)
             return
         }
+        if (side != null) engineDecision = EngineDecision(com.tmplayer.data.PlayerEngine.ExoPlayer, EngineReason.PickUnavailable)
         startExoPlayback(client)
+        refreshEngineChip()
     }
 
     /**
@@ -2899,16 +2929,31 @@ class PlayerActivity : FragmentActivity(), TrackPickerHost {
      * built. Null, so ExoPlayer plays as it always has, unless VLC can run here at all.
      */
     private suspend fun readEngineInput(): EngineInput? {
-        if (!EngineAvailability.vlcOffered) return null
         val store = settings
+        // The engine sheet's picks (T9): this video's and the device's, device facts never synced.
+        // The next episode starts clean: the last video's pick and quiet offer are its own.
+        enginePickVideo = null
+        lagQuietVideo = false
+        if (hasMessage()) {
+            enginePickVideo = runCatching { store.enginePickNow(chatId, messageId) }.getOrNull()
+            lagQuietVideo = runCatching { store.lagQuietNow(chatId, messageId) }.getOrDefault(false)
+        }
+        enginePickDevice = runCatching { store.engineDevicePickNow() }.getOrNull()
+        val pick = EngineSwitch.resolve(enginePickVideo, enginePickDevice)
+        val vlc = EngineAvailability.vlcOffered
+        if (!vlc && pick == null) return null
         engineSwitchOnError = runCatching { store.switchEngineOnErrorNow() }.getOrDefault(true)
         return EngineInput(
             choice = runCatching { store.engineChoiceNow() }.getOrDefault(EngineChoice.Automatic),
             device = EngineDevice.facts(),
             history = runCatching { store.engineHistoryNow() }.getOrDefault(EngineHistory.None),
             video = VideoFacts(mime = mediaMime.ifBlank { null }),
-            vlcAvailable = true,
+            vlcAvailable = vlc,
             vlcCrashes = EngineCrashWatch.crashes(this).count,
+            pick = pick,
+            pickFromDevice = pick != null && enginePickVideo == null,
+            mpvAvailable = MpvRuntime.onDevice(),
+            pickCrashes = pick?.let { EngineCrashWatch.crashCount(this, it.engine) } ?: 0,
         )
     }
 
@@ -2948,7 +2993,7 @@ class PlayerActivity : FragmentActivity(), TrackPickerHost {
             engineDecision = EngineDecision(com.tmplayer.data.PlayerEngine.ExoPlayer, EngineReason.VlcCrashed)
             startExoPlayback(client)
         } else {
-            startVlcPlayback(client, carry = null)
+            startSidePlayback(client, carry = null, kind = com.tmplayer.data.PlayerEngine.Vlc)
         }
     }
 
@@ -2966,14 +3011,14 @@ class PlayerActivity : FragmentActivity(), TrackPickerHost {
             (downloadedVideo != null || (fileSizeBytes > 0 && savable != false))
 
     /** The engine on screen, as an [Engine]: VLC's, or ExoPlayer's wrapped for the switch. */
-    private fun currentEngine(): Engine? = vlcEngine ?: player?.let(::ExoEngine)
+    private fun currentEngine(): Engine? = sideEngine ?: player?.let(::ExoEngine)
 
     /** The menu's Try the other engine: offered only when there is another engine to try. */
     private fun otherEngineOffered(): Boolean {
         val input = engineInput ?: return false
         // A turned picture is drawn by Media3's pipeline, which VLC does not have.
         if (!vlcCanTake() || stereo != Stereo3d.OFF || pictureRotation != PictureRotation.NONE) return false
-        val running = if (vlcEngine != null) com.tmplayer.data.PlayerEngine.Vlc else com.tmplayer.data.PlayerEngine.ExoPlayer
+        val running = sideEngine?.kind ?: com.tmplayer.data.PlayerEngine.ExoPlayer
         return EngineSelector.toOffer(input, running) != null
     }
 
@@ -2983,12 +3028,12 @@ class PlayerActivity : FragmentActivity(), TrackPickerHost {
      * a fresh start at [resumeMs]. When libVLC does not start here the video goes on in
      * ExoPlayer, and VLC is not offered again in this version ([EngineAvailability.markLoadFailed]).
      */
-    private fun startVlcPlayback(client: TdlClient, carry: EngineCarry?) {
+    private fun startSidePlayback(client: TdlClient, carry: EngineCarry?, kind: com.tmplayer.data.PlayerEngine) {
         lifecycleScope.launch {
             val built = try {
-                buildVlcEngine(client)
+                buildSideEngine(client, kind)
             } catch (e: Exception) {
-                Log.w(START_TAG, "VLC did not start for file $fileId: ${e.message}")
+                Log.w(START_TAG, "${kind.key} did not start for file $fileId: ${e.message}")
                 null
             }
             if (isFinishing || isDestroyed) {
@@ -2996,26 +3041,32 @@ class PlayerActivity : FragmentActivity(), TrackPickerHost {
                 return@launch
             }
             if (built == null) {
-                engineDecision = EngineDecision(com.tmplayer.data.PlayerEngine.ExoPlayer, EngineReason.VlcUnavailable)
+                engineDecision = EngineDecision(
+                    com.tmplayer.data.PlayerEngine.ExoPlayer,
+                    if (kind == com.tmplayer.data.PlayerEngine.Vlc && engineInput?.pick == null) EngineReason.VlcUnavailable else EngineReason.PickUnavailable,
+                )
+                if (engineInput?.pick != null) feedback?.message(L.playerEngineFellBack(engine = engineName(EnginePick.of(kind, false))), holdMs = SEEK_NOTICE_MS)
                 carry?.let { resumeMs = it.positionMs; pendingCarry = it }
+                pickSoftware = false
                 startExoPlayback(client)
+                refreshEngineChip()
                 return@launch
             }
             val (vlc, source) = built
-            vlcEngine = vlc
+            sideEngine = vlc
             // profile-notifications: sessionMetadata(), private while the profile is hidden
             vlc.mediaItem = androidx.media3.common.MediaItem.Builder().setMediaMetadata(sessionMetadata()).build()
             vlc.player.addListener(playerListener)
-            // Asked before it opens, so libVLC is not paused as it starts ([VlcEngine.prepare]).
+            // Asked before it opens, so libVLC is not paused as it starts ([BackendEngine.prepare]).
             if (carry?.playWhenReady != false) vlc.play()
             vlc.prepare(source, carry?.positionMs ?: resumeMs.coerceAtLeast(0L))
             for (file in subtitleFiles.files) vlc.addSubtitleFile(file.uri.toString())
             vlc.speed = carry?.speed ?: playbackSpeed
             vlc.volume = if (keyMuted) 0f else carry?.volume ?: PlayerVolume.gain(playerVolumePercent)
             vlc.setDelays(syncDelays.audioMs, syncDelays.subtitleMs)
-            crashNote.began("libvlc")
+            crashNote.began(if (kind == com.tmplayer.data.PlayerEngine.Vlc) "libvlc" else kind.key)
             startStats()
-            // The tracks are not listed yet: the engine puts them back as they are ([VlcEngine.restore]).
+            // The tracks are not listed yet: the engine puts them back as they are ([BackendEngine.restore]).
             carry?.let(vlc::restore)
             if (inBackgroundAudio) hideVideoUnseen(vlc.player)
             markStart("prepare asked", STAGE_PREPARED)
@@ -3023,18 +3074,28 @@ class PlayerActivity : FragmentActivity(), TrackPickerHost {
             castClient = client
             attachMediaSession(vlc.player)
             attachSurface(vlc.player)
+            refreshEngineChip()
         }
     }
 
-    /** libVLC's player over this video's bytes, or null when the library does not start here. */
-    private suspend fun buildVlcEngine(client: TdlClient): Pair<VlcEngine, EngineSource>? {
-        val manager = getSystemService(Context.ACTIVITY_SERVICE) as? android.app.ActivityManager
-        val lowMemory = manager == null || manager.isLowRamDevice || manager.memoryClass < LOW_HEAP_MB
-        val options = VlcOptions(hardwareDecoding = videoDecoder != com.tmplayer.data.VideoDecoder.Software, lowMemory = lowMemory)
-        val backend = VlcRuntime.backend(this, options)
-        if (backend == null) {
-            EngineAvailability.markLoadFailed(this)
-            return null
+    /**
+     * The native engine [kind] over this video's bytes: libVLC, or the system's MediaPlayer (T9).
+     * Null when its library does not start here (libVLC's failure is marked for this version).
+     */
+    private suspend fun buildSideEngine(client: TdlClient, kind: com.tmplayer.data.PlayerEngine): Pair<BackendEngine, EngineSource>? {
+        val backend: EngineBackend = when (kind) {
+            com.tmplayer.data.PlayerEngine.Vlc -> {
+                val manager = getSystemService(Context.ACTIVITY_SERVICE) as? android.app.ActivityManager
+                val lowMemory = manager == null || manager.isLowRamDevice || manager.memoryClass < LOW_HEAP_MB
+                val options = VlcOptions(hardwareDecoding = videoDecoder != com.tmplayer.data.VideoDecoder.Software, lowMemory = lowMemory)
+                VlcRuntime.backend(this, options) ?: run {
+                    EngineAvailability.markLoadFailed(this)
+                    return null
+                }
+            }
+            com.tmplayer.data.PlayerEngine.System -> SystemBackend(applicationContext)
+            // libmpv is in no build yet ([MpvRuntime]); ExoPlayer itself is never a side engine.
+            com.tmplayer.data.PlayerEngine.Mpv, com.tmplayer.data.PlayerEngine.ExoPlayer -> return null
         }
         var stream: com.tmplayer.cast.LoopbackStream? = null
         val source = try {
@@ -3068,11 +3129,13 @@ class PlayerActivity : FragmentActivity(), TrackPickerHost {
             throw e
         }
         val app = applicationContext
-        val engine = VlcEngine(
+        val engine = BackendEngine(
             backend,
+            kind = kind,
+            decoderName = if (kind == com.tmplayer.data.PlayerEngine.Vlc) "libVLC" else "MediaPlayer",
             onRelease = { runCatching { stream?.close() } },
-            // PR6: a mark while VLC plays, so a native crash is known at the next start.
-            onActive = { on -> EngineCrashWatch.active(app, on) },
+            // PR6: a mark while the native engine plays, so a native crash is known at the next start.
+            onActive = { on -> EngineCrashWatch.active(app, on, kind) },
         )
         return engine to source
     }
@@ -3086,8 +3149,8 @@ class PlayerActivity : FragmentActivity(), TrackPickerHost {
 
     /** Lets go of the VLC engine, its surface and its loopback stream; nothing when VLC is not playing. */
     private fun releaseVlc() {
-        val vlc = vlcEngine ?: return
-        vlcEngine = null
+        val vlc = sideEngine ?: return
+        sideEngine = null
         runCatching { vlc.player.removeListener(playerListener) }
         runCatching { touchSurface?.player = null }
         vlc.release()
@@ -3096,9 +3159,11 @@ class PlayerActivity : FragmentActivity(), TrackPickerHost {
     /** Try the other engine (the menu's line, the failure sheet's button), at the same place. */
     private fun switchEngine() {
         val input = engineInput ?: return
-        val running = if (vlcEngine != null) com.tmplayer.data.PlayerEngine.Vlc else com.tmplayer.data.PlayerEngine.ExoPlayer
+        val running = sideEngine?.kind ?: com.tmplayer.data.PlayerEngine.ExoPlayer
         val target = EngineSelector.toOffer(input.copy(stereo3d = stereo != Stereo3d.OFF), running) ?: return
         if (target == com.tmplayer.data.PlayerEngine.Vlc && !vlcCanTake()) return
+        // Under an engine sheet pick the way out is a pick too, so the next start does not fail the same way (T9).
+        if (input.pick != null) return applyEnginePick(EnginePick.of(target, software = false), forAll = false)
         moveToEngine(target, EngineReason.UserChoice)
     }
 
@@ -3119,13 +3184,187 @@ class PlayerActivity : FragmentActivity(), TrackPickerHost {
         failurePinned = false
         showStatus(status ?: if (target == com.tmplayer.data.PlayerEngine.Vlc) L.playerEngineTryingVlc else L.playerEngineTryingExoplayer)
         releasePlayerAndSurface()
-        engineDecision = EngineDecision(target, reason)
-        if (target == com.tmplayer.data.PlayerEngine.Vlc) {
-            startVlcPlayback(client, carry)
+        engineDecision = EngineDecision(target, reason, pickSoftware?.let { if (it) com.tmplayer.data.DecoderHint.Software else com.tmplayer.data.DecoderHint.Device })
+        lagWatch.seeked(SystemClock.elapsedRealtime())
+        if (target != com.tmplayer.data.PlayerEngine.ExoPlayer) {
+            startSidePlayback(client, carry, target)
         } else {
             resumeMs = carry.positionMs
             pendingCarry = carry
             startExoPlayback(client)
+            refreshEngineChip()
+        }
+    }
+
+    // ---- the engine chip and sheet (T9) ---------------------------------------------------------
+
+    /** What the chip shows now: the native engine playing, else ExoPlayer's picture decoder. */
+    private fun enginePlaying(): EnginePick {
+        sideEngine?.let { return EnginePick.of(it.kind, software = false) }
+        val exo = player
+        val software = if (exo?.videoFormat != null) DecoderSwitch.softwareVideoChosen(exo) else pickSoftware ?: (videoDecoder == com.tmplayer.data.VideoDecoder.Software)
+        return EnginePick.of(com.tmplayer.data.PlayerEngine.ExoPlayer, software)
+    }
+
+    /** The engine's name for the viewer, in a toast or TalkBack. */
+    private fun engineName(pick: EnginePick): String = when (pick) {
+        EnginePick.Hardware -> L.playerEngineHw
+        EnginePick.Software -> L.playerEngineSw
+        EnginePick.Vlc -> L.playerEngineVlcLine
+        EnginePick.Mpv -> L.playerEngineMpv
+        EnginePick.System -> L.playerEngineSystem
+    }
+
+    /**
+     * The chip on the top bar (the television's top right corner) says what decodes the picture.
+     * Hidden while a cast runs: the TV at the other end decodes then.
+     */
+    private fun refreshEngineChip() {
+        val chips = controls ?: return
+        if (castUp() || castClient == null && sideEngine == null && player == null) {
+            chips.setEngineChip(null, "") {}
+            return
+        }
+        val pick = enginePlaying()
+        chips.setEngineChip(pick.chip, L.playerEngineChip(engine = engineName(pick))) { openEngineSheet() }
+    }
+
+    /** What the engine sheet is drawn from: this build, this device and this video. */
+    private fun engineSheetFacts(): EngineSheetFacts = EngineSheetFacts(
+        playing = enginePlaying(),
+        vlcInBuild = VlcRuntime.BUNDLED,
+        vlcOnDevice = EngineAvailability.vlcOffered,
+        mpvInBuild = MpvRuntime.BUNDLED,
+        mpvOnDevice = MpvRuntime.onDevice(),
+        exoOnly = joinedSource != null || castUp() || fileId <= 0 || stereo != Stereo3d.OFF || pictureRotation != PictureRotation.NONE,
+        streamable = downloadedVideo != null || (fileSizeBytes > 0 && savable != false),
+        crashed = com.tmplayer.data.PlayerEngine.entries
+            .filter { EngineCrashWatch.crashCount(this, it) >= EngineCrashes.AUTOMATIC_LIMIT }.toSet(),
+    )
+
+    /** The engine sheet is up, so closing it puts the remote back on the chip. */
+    private var engineSheetOpen = false
+
+    private fun openEngineSheet() {
+        if (castClient == null) return
+        engineSheetOpen = true
+        controls?.poke()
+        val facts = engineSheetFacts()
+        // Under the kids lock the device's settings stay as they are: no "for all videos" line.
+        val locked = com.tmplayer.data.ChatGate.allowed.value != null
+        sheets?.showEngine(
+            options = EngineSwitch.options(facts),
+            forAll = enginePickDevice != null,
+            forAllOffered = !locked,
+            onForAll = { on -> setEngineForAll(on) },
+            onPick = { pick, forAll -> applyEnginePick(pick, forAll && !locked) },
+        )
+    }
+
+    /** The sheet's "Use for all videos on this device" turned [on]: the engine playing becomes the device's, or the device's goes. */
+    private fun setEngineForAll(on: Boolean) {
+        val device = if (on) enginePlaying() else null
+        enginePickDevice = device
+        val store = settings
+        val video = enginePickVideo
+        val chat = chatId
+        val message = messageId
+        com.tmplayer.App.backgroundScope.launch { runCatching { store.setEnginePick(chat, message, video, device) } }
+        engineInput = engineInput?.copy(pick = EngineSwitch.resolve(video, device), pickFromDevice = video == null && device != null)
+    }
+
+    /**
+     * A line of the engine sheet, or the lag offer's button: stored for this video (and the
+     * device when [forAll]), then applied at once from the same moment ([moveToEngine] carries
+     * the place, the tracks, the speed and the volume). HW and SW rebuild ExoPlayer with the
+     * device's decoder or FFmpeg's first, so the pick holds whole.
+     */
+    private fun applyEnginePick(pick: EnginePick, forAll: Boolean) {
+        if (castClient == null || castUp()) return
+        val (video, device) = EngineSwitch.store(pick, forAll, enginePickDevice)
+        enginePickVideo = video
+        enginePickDevice = device
+        if (hasMessage()) {
+            val store = settings
+            val chat = chatId
+            val message = messageId
+            com.tmplayer.App.backgroundScope.launch { runCatching { store.setEnginePick(chat, message, video, device) } }
+        }
+        val resolved = EngineSwitch.resolve(video, device) ?: pick
+        val base = engineInput ?: EngineInput(choice = EngineChoice.Automatic, device = EngineDevice.facts(), vlcAvailable = EngineAvailability.vlcOffered)
+        engineInput = base.copy(
+            pick = resolved,
+            pickFromDevice = video == null,
+            mpvAvailable = MpvRuntime.onDevice(),
+            pickCrashes = EngineCrashWatch.crashCount(this, resolved.engine),
+        )
+        if (pick == enginePlaying()) {
+            feedback?.message(L.playerEngineNow(engine = engineName(pick)), holdMs = SEEK_NOTICE_MS)
+            return
+        }
+        Log.i(START_TAG, "Engine sheet: ${pick.key}${if (forAll) " for every video" else ""} at file $fileId")
+        if (pick.engine == com.tmplayer.data.PlayerEngine.ExoPlayer) {
+            pickSoftware = pick.software
+            remedies.viewerPickedDecoder(pick.software, heavy = pick.software && pictureHeavyInSoftware())
+            moveToEngine(com.tmplayer.data.PlayerEngine.ExoPlayer, EngineReason.VideoPick, L.playerEngineNow(engine = engineName(pick)))
+            return
+        }
+        if (!vlcCanTake()) return
+        pickSoftware = null
+        moveToEngine(pick.engine, EngineReason.VideoPick, L.playerEngineNow(engine = engineName(pick)))
+    }
+
+    /** A picture too heavy for software here ([com.tmplayer.data.SoftwareDecode.heavy]): never taught to its class. */
+    private fun pictureHeavyInSoftware(): Boolean {
+        val format = player?.videoFormat ?: return false
+        return com.tmplayer.data.SoftwareDecode.heavy(format.sampleMimeType, format.width, format.height, hardware = false, weak = weakDevice)
+    }
+
+    // ---- the lag offer (T9) -------------------------------------------------------------------
+
+    private val lagTick = Runnable { sampleLag() }
+
+    /** One sample a second while a picture plays in ExoPlayer: nothing posted while paused, hidden, on software or once said. */
+    private fun startLagWatch() {
+        loopHandler.removeCallbacks(lagTick)
+        if (lagWatch.fired || lagQuietVideo || sideEngine != null || player == null) return
+        loopHandler.postDelayed(lagTick, LAG_TICK_MS)
+    }
+
+    private fun sampleLag() {
+        val exo = player ?: return
+        if (sideEngine != null || castUp() || lagWatch.fired) return
+        val playingNow = exo.isPlaying
+        val fire = lagWatch.sample(
+            nowMs = SystemClock.elapsedRealtime(),
+            positionMs = exo.currentPosition,
+            droppedTotal = exo.videoDecoderCounters?.droppedBufferCount?.toLong() ?: 0L,
+            playing = playingNow,
+            ready = exo.playbackState == Player.STATE_READY,
+            buffering = exo.playbackState == Player.STATE_BUFFERING,
+            hidden = videoHiddenUnseen || inBackgroundAudio || exo.videoFormat == null,
+            software = exo.videoFormat != null && DecoderSwitch.softwareVideoChosen(exo),
+        )
+        if (fire) return offerLag()
+        if (playingNow) loopHandler.postDelayed(lagTick, LAG_TICK_MS)
+    }
+
+    /**
+     * "Choppy? Try software decoder", once, with its button: SW for this video from the same
+     * moment. Never silent: shown even when another offer was up before; quiet for this video
+     * from then on, on this device ([SettingsStore.quietLag]), whether taken or not.
+     */
+    private fun offerLag() {
+        Log.i(START_TAG, "Lag: sustained dropped frames or a stall on the device decoder, file $fileId: offering SW")
+        lagQuietVideo = true
+        if (hasMessage()) {
+            val store = settings
+            val chat = chatId
+            val message = messageId
+            com.tmplayer.App.backgroundScope.launch { runCatching { store.quietLag(chat, message) } }
+        }
+        feedback?.offer(L.playerLagOffer, L.playerLagSwitch, holdMs = LagWatch.TOAST_MS, focus = FormFactor.isTv(this)) {
+            applyEnginePick(EnginePick.Software, forAll = false)
         }
     }
 
@@ -3151,8 +3390,8 @@ class PlayerActivity : FragmentActivity(), TrackPickerHost {
      */
     private fun handleEngineError(error: PlaybackException): Boolean {
         val input = engineInput ?: return false
-        val vlcRunning = vlcEngine != null
-        val running = if (vlcRunning) com.tmplayer.data.PlayerEngine.Vlc else com.tmplayer.data.PlayerEngine.ExoPlayer
+        val vlcRunning = sideEngine != null
+        val running = sideEngine?.kind ?: com.tmplayer.data.PlayerEngine.ExoPlayer
         val failure = if (vlcRunning) {
             if (vlcStreamFailed) EngineFailure.Source else EngineFailure.Decoder
         } else {
@@ -3529,7 +3768,7 @@ class PlayerActivity : FragmentActivity(), TrackPickerHost {
         if (remoteScan.target == null && event.repeatCount < PlayerRemoteKeys.SCAN_FROM_REPEAT) return false
         val exo = playing ?: return false
         val duration = exo.duration.takeIf { it > 0L && it != C.TIME_UNSET } ?: return false
-        if (castUp() || vlcEngine != null || refuseSeek()) return false
+        if (castUp() || sideEngine != null || refuseSeek()) return false
         val starting = remoteScan.target == null
         val next = remoteScan.step(exo.currentPosition, forward, event.repeatCount, event.eventTime, SystemClock.uptimeMillis(), duration, END_GUARD_MS)
         if (next != null) {
@@ -3547,7 +3786,7 @@ class PlayerActivity : FragmentActivity(), TrackPickerHost {
         val to = remoteScan.commit() ?: return
         controls?.endScan()
         // Asked again on landing: a sheet, a cast or a video that cannot seek may have come since (PB2-15).
-        if (refuseSeek() || castUp() || vlcEngine != null) return
+        if (refuseSeek() || castUp() || sideEngine != null) return
         playing?.seekTo(to)
     }
 
@@ -4671,6 +4910,8 @@ class PlayerActivity : FragmentActivity(), TrackPickerHost {
 
     /** The path the next player is built on ([DecoderPolicy]): the remedy ladder's, else the known device list's. */
     private fun decoderPolicyForBuild(): DecoderPolicy = remedies.policyForBuild().allowingPassthrough(audioPassthrough)
+        // The engine sheet's HW holds whatever the ladder moved to before (T9).
+        .let { if (pickSoftware == false) it.copy(softwareVideo = false) else it }
 
     /** The policy the player now playing was built on, for the stutter report's "why this decoder". */
     private var builtPolicy: DecoderPolicy? = null
@@ -4904,7 +5145,7 @@ class PlayerActivity : FragmentActivity(), TrackPickerHost {
         }
             // Prefer software video puts the app's FFmpeg video decoder ahead of the device's;
             // a format FFmpeg has no decoder for still goes to the device's.
-            .setExtensionRendererMode(policy.extensionMode(preferSoftwareVideo = videoDecoder == com.tmplayer.data.VideoDecoder.Software))
+            .setExtensionRendererMode(policy.extensionMode(preferSoftwareVideo = pickSoftware ?: (videoDecoder == com.tmplayer.data.VideoDecoder.Software)))
             // Decoder fallback on, the codec list without the decoders that failed, the queueing mode.
             .let(policy::applyTo)
 
@@ -5251,7 +5492,7 @@ class PlayerActivity : FragmentActivity(), TrackPickerHost {
         if (metadata == subtitleFiles.metadata) return
         subtitleFiles.metadata = metadata
         // libVLC's player takes no change of its item: its item is written and the session told.
-        vlcEngine?.let { vlc ->
+        sideEngine?.let { vlc ->
             // profile-notifications: sessionMetadata() above
             vlc.mediaItem = vlc.mediaItem.buildUpon().setMediaMetadata(metadata).build()
             vlc.metadataChanged()
@@ -5605,7 +5846,7 @@ class PlayerActivity : FragmentActivity(), TrackPickerHost {
             }
             applySubtitleDelay()
             // The class is known now: its remedy plan, and a re-open on its path when it starts elsewhere (RL6).
-            if (!tracks.isEmpty && vlcEngine == null) remedies.tracksKnown()
+            if (!tracks.isEmpty && sideEngine == null) remedies.tracksKnown()
             if (pictureUnplayable(tracks)) return
             soundUnplayable(tracks)
             if (checkSoftwareDecode(tracks)) return
@@ -5629,6 +5870,7 @@ class PlayerActivity : FragmentActivity(), TrackPickerHost {
             hintStereo()
             // The decoder is known by now: FFmpeg's frames skip the pipeline, so the shape moves.
             renderShape()
+            refreshEngineChip()
             if (videoBackAskedAt == 0L) return
             Log.i("TMPlayer", "Background audio: picture back in ${SystemClock.elapsedRealtime() - videoBackAskedAt} ms")
             videoBackAskedAt = 0L
@@ -5640,7 +5882,7 @@ class PlayerActivity : FragmentActivity(), TrackPickerHost {
             videoWidth = size.width
             videoHeight = size.height
             // The size libVLC reports is the one it has; ExoPlayer's input format said it already.
-            if (vlcEngine != null) crashNote.format("", size.width, size.height)
+            if (sideEngine != null) crashNote.format("", size.width, size.height)
             followVideoOrientation()
             // After PlayerView's own listener has set the frame to the video's aspect: a fixed
             // shape goes back on, the subtitles find the picture, and a decoder switched to
@@ -5663,11 +5905,12 @@ class PlayerActivity : FragmentActivity(), TrackPickerHost {
         override fun onIsPlayingChanged(isPlaying: Boolean) {
             wakeEndWatch()
             // The remedy watches tick only while it plays: nothing posted while paused or stalled.
-            remedies.playingChanged(isPlaying && vlcEngine == null && !castUp())
+            remedies.playingChanged(isPlaying && sideEngine == null && !castUp())
             // A pause and play inside one sample interval would read as a slow clock (HX37).
             if (!isPlaying) watch.interrupted()
             if (isPlaying) startWatch()
             if (isPlaying) startStats()
+            if (isPlaying) startLagWatch() else loopHandler.removeCallbacks(lagTick)
             loopHandler.removeCallbacks(loopWatch)
             if (isPlaying && abLoop?.complete == true) loopHandler.post(loopWatch)
             // Started again from outside the card (a headset, the notification): the question
@@ -5770,6 +6013,7 @@ class PlayerActivity : FragmentActivity(), TrackPickerHost {
             }
             if (!watch.done) watch.reset()
             remedies.seeked()
+            lagWatch.seeked(SystemClock.elapsedRealtime())
             seekStartedAt = SystemClock.elapsedRealtime()
             noteSeek(oldPosition.positionMs, newPosition.positionMs)
         }
@@ -7131,7 +7375,7 @@ class PlayerActivity : FragmentActivity(), TrackPickerHost {
     /** The offsets now in force, for the track picker's timing lines. */
     override fun syncDelaysNow(): SyncDelays =
         // What is in force: a track inside the file no earlier than its buffer reaches (PB2-11). VLC keeps its own.
-        if (vlcEngine != null) syncDelays else syncDelays.copy(subtitleMs = SyncDelays.subtitleApplied(syncDelays.subtitleMs, textSideLoaded))
+        if (sideEngine != null) syncDelays else syncDelays.copy(subtitleMs = SyncDelays.subtitleApplied(syncDelays.subtitleMs, textSideLoaded))
 
     /**
      * Moves subtitles ([C.TRACK_TYPE_TEXT]) or sound one step later ([direction] 1) or earlier
@@ -7147,7 +7391,7 @@ class PlayerActivity : FragmentActivity(), TrackPickerHost {
                     way == 0 -> 0
                     long -> SyncDelays.stepLong(syncDelaysNow().subtitleMs, way)
                     else -> SyncDelays.step(syncDelaysNow().subtitleMs, way)
-                }.let { if (vlcEngine != null) it else SyncDelays.subtitleApplied(it, textSideLoaded) },
+                }.let { if (sideEngine != null) it else SyncDelays.subtitleApplied(it, textSideLoaded) },
             )
         } else {
             syncDelays.copy(audioMs = if (way == 0) 0 else SyncDelays.stepAudio(syncDelays.audioMs, way, long))
@@ -7155,7 +7399,7 @@ class PlayerActivity : FragmentActivity(), TrackPickerHost {
         applySubtitleDelay()
         audioOffset?.offsetUs = syncDelays.audioMs * 1000
         // VLC keeps its own offsets (a Bluetooth delay, subtitles late or early).
-        vlcEngine?.setDelays(syncDelays.audioMs, syncDelays.subtitleMs)
+        sideEngine?.setDelays(syncDelays.audioMs, syncDelays.subtitleMs)
         if (hasMessage()) {
             val (chat, message, delays) = Triple(chatId, messageId, syncDelays)
             lifecycleScope.launch { runCatching { settings.setSyncDelays(chat, message, delays) } }
@@ -8082,7 +8326,7 @@ class PlayerActivity : FragmentActivity(), TrackPickerHost {
         keyMuted = !keyMuted
         val gain = if (keyMuted) 0f else PlayerVolume.gain(playerVolumePercent)
         player?.volume = gain
-        vlcEngine?.volume = gain
+        sideEngine?.volume = gain
         showGestureFeedback(if (keyMuted) L.keysRowMute else L.playerVolumeLevelNow(L.messages.formatter.scalePercent(playerVolumePercent)))
     }
 
@@ -8621,7 +8865,7 @@ class PlayerActivity : FragmentActivity(), TrackPickerHost {
         }
         override fun jumpToChapter(startMs: Long) = jumpToChapterStart(startMs)
         override fun watched() = onWatchedList
-        override fun engineNow(): String? = if (vlcEngine != null) L.settingsEngineVlc else L.settingsEngineExoplayer
+        override fun engineNow(): String? = engineName(enginePlaying())
         override fun decoderDetail(): String? = menuDecoderDetail()
         override fun bookmarks() = if (hasMessage()) bookmarkActions() else null
         override fun addToList() = listTarget()
@@ -9137,7 +9381,7 @@ class PlayerActivity : FragmentActivity(), TrackPickerHost {
 
     /** Whether "Turn off passthrough for this video" is offered: the sound is a bitstream and the sound can still be rebuilt as PCM. */
     private fun passthroughOffOffered(): Boolean =
-        soundBitstream && builtPolicy?.passthroughOff == false && vlcEngine == null && !castUp()
+        soundBitstream && builtPolicy?.passthroughOff == false && sideEngine == null && !castUp()
 
     /**
      * "Turn off passthrough for this video" (WP-24): the ladder's own passthrough-off step (A2), taken
@@ -9266,7 +9510,7 @@ class PlayerActivity : FragmentActivity(), TrackPickerHost {
      * trusted with, and a video on the app's own (FFmpeg) decoder.
      */
     private fun rotationBlocked(): String? {
-        if (vlcEngine != null) return L.playerRotatePictureNotVlc
+        if (sideEngine != null) return L.playerRotatePictureNotVlc
         val exo = player ?: return L.playerRotatePictureNotVlc
         val color = exo.videoFormat?.colorInfo
         if (color != null && androidx.media3.common.ColorInfo.isTransferHdr(color)) return L.playerRotatePictureNotHdr
@@ -9321,7 +9565,7 @@ class PlayerActivity : FragmentActivity(), TrackPickerHost {
         keyMuted = false
         val gain = PlayerVolume.gain(next)
         player?.volume = gain
-        vlcEngine?.volume = gain
+        sideEngine?.volume = gain
         showGestureFeedback(L.playerVolumeLevelNow(L.messages.formatter.scalePercent(next)))
         playerVolumeSave?.cancel()
         playerVolumeSave = lifecycleScope.launch {
@@ -10872,18 +11116,18 @@ class PlayerActivity : FragmentActivity(), TrackPickerHost {
         override val appVersion: String = com.tmplayer.BuildConfig.VERSION_NAME
         override fun today() = RemedyFacts.today()
         override fun videoTag() = RemedyFacts.videoTag(chatId, messageId, fileId)
-        override fun sample() = player?.takeIf { vlcEngine == null && !castUp() }
+        override fun sample() = player?.takeIf { sideEngine == null && !castUp() }
             ?.let { RemedyFacts.sample(it, hidden = videoHiddenUnseen || inBackgroundAudio, nowMs = SystemClock.elapsedRealtime()) }
         override fun facts(excluded: Set<String>) = RemedyFacts.ladder(
-            player, watchDecoder, excluded, decoderPicked = videoDecoder != com.tmplayer.data.VideoDecoder.Automatic,
+            player, watchDecoder, excluded, decoderPicked = videoDecoder != com.tmplayer.data.VideoDecoder.Automatic || pickSoftware != null,
             tunneling = tunnelingActive, tunnelingPicked = tunneledMode != com.tmplayer.player.TunneledMode.Auto,
             passthrough = builtPolicy?.passthroughOff == false,
         )
         override fun classKey() = RemedyFacts.classKey(player, mediaMime.ifBlank { mediaFileName })
         override fun failedRenderer(error: PlaybackException) = RemedyFacts.failedRenderer(player, error)
         override fun engineInput() = engineInput?.takeIf { engineSwitchOnError && vlcCanTake() && stereo == Stereo3d.OFF }
-        override fun engineRunning() = if (vlcEngine != null) {
-            EngineDecision(com.tmplayer.data.PlayerEngine.Vlc, engineDecision?.reason ?: EngineReason.Default)
+        override fun engineRunning() = if (sideEngine != null) {
+            EngineDecision(sideEngine?.kind ?: com.tmplayer.data.PlayerEngine.Vlc, engineDecision?.reason ?: EngineReason.Default)
         } else {
             engineDecision?.takeIf { it.engine == com.tmplayer.data.PlayerEngine.ExoPlayer } ?: EngineDecision(com.tmplayer.data.PlayerEngine.ExoPlayer, EngineReason.Default)
         }
@@ -10984,7 +11228,7 @@ class PlayerActivity : FragmentActivity(), TrackPickerHost {
      * yet, or the other side has no decoder for its format ([DecoderSwitch.planForPicture]).
      */
     private fun menuDecoderPlan(): DecoderSwitch.Plan? {
-        if (vlcEngine != null || castUp()) return null
+        if (sideEngine != null || castUp()) return null
         return runCatching { DecoderSwitch.planForPicture(player) }.getOrNull()
     }
 
@@ -11277,8 +11521,8 @@ class PlayerActivity : FragmentActivity(), TrackPickerHost {
         statusRetry?.visibility = View.GONE
         recoveryAttempts = 0
         showStatus(L.playerTryingAgain)
-        // VLC opens the same source again where it stood ([VlcEngine.prepareAgain]).
-        vlcEngine?.let { vlc ->
+        // VLC opens the same source again where it stood ([BackendEngine.prepareAgain]).
+        sideEngine?.let { vlc ->
             vlc.player.prepare()
             vlc.play()
             return
@@ -11957,6 +12201,9 @@ class PlayerActivity : FragmentActivity(), TrackPickerHost {
 
         /** How long the word that a file cannot be sought in stays up. */
         private const val SEEK_NOTICE_MS = 6_000L
+
+        /** The lag offer's sample interval (T9, [LagWatch]): once a second while a picture plays. */
+        private const val LAG_TICK_MS = 1_000L
 
         /** How long after the last Player volume step the setting is written. */
         private const val VOLUME_SAVE_DELAY_MS = 600L

@@ -47,6 +47,18 @@ enum class EngineReason {
 
     /** VLC crashed in native code on this device before ([EngineCrashes]): Automatic leaves it alone. */
     VlcCrashed,
+
+    /** The viewer picked this engine for this video in the player's engine sheet (T9). */
+    VideoPick,
+
+    /** The viewer picked this engine for every video on this device (T9). */
+    DevicePick,
+
+    /** The picked engine is not in this build or not on this device: ExoPlayer plays meanwhile (T9). */
+    PickUnavailable,
+
+    /** The picked engine crashed natively on this device ([EngineCrashes]): ExoPlayer plays (T9). */
+    PickCrashed,
 }
 
 /** What went wrong in an engine, as far as choosing one goes: only [Decoder] is the engine's fault. */
@@ -71,6 +83,8 @@ data class EngineHistory(val exoPlayerFailures: Int = 0, val vlcFailures: Int = 
     fun failed(engine: PlayerEngine): EngineHistory = when (engine) {
         PlayerEngine.ExoPlayer -> copy(exoPlayerFailures = bump(exoPlayerFailures))
         PlayerEngine.Vlc -> copy(vlcFailures = bump(vlcFailures))
+        // Only ever picked by the viewer, never chosen by Automatic, so nothing to learn here.
+        PlayerEngine.Mpv, PlayerEngine.System -> this
     }
 
     /** As stored: `exo=2;vlc=0`. */
@@ -117,6 +131,16 @@ data class EngineInput(
     val known: List<KnownDevice> = KnownDevices.builtIn,
     /** Native crashes while VLC played on this device ([EngineCrashes], [VlcCrashes.count]). */
     val vlcCrashes: Int = 0,
+    /** The engine sheet's pick in force for this video (T9, [EngineSwitch.resolve]), or null for none. */
+    val pick: EnginePick? = null,
+    /** [pick] is the device's ("Use for all videos on this device"), not this video's own. */
+    val pickFromDevice: Boolean = false,
+    /** libmpv's native library is in this build and loads on this device (arm64 only). */
+    val mpvAvailable: Boolean = false,
+    /** The system's MediaPlayer can take this video (always, but for a test). */
+    val systemAvailable: Boolean = true,
+    /** Native crashes on this device of [pick]'s engine (EngineCrashWatch), for a pick of VLC, mpv or the system player. */
+    val pickCrashes: Int = 0,
 )
 
 /**
@@ -129,7 +153,10 @@ data class EngineDecision(
     val reason: EngineReason,
     val decoder: DecoderHint? = null,
     val entryId: String? = null,
-)
+) {
+    /** What the chip shows for this decision: [EnginePick.Software] when the decoder asked is the app's. */
+    val pick: EnginePick get() = EnginePick.of(engine, decoder == DecoderHint.Software)
+}
 
 /**
  * Picks the engine a video plays in (PR1). Pure, so every rule is in one decision table test.
@@ -137,6 +164,10 @@ data class EngineDecision(
  * The rules, first that applies wins:
  *  1. The 3D view stays on the device decoder in ExoPlayer: VLC cannot draw it. This wins even
  *     over the viewer's VLC, as a missing library does: the reason says why.
+ *  1b. The engine sheet's pick (T9): this video's, else the device's. HW and SW are ExoPlayer with
+ *     the device's or the app's decoder; VLC, mpv and the system player as picked when here and
+ *     not crashed natively here ([EngineReason.PickUnavailable], [EngineReason.PickCrashed]: then
+ *     ExoPlayer on the device decoder, and the pick stays stored).
  *  2. The viewer's choice wins over everything learned or listed: ExoPlayer as picked, VLC as
  *     picked when its library is here (ExoPlayer, [EngineReason.VlcUnavailable], when not). So a
  *     device on the list that plays fine is put right by picking ExoPlayer.
@@ -164,6 +195,7 @@ object EngineSelector {
 
     fun choose(input: EngineInput): EngineDecision {
         if (input.stereo3d) return EngineDecision(PlayerEngine.ExoPlayer, EngineReason.Stereo3d, DecoderHint.Device)
+        input.pick?.let { return picked(input, it) }
         when (input.choice) {
             EngineChoice.ExoPlayer -> return EngineDecision(PlayerEngine.ExoPlayer, EngineReason.UserChoice)
             EngineChoice.Vlc -> return vlcOr(input, EngineReason.UserChoice)
@@ -173,7 +205,8 @@ object EngineSelector {
         if (entry != null) {
             val decision = when (entry.engine) {
                 PlayerEngine.Vlc -> automaticVlcOr(input, EngineReason.KnownDevice, entry.decoder)
-                PlayerEngine.ExoPlayer, null -> EngineDecision(PlayerEngine.ExoPlayer, EngineReason.KnownDevice, entry.decoder)
+                PlayerEngine.ExoPlayer, PlayerEngine.Mpv, PlayerEngine.System, null ->
+                    EngineDecision(PlayerEngine.ExoPlayer, EngineReason.KnownDevice, entry.decoder)
             }
             return decision.copy(entryId = entry.id.ifEmpty { null })
         }
@@ -190,6 +223,8 @@ object EngineSelector {
      */
     fun afterFailure(input: EngineInput, running: EngineDecision, failure: EngineFailure, switches: Int): EngineDecision? {
         if (input.choice != EngineChoice.Automatic) return null
+        // A pick in the engine sheet is the viewer's: never moved by itself (T9).
+        if (input.pick != null) return null
         if (failure != EngineFailure.Decoder) return null
         if (switches >= SWITCHES_PER_VIDEO) return null
         if (running.engine != PlayerEngine.ExoPlayer) return null
@@ -204,7 +239,28 @@ object EngineSelector {
     /** The other engine for the status sheet to offer after [running] failed, or null when there is none. */
     fun toOffer(input: EngineInput, running: PlayerEngine): PlayerEngine? = when (running) {
         PlayerEngine.ExoPlayer -> if (input.vlcAvailable && !input.stereo3d) PlayerEngine.Vlc else null
-        PlayerEngine.Vlc -> PlayerEngine.ExoPlayer
+        PlayerEngine.Vlc, PlayerEngine.Mpv, PlayerEngine.System -> PlayerEngine.ExoPlayer
+    }
+
+    /** Rule 1b: the engine sheet's pick, or ExoPlayer on the device decoder with why when it cannot be honoured here. */
+    private fun picked(input: EngineInput, pick: EnginePick): EngineDecision {
+        val reason = if (input.pickFromDevice) EngineReason.DevicePick else EngineReason.VideoPick
+        val available = when (pick.engine) {
+            PlayerEngine.ExoPlayer -> true
+            PlayerEngine.Vlc -> input.vlcAvailable
+            PlayerEngine.Mpv -> input.mpvAvailable
+            PlayerEngine.System -> input.systemAvailable
+        }
+        if (!available) return EngineDecision(PlayerEngine.ExoPlayer, EngineReason.PickUnavailable, DecoderHint.Device)
+        if (pick.engine != PlayerEngine.ExoPlayer && input.pickCrashes >= EngineCrashes.AUTOMATIC_LIMIT) {
+            return EngineDecision(PlayerEngine.ExoPlayer, EngineReason.PickCrashed, DecoderHint.Device)
+        }
+        val decoder = when (pick) {
+            EnginePick.Hardware -> DecoderHint.Device
+            EnginePick.Software -> DecoderHint.Software
+            else -> null
+        }
+        return EngineDecision(pick.engine, reason, decoder)
     }
 
     /** VLC as Automatic wants it: [vlcOr], unless VLC crashed natively here. */

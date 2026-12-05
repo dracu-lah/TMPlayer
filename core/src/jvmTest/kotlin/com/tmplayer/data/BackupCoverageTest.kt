@@ -93,6 +93,9 @@ class BackupCoverageTest {
         "engine_history",
         // What the remedy ladder learned per class of video (RL6): this device's decoders too.
         "remedy_memory",
+        // The engine sheet's picks per video and for the device, and the videos whose lag offer was
+        // dismissed (T9): what this device's decoders play well, never another's.
+        "engine_picks", "engine_device_pick", "lag_quiet",
         // Title reports (N1): which pairs this device sent or was asked about, and the few waiting
         // for a connection. File names the viewer agreed to send from this device, never carried to another.
         "title_ledger",

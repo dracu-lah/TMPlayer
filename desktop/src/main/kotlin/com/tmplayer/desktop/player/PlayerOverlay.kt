@@ -193,6 +193,9 @@ internal sealed interface MenuAction {
     /** Force software decoding from the player (WP-25): mpv's `hwdec` in place, kept as the setting. */
     data object ToggleSoftwareDecoding : MenuAction
 
+    /** The engine chip (T9): HW and SW swapped for this video only, mpv's `hwdec` in place, remembered for it. */
+    data object EngineChip : MenuAction
+
     /** Report stutter (WP-25): what the decoder saw goes into Send logs, and as a report with crash reporting on. */
     data object ReportStutter : MenuAction
     data object ToggleVolumeBoost : MenuAction
@@ -551,6 +554,24 @@ internal fun BoxScope.PlayerOverlay(
                         Text(subtitle, color = OnArtMuted, fontSize = 14.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
                     }
                 }
+                // The engine chip (T9), as the phone's and the television's: what decodes the picture.
+                val engineLabel = if (status.softwareDecoding) "SW" else "HW"
+                val engineName = if (status.softwareDecoding) s.playerEngineSw else s.playerEngineHw
+                Tip(s.playerEngineChip(engineName)) {
+                    val chipInteractions = remember { MutableInteractionSource() }
+                    Box(
+                        Modifier.height(36.dp).widthIn(min = 48.dp).clip(CircleShape)
+                            .background(PlayerTonal)
+                            .overlayFocusRing(chipInteractions, CircleShape)
+                            .clickable(interactionSource = chipInteractions, indication = LocalIndication.current, role = Role.Button) {
+                                onMenuAction(MenuAction.EngineChip)
+                            }
+                            .semantics { contentDescription = s.playerEngineChip(engineName) }
+                            .padding(horizontal = 12.dp),
+                        contentAlignment = Alignment.Center,
+                    ) { Text(engineLabel, color = OnPlayerTonal, fontSize = 14.sp, fontWeight = FontWeight.Medium) }
+                }
+                Spacer(Modifier.width(8.dp))
                 // One click opens the side panel at once; a second (or Esc) closes it.
                 OverlayButton(
                     TmIcons.MoreVert,

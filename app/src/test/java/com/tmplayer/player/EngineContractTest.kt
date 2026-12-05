@@ -25,10 +25,10 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.Shadows.shadowOf
 
 /**
- * One contract for both engines (PR2): every test runs against [ExoEngine] and [VlcEngine] alike.
+ * One contract for both engines (PR2): every test runs against [ExoEngine] and [BackendEngine] alike.
  *
  * ExoEngine runs over [FakeMedia3Player], a Media3 player that keeps its state and its tracks the
- * way ExoPlayer reports them (two letter languages, an override per group). VlcEngine runs over
+ * way ExoPlayer reports them (two letter languages, an override per group). BackendEngine runs over
  * [FakeVlcBackend], which answers as libVLC's Java binding does (three letter and bibliographic
  * languages, ids, the Disable entry left out). Not covered here, since neither libVLC nor a decoder
  * runs on the JVM: real decoding, the surface, libVLC's own event timing, HDR, passthrough, and
@@ -41,7 +41,10 @@ class EngineContractTest {
 
     private val subjects = listOf(
         Subject("ExoPlayer") { ExoEngine(FakeMedia3Player()) },
-        Subject("VLC") { VlcEngine(FakeVlcBackend()) },
+        Subject("VLC") { BackendEngine(FakeVlcBackend()) },
+        // The engine sheet's system player (T9) is the same wrapper over another backend: the
+        // switch's carry has to hold through it too.
+        Subject("System") { BackendEngine(FakeVlcBackend(), kind = PlayerEngine.System, decoderName = "MediaPlayer") },
     )
 
     private fun idle() = shadowOf(Looper.getMainLooper()).idle()
@@ -177,7 +180,10 @@ class EngineContractTest {
     @Test
     fun `the engine says which it is`() {
         assertEquals(PlayerEngine.ExoPlayer, ExoEngine(FakeMedia3Player()).kind)
-        assertEquals(PlayerEngine.Vlc, VlcEngine(FakeVlcBackend()).kind)
+        assertEquals(PlayerEngine.Vlc, BackendEngine(FakeVlcBackend()).kind)
+        val system = BackendEngine(FakeVlcBackend(), kind = PlayerEngine.System, decoderName = "MediaPlayer")
+        assertEquals(PlayerEngine.System, system.kind)
+        assertEquals("MediaPlayer", system.stats().decoder)
     }
 
     // ---- VLC only: what libVLC does that ExoPlayer does not -------------------------------------
@@ -185,7 +191,7 @@ class EngineContractTest {
     @Test
     fun `VLC put back after a switch waits for the file's tracks`() {
         val backend = FakeVlcBackend(tracksAtOpen = false)
-        val vlc = VlcEngine(backend)
+        val vlc = BackendEngine(backend)
         vlc.prepare(EngineSource.Stream("http://127.0.0.1:1/t/video"), 10_000L)
         val carry = EngineCarry(positionMs = 10_000L, audioLanguage = "fr", subtitleLanguage = "ar", speed = 1.25f)
         assertFalse(vlc.restore(carry))
@@ -199,7 +205,7 @@ class EngineContractTest {
     @Test
     fun `VLC opens a paused video paused`() {
         val backend = FakeVlcBackend()
-        val vlc = VlcEngine(backend)
+        val vlc = BackendEngine(backend)
         vlc.prepare(EngineSource.File("/downloads/video.mkv"), 0L)
         idle()
         // libVLC reads only while it plays, so it was started to open and paused as it began.
@@ -212,7 +218,7 @@ class EngineContractTest {
     @Test
     fun `a VLC error reaches the player's listener as a decoding failure`() {
         val backend = FakeVlcBackend()
-        val vlc = VlcEngine(backend)
+        val vlc = BackendEngine(backend)
         vlc.prepared()
         var heard: androidx.media3.common.PlaybackException? = null
         vlc.player.addListener(object : Player.Listener {
@@ -223,13 +229,13 @@ class EngineContractTest {
         backend.fail()
         idle()
         assertEquals(androidx.media3.common.PlaybackException.ERROR_CODE_DECODING_FAILED, heard?.errorCode)
-        assertEquals(VlcEngine.VLC_ERROR, heard?.message)
+        assertEquals(BackendEngine.VLC_ERROR, heard?.message)
         vlc.release()
     }
 
     @Test
     fun `the track picker's override picks the VLC track`() {
-        val vlc = VlcEngine(FakeVlcBackend()).prepared() as VlcEngine
+        val vlc = BackendEngine(FakeVlcBackend()).prepared() as BackendEngine
         val group = vlc.player.currentTracks.groups.first { it.type == C.TRACK_TYPE_AUDIO && !it.isSelected }
         vlc.player.trackSelectionParameters = vlc.player.trackSelectionParameters.buildUpon()
             .setOverrideForType(androidx.media3.common.TrackSelectionOverride(group.mediaTrackGroup, 0))
@@ -246,28 +252,28 @@ class EngineContractTest {
 
     @Test
     fun `shapes reach libVLC as ratios it reads`() {
-        assertNull(VlcEngine.aspectText(null))
-        assertNull(VlcEngine.aspectText(0.0))
-        assertNull(VlcEngine.aspectText(Double.NaN))
-        assertEquals("16:9", VlcEngine.aspectText(16.0 / 9.0))
-        assertEquals("4:3", VlcEngine.aspectText(4.0 / 3.0))
-        assertEquals("47:20", VlcEngine.aspectText(2.35))
-        assertEquals("1:1", VlcEngine.aspectText(1.0))
+        assertNull(BackendEngine.aspectText(null))
+        assertNull(BackendEngine.aspectText(0.0))
+        assertNull(BackendEngine.aspectText(Double.NaN))
+        assertEquals("16:9", BackendEngine.aspectText(16.0 / 9.0))
+        assertEquals("4:3", BackendEngine.aspectText(4.0 / 3.0))
+        assertEquals("47:20", BackendEngine.aspectText(2.35))
+        assertEquals("1:1", BackendEngine.aspectText(1.0))
     }
 }
 
 /** libVLC as its Java binding answers, for [EngineContractTest]. */
-class FakeVlcBackend(private val tracksAtOpen: Boolean = true) : VlcBackend {
+class FakeVlcBackend(private val tracksAtOpen: Boolean = true) : EngineBackend {
     var played = false
     var playing = false
     private var opened: EngineSource? = null
     private var time = 0L
     private var listed = false
     private val all = listOf(
-        VlcTrack(1, EngineTrack.Type.Audio, "Track 1 - [English]", "eng"),
-        VlcTrack(2, EngineTrack.Type.Audio, "Track 2 - [French]", "fre"),
-        VlcTrack(3, EngineTrack.Type.Subtitle, "Track 1 - [English]", "eng"),
-        VlcTrack(4, EngineTrack.Type.Subtitle, "Track 2 - [Arabic]", "ara"),
+        BackendTrack(1, EngineTrack.Type.Audio, "Track 1 - [English]", "eng"),
+        BackendTrack(2, EngineTrack.Type.Audio, "Track 2 - [French]", "fre"),
+        BackendTrack(3, EngineTrack.Type.Subtitle, "Track 1 - [English]", "eng"),
+        BackendTrack(4, EngineTrack.Type.Subtitle, "Track 2 - [Arabic]", "ara"),
     )
     override var audioTrack = -1
         private set
@@ -275,7 +281,7 @@ class FakeVlcBackend(private val tracksAtOpen: Boolean = true) : VlcBackend {
         private set
     override var rate = 1f
     override var volumePercent = 100
-    override var listener: ((VlcEvent) -> Unit)? = null
+    override var listener: ((BackendEvent) -> Unit)? = null
 
     override fun open(source: EngineSource, startMs: Long) {
         opened = source
@@ -291,22 +297,22 @@ class FakeVlcBackend(private val tracksAtOpen: Boolean = true) : VlcBackend {
         listed = true
         audioTrack = 1
         spuTrack = 3
-        listener?.invoke(VlcEvent.TracksChanged)
+        listener?.invoke(BackendEvent.TracksChanged)
     }
 
-    fun fail() = listener?.invoke(VlcEvent.Error) ?: Unit
+    fun fail() = listener?.invoke(BackendEvent.Error) ?: Unit
 
     override fun play() {
         played = true
         playing = true
-        listener?.invoke(VlcEvent.Opening)
-        listener?.invoke(VlcEvent.Buffering(100f))
-        listener?.invoke(VlcEvent.Playing)
+        listener?.invoke(BackendEvent.Opening)
+        listener?.invoke(BackendEvent.Buffering(100f))
+        listener?.invoke(BackendEvent.Playing)
     }
 
     override fun pause() {
         playing = false
-        listener?.invoke(VlcEvent.Paused)
+        listener?.invoke(BackendEvent.Paused)
     }
 
     override fun stop() {
@@ -320,7 +326,7 @@ class FakeVlcBackend(private val tracksAtOpen: Boolean = true) : VlcBackend {
     override val timeMs: Long get() = time
     override val lengthMs: Long get() = if (opened != null) 3_600_000L else -1L
     override val isPlaying: Boolean get() = playing
-    override fun tracks(): List<VlcTrack> = if (listed) all else emptyList()
+    override fun tracks(): List<BackendTrack> = if (listed) all else emptyList()
 
     override fun setAudioTrack(id: Int): Boolean {
         if (all.none { it.id == id && it.type == EngineTrack.Type.Audio }) return false

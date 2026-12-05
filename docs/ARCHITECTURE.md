@@ -22,7 +22,8 @@ decoder for the picture, refuses it or fails to start it: then the FFmpeg extens
 itself (see "Decoder fallback" below). The extension carries software decoders for old and exotic
 formats too (docs/BUILDING.md lists them).
 
-A build made with `-PtmVlc=true` (never F-Droid's) adds libVLC as a second engine (PR2): the
+Every release, preview and Play build (since T9; a debug build with `-PtmVlc=true`; never
+F-Droid's) adds libVLC as a second engine (PR2): the
 `Engine` interface (`ExoEngine`, `VlcEngine`) behind the same overlay, with `VlcEngine` also a
 Media3 `Player` (`VlcPlayer`) so the controls, the track picker and the media session drive it
 unchanged. `EngineSelector` (core) picks the engine; VLC reads a stream from `LoopbackStream` on
@@ -107,6 +108,72 @@ two watches' tests); `RemedyRunner` and `DecoderPolicy` in `:app` are the glue.
   flags and the output format), by class and short video tag, so a bad device can be told from a bad
   file. The presses are not offered while a cast session runs.
   A real device is the only proof that a remedy fixes a given chip: `private/PLAYBACK-TEST-MATRIX.md`.
+
+### Engine switch (T9)
+
+The viewer can change how a video is decoded while it plays, the way MX Player's HW / HW+ / SW
+chip does. The pieces are pure and tested in `core` (`EngineSwitch.kt`: `EnginePick`,
+`EnginePicks`, `EngineCaps`, `LagWatch`; `EngineSelector` reads the pick); the player only wires
+them.
+
+- **The chip.** A short label of what plays (`HW`, `SW`, `VLC`, `MPV`, `SYS`) on the phone's top
+  bar beside More; on a TV in the top right corner, reached with Up from the scrub bar (after the
+  skip pill when that is up) and left with Down; on the desktop in the player's top bar (mpv
+  there: `HW` or `SW`, mpv's `hwdec`). Hidden while a cast runs (the TV decodes then); for a
+  video in pieces, which only ExoPlayer joins, the sheet offers HW and SW only.
+- **The sheet.** One line per engine with what it is and what it gives up (`EngineCaps`), the one
+  playing ticked; an engine this build or device does not have stays listed, greyed, with why
+  (not in this build, not for this processor, stopped here before). Under the lines, "Use for all
+  videos on this device". Picking applies at once from the same moment (`moveToEngine` with
+  `EngineCarry`: position, play or pause, audio and subtitle language, speed, volume); the HW and
+  SW lines rebuild ExoPlayer with the FFmpeg video renderer first or last
+  (`DecoderPolicy.extensionMode`), so a pick is honoured whole, not through the decoder gate.
+- **Which engine plays** (`EngineSelector.choose`, first that applies): the 3D view keeps
+  ExoPlayer; this video's pick; the device pick ("Use for all videos on this device"); Settings'
+  engine (Automatic, ExoPlayer, VLC, which travels in a backup as before); the automatic rules. A
+  picked engine that is missing here, failed to load, or crashed natively here
+  (`EngineCrashes.AUTOMATIC_LIMIT`, counted per engine by `EngineCrashWatch`) plays in ExoPlayer
+  with the reason said on the chip's sheet, and the pick stays stored for a device that gains it.
+- **What is stored.** Three device keys, never synced and left out of backups
+  (`BackupCoverageTest`, `AccountKeys.DEVICE`): `engine_picks`, one bounded line of
+  `<chat>_<message>=<pick>` for the last 300 videos picked (oldest dropped, a bad entry skipped);
+  `engine_device_pick`; `lag_quiet`, the last 300 videos whose lag offer was dismissed. A device's
+  decoders say what plays well, so another device must decide afresh.
+- **The lag offer** (`LagWatch`). While a picture plays in ExoPlayer on the device decoder: 30 or
+  more dropped frames within 10 s, in two windows in a row, or one stall (playing, ready, not
+  buffering, the position still for 4 s; Media3's own `STUCK_PLAYING_NOT_PROGRESSING` at 10 s is
+  the late backstop) raises one toast, "Choppy? Try software decoder", with a one tap button that
+  moves this video to SW. Never silent (it is a toast with a button, on TV focused), at most once
+  per video per session, and never again for a video once dismissed (`lag_quiet`). Not on SW (the
+  stutter offer of a lighter copy covers that), not during a seek's first 3 s, not while hidden.
+- **Fallback when an engine fails.** Missing library: not offered. Load failure
+  (`VlcRuntime.backend` null): marked for this version, the video goes on in
+  ExoPlayer HW with a toast. Native crash: the mark (`EngineMark`) is read at the next start, counted
+  per engine, and the next video starts on ExoPlayer. Decoding error in a picked engine: the status
+  sheet offers ExoPlayer HW. The remedy ladder and the automatic switch to VLC stay as they were and
+  never override a pick.
+
+Engine matrix (what each can do in TMPlayer; "device" means as the TV or phone can):
+
+| | ExoPlayer HW | ExoPlayer SW | libVLC | libmpv (arm64) | System MediaPlayer |
+| --- | --- | --- | --- | --- | --- |
+| Builds | all | all | GitHub, Play (not F-Droid) | none yet (`MpvRuntime`: FFmpeg library names clash with NextLib's) | all |
+| Subtitles | the app's (styles, lift, offsets) | the app's | libass draws, offsets yes, the app's styles no | libass draws, offsets yes, the app's styles no | none in this pass |
+| Audio tracks | yes | yes | yes | yes | yes (`getTrackInfo`) |
+| Speed | yes | yes | yes | yes | yes (API 23 `PlaybackParams`) |
+| Seek | exact | exact | yes | yes | yes (to a key frame below API 26) |
+| HDR10 | device | shown as SDR | MediaCodec, unverified | `hwdec=mediacodec`, unverified | device |
+| Dolby Vision | device | no | no (base layer) | no | device |
+| Passthrough | yes | yes | yes | no in this pass | no |
+| Picture in picture | yes | yes | yes | yes | yes |
+| Casting | hands over | hands over | hands over | hands over | hands over |
+| A video not all downloaded | `TdDataSource` | `TdDataSource` | `LoopbackStream` | `LoopbackStream` | `LoopbackStream` |
+| A video in pieces, 3D, picture turn, remedy ladder, stutter report | yes | yes | no | no | no |
+
+A video still downloading reaches VLC, mpv and the system player through `LoopbackStream` on
+127.0.0.1, so it needs a known size and a chat that allows saving (`vlcCanTake`); otherwise those
+lines are greyed with that reason. What ships where is in `docs/distribution/libvlc-spike.md`
+(each channel) and `THIRD_PARTY_NOTICES.md`.
 
 ### Container reader
 

@@ -70,6 +70,11 @@ Found while pinning the table (WP-69):
   lands on it (its line reads "Up, then OK to skip" until the remote is there), OK skips, Down goes
   back to the bar. A Previous episode button stands left of Next on the row while the chat has an
   earlier episode.
+- **Engine chip (T9).** Row up: the chip in the top right corner ("HW", "SW", "VLC", "SYS") is
+  reached with Up from the play disc (two Ups from the scrub bar; while a skip pill is up the bar's
+  Up is the pill's, as above), Down goes back to the disc, OK opens the engine sheet, and Back from the sheet lands on
+  the chip again (`EngineChipTest`, `EngineSheetFocusTest`). The lag offer ("Choppy? Try software
+  decoder") takes the remote like any offer: OK takes it, Back puts it away.
 - **Panels.** Only the More panel closes on Menu (where the quirk says so); the track pickers hand
   every key to their own view. In the More panel on a TV, Page Up and Page Down (and Channel,
   Fast forward, Rewind) jump between its groups (`PlayerMorePanel`, `PlayerMenu.pageTarget`, WP-20):

@@ -488,6 +488,13 @@ class GarbageInputTest {
             survive("EngineHistory.decode", text) { com.tmplayer.player.EngineHistory.decode(text) }
             survive("EngineMark.decode", text) { com.tmplayer.player.EngineMark.decode(text) }
             survive("VlcCrashes.decode", text) { com.tmplayer.player.VlcCrashes.decode(text) }
+            survive("EnginePick.from", text) { com.tmplayer.player.EnginePick.from(text) }
+            survive("EnginePicks.decode", text) {
+                val picks = com.tmplayer.player.EnginePicks.decode(text)
+                picks.pickFor(text)
+                picks.with(text, com.tmplayer.player.EnginePick.Software).encode()
+            }
+            survive("VideoKeySet.decode", text) { com.tmplayer.player.VideoKeySet.decode(text).plus(text).encode() }
             survive("UpdateFeed.parseGitHub", text) { UpdateFeed.parseGitHub(text) }
             survive("UpdateFeed.parseGitHubList", text) { UpdateFeed.parseGitHubList(text) }
             survive("UpdateFeed.keyFor", text) { UpdateFeed.keyFor(text) }

@@ -72,6 +72,34 @@
         android:textSize="15sp"
         android:visibility="gone" />
 
+    <!-- Television only: the engine chip (T9) in the top right corner, opposite the clock. The
+         remote reaches it with Up from the play disc (the scrub bar's Up, or the skip pill's when
+         one is up) and leaves it with Down. Shown by the activity. -->
+    <TextView
+        android:id="@+id/control_engine_tv"
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:layout_gravity="top|end"
+        android:layout_marginEnd="@dimen/player_safe_h"
+        android:layout_marginTop="@dimen/player_clock_top"
+        android:background="@drawable/bg_control_pill"
+        android:clickable="true"
+        android:focusable="true"
+        android:fontFamily="sans-serif-medium"
+        android:gravity="center"
+        android:maxLines="1"
+        android:minHeight="40dp"
+        android:minWidth="56dp"
+        android:nextFocusDown="@+id/center_play_pause"
+        android:nextFocusLeft="@id/control_engine_tv"
+        android:nextFocusRight="@id/control_engine_tv"
+        android:nextFocusUp="@id/control_engine_tv"
+        android:paddingStart="16dp"
+        android:paddingEnd="16dp"
+        android:textColor="@color/player_control_icon"
+        android:textSize="16sp"
+        android:visibility="gone" />
+
     <!-- Phone only: an even dim under the centre cluster, so white glyphs read on a bright frame. -->
     <View
         android:id="@+id/controls_tint"
@@ -171,6 +199,27 @@
             android:scaleType="fitCenter"
             android:src="@drawable/ic_shape_fit"
             android:tint="@color/player_control_icon"
+            android:visibility="gone" />
+
+        <!-- The engine chip (T9): what decodes the picture ("HW", "SW", "VLC", "MPV", "SYS"), MX
+             Player's place for it; a tap opens the engine sheet. Shown by the activity. -->
+        <TextView
+            android:id="@+id/control_engine"
+            android:layout_width="wrap_content"
+            android:layout_height="36dp"
+            android:layout_marginStart="4dp"
+            android:layout_marginEnd="4dp"
+            android:background="@drawable/bg_control_pill"
+            android:clickable="true"
+            android:focusable="true"
+            android:fontFamily="sans-serif-medium"
+            android:gravity="center"
+            android:maxLines="1"
+            android:minWidth="48dp"
+            android:paddingStart="12dp"
+            android:paddingEnd="12dp"
+            android:textColor="@color/player_control_icon"
+            android:textSize="14sp"
             android:visibility="gone" />
 
         <ImageButton
