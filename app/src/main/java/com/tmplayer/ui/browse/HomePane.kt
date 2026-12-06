@@ -1489,8 +1489,16 @@ private fun PlaceholderTile(width: Dp, touch: Boolean, poster: Boolean = false) 
  * A film's or a show's poster: 126 x 189 dp on both, Nuvio's measure, which on a phone held
  * upright shows about 2.8 across, the cut third saying there is more this way.
  */
-@Suppress("UNUSED_PARAMETER")
-private fun posterWidth(touch: Boolean): Dp = POSTER_WIDTH
+@Composable
+private fun posterWidth(touch: Boolean): Dp = covered(POSTER_WIDTH, touch)
+
+/**
+ * [width] at the television's cover size ([com.tmplayer.data.CoverSize]): the width of the card is
+ * all that changes, so a row's height, which follows from the card, and the column count of a grid
+ * follow it; the text and the focus ring stay as they are. A phone's cards never change.
+ */
+@Composable
+private fun covered(width: Dp, touch: Boolean): Dp = if (touch) width else width * com.tmplayer.ui.theme.LocalCoverSize.current.factor
 
 private val POSTER_WIDTH = 126.dp
 
@@ -1499,13 +1507,15 @@ private val POSTER_WIDTH = 126.dp
  * the size Netflix and Google TV give a landscape card: five or so across rather than four
  * (user, 2026-10-23: the cards made everything look big and showed too little).
  */
-private fun wideWidth(touch: Boolean): Dp = if (touch) 200.dp else 176.dp
+@Composable
+private fun wideWidth(touch: Boolean): Dp = covered(if (touch) 200.dp else 176.dp, touch)
 
 /**
  * A Continue watching card, a little wider, as it carries its name on the art. On a television four
  * or so across, so the first row under the carousel fits whole on the first screen.
  */
-private fun continueWidth(touch: Boolean): Dp = if (touch) 247.dp else 208.dp
+@Composable
+private fun continueWidth(touch: Boolean): Dp = covered(if (touch) 247.dp else 208.dp, touch)
 
 private const val PLACEHOLDER_TILES = 5
 

@@ -314,6 +314,44 @@ class SettingsRowsTvFocusTest {
         rule.onAllNodes(hasText("Keep this size?")).assertCountEquals(0)
     }
 
+    private fun cover() = runBlocking { settings.coverSize.first() }
+
+    @Test
+    fun `Cover size steps with Right and Left, OK goes round, and it is one focus stop that keeps its height (user, 2026-12-06)`() {
+        show(SettingsPage.Appearance)
+        reveal(row("Cover size"))
+        val atRest = rule.onNode(row("Cover size")).getBoundsInRoot().let { it.bottom - it.top }
+        focus("Cover size")
+        val focusedHeight = rule.onNode(row("Cover size")).getBoundsInRoot().let { it.bottom - it.top }
+        assertEquals("the row keeps its height under the remote", atRest.value, focusedHeight.value, 0.5f)
+
+        assertEquals(com.tmplayer.data.CoverSize.Normal, cover())
+        press("Cover size", Key.DirectionRight)
+        rule.waitUntil(5_000) { cover() == com.tmplayer.data.CoverSize.Large }
+        // Right at the last value changes nothing, and the remote stays on the row.
+        press("Cover size", Key.DirectionRight)
+        assertEquals(com.tmplayer.data.CoverSize.Large, cover())
+        waitFocused("Cover size")
+        // Each step is waited for: the row steps from the value on screen, which follows the store a frame later.
+        press("Cover size", Key.DirectionLeft)
+        rule.waitUntil(5_000) { cover() == com.tmplayer.data.CoverSize.Normal }
+        rule.waitForIdle()
+        press("Cover size", Key.DirectionLeft)
+        rule.waitUntil(5_000) { cover() == com.tmplayer.data.CoverSize.Compact }
+        rule.waitForIdle()
+        press("Cover size", Key.DirectionLeft)
+        assertEquals(com.tmplayer.data.CoverSize.Compact, cover())
+        // OK takes the next value, and from the last goes round to the first.
+        press("Cover size", Key.Enter)
+        rule.waitUntil(5_000) { cover() == com.tmplayer.data.CoverSize.Normal }
+        rule.waitForIdle()
+        press("Cover size", Key.Enter)
+        rule.waitUntil(5_000) { cover() == com.tmplayer.data.CoverSize.Large }
+        rule.waitForIdle()
+        press("Cover size", Key.Enter)
+        rule.waitUntil(5_000) { cover() == com.tmplayer.data.CoverSize.Compact }
+    }
+
     @Test
     fun `the chevrons dim at the first and last value`() {
         assertEquals(ValueChevronLook.DimAlpha, ValueChevronLook.alpha(available = false, focused = true), 0f)

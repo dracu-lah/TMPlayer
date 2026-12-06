@@ -1260,7 +1260,7 @@ fun SeriesPanel(
             if (url != null || holdPoster) {
                 Box(
                     Modifier
-                        .width(if (large) SERIES_POSTER_LARGE else if (tv) SERIES_POSTER_TV else if (wide) SERIES_POSTER_WIDE else SERIES_POSTER)
+                        .width(if (large) SERIES_POSTER_LARGE else if (tv) SERIES_POSTER_TV * com.tmplayer.ui.theme.LocalCoverSize.current.factor else if (wide) SERIES_POSTER_WIDE else SERIES_POSTER)
                         .aspectRatio(2f / 3f)
                         .clip(RoundedCornerShape(Corner.Medium))
                         .background(Tone.surfaceHigh),

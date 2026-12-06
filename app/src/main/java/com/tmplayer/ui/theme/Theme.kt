@@ -278,6 +278,8 @@ fun TMPlayerTheme(content: @Composable () -> Unit) {
     // The interface size (CP59), for every composition that draws in this theme: the app, and the
     // player's panels and menus. The video surface is a View sized by the player, so it is not.
     val scale by rememberUiScale(settings)
+    // The television's cover size (user, 2026-12-06): posters in Home, a chat and a video's page. A phone always reads Normal.
+    val cover by rememberCoverSize(settings)
 
     // A television has no system light mode to follow, so "System" there means dark. Light and
     // Dark are the viewer's own answer, on either device: a television in a bright room is real.
@@ -330,6 +332,7 @@ fun TMPlayerTheme(content: @Composable () -> Unit) {
                 LocalContentColor provides scheme.onSurface,
                 LocalDarkTheme provides dark,
                 LocalPureBlack provides black,
+                LocalCoverSize provides (if (touch) com.tmplayer.data.CoverSize.DEFAULT else cover),
                 // One definition of the focus ring, edge and scale: the phone's as it was, the
                 // television's thicker and bigger (FocusStyle).
                 LocalFocusStyle provides remember(touch, focusContrast) {

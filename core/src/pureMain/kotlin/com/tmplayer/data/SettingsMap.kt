@@ -302,6 +302,8 @@ object SettingsMap {
         row("high_contrast", a, "settings.high_contrast", PTD, listOf("settings.high_contrast_detail"))
         row("layout", a, "interface.layout", PTD, desktopTitle = "settings.layout")
         row("interface_size", a, "interface.size", PTD, listOf("interface.size_detail"), keywords = true)
+        // How large posters are on a television (user, 2026-12-06): Home, a chat's grid and a video's page.
+        row("cover_size", a, "interface.cover_size", T, listOf("interface.cover_size_detail"))
         row("lighter_pictures", a, "settings.lighter_pictures", PT, onOff("settings.lighter_pictures"))
         row("reduce_motion", a, "settings.reduce_motion", PTD, onOff("settings.reduce_motion"))
         row("high_contrast_focus", a, "settings.high_contrast_focus", T, listOf("settings.high_contrast_focus_detail"))
