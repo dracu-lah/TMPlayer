@@ -92,6 +92,8 @@ each tile and nothing else, because the codec was never going to change anyone's
 cuts a long filename short, so the whole name sits in the bottom corner of the screen for whatever
 the remote is standing on, the way a browser shows the link under the cursor.
 
+**Videos as rows, if you like.** A chat's Sort and filter menu has a Layout choice: Posters (the default) or Details, one row per video with its poster, name, score, year, length, age rating and genres, a two-line story (three on a TV or desktop), chips for quality, size, copies and where you stopped, and a Play button of its own. It is kept per device, on the phone, TV, desktop and web app, and a video with no match still gets its cleaned name, size and length with no gaps. The story and genres come from the title's online details when posters are on: a row that is only scrolled past asks nobody, a row that rests on screen asks (two at a time, kept afterwards), and the web app only shows what it already holds.
+
 **Your own poster.** Fix this video can take a picture from your own device as one video's poster,
 on a phone, a computer and the web (a television shows it but has no picker, its remote cannot browse
 files). The file is checked by its bytes (a JPEG, PNG or WebP, up to 15 MB and 48 megapixels; animated
