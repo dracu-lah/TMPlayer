@@ -171,4 +171,41 @@ class PictureZoomTest {
         assertEquals(-0.25, y, 1e-6)
         assertEquals(0.0 to 0.0, PictureZoom.NONE.mpvPan(wide))
     }
+
+    // The reverse zoom (2026-12-06): on 1.29.x the floor was 100 per cent, so a pinch in on a picture
+    // at its fit changed nothing and said nothing. Every shape the picture can be drawn in has to
+    // go below the fit and come back.
+    @Test
+    fun `a pinch in from the fit shrinks the picture in every shape and a pinch out brings it back`() {
+        val shapes = mapOf(
+            "16:9 in a portrait phone" to upright,
+            "16:9 filling a landscape screen" to wide,
+            "21:9 in a landscape 16:9 screen" to PictureZoom.Frame(1920f, 1080f, 1920f, 822.9f),
+            "4:3 pillarboxed" to PictureZoom.Frame(1920f, 1080f, 1440f, 1080f),
+            "filled and cropped, larger than the view" to PictureZoom.Frame(1080f, 2340f, 4160f, 2340f),
+        )
+        for ((name, frame) in shapes) {
+            val down = PictureZoom.NONE.pinch(0.8f, 540f, 1170f, frame)
+            assertEquals("$name: 80 per cent", 0.8f, down.scale, 0.0001f)
+            assertTrue("$name: off the fit, so the chip shows and Reset zoom has work", down.changed && !down.zoomed)
+            assertEquals("$name: the floor", PictureZoom.FLOOR, PictureZoom.NONE.pinch(0.01f, 540f, 1170f, frame).scale, 0.0001f)
+            // A pinch at the cap and back to the floor in two events, and out again.
+            val cap = PictureZoom.NONE.pinch(20f, 540f, 1170f, frame)
+            assertEquals("$name: the cap", PictureZoom.MAX, cap.scale, 0.0001f)
+            assertEquals("$name: back to the floor", PictureZoom.FLOOR, cap.pinch(0.01f, 540f, 1170f, frame).scale, 0.0001f)
+            assertEquals("$name: and the lift keeps it", PictureZoom.FLOOR, down.pinch(0.01f, 540f, 1170f, frame).settled(frame).scale, 0.0001f)
+            // A pinch in that ends near the fit settles on it, from the under side too.
+            assertEquals("$name: 97 per cent settles", PictureZoom.NONE, PictureZoom.NONE.pinch(0.97f, 540f, 1170f, frame).settled(frame))
+            // One out and one in bring the same picture back.
+            assertEquals(1f, down.pinch(1.25f, 540f, 1170f, frame).scale, 0.0001f)
+        }
+    }
+
+    @Test
+    fun `a pinch in from 400 per cent comes back through the fit with the picture centred below it`() {
+        val shrunk = PictureZoom(4f, 900f, 300f).clampedTo(upright).pinch(0.1f, 100f, 100f, upright).settled(upright)
+        assertEquals(0.5f, shrunk.scale, 0.0001f)
+        assertEquals(0f, shrunk.panX, 0.0001f)
+        assertEquals(0f, shrunk.panY, 0.0001f)
+    }
 }

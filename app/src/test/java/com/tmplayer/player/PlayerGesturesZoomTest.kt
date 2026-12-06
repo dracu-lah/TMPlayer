@@ -410,6 +410,57 @@ class PlayerGesturesZoomTest {
         assertEquals(PictureZoom.FLOOR, zoom.scale, 0.0001f)
     }
 
+    @Test
+    fun `a small thumb and finger pinch in from 100 per cent shrinks the picture and a tiny one says 100 per cent`() {
+        // 300 px is 16 mm at 480 dpi: the span a thumb and a finger have when they start close.
+        down(0, 1050f, 540f)
+        down(1, 1350f, 540f)
+        squeeze(1200f, 540f, from = 300f, to = 200f, steps = 25)
+        assertTrue("the picture follows the fingers while they are down: ${zoom.scale}", zoom.scale in 0.6f..0.85f)
+        liftBoth()
+        assertTrue("under the fit and kept: ${zoom.scale}", zoom.scale in 0.6f..0.85f)
+        assertTrue(zoom.changed && !zoom.zoomed)
+        assertEquals(1, zoomEnds)
+        assertTrue("a pinch in never steps the shape", pinchSteps.isEmpty())
+
+        // A pinch in that comes back out to within 5 per cent of the fit settles on it, and the lift
+        // still ends the pinch (the activity puts "Zoom 100%" up at that point, so it is not silent).
+        zoom = PictureZoom.NONE
+        zoomEnds = 0
+        down(0, 1050f, 540f)
+        down(1, 1350f, 540f)
+        squeeze(1200f, 540f, from = 300f, to = 160f, steps = 25)
+        squeeze(1200f, 540f, from = 160f, to = 296f, steps = 25)
+        liftBoth()
+        // The pinch began a slop in, so coming back to 296 px is a little over the fit, and the
+        // settle (PictureZoomTest) never leaves it silent: the lift ended the pinch either way.
+        assertEquals(1, zoomEnds)
+        assertTrue("${zoom.scale}", zoom.scale in 0.95f..1.3f)
+    }
+
+    @Test
+    fun `fingers that start close still pinch in and the span under the floor does not end the pinch`() {
+        // 60 px is 3 mm: a pinch that starts there cannot begin (under the floor), and one that
+        // starts wider and ends there keeps following the fingers all the way.
+        down(0, 1000f, 540f)
+        down(1, 1400f, 540f)
+        squeeze(1200f, 540f, from = 400f, to = 20f, steps = 40)
+        assertEquals(PictureZoom.FLOOR, zoom.scale, 0.0001f)
+        liftBoth()
+        assertEquals(PictureZoom.FLOOR, zoom.scale, 0.0001f)
+    }
+
+    @Test
+    fun `a pinch in then out then in again at the fit follows each one`() {
+        spread(1200f, 540f, from = 300f, to = 600f, steps = 20)
+        val big = zoom.scale
+        assertTrue("out: $big", big > 1.5f)
+        squeeze(1200f, 540f, from = 600f, to = 200f, steps = 30)
+        assertTrue("in past the fit without lifting: ${zoom.scale}", zoom.scale < 1f)
+        liftBoth()
+        assertTrue(zoom.changed && !zoom.zoomed)
+    }
+
     private fun squeeze2() {
         down(0, 600f, 540f)
         down(1, 1800f, 540f)
