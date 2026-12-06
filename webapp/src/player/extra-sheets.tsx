@@ -46,10 +46,10 @@ export function BookmarksSheet(props: {
                                                 <strong>{props.clock(b.at)}</strong>
                                                 <span>{b.note || t('player.bookmark_add_note')}</span>
                                             </button>
-                                            <button type="button" class="pc-round small" aria-label={b.note ? t('player.bookmark_edit_note') : t('player.bookmark_add_note')} onClick={() => setEditing(b.id)}>
+                                            <button type="button" class="pc-round small" aria-label={b.note ? t('player.bookmark_edit_note') : t('player.bookmark_add_note')} title={b.note ? t('player.bookmark_edit_note') : t('player.bookmark_add_note')} onClick={() => setEditing(b.id)}>
                                                 <Icon icon={PencilEdit02Icon} size={20} />
                                             </button>
-                                            <button type="button" class="pc-round small" aria-label={t('player.bookmark_delete')} onClick={() => props.onDelete(b)}>
+                                            <button type="button" class="pc-round small" aria-label={t('player.bookmark_delete')} title={t('player.bookmark_delete')} onClick={() => props.onDelete(b)}>
                                                 <Icon icon={Delete02Icon} size={20} />
                                             </button>
                                         </>
@@ -143,11 +143,11 @@ export function TimingSheet(props: {
                 <div class="pc-fine-head">{t('tracks.section_timing')}</div>
                 <div class="pc-fine-detail">{props.delay() === 0 ? t('tracks.delay_none') : t('tracks.delay_step', { delay: delayText(props.delay()) })}</div>
                 <div class="pc-fine-row">
-                    <button type="button" class="pc-round" aria-label={t('tracks.subtitles_earlier')} onClick={() => step(false)}>
+                    <button type="button" class="pc-round" aria-label={t('tracks.subtitles_earlier')} title={t('tracks.subtitles_earlier')} onClick={() => step(false)}>
                         <Icon icon={MinusSignIcon} size={24} />
                     </button>
                     <span class="pc-fine-value" aria-live="polite">{delayText(props.delay())}</span>
-                    <button type="button" class="pc-round" aria-label={t('tracks.subtitles_later')} onClick={() => step(true)}>
+                    <button type="button" class="pc-round" aria-label={t('tracks.subtitles_later')} title={t('tracks.subtitles_later')} onClick={() => step(true)}>
                         <Icon icon={Add01Icon} size={24} />
                     </button>
                 </div>

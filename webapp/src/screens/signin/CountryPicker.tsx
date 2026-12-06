@@ -22,7 +22,7 @@ export function CountryPicker(props: { ref: (d: HTMLDialogElement) => void; coun
         >
             <div class="countries-head">
                 <input type="search" aria-label={t('login.country_search')} placeholder={t('login.country_search')} value={query()} onInput={(e) => setQuery(e.currentTarget.value)} autofocus />
-                <button type="button" class="icon-button" aria-label={t('login.close_country_list')} onClick={() => dialog.close()}>
+                <button type="button" class="icon-button" aria-label={t('login.close_country_list')} title={t('login.close_country_list')} onClick={() => dialog.close()}>
                     <Icon icon={Cancel01Icon} size={20} />
                 </button>
             </div>

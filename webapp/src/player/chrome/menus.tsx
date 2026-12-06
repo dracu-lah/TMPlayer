@@ -91,11 +91,11 @@ export function SpeedSheet(props: { rate: () => number; landscape: boolean; onPi
                 <div class="pc-fine-head">{t('player.speed_fine')}</div>
                 <div class="pc-fine-detail">{t('player.speed_fine_detail', { step: speedLabel(FINE_STEP), min: speedLabel(SPEED_MIN), max: speedLabel(SPEED_MAX) })}</div>
                 <div class="pc-fine-row">
-                    <button type="button" class="pc-round" aria-label={t('player.speed_slower')} disabled={props.rate() <= SPEED_MIN + 0.001} onClick={() => fine(false)}>
+                    <button type="button" class="pc-round" aria-label={t('player.speed_slower')} title={t('player.speed_slower')} disabled={props.rate() <= SPEED_MIN + 0.001} onClick={() => fine(false)}>
                         <Icon icon={MinusSignIcon} size={24} />
                     </button>
                     <span class="pc-fine-value" aria-live="polite">{speedLabel(props.rate())}</span>
-                    <button type="button" class="pc-round" aria-label={t('player.speed_faster')} disabled={props.rate() >= SPEED_MAX - 0.001} onClick={() => fine(true)}>
+                    <button type="button" class="pc-round" aria-label={t('player.speed_faster')} title={t('player.speed_faster')} disabled={props.rate() >= SPEED_MAX - 0.001} onClick={() => fine(true)}>
                         <Icon icon={Add01Icon} size={24} />
                     </button>
                 </div>
@@ -133,7 +133,7 @@ export function EpisodesPanel(props: { info: WatchInfo; current: VideoItem; phon
                         <h2>{t('episodes.title')}</h2>
                         <p>{`${show()}  ·  ${t('series.summary', { seasons: props.info.seasons.length, episodes: count() })}`}</p>
                     </div>
-                    <button type="button" class="pc-sheet-close" aria-label={t('common.close')} onClick={props.onClose}>
+                    <button type="button" class="pc-sheet-close" aria-label={t('common.close')} title={t('common.close')} onClick={props.onClose}>
                         <Icon icon={Cancel01Icon} size={24} />
                     </button>
                 </div>

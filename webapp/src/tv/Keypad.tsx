@@ -22,7 +22,7 @@ export default function Keypad(props: { onDigit: (digit: string) => void; onDele
                     <button type="button" class="key" onClick={() => props.onDigit(d)}>{d}</button>
                 )}
             </For>
-            <button type="button" class="key" aria-label={t('common.delete')} onClick={props.onDelete}>
+            <button type="button" class="key" aria-label={t('common.delete')} title={t('common.delete')} onClick={props.onDelete}>
                 <Icon icon={BackspaceIcon} size={28} />
             </button>
             <button type="button" class="key" onClick={() => props.onDigit('0')}>0</button>

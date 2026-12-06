@@ -884,7 +884,7 @@ export function Player(props: {
                         <Show when={notice() && !blocked()}>
                             <div class="pc-notice" role="status">
                                 <p>{notice()}</p>
-                                <button type="button" onClick={() => setNotice('')} aria-label={t('common.close')}>
+                                <button type="button" onClick={() => setNotice('')} aria-label={t('common.close')} title={t('common.close')}>
                                     <Icon icon={Cancel01Icon} size={20} />
                                 </button>
                             </div>

@@ -1604,7 +1604,7 @@ internal fun BoxScope.FeedbackLayer(flash: Flash?, spinner: Boolean, chip: Strin
                     Modifier.clip(RoundedCornerShape(24.dp)).background(PlayerTonal).padding(horizontal = 20.dp, vertical = 8.dp),
                     horizontalAlignment = Alignment.CenterHorizontally,
                 ) {
-                    Text(if (back) "<<<" else ">>>", color = Color.White, fontSize = 22.sp, fontWeight = FontWeight.Bold)
+                    SeekChevrons(back)
                     Text(f.text, color = OnPlayerTonal, fontSize = 15.sp)
                 }
             }
@@ -1623,6 +1623,34 @@ internal fun BoxScope.FeedbackLayer(flash: Flash?, spinner: Boolean, chip: Strin
             layer.align(Alignment.TopCenter).padding(top = 80.dp).clip(CircleShape).background(PlayerTonal)
                 .padding(horizontal = 16.dp, vertical = 8.dp),
         ) { Text(f.text, color = Color.White, fontSize = 15.sp) }
+    }
+}
+
+/**
+ * The three chevrons of a seek flash, drawn as the phone draws them (SeekRipple in PlayerFeedback) and the web
+ * does (`.pc-chevrons`): solid triangles that strengthen the way the jump went, in place of the characters
+ * "<<<" and ">>>", which sat at the font's mercy. Back points left and forward right in every language, as the
+ * timeline runs: the flash stands on the side the jump went to, and is not mirrored for a right to left one.
+ */
+@Composable
+internal fun SeekChevrons(back: Boolean, modifier: Modifier = Modifier) {
+    Canvas(modifier.size(width = 46.dp, height = 20.dp)) {
+        val unit = 9.dp.toPx()
+        val gap = unit * 1.6f
+        val cy = size.height / 2f
+        for (i in 0 until 3) {
+            // The one nearest the way of travel is the brightest.
+            val lit = if (back) 2 - i else i
+            val x = size.width / 2f + (i - 1) * gap
+            val tip = if (back) -unit / 2f else unit / 2f
+            val path = androidx.compose.ui.graphics.Path().apply {
+                moveTo(x - tip, cy - unit / 2f)
+                lineTo(x + tip, cy)
+                lineTo(x - tip, cy + unit / 2f)
+                close()
+            }
+            drawPath(path, Color.White.copy(alpha = 0.4f + 0.3f * lit))
+        }
     }
 }
 

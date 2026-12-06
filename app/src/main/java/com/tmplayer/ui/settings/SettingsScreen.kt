@@ -3058,8 +3058,10 @@ fun SettingsScreen(
                                     Modifier.fillMaxWidth().padding(horizontal = 8.dp),
                                     verticalAlignment = Alignment.CenterVertically,
                                 ) {
-                                    IconButton(onClick = { closePage() }) {
-                                        M3Icon(TmIcons.ArrowBack, contentDescription = s.aboutBackToSettings)
+                                    com.tmplayer.ui.components.IconTip(s.aboutBackToSettings, side = com.tmplayer.ui.components.TipSide.Below) {
+                                        IconButton(onClick = { closePage() }) {
+                                            M3Icon(TmIcons.ArrowBack, contentDescription = s.aboutBackToSettings)
+                                        }
                                     }
                                     M3Text(titleOf(open), style = androidx.compose.material3.MaterialTheme.typography.titleMedium)
                                 }
