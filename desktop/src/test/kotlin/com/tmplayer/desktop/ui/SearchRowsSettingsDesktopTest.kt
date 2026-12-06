@@ -110,26 +110,26 @@ class SearchRowsSettingsDesktopTest {
     private fun check(width: Int, fontScale: Float, rtl: Boolean) {
         online()
         val (seen, colours) = draw(width, fontScale, rtl)
-        for (title in listOf(L.settingsHideSmallClips, L.metadataSearchOnlyMine)) {
+        for (title in listOf(L.settingsHideSmallClips, L.settingsSmallest, L.settingsLargest, L.metadataSearchOnlyMine)) {
             assertTrue("$title is on Home and library at $width wide: $seen", title in seen)
         }
         assertTrue("the page is drawn, not blank ($colours colours)", colours > 3)
     }
 
     @Test
-    fun `a window 1600 wide draws both rows`() = check(1600, 1f, false)
+    fun `a window 1600 wide draws the size rows and both switches`() = check(1600, 1f, false)
 
     @Test
-    fun `a narrow window at a 1_3 font draws both rows`() = check(900, 1.3f, false)
+    fun `a narrow window at a 1_3 font draws the size rows and both switches`() = check(900, 1.3f, false)
 
     @Test
-    fun `German at a 1_3 font draws both rows`() {
+    fun `German at a 1_3 font draws the size rows and both switches`() {
         Translator.use("de")
         check(1200, 1.3f, false)
     }
 
     @Test
-    fun `Arabic right to left draws both rows`() {
+    fun `Arabic right to left draws the size rows and both switches`() {
         Translator.use("ar")
         check(1200, 1.3f, true)
     }

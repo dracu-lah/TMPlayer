@@ -590,10 +590,11 @@ private fun RowPage(
             },
         )
         val side = pageMargin()
-        // Home keeps clips and trailers out of these rows (R1): said here, with where to find them.
-        if (row is HomeRow.Recent || row is HomeRow.Chat) {
+        // Home follows the smallest video shown (50 MB by default), said here with where to change it.
+        val smallest by state.settings.minSizeBytes.collectAsState(initial = com.tmplayer.data.SizeFilter.DEFAULT_MIN)
+        if ((row is HomeRow.Recent || row is HomeRow.Chat) && smallest > com.tmplayer.data.SizeFilter.FLOOR) {
             Text(
-                s.homeSmallLeftOut(com.tmplayer.data.SizeFilter.label(com.tmplayer.data.SizeFilter.HOME_MIN)),
+                s.homeSmallLeftOut(com.tmplayer.data.SizeFilter.label(smallest)),
                 style = MaterialTheme.typography.bodySmall,
                 color = Tone.muted,
                 modifier = Modifier.padding(start = side, end = side, bottom = 8.dp),

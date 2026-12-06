@@ -433,6 +433,61 @@ internal fun LibraryRows(state: ShellState, chatList: List<com.tmplayer.data.Cha
     }
     // The carousel and Home's other rows are on Settings' Home page (HomeLayoutRows).
 
+    // Video size limits: the one-press switch (also in a chat's Sort menu, R1) and the numbers under it, the
+    // smallest and the largest video shown (2026-12, the rows R1 took out came back as choices). All three
+    // write the two stored values; the switch reads on from 50 MB up. A choice that would put the smallest
+    // at or above the largest is refused with a plain line and keeps the old value.
+    Group(s.settingsSizeLimits)
+    val sizeMin by settings.minSizeBytes.collectAsState(initial = com.tmplayer.data.SizeFilter.DEFAULT_MIN)
+    val sizeMax by settings.maxSizeBytes.collectAsState(initial = com.tmplayer.data.SizeFilter.DEFAULT_MAX)
+    val hidingSmall = com.tmplayer.data.SizeFilter.hidesSmallClips(sizeMin)
+    val sizeWarn: (com.tmplayer.data.SizeFilter.SizeCheck) -> Unit = { check -> check.refusal?.let { toast(it, ToastKind.Warning) } }
+    Toggle(
+        s.settingsHideSmallClips,
+        if (hidingSmall) s.settingsHideSmallClipsOn else s.settingsHideSmallClipsOff,
+        hidingSmall,
+        icon = TmIcons.FilterHorizontal,
+    ) { on -> scope.launch { runCatching { settings.setHideSmallClips(on) }.onSuccess(sizeWarn).onFailure { toast(com.tmplayer.data.Failures.humanise(it)) } } }
+    ChoiceSetting(
+        s.settingsSmallest,
+        s.settingsSizeSmallestDetail,
+        TmIcons.FilterHorizontal,
+        com.tmplayer.data.SizeFilter.minLabel(sizeMin),
+        com.tmplayer.data.SizeFilter.minChoices(sizeMin).map { bytes ->
+            MenuChoice(com.tmplayer.data.SizeFilter.minLabel(bytes), null, bytes == sizeMin) {
+                scope.launch { runCatching { settings.setMinSizeBytes(bytes) }.onSuccess(sizeWarn).onFailure { toast(com.tmplayer.data.Failures.humanise(it)) } }
+            }
+        },
+    )
+    ChoiceSetting(
+        s.settingsLargest,
+        s.settingsSizeLargestDetail,
+        TmIcons.FilterHorizontal,
+        com.tmplayer.data.SizeFilter.maxLabel(sizeMax),
+        com.tmplayer.data.SizeFilter.maxChoices(sizeMax).map { bytes ->
+            MenuChoice(com.tmplayer.data.SizeFilter.maxLabel(bytes), null, bytes == sizeMax) {
+                scope.launch { runCatching { settings.setMaxSizeBytes(bytes) }.onSuccess(sizeWarn).onFailure { toast(com.tmplayer.data.Failures.humanise(it)) } }
+            }
+        },
+    )
+    // Reset only while a limit is set, so the row is never a button that does nothing.
+    if (!com.tmplayer.data.SizeFilter.isDefault(sizeMin, sizeMax)) {
+        Action(
+            s.settingsSizeReset,
+            s.settingsSizeLimitsResetDetail(
+                com.tmplayer.data.SizeFilter.describe(com.tmplayer.data.SizeFilter.DEFAULT_MIN, com.tmplayer.data.SizeFilter.DEFAULT_MAX),
+            ),
+            TmIcons.Refresh,
+            end = RowEnd.None,
+        ) { scope.launch { runCatching { settings.resetSizeLimits() }.onFailure { toast(com.tmplayer.data.Failures.humanise(it)) } } }
+    }
+    Text(
+        com.tmplayer.data.SizeFilter.hiddenLine(sizeMin, sizeMax),
+        style = MaterialTheme.typography.bodySmall,
+        color = Tone.muted,
+        modifier = Modifier.padding(start = SETTING_INSET, end = SETTING_INSET, top = 4.dp),
+    )
+
     // The lists TMPlayer keeps: recent searches, then a clear for each list with anything in it.
     Group(s.settingsLists)
     // Off forgets the searches already kept, which is what switching it off is for.
@@ -450,16 +505,6 @@ internal fun LibraryRows(state: ShellState, chatList: List<com.tmplayer.data.Cha
         com.tmplayer.ui.browse.chosenChatsDetail(added, s),
         TmIcons.ChatsMany,
     ) { com.tmplayer.ui.browse.AddChatsState.open = true }
-    // The size limit's one switch, also in a chat's Sort menu (R1): here so it is found by looking in
-    // Settings (issue 44). On is any floor above 0; off removes it.
-    val minSizeBytes by settings.minSizeBytes.collectAsState(initial = com.tmplayer.data.SizeFilter.DEFAULT_MIN)
-    val hidingSmall = com.tmplayer.data.SizeFilter.hidesSmallClips(minSizeBytes)
-    Toggle(
-        s.settingsHideSmallClips,
-        if (hidingSmall) s.settingsHideSmallClipsOn else s.settingsHideSmallClipsOff,
-        hidingSmall,
-        icon = TmIcons.FilterHorizontal,
-    ) { on -> scope.launch { runCatching { settings.setHideSmallClips(on) }.onFailure { toast(com.tmplayer.data.Failures.humanise(it)) } } }
     if (favourites.isNotEmpty()) Action(s.settingsClearFavourites, s.settingsClearFavouritesDetail(favourites.size), TmIcons.Close, end = RowEnd.None) {
         confirm = Confirm(
             title = s.settingsFavouritesClearTitle,
