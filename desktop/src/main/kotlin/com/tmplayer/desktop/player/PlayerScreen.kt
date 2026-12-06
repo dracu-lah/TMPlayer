@@ -2173,6 +2173,7 @@ private class PlayerSession(
         // A stall while playing that runs on says why, with the opening's three ways on.
         PlaybackStall(
             buffering = phase == Phase.Playing && status.buffering && !status.seekPending,
+            seeking = status.seekPending,
             bufferedMs = { liveStatus.value.bufferedMs },
             downloaded = downloaded,
             onRetry = { p.retryStall() },

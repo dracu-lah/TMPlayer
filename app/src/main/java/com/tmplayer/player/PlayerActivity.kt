@@ -84,6 +84,7 @@ import com.tmplayer.data.videoFollowsTransforms
 import com.tmplayer.data.LocalDownloads
 import com.tmplayer.data.LocalVideo
 import com.tmplayer.data.OpeningStall
+import com.tmplayer.data.SeekWait
 import com.tmplayer.data.StartVerdict
 import com.tmplayer.data.start
 import com.tmplayer.data.pauseAll
@@ -2136,6 +2137,17 @@ class PlayerActivity : FragmentActivity(), TrackPickerHost {
      */
     private var rebufferWatch: Job? = null
     private var stalledMidPlay = false
+
+    /**
+     * When the last seek was made ([SystemClock.elapsedRealtime]), 0 before any. A wait right after
+     * one is a seek's ([SeekWait]): a jump past what is downloaded has Telegram start again at the
+     * new place, and a burst of jumps does it each time, so that wait is not the opening's.
+     */
+    private var lastSeekAtMs = 0L
+
+    /** Times a try that brought bytes in again refilled the retry budget, and what had been read at the last try ([SeekWait.progressed]). */
+    private var recoveryRefills = 0
+    private var readAtLastRecovery = -1L
 
     /** Automatic recoveries since playback was last healthy, and the one currently pending. */
     private var recoveryAttempts = 0
@@ -6068,6 +6080,7 @@ class PlayerActivity : FragmentActivity(), TrackPickerHost {
                         seekStartedAt = 0L
                     }
                     recoveryAttempts = 0
+                    recoveryRefills = 0
                     remedies.ready()
                     // Playing: a failure sheet's offer of the other engine is spent.
                     engineOffer = null
@@ -6138,6 +6151,9 @@ class PlayerActivity : FragmentActivity(), TrackPickerHost {
             remedies.seeked()
             lagWatch.seeked(SystemClock.elapsedRealtime())
             seekStartedAt = SystemClock.elapsedRealtime()
+            // The wait that follows is the seek's, and each seek of a burst starts its count again.
+            lastSeekAtMs = seekStartedAt
+            lastProgressAtMs = seekStartedAt
             noteSeek(oldPosition.positionMs, newPosition.positionMs)
         }
 
@@ -6350,7 +6366,17 @@ class PlayerActivity : FragmentActivity(), TrackPickerHost {
     private fun recoverFrom(error: PlaybackException): Boolean {
         val exo = playing ?: return false
         if (!isRecoverable(error)) return false
-        if (recoveryAttempts >= MAX_RECOVERY_ATTEMPTS) return false
+        // A burst of seeks cancels and asks again for the same bytes: a try that brought bytes in
+        // earns the budget back (a few times), and a failure met in a seek wait with a picture up
+        // gets more tries, so only a failure that goes on is the error screen ([SeekWait]).
+        val nowMs = SystemClock.elapsedRealtime()
+        val read = readBytes.get()
+        if (SeekWait.mayRefill(recoveryRefills) && SeekWait.progressed(read, readAtLastRecovery)) {
+            recoveryAttempts = 0
+            recoveryRefills++
+        }
+        readAtLastRecovery = read
+        if (recoveryAttempts >= SeekWait.attemptsAllowed(MAX_RECOVERY_ATTEMPTS, lastSeekAtMs, nowMs, firstFrameReady)) return false
 
         val resumeAt = exo.currentPosition.coerceAtLeast(0)
         recoveryJob?.cancel()
@@ -6367,7 +6393,7 @@ class PlayerActivity : FragmentActivity(), TrackPickerHost {
                 }.first { it }
             } else {
                 val attempt = ++recoveryAttempts
-                delay(RECOVERY_BACKOFF_MS shl (attempt - 1))
+                delay(RECOVERY_BACKOFF_MS shl (attempt - 1).coerceAtMost(RECOVERY_BACKOFF_MAX_SHIFT))
             }
             val live = player ?: return@launch
             live.seekTo(resumeAt)
@@ -6403,7 +6429,8 @@ class PlayerActivity : FragmentActivity(), TrackPickerHost {
         if (reSourced || chatId == 0L || messageId == 0L) return false
         reSourced = true
         itemScope.launch {
-            showStatus(L.playerAskingAgain)
+            // Part way through a video the picture stays up under the spinner, not the opening sheet.
+            if (firstFrameReady) showRebuffering() else showStatus(L.playerAskingAgain)
             val fresh = runCatching { Td.refreshMedia(chatId, messageId) }.getOrNull()
             if (fresh == null || fresh.fileId == fileId) {
                 // Nothing new to try: the id in hand is the id Telegram gives, so the failure is
@@ -11223,7 +11250,12 @@ class PlayerActivity : FragmentActivity(), TrackPickerHost {
         } else {
             feedback?.buffering(false)
             rebufferChip.visibility = View.VISIBLE
-            rebufferText.text = if (offline) L.playerOfflineWaiting else L.commonLoading
+            // "Buffering" after a seek: the wait is the jump's, and it says so rather than "Loading".
+            rebufferText.text = when {
+                offline -> L.playerOfflineWaiting
+                SeekWait.isSeekWait(lastSeekAtMs, SystemClock.elapsedRealtime()) -> L.playerBuffering
+                else -> L.commonLoading
+            }
         }
         updateDownloadChip()
         watchRebuffering()
@@ -11254,11 +11286,13 @@ class PlayerActivity : FragmentActivity(), TrackPickerHost {
                     lastProgressAtMs = SystemClock.elapsedRealtime()
                     continue
                 }
-                if (!nudged && OpeningStall.nudgeDue(local, lastProgressAtMs, SystemClock.elapsedRealtime())) {
+                val now = SystemClock.elapsedRealtime()
+                if (!nudged && SeekWait.nudgeDue(local, lastProgressAtMs, lastSeekAtMs, now)) {
                     nudged = true
                     Td.nudgeForStream(fileId)
                 }
-                if (OpeningStall.stalled(opening = true, local = local, lastProgressAtMs, SystemClock.elapsedRealtime())) {
+                // A wait that began with a seek is given longer, and each seek of a burst starts it again.
+                if (SeekWait.stalled(local, lastProgressAtMs, lastSeekAtMs, now)) {
                     stalledMidPlay = true
                     showSlowStart()
                     return@launch
@@ -11841,6 +11875,8 @@ class PlayerActivity : FragmentActivity(), TrackPickerHost {
      * put the ordinary flow back.
      */
     private fun showSlowStart() {
+        // A picture has been up: this is a video that stopped arriving, never one that has not started.
+        stalledMidPlay = SeekWait.midPlay(firstFrameReady, stalledMidPlay)
         openingFilm = false
         statusOverlay.visibility = View.VISIBLE
         statusIcon.visibility = View.GONE
@@ -12609,6 +12645,9 @@ class PlayerActivity : FragmentActivity(), TrackPickerHost {
          */
         private const val MAX_RECOVERY_ATTEMPTS = 4
         private const val RECOVERY_BACKOFF_MS = 800L
+
+        /** The backoff doubles to 6.4 s and no further: the extra tries of a seek wait would otherwise wait minutes. */
+        private const val RECOVERY_BACKOFF_MAX_SHIFT = 3
 
         /** 1..32; the same top slot the streaming path asks for. */
         private const val DOWNLOAD_PRIORITY = 32

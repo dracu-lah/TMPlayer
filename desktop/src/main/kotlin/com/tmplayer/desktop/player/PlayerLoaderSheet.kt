@@ -39,6 +39,7 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.dp
 import com.tmplayer.data.MediaItem
 import com.tmplayer.data.OpeningStall
+import com.tmplayer.data.SeekWait
 import com.tmplayer.data.Td
 import com.tmplayer.data.Thumbnails
 import com.tmplayer.player.OpeningProgress
@@ -255,11 +256,17 @@ internal fun BoxScope.PlaybackStall(
     onDownloadFirst: (() -> Unit)?,
     onBack: () -> Unit,
     lighter: Pair<String, () -> Unit>? = null,
+    /** A seek is in flight: the wait after it is a seek's ([SeekWait]), given longer and counted afresh by each seek of a burst. */
+    seeking: Boolean = false,
 ) {
     val fraction by rememberUpdatedState(downloaded)
     val buffered by rememberUpdatedState(bufferedMs)
     var stalled by remember { mutableStateOf(false) }
     var tries by remember { mutableStateOf(0) }
+    var lastSeekAt by remember { mutableStateOf(0L) }
+    LaunchedEffect(seeking) {
+        if (seeking) lastSeekAt = System.currentTimeMillis()
+    }
     LaunchedEffect(buffering, tries) {
         stalled = false
         if (!buffering) return@LaunchedEffect
@@ -275,11 +282,13 @@ internal fun BoxScope.PlaybackStall(
                 lastFraction = fraction
                 lastBuffered = bufferedNow
             }
-            if (!nudged && OpeningStall.nudgeDue(local = (fraction ?: 0f) >= 1f, lastProgressAtMs = lastAt, nowMs = now)) {
+            val local = (fraction ?: 0f) >= 1f
+            // A wait that began with a seek is given longer, and each seek of a burst starts it again.
+            if (!nudged && SeekWait.nudgeDue(local, lastAt, lastSeekAt, now)) {
                 nudged = true
                 com.tmplayer.data.Td.nudgeForStream()
             }
-            stalled = OpeningStall.stalled(opening = true, local = (fraction ?: 0f) >= 1f, lastProgressAtMs = lastAt, nowMs = now)
+            stalled = SeekWait.stalled(local, lastAt, lastSeekAt, now)
             delay(TICK_MS)
         }
     }
