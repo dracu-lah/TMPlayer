@@ -220,6 +220,9 @@ class ChatRepository(private val td: TdlClient) {
         }
         }
 
+    /** Where a post link leads, through Telegram's read-only link lookup ([TelegramLinkActions.openPost]): nothing is joined or written. */
+    suspend fun openPost(link: TgLink.Post): PostOpen = TelegramLinkActions(td).openPost(link)
+
     /**
      * One page of [chatId]'s history, read back from [fromMessageId] (0 for the newest), for a
      * search Telegram's word search could not answer ([ChatSearchRun]): the videos among the

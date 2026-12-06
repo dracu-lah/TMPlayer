@@ -2217,7 +2217,7 @@ private class TdChatSearch(private val chatId: Long, private val topicId: Int) :
 
     /** The link looked up through `getMessageLinkInfo`, which only reads: nothing is joined or written. */
     override suspend fun post(link: com.tmplayer.data.TgLink.Post): com.tmplayer.data.ResolvedPost? =
-        when (val open = com.tmplayer.data.TelegramLinkActions(Td.awaitAuthorizedSession().client).openPost(link)) {
+        when (val open = repository().openPost(link)) {
             is com.tmplayer.data.PostOpen.Play -> com.tmplayer.data.ResolvedPost(open.item.chatId, open.item)
             is com.tmplayer.data.PostOpen.OpenChat -> com.tmplayer.data.ResolvedPost(open.chat.id, null)
             is com.tmplayer.data.PostOpen.Refused -> null
