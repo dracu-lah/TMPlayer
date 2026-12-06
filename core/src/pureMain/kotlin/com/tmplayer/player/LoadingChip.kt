@@ -47,4 +47,12 @@ object LoadingChip {
         if (bufferFull && aheadMs >= SHOW_BELOW_MS) return false
         return if (shown) aheadMs < HIDE_FROM_MS else aheadMs < SHOW_BELOW_MS
     }
+
+    /**
+     * The chip while a native engine (VLC, the system player) plays. It cannot say how much it has
+     * buffered ahead, so the chip shows only for a download the viewer asked for or while the engine
+     * is still starting: a video that plays is never "Loading" (Mi TV, 2026-12-06: VLC playing with
+     * "Loading 33%" up for minutes while the download went on behind it).
+     */
+    fun sideEngineShows(realDownload: Boolean, starting: Boolean): Boolean = realDownload || starting
 }
