@@ -311,6 +311,7 @@ fun searchStatus(state: GlobalSearchState): String? = when {
     state.offline -> L.searchOffline
     state.error != null -> L.searchFailed(state.error)
     state.stillSearching -> L.searchStillSearching
+    state.partial -> L.searchSomeFailed
     else -> null
 }
 

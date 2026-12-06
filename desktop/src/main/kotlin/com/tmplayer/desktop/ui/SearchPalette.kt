@@ -587,7 +587,7 @@ private fun buildRows(
     val videos = ui.shown
     if (videos.isNotEmpty() || ui.searching) add(PaletteRow.Heading(s.searchVideosHeading))
     // Offline too: the search runs again once back, and Retry asks sooner.
-    searchStatus(ui)?.let { add(PaletteRow.Note(it, retry = ui.error != null || ui.offline)) }
+    searchStatus(ui)?.let { add(PaletteRow.Note(it, retry = ui.error != null || ui.offline || ui.partial)) }
     // What was covered (HX62): the count, the one-off look at the chats not added, and, when none
     // was added yet, that every chat was searched, with the way to choose.
     searchCountLine(ui)?.let { add(PaletteRow.Note(it)) }
@@ -600,7 +600,7 @@ private fun buildRows(
     when {
         videos.isNotEmpty() -> videos.forEach { add(PaletteRow.Video(it)) }
         ui.searching -> repeat(SKELETONS) { add(PaletteRow.Skeleton(it)) }
-        !ui.busy && ui.error == null && ui.floodWait == 0 -> {
+        !ui.busy && ui.error == null && !ui.partial && ui.floodWait == 0 -> {
             val hidden = ui.hiddenBy
             if (hidden.isEmpty()) {
                 // A pasted post link is answered by its own row; its words tidy away to nothing.

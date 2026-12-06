@@ -450,7 +450,7 @@ internal fun TvSearchScreen(
                     item(span = full, key = "status") {
                         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                             Text(status, style = MaterialTheme.typography.bodyLarge, color = Tone.muted)
-                            if (state.error != null || state.offline) TvPill(s.commonRetry, TmIcons.Refresh, onClick = onRetry)
+                            if (state.error != null || state.offline || state.partial) TvPill(s.commonRetry, TmIcons.Refresh, onClick = onRetry)
                         }
                     }
                 }
@@ -488,7 +488,7 @@ internal fun TvSearchScreen(
                             SlowAnswerNotice(key = state.query, onRetry = onRetry, modifier = Modifier.padding(top = 4.dp))
                         }
                     }
-                    shown.isEmpty() && !state.busy && state.error == null -> item(span = full, key = "empty") {
+                    shown.isEmpty() && !state.busy && state.error == null && !state.partial -> item(span = full, key = "empty") {
                         Column(Modifier.padding(top = 4.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                             val hidden = state.hiddenBy
                             // The empty pages' picture, never focusable: the remote stays on the keyboard

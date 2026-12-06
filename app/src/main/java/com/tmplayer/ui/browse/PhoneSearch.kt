@@ -609,7 +609,7 @@ private fun androidx.compose.foundation.lazy.LazyListScope.results(
             Note(status, spinner = state.stillSearching || state.floodWait > 0) {
                 // Offline too: the search runs again on its own once back, and this is the way
                 // to ask sooner, so the line is never one with nothing to press.
-                if (state.error != null || state.offline) TmSecondaryButton(onClick = onRetry) { Text(LocalStrings.current.commonRetry) }
+                if (state.error != null || state.offline || state.partial) TmSecondaryButton(onClick = onRetry) { Text(LocalStrings.current.commonRetry) }
             }
         }
     }
@@ -653,7 +653,7 @@ private fun androidx.compose.foundation.lazy.LazyListScope.results(
                 item(key = "slow") { SlowAnswerNotice(key = state.query, onRetry = onRetry, modifier = Modifier.padding(horizontal = 8.dp, vertical = 12.dp)) }
             }
         }
-        shown.isEmpty() && !state.busy && state.error == null -> item(key = "none") {
+        shown.isEmpty() && !state.busy && state.error == null && !state.partial -> item(key = "none") {
             val s = LocalStrings.current
             // Rises in a beat after the search settles, rather than snapping in over the skeletons,
             // under the empty pages' picture ([EmptyArt]) drawing itself in.

@@ -3045,6 +3045,7 @@
     "show_all_chats": "{count, plural, one {Show # chat} other {Show all # chats}}",
     "show_all_topics": "{count, plural, one {Show # topic} other {Show all # topics}}",
     "size_range": "{min} to {max}",
+    "some_failed": "Some of your chats could not be searched.",
     "sort": "Sort",
     "sort_best": "Best match",
     "sort_largest": "Largest",
