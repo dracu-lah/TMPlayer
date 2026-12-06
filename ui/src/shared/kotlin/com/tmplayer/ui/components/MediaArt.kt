@@ -21,6 +21,7 @@ import kotlin.math.roundToInt
 import androidx.compose.ui.graphics.FilterQuality
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.layout.ContentScale
+import com.tmplayer.data.Accounts
 import com.tmplayer.data.Td
 import com.tmplayer.data.Thumbnails
 import com.tmplayer.ui.theme.Motion
@@ -61,7 +62,8 @@ fun MediaArt(
     // view is a dozen of them in a single frame, plus a hash of each byte array to key the cache,
     // which is a dropped frame on a stick every time the list moves. Null while that is under way,
     // so the stand-in is not flashed for a frame under a picture that is about to arrive.
-    var full by remember(thumbnailFileId) { mutableStateOf(Thumbnails.peekFull(thumbnailFileId)) }
+    val profile = Accounts.stamp
+    var full by remember(thumbnailFileId, profile) { mutableStateOf(Thumbnails.peekFull(thumbnailFileId)) }
     // An uploader's advert on the cover ([PromoCovers]): not drawn, not decoded, not fetched. The
     // stand-in is drawn instead, which is the generated cover wherever the caller gave one.
     val promo = rememberIsPromoCover(miniThumbnail)
@@ -91,7 +93,7 @@ fun MediaArt(
     // [Td.connected]: TDLib on a stick flaps often, and twenty collectors would mean the effect
     // restarting under every visible tile at once. A message with no thumbnail at all has nothing
     // to wait for.
-    LaunchedEffect(thumbnailFileId, promo) {
+    LaunchedEffect(thumbnailFileId, promo, profile) {
         if (thumbnailFileId <= 0 || promo) return@LaunchedEffect
         if (full == null) full = Thumbnails.full(thumbnailFileId)
         if (full != null) return@LaunchedEffect
