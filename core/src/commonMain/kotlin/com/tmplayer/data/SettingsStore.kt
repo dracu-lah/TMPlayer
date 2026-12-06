@@ -48,6 +48,7 @@ private val DOWNMIX_STEREO = booleanPreferencesKey("downmix_stereo")
 private val VOLUME_BOOST = booleanPreferencesKey("volume_boost")
 private val NIGHT_MODE = booleanPreferencesKey("night_mode")
 private val EVEN_VOLUME = booleanPreferencesKey("even_volume")
+private val VOLUME_WARNING = booleanPreferencesKey("volume_warning")
 private val PLAYER_VOLUME = longPreferencesKey("player_volume")
 
 private val RESUME_SYNC = booleanPreferencesKey("resume_sync")
@@ -1178,6 +1179,20 @@ class SettingsStore(private val prefs: DataStore<Preferences>) : AllowedChatsSou
     suspend fun setEvenVolume(value: Boolean) {
         prefs.edit { it[EVEN_VOLUME] = value }
     }
+
+    /**
+     * "Warn when volume goes above 100%": the short line (and, on a phone, the haptic tick) when the
+     * level first passes 100 per cent ([com.tmplayer.player.VolumeWarning]). On until turned off, per
+     * device. Off keeps the yellow colour: it only drops the line and the tick.
+     */
+    val volumeWarning: Flow<Boolean> = read { it[VOLUME_WARNING] ?: true }
+
+    suspend fun setVolumeWarning(value: Boolean) {
+        prefs.edit { it[VOLUME_WARNING] = value }
+    }
+
+    /** Read before the player is built, like [volumeBoostNow]. */
+    suspend fun volumeWarningNow(): Boolean = prefs.data.first()[VOLUME_WARNING] ?: true
 
     /** Read before the player is built, like [volumeBoostNow]. */
     suspend fun evenVolumeNow(): Boolean = prefs.data.first()[EVEN_VOLUME] ?: SettingsDefaults.evenVolume

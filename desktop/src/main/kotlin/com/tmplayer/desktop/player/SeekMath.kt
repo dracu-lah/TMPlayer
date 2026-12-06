@@ -57,6 +57,14 @@ object SeekMath {
         return VolumeMove(volume(current, delta), null)
     }
 
+    /**
+     * The level the viewer hears, in per cent: the slider's volume (0 to 100, garbage held to that), lifted
+     * to [BOOSTED_VOLUME_MAX] per cent at the top by the Volume boost. 100 on the slider is 150 with the boost
+     * on, so the part above 100 per cent is the slider's top third, drawn in yellow ([VolumeWarning]).
+     */
+    fun volumeLevel(volume: Int, boost: Boolean): Float =
+        volume.coerceIn(0, 100) * (if (boost) BOOSTED_VOLUME_MAX else 100) / 100f
+
     /** How long the volume must have been left alone before a step up from 100 turns the boost on. */
     const val BOOST_QUIET_MS = 600L
 

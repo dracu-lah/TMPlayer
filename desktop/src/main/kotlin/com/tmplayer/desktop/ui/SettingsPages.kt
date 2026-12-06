@@ -327,6 +327,10 @@ internal fun SubtitlesRows(state: ShellState) {
     Toggle(s.playerEvenVolume, if (evenVolume) s.settingsEvenVolumeOn else s.settingsEvenVolumeOff, evenVolume, icon = TmIcons.VolumeUp) { on ->
         scope.launch { settings.setEvenVolume(on) }
     }
+    val volumeWarning by settings.volumeWarning.collectAsState(initial = true)
+    Toggle(s.settingsVolumeWarning, if (volumeWarning) s.settingsVolumeWarningOn else s.settingsVolumeWarningOff, volumeWarning, icon = TmIcons.VolumeUp) { on ->
+        scope.launch { settings.setVolumeWarning(on) }
+    }
     OnlineSubtitlesGroup()
 
     if (styling) SubtitleStyleDialog(settings, subtitleStyle, onClose = { styling = false })
