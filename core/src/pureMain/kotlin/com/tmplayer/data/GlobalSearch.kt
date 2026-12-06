@@ -279,6 +279,13 @@ object GlobalSearch {
     /** ... or until it has asked this many times. */
     const val FIRST_PAGES = 3
 
+    /**
+     * ... except that an answer with no card at all keeps asking until it has one or the search
+     * runs out: a page of nothing is not the end (chosen chats are read a window of them at a time,
+     * 125 windows for 1,000 chats), and "Nothing found" must mean every chat was read.
+     */
+    const val MAX_EMPTY_PAGES = 400
+
     /** No list grows past this: a search that matched a thousand files was not specific enough. */
     const val MAX_GROUPS = 300
 
@@ -715,7 +722,7 @@ object GlobalSearch {
 
     /** Whether the first answer should ask for another page before it is shown as finished. */
     fun wantsMore(groups: Int, pagesAsked: Int, done: Boolean): Boolean =
-        !done && groups < FIRST_GROUPS && pagesAsked < FIRST_PAGES
+        !done && ((groups < FIRST_GROUPS && pagesAsked < FIRST_PAGES) || (groups == 0 && pagesAsked < MAX_EMPTY_PAGES))
 
     // ---- any film or show (HX41) ----------------------------------------------------------------
 
