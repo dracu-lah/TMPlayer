@@ -12,34 +12,59 @@ class KeepLookingFocusTest {
     private val shelf = (0 until 12).map { "media-$it" }
 
     @Test
-    fun `the first video the reading added takes the remote once it had to be put back`() {
-        assertEquals("media-8", KeepLookingFocus.landingKey(shelf, from = 8, holding = true, holder = "media-7", standingOn = "media-7"))
+    fun `the first video the reading added takes the remote, wherever the system put it meanwhile`() {
+        val before = shelf.take(8).toSet()
+        assertEquals("media-8", KeepLookingFocus.landingKey(shelf, from = 8, viewerMoved = false, before = before))
+        // Without the keys listed before, the tile at the count listed before.
+        assertEquals("media-8", KeepLookingFocus.landingKey(shelf, from = 8, viewerMoved = false))
     }
 
     @Test
-    fun `the remote is left alone when it was never lost, was moved, or nothing came`() {
-        // Never lost: the button kept it.
-        assertNull(KeepLookingFocus.landingKey(shelf, from = 8, holding = false, holder = "media-7", standingOn = "media-7"))
-        // The viewer went to another tile while it read.
-        assertNull(KeepLookingFocus.landingKey(shelf, from = 8, holding = true, holder = "media-7", standingOn = "media-3"))
-        // Nothing was added.
-        assertNull(KeepLookingFocus.landingKey(shelf, from = 12, holding = true, holder = "media-7", standingOn = "media-7"))
+    fun `the first new video is the one after the last listed before, not a video posted on top meanwhile`() {
+        val before = shelf.take(8).toSet()
+        // A video posted while the pages were read lands on top, the page read lands after media-7.
+        val now = listOf("posted") + shelf
+        assertEquals("media-8", KeepLookingFocus.landingKey(now, from = 8, viewerMoved = false, before = before))
+        // A sort that put a new one first and an old one last: still a new one, never an old one.
+        val mixed = listOf("media-9") + shelf.take(8) + listOf("media-8")
+        assertEquals("media-8", KeepLookingFocus.landingKey(mixed, from = 8, viewerMoved = false, before = before))
+    }
+
+    @Test
+    fun `the remote is left alone when the viewer moved it, no press waits, or nothing came`() {
+        val before = shelf.take(8).toSet()
+        // The viewer pressed an arrow while it read.
+        assertNull(KeepLookingFocus.landingKey(shelf, from = 8, viewerMoved = true, before = before))
+        // Nothing was added (the episodes read folded into a show listed before).
+        assertNull(KeepLookingFocus.landingKey(shelf, from = 12, viewerMoved = false, before = shelf.toSet()))
+        assertNull(KeepLookingFocus.landingKey(shelf, from = 12, viewerMoved = false))
         // Garbage: no press, an empty shelf.
-        assertNull(KeepLookingFocus.landingKey(shelf, from = -1, holding = true, holder = null, standingOn = null))
-        assertNull(KeepLookingFocus.landingKey(emptyList(), from = 0, holding = true, holder = null, standingOn = null))
+        assertNull(KeepLookingFocus.landingKey(shelf, from = -1, viewerMoved = false))
+        assertNull(KeepLookingFocus.landingKey(emptyList(), from = 0, viewerMoved = false, before = before))
     }
 
     @Test
-    fun `a press is remembered until it is done`() {
+    fun `a press is remembered until it is done, and where the remote was held replaces where it stood`() {
         val focus = KeepLookingFocus()
         assertFalse(focus.pending)
-        focus.pressed(40, "media-39")
+        focus.pressed(40, "media-39", listOf("media-1", "media-39"))
         assertTrue(focus.pending)
         assertEquals(40, focus.from)
         assertEquals("media-39", focus.holder)
+        assertEquals(setOf("media-1", "media-39"), focus.before)
+        focus.viewerMoved = true
+        focus.held("media-1")
+        assertTrue(focus.holding)
+        assertEquals("media-1", focus.holder)
         focus.done()
         assertFalse(focus.pending)
+        assertFalse(focus.viewerMoved)
         assertNull(focus.holder)
+        assertTrue(focus.before.isEmpty())
+        // A new press starts clean.
+        focus.pressed(41, null)
+        assertFalse(focus.viewerMoved)
+        assertFalse(focus.holding)
     }
 
     @Test

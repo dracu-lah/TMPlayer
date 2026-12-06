@@ -101,6 +101,9 @@ import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusProperties
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.ui.input.key.key
+import androidx.compose.ui.input.key.onPreviewKeyEvent
+import androidx.compose.ui.input.key.type
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.SolidColor
@@ -778,7 +781,7 @@ fun MediaGridScreen(
             // Where the remote goes when a Keep looking button it stood on goes away (see [KeepLookingFocus]).
             val looking = remember(chatId) { KeepLookingFocus() }
             val landing = remember { FocusRequester() }
-            val lookFrom = { action: () -> Unit -> { looking.pressed(shelf.size, lastTile.value?.key); action() } }
+            val lookFrom = { action: () -> Unit -> { looking.pressed(shelf.size, lastTile.value?.key, shelf.map { it.key }); action() } }
             val filterNote = (filterLabel != null && !hidesAll && (filterHidden > 0 || filterUnknown > 0)) || (filterPaused && filtersOn && grouping)
             // Self-destructing videos are left out (only Telegram opens them): a quiet line says so.
             val selfDestructing by viewModel.selfDestructing.collectAsStateWithLifecycle()
@@ -936,7 +939,16 @@ fun MediaGridScreen(
             Box(
                 Modifier
                     .fillMaxSize()
-                    .onFocusChanged { listHasFocus = it.hasFocus },
+                    .onFocusChanged { listHasFocus = it.hasFocus }
+                    // An arrow while Keep looking reads: the viewer has the remote, and the landing leaves it be.
+                    .onPreviewKeyEvent { event ->
+                        if (looking.pending && event.type == androidx.compose.ui.input.key.KeyEventType.KeyDown &&
+                            event.key in ARROW_KEYS
+                        ) {
+                            looking.viewerMoved = true
+                        }
+                        false
+                    },
             ) {
                 LazyVerticalGrid(
                     columns = GridCells.Fixed(columns),
@@ -1360,22 +1372,35 @@ fun MediaGridScreen(
             // Keep looking pressed: the button it was pressed on goes away while the next pages are read
             // (the note and the buttons are rebuilt), which sent the remote to the back arrow (Mi TV,
             // 2026-12-06). Put it back on the tile it last stood on at once, and on the first video
-            // the reading added when it has finished, unless the remote was moved meanwhile.
+            // the reading added when it has finished, unless the viewer moved the remote meanwhile.
             val latestShelf by rememberUpdatedState(shelf)
             val latestList by rememberUpdatedState(list)
+            // The tile with [key] takes the remote: the landing requester is moved onto it, and asked
+            // frame by frame until that tile has the remote, the list scrolled to it when it is not
+            // laid out. Asked once right after moving the requester it still sat on the tile before
+            // (or on none), so the remote landed on tile 1, 2 or 4 (Mi TV, 2026-12-07).
+            suspend fun putOn(key: String): Boolean {
+                looking.landKey = key
+                repeat(LANDING_FRAMES) { frame ->
+                    withFrameNanos { }
+                    if (lastTile.value?.key == key && listHasFocus) return true
+                    if (frame == 4 && feedIndexOfTile(feed, key) >= 0) { val _ = runCatching { scrollToTile(key) } }
+                    val _ = runCatching { landing.requestFocus() }
+                }
+                withFrameNanos { }
+                return lastTile.value?.key == key && listHasFocus
+            }
             LaunchedEffect(looking.from, listHasFocus) {
                 if (touch || !looking.pending || looking.holding || listHasFocus) return@LaunchedEffect
                 delay(FOCUS_SETTLE_MS)
                 if (listHasFocus) return@LaunchedEffect
-                val key = looking.holder
-                looking.landKey = key ?: latestShelf.firstOrNull()?.key
-                withFrameNanos { }
-                val placed = runCatching { landing.requestFocus() }.isSuccess
+                val key = looking.holder ?: latestShelf.firstOrNull()?.key
+                val placed = key != null && putOn(key)
                 if (!placed) {
                     // Scrolled out of the composed rows: the first tile does as well as any.
-                    runCatching { firstItem.requestFocus() }
+                    val _ = runCatching { firstItem.requestFocus() }
                 }
-                looking.holding = true
+                looking.held(if (placed) key else latestShelf.firstOrNull()?.key)
             }
             LaunchedEffect(looking.from) {
                 val from = looking.from
@@ -1388,21 +1413,12 @@ fun MediaGridScreen(
                 val next = KeepLookingFocus.landingKey(
                     shelf = latestShelf.map { it.key },
                     from = from,
-                    holding = looking.holding,
-                    holder = looking.holder,
-                    standingOn = lastTile.value?.key,
+                    viewerMoved = looking.viewerMoved,
+                    before = looking.before,
                 )
-                if (next != null) {
-                    looking.landKey = next
-                    if (!touch) {
-                        // A new card below the fold is brought in first, as Back to a tile is (scrollToTile).
-                        if (runCatching { withFrameNanos { }; landing.requestFocus() }.isFailure) {
-                            if (scrollToTile(next)) {
-                                delay(FOCUS_SETTLE_MS)
-                                val _ = runCatching { landing.requestFocus() }
-                            }
-                        }
-                    }
+                if (next != null && !touch) {
+                    // The shelf is laid out again off the main thread: the new tile may need a frame or two.
+                    val _ = putOn(next)
                 }
                 looking.done()
             }
@@ -3365,14 +3381,24 @@ private const val REFRESH_TIMEOUT_MS = 20_000L
 /** How long a gap in focus has to last before the name strip counts it as having left. */
 private const val FOCUS_SETTLE_MS = 150L
 
+/** Frames the remote is asked onto a tile for before Keep looking gives up on it. */
+private const val LANDING_FRAMES = 12
+
+private val ARROW_KEYS = setOf(
+    androidx.compose.ui.input.key.Key.DirectionUp,
+    androidx.compose.ui.input.key.Key.DirectionDown,
+    androidx.compose.ui.input.key.Key.DirectionLeft,
+    androidx.compose.ui.input.key.Key.DirectionRight,
+)
+
 /** The longest the remote is kept for a Keep looking that read nothing back. */
 private const val KEEP_LOOKING_WAIT_MS = 30_000L
 
 /**
  * The remote's place across a Keep looking press (TV): the button it stood on is rebuilt while the
  * pages are read, so the grid holds the remote on the tile it last stood on ([holder]) and, once the
- * reading ended, moves it to the first video it added ([landingKey]). [landKey] is the tile that
- * carries the grid's landing requester.
+ * reading ended, moves it to the first video it added ([landingKey]), unless the viewer moved it
+ * meanwhile ([viewerMoved]). [landKey] is the tile that carries the grid's landing requester.
  */
 internal class KeepLookingFocus {
     /** The videos the grid held when the button was pressed, or -1 while none is waiting. */
@@ -3381,36 +3407,57 @@ internal class KeepLookingFocus {
     var holder by mutableStateOf<String?>(null)
         private set
 
+    /** The tiles listed when the button was pressed: the first one after them is the first new video. */
+    var before: Set<String> = emptySet()
+        private set
+
     /** The remote has been put on [holder] (it had gone from the grid). */
     var holding by mutableStateOf(false)
+        private set
     var landKey by mutableStateOf<String?>(null)
+
+    /** An arrow pressed after Keep looking: the viewer took the remote, and it is left where they put it. */
+    var viewerMoved = false
 
     val pending: Boolean get() = from >= 0
 
-    fun pressed(loaded: Int, standingOn: String?) {
+    fun pressed(loaded: Int, standingOn: String?, listed: Collection<String> = emptyList()) {
         from = loaded
         holder = standingOn
+        before = listed.toHashSet()
         holding = false
         landKey = null
+        viewerMoved = false
+    }
+
+    /** The remote was put back on [key] while the pages are read. */
+    fun held(key: String?) {
+        holder = key
+        holding = true
     }
 
     fun done() {
         from = -1
         holder = null
+        before = emptySet()
         holding = false
         landKey = null
+        viewerMoved = false
     }
 
     companion object {
         /**
-         * The tile to put the remote on when the reading ended: the first video added after the [from]
-         * that were there, but only when the grid had to put the remote back ([holding]) and it still
-         * stands where it was put ([standingOn] is the [holder]). Null leaves the remote alone: it was
-         * never lost, or the viewer moved it, or nothing came.
+         * The tile to put the remote on when the reading ended: the first video after the last one
+         * listed [before] the press (or, with none given, the one at [from]), unless the viewer moved
+         * the remote meanwhile ([viewerMoved]). Null leaves the remote alone: the viewer moved it,
+         * no press is waiting, or nothing new came (new episodes folded into a show listed before).
          */
-        fun landingKey(shelf: List<String>, from: Int, holding: Boolean, holder: String?, standingOn: String?): String? {
-            if (!holding || from < 0 || standingOn != holder) return null
-            return shelf.getOrNull(from)
+        fun landingKey(shelf: List<String>, from: Int, viewerMoved: Boolean, before: Set<String> = emptySet()): String? {
+            if (viewerMoved || from < 0) return null
+            if (before.isEmpty()) return shelf.getOrNull(from)
+            val lastOld = shelf.indexOfLast { it in before }
+            return shelf.asSequence().drop(lastOld + 1).firstOrNull { it !in before }
+                ?: shelf.firstOrNull { it !in before }
         }
     }
 }
