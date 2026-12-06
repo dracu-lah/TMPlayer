@@ -268,19 +268,23 @@ fun HomeOrderEditor(
                     } else {
                         val first = index == 0
                         val last = index == order.lastIndex
-                        IconButton(
-                            onClick = { put(HomeOrder.move(order, rowKey, -1)) },
-                            enabled = !first,
-                            modifier = Modifier.size(48.dp).alpha(if (first) 0.35f else 1f),
-                        ) {
-                            Icon(TmIcons.ChevronUp, contentDescription = s.settingsHomeOrderUp, tint = Tone.text)
+                        com.tmplayer.ui.components.IconTip(s.settingsHomeOrderUp) {
+                            IconButton(
+                                onClick = { put(HomeOrder.move(order, rowKey, -1)) },
+                                enabled = !first,
+                                modifier = Modifier.size(48.dp).alpha(if (first) 0.35f else 1f),
+                            ) {
+                                Icon(TmIcons.ChevronUp, contentDescription = s.settingsHomeOrderUp, tint = Tone.text)
+                            }
                         }
-                        IconButton(
-                            onClick = { put(HomeOrder.move(order, rowKey, 1)) },
-                            enabled = !last,
-                            modifier = Modifier.size(48.dp).alpha(if (last) 0.35f else 1f),
-                        ) {
-                            Icon(TmIcons.ChevronDown, contentDescription = s.settingsHomeOrderDown, tint = Tone.text)
+                        com.tmplayer.ui.components.IconTip(s.settingsHomeOrderDown) {
+                            IconButton(
+                                onClick = { put(HomeOrder.move(order, rowKey, 1)) },
+                                enabled = !last,
+                                modifier = Modifier.size(48.dp).alpha(if (last) 0.35f else 1f),
+                            ) {
+                                Icon(TmIcons.ChevronDown, contentDescription = s.settingsHomeOrderDown, tint = Tone.text)
+                            }
                         }
                     }
                 }

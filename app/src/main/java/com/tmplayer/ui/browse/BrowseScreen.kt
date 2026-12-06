@@ -1898,7 +1898,9 @@ internal fun HistorySelectionBar(
             Modifier.fillMaxWidth().padding(start = insets.start, end = insets.end, top = 4.dp, bottom = 4.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            IconButton(onClick = onDone) { M3Icon(TmIcons.Close, contentDescription = s.commonDone) }
+            com.tmplayer.ui.components.IconTip(s.commonDone, side = com.tmplayer.ui.components.TipSide.Below) {
+                IconButton(onClick = onDone) { M3Icon(TmIcons.Close, contentDescription = s.commonDone) }
+            }
             M3Text(
                 label,
                 style = M3MaterialTheme.typography.titleMedium,
@@ -1910,8 +1912,12 @@ internal fun HistorySelectionBar(
                 // At a large font the words would push the count out of the row, and the count is
                 // what the viewer needs to see: the two actions shrink to icons with their names.
                 val toggleLabel = if (all) s.browseSelectNone else s.browseSelectAll
-                IconButton(onClick = if (all) onSelectNone else onSelectAll) { M3Icon(TmIcons.Check, contentDescription = toggleLabel) }
-                IconButton(onClick = onRemove, enabled = count > 0) { M3Icon(TmIcons.Delete, contentDescription = removeLabel) }
+                com.tmplayer.ui.components.IconTip(toggleLabel, side = com.tmplayer.ui.components.TipSide.Below) {
+                    IconButton(onClick = if (all) onSelectNone else onSelectAll) { M3Icon(TmIcons.Check, contentDescription = toggleLabel) }
+                }
+                com.tmplayer.ui.components.IconTip(removeLabel, side = com.tmplayer.ui.components.TipSide.Below) {
+                    IconButton(onClick = onRemove, enabled = count > 0) { M3Icon(TmIcons.Delete, contentDescription = removeLabel) }
+                }
                 return
             }
             androidx.compose.material3.TextButton(onClick = if (all) onSelectNone else onSelectAll) {
