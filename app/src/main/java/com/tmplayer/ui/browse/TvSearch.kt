@@ -505,8 +505,9 @@ internal fun TvSearchScreen(
                                 val linkOnly = GlobalSearch.isLinkOnly(text)
                                 if (!linkOnly) Text(s.searchNone(state.query.text), style = MaterialTheme.typography.titleMedium, color = Tone.text)
                                 if (!linkOnly) Text(s.searchNoneDetail, style = MaterialTheme.typography.bodyLarge, color = Tone.muted)
-                                // Nothing in the chats the viewer chose: the way to choose more (HX62).
-                                if (state.addedOnly) Text(s.searchNoneAdded, style = MaterialTheme.typography.bodyLarge, color = Tone.muted)
+                                // Nothing in the chats the viewer chose: the way to choose more (HX62), not once
+                                // the other chats were searched (the note offers that search).
+                                if (state.canSearchOthers) Text(s.searchNoneAdded, style = MaterialTheme.typography.bodyLarge, color = Tone.muted)
                                 // One main way on, tinted, and the others plain text beside it (Raju pass 2, 4.7):
                                 // the order is unchanged, so the remote still walks them down in it.
                                 if (state.canSearchOthers) {
