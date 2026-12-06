@@ -622,48 +622,63 @@ class ChatRepository(private val td: TdlClient) {
         val reached = (cursor.chatsSearched + window.size).coerceAtMost(order.size)
         val ran = cursor.copy(chatsSearched = reached, videoDone = reached >= order.size, documentDone = reached >= order.size)
         if (window.isEmpty()) return@withContext AllChatsPage(emptyList(), ran)
-        val myId = Td.myId()
-        val briefs = LinkedHashMap<Long, ChatBrief>()
-        val found = ArrayList<MediaItem>()
-        val photoHits = ArrayList<AlbumPhoto>()
         // One chat that cannot be searched (refused, a flood wait too long to wait out) does not
         // fail the page the others answered; only every chat failing does ([AddedChatsSearch.read]).
         val reading = AddedChatsSearch.read(window, CHATS_AT_ONCE) { chatId ->
-            // A chat that has gone, or that the type and archive filters leave out,
-            // costs one getChat and nothing more.
-            val chat = td.getChat(chatId).valueOrNull ?: return@read null
-            val summary = summarise(chat, myId)
-            if (!filters.includeArchived && summary.isArchived) return@read null
-            if (!matchesType(filters.chatType, summary.kind)) return@read null
-            val protected = chat.hasProtectedContent
-            coroutineScope {
-                // A FLOOD_WAIT is waited out by the call that got it. A chat whose videos or
-                // documents search was refused still gives the other's answer.
-                val videos = async { attempt { floodWaited { search(chatId, 0, SearchMessagesFilterVideo(), query, protected, limit) } } }
-                val documents = async { attempt { floodWaited { search(chatId, 0, SearchMessagesFilterDocument(), query, protected, limit) } } }
-                // A photo whose caption names the title leads to its album's videos; a failed
-                // photo search leaves the others' answer standing.
-                val photos = async { if (query.isBlank()) null else attempt { search(chatId, 0, SearchMessagesFilterPhoto(), query, protected, limit) }.getOrNull() }
-                val v = videos.await()
-                val d = documents.await()
-                val p = photos.await()
-                if (v.isFailure && d.isFailure) throw v.exceptionOrNull()!!
-                Triple(summary, v.getOrNull()?.items.orEmpty() + d.getOrNull()?.items.orEmpty(), p?.photos.orEmpty())
-            }
+            searchAddedChat(query, chatId, limit, filters, waitFloods = true)
         }
-        for ((summary, videos, photos) in reading.answers) {
-            briefs[summary.id] = ChatBrief(summary.id, summary.title, summary.kind, summary.photoFileId, summary.miniThumbnail)
-            found += videos
-            photoHits += photos
-        }
-        // One read of each hit's album, a few a page, never one per item.
-        val items = (if (query.isBlank()) found else AlbumPosts.enrich(found, photoHits, albumReader)).distinctBy { it.id }
+        val items = reading.answers.flatMap { it.items }.distinctBy { it.id }
         val inItems = items.mapTo(HashSet()) { it.chatId }
         AllChatsPage(
             items = items.sortedWith(compareByDescending<MediaItem> { it.date }.thenByDescending { it.messageId }),
             cursor = ran,
-            chats = briefs.values.filter { it.id in inItems },
+            chats = reading.answers.flatMap { it.chats }.filter { it.id in inItems },
             failedChats = reading.failed,
+        )
+    }
+
+    /**
+     * One added chat's videos for [query] (HX27), the unit [searchAddedChats] reads and the search
+     * screen streams chat by chat ([AddedChatsSearch.stream]): its videos and documents, and the
+     * videos of albums whose photo caption names the title. Null when the chat has gone, the kids
+     * lock keeps it out, or the type and archive filters leave it out, which costs one `getChat`.
+     * Throws when both its video and document searches were refused. With [waitFloods] a short
+     * FLOOD_WAIT is sat out here; without it the wait is thrown for the caller's shared pause.
+     * The cursor of the page is unused (a chat is read once, its newest [limit] matches).
+     */
+    suspend fun searchAddedChat(
+        query: String,
+        chatId: Long,
+        limit: Int = AllChatsSearch.PAGE_SIZE,
+        filters: SearchFilters = SearchFilters(),
+        waitFloods: Boolean = false,
+    ): AllChatsPage? = withContext(Dispatchers.IO) {
+        if (!KidsLock.allows(ChatGate.allowed.value, chatId)) return@withContext null
+        val chat = td.getChat(chatId).valueOrNull ?: return@withContext null
+        val summary = summarise(chat, Td.myId())
+        if (!filters.includeArchived && summary.isArchived) return@withContext null
+        if (!matchesType(filters.chatType, summary.kind)) return@withContext null
+        val protected = chat.hasProtectedContent
+        suspend fun <T> maybeWaited(block: suspend () -> T): T = if (waitFloods) floodWaited(block) else block()
+        val (found, photoHits) = coroutineScope {
+            // A chat whose videos or documents search was refused still gives the other's answer.
+            val videos = async { attempt { maybeWaited { search(chatId, 0, SearchMessagesFilterVideo(), query, protected, limit) } } }
+            val documents = async { attempt { maybeWaited { search(chatId, 0, SearchMessagesFilterDocument(), query, protected, limit) } } }
+            // A photo whose caption names the title leads to its album's videos; a failed
+            // photo search leaves the others' answer standing.
+            val photos = async { if (query.isBlank()) null else attempt { search(chatId, 0, SearchMessagesFilterPhoto(), query, protected, limit) }.getOrNull() }
+            val v = videos.await()
+            val d = documents.await()
+            val p = photos.await()
+            if (v.isFailure && d.isFailure) throw v.exceptionOrNull()!!
+            (v.getOrNull()?.items.orEmpty() + d.getOrNull()?.items.orEmpty()) to p?.photos.orEmpty()
+        }
+        // One read of each hit's album, a few a chat, never one per item.
+        val items = (if (query.isBlank()) found else AlbumPosts.enrich(found, photoHits, albumReader)).distinctBy { it.id }
+        AllChatsPage(
+            items = items.sortedWith(compareByDescending<MediaItem> { it.date }.thenByDescending { it.messageId }),
+            cursor = AllChatsCursor(),
+            chats = if (items.isEmpty()) emptyList() else listOf(ChatBrief(summary.id, summary.title, summary.kind, summary.photoFileId, summary.miniThumbnail)),
         )
     }
 
