@@ -1499,7 +1499,7 @@ private fun PlaceholderTile(width: Dp, touch: Boolean, poster: Boolean = false) 
  * upright shows about 2.8 across, the cut third saying there is more this way.
  */
 @Composable
-private fun posterWidth(touch: Boolean): Dp = covered(POSTER_WIDTH, touch)
+private fun posterWidth(touch: Boolean): Dp = covered(com.tmplayer.ui.theme.CardSize.Poster, touch)
 
 /**
  * [width] at the television's cover size ([com.tmplayer.data.CoverSize]): the width of the card is
@@ -1507,9 +1507,7 @@ private fun posterWidth(touch: Boolean): Dp = covered(POSTER_WIDTH, touch)
  * follow it; the text and the focus ring stay as they are. A phone's cards never change.
  */
 @Composable
-private fun covered(width: Dp, touch: Boolean): Dp = if (touch) width else width * com.tmplayer.ui.theme.LocalCoverSize.current.factor
-
-private val POSTER_WIDTH = 126.dp
+private fun covered(width: Dp, touch: Boolean): Dp = com.tmplayer.ui.theme.CardSize.covered(width, touch, com.tmplayer.ui.theme.LocalCoverSize.current)
 
 /**
  * Any other video's 16:9 card. A television's fits [Tv.FocusClearance] when it grows, and is about
@@ -1517,14 +1515,14 @@ private val POSTER_WIDTH = 126.dp
  * (user, 2026-10-23: the cards made everything look big and showed too little).
  */
 @Composable
-private fun wideWidth(touch: Boolean): Dp = covered(if (touch) 200.dp else 176.dp, touch)
+private fun wideWidth(touch: Boolean): Dp = covered(if (touch) com.tmplayer.ui.theme.CardSize.WideTouch else com.tmplayer.ui.theme.CardSize.WideTv, touch)
 
 /**
  * A Continue watching card, a little wider, as it carries its name on the art. On a television four
  * or so across, so the first row under the carousel fits whole on the first screen.
  */
 @Composable
-private fun continueWidth(touch: Boolean): Dp = covered(if (touch) 247.dp else 208.dp, touch)
+private fun continueWidth(touch: Boolean): Dp = covered(if (touch) com.tmplayer.ui.theme.CardSize.ContinueTouch else com.tmplayer.ui.theme.CardSize.ContinueTv, touch)
 
 private const val PLACEHOLDER_TILES = 5
 
