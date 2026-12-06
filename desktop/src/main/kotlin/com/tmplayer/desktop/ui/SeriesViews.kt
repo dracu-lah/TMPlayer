@@ -115,6 +115,8 @@ internal fun SeriesPoster(
     state: ShellState? = null,
     /** In a grid outside the show's chat (Home): the menu offers Go to it. */
     outsideChat: Boolean = true,
+    /** The Details layout: the show as a row with its seasons, story and a Play button for the next episode. */
+    rows: Boolean = false,
 ) {
     val interaction = remember { MutableInteractionSource() }
     val hovered by interaction.collectIsHoveredAsState()
@@ -164,6 +166,27 @@ internal fun SeriesPoster(
             onOpenChat = if (outsideChat) state.chatOf(series.cover.chatId)?.let { chat -> { state.go(Destination.Chats); state.openChat(chat) } } else null,
         )
         ShowMenu(whole, watch, actions, onDismiss = { menu = false; val _ = runCatching { requester.requestFocus() } }, onOpen = onOpen)
+    }
+    if (rows) {
+        val summary = seriesSummary(series)
+        val facts = com.tmplayer.ui.browse.rememberShowRowFacts(series.cover, series.title, summary, progress.watched, progress.total, progress.finished)
+        val next = progress.next
+        val playNext: (() -> Unit)? = if (state != null && next != null) ({ state.openPlayer(watch.pick(next, progress), startFromBeginning = false) }) else null
+        com.tmplayer.ui.browse.DetailRow(
+            facts = facts,
+            art = { artModifier ->
+                Box(artModifier) {
+                    SeriesArt(series, progress, Modifier.fillMaxSize(), poster = true, fresh = remember(series, watch) { watch.newEpisodes(series) > 0 })
+                }
+            },
+            body = behaviour
+                .background(if (hovered || focused) Tone.surfaceHigh else androidx.compose.ui.graphics.Color.Transparent)
+                .then(if (focused) Modifier.border(com.tmplayer.ui.theme.Focus.Ring, Tone.accent, MaterialTheme.shapes.medium) else Modifier),
+            onPlay = playNext,
+            playModifier = if (playNext != null) Modifier.clickable(role = androidx.compose.ui.semantics.Role.Button) { playNext() } else Modifier,
+            large = true,
+        )
+        return
     }
     Column(
         behaviour,
