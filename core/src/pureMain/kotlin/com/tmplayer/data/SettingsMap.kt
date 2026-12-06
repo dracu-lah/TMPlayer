@@ -256,6 +256,8 @@ object SettingsMap {
         // Volume boost and Night mode (WP-24): the stored values the player's menu also switches, with the
         // plain line that Dolby and DTS sound sent to the speakers is not touched by either.
         row("volume_boost", sub, "settings.volume_boost", PT, onOff("settings.volume_boost") + "settings.sound_untouched")
+        // The warning line and the phone's tick when the volume first goes above 100 per cent; the yellow stays when it is off.
+        row("volume_warning", sub, "settings.volume_warning", PTD, onOff("settings.volume_warning"))
         row("night_mode", sub, "settings.night_mode", PT, onOff("settings.night_mode") + "settings.sound_untouched")
         row("online_account", sub, "online.sign_in", PTD, need = SettingsNeed.OnlineSubtitles, drawnAs = listOf("online.sign_out", "online.title"))
         row("find_subtitles", sub, "online.suggest_toggle", PT, onOff("online.suggest"), SettingsNeed.OnlineSubtitles)

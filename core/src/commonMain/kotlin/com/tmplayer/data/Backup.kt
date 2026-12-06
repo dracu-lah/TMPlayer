@@ -251,6 +251,7 @@ object Backups {
         "playback_stats" to Kind.BOOL,
         "video_scale" to Kind.TEXT,
         "volume_boost" to Kind.BOOL,
+        "volume_warning" to Kind.BOOL,
         "watch_next" to Kind.BOOL,
         "wifi_only_downloads" to Kind.BOOL,
     )

@@ -94,6 +94,7 @@ class SettingsMapTest {
             "audio_language" to SettingsGroup.Subtitles,
             "downmix" to SettingsGroup.Subtitles,
             "even_volume" to SettingsGroup.Subtitles,
+            "volume_warning" to SettingsGroup.Subtitles,
             "download_first" to SettingsGroup.Storage,
             "privacy_page" to SettingsGroup.Privacy,
         )
