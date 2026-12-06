@@ -897,18 +897,20 @@ private fun VolumeControl(volume: Int, muted: Boolean, boost: Boolean, onVolume:
         Box(Modifier.width(slideWidth).clipToBounds(), contentAlignment = Alignment.CenterStart) {
             // The state form of the slider, so the track can be drawn in two colours: the part of the bar that is
             // louder than 100 per cent is yellow (with the boost on, from 100 of 150 up), the rest as before.
-            val sliderState = remember { SliderState(0f, 0, 0f..1f) }
-            SideEffect { sliderState.value = if (muted) 0f else volume / 100f }
+            val sliderState = remember { SliderState(value = 0f, steps = 0, valueRange = 0f..1f) }
+            SideEffect {
+                sliderState.value = if (muted) 0f else volume / 100f
+                sliderState.onValueChange = { onVolume((it * 100).roundToInt()) }
+            }
             Slider(
                 state = sliderState,
-                onValueChange = { onVolume((it * 100).roundToInt()) },
                 modifier = Modifier.requiredWidth(VOLUME_SLIDER_WIDTH).heightIn(min = 48.dp).padding(end = 4.dp)
                     .semantics {
                         contentDescription = s.keysRowVolume
                         stateDescription = "${if (muted) 0 else if (boost) volume * BOOSTED_VOLUME_MAX / 100 else volume} %"
                     },
                 colors = SliderDefaults.colors(thumbColor = Color.White, activeTrackColor = Color.White, inactiveTrackColor = Color(0x55FFFFFF)),
-                track = { state ->
+                track = { state: SliderState ->
                     Box {
                         SliderDefaults.Track(state, colors = SliderDefaults.colors(activeTrackColor = Color.White, inactiveTrackColor = Color(0x55FFFFFF)))
                         if (boost && !muted) {
