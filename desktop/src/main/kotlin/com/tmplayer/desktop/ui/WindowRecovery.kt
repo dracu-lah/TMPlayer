@@ -1,5 +1,6 @@
 package com.tmplayer.desktop.ui
 
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
@@ -257,8 +258,10 @@ fun WindowFailureCard(onTryAgain: () -> Unit, onSettings: () -> Unit) {
     val first = remember { FocusRequester() }
     // The window can still be moved by the card's empty space, and Esc is Try again (WP-51): this
     // card is all there is to press while the screen under it is down.
+    // Its own background and text colour from the same theme: the card stands where the shell was,
+    // with no surface under it, and a white title on the window's light grey was near invisible.
     Box(
-        Modifier.fillMaxSize().windowDrag().onPreviewKeyEvent { event ->
+        Modifier.fillMaxSize().background(Tone.background).windowDrag().onPreviewKeyEvent { event ->
             val esc = event.type == KeyEventType.KeyDown && event.key == Key.Escape
             if (esc) onTryAgain()
             esc
@@ -266,7 +269,7 @@ fun WindowFailureCard(onTryAgain: () -> Unit, onSettings: () -> Unit) {
     ) {
         Centred {
             EmptyArt(TmIcons.Warning, tone = Tone.danger, modifier = Modifier.padding(bottom = 4.dp))
-            Text(s.errorsScreenFailedTitle, style = MaterialTheme.typography.titleMedium, textAlign = TextAlign.Center)
+            Text(s.errorsScreenFailedTitle, style = MaterialTheme.typography.titleMedium, color = Tone.text, textAlign = TextAlign.Center)
             Text(s.errorsScreenFailed, color = Tone.muted, textAlign = TextAlign.Center)
             // Wraps under a long translation or a large interface size rather than running off.
             FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
