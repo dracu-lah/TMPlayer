@@ -38,7 +38,7 @@ class PlayerGestures(
     private val onSkip: (Long) -> Unit,
     /** One more double tap in a run: the side, the run's total so far, and where the finger was. */
     private val onSeekStep: (TapZone, Long, Float, Float) -> Unit = { _, _, _, _ -> },
-    /** A vertical drag's level, 0 to 1, on the left (brightness) or the right (volume). */
+    /** A vertical drag's level on the left (brightness, 0 to 1) or the right (volume, 0 to 2 once the boost is in play). */
     private val onLevel: (left: Boolean, fraction: Float, brightness: Boolean) -> Unit = { _, _, _ -> },
     /** A sideways drag in progress: how far it has moved, where it would land, and the length. */
     /** Where a sideways drag would land, and the [FineScrub] rate the finger is at. */
@@ -96,6 +96,19 @@ class PlayerGestures(
     private val onDragBegin: () -> Unit = {},
     /** A brightness drag ended at this window level, 0 to 1: kept for the next video when the viewer asked (WP-27). */
     private val onBrightnessSettled: (Float) -> Unit = {},
+    /**
+     * Whether a volume drag may go on past the device's maximum into Volume boost ([VolumeSwipe]):
+     * false while the sound is a Dolby or DTS bitstream or plays through an engine without the boost.
+     */
+    private val boostAllowed: () -> Boolean = { false },
+    /** The boost as it stands, [VolumeSwipe.BOOST_OFF] to [VolumeSwipe.BOOST_MAX] per cent. */
+    private val boostPercent: () -> Int = { VolumeSwipe.BOOST_OFF },
+    /** The drag moved the boost: the new figure, 100 (off) to 200 per cent. */
+    private val onBoost: (percent: Int) -> Unit = {},
+    /** A volume drag ended with the boost at this figure (once per drag): the two end stops are kept like the switch is. */
+    private val onBoostSettled: (percent: Int) -> Unit = {},
+    /** The finger went on past the device's maximum where there is no boost to go into: say so rather than do nothing. */
+    private val onBoostBlocked: () -> Unit = {},
 ) {
 
     /** The viewer's settings for all of this; replaced when they are read off disk. */
@@ -356,6 +369,7 @@ class PlayerGestures(
             if (dragKind == DRAG_SEEK) onScrubEnd()
             if (dragKind == DRAG_SEEK && seekTarget >= 0) onSeekTo(seekTarget)
             if (dragKind == DRAG_BRIGHTNESS && finalBrightness >= 0f) onBrightnessSettled(finalBrightness)
+            if (dragKind == DRAG_VOLUME && boostAllowed()) onBoostSettled(VolumeSwipe.sanitise(boostPercent()))
             finalBrightness = -1f
             if (holding) {
                 holding = false
@@ -507,21 +521,34 @@ class PlayerGestures(
         onLevel(true, level, true)
     }
 
+    /** Where the volume drag starts on [VolumeSwipe]'s scale: the device's fraction, or the boost zone above it. */
     private fun currentVolume(): Float {
         val max = audio.getStreamMaxVolume(AudioManager.STREAM_MUSIC)
         if (max <= 0) return 0f
-        return audio.getStreamVolume(AudioManager.STREAM_MUSIC) / max.toFloat()
+        val system = audio.getStreamVolume(AudioManager.STREAM_MUSIC) / max.toFloat()
+        return VolumeSwipe.positionOf(system, if (boostAllowed()) boostPercent() else VolumeSwipe.BOOST_OFF)
     }
 
-    private fun applyVolume(value: Float) {
+    private fun applyVolume(position: Float) {
         val max = audio.getStreamMaxVolume(AudioManager.STREAM_MUSIC)
+        // A device with no volume steps (fixed volume) has nothing to lift past either.
         if (max <= 0) return
-        val steps = (value.coerceIn(0f, 1f) * max).roundToInt()
+        val allowed = boostAllowed()
+        val spot = VolumeSwipe.spotAt(position, allowed)
+        val steps = (spot.system * max).roundToInt()
         audio.setStreamVolume(AudioManager.STREAM_MUSIC, steps, 0)
-        onLevel(false, steps / max.toFloat(), false)
+        // Only on a change, and only where the boost can act: a bitstream never has its switch moved by a drag.
+        // A boost parked above a device the keys lowered is dropped by the drag's first move.
+        if (allowed && spot.boostPercent != boostPercent()) onBoost(spot.boostPercent)
+        // A drag meant for the boost zone (a clear way past the top) with nowhere to go.
+        if (!allowed && position > 1f + BLOCKED_TRAVEL) onBoostBlocked()
+        onLevel(false, VolumeSwipe.Spot(steps / max.toFloat(), if (allowed) spot.boostPercent else VolumeSwipe.BOOST_OFF).level, false)
     }
 
     companion object {
+        /** How far past the top, in drag travel, before a drag counts as asking for the boost (a thumb's overshoot is not). */
+        private const val BLOCKED_TRAVEL = 0.08f
+
         private const val DRAG_NONE = 0
         private const val DRAG_BRIGHTNESS = 1
         private const val DRAG_VOLUME = 2

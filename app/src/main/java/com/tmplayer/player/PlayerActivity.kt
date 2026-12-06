@@ -520,8 +520,18 @@ class PlayerActivity : FragmentActivity(), TrackPickerHost {
     /** True while [subtitleStyle] is this video's own look (WP-29 "This video only"), not the one of every video. */
     private var styleThisVideo = false
 
-    /** Volume boost as the viewer left it, read before the player is built. */
-    private var volumeBoostOn = false
+    /**
+     * Volume boost in per cent, [VolumeSwipe.BOOST_OFF] to [VolumeSwipe.BOOST_MAX]: the one figure the
+     * More options switch, Settings and the volume swipe share. It starts as the viewer left the
+     * switch (on is 200), and the swipe moves it between for this video only; it is the only place
+     * the swipe's boost lives, so there is no second gain.
+     */
+    private var boostPercent = VolumeSwipe.BOOST_OFF
+
+    /** The switch as the settings hold it, so the swipe writes it only when the swipe ends fully on or off. */
+    private var boostStoredOn = false
+
+    private val volumeBoostOn: Boolean get() = boostPercent > VolumeSwipe.BOOST_OFF
 
     /** Settings, Playback: scan while holding and jump once when let go (WP-79); off unless chosen. */
     private var scanThenJump = false
@@ -2878,7 +2888,8 @@ class PlayerActivity : FragmentActivity(), TrackPickerHost {
             settingsSubtitlesPending = trackPlan.subtitleSource == TrackSource.Settings &&
                 (trackPlan.subtitles is SubtitlePlan.On || trackPlan.subtitles is SubtitlePlan.IfForeignAudio)
             downmixChoice = downmixRead.await()
-            volumeBoostOn = boostRead.await()
+            boostStoredOn = boostRead.await()
+            boostPercent = if (boostStoredOn) VolumeSwipe.BOOST_MAX else VolumeSwipe.BOOST_OFF
             scanThenJump = scanRead.await()
             nightModeOn = nightRead.await()
             evenVolumeOn = evenRead.await()
@@ -3668,6 +3679,11 @@ class PlayerActivity : FragmentActivity(), TrackPickerHost {
                 systemEdges = ::systemGestureEdges,
                 onDragBegin = { controls?.hideAnimated() },
                 onBrightnessSettled = { level -> saveBrightness((level * 100).roundToInt()) },
+                boostAllowed = ::swipeBoostAllowed,
+                boostPercent = { boostPercent },
+                onBoost = ::applyBoost,
+                onBoostSettled = ::settledBoost,
+                onBoostBlocked = ::sayBoostBlocked,
             ).also { it.prefs = touchPrefs }
         }
 
@@ -5094,6 +5110,7 @@ class PlayerActivity : FragmentActivity(), TrackPickerHost {
                 soundBitstream = false
                 soundChipShown = false
                 val boost = VolumeBoostProcessor().also {
+                    it.amount = VolumeBoostProcessor.amountOf(boostPercent)
                     it.enabled = volumeBoostOn
                     it.night = nightModeOn
                     it.level = evenVolumeOn
@@ -7823,6 +7840,14 @@ class PlayerActivity : FragmentActivity(), TrackPickerHost {
                 return true
             }
         }
+        // The hardware volume keys keep the device's behaviour (they are not consumed); while the boost
+        // lifts the sound they add its figure, which the system's own volume panel knows nothing of.
+        if (event.action == KeyEvent.ACTION_DOWN && !FormFactor.isTv(this) &&
+            (event.keyCode == KeyEvent.KEYCODE_VOLUME_UP || event.keyCode == KeyEvent.KEYCODE_VOLUME_DOWN) &&
+            volumeBoostOn && swipeBoostAllowed()
+        ) {
+            showGestureFeedback(L.playerVolumeBoostNow(Translator.messages.formatter.number(boostPercent)), PlayerGestures.SIDE_RIGHT)
+        }
         // The fast-forward key let go (or cancelled): the held speed ends and the viewer's own returns (U3).
         if (remoteHolding && event.keyCode == KeyEvent.KEYCODE_MEDIA_FAST_FORWARD && event.action != KeyEvent.ACTION_DOWN) {
             endRemoteHold()
@@ -9490,10 +9515,57 @@ class PlayerActivity : FragmentActivity(), TrackPickerHost {
     /** The menu's Volume boost: switched on the sound already playing, and kept for every video. */
     private fun toggleVolumeBoost() {
         val on = !volumeBoostOn
-        volumeBoostOn = on
-        volumeBoost?.enabled = on
+        applyBoost(if (on) VolumeSwipe.BOOST_MAX else VolumeSwipe.BOOST_OFF)
         showGestureFeedback(if (on) soundOnLine(L.playerVolumeBoostOn) else L.playerVolumeBoostOff)
+        storeBoost(on)
+    }
+
+    /** [percent] (sanitised, 100 to 200) on the sound already playing; the processor ramps, so it does not click. */
+    private fun applyBoost(percent: Int) {
+        boostPercent = VolumeSwipe.sanitise(percent)
+        volumeBoost?.let {
+            it.amount = VolumeBoostProcessor.amountOf(boostPercent)
+            it.enabled = volumeBoostOn
+        }
+    }
+
+    /** When the swipe is on a bitstream's way past the top, the sound is untouched and the chip says that (once per second at most). */
+    private var boostBlockedAt = 0L
+
+    private fun sayBoostBlocked() {
+        // Only for the sound the boost cannot reach; a video through VLC or while casting stays quiet as before.
+        if (!soundBitstream || volumeBoost == null || sideEngine != null || castUp()) return
+        val now = android.os.SystemClock.uptimeMillis()
+        if (now - boostBlockedAt < 1500L) return
+        boostBlockedAt = now
+        showGestureFeedback(L.playerBoostNotApplied, PlayerGestures.SIDE_RIGHT)
+    }
+
+    private fun storeBoost(on: Boolean) {
+        boostStoredOn = on
         lifecycleScope.launch { val _ = runCatching { settings.setVolumeBoost(on) } }
+    }
+
+    /**
+     * Whether the volume swipe may go on past the device's maximum: only where the boost acts. Not
+     * for a Dolby or DTS bitstream (it would say a lift that is not there), not through VLC or the
+     * system's player (no processor in their sound), not while casting.
+     */
+    private fun swipeBoostAllowed(): Boolean =
+        volumeBoost != null && sideEngine == null && !castUp() && AudioPolicy.boostReaches(soundBitstream)
+
+    /**
+     * A volume drag ended at [percent]: fully on (200) or fully off (100) is the same as the switch
+     * and is kept like it; anything between is for this video only, so a half lift is never what the
+     * next video opens at.
+     */
+    private fun settledBoost(percent: Int) {
+        val on = when {
+            percent >= VolumeSwipe.BOOST_MAX -> true
+            percent <= VolumeSwipe.BOOST_OFF -> false
+            else -> return
+        }
+        if (on != boostStoredOn) storeBoost(on)
     }
 
     /**

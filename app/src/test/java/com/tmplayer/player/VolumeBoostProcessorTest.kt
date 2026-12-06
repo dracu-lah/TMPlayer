@@ -139,4 +139,43 @@ class VolumeBoostProcessorTest {
         }
         assertEquals(whole, pieces)
     }
+
+    // ---- the volume swipe's boost zone (amount: 0 is 100 per cent, 1 is 200) ---------------------
+
+    @Test
+    fun `half the boost lifts half the decibels and 200 per cent is the whole boost`() {
+        val half = run(processor(true).apply { amount = VolumeBoostProcessor.amountOf(150) }, square(0.05f, 48_000))
+        assertEquals(0.05f * Math.pow(VolumeBoostProcessor.BOOST.toDouble(), 0.5).toFloat(), abs(half.last()), 0.005f)
+        val full = run(processor(true).apply { amount = VolumeBoostProcessor.amountOf(200) }, square(0.05f, 48_000))
+        assertEquals(0.05f * VolumeBoostProcessor.BOOST, abs(full.last()), 0.005f)
+    }
+
+    @Test
+    fun `a little boost is a little louder and never quieter on a part at a third of full scale`() {
+        for (percent in listOf(101, 120, 150, 180, 200)) {
+            val loud = abs(run(processor(true).apply { amount = VolumeBoostProcessor.amountOf(percent) }, square(0.3f, 48_000)).last())
+            assertTrue("$percent per cent: $loud is not under the file's 0.3", loud >= 0.3f - 0.01f)
+            assertTrue(loud <= 1f)
+        }
+    }
+
+    @Test
+    fun `the lift grows with every step of the swipe`() {
+        val levels = (100..200 step 10).map {
+            val on = it > 100
+            abs(run(processor(on).apply { amount = VolumeBoostProcessor.amountOf(it) }, square(0.05f, 48_000)).last())
+        }
+        assertEquals(levels.sorted(), levels)
+    }
+
+    @Test
+    fun `a garbage amount or percent is held to 0 and 1 and 100 to 200`() {
+        assertEquals(1f, VolumeBoostProcessor.boostGain(0f), 0f)
+        assertEquals(VolumeBoostProcessor.BOOST, VolumeBoostProcessor.boostGain(7f), 0.0001f)
+        assertEquals(VolumeBoostProcessor.BOOST, VolumeBoostProcessor.boostGain(Float.NaN), 0.0001f)
+        assertEquals(1f, VolumeBoostProcessor.boostRatio(-3f), 0f)
+        assertEquals(0f, VolumeBoostProcessor.amountOf(-50), 0f)
+        assertEquals(1f, VolumeBoostProcessor.amountOf(Int.MAX_VALUE), 0f)
+        assertEquals(1f, VolumeBoostProcessor.amountOf(200), 0f)
+    }
 }

@@ -2848,6 +2848,7 @@
     "volume_level_now": "Player volume {percent}",
     "volume_level_quieter": "Quieter",
     "volume_level_tv_detail": "{percent}. Left and Right change it",
+    "volume_percent": "Volume {percent}",
     "watch_again": "Watch again",
     "wifi_only": "This video isn't downloaded yet, and Wi-Fi only is on, so it won't play on mobile data. Connect to Wi-Fi, or turn Wi-Fi only off in Settings.",
     "zip_compressed": "The video in this ZIP is compressed, so it cannot play from the archive. Only a ZIP that stores its video uncompressed can play.",
