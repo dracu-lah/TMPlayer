@@ -353,6 +353,12 @@ object SettingsMap {
         row("chosen_chats", lib, "picker.row_title", PTD)
         // The size limit's one switch, also in a chat's Sort menu (R1): here so it is found by looking in Settings (issue 44).
         row("hide_small_clips", lib, "settings.hide_small_clips", PTD, onOff("settings.hide_small_clips"), keywords = true)
+        // The size limits as numbers (2026-12, the rows R1 took out came back as choices): the smallest and the
+        // largest video shown, and a Reset that is there only while a limit is set. The switch above is the
+        // one-press form of the smallest.
+        row("size_min", lib, "settings.smallest", PTD, listOf("settings.size_smallest_detail"), keywords = true)
+        row("size_max", lib, "settings.largest", PTD, listOf("settings.size_largest_detail"), keywords = true)
+        row("size_reset", lib, "settings.size_reset", PTD, need = SettingsNeed.State, keywords = true)
         // One row per episode with a versions chip, or every file its own row (issue 43).
         row("group_versions", lib, "settings.home_group_versions", PTD, onOff("settings.home_group_versions"), keywords = true)
         row("clear_favourites", lib, "settings.clear_favourites", PTD, need = SettingsNeed.State)

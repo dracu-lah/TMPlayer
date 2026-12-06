@@ -2656,12 +2656,51 @@ class SettingsStore(private val prefs: DataStore<Preferences>) : AllowedChatsSou
     val maxSizeBytes: Flow<Long> =
         read { SizeFilter.effectiveMax(it[MAX_SIZE]) }
 
-    /** The Sort sheet's "Hide small clips" switch: on stores [SizeFilter.CLIP_MIN] (a custom floor is kept), off stores nothing. */
-    suspend fun setHideSmallClips(on: Boolean) {
+    /**
+     * The "Hide small clips" switch (Sort sheet, Settings): on stores [SizeFilter.CLIP_MIN] (a floor at
+     * or above it is kept), off stores nothing, "Any size". Refused, with the plain sentence in the
+     * result, when the floor would not be below the largest video shown; nothing is written then.
+     */
+    suspend fun setHideSmallClips(on: Boolean): SizeFilter.SizeCheck {
+        var result = SizeFilter.SizeCheck(null, null)
         prefs.edit { prefs ->
             val floor = SizeFilter.clipSwitchFloor(prefs[MIN_SIZE], on)
-            if (floor != null) prefs[MIN_SIZE] = floor else prefs.remove(MIN_SIZE)
+            result = SizeFilter.checkMin(floor ?: SizeFilter.FLOOR, SizeFilter.effectiveMax(prefs[MAX_SIZE]))
+            if (!result.accepted) return@edit
+            val stored = result.stored
+            if (stored != null) prefs[MIN_SIZE] = stored else prefs.remove(MIN_SIZE)
         }
+        return result
+    }
+
+    /**
+     * Settings' "Smallest video shown": [value] bytes, 0 for "Any size". Garbage clamps and a value
+     * not below the largest video shown is refused (the result says so and nothing is written).
+     */
+    suspend fun setMinSizeBytes(value: Long): SizeFilter.SizeCheck {
+        var result = SizeFilter.SizeCheck(null, null)
+        prefs.edit { prefs ->
+            result = SizeFilter.checkMin(value, SizeFilter.effectiveMax(prefs[MAX_SIZE]))
+            if (!result.accepted) return@edit
+            val stored = result.stored
+            if (stored != null) prefs[MIN_SIZE] = stored else prefs.remove(MIN_SIZE)
+        }
+        return result
+    }
+
+    /**
+     * Settings' "Largest video shown": [value] bytes, 0 or the top for "No limit". A value not above
+     * the smallest video shown is refused (the result says so and nothing is written).
+     */
+    suspend fun setMaxSizeBytes(value: Long): SizeFilter.SizeCheck {
+        var result = SizeFilter.SizeCheck(null, null)
+        prefs.edit { prefs ->
+            result = SizeFilter.checkMax(value, SizeFilter.effectiveMin(prefs[MIN_SIZE]))
+            if (!result.accepted) return@edit
+            val stored = result.stored
+            if (stored != null) prefs[MAX_SIZE] = stored else prefs.remove(MAX_SIZE)
+        }
+        return result
     }
 
     /** Reset on the Sort sheet's custom limits line: both stored bounds go, every video is listed. */

@@ -79,6 +79,50 @@ class BooksMatchStoresTest {
     }
 
     @Test
+    fun `the size limit rows write the same in both stores and refuse a smallest above the largest`() = runBlocking {
+        val file = WatchedStore.openDataStore(dir.resolve("settings-limits.preferences_pb"))
+        val store = SettingsStore(file)
+        val kv = DataStoreKeyValueStore(file)
+        val book = SettingsBook(kv)
+        val mb = SizeFilter.MB
+        val gb = SizeFilter.GB
+
+        assertTrue(store.setMinSizeBytes(100 * mb).accepted)
+        assertTrue(book.setMaxSizeBytes(2 * gb).accepted)
+        for (reader in listOf(store.minSizeBytes, book.minSizeBytes)) assertEquals(100 * mb, reader.first())
+        for (reader in listOf(store.maxSizeBytes, book.maxSizeBytes)) assertEquals(2 * gb, reader.first())
+
+        // A smallest not below the largest, and a largest not above the smallest: refused, nothing written.
+        val tooHigh = store.setMinSizeBytes(2 * gb)
+        assertFalse(tooHigh.accepted)
+        assertTrue(tooHigh.refusal!!.isNotBlank())
+        assertEquals(100 * mb, book.minSizeBytes.first())
+        val tooLow = book.setMaxSizeBytes(50 * mb)
+        assertFalse(tooLow.accepted)
+        assertEquals(2 * gb, store.maxSizeBytes.first())
+        // The switch raises a floor under 50 MB to 50 MB, and is refused as well when the largest is below that.
+        assertTrue(store.setMinSizeBytes(0).accepted)
+        assertTrue(store.setHideSmallClips(true).accepted)
+        assertEquals(SizeFilter.CLIP_MIN, book.minSizeBytes.first())
+        assertTrue(store.setMaxSizeBytes(0).accepted)
+        assertEquals(SizeFilter.CEILING, book.maxSizeBytes.first())
+        assertTrue(book.setMaxSizeBytes(gb).accepted)
+        assertTrue(book.setMinSizeBytes(500 * mb).accepted)
+        assertFalse(store.setMinSizeBytes(gb).accepted)
+
+        // Any size and No limit remove the keys, so the stored file holds nothing for them.
+        assertTrue(store.setMinSizeBytes(0).accepted)
+        assertTrue(book.setMaxSizeBytes(SizeFilter.CEILING).accepted)
+        assertEquals(null, kv.snapshot()["min_size_bytes"])
+        assertEquals(null, kv.snapshot()["max_size_bytes"])
+        // Garbage clamps: negative is Any size, nonsense is No limit.
+        assertTrue(store.setMinSizeBytes(-9).accepted)
+        assertTrue(book.setMaxSizeBytes(Long.MIN_VALUE).accepted)
+        assertEquals(0L, store.minSizeBytes.first())
+        assertEquals(SizeFilter.CEILING, store.maxSizeBytes.first())
+    }
+
+    @Test
     fun `the settings book and the settings store read each other`() = runBlocking {
         val file = WatchedStore.openDataStore(dir.resolve("settings.preferences_pb"))
         val store = SettingsStore(file)
