@@ -26,8 +26,6 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
-import androidx.compose.material3.DropdownMenuItem
-import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -75,9 +73,8 @@ import com.tmplayer.data.ChatGate
 import com.tmplayer.data.ChatSummary
 import com.tmplayer.data.Fuzzy
 import com.tmplayer.data.GlobalSearch
+import com.tmplayer.data.KidsLock
 import com.tmplayer.data.ResultGroup
-import com.tmplayer.data.SearchChatType
-import com.tmplayer.data.SearchQuality
 import com.tmplayer.data.SearchSort
 import com.tmplayer.data.SeriesShelf
 import com.tmplayer.data.ShelfEntry
@@ -101,7 +98,6 @@ import com.tmplayer.ui.browse.message
 import com.tmplayer.ui.browse.openResult
 import com.tmplayer.ui.browse.searchStatus
 import com.tmplayer.ui.browse.searchCountLine
-import com.tmplayer.ui.components.TmDropdownMenu
 import com.tmplayer.ui.components.rememberToast
 import com.tmplayer.ui.i18n.LocalStrings
 import com.tmplayer.ui.icons.TmIcons
@@ -112,6 +108,7 @@ import com.tmplayer.ui.theme.FloatingTone
 import com.tmplayer.ui.theme.LocalOnFloating
 import com.tmplayer.ui.theme.Tone
 import com.tmplayer.ui.theme.floatingSurface
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 
 /**
@@ -129,6 +126,11 @@ private sealed interface PaletteRow {
 
     data class Recent(val query: String) : PaletteRow {
         override val key get() = "r-$query"
+    }
+
+    /** A name the viewer already has that answers the words (SRCH): Enter searches it. */
+    data class Suggestion(val query: String) : PaletteRow {
+        override val key get() = "s-$query"
     }
 
     data class Chat(val chat: ChatSummary) : PaletteRow {
@@ -264,11 +266,18 @@ internal fun BoxScope.SearchPalette(
     val text = state.paletteQuery
     val query = ui.query
 
-    // Esc (and Back) empties the field first, with its filters and sort, and closes on an empty one.
+    // The filters are this device's (SRCH, 2026-12-06): put back as the palette opens, kept as they
+    // change, and a Clear filters chip shows whenever one is on. Esc and two minutes away clear the
+    // words and the order, never the filters.
+    LaunchedEffect(search) {
+        val kept = runCatching { state.settings.searchFilters.first() }.getOrNull()
+        if (kept != null) search.restoreFilters(kept)
+        search.onFiltersChanged = { chosen -> scope.launch { val _ = runCatching { state.settings.setSearchFilters(chosen) } } }
+    }
+    // Esc (and Back) empties the field first, with its order, and closes on an empty one.
     fun clearAll() {
         state.paletteQuery = TextFieldValue("")
         search.type("")
-        search.setFilters(com.tmplayer.data.SearchFilters())
         search.setSort(SearchSort.BestMatch)
         selectedKey = null
         val _ = runCatching { field.requestFocus() }
@@ -279,7 +288,6 @@ internal fun BoxScope.SearchPalette(
     remember {
         if (!SearchLifetime.keeps(SearchLifetime.processId, state.paletteClosedAtMs, System.currentTimeMillis()) && !state.paletteSubmit) {
             state.paletteQuery = TextFieldValue("")
-            search.setFilters(com.tmplayer.data.SearchFilters())
             search.setSort(SearchSort.BestMatch)
             search.type("")
         }
@@ -339,7 +347,7 @@ internal fun BoxScope.SearchPalette(
         }
     }
     val rows = remember(ui, chats, favourites, recents, allowed, allChats, allTopics, query.text, slow, offer) {
-        listOfNotNull(offer?.let { PaletteRow.Link(it) }) + buildRows(ui, chats, favourites, if (allowed != null) emptyList() else recents, allChats, search, onSearchWord = { word ->
+        listOfNotNull(offer?.let { PaletteRow.Link(it) }) + buildRows(ui, chats.filter { KidsLock.allows(allowed, it.id) }, favourites, if (allowed != null) emptyList() else recents, allChats, search, onSearchWord = { word ->
             state.paletteQuery = TextFieldValue(word, TextRange(word.length))
             search.submit(word)
         }, onAddChats = { close(); com.tmplayer.ui.browse.AddChatsRequest.ask() }, slow = slow, allTopics = allTopics)
@@ -348,6 +356,10 @@ internal fun BoxScope.SearchPalette(
     fun pick(row: PaletteRow, play: Boolean = false) {
         when (row) {
             is PaletteRow.Recent -> {
+                state.paletteQuery = TextFieldValue(row.query, TextRange(row.query.length))
+                search.submit(row.query)
+            }
+            is PaletteRow.Suggestion -> {
                 state.paletteQuery = TextFieldValue(row.query, TextRange(row.query.length))
                 search.submit(row.query)
             }
@@ -558,6 +570,14 @@ private fun buildRows(
         Place.entries.forEach { add(PaletteRow.GoTo(it)) }
         return@buildList
     }
+    // Results first (SRCH): the best match above everything, then the suggestions, the chats, the
+    // topics and the titles, then the rest of the videos, which page on below.
+    val sections = com.tmplayer.ui.browse.resultSections(ui)
+    sections.best?.let { best ->
+        add(PaletteRow.Heading(s.searchSortBest))
+        add(PaletteRow.Video(best))
+    }
+    ui.suggestions.forEach { add(PaletteRow.Suggestion(it)) }
     val matching = GlobalSearch.localChats(chats, query.text, favourites)
     if (matching.isNotEmpty()) {
         add(PaletteRow.Heading(s.searchChatsHeading))
@@ -577,7 +597,7 @@ private fun buildRows(
     // Any film or show the words name (HX41), with what the viewer has of each.
     val titles = ui.titleHits
     if (titles.isNotEmpty() || ui.titleLookup == com.tmplayer.ui.browse.TitleLookup.Unavailable) {
-        add(PaletteRow.Heading(s.searchTitlesHeading))
+        add(PaletteRow.Heading(if (titles.isEmpty()) s.searchTitlesHeading else com.tmplayer.ui.browse.titlesHeading(titles.size)))
         titles.forEach { add(PaletteRow.Title(it)) }
         if (ui.titleLookup == com.tmplayer.ui.browse.TitleLookup.Unavailable) {
             add(PaletteRow.Note(s.searchTitlesUnavailable))
@@ -585,9 +605,12 @@ private fun buildRows(
         }
     }
     val videos = ui.shown
-    if (videos.isNotEmpty() || ui.searching) add(PaletteRow.Heading(s.searchVideosHeading))
-    // Offline too: the search runs again once back, and Retry asks sooner.
-    searchStatus(ui)?.let { add(PaletteRow.Note(it, retry = ui.error != null || ui.offline || ui.partial)) }
+    if (videos.isNotEmpty() || ui.searching || ui.stillSearching) {
+        add(PaletteRow.Heading(if (videos.isEmpty()) s.searchVideosHeading else com.tmplayer.ui.browse.videosHeading(sections.rest.size)))
+    }
+    // Offline too: the search runs again once back, and Retry asks sooner. While chosen chats are
+    // streamed, "Searching your chats: 12 of 40".
+    searchStatus(ui)?.let { add(PaletteRow.Note(it, retry = com.tmplayer.ui.browse.searchRetryable(ui))) }
     // What was covered (HX62): the count, the one-off look at the chats not added, and, when none
     // was added yet, that every chat was searched, with the way to choose.
     searchCountLine(ui)?.let { add(PaletteRow.Note(it)) }
@@ -596,11 +619,12 @@ private fun buildRows(
         add(PaletteRow.Note(s.searchEveryChatNote))
         add(PaletteRow.Action(s.pickerAddMore) { onAddChats() })
     }
-    if (slow && ui.searching && videos.isEmpty()) add(PaletteRow.Note(com.tmplayer.ui.components.SlowAnswer.MESSAGE, retry = true))
+    if (slow && ui.searching && videos.isEmpty() && ui.progress == null) add(PaletteRow.Note(com.tmplayer.ui.components.SlowAnswer.MESSAGE, retry = true))
     when {
-        videos.isNotEmpty() -> videos.forEach { add(PaletteRow.Video(it)) }
-        ui.searching -> repeat(SKELETONS) { add(PaletteRow.Skeleton(it)) }
-        !ui.busy && ui.error == null && !ui.partial && ui.floodWait == 0 -> {
+        videos.isNotEmpty() -> sections.rest.forEach { add(PaletteRow.Video(it)) }
+        // Later chats still read after the first ones found nothing: placeholders, not an empty list.
+        ui.searching || ui.stillSearching -> repeat(SKELETONS) { add(PaletteRow.Skeleton(it)) }
+        ui.nothingFound -> {
             val hidden = ui.hiddenBy
             if (hidden.isEmpty()) {
                 // A pasted post link is answered by its own row; its words tidy away to nothing.
@@ -608,7 +632,7 @@ private fun buildRows(
                     add(PaletteRow.Note(s.searchNone(query.text)))
                     add(PaletteRow.Note(s.searchNoneDetail))
                 }
-                if (ui.addedOnly) add(PaletteRow.Note(s.searchNoneAdded))
+                if (ui.noneAddedNote) add(PaletteRow.Note(s.searchNoneAdded))
             } else {
                 hidden.forEach { add(PaletteRow.Note(it.message(ui))) }
             }
@@ -693,6 +717,7 @@ private fun PaletteLine(
                 }
             }
         }
+        is PaletteRow.Suggestion -> SimpleLine(TmIcons.Search, row.query, selected, pickable) {}
         is PaletteRow.Chat -> Row(
             pickable.background(if (selected) Tone.focusFill.copy(alpha = 0.18f) else Color.Transparent).padding(horizontal = 12.dp, vertical = 8.dp),
             verticalAlignment = Alignment.CenterVertically,
@@ -774,53 +799,16 @@ private fun SimpleLine(
  */
 @Composable
 private fun FilterRow(ui: GlobalSearchState, search: GlobalSearchViewModel) {
-    val s = LocalStrings.current
-    val filters = ui.filters
-    Row(
-        Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(start = 16.dp, end = 16.dp, bottom = 10.dp),
-        horizontalArrangement = Arrangement.spacedBy(8.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        SearchChatType.entries.forEach { type ->
-            FilterChip(
-                selected = filters.chatType == type,
-                onClick = { search.setFilters(filters.copy(chatType = type)) },
-                label = { Text(type.label) },
-            )
-        }
-        Spacer(Modifier.width(4.dp))
-        MenuChip(filters.quality.label, filters.quality != SearchQuality.Any, SearchQuality.entries.map { it.label to { search.setFilters(filters.copy(quality = it)) } })
-        FilterChip(
-            selected = filters.hideSmall,
-            onClick = { search.setFilters(filters.copy(hideSmall = !filters.hideSmall)) },
-            label = { Text(s.searchFilterHideSmall) },
-        )
-        FilterChip(
-            selected = filters.includeArchived,
-            onClick = { search.setFilters(filters.copy(includeArchived = !filters.includeArchived)) },
-            label = { Text(s.searchFilterIncludeArchived) },
-        )
-        MenuChip(ui.sort.label, ui.sort != SearchSort.BestMatch, SearchSort.entries.map { it.label to { search.setSort(it) } }, icon = TmIcons.Sort)
-    }
-}
-
-/** A chip that opens a short menu of choices. */
-@Composable
-private fun MenuChip(label: String, selected: Boolean, choices: List<Pair<String, () -> Unit>>, icon: ImageVector = TmIcons.FilterHorizontal) {
-    var open by remember { mutableStateOf(false) }
-    Box {
-        FilterChip(
-            selected = selected,
-            onClick = { open = true },
-            label = { Text(label) },
-            leadingIcon = { Icon(icon, contentDescription = null, modifier = Modifier.size(16.dp)) },
-        )
-        TmDropdownMenu(expanded = open, onDismissRequest = { open = false }) {
-            choices.forEach { (text, choose) ->
-                DropdownMenuItem(text = { Text(text) }, onClick = { open = false; choose() })
-            }
-        }
-    }
+    // The one row the phone and the tablet have too (SRCH): Clear filters while one is on, All,
+    // Videos, Shows, picture, chats, small clips, order.
+    com.tmplayer.ui.browse.SearchFilterChips(
+        filters = ui.filters,
+        sort = ui.sort,
+        onFilters = search::setFilters,
+        onSort = search::setSort,
+        modifier = Modifier.padding(bottom = 10.dp),
+        contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 16.dp),
+    )
 }
 
 /** The card's width: room for the title, the facts and the chats, and no wider than a glance. */

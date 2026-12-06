@@ -15,4 +15,11 @@ package com.tmplayer.data
  */
 object SearchSettle {
     const val MS = 350L
+
+    /**
+     * The search across chats on a phone or a computer, where letters come from a real keyboard at
+     * typing speed (2026-12-06: "search should feel instant"): a shorter rest. The television's
+     * on-screen keyboard keeps [MS], since a remote sends its letters further apart.
+     */
+    const val TYPING_MS = 250L
 }

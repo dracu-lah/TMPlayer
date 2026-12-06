@@ -51,3 +51,21 @@ export function writeEven(on: boolean) {
     if (on) write(EVEN_KEY, true)
     else remove(EVEN_KEY, true)
 }
+
+/** "Warn when volume goes above 100%": on unless turned off (only the off is stored), kept for every video on this device. */
+const WARN_KEY = 'player:volwarn'
+const WARN_SEEN_KEY = 'player:volwarn-seen'
+export async function readVolumeWarning(): Promise<boolean> {
+    return (await read<unknown>(WARN_KEY)) !== false
+}
+export function writeVolumeWarning(on: boolean) {
+    if (on) remove(WARN_KEY, true)
+    else write(WARN_KEY, false)
+}
+/** Whether the first warning on this device was already shown (it stays 4 s the first time, 2.5 s after). */
+export async function readVolumeWarnSeen(): Promise<boolean> {
+    return (await read<unknown>(WARN_SEEN_KEY)) === true
+}
+export function writeVolumeWarnSeen() {
+    write(WARN_SEEN_KEY, true)
+}

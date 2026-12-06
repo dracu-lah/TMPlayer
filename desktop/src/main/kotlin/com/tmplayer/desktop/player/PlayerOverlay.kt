@@ -22,6 +22,7 @@ import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
@@ -84,6 +85,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Slider
 import androidx.compose.material3.SliderDefaults
+import androidx.compose.material3.SliderState
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.Button
@@ -93,6 +95,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
@@ -103,6 +106,8 @@ import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusProperties
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.draw.clipToBounds
+import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.graphics.drawscope.clipRect
 import androidx.compose.foundation.layout.requiredWidth
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.draw.clip
@@ -142,6 +147,8 @@ import com.tmplayer.player.SubtitleSize
 import com.tmplayer.player.SubtitleStyle
 import com.tmplayer.player.SyncDelays
 import com.tmplayer.player.VideoScale
+import com.tmplayer.player.VolumeWarning
+import com.tmplayer.ui.theme.rememberReducedMotion
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
@@ -653,7 +660,7 @@ internal fun BoxScope.PlayerOverlay(
                     }
                     Spacer(Modifier.weight(1f))
                     ControlsPill {
-                        VolumeControl(status.volume, status.muted, onVolume, onToggleMute)
+                        VolumeControl(status.volume, status.muted, status.volumeBoost, onVolume, onToggleMute)
                         castButton?.invoke()
                         // Left out where there is no mini player to open (a browser without picture in picture).
                         if (miniPlayerAvailable) OverlayButton(TmIcons.PictureInPicture, s.playerMiniHint(commandKey(s)), onMiniPlayer)
@@ -864,7 +871,7 @@ internal fun Chip(text: String, modifier: Modifier = Modifier) {
 
 @OptIn(ExperimentalComposeUiApi::class)
 @Composable
-private fun VolumeControl(volume: Int, muted: Boolean, onVolume: (Int) -> Unit, onToggleMute: () -> Unit) {
+private fun VolumeControl(volume: Int, muted: Boolean, boost: Boolean, onVolume: (Int) -> Unit, onToggleMute: () -> Unit) {
     val s = LocalStrings.current
     var hovered by remember { mutableStateOf(false) }
     var focused by remember { mutableStateOf(false) }
@@ -888,15 +895,34 @@ private fun VolumeControl(volume: Int, muted: Boolean, onVolume: (Int) -> Unit, 
         // Always in the tree, at its full size behind a clip that opens: a screen reader finds the
         // slider and Tab reaches it (it opens on focus), 48 dp high to press (WP-47).
         Box(Modifier.width(slideWidth).clipToBounds(), contentAlignment = Alignment.CenterStart) {
+            // The state form of the slider, so the track can be drawn in two colours: the part of the bar that is
+            // louder than 100 per cent is yellow (with the boost on, from 100 of 150 up), the rest as before.
+            val sliderState = remember { SliderState(value = 0f, steps = 0, valueRange = 0f..1f) }
+            SideEffect {
+                sliderState.value = if (muted) 0f else volume / 100f
+                sliderState.onValueChange = { onVolume((it * 100).roundToInt()) }
+            }
             Slider(
-                value = if (muted) 0f else volume / 100f,
-                onValueChange = { onVolume((it * 100).roundToInt()) },
+                state = sliderState,
                 modifier = Modifier.requiredWidth(VOLUME_SLIDER_WIDTH).heightIn(min = 48.dp).padding(end = 4.dp)
                     .semantics {
                         contentDescription = s.keysRowVolume
-                        stateDescription = "${if (muted) 0 else volume} %"
+                        stateDescription = "${if (muted) 0 else if (boost) volume * BOOSTED_VOLUME_MAX / 100 else volume} %"
                     },
                 colors = SliderDefaults.colors(thumbColor = Color.White, activeTrackColor = Color.White, inactiveTrackColor = Color(0x55FFFFFF)),
+                track = { state: SliderState ->
+                    Box {
+                        SliderDefaults.Track(state, colors = SliderDefaults.colors(activeTrackColor = Color.White, inactiveTrackColor = Color(0x55FFFFFF)))
+                        if (boost && !muted) {
+                            val from = 100f / BOOSTED_VOLUME_MAX
+                            SliderDefaults.Track(
+                                state,
+                                modifier = Modifier.drawWithContent { clipRect(left = size.width * from) { this@drawWithContent.drawContent() } },
+                                colors = SliderDefaults.colors(activeTrackColor = VolumeYellow, inactiveTrackColor = Color.Transparent),
+                            )
+                        }
+                    }
+                },
             )
         }
         val icon = when {
@@ -1563,12 +1589,19 @@ private fun ratioIcon(ratio: Double): ImageVector = ratioIcons.getOrPut(ratio) {
 
 /** The flashes of A4.1 and A4.2, the volume HUD, and the spinner for a stall with the controls down. */
 @Composable
-internal fun BoxScope.FeedbackLayer(flash: Flash?, spinner: Boolean, chip: String?) {
+internal fun BoxScope.FeedbackLayer(
+    flash: Flash?,
+    spinner: Boolean,
+    chip: String?,
+    volumeWarn: VolumeWarnLine? = null,
+    onVolumeWarnDone: () -> Unit = {},
+) {
     val s = LocalStrings.current
     if (spinner) {
         CircularProgressIndicator(Modifier.align(Alignment.Center).size(48.dp), color = Color.White, strokeWidth = 3.dp)
     }
     if (chip != null) Chip(chip, Modifier.align(Alignment.TopEnd).padding(16.dp))
+    if (volumeWarn != null) VolumeWarningLine(volumeWarn, s.playerVolumeBoostWarning, onVolumeWarnDone)
     val f = flash ?: return
     val alpha = remember { Animatable(0f) }
     val scale = remember { Animatable(1f) }
@@ -1604,7 +1637,7 @@ internal fun BoxScope.FeedbackLayer(flash: Flash?, spinner: Boolean, chip: Strin
                     Modifier.clip(RoundedCornerShape(24.dp)).background(PlayerTonal).padding(horizontal = 20.dp, vertical = 8.dp),
                     horizontalAlignment = Alignment.CenterHorizontally,
                 ) {
-                    Text(if (back) "<<<" else ">>>", color = Color.White, fontSize = 22.sp, fontWeight = FontWeight.Bold)
+                    SeekChevrons(back)
                     Text(f.text, color = OnPlayerTonal, fontSize = 15.sp)
                 }
             }
@@ -1613,16 +1646,75 @@ internal fun BoxScope.FeedbackLayer(flash: Flash?, spinner: Boolean, chip: Strin
             layer.align(Alignment.TopCenter).padding(top = 80.dp).clip(CircleShape).background(PlayerTonal)
                 .padding(horizontal = 16.dp, vertical = 8.dp),
         ) {
+            // Yellow above 100 per cent (VolumeWarning.YELLOW_ARGB), crossfaded over 150 ms, at once under reduce motion.
+            val ink by animateColorAsState(
+                if (f.above) VolumeYellow else Color.White,
+                tween(VolumeWarning.crossfadeMs(Motion.reduced || rememberReducedMotion())),
+            )
             Row(verticalAlignment = Alignment.CenterVertically) {
-                Icon(if (f.text == s.playerMuted || f.text == s.messages.formatter.percent(0.0)) TmIcons.VolumeOff else TmIcons.VolumeUp, null, tint = Color.White, modifier = Modifier.size(20.dp))
+                Icon(if (f.text == s.playerMuted || f.text == s.messages.formatter.percent(0.0)) TmIcons.VolumeOff else TmIcons.VolumeUp, null, tint = ink, modifier = Modifier.size(20.dp))
                 Spacer(Modifier.width(8.dp))
-                Text(f.text, color = Color.White, fontSize = 15.sp)
+                Text(f.text, color = ink, fontSize = 15.sp)
             }
         }
         Flash.Kind.Text -> Box(
             layer.align(Alignment.TopCenter).padding(top = 80.dp).clip(CircleShape).background(PlayerTonal)
                 .padding(horizontal = 16.dp, vertical = 8.dp),
         ) { Text(f.text, color = Color.White, fontSize = 15.sp) }
+    }
+}
+
+/**
+ * The three chevrons of a seek flash, drawn as the phone draws them (SeekRipple in PlayerFeedback) and the web
+ * does (`.pc-chevrons`): solid triangles that strengthen the way the jump went, in place of the characters
+ * "<<<" and ">>>", which sat at the font's mercy. Back points left and forward right in every language, as the
+ * timeline runs: the flash stands on the side the jump went to, and is not mirrored for a right to left one.
+ */
+@Composable
+internal fun SeekChevrons(back: Boolean, modifier: Modifier = Modifier) {
+    Canvas(modifier.size(width = 46.dp, height = 20.dp)) {
+        val unit = 9.dp.toPx()
+        val gap = unit * 1.6f
+        val cy = size.height / 2f
+        for (i in 0 until 3) {
+            // The one nearest the way of travel is the brightest.
+            val lit = if (back) 2 - i else i
+            val x = size.width / 2f + (i - 1) * gap
+            val tip = if (back) -unit / 2f else unit / 2f
+            val path = androidx.compose.ui.graphics.Path().apply {
+                moveTo(x - tip, cy - unit / 2f)
+                lineTo(x + tip, cy)
+                lineTo(x - tip, cy + unit / 2f)
+                close()
+            }
+            drawPath(path, Color.White.copy(alpha = 0.4f + 0.3f * lit))
+        }
+    }
+}
+
+/** The one colour of the volume above 100 per cent, from [VolumeWarning.YELLOW_ARGB]. */
+internal val VolumeYellow = Color(VolumeWarning.YELLOW_ARGB)
+
+/**
+ * "Above 100%: loud sound can distort and hurt your ears": a line under the volume figure, a warning
+ * icon in the yellow, a polite live region for a screen reader. Never a dialog, never takes a click
+ * or a key: the pointer passes through it. Gone after the rule's hold, a repeat restarts it by [line]'s id.
+ */
+@Composable
+internal fun BoxScope.VolumeWarningLine(line: VolumeWarnLine, text: String, onDone: () -> Unit) {
+    LaunchedEffect(line.id) {
+        delay(line.holdMs)
+        onDone()
+    }
+    Row(
+        Modifier.align(Alignment.TopCenter).padding(top = 132.dp, start = 16.dp, end = 16.dp).widthIn(max = 420.dp)
+            .clip(RoundedCornerShape(20.dp)).background(PlayerTonal).padding(horizontal = 14.dp, vertical = 8.dp)
+            .semantics { liveRegion = LiveRegionMode.Polite },
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Icon(TmIcons.Warning, null, tint = VolumeYellow, modifier = Modifier.size(18.dp))
+        Spacer(Modifier.width(8.dp))
+        Text(text, color = Color.White, fontSize = 14.sp, fontWeight = FontWeight.Medium)
     }
 }
 

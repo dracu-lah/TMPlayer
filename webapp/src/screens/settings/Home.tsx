@@ -147,10 +147,10 @@ export function HomeOrder() {
                                     <span class="set-sub">{t('common.off')}</span>
                                 </Show>
                             </span>
-                            <button type="button" class="order-move" aria-label={`${t('settings.home_order_up')}: ${homeOrderTitle(row)}`} disabled={i() === 0} onClick={() => move(row.key, -1)}>
+                            <button type="button" class="order-move" aria-label={`${t('settings.home_order_up')}: ${homeOrderTitle(row)}`} title={`${t('settings.home_order_up')}: ${homeOrderTitle(row)}`} disabled={i() === 0} onClick={() => move(row.key, -1)}>
                                 <Icon icon={ArrowUp01Icon} size={20} />
                             </button>
-                            <button type="button" class="order-move" aria-label={`${t('settings.home_order_down')}: ${homeOrderTitle(row)}`} disabled={i() === rows().length - 1} onClick={() => move(row.key, 1)}>
+                            <button type="button" class="order-move" aria-label={`${t('settings.home_order_down')}: ${homeOrderTitle(row)}`} title={`${t('settings.home_order_down')}: ${homeOrderTitle(row)}`} disabled={i() === rows().length - 1} onClick={() => move(row.key, 1)}>
                                 <Icon icon={ArrowDown01Icon} size={20} />
                             </button>
                         </li>

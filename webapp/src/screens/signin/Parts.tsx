@@ -52,7 +52,7 @@ export function PasswordField(props: { value: string; onInput: (value: string) =
             <button
                 type="button"
                 class="icon-button"
-                aria-label={props.shown ? t('login.hide_password') : t('login.show_password')}
+                aria-label={props.shown ? t('login.hide_password') : t('login.show_password')} title={props.shown ? t('login.hide_password') : t('login.show_password')}
                 onClick={() => props.onToggle()}
             >
                 <Icon icon={props.shown ? ViewOffSlashIcon : ViewIcon} size={20} />

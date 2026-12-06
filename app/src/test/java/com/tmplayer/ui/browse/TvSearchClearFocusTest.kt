@@ -117,7 +117,7 @@ class TvSearchClearFocusTest {
         rule.onNodeWithContentDescription("Clear search").assertIsFocused()
         press(Key.DirectionCenter)
         assertEquals("", words)
-        assertEquals(1, filtersReset)
+        assertEquals("the filters are this TV's and stay (SRCH)", 0, filtersReset)
         // The control left with the words; the remote is back on the (empty) field.
         rule.onAllNodesWithContentDescription("Clear search").assertCountEquals(0)
     }

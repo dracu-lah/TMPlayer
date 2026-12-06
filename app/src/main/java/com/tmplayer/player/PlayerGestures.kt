@@ -109,6 +109,8 @@ class PlayerGestures(
     private val onBoostSettled: (percent: Int) -> Unit = {},
     /** The finger went on past the device's maximum where there is no boost to go into: say so rather than do nothing. */
     private val onBoostBlocked: () -> Unit = {},
+    /** A volume drag begins at this level (0 to 2): where it starts from is not a crossing of 100 per cent. */
+    private val onVolumeBegin: (level: Float) -> Unit = {},
 ) {
 
     /** The viewer's settings for all of this; replaced when they are read off disk. */
@@ -474,6 +476,7 @@ class PlayerGestures(
                 if (!prefs.volumeGesture) return false
                 dragKind = DRAG_VOLUME
                 dragFrom = currentVolume()
+                onVolumeBegin(VolumeSwipe.spotAt(dragFrom, boostAllowed()).level)
             }
             TapZone.Centre -> return false
         }

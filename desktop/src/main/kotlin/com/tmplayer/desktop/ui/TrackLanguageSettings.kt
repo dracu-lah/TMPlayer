@@ -125,14 +125,20 @@ private fun OrderedLanguageRows(order: List<String>, change: (List<String>) -> U
         val name = TrackLanguages.name(code)
         Setting(name, "${s.tracksLanguageOrder}: ${at + 1} / ${order.size}", icon = TmIcons.Language) {
             Row(verticalAlignment = Alignment.CenterVertically) {
-                IconButton(onClick = { change(LanguageOrder.move(order, code, -1)) }, enabled = at > 0) {
-                    Icon(TmIcons.ChevronUp, contentDescription = "${s.tracksMoveUp}: $name", modifier = Modifier.size(20.dp))
+                com.tmplayer.ui.components.IconTip(s.tracksMoveUp) {
+                    IconButton(onClick = { change(LanguageOrder.move(order, code, -1)) }, enabled = at > 0) {
+                        Icon(TmIcons.ChevronUp, contentDescription = "${s.tracksMoveUp}: $name", modifier = Modifier.size(20.dp))
+                    }
                 }
-                IconButton(onClick = { change(LanguageOrder.move(order, code, 1)) }, enabled = at < order.size - 1) {
-                    Icon(TmIcons.ChevronDown, contentDescription = "${s.tracksMoveDown}: $name", modifier = Modifier.size(20.dp))
+                com.tmplayer.ui.components.IconTip(s.tracksMoveDown) {
+                    IconButton(onClick = { change(LanguageOrder.move(order, code, 1)) }, enabled = at < order.size - 1) {
+                        Icon(TmIcons.ChevronDown, contentDescription = "${s.tracksMoveDown}: $name", modifier = Modifier.size(20.dp))
+                    }
                 }
-                IconButton(onClick = { change(LanguageOrder.remove(order, code)) }) {
-                    Icon(TmIcons.Close, contentDescription = "${s.commonRemove}: $name", modifier = Modifier.size(20.dp))
+                com.tmplayer.ui.components.IconTip(s.commonRemove) {
+                    IconButton(onClick = { change(LanguageOrder.remove(order, code)) }) {
+                        Icon(TmIcons.Close, contentDescription = "${s.commonRemove}: $name", modifier = Modifier.size(20.dp))
+                    }
                 }
             }
         }

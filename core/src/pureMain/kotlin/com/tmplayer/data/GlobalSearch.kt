@@ -47,6 +47,9 @@ enum class SearchQuality(val tag: String?) {
 /** The order of the results. Only [BestMatch] is Telegram's question; the rest reorder what came back. */
 enum class SearchSort { BestMatch, Newest, BestQuality, Largest }
 
+/** Which cards the kind chip keeps: every card, the ones that are not a show's, or a show's episodes alone. */
+enum class SearchKind { All, Videos, Shows }
+
 /** The filter chips over the results. The defaults are what a search with no chip touched asks. */
 data class SearchFilters(
     val chatType: SearchChatType = SearchChatType.All,
@@ -55,15 +58,47 @@ data class SearchFilters(
     val hideSmall: Boolean = false,
     /** On by default: somebody looking for a video does not care which list its chat was filed in. */
     val includeArchived: Boolean = true,
+    /** Videos or shows only (SRCH, 2026-12-06): screens the answer, never asks Telegram again. */
+    val kind: SearchKind = SearchKind.All,
 ) {
     val isDefault: Boolean get() = this == SearchFilters()
 
     /** What changes the question put to Telegram, as opposed to what only screens its answer. */
     val serverSide: Pair<SearchChatType, Boolean> get() = chatType to includeArchived
+
+    /**
+     * The filters as one short line for the device's settings (remembered per device, SRCH):
+     * `kind,chatType,quality,hideSmall,includeArchived` by name. [decode] reads it back.
+     */
+    fun encode(): String = listOf(kind.name, chatType.name, quality.name, hideSmall, includeArchived).joinToString(",")
+
+    companion object {
+        /** The longest stored line read: anything longer is not ours. */
+        private const val MAX_STORED = 200
+
+        /**
+         * [stored] read back, each part on its own: an unknown or missing part keeps its default,
+         * so a line from an older or newer build, cut short or garbage, never throws and never
+         * hides results by accident. Null or blank is the defaults.
+         */
+        fun decode(stored: String?): SearchFilters {
+            if (stored.isNullOrBlank() || stored.length > MAX_STORED) return SearchFilters()
+            val parts = stored.split(',')
+            fun part(i: Int) = parts.getOrNull(i)?.trim().orEmpty()
+            val d = SearchFilters()
+            return SearchFilters(
+                kind = SearchKind.entries.firstOrNull { it.name == part(0) } ?: d.kind,
+                chatType = SearchChatType.entries.firstOrNull { it.name == part(1) } ?: d.chatType,
+                quality = SearchQuality.entries.firstOrNull { it.name == part(2) } ?: d.quality,
+                hideSmall = part(3).toBooleanStrictOrNull() ?: d.hideSmall,
+                includeArchived = part(4).toBooleanStrictOrNull() ?: d.includeArchived,
+            )
+        }
+    }
 }
 
 /** A client side filter that left nothing, named so the empty state can say which and offer to clear it. */
-enum class HidingFilter { Quality, SmallClips, ChatType, Archived }
+enum class HidingFilter { Quality, SmallClips, ChatType, Archived, Kind }
 
 /**
  * What was typed, read: the words to send Telegram, and a quality that acts as a filter.
@@ -630,8 +665,13 @@ object GlobalSearch {
      */
     fun filter(groups: List<ResultGroup>, filters: SearchFilters, query: SearchQuery? = null): List<ResultGroup> {
         val quality = filters.quality.takeIf { it != SearchQuality.Any } ?: query?.quality ?: SearchQuality.Any
-        if (quality == SearchQuality.Any && !filters.hideSmall) return groups
-        return groups.mapNotNull { group ->
+        val kinds = when (filters.kind) {
+            SearchKind.All -> groups
+            SearchKind.Videos -> groups.filter { it.show == null }
+            SearchKind.Shows -> groups.filter { it.show != null }
+        }
+        if (quality == SearchQuality.Any && !filters.hideSmall) return kinds
+        return kinds.mapNotNull { group ->
             val kept = group.copies.filter { copy ->
                 (quality.tag == null || qualityOf(copy) == quality.tag) &&
                     (!filters.hideSmall || SizeFilter.matches(copy.sizeBytes, SizeFilter.CLIP_MIN, SizeFilter.DEFAULT_MAX))
@@ -658,6 +698,7 @@ object GlobalSearch {
         return buildList {
             if (filters.quality != SearchQuality.Any && filter(groups, SearchFilters(quality = filters.quality)).isEmpty()) add(HidingFilter.Quality)
             if (filters.hideSmall && filter(groups, SearchFilters(hideSmall = true)).isEmpty()) add(HidingFilter.SmallClips)
+            if (filters.kind != SearchKind.All && filter(groups, SearchFilters(kind = filters.kind)).isEmpty()) add(HidingFilter.Kind)
             if (isEmpty() && filters.quality != SearchQuality.Any && filters.hideSmall) {
                 add(HidingFilter.Quality)
                 add(HidingFilter.SmallClips)

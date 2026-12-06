@@ -775,6 +775,10 @@ fun MediaGridScreen(
             val idleStopped = filterLabel == null && !list.endReached && !list.loadingMore && feed.isNotEmpty() &&
                 !com.tmplayer.data.VideoFaceting.mayLoadIdle(idleLoads)
             val keepLooking = filterLabel != null && !list.endReached && autoPages >= com.tmplayer.data.VideoFaceting.AUTO_PAGES
+            // Where the remote goes when a Keep looking button it stood on goes away (see [KeepLookingFocus]).
+            val looking = remember(chatId) { KeepLookingFocus() }
+            val landing = remember { FocusRequester() }
+            val lookFrom = { action: () -> Unit -> { looking.pressed(shelf.size, lastTile.value?.key); action() } }
             val filterNote = (filterLabel != null && !hidesAll && (filterHidden > 0 || filterUnknown > 0)) || (filterPaused && filtersOn && grouping)
             // Self-destructing videos are left out (only Telegram opens them): a quiet line says so.
             val selfDestructing by viewModel.selfDestructing.collectAsStateWithLifecycle()
@@ -794,7 +798,7 @@ fun MediaGridScreen(
                         onShowThem = { filterPaused = true },
                         onFilterAgain = { filterPaused = false },
                         onClear = clearFilter,
-                        onKeepLooking = if (keepLooking) ({ autoPages = 0; viewModel.loadMore() }) else null,
+                        onKeepLooking = if (keepLooking) lookFrom { autoPages = 0; viewModel.loadMore() } else null,
                         modifier = Modifier.padding(horizontal = if (touch) 4.dp else 0.dp).padding(bottom = 6.dp),
                     )
                 }
@@ -879,7 +883,8 @@ fun MediaGridScreen(
             // Home, where it would be the first thing on screen.
             OnlineMetaInvite(onAnswered = { if (!touch) { val _ = runCatching { firstItem.requestFocus() } } })
             fun focusOf(entry: ShelfEntry): Modifier {
-                val first = if (entry.key == firstKey) Modifier.focusRequester(firstItem) else Modifier
+                val lands = if (entry.key == looking.landKey) Modifier.focusRequester(landing) else Modifier
+                val first = (if (entry.key == firstKey) Modifier.focusRequester(firstItem) else Modifier).then(lands)
                 if (entry.key !in firstRowKeys) return first
                 return first.onFocusChanged { state ->
                     if (state.isFocused) {
@@ -952,7 +957,7 @@ fun MediaGridScreen(
                             FilterHidesAll(
                                 message = s.gridFilterHidesAll(filterTotal, filterLabel.orEmpty()),
                                 onClear = clearFilter,
-                                onKeepLooking = if (keepLooking) ({ autoPages = 0; viewModel.loadMore() }) else null,
+                                onKeepLooking = if (keepLooking) lookFrom { autoPages = 0; viewModel.loadMore() } else null,
                                 takeFocus = !typingNow,
                             )
                         }
@@ -1095,7 +1100,7 @@ fun MediaGridScreen(
                         item(key = "idle-stop", span = { GridItemSpan(maxLineSpan) }, contentType = "search-note") {
                             SearchNoteRow(
                                 s.gridFilterBudget(count = list.items.size),
-                                onDeeper = {
+                                onDeeper = lookFrom {
                                     idleLoads = 0
                                     viewModel.loadMore()
                                 },
@@ -1104,7 +1109,7 @@ fun MediaGridScreen(
                     }
                     // A search that read only the newest part of the chat says so, with Keep looking.
                     if (!list.loadingMore && feed.isNotEmpty()) {
-                        searchNoteItem(list.searchNote, if (list.canSearchDeeper) viewModel::searchDeeper else null)
+                        searchNoteItem(list.searchNote, if (list.canSearchDeeper) lookFrom(viewModel::searchDeeper) else null)
                     }
                     // Small videos left out by "Hide small clips": said where the chat ends, with Show them.
                     smallHiddenItem(shownHidden, exact = list.endReached, onShow = { showAllThisVisit = true })
@@ -1351,6 +1356,56 @@ fun MediaGridScreen(
                 },
                 scrollTo = scrollToTile,
             )
+
+            // Keep looking pressed: the button it was pressed on goes away while the next pages are read
+            // (the note and the buttons are rebuilt), which sent the remote to the back arrow (Mi TV,
+            // 2026-12-06). Put it back on the tile it last stood on at once, and on the first video
+            // the reading added when it has finished, unless the remote was moved meanwhile.
+            val latestShelf by rememberUpdatedState(shelf)
+            val latestList by rememberUpdatedState(list)
+            LaunchedEffect(looking.from, listHasFocus) {
+                if (touch || !looking.pending || looking.holding || listHasFocus) return@LaunchedEffect
+                delay(FOCUS_SETTLE_MS)
+                if (listHasFocus) return@LaunchedEffect
+                val key = looking.holder
+                looking.landKey = key ?: latestShelf.firstOrNull()?.key
+                withFrameNanos { }
+                val placed = runCatching { landing.requestFocus() }.isSuccess
+                if (!placed) {
+                    // Scrolled out of the composed rows: the first tile does as well as any.
+                    runCatching { firstItem.requestFocus() }
+                }
+                looking.holding = true
+            }
+            LaunchedEffect(looking.from) {
+                val from = looking.from
+                if (from < 0) return@LaunchedEffect
+                withTimeoutOrNull(KEEP_LOOKING_WAIT_MS) {
+                    snapshotFlow { latestList.loadingMore || latestShelf.size > from }.first { it }
+                    snapshotFlow { latestList.loadingMore }.first { !it }
+                }
+                delay(FOCUS_SETTLE_MS)
+                val next = KeepLookingFocus.landingKey(
+                    shelf = latestShelf.map { it.key },
+                    from = from,
+                    holding = looking.holding,
+                    holder = looking.holder,
+                    standingOn = lastTile.value?.key,
+                )
+                if (next != null) {
+                    looking.landKey = next
+                    if (!touch) {
+                        // A new card below the fold is brought in first, as Back to a tile is (scrollToTile).
+                        if (runCatching { withFrameNanos { }; landing.requestFocus() }.isFailure) {
+                            if (scrollToTile(next)) {
+                                delay(FOCUS_SETTLE_MS)
+                                val _ = runCatching { landing.requestFocus() }
+                            }
+                        }
+                    }
+                }
+                looking.done()
+            }
 
             // Fetch the next page well before the user reaches the bottom row: two rows ahead.
             val nearEnd by remember(list.items.size, columns, feed) {
@@ -3106,6 +3161,8 @@ internal fun MediaArt(
                 meta.value,
                 Modifier.align(Alignment.BottomEnd).padding(end = inset, bottom = inset + if (fraction > 0f) 6.dp else 0.dp),
                 compact = compact,
+                // The television's Compact poster is too narrow for a site's mark beside the figure: "7." for 7.6 (Mi TV, 2026-12-06).
+                markless = tinyCovers(),
             )
         }
         if (selected != null) {
@@ -3220,7 +3277,9 @@ private fun MetaLine(
 ) {
     val s = LocalStrings.current
     // Worked out once per change of what it says, not on every composition of the tile.
-    val facts = remember(item, watched, finished, poster, s) {
+    val tiny = tinyCovers()
+    val facts = remember(item, watched, finished, poster, s, tiny) {
+        val copies = com.tmplayer.data.VideoCopies.versionCount(item)
         val year = if (poster) item.parsedName.year else null
         val duration = s.formatter.duration(item.durationSec.toLong())
         // A tile standing for several copies says how many rather than one copy's size.
@@ -3229,6 +3288,7 @@ private fun MetaLine(
             ?.takeIf { it.positionMs > 0 }
             ?.let { s.gridStoppedAt(s.formatter.clock(it.positionMs)) }
             ?: s.commonWatched.takeIf { finished }
+        if (poster && tiny) return@remember listOfNotNull(tinyPosterFact(copies, size, year?.toString()))
         listOfNotNull(
             year?.toString(),
             // A poster is narrow: the year and the size or the copies say most, and the detail the rest.
@@ -3249,6 +3309,18 @@ private fun MetaLine(
     }
     TileCaption(text, style, ink, description = spoken)
 }
+
+/** The television's Compact cover size: a poster about 100 dp wide, where a caption and a badge have to give way. */
+@Composable
+internal fun tinyCovers(): Boolean = !isTouch() && com.tmplayer.ui.theme.LocalCoverSize.current == com.tmplayer.data.CoverSize.Compact
+
+/**
+ * The one fact a Compact television poster's caption has room for (about 100 dp: "2001 · 467 MB"
+ * came out "2001 · 467 ...", "2005 · 8 versions" "8 ver...", Mi TV 2026-12-06): "8 versions" for a
+ * tile standing for several copies ([size] is that text then), else the year, else the size.
+ */
+internal fun tinyPosterFact(copies: Int, size: String, year: String?): String? =
+    if (copies > 1) size.ifEmpty { null } else year ?: size.ifEmpty { null }
 
 /** No overscan to clear on a phone, so the margin is only what keeps art off the bezel. */
 internal val TOUCH_EDGE = 16.dp
@@ -3292,6 +3364,56 @@ private const val REFRESH_TIMEOUT_MS = 20_000L
 
 /** How long a gap in focus has to last before the name strip counts it as having left. */
 private const val FOCUS_SETTLE_MS = 150L
+
+/** The longest the remote is kept for a Keep looking that read nothing back. */
+private const val KEEP_LOOKING_WAIT_MS = 30_000L
+
+/**
+ * The remote's place across a Keep looking press (TV): the button it stood on is rebuilt while the
+ * pages are read, so the grid holds the remote on the tile it last stood on ([holder]) and, once the
+ * reading ended, moves it to the first video it added ([landingKey]). [landKey] is the tile that
+ * carries the grid's landing requester.
+ */
+internal class KeepLookingFocus {
+    /** The videos the grid held when the button was pressed, or -1 while none is waiting. */
+    var from by mutableIntStateOf(-1)
+        private set
+    var holder by mutableStateOf<String?>(null)
+        private set
+
+    /** The remote has been put on [holder] (it had gone from the grid). */
+    var holding by mutableStateOf(false)
+    var landKey by mutableStateOf<String?>(null)
+
+    val pending: Boolean get() = from >= 0
+
+    fun pressed(loaded: Int, standingOn: String?) {
+        from = loaded
+        holder = standingOn
+        holding = false
+        landKey = null
+    }
+
+    fun done() {
+        from = -1
+        holder = null
+        holding = false
+        landKey = null
+    }
+
+    companion object {
+        /**
+         * The tile to put the remote on when the reading ended: the first video added after the [from]
+         * that were there, but only when the grid had to put the remote back ([holding]) and it still
+         * stands where it was put ([standingOn] is the [holder]). Null leaves the remote alone: it was
+         * never lost, or the viewer moved it, or nothing came.
+         */
+        fun landingKey(shelf: List<String>, from: Int, holding: Boolean, holder: String?, standingOn: String?): String? {
+            if (!holding || from < 0 || standingOn != holder) return null
+            return shelf.getOrNull(from)
+        }
+    }
+}
 
 /** The grid's listing once arranged: the entries in order, the caption lines to skip, and which are posters. */
 internal data class Shelved(

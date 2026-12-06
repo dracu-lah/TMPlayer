@@ -19,6 +19,12 @@ data class VlcOptions(
      * margin is in pixels of a picture whose size is not known yet.
      */
     val subtitleStyle: SubtitleStyle = SubtitleStyle(),
+    /**
+     * The audio output libVLC opens. [VlcAudioOutput.Auto] leaves the choice to libVLC; the others name
+     * their module first and the other one after it, so a failed output falls to the next one inside
+     * the library (Mi TV, 2026-12-06: "failed to create audio output", video 28 s late).
+     */
+    val audioOutput: VlcAudioOutput = VlcAudioOutput.Auto,
 ) {
     fun arguments(): ArrayList<String> = arrayListOf(
         // Speed changes keep the pitch, as ExoPlayer's do.
@@ -30,6 +36,7 @@ data class VlcOptions(
         // Only the subtitle files the player hands over: never a search of the download folder.
         "--no-sub-autodetect-file",
     ).also {
+        audioOutput.argument?.let(it::add)
         // The size the app's own subtitles start at (16 lines of text per height at Medium), the look on top, and the system's fonts for any script.
         it.addAll(styleArguments(subtitleStyle))
     }
@@ -67,5 +74,50 @@ data class VlcOptions(
         const val CACHE_MS = 3_000
         const val LOW_CACHE_MS = 1_500
         const val FILE_CACHE_MS = 600
+    }
+}
+
+/**
+ * Which libVLC audio output opens ([VlcOptions.audioOutput]). The module names are libVLC 3's own
+ * for Android (`android_audiotrack`, `opensles_android`); [Auto] is what libVLC picks by itself,
+ * AudioTrack in practice, so the retry after a start that never got Ready ([EngineStartWatch]) goes
+ * to [OpenSles] first and back to [AudioTrack] after that.
+ */
+enum class VlcAudioOutput(val key: String, val argument: String?) {
+    Auto("auto", null),
+    AudioTrack("audiotrack", "--aout=android_audiotrack,opensles_android"),
+    OpenSles("opensles", "--aout=opensles_android,android_audiotrack"),
+    ;
+
+    /** The one to try when this one did not get the video going. */
+    fun other(): VlcAudioOutput = if (this == OpenSles) AudioTrack else OpenSles
+
+    companion object {
+        /** The stored key; anything unknown or missing is [Auto]. */
+        fun from(stored: String?): VlcAudioOutput = entries.firstOrNull { it.key == stored?.trim() } ?: Auto
+    }
+}
+
+/**
+ * The audio output that got VLC going on this device, kept for the next start so the retry is paid
+ * once. Nothing is stored until a retried output reached Ready.
+ */
+object VlcAudioOutputStore {
+    private const val FILE = "engine"
+    private const val KEY = "vlc_aout"
+
+    @Volatile
+    private var current: VlcAudioOutput? = null
+
+    fun get(context: android.content.Context): VlcAudioOutput = current ?: run {
+        val stored = runCatching { context.applicationContext.getSharedPreferences(FILE, android.content.Context.MODE_PRIVATE).getString(KEY, null) }.getOrNull()
+        VlcAudioOutput.from(stored).also { current = it }
+    }
+
+    fun set(context: android.content.Context, output: VlcAudioOutput) {
+        current = output
+        val _ = runCatching {
+            context.applicationContext.getSharedPreferences(FILE, android.content.Context.MODE_PRIVATE).edit().putString(KEY, output.key).apply()
+        }
     }
 }

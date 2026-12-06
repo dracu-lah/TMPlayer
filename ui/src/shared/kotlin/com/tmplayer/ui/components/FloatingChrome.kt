@@ -93,6 +93,23 @@ object FloatingChrome {
     val DesktopSlot = 88.dp
     val DesktopBarGap = 12.dp
 
+    /**
+     * The account's picture on the desktop's bar, which has no caption to say who it is, so it is a
+     * size up from the places' 28 dp icons (it was a 22 dp picture in a 28 dp ring, 2026-12-06): a
+     * [Avatar] circle (the ring, a [AvatarGap] of air and the picture, [AvatarPicture]) in a full
+     * [AvatarTarget] touch target, centred on the bar's own centre line. The update dot sits on
+     * the circle's rim at 45 degrees, [AvatarDot] across.
+     */
+    val Avatar = 40.dp
+    val AvatarTarget = 48.dp
+    val AvatarRing = 2.dp
+    val AvatarGap = 2.dp
+    val AvatarPicture = Avatar - (AvatarRing + AvatarGap) * 2
+    val AvatarDot = 9.dp
+
+    /** The desktop chat page's margin from the window's top, foot and start edge, for every floating piece on it. */
+    val DesktopMargin = 16.dp
+
     /** Between the sticky bar and the navigation bar (or the keyboard). */
     val Margin = 12.dp
 
@@ -293,6 +310,37 @@ fun StickyActionBar(
             verticalAlignment = Alignment.CenterVertically,
             content = content,
         )
+    }
+}
+
+/**
+ * A row whose children are all as wide as the widest, with [gap] between them, so the centres of
+ * a bar's captioned buttons are evenly spaced whatever each caption's width (a longer word in
+ * another language, a larger font) and the bar reads level. Each child still keeps its own least
+ * width ([FloatingBarIcon]'s slot). Mirrored in a right-to-left layout; the children stand on one
+ * centre line.
+ */
+@Composable
+fun EqualWidthRow(gap: Dp, modifier: Modifier = Modifier, content: @Composable () -> Unit) {
+    androidx.compose.ui.layout.Layout(content, modifier) { measurables, constraints ->
+        val gapPx = gap.roundToPx()
+        val room = if (constraints.hasBoundedHeight) constraints.maxHeight else androidx.compose.ui.unit.Constraints.Infinity
+        val wide = measurables.maxOfOrNull { it.maxIntrinsicWidth(room) } ?: 0
+        val width = if (constraints.hasBoundedWidth && measurables.isNotEmpty()) {
+            // Never wider than the row has room for: the children then share what there is.
+            minOf(wide, ((constraints.maxWidth - gapPx * (measurables.size - 1)) / measurables.size).coerceAtLeast(0))
+        } else wide
+        val fixed = androidx.compose.ui.unit.Constraints(minWidth = width, maxWidth = width, minHeight = 0, maxHeight = constraints.maxHeight)
+        val placeables = measurables.map { it.measure(fixed) }
+        val height = (placeables.maxOfOrNull { it.height } ?: 0).coerceIn(constraints.minHeight, constraints.maxHeight)
+        val total = (width * placeables.size + gapPx * (placeables.size - 1).coerceAtLeast(0)).coerceIn(constraints.minWidth, constraints.maxWidth)
+        layout(total, height) {
+            var x = 0
+            for (placeable in placeables) {
+                placeable.placeRelative(x, (height - placeable.height) / 2)
+                x += width + gapPx
+            }
+        }
     }
 }
 

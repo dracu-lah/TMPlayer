@@ -136,15 +136,20 @@ fun rememberSkeletonLabelDue(key: Any?): Boolean {
  *
  * Deliberately slow. This is watched from three metres away, where a quick pulse stops reading as
  * "content is on its way" and starts reading as a fault in the picture.
+ *
+ * [raised] draws a step up the tonal scale ([Tone.surfaceHigh] swept with [Tone.surfaceHighest]),
+ * for placeholders that sit on a card of [Tone.surface] (a detail row's poster and words), where
+ * the usual tone would be the card's own colour and only the band would show.
  */
 @Composable
-fun rememberShimmer(): Shimmer {
-    val base = Tone.surface
-    val band = Tone.surfaceHigh
-    // Reduce motion (CP68), and always on a television: the placeholders stand still, drawn once.
-    // A sweep on a TV stick repainted every placeholder on screen every frame while a screen was
-    // loading, the time the stick has least to spare.
-    if (com.tmplayer.ui.theme.Motion.reduced || com.tmplayer.ui.theme.Motion.television) {
+fun rememberShimmer(raised: Boolean = false): Shimmer {
+    val base = if (raised) Tone.surfaceHigh else Tone.surface
+    val band = if (raised) Tone.surfaceHighest else Tone.surfaceHigh
+    // Wherever motion is not allowed (Reduce motion, CP68; the system's animations off; a low-end
+    // device), and always on a television: the placeholders stand still, drawn once. A sweep on a
+    // TV stick repainted every placeholder on screen every frame while a screen was loading, the
+    // time the stick has least to spare.
+    if (!com.tmplayer.ui.theme.rememberMotionAllowed() || com.tmplayer.ui.theme.Motion.television) {
         return remember(base) { Shimmer(null, listOf(base, base, base)) }
     }
     val transition = rememberInfiniteTransition(label = "shimmer")
@@ -461,7 +466,13 @@ private fun rowsToFill(height: Dp, step: Dp): Int {
     return ((height / step).toInt() + 1).coerceIn(1, MAX_ROWS)
 }
 
-private const val SWEEP_MS = 1_400
+/**
+ * One sweep of the band across a placeholder: slow and steady (UX polish, 2026-12-06: a slow
+ * shimmer is felt as a shorter wait than a quick one).
+ */
+const val SHIMMER_SWEEP_MS = 1_600
+
+private const val SWEEP_MS = SHIMMER_SWEEP_MS
 
 /** A ceiling on the row count, so a very tall window cannot ask for a hundred placeholders. */
 private const val MAX_ROWS = 12

@@ -69,4 +69,12 @@ class LoadingChipTest {
         }
         assertEquals(listOf(false, false, false, true, true, true, true, false, false, false), seen)
     }
+
+    @Test
+    fun `a native engine that plays is never Loading, a starting one is, a download always shows`() {
+        // Mi TV 2026-12-06: VLC playing, "Loading 33%" up for minutes (ExoPlayer's player was null, so "starting" stayed true).
+        assertFalse(LoadingChip.sideEngineShows(realDownload = false, starting = false))
+        assertTrue(LoadingChip.sideEngineShows(realDownload = false, starting = true))
+        assertTrue(LoadingChip.sideEngineShows(realDownload = true, starting = false))
+    }
 }

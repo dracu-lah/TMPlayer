@@ -39,8 +39,44 @@
   --r-xl: 28px;
 
   --font: system-ui, -apple-system, "Segoe UI", Roboto, "Noto Sans", Ubuntu, sans-serif;
-  --fast: 150ms;
+  --fast: 100ms;
   --ease: cubic-bezier(.2, 0, 0, 1);
+
+  /* Motion, shape and layout tokens (ui/.../theme/Motion.kt and Tokens.kt; rules in docs/agents/motion.md).
+     Three durations and nothing longer; zeroed below where motion is reduced. */
+  --dur-fast: 100ms;
+  --dur-normal: 200ms;
+  --dur-slow: 300ms;
+  --ease-standard: cubic-bezier(.2, 0, 0, 1);
+  --ease-decelerate: cubic-bezier(.05, .7, .1, 1);
+  --ease-accelerate: cubic-bezier(.3, 0, .8, .15);
+  --press-scale: .97;
+  --focus-scale: 1.05;
+  --rise: 8px;
+  --stagger: 25ms;
+  --sweep: 1.6s;
+  --r-poster: 12px;
+  --space-1: 4px;
+  --space-2: 8px;
+  --space-3: 12px;
+  --space-4: 16px;
+  --space-5: 20px;
+  --space-6: 24px;
+  --space-8: 32px;
+  --space-10: 40px;
+  --space-12: 48px;
+  --gutter-compact: 16px;
+  --gutter-medium: 24px;
+  --gutter-expanded: 32px;
+  --tv-safe-x: 5vw;
+  --tv-safe-y: 5vh;
+  --icon-s: 16px;
+  --icon-m: 20px;
+  --icon: 24px;
+  --icon-l: 32px;
+  --icon-hero: 48px;
+  --press-layer: color-mix(in srgb, var(--fg) 10%, transparent);
+  --hover-layer: color-mix(in srgb, var(--fg) 8%, transparent);
 }
 /* A TV is dark by default (plan 8.5): System there means Dark, as the TV app has it. */
 @media (prefers-color-scheme: light) {
@@ -159,6 +195,23 @@ main.page:focus, main.page h1:focus { outline: none; }
 .save-line.over .save-name { color: var(--muted); }
 /* Recent searches (WP-59): chips under an empty search box. */
 .search-recents { display: grid; gap: 8px; margin: 8px 0 16px; }
+/* Searching the added chats one by one (2026-12-06): a thin still bar, and result-shaped rows while nothing is listed yet. */
+.search-progress { display: block; width: 100%; height: 2px; margin: 4px 0 0; border: 0; appearance: none; background: var(--surface-high); }
+.search-progress::-webkit-progress-bar { background: var(--surface-high); }
+.search-progress::-webkit-progress-value { background: var(--accent); }
+.search-progress::-moz-progress-bar { background: var(--accent); }
+.search-skeleton { display: grid; gap: 12px; margin: 8px 0 16px; }
+.search-skeleton-row { display: flex; gap: 12px; align-items: flex-start; }
+.search-skeleton-row > i { flex: none; width: 64px; aspect-ratio: 2 / 3; border-radius: 8px; }
+.search-skeleton-row > span { display: grid; gap: 8px; flex: 1; padding-top: 6px; }
+.search-skeleton-row > span > i { height: 14px; width: 70%; border-radius: 6px; }
+.search-skeleton-row > span > i + i { height: 10px; width: 45%; }
+.search-skeleton i { display: block; background: var(--surface-high); animation: waiting 1.6s ease-in-out infinite alternate; }
+@media (prefers-reduced-motion: reduce) {
+  html:not([data-motion="full"]) .search-skeleton i { animation: none; }
+}
+/* The same, when Reduce motion is On in Settings (WP-60). */
+html[data-motion="reduce"] .search-skeleton i { animation: none; }
 .search-recents-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
 .search-recents h2 { font-size: 1rem; line-height: 1.5rem; font-weight: 500; }
 .search-recents-list { display: flex; flex-wrap: wrap; gap: 8px; list-style: none; margin: 0; padding: 0; }
@@ -237,6 +290,8 @@ input:not([type=range]):not([type=radio]):not([type=checkbox]):focus { border-co
 }
 .nav-cells {
   --cell-w: 68px; --cell-h: 50px; --gap: 6px;
+  /* The account's picture has no caption to say who it is: the apps' FloatingChrome.Avatar (40, the ring included) in a 48 touch target. */
+  --avatar: 40px; --avatar-target: 48px; --avatar-ring: 2px;
   position: relative; display: flex; gap: var(--gap); padding: 6px;
   background: var(--menu); border: 1px solid var(--line); border-radius: 999px; box-shadow: var(--shadow);
   pointer-events: auto;
@@ -258,12 +313,13 @@ input:not([type=range]):not([type=radio]):not([type=checkbox]):focus { border-co
 .nav-cell:active { transform: scale(.92); }
 .nav-cell:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
 .nav-glyph { width: 28px; height: 28px; display: grid; place-items: center; }
+.nav-glyph.picture { width: min(var(--avatar-target), var(--cell-h)); height: min(var(--avatar-target), var(--cell-h)); }
 .nav-label { font-size: max(12px, min(0.75rem, 15px)); line-height: 1.2; font-weight: 500; letter-spacing: .1px; color: var(--muted); max-width: 100%; padding: 0 4px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .nav-cell[aria-current] { color: var(--accent); }
 .nav-cell[aria-current] .nav-label { color: var(--accent); font-weight: 600; }
 .nav-picture {
-  width: 28px; height: 28px; border-radius: 50%; display: grid; place-items: center;
-  border: 2px solid transparent; transition: border-color var(--fast);
+  width: var(--avatar); height: var(--avatar); border-radius: 50%; display: grid; place-items: center;
+  border: var(--avatar-ring) solid transparent; transition: border-color var(--fast);
   font-size: 0.75rem; font-weight: 600; color: var(--fg); background: var(--surface-high);
 }
 .nav-picture.ringed { border-color: var(--accent); }
@@ -1641,3 +1697,40 @@ html[data-motion="reduce"] .card-art img, html[data-motion="reduce"] .continue-i
   .recent-chip { border-color: CanvasText; }
   button.primary { border: 1px solid ButtonText; }
 }
+
+/*
+ * The shared motion pieces (UX1, 2026-12-06; docs/agents/motion.md). Logical properties only, so a
+ * right-to-left page mirrors. Reduced motion, from the system (unless Settings says Full) or from
+ * Settings, zeroes the durations, stops the sweep and drops the press scale and the rise.
+ */
+.skeleton {
+  display: block;
+  border-radius: var(--r-s);
+  background-color: var(--surface);
+  background-image: linear-gradient(90deg, var(--surface) 0%, var(--surface-high) 50%, var(--surface) 100%);
+  background-size: 200% 100%;
+  background-repeat: no-repeat;
+  animation: skeleton-sweep var(--sweep) linear infinite;
+}
+.skeleton.poster { aspect-ratio: 2 / 3; border-radius: var(--r-poster); }
+.skeleton.wide { aspect-ratio: 16 / 9; border-radius: var(--r-poster); }
+.skeleton.chip { block-size: 32px; inline-size: 72px; border-radius: var(--r-s); }
+.skeleton.line { block-size: .62lh; margin-block: .19lh; border-radius: var(--r-xs); }
+:dir(rtl) .skeleton, [dir="rtl"] .skeleton { animation-direction: reverse; }
+@keyframes skeleton-sweep { from { background-position: 150% 0; } to { background-position: -50% 0; } }
+.press { transition: transform var(--dur-fast) var(--ease-standard); }
+.press:active { transform: scale(var(--press-scale)); }
+.enter-fade { animation: enter-fade var(--dur-normal) var(--ease-decelerate) both; animation-delay: calc(min(var(--i, 0), 4) * var(--stagger)); }
+@keyframes enter-fade { from { opacity: 0; transform: translateY(var(--rise)); } }
+@media (prefers-reduced-motion: reduce) {
+  html:not([data-motion="full"]) { --dur-fast: 0ms; --dur-normal: 0ms; --dur-slow: 0ms; --press-scale: 1; --focus-scale: 1; --rise: 0px; --stagger: 0ms; }
+  html:not([data-motion="full"]) .skeleton { animation: none; background-image: none; }
+  html:not([data-motion="full"]) .enter-fade { animation: none; }
+}
+/* The same, when Reduce motion is On in Settings (WP-60). */
+html[data-motion="reduce"] { --dur-fast: 0ms; --dur-normal: 0ms; --dur-slow: 0ms; --press-scale: 1; --focus-scale: 1; --rise: 0px; --stagger: 0ms; }
+html[data-motion="reduce"] .skeleton { animation: none; background-image: none; }
+html[data-motion="reduce"] .enter-fade { animation: none; }
+/* A television's browser: a still skeleton, as the TV app has it, and no press scale (focus shows where the remote is). */
+:root[data-form="tv"] .skeleton { animation: none; background-image: none; }
+:root[data-form="tv"] .press:active { transform: none; }

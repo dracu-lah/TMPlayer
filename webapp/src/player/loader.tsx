@@ -92,7 +92,7 @@ export function OpeningLoader(props: { item: VideoItem; info: WatchInfo | null; 
                 {(src) => <img class="pc-loader-art" src={src} alt="" />}
             </Show>
             <div class="pc-loader-scrim" />
-            <button type="button" class="pc-loader-back" aria-label={t('common.back')} onClick={() => props.onClose()}>
+            <button type="button" class="pc-loader-back" aria-label={t('common.back')} title={t('common.back')} onClick={() => props.onClose()}>
                 <Icon icon={ArrowLeft02Icon} size={24} />
             </button>
             <div class="pc-loader-words">

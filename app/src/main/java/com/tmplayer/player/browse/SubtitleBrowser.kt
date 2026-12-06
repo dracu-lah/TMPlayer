@@ -109,9 +109,25 @@ class SubtitleBrowser(private val fs: BrowseFs, val roots: List<BrowseRoot>) {
         if (folders.size + files.size > MAX_SHOWN) {
             cut = true
             val shownFolders = folders.take(MAX_SHOWN)
-            return Listing.Ok(shownFolders, files.take(MAX_SHOWN - shownFolders.size), cut)
+            return Listing.Ok(shownFolders, existing(files.take(MAX_SHOWN - shownFolders.size)), cut)
         }
-        return Listing.Ok(folders, files, cut)
+        return Listing.Ok(folders, existing(files), cut)
+    }
+
+    /**
+     * The files that are really there, each once. A volume can still list a file after it was deleted,
+     * or the same file twice (Mi TV, 2026-12-06: "tm-test.srt" twice, one a stale copy): a file with no
+     * real path is left out, and two entries with the same real path show once. Looked at only for
+     * the files shown, never for the whole scan.
+     */
+    private fun existing(files: List<SubFile>): List<SubFile> {
+        val seen = HashSet<String>()
+        val out = ArrayList<SubFile>(files.size)
+        for (file in files) {
+            val real = fs.canonical(file.path)?.let(::trimEnd) ?: continue
+            if (seen.add(real)) out += file
+        }
+        return out
     }
 
     /**
@@ -295,7 +311,8 @@ class NioBrowseFs : BrowseFs {
         null
     }
 
-    override fun canonical(path: String): String? = runCatching { java.io.File(path).canonicalPath }.getOrNull()
+    // Null for a path that is not there: a volume may still list a file that was deleted, and canonicalPath alone says nothing of that.
+    override fun canonical(path: String): String? = runCatching { java.io.File(path).takeIf { it.exists() }?.canonicalPath }.getOrNull()
 
     override fun sizeOf(path: String): Long? = runCatching {
         val file = java.io.File(path)

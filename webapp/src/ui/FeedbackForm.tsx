@@ -531,7 +531,7 @@ function Thumbs(props: { shots: Shot[]; onRemove?: (index: number) => void }) {
                             <img src={urls()[i()]} alt={t('feedback.shots_preview', { number: i() + 1, total: props.shots.length })} width="84" height="84" />
                             <Show when={props.onRemove}>
                                 {(remove) => (
-                                    <button class="fb-thumb-x" type="button" aria-label={t('feedback.shots_remove', { number: i() + 1, total: props.shots.length })} onClick={() => remove()(i())}>
+                                    <button class="fb-thumb-x" type="button" aria-label={t('feedback.shots_remove', { number: i() + 1, total: props.shots.length })} title={t('feedback.shots_remove', { number: i() + 1, total: props.shots.length })} onClick={() => remove()(i())}>
                                         <svg viewBox="0 0 24 24" width="14" height="14" aria-hidden="true">
                                             <path d="M6 6l12 12M18 6L6 18" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" fill="none" />
                                         </svg>

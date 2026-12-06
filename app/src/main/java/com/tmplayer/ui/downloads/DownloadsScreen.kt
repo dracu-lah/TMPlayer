@@ -1337,15 +1337,20 @@ fun DownloadsScreen(
                         // While picking, the arrow leaves the selection rather than the screen: that
                         // is what Back does here, and the two must not disagree.
                         val backFocus = remember { MutableInteractionSource() }
-                        IconButton(
-                            onClick = { if (picking) leavePicking() else onBack() },
-                            interactionSource = backFocus,
-                            modifier = Modifier.tvFocusRing(backFocus, CircleShape),
+                        com.tmplayer.ui.components.IconTip(
+                            if (picking) L.downloadsLeaveSelection else L.commonBack,
+                            side = com.tmplayer.ui.components.TipSide.Below,
                         ) {
-                            Icon(
-                                if (picking) TmIcons.Close else TmIcons.ArrowBack,
-                                contentDescription = if (picking) L.downloadsLeaveSelection else L.commonBack,
-                            )
+                            IconButton(
+                                onClick = { if (picking) leavePicking() else onBack() },
+                                interactionSource = backFocus,
+                                modifier = Modifier.tvFocusRing(backFocus, CircleShape),
+                            ) {
+                                Icon(
+                                    if (picking) TmIcons.Close else TmIcons.ArrowBack,
+                                    contentDescription = if (picking) L.downloadsLeaveSelection else L.commonBack,
+                                )
+                            }
                         }
                     },
                     actions = {
@@ -2060,8 +2065,10 @@ internal fun DownloadCard(
             // (and Keep first, on an auto-saved video).
             if (tapToPlay) {
                 Box {
-                    IconButton(onClick = { menuOpen = true }) {
-                        Icon(TmIcons.MoreVert, contentDescription = s.commonMoreOptions, tint = MaterialTheme.colorScheme.onSurfaceVariant)
+                    com.tmplayer.ui.components.IconTip(s.commonMoreOptions) {
+                        IconButton(onClick = { menuOpen = true }) {
+                            Icon(TmIcons.MoreVert, contentDescription = s.commonMoreOptions, tint = MaterialTheme.colorScheme.onSurfaceVariant)
+                        }
                     }
                     com.tmplayer.ui.components.TmDropdownMenu(expanded = menuOpen, onDismissRequest = { menuOpen = false }) {
                         if (onKeep != null) {

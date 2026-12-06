@@ -42,7 +42,7 @@ object AccountKeys {
     val DEVICE: Set<String> = setOf(
         "player_hint_seen", "first_video_tip_dismissed", "tv_browse_hint_seen", "hints_seen", "online_meta_notice_dismissed",
         "online_meta_invite_seen", "open_last_chat", "download_before_playing", "autoplay_next", "detail_first",
-        "series_only_mine", "group_episode_versions", "compact_nav", "downmix_stereo", "volume_boost", "night_mode", "even_volume",
+        "series_only_mine", "group_episode_versions", "compact_nav", "downmix_stereo", "volume_boost", "volume_warning", "night_mode", "even_volume",
         "player_volume", "skip_silence", "background_audio", "pip_on_leave", "mini_player", "rewind_on_resume_ms",
         "wifi_only_downloads", "pause_downloads_while_playing", "save_mobile_data", "mobile_data",
         "remove_after_watching", "low_storage_mode", "download_root", "download_root_pending", "lighter_pictures",
@@ -53,7 +53,7 @@ object AccountKeys {
         "feedback_draft", "heavy_ask_skip", "app_pin", "app_pin_failures", "app_pin_wait_left_ms",
         "app_pin_wait_stamp", "app_lock_on_open", "app_lock_biometric", "kids_lock", "setup", "tour", "onboarding_steps", "history_tab", "history_sort",
         "downloads_sort", "theme_choice", "pure_black", "accent", "accent_custom", "app_typeface", "high_contrast",
-        "language", "language_announced", "last_seen_version", "dynamic_colour", "ui_scale", "ui_scale_tentative", "scan_then_jump", "video_scale", "video_layout", "tv_cover_size",
+        "language", "language_announced", "last_seen_version", "dynamic_colour", "ui_scale", "ui_scale_tentative", "scan_then_jump", "video_scale", "video_layout", "tv_cover_size", "search_filters",
         "remember_searches", "update_notify", "update_last_check", "update_skipped_version", "update_snoozed_until",
         "update_popup_shown", "update_test_versions", "update_auto_install", "update_auto_tried",
         "update_silent_refused", "update_installing", "support_first_seen", "support_snoozed_until", "support_never",

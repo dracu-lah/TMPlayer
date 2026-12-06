@@ -90,6 +90,7 @@ import com.tmplayer.data.start
 import com.tmplayer.data.pauseAll
 import com.tmplayer.data.resume
 import com.tmplayer.data.Failures
+import com.tmplayer.data.HintIds
 import com.tmplayer.data.FormFactor
 import com.tmplayer.data.DeviceQuirks
 import com.tmplayer.data.RemoteQuirks
@@ -2309,8 +2310,8 @@ class PlayerActivity : FragmentActivity(), TrackPickerHost {
             // A long press on it opens every shape as a page (T5); More carries no second line for them.
             onShapes = { controls?.let { showShapesPage(it.shapeAnchor()) } },
             onLock = ::lockScreen,
-            // Back and forward beside play (R5): ten seconds each way, the figure on the button.
-            onSeekButton = { forward -> jumpFromRemote(forward, fixedStepMs = Skip.BUTTON_MS) },
+            // Back and forward beside play (R5): the "Double tap to jump" step on a phone, ten on a television, the figure on the button.
+            onSeekButton = { forward -> jumpFromRemote(forward, fixedStepMs = seekButtonMs()) },
             // Icons only (user, 2026-11-19): the words under the six icons ([ControlLabels]) are not
             // shown on any opening; [showLabels] stays at its default, false.
             onBack = ::finish,
@@ -2325,7 +2326,16 @@ class PlayerActivity : FragmentActivity(), TrackPickerHost {
         controls?.previewArt = scrubArt.takeIf { Trickplay.PICTURES_SHOWN }
         // The text answers (and the resume offer) on both devices; the touch feedback around them
         // only ever fires from the phone's gestures.
-        feedback = PlayerFeedback(findViewById(R.id.player_root), findViewById(R.id.overlay_container))
+        feedback = PlayerFeedback(findViewById(R.id.player_root), findViewById(R.id.overlay_container)).also { fb ->
+            fb.volumeBoostApplied = { swipeBoostAllowed() }
+            fb.volumeWarningFirstTime = { !volumeWarningSeen }
+            fb.onVolumeWarningShown = {
+                if (!volumeWarningSeen) {
+                    volumeWarningSeen = true
+                    lifecycleScope.launch { val _ = runCatching { settings.markHintSeen(HintIds.VOLUME_WARNING) } }
+                }
+            }
+        }
         // A tap on the brightness pill goes back to the system's level (WP-27).
         feedback?.onBrightnessReset = { setBrightness(TouchPrefs.BRIGHTNESS_SYSTEM) }
         morePanel = PlayerMorePanel(this, findViewById(R.id.player_root), moreHost)
@@ -2799,6 +2809,8 @@ class PlayerActivity : FragmentActivity(), TrackPickerHost {
             val trackPrefsRead = async { runCatching { settings.trackPreferencesNow() }.getOrDefault(TrackPreferences()) }
             val downmixRead = async { runCatching { settings.downmixChoiceNow() }.getOrNull() }
             val boostRead = async { runCatching { settings.volumeBoostNow() }.getOrDefault(false) }
+            val warnRead = async { runCatching { settings.volumeWarningNow() }.getOrDefault(true) }
+            val warnSeenRead = async { runCatching { settings.hintSeenNow(HintIds.VOLUME_WARNING) }.getOrDefault(true) }
             val scanRead = async { runCatching { settings.scanThenJumpNow() }.getOrDefault(false) }
             val nightRead = async { runCatching { settings.nightModeNow() }.getOrDefault(false) }
             val evenRead = async { runCatching { settings.evenVolumeNow() }.getOrDefault(true) }
@@ -2902,6 +2914,12 @@ class PlayerActivity : FragmentActivity(), TrackPickerHost {
             downmixChoice = downmixRead.await()
             boostStoredOn = boostRead.await()
             boostPercent = if (boostStoredOn) VolumeSwipe.BOOST_MAX else VolumeSwipe.BOOST_OFF
+            feedback?.let { fb ->
+                fb.volumeWarningEnabled = warnRead.await()
+                volumeWarningSeen = warnSeenRead.await()
+                // Where the video starts is not a crossing: a boost kept on from before does not warn again.
+                fb.volumeLevelStart(volumeLevelNow())
+            }
             scanThenJump = scanRead.await()
             nightModeOn = nightRead.await()
             evenVolumeOn = evenRead.await()
@@ -3014,6 +3032,8 @@ class PlayerActivity : FragmentActivity(), TrackPickerHost {
         if (side != null && vlcCanTake()) {
             if (side == com.tmplayer.data.PlayerEngine.Vlc && decision.reason == EngineReason.UserChoice && offerExoAfterCrashes(client)) return
             startSidePlayback(client, carry = null, kind = side)
+            // A first start is watched only for a file on the disk: over the line a slow start is the network's, not the engine's.
+            if (downloadedVideo != null) watchEngineStart(null, side, decision.reason, EngineCarry(positionMs = resumeMs, speed = playbackSpeed))
             return
         }
         if (side != null) engineDecision = EngineDecision(com.tmplayer.data.PlayerEngine.ExoPlayer, EngineReason.PickUnavailable)
@@ -3091,6 +3111,7 @@ class PlayerActivity : FragmentActivity(), TrackPickerHost {
             startExoPlayback(client)
         } else {
             startSidePlayback(client, carry = null, kind = com.tmplayer.data.PlayerEngine.Vlc)
+            if (downloadedVideo != null) watchEngineStart(null, com.tmplayer.data.PlayerEngine.Vlc, EngineReason.UserChoice, EngineCarry(positionMs = resumeMs, speed = playbackSpeed))
         }
     }
 
@@ -3185,7 +3206,12 @@ class PlayerActivity : FragmentActivity(), TrackPickerHost {
                 val manager = getSystemService(Context.ACTIVITY_SERVICE) as? android.app.ActivityManager
                 val lowMemory = manager == null || manager.isLowRamDevice || manager.memoryClass < LOW_HEAP_MB ||
                     com.tmplayer.data.LowEndProbe.isMemoryTight(this)
-                val options = VlcOptions(hardwareDecoding = videoDecoder != com.tmplayer.data.VideoDecoder.Software, lowMemory = lowMemory, subtitleStyle = subtitleStyle)
+                val options = VlcOptions(
+                    hardwareDecoding = videoDecoder != com.tmplayer.data.VideoDecoder.Software,
+                    lowMemory = lowMemory,
+                    subtitleStyle = subtitleStyle,
+                    audioOutput = vlcOutputTry ?: VlcAudioOutputStore.get(this),
+                )
                 VlcRuntime.backend(this, options) ?: run {
                     EngineAvailability.markLoadFailed(this)
                     return null
@@ -3277,6 +3303,7 @@ class PlayerActivity : FragmentActivity(), TrackPickerHost {
         val previous = sideEngine?.kind ?: com.tmplayer.data.PlayerEngine.ExoPlayer
         val carry = carried ?: currentEngine()?.carry() ?: EngineCarry(positionMs = resumeMs, speed = playbackSpeed)
         Log.i(START_TAG, "Engine switch to ${target.key} ($reason) at ${carry.positionMs} ms, file $fileId")
+        vlcOutputTry = null
         saveResumePosition()
         engineOffer = null
         hideFailureActions()
@@ -3303,27 +3330,86 @@ class PlayerActivity : FragmentActivity(), TrackPickerHost {
     private var readySinceSwitch = false
 
     /**
-     * An engine switched to that is not Ready in [EngineStartWatch.READY_TIMEOUT_MS] gives way to
-     * [previous] at the place the switch carried, never at 0 (Mi TV, 2026-12-06). Not while a
+     * The audio output libVLC is started with, set by the watch when a start sat on its spinner: the
+     * other output is tried once ([EngineStartWatch.Step.RetryOtherOutput]). Null reads the stored one.
+     */
+    private var vlcOutputTry: VlcAudioOutput? = null
+
+    /**
+     * An engine started that is not Ready in [EngineStartWatch.OUTPUT_RETRY_MS] starts again once with
+     * the other audio output (libVLC); one that is not Ready in [EngineStartWatch.READY_TIMEOUT_MS]
+     * gives way to [previous] at the place the start carried, never at 0, or with none to go back to
+     * ends on the failure sheet with the other engine as its answer (Mi TV, 2026-12-06). Not while a
      * failure sheet stands (it has its own way out), a cast runs, or another video or engine took over.
      */
-    private fun watchEngineStart(previous: com.tmplayer.data.PlayerEngine, target: com.tmplayer.data.PlayerEngine, reason: EngineReason, carry: EngineCarry) {
+    private fun watchEngineStart(previous: com.tmplayer.data.PlayerEngine?, target: com.tmplayer.data.PlayerEngine, reason: EngineReason, carry: EngineCarry) {
         engineStartWatch?.cancel()
         readySinceSwitch = false
-        if (!EngineStartWatch.watched(previous, target, reason)) return
+        if (!EngineStartWatch.startWatched(previous, target, reason)) return
         val file = fileId
         engineStartWatch = lifecycleScope.launch {
-            delay(EngineStartWatch.READY_TIMEOUT_MS)
-            val running = sideEngine?.kind ?: com.tmplayer.data.PlayerEngine.ExoPlayer
-            if (fileId != file || running != target || castUp() || failurePinned || isFinishing) return@launch
-            val back = EngineStartWatch.fallBack(previous, target, reason, readySinceSwitch, EngineStartWatch.READY_TIMEOUT_MS) ?: return@launch
-            Log.w(START_TAG, "${target.key} not ready in ${EngineStartWatch.READY_TIMEOUT_MS} ms, back to ${back.key} at ${carry.positionMs} ms, file $fileId")
-            moveToEngine(back, EngineReason.StartTimedOut, carried = carry)
-            feedback?.message(
-                L.playerEngineStartTimedOut(engine = engineName(EnginePick.of(target, false)), previous = engineName(EnginePick.of(back, false))),
-                holdMs = SEEK_NOTICE_MS,
-            )
+            var retried = false
+            var waited = 0L
+            val stages = if (target == com.tmplayer.data.PlayerEngine.Vlc) listOf(EngineStartWatch.OUTPUT_RETRY_MS, EngineStartWatch.READY_TIMEOUT_MS) else listOf(EngineStartWatch.READY_TIMEOUT_MS)
+            for (stage in stages) {
+                delay((stage - waited).coerceAtLeast(0L))
+                waited = stage
+                val running = sideEngine?.kind ?: com.tmplayer.data.PlayerEngine.ExoPlayer
+                if (fileId != file || running != target || castUp() || failurePinned || isFinishing || readySinceSwitch) return@launch
+                when (val step = EngineStartWatch.step(previous, target, reason, readySinceSwitch, waited, retried)) {
+                    EngineStartWatch.Step.Wait -> Unit
+                    EngineStartWatch.Step.RetryOtherOutput -> {
+                        retried = true
+                        retryVlcOutput(carry)
+                    }
+                    is EngineStartWatch.Step.BackTo -> {
+                        val back = step.engine
+                        Log.w(START_TAG, "${target.key} not ready in ${EngineStartWatch.READY_TIMEOUT_MS} ms, back to ${back.key} at ${carry.positionMs} ms, file $fileId")
+                        moveToEngine(back, EngineReason.StartTimedOut, carried = carry)
+                        feedback?.message(
+                            L.playerEngineStartTimedOut(engine = engineName(EnginePick.of(target, false)), previous = engineName(EnginePick.of(back, false))),
+                            holdMs = SEEK_NOTICE_MS,
+                        )
+                    }
+                    EngineStartWatch.Step.Fail -> {
+                        Log.w(START_TAG, "${target.key} not ready in ${EngineStartWatch.READY_TIMEOUT_MS} ms, nothing to go back to, file $fileId")
+                        engineNeverStarted(target, carry)
+                    }
+                }
+            }
         }
+    }
+
+    /**
+     * libVLC, still not Ready after [EngineStartWatch.OUTPUT_RETRY_MS], starts again over the other
+     * audio output at the same place: its first output may be the one that "failed to create audio
+     * output". The output that reaches Ready is kept for this device ([VlcAudioOutputStore]).
+     */
+    private fun retryVlcOutput(carry: EngineCarry) {
+        val client = castClient ?: return
+        val tried = vlcOutputTry ?: VlcAudioOutputStore.get(this)
+        val next = tried.other()
+        vlcOutputTry = next
+        Log.i(START_TAG, "libVLC not ready, again with the ${next.key} audio output at ${carry.positionMs} ms, file $fileId")
+        cancelScan()
+        releasePlayerAndSurface()
+        startSidePlayback(client, carry, com.tmplayer.data.PlayerEngine.Vlc)
+    }
+
+    /**
+     * A native engine that never got Ready and has no engine before it to give way to: the failure
+     * sheet says so, with the other engine as its answer and Try again (the same sheet as a decoder
+     * failure, never a spinner for good).
+     */
+    private fun engineNeverStarted(target: com.tmplayer.data.PlayerEngine, carry: EngineCarry) {
+        val input = engineInput
+        val offer = input?.let { EngineSelector.toOffer(it.copy(stereo3d = stereo != Stereo3d.OFF), target) }
+        resumeMs = carry.positionMs
+        saveResumePosition()
+        engineOffer = offer
+        // Whatever the engine does later, the sheet stays: a late Ready must not start it behind the sheet.
+        sideEngine?.pause()
+        showError(L.playerEngineVlcFailed, retryable = true)
     }
 
     // ---- the engine chip and sheet (T9) ---------------------------------------------------------
@@ -3728,6 +3814,7 @@ class PlayerActivity : FragmentActivity(), TrackPickerHost {
                 onBoost = ::applyBoost,
                 onBoostSettled = ::settledBoost,
                 onBoostBlocked = ::sayBoostBlocked,
+                onVolumeBegin = { level -> feedback?.volumeLevelStart(level) },
             ).also { it.prefs = touchPrefs }
         }
 
@@ -5994,6 +6081,7 @@ class PlayerActivity : FragmentActivity(), TrackPickerHost {
          * a phone, and the file's defaults on a series being watched for the first time.
          */
         override fun onTracksChanged(tracks: Tracks) {
+            controls?.setSubtitlesOn(tracks.groups.any { it.type == C.TRACK_TYPE_TEXT && it.isSelected })
             if (!tracks.isEmpty) markStart("tracks known", STAGE_TRACKS)
             // What the file declares, for the badges on its details page (T8). Cheap, once per listing.
             // Not for Telegram's lighter copy, whose picture is not the upload the page is about.
@@ -6108,6 +6196,9 @@ class PlayerActivity : FragmentActivity(), TrackPickerHost {
                 // refilled here rather than when the retry is issued.
                 Player.STATE_READY -> {
                     readySinceSwitch = true
+                    // A start that needed the other audio output keeps it for this device.
+                    vlcOutputTry?.let { if (sideEngine?.kind == com.tmplayer.data.PlayerEngine.Vlc) VlcAudioOutputStore.set(this@PlayerActivity, it) }
+                    vlcOutputTry = null
                     if (seekStartedAt > 0) {
                         Log.i(START_TAG, "seek to ready ${SystemClock.elapsedRealtime() - seekStartedAt} ms (file $fileId)")
                         seekStartedAt = 0L
@@ -8852,8 +8943,8 @@ class PlayerActivity : FragmentActivity(), TrackPickerHost {
     /** A press on one of the corner window's buttons: the same jumps as the row's, and play or pause. */
     private fun onPipButton(kind: PipActions.Kind) {
         when (kind) {
-            PipActions.Kind.Back -> skipBy(-Skip.BUTTON_MS)
-            PipActions.Kind.Forward -> skipBy(Skip.BUTTON_MS)
+            PipActions.Kind.Back -> skipBy(-seekButtonMs())
+            PipActions.Kind.Forward -> skipBy(seekButtonMs())
             // The row's own toggle (PB2-14): an ended video starts again, the pause bookkeeping holds,
             // and a press while buffering pauses rather than calling play() on a player already asked to play.
             PipActions.Kind.PlayPause -> togglePlayback()
@@ -8920,7 +9011,7 @@ class PlayerActivity : FragmentActivity(), TrackPickerHost {
         }
         // Back, play or pause and forward, drawn by the window itself on Android 8 to 10 only.
         // Asked to play, buffering included, shows Pause: what a press of it would do (PB2-14).
-        PipActions.apply(builder, this, playing = playing?.let { it.playWhenReady && it.playbackState != Player.STATE_ENDED } == true)
+        PipActions.apply(builder, this, playing = playing?.let { it.playWhenReady && it.playbackState != Player.STATE_ENDED } == true, seekMs = seekButtonMs())
         return builder.build()
     }
 
@@ -8953,8 +9044,12 @@ class PlayerActivity : FragmentActivity(), TrackPickerHost {
     // ---- the phone's extras: settings, overflow, lock, next up --------------------------------
 
     /** Hands the viewer's touch settings to everything that reads them. */
+    /** The step of the back and forward buttons beside play, and of the corner window's: [Skip.buttonMs]. */
+    private fun seekButtonMs(): Long = Skip.buttonMs(touchPrefs.doubleTapMs, FormFactor.isTv(this))
+
     private fun applyTouchPrefs() {
         gestures?.prefs = touchPrefs
+        controls?.setSeekStep(Skip.buttonSeconds(touchPrefs.doubleTapMs, FormFactor.isTv(this)))
         feedback?.hapticsEnabled = touchPrefs.haptics
         controls?.haptics = touchPrefs.haptics
         // The notification's seek buttons carry the double tap amount (WP-36).
@@ -9584,9 +9679,26 @@ class PlayerActivity : FragmentActivity(), TrackPickerHost {
     /** The menu's Volume boost: switched on the sound already playing, and kept for every video. */
     private fun toggleVolumeBoost() {
         val on = !volumeBoostOn
+        feedback?.volumeLevelStart(volumeLevelNow())
         applyBoost(if (on) VolumeSwipe.BOOST_MAX else VolumeSwipe.BOOST_OFF)
         showGestureFeedback(if (on) soundOnLine(L.playerVolumeBoostOn) else L.playerVolumeBoostOff)
+        // Turning the boost on lifts the sound over 100 per cent: the same warning line as a swipe past the top.
+        feedback?.volumeLevelChanged(volumeLevelNow())
         storeBoost(on)
+    }
+
+    /** The first volume warning on this install is still to come, so it stays 4 s ([HintIds.VOLUME_WARNING]). */
+    private var volumeWarningSeen = true
+
+    /**
+     * Where the volume stands on [VolumeSwipe]'s scale, 0 to 2: the device's fraction plus the boost's lift
+     * over 100 per cent, where the boost acts. A device with fixed volume counts as at its top.
+     */
+    private fun volumeLevelNow(): Float {
+        val audio = getSystemService(AUDIO_SERVICE) as? android.media.AudioManager
+        val max = audio?.getStreamMaxVolume(android.media.AudioManager.STREAM_MUSIC) ?: 0
+        val system = if (audio == null || max <= 0) 1f else audio.getStreamVolume(android.media.AudioManager.STREAM_MUSIC) / max.toFloat()
+        return VolumeSwipe.Spot(system.coerceIn(0f, 1f), if (swipeBoostAllowed()) boostPercent else VolumeSwipe.BOOST_OFF).level
     }
 
     /** [percent] (sanitised, 100 to 200) on the sound already playing; the processor ramps, so it does not click. */
@@ -10929,14 +11041,18 @@ class PlayerActivity : FragmentActivity(), TrackPickerHost {
      * "Loading 32%" over a video playing smoothly read as buffering that was not there.
      */
     private fun updateDownloadChip() {
-        val exo = player
-        val aheadMs = if (exo != null && exo.duration != C.TIME_UNSET) (exo.bufferedPosition - exo.currentPosition).coerceAtLeast(0) else -1L
+        // VLC's Player (a [BackendPlayer]) is not [player]: reading only ExoPlayer's made a VLC video
+        // that played read "Loading 33%" for good (Mi TV, 2026-12-06). It knows no buffered position, so
+        // only whether it is starting says anything ([LoadingChip.sideEngineShows]).
+        val side = sideEngine != null
+        val exo = playing
+        val aheadMs = if (!side && exo != null && exo.duration != C.TIME_UNSET) (exo.bufferedPosition - exo.currentPosition).coerceAtLeast(0) else -1L
         // Not ready (opening, or stalled) is the "Loading" state; ready and playing on a buffer
         // that ran short is "Getting the next part". A buffer the load control has stopped
         // filling (its byte cap) has nothing more coming, so it never keeps the chip up.
         val starting = exo == null || exo.playbackState != Player.STATE_READY
         val bufferFull = exo != null && !starting && !exo.isLoading
-        cacheChipWanted = LoadingChip.shows(cacheChipWanted, aheadMs, isRealDownload(), starting, bufferFull)
+        cacheChipWanted = if (side) LoadingChip.sideEngineShows(isRealDownload(), starting) else LoadingChip.shows(cacheChipWanted, aheadMs, isRealDownload(), starting, bufferFull)
         val show = controlsUp &&
             statusOverlay.visibility != View.VISIBLE &&
             rebufferChip.visibility != View.VISIBLE &&

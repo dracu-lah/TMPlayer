@@ -609,7 +609,7 @@ private fun Browse(state: ShellState, player: PlayerContent) {
 
         // The search across every chat (Ctrl+K), over the page and the floating bar alike.
         val searchModel = rememberViewModel(Unit) {
-            com.tmplayer.ui.browse.GlobalSearchViewModel(onSearched = { state.settings.addRecentSearch(it) })
+            com.tmplayer.ui.browse.GlobalSearchViewModel(onSearched = { state.settings.addRecentSearch(it) }, settleMs = com.tmplayer.data.SearchSettle.TYPING_MS)
         }
         // Copies named for the viewer's preferred audio language lead a search result (EG-F5).
         LaunchedEffect(state.settings, searchModel) {

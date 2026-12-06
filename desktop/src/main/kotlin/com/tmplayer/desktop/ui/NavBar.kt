@@ -90,6 +90,7 @@ import androidx.compose.ui.unit.sp
 import com.tmplayer.data.Account
 import com.tmplayer.desktop.os.OsInfo
 import com.tmplayer.ui.components.scrimDismiss
+import com.tmplayer.ui.components.FloatingChrome
 import com.tmplayer.ui.browse.BrowseSection
 import com.tmplayer.ui.browse.BrowseTab
 import com.tmplayer.ui.browse.HistoryTab
@@ -464,7 +465,8 @@ private fun NavCell(
         verticalArrangement = Arrangement.Center,
     ) {
         // One height for every glyph, the ringed picture included, so the names sit on one line.
-        Box(Modifier.size(GLYPH_SLOT), contentAlignment = Alignment.Center) { glyph(tint) }
+        // A caption-less cell (the account's picture) has the full touch target, the picture a size up.
+        Box(Modifier.size(if (label == null) FloatingChrome.AvatarTarget else GLYPH_SLOT), contentAlignment = Alignment.Center) { glyph(tint) }
         if (cell.compact || label == null) return@Column
         Spacer(Modifier.height(2.dp))
         val caption = captionStyle()
@@ -514,13 +516,17 @@ private fun ProfileButton(
             modifier = Modifier.onGloballyPositioned { onPlaced(it.boundsInRoot().center.x) }.then(if (focus != null) Modifier.focusRequester(focus) else Modifier).testTag(NAV_ACCOUNT_TAG),
         ) { _ ->
             val ring by animateColorAsState(if (ringed || open) Tone.accent else Color.Transparent, Motion.standard(Motion.Fast), label = "profileRing")
-            Box(Modifier.size(PICTURE + 6.dp).border(2.dp, ring, CircleShape), contentAlignment = Alignment.Center) {
-                androidx.compose.runtime.key(profile?.id) { AccountPictureDesktop(account, profile, name, PICTURE) }
+            Box(Modifier.size(FloatingChrome.Avatar).border(FloatingChrome.AvatarRing, ring, CircleShape), contentAlignment = Alignment.Center) {
+                androidx.compose.runtime.key(profile?.id) { AccountPictureDesktop(account, profile, name, FloatingChrome.AvatarPicture) }
                 if (badged) {
+                    // On the circle's rim at the top end (45 degrees), inside the ring's box so the cell never clips it.
+                    val rim = FloatingChrome.Avatar / 2 * (1 - 0.7071f) - FloatingChrome.AvatarDot / 2
                     Box(
                         Modifier
                             .align(Alignment.TopEnd)
-                            .size(9.dp)
+                            .padding(top = rim.coerceAtLeast(0.dp), end = rim.coerceAtLeast(0.dp))
+                            .size(FloatingChrome.AvatarDot)
+                            .testTag(NAV_DOT_TAG)
                             .clip(CircleShape)
                             .background(Tone.caution)
                             .border(1.5.dp, FloatingTone.menu, CircleShape),
@@ -541,6 +547,9 @@ internal fun firstName(name: String): String =
 
 /** The tag of the account's cell on the bar. */
 internal const val NAV_ACCOUNT_TAG = "nav-account"
+
+/** The tag of the update dot on the account's picture. */
+internal const val NAV_DOT_TAG = "nav-account-dot"
 
 /** The tag of the account's round picture, on the bar and in the menu's head. */
 internal const val NAV_PICTURE_TAG = "nav-account-picture"
@@ -956,7 +965,6 @@ private val NAV_PADDING = 6.dp
 private val NAV_HEIGHT = NAV_ITEM_HEIGHT + NAV_PADDING * 2
 private val NAV_MARGIN = 16.dp
 private val NAV_SHADOW = 10.dp
-private val PICTURE = 22.dp
 private val GLYPH_SLOT = 28.dp
 private val POPOVER_WIDTH = 320.dp
 private val POPOVER_ROW = 40.dp

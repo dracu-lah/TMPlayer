@@ -48,6 +48,7 @@ private val DOWNMIX_STEREO = booleanPreferencesKey("downmix_stereo")
 private val VOLUME_BOOST = booleanPreferencesKey("volume_boost")
 private val NIGHT_MODE = booleanPreferencesKey("night_mode")
 private val EVEN_VOLUME = booleanPreferencesKey("even_volume")
+private val VOLUME_WARNING = booleanPreferencesKey("volume_warning")
 private val PLAYER_VOLUME = longPreferencesKey("player_volume")
 
 private val RESUME_SYNC = booleanPreferencesKey("resume_sync")
@@ -207,6 +208,9 @@ private val RECENT_SEARCHES = stringPreferencesKey("recent_searches")
 
 /** "Remember searches" in Settings: on unless switched off, and switching it off forgets them. */
 private val REMEMBER_SEARCHES = booleanPreferencesKey("remember_searches")
+
+/** The search page's filter chips, remembered on this device ([SearchFilters.encode], SRCH 2026-12-06). */
+private val SEARCH_FILTERS = stringPreferencesKey("search_filters")
 
 // The update check's memory, shared by the phone, the TV and the desktop. See [UpdateScheduler].
 private val UPDATE_NOTIFY = booleanPreferencesKey("update_notify")
@@ -1178,6 +1182,20 @@ class SettingsStore(private val prefs: DataStore<Preferences>) : AllowedChatsSou
     suspend fun setEvenVolume(value: Boolean) {
         prefs.edit { it[EVEN_VOLUME] = value }
     }
+
+    /**
+     * "Warn when volume goes above 100%": the short line (and, on a phone, the haptic tick) when the
+     * level first passes 100 per cent ([com.tmplayer.player.VolumeWarning]). On until turned off, per
+     * device. Off keeps the yellow colour: it only drops the line and the tick.
+     */
+    val volumeWarning: Flow<Boolean> = read { it[VOLUME_WARNING] ?: true }
+
+    suspend fun setVolumeWarning(value: Boolean) {
+        prefs.edit { it[VOLUME_WARNING] = value }
+    }
+
+    /** Read before the player is built, like [volumeBoostNow]. */
+    suspend fun volumeWarningNow(): Boolean = prefs.data.first()[VOLUME_WARNING] ?: true
 
     /** Read before the player is built, like [volumeBoostNow]. */
     suspend fun evenVolumeNow(): Boolean = prefs.data.first()[EVEN_VOLUME] ?: SettingsDefaults.evenVolume
@@ -2811,6 +2829,17 @@ class SettingsStore(private val prefs: DataStore<Preferences>) : AllowedChatsSou
 
     /** Whether searches are kept at all. */
     val rememberSearches: Flow<Boolean> = read { it[REMEMBER_SEARCHES] ?: true }
+
+    /**
+     * The search page's filters as this device last left them (SRCH): a filter is a choice about
+     * how this screen is used, so it stays on the device and the page shows a Clear filters chip
+     * whenever one is on, so it never hides results unseen.
+     */
+    val searchFilters: Flow<SearchFilters> = read { SearchFilters.decode(it[SEARCH_FILTERS]) }
+
+    suspend fun setSearchFilters(filters: SearchFilters) {
+        prefs.edit { if (filters.isDefault) it.remove(SEARCH_FILTERS) else it[SEARCH_FILTERS] = filters.encode() }
+    }
 
     /** Turning it off forgets what is kept, which is what somebody switching it off wants. */
     suspend fun setRememberSearches(value: Boolean) {
