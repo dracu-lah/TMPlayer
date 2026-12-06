@@ -9,7 +9,6 @@ import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.aspectRatio
-import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -28,6 +27,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.role
@@ -59,7 +59,7 @@ import kotlinx.coroutines.withContext
  * story, badges (quality, size, copies, where playback stopped) and a Play button, all without
  * opening the page. The poster grid stays the default; this is the optional list view of Plex and
  * Jellyfin. The component draws and says; what a press does belongs to the caller, through
- * [DetailRow]'s `body` and `playModifier`, so each platform keeps its own focus and click rules.
+ * [DetailListRow]'s `body` and `playModifier`, so each platform keeps its own focus and click rules.
  */
 
 /** The row's measures: a phone's, and the larger one a television and a desktop have room for. */
@@ -68,12 +68,19 @@ object DetailRowSpec {
     val PosterWidthPhone = 72.dp
     val PosterWidthLarge = 96.dp
 
+    /** A phone at a font scale from [BIG_FONT]: a narrower poster, so the words keep their room. */
+    val PosterWidthBigFont = 56.dp
+    const val BIG_FONT = 1.5f
+
     /** The story's lines: two on a phone, three where there is room. */
     const val STORY_LINES_PHONE = 2
     const val STORY_LINES_LARGE = 3
 
     /** The Play button's size: a finger's 48 dp on a phone, the same on a remote's focus ring. */
     val PlaySize = 48.dp
+
+    /** The disc drawn inside the touch target. */
+    val PlayDisc = 40.dp
 }
 
 /**
@@ -85,7 +92,7 @@ object DetailRowSpec {
  */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-fun DetailRow(
+fun DetailListRow(
     facts: DetailRowFacts,
     art: @Composable (Modifier) -> Unit,
     modifier: Modifier = Modifier,
@@ -98,7 +105,9 @@ fun DetailRow(
 ) {
     val s = LocalStrings.current
     val shape = RoundedCornerShape(Corner.Medium)
-    val poster = if (large) DetailRowSpec.PosterWidthLarge else DetailRowSpec.PosterWidthPhone
+    // At a very large font the words need the room: a smaller poster, and the score above the line.
+    val bigFont = LocalDensity.current.fontScale >= DetailRowSpec.BIG_FONT
+    val poster = if (large) DetailRowSpec.PosterWidthLarge else if (bigFont) DetailRowSpec.PosterWidthBigFont else DetailRowSpec.PosterWidthPhone
     val storyLines = if (large) DetailRowSpec.STORY_LINES_LARGE else DetailRowSpec.STORY_LINES_PHONE
     Row(
         modifier
@@ -124,20 +133,21 @@ fun DetailRow(
                     // The picture's own colour behind it, so the frame holds its shape while it loads.
                     .background(Tone.surfaceHigh),
             ) { art(Modifier.fillMaxSize()) }
-            DetailRowText(facts, large, storyLines, Modifier.weight(1f))
+            DetailRowText(facts, large, storyLines, bigFont, Modifier.weight(1f))
         }
         if (onPlay != null) {
             val label = s.gridRowPlay(title = facts.title)
             Box(
                 playModifier
-                    .padding(end = 8.dp)
-                    .defaultMinSize(DetailRowSpec.PlaySize, DetailRowSpec.PlaySize)
+                    .padding(end = 6.dp)
+                    .size(DetailRowSpec.PlaySize)
                     .clip(CircleShape)
-                    .background(Tone.accent)
                     .semantics { role = Role.Button; contentDescription = label },
                 contentAlignment = Alignment.Center,
             ) {
-                Icon(TmIcons.PlaySolid, contentDescription = null, tint = Tone.onAccent, modifier = Modifier.size(24.dp))
+                Box(Modifier.size(DetailRowSpec.PlayDisc).clip(CircleShape).background(Tone.accent), contentAlignment = Alignment.Center) {
+                    Icon(TmIcons.PlaySolid, contentDescription = null, tint = Tone.onAccent, modifier = Modifier.size(22.dp))
+                }
             }
         }
     }
@@ -145,7 +155,7 @@ fun DetailRow(
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-private fun DetailRowText(facts: DetailRowFacts, large: Boolean, storyLines: Int, modifier: Modifier) {
+private fun DetailRowText(facts: DetailRowFacts, large: Boolean, storyLines: Int, bigFont: Boolean, modifier: Modifier) {
     androidx.compose.foundation.layout.Column(modifier, verticalArrangement = Arrangement.spacedBy(4.dp)) {
         Text(
             facts.title,
@@ -156,10 +166,11 @@ private fun DetailRowText(facts: DetailRowFacts, large: Boolean, storyLines: Int
         )
         val info = facts.infoLine
         if (facts.score != null || info.isNotEmpty()) {
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+            @Composable
+            fun score() {
                 facts.score?.let { score ->
                     Row(
-                        // The score alone is spoken by the row's label when it has one.
+                        // The score is in the row's spoken label already.
                         Modifier.clearAndSetSemantics { },
                         horizontalArrangement = Arrangement.spacedBy(3.dp),
                         verticalAlignment = Alignment.CenterVertically,
@@ -168,15 +179,28 @@ private fun DetailRowText(facts: DetailRowFacts, large: Boolean, storyLines: Int
                         Text(score, style = MaterialTheme.typography.labelLarge, color = Tone.text, maxLines = 1)
                     }
                 }
+            }
+
+            @Composable
+            fun line(modifier: Modifier) {
                 if (info.isNotEmpty()) {
                     Text(
                         info,
                         style = MaterialTheme.typography.labelMedium,
                         color = Tone.muted,
-                        maxLines = 2,
+                        maxLines = if (bigFont) 3 else 2,
                         overflow = TextOverflow.Ellipsis,
-                        modifier = Modifier.weight(1f, fill = false),
+                        modifier = modifier,
                     )
+                }
+            }
+            if (bigFont) {
+                score()
+                line(Modifier)
+            } else {
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+                    score()
+                    line(Modifier.weight(1f, fill = false))
                 }
             }
         }
@@ -185,7 +209,7 @@ private fun DetailRowText(facts: DetailRowFacts, large: Boolean, storyLines: Int
                 facts.story,
                 style = if (large) MaterialTheme.typography.bodyMedium else MaterialTheme.typography.bodySmall,
                 color = Tone.muted,
-                maxLines = storyLines,
+                maxLines = if (bigFont) storyLines + 1 else storyLines,
                 overflow = TextOverflow.Ellipsis,
             )
             // The provider's words are on their way: their room is held, so the row does not jump when they land.

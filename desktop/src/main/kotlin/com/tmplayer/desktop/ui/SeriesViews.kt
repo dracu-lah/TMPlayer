@@ -172,7 +172,7 @@ internal fun SeriesPoster(
         val facts = com.tmplayer.ui.browse.rememberShowRowFacts(series.cover, series.title, summary, progress.watched, progress.total, progress.finished)
         val next = progress.next
         val playNext: (() -> Unit)? = if (state != null && next != null) ({ state.openPlayer(watch.pick(next, progress), startFromBeginning = false) }) else null
-        com.tmplayer.ui.browse.DetailRow(
+        com.tmplayer.ui.browse.DetailListRow(
             facts = facts,
             art = { artModifier ->
                 Box(artModifier) {

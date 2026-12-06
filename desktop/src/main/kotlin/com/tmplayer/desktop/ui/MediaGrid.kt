@@ -1145,7 +1145,7 @@ internal fun Poster(
     onOpen: (() -> Unit)? = null,
     /** Offline Home (R4): cannot play with no line, so it is dimmed and a press opens its page, which says so. */
     needsInternet: Boolean = false,
-    /** The Details layout ([com.tmplayer.ui.browse.DetailRow]): the same behaviour, drawn as a row with its facts and a Play button. */
+    /** The Details layout ([com.tmplayer.ui.browse.DetailListRow]): the same behaviour, drawn as a row with its facts and a Play button. */
     rows: Boolean = false,
     /** Where playback stopped, for the row's words; [progress] is its fraction. */
     point: WatchPoint? = null,
@@ -1318,7 +1318,7 @@ internal fun Poster(
         // the Play button is its own stop beside it. The ring and the hover fill are the row's feedback.
         val facts = com.tmplayer.ui.browse.rememberDetailRowFacts(item, spokenTitle, point, finished)
         val shape = RoundedCornerShape(com.tmplayer.ui.theme.Corner.Medium)
-        com.tmplayer.ui.browse.DetailRow(
+        com.tmplayer.ui.browse.DetailListRow(
             facts = facts,
             art = { artModifier ->
                 Box(artModifier) {

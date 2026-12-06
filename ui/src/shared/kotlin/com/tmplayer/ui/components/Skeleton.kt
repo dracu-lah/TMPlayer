@@ -419,7 +419,7 @@ object TileGrid {
         }
 
     /**
-     * How many detail rows ([com.tmplayer.ui.browse.DetailRow]) go across [width], the room inside the
+     * How many detail rows ([com.tmplayer.ui.browse.DetailListRow]) go across [width], the room inside the
      * margins: a phone upright has one, a tablet or a phone on its side two or three (a row is never
      * narrower than about 340 dp), a television two (never narrower than about 520 dp, so the story
      * keeps its three lines).

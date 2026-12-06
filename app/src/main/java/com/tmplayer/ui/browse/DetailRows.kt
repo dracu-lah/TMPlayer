@@ -27,7 +27,7 @@ import com.tmplayer.ui.theme.focusDrawn
 
 /*
  * The "Details" layout on the phone and the television (user, 2026-12-06): a chat's videos as rows
- * with their poster, year, score, genres, story and badges ([DetailRow]), in the grid's own lazy
+ * with their poster, year, score, genres, story and badges ([DetailListRow]), in the grid's own lazy
  * list so a chat of thousands scrolls the same way. A tap or OK does what the poster tile does
  * (the page first, or play, by Settings), the Play button plays, a long press or a hold of OK is
  * the tile's menu. The row and its Play button are two focus stops side by side, so the remote's
@@ -126,7 +126,7 @@ private fun DetailRowFrame(
     } else {
         Modifier.pressable(playInteractions, { onPlay?.invoke() }).focusDrawn(playFocus, Tone.accent, CircleShape)
     }
-    DetailRow(
+    DetailListRow(
         facts = facts,
         art = art,
         // The caller's focus and paging marks go on the body, the stop the remote lands on.
