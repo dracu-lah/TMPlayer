@@ -566,9 +566,14 @@ class PlayerFeedback(private val root: FrameLayout, insertBelow: View?) {
             animate().alpha(0f).setDuration(FADE_MS).withEndAction { visibility = GONE }.start()
         }
 
+        /** The volume boost's part of the figure: amber, so a lift above the device's maximum is not read as plain volume. */
+        private val boostFill = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = BOOST_COLOUR }
+
         fun show(value: Float, isBrightness: Boolean) {
-            fraction = value.coerceIn(0f, 1f)
+            // Volume goes on to 2 (200 per cent) once the boost is in play; brightness ends at 1.
+            fraction = if (value.isNaN()) 0f else value.coerceIn(0f, if (isBrightness) 1f else 2f)
             brightness = isBrightness
+            contentDescription = if (isBrightness) null else L.playerVolumePercent(Translator.messages.formatter.scalePercent((fraction * 100).roundToInt()))
             removeCallbacks(hide)
             animate().cancel()
             alpha = 1f
@@ -587,8 +592,15 @@ class PlayerFeedback(private val root: FrameLayout, insertBelow: View?) {
             val barHalf = 3f * density
             rect.set(w / 2 - barHalf, top, w / 2 + barHalf, bottom)
             canvas.drawRoundRect(rect, barHalf, barHalf, track)
-            rect.top = bottom - (bottom - top) * fraction
+            rect.top = bottom - (bottom - top) * fraction.coerceAtMost(1f)
             canvas.drawRoundRect(rect, barHalf, barHalf, fill)
+            val boosted = fraction > 1f
+            if (boosted) {
+                // The boost over 100 per cent rises inside the full bar, wide as the bar, in amber.
+                rect.top = bottom - (bottom - top) * (fraction - 1f)
+                canvas.drawRoundRect(rect, barHalf, barHalf, boostFill)
+            }
+            text.color = if (boosted) BOOST_COLOUR else Color.WHITE
             canvas.drawText(Translator.messages.formatter.number((fraction * 100).roundToInt()), w / 2, 20f * density, text)
             val iconRes = when {
                 brightness -> R.drawable.ic_brightness
@@ -801,6 +813,9 @@ class PlayerFeedback(private val root: FrameLayout, insertBelow: View?) {
 
     private companion object {
         const val FADE_MS = 300L
+
+        /** Amber for the volume above the device's maximum (Volume boost): a warning in colour, never a dialog. */
+        const val BOOST_COLOUR = 0xFFFFB300.toInt()
         const val NOTE_MS = 900L
 
         /** How long the zoom's figure stays after the fingers lift: long enough to reach for it. */
