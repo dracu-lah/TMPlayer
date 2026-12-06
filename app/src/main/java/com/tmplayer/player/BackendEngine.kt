@@ -70,6 +70,13 @@ class BackendEngine(
     private var firstFrameSent = false
     private var pendingCarry: EngineCarry? = null
 
+    /**
+     * The place [prepare] asked for, until the engine stands there: libVLC reports 0 while it opens
+     * and may ignore its start option on a stream, so the place is read from here and sought to as
+     * the engine turns Ready (Mi TV, 2026-12-06: a switch to VLC began the video again at 0).
+     */
+    private var startAtMs = 0L
+
     init {
         backend.listener = { event -> val _ = runCatching { onEvent(event) } }
     }
@@ -80,6 +87,7 @@ class BackendEngine(
         error = null
         state = Player.STATE_BUFFERING
         lastPositionMs = startMs.coerceAtLeast(0L)
+        startAtMs = lastPositionMs
         firstFrameSent = false
         active(true)
         backend.open(source, lastPositionMs)
@@ -117,6 +125,7 @@ class BackendEngine(
         val length = durationMs
         val target = positionMs.coerceAtLeast(0L).let { if (length > 0) it.coerceAtMost(length) else it }
         lastPositionMs = target
+        if (startAtMs > 0) startAtMs = target
         if (source == null || state == Player.STATE_IDLE) return changed()
         backend.seekTo(target)
         if (state == Player.STATE_ENDED) state = Player.STATE_BUFFERING
@@ -127,6 +136,8 @@ class BackendEngine(
         get() {
             if (released || source == null) return lastPositionMs
             if (state == Player.STATE_ENDED && durationMs > 0) return durationMs
+            // Still opening at a place: the engine's own clock says 0 until it gets there.
+            if (startAtMs > 0) return startAtMs
             val now = runCatching { backend.timeMs }.getOrDefault(-1L)
             if (now >= 0) lastPositionMs = now
             return lastPositionMs
@@ -253,16 +264,16 @@ class BackendEngine(
         if (released) return
         when (event) {
             BackendEvent.Opening -> if (state != Player.STATE_READY) state = Player.STATE_BUFFERING
-            is BackendEvent.Buffering -> state = if (event.percent < 100f) Player.STATE_BUFFERING else Player.STATE_READY
+            is BackendEvent.Buffering -> state = if (event.percent < 100f) Player.STATE_BUFFERING else ready()
             BackendEvent.Playing -> {
-                state = Player.STATE_READY
+                state = ready()
                 if (pauseWhenPlaying) {
                     pauseWhenPlaying = false
                     val _ = runCatching { backend.pause() }
                     active(false)
                 }
             }
-            BackendEvent.Paused -> if (state == Player.STATE_BUFFERING) state = Player.STATE_READY
+            BackendEvent.Paused -> if (state == Player.STATE_BUFFERING) state = ready()
             BackendEvent.Ended -> {
                 state = Player.STATE_ENDED
                 active(false)
@@ -287,6 +298,23 @@ class BackendEngine(
         adapter.refresh()
     }
 
+    /**
+     * Ready, once the engine stands where [prepare] asked: when its clock is short of that place by
+     * more than [START_SLACK_MS] (the start option ignored), it is sent there first.
+     */
+    private fun ready(): Int {
+        val at = startAtMs
+        if (at > 0) {
+            startAtMs = 0L
+            val now = runCatching { backend.timeMs }.getOrDefault(-1L)
+            if (now < at - START_SLACK_MS) {
+                val _ = runCatching { backend.seekTo(at) }
+                lastPositionMs = at
+            }
+        }
+        return Player.STATE_READY
+    }
+
     /** The session reads [mediaItem] again: its metadata changed (HX88, the private one while hidden). */
     fun metadataChanged() = changed()
 
@@ -297,6 +325,9 @@ class BackendEngine(
     companion object {
         /** The message of a libVLC failure, which is how the activity tells it from ExoPlayer's. */
         const val VLC_ERROR = "libVLC could not play this video"
+
+        /** How far short of the asked place an engine may start before it is sent there. */
+        const val START_SLACK_MS = 2_000L
 
         /** An offset beyond a minute is a mistake in the stored value, not a delay. */
         const val MAX_DELAY_MS = 60_000L
