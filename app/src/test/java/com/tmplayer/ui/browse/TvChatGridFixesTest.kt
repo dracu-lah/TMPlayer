@@ -4,6 +4,8 @@ import androidx.activity.ComponentActivity
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.semantics.SemanticsNode
@@ -82,17 +84,23 @@ class TvChatGridFixesTest {
 
     private fun nameOf(index: Int) = SeriesShelf.tileTitle(videos[index])
 
-    private fun show() {
+    private var connected by androidx.compose.runtime.mutableStateOf(true)
+
+    private fun show(endReached: Boolean = true) {
         FormFactor.override(true)
         Motion.reduced = true
-        PageQueries.cache.put(QueryKey.ChatMedia(chatId), ChatGrid(items = videos, cursors = MediaCursors(), endReached = true))
+        val oldest = videos.minOf { it.messageId }
+        PageQueries.cache.put(
+            QueryKey.ChatMedia(chatId),
+            ChatGrid(items = videos, cursors = MediaCursors(video = oldest, document = oldest, animation = oldest), endReached = endReached),
+        )
         rule.setContent {
             TMPlayerTheme {
                 Box(Modifier.fillMaxSize().background(Tone.background)) {
                     MediaGridScreen(
                         chatId = chatId, chatTitle = "Harbour", chatPhotoFileId = 0, chatMiniThumbnail = null, isFavorite = false,
                         minSizeBytes = 0L, maxSizeBytes = Long.MAX_VALUE, watchProgress = emptyMap(), onToggleFavorite = {}, onPlay = {},
-                        telegramConnected = true, offline = false, onOfflineAction = {}, connectionNotice = ConnectionNotice.Hidden,
+                        telegramConnected = connected, offline = false, onOfflineAction = {}, connectionNotice = ConnectionNotice.Hidden,
                     )
                 }
             }
@@ -230,5 +238,47 @@ class TvChatGridFixesTest {
         rule.waitUntil(30_000) { rule.onAllNodesWithText(last, substring = true).fetchSemanticsNodes().isNotEmpty() }
         assertTrue("all $total videos are still there after the layout changed", rule.onAllNodesWithText(last, substring = true).fetchSemanticsNodes().isNotEmpty())
         assertEquals(1, 1)
+    }
+
+    /**
+     * Mi TV, 2026-12-07: with 240 videos read in a chat that goes on, Up from the grid to the
+     * search field and back, a Layout change, and Telegram dropping and coming back must leave
+     * every video read listed, not the first 39.
+     */
+    @Test
+    fun `Up to the field and back, Telegram coming back and a Layout change keep every video read`() {
+        show(endReached = false)
+        val soFar = "$total+ videos so far"
+        rule.waitUntil(10_000) { rule.onAllNodesWithText(soFar, substring = true).fetchSemanticsNodes().isNotEmpty() }
+        rule.onAllNodes(tileOf(0))[0].requestFocus()
+        rule.waitForIdle()
+        repeat(2) {
+            press(Key.DirectionUp)
+            assertTrue("the remote left the tiles: ${focusedText()}", !focusedText().contains(nameOf(0)))
+            press(Key.DirectionDown)
+        }
+        press(Key.DirectionUp)
+        assertTrue("still $soFar after Up", rule.onAllNodesWithText(soFar, substring = true).fetchSemanticsNodes().isNotEmpty())
+        // The stick's Wi-Fi drops and comes back.
+        rule.runOnUiThread { connected = false }
+        rule.waitForIdle()
+        rule.runOnUiThread { connected = true }
+        rule.waitForIdle()
+        assertTrue("still $soFar after a reconnect", rule.onAllNodesWithText(soFar, substring = true).fetchSemanticsNodes().isNotEmpty())
+        // Layout: Details, from the Sort and filter menu.
+        rule.onAllNodes(androidx.compose.ui.test.hasContentDescription(L.gridSort))[0].requestFocus()
+        rule.waitForIdle()
+        press(Key.DirectionCenter)
+        rule.waitUntil(5_000) { sortMenuOpen() }
+        rule.onAllNodesWithText(L.gridLayoutDetails)[0].requestFocus()
+        rule.waitForIdle()
+        press(Key.DirectionCenter)
+        if (sortMenuOpen()) press(Key.Back)
+        rule.waitForIdle()
+        assertTrue("still $soFar after Layout", rule.onAllNodesWithText(soFar, substring = true).fetchSemanticsNodes().isNotEmpty())
+        val last = nameOf(total - 1)
+        rule.onNode(hasScrollToIndexAction()).performScrollToIndex(total - 1)
+        rule.waitForIdle()
+        rule.waitUntil(30_000) { rule.onAllNodesWithText(last, substring = true).fetchSemanticsNodes().isNotEmpty() }
     }
 }

@@ -1591,9 +1591,17 @@ class MediaListViewModel(
                     scanned += GridWalk.readIn(rawPage)
                     _selfDestructing.value += rawPage.hiddenSelfDestructing
                     val seen = rawPage.copy(items = marked(rawPage.items))
+                    // A Refresh, a Try again or Telegram coming back over a listing read further
+                    // down: the first page brings the newest videos up to date and the pages read
+                    // below it stay, with their cursors ([ChatGrid.refreshed]), as when a kept
+                    // listing is read again. It used to keep and list the first page alone: 240
+                    // videos read with Keep looking went back to 39 each time the stick's Wi-Fi came
+                    // back (Mi TV, 2026-12-07).
+                    val old = cache.data<ChatGrid>(key)
+                    val grid = if (old == null) ChatGrid.of(seen, serverQuery) else ChatGrid.refreshed(old, seen)
                     // Kept before the size limits, which are applied again on every read.
-                    cache.put(key, ChatGrid.of(seen, serverQuery))
-                    val page = seen.copy(items = keep(seen.items))
+                    cache.put(key, grid)
+                    val page = MediaPage(keep(grid.items), grid.cursors, grid.endReached, archives = grid.archives)
                     cursors = page.cursors
                     archives = com.tmplayer.data.Archives.merge(archives, page.archives)
                     // A first page can come back empty while older pages still hold videos: a chat
