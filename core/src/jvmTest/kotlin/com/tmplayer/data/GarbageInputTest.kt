@@ -483,6 +483,18 @@ class GarbageInputTest {
                 ChatSearch.matches(text, text)
                 ChatSearch.matches("Resident.Evil.2021.mkv", text)
             }
+            survive("ChatSearch.linkIn", text) {
+                ChatSearch.linkIn(text)?.let { ChatSearch.chatOf(it) }
+                ChatSearch.linkIn("https://t.me/c/$text")
+                ChatSearch.linkIn("https://t.me/c/1/$text")
+                GlobalSearch.isLinkOnly(text)
+            }
+            survive("SeekWait", text) {
+                val n = text.length.toLong()
+                SeekWait.stalled(false, n - 5, -n, n * 1_000_000)
+                SeekWait.nudgeDue(false, -n, n, Long.MAX_VALUE - n)
+                SeekWait.progressed(n, -n)
+            }
             survive("KnownDevices.parse", text) {
                 val list = KnownDevices.parse(text)
                 val device = DeviceFacts(hardware = text, model = text, sdk = text.length)
