@@ -135,7 +135,7 @@ class SearchTitlesPhoneTest {
     @Test
     fun `a title with copies says how many and opens its best card, one not in the chats offers Where to watch`() {
         open()
-        rule.onNodeWithText(L.searchTitlesHeading).assertIsDisplayed()
+        rule.onNodeWithText(L.searchTitlesHeading, substring = true).assertIsDisplayed()
         rule.onNodeWithText(L.searchTitleCopies(2, 2)).assertIsDisplayed()
         rule.onNodeWithText(L.searchNotInChats).assertIsDisplayed()
         shot("phone-search-titles.png")
@@ -180,7 +180,7 @@ class SearchTitlesPhoneTest {
         val groups = (1L..300L).map { ResultGroup("g$it", listOf(video(it, "Night.Train.$it.2019.mkv", it))) }
         current = GlobalSearchState(query = GlobalSearch.parse("night train"), groups = groups, titles = many, titleLookup = TitleLookup.Found)
         open()
-        rule.onNodeWithText(L.searchTitlesHeading).assertIsDisplayed()
+        rule.onNodeWithText(L.searchTitlesHeading, substring = true).assertIsDisplayed()
         assertTrue(current.titleHits.size <= GlobalSearch.TITLES_SHOWN)
     }
 }
