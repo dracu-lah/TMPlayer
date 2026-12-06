@@ -68,6 +68,7 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.Dp
@@ -448,9 +449,26 @@ internal fun TvSearchScreen(
 
                 searchStatus(state)?.let { status ->
                     item(span = full, key = "status") {
-                        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                            Text(status, style = MaterialTheme.typography.bodyLarge, color = Tone.muted)
-                            if (state.error != null || state.offline || state.partial) TvPill(s.commonRetry, TmIcons.Refresh, onClick = onRetry)
+                        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                            // Chats streamed one by one: a thin still bar over the posters already
+                            // listed (no spinner, nothing that sweeps on a stick), never focusable,
+                            // so the remote stays where it is while cards come in.
+                            val fraction = searchProgressFraction(state)
+                            if (fraction != null && shown.isNotEmpty()) {
+                                androidx.compose.material3.LinearProgressIndicator(
+                                    progress = { fraction },
+                                    modifier = Modifier.fillMaxWidth().height(3.dp),
+                                    drawStopIndicator = {},
+                                )
+                            }
+                            Row(
+                                Modifier.semantics { liveRegion = androidx.compose.ui.semantics.LiveRegionMode.Polite },
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(12.dp),
+                            ) {
+                                Text(rememberThrottled(status, immediate = !state.busy) ?: status, style = MaterialTheme.typography.bodyLarge, color = Tone.muted)
+                                if (searchRetryable(state)) TvPill(s.commonRetry, TmIcons.Refresh, onClick = onRetry)
+                            }
                         }
                     }
                 }
@@ -474,7 +492,14 @@ internal fun TvSearchScreen(
                                     TvPill(s.pickerAddMore, TmIcons.PersonAdd, onClick = onAddChats)
                                     Text(s.searchEveryChatNote, style = MaterialTheme.typography.bodyLarge, color = Tone.muted, modifier = Modifier.weight(1f, fill = false))
                                 }
-                                if (count != null) Text(count, style = MaterialTheme.typography.bodyLarge, color = Tone.muted, modifier = Modifier.testTag("search-count"))
+                                if (count != null) {
+                                    Text(
+                                        rememberThrottled(count, immediate = !state.busy) ?: count,
+                                        style = MaterialTheme.typography.bodyLarge,
+                                        color = Tone.muted,
+                                        modifier = Modifier.testTag("search-count").semantics { liveRegion = androidx.compose.ui.semantics.LiveRegionMode.Polite },
+                                    )
+                                }
                             }
                         }
                     }
@@ -482,13 +507,17 @@ internal fun TvSearchScreen(
 
                 when {
                     text.isBlank() -> Unit
-                    shown.isEmpty() && state.searching -> {
+                    // While later chats are still read after the first ones found nothing too: a
+                    // row of placeholders, never an empty page with only "Still searching".
+                    shown.isEmpty() && (state.searching || state.stillSearching) -> {
                         items(COLUMNS, key = { "skeleton$it" }) { SearchResultSkeleton(posterWidth = 140.dp) }
-                        item(span = full, key = "slow") {
-                            SlowAnswerNotice(key = state.query, onRetry = onRetry, modifier = Modifier.padding(top = 4.dp))
+                        if (state.progress == null) {
+                            item(span = full, key = "slow") {
+                                SlowAnswerNotice(key = state.query, onRetry = onRetry, modifier = Modifier.padding(top = 4.dp))
+                            }
                         }
                     }
-                    shown.isEmpty() && !state.busy && state.error == null && !state.partial -> item(span = full, key = "empty") {
+                    state.nothingFound -> item(span = full, key = "empty") {
                         Column(Modifier.padding(top = 4.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                             val hidden = state.hiddenBy
                             // The empty pages' picture, never focusable: the remote stays on the keyboard

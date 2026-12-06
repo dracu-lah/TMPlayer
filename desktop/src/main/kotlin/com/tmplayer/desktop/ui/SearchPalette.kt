@@ -585,9 +585,10 @@ private fun buildRows(
         }
     }
     val videos = ui.shown
-    if (videos.isNotEmpty() || ui.searching) add(PaletteRow.Heading(s.searchVideosHeading))
-    // Offline too: the search runs again once back, and Retry asks sooner.
-    searchStatus(ui)?.let { add(PaletteRow.Note(it, retry = ui.error != null || ui.offline || ui.partial)) }
+    if (videos.isNotEmpty() || ui.searching || ui.stillSearching) add(PaletteRow.Heading(s.searchVideosHeading))
+    // Offline too: the search runs again once back, and Retry asks sooner. While chosen chats are
+    // streamed, "Searching your chats: 12 of 40".
+    searchStatus(ui)?.let { add(PaletteRow.Note(it, retry = com.tmplayer.ui.browse.searchRetryable(ui))) }
     // What was covered (HX62): the count, the one-off look at the chats not added, and, when none
     // was added yet, that every chat was searched, with the way to choose.
     searchCountLine(ui)?.let { add(PaletteRow.Note(it)) }
@@ -596,11 +597,12 @@ private fun buildRows(
         add(PaletteRow.Note(s.searchEveryChatNote))
         add(PaletteRow.Action(s.pickerAddMore) { onAddChats() })
     }
-    if (slow && ui.searching && videos.isEmpty()) add(PaletteRow.Note(com.tmplayer.ui.components.SlowAnswer.MESSAGE, retry = true))
+    if (slow && ui.searching && videos.isEmpty() && ui.progress == null) add(PaletteRow.Note(com.tmplayer.ui.components.SlowAnswer.MESSAGE, retry = true))
     when {
         videos.isNotEmpty() -> videos.forEach { add(PaletteRow.Video(it)) }
-        ui.searching -> repeat(SKELETONS) { add(PaletteRow.Skeleton(it)) }
-        !ui.busy && ui.error == null && !ui.partial && ui.floodWait == 0 -> {
+        // Later chats still read after the first ones found nothing: placeholders, not an empty list.
+        ui.searching || ui.stillSearching -> repeat(SKELETONS) { add(PaletteRow.Skeleton(it)) }
+        ui.nothingFound -> {
             val hidden = ui.hiddenBy
             if (hidden.isEmpty()) {
                 // A pasted post link is answered by its own row; its words tidy away to nothing.

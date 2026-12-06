@@ -383,7 +383,12 @@ internal fun BrowseScreen(
         factory = object : ViewModelProvider.Factory {
             @Suppress("UNCHECKED_CAST")
             override fun <T : ViewModel> create(modelClass: Class<T>): T =
-                GlobalSearchViewModel(videoSearch, onSearched) as T
+                GlobalSearchViewModel(
+                    videoSearch,
+                    onSearched,
+                    // A phone's keyboard at typing speed rests a shorter while; a remote's letters come further apart.
+                    settleMs = if (com.tmplayer.ui.theme.Motion.television) com.tmplayer.data.SearchSettle.MS else com.tmplayer.data.SearchSettle.TYPING_MS,
+                ) as T
         },
     )
     val searchState by search.state.collectAsState()

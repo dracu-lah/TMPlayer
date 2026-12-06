@@ -351,10 +351,11 @@ fun searchCountLine(state: GlobalSearchState): String? {
 /**
  * [now], changed at most once per [everyMs]: the words of a line in a polite live region (the
  * search's progress and count), so a screen reader is told once a second at most, never once per
- * chat that answers, and the line does not flicker as chats stream in.
+ * chat that answers, and the line does not flicker as chats stream in. [immediate] (the search
+ * has ended) says the final words at once.
  */
 @Composable
-fun rememberThrottled(now: String?, everyMs: Long = 1_000L): String? {
+fun rememberThrottled(now: String?, immediate: Boolean = false, everyMs: Long = 1_000L): String? {
     var said by remember { androidx.compose.runtime.mutableStateOf(now) }
     var saidAt by remember { androidx.compose.runtime.mutableLongStateOf(0L) }
     // Each change waits out what is left of the second since the last announcement; a newer
@@ -363,9 +364,9 @@ fun rememberThrottled(now: String?, everyMs: Long = 1_000L): String? {
     // A line that comes or goes does so at once: only changes of its words wait.
     androidx.compose.runtime.LaunchedEffect(now) {
         val wait = saidAt + everyMs - System.currentTimeMillis()
-        if (now != null && said != null && wait > 0) kotlinx.coroutines.delay(wait)
+        if (!immediate && now != null && said != null && wait > 0) kotlinx.coroutines.delay(wait)
         said = now
         saidAt = System.currentTimeMillis()
     }
-    return said
+    return if (immediate) now else said
 }
