@@ -1021,9 +1021,9 @@ class HomeViewModel(
 
     private suspend fun withinLimits(items: List<MediaItem>): List<MediaItem> {
         val (min, max) = runCatching { sizeLimits() }.getOrDefault(SizeFilter.DEFAULT_MIN to SizeFilter.DEFAULT_MAX)
-        // Home keeps a floor of its own so trailers and samples do not fill Recently added; a
-        // chat's grid lists everything by default.
+        // Home follows the smallest video shown, as a chat's grid does (2026-12-06); 50 MB by default.
         val floor = SizeFilter.homeMin(min)
+        WholeSeries.floor = floor
         return items.filter { SizeFilter.matches(it.sizeBytes, floor, max) }
     }
 

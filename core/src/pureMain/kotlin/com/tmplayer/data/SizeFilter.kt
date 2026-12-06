@@ -5,41 +5,43 @@ import com.tmplayer.i18n.L
 /**
  * Which files are listed, by size.
  *
- * Every video of a chat is listed by default ([DEFAULT_MIN] is 0). Two ways to change that, both
- * writing the same two stored values: a chat's Sort sheet and Settings have the "Hide small clips"
- * switch ([CLIP_MIN]), and Settings (Home and library) has the "Video size limits" rows, a smallest
- * and a largest video shown picked from [MIN_CHOICES] and [MAX_CHOICES] and checked by [checkMin]
- * and [checkMax] (the smallest stays below the largest). Home and the notifications keep a floor of
- * their own ([HOME_MIN], [NOTIFY_MIN]) so trailers do not fill Recently added or ping, unless the
- * smallest video shown is larger. The sliders of before the R1 redesign (2026-11) are gone; the rows
- * came back as plain choices (2026-12, a viewer could no longer find the numbers).
+ * The smallest video shown is [DEFAULT_MIN], the clip floor of 50 MB ([CLIP_MIN]), so basic clips
+ * and GIFs stay out of chats, Home and the library by default (the user's decision, 2026-12-06,
+ * which reverses R1's "every video by default"). The largest is "No limit". Two ways to change it,
+ * both writing the same two stored values: a chat's Sort sheet and Settings have the "Hide small
+ * clips" switch (on from [CLIP_MIN] up, off is "Any size", an explicit 0), and Settings (Home and
+ * library) has the "Video size limits" rows, a smallest and a largest video shown picked from
+ * [MIN_CHOICES] and [MAX_CHOICES] and checked by [checkMin] and [checkMax] (the smallest stays below
+ * the largest). Chats, Home and the library all follow it; the new video and episode alerts keep
+ * a floor of their own ([NOTIFY_MIN]) unless the smallest video shown is larger.
+ *
+ * "Never set" is told from "set on purpose" by the stored key: absent, or the old implicit 400 MB
+ * default of before 2026-11 ([OLD_DEFAULT_MIN]), reads as the default 50 MB; any other number the
+ * viewer's own, 0 included (Any size); nothing is written on read.
  */
 object SizeFilter {
 
     const val MB = 1024L * 1024
     const val GB = 1024L * MB
 
-    /** No minimum: the bottom of the old slider, and now the default. */
+    /** No minimum: "Any size", the bottom of the old slider. Stored explicitly, since it is not the default. */
     const val FLOOR = 0L
     const val CEILING = 8 * GB
 
-    /**
-     * Every video of a chat is listed. Was 400 MB until 2026-11: it hid every phone clip and
-     * forwarded video, and the only cue was an "n hidden" chip (R1, design/redesign).
-     */
-    const val DEFAULT_MIN = FLOOR
-
     /** What "Hide small clips" hides below: trailers, samples, short clips. */
     const val CLIP_MIN = 50 * MB
+
+    /**
+     * The smallest video shown by default: the clip floor, which skips basic clips and GIFs (user,
+     * 2026-12-06). It was 400 MB until 2026-11, which hid every phone clip; R1 (2026-11) made it 0.
+     */
+    const val DEFAULT_MIN = CLIP_MIN
 
     /**
      * The default until 2026-11. It was never a choice, so a stored value equal to it reads as
      * "not set" ([effectiveMin]).
      */
     const val OLD_DEFAULT_MIN = 400 * MB
-
-    /** Home's rows leave out what is under this, so trailers and samples do not fill Recently added. */
-    const val HOME_MIN = CLIP_MIN
 
     /** New video and episode alerts leave out what is under this, so a clip does not ping. */
     const val NOTIFY_MIN = CLIP_MIN
@@ -62,11 +64,12 @@ object SizeFilter {
     }
 
     /**
-     * The minimum a stored `min_size_bytes` means: nothing stored, zero or the old default of
-     * 400 MB is "not set" (0); a value chosen on purpose keeps working.
+     * The minimum a stored `min_size_bytes` means: nothing stored, the old implicit default of
+     * 400 MB or a negative (garbage) is "not set" ([DEFAULT_MIN]); zero is "Any size" chosen on
+     * purpose, and any other value chosen on purpose keeps working.
      */
     fun effectiveMin(stored: Long?): Long = when {
-        stored == null || stored <= FLOOR || stored == OLD_DEFAULT_MIN -> FLOOR
+        stored == null || stored < FLOOR || stored == OLD_DEFAULT_MIN -> DEFAULT_MIN
         else -> stored
     }
 
@@ -85,12 +88,12 @@ object SizeFilter {
     fun hidesSmallClips(minBytes: Long): Boolean = minBytes >= CLIP_MIN
 
     /**
-     * The floor to store when "Hide small clips" is pressed, or null to store none ("Any size"). On
-     * keeps a floor of the clip floor or higher already chosen (a 300 MB floor is not overwritten by
-     * 50 MB; Reset still removes it) and writes [CLIP_MIN] over a lower one; off removes the key.
+     * The floor to store when "Hide small clips" is pressed. On keeps a floor of the clip floor or
+     * higher already chosen (a 300 MB floor is not overwritten by 50 MB; Reset still removes it) and
+     * writes [CLIP_MIN] over a lower one; off writes 0, "Any size", which is not the default, so it is stored.
      */
-    fun clipSwitchFloor(storedMin: Long?, on: Boolean): Long? {
-        if (!on) return null
+    fun clipSwitchFloor(storedMin: Long?, on: Boolean): Long {
+        if (!on) return FLOOR
         val current = effectiveMin(storedMin)
         return if (current >= CLIP_MIN) current else CLIP_MIN
     }
@@ -128,7 +131,7 @@ object SizeFilter {
 
     /**
      * What a request to change one end of the limits comes to. [stored] is what to write (null
-     * removes the key: "Any size", "No limit"); [refusal] is a plain sentence, set when the change
+     * removes the key: "No limit", the default; a smallest is always stored, "Any size" as 0); [refusal] is a plain sentence, set when the change
      * would put the smallest at or above the largest, in which case nothing is written.
      */
     data class SizeCheck(val stored: Long?, val refusal: String?) {
@@ -142,10 +145,11 @@ object SizeFilter {
      */
     fun checkMin(requested: Long, currentMax: Long): SizeCheck {
         val value = requested.coerceIn(FLOOR, CEILING)
-        if (value == FLOOR) return SizeCheck(null, null)
+        if (value == FLOOR) return SizeCheck(FLOOR, null)
         val max = effectiveMax(currentMax)
         if (value >= max) return SizeCheck(null, L.settingsSizeMinRefused(maxLabel(max)))
-        return SizeCheck(value, null)
+        // 400 MB stored would read as "never set" (the old implicit default): one byte more says the same and is kept.
+        return SizeCheck(if (value == OLD_DEFAULT_MIN) value + 1 else value, null)
     }
 
     /**
@@ -162,8 +166,8 @@ object SizeFilter {
 
     /**
      * The one plain line under the rows: what the limits leave out of chats and Home. With no floor
-     * it says every video is listed; a floor below Home's own says that chats and Home differ, and
-     * what Home leaves out ([HOME_MIN]). Search has its own filter and says so.
+     * it says every video is listed. Search has its own filter and says so, and a smallest size under
+     * the alerts' floor says that the alerts keep their own ([NOTIFY_MIN]).
      */
     fun hiddenLine(minBytes: Long, maxBytes: Long): String {
         val min = effectiveMin(minBytes)
@@ -176,9 +180,9 @@ object SizeFilter {
             hasMax -> L.settingsSizeHiddenMax(label(max))
             else -> L.settingsSizeHiddenNone
         }
-        // Home keeps its own floor, so under it Home leaves out more than the chats do.
-        val home = if (min < HOME_MIN) " ${L.settingsSizeHomeFloor(label(HOME_MIN))}" else ""
-        return "$base$home ${L.settingsSizeSearchOwn}"
+        // New video alerts keep a floor of their own, so a tiny file does not ping.
+        val alerts = if (min < NOTIFY_MIN) " ${L.settingsSizeAlertsFloor(label(NOTIFY_MIN))}" else ""
+        return "$base ${L.settingsSizeSearchOwn}$alerts"
     }
 
     /** A floor that is neither off nor the switch's: one chosen on purpose before, kept and shown with a Reset. */
@@ -187,8 +191,8 @@ object SizeFilter {
     /** Whether the Sort sheet has a custom floor or ceiling to report, which Reset removes. */
     fun hasCustomLimits(minBytes: Long, maxBytes: Long): Boolean = isCustomMin(minBytes) || maxBytes < CEILING
 
-    /** Home's floor: its own [HOME_MIN], or the viewer's custom floor when that is higher. */
-    fun homeMin(minBytes: Long): Long = maxOf(HOME_MIN, minBytes)
+    /** Home's floor: the smallest video shown, as the chats have it (Home follows the setting, 2026-12-06). */
+    fun homeMin(minBytes: Long): Long = minBytes
 
     /** The alerts' floor: its own [NOTIFY_MIN], or the viewer's custom floor when that is higher. */
     fun notifyMin(minBytes: Long): Long = maxOf(NOTIFY_MIN, minBytes)

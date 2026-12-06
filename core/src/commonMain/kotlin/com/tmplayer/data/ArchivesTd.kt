@@ -16,7 +16,12 @@ internal fun archiveOf(message: Message): ArchiveFile? {
     val mime = document.mimeType.orEmpty()
     val kind = Archives.kindOf(name, mime) ?: return null
     val size = document.document.size.takeIf { it > 0 } ?: document.document.expectedSize
-    if (!Archives.worthListing(name, size, mime)) return null
+    val volume = Archives.isVolume(name)
+    val worthy = Archives.worthListing(name, size, mime)
+    // A small volume with a plain name is kept as a candidate: its set is judged together (Archives.listed),
+    // so the last part of a split archive is not lost to the size one part is held to.
+    val partOfVideoZip = (kind == ArchiveKind.Zip || kind == ArchiveKind.Rar) && MediaText.looksLikeVideoArchive(name, size)
+    if (!worthy && !(volume && !partOfVideoZip)) return null
     return ArchiveFile(
         chatId = message.chatId,
         messageId = message.id,
@@ -25,7 +30,8 @@ internal fun archiveOf(message: Message): ArchiveFile? {
         sizeBytes = size,
         date = message.date,
         kind = kind,
-        volume = Archives.isVolume(name),
+        volume = volume,
         locked = Archives.looksLocked(name, content.caption.text),
+        candidate = !worthy,
     )
 }

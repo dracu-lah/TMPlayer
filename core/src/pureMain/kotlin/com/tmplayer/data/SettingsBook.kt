@@ -266,7 +266,7 @@ class SettingsBook(private val kv: KeyValueStore) : AllowedChatsSource, Correcti
         var result = SizeFilter.SizeCheck(null, null)
         kv.edit { e ->
             val floor = SizeFilter.clipSwitchFloor(e.long(MIN_SIZE), on)
-            result = SizeFilter.checkMin(floor ?: SizeFilter.FLOOR, SizeFilter.effectiveMax(e.long(MAX_SIZE)))
+            result = SizeFilter.checkMin(floor, SizeFilter.effectiveMax(e.long(MAX_SIZE)))
             if (!result.accepted) return@edit
             val stored = result.stored
             if (stored != null) e[MIN_SIZE] = stored else e.remove(MIN_SIZE)

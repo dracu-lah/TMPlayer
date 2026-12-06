@@ -2646,9 +2646,9 @@ class SettingsStore(private val prefs: DataStore<Preferences>) : AllowedChatsSou
     // ---- size filter ------------------------------------------------------------------------
 
     /**
-     * The smallest video a chat lists ([SizeFilter.effectiveMin]): 0 unless the viewer turned on
-     * "Hide small clips" (50 MB) or chose a floor before the sliders went. A stored 400 MB, the old
-     * default, reads as 0.
+     * The smallest video a chat lists ([SizeFilter.effectiveMin]): 50 MB unless the viewer chose
+     * another (0 is "Any size"). Nothing stored, or a stored 400 MB, the old implicit default, reads
+     * as 50 MB.
      */
     val minSizeBytes: Flow<Long> =
         read { SizeFilter.effectiveMin(it[MIN_SIZE]) }
@@ -2658,14 +2658,14 @@ class SettingsStore(private val prefs: DataStore<Preferences>) : AllowedChatsSou
 
     /**
      * The "Hide small clips" switch (Sort sheet, Settings): on stores [SizeFilter.CLIP_MIN] (a floor at
-     * or above it is kept), off stores nothing, "Any size". Refused, with the plain sentence in the
+     * or above it is kept), off stores 0, "Any size". Refused, with the plain sentence in the
      * result, when the floor would not be below the largest video shown; nothing is written then.
      */
     suspend fun setHideSmallClips(on: Boolean): SizeFilter.SizeCheck {
         var result = SizeFilter.SizeCheck(null, null)
         prefs.edit { prefs ->
             val floor = SizeFilter.clipSwitchFloor(prefs[MIN_SIZE], on)
-            result = SizeFilter.checkMin(floor ?: SizeFilter.FLOOR, SizeFilter.effectiveMax(prefs[MAX_SIZE]))
+            result = SizeFilter.checkMin(floor, SizeFilter.effectiveMax(prefs[MAX_SIZE]))
             if (!result.accepted) return@edit
             val stored = result.stored
             if (stored != null) prefs[MIN_SIZE] = stored else prefs.remove(MIN_SIZE)
@@ -2703,7 +2703,7 @@ class SettingsStore(private val prefs: DataStore<Preferences>) : AllowedChatsSou
         return result
     }
 
-    /** Reset on the Sort sheet's custom limits line: both stored bounds go, every video is listed. */
+    /** Reset on the Sort sheet's custom limits line: both stored bounds go: 50 MB and No limit again. */
     suspend fun resetSizeLimits() {
         prefs.edit { prefs ->
             prefs.remove(MIN_SIZE)

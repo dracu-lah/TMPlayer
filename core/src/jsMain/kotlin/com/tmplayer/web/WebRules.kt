@@ -339,14 +339,13 @@ fun sizeLimits(): SizeLimits = plain(
     "defaultMin" to SizeFilter.DEFAULT_MIN.toDouble(),
     "defaultMax" to SizeFilter.DEFAULT_MAX.toDouble(),
     "clipMin" to SizeFilter.CLIP_MIN.toDouble(),
-    "homeMin" to SizeFilter.HOME_MIN.toDouble(),
     "oldDefaultMin" to SizeFilter.OLD_DEFAULT_MIN.toDouble(),
 )
 
-/** A stored minimum read as the apps read it: nothing, zero and the old 400 MB default are 0. */
+/** A stored minimum read as the apps read it: nothing and the old 400 MB default are 50 MB, 0 is Any size. */
 fun sizeEffectiveMin(stored: Double?): Double = SizeFilter.effectiveMin(stored?.toLong()).toDouble()
 
-/** Home's floor for a viewer's minimum: its own 50 MB, or a higher custom floor. */
+/** Home's floor for a viewer's minimum: the same as the chats' (Home follows the setting, 2026-12-06). */
 fun sizeHomeMin(minBytes: Double): Double = SizeFilter.homeMin(minBytes.toLong()).toDouble()
 
 /** Whether a file of [bytes] passes; an unknown size (0) always does, the top means no limit. */
@@ -358,6 +357,42 @@ fun sizeRange(minBytes: Double, maxBytes: Double): String = SizeFilter.describe(
 
 /** "50 MB", "1.5 GB", as the apps label a size limit. */
 fun sizeLabel(bytes: Double): String = SizeFilter.label(bytes.toLong())
+
+/**
+ * The Video size limits rows as the apps have them: each choice with its words ("Any size", "50 MB",
+ * "No limit"), the value now set, and the plain line saying what is left out. A stored value the lists
+ * lack is among them, so a row never shows a value it cannot show.
+ */
+fun sizeChoices(minBytes: Double, maxBytes: Double): SizeChoices {
+    val min = SizeFilter.effectiveMin(minBytes.toLong())
+    val max = SizeFilter.effectiveMax(maxBytes.toLong())
+    return plain(
+        "mins" to SizeFilter.minChoices(min).map { plain<SizeChoice>("bytes" to it.toDouble(), "label" to SizeFilter.minLabel(it)) }.toTypedArray(),
+        "maxs" to SizeFilter.maxChoices(max).map { plain<SizeChoice>("bytes" to it.toDouble(), "label" to SizeFilter.maxLabel(it)) }.toTypedArray(),
+        "min" to min.toDouble(),
+        "max" to max.toDouble(),
+        "line" to SizeFilter.hiddenLine(min, max),
+    )
+}
+
+/**
+ * A request for [bytes] as the smallest video shown (the largest now in force is [maxBytes]): what to
+ * store (`stored`, 0 for Any size) and, when refused, the plain sentence (`refusal`, empty otherwise).
+ */
+fun sizeCheckMin(bytes: Double, maxBytes: Double): SizeCheckResult {
+    val check = SizeFilter.checkMin(bytes.toLong(), SizeFilter.effectiveMax(maxBytes.toLong()))
+    return plain("stored" to (check.stored ?: 0L).toDouble(), "refusal" to (check.refusal ?: ""))
+}
+
+/** The same for the largest video shown against the smallest now in force; `stored` is the top for No limit. */
+fun sizeCheckMax(bytes: Double, minBytes: Double): SizeCheckResult {
+    val check = SizeFilter.checkMax(bytes.toLong(), SizeFilter.effectiveMin(minBytes.toLong()))
+    return plain("stored" to (check.stored ?: SizeFilter.CEILING).toDouble(), "refusal" to (check.refusal ?: ""))
+}
+
+/** What the "Hide small clips" switch writes when pressed, as a [sizeCheckMin] result. */
+fun sizeClipSwitch(storedMin: Double, maxBytes: Double, on: Boolean): SizeCheckResult =
+    sizeCheckMin(SizeFilter.clipSwitchFloor(storedMin.toLong(), on).toDouble(), maxBytes)
 
 /**
  * The chats Home reads (HomeRows.homeChats): the starred ones, Saved Messages, the first pinned

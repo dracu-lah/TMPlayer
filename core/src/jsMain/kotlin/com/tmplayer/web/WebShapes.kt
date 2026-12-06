@@ -241,10 +241,29 @@ interface SizeLimits {
     val defaultMax: Double
     /** What "Hide small clips" hides below ([SizeFilter.CLIP_MIN]). */
     val clipMin: Double
-    /** Home's own floor ([SizeFilter.HOME_MIN]). */
-    val homeMin: Double
     /** The stored minimum the old default wrote (400 MB), which reads as "not set". */
     val oldDefaultMin: Double
+}
+
+/** One choice of a size row: its bytes and its words. */
+interface SizeChoice {
+    val bytes: Double
+    val label: String
+}
+
+/** The size limit rows' choices, the value set and the line under them ([SizeFilter.hiddenLine]). */
+interface SizeChoices {
+    val mins: Array<SizeChoice>
+    val maxs: Array<SizeChoice>
+    val min: Double
+    val max: Double
+    val line: String
+}
+
+/** A checked request for one end of the size limits: what to store and why not (empty when accepted). */
+interface SizeCheckResult {
+    val stored: Double
+    val refusal: String
 }
 
 /** A video left part way, as the page keeps its place, with the video read again off its message. */

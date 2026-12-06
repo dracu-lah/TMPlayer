@@ -20,23 +20,30 @@ class SizeFilterTest {
     private val max = CEILING
 
     @Test
-    fun `the default lists every video`() {
-        assertEquals(0L, SizeFilter.DEFAULT_MIN)
+    fun `the default skips basic clips, the switch is on and nothing is capped`() {
+        assertEquals(CLIP_MIN, SizeFilter.DEFAULT_MIN)
         assertEquals(CEILING, SizeFilter.DEFAULT_MAX)
         assertEquals(8 * GB, CEILING)
-        for (size in listOf(1L, 5 * MB, 30 * MB, 180 * MB, 450 * MB, 6 * GB, 20 * GB)) {
+        for (size in listOf(1L, 5 * MB, 30 * MB)) {
+            if (size == 1L) continue // an unknown size always passes, see below
+            assertFalse("$size", SizeFilter.matches(size, SizeFilter.DEFAULT_MIN, SizeFilter.DEFAULT_MAX))
+        }
+        for (size in listOf(50 * MB, 180 * MB, 450 * MB, 6 * GB, 20 * GB)) {
             assertTrue("$size", SizeFilter.matches(size, SizeFilter.DEFAULT_MIN, SizeFilter.DEFAULT_MAX))
         }
         assertTrue(SizeFilter.isDefault(SizeFilter.DEFAULT_MIN, SizeFilter.DEFAULT_MAX))
+        assertFalse(SizeFilter.isDefault(FLOOR, SizeFilter.DEFAULT_MAX))
+        assertTrue("the switch reads on by default", SizeFilter.hidesSmallClips(SizeFilter.effectiveMin(null)))
     }
 
     @Test
     fun `a stored minimum reads as the apps read it`() {
-        // Nothing stored, zero and the old 400 MB default are "not set".
-        assertEquals(FLOOR, SizeFilter.effectiveMin(null))
+        // Never set (nothing stored, or the old implicit 400 MB of before 2026-11) and garbage read the default 50 MB.
+        assertEquals(CLIP_MIN, SizeFilter.effectiveMin(null))
+        assertEquals(CLIP_MIN, SizeFilter.effectiveMin(-5))
+        assertEquals(CLIP_MIN, SizeFilter.effectiveMin(400 * MB))
+        // Any size is chosen on purpose, so it is stored as 0 and kept.
         assertEquals(FLOOR, SizeFilter.effectiveMin(0))
-        assertEquals(FLOOR, SizeFilter.effectiveMin(-5))
-        assertEquals(FLOOR, SizeFilter.effectiveMin(400 * MB))
         // The clip switch's value is the switch on.
         assertEquals(CLIP_MIN, SizeFilter.effectiveMin(CLIP_MIN))
         // A floor chosen on purpose keeps working, whatever it is.
@@ -55,9 +62,9 @@ class SizeFilterTest {
     }
 
     @Test
-    fun `turning Hide small clips on keeps a custom floor and off removes it`() {
+    fun `turning Hide small clips on keeps a custom floor and off stores Any size`() {
         val table = listOf(
-            // stored, on -> written (null: nothing stored)
+            // stored, on -> written (off writes 0, Any size: it is not the default, so it is stored)
             Triple(null, true, CLIP_MIN),
             Triple(0L, true, CLIP_MIN),
             Triple(CLIP_MIN, true, CLIP_MIN),
@@ -67,9 +74,9 @@ class SizeFilterTest {
             Triple(25 * MB, true, CLIP_MIN),
             Triple(GB, true, GB),
             Triple(SizeFilter.OLD_DEFAULT_MIN, true, CLIP_MIN),
-            Triple(null, false, null),
-            Triple(300 * MB, false, null),
-            Triple(CLIP_MIN, false, null),
+            Triple(null, false, FLOOR),
+            Triple(300 * MB, false, FLOOR),
+            Triple(CLIP_MIN, false, FLOOR),
         )
         for ((stored, on, written) in table) {
             assertEquals("stored=$stored on=$on", written, SizeFilter.clipSwitchFloor(stored, on))
@@ -130,18 +137,17 @@ class SizeFilterTest {
     }
 
     @Test
-    fun `Home and the alerts keep a floor of their own`() {
-        // The viewer's default (every video) does not let trailers into Home or ping.
-        assertEquals(CLIP_MIN, SizeFilter.homeMin(FLOOR))
-        assertEquals(CLIP_MIN, SizeFilter.notifyMin(FLOOR))
+    fun `Home follows the smallest video shown and the alerts keep a floor of their own`() {
+        // Any size by default: Home lists a 5 MB video as a chat does (the user's decision, 2026-12-06).
+        assertEquals(FLOOR, SizeFilter.homeMin(FLOOR))
+        assertTrue(SizeFilter.matches(5 * MB, SizeFilter.homeMin(FLOOR), max))
         assertEquals(CLIP_MIN, SizeFilter.homeMin(CLIP_MIN))
-        assertEquals(SizeFilter.HOME_MIN, SizeFilter.homeMin(FLOOR))
-        assertEquals(SizeFilter.NOTIFY_MIN, SizeFilter.notifyMin(FLOOR))
-        // A custom floor higher than theirs is respected.
+        assertFalse(SizeFilter.matches(30 * MB, SizeFilter.homeMin(CLIP_MIN), max))
         assertEquals(700 * MB, SizeFilter.homeMin(700 * MB))
+        // The alerts keep 50 MB so a tiny file does not ping, unless the smallest shown is larger.
+        assertEquals(SizeFilter.NOTIFY_MIN, SizeFilter.notifyMin(FLOOR))
+        assertEquals(CLIP_MIN, SizeFilter.notifyMin(10 * MB))
         assertEquals(700 * MB, SizeFilter.notifyMin(700 * MB))
-        assertFalse(SizeFilter.matches(30 * MB, SizeFilter.homeMin(FLOOR), max))
-        assertTrue(SizeFilter.matches(80 * MB, SizeFilter.homeMin(FLOOR), max))
     }
 
     @Test
@@ -188,10 +194,9 @@ class SizeFilterTest {
     }
 
     @Test
-    fun `any size and no limit are the defaults, nothing stored`() {
-        assertEquals(SizeFilter.SizeCheck(null, null), SizeFilter.checkMin(0, CEILING))
+    fun `any size is stored as 0, no limit is the default and stores nothing`() {
+        assertEquals(SizeFilter.SizeCheck(FLOOR, null), SizeFilter.checkMin(0, CEILING))
         assertEquals(SizeFilter.SizeCheck(null, null), SizeFilter.checkMax(CEILING, FLOOR))
-        assertTrue(SizeFilter.isDefault(SizeFilter.DEFAULT_MIN, SizeFilter.DEFAULT_MAX))
         assertEquals(L.settingsSizeAny, SizeFilter.minLabel(FLOOR))
         assertEquals(L.messages.formatter.sizeLimit(CEILING), SizeFilter.maxLabel(CEILING))
     }
@@ -216,8 +221,10 @@ class SizeFilterTest {
         // The top of "No limit" is never a smallest size.
         assertFalse(SizeFilter.checkMin(CEILING, CEILING).accepted)
         // Negative and zero smallest is Any size; negative, zero and huge largest is No limit.
-        assertEquals(SizeFilter.SizeCheck(null, null), SizeFilter.checkMin(-1, 2 * GB))
-        assertEquals(SizeFilter.SizeCheck(null, null), SizeFilter.checkMin(Long.MIN_VALUE, 2 * GB))
+        assertEquals(SizeFilter.SizeCheck(FLOOR, null), SizeFilter.checkMin(-1, 2 * GB))
+        assertEquals(SizeFilter.SizeCheck(FLOOR, null), SizeFilter.checkMin(Long.MIN_VALUE, 2 * GB))
+        // 400 MB would read as never set, so it is stored one byte over.
+        assertEquals(SizeFilter.OLD_DEFAULT_MIN + 1, SizeFilter.checkMin(SizeFilter.OLD_DEFAULT_MIN, CEILING).stored)
         for (max in listOf(-1L, 0L, CEILING, CEILING + 1, Long.MAX_VALUE, Long.MIN_VALUE)) {
             assertEquals("max $max", SizeFilter.SizeCheck(null, null), SizeFilter.checkMax(max, 500 * MB))
         }
@@ -229,34 +236,23 @@ class SizeFilterTest {
     @Test
     fun `the line under the rows says what is left out`() {
         val none = SizeFilter.hiddenLine(FLOOR, CEILING)
-        assertEquals("Chats list every video, whatever its size. Home leaves out videos under 50 MB. Search has its own filter.", none)
+        assertEquals("Every video is listed, whatever its size. Search has its own filter. Alerts for new videos skip files under 50 MB.", none)
         assertEquals(
             "Videos under 100 MB or over 2 GB are left out of chats and Home. Search has its own filter.",
             SizeFilter.hiddenLine(100 * MB, 2 * GB),
         )
         assertEquals("Videos under 500 MB are left out of chats and Home. Search has its own filter.", SizeFilter.hiddenLine(500 * MB, CEILING))
         assertEquals(
-            "Videos over 1 GB are left out of chats and Home. Home leaves out videos under 50 MB. Search has its own filter.",
+            "Videos over 1 GB are left out of chats and Home. Search has its own filter. Alerts for new videos skip files under 50 MB.",
             SizeFilter.hiddenLine(FLOOR, GB),
         )
-        // Under Home's own floor, Home says its own.
+        // Under the alerts' floor, the line says the alerts keep their own.
         assertEquals(
-            "Videos under 10 MB are left out of chats and Home. Home leaves out videos under 50 MB. Search has its own filter.",
+            "Videos under 10 MB are left out of chats and Home. Search has its own filter. Alerts for new videos skip files under 50 MB.",
             SizeFilter.hiddenLine(10 * MB, CEILING),
         )
-        // Garbage reads as the defaults.
-        assertEquals(none, SizeFilter.hiddenLine(-1, -1))
-    }
-
-    @Test
-    fun `Home and the alerts keep 50 MB unless the smallest shown is larger`() {
-        for (min in listOf(FLOOR, 10 * MB, 25 * MB, CLIP_MIN)) {
-            assertEquals(CLIP_MIN, SizeFilter.homeMin(min))
-            assertEquals(CLIP_MIN, SizeFilter.notifyMin(min))
-        }
-        for (min in listOf(100 * MB, 500 * MB, GB)) {
-            assertEquals(min, SizeFilter.homeMin(min))
-            assertEquals(min, SizeFilter.notifyMin(min))
-        }
+        // Garbage reads as the defaults: 50 MB and No limit.
+        assertEquals(SizeFilter.hiddenLine(CLIP_MIN, CEILING), SizeFilter.hiddenLine(-1, -1))
+        assertEquals("Videos under 50 MB are left out of chats and Home. Search has its own filter.", SizeFilter.hiddenLine(CLIP_MIN, CEILING))
     }
 }

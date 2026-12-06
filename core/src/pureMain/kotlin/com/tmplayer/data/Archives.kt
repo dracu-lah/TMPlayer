@@ -20,6 +20,11 @@ data class ArchiveFile(
     val volume: Boolean = false,
     /** The name or the caption says a password is needed ("password: 1234"). */
     val locked: Boolean = false,
+    /**
+     * A volume not worth a row by itself (small, and its name says nothing of a video), kept so its set can
+     * be judged as one ([Archives.listed]): the last part of a split RAR is often a fraction of the others.
+     */
+    val candidate: Boolean = false,
 ) {
     /** Why it is not played, in a sentence. */
     val reason: String get() = Archives.reason(this)
@@ -184,6 +189,26 @@ object Archives {
 
     /** Whether a name or a caption says a password is needed. */
     fun looksLocked(vararg texts: String?): Boolean = texts.any { it != null && PASSWORD.containsMatchIn(it) }
+
+    /**
+     * What a listing shows of the archives it has gathered: every one worth a row alone, and the volumes
+     * kept as candidates ([ArchiveFile.candidate]) whose set is worth one together. A split archive is one
+     * thing: `Name.part1.rar` to `Name.part4.rar` are judged by the set's total size ([UNNAMED_VIDEO_BYTES])
+     * or by any part that is named like a video, so a small last part (a 187 MB part 4 beside three of a
+     * gigabyte) is never lost to the size a single part is held to. A candidate alone is not listed.
+     */
+    fun listed(all: List<ArchiveFile>): List<ArchiveFile> {
+        if (all.none { it.candidate }) return all
+        val sets = all.groupBy { setKey(it.fileName) }
+        return all.filter { file ->
+            if (!file.candidate) return@filter true
+            val set = sets.getValue(setKey(file.fileName))
+            set.any { !it.candidate } || set.sumOf { it.sizeBytes.coerceAtLeast(0) } >= UNNAMED_VIDEO_BYTES
+        }
+    }
+
+    /** The name the parts of one split archive share: the volume's own suffix taken off, case folded. */
+    fun setKey(fileName: String): String = fileName.trim().replace(SUFFIX, "").lowercase()
 
     /** Newest first and each message once, as a listing gathers pages of them. */
     fun merge(listed: List<ArchiveFile>, more: List<ArchiveFile>): List<ArchiveFile> =

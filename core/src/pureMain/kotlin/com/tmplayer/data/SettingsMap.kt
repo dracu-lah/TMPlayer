@@ -358,7 +358,7 @@ object SettingsMap {
         // one-press form of the smallest.
         row("size_min", lib, "settings.smallest", PTD, listOf("settings.size_smallest_detail"), keywords = true)
         row("size_max", lib, "settings.largest", PTD, listOf("settings.size_largest_detail"), keywords = true)
-        row("size_reset", lib, "settings.size_reset", PTD, need = SettingsNeed.State, keywords = true)
+        row("size_reset", lib, "settings.size_reset", PTD, need = SettingsNeed.State)
         // One row per episode with a versions chip, or every file its own row (issue 43).
         row("group_versions", lib, "settings.home_group_versions", PTD, onOff("settings.home_group_versions"), keywords = true)
         row("clear_favourites", lib, "settings.clear_favourites", PTD, need = SettingsNeed.State)

@@ -1610,7 +1610,7 @@ class MediaListViewModel(
                         return@onSuccess
                     }
                     if (page.items.isNotEmpty()) recordSearch(query)
-                    _state.value = if (page.items.isEmpty() && sponsored == null && archives.isEmpty()) {
+                    _state.value = if (page.items.isEmpty() && sponsored == null && com.tmplayer.data.Archives.listed(archives).isEmpty()) {
                         nothingFound()
                     } else {
                         UiState.Content(
@@ -1618,7 +1618,7 @@ class MediaListViewModel(
                                 items = page.items,
                                 sponsored = sponsored,
                                 endReached = page.endReached,
-                                archives = archives,
+                                archives = com.tmplayer.data.Archives.listed(archives),
                             ),
                         )
                     }
@@ -1723,11 +1723,11 @@ class MediaListViewModel(
             _state.value = UiState.Loading(if (query.isNotBlank()) L.browseSearching else L.browseFindingVideos)
             return true
         }
-        _state.value = if (items.isEmpty() && sponsored == null && archives.isEmpty()) {
+        _state.value = if (items.isEmpty() && sponsored == null && com.tmplayer.data.Archives.listed(archives).isEmpty()) {
             nothingFound(grid.endReached)
         } else {
             UiState.Content(
-                MediaListState(items = items, sponsored = sponsored, endReached = grid.endReached, archives = archives),
+                MediaListState(items = items, sponsored = sponsored, endReached = grid.endReached, archives = com.tmplayer.data.Archives.listed(archives)),
             )
         }
         return false
@@ -2023,7 +2023,7 @@ class MediaListViewModel(
             !reachedEnd && hidden != null -> UiState.Empty("$STILL_MORE_TO_SEARCH\n\n$hidden", StateAction.KeepLooking, icon = TmIcons.FilterHorizontal)
             !reachedEnd -> UiState.Empty(STILL_MORE_TO_SEARCH, StateAction.KeepLooking)
             hidden != null && smallClips -> UiState.Empty(hidden, StateAction.ShowSmall, icon = TmIcons.FilterHorizontal)
-            hidden != null -> UiState.Empty("${noVideosWithin(minSizeBytes, maxSizeBytes)}\n\n$hidden", StateAction.ShowSmall, icon = TmIcons.FilterHorizontal)
+            hidden != null -> UiState.Empty("${noVideosWithin(minSizeBytes, maxSizeBytes)}\n\n$hidden ${L.browseSizeLimitsInSettings}", StateAction.ShowSmall, icon = TmIcons.FilterHorizontal)
             topic != null -> UiState.Empty(L.gridTopicEmpty(topic))
             else -> UiState.Empty(L.browseNoPlayableVideos)
         }
@@ -2159,14 +2159,14 @@ class MediaListViewModel(
         // An empty listing has to say something, whether the chat ran out or the walk gave up
         // after MAX_EMPTY_PAGES. A Content with no items is a blank screen, and a blank screen
         // asks the viewer to guess which of the two happened.
-        _state.value = if (items.isEmpty() && sponsored == null && archives.isEmpty()) {
+        _state.value = if (items.isEmpty() && sponsored == null && com.tmplayer.data.Archives.listed(archives).isEmpty()) {
             nothingFound(reachedEnd)
         } else {
             UiState.Content(
                 MediaListState(
                     items = items,
                     sponsored = sponsored,
-                    archives = archives,
+                    archives = com.tmplayer.data.Archives.listed(archives),
                     loadingMore = false,
                     // Nothing new and the page failed: said, with Try again, not dropped.
                     moreFailed = failed && items.size == startingFrom.size,
