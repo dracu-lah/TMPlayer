@@ -289,11 +289,24 @@ above 23, nextlib 0.16.0 (the FFmpeg patch needs a rebase) and mediamp 0.5.2 (it
   to fall back to. AGP 9.5's R8 (9.5.29) still writes the whole mapping that the Sentry plugin
   uploads (9.5.0 fixed `l8DexDesugarLib` overwriting it). Check
   https://kotlinlang.org/docs/gradle-configure-project.html before moving either.
-- **Compose Multiplatform 1.13 on the desktop and iOS, Compose 1.12 on Android.** `:ui`'s jvm and
-  iOS targets and `:desktop` build against Compose Multiplatform 1.13.0 (Material 3 1.13.0, no
-  longer an alpha); `:app` and `:ui`'s android target stay on the BOM (2026.09.00, Compose 1.12),
-  because Compose 1.13's Android AARs need minSdk 24 (`./gradlew :app:dependencies` shows no
-  `org.jetbrains.compose` artifact). So shared code must build on both: 1.13 made
+- **Compose Multiplatform and mediamp move together (2026-12-06).** mediamp draws mpv's frames
+  into Compose's own Skiko layer and reflects on Skiko internals, so each mediamp line fits one
+  Skiko: mediamp 0.5.x fits Compose Multiplatform 1.12 (Skiko 0.150); mediamp 0.6.0 is the first
+  built for 1.13 (Skiko 0.156). 1.13.0 with mediamp 0.5.2 built and passed every test, and every
+  Play crashed the desktop player (`NoSuchMethodException SkiaLayer.getRedrawer$skiko()` from
+  mediamp's `SkiaLayerRedrawer`), so the desktop and iOS are back on 1.12.2 (Material 3
+  1.12.0-alpha03, the Skiko test runtime 0.150.2) until mediamp 0.6.0 is on Maven Central; then
+  bump the three together. `MediampSkikoLinkTest` and the self-test's `player surface` step load
+  mediamp's picture classes against the Skiko on the classpath and fail on a mismatched pair. The
+  pin of Skiko alone does not work: Compose 1.13 calls a `SkiaLayer` constructor and `RenderNode`
+  setters that Skiko 0.150 does not have. On that bump, mediamp's GPL source archive is re-proven
+  as for 0.5.3 (see the `mediamp` pin), and the iOS stand-ins (`ui/src/iosStandIns`, `Graphics.kt`)
+  go back to Skiko 0.156's `FontStyle(FontWeight(weight), ...)` and `fontStyle.weight.value`.
+- **Compose Multiplatform 1.12 on the desktop and iOS, the BOM on Android.** `:ui`'s jvm and
+  iOS targets and `:desktop` build against Compose Multiplatform 1.12.2; `:app` and `:ui`'s
+  android target stay on the BOM (2026.09.00, Compose 1.12), because Compose 1.13's Android AARs
+  need minSdk 24 (`./gradlew :app:dependencies` shows no `org.jetbrains.compose` artifact). The
+  1.13 fixes stay in, as they work on both: 1.13 made
   `onFocusedBoundsChanged` a no-op, and `keepTopInSight` hears the focused row through
   bring-into-view instead (tested on both, `KeepTopInSightTest` and `IntentModifiersTest`).
   1.13 also sends a pointer move at the same place when the content under a resting pointer
