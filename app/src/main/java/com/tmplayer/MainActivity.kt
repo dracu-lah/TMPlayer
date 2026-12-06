@@ -8,6 +8,7 @@ import android.content.Intent
 import android.os.Bundle
 import androidx.fragment.app.FragmentActivity
 import androidx.activity.enableEdgeToEdge
+import androidx.core.splashscreen.SplashScreen.Companion.installSplashScreen
 import androidx.activity.compose.BackHandler
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.activity.compose.LocalActivity
@@ -360,6 +361,10 @@ class MainActivity : FragmentActivity() {
         // stick and half the phones this runs on are older, so this makes the two the same
         // everywhere. Every screen already handles its own insets.
         enableEdgeToEdge()
+        // The launch splash, before super.onCreate (the library swaps the theme back to
+        // Theme.TMPlayer there). Nothing holds it: it leaves on the first frame of the app, never on
+        // TDLib or the network, so what the viewer waits on is drawn behind it (HomeCache's rows).
+        installSplashScreen()
         super.onCreate(savedInstanceState)
         if (Updates.viaStore) com.tmplayer.data.Store.updates.attach(storeUpdateLauncher)
         // The Supporter purchase sheet opens over this activity (the Play build only). Held weakly

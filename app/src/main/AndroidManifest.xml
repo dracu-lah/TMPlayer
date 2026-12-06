@@ -135,6 +135,7 @@
 
         <activity
             android:name=".MainActivity"
+            android:theme="@style/Theme.TMPlayer.Starting"
             android:configChanges="locale|layoutDirection|screenSize|smallestScreenSize|screenLayout|orientation"
             android:exported="true"
             android:launchMode="singleTask"
