@@ -57,7 +57,9 @@ import com.tmplayer.data.ChatSummary
 import com.tmplayer.desktop.os.OsInfo
 import com.tmplayer.ui.components.FloatingBarIcon
 import com.tmplayer.ui.components.toastFloor
+import com.tmplayer.ui.components.EqualWidthRow
 import com.tmplayer.ui.components.FloatingChrome
+import com.tmplayer.ui.components.LocalWindowControlsInset
 import com.tmplayer.ui.components.FloatingRoundButton
 import com.tmplayer.ui.i18n.LocalStrings
 import com.tmplayer.ui.icons.TmIcons
@@ -75,17 +77,23 @@ import com.tmplayer.ui.theme.floatingBorder
  */
 
 /** How far the grid's first row sits from the top, clear of Back and the chat's pill. */
-internal val ChatTopClearance: Dp = 16.dp + FloatingChrome.Button + 12.dp
+internal val ChatTopClearance: Dp = FloatingChrome.DesktopMargin + FloatingChrome.Button + 12.dp
 
 /** How much of the foot of the page the chat's bar keeps, its margin and a gap included. */
-internal val ChatBarClearance: Dp = 16.dp + FloatingChrome.LabelledBar + 8.dp
+internal val ChatBarClearance: Dp = FloatingChrome.DesktopMargin + FloatingChrome.LabelledBar + 8.dp
 
 /** Back and the chat's picture and name, floating at the top start of the page. */
 @Composable
 internal fun BoxScope.ChatTopChrome(state: ShellState, chat: ChatSummary) {
     val s = LocalStrings.current
     Row(
-        Modifier.align(Alignment.TopStart).padding(start = 16.dp, top = 16.dp, end = 160.dp),
+        // Start, end and top are one margin; the end also keeps clear of the window's own buttons
+        // where this window draws them (none with the system's frame), not a fixed 160 dp.
+        Modifier.align(Alignment.TopStart).padding(
+            start = FloatingChrome.DesktopMargin,
+            top = FloatingChrome.DesktopMargin,
+            end = FloatingChrome.DesktopMargin + LocalWindowControlsInset.current,
+        ),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(10.dp),
     ) {
@@ -152,7 +160,7 @@ internal fun ChatBar(
     BackHandler(enabled = searching) { onCloseSearch() }
     Column(
         // Toasts stand above this bar (and its recent searches): it reports its top edge.
-        Modifier.toastFloor().padding(start = 24.dp, end = 24.dp, bottom = 16.dp),
+        Modifier.toastFloor().padding(start = 24.dp, end = 24.dp, bottom = FloatingChrome.DesktopMargin),
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.spacedBy(8.dp),
     ) {
@@ -217,25 +225,28 @@ internal fun ChatBar(
             }
         } else {
             BarPill {
-                // Each with its name under it, as the phone's bar has them.
-                BarIcon(TmIcons.Search, s.gridSearchThisChat, "${command}F", onOpenSearch, caption = s.commonSearch)
-                BarTooltip(if (favourite) s.browseRemoveFavourite else s.browseAddFavourite, null) {
-                    FloatingBarIcon(
-                        icon = if (favourite) TmIcons.Star else TmIcons.StarOutline,
-                        label = if (favourite) s.browseRemoveFavourite else s.browseAddFavourite,
-                        onClick = onToggleFavourite,
-                        // Only the filled star is coloured, so the outline sits with the others.
-                        tint = if (favourite) Tone.accent else Tone.text,
-                        checked = favourite,
-                        caption = s.browseFavourite,
-                        slotWidth = FloatingChrome.DesktopSlot,
-                        // The star pops as it fills: the answer to the press, with no message.
-                        glyph = {
-                            com.tmplayer.ui.components.StarIcon(favourite, TmIcons.Star, TmIcons.StarOutline, on = Tone.accent, off = Tone.text)
-                        },
-                    )
+                // One width for all three whatever their captions, one gap between them.
+                EqualWidthRow(FloatingChrome.DesktopBarGap) {
+                    // Each with its name under it, as the phone's bar has them.
+                    BarIcon(TmIcons.Search, s.gridSearchThisChat, "${command}F", onOpenSearch, caption = s.commonSearch)
+                    BarTooltip(if (favourite) s.browseRemoveFavourite else s.browseAddFavourite, null) {
+                        FloatingBarIcon(
+                            icon = if (favourite) TmIcons.Star else TmIcons.StarOutline,
+                            label = if (favourite) s.browseRemoveFavourite else s.browseAddFavourite,
+                            onClick = onToggleFavourite,
+                            // Only the filled star is coloured, so the outline sits with the others.
+                            tint = if (favourite) Tone.accent else Tone.text,
+                            checked = favourite,
+                            caption = s.browseFavourite,
+                            slotWidth = FloatingChrome.DesktopSlot,
+                            // The star pops as it fills: the answer to the press, with no message.
+                            glyph = {
+                                com.tmplayer.ui.components.StarIcon(favourite, TmIcons.Star, TmIcons.StarOutline, on = Tone.accent, off = Tone.text)
+                            },
+                        )
+                    }
+                    BarIcon(TmIcons.Sort, if (filtered) s.gridFilterOn else s.gridSort, null, onSort, caption = s.gridSort, modifier = sortAnchor.modifier, tint = if (filtered) Tone.accent else Tone.text)
                 }
-                BarIcon(TmIcons.Sort, if (filtered) s.gridFilterOn else s.gridSort, null, onSort, caption = s.gridSort, modifier = sortAnchor.modifier, tint = if (filtered) Tone.accent else Tone.text)
             }
         }
     }
@@ -246,6 +257,7 @@ internal fun ChatBar(
 private fun BarPill(modifier: Modifier = Modifier, content: @Composable RowScope.() -> Unit) {
     Row(
         modifier
+            .testTag("chat-bar")
             .height(FloatingChrome.LabelledBar)
             .shadow(FloatingChrome.Shadow, CircleShape)
             .clip(CircleShape)
@@ -275,7 +287,7 @@ private fun BarIcon(
     if (caption != null && shortcut == null) {
         BarTooltip(label, null) { FloatingBarIcon(icon, label, onClick, modifier = modifier, tint = tint, enabled = enabled, caption = caption, slotWidth = FloatingChrome.DesktopSlot) }
     } else {
-        FloatingBarIcon(icon, label, onClick, modifier = modifier, tint = tint, enabled = enabled, caption = caption, shortcut = shortcut)
+        FloatingBarIcon(icon, label, onClick, modifier = modifier, tint = tint, enabled = enabled, caption = caption, shortcut = shortcut, slotWidth = FloatingChrome.DesktopSlot)
     }
 }
 
