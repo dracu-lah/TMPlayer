@@ -822,7 +822,10 @@ export function Player(props: {
                     }}
                     onTimeUpdate={onTime}
                     // A held finger plays at double speed for a moment: that is not a speed chosen.
-                    onSeeking={() => framed && (seekStarted = performance.now())}
+                    onSeeking={() => {
+                        watch.seeked(performance.now())
+                        if (framed) seekStarted = performance.now()
+                    }}
                     onSeeked={() => {
                         if (seekStarted) timing('seek, until the frame', seekStarted)
                         refreshKept()

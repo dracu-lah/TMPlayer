@@ -1,7 +1,7 @@
 // `node --test src/player/openStall.test.ts` (pnpm test:player): why a video is not starting, on a clock the test drives.
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { DECODE_STALL_MS, MAX_EXTRA_MS, STALL_MS, StallWatch, stallWhy, stallWindow, TRICKLE_MS, type Sample } from './openStall.ts'
+import { DECODE_STALL_MS, MAX_EXTRA_MS, SEEK_EXTRA_MS, SEEK_GRACE_MS, STALL_MS, StallWatch, stallWhy, stallWindow, TRICKLE_MS, type Sample } from './openStall.ts'
 
 const waiting = (over: Partial<Sample> = {}): Sample => ({ waiting: true, moved: false, received: 0, local: false, transcode: false, ...over })
 
@@ -151,4 +151,28 @@ test('with nothing asked, or the cause known (pending 0), it is still 10 s', () 
 test('what is asked stretches the wait by no more than the cap', () => {
     assert.equal(stallWindow(1e12), STALL_MS + MAX_EXTRA_MS)
     assert.equal(stallWindow(NaN) >= STALL_MS || Number.isNaN(stallWindow(NaN)), true)
+})
+
+test('a wait that began with a seek is given 20 s longer, and each seek of a burst counts it afresh', () => {
+    const w = new StallWatch()
+    w.reset(0)
+    w.seeked(5000)
+    // 10 s after the seek: the opening patience is spent, a seek has more.
+    assert.equal(w.tick(5000 + STALL_MS, waiting()), 'ok')
+    w.seeked(15_000)
+    assert.equal(w.tick(15_000 + STALL_MS, waiting()), 'ok')
+    assert.equal(w.tick(15_000 + STALL_MS + SEEK_EXTRA_MS, waiting()), 'stalled')
+})
+
+test('after the grace a wait is the plain one again, and garbage times never throw', () => {
+    const w = new StallWatch()
+    w.reset(0)
+    w.seeked(1000)
+    const later = 1000 + SEEK_GRACE_MS + 1
+    w.reset(later)
+    assert.equal(w.tick(later + STALL_MS, waiting()), 'stalled')
+    for (const t of [Number.NaN, -1, 0, Infinity, -Infinity, Number.MAX_SAFE_INTEGER]) {
+        w.seeked(t)
+        w.tick(t, waiting())
+    }
 })
