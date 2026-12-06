@@ -574,6 +574,29 @@ class SearchSpeedTest {
     }
 
     @Test
+    fun `the kids lock keeps a locked chat's titles out of the suggestions, and a lock after an unlock never serves the old ones`() = runTest(dispatcher) {
+        val known = listOf(video(1, 1, "Harbour.Lights.2019.mkv"), video(2, 2, "Harbour.Secret.2020.mkv"))
+        val gate = MutableStateFlow<Set<Long>?>(setOf(1L))
+        val source = timed(Timed(2) { _, _ -> emptyList() })
+        val model = GlobalSearchViewModel(source, known = { known }, work = dispatcher, settleMs = SETTLE, choice = picked(2), gate = gate)
+        fun suggested(text: String): List<String> {
+            model.type(text)
+            step()
+            return model.state.value.suggestions
+        }
+        fun locked(names: List<String>) = names.isNotEmpty() && names.none { "Secret" in it }
+        assertTrue(locked(suggested("harbo")))
+        gate.value = null
+        step()
+        assertTrue(suggested("harbou").any { "Secret" in it })
+        gate.value = setOf(1L)
+        step()
+        assertTrue("dropped the moment the lock comes on", model.state.value.suggestions.isEmpty())
+        assertTrue("not the titles worked out while unlocked", locked(suggested("harbo")))
+        advanceUntilIdle()
+    }
+
+    @Test
     fun `a filter changed is told for the device's settings, a kept one put back is not, and the kind chip asks nothing again`() = runTest(dispatcher) {
         val source = timed(Timed(2) { _, chat ->
             if (chat == 1L) listOf(video(chat, 1, "Harbour.Lights.S01E01.mkv"), video(chat, 2, "Harbour.Lights.S01E02.mkv")) else listOf(video(chat, 3, "Night.Harbour.2021.mkv"))

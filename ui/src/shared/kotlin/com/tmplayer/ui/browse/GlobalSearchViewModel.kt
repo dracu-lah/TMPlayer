@@ -32,6 +32,8 @@ import com.tmplayer.data.SearchFilters
 import com.tmplayer.data.SearchIdentity
 import com.tmplayer.data.SearchQuery
 import com.tmplayer.data.SearchSort
+import com.tmplayer.data.SearchSuggestions
+import com.tmplayer.data.SeriesShelf
 import com.tmplayer.data.Td
 import com.tmplayer.data.TitleHit
 import com.tmplayer.online.PosterChoice
@@ -283,7 +285,7 @@ data class GlobalSearchState(
      */
     val failedChats: Int = 0,
     /**
-     * Up to [com.tmplayer.data.SearchSuggestions.MAX] names the viewer already has that answer the
+     * Up to [SearchSuggestions.MAX] names the viewer already has that answer the
      * words typed (SRCH): recent searches and the titles of videos the app has loaded. Local and
      * instant, never asked of Telegram.
      */
@@ -482,22 +484,29 @@ class GlobalSearchViewModel(
 
     private var suggestJob: Job? = null
 
-    /** The titles of [known] and [alsoKnown] for the suggestions, worked out once per list ([titlesKey]). */
+    /** What [knownTitles] were worked out from: the list (by size and ends) and the kids lock then. */
+    private data class TitlesKey(val size: Int, val first: String?, val last: String?, val gate: Set<Long>?)
+
+    /** The titles of [known] and [alsoKnown] for the suggestions, worked out once per list and lock ([TitlesKey]). */
     @Volatile
-    private var titleCache: Pair<Long, List<String>>? = null
+    private var titleCache: Pair<TitlesKey, List<String>>? = null
 
-    private fun titlesKey(items: List<MediaItem>): Long =
-        items.size.toLong() * 31 + (items.firstOrNull()?.messageId ?: 0) * 17 + (items.lastOrNull()?.messageId ?: 0)
-
+    /**
+     * The names the suggestions are drawn from, through the kids lock as it is now (the same check
+     * the cards take): a locked chat's titles are never suggested, and a lock coming on or off
+     * works them out again rather than serving the ones from before.
+     */
     private fun knownTitles(): List<String> {
+        val allowed = activeGate()
         val items = known() + alsoKnown
-        val key = titlesKey(items)
+        val key = TitlesKey(items.size, items.firstOrNull()?.id, items.lastOrNull()?.id, allowed)
         titleCache?.let { (k, titles) -> if (k == key) return titles }
         val titles = items.asSequence()
-            .mapNotNull { item -> runCatching { GlobalSearch.showOf(item) ?: com.tmplayer.data.SeriesShelf.tileTitle(item) }.getOrNull() }
+            .filter { KidsLock.allows(allowed, it.chatId) }
+            .map { item -> GlobalSearch.showOf(item) ?: SeriesShelf.tileTitle(item) }
             .filter { it.isNotBlank() }
             .distinct()
-            .take(com.tmplayer.data.SearchSuggestions.MAX_CANDIDATES)
+            .take(SearchSuggestions.MAX_CANDIDATES)
             .toList()
         titleCache = key to titles
         return titles
@@ -513,7 +522,7 @@ class GlobalSearchViewModel(
         val recent = recentSearches
         suggestJob = viewModelScope.launch {
             val found = try {
-                withContext(work) { com.tmplayer.data.SearchSuggestions.suggest(text, knownTitles(), recent) }
+                withContext(work) { SearchSuggestions.suggest(text, knownTitles(), recent) }
             } catch (e: CancellationException) {
                 throw e
             } catch (_: Exception) {
@@ -803,6 +812,8 @@ class GlobalSearchViewModel(
                     s.copy(
                         groups = s.groups.filter { g -> g.copies.all { KidsLock.allows(allowed, it.chatId) } },
                         topics = s.topics.filter { KidsLock.allows(allowed, it.chatId) },
+                        // Worked out before the lock: dropped, the next letter asks again through it.
+                        suggestions = emptyList(),
                     )
                 }
             }
