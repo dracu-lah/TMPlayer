@@ -97,7 +97,11 @@ class CoverSizeRenderTest {
     private fun render(size: CoverSize, out: String) {
         FormFactor.override(true)
         // Enough films that every size fills its first rows: posters for all of them.
-        val items = (1..24).map { video("Harbour.Lights.$it.${2000 + it}.1080p.mkv") }
+        val plain = (1..24).map { video("Harbour.Lights.$it.${2000 + it}.1080p.mkv") }
+        // Two films posted in several versions: their caption says "8 versions" (Mi TV, 2026-12-06: it came out "8 ver...").
+        val items = plain.mapIndexed { index, film ->
+            if (index != 1 && index != 9) film else film.copy(versions = (0 until 8).map { n -> film.copy(messageId = film.messageId + 1_000 + n, fileId = film.fileId + 1_000 + n, sizeBytes = film.sizeBytes + n * 1_000_000L) })
+        }
         val shelf = SeriesShelf.arrange(items)
         val posterKeys = SeriesShelf.posterKeys(shelf)
         val watch = SeriesWatch(point = { null }, finished = { false })
