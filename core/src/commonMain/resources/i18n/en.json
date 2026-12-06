@@ -1445,7 +1445,8 @@
     "see_all_count": "{count, plural, one {# video} other {# videos}}",
     "see_all_count_at_least": "{count, plural, one {#+ video} other {#+ videos}}",
     "see_all_row": "See all {row}",
-    "small_left_out": "Videos under {size} are left out. Change the smallest size in Settings."
+    "small_left_out": "Videos under {size} are left out. Change the smallest size in Settings.",
+    "updating": "Updating"
   },
   "install": {
     "appimage": "AppImage",

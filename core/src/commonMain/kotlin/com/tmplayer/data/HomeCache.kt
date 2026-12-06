@@ -22,8 +22,11 @@ import java.util.Base64
  * ([Td.fileIdFits]). Telegram's lighter copies and seek thumbnails are left out; the refresh a
  * moment later brings them back.
  *
- * One JSON file, written whole through a temporary file, read once per process. Forgotten on sign
- * out ([clear]), since it is one account's videos.
+ * One JSON file, written whole through a temporary file (a write cut short leaves the old file
+ * as it was), read once per process, capped to what the first screen needs ([HomeCacheRules]).
+ * Forgotten on sign out ([clear]) and when Telegram says the session is gone, since it is one
+ * account's videos; each profile has its own file, and it never travels in a backup or the sync
+ * file (it is the device's, like the other caches).
  */
 object HomeCache {
 
@@ -100,12 +103,15 @@ object HomeCache {
     }
 
     /**
-     * Writes [snapshot] over the last one of its own profile. Skipped when nothing changed, and
+     * Writes [whole] over the last one of its own profile. Skipped when nothing changed, and
      * dropped when its profile is no longer the open one: checked under the lock the write holds,
      * and the file is the snapshot's profile's, never the one open at the moment of writing.
      */
-    fun save(snapshot: Snapshot) {
+    fun save(whole: Snapshot) {
         val base = file ?: return
+        // Only what the first screen needs ([HomeCacheRules.capped]): a big account reads and
+        // writes as little as a small one.
+        val snapshot = HomeCacheRules.capped(whole)
         val before = memory
         if (before != null && before.stamp == snapshot.stamp && before.loaded == snapshot.loaded && before.recent == snapshot.recent &&
             before.partial == snapshot.partial && before.art == snapshot.art && before.chats == snapshot.chats
@@ -126,6 +132,14 @@ object HomeCache {
                     temp.renameTo(target)
                 }
             }
+        }
+    }
+
+    /** Drops what was read, so the next [load] reads the file again: a new process, in a test. */
+    internal fun clearMemoryForTest() {
+        synchronized(this) {
+            memory = null
+            readFor = null
         }
     }
 
