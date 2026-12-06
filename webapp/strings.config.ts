@@ -504,6 +504,8 @@ export const PAGE_STRINGS = [
     'player.volume_boost_level',
     'player.volume_boost_note',
     'player.volume_boost_now',
+    'player.volume_boost_warning',
+    'settings.volume_warning',
     'player.zip_compressed',
     'player.zip_encrypted',
     'player.zip_no_video',

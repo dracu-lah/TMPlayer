@@ -1,6 +1,6 @@
 
 import { createEffect, createSignal, For, Match, on, onCleanup, onMount, Show, Switch, type JSX } from 'solid-js'
-import { Add01Icon, Bookmark02Icon, CheckmarkCircle02Icon, ArrowExpandIcon, ArrowLeft02Icon, ArrowShrinkIcon, Cancel01Icon, DashboardSpeed02Icon, HeadphonesIcon, InformationCircleIcon, KeyboardIcon, ListVideoIcon, Moon02Icon, MoreVerticalIcon, NextIcon, PictureInPictureOnIcon, PreviousIcon, RepeatIcon, ScreenRotationIcon, SquareLock02Icon, SquareUnlock02Icon, SubtitleIcon, Sun03Icon, TranslateIcon, VolumeHighIcon, VolumeLowIcon, VolumeMute02Icon } from '@hugeicons/core-free-icons'
+import { Add01Icon, Alert02Icon, Bookmark02Icon, CheckmarkCircle02Icon, ArrowExpandIcon, ArrowLeft02Icon, ArrowShrinkIcon, Cancel01Icon, DashboardSpeed02Icon, HeadphonesIcon, InformationCircleIcon, KeyboardIcon, ListVideoIcon, Moon02Icon, MoreVerticalIcon, NextIcon, PictureInPictureOnIcon, PreviousIcon, RepeatIcon, ScreenRotationIcon, SquareLock02Icon, SquareUnlock02Icon, SubtitleIcon, Sun03Icon, TranslateIcon, VolumeHighIcon, VolumeLowIcon, VolumeMute02Icon } from '@hugeicons/core-free-icons'
 import './player.css'
 import './subfonts.css'
 import './rotate.css'
@@ -40,6 +40,7 @@ import { usePicture } from './chrome/usePicture'
 import { useSleep } from './chrome/useSleep'
 import { useSubtitles } from './chrome/useSubtitles'
 import { timed } from '../ui/timed'
+import { aboveLimit } from './volumeWarning'
 import { SeekStepper } from './seekStepper'
 import { FrameClock } from './frameStep'
 import { chatDetail, EpisodesPanel, msoneTarget, SpeedSheet, subtitleLine, VolumeControl } from './chrome/menus'
@@ -863,6 +864,13 @@ export function Chrome(props: { ctl: Ctl; children?: JSX.Element }) {
             <Show when={note()}>{(n) => <div class={`pc-note ${n().side}`} role={n().quiet ? undefined : 'status'} aria-hidden={n().quiet ? 'true' : undefined}>{n().text}</div>}</Show>
             {/* Where a held seek key has got to, said to a screen reader at most every 800 ms (seekStepper.ANNOUNCE_MS). */}
             <div class="visually-hidden" role="status" aria-live="polite">{said()}</div>
+            {/* The volume above 100 per cent: one short line under the centre note, with a warning icon in the yellow. Always mounted, so a screen reader announces its text when it fills. Never a dialog, never takes a click. */}
+            <div class="pc-volwarn" role="status" aria-live="polite" hidden={!boost.warning()}>
+                <Show when={boost.warning()}>
+                    <Icon icon={Alert02Icon} size={18} />
+                    <span>{boost.warning()}</span>
+                </Show>
+            </div>
             {/* The zoom's figure (PlayerFeedback's zoom chip): up while the picture moves and a moment after; a tap puts it back at 100 per cent. */}
             <Show when={zoomChip() && !locked() && !c.blocked() && !sheet()}>
                 <button type="button" class="pc-zoom-chip" data-shot="zoom" aria-live="polite" aria-label={`${zoomText()}. ${t('player.reset_zoom')}`} onClick={() => resetZoom()}>
@@ -987,7 +995,10 @@ export function Chrome(props: { ctl: Ctl; children?: JSX.Element }) {
                         <Entry text={t('player.rotate_picture')} trailing={turn() ? t('player.rotate_picture_degrees', { degrees: turn() }) : undefined} onClick={() => setSheet('rotate')} />
                         {/* On an iPhone the entry stays and says why it does nothing there. */}
                         <Show when={boost.ok || boost.ios}>
-                            <Entry text={t('player.volume_boost')} trailing={boost.level() > 1 ? t('player.volume_boost_level', { percent: Math.round(boost.level() * 100) }) : undefined} onClick={() => setSheet('boost')} />
+                            <Entry text={t('player.volume_boost')} trailing={boost.level() > 1 ? t('player.volume_boost_level', { percent: Math.round(boost.level() * 100) }) : undefined} above={aboveLimit(boost.level() * 100)} onClick={() => setSheet('boost')} />
+                            <Show when={boost.ok}>
+                                <Entry text={t('settings.volume_warning')} trailing={boost.warnOn() ? t('common.on') : t('common.off')} onClick={boost.toggleWarn} />
+                            </Show>
                         </Show>
                         {/* The apps' Night mode and Even out volume, in the same Web Audio graph as the boost (boost.ts). */}
                         <Show when={boost.extras()}>
@@ -1124,6 +1135,7 @@ export function Chrome(props: { ctl: Ctl; children?: JSX.Element }) {
                                 <Choice
                                     text={level === 1 ? t('player.volume_boost_off') : t('player.volume_boost_level', { percent: Math.round(level * 100) })}
                                     on={Math.abs(boost.level() - level) < 0.001}
+                                    above={aboveLimit(level * 100)}
                                     phone={phone()}
                                     onClick={() => (boost.pick(level), phone() && setSheet(null))}
                                 />
