@@ -58,12 +58,19 @@ object SeekMath {
     }
 
     /**
-     * The level the viewer hears, in per cent: the slider's volume (0 to 100, garbage held to that), lifted
-     * to [BOOSTED_VOLUME_MAX] per cent at the top by the Volume boost. 100 on the slider is 150 with the boost
-     * on, so the part above 100 per cent is the slider's top third, drawn in yellow ([VolumeWarning]).
+     * The one figure of the heard level, in whole per cent: the HUD, the slider's description and the warning
+     * rule all read it. [volume] is the slider's 0 to 100 (garbage held to that, NaN is 0), lifted to
+     * [BOOSTED_VOLUME_MAX] per cent at the top with [boost] (rounded half up, so slider 67 is the first 101),
+     * and [muted] is silence.
      */
-    fun volumeLevel(volume: Int, boost: Boolean): Float =
-        volume.coerceIn(0, 100) * (if (boost) BOOSTED_VOLUME_MAX else 100) / 100f
+    fun heardVolumePercent(volume: Int, boost: Boolean, muted: Boolean): Int {
+        if (muted) return 0
+        return (volume.coerceIn(0, 100) * (if (boost) BOOSTED_VOLUME_MAX else 100) + 50) / 100
+    }
+
+    /** The same for a slider figure that came as a float (a drag's raw value): NaN is 0, infinities are held. */
+    fun heardVolumePercent(volume: Float, boost: Boolean, muted: Boolean): Int =
+        heardVolumePercent(if (volume.isNaN()) 0 else volume.coerceIn(0f, 100f).roundToInt(), boost, muted)
 
     /** How long the volume must have been left alone before a step up from 100 turns the boost on. */
     const val BOOST_QUIET_MS = 600L

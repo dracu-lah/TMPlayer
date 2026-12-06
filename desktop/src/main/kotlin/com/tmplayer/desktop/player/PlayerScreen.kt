@@ -542,12 +542,24 @@ private class PlayerSession(
         }
     }
 
-    private fun volumeLevel(volume: Int, boost: Boolean): Float = SeekMath.volumeLevel(volume, boost)
+    /**
+     * The heard level ([SeekMath.heardVolumePercent]) of the engine as it stands now, not of the status the screen
+     * last drew, so a press right after another sees what the last one did.
+     */
+    private fun heardNow(volume: Int? = null, boost: Boolean? = null, muted: Boolean? = null): Int {
+        val now = activeEngine.state.value
+        return SeekMath.heardVolumePercent(volume ?: now.volume, boost ?: now.volumeBoost, muted ?: now.muted)
+    }
 
-    /** Say the warning when a volume change took the level from [before] to [after] over 100 per cent. */
-    private fun noteVolumeLevel(before: Float, after: Float) {
-        volumeRule.sync(before)
-        val decision = volumeRule.observe(after, System.nanoTime() / 1_000_000L, enabled = volumeWarningOn, firstTime = !volumeWarningSeen)
+    /** The HUD's flash for a heard level: its figure, yellow from 101. */
+    private fun showHeardVolume(heard: Int) {
+        showFlash(Flash.Kind.Volume, L.messages.formatter.percent(heard / 100.0), above = VolumeWarning.isAbove(heard))
+    }
+
+    /** Say the warning when a volume change took the heard level from [before] to [after] over 100 per cent. */
+    private fun noteVolumeLevel(before: Int, after: Int) {
+        volumeRule.sync(before.toFloat())
+        val decision = volumeRule.observe(after.toFloat(), System.nanoTime() / 1_000_000L, enabled = volumeWarningOn, firstTime = !volumeWarningSeen)
         if (!decision.show) return
         volumeWarn = VolumeWarnLine(System.nanoTime(), decision.holdMs)
         if (!volumeWarningSeen) {
@@ -980,12 +992,12 @@ private class PlayerSession(
 
     /** The menu's Volume boost: switched on the sound already playing, and kept for every video. */
     fun toggleVolumeBoost() {
-        val on = !status.volumeBoost
-        val before = volumeLevel(status.volume, status.volumeBoost)
+        val on = !activeEngine.state.value.volumeBoost
+        val before = heardNow()
         engine.setVolumeBoost(on)
         showFlash(Flash.Kind.Text, if (on) L.playerVolumeBoostOn else L.playerVolumeBoostOff)
         // Turning the boost on lifts a loud volume over 100 per cent: the same warning as a slider dragged past it.
-        noteVolumeLevel(before, volumeLevel(status.volume, on))
+        noteVolumeLevel(before, heardNow(boost = on))
         playerScope.launch { val _ = runCatching { settings.setVolumeBoost(on) } }
     }
 
@@ -1117,22 +1129,20 @@ private class PlayerSession(
     }
 
     fun setVolume(value: Int) {
-        val boost = status.volumeBoost
-        val before = volumeLevel(status.volume, boost)
+        val before = heardNow()
         engine.setVolume(value)
         prefs.update { it.copy(volume = value, muted = if (value > 0) false else it.muted) }
-        // The figure is what is heard: with the boost on, 100 on the slider is 150.
-        val level = volumeLevel(value, boost)
-        showFlash(Flash.Kind.Volume, L.messages.formatter.percent(level / 100.0), above = VolumeWarning.isAbove(VolumeWarning.clamp(level)))
-        noteVolumeLevel(before, level)
+        // The figure is what is heard: with the boost on, 100 on the slider is 150, and at once, not with the status.
+        val heard = heardNow(volume = value, muted = if (value > 0) false else null)
+        showHeardVolume(heard)
+        noteVolumeLevel(before, heard)
     }
 
     fun toggleMute() {
-        val muted = !status.muted
+        val muted = !activeEngine.state.value.muted
         engine.setMuted(muted)
         prefs.update { it.copy(muted = muted) }
-        val level = volumeLevel(status.volume, status.volumeBoost)
-        showFlash(Flash.Kind.Volume, if (muted) L.playerMuted else L.messages.formatter.percent(level / 100.0), above = !muted && VolumeWarning.isAbove(VolumeWarning.clamp(level)))
+        if (muted) showFlash(Flash.Kind.Volume, L.playerMuted, above = false) else showHeardVolume(heardNow(muted = false))
     }
 
     /**

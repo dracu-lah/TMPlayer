@@ -27,15 +27,46 @@ import java.io.File
 class VolumeAboveHundredTest {
 
     @Test
-    fun `the slider's level is what is heard, with the boost on 100 is 150`() {
-        assertEquals(100f, SeekMath.volumeLevel(100, false), 0f)
-        assertEquals(150f, SeekMath.volumeLevel(100, true), 0f)
-        assertEquals(90f, SeekMath.volumeLevel(60, true), 0f)
-        assertEquals(0f, SeekMath.volumeLevel(-5, true), 0f)
-        assertEquals(150f, SeekMath.volumeLevel(900, true), 0f)
-        // Exactly 100 is not yellow; the slider's 67 with the boost is 100.5, the first yellow figure.
-        assertFalse(VolumeWarning.isAbove(VolumeWarning.clamp(SeekMath.volumeLevel(66, true))))
-        assertTrue(VolumeWarning.isAbove(VolumeWarning.clamp(SeekMath.volumeLevel(67, true))))
+    fun `heardVolumePercent is the one figure for the HUD, the slider description and the rule`() {
+        // Boost off: the volume as it is, never above 100.
+        assertEquals(0, SeekMath.heardVolumePercent(0, boost = false, muted = false))
+        assertEquals(60, SeekMath.heardVolumePercent(60, boost = false, muted = false))
+        assertEquals(100, SeekMath.heardVolumePercent(100, boost = false, muted = false))
+        // Boost on: scaled by 150 / 100, rounded half up.
+        assertEquals(150, SeekMath.heardVolumePercent(100, boost = true, muted = false))
+        assertEquals(125, SeekMath.heardVolumePercent(83, boost = true, muted = false))
+        assertEquals(101, SeekMath.heardVolumePercent(67, boost = true, muted = false))
+        assertEquals(99, SeekMath.heardVolumePercent(66, boost = true, muted = false))
+        // Muted is silence, with or without the boost.
+        assertEquals(0, SeekMath.heardVolumePercent(100, boost = true, muted = true))
+        assertEquals(0, SeekMath.heardVolumePercent(40, boost = false, muted = true))
+        // Garbage clamps: below 0 is 0, 500 is the top, NaN is 0.
+        assertEquals(0, SeekMath.heardVolumePercent(-5, boost = true, muted = false))
+        assertEquals(150, SeekMath.heardVolumePercent(500, boost = true, muted = false))
+        assertEquals(100, SeekMath.heardVolumePercent(500, boost = false, muted = false))
+        assertEquals(0, SeekMath.heardVolumePercent(Float.NaN, boost = true, muted = false))
+        assertEquals(150, SeekMath.heardVolumePercent(Float.POSITIVE_INFINITY, boost = true, muted = false))
+        assertEquals(0, SeekMath.heardVolumePercent(Float.NEGATIVE_INFINITY, boost = true, muted = false))
+        // The yellow starts at 101, never at 100: the slider's top with the boost is yellow, the top without it is not.
+        assertTrue(VolumeWarning.isAbove(SeekMath.heardVolumePercent(100, boost = true, muted = false)))
+        assertFalse(VolumeWarning.isAbove(SeekMath.heardVolumePercent(100, boost = false, muted = false)))
+    }
+
+    @Test
+    fun `the warning rule fires when the heard figure crosses 100 and not before`() {
+        val rule = com.tmplayer.player.VolumeWarningRule()
+        fun heard(v: Int, boost: Boolean = true, muted: Boolean = false) = SeekMath.heardVolumePercent(v, boost, muted).toFloat()
+        rule.sync(heard(60))
+        assertFalse(rule.observe(heard(66), 0L).show)
+        assertTrue(rule.observe(heard(67), 1L).show)
+        // With the boost off the top of the slider is 100 and never crosses.
+        val plain = com.tmplayer.player.VolumeWarningRule()
+        plain.sync(heard(90, boost = false))
+        assertFalse(plain.observe(heard(100, boost = false), 0L).show)
+        // Unmuting at a heard 150 is a crossing from silence.
+        val unmute = com.tmplayer.player.VolumeWarningRule()
+        unmute.sync(heard(100, muted = true))
+        assertTrue(unmute.observe(heard(100), 0L).show)
     }
 
     private fun yellowPixels(flash: Flash?, line: VolumeWarnLine?, name: String): Int {

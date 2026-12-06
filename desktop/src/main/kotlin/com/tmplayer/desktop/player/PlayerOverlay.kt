@@ -907,7 +907,7 @@ private fun VolumeControl(volume: Int, muted: Boolean, boost: Boolean, onVolume:
                 modifier = Modifier.requiredWidth(VOLUME_SLIDER_WIDTH).heightIn(min = 48.dp).padding(end = 4.dp)
                     .semantics {
                         contentDescription = s.keysRowVolume
-                        stateDescription = "${if (muted) 0 else if (boost) volume * BOOSTED_VOLUME_MAX / 100 else volume} %"
+                        stateDescription = "${SeekMath.heardVolumePercent(volume, boost, muted)} %"
                     },
                 colors = SliderDefaults.colors(thumbColor = Color.White, activeTrackColor = Color.White, inactiveTrackColor = Color(0x55FFFFFF)),
                 track = { state: SliderState ->
