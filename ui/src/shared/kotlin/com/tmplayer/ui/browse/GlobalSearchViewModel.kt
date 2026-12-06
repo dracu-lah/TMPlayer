@@ -192,6 +192,11 @@ data class GlobalSearchState(
     val moreFailed: Boolean = false,
     /** Telegram has nothing more for this query. */
     val endReached: Boolean = false,
+    /**
+     * Some of the chosen chats could not be searched (a refusal, a flood wait too long to wait
+     * out): the others were, and what they found is listed. Said with a Try again, never as "Nothing found".
+     */
+    val partial: Boolean = false,
     /** No connection: what is listed is what this device already knew. Asked again on reconnect. */
     val offline: Boolean = false,
     /** Telegram asked to wait: the seconds left before the search asks again by itself. */
@@ -321,15 +326,21 @@ class GlobalSearchViewModel(
     private data class Answer(val serverQuery: String, val pages: List<AllChatsPage>, val cursor: AllChatsCursor)
 
     private fun keyOf(query: SearchQuery, filters: SearchFilters) =
-        QueryKey.Search(query.server, "${filters.serverSide.first}:${filters.serverSide.second}${if (everyChat) ":every" else ""}")
+        QueryKey.Search(query.server, "${filters.serverSide.first}:${filters.serverSide.second}${if (everyChat) ":every" else ""}${addedScope()}")
+
+    /** The chosen chats, as part of a kept answer's key: another set of chats is another answer. */
+    private fun addedScope(): String = choice.value.ids?.let { ":added=${it.sorted().hashCode()}" }.orEmpty()
 
     /** A first page, kept as the start of a fresh answer for [query]. */
     private fun keepFirst(query: SearchQuery, filters: SearchFilters, page: AllChatsPage) {
+        // A page that missed chats is not kept: Try again must ask again, not list it back.
+        if (page.failedChats > 0) return
         cache?.put(keyOf(query, filters), Answer(serverQuery, listOf(page), page.cursor))
     }
 
     /** A further page, appended to the answer kept for [query] while it is still there. */
     private fun keepNext(query: SearchQuery, filters: SearchFilters, page: AllChatsPage) {
+        if (page.failedChats > 0) return
         cache?.update<Answer>(keyOf(query, filters)) { it?.copy(pages = it.pages + page, cursor = page.cursor) }
     }
 
@@ -380,6 +391,36 @@ class GlobalSearchViewModel(
     private suspend fun fetch(query: String, cursor: AllChatsCursor, filters: SearchFilters): AllChatsPage =
         if (everyChat) source.everyChatPage(query, cursor, filters) else source.page(query, cursor, filters)
 
+    /** Search reads chosen chats one window of them at a time ([ChatRepository.searchAddedChats]): a page is some chats, not the account. */
+    private fun windowed(): Boolean = !everyChat && addedOnlyNow()
+
+    /**
+     * One page of a window of chosen chats for [query]. A window that found nothing is asked the
+     * other spellings too (the longest word alone, and for the first window the words joined by
+     * dots and underscores): Telegram matches whole words, so "harbour notes" misses
+     * "Harbour.Notes.S02E01" in whichever chat it is. What a spelling found is held to the whole
+     * query, so the page never lists what the typed words do not name.
+     */
+    private suspend fun fetchWindow(query: SearchQuery, from: AllChatsCursor, filters: SearchFilters): AllChatsPage {
+        val page = fetch(query.server, from, filters)
+        if (page.items.isNotEmpty()) return page
+        val spellings = (if (from.chatsSearched == 0) GlobalSearch.variants(query.server) else emptyList()) +
+            listOfNotNull(com.tmplayer.data.AllChatsSearch.fallbackQuery(query.server))
+        var failed = page.failedChats
+        for (spelling in spellings) {
+            val retry = fetch(spelling, from, filters)
+            failed = maxOf(failed, retry.failedChats)
+            val kept = withContext(work) { retry.items.filter { GlobalSearch.matchesLocally(it, query, onlineNames(it)) } }
+            if (kept.isNotEmpty()) return retry.copy(items = kept, failedChats = failed)
+        }
+        return page.copy(failedChats = failed)
+    }
+
+    /** Notes that [page] missed chats, for the line that says so. */
+    private fun noteFailed(page: AllChatsPage) {
+        if (page.failedChats > 0) _state.update { it.copy(partial = true) }
+    }
+
     private var job: Job? = null
     private var localJob: Job? = null
     private var rememberJob: Job? = null
@@ -399,6 +440,17 @@ class GlobalSearchViewModel(
     private var localNow: List<MediaItem> = emptyList()
 
     init {
+        // A chat added or removed while words are searched: the chats read so far, the pages kept
+        // and the cursor (a count of chats) are of the old set, so the words are searched again.
+        viewModelScope.launch {
+            var seen = choice.value.ids
+            choice.collect { now ->
+                if (now.ids == seen) return@collect
+                seen = now.ids
+                val text = _state.value.query.text
+                if (!_state.value.query.isEmpty) startVideos(text, settle = 0, force = true)
+            }
+        }
         // The kids lock coming on, or a chat removed in the picker, while results are listed
         // takes its chats out of them at once.
         viewModelScope.launch {
@@ -473,11 +525,12 @@ class GlobalSearchViewModel(
         if (now.groups.size >= GlobalSearch.MAX_GROUPS) return
         _state.update { it.copy(loadingMore = true) }
         job = viewModelScope.launch {
-            runCatching { fetch(serverQuery, cursor, now.filters) }
+            runCatching { if (windowed()) fetchWindow(now.query, cursor, now.filters) else fetch(serverQuery, cursor, now.filters) }
                 .onSuccess { page ->
                     cursor = page.cursor
                     keepNext(now.query, now.filters, page)
                     absorb(page)
+                    noteFailed(page)
                     _state.update { it.copy(loadingMore = false, moreFailed = false, endReached = page.cursor.done) }
                 }
                 .onFailure {
@@ -841,9 +894,10 @@ class GlobalSearchViewModel(
         try {
             var pages = 0
             serverQuery = query.server
-            var page = fetch(serverQuery, AllChatsCursor(), filters)
+            val windows = windowed()
+            var page = if (windows) fetchWindow(query, AllChatsCursor(), filters) else fetch(serverQuery, AllChatsCursor(), filters)
             pages++
-            if (page.items.isEmpty()) {
+            if (!windows && page.items.isEmpty()) {
                 // Telegram matches whole words, and to it "Harbour_Notes" is one: try the query
                 // spelled as release names spell it, then its longest word alone.
                 val tries = GlobalSearch.variants(query.server) + listOfNotNull(com.tmplayer.data.AllChatsSearch.fallbackQuery(query.server))
@@ -860,14 +914,22 @@ class GlobalSearchViewModel(
             cursor = page.cursor
             keepFirst(query, filters, page)
             absorb(page, keepTo = query, fresh = fresh)
-            _state.update { it.copy(searching = false, endReached = page.cursor.done) }
+            noteFailed(page)
+            // One update: no frame between "asked" and "still asking" that says "Nothing found".
+            _state.update { s ->
+                val n = s.copy(searching = false, endReached = page.cursor.done)
+                n.copy(stillSearching = GlobalSearch.wantsMore(n.shown.size, pages, cursor.done))
+            }
+            // An empty page is not the end: chosen chats are read a window at a time, so the
+            // next chats may hold what these did not. Asks on until something is listed or the chats run out.
             while (GlobalSearch.wantsMore(_state.value.shown.size, pages, cursor.done)) {
                 _state.update { it.copy(stillSearching = true) }
-                val next = fetch(serverQuery, cursor, filters)
+                val next = if (windows) fetchWindow(query, cursor, filters) else fetch(serverQuery, cursor, filters)
                 pages++
                 cursor = next.cursor
                 keepNext(query, filters, next)
                 absorb(next, keepTo = query)
+                noteFailed(next)
                 _state.update { it.copy(endReached = next.cursor.done) }
             }
             _state.update { it.copy(stillSearching = false) }
