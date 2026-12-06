@@ -243,7 +243,7 @@ fun rememberCardScore(meta: MetaInfo?): MetaScore? {
  * when none is kept. [meta] is the card's match, or null for none.
  */
 @Composable
-fun CardScore(meta: MetaInfo?, modifier: Modifier = Modifier, compact: Boolean = false) {
+fun CardScore(meta: MetaInfo?, modifier: Modifier = Modifier, compact: Boolean = false, markless: Boolean = false) {
     val shown = rememberCardScore(meta) ?: return
     val style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.SemiBold)
     Box(
@@ -252,7 +252,7 @@ fun CardScore(meta: MetaInfo?, modifier: Modifier = Modifier, compact: Boolean =
             .background(com.tmplayer.ui.components.TileBadgeFill, CircleShape)
             .padding(horizontal = if (compact) 6.dp else 8.dp, vertical = 3.dp),
     ) {
-        ScoreItem(shown, style, ink = Color.White, logoHeight = if (compact) 11.dp else 12.dp, gap = 4.dp)
+        ScoreItem(shown, style, ink = Color.White, logoHeight = if (compact) 11.dp else 12.dp, gap = 4.dp, markless = markless)
     }
 }
 
@@ -263,6 +263,8 @@ private fun ScoreItem(
     ink: Color = Tone.text,
     logoHeight: Dp = LOGO_HEIGHT,
     gap: Dp = 6.dp,
+    /** No site mark or name, a star and the figure: for a tile too narrow for both (the television's Compact cover size). */
+    markless: Boolean = false,
 ) {
     val s = LocalStrings.current
     val site = scoreSiteName(score.source)
@@ -285,7 +287,9 @@ private fun ScoreItem(
         verticalAlignment = Alignment.CenterVertically,
     ) {
         val logo = scoreLogo(score)
-        if (logo != null) {
+        if (markless) {
+            Icon(com.tmplayer.ui.icons.TmIcons.Star, contentDescription = null, tint = Tone.accent, modifier = Modifier.size(logoHeight))
+        } else if (logo != null) {
             Image(
                 logo,
                 contentDescription = null,

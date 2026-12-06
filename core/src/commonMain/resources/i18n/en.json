@@ -2426,7 +2426,7 @@
     "engine_play_vlc": "Play in VLC",
     "engine_sheet_note": "Changes how this video is decoded, from the same moment. Remembered for this video on this device.",
     "engine_sheet_title": "Player engine",
-    "engine_start_timed_out": "{engine} did not start in 20 seconds. Back to {previous}, at the same place",
+    "engine_start_timed_out": "{engine} did not start in 15 seconds. Back to {previous}, at the same place",
     "engine_sw": "SW: software decoder",
     "engine_sw_detail": "ExoPlayer with TMPlayer's FFmpeg decoder. Smoother on some chips, shown in SDR, uses more battery",
     "engine_switched_vlc": "ExoPlayer could not decode this video, so VLC plays it",

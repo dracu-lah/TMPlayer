@@ -21,6 +21,8 @@ class SubtitleBrowserTest {
         val links: Map<String, String> = emptyMap(),
         val unreadable: Set<String> = emptySet(),
         val throwing: Set<String> = emptySet(),
+        /** Paths a stale listing still names but that are not there any more. */
+        val gone: Set<String> = emptySet(),
     ) : BrowseFs {
         var lastLimit = -1
         var listCalls = 0
@@ -42,6 +44,7 @@ class SubtitleBrowserTest {
         override fun canonical(path: String): String? {
             canonicalCalls++
             val clean = normalise(path)
+            if (clean in gone) return null
             links[clean]?.let { return it }
             // Anything under a folder or file the map knows, or a link, exists.
             if (clean in folders || clean in sizes || clean in links) return clean
@@ -187,6 +190,19 @@ class SubtitleBrowserTest {
         assertEquals(listOf("inside.srt"), listing.files.map { it.name })
         // Opening the loop twice is the same folder, not a deeper one.
         assertEquals(root.path, (browser.list(root.path) as SubtitleBrowser.Listing.Ok).folders.first().path)
+    }
+
+    @Test
+    fun `a file listed twice shows once, and a stale entry whose file is gone is left out`() {
+        // Mi TV, 2026-12-06: tm-test.srt twice in the browser, one of them a copy that no longer existed.
+        val fs = FakeFs(gone = setOf("${root.path}/stale.srt"))
+        fs.folders[root.path] = listOf(file("tm-test.srt"), file("tm-test.srt"), file("stale.srt"), file("kept.srt"), file("kept.srt"))
+        val listing = ok(browserOver(fs).list(root.path))
+        assertEquals(listOf("kept.srt", "tm-test.srt"), listing.files.map { it.name })
+        // Two names of one file (a link inside the root) show once too.
+        val links = FakeFs(links = mapOf("${root.path}/alias.srt" to "${root.path}/a.srt"))
+        links.folders[root.path] = listOf(file("a.srt"), link("alias.srt", false))
+        assertEquals(listOf("a.srt"), ok(browserOver(links).list(root.path)).files.map { it.name })
     }
 
     @Test
