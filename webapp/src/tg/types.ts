@@ -216,6 +216,8 @@ export interface ChatPage {
     languages: string[]
     /** Videos loaded so far, before the limits. */
     loaded: number
+    /** The videos inside the size limits, counted for the header's line: how many, their lengths added up in seconds, how many state none. */
+    lengths: { videos: number; seconds: number; unlengthed: number }
     /** Every video in the chat is loaded. */
     done: boolean
     /** The compressed files posted in the chat, which cannot be played. */

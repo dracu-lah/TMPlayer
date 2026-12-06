@@ -464,6 +464,9 @@ fun MediaGridScreen(
     // chat with nothing else, by the empty state. A search ignores the floor, so it hides nothing.
     val sizeHidden by viewModel.sizeHidden.collectAsStateWithLifecycle()
     val shownHidden = if (query.isBlank()) sizeHidden else 0
+    // The count and length of what the grid holds, for the header (user, 2026-12-06; ChatTotals). Not while searching.
+    val totalsList = (state as? com.tmplayer.ui.components.UiState.Content)?.value
+    val totalsLabel = rememberChatTotalsLabel(totalsList?.items, shownHidden, totalsList?.endReached ?: false, searching = query.isNotBlank())
     // A search for the developer phrase turns on the hidden name check in Settings instead.
     val submit: () -> Unit = {
         if (query.trim().equals(com.tmplayer.data.DEVELOPER_PHRASE, ignoreCase = true)) {
@@ -694,8 +697,8 @@ fun MediaGridScreen(
             val landscape = maxWidth > maxHeight
             // The Details layout is one count of rows across for posters and wide cards alike.
             val rowColumns = if (rows) TileGrid.rowColumns(maxWidth - edge * 2, touch) else 0
-            val posterColumns = if (rows) rowColumns else TileGrid.posterColumns(maxWidth - edge * 2, touch, landscape, androidx.compose.ui.platform.LocalDensity.current.fontScale)
-            val wideColumns = if (rows) rowColumns else TileGrid.wideColumns(maxWidth - edge * 2, touch, landscape)
+            val posterColumns = if (rows) rowColumns else TileGrid.posterColumns(maxWidth - edge * 2, touch, landscape, androidx.compose.ui.platform.LocalDensity.current.fontScale, com.tmplayer.ui.theme.LocalCoverSize.current)
+            val wideColumns = if (rows) rowColumns else TileGrid.wideColumns(maxWidth - edge * 2, touch, landscape, com.tmplayer.ui.theme.LocalCoverSize.current)
             val columns = TileGrid.columns(posterColumns, wideColumns)
             // A show is one tile that opens its seasons and episodes, and a film posted several
             // times over (720p, 1080p, HEVC) is one tile led by the copy the viewer already
@@ -761,6 +764,9 @@ fun MediaGridScreen(
             // video is picked with all its parts, said above the tiles while ticking.
             val mixNote = if (selecting) remember(list.items, list.archives) { com.tmplayer.data.SelectionMix.of(list.items, list.archives).note } else null
             val courseHeader: @Composable () -> Unit = {
+                if (touch && totalsLabel != null) {
+                    ChatTotalsLine(totalsLabel, Modifier.padding(horizontal = 4.dp).padding(bottom = 6.dp))
+                }
                 if (filterNote) {
                     FilterNote(
                         hidden = filterHidden,
@@ -919,7 +925,7 @@ fun MediaGridScreen(
                     if (metaNotice) {
                         item(key = "meta-notice", span = { GridItemSpan(maxLineSpan) }) { metaNoticeCard() }
                     }
-                    if (course != null || loadedOnly || filterNote || selfDestructNote || mixNote != null) {
+                    if (course != null || loadedOnly || filterNote || selfDestructNote || mixNote != null || (touch && totalsLabel != null)) {
                         item(key = "course", span = { GridItemSpan(maxLineSpan) }) { courseHeader() }
                     }
                     if (hidesAll) {
@@ -1418,6 +1424,7 @@ fun MediaGridScreen(
             } else {
                 Header(
                     chatTitle = chatTitle,
+                    totals = totalsLabel,
                     chatPhotoFileId = chatPhotoFileId,
                     chatMiniThumbnail = chatMiniThumbnail,
                     isFavorite = isFavorite,
@@ -1817,6 +1824,8 @@ private fun MediaSearchField(
 @Composable
 internal fun Header(
     chatTitle: String,
+    /** The count and length of the chat's videos ([rememberChatTotalsLabel]), in the caption's place; null keeps the caption. Text only, never a focus stop. */
+    totals: String? = null,
     chatPhotoFileId: Int,
     chatMiniThumbnail: ByteArray?,
     isFavorite: Boolean,
@@ -1885,9 +1894,11 @@ internal fun Header(
                     overflow = TextOverflow.Ellipsis,
                 )
                 Text(
-                    s.gridVideosFromChat,
+                    totals ?: s.gridVideosFromChat,
                     style = MaterialTheme.typography.bodyMedium,
                     color = Tone.muted,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
                 )
             }
             if (onChatInfo != null) {

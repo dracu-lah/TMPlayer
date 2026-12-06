@@ -1370,6 +1370,11 @@
     "topic_untitled": "Untitled topic",
     "topics_all": "All topics",
     "topics_label": "Topics",
+    "totals_at_least": "at least {length}",
+    "totals_of": "{total, plural, one {{shown} of # video} other {{shown} of # videos}}",
+    "totals_so_far": "{count, plural, one {#+ video so far} other {#+ videos so far}}",
+    "totals_videos": "{count, plural, one {# video} other {# videos}}",
+    "totals_with_length": "{videos}, {length}",
     "videos_from_chat": "Videos from this chat",
     "voice_prompt_video": "Say a video name",
     "wrong_match": "Wrong match",
@@ -1453,6 +1458,11 @@
     "windows_installer_msi": "Windows installer (the .msi)"
   },
   "interface": {
+    "cover_size": "Cover size",
+    "cover_size_compact": "Compact",
+    "cover_size_detail": "How large posters are drawn in Home, in a chat and on a video's page. Text and focus stay the same size.",
+    "cover_size_large": "Large",
+    "cover_size_normal": "Normal",
     "layout": "Layout",
     "layout_auto": "Automatic",
     "layout_auto_detail": "{layout} on this device",
