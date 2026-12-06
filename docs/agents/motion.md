@@ -13,14 +13,15 @@ per form factor: `design/ux-system/index.html`.
   `Motion.standard()` and `Motion.duration()` hold every tween to `Motion.MaxMs` (300).
 - **Curves.** `Motion.Standard` (Material's standard easing) for most things, `Motion.Decelerate` for
   arriving, `Motion.Accelerate` for leaving. Springs are Material 3's standard motion scheme, no
-  bounce: in a composition `Motion.spatial()` / `Motion.effects()` (they read
-  `MaterialTheme.motionScheme`), outside one `Motion.Springs`.
-- **MotionScheme per platform.** `MaterialTheme.motionScheme` is public on Android (material3 1.4.0,
-  held for minSdk 23) and on desktop and iPhone (Compose Multiplatform material3 1.13, Jetpack 1.5);
-  `MotionScheme.standard()` is internal on Android 1.4.0 and public on 1.5. So shared code reads the
-  theme's scheme, and `Motion.Springs` writes the standard figures out (spatial damping 0.9, stiffness
-  1400 / 700 / 300; effects damping 1, stiffness 3800 / 1600 / 800). `MotionRulesTest` holds the two
-  equal. We do not use `MaterialExpressiveTheme` or the expressive scheme.
+  bounce: in a composition `Motion.spatial()` / `Motion.effects()` (snap when motion is off),
+  outside one `Motion.Springs`.
+- **MotionScheme per platform.** On Android (material3 1.4.0, held for minSdk 23) `MotionScheme` and
+  `MaterialTheme.motionScheme` are internal to Kotlin (the compiler refuses them); on desktop and
+  iPhone (Compose Multiplatform material3 1.13, Jetpack 1.5) they are public. So shared code never
+  reads the scheme: `Motion.Springs` writes the standard figures out (spatial damping 0.9, stiffness
+  1400 / 700 / 300; effects damping 1, stiffness 3800 / 1600 / 800), and `MotionRulesTest` (jvm) holds
+  them equal to the desktop's `MaterialTheme.motionScheme`. Revisit when Android moves to material3
+  1.5 (needs minSdk 24). We do not use `MaterialExpressiveTheme` or the expressive scheme.
 - **One switch: may it move?** `rememberMotionAllowed()` (pure form `Motion.allowed`) is false when
   any of these is true: the viewer's Reduce motion (`Motion.reduced`), the system's animations off
   (`rememberReducedMotion()`: Android's animator duration scale or accessibility switch, GNOME,

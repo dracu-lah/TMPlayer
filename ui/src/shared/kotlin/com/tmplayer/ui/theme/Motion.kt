@@ -8,7 +8,6 @@ import androidx.compose.animation.core.TweenSpec
 import androidx.compose.animation.core.snap
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
-import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -145,12 +144,13 @@ object Motion {
         tween(duration(durationMillis), easing = Standard)
 
     /**
-     * The springs of Material 3's standard motion scheme, written out: `MotionScheme.standard()`
-     * is internal in the Android material3 1.4 this app is held to (minSdk 23), public in the
-     * desktop's and iPhone's 1.5, and the figures are the same (StandardMotionTokens). Spatial
-     * springs move a thing (a position, a size, a scale) and are a touch under critically damped;
-     * effects springs change how it looks (alpha, colour) and never overshoot. In a composition,
-     * [spatial] and [effects] ask the theme's own scheme instead.
+     * The springs of Material 3's standard motion scheme, written out: `MotionScheme` and
+     * `MaterialTheme.motionScheme` are internal in the Android material3 1.4 this app is held to
+     * (minSdk 23), public in the desktop's and iPhone's 1.5, and the figures are the same
+     * (StandardMotionTokens; MotionRulesTest holds them to the desktop's scheme). Spatial springs
+     * move a thing (a position, a size, a scale) and are a touch under critically damped; effects
+     * springs change how it looks (alpha, colour) and never overshoot. In a composition, read
+     * them through [spatial] and [effects], which also honour [rememberMotionAllowed].
      */
     object Springs {
         const val SpatialDamping = 0.9f
@@ -180,26 +180,26 @@ fun rememberMotionAllowed(): Boolean =
     Motion.allowed(appReduced = Motion.reduced, systemReduced = rememberReducedMotion(), lowEnd = Motion.lowEnd)
 
 /**
- * The theme's spatial spring (Material 3's standard scheme: `MaterialTheme.motionScheme`), [fast]
- * for a small thing such as a press or a focus, or a snap where motion is not allowed.
+ * Material 3's standard spatial spring ([Motion.Springs]), [fast] for a small thing such as a press
+ * or a focus, or a snap where motion is not allowed.
  */
 @Composable
 fun <T> Motion.spatial(fast: Boolean = false): FiniteAnimationSpec<T> =
     if (!rememberMotionAllowed()) {
         snap()
     } else if (fast) {
-        MaterialTheme.motionScheme.fastSpatialSpec()
+        Motion.Springs.fastSpatial()
     } else {
-        MaterialTheme.motionScheme.defaultSpatialSpec()
+        Motion.Springs.defaultSpatial()
     }
 
-/** The theme's effects spring (alpha, colour), [fast] or default, or a snap where motion is not allowed. */
+/** Material 3's standard effects spring (alpha, colour), [fast] or default, or a snap where motion is not allowed. */
 @Composable
 fun <T> Motion.effects(fast: Boolean = false): FiniteAnimationSpec<T> =
     if (!rememberMotionAllowed()) {
         snap()
     } else if (fast) {
-        MaterialTheme.motionScheme.fastEffectsSpec()
+        Motion.Springs.fastEffects()
     } else {
-        MaterialTheme.motionScheme.defaultEffectsSpec()
+        Motion.Springs.defaultEffects()
     }
