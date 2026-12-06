@@ -192,7 +192,8 @@ export function Search() {
                 </Show>
                 <Show when={found() && !results.loading && !found()!.tiles.length && !found()!.slowChats}>
                     <p class="muted">{t('search.none', { query: params.q!.trim() })}</p>
-                    <Show when={found()!.addedOnly}>
+                    {/* Not once the other chats were searched: the note offers that search. */}
+                    <Show when={found()!.addedOnly && !everyChat()}>
                         <p class="muted">{t('search.none_added')}</p>
                     </Show>
                     <A class="link" href="/added-chats">{t('picker.add_more')}</A>

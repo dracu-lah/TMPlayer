@@ -64,19 +64,23 @@ json = "20260814"
 # through java.nio.file (File.toPath(), Files.move, FileChannel.open) and the plain one stops at
 # java.time.
 desugarJdkLibs = "2.1.5"
-# Desktop (Part B of the 2026-10-03 plan). Compose Multiplatform 1.13.0 maps to Jetpack Compose
-# 1.13 on the JVM only (:app and :ui's android target stay on the BOM, minSdk 23); mediamp wraps
-# libmpv. Its native runtime is a separate artifact per OS and does not come in transitively, so
-# :desktop names the ones it ships.
-composeMultiplatform = "1.13.0"
+# Desktop (Part B of the 2026-10-03 plan). Compose Multiplatform 1.12.2 maps to Jetpack Compose
+# 1.12; mediamp wraps libmpv. Its native runtime is a separate artifact per OS and does not come in
+# transitively, so :desktop names the ones it ships.
+# Back on 1.12.2 (2026-12-06): Compose MP and mediamp move together. 1.13.0 brings Skiko 0.156,
+# which dropped the internals mediamp 0.5.x reflects on (SkiaLayer.getRedrawer$skiko), so Play
+# crashed the desktop player; Skiko 0.150 cannot sit under 1.13 either (no SkiaLayer constructor
+# or RenderNode bounds it calls). mediamp 0.6.0 is the first built for 1.13: move to both at once
+# once it is on Maven Central, and MediampSkikoLinkTest (and --self-test) says whether they fit.
+composeMultiplatform = "1.12.2"
 # Held (2026-12-05): 0.5.3 is stable (surface lifecycle fixes #80, #98) but rebuilds the Windows
 # DLLs, so the GPL source archive (scripts/build-mediamp-source.sh, release.yml COVERED) must be
 # re-proven against the MSYS2 packages its build used before a release can carry it.
 mediamp = "0.5.2"
 appdirs = "1.5.0"
-# Material3 for Compose Multiplatform 1.13 (maps to Jetpack Material3 1.5.0), desktop and iOS only; icons stay on
+# Material3 for Compose Multiplatform 1.12 (maps to Jetpack Material3 1.5 alphas); icons stay on
 # the last published core set, the same handful :app uses.
-cmpMaterial3 = "1.13.0"
+cmpMaterial3 = "1.12.0-alpha03"
 # Desktop OS services (com.tmplayer.desktop.os). dbus-java carries MPRIS and the Linux sleep
 # inhibit; its native unix socket transport needs nothing beyond JDK 16+. JNA is pinned to what
 # Compose, mediamp and FileKit already resolve to, so the classpath carries one copy.
@@ -181,7 +185,7 @@ cmp-material3 = { group = "org.jetbrains.compose.material3", name = "material3",
 # the BOM instead, so that adding `:ui` does not move the Android app's Compose versions.
 cmp-ui = { group = "org.jetbrains.compose.ui", name = "ui", version.ref = "composeMultiplatform" }
 cmp-foundation = { group = "org.jetbrains.compose.foundation", name = "foundation", version.ref = "composeMultiplatform" }
-skiko-awt-runtime-linux-x64 = { group = "org.jetbrains.skiko", name = "skiko-awt-runtime-linux-x64", version = "0.156.1" }
+skiko-awt-runtime-linux-x64 = { group = "org.jetbrains.skiko", name = "skiko-awt-runtime-linux-x64", version = "0.150.2" }
 cmp-runtime = { group = "org.jetbrains.compose.runtime", name = "runtime", version.ref = "composeMultiplatform" }
 # The desktop render tests' ComposeUiTest, named directly now that the plugin's compose.desktop.uiTestJUnit4 shorthand is deprecated.
 cmp-ui-test-junit4 = { group = "org.jetbrains.compose.ui", name = "ui-test-junit4", version.ref = "composeMultiplatform" }

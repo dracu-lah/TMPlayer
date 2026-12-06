@@ -610,7 +610,8 @@ private fun buildRows(
                     add(PaletteRow.Note(s.searchNone(query.text)))
                     add(PaletteRow.Note(s.searchNoneDetail))
                 }
-                if (ui.addedOnly) add(PaletteRow.Note(s.searchNoneAdded))
+                // Not once the other chats were searched: the note offers that search.
+                if (ui.canSearchOthers) add(PaletteRow.Note(s.searchNoneAdded))
             } else {
                 hidden.forEach { add(PaletteRow.Note(it.message(ui))) }
             }

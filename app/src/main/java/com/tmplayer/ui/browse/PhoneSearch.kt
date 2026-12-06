@@ -698,8 +698,9 @@ private fun androidx.compose.foundation.lazy.LazyListScope.results(
                     if (!linkOnly) Text(s.searchNone(state.query.text), style = MaterialTheme.typography.titleMedium, color = Tone.text, textAlign = TextAlign.Center)
                     if (!linkOnly) Text(s.searchNoneDetail, style = MaterialTheme.typography.bodyMedium, color = Tone.muted, textAlign = TextAlign.Center)
                     // Nothing in the chats the viewer chose: the way to choose more (HX62), and the
-                    // one-off look at the others, rather than a dead end.
-                    if (state.addedOnly) {
+                    // one-off look at the others, rather than a dead end. Not once the others were
+                    // searched: the note offers that search.
+                    if (state.canSearchOthers) {
                         Text(s.searchNoneAdded, style = MaterialTheme.typography.bodyMedium, color = Tone.muted, textAlign = TextAlign.Center)
                     }
                     // One main way on and the rest as text links (Raju pass 2, 4.7): two pills with
