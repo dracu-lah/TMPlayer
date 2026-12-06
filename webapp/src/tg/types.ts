@@ -303,6 +303,8 @@ export interface Found {
     chats: number
     /** The search read the viewer's added chats (HX62); false when it read every chat because none was added. */
     addedOnly: boolean
+    /** Added chats that did not answer in time and were let go (2026-12-06): said with Try again, never "Nothing found". */
+    slowChats?: number
 }
 
 /**

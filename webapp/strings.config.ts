@@ -520,6 +520,8 @@ export const PAGE_STRINGS = [
     'search.none',
     'search.none_added',
     'search.other_chats',
+    'search.progress',
+    'search.slow_chats',
     'series.all_watched',
     'series.episodes_count',
     'series.find_elsewhere',
