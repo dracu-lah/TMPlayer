@@ -254,18 +254,32 @@ private class MediaScreenStore : ViewModelStoreOwner {
  * the very same videos, and then its first frame is the shelf itself, not the skeleton. Touched on
  * the main thread only.
  */
-private object ShelfMemo {
-    private const val CHATS = 6
+internal object ShelfMemo {
+    /** Chats kept, sized from the device at start ([com.tmplayer.data.MemoryBudget.keptShelves]). */
+    @Volatile
+    var chats = 6
+
+    /** A shelf laid out from more videos than this is not kept ([com.tmplayer.data.MemoryBudget.shelfItems]). */
+    @Volatile
+    var maxItems = Int.MAX_VALUE
+
+    @Volatile
     private var kept = LinkedHashMap<Long, Pair<List<Any?>, Shelved>>()
 
     fun match(chatId: Long, inputs: List<Any?>): Shelved? = kept[chatId]?.takeIf { it.first == inputs }?.second
 
-    fun keep(chatId: Long, inputs: List<Any?>, shelf: Shelved) {
+    /** [items] is how many videos the shelf was laid out from: a long one on a small heap is not kept. */
+    fun keep(chatId: Long, inputs: List<Any?>, shelf: Shelved, items: Int) {
         val next = LinkedHashMap(kept)
         next.remove(chatId)
-        next[chatId] = inputs to shelf
-        while (next.size > CHATS) next.remove(next.keys.first())
+        if (items <= maxItems) next[chatId] = inputs to shelf
+        while (next.size > chats.coerceAtLeast(0)) next.remove(next.keys.first())
         kept = next
+    }
+
+    /** Lets every kept shelf go: memory is short ([com.tmplayer.App.onTrimMemory]). */
+    fun clear() {
+        kept = LinkedHashMap()
     }
 }
 
@@ -722,7 +736,7 @@ fun MediaGridScreen(
                     // would otherwise each read it as they scroll in ([MediaItem.metaQuery]).
                     if (com.tmplayer.online.OnlineMetadata.current != null) list.items.forEach { it.metaQuery }
                     arrangeShelf(list.items, watchProgress, grouping, order, watchedVideos.keys, corrections, shownFilter, shownFacets, touchTimes = touchTimes)
-                }.also { ShelfMemo.keep(chatId, shelfInputs, it) }
+                }.also { ShelfMemo.keep(chatId, shelfInputs, it, list.items.size) }
             }
             val (shelf, repeatedCaptions, posterKeys) = arrangedShelf ?: run {
                 MediaGridSkeleton()
@@ -752,6 +766,11 @@ fun MediaGridScreen(
             val hidesAll = filterLabel != null && shelf.isEmpty() && filterTotal > 0
             // Pages the grid asked for by itself while the filters kept it short (U6): a few, then Keep looking.
             var autoPages by remember(chatId, shownFilter, shownFacets) { mutableIntStateOf(0) }
+            // Loads the grid asked for by itself since the viewer last moved it, and where it stood then.
+            var idleLoads by remember(chatId, query) { mutableIntStateOf(0) }
+            val idleFrom = remember(chatId, query) { intArrayOf(-1) }
+            val idleStopped = filterLabel == null && !list.endReached && !list.loadingMore && feed.isNotEmpty() &&
+                !com.tmplayer.data.VideoFaceting.mayLoadIdle(idleLoads)
             val keepLooking = filterLabel != null && !list.endReached && autoPages >= com.tmplayer.data.VideoFaceting.AUTO_PAGES
             val filterNote = (filterLabel != null && !hidesAll && (filterHidden > 0 || filterUnknown > 0)) || (filterPaused && filtersOn && grouping)
             // Self-destructing videos are left out (only Telegram opens them): a quiet line says so.
@@ -1065,6 +1084,18 @@ fun MediaGridScreen(
                             com.tmplayer.ui.components.MediaGridSkeletonRow(wideColumns, gap, dense)
                         }
                     }
+                    // The grid stopped reading by itself: how far it read, with Keep looking.
+                    if (idleStopped && list.searchNote == null) {
+                        item(key = "idle-stop", span = { GridItemSpan(maxLineSpan) }, contentType = "search-note") {
+                            SearchNoteRow(
+                                s.gridFilterBudget(count = list.items.size),
+                                onDeeper = {
+                                    idleLoads = 0
+                                    viewModel.loadMore()
+                                },
+                            )
+                        }
+                    }
                     // A search that read only the newest part of the chat says so, with Keep looking.
                     if (!list.loadingMore && feed.isNotEmpty()) {
                         searchNoteItem(list.searchNote, if (list.canSearchDeeper) viewModel::searchDeeper else null)
@@ -1326,11 +1357,21 @@ fun MediaGridScreen(
             // arriving, and a short grid left that way has to ask for more by itself.
             // With a filter on, a grid too short to scroll asks by itself only a few times
             // ([com.tmplayer.data.VideoFaceting.mayAutoLoad]), never a whole chat of thousands.
+            // And never more than a few loads while the viewer has not moved the grid
+            // ([com.tmplayer.data.VideoFaceting.mayLoadIdle]): past them the foot offers Keep looking.
             LaunchedEffect(gridState, list.items.size, columns, feed) {
                 snapshotFlow { nearEnd }.collect { near ->
                     if (!near) return@collect
                     val filtering = filterLabel != null
                     if (!com.tmplayer.data.VideoFaceting.mayAutoLoad(filtering, shelf.size, columns * 3, autoPages)) return@collect
+                    val first = gridState.firstVisibleItemIndex
+                    if (first != idleFrom[0]) {
+                        idleFrom[0] = first
+                        idleLoads = 0
+                    }
+                    if (!com.tmplayer.data.VideoFaceting.mayLoadIdle(idleLoads)) return@collect
+                    if (list.loadingMore || list.endReached) return@collect
+                    idleLoads++
                     if (filtering && shelf.size < columns * 3) autoPages++
                     viewModel.loadMore()
                 }

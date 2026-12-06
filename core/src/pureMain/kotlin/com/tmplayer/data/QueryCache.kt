@@ -345,6 +345,27 @@ data class ChatGrid(
         selfDestructing = selfDestructing + page.hiddenSelfDestructing,
     )
 
+    /**
+     * The first [max] videos, for a listing kept after its grid was left or written to the disk.
+     * Its cursors no longer follow on from the last of them, so it carries on from the oldest
+     * kept (scrolling on reads the rest again), and the place it was scrolled to is forgotten,
+     * since it may lie past what is kept. The archives older than what is kept go with the pages.
+     * A listing within [max] is returned as it is.
+     */
+    fun trimmedTo(max: Int): ChatGrid {
+        if (items.size <= max) return this
+        val kept = items.take(max.coerceAtLeast(1))
+        val oldest = kept.minOf { it.messageId }
+        return copy(
+            items = kept,
+            cursors = MediaCursors(video = oldest, document = oldest, animation = oldest),
+            endReached = false,
+            archives = archives.filter { it.messageId >= oldest },
+            scrollIndex = 0,
+            scrollOffset = 0,
+        )
+    }
+
     companion object {
         /** A listing of one page. */
         fun of(page: MediaPage, serverQuery: String = ""): ChatGrid = ChatGrid(
