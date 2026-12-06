@@ -73,6 +73,7 @@ import com.tmplayer.data.ResumeRecord
 import com.tmplayer.data.ResumeRules
 import com.tmplayer.data.ResumeState
 import com.tmplayer.data.SettingsStore
+import com.tmplayer.player.VolumeWarning
 import com.tmplayer.desktop.os.UserDirs
 import com.tmplayer.data.TrackChoice
 import com.tmplayer.data.WatchedRecord
@@ -146,11 +147,14 @@ internal sealed interface Phase {
 }
 
 /** One flash of feedback over the picture; [id] restarts the animation for a repeat. */
-internal data class Flash(val kind: Kind, val text: String, val id: Long) {
+internal data class Flash(val kind: Kind, val text: String, val id: Long, val above: Boolean = false) {
     // No play or pause glyph: a pause brings the controls up, and their centre button's own
     // change is the answer to it (see PauseControls).
     enum class Kind { SeekBack, SeekForward, Text, Volume }
 }
+
+/** The volume warning line up over the picture ("Above 100%: ..."), gone after [holdMs]; [id] restarts it for a repeat. */
+internal data class VolumeWarnLine(val id: Long, val holdMs: Long)
 
 internal enum class MenuPage { Main, Audio, Subtitles, Speed, Shape, Sleep, Options, SubtitleStyle, Bookmarks, Copies, Stereo, ChatSubtitles, Chapters }
 
@@ -359,6 +363,8 @@ private class PlayerUi(
     var showShortcuts by mutableStateOf(shortcutsOpen)
     var showEpisodes by mutableStateOf(episodesOpen)
     var flash by mutableStateOf<Flash?>(null)
+
+    var volumeWarn by mutableStateOf<VolumeWarnLine?>(null)
     var seekRun by mutableStateOf(0L to 0L) // (accumulated ms, last at)
     // Videos marked watched from this player. Their position is forgotten on the way out rather
     // than saved, or leaving would put them straight back into Continue watching (as on Android).
@@ -522,6 +528,33 @@ private class PlayerSession(
     var showShortcuts by ui::showShortcuts
     var showEpisodes by ui::showEpisodes
     var flash by ui::flash
+
+    // The volume above 100 per cent ([VolumeWarning]): with the boost on, full volume is 150 per cent of the file's own.
+    private val volumeRule = com.tmplayer.player.VolumeWarningRule()
+    var volumeWarn by ui::volumeWarn
+    private var volumeWarningOn = true
+    private var volumeWarningSeen = true
+
+    init {
+        playerScope.launch {
+            volumeWarningOn = runCatching { settings.volumeWarningNow() }.getOrDefault(true)
+            volumeWarningSeen = runCatching { settings.hintSeenNow(com.tmplayer.data.HintIds.VOLUME_WARNING) }.getOrDefault(true)
+        }
+    }
+
+    private fun volumeLevel(volume: Int, boost: Boolean): Float = SeekMath.volumeLevel(volume, boost)
+
+    /** Say the warning when a volume change took the level from [before] to [after] over 100 per cent. */
+    private fun noteVolumeLevel(before: Float, after: Float) {
+        volumeRule.sync(before)
+        val decision = volumeRule.observe(after, System.nanoTime() / 1_000_000L, enabled = volumeWarningOn, firstTime = !volumeWarningSeen)
+        if (!decision.show) return
+        volumeWarn = VolumeWarnLine(System.nanoTime(), decision.holdMs)
+        if (!volumeWarningSeen) {
+            volumeWarningSeen = true
+            playerScope.launch { val _ = runCatching { settings.markHintSeen(com.tmplayer.data.HintIds.VOLUME_WARNING) } }
+        }
+    }
     var seekRun by ui::seekRun
     val markedHere = ui.markedHere
     val watchedHere = ui.watchedHere
@@ -623,8 +656,8 @@ private class PlayerSession(
     val playerKeyNow get() = playerKeyNowState.value
 
     // ---- actions, as the body declared them -----------------------------------------------------
-    fun showFlash(kind: Flash.Kind, text: String = "") {
-        flash = Flash(kind, text, System.nanoTime())
+    fun showFlash(kind: Flash.Kind, text: String = "", above: Boolean = false) {
+        flash = Flash(kind, text, System.nanoTime(), above)
     }
 
     // ---- free zoom ---------------------------------------------------------------------------
@@ -948,8 +981,11 @@ private class PlayerSession(
     /** The menu's Volume boost: switched on the sound already playing, and kept for every video. */
     fun toggleVolumeBoost() {
         val on = !status.volumeBoost
+        val before = volumeLevel(status.volume, status.volumeBoost)
         engine.setVolumeBoost(on)
         showFlash(Flash.Kind.Text, if (on) L.playerVolumeBoostOn else L.playerVolumeBoostOff)
+        // Turning the boost on lifts a loud volume over 100 per cent: the same warning as a slider dragged past it.
+        noteVolumeLevel(before, volumeLevel(status.volume, on))
         playerScope.launch { val _ = runCatching { settings.setVolumeBoost(on) } }
     }
 
@@ -1081,16 +1117,22 @@ private class PlayerSession(
     }
 
     fun setVolume(value: Int) {
+        val boost = status.volumeBoost
+        val before = volumeLevel(status.volume, boost)
         engine.setVolume(value)
         prefs.update { it.copy(volume = value, muted = if (value > 0) false else it.muted) }
-        showFlash(Flash.Kind.Volume, L.messages.formatter.percent(value / 100.0))
+        // The figure is what is heard: with the boost on, 100 on the slider is 150.
+        val level = volumeLevel(value, boost)
+        showFlash(Flash.Kind.Volume, L.messages.formatter.percent(level / 100.0), above = VolumeWarning.isAbove(VolumeWarning.clamp(level)))
+        noteVolumeLevel(before, level)
     }
 
     fun toggleMute() {
         val muted = !status.muted
         engine.setMuted(muted)
         prefs.update { it.copy(muted = muted) }
-        showFlash(Flash.Kind.Volume, if (muted) L.playerMuted else L.messages.formatter.percent(status.volume / 100.0))
+        val level = volumeLevel(status.volume, status.volumeBoost)
+        showFlash(Flash.Kind.Volume, if (muted) L.playerMuted else L.messages.formatter.percent(level / 100.0), above = !muted && VolumeWarning.isAbove(VolumeWarning.clamp(level)))
     }
 
     /**
@@ -2031,6 +2073,8 @@ private class PlayerSession(
         val next = next
         FeedbackLayer(
             flash = flash,
+            volumeWarn = volumeWarn,
+            onVolumeWarnDone = { volumeWarn = null },
             spinner = phase == Phase.Playing && status.buffering && !showControls,
             chip = if (phase == Phase.Playing && status.buffering && !showControls) s.playerBuffering else null,
         )
