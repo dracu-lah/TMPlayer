@@ -18,6 +18,7 @@ import com.tmplayer.data.HomeCache
 import com.tmplayer.data.HomeLayout
 import com.tmplayer.data.HomeRow
 import com.tmplayer.data.HomeRows
+import com.tmplayer.data.hasContent
 import com.tmplayer.data.LocalFileAvailability
 import com.tmplayer.data.MediaItem
 import com.tmplayer.data.NewEpisode
@@ -1290,33 +1291,39 @@ fun rememberHomeRows(
         // not a new Home: the rows stand, as they did when the chats were picked in composition.
         // The last run's videos are in but the chat list is not: Home's chats are not known yet.
         val chatsPending = autoPick && chats.isEmpty() && !recent.isNullOrEmpty() && !stalled
-        // Stalled: what is there is shown, and the rows still out are left out rather than drawn
-        // as placeholders for as long as Telegram takes (user, 2026-10-26).
-        val loaded = if (stalled) loaded + home.filter { it.id !in loaded }.associate { it.id to emptyList() } else loaded
         // Whether the list of where the videos are has really come back, before a stall stands an
         // empty one in for it: only an answer settles Home. Settled on the stand-in, a slow account
         // (All chats on) was told "Get your first video in, open Saved Messages" for a few seconds
         // until its videos arrived (user, 2026-11-23).
         val recentAnswered = recent != null
-        val recent = if (stalled) recent ?: emptyList() else recent
-        val inputs = listOf(continueWatching, watchLater, home, favourites, loaded, recent, partial, fresh, corrections, recentMinStarred, autoFill, chatsPending, layout, recentFrom, noneChosen, lists)
+        // The same for chosen or starred chats: settled only once the chats Home reads first have
+        // really answered. Settled on the first build, a slow TV showed "Nothing to show from your
+        // chosen chats yet" for 4 to 5 s before its rows (Mi TV, 2026-12-06).
+        val chatsKnown = fromList || home.isNotEmpty() || (if (chosen) addedIds.isEmpty() else favourites.isEmpty())
+        val answered = noneChosen || HomeRows.answered(autoPick, recentAnswered, home.map { it.id }, loaded.keys, chatsKnown)
+        // Stalled: what is there is shown, and the rows still out are left out rather than drawn
+        // as placeholders for as long as Telegram takes (user, 2026-10-26). With nothing there yet
+        // the placeholders stay (below): an empty Home built from stand-ins reads as "nothing to show".
+        val standIns = if (stalled) loaded + home.filter { it.id !in loaded }.associate { it.id to emptyList() } else loaded
+        val recentIn = if (stalled) recent ?: emptyList() else recent
+        val inputs = listOf(continueWatching, watchLater, home, favourites, standIns, recentIn, partial, fresh, corrections, recentMinStarred, autoFill, chatsPending, layout, recentFrom, noneChosen, lists, answered)
         if (value.isNotEmpty() && homeMemo.same(homeMemo.built, inputs)) return@produceState
         if (value.isNotEmpty()) delay(HomeViewModel.ROWS_SETTLE_MS)
         val built = withContext(homeBuild) {
-            HomeRows.build(
+            fun buildWith(loaded: Map<Long, List<MediaItem>>, recent: List<MediaItem>?) = HomeRows.build(
                 continueWatching, home, loaded, recent, partial = partial, watchLater = watchLater, fresh = fresh,
                 recentMinStarred = recentMinStarred, starred = favourites, autoFill = autoFill,
                 chatsPending = chatsPending, layout = layout, recentFrom = recentFrom, noneChosen = noneChosen,
                 lists = lists,
             )
+            HomeRows.buildStalled(stalled, answered) { stand -> if (stand) buildWith(standIns, recentIn) else buildWith(loaded, recent) }
         }
         homeMemo.built = inputs
         model.lastRows = built
         value = built
-        // Rows that are there, or a list of where the videos are that has come back: either way
-        // what Home shows now is the answer. Starred chats alone need no such list.
-        // Starred chats alone need no such list, nor a Home whose Recently added and carousel are off.
-        if (built.isNotEmpty() || recentAnswered || !autoPick) model.rowsSettled = true
+        // Rows with something in them, or every answer Home waits on in: either way what Home
+        // shows now is the answer. Placeholder rows alone are not one.
+        if (built.any { it.hasContent() } || answered) model.rowsSettled = true
     }
     PrefetchHomeArt(rows, model)
     return rows

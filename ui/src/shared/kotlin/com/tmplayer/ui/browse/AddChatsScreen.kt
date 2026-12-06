@@ -946,8 +946,9 @@ private class PickScreen(
                     folderId != null -> s.pickerFolderEmpty
                     else -> s.pickerEmpty
                 }
-                // While the list is still arriving an empty screen is not an answer yet.
-                if (listComplete || partial || folderId != null) {
+                // While the list is still arriving an empty screen is not an answer yet, nor is a
+                // list that came back short: its own line above says so, with Try again.
+                if (listComplete || folderId != null || (partial && state.query.isNotBlank())) {
                     Column(Modifier.padding(vertical = 16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                         Text(words, style = MaterialTheme.typography.bodyMedium, color = Tone.muted)
                         if (folderRead == FolderRead.NotLoaded) {

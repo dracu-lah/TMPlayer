@@ -87,6 +87,8 @@ class HomeStatusPaneTest {
     private var retried = 0
     private var refreshed = 0
 
+    private var link = kotlinx.coroutines.flow.MutableStateFlow(true)
+
     private fun show(touch: Boolean, shown: List<HomeRow>, ready: Boolean = true) {
         FormFactor.override(!touch)
         Motion.reduced = true
@@ -113,6 +115,7 @@ class HomeStatusPaneTest {
                         stalled = stalled,
                         onRetryRows = { retried++ },
                         onRefresh = { refreshed++ },
+                        linkUp = link,
                     )
                 }
             }
@@ -134,6 +137,57 @@ class HomeStatusPaneTest {
         rule.onAllNodesWithText(L.homeLoadingRows, useUnmergedTree = true).assertCountEquals(1)
         // Nothing to press while it waits.
         rule.onAllNodes(hasClickAction()).assertCountEquals(0)
+    }
+
+    @Test
+    fun `a slow Telegram keeps the placeholders, never the empty card, until the rows come`() {
+        // Mi TV, 2026-12-06: first rows at 15 to 27 s, and the empty card flashed before them.
+        rule.mainClock.autoAdvance = false
+        var shown by mutableStateOf<List<HomeRow>>(emptyList())
+        var ready by mutableStateOf(false)
+        FormFactor.override(false)
+        Motion.reduced = true
+        rule.setContent {
+            TMPlayerTheme {
+                Box(Modifier.fillMaxSize().background(Tone.background)) {
+                    HomePane(
+                        rows = shown, watch = SeriesWatch(point = { null }, finished = { false }), art = emptyMap(),
+                        chatTitle = { "Clips" }, start = 16.dp, end = 16.dp, bottom = 0.dp, onRowShown = {}, onArtWanted = {},
+                        onResume = {}, onPlay = { _, _ -> }, onHoldMedia = { _, _ -> }, onSeeContinue = {}, onOpenChat = {},
+                        carouselOn = false, rowsReady = ready, linkUp = link,
+                    )
+                }
+            }
+        }
+        // Placeholder rows only, at every step of a 30 s wait: no first-run or nothing-picked card.
+        repeat(6) {
+            rule.mainClock.advanceTimeBy(5_000)
+            rule.waitForIdle()
+            rule.onAllNodesWithText(L.homeNothingPickedTitle, useUnmergedTree = true).assertCountEquals(0)
+            rule.onAllNodesWithText(L.homeFirstTitle, useUnmergedTree = true).assertCountEquals(0)
+            rule.onAllNodesWithText(L.homeLoadingRows, useUnmergedTree = true).assertCountEquals(1)
+        }
+        // The rows land: they show, still no card.
+        shown = rows
+        ready = true
+        rule.waitForIdle()
+        rule.mainClock.advanceTimeBy(1_000)
+        rule.waitForIdle()
+        rule.onAllNodesWithText(L.homeLoadingRows, useUnmergedTree = true).assertCountEquals(0)
+        rule.onAllNodesWithText(L.homeFirstTitle, useUnmergedTree = true).assertCountEquals(0)
+    }
+
+    @Test
+    fun `with no line an empty Home gives way to the first run card after ten seconds`() {
+        rule.mainClock.autoAdvance = false
+        link.value = false
+        show(touch = true, shown = emptyList(), ready = false)
+        rule.mainClock.advanceTimeBy(9_000)
+        rule.waitForIdle()
+        rule.onAllNodesWithText(L.homeFirstTitle, useUnmergedTree = true).assertCountEquals(0)
+        rule.mainClock.advanceTimeBy(2_000)
+        rule.waitForIdle()
+        rule.onAllNodesWithText(L.homeFirstTitle, useUnmergedTree = true).assertCountEquals(1)
     }
 
     @Test
