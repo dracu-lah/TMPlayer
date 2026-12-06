@@ -227,8 +227,10 @@ class PlayerFeedback(private val root: FrameLayout, insertBelow: View?) {
      * reads as an answer to it: [PlayerGestures.SIDE_LEFT], [PlayerGestures.SIDE_RIGHT] or the middle.
      * It stays [holdMs], which a first-run hint stretches so there is time to read it.
      */
-    fun message(text: String, side: Int = PlayerGestures.SIDE_CENTRE, holdMs: Long = NOTE_MS) {
+    fun message(text: String, side: Int = PlayerGestures.SIDE_CENTRE, holdMs: Long = NOTE_MS, tint: Int? = null) {
         note.text = text
+        // [tint]: the volume boost's yellow while the sound is lifted over 100 per cent; every other note is plain.
+        note.setTextColor(tint ?: ContextCompat.getColor(context, R.color.text_primary))
         (note.layoutParams as FrameLayout.LayoutParams).let { params ->
             val gravity = Gravity.CENTER_VERTICAL or when (side) {
                 PlayerGestures.SIDE_LEFT -> Gravity.START
@@ -436,11 +438,11 @@ class PlayerFeedback(private val root: FrameLayout, insertBelow: View?) {
      * switch: shows the warning line when it first passes 100 per cent ([VolumeWarningRule]), with
      * a haptic tick on a phone. Garbage clamps; with the setting off nothing shows but the level is followed.
      */
-    fun volumeLevelChanged(level: Float) {
+    fun volumeLevelChanged(level: Float, side: Int = PlayerGestures.SIDE_RIGHT) {
         val percent = if (level.isNaN()) 0f else level * 100f
         val decision = warningRule.observe(percent, clock(), volumeWarningEnabled, volumeBoostApplied(), volumeWarningFirstTime())
         if (!decision.show) return
-        showVolumeWarning(L.playerVolumeBoostWarning, decision.holdMs)
+        showVolumeWarning(L.playerVolumeBoostWarning, decision.holdMs, side)
         val reduced = Motion.reduced || !systemAnimatorsEnabled(context)
         if (VolumeWarning.hapticAllowed(!com.tmplayer.data.FormFactor.isTv(context), volumeWarningEnabled, hapticsEnabled, reduced)) {
             root.haptic(Haptic.Tick, hapticsEnabled)
@@ -448,7 +450,21 @@ class PlayerFeedback(private val root: FrameLayout, insertBelow: View?) {
         onVolumeWarningShown()
     }
 
-    private fun showVolumeWarning(text: String, holdMs: Long) {
+    /**
+     * The menu's Volume boost was switched: [line] says so in the chip, in the boost's yellow while
+     * the sound is lifted over 100 per cent ([level], 0 to 2, above 1 where the boost acts:
+     * [volumeBoostApplied]), and passing 100 brings the warning line, at the start edge. The menu
+     * stays open at the end edge while its switch is pressed, and on a television it stood over the
+     * line, so turning the boost on said nothing (Mi TV, 2026-12-07). Where the boost does nothing
+     * ([line] is then "Not applied") the chip is plain and no warning comes.
+     */
+    fun boostSwitched(line: String, level: Float) {
+        val lifted = volumeBoostApplied() && VolumeWarning.isAbove(VolumeWarning.percentOfLevel(level))
+        message(line, tint = if (lifted) WARNING_YELLOW else null)
+        volumeLevelChanged(level, PlayerGestures.SIDE_LEFT)
+    }
+
+    private fun showVolumeWarning(text: String, holdMs: Long, side: Int = PlayerGestures.SIDE_RIGHT) {
         volumeWarning.text = text
         (volumeWarning.layoutParams as FrameLayout.LayoutParams).let { params ->
             // Next to the gauge: its margin, its 36 dp and a gap, so the line never covers the bar. Without a gauge
@@ -457,8 +473,16 @@ class PlayerFeedback(private val root: FrameLayout, insertBelow: View?) {
             val inboard = dp(SIDE_MARGIN_DP + if (gaugeUp) GAUGE_WIDTH_DP + 8f else 0f)
             val room = (root.width - inboard - dp(16f)).coerceAtLeast(dp(160f))
             volumeWarning.maxWidth = minOf(dp(WARNING_MAX_DP), room)
-            params.marginEnd = inboard
-            params.marginStart = dp(16f)
+            if (side == PlayerGestures.SIDE_LEFT) {
+                // The start edge, clear of the menu that stands at the end while its switch is pressed.
+                params.gravity = Gravity.CENTER_VERTICAL or Gravity.START
+                params.marginStart = dp(SIDE_MARGIN_DP)
+                params.marginEnd = dp(16f)
+            } else {
+                params.gravity = Gravity.CENTER_VERTICAL or Gravity.END
+                params.marginEnd = inboard
+                params.marginStart = dp(16f)
+            }
             volumeWarning.layoutParams = params
         }
         volumeWarning.removeCallbacks(hideVolumeWarning)

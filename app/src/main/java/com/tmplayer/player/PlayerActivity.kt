@@ -9681,9 +9681,9 @@ class PlayerActivity : FragmentActivity(), TrackPickerHost {
         val on = !volumeBoostOn
         feedback?.volumeLevelStart(volumeLevelNow())
         applyBoost(if (on) VolumeSwipe.BOOST_MAX else VolumeSwipe.BOOST_OFF)
-        showGestureFeedback(if (on) soundOnLine(L.playerVolumeBoostOn) else L.playerVolumeBoostOff)
-        // Turning the boost on lifts the sound over 100 per cent: the same warning line as a swipe past the top.
-        feedback?.volumeLevelChanged(volumeLevelNow())
+        // Turning the boost on lifts the sound over 100 per cent: the chip in yellow and the same warning
+        // line as a swipe past the top, beside the menu rather than under it ([PlayerFeedback.boostSwitched]).
+        feedback?.boostSwitched(if (on) soundOnLine(L.playerVolumeBoostOn) else L.playerVolumeBoostOff, volumeLevelNow())
         storeBoost(on)
     }
 

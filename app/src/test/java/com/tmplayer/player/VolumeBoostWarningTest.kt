@@ -340,4 +340,63 @@ class VolumeBoostWarningTest {
         assertTrue("line inboard of the gauge: ${line.left} vs ${g.right}", line.left >= g.right)
         assertFalse(Rect.intersects(Rect(line.left, line.top, line.right, line.bottom), Rect(g.left, g.top, g.right, g.bottom)))
     }
+
+    // ---- the menu's Volume boost switch (Mi TV, 2026-12-07: no line, no yellow) ----------------
+
+    private fun chip(s: Stage, text: String): TextView? =
+        views(s.root).filterIsInstance<TextView>().firstOrNull { it.visibility == View.VISIBLE && it.text.toString() == text }
+
+    @Test
+    @Config(sdk = [35], qualifiers = "w960dp-h540dp-land-television-xhdpi")
+    fun `the boost switched on from a television's menu says so in yellow, with the warning at the start edge clear of the menu`() {
+        val s = stage(tv = true)
+        s.feedback.volumeLevelStart(1.0f)
+        s.feedback.boostSwitched("Volume boost on", 2.0f)
+        idle(50)
+        relayout(s)
+        val line = warning(s)
+        assertTrue("the warning line shows", line != null)
+        assertTrue("at the start edge, where the menu at the end does not cover it: ${line!!.left}..${line.right}", line.right < s.root.width / 2)
+        assertEquals("the chip is yellow while the sound is over 100", yellow, chip(s, "Volume boost on")?.currentTextColor)
+        // Off again: plain words, the line re-armed for the next crossing.
+        idle(VolumeWarning.FIRST_SHOW_MS + 500)
+        now += VolumeWarning.GAP_MS + 1
+        s.feedback.volumeLevelStart(2.0f)
+        s.feedback.boostSwitched("Volume boost off", 1.0f)
+        idle(50)
+        assertFalse(chip(s, "Volume boost off")?.currentTextColor == yellow)
+        assertEquals(null, warning(s))
+        s.feedback.boostSwitched("Volume boost on", 2.0f)
+        idle(50)
+        assertTrue("on again after the gap: the line again", warning(s) != null)
+    }
+
+    @Test
+    @Config(sdk = [35], qualifiers = "w960dp-h540dp-land-television-xhdpi")
+    fun `where the boost does nothing, a Dolby or DTS bitstream, the chip says Not applied, plain, and no warning comes`() {
+        val s = stage(tv = true)
+        s.feedback.volumeBoostApplied = { false }
+        s.feedback.volumeLevelStart(1.0f)
+        val notApplied = "Not applied: Dolby and DTS sound goes to your speakers untouched"
+        // The player's level does not move where the boost does nothing.
+        s.feedback.boostSwitched(notApplied, 1.0f)
+        idle(50)
+        val said = chip(s, notApplied)
+        assertTrue("the note is a visible line, not silence", said != null)
+        assertFalse("plain, not yellow", said!!.currentTextColor == yellow)
+        assertEquals(null, warning(s))
+    }
+
+    @Test
+    @Config(sdk = [35], qualifiers = "w960dp-h540dp-land-television-xhdpi")
+    fun `right to left, the warning from the menu's switch stands at the start edge, the right`() {
+        val s = stage(tv = true, rtl = true)
+        s.feedback.volumeLevelStart(1.0f)
+        s.feedback.boostSwitched("Volume boost on", 2.0f)
+        idle(50)
+        relayout(s)
+        val line = warning(s)
+        assertTrue(line != null)
+        assertTrue("${line!!.left}", line.left > s.root.width / 2)
+    }
 }
