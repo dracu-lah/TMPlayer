@@ -39,8 +39,44 @@
   --r-xl: 28px;
 
   --font: system-ui, -apple-system, "Segoe UI", Roboto, "Noto Sans", Ubuntu, sans-serif;
-  --fast: 150ms;
+  --fast: 100ms;
   --ease: cubic-bezier(.2, 0, 0, 1);
+
+  /* Motion, shape and layout tokens (ui/.../theme/Motion.kt and Tokens.kt; rules in docs/agents/motion.md).
+     Three durations and nothing longer; zeroed below where motion is reduced. */
+  --dur-fast: 100ms;
+  --dur-normal: 200ms;
+  --dur-slow: 300ms;
+  --ease-standard: cubic-bezier(.2, 0, 0, 1);
+  --ease-decelerate: cubic-bezier(.05, .7, .1, 1);
+  --ease-accelerate: cubic-bezier(.3, 0, .8, .15);
+  --press-scale: .97;
+  --focus-scale: 1.05;
+  --rise: 8px;
+  --stagger: 25ms;
+  --sweep: 1.6s;
+  --r-poster: 12px;
+  --space-1: 4px;
+  --space-2: 8px;
+  --space-3: 12px;
+  --space-4: 16px;
+  --space-5: 20px;
+  --space-6: 24px;
+  --space-8: 32px;
+  --space-10: 40px;
+  --space-12: 48px;
+  --gutter-compact: 16px;
+  --gutter-medium: 24px;
+  --gutter-expanded: 32px;
+  --tv-safe-x: 5vw;
+  --tv-safe-y: 5vh;
+  --icon-s: 16px;
+  --icon-m: 20px;
+  --icon: 24px;
+  --icon-l: 32px;
+  --icon-hero: 48px;
+  --press-layer: color-mix(in srgb, var(--fg) 10%, transparent);
+  --hover-layer: color-mix(in srgb, var(--fg) 8%, transparent);
 }
 /* A TV is dark by default (plan 8.5): System there means Dark, as the TV app has it. */
 @media (prefers-color-scheme: light) {
@@ -1633,3 +1669,40 @@ html[data-motion="reduce"] .card-art img, html[data-motion="reduce"] .continue-i
   .recent-chip { border-color: CanvasText; }
   button.primary { border: 1px solid ButtonText; }
 }
+
+/*
+ * The shared motion pieces (UX1, 2026-12-06; docs/agents/motion.md). Logical properties only, so a
+ * right-to-left page mirrors. Reduced motion, from the system (unless Settings says Full) or from
+ * Settings, zeroes the durations, stops the sweep and drops the press scale and the rise.
+ */
+.skeleton {
+  display: block;
+  border-radius: var(--r-s);
+  background-color: var(--surface);
+  background-image: linear-gradient(90deg, var(--surface) 0%, var(--surface-high) 50%, var(--surface) 100%);
+  background-size: 200% 100%;
+  background-repeat: no-repeat;
+  animation: skeleton-sweep var(--sweep) linear infinite;
+}
+.skeleton.poster { aspect-ratio: 2 / 3; border-radius: var(--r-poster); }
+.skeleton.wide { aspect-ratio: 16 / 9; border-radius: var(--r-poster); }
+.skeleton.chip { block-size: 32px; inline-size: 72px; border-radius: var(--r-s); }
+.skeleton.line { block-size: .62lh; margin-block: .19lh; border-radius: var(--r-xs); }
+:dir(rtl) .skeleton, [dir="rtl"] .skeleton { animation-direction: reverse; }
+@keyframes skeleton-sweep { from { background-position: 150% 0; } to { background-position: -50% 0; } }
+.press { transition: transform var(--dur-fast) var(--ease-standard); }
+.press:active { transform: scale(var(--press-scale)); }
+.enter-fade { animation: enter-fade var(--dur-normal) var(--ease-decelerate) both; animation-delay: calc(min(var(--i, 0), 4) * var(--stagger)); }
+@keyframes enter-fade { from { opacity: 0; transform: translateY(var(--rise)); } }
+@media (prefers-reduced-motion: reduce) {
+  html:not([data-motion="full"]) { --dur-fast: 0ms; --dur-normal: 0ms; --dur-slow: 0ms; --press-scale: 1; --focus-scale: 1; --rise: 0px; --stagger: 0ms; }
+  html:not([data-motion="full"]) .skeleton { animation: none; background-image: none; }
+  html:not([data-motion="full"]) .enter-fade { animation: none; }
+}
+/* The same, when Reduce motion is On in Settings (WP-60). */
+html[data-motion="reduce"] { --dur-fast: 0ms; --dur-normal: 0ms; --dur-slow: 0ms; --press-scale: 1; --focus-scale: 1; --rise: 0px; --stagger: 0ms; }
+html[data-motion="reduce"] .skeleton { animation: none; background-image: none; }
+html[data-motion="reduce"] .enter-fade { animation: none; }
+/* A television's browser: a still skeleton, as the TV app has it, and no press scale (focus shows where the remote is). */
+:root[data-form="tv"] .skeleton { animation: none; background-image: none; }
+:root[data-form="tv"] .press:active { transform: none; }
