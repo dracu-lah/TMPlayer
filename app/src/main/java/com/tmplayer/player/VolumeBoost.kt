@@ -52,6 +52,15 @@ class VolumeBoostProcessor : BaseAudioProcessor() {
     @Volatile
     var enabled: Boolean = false
 
+    /**
+     * How far the boost is lifted when [enabled], 0 to 1: the volume swipe's 100 to 200 per cent
+     * ([VolumeSwipe]), 1 being the full lift of [BOOST] (what the switch means by on). The gain
+     * and the compressor's ratio both walk from "nothing" at 0 to the full figures at 1, so a
+     * little boost is a little louder and never quieter in the loud parts.
+     */
+    @Volatile
+    var amount: Float = 1f
+
     /** Night mode. Set from the main thread, read on the playback thread, like [enabled]. */
     @Volatile
     var night: Boolean = false
@@ -147,12 +156,13 @@ class VolumeBoostProcessor : BaseAudioProcessor() {
         }
         // The views above read without moving the buffer: it is consumed here, as before.
         input.position(input.position() + frames * inputAudioFormat.bytesPerFrame)
-        val target = targetGain(enabled, night)
+        val amount = amount
+        val target = targetGain(enabled, night, amount)
         // Even out volume alone keeps the track's own dynamics: only the very top of the range,
         // which its lift or a surround fold may push past full scale, is held back.
         val levelOnly = !enabled && !night
         val threshold = if (night) NIGHT_THRESHOLD else if (levelOnly) LEVEL_THRESHOLD else THRESHOLD
-        val ratio = if (night) NIGHT_RATIO else if (levelOnly) LEVEL_RATIO else RATIO
+        val ratio = if (night) NIGHT_RATIO else if (levelOnly) LEVEL_RATIO else boostRatio(amount)
         var at = 0
         repeat(frames) {
             gain = if (gain < target) minOf(target, gain + rampStep) else maxOf(target, gain - rampStep)
@@ -263,8 +273,17 @@ class VolumeBoostProcessor : BaseAudioProcessor() {
             if (meanSquare <= 0f) LEVEL_MAX else kotlin.math.sqrt(LEVEL_TARGET_SQUARE / meanSquare).coerceIn(1f, LEVEL_MAX)
 
         /** The gain the ramp walks towards for these switches. */
-        fun targetGain(boost: Boolean, night: Boolean): Float =
-            (if (boost) BOOST else 1f) * (if (night) NIGHT_GAIN else 1f)
+        fun targetGain(boost: Boolean, night: Boolean, amount: Float = 1f): Float =
+            (if (boost) boostGain(amount) else 1f) * (if (night) NIGHT_GAIN else 1f)
+
+        /** The lift at [amount] (0 to 1, anything else is held to it): [BOOST] to that power, so each step is the same number of dB. */
+        fun boostGain(amount: Float): Float = BOOST.pow(if (amount.isNaN()) 1f else amount.coerceIn(0f, 1f))
+
+        /** The compressor's ratio at [amount]: 1 (it does nothing) up to [RATIO]. */
+        fun boostRatio(amount: Float): Float = 1f + (RATIO - 1f) * (if (amount.isNaN()) 1f else amount.coerceIn(0f, 1f))
+
+        /** The [amount] a boost figure in per cent means: 100 is 0, 200 is 1, garbage is held to that. */
+        fun amountOf(percent: Int): Float = (VolumeSwipe.sanitise(percent) - VolumeSwipe.BOOST_OFF) / 100f
 
         /** What a level of [envelope] is multiplied by: 1 below [threshold], [ratio] to one above. */
         fun squeeze(envelope: Float, threshold: Float, ratio: Float): Float =
@@ -274,10 +293,10 @@ class VolumeBoostProcessor : BaseAudioProcessor() {
          * Where a steady level [input] (full scale units) comes out once the compressor has
          * settled on it, for the tests and the sentence above.
          */
-        fun settledOutput(input: Float, boost: Boolean, night: Boolean): Float {
-            val lifted = input * targetGain(boost, night)
+        fun settledOutput(input: Float, boost: Boolean, night: Boolean, amount: Float = 1f): Float {
+            val lifted = input * targetGain(boost, night, amount)
             val threshold = if (night) NIGHT_THRESHOLD else THRESHOLD
-            val ratio = if (night) NIGHT_RATIO else RATIO
+            val ratio = if (night) NIGHT_RATIO else boostRatio(amount).takeIf { boost } ?: RATIO
             return (lifted * squeeze(lifted, threshold, ratio)).coerceAtMost(1f)
         }
 
