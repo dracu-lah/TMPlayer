@@ -86,6 +86,8 @@ import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.liveRegion
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.TextFieldValue
@@ -606,10 +608,22 @@ private fun androidx.compose.foundation.lazy.LazyListScope.results(
     item(key = "videos-h") { Heading(LocalStrings.current.searchVideosHeading) }
     searchStatus(state)?.let { status ->
         item(key = "status") {
-            Note(status, spinner = state.stillSearching || state.floodWait > 0) {
-                // Offline too: the search runs again on its own once back, and this is the way
-                // to ask sooner, so the line is never one with nothing to press.
-                if (state.error != null || state.offline || state.partial) TmSecondaryButton(onClick = onRetry) { Text(LocalStrings.current.commonRetry) }
+            Column(Modifier.semantics { liveRegion = androidx.compose.ui.semantics.LiveRegionMode.Polite }) {
+                // Chats streamed one by one: a thin bar over the cards that are already listed, no
+                // spinner over them; the line's words change at most once a second.
+                val fraction = searchProgressFraction(state)
+                if (fraction != null && state.shown.isNotEmpty()) {
+                    androidx.compose.material3.LinearProgressIndicator(
+                        progress = { fraction },
+                        modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp).height(2.dp),
+                        drawStopIndicator = {},
+                    )
+                }
+                Note(rememberThrottled(status, immediate = !state.busy) ?: status, spinner = state.progress == null && (state.stillSearching || state.floodWait > 0)) {
+                    // Offline too: the search runs again on its own once back, and this is the way
+                    // to ask sooner, so the line is never one with nothing to press.
+                    if (searchRetryable(state)) TmSecondaryButton(onClick = onRetry) { Text(LocalStrings.current.commonRetry) }
+                }
             }
         }
     }
@@ -635,7 +649,13 @@ private fun androidx.compose.foundation.lazy.LazyListScope.results(
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
                 itemVerticalAlignment = Alignment.CenterVertically,
             ) {
-                Text(count, style = MaterialTheme.typography.bodyMedium, color = Tone.muted)
+                // The count as chats stream in, told to a screen reader once a second at most.
+                Text(
+                    rememberThrottled(count, immediate = !state.busy) ?: count,
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = Tone.muted,
+                    modifier = Modifier.semantics { liveRegion = androidx.compose.ui.semantics.LiveRegionMode.Polite },
+                )
                 if (state.canSearchOthers) {
                     TextButton(onClick = onSearchOthers) { Text(LocalStrings.current.searchOtherChats) }
                 }
@@ -643,17 +663,20 @@ private fun androidx.compose.foundation.lazy.LazyListScope.results(
         }
     }
     when {
-        // While the typing settles too, rather than a heading over nothing until Telegram is asked.
-        shown.isEmpty() && (state.searching || state.settling) -> {
+        // While the typing settles too, rather than a heading over nothing until Telegram is asked,
+        // and while later chats are still read after the first ones found nothing: never an empty
+        // page that only says "Still searching" (2026-12-06).
+        shown.isEmpty() && state.busy -> {
             items(SKELETONS, key = { "sk-$it" }) {
                 SearchResultSkeleton(Modifier.padding(horizontal = 8.dp))
             }
             // A first page that will not come: Telegram is slow, with Retry, after the usual wait.
-            if (state.searching) {
+            // Not while chats are counted off one by one: the count says it is moving.
+            if ((state.searching || state.stillSearching) && state.progress == null) {
                 item(key = "slow") { SlowAnswerNotice(key = state.query, onRetry = onRetry, modifier = Modifier.padding(horizontal = 8.dp, vertical = 12.dp)) }
             }
         }
-        shown.isEmpty() && !state.busy && state.error == null && !state.partial -> item(key = "none") {
+        state.nothingFound -> item(key = "none") {
             val s = LocalStrings.current
             // Rises in a beat after the search settles, rather than snapping in over the skeletons,
             // under the empty pages' picture ([EmptyArt]) drawing itself in.

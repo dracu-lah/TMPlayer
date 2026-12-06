@@ -345,8 +345,13 @@ export const api = {
     },
 
     /** Videos across every chat within the size limits, grouped as a chat's are, newest first. */
-    async search(_: Ctx, query: string, view: ListView, everyChat = false): Promise<Found> {
-        return searchAll(tg, query, view, everyChat)
+    async search(ctx: Ctx, query: string, view: ListView, everyChat = false): Promise<Found> {
+        // The added chats are read one by one: each finished chat is told to the page as a
+        // `SearchProgress` event ("Searching your chats: 12 of 40"), and other words typed abort the read.
+        return searchAll(tg, query, view, everyChat, {
+            signal: ctx.signal,
+            onProgress: (read, total) => ctx.emit({ kind: 'searchProgress', read, total }),
+        })
     },
 
     /**

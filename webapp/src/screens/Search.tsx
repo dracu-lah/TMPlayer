@@ -1,6 +1,6 @@
 import { createEffect, createResource, createSignal, For, on, onCleanup, onMount, Show } from 'solid-js'
 import { A, useNavigate, useSearchParams } from '@solidjs/router'
-import { api, errorText } from '../tg/rpc'
+import { call, errorText } from '../tg/rpc'
 import { onBackOnline } from '../net'
 import { Cancel01Icon, Search01Icon } from '@hugeicons/core-free-icons'
 import { t } from '../i18n'
@@ -12,6 +12,7 @@ import { back, entryState } from '../session'
 import { dropsAddressSearch, keepsSearch, loadType } from '../ui/searchLifetime'
 import { SearchTopics } from './SearchTopics'
 import { tileCard, VideoList } from './VideoList'
+import { form } from '../form'
 
 /** Whether this page load has already shown the search: a reload or a new tab starts with an empty box, though the address may still carry `?q=`. The app's own link to it ("Find in other chats") brings its words (dropsAddressSearch). */
 let shownThisLoad = false
@@ -28,6 +29,12 @@ export function Search() {
     // "Search my other chats" (HX62): the same words over every chat, once. The next words go back to the added chats.
     const [everyChatFor, setEveryChatFor] = createSignal('')
     const everyChat = () => !!params.q && everyChatFor() === params.q.trim()
+    // The added chats are read one by one (2026-12-06): how far the read has got, told to the
+    // status line at most once a second (it is a polite live region), and the read of the words
+    // before is stopped the moment other words are asked.
+    const [reading, setReading] = createSignal<{ read: number; total: number } | null>(null)
+    let asking: AbortController | null = null
+    let toldAt = 0
     const [results, { refetch }] = createResource(
         () => {
             const q = params.q?.trim()
@@ -35,12 +42,36 @@ export function Search() {
             return q ? ([q, addedMode(), [...(addedIds() ?? [])].join(), everyChat()] as const) : false
         },
         // A search names the video the viewer is after, so the size floor stands aside for it (as the apps' chat search).
-        async ([q, , , wide]) => api.search(q, { minBytes: 0, maxBytes: Number.MAX_SAFE_INTEGER, added: addedView(), ...(await progress()) }, wide),
+        async ([q, , , wide]) => {
+            asking?.abort()
+            const ask = new AbortController()
+            asking = ask
+            setReading(null)
+            toldAt = 0
+            const view = { minBytes: 0, maxBytes: Number.MAX_SAFE_INTEGER, added: addedView(), ...(await progress()) }
+            return call('search', [q, view, wide], {
+                signal: ask.signal,
+                onEvent: (e) => {
+                    const ev = e as { kind?: string; read?: unknown; total?: unknown }
+                    if (ev?.kind !== 'searchProgress' || asking !== ask) return
+                    const read = Number(ev.read)
+                    const total = Number(ev.total)
+                    if (!Number.isFinite(read) || !Number.isFinite(total) || total <= 0) return
+                    const now = Date.now()
+                    if (now - toldAt < 1_000 && read < total) return
+                    toldAt = now
+                    setReading({ read: Math.min(read, total), total })
+                },
+            })
+        },
     )
+    onCleanup(() => asking?.abort())
     onBackOnline(() => results.error && refetch())
     let debounce = 0
     let typing = false
     onCleanup(() => clearTimeout(debounce))
+    // A phone's or a computer's keyboard rests a shorter while than a remote, whose letters come further apart (as the apps' SearchSettle).
+    const settleMs = form() === 'tv' ? 350 : 250
     // Clearing empties the box, the address's words and so the results, the note under them and the other-chats ask at once, and puts the cursor back in the box.
     const clear = () => {
         clearTimeout(debounce)
@@ -83,7 +114,7 @@ export function Search() {
             setParams({ q: v || undefined }, { replace: true })
             // A search that has settled is remembered (when remembering is on), newest first.
             if (v.trim()) noteSearch(v)
-        }, 350)
+        }, settleMs)
     }
     // A recent search run again: its words in the box and in the address, and to the front of the list.
     const rerun = (q: string) => {
@@ -143,14 +174,23 @@ export function Search() {
                 </div>
             </Show>
             {/* One live region that stays, so a screen reader hears the count, the wait or the empty answer as it changes. */}
+            {/* How far the read of the added chats has got: a thin bar the screen reader skips (the line below says it). */}
+            <Show when={results.loading && reading()}>
+                <progress class="search-progress" max={reading()!.total} value={reading()!.read} aria-hidden="true" />
+            </Show>
             <div class="search-status" role="status">
-                <Show when={results.loading && !found()}>
-                    <p class="muted">{t('browse.finding_videos')}</p>
+                <Show when={results.loading && params.q?.trim()}>
+                    <p class="muted">{reading() ? t('search.progress', { read: reading()!.read, total: reading()!.total }) : t('browse.finding_videos')}</p>
                 </Show>
                 <Show when={found() && !results.loading && found()!.tiles.length}>
                     <p class="muted search-count">{t('search.count', { videos: found()!.videos, chats: found()!.chats })}</p>
                 </Show>
-                <Show when={found() && !results.loading && !found()!.tiles.length}>
+                {/* Chats that did not answer in time: said with Try again, and never "Nothing found" beside it. */}
+                <Show when={found() && !results.loading && (found()!.slowChats ?? 0) > 0}>
+                    <p class="muted">{t('search.slow_chats', { count: found()!.slowChats ?? 0 })}</p>
+                    <button class="link" type="button" onClick={refetch}>{t('common.try_again')}</button>
+                </Show>
+                <Show when={found() && !results.loading && !found()!.tiles.length && !found()!.slowChats}>
                     <p class="muted">{t('search.none', { query: params.q!.trim() })}</p>
                     <Show when={found()!.addedOnly}>
                         <p class="muted">{t('search.none_added')}</p>
@@ -159,6 +199,12 @@ export function Search() {
                 </Show>
             </div>
             <SearchTopics words={params.q} everyChat={everyChat()} />
+            {/* The first answer on its way: rows shaped like the results, still under Reduce motion, rather than an empty page. */}
+            <Show when={results.loading && !found()}>
+                <div class="search-skeleton" aria-hidden="true">
+                    <For each={[0, 1, 2]}>{() => <div class="search-skeleton-row"><i /><span><i /><i /></span></div>}</For>
+                </div>
+            </Show>
             <VideoList cards={found()?.tiles.map((tile) => tileCard(tile, true)) ?? []} label={t('common.search')} />
             {/* The ways to search further come after the results, so Down from the field reaches the first video on a
                 remote and nothing that can take the focus stands between them (tv.spec, Search). */}

@@ -195,6 +195,23 @@ main.page:focus, main.page h1:focus { outline: none; }
 .save-line.over .save-name { color: var(--muted); }
 /* Recent searches (WP-59): chips under an empty search box. */
 .search-recents { display: grid; gap: 8px; margin: 8px 0 16px; }
+/* Searching the added chats one by one (2026-12-06): a thin still bar, and result-shaped rows while nothing is listed yet. */
+.search-progress { display: block; width: 100%; height: 2px; margin: 4px 0 0; border: 0; appearance: none; background: var(--surface-high); }
+.search-progress::-webkit-progress-bar { background: var(--surface-high); }
+.search-progress::-webkit-progress-value { background: var(--accent); }
+.search-progress::-moz-progress-bar { background: var(--accent); }
+.search-skeleton { display: grid; gap: 12px; margin: 8px 0 16px; }
+.search-skeleton-row { display: flex; gap: 12px; align-items: flex-start; }
+.search-skeleton-row > i { flex: none; width: 64px; aspect-ratio: 2 / 3; border-radius: 8px; }
+.search-skeleton-row > span { display: grid; gap: 8px; flex: 1; padding-top: 6px; }
+.search-skeleton-row > span > i { height: 14px; width: 70%; border-radius: 6px; }
+.search-skeleton-row > span > i + i { height: 10px; width: 45%; }
+.search-skeleton i { display: block; background: var(--surface-high); animation: waiting 1.6s ease-in-out infinite alternate; }
+@media (prefers-reduced-motion: reduce) {
+  html:not([data-motion="full"]) .search-skeleton i { animation: none; }
+}
+/* The same, when Reduce motion is On in Settings (WP-60). */
+html[data-motion="reduce"] .search-skeleton i { animation: none; }
 .search-recents-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
 .search-recents h2 { font-size: 1rem; line-height: 1.5rem; font-weight: 500; }
 .search-recents-list { display: flex; flex-wrap: wrap; gap: 8px; list-style: none; margin: 0; padding: 0; }

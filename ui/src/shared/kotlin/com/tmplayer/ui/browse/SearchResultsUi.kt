@@ -22,6 +22,8 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -310,17 +312,61 @@ fun searchStatus(state: GlobalSearchState): String? = when {
     state.floodWait > 0 -> L.searchFloodWait(state.floodWait)
     state.offline -> L.searchOffline
     state.error != null -> L.searchFailed(state.error)
+    // Chosen chats streamed one by one: how far it has got, rather than a spinner with no end.
+    state.progress != null -> state.progress?.let { (read, total) -> L.searchProgress(read, total) }
     state.stillSearching -> L.searchStillSearching
+    state.partial && state.slowChats > 0 -> "${L.searchSomeFailed} ${L.searchSlowChats(state.slowChats)}"
     state.partial -> L.searchSomeFailed
+    state.slowChats > 0 -> L.searchSlowChats(state.slowChats)
     else -> null
+}
+
+/** Whether the status line offers Try again: a failure, offline, chats that failed or were too slow. */
+fun searchRetryable(state: GlobalSearchState): Boolean =
+    state.error != null || state.offline || (!state.busy && (state.partial || state.slowChats > 0))
+
+/**
+ * How far a streamed search has got, 0 to 1, for a thin bar over the results; null when it is
+ * not streaming chats or has nothing listed yet (the skeleton says it then).
+ */
+fun searchProgressFraction(state: GlobalSearchState): Float? {
+    val (read, total) = state.progress ?: return null
+    if (total <= 0) return null
+    return (read.toFloat() / total).coerceIn(0f, 1f)
 }
 
 /**
  * The count line over the videos, "23 videos in 6 chats" (EG-F8), or null while nothing is listed
- * or the typing has not settled. The same on the phone, the television, the desktop and the web.
+ * or the typing has not settled. While Telegram is still being asked and every card came from
+ * what this device already knew, it says so: "From your recent chats". The same on the phone,
+ * the television, the desktop and the web.
  */
 fun searchCountLine(state: GlobalSearchState): String? {
-    if (state.settling) return null
+    if (state.settling && !state.recentOnly) return null
+    if (state.recentOnly) return L.searchFromRecent
     val tally = state.tally ?: return null
     return L.searchCount(tally.videos, tally.chats)
+}
+
+/**
+ * [now], changed at most once per [everyMs]: the words of a line in a polite live region (the
+ * search's progress and count), so a screen reader is told once a second at most, never once per
+ * chat that answers, and the line does not flicker as chats stream in. [immediate] (the search
+ * has ended) says the final words at once.
+ */
+@Composable
+fun rememberThrottled(now: String?, immediate: Boolean = false, everyMs: Long = 1_000L): String? {
+    var said by remember { androidx.compose.runtime.mutableStateOf(now) }
+    var saidAt by remember { androidx.compose.runtime.mutableLongStateOf(0L) }
+    // Each change waits out what is left of the second since the last announcement; a newer
+    // change replaces it, so the newest words are said, once a second at most, and nothing runs
+    // once the words stop changing.
+    // A line that comes or goes does so at once: only changes of its words wait.
+    androidx.compose.runtime.LaunchedEffect(now) {
+        val wait = saidAt + everyMs - System.currentTimeMillis()
+        if (!immediate && now != null && said != null && wait > 0) kotlinx.coroutines.delay(wait)
+        said = now
+        saidAt = System.currentTimeMillis()
+    }
+    return if (immediate) now else said
 }
