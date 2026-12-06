@@ -125,6 +125,18 @@ private class LibVlcBackend(private val context: Context, options: VlcOptions) :
 
     override val audioTrack: Int get() = player.audioTrack
 
+    override fun playedCounts(): PlayedCounts? {
+        if (released) return null
+        val media = player.media ?: return null
+        return try {
+            media.stats?.let { PlayedCounts(pictures = it.displayedPictures, audioBuffers = it.playedAbuffers) }
+        } catch (_: Exception) {
+            null
+        } finally {
+            media.release()
+        }
+    }
+
     override val spuTrack: Int get() = player.spuTrack
 
     override fun setAudioTrack(id: Int): Boolean = player.setAudioTrack(id)

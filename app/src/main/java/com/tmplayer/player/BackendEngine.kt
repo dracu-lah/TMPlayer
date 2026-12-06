@@ -164,6 +164,17 @@ class BackendEngine(
         }
     }
 
+    /**
+     * Whether the engine plays a soundtrack and what it has played of it so far ([VlcSoundCheck]):
+     * the real soundtracks listed, whether one is selected, and the counts (null where not counted).
+     */
+    fun soundSoFar(): Triple<Int, Boolean, PlayedCounts?> {
+        if (released) return Triple(0, false, null)
+        val tracks = runCatching { backend.tracks() }.getOrDefault(emptyList()).count { it.type == EngineTrack.Type.Audio }
+        val selected = runCatching { backend.audioTrack }.getOrDefault(-1) >= 0
+        return Triple(tracks, selected, runCatching { backend.playedCounts() }.getOrNull())
+    }
+
     override fun selectAudio(id: String) {
         val vlcId = id.toIntOrNull() ?: return
         if (released) return

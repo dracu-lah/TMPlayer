@@ -68,7 +68,16 @@ interface EngineBackend {
 
     /** Lets go of the player, the media and the library instance. Never throws. */
     fun release()
+
+    /**
+     * What has been played so far, for the check that the sound came out ([VlcSoundCheck]): null
+     * where the engine does not count (the system's player).
+     */
+    fun playedCounts(): PlayedCounts? = null
 }
+
+/** Pictures shown and audio buffers played since the video was opened, as libVLC counts them. */
+data class PlayedCounts(val pictures: Int, val audioBuffers: Int)
 
 /** One soundtrack or subtitle as libVLC lists it. */
 data class BackendTrack(val id: Int, val type: EngineTrack.Type, val name: String, val language: String?)

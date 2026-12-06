@@ -3275,6 +3275,9 @@ class PlayerActivity : FragmentActivity(), TrackPickerHost {
     private fun releaseVlc() {
         val vlc = sideEngine ?: return
         sideEngine = null
+        // The next start is looked at afresh ([watchVlcSound]).
+        vlcSoundWatch?.cancel()
+        vlcSoundLooked = false
         val _ = runCatching { vlc.player.removeListener(playerListener) }
         val _ = runCatching { touchSurface?.player = null }
         vlc.release()
@@ -3304,6 +3307,7 @@ class PlayerActivity : FragmentActivity(), TrackPickerHost {
         val carry = carried ?: currentEngine()?.carry() ?: EngineCarry(positionMs = resumeMs, speed = playbackSpeed)
         Log.i(START_TAG, "Engine switch to ${target.key} ($reason) at ${carry.positionMs} ms, file $fileId")
         vlcOutputTry = null
+        vlcSoundRetried = false
         saveResumePosition()
         engineOffer = null
         hideFailureActions()
@@ -3394,6 +3398,56 @@ class PlayerActivity : FragmentActivity(), TrackPickerHost {
         cancelScan()
         releasePlayerAndSurface()
         startSidePlayback(client, carry, com.tmplayer.data.PlayerEngine.Vlc)
+    }
+
+    /** The sound check of the libVLC start on screen ([watchVlcSound]). */
+    private var vlcSoundWatch: Job? = null
+
+    /** The libVLC start on screen has had its sound check, so a Ready after a seek does not start another. */
+    private var vlcSoundLooked = false
+
+    /** libVLC was started again over the other audio output for no sound, for [vlcSoundFile]. */
+    private var vlcSoundRetried = false
+    private var vlcSoundFile = 0
+
+    /**
+     * libVLC Ready and the picture going, but no sound played ([VlcSoundCheck]): its audio output
+     * "failed to create" (Mi TV, 2026-12-07) and nothing on screen said so. Started again once over
+     * the other audio output at the same place; silent again, a line says so and points to the other
+     * engine. Looked at every [VlcSoundCheck.LOOK_EVERY_MS] until a buffer was played or
+     * [VlcSoundCheck.MAX_LOOKS] ran out (a paused or stalled video is let go).
+     */
+    private fun watchVlcSound() {
+        val vlc = sideEngine ?: return
+        if (vlc.kind != com.tmplayer.data.PlayerEngine.Vlc || vlcSoundLooked || vlcSoundWatch?.isActive == true) return
+        vlcSoundLooked = true
+        if (vlcSoundFile != fileId) {
+            vlcSoundFile = fileId
+            vlcSoundRetried = false
+        }
+        val file = fileId
+        vlcSoundWatch = lifecycleScope.launch {
+            repeat(VlcSoundCheck.MAX_LOOKS) {
+                delay(VlcSoundCheck.LOOK_EVERY_MS)
+                if (sideEngine !== vlc || fileId != file || isFinishing || castUp() || failurePinned) return@launch
+                val (tracks, selected, counts) = vlc.soundSoFar()
+                val verdict = VlcSoundCheck.verdict(tracks, selected, counts?.pictures, counts?.audioBuffers)
+                when (VlcSoundCheck.action(verdict, vlcSoundRetried)) {
+                    VlcSoundCheck.Action.None -> if (verdict != VlcSoundCheck.Verdict.Wait) return@launch
+                    VlcSoundCheck.Action.RetryOtherOutput -> {
+                        vlcSoundRetried = true
+                        Log.w(START_TAG, "libVLC played no sound ($counts, $tracks soundtracks), again with the other audio output, file $fileId")
+                        retryVlcOutput(vlc.carry())
+                        return@launch
+                    }
+                    VlcSoundCheck.Action.SayNoSound -> {
+                        Log.w(START_TAG, "libVLC played no sound over either audio output ($counts), file $fileId")
+                        feedback?.message(L.playerEngineVlcNoSound, holdMs = SEEK_NOTICE_MS)
+                        return@launch
+                    }
+                }
+            }
+        }
     }
 
     /**
@@ -6196,6 +6250,8 @@ class PlayerActivity : FragmentActivity(), TrackPickerHost {
                 // refilled here rather than when the retry is issued.
                 Player.STATE_READY -> {
                     readySinceSwitch = true
+                    // Ready is not sound: libVLC can play the picture while its audio output failed.
+                    watchVlcSound()
                     // A start that needed the other audio output keeps it for this device.
                     vlcOutputTry?.let { if (sideEngine?.kind == com.tmplayer.data.PlayerEngine.Vlc) VlcAudioOutputStore.set(this@PlayerActivity, it) }
                     vlcOutputTry = null
