@@ -220,6 +220,23 @@ fun MetaScoresRow(
 }
 
 /**
+ * [meta]'s one card score ([MetaScore.cardPick]) from what is already on this device, or null: no
+ * lookup, no placeholder. The state behind [CardScore], shared with the detail rows.
+ */
+@Composable
+fun rememberCardScore(meta: MetaInfo?): MetaScore? {
+    meta ?: return null
+    val online = OnlineMetadata.current ?: return null
+    val settings by com.tmplayer.ui.components.rememberMetaSettings(online)
+    if (!settings.enabled) return null
+    val known = remember(meta) { online.peekCardScore(meta) }
+    val score by produceState(known?.score, meta) {
+        if (known == null) value = withContext(Dispatchers.IO) { runCatching { online.cachedCardScore(meta) }.getOrNull() }
+    }
+    return score
+}
+
+/**
  * A card's one score ([MetaScore.cardPick]) with its site's mark, in a small dark pill for the
  * corner of a poster or a tile: only from what is already on this device
  * ([OnlineMetadata.cachedCardScore]), never a lookup per card, and nothing at all, no placeholder,
@@ -227,15 +244,7 @@ fun MetaScoresRow(
  */
 @Composable
 fun CardScore(meta: MetaInfo?, modifier: Modifier = Modifier, compact: Boolean = false) {
-    meta ?: return
-    val online = OnlineMetadata.current ?: return
-    val settings by com.tmplayer.ui.components.rememberMetaSettings(online)
-    if (!settings.enabled) return
-    val known = remember(meta) { online.peekCardScore(meta) }
-    val score by produceState(known?.score, meta) {
-        if (known == null) value = withContext(Dispatchers.IO) { runCatching { online.cachedCardScore(meta) }.getOrNull() }
-    }
-    val shown = score ?: return
+    val shown = rememberCardScore(meta) ?: return
     val style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.SemiBold)
     Box(
         modifier

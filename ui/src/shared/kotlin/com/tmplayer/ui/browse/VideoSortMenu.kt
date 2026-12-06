@@ -104,6 +104,12 @@ fun videoFiltersLabel(filter: VideoFilter, facets: VideoFacets, s: Messages): St
     if (facets.added != VideoFacets.Added.Any) add(videoAddedLabel(facets.added, s))
 }.takeIf { it.isNotEmpty() }?.joinToString(", ")
 
+/** A layout's name in the menu. */
+fun videoLayoutLabel(layout: com.tmplayer.data.VideoLayout, s: Messages): String = when (layout) {
+    com.tmplayer.data.VideoLayout.Posters -> s.gridLayoutPosters
+    com.tmplayer.data.VideoLayout.Details -> s.gridLayoutDetails
+}
+
 /**
  * What a chat's Sort menu holds, the same on a phone, a television and a computer: the order
  * ([VideoSort]), which videos show ([VideoFilter]) and the filters by what a video is
@@ -152,6 +158,12 @@ class VideoMenuState(
      * out, and so does a chat of one video.
      */
     val onShuffle: (() -> Unit)? = null,
+    /**
+     * How the list is drawn ([com.tmplayer.data.VideoLayout]): the poster grid or one detail row per
+     * video, one setting for every list of videos on this device. Null [onLayout] leaves the group out.
+     */
+    val layout: com.tmplayer.data.VideoLayout = com.tmplayer.data.VideoLayout.DEFAULT,
+    val onLayout: ((com.tmplayer.data.VideoLayout) -> Unit)? = null,
 )
 
 /**
@@ -172,6 +184,11 @@ fun videoMenuGroups(state: VideoMenuState, s: Messages): List<ChoiceGroup> = bui
     val facets = state.facets
     val pick: (VideoFacets) -> Unit = state.onFacets
     add(ChoiceGroup(s.gridSortLabel, VideoSort.entries.map { sort -> GroupedChoice(videoSortLabel(sort, s), videoSortIcon(sort), sort == state.sort) { state.onSort(sort) } }))
+    state.onLayout?.let { pickLayout ->
+        add(ChoiceGroup(s.gridLayoutLabel, com.tmplayer.data.VideoLayout.entries.map { layout ->
+            GroupedChoice(videoLayoutLabel(layout, s), if (layout == com.tmplayer.data.VideoLayout.Posters) TmIcons.Grid else TmIcons.List, layout == state.layout) { pickLayout(layout) }
+        }))
+    }
     val shows = VideoFilter.entries.filter { it != VideoFilter.HighDefinition || state.filter == VideoFilter.HighDefinition }
     add(ChoiceGroup(s.gridFilterLabel, shows.map { filter -> GroupedChoice(videoFilterLabel(filter, s), videoFilterIcon(filter), filter == state.filter) { state.onFilter(filter) } }))
     state.onHideSmall?.let { toggle ->
