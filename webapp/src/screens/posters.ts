@@ -364,6 +364,30 @@ export async function keptRating(a: PosterAsk): Promise<number | null> {
     return typeof rating === 'number' && rating > 0 && rating <= 10 ? rating : null
 }
 
+/** What a detail row says of a title that this browser keeps already (raw: the row cleans it, ui/detailRow.ts). */
+export interface KeptDetails {
+    year: unknown
+    overview: unknown
+    genres: unknown
+    runtime: unknown
+    certification: unknown
+    rating: unknown
+}
+
+/**
+ * The year, story, genres, runtime, certification and score for a detail row, only from what this
+ * browser already keeps (the poster answer a card asks anyway, and the extras a page fetched): never
+ * the network, so a list of thousands of videos asks nobody for its rows. Null when nothing is kept.
+ */
+export async function keptDetails(a: PickedAsk): Promise<KeptDetails | null> {
+    const found = await kept<Answer>(`/tmdb/poster?${query(a)}`)
+    if (!found?.match) return null
+    const extras = await keptExtras(found, null)
+    // An AniList score is shown on the title's page with its own name, not as a TMDB mark.
+    const rating = found.source === 'anilist' ? null : extras?.rating
+    return { year: found.year, overview: found.overview, genres: extras?.genres, runtime: extras?.runtime, certification: extras?.certification, rating }
+}
+
 /** An address for the title logo `extras` names only if this browser already keeps its file: never the network. */
 export async function keptLogo(extras: Extras): Promise<string | null> {
     if (!extras.logo) return null

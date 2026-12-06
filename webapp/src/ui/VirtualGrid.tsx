@@ -5,6 +5,7 @@ import { createEffect, createMemo, createSignal, For, onCleanup, onMount, type J
 import { createWindowVirtualizer } from '@tanstack/solid-virtual'
 import { form } from '../form'
 import { FIRST_CONTROL, gridOwns, gridTarget, isTextField, rowOf } from './shellKeys'
+import { rowColumns } from './detailRow'
 
 /** One of the TV app's dp at this window's size, as tv.css's --dp: 960 x 540 dp fill the screen. */
 export const tvDp = () => Math.min(window.innerWidth / 960, window.innerHeight / 540)
@@ -174,4 +175,14 @@ export function cardLayout(width: number): GridLayout {
     const card = (width - gap * (cols - 1)) / cols
     // The 2:3 art, the name under it (two lines) and the facts.
     return { cols, estimate: Math.round(card * 1.5 + (dp ? 62 * dp : 6 + 36 + 4 + 16) + rowGap) }
+}
+
+/**
+ * The Details layout's rows: one across on a phone, up to three on a wide screen, never narrower
+ * than the apps' 340 dp (a TV's 520 dp), so a story line never stretches across a monitor.
+ */
+export function rowLayout(width: number): GridLayout {
+    const dp = form() === 'tv' ? tvDp() : 0
+    const [min, gap, rowGap, art] = dp ? [520 * dp, 12 * dp, 10 * dp, 96 * dp * 1.5 + 20 * dp] : window.innerWidth >= 840 ? [340, 12, 10, 96 * 1.5 + 20] : [340, 12, 10, 72 * 1.5 + 20]
+    return { cols: rowColumns(width, min, gap), estimate: Math.round(art + rowGap) }
 }

@@ -33,6 +33,8 @@ const SETTINGS = {
     contrast: z.enum(['auto', 'on', 'off']),
     // The apps' group_episode_versions: one row per episode with a versions chip (on by default).
     groupVersions: z.boolean(),
+    // The apps' video_layout: anything but "details" is the posters.
+    videoLayout: z.enum(['posters', 'details']),
     // The order of Home's rows (HomeOrder.kt) is text; anything else, or an absurd length, is no order.
     homeOrder: z.string().check(z.maxLength(100_000)),
 }
