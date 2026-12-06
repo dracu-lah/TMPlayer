@@ -221,6 +221,7 @@ export const PAGE_STRINGS = [
     'home.rows_failed',
     'home.see_all',
     'home.small_left_out',
+    'home.updating',
     'keys.audio_keys',
     'keys.back_keys',
     'keys.chapter',
