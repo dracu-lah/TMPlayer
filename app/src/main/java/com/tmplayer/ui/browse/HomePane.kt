@@ -228,10 +228,13 @@ internal fun HomePane(
     // Offline (R4): a press on a card that cannot play with no line opens its page, which says so,
     // instead of starting something that fails after the press.
     val offlineHome = LocalOfflineHome.current
-    val onPlay = remember(offlineHome, onPlay, onDetails) { offlineHome.gate(onPlay, onDetails) }
-    val onPlayNow = remember(offlineHome, onPlayNow, onDetails) { offlineHome.gate(onPlayNow, onDetails) }
-    val onResume = remember(offlineHome, onResume, onDetails) { offlineHome.gateResume(onResume, onDetails) }
-    val onOpenWatchLater = remember(offlineHome, onOpenWatchLater, onDetails) { offlineHome.gateLater(onOpenWatchLater, onDetails) }
+    // Home drawn from the disk before Telegram is ready (EarlyHome): a press waits for it, the
+    // offline gate then decides as it would on a live Home. Read at the press, so nothing recomposes.
+    val onDetails = remember(onDetails) { HomeWarmup.gate(onDetails) }
+    val onPlay = remember(offlineHome, onPlay, onDetails) { HomeWarmup.gate(offlineHome.gate(onPlay, onDetails)) }
+    val onPlayNow = remember(offlineHome, onPlayNow, onDetails) { HomeWarmup.gate(offlineHome.gate(onPlayNow, onDetails)) }
+    val onResume = remember(offlineHome, onResume, onDetails) { HomeWarmup.gateResume(offlineHome.gateResume(onResume, onDetails)) }
+    val onOpenWatchLater = remember(offlineHome, onOpenWatchLater, onDetails) { HomeWarmup.gateLater(offlineHome.gateLater(onOpenWatchLater, onDetails)) }
     // On a phone the page runs up under the status bar (see LocalUnderStatusBar).
     val under = if (touch) LocalUnderStatusBar.current else 0.dp
     if (rows.isEmpty() && allOff) {
