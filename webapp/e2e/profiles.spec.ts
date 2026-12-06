@@ -54,7 +54,7 @@ async function twoProfiles(page: Page, extra: { layout?: string; attention?: boo
                     const tx = app.result.transaction('kv', 'readwrite')
                     tx.objectStore('kv').put('all', 'addedMode')
                     tx.objectStore('kv').put('all', '@abc123:addedMode')
-                    tx.objectStore('kv').put({ sizeMin: 0 }, 'settings')
+                    tx.objectStore('kv').put({ sizeMin: 0, sizeChosen: true }, 'settings')
                     tx.oncomplete = () => {
                         app.result.close()
                         if (attention) return resolve()

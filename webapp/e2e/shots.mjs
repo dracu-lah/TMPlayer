@@ -44,7 +44,7 @@ for (const form of forms) {
         open.onupgradeneeded = () => open.result.createObjectStore('kv')
         open.onsuccess = () => {
             const tx = open.result.transaction('kv', 'readwrite')
-            tx.objectStore('kv').put({ sizeMin: 0 }, 'settings')
+            tx.objectStore('kv').put({ sizeMin: 0, sizeChosen: true }, 'settings')
             tx.oncomplete = () => (open.result.close(), resolve())
         }
     }))

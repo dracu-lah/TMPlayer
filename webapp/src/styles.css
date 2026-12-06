@@ -616,6 +616,11 @@ html[data-form=tv] .panel .set-block-title { font-size: calc(var(--dp) * 16); li
 .set-sub { font-size: 0.875rem; line-height: 1.25rem; color: var(--muted); }
 .set-chevron { flex: none; color: var(--muted); }
 .set-block { display: flex; flex-direction: column; gap: 12px; padding: 16px; }
+/* Video size limits: the select at the end of a row, and the line under the card saying what is left out. */
+.size-select { flex: none; max-width: 45%; padding: 8px 12px; border: 1px solid var(--line); border-radius: 12px; background: var(--surface-high); color: var(--fg); font: inherit; }
+.size-select:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.size-note { margin: 8px 16px 0; }
+html[data-form=tv] .segmented label { white-space: nowrap; }
 /* Settings > Home, Order of rows: a row's name, then Move up and Move down. */
 .order-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; }
 .order-row { display: flex; align-items: center; gap: 4px; min-height: 56px; padding: 4px 8px 4px 16px; position: relative; }

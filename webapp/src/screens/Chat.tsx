@@ -4,7 +4,7 @@ import { Cancel01Icon, InformationCircleIcon, RefreshIcon, Search01Icon, StarIco
 import { api, call, errorText } from '../tg/rpc'
 import { onBackOnline } from '../net'
 import { t } from '../i18n'
-import { chatPref, progress as readProgress, setChatPref, settings, setSetting, setStarred, starredIds } from '../store'
+import { chatPref, progress as readProgress, setChatPref, settings, setSizeLimits, setStarred, starredIds } from '../store'
 import { copiesTick } from '../copies'
 import { form } from '../form'
 import { Icon } from '../ui/Icon'
@@ -299,18 +299,22 @@ export function Chat() {
         setSearch({ q: undefined }, { replace: true })
     }
 
-    // "Hide small clips" (the Sort menu's switch) on: the saved floor is the clip floor, and "Show them" is not in force.
-    const hidesSmall = () => !showAll() && sizeLimits() !== undefined && settings().sizeMin === sizeLimits()!.clipMin
-    const setHideSmall = (on: boolean) => {
+    // "Hide small clips" (the Sort menu's switch) on: the saved floor is the clip floor or higher, and "Show them" is not in force.
+    const hidesSmall = () => !showAll() && sizeLimits() !== undefined && settings().sizeMin >= sizeLimits()!.clipMin
+    const setHideSmall = async (on: boolean) => {
         const clip = sizeLimits()?.clipMin
         if (clip === undefined) return
-        if (on && showAll() && settings().sizeMin === clip) setShowAll(false)
-        else {
+        if (on && showAll() && settings().sizeMin >= clip) {
             setShowAll(false)
-            setSetting('sizeMin', on ? clip : 0)
+            return
         }
+        setShowAll(false)
+        // The same write as Settings' switch: the floor kept at 50 MB or higher, Any size (0) off; refused with a plain line when it would not be below the largest.
+        const next = await api.sizeClipSwitch(settings().sizeMin, settings().sizeMax, on)
+        if (next.refusal) showToast({ text: next.refusal })
+        else setSizeLimits({ sizeMin: next.stored })
     }
-    // A floor chosen before the switch (or a ceiling), kept working: one line in the menu with a Reset.
+    // A floor chosen beyond the switch's (or a ceiling), kept working: one line in the menu with a Reset.
     const custom = () => {
         const l = sizeLimits()
         if (!l) return false
@@ -323,8 +327,7 @@ export function Chat() {
     )
     const resetLimits = () => {
         setShowAll(false)
-        setSetting('sizeMin', 0)
-        setSetting('sizeMax', sizeLimits()?.ceiling ?? settings().sizeMax)
+        setSizeLimits({}, true)
     }
     const sortMenu = (cell?: boolean) => (
         <SortMenu

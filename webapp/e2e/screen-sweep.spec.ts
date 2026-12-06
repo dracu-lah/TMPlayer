@@ -76,7 +76,7 @@ async function seed(page: Page, layout: Form['layout']) {
                 open.onsuccess = () => {
                     const tx = open.result.transaction('kv', 'readwrite')
                     const kv = tx.objectStore('kv')
-                    kv.put({ sizeMin: 0 }, 'settings')
+                    kv.put({ sizeMin: 0, sizeChosen: true }, 'settings')
                     kv.put({ chatId: -1001, time: 1 }, 'star:-1001')
                     kv.put({ chatId: -1002, time: 2 }, 'star:-1002')
                     tx.oncomplete = () => (open.result.close(), resolve())

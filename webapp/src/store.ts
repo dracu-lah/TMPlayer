@@ -8,7 +8,7 @@
 // (start) and clear.ts (sign out) are the only ones that reach across all of them. What a module
 // exports for the others (a signal's setter, a storage key) is left out here on purpose.
 export { storageWorks, onListsChanged, clearProfileData, flushWrites, read as kvRead, write as kvWrite, remove as kvRemove } from './store/kv.ts'
-export { SIZE_DEFAULTS, settings, setSetting, type Settings, type Theme } from './store/settings.ts'
+export { SIZE_DEFAULTS, settings, setSetting, setSizeLimits, type Settings, type Theme } from './store/settings.ts'
 export { openingSpeed, rememberSpeed, readBoost, writeBoost, readNight, writeNight, readEven, writeEven } from './store/playerPrefs.ts'
 export {
     watchedTick,

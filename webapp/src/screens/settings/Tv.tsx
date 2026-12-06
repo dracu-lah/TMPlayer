@@ -12,7 +12,8 @@ import { openFeedback } from '../../ui/FeedbackForm'
 import { TmdbCredit, TvPanel, TvSwitch } from '../../ui/SettingsParts'
 import { rowFor, type PageId } from '../../ui/settingsMap'
 import { AboutNews, rowDomId } from '../SettingsFind'
-import { HOME_SWITCHES, HomeOrder, hidesSmall, setHideSmall } from './Home'
+import { HOME_SWITCHES, HomeOrder } from './Home'
+import { SizeLimitsTv } from './SizeLimits'
 import { LanguageBlock } from './Language'
 import { Rewind, TvMsone } from './Playback'
 import { SignOut } from './SignOut'
@@ -179,7 +180,7 @@ export function TvSettings() {
                         </For>
                         <p class="muted small">{t('settings.home_follows_added')}</p>
                         <HomeOrder />
-                        <TvSwitch id="hide-small-clips" row="hide_small_clips" title={t('settings.hide_small_clips')} on={hidesSmall()} onText={t('settings.hide_small_clips_on')} offText={t('settings.hide_small_clips_off')} onPick={setHideSmall} />
+                        <SizeLimitsTv />
                         <TvPanel title={t('browse.clear_history')} id="history-label" anchor={rowDomId('clear_history')}>
                             <p class="muted small">{t('browse.clear_history_detail')}</p>
                             <button class="outline-button" style={{ 'align-self': 'start' }} type="button" aria-labelledby="history-label" onClick={() => void clearHistoryWithUndo()}>

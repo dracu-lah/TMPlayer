@@ -1,11 +1,10 @@
 import { createEffect, createMemo, createResource, createSignal, on, onCleanup, Show } from 'solid-js'
 import { useLocation } from '@solidjs/router'
-import { call, errorText } from '../tg/rpc'
+import { api, call, errorText } from '../tg/rpc'
 import { onBackOnline } from '../net'
 import { t } from '../i18n'
 import { addedView, progress as readProgress, settings, watchedTick } from '../store'
 import { PageBar } from '../ui/PageBar'
-import { sizeLimits } from './sizes'
 import { stableCards, tileCard, VideoList, type CardData } from './VideoList'
 import type { ListView, RecentPage, Tile } from '../tg/types'
 
@@ -27,6 +26,8 @@ export function Recent() {
     const [moreFailed, setMoreFailed] = createSignal(false)
     const [idlePages, setIdlePages] = createSignal(0)
     const [progress, { refetch: rereadProgress }] = createResource(readProgress)
+    // The smallest video shown, in words, for the note under the title.
+    const [smallest] = createResource(() => settings().sizeMin, (bytes) => api.sizeLabel(bytes))
     const view = (): ListView => ({
         minBytes: settings().sizeMin,
         maxBytes: settings().sizeMax,
@@ -109,9 +110,9 @@ export function Recent() {
                     <button class="link" type="button" onClick={retry}>{t('common.try_again')}</button>
                 </div>
             </Show>
-            {/* Home keeps clips and trailers out of its rows: said here, with where to find them (R1). */}
-            <Show when={sizeLimits()}>
-                <p class="notice muted small">{t('home.small_left_out', { size: sizeLimits()!.homeLabel })}</p>
+            {/* Home follows the smallest video shown (50 MB by default): said here, with where to change it. */}
+            <Show when={settings().sizeMin > 0 && smallest()}>
+                <p class="notice muted small">{t('home.small_left_out', { size: smallest()! })}</p>
             </Show>
             <Show when={empty()}>
                 <p class="muted">{empty()}</p>

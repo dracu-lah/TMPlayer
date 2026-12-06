@@ -390,7 +390,7 @@ test.describe('on the TV, with the remote', () => {
                     open.onerror = () => reject(open.error)
                     open.onsuccess = () => {
                         const tx = open.result.transaction('kv', 'readwrite')
-                        tx.objectStore('kv').put({ sizeMin: 0 }, 'settings')
+                        tx.objectStore('kv').put({ sizeMin: 0, sizeChosen: true }, 'settings')
                         tx.oncomplete = () => (open.result.close(), resolve())
                     }
                 }),
@@ -698,7 +698,7 @@ test.describe('screenshots', () => {
                     open.onerror = () => reject(open.error)
                     open.onsuccess = () => {
                         const tx = open.result.transaction('kv', 'readwrite')
-                        tx.objectStore('kv').put({ sizeMin: 0 }, 'settings')
+                        tx.objectStore('kv').put({ sizeMin: 0, sizeChosen: true }, 'settings')
                         tx.oncomplete = () => (open.result.close(), resolve())
                     }
                 }),

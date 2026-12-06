@@ -15,6 +15,7 @@ const SETTINGS = {
     theme: z.enum(['system', 'dark', 'light', 'black']),
     sizeMin: bytes,
     sizeMax: bytes,
+    sizeChosen: z.boolean(),
     sort: z.enum(['Newest', 'Oldest', 'Name', 'Year', 'Size', 'Longest', 'LastPlayed', 'Unwatched']),
     posters: z.boolean(),
     trailersInApp: z.boolean(),

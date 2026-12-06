@@ -9,12 +9,18 @@ export type Theme = 'system' | 'dark' | 'light' | 'black'
 export interface Settings {
     theme: Theme
     /**
-     * The app's size limits (SizeFilter), in bytes: 0 lists every video; 50 MB is the chat's
-     * "Hide small clips" switch; anything else is a floor chosen before the switch, kept.
-     * Larger videos are left out unless the top is at its ceiling, which means no limit.
+     * The app's size limits (SizeFilter), in bytes: 50 MB by default, the clip floor that skips basic
+     * clips and GIFs (the chat's "Hide small clips" switch is on from there up); 0 is "Any size";
+     * anything else is a floor chosen on purpose, kept. Larger videos are left out unless the top is at
+     * its ceiling, which means no limit.
      */
     sizeMin: number
     sizeMax: number
+    /**
+     * Whether `sizeMin` was chosen on purpose. The settings are saved whole, so a 0 in the file is "Any
+     * size" only when this says so; without it a 0 is the default of before 2026-12 and reads 50 MB.
+     */
+    sizeChosen: boolean
     sort: Sort
     /** Posters from TMDB on the cards (the apps' MetadataStore `enabled`, on by default); off, nothing is looked up online. */
     posters: boolean
@@ -41,8 +47,8 @@ export interface Settings {
 }
 
 const MB = 1024 * 1024
-/** SizeFilter.DEFAULT_MIN and DEFAULT_MAX: every video, no top (R1, design/redesign/show-every-video.md). */
-export const SIZE_DEFAULTS = { sizeMin: 0, sizeMax: 8 * 1024 * MB }
+/** SizeFilter.DEFAULT_MIN and DEFAULT_MAX: 50 MB (the clip floor), no top (the user's decision, 2026-12-06). */
+export const SIZE_DEFAULTS = { sizeMin: 50 * MB, sizeMax: 8 * 1024 * MB, sizeChosen: false }
 /** SizeFilter.OLD_DEFAULT_MIN: the default until 2026-11. It was never a choice, so a saved 400 MB reads as "not set". */
 export const OLD_DEFAULT_MIN = 400 * MB
 export const DEFAULTS: Settings = {
@@ -104,6 +110,16 @@ export function applyTheme(theme: Theme) {
         if (theme === 'system') localStorage.removeItem(THEME_KEY)
         else localStorage.setItem(THEME_KEY, theme)
     } catch {}
+}
+
+/**
+ * Writes the size limits the viewer chose (the rows, the switch): `sizeChosen` goes with them, so a saved 0
+ * is told from the default of before. [fresh] puts the defaults back (Reset size limits).
+ */
+export function setSizeLimits(patch: Partial<Pick<Settings, 'sizeMin' | 'sizeMax'>>, fresh = false) {
+    const next = { ...settings(), ...(fresh ? SIZE_DEFAULTS : { ...patch, sizeChosen: true }) }
+    setSettings(next)
+    write('settings', next)
 }
 
 export function setSetting<K extends keyof Settings>(key: K, value: Settings[K]) {

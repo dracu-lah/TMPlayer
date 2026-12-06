@@ -103,6 +103,8 @@ const defs: MapRow[] = [
     { id: 'home_order', page: 'home', core: true, title: 'settings.home_order' },
     { id: 'chosen_chats', page: 'home', core: true, title: 'picker.row_title' },
     { id: 'hide_small_clips', page: 'home', core: true, title: 'settings.hide_small_clips', details: ['settings.hide_small_clips_on', 'settings.hide_small_clips_off'] },
+    { id: 'size_min', page: 'home', core: true, title: 'settings.smallest', details: ['settings.size_smallest_detail'] },
+    { id: 'size_max', page: 'home', core: true, title: 'settings.largest', details: ['settings.size_largest_detail'] },
     { id: 'remember_searches', page: 'home', core: true, title: 'settings.remember_searches', details: ['settings.remember_searches_on', 'settings.remember_searches_off'] },
     { id: 'posters', page: 'home', core: true, title: 'web.posters_title' },
     { id: 'trailers_in_app', page: 'home', core: true, title: 'metadata.trailers_in_app' },

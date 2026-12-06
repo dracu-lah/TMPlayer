@@ -103,7 +103,7 @@ security, About and help, Redo setup choices.
 | Account: Sync now / Replace | `SyncWords.action` | `SyncWords.status` | sync bookkeeping | P T, while on |
 | Lists: Turn off and delete the sync file | `settings.resume_sync_delete` | `_detail` | sync file | P T, while on |
 | Lists: Chosen chats | `picker.row_title` | `chosenChatsDetail` | `added_chats`, `added_chats_mode` | P T |
-| Hide small clips | `settings.hide_small_clips` | `_on/_off` | `min_size_bytes` (any floor above 0 reads on; also the chat's Sort menu) | P T D, web |
+| Hide small clips | `settings.hide_small_clips` | `_on/_off` | `min_size_bytes` (a floor of 50 MB or more reads on, which is the default; off stores 0 = Any size; also the chat's Sort menu) | P T D, web |
 | Lists: Clear favourites | `settings.clear_favourites` | `_detail` | `favorite_chats` | P T, while any |
 | Lists: Clear history | `browse.clear_history` | `browse.clear_history_detail` | history | P T, while any |
 | Posters and details | `metadata.toggle` | `metadata.toggle_on/_off` | metadata settings | P T |
@@ -234,7 +234,7 @@ form shows one long page of panels (`TvSettings`) with the same settings.
 | Appearance | Theme (`theme`), Layout (not on a phone) |
 | Home | the four Home switches, the note |
 | Playback | Rewind on resume (`rewindMs`), Msone (hidden flag) |
-| Library | Chosen chats (link to `/added-chats`), Posters (`posters`), TMDB note, Size limits (`#size`, `sizeMin`, `sizeMax`), Clear history |
+| Library | Chosen chats (link to `/added-chats`), Posters (`posters`), TMDB note, Video size limits (Hide small clips, Smallest video shown, Largest video shown, Reset; `size_min`, `size_max`, `size_reset`; stored `min_size_bytes`, `max_size_bytes`; web `sizeMin`, `sizeMax`, `sizeChosen`), Clear history |
 | Storage | Install as an app, storage used, Clear cache, Keep storage |
 | About | Chip in, Third-party notices, Terms and privacy, licence line |
 

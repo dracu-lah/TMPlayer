@@ -211,7 +211,7 @@ async function tv(page: Page) {
                 open.onsuccess = () => {
                     const tx = open.result.transaction('kv', 'readwrite')
                     const kv = tx.objectStore('kv')
-                    kv.put({ sizeMin: 0 }, 'settings')
+                    kv.put({ sizeMin: 0, sizeChosen: true }, 'settings')
                     kv.put(1, 'watched:-1001:1')
                     tx.oncomplete = () => (open.result.close(), resolve())
                 }

@@ -34,42 +34,90 @@ test('a chat is arranged by the app rules, with what Telegram restricts left out
     await expect(page.getByText('Sponsored', { exact: true })).toBeVisible()
 })
 
-test('every video is listed by default, and Hide small clips ends the chat with how many it hid and Show them', async ({ page }) => {
+test('videos under 50 MB are left out by default, the chat ends with how many it hid, Show them lists them and the switch turns the floor off', async ({ page }) => {
     // Tall enough for the whole grid: a virtual grid draws only the rows near the screen.
     await page.setViewportSize({ width: page.viewportSize()!.width, height: 2400 })
     await openClips(page)
-    // No floor by default (R1): the small test files are there, and no row says anything is hidden.
-    await expect(page.locator('.card').filter({ hasText: 'Native Clip' })).toHaveCount(1)
-    await expect(page.getByText(/small videos? hidden/)).toHaveCount(0)
-    // The Sort menu's one switch hides the clips (under 50 MB) and the grid ends with how many.
-    await page.getByRole('button', { name: 'Sort videos by' }).first().click()
-    await page.getByRole('menuitemcheckbox', { name: /Hide small clips \(under 50 MB\)/ }).click()
-    await expect(page.getByText(/^\d+ small videos? hidden$/)).toBeVisible()
+    // The default smallest size is 50 MB (2026-12): the small test files are left out and the grid ends with how many.
     await expect(page.locator('.card').filter({ hasText: 'Native Clip' })).toHaveCount(0)
+    await expect(page.getByText(/^\d+ small videos? hidden$/)).toBeVisible()
     // Show them lists them for this visit.
     await page.getByRole('button', { name: 'Show them' }).click()
     await expect(page.locator('.card').filter({ hasText: 'Native Clip' })).toHaveCount(1)
     await expect(page.getByText(/small videos? hidden/)).toHaveCount(0)
+    // A fresh visit: the Sort menu's switch is on by default; turning it off stores Any size and lists them for good.
+    await openClips(page)
+    await page.getByRole('button', { name: 'Sort videos by' }).first().click()
+    const hide = page.getByRole('menuitemcheckbox', { name: /Hide small clips \(under 50 MB\)/ })
+    await expect(hide).toHaveAttribute('aria-checked', 'true')
+    await hide.click()
+    await expect(page.locator('.card').filter({ hasText: 'Native Clip' })).toHaveCount(1)
+    await expect(page.getByText(/small videos? hidden/)).toHaveCount(0)
 })
 
-test('a saved 400 MB minimum, the old default, reads as not set', async ({ page }) => {
+/** Puts a saved settings object where the app keeps it, before it starts. */
+async function saveSettings(page: import('@playwright/test').Page, value: Record<string, unknown>) {
     await page.goto('/__e2e/sizes')
     await page.evaluate(
-        () =>
+        (saved) =>
             new Promise<void>((resolve, reject) => {
                 const open = indexedDB.open('tmplayer-app')
                 open.onupgradeneeded = () => open.result.createObjectStore('kv')
                 open.onerror = () => reject(open.error)
                 open.onsuccess = () => {
                     const tx = open.result.transaction('kv', 'readwrite')
-                    tx.objectStore('kv').put({ sizeMin: 400 * 1024 * 1024 }, 'settings')
+                    tx.objectStore('kv').put(saved, 'settings')
                     tx.oncomplete = () => (open.result.close(), resolve())
                 }
             }),
+        value,
     )
+}
+
+test('a saved 400 MB minimum, the old implicit default, reads as never set: the default 50 MB', async ({ page }) => {
+    await saveSettings(page, { sizeMin: 400 * 1024 * 1024 })
     await page.setViewportSize({ width: page.viewportSize()!.width, height: 2400 })
     await openClips(page)
+    // Read as 50 MB, not 400 MB and not Any size: the test files (a few bytes) are left out and said so.
+    await expect(page.locator('.card').filter({ hasText: 'Native Clip' })).toHaveCount(0)
+    await expect(page.getByText(/^\d+ small videos? hidden$/)).toBeVisible()
+})
+
+test('a saved 0 without a choice made reads as never set, and one chosen on purpose is Any size', async ({ page }) => {
+    await page.setViewportSize({ width: page.viewportSize()!.width, height: 2400 })
+    await saveSettings(page, { sizeMin: 0 })
+    await openClips(page)
+    await expect(page.locator('.card').filter({ hasText: 'Native Clip' })).toHaveCount(0)
+    await saveSettings(page, { sizeMin: 0, sizeChosen: true })
+    await openClips(page)
     await expect(page.locator('.card').filter({ hasText: 'Native Clip' })).toHaveCount(1)
+})
+
+test('Settings has the size limit rows: choices, the smallest kept under the largest, a Reset and the line saying what is left out', async ({ page }) => {
+    await page.goto('/settings/home')
+    await expect(page.getByText('Videos under 50 MB are left out of chats and Home. Search has its own filter.')).toBeVisible()
+    const smallest = page.getByLabel('Smallest video shown')
+    const largest = page.getByLabel('Largest video shown')
+    await expect(smallest).toHaveValue(String(50 * 1024 * 1024))
+    await expect(smallest.locator('option').first()).toHaveText('Any size')
+    await expect(largest.locator('option').first()).toHaveText('No limit')
+    await smallest.selectOption({ label: '500 MB' })
+    await expect(page.getByText('Videos under 500 MB are left out of chats and Home. Search has its own filter.')).toBeVisible()
+    await largest.selectOption({ label: '1 GB' })
+    await expect(page.getByText('Videos under 500 MB or over 1 GB are left out of chats and Home. Search has its own filter.')).toBeVisible()
+    // A smallest not under the largest is refused with a plain line and the old value stays.
+    await smallest.selectOption({ label: '1 GB' })
+    await expect(page.getByText('The smallest video has to be under the largest (1 GB). Raise the largest first.')).toBeVisible()
+    await expect(smallest).toHaveValue(String(500 * 1024 * 1024))
+    // Reset puts 50 MB and No limit back and goes.
+    await page.getByRole('button', { name: 'Reset size limits' }).click()
+    await expect(smallest).toHaveValue(String(50 * 1024 * 1024))
+    await expect(largest.locator('option:checked')).toHaveText('No limit')
+    await expect(page.getByRole('button', { name: 'Reset size limits' })).toHaveCount(0)
+    // The switch is the same state: off is Any size.
+    await page.getByRole('switch', { name: /^Hide small clips/ }).click()
+    await expect(smallest.locator('option:checked')).toHaveText('Any size')
+    await expect(page.getByText(/^Every video is listed, whatever its size\./)).toBeVisible()
 })
 
 test('thousands of chats stay a short list on the page', async ({ page }) => {
