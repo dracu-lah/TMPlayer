@@ -297,6 +297,7 @@ internal fun PhoneSearchScreen(
                         onRetryTitles = onRetryTitles,
                         onAddChats = { keyboard?.hide(); onClose(); com.tmplayer.ui.browse.AddChatsRequest.ask() },
                         onSearchWord = { word -> onText(TextFieldValue(word, TextRange(word.length))); onSubmit() },
+                        linkOnly = GlobalSearch.isLinkOnly(query),
                     )
                 }
             }
@@ -576,6 +577,8 @@ private fun androidx.compose.foundation.lazy.LazyListScope.results(
     onSearchWord: (String) -> Unit,
     onWhereToWatch: (com.tmplayer.online.PosterChoice) -> Unit = {},
     onRetryTitles: () -> Unit = {},
+    /** The box holds a pasted post or invite link: its answer is the offer above, not "Nothing found for ''". */
+    linkOnly: Boolean = false,
 ) {
     if (chatMatches.isNotEmpty()) {
         item(key = "chats-h") { Heading(LocalStrings.current.searchChatsHeading) }
@@ -669,7 +672,6 @@ private fun androidx.compose.foundation.lazy.LazyListScope.results(
                     TmSecondaryButton(onClick = onClearFilters) { Text(s.searchClearFilters) }
                 } else {
                     // A pasted post link is answered by "Open this post" above; its words tidy away to nothing, so no "Nothing found for ''" beside it.
-                    val linkOnly = GlobalSearch.isLinkOnly(state.query.text)
                     if (!linkOnly) Text(s.searchNone(state.query.text), style = MaterialTheme.typography.titleMedium, color = Tone.text, textAlign = TextAlign.Center)
                     if (!linkOnly) Text(s.searchNoneDetail, style = MaterialTheme.typography.bodyMedium, color = Tone.muted, textAlign = TextAlign.Center)
                     // Nothing in the chats the viewer chose: the way to choose more (HX62), and the

@@ -502,7 +502,7 @@ internal fun TvSearchScreen(
                                 TvPill(s.searchClearFilters, TmIcons.Close) { onFilters(SearchFilters()) }
                             } else {
                                 // A pasted post link is answered by "Open this post"; its words tidy away to nothing, so no "Nothing found for ''" beside it.
-                                val linkOnly = GlobalSearch.isLinkOnly(state.query.text)
+                                val linkOnly = GlobalSearch.isLinkOnly(text)
                                 if (!linkOnly) Text(s.searchNone(state.query.text), style = MaterialTheme.typography.titleMedium, color = Tone.text)
                                 if (!linkOnly) Text(s.searchNoneDetail, style = MaterialTheme.typography.bodyLarge, color = Tone.muted)
                                 // Nothing in the chats the viewer chose: the way to choose more (HX62).

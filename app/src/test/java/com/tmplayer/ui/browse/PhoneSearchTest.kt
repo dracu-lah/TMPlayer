@@ -191,6 +191,19 @@ class PhoneSearchTest {
         assertEquals(0, closed)
     }
 
+    @Test
+    fun `a pasted post link shows Open this post and no empty Nothing found beside it`() {
+        open("https://t.me/c/2055810877/67302")
+        rule.onNodeWithText("Open this post").assertIsDisplayed()
+        rule.onNode(androidx.compose.ui.test.hasText("Nothing found for", substring = true)).assertDoesNotExist()
+    }
+
+    @Test
+    fun `words that find nothing still say so`() {
+        open("zebra")
+        rule.onNodeWithText("Nothing found for “zebra”").assertIsDisplayed()
+    }
+
     private fun androidx.compose.ui.test.SemanticsNodeInteraction.performClickOn() {
         performClick()
         rule.waitForIdle()
