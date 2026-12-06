@@ -462,6 +462,7 @@ fun SettingsScreen(
     // Volume boost and Night mode, as the player's menu leaves them (WP-24), and whether audio passthrough
     // is allowed: with it on, Dolby and DTS sound goes to the speakers and neither touches it.
     val volumeBoostOn by settings.volumeBoost.collectAsStateWithLifecycle(initialValue = false)
+    val volumeWarning by settings.volumeWarning.collectAsStateWithLifecycle(initialValue = true)
     val nightModeOn by settings.nightMode.collectAsStateWithLifecycle(initialValue = false)
     val passthroughAllowed by settings.audioPassthrough.collectAsStateWithLifecycle(initialValue = true)
     val backgroundAudio by settings.backgroundAudio.collectAsStateWithLifecycle(initialValue = false)
@@ -1784,6 +1785,16 @@ fun SettingsScreen(
                         icon = ImageVector.vectorResource(R.drawable.ic_volume),
                         checked = volumeBoostOn,
                         onToggle = { scope.launch { settings.setVolumeBoost(!volumeBoostOn) } },
+                    )
+                }
+                // The short line (and a phone's tick) when the volume goes above 100%; off keeps the yellow.
+                item {
+                    ToggleRow(
+                        title = s.settingsVolumeWarning,
+                        subtitle = if (volumeWarning) s.settingsVolumeWarningOn else s.settingsVolumeWarningOff,
+                        icon = ImageVector.vectorResource(R.drawable.ic_warning),
+                        checked = volumeWarning,
+                        onToggle = { scope.launch { settings.setVolumeWarning(!volumeWarning) } },
                     )
                 }
                 item {

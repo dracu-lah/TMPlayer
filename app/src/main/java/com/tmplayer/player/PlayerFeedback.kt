@@ -24,6 +24,9 @@ import androidx.core.content.ContextCompat
 import com.tmplayer.R
 import com.tmplayer.i18n.L
 import com.tmplayer.i18n.Translator
+import com.tmplayer.ui.components.Haptic
+import com.tmplayer.ui.theme.Motion
+import com.tmplayer.ui.theme.systemAnimatorsEnabled
 import kotlin.math.roundToInt
 
 /**
@@ -84,6 +87,49 @@ class PlayerFeedback(private val root: FrameLayout, insertBelow: View?) {
             null,
         )
     }
+    /**
+     * "Above 100%: loud sound can distort and hurt your ears": one short line next to the volume gauge
+     * (on a television, at the right edge), with a warning icon in the gauge's yellow. Never a
+     * dialog, never takes a touch, a polite live region so TalkBack reads it. Shown by
+     * [volumeLevelChanged] by the rule in [VolumeWarningRule].
+     */
+    private val volumeWarning = pill().apply {
+        layoutParams = FrameLayout.LayoutParams(wrap, wrap, Gravity.CENTER_VERTICAL or Gravity.END)
+        textSize = 14f
+        typeface = Typeface.DEFAULT_BOLD
+        setPadding(dp(14f), dp(8f), dp(14f), dp(8f))
+        maxLines = 4
+        compoundDrawablePadding = dp(8f)
+        gravity = Gravity.CENTER_VERTICAL
+        isClickable = false
+        isFocusable = false
+        accessibilityLiveRegion = View.ACCESSIBILITY_LIVE_REGION_POLITE
+        ContextCompat.getDrawable(context, R.drawable.ic_warning)?.mutate()?.let { icon ->
+            icon.setTint(WARNING_YELLOW)
+            icon.setBounds(0, 0, dp(18f), dp(18f))
+            setCompoundDrawablesRelative(icon, null, null, null)
+        }
+    }
+    private val hideVolumeWarning = Runnable {
+        volumeWarning.animate().alpha(0f).setDuration(FADE_MS).withEndAction { volumeWarning.visibility = View.GONE }.start()
+    }
+    private val warningRule = VolumeWarningRule()
+
+    /** From the viewer's Settings ("Warn when volume goes above 100%"): off drops the line and the tick, never the colour. */
+    var volumeWarningEnabled = true
+
+    /** Whether this is the first warning on the install, which stays 4 s; read when a line is about to show. */
+    var volumeWarningFirstTime: () -> Boolean = { false }
+
+    /** A line was shown: the first time per install is spent. */
+    var onVolumeWarningShown: () -> Unit = {}
+
+    /** False where the boost does nothing (a Dolby or DTS bitstream): the existing "Not applied" note speaks instead. */
+    var volumeBoostApplied: () -> Boolean = { true }
+
+    /** The clock the gap between two lines is measured on; the tests move it. */
+    var clock: () -> Long = { SystemClock.uptimeMillis() }
+
     private var onShapeReset: (() -> Unit)? = null
     private var shapeChipText: String? = null
     private var shapeFlash = false
@@ -126,7 +172,7 @@ class PlayerFeedback(private val root: FrameLayout, insertBelow: View?) {
     init {
         val at = insertBelow?.let { root.indexOfChild(it) }?.takeIf { it >= 0 } ?: root.childCount
         // Inserted in reverse so they land in this order, bottom to top.
-        listOf(spinner, scrub, level, hold, zoomChip, shapeChip, note, offer, ripple).forEach { view ->
+        listOf(spinner, scrub, level, hold, zoomChip, shapeChip, volumeWarning, note, offer, ripple).forEach { view ->
             if (view.layoutParams == null) {
                 view.layoutParams = FrameLayout.LayoutParams(
                     ViewGroup.LayoutParams.MATCH_PARENT,
@@ -136,7 +182,7 @@ class PlayerFeedback(private val root: FrameLayout, insertBelow: View?) {
             view.visibility = View.GONE
             root.addView(view, at)
         }
-        level.layoutParams = FrameLayout.LayoutParams(dp(36f), dp(196f), Gravity.CENTER_VERTICAL)
+        level.layoutParams = FrameLayout.LayoutParams(dp(GAUGE_WIDTH_DP), dp(196f), Gravity.CENTER_VERTICAL)
         scrub.layoutParams = FrameLayout.LayoutParams(wrap, wrap, Gravity.CENTER)
         spinner.layoutParams = FrameLayout.LayoutParams(dp(72f), dp(72f), Gravity.CENTER)
     }
@@ -379,6 +425,47 @@ class PlayerFeedback(private val root: FrameLayout, insertBelow: View?) {
             }
         }
         level.show(fraction, brightness)
+        if (!brightness) volumeLevelChanged(fraction)
+    }
+
+    /** A volume drag begins at [level] (0 to 2): where it starts is not a crossing of 100. */
+    fun volumeLevelStart(level: Float) = warningRule.sync(VolumeWarning.percentOfLevel(level).toFloat())
+
+    /**
+     * The volume is at [level] (0 to 2; 1.5 is 150 per cent), by a drag, a key or the Volume boost
+     * switch: shows the warning line when it first passes 100 per cent ([VolumeWarningRule]), with
+     * a haptic tick on a phone. Garbage clamps; with the setting off nothing shows but the level is followed.
+     */
+    fun volumeLevelChanged(level: Float) {
+        val percent = if (level.isNaN()) 0f else level * 100f
+        val decision = warningRule.observe(percent, clock(), volumeWarningEnabled, volumeBoostApplied(), volumeWarningFirstTime())
+        if (!decision.show) return
+        showVolumeWarning(L.playerVolumeBoostWarning, decision.holdMs)
+        val reduced = Motion.reduced || !systemAnimatorsEnabled(context)
+        if (VolumeWarning.hapticAllowed(!com.tmplayer.data.FormFactor.isTv(context), volumeWarningEnabled, hapticsEnabled, reduced)) {
+            root.haptic(Haptic.Tick, hapticsEnabled)
+        }
+        onVolumeWarningShown()
+    }
+
+    private fun showVolumeWarning(text: String, holdMs: Long) {
+        volumeWarning.text = text
+        (volumeWarning.layoutParams as FrameLayout.LayoutParams).let { params ->
+            // Next to the gauge: its margin, its 36 dp and a gap, so the line never covers the bar. Without a gauge
+            // up (a television has none, nor does the Volume boost switch) the line stands at the edge's margin.
+            val gaugeUp = level.visibility == View.VISIBLE && !levelIsBrightness
+            val inboard = dp(SIDE_MARGIN_DP + if (gaugeUp) GAUGE_WIDTH_DP + 8f else 0f)
+            val room = (root.width - inboard - dp(16f)).coerceAtLeast(dp(160f))
+            volumeWarning.maxWidth = minOf(dp(WARNING_MAX_DP), room)
+            params.marginEnd = inboard
+            params.marginStart = dp(16f)
+            volumeWarning.layoutParams = params
+        }
+        volumeWarning.removeCallbacks(hideVolumeWarning)
+        volumeWarning.animate().cancel()
+        volumeWarning.alpha = 1f
+        volumeWarning.visibility = View.VISIBLE
+        volumeWarning.postDelayed(hideVolumeWarning, holdMs)
     }
 
     // ---- sideways scrub ----------------------------------------------------------------------
@@ -393,8 +480,9 @@ class PlayerFeedback(private val root: FrameLayout, insertBelow: View?) {
         spinner.removeCallbacks(showSpinner)
         note.removeCallbacks(hideNote)
         zoomChip.removeCallbacks(hideZoom)
+        volumeWarning.removeCallbacks(hideVolumeWarning)
         offer.dismiss()
-        listOf(ripple, hold, zoomChip, note, level, scrub, spinner).forEach {
+        listOf(ripple, hold, zoomChip, note, volumeWarning, level, scrub, spinner).forEach {
             it.animate().cancel()
             it.visibility = View.GONE
         }
@@ -566,13 +654,36 @@ class PlayerFeedback(private val root: FrameLayout, insertBelow: View?) {
             animate().alpha(0f).setDuration(FADE_MS).withEndAction { visibility = GONE }.start()
         }
 
-        /** The volume boost's part of the figure: amber, so a lift above the device's maximum is not read as plain volume. */
+        /** The part of the level over 100 per cent: yellow, so a lift above the device's maximum is not read as plain volume. */
         private val boostFill = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = BOOST_COLOUR }
+
+        /** 0 is the plain white figure and icon, 1 the yellow one; moves over [VolumeWarning.CROSSFADE_MS] as the level passes 100. */
+        private var yellowMix = 0f
+        private var mixAnimator: ValueAnimator? = null
+
+        /** The figure's and the icon's colour now: the white and the yellow, [yellowMix] of the way. */
+        val inkColour: Int get() = android.animation.ArgbEvaluator().evaluate(yellowMix, Color.WHITE, BOOST_COLOUR) as Int
+
+        private fun mixTo(target: Float, animate: Boolean) {
+            mixAnimator?.cancel()
+            val ms = VolumeWarning.crossfadeMs(Motion.reduced || !systemAnimatorsEnabled(context))
+            if (!animate || ms == 0 || yellowMix == target) {
+                yellowMix = target
+                return
+            }
+            mixAnimator = ValueAnimator.ofFloat(yellowMix, target).apply {
+                duration = ms.toLong()
+                addUpdateListener { yellowMix = it.animatedValue as Float; invalidate() }
+                start()
+            }
+        }
 
         fun show(value: Float, isBrightness: Boolean) {
             // Volume goes on to 2 (200 per cent) once the boost is in play; brightness ends at 1.
             fraction = if (value.isNaN()) 0f else value.coerceIn(0f, if (isBrightness) 1f else 2f)
             brightness = isBrightness
+            // Yellow exactly above 100 (101 and up), crossfaded; a gauge that was away comes up in its colour.
+            mixTo(if (!isBrightness && VolumeWarning.isAbove(VolumeWarning.percentOfLevel(fraction))) 1f else 0f, animate = visibility == VISIBLE && alpha > 0.5f)
             contentDescription = if (isBrightness) null else L.playerVolumePercent(Translator.messages.formatter.scalePercent((fraction * 100).roundToInt()))
             removeCallbacks(hide)
             animate().cancel()
@@ -594,13 +705,13 @@ class PlayerFeedback(private val root: FrameLayout, insertBelow: View?) {
             canvas.drawRoundRect(rect, barHalf, barHalf, track)
             rect.top = bottom - (bottom - top) * fraction.coerceAtMost(1f)
             canvas.drawRoundRect(rect, barHalf, barHalf, fill)
-            val boosted = fraction > 1f
+            val boosted = VolumeWarning.isAbove(VolumeWarning.percentOfLevel(fraction)) && fraction > 1f
             if (boosted) {
                 // The boost over 100 per cent rises inside the full bar, wide as the bar, in amber.
                 rect.top = bottom - (bottom - top) * (fraction - 1f)
                 canvas.drawRoundRect(rect, barHalf, barHalf, boostFill)
             }
-            text.color = if (boosted) BOOST_COLOUR else Color.WHITE
+            text.color = inkColour
             canvas.drawText(Translator.messages.formatter.number((fraction * 100).roundToInt()), w / 2, 20f * density, text)
             val iconRes = when {
                 brightness -> R.drawable.ic_brightness
@@ -612,7 +723,7 @@ class PlayerFeedback(private val root: FrameLayout, insertBelow: View?) {
                 val left = ((w - s) / 2).roundToInt()
                 val iconTop = (h - 8f * density - s).roundToInt()
                 icon.setBounds(left, iconTop, left + s, iconTop + s)
-                icon.setTint(Color.WHITE)
+                icon.setTint(inkColour)
                 icon.draw(canvas)
             }
         }
@@ -814,8 +925,13 @@ class PlayerFeedback(private val root: FrameLayout, insertBelow: View?) {
     private companion object {
         const val FADE_MS = 300L
 
-        /** Amber for the volume above the device's maximum (Volume boost): a warning in colour, never a dialog. */
-        const val BOOST_COLOUR = 0xFFFFB300.toInt()
+        /** Yellow for the volume above 100 per cent ([VolumeWarning.YELLOW_ARGB]): the bar's upper part, the figure and the icon. */
+        const val BOOST_COLOUR = VolumeWarning.YELLOW_ARGB.toInt()
+        const val WARNING_YELLOW = BOOST_COLOUR
+
+        /** The gauge's width, and the widest the warning line grows before it wraps. */
+        const val GAUGE_WIDTH_DP = 36f
+        const val WARNING_MAX_DP = 280f
         const val NOTE_MS = 900L
 
         /** How long the zoom's figure stays after the fingers lift: long enough to reach for it. */

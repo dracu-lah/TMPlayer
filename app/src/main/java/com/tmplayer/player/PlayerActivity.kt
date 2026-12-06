@@ -90,6 +90,7 @@ import com.tmplayer.data.start
 import com.tmplayer.data.pauseAll
 import com.tmplayer.data.resume
 import com.tmplayer.data.Failures
+import com.tmplayer.data.HintIds
 import com.tmplayer.data.FormFactor
 import com.tmplayer.data.DeviceQuirks
 import com.tmplayer.data.RemoteQuirks
@@ -2325,7 +2326,16 @@ class PlayerActivity : FragmentActivity(), TrackPickerHost {
         controls?.previewArt = scrubArt.takeIf { Trickplay.PICTURES_SHOWN }
         // The text answers (and the resume offer) on both devices; the touch feedback around them
         // only ever fires from the phone's gestures.
-        feedback = PlayerFeedback(findViewById(R.id.player_root), findViewById(R.id.overlay_container))
+        feedback = PlayerFeedback(findViewById(R.id.player_root), findViewById(R.id.overlay_container)).also { fb ->
+            fb.volumeBoostApplied = { swipeBoostAllowed() }
+            fb.volumeWarningFirstTime = { !volumeWarningSeen }
+            fb.onVolumeWarningShown = {
+                if (!volumeWarningSeen) {
+                    volumeWarningSeen = true
+                    lifecycleScope.launch { val _ = runCatching { settings.markHintSeen(HintIds.VOLUME_WARNING) } }
+                }
+            }
+        }
         // A tap on the brightness pill goes back to the system's level (WP-27).
         feedback?.onBrightnessReset = { setBrightness(TouchPrefs.BRIGHTNESS_SYSTEM) }
         morePanel = PlayerMorePanel(this, findViewById(R.id.player_root), moreHost)
@@ -2799,6 +2809,8 @@ class PlayerActivity : FragmentActivity(), TrackPickerHost {
             val trackPrefsRead = async { runCatching { settings.trackPreferencesNow() }.getOrDefault(TrackPreferences()) }
             val downmixRead = async { runCatching { settings.downmixChoiceNow() }.getOrNull() }
             val boostRead = async { runCatching { settings.volumeBoostNow() }.getOrDefault(false) }
+            val warnRead = async { runCatching { settings.volumeWarningNow() }.getOrDefault(true) }
+            val warnSeenRead = async { runCatching { settings.hintSeenNow(HintIds.VOLUME_WARNING) }.getOrDefault(true) }
             val scanRead = async { runCatching { settings.scanThenJumpNow() }.getOrDefault(false) }
             val nightRead = async { runCatching { settings.nightModeNow() }.getOrDefault(false) }
             val evenRead = async { runCatching { settings.evenVolumeNow() }.getOrDefault(true) }
@@ -2902,6 +2914,12 @@ class PlayerActivity : FragmentActivity(), TrackPickerHost {
             downmixChoice = downmixRead.await()
             boostStoredOn = boostRead.await()
             boostPercent = if (boostStoredOn) VolumeSwipe.BOOST_MAX else VolumeSwipe.BOOST_OFF
+            feedback?.let { fb ->
+                fb.volumeWarningEnabled = warnRead.await()
+                volumeWarningSeen = warnSeenRead.await()
+                // Where the video starts is not a crossing: a boost kept on from before does not warn again.
+                fb.volumeLevelStart(volumeLevelNow())
+            }
             scanThenJump = scanRead.await()
             nightModeOn = nightRead.await()
             evenVolumeOn = evenRead.await()
@@ -3728,6 +3746,7 @@ class PlayerActivity : FragmentActivity(), TrackPickerHost {
                 onBoost = ::applyBoost,
                 onBoostSettled = ::settledBoost,
                 onBoostBlocked = ::sayBoostBlocked,
+                onVolumeBegin = { level -> feedback?.volumeLevelStart(level) },
             ).also { it.prefs = touchPrefs }
         }
 
@@ -9584,9 +9603,26 @@ class PlayerActivity : FragmentActivity(), TrackPickerHost {
     /** The menu's Volume boost: switched on the sound already playing, and kept for every video. */
     private fun toggleVolumeBoost() {
         val on = !volumeBoostOn
+        feedback?.volumeLevelStart(volumeLevelNow())
         applyBoost(if (on) VolumeSwipe.BOOST_MAX else VolumeSwipe.BOOST_OFF)
         showGestureFeedback(if (on) soundOnLine(L.playerVolumeBoostOn) else L.playerVolumeBoostOff)
+        // Turning the boost on lifts the sound over 100 per cent: the same warning line as a swipe past the top.
+        feedback?.volumeLevelChanged(volumeLevelNow())
         storeBoost(on)
+    }
+
+    /** The first volume warning on this install is still to come, so it stays 4 s ([HintIds.VOLUME_WARNING]). */
+    private var volumeWarningSeen = true
+
+    /**
+     * Where the volume stands on [VolumeSwipe]'s scale, 0 to 2: the device's fraction plus the boost's lift
+     * over 100 per cent, where the boost acts. A device with fixed volume counts as at its top.
+     */
+    private fun volumeLevelNow(): Float {
+        val audio = getSystemService(AUDIO_SERVICE) as? android.media.AudioManager
+        val max = audio?.getStreamMaxVolume(android.media.AudioManager.STREAM_MUSIC) ?: 0
+        val system = if (audio == null || max <= 0) 1f else audio.getStreamVolume(android.media.AudioManager.STREAM_MUSIC) / max.toFloat()
+        return VolumeSwipe.Spot(system.coerceIn(0f, 1f), if (swipeBoostAllowed()) boostPercent else VolumeSwipe.BOOST_OFF).level
     }
 
     /** [percent] (sanitised, 100 to 200) on the sound already playing; the processor ramps, so it does not click. */
