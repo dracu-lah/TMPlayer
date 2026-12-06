@@ -441,6 +441,7 @@ fun SettingsScreen(
     val groupVersions by settings.groupEpisodeVersions.collectAsStateWithLifecycle(initialValue = true)
     val rememberSearches by settings.rememberSearches.collectAsStateWithLifecycle(initialValue = true)
     val minSizeBytes by settings.minSizeBytes.collectAsStateWithLifecycle(initialValue = com.tmplayer.data.SizeFilter.DEFAULT_MIN)
+    val maxSizeBytes by settings.maxSizeBytes.collectAsStateWithLifecycle(initialValue = com.tmplayer.data.SizeFilter.DEFAULT_MAX)
     val resumeSync by settings.resumeSync.collectAsStateWithLifecycle(initialValue = false)
     val resumeSyncStatus by settings.resumeSyncStatus.collectAsStateWithLifecycle(initialValue = null)
     val resumeSyncAt by settings.resumeSyncAt.collectAsStateWithLifecycle(initialValue = 0L)
@@ -529,6 +530,8 @@ fun SettingsScreen(
     val twoPane = !remoteHere && androidx.compose.ui.platform.LocalConfiguration.current.screenWidthDp >= TWO_PANE_MIN_DP
     val rememberSearchesRow = remember { FocusRequester() }
     val chooseChatsRow = remember { FocusRequester() }
+    // Largest video shown: where the remote goes when Reset size limits, under it, goes (TV).
+    val sizeMaxRow = remember { FocusRequester() }
     val clearFavouritesRow = remember { FocusRequester() }
     val clearHistoryRow = remember { FocusRequester() }
     val postersRow = remember { FocusRequester() }
@@ -1830,6 +1833,92 @@ fun SettingsScreen(
                     }
                 }
 
+                // ---- video size limits ----------------------------------------------------------------
+                // Which videos a chat and Home list, by size: the one-press switch (also in a chat's Sort
+                // menu, R1) and the numbers under it, the smallest and the largest video shown (2026-12:
+                // R1 took the rows out and a viewer could no longer find them). All three write the two
+                // stored values; the switch reads on from 50 MB up. A choice that would put the smallest
+                // at or above the largest is refused with a plain line and keeps the old value.
+                sectionTitle { s.settingsSizeLimits }
+                item(key = "hide_small_clips") {
+                    val hiding = com.tmplayer.data.SizeFilter.hidesSmallClips(minSizeBytes)
+                    ToggleRow(
+                        title = s.settingsHideSmallClips,
+                        subtitle = if (hiding) s.settingsHideSmallClipsOn else s.settingsHideSmallClipsOff,
+                        icon = TmIcons.FilterHorizontal,
+                        checked = hiding,
+                        onToggle = {
+                            scope.launch {
+                                settings.setHideSmallClips(!hiding).refusal?.let { toast(it, ToastKind.Warning) }
+                            }
+                        },
+                    )
+                }
+                item(key = "size_min") {
+                    val choices = com.tmplayer.data.SizeFilter.minChoices(minSizeBytes)
+                    val at = choices.indexOf(minSizeBytes).coerceAtLeast(0)
+                    StepperRow(
+                        title = s.settingsSmallest,
+                        subtitle = s.settingsSizeSmallestDetail,
+                        value = com.tmplayer.data.SizeFilter.minLabel(minSizeBytes),
+                        icon = TmIcons.FilterHorizontal,
+                        canDecrease = at > 0,
+                        canIncrease = at < choices.lastIndex,
+                        onStep = { direction ->
+                            choices.getOrNull(at + direction)?.let { next ->
+                                scope.launch { settings.setMinSizeBytes(next).refusal?.let { toast(it, ToastKind.Warning) } }
+                            }
+                        },
+                        onWrap = { scope.launch { settings.setMinSizeBytes(choices.first()) } },
+                        repeatStepMs = 250L,
+                    )
+                }
+                item(key = "size_max") {
+                    val choices = com.tmplayer.data.SizeFilter.maxChoices(maxSizeBytes)
+                    val at = choices.indexOf(maxSizeBytes).coerceAtLeast(0)
+                    StepperRow(
+                        title = s.settingsLargest,
+                        subtitle = s.settingsSizeLargestDetail,
+                        value = com.tmplayer.data.SizeFilter.maxLabel(maxSizeBytes),
+                        icon = TmIcons.FilterHorizontal,
+                        modifier = Modifier.focusRequester(sizeMaxRow),
+                        canDecrease = at > 0,
+                        canIncrease = at < choices.lastIndex,
+                        onStep = { direction ->
+                            choices.getOrNull(at + direction)?.let { next ->
+                                scope.launch { settings.setMaxSizeBytes(next).refusal?.let { toast(it, ToastKind.Warning) } }
+                            }
+                        },
+                        onWrap = { scope.launch { settings.setMaxSizeBytes(choices.first()) } },
+                        repeatStepMs = 250L,
+                    )
+                }
+                // Reset only while a limit is set, so the row is never a button that does nothing. It removes
+                // itself, so the remote moves up to the largest row first (TV).
+                if (!com.tmplayer.data.SizeFilter.isDefault(minSizeBytes, maxSizeBytes)) {
+                    item(key = "size_reset") {
+                        ActionRow(
+                            title = s.settingsSizeReset,
+                            subtitle = s.settingsSizeLimitsResetDetail(
+                                com.tmplayer.data.SizeFilter.describe(
+                                    com.tmplayer.data.SizeFilter.DEFAULT_MIN,
+                                    com.tmplayer.data.SizeFilter.DEFAULT_MAX,
+                                ),
+                            ),
+                            icon = TmIcons.Refresh,
+                            onClick = {
+                                scope.launch {
+                                    if (remoteHere) handOnFrom("size_reset", listOf(sizeMaxRow), emptyList())
+                                    settings.resetSizeLimits()
+                                }
+                            },
+                        )
+                    }
+                }
+                settingsNote(key = "size_limits_line") {
+                    SettingsNoteText(com.tmplayer.data.SizeFilter.hiddenLine(minSizeBytes, maxSizeBytes))
+                }
+
                 // ---- lists ---------------------------------------------------------------------------
 
                 // The lists TMPlayer keeps: recent searches first (moved here from Playback, as
@@ -1858,18 +1947,6 @@ fun SettingsScreen(
                         subtitle = com.tmplayer.ui.browse.chosenChatsDetail(added, s),
                         icon = TmIcons.ChatsMany,
                         onClick = onOpenAddChats,
-                    )
-                }
-                // The size limit's one switch, also in a chat's Sort menu (R1): here so it is found by
-                // looking in Settings (issue 44). On is any floor above 0; off removes it.
-                item(key = "hide_small_clips") {
-                    val hiding = com.tmplayer.data.SizeFilter.hidesSmallClips(minSizeBytes)
-                    ToggleRow(
-                        title = s.settingsHideSmallClips,
-                        subtitle = if (hiding) s.settingsHideSmallClipsOn else s.settingsHideSmallClipsOff,
-                        icon = TmIcons.FilterHorizontal,
-                        checked = hiding,
-                        onToggle = { scope.launch { settings.setHideSmallClips(!hiding) } },
                     )
                 }
                 if (favorites.isNotEmpty()) {

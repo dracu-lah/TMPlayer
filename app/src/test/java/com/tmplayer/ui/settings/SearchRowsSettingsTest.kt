@@ -141,17 +141,19 @@ class SearchRowsSettingsTest {
             assertTrue("$title $box runs off the right of $width", box.right <= width + 0.5f)
             assertTrue("$title has a size", box.width > 0f && box.height > 0f)
             assertEquals(Role.Switch, node.config.getOrNull(SemanticsProperties.Role))
-            rule.onAllNodes(row(title)).onFirst().assertIsOff()
+            // Hide small clips is on by default (the smallest video shown is 50 MB); Search only my chats is off.
+            if (title == L.settingsHideSmallClips) rule.onAllNodes(row(title)).onFirst().assertIsOn() else rule.onAllNodes(row(title)).onFirst().assertIsOff()
         }
         rule.onAllNodes(row(L.settingsHideSmallClips)).onFirst().performClick()
-        rule.waitUntil(5_000) { runBlocking { settings.minSizeBytes.first() } == SizeFilter.CLIP_MIN }
-        rule.onAllNodes(row(L.settingsHideSmallClips)).onFirst().assertIsOn()
+        rule.waitUntil(5_000) { runBlocking { settings.minSizeBytes.first() } == 0L }
+        rule.waitForIdle()
+        rule.onAllNodes(row(L.settingsHideSmallClips)).onFirst().assertIsOff()
         rule.onAllNodes(row(L.metadataSearchOnlyMine)).onFirst().performClick()
         rule.waitUntil(5_000) { OnlineMetadata.current!!.settings.value.searchOnlyMine }
         rule.onAllNodes(row(L.metadataSearchOnlyMine)).onFirst().assertIsOn()
-        // Off again: the floor is removed and the choice is off.
+        // On again: the floor is the clip floor, and the other choice is switched back off.
         rule.onAllNodes(row(L.settingsHideSmallClips)).onFirst().performClick()
-        rule.waitUntil(5_000) { runBlocking { settings.minSizeBytes.first() } == 0L }
+        rule.waitUntil(5_000) { runBlocking { settings.minSizeBytes.first() } == SizeFilter.CLIP_MIN }
         rule.onAllNodes(row(L.metadataSearchOnlyMine)).onFirst().performClick()
         rule.waitUntil(5_000) { !OnlineMetadata.current!!.settings.value.searchOnlyMine }
     }
@@ -242,17 +244,21 @@ class SearchRowsSettingsTest {
             rule.onNode(row(title)).assertIsFocused()
             assertEquals(Role.Switch, rule.onNode(row(title)).fetchSemanticsNode().config.getOrNull(SemanticsProperties.Role))
         }
+        // The second row is far below the first now (the size rows sit between them), so the list is scrolled back.
+        reveal(row(L.settingsHideSmallClips))
         rule.onNode(row(L.settingsHideSmallClips)).requestFocus()
         rule.onNode(row(L.settingsHideSmallClips)).performKeyInput { pressKey(Key.Enter) }
-        rule.waitUntil(5_000) { runBlocking { settings.minSizeBytes.first() } == SizeFilter.CLIP_MIN }
+        // On by default, so OK turns it off: Any size, stored as 0.
+        rule.waitUntil(5_000) { runBlocking { settings.minSizeBytes.first() } == 0L }
         // The remote stays on the row after the press.
         rule.onNode(row(L.settingsHideSmallClips)).assertIsFocused()
-        rule.onNode(row(L.settingsHideSmallClips)).assertIsOn()
+        rule.onNode(row(L.settingsHideSmallClips)).assertIsOff()
+        reveal(row(L.metadataSearchOnlyMine))
         rule.onNode(row(L.metadataSearchOnlyMine)).requestFocus()
         rule.onNode(row(L.metadataSearchOnlyMine)).performKeyInput { pressKey(Key.Enter) }
         rule.waitUntil(5_000) { OnlineMetadata.current!!.settings.value.searchOnlyMine }
         rule.onNode(row(L.metadataSearchOnlyMine)).assertIsFocused()
-        assertTrue("the first switch kept its own state", SizeFilter.hidesSmallClips(runBlocking { settings.minSizeBytes.first() }))
+        assertTrue("the first switch kept its own state", !SizeFilter.hidesSmallClips(runBlocking { settings.minSizeBytes.first() }))
     }
 
     @Test

@@ -1177,13 +1177,17 @@ private fun RowSeeAll(
                 )
             }
         }
-        // Home keeps clips and trailers out of its rows (R1): said here, with where to find them.
-        M3Text(
-            s.homeSmallLeftOut(com.tmplayer.data.SizeFilter.label(com.tmplayer.data.SizeFilter.HOME_MIN)),
-            style = M3MaterialTheme.typography.bodySmall,
-            color = Tone.muted,
-            modifier = Modifier.padding(start = if (touch) 16.dp else start, end = end, bottom = 4.dp),
-        )
+        // Home follows the smallest video shown (50 MB by default), said here with where to change it.
+        val context = androidx.compose.ui.platform.LocalContext.current
+        val smallest by remember(context) { SettingsStore(context).minSizeBytes }.collectAsState(initial = com.tmplayer.data.SizeFilter.DEFAULT_MIN)
+        if (smallest > com.tmplayer.data.SizeFilter.FLOOR) {
+            M3Text(
+                s.homeSmallLeftOut(com.tmplayer.data.SizeFilter.label(smallest)),
+                style = M3MaterialTheme.typography.bodySmall,
+                color = Tone.muted,
+                modifier = Modifier.padding(start = if (touch) 16.dp else start, end = end, bottom = 4.dp),
+            )
+        }
         androidx.compose.foundation.lazy.grid.LazyVerticalGrid(
             columns = androidx.compose.foundation.lazy.grid.GridCells.Adaptive(if (poster) posterWidth(touch) else wideWidth(touch)),
             state = grid,
