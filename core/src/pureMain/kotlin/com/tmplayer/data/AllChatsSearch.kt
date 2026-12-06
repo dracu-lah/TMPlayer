@@ -35,6 +35,11 @@ data class AllChatsPage(
     val cursor: AllChatsCursor,
     /** The chats [items] came from, for their names and pictures. */
     val chats: List<ChatBrief> = emptyList(),
+    /**
+     * Added chats this page could not search (the search inside them reads each on its own): the
+     * rest were read, so the page stands, and the screen says some chats were missed.
+     */
+    val failedChats: Int = 0,
 )
 
 /**

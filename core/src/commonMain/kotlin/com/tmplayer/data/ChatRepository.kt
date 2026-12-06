@@ -626,36 +626,35 @@ class ChatRepository(private val td: TdlClient) {
         val briefs = LinkedHashMap<Long, ChatBrief>()
         val found = ArrayList<MediaItem>()
         val photoHits = ArrayList<AlbumPhoto>()
-        for (chunk in window.chunked(CHATS_AT_ONCE)) {
-            val pages = coroutineScope {
-                chunk.map { chatId ->
-                    async {
-                        // A chat that has gone, or that the type and archive filters leave out,
-                        // costs one getChat and nothing more.
-                        val chat = td.getChat(chatId).valueOrNull ?: return@async null
-                        val summary = summarise(chat, myId)
-                        if (!filters.includeArchived && summary.isArchived) return@async null
-                        if (!matchesType(filters.chatType, summary.kind)) return@async null
-                        val protected = chat.hasProtectedContent
-                        coroutineScope {
-                            // A FLOOD_WAIT is waited out by the call that got it, so one busy chat does
-                            // not fail the page the others have answered.
-                            val videos = async { floodWaited { search(chatId, 0, SearchMessagesFilterVideo(), query, protected, limit) } }
-                            val documents = async { floodWaited { search(chatId, 0, SearchMessagesFilterDocument(), query, protected, limit) } }
-                            // A photo whose caption names the title leads to its album's videos; a failed
-                            // photo search leaves the others' answer standing.
-                            val photos = async { if (query.isBlank()) null else attempt { search(chatId, 0, SearchMessagesFilterPhoto(), query, protected, limit) }.getOrNull() }
-                            Triple(summary, videos.await().items + documents.await().items, photos.await()?.photos.orEmpty())
-                        }
-                    }
-                }.awaitAll()
+        // One chat that cannot be searched (refused, a flood wait too long to wait out) does not
+        // fail the page the others answered; only every chat failing does ([AddedChatsSearch.read]).
+        val reading = AddedChatsSearch.read(window, CHATS_AT_ONCE) { chatId ->
+            // A chat that has gone, or that the type and archive filters leave out,
+            // costs one getChat and nothing more.
+            val chat = td.getChat(chatId).valueOrNull ?: return@read null
+            val summary = summarise(chat, myId)
+            if (!filters.includeArchived && summary.isArchived) return@read null
+            if (!matchesType(filters.chatType, summary.kind)) return@read null
+            val protected = chat.hasProtectedContent
+            coroutineScope {
+                // A FLOOD_WAIT is waited out by the call that got it. A chat whose videos or
+                // documents search was refused still gives the other's answer.
+                val videos = async { attempt { floodWaited { search(chatId, 0, SearchMessagesFilterVideo(), query, protected, limit) } } }
+                val documents = async { attempt { floodWaited { search(chatId, 0, SearchMessagesFilterDocument(), query, protected, limit) } } }
+                // A photo whose caption names the title leads to its album's videos; a failed
+                // photo search leaves the others' answer standing.
+                val photos = async { if (query.isBlank()) null else attempt { search(chatId, 0, SearchMessagesFilterPhoto(), query, protected, limit) }.getOrNull() }
+                val v = videos.await()
+                val d = documents.await()
+                val p = photos.await()
+                if (v.isFailure && d.isFailure) throw v.exceptionOrNull()!!
+                Triple(summary, v.getOrNull()?.items.orEmpty() + d.getOrNull()?.items.orEmpty(), p?.photos.orEmpty())
             }
-            for (page in pages.filterNotNull()) {
-                val (summary, videos, photos) = page
-                briefs[summary.id] = ChatBrief(summary.id, summary.title, summary.kind, summary.photoFileId, summary.miniThumbnail)
-                found += videos
-                photoHits += photos
-            }
+        }
+        for ((summary, videos, photos) in reading.answers) {
+            briefs[summary.id] = ChatBrief(summary.id, summary.title, summary.kind, summary.photoFileId, summary.miniThumbnail)
+            found += videos
+            photoHits += photos
         }
         // One read of each hit's album, a few a page, never one per item.
         val items = (if (query.isBlank()) found else AlbumPosts.enrich(found, photoHits, albumReader)).distinctBy { it.id }
@@ -664,6 +663,7 @@ class ChatRepository(private val td: TdlClient) {
             items = items.sortedWith(compareByDescending<MediaItem> { it.date }.thenByDescending { it.messageId }),
             cursor = ran,
             chats = briefs.values.filter { it.id in inItems },
+            failedChats = reading.failed,
         )
     }
 
