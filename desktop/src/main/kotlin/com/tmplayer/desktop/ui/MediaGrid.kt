@@ -24,6 +24,7 @@ import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsHoveredAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.layout.Column
@@ -232,6 +233,8 @@ fun MediaGridPage(state: ShellState, chat: ChatSummary) {
         // This chat's own order, from the Sort menu in the header.
         val sort by remember(chat.id) { state.settings.videoSort(chat.id) }.collectAsState(initial = com.tmplayer.data.VideoSort.DEFAULT)
         val sortScope = rememberCoroutineScope()
+        // Posters or detail rows, one setting for the device (the menu's Layout group).
+        val layout by state.settings.videoLayout.collectAsState(initial = com.tmplayer.data.VideoLayout.DEFAULT)
         // Which of its videos are listed (see VideoFilter), remembered per chat beside the order.
         val filter by remember(chat.id) { state.settings.videoFilter(chat.id) }.collectAsState(initial = com.tmplayer.data.VideoFilter.DEFAULT)
         // And what a video is (U6): length, picture, HDR, subtitles, language, when added; per chat.
@@ -469,6 +472,7 @@ fun MediaGridPage(state: ShellState, chat: ChatSummary) {
                     openSeries = it
                 },
                 posters = posterIds,
+                layout = layout,
                 chatTitle = chat.title,
                 grid = grid,
                 onNav = { gridNav = it },
@@ -581,6 +585,11 @@ fun MediaGridPage(state: ShellState, chat: ChatSummary) {
             state = com.tmplayer.ui.browse.VideoMenuState(
                 sort = sort,
                 filter = filter,
+                layout = layout,
+                onLayout = { picked ->
+                    sorting = false
+                    if (picked != layout) sortScope.launch { runCatching { state.settings.setVideoLayout(picked) } }
+                },
                 onSort = { picked ->
                     sorting = false
                     if (picked != sort) sortScope.launch { state.settings.setVideoSort(chat.id, picked) }
@@ -690,6 +699,8 @@ internal fun VideoGrid(
      * move one column at a time; the videos after the posters are then smaller 16:9 cards.
      */
     posters: Set<String> = emptySet(),
+    /** Posters (the grid) or one detail row per video ([com.tmplayer.data.VideoLayout.Details]). */
+    layout: com.tmplayer.data.VideoLayout = com.tmplayer.data.VideoLayout.DEFAULT,
     /** Room over the first row: more where the page's own buttons float over the grid's top. */
     topPadding: Dp = 8.dp,
     /** The width a tile asks for; a chat's page draws its posters larger than the other grids. */
@@ -717,10 +728,13 @@ internal fun VideoGrid(
     BackHandler(enabled = selection.active) { selection.clear() }
     // Ctrl+A picks every video the chat lets anyone keep, as Select all in the bar does.
     val pickable = { cells.filter { it.canBeSaved }.map { it.id } }
-    Box(Modifier.fillMaxSize().selectAllKey({ pickable().isNotEmpty() }) { selection.selectAll(pickable()) }) {
+    val rows = layout == com.tmplayer.data.VideoLayout.Details
+    BoxWithConstraints(Modifier.fillMaxSize().selectAllKey({ pickable().isNotEmpty() }) { selection.selectAll(pickable()) }) {
       CompositionLocalProvider(LocalGridSelection provides selection, LocalDownloadIndex provides index) {
         LazyVerticalGrid(
             columns = when {
+                // Rows: as many 460 dp columns as fit, at most three, so a wide window never stretches a story line.
+                rows -> GridCells.Fixed(detailRowColumns(maxWidth - pageMargin() * 2))
                 posters.isEmpty() -> GridCells.Adaptive(posterWidth)
                 else -> GridCells.Adaptive(posterWidth * POSTER_SHARE)
             },
@@ -744,9 +758,9 @@ internal fun VideoGrid(
                 // A new order (a sort, a correction) moves the cards to their places.
                 Box(Modifier.animateItem()) {
                     if (show != null && watch != null) {
-                        SeriesPoster(show, watch, onOpen = { onOpenSeries(show) }, nav = nav, index = index, poster = item.id in posters, state = state, outsideChat = false)
+                        SeriesPoster(show, watch, onOpen = { onOpenSeries(show) }, nav = nav, index = index, poster = item.id in posters, state = state, outsideChat = false, rows = rows)
                     } else {
-                        MediaTile(state, item, chatTitle, nav, index, badge = badge(item), poster = item.id in posters)
+                        MediaTile(state, item, chatTitle, nav, index, badge = badge(item), poster = item.id in posters, rows = rows)
                     }
                 }
             }
@@ -780,6 +794,9 @@ internal fun VideoGrid(
         }
     }
 }
+
+/** How many detail rows go across [width]: a row is never narrower than 460 dp, and three is the most. */
+internal fun detailRowColumns(width: androidx.compose.ui.unit.Dp): Int = (((width + 16.dp) / (460.dp + 16.dp)).toInt()).coerceIn(1, 3)
 
 /** Calls [loadMore] once the last few posters are on screen. */
 @Composable
@@ -1009,6 +1026,8 @@ internal fun MediaTile(
     extraMenu: (@Composable (close: () -> Unit) -> Unit)? = null,
     /** Offline Home (R4): see [Poster]. */
     needsInternet: Boolean = false,
+    /** The Details layout: a row of poster, facts, story and Play instead of the poster card. */
+    rows: Boolean = false,
 ) {
     val s = LocalStrings.current
     // The grid's selection, when there is one, so the pane can start one with this poster.
@@ -1032,6 +1051,8 @@ internal fun MediaTile(
         poster = poster,
         extraMenu = extraMenu,
         needsInternet = needsInternet,
+        rows = rows,
+        point = point,
         onDetails = { refocus ->
             state.openDetail(
                 DetailRequest(
@@ -1124,6 +1145,10 @@ internal fun Poster(
     onOpen: (() -> Unit)? = null,
     /** Offline Home (R4): cannot play with no line, so it is dimmed and a press opens its page, which says so. */
     needsInternet: Boolean = false,
+    /** The Details layout ([com.tmplayer.ui.browse.DetailListRow]): the same behaviour, drawn as a row with its facts and a Play button. */
+    rows: Boolean = false,
+    /** Where playback stopped, for the row's words; [progress] is its fraction. */
+    point: WatchPoint? = null,
 ) {
     val s = LocalStrings.current
     val interaction = remember { MutableInteractionSource() }
@@ -1288,6 +1313,45 @@ internal fun Poster(
                 },
             )
             .then(speech)
+    if (rows) {
+        // The row keeps every behaviour above (click, double click, keys, menu, selection) on its body;
+        // the Play button is its own stop beside it. The ring and the hover fill are the row's feedback.
+        val facts = com.tmplayer.ui.browse.rememberDetailRowFacts(item, spokenTitle, point, finished)
+        val shape = RoundedCornerShape(com.tmplayer.ui.theme.Corner.Medium)
+        com.tmplayer.ui.browse.DetailListRow(
+            facts = facts,
+            art = { artModifier ->
+                Box(artModifier) {
+                    art()
+                    if (needsInternet) NeedsInternetCover()
+                    if (progress != null && progress > 0f) ProgressLine(progress, Modifier.align(Alignment.BottomCenter))
+                    val corner = Modifier.align(Alignment.TopStart).padding(TileBadgeInset)
+                    when {
+                        selected -> TileBadge(s.browseBadgeSelected, corner, icon = TmIcons.CheckCircle)
+                        record != null -> TileBadge(s.downloadsDownloaded, corner, icon = TmIcons.CheckCircle)
+                        download != null -> TileBadge(s.gridStageDownloading, corner, icon = TmIcons.Download)
+                        item.onDevice -> TileBadge(s.browseBadgeCached, corner, icon = TmIcons.Download)
+                        finished -> WatchedBadge(corner)
+                    }
+                }
+            },
+            body = behaviour
+                .background(if (lifted || focused) Tone.surfaceHigh else Color.Transparent)
+                .then(if (focused || selected) Modifier.border(Focus.Ring, Tone.accent, shape) else Modifier),
+            onPlay = if (needsInternet) null else ({ state.openPlayer(item, startFromBeginning = false) }),
+            playModifier = Modifier.clickable(role = Role.Button, onClickLabel = s.playerPlay) { state.openPlayer(item, startFromBeginning = false) },
+            large = true,
+            selected = selected,
+        )
+        // The menu's pop-up when the poster has no detail pane (Continue watching, Watched): same as the card's.
+        if (details == null) Box {
+            TileMenu(state, item, chatTitle, expanded = menu, onDismiss = {
+                menu = false
+                if (hasFocus || nav?.current == index) { val _ = runCatching { requester.requestFocus() } }
+            }, extra = extraMenu, watchedToggle = if (markToggle) finished else null, fileMenu = fileMenu)
+        }
+        return
+    }
     Column(
         behaviour,
         verticalArrangement = Arrangement.spacedBy(4.dp),

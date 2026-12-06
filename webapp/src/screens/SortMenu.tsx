@@ -165,6 +165,12 @@ export function SortMenu(props: {
                             </button>
                         )}
                     </For>
+                    {/* Posters or a row per video with its facts and story; kept for this device, and the menu stays open so the list is seen to change. */}
+                    <p class="pop-title">{t('grid.layout_label')}</p>
+                    <div class="sort-chips" role="group" aria-label={t('grid.layout_label')}>
+                        <Chip label={t('grid.layout_posters')} on={settings().videoLayout === 'posters'} onPress={() => setSetting('videoLayout', 'posters')} />
+                        <Chip label={t('grid.layout_details')} on={settings().videoLayout === 'details'} onPress={() => setSetting('videoLayout', 'details')} />
+                    </div>
                     <p class="pop-title">{t('grid.filter_label')}</p>
                     <div class="sort-chips" role="group" aria-label={t('grid.filter_label')}>
                         <For each={FILTERS}>{(f) => <Chip label={t(FILTER_WORDS[f])} on={props.filter === f} onPress={() => props.onFilter(f)} />}</For>

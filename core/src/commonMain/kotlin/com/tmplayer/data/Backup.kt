@@ -235,6 +235,8 @@ object Backups {
         "ui_scale" to Kind.TEXT,
         "update_notify" to Kind.BOOL,
         "video_decoder" to Kind.TEXT,
+        // How video lists are drawn travels with the other look settings (ui_scale, compact_nav).
+        "video_layout" to Kind.TEXT,
         // The default player is checked against what is installed when it is used, so a package
         // this phone lacks asks again instead of failing (PlayerChoice, ExternalPlay.plan).
         "default_player" to Kind.TEXT,

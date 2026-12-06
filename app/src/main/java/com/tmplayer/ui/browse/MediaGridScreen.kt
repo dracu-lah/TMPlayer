@@ -370,6 +370,9 @@ fun MediaGridScreen(
     val clearRecent: () -> Unit = { recentScope.launch { recentStore.clearRecentSearches() } }
     // This chat's order (see VideoSort), and the viewer's corrections, which regroup and rename.
     val sort by remember(chatId) { recentStore.videoSort(chatId) }.collectAsStateWithLifecycle(initialValue = com.tmplayer.data.VideoSort.DEFAULT)
+    // Posters or detail rows, one setting for the device (Sort and filter menu, Layout).
+    val layout by recentStore.videoLayout.collectAsStateWithLifecycle(initialValue = com.tmplayer.data.VideoLayout.DEFAULT)
+    val rows = layout == com.tmplayer.data.VideoLayout.Details
     val corrections by com.tmplayer.data.VideoCorrections.state.collectAsStateWithLifecycle()
     var sorting by remember { mutableStateOf(false) }
     // Which of the chat's videos are listed (see VideoFilter), remembered per chat beside its order.
@@ -392,6 +395,11 @@ fun MediaGridScreen(
     val menu = VideoMenuState(
         sort = sort,
         filter = filter,
+        layout = layout,
+        onLayout = { picked ->
+            sorting = false
+            if (picked != layout) recentScope.launch { val _ = runCatching { recentStore.setVideoLayout(picked) } }
+        },
         onSort = { picked ->
             sorting = false
             if (picked != sort) recentScope.launch { recentStore.setVideoSort(chatId, picked) }
@@ -684,8 +692,10 @@ fun MediaGridScreen(
             // Films and shows are 2:3 posters, every other video a 16:9 card, and the two counts
             // across differ; the grid's own columns are a count both divide (see TileGrid).
             val landscape = maxWidth > maxHeight
-            val posterColumns = TileGrid.posterColumns(maxWidth - edge * 2, touch, landscape, androidx.compose.ui.platform.LocalDensity.current.fontScale)
-            val wideColumns = TileGrid.wideColumns(maxWidth - edge * 2, touch, landscape)
+            // The Details layout is one count of rows across for posters and wide cards alike.
+            val rowColumns = if (rows) TileGrid.rowColumns(maxWidth - edge * 2, touch) else 0
+            val posterColumns = if (rows) rowColumns else TileGrid.posterColumns(maxWidth - edge * 2, touch, landscape, androidx.compose.ui.platform.LocalDensity.current.fontScale)
+            val wideColumns = if (rows) rowColumns else TileGrid.wideColumns(maxWidth - edge * 2, touch, landscape)
             val columns = TileGrid.columns(posterColumns, wideColumns)
             // A show is one tile that opens its seasons and episodes, and a film posted several
             // times over (720p, 1080p, HEVC) is one tile led by the copy the viewer already
@@ -933,7 +943,57 @@ fun MediaGridScreen(
                             when (entry) {
                                 is MediaFeedEntry.Media -> {
                                     val shelved = entry.item
-                                    if (shelved is ShelfEntry.Show) {
+                                    if (shelved is ShelfEntry.Show && rows) {
+                                        val showProgress = remember(shelved.series, watch) { watch.progress(shelved.series) }
+                                        SeriesDetailRow(
+                                            series = shelved.series,
+                                            progress = showProgress,
+                                            fresh = remember(shelved.series, watch) { watch.newEpisodes(shelved.series) > 0 },
+                                            onClick = {
+                                                tileReturn.open(shelved.key)
+                                                openSeries.open(shelved.series)
+                                            },
+                                            // The next episode to watch, or the one in progress; none once all are watched.
+                                            onPlay = showProgress.next?.let { next -> { onPlay(watch.pick(next, showProgress)) } },
+                                            onFocused = {
+                                                standingOn = shelved.series.cover
+                                                if (lastTile.value?.key != shelved.key) lastTile.value = OptionsTarget(shelved.key, shelved.series.title, null, shelved.series)
+                                            },
+                                            onLongClick = if (selecting) null else ({
+                                                tileReturn.open(shelved.key)
+                                                heldSeries = shelved.series
+                                            }),
+                                            modifier = focusOf(shelved)
+                                                .pageTile(pageTiles, shelved.key)
+                                                .returnTile(tileReturn, shelved.key),
+                                        )
+                                    } else if (shelved is ShelfEntry.File && rows) {
+                                        val item = shelved.item
+                                        VideoDetailRow(
+                                            item = item,
+                                            watched = watchProgress[SettingsStore.progressKey(item.chatId, item.messageId)],
+                                            finished = SettingsStore.progressKey(item.watchedBy.chatId, item.watchedBy.messageId) in watchedVideos,
+                                            selected = if (selecting) selected.containsKey(item.id) else null,
+                                            onClick = {
+                                                tileReturn.open(shelved.key, feedIndexOfTile(feed, shelved.key))
+                                                if (selecting) toggle(item) else if (detailFirst) details.open(item) else onPlay(item)
+                                            },
+                                            onPlay = { onPlay(item) },
+                                            onLongClick = if (selecting) null else {
+                                                {
+                                                    tileReturn.open(shelved.key)
+                                                    heldMenuOf = item
+                                                }
+                                            },
+                                            onFocused = {
+                                                standingOn = item
+                                                if (lastTile.value?.key != shelved.key) lastTile.value = OptionsTarget(shelved.key, SeriesShelf.tileTitle(item), item, null)
+                                            },
+                                            modifier = focusOf(shelved)
+                                                .pageTile(pageTiles, shelved.key)
+                                                .returnTile(tileReturn, shelved.key),
+                                        )
+                                    } else if (shelved is ShelfEntry.Show) {
                                         SeriesCard(
                                             series = shelved.series,
                                             progress = remember(shelved.series, watch) { watch.progress(shelved.series) },
@@ -2868,7 +2928,7 @@ private fun navigationBarPadding(): Dp = with(LocalDensity.current) {
  * A file with no picture gets its [com.tmplayer.ui.components.GeneratedCover] rather than a letter.
  */
 @Composable
-private fun MediaArt(
+internal fun MediaArt(
     item: MediaItem,
     watched: WatchPoint?,
     modifier: Modifier = Modifier,
@@ -3061,7 +3121,7 @@ private fun tileTitle(item: MediaItem): String {
  */
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
-private fun Modifier.longPressable(onClick: () -> Unit, onLongClick: (() -> Unit)?): Modifier =
+internal fun Modifier.longPressable(onClick: () -> Unit, onLongClick: (() -> Unit)?): Modifier =
     if (onLongClick == null) clickable(onClick = onClick)
     else secondaryPress(onLongClick).combinedClickable(onClick = onClick, onLongClick = onLongClick)
 
@@ -3072,7 +3132,7 @@ private fun Modifier.longPressable(onClick: () -> Unit, onLongClick: (() -> Unit
  * opens with a long press, and that menu is the way into picking several videos at once.
  */
 @Composable
-private fun Modifier.holdOrPress(
+internal fun Modifier.holdOrPress(
     interactions: MutableInteractionSource,
     onClick: () -> Unit,
     onHold: (() -> Unit)?,

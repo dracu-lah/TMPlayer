@@ -419,6 +419,15 @@ object TileGrid {
         }
 
     /**
+     * How many detail rows ([com.tmplayer.ui.browse.DetailListRow]) go across [width], the room inside the
+     * margins: a phone upright has one, a tablet or a phone on its side two or three (a row is never
+     * narrower than about 340 dp), a television two (never narrower than about 520 dp, so the story
+     * keeps its three lines).
+     */
+    fun rowColumns(width: Dp, touch: Boolean): Int =
+        if (touch) across(width, ROW_TOUCH_MIN, TouchGap).coerceAtMost(3) else across(width, ROW_TV_MIN, TvGap).coerceAtMost(2)
+
+    /**
      * The grid's own column count when posters and wide cards share it: a count both divide, so a
      * poster spans [columns] / posters of them and a wide card [columns] / wide.
      */
@@ -432,6 +441,8 @@ object TileGrid {
     private val POSTER_TV_MIN: Dp = 108.dp
     private val WIDE_TOUCH_MAX: Dp = 280.dp
     private val WIDE_TV_MIN: Dp = 196.dp
+    private val ROW_TOUCH_MIN: Dp = 340.dp
+    private val ROW_TV_MIN: Dp = 520.dp
 }
 
 /**
