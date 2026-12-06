@@ -76,7 +76,7 @@ keys. When the player is open the window hands it the keys even if Compose's foc
 | Alt+Left, Alt+Right | 10 s (the shell's Back chord is the player's seek here) |
 | Command+Left, Command+Right | Previous, next chapter |
 | 0 to 9, Home, End | Jump to that tenth, the start, the end |
-| Up, Down, wheel | Volume (Shift+wheel seeks when "Mouse wheel seeks" is on) |
+| Up, Down, wheel | Volume; a further step up from 100% (after a pause) turns Volume boost on, a step down with it on turns it off first (Shift+wheel seeks when "Mouse wheel seeks" is on) |
 | M | Mute |
 | Shift+N, Shift+P, PageDown, PageUp, media next, previous | Next, previous episode |
 | ], [ , Shift+., Shift+, , = and - | Speed up, down; Backspace resets it |
@@ -195,7 +195,7 @@ Gestures in the player (`PlayerGestures`), each with its visible twin:
 | Hold | Fast play until the finger lifts | the Speed button |
 | Drag sideways | Scrub, finer when the finger moves away from the bar | the scrub bar |
 | Drag up or down, left edge | Brightness | the system's quick settings (no in-app button) |
-| Drag up or down, right edge | Volume | the volume keys, the system slider |
+| Drag up or down, right edge | Volume, and on past the device's maximum into Volume boost up to 200% (amber figure; back down leaves the boost first; not for Dolby or DTS sound) | the volume keys, the system slider, More options, Volume boost |
 | Pinch, then one or two finger drag | Zoom and pan the picture | the picture shape button |
 | Back gesture or button | Closes the topmost sheet, then the row (only when a sheet is open; else the video, paused or playing, and the sound stops with it: `BackStopsThePlayerTest`) | the bar's back arrow |
 | Lock | Everything but the unlock hold is ignored | the lock button |

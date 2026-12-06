@@ -1068,6 +1068,18 @@ private class PlayerSession(
         if (!scale.fixed) playerScope.launch { val _ = runCatching { settings.setVideoScale(scale.name) } }
     }
 
+    private var lastVolumeStepAt = 0L
+
+    /** A volume key or wheel notch: the volume, or on past 100 the Volume boost ([SeekMath.volumeMove]). */
+    fun volumeBy(delta: Int) {
+        val now = System.nanoTime() / 1_000_000L
+        val quiet = now - lastVolumeStepAt
+        lastVolumeStepAt = now
+        val move = SeekMath.volumeMove(status.volume, delta, status.volumeBoost, quiet)
+        val to = move.boostTo
+        if (to != null) toggleVolumeBoost() else setVolume(move.volume)
+    }
+
     fun setVolume(value: Int) {
         engine.setVolume(value)
         prefs.update { it.copy(volume = value, muted = if (value > 0) false else it.muted) }
@@ -1349,7 +1361,7 @@ private class PlayerSession(
             }
             PlayerAction.JumpToEnd -> if (status.durationMs > 0) jumpTo(status.durationMs)
             is PlayerAction.FrameStep -> if (!status.playing) engine.frameStep(action.forward)
-            is PlayerAction.VolumeBy -> setVolume(SeekMath.volume(status.volume, action.delta))
+            is PlayerAction.VolumeBy -> volumeBy(action.delta)
             PlayerAction.ToggleMute -> toggleMute()
             PlayerAction.ToggleFullscreen -> onToggleFullscreen()
             PlayerAction.ExitFullscreen -> if (fullscreen) onToggleFullscreen()
