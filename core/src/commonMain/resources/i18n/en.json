@@ -1152,6 +1152,7 @@
     "size_gb": "{size} GB",
     "size_kb": "{size} KB",
     "size_mb": "{size} MB",
+    "size_under_kb": "under 1 KB",
     "size_zero": "0 MB",
     "speed_factor": "{speed}x",
     "speed_kb": "{speed} KB/s",
