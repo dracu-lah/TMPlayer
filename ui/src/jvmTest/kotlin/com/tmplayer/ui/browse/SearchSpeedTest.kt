@@ -475,6 +475,129 @@ class SearchSpeedTest {
         assertTrue("a single letter asks nothing", source.log.none { it.first == "h" })
     }
 
+    // ---- Try again after streaming (phone test, 2026-12-06: "Some of your chats could not be searched" stayed) ----
+
+    @Test
+    fun `a chat that still refuses after Try again is counted, and the line clears once it answers`() = runTest(dispatcher) {
+        var refusing = setOf(4L, 5L)
+        val source = timed(Timed(6, fail = { chat, _ -> if (chat in refusing) IllegalStateException("CHANNEL_PRIVATE") else null }) { _, chat ->
+            listOf(video(chat, chat, distinct(chat)))
+        })
+        val model = model(source, 6)
+        model.type("harbour")
+        done(model)
+        assertEquals(2, model.state.value.failedChats)
+        assertEquals("2 chats could not be searched.", searchStatus(model.state.value))
+        assertTrue(searchRetryable(model.state.value))
+        // One answers on Try again, the other still refuses: the line says one is left.
+        refusing = setOf(5L)
+        val before = source.log.size
+        model.retry()
+        done(model)
+        assertEquals(setOf(4L, 5L), source.log.drop(before).map { it.second }.toSet())
+        val after = model.state.value
+        assertTrue(after.partial)
+        assertEquals(1, after.failedChats)
+        assertEquals("1 chat could not be searched.", searchStatus(after))
+        // The last one answers: no line, no Retry, every card listed.
+        refusing = emptySet()
+        model.retry()
+        done(model)
+        val clear = model.state.value
+        assertFalse(clear.partial)
+        assertEquals(0, clear.failedChats)
+        assertEquals(null, searchStatus(clear))
+        assertFalse(searchRetryable(clear))
+        assertEquals(6, clear.shown.size)
+    }
+
+    @Test
+    fun `Try again pressed while the next chats are read never leaves the list loading for good`() = runTest(dispatcher) {
+        var refusing = true
+        val source = timed(Timed(60, fail = { chat, _ -> if (chat == 2L && refusing) IllegalStateException("CHANNEL_PRIVATE") else null }) { _, chat ->
+            listOf(video(chat, chat, distinct(chat) + chat))
+        })
+        val model = model(source, 60)
+        model.type("harbour")
+        done(model)
+        assertTrue(model.state.value.partial)
+        model.loadMore()
+        repeat(5) { step() }
+        assertTrue(model.state.value.loadingMore)
+        assertFalse("no Try again while the next chats are read", searchRetryable(model.state.value))
+        refusing = false
+        model.retry()
+        done(model)
+        val s = model.state.value
+        assertFalse(s.loadingMore)
+        assertFalse(s.partial)
+        assertEquals(null, s.progress)
+        assertTrue(s.shown.any { g -> g.copies.any { it.chatId == 2L } })
+        // Scrolling on still reads the rest.
+        model.loadMore()
+        done(model)
+        assertFalse(model.state.value.loadingMore)
+    }
+
+    @Test
+    fun `the other chats note goes once the other chats were searched`() = runTest(dispatcher) {
+        val source = timed(Timed(3) { _, _ -> emptyList() })
+        val model = model(source, 3)
+        model.type("harbour")
+        done(model)
+        assertTrue(model.state.value.nothingFound)
+        assertTrue(model.state.value.noneAddedNote)
+        model.searchOtherChats()
+        done(model)
+        assertFalse("'or search your other chats this once' is not said after it ran", model.state.value.noneAddedNote)
+        assertFalse(model.state.value.canSearchOthers)
+    }
+
+    // ---- suggestions and filters (SRCH, 2026-12-06) ----
+
+    @Test
+    fun `suggestions come from loaded titles and recent searches as you type, five at most, nothing asked`() = runTest(dispatcher) {
+        val known = (1L..12L).map { video(1, it, "Harbour.${NAMES[(it % NAMES.size).toInt()]}.${2000 + it}.mkv") }
+        val source = timed(Timed(1) { _, _ -> emptyList() })
+        val model = GlobalSearchViewModel(source, known = { known }, work = dispatcher, settleMs = SETTLE, choice = picked(1))
+        model.recentSearches = listOf("harbour rain extended")
+        model.type("harbo")
+        step()
+        val got = model.state.value.suggestions
+        assertEquals(5, got.size)
+        assertEquals("harbour rain extended", got.first())
+        assertTrue("instant: nothing asked yet", source.log.isEmpty())
+        model.type("")
+        step()
+        assertTrue(model.state.value.suggestions.isEmpty())
+        advanceUntilIdle()
+    }
+
+    @Test
+    fun `a filter changed is told for the device's settings, a kept one put back is not, and the kind chip asks nothing again`() = runTest(dispatcher) {
+        val source = timed(Timed(2) { _, chat ->
+            if (chat == 1L) listOf(video(chat, 1, "Harbour.Lights.S01E01.mkv"), video(chat, 2, "Harbour.Lights.S01E02.mkv")) else listOf(video(chat, 3, "Night.Harbour.2021.mkv"))
+        })
+        val model = model(source, 2)
+        val told = mutableListOf<SearchFilters>()
+        model.onFiltersChanged = { told += it }
+        model.restoreFilters(SearchFilters(hideSmall = true))
+        assertTrue(told.isEmpty())
+        assertTrue(model.state.value.filters.hideSmall)
+        model.type("harbour")
+        done(model)
+        val asked = source.log.size
+        model.setFilters(model.state.value.filters.copy(kind = com.tmplayer.data.SearchKind.Shows))
+        assertEquals(listOf(SearchFilters(hideSmall = true, kind = com.tmplayer.data.SearchKind.Shows)), told)
+        assertTrue(model.state.value.shown.all { it.show != null })
+        model.setFilters(model.state.value.filters.copy(kind = com.tmplayer.data.SearchKind.Videos))
+        assertEquals(listOf(3L), model.state.value.shown.map { it.lead.messageId })
+        done(model)
+        assertEquals("the kind chip screens what was found", asked, source.log.size)
+        model.clearFilters()
+        assertEquals(SearchFilters(), told.last())
+    }
+
     companion object {
         const val LATENCY_MS = 400L
         const val SETTLE = 250L
