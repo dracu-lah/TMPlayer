@@ -26,4 +26,16 @@ object Skip {
      * overshooting, so it is not the arrows' five.
      */
     const val BUTTON_MS = 10_000L
+
+    /**
+     * The step of the back and forward buttons, and the figure on them. A phone or tablet follows
+     * the "Double tap to jump" choice (5, 10, 15 or 30 s: the notification and Media3's increments
+     * already do), a television has no such setting and keeps [BUTTON_MS]. A stored value off the
+     * list reads as the default, so the figure and the jump can never be zero or absurd.
+     */
+    fun buttonMs(doubleTapMs: Long, tv: Boolean): Long =
+        if (tv) BUTTON_MS else TouchPrefs.sanitiseDoubleTap(doubleTapMs)
+
+    /** [buttonMs] in whole seconds: the number drawn inside the arrow and spoken as its name. */
+    fun buttonSeconds(doubleTapMs: Long, tv: Boolean): Int = (buttonMs(doubleTapMs, tv) / 1000).toInt()
 }
