@@ -8,6 +8,7 @@ import { chatProtects, itemOf, photosAmong, rawOf, thumbnails, videoId } from '.
 import { forgetChatTitles, noteChatTitle } from './hints'
 import { forgetSponsored, loadSponsored } from './sponsored'
 import { tally } from '../ui/searchTally'
+import { readAddedChats, SPELLINGS_MAX } from './addedSearch'
 import { cleanContext, correctionLines, NO_COPY_CONTEXT, type CopyContext } from './copyFit'
 import { copyRows, groupRefs, playCopy } from './copyPick'
 import { versionsOf } from './episodeVersions'
@@ -615,37 +616,32 @@ const searches = new Map<string, { time: number; messages: Promise<Message[]> }>
 
 /** Added chats searched side by side (two calls each, a video and a document search), as the apps' CHATS_AT_ONCE. */
 const ADDED_AT_ONCE = 6
-/** The most added chats one search reads: one answer is all the page has, so a longer list is cut here. */
-const ADDED_MAX = 60
+/** Messages after which a search of the added chats stops reading further chats: enough to fill the page, however many were chosen. */
+const ADDED_ENOUGH = 400
 
 /**
  * The videos and files of the viewer's added chats (HX62) that answer `query`: each chat searched on
  * its own, a few at a time, because Telegram's search across the account cannot be told "these chats
- * only" and, post-filtered, would show almost nothing for twelve chats of three thousand. A chat that
- * refuses (left, flooded past what mtcute waits out) is skipped and the rest are listed.
+ * only" and, post-filtered, would show almost nothing for twelve chats of three thousand. Every chosen
+ * chat is read, not the first few. A chat that refuses (left, flooded past what mtcute waits out) is
+ * skipped and the rest are listed; when every chat refuses the search fails, so the page says so and
+ * offers Retry rather than "Nothing found".
  */
 async function inAddedChats(tg: TelegramClient, query: string, added: Set<number>): Promise<Message[]> {
     const limit = query ? 40 : 60
-    const chats = [...added].slice(0, ADDED_MAX)
-    const out: Message[] = []
-    for (let i = 0; i < chats.length; i += ADDED_AT_ONCE) {
-        const batch = chats.slice(i, i + ADDED_AT_ONCE)
-        const answers = await Promise.all(
-            batch.map(async (chatId) => {
-                try {
-                    const [videos, docs] = await Promise.all([
-                        tg.searchMessages({ chatId, query, filter: VIDEO_FILTER, limit }),
-                        tg.searchMessages({ chatId, query, filter: DOC_FILTER, limit }),
-                    ])
-                    return [...videos, ...docs] as Message[]
-                } catch {
-                    return []
-                }
-            }),
-        )
-        for (const found of answers) out.push(...found)
-    }
-    return out
+    const found = await readAddedChats(
+        [...added],
+        ADDED_AT_ONCE,
+        async (chatId) => {
+            const [videos, docs] = await Promise.all([
+                tg.searchMessages({ chatId, query, filter: VIDEO_FILTER, limit }),
+                tg.searchMessages({ chatId, query, filter: DOC_FILTER, limit }),
+            ])
+            return [...videos, ...docs] as Message[]
+        },
+        (answers) => answers.reduce((n, m) => n + m.length, 0) >= ADDED_ENOUGH,
+    )
+    return found.flat()
 }
 
 /**
@@ -666,14 +662,15 @@ export async function across(
     let hit = searches.get(key)
     if (!hit || Date.now() - hit.time > 120_000) {
         const limit = query ? 60 : 100
-        hit = {
-            time: Date.now(),
-            messages: Promise.all([
-                own ? inAddedChats(tg, query, own) : tg.searchGlobal({ query, filter: VIDEO_FILTER, limit }),
-                own ? Promise.resolve([]) : tg.searchGlobal({ query, filter: DOC_FILTER, limit }),
+        // Telegram matches whole words and `Resident.Evil.2021.mkv` is one word to it: a query that
+        // answers nothing is asked again as release names spell it, the page held to the typed words.
+        const gather = (spelling: string): Promise<Message[]> =>
+            Promise.all([
+                own ? inAddedChats(tg, spelling, own) : tg.searchGlobal({ query: spelling, filter: VIDEO_FILTER, limit }),
+                own ? Promise.resolve([]) : tg.searchGlobal({ query: spelling, filter: DOC_FILTER, limit }),
                 // A photo whose caption names the title leads to its album's videos; beside a query
                 // only, and a failure of this search leaves the others' answer standing.
-                query ? tg.searchGlobal({ query, filter: PHOTO_FILTER, limit: ALBUM_READS * 2 }).catch(() => []) : Promise.resolve([]),
+                spelling ? tg.searchGlobal({ query: spelling, filter: PHOTO_FILTER, limit: ALBUM_READS * 2 }).catch(() => []) : Promise.resolve([]),
             ]).then(async ([a, b, c]) => {
                 const found = [...a, ...b] as Message[]
                 const photoHits = [...c] as Message[]
@@ -684,7 +681,27 @@ export async function across(
                 const named = new Set(photoHits.filter((m) => m.groupedId).map((m) => `${m.chat?.id}:${m.groupedId!.toString()}`))
                 const kept = neighbours.filter((m) => m.media?.type === 'photo' || named.has(`${m.chat?.id}:${m.groupedId?.toString()}`))
                 return [...found, ...photoHits, ...kept]
-            }),
+            })
+        const answers = (messages: Message[]) =>
+            r.rank(
+                messages.flatMap((m) => {
+                    const raw = rawOf(m, chatProtects(m))
+                    return raw ? [`${raw.fileName ?? ''} ${raw.caption ?? ''}`] : []
+                }),
+                query,
+            ).length > 0
+        hit = {
+            time: Date.now(),
+            messages: (async () => {
+                const spellings = query ? r.chatSearchSpellings(query).slice(0, SPELLINGS_MAX) : ['']
+                let first: Message[] | null = null
+                for (const spelling of spellings.length ? spellings : [query]) {
+                    const messages = await gather(spelling)
+                    first ??= messages
+                    if (!query || answers(messages)) return messages
+                }
+                return first ?? []
+            })(),
         }
         hit.messages.catch(() => searches.delete(key))
         searches.set(key, hit)
