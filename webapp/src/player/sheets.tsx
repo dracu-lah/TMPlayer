@@ -85,7 +85,7 @@ export function Panel(props: { title: string; page: string; onClose: () => void;
                             <h2>{props.title}</h2>
                         </button>
                     </Show>
-                    <button type="button" class="pc-sheet-close" aria-label={t('common.close')} onClick={props.onClose}>
+                    <button type="button" class="pc-sheet-close" aria-label={t('common.close')} title={t('common.close')} onClick={props.onClose}>
                         <Icon icon={Cancel01Icon} size={22} />
                     </button>
                 </div>
@@ -194,7 +194,7 @@ export function PhoneSheet(props: { title: string; note?: string; onClose: () =>
             <div ref={el} class={`pc-sheet ${props.class ?? ''}`} role="dialog" aria-label={props.title}>
                 <div class="pc-sheet-head">
                     <Show when={props.onBack}>
-                        <button type="button" class="pc-sheet-close" aria-label={t('common.back')} onClick={props.onBack!}>
+                        <button type="button" class="pc-sheet-close" aria-label={t('common.back')} title={t('common.back')} onClick={props.onBack!}>
                             <Icon icon={ArrowLeft02Icon} size={24} />
                         </button>
                     </Show>
@@ -202,7 +202,7 @@ export function PhoneSheet(props: { title: string; note?: string; onClose: () =>
                         <h2>{props.title}</h2>
                         <Show when={props.note}><p>{props.note}</p></Show>
                     </div>
-                    <button type="button" class="pc-sheet-close" aria-label={t('common.close')} onClick={props.onClose}>
+                    <button type="button" class="pc-sheet-close" aria-label={t('common.close')} title={t('common.close')} onClick={props.onClose}>
                         <Icon icon={Cancel01Icon} size={24} />
                     </button>
                 </div>
@@ -261,7 +261,7 @@ export function ShortcutsSheet(props: { mac: boolean; onClose: () => void }) {
             >
                 <div class="pc-sheet-head">
                     <div><h2>{t('player.shortcuts')}</h2></div>
-                    <button type="button" class="pc-sheet-close" aria-label={t('common.close')} onClick={props.onClose}>
+                    <button type="button" class="pc-sheet-close" aria-label={t('common.close')} title={t('common.close')} onClick={props.onClose}>
                         <Icon icon={Cancel01Icon} size={24} />
                     </button>
                 </div>

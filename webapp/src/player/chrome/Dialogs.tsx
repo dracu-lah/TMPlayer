@@ -32,7 +32,7 @@ export function DetailsSheet(props: { c: Ctl; tv: boolean; rate: number; onClose
         <div class="pc-details" role="dialog" aria-label={t('player.playback_details')}>
             <div class="pc-details-head">
                 <strong>{t('player.playback_details')}</strong>
-                <button type="button" class="pc-btn" aria-label={t('common.close')} onClick={() => props.onClose()}>
+                <button type="button" class="pc-btn" aria-label={t('common.close')} title={t('common.close')} onClick={() => props.onClose()}>
                     <Icon icon={Cancel01Icon} size={20} />
                 </button>
             </div>
