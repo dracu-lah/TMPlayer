@@ -621,6 +621,39 @@ class SearchSpeedTest {
         assertEquals(SearchFilters(), told.last())
     }
 
+    /**
+     * Mi TV, 2026-12-07: "leo" typed letter by letter on the TV keypad over 18 chosen chats, four
+     * of them slow, with a video of this device's recent chats answering at once. Once a card is
+     * listed for the words, no card leaves the list until the words change: not when Telegram's
+     * first chat answers, not while the others stream in, not when the slow ones are let go.
+     */
+    @Test
+    fun `cards listed for the words stay listed while the chats stream in, slow ones included`() = runTest(dispatcher) {
+        val slow = setOf(3L, 7L, 11L, 15L)
+        val source = timed(
+            Timed(18, latency = { chat, _ -> if (chat in slow) 60_000 else 300L * (chat % 5 + 1) }) { q, chat ->
+                if ("leo" in q && chat % 3 == 0L) listOf(video(chat, chat * 10, "Leo.2023.Part.$chat.1080p.mkv")) else emptyList()
+            },
+        )
+        val recent = listOf(video(1, 1, "Leo.2023.720p.mkv"))
+        val model = GlobalSearchViewModel(source, known = { recent }, work = dispatcher, settleMs = SETTLE, choice = picked(18))
+        for (text in listOf("l", "le", "leo")) {
+            model.type(text)
+            repeat(30) { step() }
+        }
+        val listed = HashSet<String>()
+        done(model) { s ->
+            if (s.query.text != "leo") return@done
+            val now = s.shown.mapTo(HashSet()) { it.key }
+            assertTrue("a card left the list: had $listed, now $now", now.containsAll(listed))
+            listed += now
+        }
+        assertTrue("the recent chats' card was listed at once", listed.isNotEmpty())
+        val end = model.state.value
+        assertTrue("the slow chats are counted: ${end.slowChats}", end.slowChats in 1..4)
+        assertTrue("every card listed is still there at the end: ${end.shown.size}", end.shown.mapTo(HashSet()) { it.key }.containsAll(listed))
+    }
+
     companion object {
         const val LATENCY_MS = 400L
         const val SETTLE = 250L

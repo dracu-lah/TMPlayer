@@ -16,6 +16,8 @@ import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.onNodeWithContentDescription
+import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.requestFocus
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performKeyInput
@@ -57,6 +59,8 @@ class TvSearchStreamingTest {
 
     private val words = "night harbour"
     private var state by mutableStateOf(GlobalSearchState())
+    private var text by mutableStateOf(words)
+    private var chats by mutableStateOf(emptyList<com.tmplayer.data.ChatSummary>())
 
     @After
     fun tearDown() {
@@ -64,13 +68,16 @@ class TvSearchStreamingTest {
         Motion.reduced = false
     }
 
+    /** A name of its own for each card, so each poster's description is one node. */
+    private fun nameOf(n: Long) = "Night.Harbour.${WORDS[((n - 1) % WORDS.size).toInt()]}.mkv"
+
     private fun card(n: Long) = ResultGroup(
         "video:$n",
         listOf(
             MediaItem(
-                chatId = n, messageId = n, fileId = n.toInt(), title = "Night.Harbour.Part$n.mkv",
+                chatId = n, messageId = n, fileId = n.toInt(), title = nameOf(n),
                 sizeBytes = 900L * 1024 * 1024, durationSec = 5_000, mimeType = "video/mp4",
-                thumbnailFileId = 0, miniThumbnail = null, date = n.toInt(), fileName = "Night.Harbour.Part$n.mkv",
+                thumbnailFileId = 0, miniThumbnail = null, date = n.toInt(), fileName = nameOf(n),
             ),
         ),
     )
@@ -81,14 +88,13 @@ class TvSearchStreamingTest {
         state = GlobalSearchState(query = GlobalSearch.parse(words), searching = true, chatsRead = 3, chatsTotal = 40)
         rule.setContent {
             TMPlayerTheme {
-                var text by remember { mutableStateOf(words) }
                 Column(Modifier.fillMaxSize().background(Tone.background).padding(top = TV_BAR_HEIGHT, end = Tv.SafeH)) {
                     TvSearchScreen(
                         state = state,
                         text = text,
                         onText = { text = it },
                         onSubmit = {},
-                        chats = emptyList(),
+                        chats = chats,
                         favourites = emptySet(),
                         recentSearches = emptyList(),
                         suggestions = emptyList(),
@@ -162,5 +168,62 @@ class TvSearchStreamingTest {
         rule.onNodeWithText("40 chats are slow to answer.").assertExists()
         rule.onNodeWithText("Retry").assertExists()
         rule.onAllNodesWithText("Nothing found", substring = true).assertCountEquals(0)
+    }
+
+    /**
+     * Mi TV, 2026-12-07: the first cards showed, then the titles, "Searching your chats" and the
+     * count came in over them and pushed them under the details strip for seconds, so they looked
+     * gone. With the remote on the keyboard the first row of posters stays wholly in the list.
+     */
+    @Test
+    fun `rows coming in over the cards never push the first row of posters out of sight`() {
+        open()
+        rule.runOnUiThread { state = state.copy(groups = (1L..6L).map(::card), searching = false, chatsRead = 1, chatsTotal = 40, stillSearching = true) }
+        rule.waitForIdle()
+        val first = GlobalSearch.titleOf(card(1))
+        rule.onNodeWithContentDescription(first).assertIsDisplayed()
+        assertWhollyInList(first)
+        // The chats row, a suggestion and the filters come in over the cards while chats are still read.
+        rule.runOnUiThread {
+            chats = (1L..6L).map { com.tmplayer.data.ChatSummary(100 + it, "Night Harbour Club $it", miniThumbnail = null, photoFileId = 0, kind = com.tmplayer.data.ChatKind.Channel) }
+            state = state.copy(
+                suggestions = listOf("Night Harbour Returns"), chatsRead = 9, slowChats = 2,
+                filters = com.tmplayer.data.SearchFilters(kind = com.tmplayer.data.SearchKind.Videos),
+            )
+        }
+        rule.waitForIdle()
+        rule.onNodeWithContentDescription(first).assertIsDisplayed()
+        assertWhollyInList(first)
+        // More cards and the end of the search: still there.
+        rule.runOnUiThread { state = state.copy(groups = (1L..12L).map(::card), chatsRead = 40, stillSearching = false, endReached = true) }
+        rule.waitForIdle()
+        rule.onNodeWithContentDescription(first).assertIsDisplayed()
+        assertWhollyInList(first)
+        rule.onAllNodesWithText("Nothing found", substring = true).assertCountEquals(0)
+    }
+
+    /** Cleared: no cards, and the list is back at its top with the field in sight. */
+    @Test
+    fun `clearing the words takes the list back to its top`() {
+        open()
+        rule.runOnUiThread {
+            chats = (1L..6L).map { com.tmplayer.data.ChatSummary(100 + it, "Night Harbour Club $it", miniThumbnail = null, photoFileId = 0, kind = com.tmplayer.data.ChatKind.Channel) }
+            state = state.copy(groups = (1L..6L).map(::card), searching = false, stillSearching = true, chatsRead = 9, slowChats = 2, suggestions = listOf("Night Harbour Returns"))
+        }
+        rule.waitForIdle()
+        assertWhollyInList(GlobalSearch.titleOf(card(1)))
+        rule.runOnUiThread { state = GlobalSearchState(); chats = emptyList(); text = "" }
+        rule.waitForIdle()
+        rule.onNodeWithTag("search-field-row").assertIsDisplayed()
+    }
+
+    private fun assertWhollyInList(description: String) {
+        val card = rule.onNodeWithContentDescription(description).fetchSemanticsNode().boundsInRoot
+        val list = rule.onNodeWithTag("search-results").fetchSemanticsNode().boundsInRoot
+        org.junit.Assert.assertTrue("card $card is wholly inside the list $list", card.top >= list.top - 1f && card.bottom <= list.bottom + 1f)
+    }
+
+    private companion object {
+        val WORDS = listOf("Alpha", "Bravo", "Charlie", "Delta", "Echo", "Foxtrot", "Golf", "Hotel", "India", "Juliet", "Kilo", "Lima")
     }
 }

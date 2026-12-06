@@ -31,6 +31,7 @@ import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.gestures.BringIntoViewSpec
 import androidx.compose.foundation.gestures.LocalBringIntoViewSpec
+import androidx.compose.foundation.gestures.scrollBy
 import androidx.compose.foundation.lazy.grid.GridItemSpan
 import androidx.compose.foundation.lazy.grid.LazyGridItemSpanScope
 import androidx.compose.foundation.lazy.grid.LazyGridState
@@ -253,6 +254,19 @@ internal fun TvSearchScreen(
     val full: LazyGridItemSpanScope.() -> GridItemSpan = { GridItemSpan(maxLineSpan) }
     // The states every result tile reads, collected once for the page rather than per tile.
     val tileShared = com.tmplayer.ui.components.rememberTileShared()
+    // Whether the remote is somewhere in the list (the field, a pill, a poster) rather than on the
+    // keyboard beside it: the list only scrolls by itself while the remote is not in it.
+    var remoteInList by remember { mutableStateOf(false) }
+    // The rows over the posters (titles, the chats being read, the count) come in after the first
+    // cards: on a television they pushed the cards under the details strip for seconds, and the
+    // cards looked gone (Mi TV, 2026-12-07). The first row of posters stays in sight instead.
+    val cardTail = (if (state.loadingMore) 1 else 0) + (if (state.moreFailed && !state.loadingMore) 1 else 0)
+    KeepCardsInSight(
+        grid = grid,
+        cards = if (text.isBlank()) 0 else shown.size,
+        tail = cardTail,
+        enabled = !remoteInList && !pageOpen,
+    )
     androidx.compose.runtime.CompositionLocalProvider(com.tmplayer.ui.components.LocalTileShared provides tileShared) {
     Row(Modifier.fillMaxSize().padding(start = TV_START, bottom = Tv.SafeV)) {
         // The keyboard is a column of its own beside the results, not the system's keyboard over
@@ -273,7 +287,9 @@ internal fun TvSearchScreen(
                 columns = GridCells.Fixed(COLUMNS),
                 state = grid,
                 modifier = Modifier.weight(1f).fillMaxWidth().keepTopInSight(grid).dropStaleArrowRepeats()
-                    .pageKeys(grid, pageTiles),
+                    .pageKeys(grid, pageTiles)
+                    .onFocusChanged { remoteInList = it.hasFocus }
+                    .testTag("search-results"),
                 // Under the top bar, which names the page and carries the clock, the field leads.
                 contentPadding = PaddingValues(end = Tv.SafeH, top = 4.dp, bottom = CARD_CLEARANCE),
                 horizontalArrangement = Arrangement.spacedBy(20.dp),
@@ -282,7 +298,7 @@ internal fun TvSearchScreen(
                 item(span = full, key = "field") {
                     Row(
                         // The row reaches as far as it did over the old grid, past the results' margin.
-                        Modifier.bleedEnd(Tv.SafeH - Tv.FocusClearance),
+                        Modifier.bleedEnd(Tv.SafeH - Tv.FocusClearance).testTag("search-field-row"),
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(16.dp),
                     ) {
@@ -728,6 +744,78 @@ internal object WholeInView {
             // Below the list: its foot at the list's foot.
             else -> foot - container
         }
+    }
+}
+
+/**
+ * While [enabled] (the remote is on the keyboard, not in the list) and [cards] posters are
+ * listed, the list scrolls the least that shows the first row of them whole: rows that come in
+ * over the posters later (the titles, "Searching your chats", the count) push the header up
+ * instead of the posters out of sight. With nothing listed it goes back to its top, so the field
+ * and the pills show again. [tail] counts the list's items after the posters.
+ */
+@Composable
+private fun KeepCardsInSight(grid: LazyGridState, cards: Int, tail: Int, enabled: Boolean) {
+    val clearance = with(LocalDensity.current) { CARD_CLEARANCE.toPx() }
+    val cardsNow by androidx.compose.runtime.rememberUpdatedState(cards)
+    val tailNow by androidx.compose.runtime.rememberUpdatedState(tail)
+    LaunchedEffect(grid, enabled, cards > 0) {
+        if (!enabled) return@LaunchedEffect
+        if (cards == 0) {
+            if (grid.firstVisibleItemIndex > 0 || grid.firstVisibleItemScrollOffset > 0) grid.scrollToItem(0)
+            return@LaunchedEffect
+        }
+        androidx.compose.runtime.snapshotFlow {
+            val info = grid.layoutInfo
+            val first = info.totalItemsCount - cardsNow - tailNow
+            if (first < 0 || cardsNow == 0) return@snapshotFlow 0f
+            val card = info.visibleItemsInfo.firstOrNull { it.index == first }
+            val last = info.visibleItemsInfo.lastOrNull()
+            CardsInSight.distance(
+                cardTop = card?.offset?.y?.toFloat(),
+                cardHeight = card?.size?.height?.toFloat(),
+                lastFoot = last?.let { (it.offset.y + it.size.height).toFloat() },
+                lastBefore = last != null && last.index < first,
+                viewportStart = info.viewportStartOffset.toFloat(),
+                viewportEnd = info.viewportEndOffset.toFloat(),
+                gap = info.mainAxisItemSpacing.toFloat(),
+                clearance = clearance,
+            )
+        }.collect { distance ->
+            if (distance > 0.5f) {
+                val _ = grid.scrollBy(distance)
+            }
+        }
+    }
+}
+
+/** [KeepCardsInSight]'s arithmetic, apart from composition so a test can ask it directly. */
+internal object CardsInSight {
+    /**
+     * How far down to scroll so the first row of posters, at [cardTop] and [cardHeight] (null when
+     * it is not laid out), stands whole above [viewportEnd] with [clearance] for its focus ring,
+     * never further than its top reaching [viewportStart]. A row not laid out yet and below the
+     * last item laid out ([lastBefore], whose foot is [lastFoot]) is first brought just into
+     * the list: the next layout says exactly how far. 0 when nothing needs to move.
+     */
+    fun distance(
+        cardTop: Float?,
+        cardHeight: Float?,
+        lastFoot: Float?,
+        lastBefore: Boolean,
+        viewportStart: Float,
+        viewportEnd: Float,
+        gap: Float,
+        clearance: Float,
+    ): Float {
+        if (viewportEnd <= viewportStart) return 0f
+        if (cardTop == null || cardHeight == null) {
+            if (!lastBefore || lastFoot == null) return 0f
+            return (lastFoot + gap + 1f - viewportEnd).coerceAtLeast(0f)
+        }
+        val over = cardTop + cardHeight + clearance - viewportEnd
+        if (over <= 0f) return 0f
+        return over.coerceAtMost((cardTop - viewportStart).coerceAtLeast(0f))
     }
 }
 
