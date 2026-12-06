@@ -46,6 +46,7 @@ import com.tmplayer.data.MediaItem
 import com.tmplayer.data.MediaMapper
 import com.tmplayer.data.ResultGroup
 import com.tmplayer.data.SearchChatType
+import com.tmplayer.data.SearchKind
 import com.tmplayer.data.SearchQuality
 import com.tmplayer.data.SearchSort
 import com.tmplayer.data.SeriesShelf
@@ -302,6 +303,14 @@ fun HidingFilter.message(state: GlobalSearchState): String = when (this) {
     HidingFilter.SmallClips -> L.searchHiddenBySmall
     HidingFilter.ChatType -> L.searchHiddenByType(state.filters.chatType.label)
     HidingFilter.Archived -> L.searchHiddenByArchived
+    HidingFilter.Kind -> L.searchHiddenByKind(state.filters.kind.label)
+}
+
+/** The kind chip's words: All, Videos, Shows. */
+val SearchKind.label: String get() = when (this) {
+    SearchKind.All -> L.browseFilterAll
+    SearchKind.Videos -> L.searchVideosHeading
+    SearchKind.Shows -> L.gridFilterShows
 }
 
 /**
@@ -315,15 +324,23 @@ fun searchStatus(state: GlobalSearchState): String? = when {
     // Chosen chats streamed one by one: how far it has got, rather than a spinner with no end.
     state.progress != null -> state.progress?.let { (read, total) -> L.searchProgress(read, total) }
     state.stillSearching -> L.searchStillSearching
-    state.partial && state.slowChats > 0 -> "${L.searchSomeFailed} ${L.searchSlowChats(state.slowChats)}"
-    state.partial -> L.searchSomeFailed
+    // Counted, so Try again that leaves a chat still refusing says how many are left, rather than
+    // the same words as before it was pressed (2026-12-06).
+    state.partial && state.slowChats > 0 -> "${failedLine(state)} ${L.searchSlowChats(state.slowChats)}"
+    state.partial -> failedLine(state)
     state.slowChats > 0 -> L.searchSlowChats(state.slowChats)
     else -> null
 }
 
-/** Whether the status line offers Try again: a failure, offline, chats that failed or were too slow. */
+private fun failedLine(state: GlobalSearchState): String =
+    if (state.failedChats > 0) L.searchFailedChats(state.failedChats) else L.searchSomeFailed
+
+/**
+ * Whether the status line offers Try again: a failure, offline, chats that failed or were too
+ * slow. Not while the next chats are being read: that read is still adding to the list.
+ */
 fun searchRetryable(state: GlobalSearchState): Boolean =
-    state.error != null || state.offline || (!state.busy && (state.partial || state.slowChats > 0))
+    state.error != null || state.offline || (!state.busy && !state.loadingMore && (state.partial || state.slowChats > 0))
 
 /**
  * How far a streamed search has got, 0 to 1, for a thin bar over the results; null when it is

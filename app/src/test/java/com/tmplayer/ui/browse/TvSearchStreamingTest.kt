@@ -17,6 +17,9 @@ import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.requestFocus
+import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.performKeyInput
+import androidx.compose.ui.test.pressKey
 import com.tmplayer.data.FormFactor
 import com.tmplayer.data.GlobalSearch
 import com.tmplayer.data.MediaItem
@@ -127,6 +130,28 @@ class TvSearchStreamingTest {
         rule.waitForIdle()
         rule.onNodeWithText(words).assertIsFocused()
         rule.onAllNodesWithText("Nothing found", substring = true).assertCountEquals(0)
+    }
+
+    @Test
+    fun `suggestions arriving never take the remote off the field, and Down walks suggestions, then filters with Clear filters first`() {
+        open()
+        rule.onNodeWithText(words).requestFocus()
+        rule.runOnUiThread {
+            state = state.copy(
+                searching = false, groups = listOf(card(1), card(2)), chatsRead = 40, endReached = true,
+                suggestions = listOf("Night Harbour Returns"),
+                filters = com.tmplayer.data.SearchFilters(kind = com.tmplayer.data.SearchKind.Videos),
+            )
+        }
+        rule.waitForIdle()
+        rule.onNodeWithText(words).assertIsFocused()
+        rule.onAllNodes(androidx.compose.ui.test.isRoot())[0].performKeyInput { pressKey(androidx.compose.ui.input.key.Key.DirectionDown) }
+        rule.waitForIdle()
+        rule.onNodeWithTag("search-suggestion").assertIsFocused()
+        rule.onAllNodes(androidx.compose.ui.test.isRoot())[0].performKeyInput { pressKey(androidx.compose.ui.input.key.Key.DirectionDown) }
+        rule.waitForIdle()
+        rule.onNodeWithTag("search-clear-filters").assertIsFocused()
+        rule.onNodeWithTag("search-kind-Videos").assertExists()
     }
 
     @Test

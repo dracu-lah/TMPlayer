@@ -478,6 +478,13 @@ class GarbageInputTest {
                 com.tmplayer.player.LanguageOrder.move(com.tmplayer.player.LanguageOrder.parse(text), text, text.length - 3)
                 com.tmplayer.player.LanguageOrder.add(emptyList(), text)
             }
+            survive("Fuzzy.matchTokens and SearchSuggestions", text) {
+                Fuzzy.matchTokens(text)
+                Fuzzy.score(text, "harbour 1x01")
+                Fuzzy.score("Harbour.S01E01.mkv", text)
+                SearchSuggestions.suggest(text, listOf(text, "Harbour Lights"), listOf(text))
+                SearchFilters.decode(text)
+            }
             survive("ChatSearch.spellings", text) {
                 ChatSearch.spellings(text)
                 ChatSearch.matches(text, text)

@@ -99,4 +99,64 @@ class FuzzyTest {
         val ranked = Fuzzy.rank(rows, "andor") { it.title }
         assertEquals(listOf(1, 3), ranked.map { it.id })
     }
+
+    // ---- the search page's tolerant matching (SRCH, 2026-12-06) ----
+
+    @Test
+    fun `every way of writing an episode is the same episode`() {
+        for (query in listOf("harbour 1x01", "harbour s1e1", "harbour S01E01", "harbour s01 e01", "harbour season 1 episode 1")) {
+            assertTrue(query, Fuzzy.score("Harbour.Lights.S01E01.1080p.mkv", query) > 0)
+            assertTrue(query, Fuzzy.score("Harbour Lights 1x01.mkv", query) > 0)
+        }
+        assertEquals(listOf("harbour", "s02e10"), Fuzzy.matchTokens("Harbour 2x10"))
+    }
+
+    @Test
+    fun `the next episode is not a typo of this one`() {
+        assertEquals(0, Fuzzy.score("Harbour S01E02.mkv", "s01e01"))
+        assertEquals(0, Fuzzy.score("Harbour 1x02.mkv", "1x01"))
+        // Nor a year one digit off.
+        assertEquals(0, Fuzzy.score("Blade Runner 2048", "2049"))
+    }
+
+    @Test
+    fun `numbers that are not episodes stay as written`() {
+        assertEquals(listOf("1920x1080", "s100e1", "x264"), Fuzzy.matchTokens("1920x1080 s100e1 x264"))
+        assertEquals(listOf("season", "one"), Fuzzy.matchTokens("season one"))
+    }
+
+    @Test
+    fun `dots, underscores and dashes are spaces`() {
+        assertTrue(Fuzzy.score("Night_Train-2019.mkv", "night train") > 0)
+        assertTrue(Fuzzy.score("night train", "Night.Train") > 0)
+    }
+
+    @Test
+    fun `accents are ignored both ways`() {
+        assertTrue(Fuzzy.score("Pokemon", "pokémon") > 0)
+        assertTrue(Fuzzy.score("Crème Brûlée", "creme brulee") > 0)
+    }
+
+    @Test
+    fun `right to left and emoji names match by their letters`() {
+        assertTrue(Fuzzy.score("סרט משפחתי 2019.mkv", "משפחתי") > 0)
+        assertTrue(Fuzzy.score("فيلم العائلة", "العائلة") > 0)
+        assertTrue(Fuzzy.score("🎬 Harbour 🌊", "harbour") > 0)
+        assertEquals("only emoji is no words, so anything answers", 1, Fuzzy.score("Harbour", "🎬🌊"))
+    }
+
+    @Test
+    fun `a hundred thousand characters of garbage never throw and answer quickly`() {
+        // Common Kotlin only: this file runs on Kotlin/JS too (core/js-test-sources.txt).
+        val random = kotlin.random.Random(7)
+        val garbage = buildString { repeat(100_000) { append(random.nextInt(0x3000).toChar()) } }
+        val start = kotlin.time.TimeSource.Monotonic.markNow()
+        Fuzzy.score(garbage, "harbour 1x01")
+        Fuzzy.score("Harbour S01E01", garbage)
+        Fuzzy.matchTokens(garbage)
+        Fuzzy.matchTokens("1x".repeat(50_000))
+        Fuzzy.matchTokens("season ".repeat(20_000))
+        val ms = start.elapsedNow().inWholeMilliseconds
+        assertTrue("took $ms ms", ms < 5_000)
+    }
 }

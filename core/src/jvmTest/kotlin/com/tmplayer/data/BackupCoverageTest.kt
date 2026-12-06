@@ -50,6 +50,8 @@ class BackupCoverageTest {
         "scan_then_jump",
         // An interface size being tried (WP-10): the size before it, until Keep. A change in progress on this device.
         "ui_scale_tentative",
+        // The search page's filter chips (SRCH): how this screen is used on this device, never carried.
+        "search_filters",
         // Hints, walkthroughs and notices already seen.
         "device_card_dismissed", "device_hint_shown", "first_video_tip_dismissed", "online_meta_invite_seen",
         "online_meta_notice_dismissed", "player_hint_seen", "tv_browse_hint_seen", "setup", "tour",

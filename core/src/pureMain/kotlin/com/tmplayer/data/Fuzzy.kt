@@ -40,17 +40,63 @@ object Fuzzy {
         normalize(text).split(' ').filter { it.isNotEmpty() }
 
     /**
+     * [tokens] with every way of writing an episode turned into one: "1x01", "S1E1", "s01 e01" and
+     * "season 1 episode 1" all read "s01e01", so a query typed one way finds a file named another.
+     * Season and episode numbers past 99 and 999 are left as written (a year, a resolution).
+     */
+    fun matchTokens(text: String): List<String> = episodeForm(tokens(text))
+
+    /** [words] (already [normalize]d) with the episode codes in one form; see [matchTokens]. */
+    internal fun episodeForm(words: List<String>): List<String> {
+        if (words.isEmpty()) return words
+        val out = ArrayList<String>(words.size)
+        var i = 0
+        while (i < words.size) {
+            val word = words[i]
+            val next = words.getOrNull(i + 1)
+            val afterNext = words.getOrNull(i + 2)
+            val afterThat = words.getOrNull(i + 3)
+            // "season 1 episode 2", "s01 e02": two or four words that are one code.
+            if (word == "season" && next != null && afterNext == "episode" && afterThat != null) {
+                val code = code(next, afterThat)
+                if (code != null) { out += code; i += 4; continue }
+            }
+            if (next != null && SEASON_ONLY.matches(word) && EPISODE_ONLY.matches(next)) {
+                val code = code(word.drop(1), next.drop(1))
+                if (code != null) { out += code; i += 2; continue }
+            }
+            out += oneCode(word) ?: word
+            i++
+        }
+        return out
+    }
+
+    /** "1x01" or "s1e1" as "s01e01"; null for any other word. */
+    private fun oneCode(word: String): String? {
+        CROSS.matchEntire(word)?.let { return code(it.groupValues[1], it.groupValues[2]) }
+        SEASON_EPISODE.matchEntire(word)?.let { return code(it.groupValues[1], it.groupValues[2]) }
+        return null
+    }
+
+    private fun code(season: String, episode: String): String? {
+        val s = season.toIntOrNull()?.takeIf { it in 0..99 && season.length <= 2 } ?: return null
+        val e = episode.toIntOrNull()?.takeIf { it in 0..999 && episode.length <= 3 } ?: return null
+        return "s" + s.toString().padStart(2, '0') + "e" + e.toString().padStart(2, '0')
+    }
+
+    /**
      * How well [candidate] answers [query], or zero when it does not.
      *
      * The scale is deliberately coarse: an exact word beats a prefix beats a substring beats a
      * near miss. Fine-grained scoring would only shuffle results that are all equally right.
+     * Episode codes count as one whatever their form ([matchTokens]).
      */
     fun score(candidate: String, query: String): Int {
-        val queryTokens = tokens(query)
+        val queryTokens = matchTokens(query)
         if (queryTokens.isEmpty()) return 1
-        val normalizedCandidate = normalize(candidate)
-        if (normalizedCandidate.isEmpty()) return 0
-        val candidateTokens = normalizedCandidate.split(' ').filter { it.isNotEmpty() }
+        val candidateTokens = matchTokens(candidate)
+        if (candidateTokens.isEmpty()) return 0
+        val normalizedCandidate = candidateTokens.joinToString(" ")
 
         var total = 0
         var matched = 0
@@ -67,7 +113,7 @@ object Fuzzy {
 
         // The whole query as one run of characters, which is what an exact search feels like.
         // Worth a large bonus so a true match sorts above everything that merely shares words.
-        if (normalizedCandidate.contains(normalize(query))) total += WHOLE_QUERY_BONUS
+        if (normalizedCandidate.contains(queryTokens.joinToString(" "))) total += WHOLE_QUERY_BONUS
         return total
     }
 
@@ -87,8 +133,10 @@ object Fuzzy {
         candidateToken.contains(queryToken) -> SUBSTRING
         // Only for words long enough that one wrong letter is a typo rather than a different
         // word: at three characters "the" and "she" are one edit apart and mean nothing alike.
+        // Nor for numbers and episode codes: "s01e02" one letter from "s01e01" is the next episode.
         queryToken.length >= MIN_TYPO_LENGTH &&
             candidateToken.length >= MIN_TYPO_LENGTH &&
+            !queryToken.any { it.isDigit() } &&
             nearlyEqual(candidateToken, queryToken) -> TYPO
         else -> 0
     }
@@ -143,6 +191,10 @@ object Fuzzy {
     }
 
     private val SPACES = Regex(" +")
+    private val CROSS = Regex("""(\d{1,2})x(\d{1,3})""")
+    private val SEASON_EPISODE = Regex("""s(\d{1,2})e(\d{1,3})""")
+    private val SEASON_ONLY = Regex("""s\d{1,2}""")
+    private val EPISODE_ONLY = Regex("""e\d{1,3}""")
 
     private const val EXACT = 4
     private const val PREFIX = 3

@@ -209,6 +209,9 @@ private val RECENT_SEARCHES = stringPreferencesKey("recent_searches")
 /** "Remember searches" in Settings: on unless switched off, and switching it off forgets them. */
 private val REMEMBER_SEARCHES = booleanPreferencesKey("remember_searches")
 
+/** The search page's filter chips, remembered on this device ([SearchFilters.encode], SRCH 2026-12-06). */
+private val SEARCH_FILTERS = stringPreferencesKey("search_filters")
+
 // The update check's memory, shared by the phone, the TV and the desktop. See [UpdateScheduler].
 private val UPDATE_NOTIFY = booleanPreferencesKey("update_notify")
 private val UPDATE_LAST_CHECK = longPreferencesKey("update_last_check")
@@ -2826,6 +2829,17 @@ class SettingsStore(private val prefs: DataStore<Preferences>) : AllowedChatsSou
 
     /** Whether searches are kept at all. */
     val rememberSearches: Flow<Boolean> = read { it[REMEMBER_SEARCHES] ?: true }
+
+    /**
+     * The search page's filters as this device last left them (SRCH): a filter is a choice about
+     * how this screen is used, so it stays on the device and the page shows a Clear filters chip
+     * whenever one is on, so it never hides results unseen.
+     */
+    val searchFilters: Flow<SearchFilters> = read { SearchFilters.decode(it[SEARCH_FILTERS]) }
+
+    suspend fun setSearchFilters(filters: SearchFilters) {
+        prefs.edit { if (filters.isDefault) it.remove(SEARCH_FILTERS) else it[SEARCH_FILTERS] = filters.encode() }
+    }
 
     /** Turning it off forgets what is kept, which is what somebody switching it off wants. */
     suspend fun setRememberSearches(value: Boolean) {

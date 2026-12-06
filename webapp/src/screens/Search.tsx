@@ -192,7 +192,7 @@ export function Search() {
                 </Show>
                 <Show when={found() && !results.loading && !found()!.tiles.length && !found()!.slowChats}>
                     <p class="muted">{t('search.none', { query: params.q!.trim() })}</p>
-                    {/* Not once the other chats were searched: the note offers that search. */}
+                    {/* "or search your other chats this once" only while that is still on offer, never after it ran. */}
                     <Show when={found()!.addedOnly && !everyChat()}>
                         <p class="muted">{t('search.none_added')}</p>
                     </Show>

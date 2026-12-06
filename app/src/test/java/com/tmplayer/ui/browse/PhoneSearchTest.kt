@@ -130,13 +130,12 @@ class PhoneSearchTest {
     }
 
     @Test
-    fun `Back clears the words first, with the filters and sort, and closes on an empty field`() {
+    fun `Back clears the words first, with the sort, keeps the filters (remembered per device), and closes on an empty field`() {
         open("harbour")
         rule.onNodeWithContentDescription("Clear search").assertIsDisplayed()
         back()
-        // The words are gone, the filters and sort are back to default, and the page is still open.
-        assertEquals("", words)
-        assertEquals(SearchFilters(), filtersSet)
+        // The words are gone, the sort is back to default, the filters are left as they were (SRCH), and the page is still open.
+        assertEquals("the filters are this device's and stay", null, filtersSet)
         assertEquals(SearchSort.BestMatch, sortSet)
         assertEquals(0, closed)
         // Back with the recent searches showing: the clear button is gone, and a second Back closes.

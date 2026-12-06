@@ -32,6 +32,8 @@ import com.tmplayer.data.SearchFilters
 import com.tmplayer.data.SearchIdentity
 import com.tmplayer.data.SearchQuery
 import com.tmplayer.data.SearchSort
+import com.tmplayer.data.SearchSuggestions
+import com.tmplayer.data.SeriesShelf
 import com.tmplayer.data.Td
 import com.tmplayer.data.TitleHit
 import com.tmplayer.online.PosterChoice
@@ -278,6 +280,17 @@ data class GlobalSearchState(
      */
     val slowChats: Int = 0,
     /**
+     * Chosen chats that refused the search (left, banned, private), counted so the line says how
+     * many are left after Try again rather than the same words for ever; 0 when not counted.
+     */
+    val failedChats: Int = 0,
+    /**
+     * Up to [SearchSuggestions.MAX] names the viewer already has that answer the
+     * words typed (SRCH): recent searches and the titles of videos the app has loaded. Local and
+     * instant, never asked of Telegram.
+     */
+    val suggestions: List<String> = emptyList(),
+    /**
      * The cards found in what this device already knew (the local half: chat listings, Continue
      * watching, downloads) that Telegram has not listed yet, by video id.
      */
@@ -319,6 +332,12 @@ data class GlobalSearchState(
 
     /** "Search my other chats" is on offer: the search is of the added chats and has not yet gone further. */
     val canSearchOthers: Boolean get() = addedOnly && !everyChat && !query.isEmpty && !offline
+
+    /**
+     * "Only the chats you added are searched ... or search your other chats this once": said under
+     * Nothing found only while that is true, never after the other chats were searched too.
+     */
+    val noneAddedNote: Boolean get() = addedOnly && !everyChat
 
     /** The search covered every chat because none was added yet: said above the results, with the way to choose. */
     val everyChatNote: Boolean get() = !addedOnly && !allChatsOn && !everyChat && !query.isEmpty && groups.isNotEmpty()
@@ -453,6 +472,66 @@ class GlobalSearchViewModel(
     @Volatile
     var chatList: List<ChatSummary> = emptyList()
 
+    /** The viewer's recent searches, for the suggestions as they type; empty under the kids lock. Set by the screen. */
+    @Volatile
+    var recentSearches: List<String> = emptyList()
+
+    /**
+     * Told the filters each time the viewer changes them ([setFilters]), so the screen keeps them
+     * in this device's settings; not told when [restoreFilters] puts kept ones back.
+     */
+    var onFiltersChanged: ((SearchFilters) -> Unit)? = null
+
+    private var suggestJob: Job? = null
+
+    /** What [knownTitles] were worked out from: the list (by size and ends) and the kids lock then. */
+    private data class TitlesKey(val size: Int, val first: String?, val last: String?, val gate: Set<Long>?)
+
+    /** The titles of [known] and [alsoKnown] for the suggestions, worked out once per list and lock ([TitlesKey]). */
+    @Volatile
+    private var titleCache: Pair<TitlesKey, List<String>>? = null
+
+    /**
+     * The names the suggestions are drawn from, through the kids lock as it is now (the same check
+     * the cards take): a locked chat's titles are never suggested, and a lock coming on or off
+     * works them out again rather than serving the ones from before.
+     */
+    private fun knownTitles(): List<String> {
+        val allowed = activeGate()
+        val items = known() + alsoKnown
+        val key = TitlesKey(items.size, items.firstOrNull()?.id, items.lastOrNull()?.id, allowed)
+        titleCache?.let { (k, titles) -> if (k == key) return titles }
+        val titles = items.asSequence()
+            .filter { KidsLock.allows(allowed, it.chatId) }
+            .map { item -> GlobalSearch.showOf(item) ?: SeriesShelf.tileTitle(item) }
+            .filter { it.isNotBlank() }
+            .distinct()
+            .take(SearchSuggestions.MAX_CANDIDATES)
+            .toList()
+        titleCache = key to titles
+        return titles
+    }
+
+    /** The suggestions for [text], off the main thread; a newer letter cancels the older ask. */
+    private fun suggest(text: String) {
+        suggestJob?.cancel()
+        if (!GlobalSearch.searchable(GlobalSearch.clean(text))) {
+            if (_state.value.suggestions.isNotEmpty()) _state.update { it.copy(suggestions = emptyList()) }
+            return
+        }
+        val recent = recentSearches
+        suggestJob = viewModelScope.launch {
+            val found = try {
+                withContext(work) { SearchSuggestions.suggest(text, knownTitles(), recent) }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (_: Exception) {
+                emptyList()
+            }
+            _state.update { it.copy(suggestions = found) }
+        }
+    }
+
     private var topicJob: Job? = null
 
     /** The words the topics on screen answer (or are being found for); blank for none. */
@@ -509,7 +588,7 @@ class GlobalSearchViewModel(
 
     /** Notes that [page] missed chats, for the line that says so. */
     private fun noteFailed(page: AllChatsPage) {
-        if (page.failedChats > 0) _state.update { it.copy(partial = true) }
+        if (page.failedChats > 0) _state.update { it.copy(partial = true, failedChats = it.failedChats + page.failedChats) }
     }
 
     // ---- chosen chats, streamed (2026-12-06: "it does not appear, and after a few seconds it shows") ----
@@ -635,7 +714,7 @@ class GlobalSearchViewModel(
         )
         missedFailed = missedFailed + read.failed
         missedSlow = missedSlow + read.slow
-        _state.update { it.copy(slowChats = missedSlow.size, partial = missedFailed.isNotEmpty(), floodWait = 0) }
+        _state.update { it.copy(slowChats = missedSlow.distinct().size, partial = missedFailed.isNotEmpty(), failedChats = missedFailed.distinct().size, floodWait = 0) }
         val first = read.firstError
         if (read.answered == 0 && first != null && read.slow.isEmpty() && _state.value.shown.isEmpty()) throw first
         val page = AllChatsPage(
@@ -661,8 +740,13 @@ class GlobalSearchViewModel(
         missedFailed = emptyList()
         missedSlow = emptyList()
         job?.cancel()
+        // A page being read when Try again was pressed is let go with the job: its spinner goes
+        // too, or "Searching your chats" stood over the list for good (2026-12-06).
         _state.update {
-            it.copy(stillSearching = true, partial = false, slowChats = 0, chatsRead = (it.chatsRead - chats.size).coerceAtLeast(0))
+            it.copy(
+                stillSearching = true, loadingMore = false, partial = false, slowChats = 0, failedChats = 0,
+                chatsRead = (it.chatsRead - chats.size).coerceAtLeast(0),
+            )
         }
         job = viewModelScope.launch {
             try {
@@ -677,7 +761,7 @@ class GlobalSearchViewModel(
                 _state.update { it.copy(stillSearching = false, offline = true) }
             } catch (_: Exception) {
                 missedFailed = chats
-                _state.update { it.copy(stillSearching = false, partial = true) }
+                _state.update { it.copy(stillSearching = false, partial = true, failedChats = chats.size) }
             }
         }
     }
@@ -728,6 +812,8 @@ class GlobalSearchViewModel(
                     s.copy(
                         groups = s.groups.filter { g -> g.copies.all { KidsLock.allows(allowed, it.chatId) } },
                         topics = s.topics.filter { KidsLock.allows(allowed, it.chatId) },
+                        // Worked out before the lock: dropped, the next letter asks again through it.
+                        suggestions = emptyList(),
                     )
                 }
             }
@@ -735,7 +821,10 @@ class GlobalSearchViewModel(
     }
 
     /** The text changed: local matches now, Telegram after the settle. Blank clears it all. */
-    fun type(text: String) = start(text, settle = settleMs)
+    fun type(text: String) {
+        start(text, settle = settleMs)
+        suggest(text)
+    }
 
     /**
      * The keyboard's search key, or a recent search picked: Telegram at once, and remembered.
@@ -759,6 +848,16 @@ class GlobalSearchViewModel(
 
     fun setFilters(filters: SearchFilters) {
         val before = _state.value.filters
+        applyFilters(filters)
+        if (filters != before) onFiltersChanged?.let { tell -> val _ = runCatching { tell(filters) } }
+    }
+
+    /** The filters this device kept ([onFiltersChanged]), put back as the page opens; nothing is told back. */
+    fun restoreFilters(filters: SearchFilters) = applyFilters(filters)
+
+    private fun applyFilters(filters: SearchFilters) {
+        val before = _state.value.filters
+        if (filters == before) return
         _state.update { it.copy(filters = filters) }
         if (filters.serverSide != before.serverSide && !_state.value.query.isEmpty) start(_state.value.query.text, settle = 0, force = true)
     }
@@ -1048,6 +1147,8 @@ class GlobalSearchViewModel(
             // The titles stay up until the new words' own answer replaces them ([findTitles]).
             titles = now.titles,
             titleLookup = now.titleLookup,
+            // Kept until the new words' own suggestions replace them, so the row never blinks out between letters.
+            suggestions = now.suggestions,
             watching = now.watching,
         )
         val key = keyOf(query, now.filters)
@@ -1215,7 +1316,7 @@ class GlobalSearchViewModel(
                 order = chosenOrder()
                 missedFailed = emptyList()
                 missedSlow = emptyList()
-                _state.update { it.copy(chatsRead = 0, chatsTotal = order.size, slowChats = 0, partial = false) }
+                _state.update { it.copy(chatsRead = 0, chatsTotal = order.size, slowChats = 0, failedChats = 0, partial = false) }
                 val round = streamRound(query, filters, order, untilEnough = true, first = true)
                 cursor = cursorAfter(0, round.read)
                 val page = round.page.copy(cursor = cursor)
