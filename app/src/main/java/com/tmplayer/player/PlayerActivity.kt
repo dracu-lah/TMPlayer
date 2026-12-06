@@ -8157,6 +8157,15 @@ class PlayerActivity : FragmentActivity(), TrackPickerHost {
                 }
             }
             KeyEvent.KEYCODE_DPAD_UP, KeyEvent.KEYCODE_DPAD_DOWN -> {
+                // With the row up and the remote on the play disc, Up is the engine chip's, whatever
+                // is offered: the chip is reached only from the disc (T9), and an offer taking that
+                // Up left it out of reach (Mi TV, 2026-12-06).
+                if (event.keyCode == KeyEvent.KEYCODE_DPAD_UP && FormFactor.isTv(this) && controlsUp &&
+                    statusOverlay.visibility != View.VISIBLE && controls?.upReachesEngineChip() == true
+                ) {
+                    controls?.focusEngineChip()
+                    return true
+                }
                 // Up while "Back to" is offered takes it, row up or down: a key that otherwise
                 // only raises the row, so Left, Right and OK keep 1.16.0's meanings. The chip's
                 // second line says so.

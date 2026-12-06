@@ -1348,6 +1348,14 @@ class PlayerControls(
         poke()
     }
 
+    /**
+     * Whether Up now belongs to the engine chip: a television, the row up, the remote on the play
+     * disc and the chip shown. The activity asks before an offer ("Back to", the subtitle offer)
+     * takes Up, so the chip is always one Up above the disc (Mi TV, 2026-12-06: Up from the play
+     * button never reached it).
+     */
+    fun upReachesEngineChip(): Boolean = isTv && visible && centerPlay.isFocused && engineChip.visibility == View.VISIBLE
+
     /** The chip's label in force, or null while it is hidden: for the tests and the screenshots. */
     val engineChipLabel: String? get() = engineChip.takeIf { it.visibility == View.VISIBLE }?.text?.toString()
 
