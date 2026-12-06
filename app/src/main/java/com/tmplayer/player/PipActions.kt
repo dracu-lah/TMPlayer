@@ -26,6 +26,9 @@ object PipActions {
     const val ACTION = "com.tmplayer.player.PIP_ACTION"
     private const val EXTRA_KIND = "kind"
 
+    /** The corner window draws its buttons at 24 dp; the bitmap is made at the screen's density. */
+    private const val ICON_DP = 24f
+
     enum class Kind { Back, PlayPause, Forward }
 
     /** Whether this Android draws no buttons of its own in the corner window: 8, 9 and 10. */
@@ -51,19 +54,26 @@ object PipActions {
         val forward = L.notifySeekForward(seekMs / 1000)
         val middle = if (playing) L.commonPause else L.commonPlay
         return listOf(
-            action(context, Kind.Back, R.drawable.ic_seek_back, back),
-            action(context, Kind.PlayPause, if (playing) R.drawable.ic_notify_pause else R.drawable.ic_notify_resume, middle),
-            action(context, Kind.Forward, R.drawable.ic_seek_forward, forward),
+            action(context, Kind.Back, seekIcon(context, false, seekMs), back),
+            action(context, Kind.PlayPause, Icon.createWithResource(context, if (playing) R.drawable.ic_notify_pause else R.drawable.ic_notify_resume), middle),
+            action(context, Kind.Forward, seekIcon(context, true, seekMs), forward),
         )
     }
 
-    private fun action(context: Context, kind: Kind, icon: Int, label: String): RemoteAction {
+    /** The arrow with the step's figure in it, drawn like the row's button ([SkipGlyph]); the bare arrow if it cannot be drawn. */
+    private fun seekIcon(context: Context, forward: Boolean, seekMs: Long): Icon {
+        val px = (ICON_DP * context.resources.displayMetrics.density).toInt().coerceAtLeast(1)
+        val bitmap = runCatching { SkipGlyph.bitmap(context, forward, (seekMs / 1000).toInt(), px) }.getOrNull()
+        return if (bitmap != null) Icon.createWithBitmap(bitmap) else Icon.createWithResource(context, if (forward) R.drawable.ic_seek_forward else R.drawable.ic_seek_back)
+    }
+
+    private fun action(context: Context, kind: Kind, icon: Icon, label: String): RemoteAction {
         // Package scoped and immutable: nothing outside the app can fire it or change what it carries.
         val intent = Intent(ACTION).setPackage(context.packageName).putExtra(EXTRA_KIND, kind.ordinal)
         val pending = PendingIntent.getBroadcast(
             context, kind.ordinal, intent, PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
         )
-        return RemoteAction(Icon.createWithResource(context, icon), label, label, pending)
+        return RemoteAction(icon, label, label, pending)
     }
 
     /** Which button a broadcast says was pressed, or null for anything else (a bad extra, another action). */

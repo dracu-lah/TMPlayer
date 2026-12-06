@@ -2309,8 +2309,8 @@ class PlayerActivity : FragmentActivity(), TrackPickerHost {
             // A long press on it opens every shape as a page (T5); More carries no second line for them.
             onShapes = { controls?.let { showShapesPage(it.shapeAnchor()) } },
             onLock = ::lockScreen,
-            // Back and forward beside play (R5): ten seconds each way, the figure on the button.
-            onSeekButton = { forward -> jumpFromRemote(forward, fixedStepMs = Skip.BUTTON_MS) },
+            // Back and forward beside play (R5): the "Double tap to jump" step on a phone, ten on a television, the figure on the button.
+            onSeekButton = { forward -> jumpFromRemote(forward, fixedStepMs = seekButtonMs()) },
             // Icons only (user, 2026-11-19): the words under the six icons ([ControlLabels]) are not
             // shown on any opening; [showLabels] stays at its default, false.
             onBack = ::finish,
@@ -5994,6 +5994,7 @@ class PlayerActivity : FragmentActivity(), TrackPickerHost {
          * a phone, and the file's defaults on a series being watched for the first time.
          */
         override fun onTracksChanged(tracks: Tracks) {
+            controls?.setSubtitlesOn(tracks.groups.any { it.type == C.TRACK_TYPE_TEXT && it.isSelected })
             if (!tracks.isEmpty) markStart("tracks known", STAGE_TRACKS)
             // What the file declares, for the badges on its details page (T8). Cheap, once per listing.
             // Not for Telegram's lighter copy, whose picture is not the upload the page is about.
@@ -8852,8 +8853,8 @@ class PlayerActivity : FragmentActivity(), TrackPickerHost {
     /** A press on one of the corner window's buttons: the same jumps as the row's, and play or pause. */
     private fun onPipButton(kind: PipActions.Kind) {
         when (kind) {
-            PipActions.Kind.Back -> skipBy(-Skip.BUTTON_MS)
-            PipActions.Kind.Forward -> skipBy(Skip.BUTTON_MS)
+            PipActions.Kind.Back -> skipBy(-seekButtonMs())
+            PipActions.Kind.Forward -> skipBy(seekButtonMs())
             // The row's own toggle (PB2-14): an ended video starts again, the pause bookkeeping holds,
             // and a press while buffering pauses rather than calling play() on a player already asked to play.
             PipActions.Kind.PlayPause -> togglePlayback()
@@ -8920,7 +8921,7 @@ class PlayerActivity : FragmentActivity(), TrackPickerHost {
         }
         // Back, play or pause and forward, drawn by the window itself on Android 8 to 10 only.
         // Asked to play, buffering included, shows Pause: what a press of it would do (PB2-14).
-        PipActions.apply(builder, this, playing = playing?.let { it.playWhenReady && it.playbackState != Player.STATE_ENDED } == true)
+        PipActions.apply(builder, this, playing = playing?.let { it.playWhenReady && it.playbackState != Player.STATE_ENDED } == true, seekMs = seekButtonMs())
         return builder.build()
     }
 
@@ -8953,8 +8954,12 @@ class PlayerActivity : FragmentActivity(), TrackPickerHost {
     // ---- the phone's extras: settings, overflow, lock, next up --------------------------------
 
     /** Hands the viewer's touch settings to everything that reads them. */
+    /** The step of the back and forward buttons beside play, and of the corner window's: [Skip.buttonMs]. */
+    private fun seekButtonMs(): Long = Skip.buttonMs(touchPrefs.doubleTapMs, FormFactor.isTv(this))
+
     private fun applyTouchPrefs() {
         gestures?.prefs = touchPrefs
+        controls?.setSeekStep(Skip.buttonSeconds(touchPrefs.doubleTapMs, FormFactor.isTv(this)))
         feedback?.hapticsEnabled = touchPrefs.haptics
         controls?.haptics = touchPrefs.haptics
         // The notification's seek buttons carry the double tap amount (WP-36).

@@ -123,6 +123,11 @@ class PlayerControls(
      */
     private val seekBack: ImageButton = root.findViewById(R.id.center_seek_back)
     private val seekForward: ImageButton = root.findViewById(R.id.center_seek_forward)
+    private val seekBackText: TextView = root.findViewById(R.id.center_seek_back_text)
+    private val seekForwardText: TextView = root.findViewById(R.id.center_seek_forward_text)
+
+    /** The seconds each skip button jumps, drawn inside its arrow and spoken in its name ([Skip.buttonSeconds]). */
+    private var seekSeconds = SKIP_SECONDS
 
     /** Each labelled button's word, in the order of [labelledButtons]. */
     private val labelViews: Map<View, TextView> = mapOf(
@@ -954,6 +959,8 @@ class PlayerControls(
             nextEpisodeButton,
             more,
             centerPlay,
+            seekBack,
+            seekForward,
         )
     }
 
@@ -995,17 +1002,10 @@ class PlayerControls(
             R.id.control_tv_next_episode to L.playerNextEpisode,
             R.id.control_episodes to L.episodesTitle,
             R.id.control_copy to L.playerCopies,
-            R.id.center_seek_back to L.playerSkipBackButton(SKIP_SECONDS),
-            R.id.center_seek_forward to L.playerSkipForwardButton(SKIP_SECONDS),
         )
         for ((id, name) in names) root.findViewById<View>(id)?.contentDescription = name
-        // The figure sits inside the arrow's circle, so it keeps its size whatever the system font is.
-        for (id in listOf(R.id.center_seek_back_text, R.id.center_seek_forward_text)) {
-            root.findViewById<TextView>(id).apply {
-                text = L.messages.formatter.number(SKIP_SECONDS)
-                setTextSize(android.util.TypedValue.COMPLEX_UNIT_PX, (if (isTv) SEEK_FIGURE_TV_DP else SEEK_FIGURE_DP) * resources.displayMetrics.density)
-            }
-        }
+        // The figure is fitted to the arrow's circle by SeekFigureView, so it keeps its place whatever the system font is.
+        setSeekStep(seekSeconds)
         val words = mapOf(
             R.id.label_subtitles to L.playerSubtitles,
             R.id.label_audio to L.playerLabelSound,
@@ -1030,6 +1030,30 @@ class PlayerControls(
             word.visibility = if (show) View.VISIBLE else View.GONE
         }
         if (show) hideTip()
+    }
+
+    /**
+     * Sets the step the back and forward buttons show and name: the real jump (the "Double tap to
+     * jump" choice on a phone, ten on a television). A number outside 1 to [SEEK_STEP_MAX] reads as ten,
+     * so the glyph is never blank or three digits wide.
+     */
+    fun setSeekStep(seconds: Int) {
+        seekSeconds = if (seconds in 1..SEEK_STEP_MAX) seconds else SKIP_SECONDS
+        val figure = L.messages.formatter.number(seekSeconds)
+        seekBackText.text = figure
+        seekForwardText.text = figure
+        describe(seekBack, L.playerSkipBackButton(seekSeconds))
+        describe(seekForward, L.playerSkipForwardButton(seekSeconds))
+    }
+
+    /**
+     * Says whether a subtitle track is showing as the Subtitles button's STATE ("On", "Off"), so a screen
+     * reader reads "Subtitles, Off" and not only "Subtitles": the picture says it to a sighted viewer, the
+     * button's name alone says nothing. The name stays "Subtitles", which the long press tip shows too.
+     */
+    fun setSubtitlesOn(on: Boolean) {
+        val button = container.findViewById<View>(R.id.control_subtitles) ?: return
+        androidx.core.view.ViewCompat.setStateDescription(button, if (on) L.commonOn else L.commonOff)
     }
 
     private fun describe(view: View?, text: String) {
@@ -1814,14 +1838,12 @@ class PlayerControls(
         /** The seconds the back and forward buttons name and jump ([Skip.BUTTON_MS]). */
         const val SKIP_SECONDS = (Skip.BUTTON_MS / 1000).toInt()
 
+        /** The largest step the figure can carry: two digits fit the arrow's circle. */
+        const val SEEK_STEP_MAX = 99
+
         /** How long a stall lasts before a screen reader is told "Buffering": short ones stay silent. */
         const val BUFFERING_SPOKEN_MS = 500L
 
-        /** The figure inside the skip buttons' arrow, in dp (not sp: it must stay inside the circle). */
-        const val SEEK_FIGURE_DP = 10f
-
-        /** The same on a television, where nothing is under 14 (the circle is 48 dp, the figure two digits). */
-        const val SEEK_FIGURE_TV_DP = 14f
 
         /** [fitRow]'s last step: both pills as their glyphs alone and speed gone. */
         const val LAST_ROW_STEP = 4
