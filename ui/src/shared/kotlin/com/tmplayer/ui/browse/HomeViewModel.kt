@@ -253,13 +253,18 @@ class HomeViewModel(
     private val connected: Flow<Boolean> = Td.connected,
     /** Milliseconds that only go forward, for the budgets' pauses; the tests pass their virtual clock. */
     private val clock: () -> Long = { System.nanoTime() / 1_000_000 },
+    /**
+     * Whether Telegram has accepted the session. Home drawn from the disk before it (EarlyHome)
+     * holds every fetch until it is true; a Home only ever drawn signed in keeps the default.
+     */
+    signedIn: () -> Boolean = { true },
 ) : ViewModel(com.tmplayer.platform.JobFailures.viewModelScope("Home")) {
 
     /**
      * Every TDLib fetch Home makes, run to a budget ([HomeFetches]). Declared ahead of `init`,
      * whose collectors use it.
      */
-    private val fetches = HomeFetches(viewModelScope, PARALLEL, clock)
+    private val fetches = HomeFetches(viewModelScope, PARALLEL, clock, signedIn = signedIn)
 
     /**
      * True when Home has been waiting a few seconds with nothing coming back: Home shows what it
@@ -385,6 +390,14 @@ class HomeViewModel(
     /** The chats whose grid Home has prefetched this run, at most [PREFETCH_CHATS] of them. */
     private val prefetched = java.util.Collections.synchronizedSet(mutableSetOf<Long>())
     @Volatile private var recentFailed = false
+
+    private val _live = MutableStateFlow(false)
+
+    /**
+     * True once Telegram has answered for a row of this run: until then what Home shows is the last
+     * run's rows from the disk ([HomeCache]), and a thin line says it is being brought up to date.
+     */
+    val live: StateFlow<Boolean> = _live.asStateFlow()
 
     private val _refreshing = MutableStateFlow(false)
 
@@ -530,10 +543,22 @@ class HomeViewModel(
             // Written moments ago (the desktop builds Home again on every visit): good as it is.
             // Otherwise each row is asked again as Home asks for it ([fill]), within its budget.
             val age = System.currentTimeMillis() - snapshot.savedAt
-            if (age in 0 until STALE_MS) {
+            if (com.tmplayer.data.HomeCacheRules.isFresh(snapshot.savedAt, System.currentTimeMillis(), STALE_MS)) {
                 refreshedAt = clock() - age
+                // Good as it is: no "updating" line over it.
+                _live.value = true
                 snapshot.loaded.keys.forEach { fetches.answered("chat:$it") }
                 if (snapshot.recent != null) fetches.answered("recent")
+            }
+            // The viewer's size limits as they are now, once Settings has been read: a limit changed
+            // since the rows were written (Hide small clips) holds for the cached rows too, and a
+            // fresh row that has landed meanwhile is already within it (UX2).
+            viewModelScope.launch {
+                val (min, max) = runCatching { sizeLimits() }.getOrDefault(SizeFilter.DEFAULT_MIN to SizeFilter.DEFAULT_MAX)
+                val floor = SizeFilter.homeMin(min)
+                val keep = { item: MediaItem -> SizeFilter.matches(item.sizeBytes, floor, max) }
+                _loaded.update { com.tmplayer.data.HomeCacheRules.within(it, keep) }
+                _recent.update { com.tmplayer.data.HomeCacheRules.within(it, keep) }
             }
         }
         viewModelScope.launch {
@@ -776,6 +801,7 @@ class HomeViewModel(
         freshWallAt = System.currentTimeMillis()
         if (firstFresh) return
         firstFresh = true
+        _live.value = true
         com.tmplayer.data.PerfLog.mark("home first fresh row", com.tmplayer.data.PerfLog.processStart)
     }
 

@@ -30,6 +30,12 @@ internal class HomeFetches(
     /** Milliseconds on a clock that only goes forward; the tests' virtual one in the tests. */
     private val clock: () -> Long,
     private val stallMs: Long = STALL_MS,
+    /**
+     * Whether Telegram has accepted the session. Home drawn from the disk before that (EarlyHome)
+     * asks for its rows at once, and each fetch waits here, outside the budget and outside the
+     * stall clock: waiting for TDLib to open its database is not Telegram being slow.
+     */
+    private val signedIn: () -> Boolean = { true },
 ) {
     /** What one fetch came to. */
     sealed class Outcome {
@@ -187,6 +193,10 @@ internal class HomeFetches(
             var outcome: Outcome = Outcome.Failed()
             try {
                 if (waitMs > 0) delay(waitMs)
+                while (!signedIn()) {
+                    lastProgress = clock()
+                    delay(SIGNED_IN_POLL_MS)
+                }
                 before?.invoke()
                 gate.withPermit {
                     entry.running = true
@@ -255,6 +265,8 @@ internal class HomeFetches(
         watchdog = scope.launch {
             while (pending > 0) {
                 delay(WATCH_TICK_MS)
+                // Not signed in yet: the wait is TDLib's start, not a slow answer.
+                if (!signedIn()) lastProgress = clock()
                 // Only a row still missing counts: a refresh of rows on screen taking its time is
                 // nobody's wait, and saying "slow" for it would cry wolf.
                 val missing = entries.values.any { it.job != null && it.answeredAt < 0 }
@@ -273,6 +285,9 @@ internal class HomeFetches(
         const val STALL_MS = 4_000L
 
         private const val WATCH_TICK_MS = 500L
+
+        /** How often a fetch asked before sign in looks again (a cheap read of a flag). */
+        private const val SIGNED_IN_POLL_MS = 100L
 
         /** The pauses before each retry of a failed fetch; past the last it stays failed until asked again. */
         val RETRY_WAITS_MS = longArrayOf(5_000, 20_000, 60_000)
