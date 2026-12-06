@@ -243,6 +243,7 @@
     "holds_photos": "{count, plural, one {It holds # photo.} other {It holds # photos.}}",
     "jump_back_in": "Jump back in",
     "larger_posters": "Larger posters",
+    "link_other_chat": "That link is to a post in another chat. Search every chat to open it.",
     "loading_chats": "Loading your chats…",
     "mark_watched_detail": "Moves it to your Watched list",
     "mark_watched_message": "\"{title}\" goes to Watched, and Continue watching forgets where you stopped. Nothing is deleted from Telegram.",

@@ -42,6 +42,39 @@ object ChatSearch {
     /** Single words tried after the whole query, longest first. */
     const val MAX_WORDS = 3
 
+    /** Longest text read as a link: a pasted post link is a few dozen characters, nothing longer is parsed. */
+    const val MAX_LINK = 2_000
+
+    /** `t.me/c/<number>` links name a channel by its number; Telegram's chat id for it is `-(this + number)`. */
+    private const val CHANNEL_BASE = 1_000_000_000_000L
+
+    /** The post link typed or pasted into the box, or null for anything else (words, an invite, garbage, text too long to be one). */
+    fun linkIn(raw: String): TgLink.Post? =
+        if (raw.length > MAX_LINK) null else TelegramLinks.parse(raw) as? TgLink.Post
+
+    /**
+     * The chat a post link names when it says so itself (`t.me/c/<number>/<post>`); null for a
+     * public `t.me/<username>/<post>`, whose chat only Telegram can say, and for a number that is
+     * no channel's.
+     */
+    fun chatOf(link: TgLink.Post): Long? =
+        link.channelId?.takeIf { it in 1 until CHANNEL_BASE }?.let { -(CHANNEL_BASE + it) }
+
+    /** Whether [item] is the message [link] points to: links count Telegram's own numbers, TDLib's are those shifted up 20 bits. */
+    fun isPostOf(item: MediaItem, link: TgLink.Post): Boolean =
+        item.messageId == link.messageId || (link.messageId in 1 until (1L shl 43) && item.messageId == link.messageId shl 20)
+
+    /**
+     * The video of [link] among [known], when the link names [chatId] itself: what the chat already
+     * holds, shown without asking Telegram. A public link is never matched by its number alone,
+     * since another chat has a post of that number too.
+     */
+    fun byLink(known: List<MediaItem>, chatId: Long, link: TgLink.Post, topicId: Int = 0): List<MediaItem> {
+        if (chatOf(link) != chatId) return emptyList()
+        val hit = known.firstOrNull { it.chatId == chatId && isPostOf(it, link) && (topicId == 0 || it.topicId == topicId) }
+        return listOfNotNull(hit)
+    }
+
     /** The query tidied as the search across chats tidies it: trimmed, single spaced, at most 80 characters. */
     fun clean(raw: String): String = GlobalSearch.clean(raw)
 
@@ -141,6 +174,8 @@ data class ChatSearchAnswer(
     val canGoDeeper: Boolean = false,
     /** The last thing asked failed outright (nothing at all could be read): Try again. */
     val failed: Throwable? = null,
+    /** What a pasted post link came to when it listed nothing. */
+    val link: ChatSearchLink = ChatSearchLink.None,
 )
 
 /** One page of a chat's history, read back from [ChatHistoryPage.next]. */
@@ -165,6 +200,27 @@ interface ChatSearchSource {
 
     /** False when Telegram cannot be reached now. */
     suspend fun online(): Boolean
+
+    /**
+     * Where [link] leads, through Telegram's read-only link lookup (`getMessageLinkInfo`, nothing is
+     * joined or written); null when this source cannot look links up. Throws when the lookup fails.
+     */
+    suspend fun post(link: TgLink.Post): ResolvedPost? = null
+}
+
+/** A post link resolved: the chat it is in (0 when Telegram would not say) and its video, if it holds one. */
+data class ResolvedPost(val chatId: Long, val video: MediaItem?)
+
+/** Why a pasted post link answered with no video in the chat that was searched. */
+enum class ChatSearchLink {
+    /** The text was no link, or the link's video is listed. */
+    None,
+
+    /** The link is to a post in another chat: the search across chats opens it. */
+    OtherChat,
+
+    /** The post is gone, holds no video, or the link is wrong. */
+    NotFound,
 }
 
 /**
@@ -187,7 +243,13 @@ class ChatSearchRun(
 ) {
     val query: String = ChatSearch.clean(typed)
 
-    private var items: List<MediaItem> = ChatSearch.local(known, chatId, query, topicId)
+    /** A post link in the box: it is looked up, never sent to Telegram's word search as text. */
+    private val link: TgLink.Post? = ChatSearch.linkIn(typed)
+    private var linkNote = ChatSearchLink.None
+    private var linkFailure: Throwable? = null
+
+    private var items: List<MediaItem> =
+        if (link != null) ChatSearch.byLink(known, chatId, link, topicId) else ChatSearch.local(known, chatId, query, topicId)
     private var how = ChatSearchHow.Local
     private var spelling = ""
     private var cursors = MediaCursors()
@@ -214,6 +276,7 @@ class ChatSearchRun(
      * Search deeper reads on; offline it is what TDLib keeps on this device.
      */
     suspend fun first(): ChatSearchAnswer {
+        if (link != null) return openLink(link)
         if (query.isEmpty()) return answer().copy(endReached = true)
         if (!source.online()) {
             how = ChatSearchHow.Offline
@@ -235,6 +298,43 @@ class ChatSearchRun(
                 answer().copy(failed = failure)
             }
         }
+    }
+
+    /**
+     * A pasted post link: its video when the chat already holds it, else one read-only lookup of
+     * the link. A link to another chat, a post that is gone and a post with no video list nothing
+     * and say which ([ChatSearchAnswer.link]).
+     */
+    private suspend fun openLink(link: TgLink.Post): ChatSearchAnswer {
+        how = ChatSearchHow.Server
+        serverDone = true
+        if (items.isNotEmpty()) return answer()
+        val own = ChatSearch.chatOf(link)
+        if (own != null && own != chatId) {
+            linkNote = ChatSearchLink.OtherChat
+            return answer()
+        }
+        if (!source.online()) {
+            how = ChatSearchHow.Offline
+            linkFailure = com.tmplayer.platform.IOException(Failures.OFFLINE)
+            return answer()
+        }
+        val resolved = try {
+            source.post(link)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            linkFailure = e
+            return answer()
+        }
+        val video = resolved?.video
+        when {
+            resolved == null || (resolved.chatId == 0L && video == null) -> linkNote = ChatSearchLink.NotFound
+            resolved.chatId != chatId -> linkNote = ChatSearchLink.OtherChat
+            video == null || (topicId != 0 && video.topicId != topicId) -> linkNote = ChatSearchLink.NotFound
+            else -> items = listOf(video)
+        }
+        return answer()
     }
 
     /**
@@ -340,7 +440,9 @@ class ChatSearchRun(
         const val PENDING_ALBUM_VIDEOS = 200
     }
 
-    private fun answer(): ChatSearchAnswer = when (how) {
+    private fun answer(): ChatSearchAnswer = if (link != null) {
+        ChatSearchAnswer(items, how, endReached = true, failed = linkFailure, link = linkNote)
+    } else when (how) {
         ChatSearchHow.Server -> ChatSearchAnswer(items, how, endReached = serverDone)
         ChatSearchHow.Local -> ChatSearchAnswer(items, how, endReached = false)
         else -> ChatSearchAnswer(items, how, endReached = true, scanned = scanned, canGoDeeper = !scanDone)

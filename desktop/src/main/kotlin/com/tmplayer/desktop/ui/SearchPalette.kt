@@ -603,8 +603,11 @@ private fun buildRows(
         !ui.busy && ui.error == null && ui.floodWait == 0 -> {
             val hidden = ui.hiddenBy
             if (hidden.isEmpty()) {
-                add(PaletteRow.Note(s.searchNone(query.text)))
-                add(PaletteRow.Note(s.searchNoneDetail))
+                // A pasted post link is answered by its own row; its words tidy away to nothing.
+                if (!com.tmplayer.data.GlobalSearch.isLinkOnly(query.text)) {
+                    add(PaletteRow.Note(s.searchNone(query.text)))
+                    add(PaletteRow.Note(s.searchNoneDetail))
+                }
                 if (ui.addedOnly) add(PaletteRow.Note(s.searchNoneAdded))
             } else {
                 hidden.forEach { add(PaletteRow.Note(it.message(ui))) }

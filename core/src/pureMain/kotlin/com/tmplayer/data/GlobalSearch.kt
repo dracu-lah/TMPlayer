@@ -303,6 +303,13 @@ object GlobalSearch {
     }
 
     /**
+     * Whether [raw] is a pasted post or invite link and nothing else: [clean] tidies a link away to
+     * an empty query, so its answer is "Open this post" and no "Nothing found for ''" stands beside it.
+     */
+    fun isLinkOnly(raw: String): Boolean =
+        raw.length <= ChatSearch.MAX_LINK && clean(raw).isEmpty() && TelegramLinks.opensSomething(raw)
+
+    /**
      * Whether [query] is worth asking Telegram: two characters, or one in a script that writes a
      * word in a single character (Chinese, Japanese, Korean).
      */

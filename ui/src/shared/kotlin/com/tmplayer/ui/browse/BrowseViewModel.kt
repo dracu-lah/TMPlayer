@@ -1800,7 +1800,8 @@ class MediaListViewModel(
                 val answer = run.first()
                 if (gen != searchGen) return@launch
                 show(answer.copy(items = marked(answer.items)), still = false)
-                if (answer.items.isNotEmpty()) recordSearch(query)
+                // A pasted link is not a search worth remembering, and a private post's number stays out of the list.
+                if (answer.items.isNotEmpty() && com.tmplayer.data.ChatSearch.linkIn(query) == null) recordSearch(query)
             } finally {
                 if (gen == searchGen) _searching.value = false
             }
@@ -1838,7 +1839,13 @@ class MediaListViewModel(
             answer.items.isEmpty() && failed != null -> UiState.Error(Failures.humanise(failed))
             answer.items.isEmpty() && !still -> {
                 val topic = _topics.value?.nameOf(topicId)
-                val said = if (topic != null) L.gridTopicNoMatch(topic, query) else L.browseNoMatch(query)
+                val said = when {
+                    // A pasted post link says what became of it rather than "nothing matches" a link.
+                    answer.link == com.tmplayer.data.ChatSearchLink.OtherChat -> L.browseLinkOtherChat
+                    answer.link == com.tmplayer.data.ChatSearchLink.NotFound -> L.linkNotFound
+                    topic != null -> L.gridTopicNoMatch(topic, query)
+                    else -> L.browseNoMatch(query)
+                }
                 if (note != null && answer.canGoDeeper) UiState.Empty("$said\n\n$note", StateAction.KeepLooking, icon = TmIcons.SearchRemove)
                 else if (note != null) UiState.Empty("$said\n\n$note", StateAction.SearchAllChats, icon = TmIcons.SearchRemove)
                 else UiState.Empty(said, StateAction.SearchAllChats, icon = TmIcons.SearchRemove)
@@ -2207,6 +2214,14 @@ private class TdChatSearch(private val chatId: Long, private val topicId: Int) :
         repository().historyPage(chatId, fromMessageId, limit, onlyLocal)
 
     override suspend fun online(): Boolean = Td.awaitConnectedSessionOrNull(ONLINE_CHECK_MS) != null
+
+    /** The link looked up through `getMessageLinkInfo`, which only reads: nothing is joined or written. */
+    override suspend fun post(link: com.tmplayer.data.TgLink.Post): com.tmplayer.data.ResolvedPost? =
+        when (val open = com.tmplayer.data.TelegramLinkActions(Td.awaitAuthorizedSession().client).openPost(link)) {
+            is com.tmplayer.data.PostOpen.Play -> com.tmplayer.data.ResolvedPost(open.item.chatId, open.item)
+            is com.tmplayer.data.PostOpen.OpenChat -> com.tmplayer.data.ResolvedPost(open.chat.id, null)
+            is com.tmplayer.data.PostOpen.Refused -> null
+        }
 
     private companion object {
         const val ONLINE_CHECK_MS = 3_000L

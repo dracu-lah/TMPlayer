@@ -501,8 +501,10 @@ internal fun TvSearchScreen(
                                 hidden.forEach { Text(it.message(state), style = MaterialTheme.typography.titleMedium, color = Tone.text) }
                                 TvPill(s.searchClearFilters, TmIcons.Close) { onFilters(SearchFilters()) }
                             } else {
-                                Text(s.searchNone(state.query.text), style = MaterialTheme.typography.titleMedium, color = Tone.text)
-                                Text(s.searchNoneDetail, style = MaterialTheme.typography.bodyLarge, color = Tone.muted)
+                                // A pasted post link is answered by "Open this post"; its words tidy away to nothing, so no "Nothing found for ''" beside it.
+                                val linkOnly = GlobalSearch.isLinkOnly(state.query.text)
+                                if (!linkOnly) Text(s.searchNone(state.query.text), style = MaterialTheme.typography.titleMedium, color = Tone.text)
+                                if (!linkOnly) Text(s.searchNoneDetail, style = MaterialTheme.typography.bodyLarge, color = Tone.muted)
                                 // Nothing in the chats the viewer chose: the way to choose more (HX62).
                                 if (state.addedOnly) Text(s.searchNoneAdded, style = MaterialTheme.typography.bodyLarge, color = Tone.muted)
                                 // One main way on, tinted, and the others plain text beside it (Raju pass 2, 4.7):
