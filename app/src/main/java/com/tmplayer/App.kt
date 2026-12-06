@@ -56,6 +56,8 @@ class App : Application() {
         CrashReports.watch(this)
         // Before anything reads them: a television trades looks for speed (see [Motion.television]).
         com.tmplayer.ui.theme.Motion.television = com.tmplayer.data.FormFactor.isTv(this)
+        // A low-end device moves nothing the polish modifiers would move (docs/agents/motion.md).
+        com.tmplayer.ui.theme.Motion.lowEnd = com.tmplayer.data.LowEndProbe.isLowEnd(this)
         com.tmplayer.data.SettingsDefaults.evenVolume = !com.tmplayer.data.FormFactor.isTv(this)
         // The shared code logs through a facade; on Android it goes to logcat as it always has.
         Logger.sink = AndroidLogSink

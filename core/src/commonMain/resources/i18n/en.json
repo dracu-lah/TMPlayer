@@ -491,6 +491,7 @@
     "show": "Show",
     "show_hidden": "Show hidden videos",
     "slow_answer": "Telegram is slow to answer",
+    "still_loading": "Still loading",
     "try_again": "Try again",
     "watched": "Watched",
     "with_detail": "{label} ({detail})"

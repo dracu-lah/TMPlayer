@@ -24,6 +24,7 @@ Where the rest lives, read when the task touches it:
 | Local checks before a push, what GitHub CI still runs, nightly | [docs/agents/CI-LOCAL-PLAN.md](docs/agents/CI-LOCAL-PLAN.md) |
 | Round 3: clean-room local run, parallel and pruned tests, `main` stays green (plan) | [docs/agents/CI-FAST-PLAN.md](docs/agents/CI-FAST-PLAN.md) |
 | What each remote key means on TV, per context (read before binding a key) | [docs/agents/tv-keys.md](docs/agents/tv-keys.md) |
+| Motion, skeletons, loading order and layout tokens (durations, reduce motion, gutters, shapes) | [docs/agents/motion.md](docs/agents/motion.md) |
 
 ## Token budget and publishing
 
