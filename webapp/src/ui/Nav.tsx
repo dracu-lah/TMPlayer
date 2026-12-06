@@ -109,7 +109,7 @@ export function Nav() {
                     title={label()}
                     onClick={() => setOpen(!open())}
                 >
-                    <span class="nav-glyph">
+                    <span class="nav-glyph picture">
                         <AccountPicture name={name()} class="nav-picture" ringed={inProfile() || open()} />
                     </span>
                 </button>

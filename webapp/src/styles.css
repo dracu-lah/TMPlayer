@@ -237,6 +237,8 @@ input:not([type=range]):not([type=radio]):not([type=checkbox]):focus { border-co
 }
 .nav-cells {
   --cell-w: 68px; --cell-h: 50px; --gap: 6px;
+  /* The account's picture has no caption to say who it is: the apps' FloatingChrome.Avatar (40, the ring included) in a 48 touch target. */
+  --avatar: 40px; --avatar-target: 48px; --avatar-ring: 2px;
   position: relative; display: flex; gap: var(--gap); padding: 6px;
   background: var(--menu); border: 1px solid var(--line); border-radius: 999px; box-shadow: var(--shadow);
   pointer-events: auto;
@@ -258,12 +260,13 @@ input:not([type=range]):not([type=radio]):not([type=checkbox]):focus { border-co
 .nav-cell:active { transform: scale(.92); }
 .nav-cell:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
 .nav-glyph { width: 28px; height: 28px; display: grid; place-items: center; }
+.nav-glyph.picture { width: min(var(--avatar-target), var(--cell-h)); height: min(var(--avatar-target), var(--cell-h)); }
 .nav-label { font-size: max(12px, min(0.75rem, 15px)); line-height: 1.2; font-weight: 500; letter-spacing: .1px; color: var(--muted); max-width: 100%; padding: 0 4px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .nav-cell[aria-current] { color: var(--accent); }
 .nav-cell[aria-current] .nav-label { color: var(--accent); font-weight: 600; }
 .nav-picture {
-  width: 28px; height: 28px; border-radius: 50%; display: grid; place-items: center;
-  border: 2px solid transparent; transition: border-color var(--fast);
+  width: var(--avatar); height: var(--avatar); border-radius: 50%; display: grid; place-items: center;
+  border: var(--avatar-ring) solid transparent; transition: border-color var(--fast);
   font-size: 0.75rem; font-weight: 600; color: var(--fg); background: var(--surface-high);
 }
 .nav-picture.ringed { border-color: var(--accent); }
