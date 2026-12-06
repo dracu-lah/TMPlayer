@@ -3270,11 +3270,12 @@ class PlayerActivity : FragmentActivity(), TrackPickerHost {
      * the engine before it released in full first (a 1 GB stick holds one), the resume point
      * written on the way.
      */
-    private fun moveToEngine(target: com.tmplayer.data.PlayerEngine, reason: EngineReason, status: String? = null) {
+    private fun moveToEngine(target: com.tmplayer.data.PlayerEngine, reason: EngineReason, status: String? = null, carried: EngineCarry? = null) {
         val client = castClient ?: return
         // A scan waiting on the old player must not land on the new one (PB2-15).
         cancelScan()
-        val carry = currentEngine()?.carry() ?: EngineCarry(positionMs = resumeMs, speed = playbackSpeed)
+        val previous = sideEngine?.kind ?: com.tmplayer.data.PlayerEngine.ExoPlayer
+        val carry = carried ?: currentEngine()?.carry() ?: EngineCarry(positionMs = resumeMs, speed = playbackSpeed)
         Log.i(START_TAG, "Engine switch to ${target.key} ($reason) at ${carry.positionMs} ms, file $fileId")
         saveResumePosition()
         engineOffer = null
@@ -3291,6 +3292,37 @@ class PlayerActivity : FragmentActivity(), TrackPickerHost {
             pendingCarry = carry
             startExoPlayback(client)
             refreshEngineChip()
+        }
+        watchEngineStart(previous, target, reason, carry)
+    }
+
+    /** The switch being watched for its first Ready ([EngineStartWatch]), cancelled by the next switch. */
+    private var engineStartWatch: Job? = null
+
+    /** Ready reached since the last switch of engine. */
+    private var readySinceSwitch = false
+
+    /**
+     * An engine switched to that is not Ready in [EngineStartWatch.READY_TIMEOUT_MS] gives way to
+     * [previous] at the place the switch carried, never at 0 (Mi TV, 2026-12-06). Not while a
+     * failure sheet stands (it has its own way out), a cast runs, or another video or engine took over.
+     */
+    private fun watchEngineStart(previous: com.tmplayer.data.PlayerEngine, target: com.tmplayer.data.PlayerEngine, reason: EngineReason, carry: EngineCarry) {
+        engineStartWatch?.cancel()
+        readySinceSwitch = false
+        if (!EngineStartWatch.watched(previous, target, reason)) return
+        val file = fileId
+        engineStartWatch = lifecycleScope.launch {
+            delay(EngineStartWatch.READY_TIMEOUT_MS)
+            val running = sideEngine?.kind ?: com.tmplayer.data.PlayerEngine.ExoPlayer
+            if (fileId != file || running != target || castUp() || failurePinned || isFinishing) return@launch
+            val back = EngineStartWatch.fallBack(previous, target, reason, readySinceSwitch, EngineStartWatch.READY_TIMEOUT_MS) ?: return@launch
+            Log.w(START_TAG, "${target.key} not ready in ${EngineStartWatch.READY_TIMEOUT_MS} ms, back to ${back.key} at ${carry.positionMs} ms, file $fileId")
+            moveToEngine(back, EngineReason.StartTimedOut, carried = carry)
+            feedback?.message(
+                L.playerEngineStartTimedOut(engine = engineName(EnginePick.of(target, false)), previous = engineName(EnginePick.of(back, false))),
+                holdMs = SEEK_NOTICE_MS,
+            )
         }
     }
 
@@ -6075,6 +6107,7 @@ class PlayerActivity : FragmentActivity(), TrackPickerHost {
                 // Playing again is the only proof that a recovery worked, so the budget is
                 // refilled here rather than when the retry is issued.
                 Player.STATE_READY -> {
+                    readySinceSwitch = true
                     if (seekStartedAt > 0) {
                         Log.i(START_TAG, "seek to ready ${SystemClock.elapsedRealtime() - seekStartedAt} ms (file $fileId)")
                         seekStartedAt = 0L
@@ -8184,6 +8217,15 @@ class PlayerActivity : FragmentActivity(), TrackPickerHost {
                 }
             }
             KeyEvent.KEYCODE_DPAD_UP, KeyEvent.KEYCODE_DPAD_DOWN -> {
+                // With the row up and the remote on the play disc, Up is the engine chip's, whatever
+                // is offered: the chip is reached only from the disc (T9), and an offer taking that
+                // Up left it out of reach (Mi TV, 2026-12-06).
+                if (event.keyCode == KeyEvent.KEYCODE_DPAD_UP && FormFactor.isTv(this) && controlsUp &&
+                    statusOverlay.visibility != View.VISIBLE && controls?.upReachesEngineChip() == true
+                ) {
+                    controls?.focusEngineChip()
+                    return true
+                }
                 // Up while "Back to" is offered takes it, row up or down: a key that otherwise
                 // only raises the row, so Left, Right and OK keep 1.16.0's meanings. The chip's
                 // second line says so.

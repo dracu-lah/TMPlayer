@@ -41,6 +41,11 @@ class SkipKeysDispatchTest {
         assertTrue("undoSeek()" in arrows)
         assertTrue("controls?.show(focusButtons = event.keyCode == KeyEvent.KEYCODE_DPAD_DOWN)" in arrows)
         assertFalse("skipOffered()" in arrows)
+        // With the row up, Up from the play disc goes to the engine chip before any offer takes it.
+        val chipCheck = arrows.indexOf("controls?.upReachesEngineChip() == true")
+        assertTrue(chipCheck >= 0)
+        assertTrue("the chip is asked before Back to", chipCheck < arrows.indexOf("undoSeek()"))
+        assertTrue("and before the subtitle offer", chipCheck < arrows.indexOf("suggestAction?.invoke()"))
     }
 
     @Test

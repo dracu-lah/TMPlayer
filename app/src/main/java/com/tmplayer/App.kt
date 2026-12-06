@@ -250,6 +250,12 @@ class App : Application() {
         // order of magnitude apart, and one fixed figure is wrong for both.
         val memory = (getSystemService(ACTIVITY_SERVICE) as android.app.ActivityManager).memoryClass
         Thumbnails.sizeFor(memory)
+        // What a chat's grid keeps once it is left, and the shelves kept for a quick reopen, on the
+        // same measure (Mi TV 2026-12-06: three chats left 21 MB of listings behind on a 160 MB heap).
+        val tight = com.tmplayer.data.LowEndProbe.isMemoryTight(this)
+        com.tmplayer.data.PageQueries.keptItems = com.tmplayer.data.MemoryBudget.keptGridItems(memory, tight)
+        com.tmplayer.ui.browse.ShelfMemo.chats = com.tmplayer.data.MemoryBudget.keptShelves(memory, tight)
+        com.tmplayer.ui.browse.ShelfMemo.maxItems = com.tmplayer.data.MemoryBudget.shelfItems(memory, tight)
         // Posters and overviews: the build's TMDB key, the switches in private files, the answers
         // and pictures under the app's cache. Off until the viewer turns it on in Settings.
         // Home as it was last built, read now so its first frame finds it in memory (HomeCache).
@@ -394,6 +400,14 @@ class App : Application() {
         override fun onActivityDestroyed(activity: android.app.Activity) = Unit
     }
 
+    /** The system out of memory altogether: everything [onTrimMemory] gives back at its last level. */
+    @Deprecated("Android's own call, still made on the versions TMPlayer runs on")
+    @Suppress("DEPRECATION")
+    override fun onLowMemory() {
+        super.onLowMemory()
+        onTrimMemory(TRIM_MEMORY_COMPLETE)
+    }
+
     override fun onTrimMemory(level: Int) {
         super.onTrimMemory(level)
         // The bitmap cache gives back without losing anything. On a low-end device (2 GB phone,
@@ -408,6 +422,8 @@ class App : Application() {
                 com.tmplayer.data.PageQueries.cache.dropIdle(com.tmplayer.data.MemoryTrim.IDLE_QUERY_MS)
                 com.tmplayer.data.ChatVideoCount.forgetExpired()
             }
+            // The shelves kept for a quick reopen are laid out again when next opened.
+            com.tmplayer.ui.browse.ShelfMemo.clear()
         }
         // The system running short while the app is in front is the struggle the one-time hint
         // is for (CP68); the shell decides whether there is anything to offer.

@@ -1375,6 +1375,9 @@ class MediaListViewModel(
         listOf(pageJob, availabilityJob, sponsoredJob, recordJob, typeJob, scanJob, syncBox).forEach { it?.cancel() }
         watching?.close()
         watching = null
+        // And keeps only its first pages in memory: a grid scrolled (or read by itself) through
+        // thousands of videos held them all until the cache let it go (Mi TV, 2026-12-06).
+        val _ = runCatching { PageQueries.release(gridKey()) }
     }
 
     /**

@@ -203,6 +203,52 @@ class EngineContractTest {
     }
 
     @Test
+    fun `VLC switched to mid video stands at the carried place before it says Ready`() {
+        // The start option dropped (a stream): the engine is sent to the place as it turns Ready.
+        val dropped = FakeVlcBackend(ignoresStart = true)
+        val vlc = BackendEngine(dropped)
+        vlc.play()
+        vlc.prepare(EngineSource.Stream("http://127.0.0.1:1/t/video"), 600_000L)
+        idle()
+        assertEquals(Player.STATE_READY, vlc.player.playbackState)
+        assertEquals(600_000L, dropped.timeMs)
+        assertEquals(600_000L, vlc.positionMs)
+        assertEquals(600_000L, vlc.carry().positionMs)
+        vlc.release()
+
+        // Still opening: the place reads as the one asked, never 0, so a way back keeps it.
+        val slow = FakeVlcBackend(ignoresStart = true, slowOpen = true)
+        val opening = BackendEngine(slow)
+        opening.play()
+        opening.prepare(EngineSource.Stream("http://127.0.0.1:1/t/video"), 600_000L)
+        idle()
+        assertEquals(Player.STATE_BUFFERING, opening.player.playbackState)
+        assertEquals(0L, slow.timeMs)
+        assertEquals(600_000L, opening.positionMs)
+        assertEquals(600_000L, opening.carry().positionMs)
+        // A seek while opening moves the place it will stand at.
+        opening.seekTo(650_000L)
+        slow.opened()
+        idle()
+        assertEquals(Player.STATE_READY, opening.player.playbackState)
+        assertEquals(650_000L, opening.positionMs)
+        opening.release()
+
+        // A start option honoured is not sought again, and a fresh start at 0 is never sought.
+        val honoured = FakeVlcBackend()
+        val fine = BackendEngine(honoured)
+        fine.prepare(EngineSource.File("/downloads/video.mkv"), 30_000L)
+        idle()
+        assertEquals(30_000L, fine.positionMs)
+        fine.release()
+        val fresh = BackendEngine(FakeVlcBackend(ignoresStart = true))
+        fresh.prepare(EngineSource.File("/downloads/video.mkv"), 0L)
+        idle()
+        assertEquals(0L, fresh.positionMs)
+        fresh.release()
+    }
+
+    @Test
     fun `VLC opens a paused video paused`() {
         val backend = FakeVlcBackend()
         val vlc = BackendEngine(backend)
@@ -263,7 +309,13 @@ class EngineContractTest {
 }
 
 /** libVLC as its Java binding answers, for [EngineContractTest]. */
-class FakeVlcBackend(private val tracksAtOpen: Boolean = true) : EngineBackend {
+class FakeVlcBackend(
+    private val tracksAtOpen: Boolean = true,
+    /** libVLC on a stream that drops its start option: it opens at 0 whatever was asked. */
+    private val ignoresStart: Boolean = false,
+    /** Opening takes a while: play() says nothing until [open] is called on the test's side. */
+    private val slowOpen: Boolean = false,
+) : EngineBackend {
     var played = false
     var playing = false
     private var opened: EngineSource? = null
@@ -285,7 +337,7 @@ class FakeVlcBackend(private val tracksAtOpen: Boolean = true) : EngineBackend {
 
     override fun open(source: EngineSource, startMs: Long) {
         opened = source
-        time = startMs
+        time = if (ignoresStart) 0L else startMs
         listed = tracksAtOpen
         if (listed) {
             audioTrack = 1
@@ -302,9 +354,16 @@ class FakeVlcBackend(private val tracksAtOpen: Boolean = true) : EngineBackend {
 
     fun fail() = listener?.invoke(BackendEvent.Error) ?: Unit
 
+    /** A slow open comes through: the engine says it is playing. */
+    fun opened() {
+        listener?.invoke(BackendEvent.Buffering(100f))
+        listener?.invoke(BackendEvent.Playing)
+    }
+
     override fun play() {
         played = true
         playing = true
+        if (slowOpen) return listener?.invoke(BackendEvent.Opening) ?: Unit
         listener?.invoke(BackendEvent.Opening)
         listener?.invoke(BackendEvent.Buffering(100f))
         listener?.invoke(BackendEvent.Playing)

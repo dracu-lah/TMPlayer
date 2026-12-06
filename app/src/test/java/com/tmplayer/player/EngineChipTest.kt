@@ -115,11 +115,25 @@ class EngineChipTest {
         chip.performClick()
         assertEquals(1, pressed)
 
+        // Up from the play disc is the chip's, by the focus chain and by the activity's own check,
+        // which an offer standing ("Back to") must not take first.
+        play.isFocusableInTouchMode = true
+        play.requestFocus()
+        assertTrue(play.isFocused)
+        assertTrue(controls.upReachesEngineChip())
+        assertEquals(chip, play.focusSearch(View.FOCUS_UP))
+        // From anywhere else (the scrub bar) Up is not the chip's.
+        bar.isFocusableInTouchMode = true
+        bar.requestFocus()
+        assertTrue(!controls.upReachesEngineChip())
+        play.requestFocus()
+
         // Hidden (a cast): gone, and Up from the play disc leads nowhere new.
         controls.setEngineChip(null, "") {}
         assertEquals(View.GONE, chip.visibility)
         assertNull(controls.engineChipLabel)
         assertEquals(View.NO_ID, play.nextFocusUpId)
+        assertTrue(!controls.upReachesEngineChip())
     }
 
     @Test

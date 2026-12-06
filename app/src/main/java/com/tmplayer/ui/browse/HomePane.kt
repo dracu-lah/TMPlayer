@@ -111,6 +111,7 @@ import com.tmplayer.ui.theme.Corner
 import com.tmplayer.ui.theme.Tone
 import com.tmplayer.ui.theme.Tv
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withTimeoutOrNull
 import androidx.compose.material3.MaterialTheme as M3MaterialTheme
 import androidx.compose.material3.Text as M3Text
 import androidx.compose.foundation.interaction.MutableInteractionSource
@@ -219,6 +220,8 @@ internal fun HomePane(
     onRetryRows: () -> Unit = {},
     /** Retry on the foot's slow line: Home's rows asked again in place. */
     onRefresh: () -> Unit = {},
+    /** Whether Telegram is connected: an empty Home waits longer for its rows while it is. */
+    linkUp: kotlinx.coroutines.flow.Flow<Boolean> = com.tmplayer.data.Td.connected,
 ) {
     val s = LocalStrings.current
     val touch = isTouch()
@@ -261,6 +264,12 @@ internal fun HomePane(
         val held = !rowsReady || !LocalOfflineHome.current.settled
         if (held) LaunchedEffect(Unit) {
             kotlinx.coroutines.delay(ROWS_WAIT_MS)
+            // Connected, Telegram is only slow (a 2 GB TV stick took up to 27 s for its first
+            // rows, 2026-12-06): the placeholders stay a while longer rather than the empty card
+            // flashing up before the rows. Without a line the card says what to do at once.
+            withTimeoutOrNull(ROWS_WAIT_CONNECTED_MS - ROWS_WAIT_MS) {
+                linkUp.first { !it }
+            }
             waitedOut = true
         }
         if (held && !waitedOut) {
@@ -1666,6 +1675,9 @@ internal fun continueStartsTheRemote(first: HomeRow?, picks: List<com.tmplayer.d
 
 /** How long an empty Home waits for its rows before it takes itself for a first run. */
 private const val ROWS_WAIT_MS = 10_000L
+
+/** The same while Telegram is connected and only slow to answer. */
+private const val ROWS_WAIT_CONNECTED_MS = 60_000L
 
 /** Placeholder rows Home draws while its first rows are built (LS-05). */
 private const val HOME_WAIT_ROWS = 3

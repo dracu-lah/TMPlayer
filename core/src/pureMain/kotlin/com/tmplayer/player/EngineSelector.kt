@@ -59,6 +59,9 @@ enum class EngineReason {
 
     /** The picked engine crashed natively on this device ([EngineCrashes]): ExoPlayer plays (T9). */
     PickCrashed,
+
+    /** The engine switched to did not reach Ready in time: the one before it plays on ([EngineStartWatch]). */
+    StartTimedOut,
 }
 
 /** What went wrong in an engine, as far as choosing one goes: only [Decoder] is the engine's fault. */

@@ -1855,6 +1855,7 @@ private fun Root() {
         val reached = shownAuth is AuthState.Ready
         LaunchedEffect(reached) {
             if (!reached) return@LaunchedEffect
+            com.tmplayer.data.PerfLog.sinceStart("telegram reached")
             kotlinx.coroutines.delay(com.tmplayer.ui.browse.HomeFirstPaint.HOLD_MAX_MS)
             homeHoldOver = true
         }

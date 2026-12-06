@@ -39,9 +39,14 @@ class LocaleFormatter internal constructor(private val messages: Messages) {
      */
     fun scalePercent(percent: Int): String = PlatformText.percent(locale, percent.coerceIn(0, 100_000) / 100.0)
 
-    /** `1.5 GB`, `350 MB`, `12 KB` (binary units, as the rest of the app counts), or "" for nothing. */
+    /**
+     * `1.5 GB`, `350 MB`, `12 KB` (binary units, as the rest of the app counts), or "" for nothing.
+     * A file under a kilobyte (a short subtitle file) says "under 1 KB", never "0 KB", which reads
+     * as empty (Mi TV, 2026-12-06).
+     */
     fun size(bytes: Long): String = when {
         bytes <= 0 -> ""
+        bytes < KB -> messages.formatSizeUnderKb
         bytes >= GB -> messages.formatSizeGb(decimal(bytes.toDouble() / GB, 1))
         bytes >= MB -> messages.formatSizeMb(decimal(bytes.toDouble() / MB, 0))
         else -> messages.formatSizeKb(decimal(bytes.toDouble() / KB, 0))

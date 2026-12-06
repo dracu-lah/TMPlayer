@@ -131,6 +131,16 @@ sealed interface HomeRow {
 }
 
 /**
+ * Whether the row is an answer rather than a placeholder: a loaded row, or Recently added's "no
+ * chosen chats" line. Home is settled on such a row ([HomeRows.answered] says the rest).
+ */
+fun HomeRow.hasContent(): Boolean = when (this) {
+    is HomeRow.Recent -> loaded || noneChosen
+    is HomeRow.Chat -> loaded
+    else -> true
+}
+
+/**
  * Builds Home's rows from what is on this device and what Telegram has answered so far.
  *
  * Pure, so the rules live in one place for the phone, the television and the desktop:
@@ -270,6 +280,40 @@ object HomeRows {
         continueWatching, favourites, loaded, recent, partial, watchLater, fresh, recentMinStarred,
         starred, autoFill, chatsPending, layout, recentFrom, noneChosen,
     ) + listRows(lists), layout.order)
+
+    /**
+     * Whether an empty Home is the real answer ("nothing to show from your chosen chats") rather
+     * than a Home still waiting on Telegram. Only real answers count: the empty stand-ins a stall
+     * puts in for rows still out are not answers (Mi TV, 2026-12-06: the empty card flashed for 4 to
+     * 5 s before the rows of a slow cold start came in).
+     *
+     * @param autoPick Home picks its own chats: the search across chats settles it ([recentAnswered]).
+     * @param home the ids of Home's chats, in Home's order; the first [CHOSEN_WAIT] are read at once.
+     * @param answered the chats whose fetch has come back (with videos, none, or failed for good).
+     * @param chatsKnown the chats Home reads are known: the chat list is in, Home's own chats were
+     *   learned, or there is nothing to learn (no chat chosen or starred).
+     */
+    fun answered(
+        autoPick: Boolean,
+        recentAnswered: Boolean,
+        home: List<Long>,
+        answered: Set<Long>,
+        chatsKnown: Boolean,
+    ): Boolean = if (autoPick) {
+        recentAnswered
+    } else {
+        chatsKnown && home.asSequence().take(CHOSEN_WAIT).all { it in answered }
+    }
+
+    /**
+     * Home's rows while Telegram may be stalled: [build] with the stall's empty stand-ins for the
+     * rows still out (true), so what is there shows, unless that leaves Home empty before it has
+     * [answered]: then the placeholders stay ([build] false), never an empty Home.
+     */
+    inline fun buildStalled(stalled: Boolean, answered: Boolean, build: (standIns: Boolean) -> List<HomeRow>): List<HomeRow> {
+        val shown = build(stalled)
+        return if (shown.isEmpty() && stalled && !answered) build(false) else shown
+    }
 
     /** Lines read for a list's Home row: its first cards are among them however its shows fold. */
     private const val LIST_PREFIX = LIMIT * 20

@@ -19,7 +19,10 @@ object HomeFirstPaint {
         private set
 
     fun markReady() {
-        if (!ready) ready = true
+        if (ready) return
+        ready = true
+        // For a device pass: `adb logcat -s tm-perf` reads the cold start's first whole Home.
+        com.tmplayer.data.PerfLog.sinceStart("home first paint")
     }
 
     /** The longest the loader waits for Home after Telegram is reached. */

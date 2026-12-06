@@ -205,4 +205,16 @@ object VideoFaceting {
      */
     fun mayAutoLoad(filtersOn: Boolean, shown: Int, screenful: Int, autoLoaded: Int): Boolean =
         !filtersOn || shown >= screenful || autoLoaded < AUTO_PAGES
+
+    /**
+     * Loads a grid may ask for by itself while the viewer has not moved it ([mayLoadIdle]), each
+     * up to a few pages until a video turns up. A chat that folds a page into a tile or two (a
+     * film posted ten times, a channel of split archives) kept its end in view page after page
+     * and read itself to its start with nobody touching it: on a 1 GB TV stick the heap filled,
+     * the main thread sat in the collector and the input dispatch timed out (Mi TV, 2026-12-06).
+     */
+    const val IDLE_LOADS = 4
+
+    /** Whether the grid may ask for one more load by itself, [idleLoads] asked since the viewer last moved it. */
+    fun mayLoadIdle(idleLoads: Int): Boolean = idleLoads < IDLE_LOADS
 }
