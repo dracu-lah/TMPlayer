@@ -3,7 +3,8 @@ import { A, useNavigate, useParams, useSearchParams } from '@solidjs/router'
 import { Cancel01Icon, InformationCircleIcon, RefreshIcon, Search01Icon, StarIcon } from '@hugeicons/core-free-icons'
 import { api, call, errorText } from '../tg/rpc'
 import { onBackOnline } from '../net'
-import { t } from '../i18n'
+import { formatNumber, t } from '../i18n'
+import { chatTotalsLine } from './chatTotals'
 import { chatPref, progress as readProgress, setChatPref, settings, setSizeLimits, setStarred, starredIds } from '../store'
 import { copiesTick } from '../copies'
 import { form } from '../form'
@@ -254,6 +255,10 @@ export function Chat() {
     onCleanup(() => clearTimeout(waitTimer))
 
     const title = () => (page() ? chatName(page()!) : '')
+    const totalsLine = () => {
+        const p = page()
+        return p && !view().query ? chatTotalsLine(p.lengths, p.hiddenBySize, p.done, t, formatNumber) : null
+    }
     // The tab's title names the chat while it is open (ui/pageTitle.ts).
     createEffect(() => setPageName(title()))
     onCleanup(() => setPageName(null))
@@ -475,6 +480,10 @@ export function Chat() {
             </Show>
             <Show when={page()?.selfDestructing}>
                 <p class="notice muted small">{t('grid.self_destructing_hidden', { count: page()!.selfDestructing })}</p>
+            </Show>
+            {/* The chat's count and length (the apps' ChatTotals): the videos inside the size limits, not while words are searched. */}
+            <Show when={totalsLine()}>
+                {(line) => <p class="notice muted small chat-totals" role="status">{line()}</p>}
             </Show>
             {/* The chat's filters in force (U6): what they hide, with Show them, Keep looking and Clear filter; every video hidden gets the empty state in the grid's place. */}
             <Show when={state() === 'shown-all' || state() === 'hides-some' || ((page()?.unknown ?? 0) > 0 && state() === 'on')}>

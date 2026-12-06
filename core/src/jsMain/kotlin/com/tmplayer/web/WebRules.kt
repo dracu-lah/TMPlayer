@@ -188,6 +188,9 @@ fun shelfView(
         "hiddenByFilter" to (led.size - faceted.shown.size),
         "unknown" to faceted.unknown,
         "languages" to VideoFaceting.languagesIn(led, keep = parsed.language).toTypedArray(),
+        "videos" to split.kept.size,
+        "seconds" to split.kept.sumOf { it.durationSec.coerceAtLeast(0).toLong() }.toDouble(),
+        "unlengthed" to split.kept.count { it.durationSec <= 0 },
     )
 }
 

@@ -522,6 +522,7 @@ function arrange(s: ChatState, view: ChatView): ChatPage {
         unknown: shelf.unknown,
         languages: shelf.languages.slice(0, 40),
         loaded: s.videos.size,
+        lengths: { videos: shelf.videos, seconds: shelf.seconds, unlengthed: shelf.unlengthed },
         done: query ? searchDone(s, query) : done(s),
         archives: [...s.archives.entries()].sort((a, b) => b[0] - a[0]).map(([, row]) => row),
         selfDestructing: s.selfDestructing,

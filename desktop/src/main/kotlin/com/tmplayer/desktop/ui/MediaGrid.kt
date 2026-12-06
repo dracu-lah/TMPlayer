@@ -251,6 +251,9 @@ fun MediaGridPage(state: ShellState, chat: ChatSummary) {
         // search ignores the floor, so it hides nothing.
         val sizeHidden by model.sizeHidden.collectAsState()
         val shownHidden = if (query.isBlank()) sizeHidden else 0
+        // The count and length of what the grid holds (ChatTotals), a quiet line at its head; not while searching.
+        val totalsList = (ui as? com.tmplayer.ui.components.UiState.Content)?.value
+        val totalsLabel = com.tmplayer.ui.browse.rememberChatTotalsLabel(totalsList?.items, shownHidden, totalsList?.endReached ?: false, searching = query.isNotBlank())
 
         // The search folds into the bar at the foot: "/", Ctrl+F and the bar's magnifier open it.
         var searching by remember(chat.id) { mutableStateOf(false) }
@@ -478,9 +481,10 @@ fun MediaGridPage(state: ShellState, chat: ChatSummary) {
                 onNav = { gridNav = it },
                 // Online metadata is on by default, so the first grid says once where posters come
                 // from; not while searching, when the listing is what was searched for.
-                header = if (ad == null && course == null && !sortedLoaded && !filterNote && !selfDestructNote) null else {
+                header = if (ad == null && course == null && !sortedLoaded && !filterNote && !selfDestructNote && totalsLabel == null) null else {
                     {
                         Column(verticalArrangement = Arrangement.spacedBy(16.dp)) {
+                            totalsLabel?.let { com.tmplayer.ui.browse.ChatTotalsLine(it) }
                             if (filterNote) {
                                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                                     val hidden = sortedAll.size - arranged.size

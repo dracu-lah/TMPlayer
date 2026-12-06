@@ -43,6 +43,7 @@ private val SERIES_ONLY_MINE = booleanPreferencesKey("series_only_mine")
 private val GROUP_EPISODE_VERSIONS = booleanPreferencesKey("group_episode_versions")
 private val COMPACT_NAV = booleanPreferencesKey("compact_nav")
 private val VIDEO_LAYOUT = stringPreferencesKey("video_layout")
+private val TV_COVER_SIZE = stringPreferencesKey("tv_cover_size")
 private val DOWNMIX_STEREO = booleanPreferencesKey("downmix_stereo")
 private val VOLUME_BOOST = booleanPreferencesKey("volume_boost")
 private val NIGHT_MODE = booleanPreferencesKey("night_mode")
@@ -789,6 +790,17 @@ class SettingsStore(private val prefs: DataStore<Preferences>) : AllowedChatsSou
 
     suspend fun setVideoLayout(layout: VideoLayout) {
         prefs.edit { if (layout == VideoLayout.DEFAULT) it.remove(VIDEO_LAYOUT) else it[VIDEO_LAYOUT] = layout.name }
+    }
+
+    /**
+     * How large the cover art is on a television ([CoverSize]): Home's rows, a chat's grid and a
+     * video's page. This device's, like the interface size; it travels in a backup and a name this
+     * build does not know reads as [CoverSize.Normal].
+     */
+    val coverSize: Flow<CoverSize> = read { CoverSize.decode(it[TV_COVER_SIZE]) }
+
+    suspend fun setCoverSize(size: CoverSize) {
+        prefs.edit { if (size == CoverSize.DEFAULT) it.remove(TV_COVER_SIZE) else it[TV_COVER_SIZE] = size.name }
     }
 
     /**

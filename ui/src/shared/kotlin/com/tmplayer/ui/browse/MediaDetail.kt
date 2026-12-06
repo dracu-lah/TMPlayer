@@ -326,7 +326,7 @@ fun MediaDetailPanel(
             (ownPoster ?: meta?.posterUrl)?.let { url ->
                 Box(
                     Modifier
-                        .width(if (compactArt) DETAIL_POSTER_TV else DETAIL_POSTER)
+                        .width(if (compactArt) DETAIL_POSTER_TV * com.tmplayer.ui.theme.LocalCoverSize.current.factor else DETAIL_POSTER)
                         .aspectRatio(2f / 3f)
                         .clip(RoundedCornerShape(Corner.Small))
                         .background(Tone.surfaceHigh),

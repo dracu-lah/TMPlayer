@@ -45,13 +45,24 @@ DTS, TrueHD and E-AC3 decode in software when the stick has no silicon for them,
 on the hardware decoder.
 
 **Understands episode filenames.** A name carrying `S02E04`, `2x04`, or `Season 2 Episode 4`
-is recognized locally. During playback, previous and next controls move between neighbouring
+is recognized locally, and so are the Spanish and short forms: `1x01`, `T1 E1`, `T01E02`, `Temporada 2 Episodio 5`,
+`Episodio 1`, `Capitulo 12`, `Cap. 3`, `EP 7`, `S1.E3`, `1-03` and, beside a season, `S1 105` (a bare `E05`
+joins a show the chat already names; a year, `1080p`, `x264`, `2x4 wood`, `Part 2` and `Vol 3` are never episodes). During playback, previous and next controls move between neighbouring
 episodes already present in the same chat, on a remote and under a thumb alike, and when one
 finishes the next starts on its own after a countdown you can stop. A switch in Settings turns
 that off. A show has what a single video has: put the whole show on Watch later, mark a season or
 the whole show as watched or unwatched (the choice names how many episodes it changes), and go
 to its chat from Home or search. In the apps, hold a show's card (or right click it on the
 desktop) for the same menu.
+
+**Counts a chat's videos.** A chat's header says how many videos it holds and how long they run in all
+("3,904 videos, 120h 05m") on the phone, the TV, the desktop and the web: the videos inside your size limits
+and Hide small clips ("3 of 5 videos" when they hide some), "1,204+ videos so far" while more are still being
+read, and the count alone when Telegram states no lengths. A search does not change it.
+
+**Cover size on a TV.** Settings, Appearance, Cover size (Compact, Normal, Large) sets how large posters are
+in Home's rows, in a chat's grid and on a video's page on a television; the columns and row heights follow,
+text and focus stay as they are. The desktop already has its own poster size buttons.
 
 **Remembers where you stopped.** Every video gets its own saved position. Hold OK in Continue
 watching to forget one, or clear the whole list at once from its heading or from Settings.

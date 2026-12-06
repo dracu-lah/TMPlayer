@@ -46,6 +46,7 @@ import androidx.compose.ui.semantics.ProgressBarRangeInfo
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.progressBarRangeInfo
 import androidx.compose.ui.semantics.semantics
+import com.tmplayer.data.CoverSize
 import com.tmplayer.ui.i18n.LocalStrings
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
@@ -302,7 +303,7 @@ fun MediaGridSkeleton(modifier: Modifier = Modifier, label: String? = null) {
             Modifier.padding(horizontal = edge),
             verticalArrangement = Arrangement.spacedBy(gridGap),
         ) {
-                val columns = TileGrid.wideColumns(inner, touch, landscape)
+                val columns = TileGrid.wideColumns(inner, touch, landscape, com.tmplayer.ui.theme.LocalCoverSize.current)
                 // The art is 16:9 of whatever a column came out as, and the caption beneath it
                 // is a fixed block, so the tile's height is only known once the width is.
                 val tile = (inner - gridGap * (columns - 1)) / columns * 9f / 16f +
@@ -398,12 +399,13 @@ object TileGrid {
      * three on a phone held upright and six on its side, a poster of about 126 dp; on a tablet as
      * many as keep one under [POSTER_TOUCH_MAX]; on a television about seven.
      */
-    fun posterColumns(width: Dp, touch: Boolean, landscape: Boolean, fontScale: Float = 1f): Int =
+    fun posterColumns(width: Dp, touch: Boolean, landscape: Boolean, fontScale: Float = 1f, cover: CoverSize = CoverSize.DEFAULT): Int =
         if (touch) {
             // Two across at a very large font on a phone upright: three broke "Harbour" into "Harbou" and "r" (phone audit, 2026-11-25).
             maxOf(if (landscape) 6 else if (fontScale >= 1.6f) 2 else 3, across(width, POSTER_TOUCH_MAX, TouchGap))
         } else {
-            across(width, POSTER_TV_MIN, TvGap)
+            // The television's cover size ([CoverSize]) scales the least a poster may be; never fewer than three across.
+            across(width, POSTER_TV_MIN * cover.factor, TvGap).coerceAtLeast(TV_MIN_COLUMNS)
         }
 
     /**
@@ -411,11 +413,12 @@ object TileGrid {
      * upright and four on its side, so a lecture's name has room to be read, and about four on a
      * television.
      */
-    fun wideColumns(width: Dp, touch: Boolean, landscape: Boolean): Int =
+    fun wideColumns(width: Dp, touch: Boolean, landscape: Boolean, cover: CoverSize = CoverSize.DEFAULT): Int =
         if (touch) {
             maxOf(if (landscape) 4 else 2, across(width, WIDE_TOUCH_MAX, TouchGap))
         } else {
-            across(width, WIDE_TV_MIN, TvGap)
+            // A larger cover size never takes a wide card grid below four across where Normal has four (1080p's 960 dp).
+            across(width, WIDE_TV_MIN * cover.factor, TvGap).coerceAtLeast(minOf(WIDE_TV_FLOOR, across(width, WIDE_TV_MIN, TvGap)))
         }
 
     /**
@@ -437,6 +440,8 @@ object TileGrid {
 
     private tailrec fun gcd(a: Int, b: Int): Int = if (b == 0) a else gcd(b, a % b)
 
+    private const val TV_MIN_COLUMNS = 3
+    private const val WIDE_TV_FLOOR = 4
     private val POSTER_TOUCH_MAX: Dp = 160.dp
     private val POSTER_TV_MIN: Dp = 108.dp
     private val WIDE_TOUCH_MAX: Dp = 280.dp

@@ -505,6 +505,7 @@ fun SettingsScreen(
         }
     }
     val uiScale by rememberUiScale(settings)
+    val coverSize by settings.coverSize.collectAsStateWithLifecycle(initialValue = com.tmplayer.data.CoverSize.DEFAULT)
     // An interface size being tried (WP-10): when the question was asked (0: none), kept over a rotation.
     var sizeTrialStart by rememberSaveable { mutableStateOf(0L) }
     val lighterPictures by settings.lighterPictures.collectAsStateWithLifecycle(initialValue = false)
@@ -1401,6 +1402,23 @@ fun SettingsScreen(
                         // A held Right steps once in 600 ms, so the answer is asked at most that often.
                         repeatStepMs = SIZE_REPEAT_MS,
                     )
+                }
+
+                // The television's cover size (user, 2026-12-06): how large posters are in Home, a chat and a
+                // video's page. The same stepper as the interface size, Left and Right; OK takes the next one.
+                if (!touch) {
+                    item(key = "cover_size") {
+                        StepperRow(
+                            title = s.interfaceCoverSize,
+                            subtitle = s.interfaceCoverSizeDetail,
+                            value = coverSize.label,
+                            icon = TmIcons.Grid,
+                            canDecrease = coverSize.ordinal > 0,
+                            canIncrease = coverSize.ordinal < com.tmplayer.data.CoverSize.entries.lastIndex,
+                            onStep = { direction -> scope.launch { settings.setCoverSize(coverSize.step(direction)) } },
+                            onWrap = { scope.launch { settings.setCoverSize(com.tmplayer.data.CoverSize.entries.first()) } },
+                        )
+                    }
                 }
 
                 // CP68: the two lightening switches the low-end device card recommends, each its own

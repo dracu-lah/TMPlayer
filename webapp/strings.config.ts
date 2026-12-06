@@ -184,6 +184,12 @@ export const PAGE_STRINGS = [
     'grid.size_limit_on',
     'grid.small_hidden',
     'grid.small_hidden_some',
+    // The chat's count and length line (chatTotals.ts).
+    'grid.totals_at_least',
+    'grid.totals_of',
+    'grid.totals_so_far',
+    'grid.totals_videos',
+    'grid.totals_with_length',
     'grid.sort',
     'grid.sort_label',
     'grid.sort_longest',

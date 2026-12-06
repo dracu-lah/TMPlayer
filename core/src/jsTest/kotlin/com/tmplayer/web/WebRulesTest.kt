@@ -27,6 +27,7 @@ class WebRulesTest {
         withheld: Boolean = false,
         albumId: String? = null,
         mime: String? = null,
+        duration: Double = 0.0,
     ): RawVideo {
         val o: dynamic = js("({})")
         o.chatId = -1001234567890.0
@@ -36,7 +37,7 @@ class WebRulesTest {
         o.mimeType = mime ?: if (fileName.endsWith(".pdf")) "application/pdf" else "video/x-matroska"
         o.caption = caption
         o.size = size
-        o.duration = 0.0
+        o.duration = duration
         o.width = 0.0
         o.height = 0.0
         o.date = 1_700_000_000.0 + id
@@ -102,6 +103,28 @@ class WebRulesTest {
     }
 
     @Test
+    fun `the header's count and length are of the videos inside the size limits`() {
+        val videos = screen(
+            arrayOf(
+                raw(1, "A.mkv", size = 10 * mb, duration = 600.0),
+                raw(2, "B.mkv", duration = 3600.0),
+                raw(3, "C.mkv", duration = 0.0),
+                raw(4, "D.mkv", duration = 90.0),
+            ),
+        ).videos
+        val none = emptyArray<String>()
+        val view = shelfView(videos, "Newest", "All", null, 50 * mb, 8 * 1024 * mb, none, none, none, emptyArray(), 1_700_100_000.0)
+        // A is under the floor: three videos count, 3,690 s, one without a length.
+        assertEquals(1, view.hiddenBySize)
+        assertEquals(3, view.videos)
+        assertEquals(3690.0, view.seconds)
+        assertEquals(1, view.unlengthed)
+        val empty = shelfView(emptyArray(), "Newest", "All", null, 0.0, 1e12, none, none, none, emptyArray(), 0.0)
+        assertEquals(0, empty.videos)
+        assertEquals(0.0, empty.seconds)
+    }
+
+    @Test
     fun `next and previous episode`() {
         val videos = screen((1..3).map { raw(it, "Harbour.Notes.S01E0$it.mkv") }.toTypedArray()).videos
         val steps = steps(videos[1], videos)
@@ -121,6 +144,24 @@ class WebRulesTest {
         val film = parse("Quiet.Valley.2019.720p.mkv", null)
         assertEquals(2019, film.year)
         assertNull(film.code)
+    }
+
+    @Test
+    fun `the Spanish and short episode names read here as in the apps`() {
+        for ((name, code) in listOf(
+            "Harbour Notes 1x01.mkv" to "S01E01",
+            "Harbour Notes T01E02.mkv" to "S01E02",
+            "Harbour Notes Temporada 2 Episodio 5.mkv" to "S02E05",
+            "Harbour Notes Capitulo 12.mkv" to "E12",
+            "Harbour Notes Cap. 3.mkv" to "E03",
+            "Harbour Notes 1-03.mkv" to "S01E03",
+            "Harbour Notes S1 105.mkv" to "S01E05",
+        )) {
+            assertEquals(code, parse(name, null).code, name)
+        }
+        for (name in listOf("2x4 Wood.mkv", "Harbour Notes Vol 3.mkv", "Harbour Notes 1999.mkv", "Harbour Notes 101.mkv", "Lessons 1-10.mkv")) {
+            assertNull(parse(name, null).code, name)
+        }
     }
 
     @Test
