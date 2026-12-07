@@ -195,19 +195,26 @@ const SIZES: [number, number, number][] = [
     [951, 700, 1],
 ]
 
-for (const [w, h, zoom] of SIZES) {
-    test(`the desktop carousel keeps its words inside the frame at ${w}x${h}${zoom > 1 ? ` and zoom ${zoom * 100}` : ''}`, async ({ page, context }) => {
-        test.skip(test.info().project.name !== 'chromium', 'one project sets the window itself')
-        await fakeCase(context, 'big')
+// One test walks every size: the window is set, Home loaded again and the words checked, so the start of a test is paid once.
+test('the desktop carousel keeps its words inside the frame at every window size and browser zoom', async ({ page, context }) => {
+    test.skip(test.info().project.name !== 'chromium', 'one project sets the window itself')
+    test.setTimeout(150_000)
+    await fakeCase(context, 'big')
+    await mockTmdb(page, '/harbourlogo0.png')
+    await noSizeFloor(page)
+    for (const [w, h, zoom] of SIZES) {
         await page.setViewportSize({ width: Math.round(w / zoom), height: Math.round(h / zoom) })
-        await openHome(page)
+        await page.goto('/')
+        const hero = page.locator('section.hero')
+        await expect(hero).toBeVisible()
+        await expect(hero.locator('.hero-dots button').nth(1)).toBeVisible()
         expect(await formOf(page)).toBe('desktop')
         await settled(page)
         const name = `desktop-${w}x${h}${zoom > 1 ? `-zoom${zoom * 100}` : ''}`
         await expectInside(page, name)
         await shot(page, name)
-    })
-}
+    }
+})
 
 test('no logo: the name stands in its place and still fits; reduced motion draws at once', async ({ page, context }) => {
     test.skip(test.info().project.name !== 'chromium', 'one project sets the window itself')
