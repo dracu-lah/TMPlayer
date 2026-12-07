@@ -255,9 +255,22 @@ private val NEW_VIDEO_OFFERED = booleanPreferencesKey("new_video_offered")
 private val NEW_VIDEO_SEEN = stringPreferencesKey("new_video_seen")
 // "Sponsor reminders", the notification's switch. The device's, like the counters.
 private val SPONSOR_REMINDERS = booleanPreferencesKey("sponsor_reminders")
+// The sponsor flow's shared clock (2026-12-07), all the device's: which "Remind me" step the viewer
+// is at (7, 14, 30 days, then only Settings), the day the setup step moved the first ask to, when
+// the badge was earned, finished downloads, how often each place was shown, tapped and put off (one
+// encoded string, see [SponsorPrompt.encodePlaces]), and the clock's version: below 1 the old 14 day
+// snooze in SUPPORT_SNOOZED_UNTIL is cleared once.
+private val SUPPORT_SNOOZE_STEP = longPreferencesKey("support_snooze_step")
+private val SUPPORT_ARMED_AT = longPreferencesKey("support_armed_at")
+private val SUPPORT_SUPPORTER_SINCE = longPreferencesKey("support_supporter_since")
+private val SUPPORT_DOWNLOADS = longPreferencesKey("support_downloads")
+private val SUPPORT_PLACES = stringPreferencesKey("support_places")
+private val SUPPORT_CLOCK = longPreferencesKey("support_clock")
+private const val SPONSOR_CLOCK_VERSION = 1L
 private val SUPPORT_KEYS = listOf(
     SUPPORT_FIRST_SEEN, SUPPORT_SNOOZED_UNTIL, SUPPORT_WATCHES, SUPPORT_WATCH_MS, SUPPORT_ASKED,
     SUPPORT_ASKED_AT, SUPPORT_WINDOWS, SUPPORT_NUDGED_AT, SUPPORT_STAR_ASKED_AT,
+    SUPPORT_SNOOZE_STEP, SUPPORT_ARMED_AT, SUPPORT_SUPPORTER_SINCE, SUPPORT_DOWNLOADS, SUPPORT_CLOCK,
 )
 
 // The notifications that help (CP76), one switch each beside the two above, and what each one
@@ -640,6 +653,7 @@ class SettingsStore(private val prefs: DataStore<Preferences>) : AllowedChatsSou
             val starred = prefs[SUPPORT_STARRED]
             val reminders = prefs[SPONSOR_REMINDERS]
             val recent = prefs[SUPPORT_RECENT]
+            val supportPlaces = prefs[SUPPORT_PLACES]
             val kept = if (keepDownloads) {
                 prefs.asMap().mapNotNull { (key, value) ->
                     val ids = key.name.removePrefixOrNull("dl_") ?: return@mapNotNull null
@@ -673,6 +687,7 @@ class SettingsStore(private val prefs: DataStore<Preferences>) : AllowedChatsSou
             starred?.let { prefs[SUPPORT_STARRED] = it }
             reminders?.let { prefs[SPONSOR_REMINDERS] = it }
             recent?.let { prefs[SUPPORT_RECENT] = it }
+            supportPlaces?.let { prefs[SUPPORT_PLACES] = it }
             if (keepDownloads) {
                 for ((key, value) in kept) prefs[key] = value
                 migrated?.let { prefs[DOWNLOADS_MIGRATED] = it }
@@ -1859,7 +1874,8 @@ class SettingsStore(private val prefs: DataStore<Preferences>) : AllowedChatsSou
         completedWatches = (prefs[SUPPORT_WATCHES] ?: 0L).coerceAtMost(Int.MAX_VALUE.toLong()).toInt(),
         watchTimeMs = prefs[SUPPORT_WATCH_MS] ?: 0L,
         asked = (prefs[SUPPORT_ASKED] ?: 0L).coerceIn(0L, SupportReminder.LADDER_ASKS.toLong()).toInt(),
-        snoozedUntil = prefs[SUPPORT_SNOOZED_UNTIL] ?: 0L,
+        // Before the shared clock a snooze was the old 14 days: ignored until the first edit clears it.
+        snoozedUntil = if ((prefs[SUPPORT_CLOCK] ?: 0L) >= SPONSOR_CLOCK_VERSION) prefs[SUPPORT_SNOOZED_UNTIL] ?: 0L else 0L,
         neverAgain = prefs[SUPPORT_NEVER] ?: false,
         supporter = prefs[SUPPORT_SUPPORTER] ?: false,
         askedAt = prefs[SUPPORT_ASKED_AT] ?: 0L,
@@ -1867,14 +1883,121 @@ class SettingsStore(private val prefs: DataStore<Preferences>) : AllowedChatsSou
         nudgedAt = prefs[SUPPORT_NUDGED_AT] ?: 0L,
         starAskedAt = prefs[SUPPORT_STAR_ASKED_AT] ?: 0L,
         starred = prefs[SUPPORT_STARRED] ?: false,
+        snoozeStep = SponsorSnooze.clamp((prefs[SUPPORT_SNOOZE_STEP] ?: 0L).coerceIn(0L, SponsorSnooze.MAX_STEP.toLong()).toInt()),
+        armedAt = prefs[SUPPORT_ARMED_AT] ?: 0L,
+        supporterSince = prefs[SUPPORT_SUPPORTER_SINCE] ?: 0L,
+        downloads = (prefs[SUPPORT_DOWNLOADS] ?: 0L).coerceIn(0L, Int.MAX_VALUE.toLong()).toInt(),
+        places = SponsorPrompt.decodePlaces(prefs[SUPPORT_PLACES]),
     )
+
+    /** The shared clock before 1: the old 14 day snooze is cleared, once. Inside an edit. */
+    private fun migrateSponsorClock(prefs: MutablePreferences) {
+        if ((prefs[SUPPORT_CLOCK] ?: 0L) >= SPONSOR_CLOCK_VERSION) return
+        prefs.remove(SUPPORT_SNOOZED_UNTIL)
+        prefs[SUPPORT_CLOCK] = SPONSOR_CLOCK_VERSION
+    }
+
+    /** What a decline or an undo changes, written back as it is. Inside an edit. */
+    private fun writeSponsorState(prefs: MutablePreferences, state: SponsorState) {
+        prefs[SUPPORT_SNOOZED_UNTIL] = state.snoozedUntil.coerceAtLeast(0L)
+        prefs[SUPPORT_SNOOZE_STEP] = SponsorSnooze.clamp(state.step).toLong()
+        prefs[SUPPORT_ARMED_AT] = state.armedAt.coerceAtLeast(0L)
+        prefs[SUPPORT_NEVER] = state.never
+        prefs[SUPPORT_PLACES] = SponsorPrompt.encodePlaces(state.places)
+    }
 
     /**
      * The day the counting starts. Called on every launch; only the first call writes. An install
-     * that predates the card starts counting from its first launch with it.
+     * that predates the card starts counting from its first launch with it. Also where the shared
+     * clock's migration runs on an existing install.
      */
     suspend fun noteSupportFirstSeen(now: Long) {
-        prefs.edit { if ((it[SUPPORT_FIRST_SEEN] ?: 0L) <= 0L) it[SUPPORT_FIRST_SEEN] = now }
+        prefs.edit {
+            migrateSponsorClock(it)
+            if ((it[SUPPORT_FIRST_SEEN] ?: 0L) <= 0L) it[SUPPORT_FIRST_SEEN] = now
+        }
+    }
+
+    /** A download finished: [SponsorPlace.Download] waits for the third. */
+    suspend fun noteSupportDownloadFinished() {
+        prefs.edit { it[SUPPORT_DOWNLOADS] = ((it[SUPPORT_DOWNLOADS] ?: 0L) + 1).coerceAtMost(1_000_000L) }
+    }
+
+    /**
+     * Whether [place] may ask at [now], and if so it counts as shown, in ONE store edit: the rules
+     * run on what the edit reads, so two places (the player and the chat list, say) cannot both
+     * pass, and the winner has already started the gap for everyone. [nudge] and [star] record the
+     * notification and its star rung.
+     */
+    suspend fun claimSponsorAsk(
+        place: SponsorPlace,
+        now: Long,
+        gates: SponsorGates = SponsorGates(),
+        nudge: Boolean = false,
+        star: Boolean = false,
+    ): Boolean {
+        var won = false
+        prefs.edit {
+            won = false
+            migrateSponsorClock(it)
+            val state = supportCountersOf(it).sponsor
+            if (!SponsorPrompt.shouldAsk(place, now, state, gates)) return@edit
+            won = true
+            writeSponsorState(it, SponsorPrompt.shown(state, place, now))
+            if (place != SponsorPlace.Setup && place != SponsorPlace.Settings && place != SponsorPlace.Thanks) {
+                it[SUPPORT_ASKED_AT] = now
+                it[SUPPORT_WINDOWS] = ((it[SUPPORT_WINDOWS] ?: 0L) + 1).coerceAtMost(Int.MAX_VALUE.toLong())
+            }
+            if (nudge) it[SUPPORT_NUDGED_AT] = now
+            if (star) it[SUPPORT_STAR_ASKED_AT] = now
+        }
+        return won
+    }
+
+    /** A place's sheet was opened (the Sponsor button, or a tap on its card). Local counter only. */
+    suspend fun noteSponsorTapped(place: SponsorPlace) {
+        prefs.edit { writeSponsorState(it, SponsorPrompt.tapped(supportCountersOf(it).sponsor, place)) }
+    }
+
+    /**
+     * "Remind me in N days", Back, a close or a swipe. The result names the days (null once only
+     * the Settings row remains) and holds the state before, for [undoSponsorDecline].
+     */
+    suspend fun sponsorRemindLater(now: Long, place: SponsorPlace? = null): SponsorDecline {
+        var out: SponsorDecline? = null
+        prefs.edit {
+            migrateSponsorClock(it)
+            val decline = SponsorPrompt.remindLater(supportCountersOf(it).sponsor, now, place)
+            writeSponsorState(it, decline.state)
+            out = decline
+        }
+        return checkNotNull(out)
+    }
+
+    /** "Don't ask again" for every place; the result holds the state before, for the Undo. */
+    suspend fun sponsorDontAskAgain(): SponsorDecline {
+        var out: SponsorDecline? = null
+        prefs.edit {
+            migrateSponsorClock(it)
+            val decline = SponsorPrompt.dontAskAgain(supportCountersOf(it).sponsor)
+            writeSponsorState(it, decline.state)
+            out = decline
+        }
+        return checkNotNull(out)
+    }
+
+    /** The Undo within [SponsorPrompt.UNDO_MS]: puts the decline's state before back. */
+    suspend fun undoSponsorDecline(decline: SponsorDecline) {
+        prefs.edit {
+            val now = supportCountersOf(it).sponsor
+            // Only what the decline changed, so a badge earned in between stays.
+            writeSponsorState(it, now.copy(
+                snoozedUntil = decline.undo.snoozedUntil,
+                step = decline.undo.step,
+                never = decline.undo.never,
+                places = decline.undo.places,
+            ))
+        }
     }
 
     /**
@@ -1905,6 +2028,7 @@ class SettingsStore(private val prefs: DataStore<Preferences>) : AllowedChatsSou
             it[SUPPORT_ASKED_AT] = now
             it[SUPPORT_WINDOWS] = (it[SUPPORT_WINDOWS] ?: 0L) + 1
             it[SUPPORT_SNOOZED_UNTIL] = SupportReminder.snoozedUntil(now)
+            it[SUPPORT_CLOCK] = SPONSOR_CLOCK_VERSION
         }
     }
 
@@ -1925,8 +2049,11 @@ class SettingsStore(private val prefs: DataStore<Preferences>) : AllowedChatsSou
     }
 
     /** The old "I already support", or the last card's "Done": no more asks, and About says thank you. */
-    suspend fun markSupporter() {
-        prefs.edit { it[SUPPORT_SUPPORTER] = true }
+    suspend fun markSupporter(now: Long = System.currentTimeMillis()) {
+        prefs.edit {
+            it[SUPPORT_SUPPORTER] = true
+            if ((it[SUPPORT_SUPPORTER_SINCE] ?: 0L) <= 0L) it[SUPPORT_SUPPORTER_SINCE] = now
+        }
     }
 
     /** "Don't show again" on the window: no more windows or notifications, and no thank you. */

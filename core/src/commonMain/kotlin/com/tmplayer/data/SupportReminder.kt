@@ -9,41 +9,64 @@ import kotlinx.coroutines.flow.StateFlow
  * Asking for support: the one switch that turns every donation link off, and the rules for the
  * Buy Me a Coffee window and the rare notification that points at it.
  *
- * Both wait for real use, never the first day, and both stop for good at "Don't show again" (or
- * the older "I already support", which also turns the About heading into a thank you):
+ * Both wait for real use, never the first day, and both stop for good at "Don't ask again" (or
+ * the older "I already support", which also turns the About heading into a thank you). Every
+ * place that may ask (see [SponsorPlace]) shares ONE clock, the rules of [SponsorPrompt]:
  *
  * - The window, after [MIN_WATCHES] finished videos, or [MIN_DAYS] days of use with at least one
- *   finished video, then at most once every [GAP_DAYS] days. Only at a good moment: back on the
- *   chat list or Downloads after a video was watched to the end, or after a download finished.
- *   Never in the player, during the setup or sign in, while another window is up, or twice in one
- *   run of the app. "Maybe later" and closing it both count as asked.
- * - The notification, on a phone and the desktop only, at most once every [NUDGE_GAP_DAYS] days,
- *   never within [NUDGE_AFTER_ASK_DAYS] days of the window, and only while the "Sponsor
- *   reminders" switch is on (on from the start, CP76; the viewer can turn it off). Its first rung asks only
- *   for a star on GitHub ([NudgeRung.Star]), which costs nothing; the ones after it are "Don't
- *   forget to sponsor" ([NudgeRung.Coffee]). Once Star on GitHub has been pressed, here or on
- *   the window, no star is asked for again. Its buttons are Buy me a coffee, Star on GitHub (until
- *   it has been pressed) and Not now; pressing the notification itself opens the window.
+ *   finished video, then no other ask for [SponsorPrompt.SHOWN_GAP_DAYS] days. "Remind me in N
+ *   days" (7, then 14, then 30, then only the Settings row) moves that on, for every place at
+ *   once. Only at a good moment: back on the chat list or Downloads after a video was watched to
+ *   the end, or after a download finished. Never over a playing video, during the setup or sign
+ *   in, while another window is up, or twice in one run of the app.
+ * - The notification, on a phone and the desktop only, one ask under the same clock (never within
+ *   a week of any other), not between 22:00 and 08:00, and only while the "Sponsor reminders"
+ *   switch is on (on from the start, CP76; the viewer can turn it off). Its first rung asks only
+ *   for a star on GitHub ([NudgeRung.Star]), which costs nothing and is that one ask, not an extra
+ *   one; the ones after it are "Don't forget to sponsor" ([NudgeRung.Coffee]). Once Star on
+ *   GitHub has been pressed, here or on the window, no star is asked for again. Its buttons are
+ *   Buy me a coffee, Star on GitHub (until it has been pressed) and Not now; pressing the
+ *   notification itself opens the window.
  *
  * An install that saw the old three card ladder to its end was told it would not be asked again,
  * and that holds: [Counters.ladderDone] keeps it quiet.
  */
 object SupportReminder {
 
+    /** The window and the cards may ask. On in Play too (its pay button is Play Billing). */
+    @Volatile
+    var asking: Boolean = true
+
     /**
-     * Every donation link, the window and the notification, together. On in every build that
-     * exists today. The `play` flavor planned for Google Play (CP35) turns it off at startup, since
-     * Play does not allow donation links outside its own billing, and then the Settings row, the
-     * About group, the window and the notification all go with it. This is the only gate.
+     * UPI, Buy Me a Coffee and GitHub links, the QR and the strings that name them. Off in the
+     * Play build, which may not point outside its own billing.
      */
     @Volatile
-    var enabled: Boolean = true
+    var links: Boolean = true
+
+    /** The notification. Off in the Play build until its policy text is verified. */
+    @Volatile
+    var notify: Boolean = true
+
+    /**
+     * The old single switch: on only while [asking], [links] and [notify] all are; setting it sets
+     * all three, as it always turned everything on or off together. The app moves to the three
+     * gates in the sponsor flow's wiring task.
+     */
+    @Deprecated("Use asking, links and notify")
+    var enabled: Boolean
+        get() = asking && links && notify
+        set(value) {
+            asking = value
+            links = value
+            notify = value
+        }
 
     /**
      * Shows the window whatever the counters say, for screenshots and for checking it by eye: a
      * debug build's `--ei support_rung N`, the promo fixture's same extra, or the desktop's
      * `-Dtmplayer.supportRung=N`. 0 is off, any other number is on (the old ladder's rungs are
-     * gone). Still nothing when [enabled] is off, and a forced window leaves the counters alone.
+     * gone). Still nothing when [asking] is off, and a forced window leaves the counters alone.
      */
     @Volatile
     var forcedRung: Int = 0
@@ -55,11 +78,8 @@ object SupportReminder {
             forcedRung = if (value) 1 else 0
         }
 
-    const val MIN_WATCHES = 5
-    const val MIN_DAYS = 3
-    const val GAP_DAYS = 14
-    const val NUDGE_GAP_DAYS = 30
-    const val NUDGE_AFTER_ASK_DAYS = 7
+    const val MIN_WATCHES = SponsorPrompt.MIN_WATCHES
+    const val MIN_DAYS = SponsorPrompt.MIN_DAYS
 
     /** The old ladder's length: an install that was asked this often heard its last ask. */
     const val LADDER_ASKS = 3
@@ -97,75 +117,106 @@ object SupportReminder {
         val starAskedAt: Long = 0L,
         /** Star on GitHub was pressed: no star is asked for again. */
         val starred: Boolean = false,
+        /** How many "Remind me" were used, 0 to [SponsorSnooze.MAX_STEP]. */
+        val snoozeStep: Int = 0,
+        /** The setup step was shown: no other place asks before this. */
+        val armedAt: Long = 0L,
+        /** When the badge was earned, or 0. */
+        val supporterSince: Long = 0L,
+        /** Downloads that finished. */
+        val downloads: Int = 0,
+        /** How often each place was shown, tapped and put off. */
+        val places: Map<SponsorPlace, SponsorPlaceCount> = emptyMap(),
     ) {
         /** The old ladder ran to its end before the window replaced it: "we will not ask again". */
         val ladderDone: Boolean get() = asked >= LADDER_ASKS
 
-        /** Nothing may ask any more. */
+        /** Nothing may ask any more. The last snooze step is separate: only the Settings row stays then (see [sponsor]). */
         val finished: Boolean get() = neverAgain || supporter || ladderDone
+
+        /** What the shared rules decide from. */
+        val sponsor: SponsorState
+            get() = SponsorState(
+                firstSeenAt = firstSeenAt,
+                watches = completedWatches,
+                downloads = downloads,
+                snoozedUntil = snoozedUntil,
+                step = snoozeStep,
+                never = neverAgain,
+                supporter = supporter,
+                ladderDone = ladderDone,
+                armedAt = armedAt,
+                supporterSince = supporterSince,
+                places = places,
+            )
     }
+
+    /** The local hour of [now] on this device, for the notification's quiet hours. */
+    fun localHourOf(now: Long): Int =
+        java.util.Calendar.getInstance().apply { timeInMillis = now }.get(java.util.Calendar.HOUR_OF_DAY)
 
     /**
      * Whether the viewer has really used the app: past its first day, and either [MIN_WATCHES]
      * videos watched to the end, or [MIN_DAYS] days since the first launch with one of them.
      */
-    fun realUse(counters: Counters, now: Long): Boolean {
-        if (counters.firstSeenAt <= 0L) return false
-        val age = now - counters.firstSeenAt
-        if (age < DAY_MS) return false
-        return counters.completedWatches >= MIN_WATCHES ||
-            (age >= MIN_DAYS * DAY_MS && counters.completedWatches >= 1)
-    }
+    fun realUse(counters: Counters, now: Long): Boolean = SponsorPrompt.realUse(counters.sponsor, now)
 
-    /** When the window after the one shown at [now] may first appear. */
-    fun snoozedUntil(now: Long): Long = now + GAP_DAYS * DAY_MS
+    /** When the next ask, from any place, may first appear after the one shown at [now]. */
+    fun snoozedUntil(now: Long): Long = now + SponsorPrompt.SHOWN_GAP_DAYS * DAY_MS
 
     /**
-     * Whether the window may appear at a good moment at [now]. [sessionShown] is whether one
-     * already appeared in this run of the app.
+     * Whether [place] (by default the chat list after a finished video) may ask at [now].
+     * [sessionShown] is whether one already appeared in this run of the app.
      */
     fun due(
         counters: Counters,
         now: Long,
-        enabled: Boolean = this.enabled,
+        asking: Boolean = this.asking,
         forcedRung: Int = this.forcedRung,
         sessionShown: Boolean = this.sessionShown,
+        place: SponsorPlace = SponsorPlace.FinishedVideo,
+        gates: SponsorGates = SponsorGates(),
     ): Boolean {
-        if (!enabled) return false
+        if (!asking) return false
         if (forcedRung > 0) return true
-        if (counters.finished || sessionShown) return false
-        return realUse(counters, now) && now >= counters.snoozedUntil
+        return SponsorPrompt.shouldAsk(place, now, counters.sponsor, gates.copy(sessionAsked = gates.sessionAsked || sessionShown))
     }
 
     /**
-     * Whether to show the window now. If so it counts as asked at once: a window the viewer never
-     * answered (the app closed under it) is still one they saw. A forced one leaves the counters
-     * alone.
+     * Whether to show [place] now. If so it counts as asked at once, in ONE store edit that
+     * checks the rules again, so two places cannot both pass: an ask the viewer never answered
+     * (the app closed under it) is still one they saw. A forced one leaves the counters alone.
      */
-    suspend fun claim(store: SettingsStore, now: Long): Boolean {
-        if (!due(store.supportCountersNow(), now)) return false
-        if (forcedRung == 0) {
-            store.recordSupportAsk(now)
-            sessionShown = true
-        }
-        return true
+    suspend fun claim(
+        store: SettingsStore,
+        now: Long,
+        place: SponsorPlace = SponsorPlace.FinishedVideo,
+        gates: SponsorGates = SponsorGates(),
+    ): Boolean {
+        if (!asking) return false
+        if (forcedRung > 0) return true
+        val won = store.claimSponsorAsk(place, now, gates.copy(sessionAsked = gates.sessionAsked || sessionShown))
+        if (won && place != SponsorPlace.Setup && place != SponsorPlace.Settings && place != SponsorPlace.Thanks) sessionShown = true
+        return won
     }
 
     /**
-     * Whether the "Don't forget to sponsor" notification may go out at [now]. [switchOn] is the
-     * "Sponsor reminders" setting. A TV never asks: its notifications are mostly out of sight.
+     * Whether the "Don't forget to sponsor" notification may go out at [now]: one ask under the
+     * shared clock (see [SponsorPrompt.shouldAsk]), not at night ([localHour], by default this
+     * device's). [switchOn] is the "Sponsor reminders" setting. A TV never asks: its notifications
+     * are mostly out of sight.
      */
     fun nudgeDue(
         counters: Counters,
         now: Long,
         switchOn: Boolean,
-        enabled: Boolean = this.enabled,
+        asking: Boolean = this.asking,
+        notify: Boolean = this.notify,
+        localHour: Int = localHourOf(now),
+        gates: SponsorGates = SponsorGates(),
     ): Boolean {
-        if (!enabled || !switchOn || counters.finished) return false
-        if (!realUse(counters, now)) return false
-        if (counters.nudgedAt > 0L && now - counters.nudgedAt < NUDGE_GAP_DAYS * DAY_MS) return false
-        if (counters.askedAt > 0L && now - counters.askedAt < NUDGE_AFTER_ASK_DAYS * DAY_MS) return false
-        return true
+        if (!asking || !notify || !switchOn) return false
+        return SponsorPrompt.shouldAsk(SponsorPlace.Notification, now, counters.sponsor, gates.copy(localHour = localHour))
     }
 
     /** Which notification goes out: a star first, on its own, and money only after it. */
@@ -191,16 +242,17 @@ object SupportReminder {
      * The notification, if due, and which rung it is: recorded as sent at once, so a second check
      * cannot repeat it. Null when none is due.
      */
-    suspend fun claimNudgeRung(store: SettingsStore, now: Long): NudgeRung? {
-        val counters = store.supportCountersNow()
-        if (!nudgeDue(counters, now, store.sponsorRemindersNow())) return null
-        val rung = nudgeRung(counters)
-        store.recordSupportNudge(now, star = rung == NudgeRung.Star)
+    suspend fun claimNudgeRung(store: SettingsStore, now: Long, localHour: Int = localHourOf(now)): NudgeRung? {
+        if (!asking || !notify || !store.sponsorRemindersNow()) return null
+        val rung = nudgeRung(store.supportCountersNow())
+        val gates = SponsorGates(localHour = localHour)
+        if (!store.claimSponsorAsk(SponsorPlace.Notification, now, gates, nudge = true, star = rung == NudgeRung.Star)) return null
         return rung
     }
 
     /** The notification, if due: recorded as sent at once, so a second check cannot repeat it. */
-    suspend fun claimNudge(store: SettingsStore, now: Long): Boolean = claimNudgeRung(store, now) != null
+    suspend fun claimNudge(store: SettingsStore, now: Long, localHour: Int = localHourOf(now)): Boolean =
+        claimNudgeRung(store, now, localHour) != null
 
     /**
      * A press on the notification: the shell opens the window as soon as it is free to (in the

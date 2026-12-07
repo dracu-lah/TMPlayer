@@ -248,10 +248,10 @@ class NoticeRulesTest {
         settings.noteSupportFirstSeen(start)
         repeat(6) { settings.noteSupportCompleted("1_$it", start + it * 1000L) }
         val first = start + 10 * day
-        assertEquals(SupportReminder.NudgeRung.Star, SupportReminder.claimNudgeRung(settings, first))
-        // The gap holds between rungs.
-        assertNull(SupportReminder.claimNudgeRung(settings, first + 29 * day))
-        assertEquals(SupportReminder.NudgeRung.Coffee, SupportReminder.claimNudgeRung(settings, first + 30 * day))
+        assertEquals(SupportReminder.NudgeRung.Star, SupportReminder.claimNudgeRung(settings, first, localHour = 12))
+        // The shared clock holds between rungs: a week.
+        assertNull(SupportReminder.claimNudgeRung(settings, first + 6 * day, localHour = 12))
+        assertEquals(SupportReminder.NudgeRung.Coffee, SupportReminder.claimNudgeRung(settings, first + 7 * day, localHour = 12))
         assertTrue(SupportReminder.offersStar(settings.supportCountersNow(), SupportReminder.NudgeRung.Coffee))
         settings.markSupportStarred()
         assertFalse(SupportReminder.offersStar(settings.supportCountersNow(), SupportReminder.NudgeRung.Coffee))
@@ -261,7 +261,7 @@ class NoticeRulesTest {
         assertEquals(SupportReminder.NudgeRung.Coffee, SupportReminder.nudgeRung(settings.supportCountersNow()))
         // Don't ask again: nothing more.
         settings.markSupportNever()
-        assertNull(SupportReminder.claimNudgeRung(settings, first + 400 * day))
+        assertNull(SupportReminder.claimNudgeRung(settings, first + 400 * day, localHour = 12))
     }
 
     @Test
