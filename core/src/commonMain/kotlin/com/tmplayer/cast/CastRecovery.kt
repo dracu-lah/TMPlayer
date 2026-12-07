@@ -60,7 +60,7 @@ class CastRecovery(
         /** The same reopening of Telegram's connections the player's Try again does. */
         fun reconnectTelegram() {
             Logger.i(TAG, "Reopening the connections to Telegram for a stalled cast read")
-            scope.launch { runCatching { Td.retryConnecting() } }
+            scope.launch { val _ = runCatching { Td.retryConnecting() } }
         }
     }
 }
@@ -129,7 +129,7 @@ class RecoveringCastSource(
                 throw e
             }
             Logger.i(TAG, "Read at $at failed (${e.message}); trying again in ${backoff}ms")
-            reader?.let { runCatching { it.close() } }
+            val _ = reader?.let { runCatching { it.close() } }
             reader = null
             // Once a stall: the connections take a few seconds to come back, and reopening them
             // on every try would only start that again.
@@ -147,7 +147,7 @@ class RecoveringCastSource(
 
         override fun close() {
             closed = true
-            reader?.let { runCatching { it.close() } }
+            val _ = reader?.let { runCatching { it.close() } }
             reader = null
         }
     }

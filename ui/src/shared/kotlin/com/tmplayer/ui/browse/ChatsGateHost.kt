@@ -128,7 +128,7 @@ fun ChatsGateWaiting(modifier: Modifier = Modifier) {
         wayOut = true
     }
     LaunchedEffect(wayOut) {
-        if (wayOut) runCatching { focus.requestFocus() }
+        if (wayOut) { val _ = runCatching { focus.requestFocus() } }
     }
     Box(modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
         Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(16.dp)) {
@@ -196,7 +196,7 @@ fun rememberSetupFlow(
 fun SetupOffline(modifier: Modifier = Modifier) {
     val s = LocalStrings.current
     val focus = remember { FocusRequester() }
-    LaunchedEffect(Unit) { runCatching { focus.requestFocus() } }
+    LaunchedEffect(Unit) { val _ = runCatching { focus.requestFocus() } }
     Box(modifier.fillMaxSize().padding(24.dp), contentAlignment = Alignment.Center) {
         Column(
             Modifier.widthIn(max = 420.dp),
@@ -216,7 +216,7 @@ fun SetupOffline(modifier: Modifier = Modifier) {
                 s.commonTryAgain,
                 primary = true,
                 modifier = Modifier.focusRequester(focus),
-                onClick = { Background.scope.launch { runCatching { Td.retryConnecting() } } },
+                onClick = { Background.scope.launch { val _ = runCatching { Td.retryConnecting() } } },
             )
             QuietButton(s.pickerContinueWithout, onClick = ChatsGate::waive)
         }

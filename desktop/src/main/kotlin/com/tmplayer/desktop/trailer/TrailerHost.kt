@@ -127,7 +127,7 @@ internal fun EngineConsentDialog(offer: EngineOffer, onDownload: () -> Unit, onY
         },
     )
     // Focus starts on the choice that downloads nothing, so an Enter out of habit costs nothing.
-    LaunchedEffect(Unit) { runCatching { youTubeFocus.requestFocus() } }
+    LaunchedEffect(Unit) { val _ = runCatching { youTubeFocus.requestFocus() } }
 }
 
 /** The download and the unpacking, with Cancel, which leaves nothing on disk. */
@@ -162,7 +162,7 @@ internal fun EngineProgressDialog(progress: EngineProgress?, onCancel: () -> Uni
             TextButton(onClick = onCancel, modifier = Modifier.focusRequester(cancelFocus)) { Text(s.commonCancel) }
         },
     )
-    LaunchedEffect(Unit) { runCatching { cancelFocus.requestFocus() } }
+    LaunchedEffect(Unit) { val _ = runCatching { cancelFocus.requestFocus() } }
 }
 
 /**
@@ -207,7 +207,9 @@ internal fun TrailerSheet(trailers: DesktopTrailers, video: @Composable (Trailer
             ) {
                 Row(Modifier.fillMaxWidth().padding(start = 20.dp, end = 8.dp, top = 6.dp, bottom = 6.dp), verticalAlignment = Alignment.CenterVertically) {
                     Text(s.trailerTitle, style = MaterialTheme.typography.titleMedium, color = Tone.text, modifier = Modifier.weight(1f))
-                    IconButton(onClick = trailers::close) { Icon(TmIcons.Close, contentDescription = s.trailerClose, tint = Tone.text) }
+                    com.tmplayer.ui.components.IconTip(s.trailerClose, side = com.tmplayer.ui.components.TipSide.Below) {
+                        IconButton(onClick = trailers::close) { Icon(TmIcons.Close, contentDescription = s.trailerClose, tint = Tone.text) }
+                    }
                 }
                 Box(Modifier.fillMaxWidth().aspectRatio(16f / 9f).background(Color.Black), contentAlignment = Alignment.Center) {
                     if (browser == null) Text(s.trailerLoading, color = Color.White, style = MaterialTheme.typography.bodyMedium)
@@ -226,7 +228,7 @@ internal fun TrailerSheet(trailers: DesktopTrailers, video: @Composable (Trailer
         LaunchedEffect(Unit) {
             repeat(FOCUS_TRIES) {
                 if (holdsFocus) return@LaunchedEffect
-                runCatching { focus.requestFocus() }
+                val _ = runCatching { focus.requestFocus() }
                 androidx.compose.runtime.withFrameNanos { }
             }
         }

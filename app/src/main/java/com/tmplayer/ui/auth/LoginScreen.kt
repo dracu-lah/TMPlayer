@@ -523,7 +523,7 @@ private fun TouchPhonePane(
                         // Backspace in an empty number goes back into the code, as in Telegram.
                         .onPreviewKeyEvent { event ->
                             val back = event.type == KeyEventType.KeyDown && event.key == Key.Backspace && entry.national.isEmpty()
-                            if (back) runCatching { dialField.requestFocus() }
+                            if (back) { val _ = runCatching { dialField.requestFocus() } }
                             back
                         }
                         .semantics { contentType = ContentType.PhoneNumberNational },
@@ -554,7 +554,7 @@ private fun TouchPhonePane(
 
     // The keyboard is up either way on this pane, so it may as well be pointed at the field the
     // user came here to fill, the moment it opens.
-    LaunchedEffect(detecting) { if (!detecting) runCatching { field.requestFocus() } }
+    LaunchedEffect(detecting) { if (!detecting) { val _ = runCatching { field.requestFocus() } } }
 }
 
 /**
@@ -1010,7 +1010,7 @@ private fun QrPane(link: String, scanned: Boolean, onUsePhone: () -> Unit, onRef
         }
     }
     // The remote starts on a button, not nowhere, so the first press does something.
-    LaunchedEffect(Unit) { runCatching { first.requestFocus() } }
+    LaunchedEffect(Unit) { val _ = runCatching { first.requestFocus() } }
 }
 
 @Composable
@@ -1130,7 +1130,7 @@ private fun NoRecoveryPane(
             Text(s.loginBackToPassword)
         }
     }
-    LaunchedEffect(Unit) { if (!touch) runCatching { back.requestFocus() } }
+    LaunchedEffect(Unit) { if (!touch) { val _ = runCatching { back.requestFocus() } } }
 }
 
 /**
@@ -1349,7 +1349,7 @@ internal fun LoginForm(
     val keyboardUp = WindowInsets.isImeVisible
     if (touch) {
         LaunchedEffect(keyboardUp, scroll.maxValue) {
-            if (keyboardUp) runCatching { scroll.animateScrollTo(scroll.maxValue) }
+            if (keyboardUp) { val _ = runCatching { scroll.animateScrollTo(scroll.maxValue) } }
         }
     }
 
@@ -1423,7 +1423,7 @@ internal fun LoginForm(
     }
 
     LaunchedEffect(enabled) {
-        runCatching {
+        val _ = runCatching {
             when {
                 enabled -> focus.requestFocus()
                 !touch -> waitFocus.requestFocus()

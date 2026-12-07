@@ -75,6 +75,9 @@ private const val QUIT_GRACE_MS = 3_000L
 private const val FULLSCREEN_SETTLE_MS = 250L
 
 fun main(args: Array<String>) {
+    // First of all, before anything can create AWT's toolkit: a screen reader bridge named in the
+    // user's Java settings that this runtime lacks would end the app there (Sentry 4M).
+    com.tmplayer.desktop.os.AssistiveTechnologyGuard.apply()
     // Loads every native library, reports, exits: no window, no second instance check.
     args.firstOrNull(SelfTest::matches)?.let { exitProcess(SelfTest.run(it)) }
     // The trailer player's start, tried in a child process first (trailer/CefProbe): no window.
@@ -86,7 +89,7 @@ fun main(args: Array<String>) {
     WindowsRuntime.preload()
     // TDLib's macOS build needs OpenSSL 3, which the app carries (see MacOpenSsl). A failure here
     // shows as TDLib's own load error at sign in, which names the library.
-    runCatching { MacOpenSsl.preload() }
+    val _ = runCatching { MacOpenSsl.preload() }
     // A second launch hands its arguments (a pressed Windows toast's tmplayer: link, later tg:
     // links) to the first and leaves.
     var raise: () -> Unit = {}
@@ -121,7 +124,7 @@ fun main(args: Array<String>) {
         }
         // Up long enough: the crashes before this run are forgotten.
         Thread({
-            runCatching { Thread.sleep(com.tmplayer.data.CrashLoop.EARLY_MS) }
+            val _ = runCatching { Thread.sleep(com.tmplayer.data.CrashLoop.EARLY_MS) }
             crashLoop.clean()
         }, "crash-loop-clean").apply { isDaemon = true }.start()
     }
@@ -148,7 +151,7 @@ fun main(args: Array<String>) {
         DesktopCrashReports.crashAtStartIfAsked()
         // For the log only, and about 60 ms of resource lookups and JNA's loading on a cold start:
         // off the thread that has the window to build.
-        Background.scope.launch { runCatching { NativeInventory.log() } }
+        Background.scope.launch { val _ = runCatching { NativeInventory.log() } }
         OnlineSubtitles.current = desktopOnlineSubtitles()
         val settings = DesktopServices.settings
         // The interface size for a viewer who never chose one, from the screen (see UiScale.forScreen).
@@ -159,24 +162,32 @@ fun main(args: Array<String>) {
         com.tmplayer.data.AddedChats.follow(settings)
         // The viewer's corrections to names and groups, for every screen that arranges a chat.
         com.tmplayer.data.VideoCorrections.follow(settings)
+        // The pictures viewers chose as a video's poster, in the app's own data folder, per profile.
+        com.tmplayer.platform.Background.scope.launch(kotlinx.coroutines.Dispatchers.IO) {
+            val _ = runCatching { com.tmplayer.data.CustomPosters.start(java.io.File(DesktopPaths.dataDir, "custom-posters"), settings) }
+        }
         // "Wrong title?" (N1): the process's sender, none without an inbox address in the build.
         com.tmplayer.data.TitleReports.install(settings.titleLedger, BuildInfo.LOG_UPLOAD_URL)
         com.tmplayer.data.TitleReports.flushSoon()
         // "Report a problem" and "Request a feature" written in the app (HX64), to the same inbox,
         // with the scrubbed log bundle when the viewer ticks it. A report that waited is tried once.
-        com.tmplayer.data.FeedbackReports.install(settings.feedbackDraft, BuildInfo.LOG_UPLOAD_URL) {
-            com.tmplayer.desktop.ui.SendLogs.bundleText()
-        }
+        // Screenshots on it (T3) are kept in a folder of their own beside the draft, until they are sent.
+        com.tmplayer.data.FeedbackReports.install(
+            settings.feedbackDraft,
+            BuildInfo.LOG_UPLOAD_URL,
+            buildLogs = { com.tmplayer.desktop.ui.SendLogs.bundleText() },
+            shotStore = com.tmplayer.data.FileFeedbackShots(java.io.File(DesktopPaths.dataDir, "feedback-shots")),
+        )
         com.tmplayer.data.FeedbackReports.flushSoon()
         OnlineMetadata.current = desktopOnlineMetadata()
         // The intros the viewer marked in the player, kept here and sent nowhere.
         com.tmplayer.online.UserSkipMarks.open(com.tmplayer.online.FileSkipMarks(java.io.File(DesktopPaths.dataDir, "skip-marks.json")))
         // Home as it was last built, read now so its first frame finds it in memory (HomeCache).
         com.tmplayer.data.HomeCache.file = java.io.File(DesktopPaths.dataDir, "home-cache.json")
-        Background.scope.launch { runCatching { com.tmplayer.data.HomeCache.preload() } }
+        Background.scope.launch { val _ = runCatching { com.tmplayer.data.HomeCache.preload() } }
         // And the chats opened most recently, so a cold start opens one of them at once (PageQueries).
         com.tmplayer.data.PageQueries.store = com.tmplayer.data.ChatGridDisk(java.io.File(DesktopPaths.dataDir, "chat-grids.json"))
-        Background.scope.launch { runCatching { com.tmplayer.data.PageQueries.preload() } }
+        Background.scope.launch { val _ = runCatching { com.tmplayer.data.PageQueries.preload() } }
         // Every store that keeps a profile's data is open now (HX88, review LOW 1): the first sweep
         // of a removed profile's folders may clear its keys and cache files from all of them.
         DesktopServices.watched
@@ -191,7 +202,7 @@ fun main(args: Array<String>) {
         // ask TDLib about.
         // A storage move a crash or a kill cut short is finished first: it needs the settings store
         // and the disk, not TDLib, which is already starting over the new folders.
-        Background.scope.launch { runCatching { DesktopStorage.relocation.resumePending() } }
+        Background.scope.launch { val _ = runCatching { DesktopStorage.relocation.resumePending() } }
         // The UI language: the Settings choice, else the system's, else English. The en-XA
         // pseudo-locale is for development runs only (-Dtmplayer.pseudo=true).
         Translator.pseudoEnabled = System.getProperty("tmplayer.pseudo") == "true"
@@ -226,7 +237,7 @@ fun main(args: Array<String>) {
         // account, HX88): its own queue, paused. Restore is safe to run twice.
         Background.scope.launch {
             Td.auth.map { it == com.tmplayer.data.AuthState.Ready }.distinctUntilChanged().collect { ready ->
-                if (ready) runCatching { DesktopServices.downloads.restore() }
+                if (ready) { val _ = runCatching { DesktopServices.downloads.restore() } }
             }
         }
         // "Remove after watching", for the life of the process: the grid, the player's button and the
@@ -241,7 +252,7 @@ fun main(args: Array<String>) {
         }
         DesktopUpdates.configure()
         // Before anything can rewrite desktop.properties, which would drop the old update keys.
-        Background.scope.launch { runCatching { DesktopUpdates.migrate(DesktopServices.prefs, settings) } }
+        Background.scope.launch { val _ = runCatching { DesktopUpdates.migrate(DesktopServices.prefs, settings) } }
         // Compose would end the process itself once the last window closes, with System.exit, which on
         // Linux can hang for good (see AppExit). It returns here instead, and AppExit ends it.
         // Who draws minimize, maximize and close: Windows gets an undecorated window with the app's
@@ -310,7 +321,7 @@ fun main(args: Array<String>) {
             }
             val quitNow = {
                 // Saving is a courtesy; a failure there must never keep the app from closing.
-                runCatching { WindowMemory.save(windowState) }
+                val _ = runCatching { WindowMemory.save(windowState) }
                 // Should taking the window down hang (a native player that will not let go), the
                 // process still ends.
                 Thread {
@@ -687,7 +698,7 @@ internal fun desktopOnlineSubtitles(): OnlineSubtitles = OnlineSubtitles(
     cache = SubtitleCache(java.io.File(DesktopPaths.cacheDir, "online-subtitles")),
     appVersion = BuildInfo.VERSION,
     picks = com.tmplayer.online.SubtitlePicks(java.io.File(DesktopPaths.dataDir, "online-subtitle-picks.json")),
-).also { online -> Background.scope.launch { runCatching { online.cache.prune() } } }
+).also { online -> Background.scope.launch { val _ = runCatching { online.cache.prune() } } }
 
 /**
  * Posters and overviews with this build's TMDB key: the switches beside the settings in the data
@@ -699,4 +710,4 @@ internal fun desktopOnlineMetadata(): OnlineMetadata = OnlineMetadata(
     cache = MetadataCache(java.io.File(DesktopPaths.cacheDir, "online-metadata")),
     appVersion = BuildInfo.VERSION,
     omdbKey = BuildInfo.OMDB_API_KEY,
-).also { metadata -> Background.scope.launch { runCatching { metadata.warmUp() }; runCatching { metadata.cache.prune() } } }
+).also { metadata -> Background.scope.launch { val _ = runCatching { metadata.warmUp() }; val _ = runCatching { metadata.cache.prune() } } }

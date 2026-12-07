@@ -72,6 +72,8 @@ object SplitPieces {
                 inner in MediaText.VIDEO_EXTENSIONS -> piece(base, digits, certain = true)
                 // "Name.1080p.zip.001": a splitter's own suffix on a zip, whatever the digits.
                 inner == "zip" -> piece(base, digits, certain = true)
+                // "Name.1080p.rar.001": raw byte pieces of one RAR, which a stored video plays out of ([RarArchive]).
+                inner == "rar" -> piece(base, digits, certain = true, rawRar = true)
                 // "Night.Train.2019.001": a splitter that kept no extension pads to three digits;
                 // "Night.Train.1080" or "Movie.720" is a height, not a piece.
                 digits.length >= 3 && padded(digits) -> piece(base, digits, certain = false)
@@ -100,8 +102,8 @@ object SplitPieces {
 
     /**
      * [items] with the pieces of each cut video folded into one item: the first piece, carrying
-     * every piece in order as [MediaItem.pieces], its size the pieces' added up. It sits where its
-     * newest piece was, so the listing still reads newest first. Everything else is untouched.
+     * every piece in order as [MediaItem.pieces], its size the pieces' added up and its date the
+     * newest piece's. It sits where its newest piece was, so the listing still reads newest first. Everything else is untouched.
      *
      * Pieces are grouped by the name they share within one chat, whoever sent them. A number
      * posted twice keeps its newest post. A set whose name could be an ordinary file's needs its
@@ -153,6 +155,10 @@ object SplitPieces {
         }
         return lead.copy(
             pieces = pieces,
+            // Posted when its last piece was: a list that sorts by date ("Recently added", a
+            // feed merged from several chats) puts the video where its newest piece is. The first
+            // piece's own date put a video posted today among last month's (issue 44).
+            date = pieces.maxOf { it.date },
             sizeBytes = pieces.sumOf { it.sizeBytes.coerceAtLeast(0) },
             canBeSaved = pieces.all { it.canBeSaved },
         ).withLocality(locality)
@@ -368,12 +374,13 @@ object SplitPieces {
         return ordered(listOf(lead) + same)
     }
 
-    private fun piece(base: String, digits: String, certain: Boolean): SplitPiece? {
+    private fun piece(base: String, digits: String, certain: Boolean, rawRar: Boolean = false): SplitPiece? {
         if (base.isBlank()) return null
-        // 7z, RAR and the rest are never a video's pieces. A ZIP's are: its pieces join into the one
-        // archive a stored video is played out of ([ZipArchive]).
+        // 7z and the rest are never a video's pieces. A ZIP's are: its pieces join into the one
+        // archive a stored video is played out of ([ZipArchive]). So are a RAR's cut as raw bytes
+        // (`.rar.001`, [rawRar]), but never its real volumes (`.part1.rar`, `.r00`).
         val extension = base.substringAfterLast('.', "").lowercase()
-        if (extension in ARCHIVES && extension != "zip") return null
+        if (extension in ARCHIVES && extension != "zip" && !(rawRar && extension == "rar")) return null
         val number = digits.toIntOrNull() ?: return null
         return SplitPiece(base = base, number = number, certain = certain)
     }

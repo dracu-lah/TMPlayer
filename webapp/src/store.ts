@@ -8,8 +8,8 @@
 // (start) and clear.ts (sign out) are the only ones that reach across all of them. What a module
 // exports for the others (a signal's setter, a storage key) is left out here on purpose.
 export { storageWorks, onListsChanged, clearProfileData, flushWrites, read as kvRead, write as kvWrite, remove as kvRemove } from './store/kv.ts'
-export { SIZE_DEFAULTS, settings, setSetting, type Settings, type Theme } from './store/settings.ts'
-export { openingSpeed, rememberSpeed, readBoost, writeBoost, readNight, writeNight, readEven, writeEven } from './store/playerPrefs.ts'
+export { SIZE_DEFAULTS, settings, setSetting, setSizeLimits, type Settings, type Theme } from './store/settings.ts'
+export { openingSpeed, rememberSpeed, readBoost, writeBoost, readNight, writeNight, readEven, writeEven, readVolumeWarning, writeVolumeWarning, readVolumeWarnSeen, writeVolumeWarnSeen } from './store/playerPrefs.ts'
 export {
     watchedTick,
     getResume,
@@ -52,7 +52,7 @@ export {
     type AddedMode,
     type HomeChatRow,
 } from './store/chats.ts'
-export { picks, pickOf, setPick } from './store/picks.ts'
+export { noMatchOf, picks, pickOf, setNoMatch, setPick } from './store/picks.ts'
 export { titles, TITLES_MAX, titleOf, setTitle } from './store/titles.ts'
 export { apartIds, chosenCopies, copyHabit, CHOSEN_MAX, APART_MAX, setApart, chooseCopy, setCopyHabit } from './store/copies.ts'
 export { POSTERS, cachedThumb } from './store/thumbs.ts'

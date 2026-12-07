@@ -4,6 +4,7 @@ import { ArrowLeft02Icon, ClapperboardIcon, Clock01Icon, Download04Icon, Edit02I
 import { api, errorText } from '../tg/rpc'
 import { back } from '../session'
 import { t } from '../i18n'
+import { hasOwnPoster, ownPosterUrl } from '../store/ownPoster'
 import { dropResume, getResume, laterIds, namedLists, progress as readProgress, setLater, setSetting, setWatched, settings, watchedList, watchedTick } from '../store'
 import { openListPicker } from './Lists'
 import { chatGone, forgetGone } from '../goneVideos'
@@ -14,8 +15,7 @@ import { TmdbMark } from '../ui/TmdbMark'
 import { TitleLogo } from '../ui/TitleLogo'
 import { openTrailer } from '../ui/TrailerSheet'
 import { inApp, isValidKey, watchUrl } from '../ui/trailer'
-import { openPosterPicker } from '../ui/PosterPicker'
-import { canReportTitle, openRename, reportTitle } from '../ui/renameTarget'
+import { openFix } from '../ui/fixTarget'
 import { StarButton } from './Chats'
 import { loadThumb } from './thumbs'
 import { answer, askOf, followAnimeGuide, loadBackdropLightFirst, loadExtras, loadPoster, withAnimeGuide, type Answer, type AnimeGuide, type Extras } from './posters'
@@ -24,6 +24,7 @@ import { clock, shortLength, size, watchPath } from './VideoList'
 import { warmFile } from '../stream/reader'
 import { copiesTick, renamedTitle } from '../copies'
 import './versions.css'
+import { siblingsOf } from '../tg/episodeVersions'
 import type { ChatView, VideoItem, WatchInfo } from '../tg/types'
 import { Cast } from './detail/Cast'
 import { CopyRepair, Versions } from './detail/Versions'
@@ -115,6 +116,14 @@ function Page(props: { item: VideoItem; info: WatchInfo | null; infoSettled: boo
     const navigate = useNavigate()
     const [art, setArt] = createSignal<string | null>(null)
     const [poster, setPoster] = createSignal<string | null>(null)
+    // The picture the viewer chose for this video (kept in this browser): stands over TMDB's poster and the wide picture.
+    const [own, setOwn] = createSignal<string | null>(null)
+    createEffect(() => {
+        if (!hasOwnPoster(item.chatId, item.messageId)) return void setOwn(null)
+        let live = true
+        void ownPosterUrl(item.chatId, item.messageId).then((url) => live && setOwn(url))
+        onCleanup(() => (live = false))
+    })
     const [backdrop, setBackdrop] = createSignal<string | null>(null)
     const [left] = createResource(() => getResume(item.chatId, item.messageId))
     const [watched] = createResource(watchedTick, async () => (await watchedList()).some((w) => w.chatId === item.chatId && w.messageId === item.messageId))
@@ -223,6 +232,7 @@ function Page(props: { item: VideoItem; info: WatchInfo | null; infoSettled: boo
     onCleanup(() => setPageName(null))
     // Every copy of this video: a rename is written to all of them, so it holds whichever one a card shows.
     const copyItems = () => props.info?.group.length ? props.info.group : (props.info?.copies.map((c) => c.item) ?? [])
+    const fix = () => openFix(item, props.info?.title || item.title, copyItems(), props.info?.seasons.flatMap((s) => s.episodes.map((e) => e.item)) ?? [])
     const ep = () => props.info?.episode ?? null
     const episodeName = () => extras()?.episode?.name || ep()?.name || ''
     const resolution = () => props.info?.quality ?? (props.info?.height ? `${props.info.height}p` : '')
@@ -255,7 +265,7 @@ function Page(props: { item: VideoItem; info: WatchInfo | null; infoSettled: boo
     const overview = () => tmdbOverview() || props.info?.overview || ''
     // What stands behind the words: a film's wide picture, else a show's poster (whole, over a soft
     // copy of itself, never Telegram's thumbnail blown up behind it), else the video's own frame.
-    const shown = () => (film() && backdrop() ? 'backdrop' : poster() ? 'poster' : art() ? 'frame' : null)
+    const shown = () => (own() ? 'own' : film() && backdrop() ? 'backdrop' : poster() ? 'poster' : art() ? 'frame' : null)
     createEffect(() => (overview(), more(), queueMicrotask(() => !more() && measure())))
     const genres = () => [(extras()?.genres ?? []).join(', '), extras()?.certification ?? ''].filter(Boolean).join(dot)
     // The facts line: year, length, quality, size and the chat, with a dot between (the apps' FactLine).
@@ -311,6 +321,10 @@ function Page(props: { item: VideoItem; info: WatchInfo | null; infoSettled: boo
                     <Switch>
                         <Match when={shown() === 'backdrop'}>
                             <img class="detail-backdrop" src={backdrop()!} alt="" />
+                        </Match>
+                        <Match when={shown() === 'own'}>
+                            <img class="detail-poster-soft" src={own()!} alt="" />
+                            <img class="detail-poster" src={own()!} alt="" />
                         </Match>
                         <Match when={shown() === 'poster'}>
                             <img class="detail-poster-soft" src={poster()!} alt="" />
@@ -394,7 +408,7 @@ function Page(props: { item: VideoItem; info: WatchInfo | null; infoSettled: boo
                         <Show when={resumeAt() > 0}>
                             <Round icon={RepeatIcon} label={t('detail.start_over')} onClick={() => play('start')} />
                         </Show>
-                        <Round icon={Tick02Icon} label={t('detail.round_watched')} on={!!watched()} onClick={() => setWatched(item.chatId, item.messageId, !watched())} />
+                        <Round icon={Tick02Icon} label={t('detail.round_watched')} on={!!watched()} onClick={() => setWatched(item.chatId, item.messageId, !watched(), settings().groupVersions ? siblingsOf(props.info, item) : [])} />
                         <Show when={canSaveToDevice(item)}>
                             <Round icon={Download04Icon} label={t('web.save_to_device')} onClick={() => void saveToDevice(item)} />
                         </Show>
@@ -404,15 +418,8 @@ function Page(props: { item: VideoItem; info: WatchInfo | null; infoSettled: boo
                         <Round icon={Clock01Icon} label={t('detail.round_watch_later')} on={later()} onClick={() => setLater(item, !later())} />
                         {/* One of the viewer's named lists (HX43): kept by name, so a restricted chat's video goes in one too. */}
                         <Round icon={LeftToRightListBulletIcon} label={t('detail.round_list')} on={inAList()} onClick={() => openListPicker(item)} />
-                        {/* Beside the other repairs a wrong poster is fixed by: TMDB's titles for this name, one chosen. */}
-                        <Show when={settings().posters}>
-                            <Round icon={Search01Icon} label={t('poster.round')} onClick={() => openPosterPicker(item, props.info?.seasons.flatMap((s) => s.episodes.map((e) => e.item)) ?? [])} />
-                        </Show>
-                        {/* Rename: the title the viewer wants to see (the apps' Rename), kept for every copy and carried by the sync file. Wrong title? (WB28) shows only once its inbox is registered. */}
-                        <Round icon={Edit02Icon} label={t('grid.rename')} popup onClick={() => openRename(item, props.info?.title || item.title, copyItems())} />
-                        <Show when={canReportTitle()}>
-                            <Round icon={InformationCircleIcon} label={t('titles.menu')} popup onClick={() => reportTitle(item, props.info?.title || item.title, copyItems())} />
-                        </Show>
+                        {/* Fix this video (the apps' one sheet): the name, the poster match (automatic, a TMDB title the viewer picks, none) and the title report once its inbox exists, kept for every copy and carried by the sync file. */}
+                        <Round icon={Edit02Icon} label={t('fix.round')} popup onClick={fix} />
                         {/* A trailer plays in YouTube's own player in a sheet, which loads only after this press (ui/TrailerSheet.tsx); with Play trailers in TMPlayer off it is a link to YouTube in another tab. A key that is not a YouTube id is never offered. */}
                         <Show when={isValidKey(extras()?.trailer) ? extras()!.trailer! : undefined} keyed>
                             {(key) => (
@@ -431,7 +438,7 @@ function Page(props: { item: VideoItem; info: WatchInfo | null; infoSettled: boo
                                 <span>{t(w() === 'off' ? 'poster.why_off' : w() === 'unread' ? 'poster.why_name_none' : 'poster.why_nothing')}</span>
                                 <Show
                                     when={w() === 'off'}
-                                    fallback={<button type="button" class="link" onClick={() => openPosterPicker(item, props.info?.seasons.flatMap((s) => s.episodes.map((e) => e.item)) ?? [])}>{t('poster.why_fix')}</button>}
+                                    fallback={<button type="button" class="link" onClick={fix}>{t('poster.why_fix')}</button>}
                                 >
                                     <button type="button" class="link" onClick={() => setSetting('posters', true)}>{t('poster.why_off_action')}</button>
                                 </Show>

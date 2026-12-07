@@ -39,8 +39,44 @@
   --r-xl: 28px;
 
   --font: system-ui, -apple-system, "Segoe UI", Roboto, "Noto Sans", Ubuntu, sans-serif;
-  --fast: 150ms;
+  --fast: 100ms;
   --ease: cubic-bezier(.2, 0, 0, 1);
+
+  /* Motion, shape and layout tokens (ui/.../theme/Motion.kt and Tokens.kt; rules in docs/agents/motion.md).
+     Three durations and nothing longer; zeroed below where motion is reduced. */
+  --dur-fast: 100ms;
+  --dur-normal: 200ms;
+  --dur-slow: 300ms;
+  --ease-standard: cubic-bezier(.2, 0, 0, 1);
+  --ease-decelerate: cubic-bezier(.05, .7, .1, 1);
+  --ease-accelerate: cubic-bezier(.3, 0, .8, .15);
+  --press-scale: .97;
+  --focus-scale: 1.05;
+  --rise: 8px;
+  --stagger: 25ms;
+  --sweep: 1.6s;
+  --r-poster: 12px;
+  --space-1: 4px;
+  --space-2: 8px;
+  --space-3: 12px;
+  --space-4: 16px;
+  --space-5: 20px;
+  --space-6: 24px;
+  --space-8: 32px;
+  --space-10: 40px;
+  --space-12: 48px;
+  --gutter-compact: 16px;
+  --gutter-medium: 24px;
+  --gutter-expanded: 32px;
+  --tv-safe-x: 5vw;
+  --tv-safe-y: 5vh;
+  --icon-s: 16px;
+  --icon-m: 20px;
+  --icon: 24px;
+  --icon-l: 32px;
+  --icon-hero: 48px;
+  --press-layer: color-mix(in srgb, var(--fg) 10%, transparent);
+  --hover-layer: color-mix(in srgb, var(--fg) 8%, transparent);
 }
 /* A TV is dark by default (plan 8.5): System there means Dark, as the TV app has it. */
 @media (prefers-color-scheme: light) {
@@ -139,7 +175,17 @@ main.page:focus, main.page h1:focus { outline: none; }
 /* Settings, Subtitles and audio (WP-60): a field's heading over its choices, and the preview over the page's ground. */
 .set-field { display: grid; gap: 8px; }
 .set-field-title { margin: 0; font-size: 0.875rem; line-height: 1.25rem; font-weight: 500; color: var(--muted); }
-.look-preview { display: grid; place-items: center; min-height: 72px; padding: 12px; border-radius: var(--r-m); background: linear-gradient(135deg, #3a4a55, #1b2329); text-align: center; }
+/* The subtitle look's sample frame and sliders (T15): the frame is a 16:9 picture, its line sits where the look puts it and takes the box and the edge at their opacity; the line is sized in the frame's own height, as the player sizes it in the video's. */
+.look-frame { position: relative; align-self: stretch; width: 100%; max-width: 560px; aspect-ratio: 16 / 9; margin: 0 auto 8px; border-radius: var(--r-m); overflow: hidden; container-type: size; background: linear-gradient(180deg, #3a4a5c, #12161c); touch-action: none; }
+.look-frame.drag { cursor: ns-resize; }
+.look-frame-band { position: absolute; left: 0; right: 0; top: 33%; height: 34%; background: rgba(255, 255, 255, 0.2); }
+.look-frame-line { position: absolute; left: 50%; transform: translateX(-50%); max-width: calc(100% - 24px); padding: 0 6px; text-align: center; line-height: 1.15; white-space: pre-wrap; }
+.look-sliders { display: grid; gap: 12px; margin-top: 8px; }
+.look-slider { display: grid; grid-template-columns: 1fr auto; gap: 2px 12px; align-items: center; }
+.look-slider label { font-size: 0.875rem; line-height: 1.25rem; color: var(--fg); }
+.look-slider output { font-size: 0.875rem; color: var(--muted); font-variant-numeric: tabular-nums; }
+.look-slider input[type="range"] { grid-column: 1 / -1; width: 100%; min-height: 32px; accent-color: var(--accent); }
+.look-hint { margin: 0; grid-column: 1 / -1; font-size: 0.75rem; line-height: 1rem; color: var(--muted); }
 /* Save to device (WP-86): the running saves over the page's foot, above the bar. */
 .save-status { position: fixed; z-index: 6; left: 16px; right: 16px; bottom: calc(108px + env(safe-area-inset-bottom)); max-width: 420px; margin: 0 auto; display: grid; gap: 8px; padding: 12px 16px; border: 1px solid var(--line); border-radius: var(--r-l); background: var(--menu); color: var(--fg); box-shadow: var(--shadow); }
 .save-line { display: grid; grid-template-columns: 1fr auto; align-items: center; gap: 4px 12px; }
@@ -149,6 +195,23 @@ main.page:focus, main.page h1:focus { outline: none; }
 .save-line.over .save-name { color: var(--muted); }
 /* Recent searches (WP-59): chips under an empty search box. */
 .search-recents { display: grid; gap: 8px; margin: 8px 0 16px; }
+/* Searching the added chats one by one (2026-12-06): a thin still bar, and result-shaped rows while nothing is listed yet. */
+.search-progress { display: block; width: 100%; height: 2px; margin: 4px 0 0; border: 0; appearance: none; background: var(--surface-high); }
+.search-progress::-webkit-progress-bar { background: var(--surface-high); }
+.search-progress::-webkit-progress-value { background: var(--accent); }
+.search-progress::-moz-progress-bar { background: var(--accent); }
+.search-skeleton { display: grid; gap: 12px; margin: 8px 0 16px; }
+.search-skeleton-row { display: flex; gap: 12px; align-items: flex-start; }
+.search-skeleton-row > i { flex: none; width: 64px; aspect-ratio: 2 / 3; border-radius: 8px; }
+.search-skeleton-row > span { display: grid; gap: 8px; flex: 1; padding-top: 6px; }
+.search-skeleton-row > span > i { height: 14px; width: 70%; border-radius: 6px; }
+.search-skeleton-row > span > i + i { height: 10px; width: 45%; }
+.search-skeleton i { display: block; background: var(--surface-high); animation: waiting 1.6s ease-in-out infinite alternate; }
+@media (prefers-reduced-motion: reduce) {
+  html:not([data-motion="full"]) .search-skeleton i { animation: none; }
+}
+/* The same, when Reduce motion is On in Settings (WP-60). */
+html[data-motion="reduce"] .search-skeleton i { animation: none; }
 .search-recents-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
 .search-recents h2 { font-size: 1rem; line-height: 1.5rem; font-weight: 500; }
 .search-recents-list { display: flex; flex-wrap: wrap; gap: 8px; list-style: none; margin: 0; padding: 0; }
@@ -227,6 +290,8 @@ input:not([type=range]):not([type=radio]):not([type=checkbox]):focus { border-co
 }
 .nav-cells {
   --cell-w: 68px; --cell-h: 50px; --gap: 6px;
+  /* The account's picture has no caption to say who it is: the apps' FloatingChrome.Avatar (40, the ring included) in a 48 touch target. */
+  --avatar: 40px; --avatar-target: 48px; --avatar-ring: 2px;
   position: relative; display: flex; gap: var(--gap); padding: 6px;
   background: var(--menu); border: 1px solid var(--line); border-radius: 999px; box-shadow: var(--shadow);
   pointer-events: auto;
@@ -248,12 +313,13 @@ input:not([type=range]):not([type=radio]):not([type=checkbox]):focus { border-co
 .nav-cell:active { transform: scale(.92); }
 .nav-cell:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
 .nav-glyph { width: 28px; height: 28px; display: grid; place-items: center; }
+.nav-glyph.picture { width: min(var(--avatar-target), var(--cell-h)); height: min(var(--avatar-target), var(--cell-h)); }
 .nav-label { font-size: max(12px, min(0.75rem, 15px)); line-height: 1.2; font-weight: 500; letter-spacing: .1px; color: var(--muted); max-width: 100%; padding: 0 4px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .nav-cell[aria-current] { color: var(--accent); }
 .nav-cell[aria-current] .nav-label { color: var(--accent); font-weight: 600; }
 .nav-picture {
-  width: 28px; height: 28px; border-radius: 50%; display: grid; place-items: center;
-  border: 2px solid transparent; transition: border-color var(--fast);
+  width: var(--avatar); height: var(--avatar); border-radius: 50%; display: grid; place-items: center;
+  border: var(--avatar-ring) solid transparent; transition: border-color var(--fast);
   font-size: 0.75rem; font-weight: 600; color: var(--fg); background: var(--surface-high);
 }
 .nav-picture.ringed { border-color: var(--accent); }
@@ -606,6 +672,11 @@ html[data-form=tv] .panel .set-block-title { font-size: calc(var(--dp) * 16); li
 .set-sub { font-size: 0.875rem; line-height: 1.25rem; color: var(--muted); }
 .set-chevron { flex: none; color: var(--muted); }
 .set-block { display: flex; flex-direction: column; gap: 12px; padding: 16px; }
+/* Video size limits: the select at the end of a row, and the line under the card saying what is left out. */
+.size-select { flex: none; max-width: 45%; padding: 8px 12px; border: 1px solid var(--line); border-radius: 12px; background: var(--surface-high); color: var(--fg); font: inherit; }
+.size-select:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.size-note { margin: 8px 16px 0; }
+html[data-form=tv] .segmented label { white-space: nowrap; }
 /* Settings > Home, Order of rows: a row's name, then Move up and Move down. */
 .order-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; }
 .order-row { display: flex; align-items: center; gap: 4px; min-height: 56px; padding: 4px 8px 4px 16px; position: relative; }
@@ -1315,6 +1386,15 @@ html[data-pull] { overscroll-behavior-y: contain; }
 :root[data-form="desktop"] { --brand-mark: 32px; --brand-mark-radius: 8px; --brand-name: 22px; --brand-line: 28px; --brand-gap: 12px; }
 .home-title { position: relative; z-index: 2; display: flex; align-items: center; gap: var(--brand-gap); min-height: 40px; margin: 0 0 12px; font-size: var(--brand-name); line-height: var(--brand-line); font-weight: 600; }
 /* The head holds the title and, off a TV, the way into Choose chats at the end (it must not wrap at 320 px). */
+/* "Updating": a 2px line under the heading while the rows are the last visit's; it sweeps, and holds still under Reduce motion. */
+.home-updating { position: relative; height: 2px; margin: 0 0 8px; overflow: hidden; border-radius: 1px; background: var(--line); }
+.home-updating::after { content: ""; position: absolute; inset: 0 auto 0 0; width: 30%; background: var(--accent); animation: home-updating 1.2s ease-in-out infinite; }
+@keyframes home-updating { from { transform: translateX(-100%); } to { transform: translateX(340%); } }
+@media (prefers-reduced-motion: reduce) {
+  html:not([data-motion="full"]) .home-updating::after { animation: none; width: 100%; opacity: .5; }
+}
+/* The same, when Reduce motion is On in Settings (WP-60). */
+html[data-motion="reduce"] .home-updating::after { animation: none; width: 100%; opacity: .5; }
 .home-head { display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; }
 .home-head .home-title { min-width: 0; }
 .home-mark { width: var(--brand-mark); height: var(--brand-mark); border-radius: var(--brand-mark-radius); flex: none; }
@@ -1478,6 +1558,14 @@ html[data-motion="reduce"] .title-logo-skeleton, html[data-motion="reduce"] .tit
   background: rgb(0 0 0 / .64); color: #fff; font-size: 0.75rem; line-height: 1rem; font-weight: 600; white-space: nowrap;
   overflow: hidden; text-overflow: ellipsis; pointer-events: none;
 }
+/* A video cut into parts or kept in an archive: its mark, top start, as FormatBadge but on the other corner. */
+.card-part {
+  position: absolute; top: 8px; left: 8px; max-width: calc(100% - 16px); padding: 2px 8px; border-radius: 999px;
+  background: rgb(0 0 0 / .64); color: #fff; font-size: 0.75rem; line-height: 1rem; font-weight: 600; white-space: nowrap;
+  overflow: hidden; text-overflow: ellipsis; pointer-events: none;
+}
+/* An archive's mark in the list at the foot of a chat. */
+.archives .archive-mark { font-size: 0.75rem; font-weight: 600; padding: 1px 6px; border: 1px solid var(--border, currentColor); border-radius: 999px; }
 
 /* A chat's own bar at the foot (ChatBar): Search, Favourite, Sort and Refresh in the main bar's pill. */
 .chat-bar .nav-cell[aria-pressed="true"] { color: var(--accent); }
@@ -1610,3 +1698,40 @@ html[data-motion="reduce"] .card-art img, html[data-motion="reduce"] .continue-i
   .recent-chip { border-color: CanvasText; }
   button.primary { border: 1px solid ButtonText; }
 }
+
+/*
+ * The shared motion pieces (UX1, 2026-12-06; docs/agents/motion.md). Logical properties only, so a
+ * right-to-left page mirrors. Reduced motion, from the system (unless Settings says Full) or from
+ * Settings, zeroes the durations, stops the sweep and drops the press scale and the rise.
+ */
+.skeleton {
+  display: block;
+  border-radius: var(--r-s);
+  background-color: var(--surface);
+  background-image: linear-gradient(90deg, var(--surface) 0%, var(--surface-high) 50%, var(--surface) 100%);
+  background-size: 200% 100%;
+  background-repeat: no-repeat;
+  animation: skeleton-sweep var(--sweep) linear infinite;
+}
+.skeleton.poster { aspect-ratio: 2 / 3; border-radius: var(--r-poster); }
+.skeleton.wide { aspect-ratio: 16 / 9; border-radius: var(--r-poster); }
+.skeleton.chip { block-size: 32px; inline-size: 72px; border-radius: var(--r-s); }
+.skeleton.line { block-size: .62lh; margin-block: .19lh; border-radius: var(--r-xs); }
+:dir(rtl) .skeleton, [dir="rtl"] .skeleton { animation-direction: reverse; }
+@keyframes skeleton-sweep { from { background-position: 150% 0; } to { background-position: -50% 0; } }
+.press { transition: transform var(--dur-fast) var(--ease-standard); }
+.press:active { transform: scale(var(--press-scale)); }
+.enter-fade { animation: enter-fade var(--dur-normal) var(--ease-decelerate) both; animation-delay: calc(min(var(--i, 0), 4) * var(--stagger)); }
+@keyframes enter-fade { from { opacity: 0; transform: translateY(var(--rise)); } }
+@media (prefers-reduced-motion: reduce) {
+  html:not([data-motion="full"]) { --dur-fast: 0ms; --dur-normal: 0ms; --dur-slow: 0ms; --press-scale: 1; --focus-scale: 1; --rise: 0px; --stagger: 0ms; }
+  html:not([data-motion="full"]) .skeleton { animation: none; background-image: none; }
+  html:not([data-motion="full"]) .enter-fade { animation: none; }
+}
+/* The same, when Reduce motion is On in Settings (WP-60). */
+html[data-motion="reduce"] { --dur-fast: 0ms; --dur-normal: 0ms; --dur-slow: 0ms; --press-scale: 1; --focus-scale: 1; --rise: 0px; --stagger: 0ms; }
+html[data-motion="reduce"] .skeleton { animation: none; background-image: none; }
+html[data-motion="reduce"] .enter-fade { animation: none; }
+/* A television's browser: a still skeleton, as the TV app has it, and no press scale (focus shows where the remote is). */
+:root[data-form="tv"] .skeleton { animation: none; background-image: none; }
+:root[data-form="tv"] .press:active { transform: none; }

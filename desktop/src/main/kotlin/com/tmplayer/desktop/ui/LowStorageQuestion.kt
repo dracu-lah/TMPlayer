@@ -70,7 +70,7 @@ fun LowStorageQuestionHost(state: ShellState) {
         focusConfirm = true,
         onConfirm = {
             scope.launch {
-                runCatching { state.settings.setLowStorageMode(true) }
+                val _ = runCatching { state.settings.setLowStorageMode(true) }
                 LowStorageQuestion.answered(shown, true)
                 // A waiting player carries on by itself; a refused download is played here.
                 if (shown.answer == null) state.openPlayer(shown.item, startFromBeginning = false)

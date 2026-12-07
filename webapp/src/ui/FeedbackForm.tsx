@@ -10,7 +10,7 @@
 // address the form is not offered, and on the TV only the QR code and the e-mail line are shown.
 //
 // Drawn into the body on the first ask, as Confirm.tsx is, so a page needs no host for it.
-import { createEffect, createMemo, createSignal, For, Match, onCleanup, onMount, Show, Switch, untrack } from 'solid-js'
+import { createEffect, createMemo, createSignal, For, Match, on, onCleanup, onMount, Show, Switch, untrack } from 'solid-js'
 import { render } from 'solid-js/web'
 import { renderSVG } from 'uqr'
 import { t } from '../i18n'
@@ -20,6 +20,7 @@ import { sizeText } from '../logs'
 import { showToast } from './Toast'
 import { closeModal, holdClose, isOpen, openModal } from './confirmCore'
 import {
+    BUILT_IN_ADDRESS,
     EMAIL,
     KEEP_DAYS,
     MAX_CONTACT,
@@ -37,12 +38,15 @@ import {
     mailto,
     makeReport,
     messageLength,
+    newId,
+    parseReport,
     poster,
     problem,
     reviewLines,
     saver,
     send,
     setFormOpen,
+    shotPoster,
     webFacts,
     type Draft,
     type Facts,
@@ -50,13 +54,14 @@ import {
     type Problem,
     type Step,
 } from './feedback'
+import { MAX_SHOTS, MAX_SHOT_BYTES, addShots, mimeOf, prepareShot, shotMemory, type Shot, type ShotNote } from './shots'
 import './feedback.css'
 
 type View =
     | { step: 'editing'; problem: Problem | null }
     | { step: 'review' }
     | { step: 'sending' }
-    | { step: 'sent'; code: string }
+    | { step: 'sent'; code: string; missed: number }
     | { step: 'queued'; wait: number }
     | { step: 'refused'; status: number }
     /** No inbox in this build: only the other ways (the TV's QR code and the e-mail line). */
@@ -112,7 +117,27 @@ function Window(props: { o: Open }) {
     // A stored draft with nothing typed takes the kind asked for; one with words in it is the viewer's to finish.
     const start: Draft = !stored ? blankDraft(props.o.kind) : stored.message.trim() === '' && stored.pending === null ? { ...stored, kind: props.o.kind } : stored
     const [draft, setDraft] = createSignal<Draft>(start)
-    const [view, setView] = createSignal<View>(props.o.waysOnly ? { step: 'ways' } : start.pending !== null ? { step: 'queued', wait: 0 } : { step: 'editing', problem: null })
+    const held = shotMemory.get(start.id)
+    // A report that was filed in a page since closed, whose pictures are gone with it: nothing is left to send, so it is
+    // cleared and the viewer is told the code and that the pictures did not go.
+    const gone = !props.o.waysOnly && start.filed !== null && held.length === 0
+    if (gone) store.write(null)
+    const goneMissed = gone ? Math.max(0, (parseReport(start.pending ?? '')?.shots ?? 0) - start.shotsDone) + start.shotsMissed : 0
+    const [view, setView] = createSignal<View>(
+        props.o.waysOnly
+            ? { step: 'ways' }
+            : gone
+              ? { step: 'sent', code: start.filed ?? '', missed: goneMissed }
+              : start.pending !== null
+                ? { step: 'queued', wait: 0 }
+                : { step: 'editing', problem: null },
+    )
+    /** The pictures attached so far: kept for the life of the page, in the order they will be sent. */
+    const [shots, setShots] = createSignal<Shot[]>(held)
+    const [note, setNote] = createSignal<ShotNote | null>(null)
+    const [preparing, setPreparing] = createSignal(false)
+    const shotPost = url ? shotPoster(BUILT_IN_ADDRESS) : null
+    let picker: HTMLInputElement | undefined
     const [native, setNative] = createSignal(true)
     const [busy, setBusy] = createSignal(false)
     const tv = () => form() === 'tv'
@@ -120,7 +145,7 @@ function Window(props: { o: Open }) {
     // A memo, so the focus and the branches move only when the step does, not on each fix of a red line.
     const step = createMemo(() => view().step)
     const shown = createMemo(() => {
-        const r = makeReport(draft().id, draft().kind, draft().message, draft().contact, facts)
+        const r = makeReport(draft().id, draft().kind, draft().message, draft().contact, facts, null, shotPost ? shots().length : 0)
         return r ? reviewLines(r) : null
     })
     /** The problem the last press of Next found, until the viewer types a fix. */
@@ -140,6 +165,10 @@ function Window(props: { o: Open }) {
         const v = view()
         return v.step === 'sent' ? v.code : ''
     }
+    const missed = () => {
+        const v = view()
+        return v.step === 'sent' ? v.missed : 0
+    }
     const messageBad = () => flagged() === 'empty' || flagged() === 'too_long' || messageLength(draft().message) > MAX_MESSAGE
     const contactBad = () => cleanLine(draft().contact).length > MAX_CONTACT
 
@@ -147,9 +176,38 @@ function Window(props: { o: Open }) {
         const was = draft()
         const now = edited(was, { ...was, ...next })
         setDraft(now)
+        // A changed draft that was tried is a new one: its pictures move with it.
+        if (now.id !== was.id) shotMemory.set(now.id, shots())
         keep.change(now)
         // A typed fix takes the red off at once; the next press of Next checks again.
         if (flagged()) setView({ step: 'editing', problem: problem(now.message, now.contact) })
+    }
+
+    /** The picture list after a pick or a removal. Changing it after a try makes a new draft, like changed words. */
+    const changeShots = (list: Shot[], why: ShotNote | null) => {
+        const was = draft()
+        const now: Draft = was.pending !== null || was.filed !== null ? { ...was, id: newId(), pending: null, filed: null, shotsDone: 0, shotsMissed: 0 } : was
+        setDraft(now)
+        keep.change(now)
+        shotMemory.set(now.id, list)
+        setShots(list)
+        setNote(why)
+    }
+
+    const pick = async (files: FileList | null) => {
+        const chosen = files ? [...files].slice(0, MAX_SHOTS + 1) : []
+        if (chosen.length === 0) return
+        setPreparing(true)
+        try {
+            // One at a time: a big photo decoded beside two others is what runs a phone out of memory.
+            const prepared: (Shot | null)[] = []
+            for (const file of chosen) prepared.push(await prepareShot(file))
+            const r = addShots(shots(), prepared)
+            changeShots(r.list, r.note)
+        } finally {
+            setPreparing(false)
+            if (picker) picker.value = ''
+        }
     }
 
     const finish = () => {
@@ -206,9 +264,12 @@ function Window(props: { o: Open }) {
         setBusy(true)
         setView({ step: 'sending' })
         keep.cancel()
-        const done: Step = await send(draft(), facts, post, store)
+        const done: Step = await send(draft(), facts, post, store, shots(), shotPost)
         setBusy(false)
-        if (done.step === 'sent') setView({ step: 'sent', code: done.code })
+        if (done.step === 'sent') {
+            setShots([])
+            setView({ step: 'sent', code: done.code, missed: done.shotsMissed })
+        }
         else if (done.step === 'queued') {
             setDraft(done.draft)
             setView({ step: 'queued', wait: done.wait })
@@ -252,7 +313,7 @@ function Window(props: { o: Open }) {
                 if (native()) return
                 if (e.key === 'Escape') return void closeModal(dialog)
                 if (e.key !== 'Tab') return
-                const items = [...dialog.querySelectorAll<HTMLElement>('button, a[href], input, textarea')].filter((b) => !(b as HTMLButtonElement).disabled)
+                const items = [...dialog.querySelectorAll<HTMLElement>('button, a[href], input:not([hidden]), textarea')].filter((b) => !(b as HTMLButtonElement).disabled)
                 if (!items.length) return
                 const at = items.indexOf(document.activeElement as HTMLElement)
                 const target = items[(at + (e.shiftKey ? items.length - 1 : 1)) % items.length]
@@ -312,18 +373,65 @@ function Window(props: { o: Open }) {
                                     {contactBad() ? t('feedback.contact_too_long', { max: MAX_CONTACT }) : t('feedback.contact_hint')}
                                 </p>
                             </div>
+                            <Show when={shotPost}>
+                                <div class="fb-shots" data-testid="fb-shots">
+                                    <h3 class="fb-shots-title">{t('feedback.shots_label')}</h3>
+                                    {/* A television has no file picker: it says where to send pictures from instead. */}
+                                    <Show when={!tv()} fallback={<p class="muted small" data-testid="fb-shots-tv">{t('feedback.shots_tv')}</p>}>
+                                        <p class="muted small">{t('feedback.shots_detail', { max: MAX_SHOTS, size: sizeText(MAX_SHOT_BYTES) })}</p>
+                                        <Thumbs shots={shots()} onRemove={(i) => changeShots(shots().filter((_, at) => at !== i), null)} />
+                                        <Show
+                                            when={!preparing()}
+                                            fallback={
+                                                <p class="fb-busy" role="status">
+                                                    <span class="fb-spinner" aria-hidden="true" />
+                                                    {t('feedback.shots_preparing')}
+                                                </p>
+                                            }
+                                        >
+                                            <button class="link fb-attach" type="button" data-testid="fb-attach" disabled={shots().length >= MAX_SHOTS} onClick={() => picker?.click()}>
+                                                {t('feedback.shots_add')}
+                                            </button>
+                                        </Show>
+                                        <input
+                                            ref={picker}
+                                            type="file"
+                                            accept="image/png,image/jpeg,image/webp"
+                                            multiple
+                                            hidden
+                                            data-testid="fb-file"
+                                            onChange={(e) => void pick(e.currentTarget.files)}
+                                        />
+                                        <Show when={note()}>
+                                            {(why) => (
+                                                <p class="small error" role="alert">
+                                                    {why() === 'too_many' ? t('feedback.shots_too_many', { max: MAX_SHOTS }) : why() === 'too_large' ? t('feedback.shots_too_large') : t('feedback.shots_unreadable')}
+                                                </p>
+                                            )}
+                                        </Show>
+                                    </Show>
+                                </div>
+                            </Show>
                         </Match>
                         <Match when={step() === 'review'}>
                             <p class="muted">{t('feedback.review_body')}</p>
                             <Show when={shown()}>
                                 {(l) => (
-                                    <dl class="fb-review">
-                                        <Line label={t('feedback.kind_label')} value={l().kind === 'feature' ? t('feedback.kind_feature') : t('feedback.kind_problem')} />
-                                        <Line label={t('feedback.message_label')} value={l().message} long />
-                                        <Line label={t('feedback.contact_label')} value={l().contact ?? t('feedback.contact_none')} />
-                                        <Line label={t('feedback.about_device')} value={l().about} />
-                                        <Line label={t('feedback.logs_label')} value={t('feedback.logs_none')} />
-                                    </dl>
+                                    <>
+                                        <dl class="fb-review">
+                                            <Line label={t('feedback.kind_label')} value={l().kind === 'feature' ? t('feedback.kind_feature') : t('feedback.kind_problem')} />
+                                            <Line label={t('feedback.message_label')} value={l().message} long />
+                                            <Line label={t('feedback.contact_label')} value={l().contact ?? t('feedback.contact_none')} />
+                                            <Line label={t('feedback.about_device')} value={l().about} />
+                                            <Line label={t('feedback.logs_label')} value={t('feedback.logs_none')} />
+                                            <Show when={l().shots > 0}>
+                                                <Line label={t('feedback.shots_label')} value={t('feedback.shots_review', { count: l().shots })} />
+                                            </Show>
+                                        </dl>
+                                        <Show when={l().shots > 0}>
+                                            <Thumbs shots={shots()} />
+                                        </Show>
+                                    </>
                                 )}
                             </Show>
                         </Match>
@@ -336,9 +444,13 @@ function Window(props: { o: Open }) {
                         <Match when={step() === 'sent'}>
                             <p class="fb-code" data-testid="fb-code" role="status" dir="ltr">{code()}</p>
                             <p class="muted">{t('feedback.sent_body', { days: KEEP_DAYS })}</p>
+                            <Show when={missed() > 0}>
+                                <p class="muted" data-testid="fb-shots-missed">{t('feedback.shots_sent_missed', { count: missed() })}</p>
+                            </Show>
                         </Match>
                         <Match when={step() === 'queued'}>
-                            <p>{wait() > 0 ? t('feedback.queued_slow') : t('feedback.queued_body')}</p>
+                            {/* Filed already: only its pictures wait. */}
+                            <p>{draft().filed !== null ? t('feedback.shots_queued') : wait() > 0 ? t('feedback.queued_slow') : t('feedback.queued_body')}</p>
                         </Match>
                         <Match when={step() === 'refused'}>
                             <p>{t('feedback.refused_body', { status: refusedStatus() })}</p>
@@ -385,6 +497,52 @@ function Window(props: { o: Open }) {
                 </Switch>
             </div>
         </dialog>
+    )
+}
+
+/**
+ * The pictures side by side, each numbered for a screen reader; with [onRemove] each has its remove
+ * button. The previews are object addresses of the new files the page wrote (never the originals),
+ * made again when the list changes and let go with the window.
+ */
+function Thumbs(props: { shots: Shot[]; onRemove?: (index: number) => void }) {
+    let made: string[] = []
+    const release = () => {
+        for (const u of made) URL.revokeObjectURL(u)
+        made = []
+    }
+    const urls = createMemo(
+        on(
+            () => props.shots,
+            (list) => {
+                release()
+                made = list.map((s) => URL.createObjectURL(new Blob([s.bytes as BlobPart], { type: mimeOf(s.type) })))
+                return made
+            },
+        ),
+    )
+    onCleanup(release)
+    return (
+        <Show when={props.shots.length > 0}>
+            <ul class="fb-thumbs" data-testid="fb-thumbs">
+                <For each={props.shots}>
+                    {(_, i) => (
+                        <li class="fb-thumb">
+                            <img src={urls()[i()]} alt={t('feedback.shots_preview', { number: i() + 1, total: props.shots.length })} width="84" height="84" />
+                            <Show when={props.onRemove}>
+                                {(remove) => (
+                                    <button class="fb-thumb-x" type="button" aria-label={t('feedback.shots_remove', { number: i() + 1, total: props.shots.length })} title={t('feedback.shots_remove', { number: i() + 1, total: props.shots.length })} onClick={() => remove()(i())}>
+                                        <svg viewBox="0 0 24 24" width="14" height="14" aria-hidden="true">
+                                            <path d="M6 6l12 12M18 6L6 18" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" fill="none" />
+                                        </svg>
+                                    </button>
+                                )}
+                            </Show>
+                        </li>
+                    )}
+                </For>
+            </ul>
+        </Show>
     )
 }
 

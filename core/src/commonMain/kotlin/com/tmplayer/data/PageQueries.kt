@@ -74,7 +74,7 @@ object PageQueries {
             cache.clear()
             cacheStamp = Accounts.stamp
             topics.value = emptyMap()
-            Background.scope.launch { runCatching { preload() } }
+            Background.scope.launch { val _ = runCatching { preload() } }
         }
     }
 
@@ -96,13 +96,26 @@ object PageQueries {
         }
     }
 
+    /**
+     * Videos a chat's listing keeps in memory once its grid is left ([release]), sized from the
+     * device at start ([MemoryBudget.keptGridItems]). A grid scrolled through thousands of videos
+     * kept them all until the cache let the answer go, half an hour later (Mi TV, 2026-12-06).
+     */
+    @Volatile
+    var keptItems: Int = MemoryBudget.keptGridItems(0, tight = false)
+
+    /** The grid of [key] was left: what it read past [keptItems] is let go; scrolling on reads it again. */
+    fun release(key: QueryKey.ChatMedia) {
+        cache.update<ChatGrid>(key) { grid -> grid?.trimmedTo(keptItems) }
+    }
+
     /** Forgets every page, in memory and on the disk: the account they belong to has gone. */
     fun clear() {
         cache.clear()
         topics.value = emptyMap()
         GoneVideos.clear()
         val disk = store ?: return
-        Background.scope.launch { runCatching { disk.clear() } }
+        Background.scope.launch { val _ = runCatching { disk.clear() } }
     }
 
     /**
@@ -187,7 +200,7 @@ object PageQueries {
             .mapNotNull { key ->
                 val entry = cache.entry(key) ?: return@mapNotNull null
                 val grid = entry.data as? ChatGrid ?: return@mapNotNull null
-                val trimmed = if (grid.items.size <= DISK_ITEMS) grid else trimForDisk(grid)
+                val trimmed = grid.trimmedTo(DISK_ITEMS)
                 SavedGrid(key.chatId, key.topicId, trimmed, entry.updatedAt)
             }
         if (Td.auth.value !is AuthState.Ready && Td.auth.value !is AuthState.Connecting) return
@@ -196,20 +209,4 @@ object PageQueries {
         withContext(Dispatchers.IO) { runCatching { disk.save(grids, owner) } }
     }
 
-    /**
-     * The first [DISK_ITEMS] videos of a long listing. Its cursors no longer follow on from the
-     * last of them, so it is written as one that needs its pages asked again: the first page is
-     * revalidated on opening anyway, and scrolling on reads the rest.
-     */
-    private fun trimForDisk(grid: ChatGrid): ChatGrid {
-        val items = grid.items.take(DISK_ITEMS)
-        val oldest = items.minOf { it.messageId }
-        return grid.copy(
-            items = items,
-            cursors = MediaCursors(video = oldest, document = oldest, animation = oldest),
-            endReached = false,
-            scrollIndex = 0,
-            scrollOffset = 0,
-        )
-    }
 }

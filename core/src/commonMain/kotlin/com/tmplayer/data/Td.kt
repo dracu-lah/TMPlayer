@@ -284,14 +284,14 @@ object Td {
             watched[chatId] = count + 1
             count == 0
         }
-        if (first) current?.let { runCatching { it.openChat(chatId) } }
+        if (first) { val _ = current?.let { runCatching { it.openChat(chatId) } } }
         return AutoCloseable {
             val last = synchronized(watched) {
                 val count = watched.getOrDefault(chatId, 0) - 1
                 if (count <= 0) watched.remove(chatId) else watched[chatId] = count
                 count <= 0
             }
-            if (last) current?.let { client -> scope.launch { runCatching { client.closeChat(chatId) } } }
+            if (last) current?.let { client -> scope.launch { val _ = runCatching { client.closeChat(chatId) } } }
         }
     }
 
@@ -674,10 +674,10 @@ object Td {
             val primer = launch {
                 // TDLib's own log: logcat on Android, where it writes by itself; a file the app
                 // keeps on iOS ([KeptLog]), which has no log an app may read back.
-                KeptLog.tdlibLogPath?.let { path ->
+                val _ = KeptLog.tdlibLogPath?.let { path ->
                     runCatching { td.setLogStream(LogStreamFile(path, KeptLog.tdlibMaxBytes, false)) }
                 }
-                runCatching { td.setLogVerbosityLevel(KeptLog.tdlibVerbosity) }
+                val _ = runCatching { td.setLogVerbosityLevel(KeptLog.tdlibVerbosity) }
                 when (val now = td.getAuthorizationState()) {
                     is TdlResult.Success -> apply(td, now.result)
                     // Not fatal: the update flow still delivers the state. Logged because it is
@@ -844,7 +844,7 @@ object Td {
         delay(LOG_OUT_NUDGE_MS)
         if (td !== current || !_endingSession.value) return
         Logger.i(TAG, "logging out is slow; reopening connections")
-        runCatching { tellNetworkType(td, force = true) }
+        val _ = runCatching { tellNetworkType(td, force = true) }
         delay(LOG_OUT_GIVE_UP_MS)
         if (td !== current || !_endingSession.value) return
         Logger.i(TAG, "logging out did not finish; starting a new client")
@@ -883,7 +883,7 @@ object Td {
             // TDLib answers with Closing and then Closed, and Closed is reduced to RecreateClient
             // above: the replacement is started there, once the old client has let go of the
             // database, rather than here, where it would find the database still locked.
-            AuthAction.Close -> runCatching { td.close() }
+            AuthAction.Close -> { val _ = runCatching { td.close() } }
             AuthAction.None -> Unit
         }
     }
@@ -1069,7 +1069,7 @@ object Td {
 
     private suspend fun onReady(td: TdlClient) {
         // Cheap wins on a 1 GB stick: no animated stickers or presence chatter we never render.
-        runCatching {
+        val _ = runCatching {
             td.setOption("ignore_inline_thumbnails", OptionValueBoolean(false))
             td.setOption("disable_animated_emoji", OptionValueBoolean(true))
             td.setOption("ignore_background_updates", OptionValueBoolean(true))
@@ -1193,13 +1193,45 @@ object Td {
         return td.getPhoneNumberInfo("+$digits").valueOrNull?.country?.countryCode.orEmpty()
     }
 
-    suspend fun logOut() {
+    /**
+     * Logs the live client out of Telegram, and always comes back (GitHub #25): the answer is waited
+     * for [timeoutMs] at most, or until [skipLogOut]. Anything but [LogOutEnd.Done] means Telegram
+     * did not confirm: the account may still be signed in on its side (Devices ends it), and the
+     * caller goes on signing out on this device only.
+     */
+    suspend fun logOut(timeoutMs: Long = LogOutWait.ANSWER_MS): LogOutEnd {
         logOutAsked = true
         _auth.value = AuthState.Connecting
+        val skip = CompletableDeferred<Unit>()
+        logOutSkip = skip
+        _logOutWaiting.value = true
         // Sent whatever happens to the caller: a cancelled caller (a closing dialog's scope) left
         // the window on Connecting with TDLib still signed in, the request never sent.
-        withContext(NonCancellable) { runCatching { current?.logOut() } }
+        return try {
+            withContext(NonCancellable) {
+                LogOutWait.run(timeoutMs, skip) { current?.logOut()?.let { it is TdlResult.Success } ?: true }
+            }.also { end ->
+                // No account, number or name in it: only how the wait ended.
+                if (end != LogOutEnd.Done) Logger.w(TAG, "log out did not finish ($end); signing out on this device only")
+            }
+        } finally {
+            if (logOutSkip === skip) logOutSkip = null
+            _logOutWaiting.value = false
+        }
     }
+
+    /** "Sign out here anyway": ends the wait of a [logOut] under way. Nothing under way, nothing happens. */
+    fun skipLogOut() {
+        logOutSkip?.complete(Unit)
+    }
+
+    @Volatile
+    private var logOutSkip: CompletableDeferred<Unit>? = null
+
+    private val _logOutWaiting = MutableStateFlow(false)
+
+    /** A [logOut] is waiting for Telegram: the screens offer [skipLogOut] once it has gone on a while. */
+    val logOutWaiting: StateFlow<Boolean> = _logOutWaiting.asStateFlow()
 
     /**
      * Abandons a half-finished sign-in and goes back to the choice of method, or straight to [next].
@@ -1240,7 +1272,7 @@ object Td {
             it.complete(Unit)
             return
         }
-        runCatching { current?.logOut() }
+        val _ = runCatching { current?.logOut() }
     }
 
     /**
@@ -1266,7 +1298,8 @@ object Td {
         if (_auth.value !is AuthState.Connecting) {
             // On a sign in screen with no line: the client is fine, its sockets are not. Telling
             // it the network again reopens every connection at once instead of after its backoff.
-            Logger.i(TAG, "no line to Telegram; reopening connections")
+            // A stalled video's nudge comes here too, often on a line that is up: the log says which.
+            Logger.i(TAG, OpeningStall.reopenLine(_link.value))
             tellNetworkType(td, force = true)
             return
         }
@@ -1280,10 +1313,27 @@ object Td {
      * on over the new connections by itself.
      */
     fun nudgeForStream(fileId: Int = 0) {
-        Logger.i(TAG, "a video's bytes stopped; reopening connections")
+        Logger.i(TAG, "a video's bytes stopped${if (fileId > 0) " (file $fileId)" else ""}; reopening connections")
         scope.launch {
-            runCatching { retryConnecting() }
-            runCatching { dropStalledDownload(fileId) }
+            // What TDLib says of the file first, so the log tells a dead download from a slow line.
+            if (fileId > 0) {
+                runCatching { current?.getFile(fileId) }.getOrNull()?.valueOrNull?.let { f ->
+                    Logger.i(
+                        TAG,
+                        OpeningStall.downloadStateLine(
+                            fileId = fileId,
+                            active = f.local.isDownloadingActive,
+                            completed = f.local.isDownloadingCompleted,
+                            offset = f.local.downloadOffset,
+                            prefix = f.local.downloadedPrefixSize,
+                            downloaded = f.local.downloadedSize,
+                            size = if (f.size > 0) f.size else f.expectedSize,
+                        ),
+                    )
+                }
+            }
+            val _ = runCatching { retryConnecting() }
+            val _ = runCatching { dropStalledDownload(fileId) }
         }
     }
 
@@ -1310,7 +1360,7 @@ object Td {
         retiring = td
         val before = _session.value?.generation
         val signal = closedSignal
-        runCatching { td.close() }
+        val _ = runCatching { td.close() }
         val replaced = withTimeoutOrNull(RESTART_TIMEOUT_MS) {
             _session.first { it != null && it.generation != before }
         }
@@ -1653,7 +1703,7 @@ object Td {
      */
     suspend fun deleteFile(fileId: Int) {
         val td = current ?: return
-        runCatching { td.deleteFile(fileId) }
+        val _ = runCatching { td.deleteFile(fileId) }
     }
 
     /**
@@ -1715,7 +1765,7 @@ object Td {
      */
     suspend fun clearPicturesAndPreviews() {
         val td = current ?: return
-        runCatching {
+        val _ = runCatching {
             td.optimizeStorage(
                 size = 0,
                 ttl = Int.MAX_VALUE,
@@ -1787,7 +1837,7 @@ object Td {
      */
     suspend fun trimStorage(maxBytes: Long = cacheCeilingBytes()) {
         val td = current ?: return
-        runCatching {
+        val _ = runCatching {
             td.optimizeStorage(
                 size = maxBytes,
                 ttl = CACHE_TTL_SECONDS,
@@ -1810,7 +1860,7 @@ object Td {
      */
     suspend fun cancelDownload(fileId: Int) {
         val td = current ?: return
-        runCatching { td.cancelDownloadFile(fileId, onlyIfPending = false) }
+        val _ = runCatching { td.cancelDownloadFile(fileId, onlyIfPending = false) }
     }
 
     /**

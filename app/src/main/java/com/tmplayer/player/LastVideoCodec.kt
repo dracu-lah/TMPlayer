@@ -19,7 +19,7 @@ object LastVideoCodec {
     /** Writes [mime] to [file] unless it is already there or is not a MIME type. */
     fun remember(file: File, mime: String?) {
         val clean = clean(mime) ?: return
-        runCatching {
+        val _ = runCatching {
             if (file.isFile && file.readText().trim() == clean) return
             file.parentFile?.mkdirs()
             file.writeText(clean)

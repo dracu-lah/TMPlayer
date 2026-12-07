@@ -140,3 +140,14 @@ sealed interface MediaFeedEntry<out T> {
 
 fun isSponsoredTextFullyVisible(top: Float, bottom: Float, viewportHeight: Float): Boolean =
     viewportHeight > 0f && top >= 0f && bottom <= viewportHeight && bottom >= top
+
+/**
+ * [isSponsoredTextFullyVisible] for a block as Compose measures it. [top] and [bottom] are where the
+ * whole block is in the window (its position plus its size, not clipped); [shownTop] and [shownBottom]
+ * are what is left of it after the window and any scrolling parent clip it (`boundsInWindow`, which is
+ * an EMPTY rect for a block scrolled out, so it alone would read as "inside"). Shown only when the block
+ * is inside the viewport and none of it is clipped away: Telegram's terms allow the viewed signal for a
+ * shown message only.
+ */
+fun isSponsoredBlockShown(top: Float, bottom: Float, shownTop: Float, shownBottom: Float, viewportHeight: Float): Boolean =
+    bottom > top && isSponsoredTextFullyVisible(top, bottom, viewportHeight) && shownBottom - shownTop >= bottom - top - 1f

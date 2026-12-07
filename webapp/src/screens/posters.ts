@@ -1,4 +1,4 @@
-import { pickOf, POSTERS } from '../store'
+import { noMatchOf, pickOf, POSTERS } from '../store'
 import { isPick, withPick, type PickedAsk } from '../pick'
 import { touch } from '../cacheBounds'
 import type { PosterAsk } from '../rules'
@@ -37,6 +37,8 @@ export interface Want {
  * the name asks nothing and nothing was picked.
  */
 export function askOf(item: { chatId: number; messageId: number; poster: PosterAsk | null; title: string }): PickedAsk | null {
+    // "No match" (the apps' Wrong match) beats everything: nothing is asked, the file's own name and picture stay.
+    if (noMatchOf(item.chatId, item.messageId)) return null
     const pick = pickOf(item.chatId, item.messageId)
     return pick ? withPick(item.poster, pick, item.title) : item.poster
 }
@@ -360,6 +362,30 @@ export async function keptRating(a: PosterAsk): Promise<number | null> {
     if (!found?.match || found.source === 'anilist') return null
     const rating = (await keptExtras(found, null))?.rating
     return typeof rating === 'number' && rating > 0 && rating <= 10 ? rating : null
+}
+
+/** What a detail row says of a title that this browser keeps already (raw: the row cleans it, ui/detailRow.ts). */
+export interface KeptDetails {
+    year: unknown
+    overview: unknown
+    genres: unknown
+    runtime: unknown
+    certification: unknown
+    rating: unknown
+}
+
+/**
+ * The year, story, genres, runtime, certification and score for a detail row, only from what this
+ * browser already keeps (the poster answer a card asks anyway, and the extras a page fetched): never
+ * the network, so a list of thousands of videos asks nobody for its rows. Null when nothing is kept.
+ */
+export async function keptDetails(a: PickedAsk): Promise<KeptDetails | null> {
+    const found = await kept<Answer>(`/tmdb/poster?${query(a)}`)
+    if (!found?.match) return null
+    const extras = await keptExtras(found, null)
+    // An AniList score is shown on the title's page with its own name, not as a TMDB mark.
+    const rating = found.source === 'anilist' ? null : extras?.rating
+    return { year: found.year, overview: found.overview, genres: extras?.genres, runtime: extras?.runtime, certification: extras?.certification, rating }
 }
 
 /** An address for the title logo `extras` names only if this browser already keeps its file: never the network. */

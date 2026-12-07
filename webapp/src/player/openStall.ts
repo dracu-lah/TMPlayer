@@ -14,6 +14,10 @@ export const TRICKLE_MS = 5_000
 export const SLOW_FLOOR_BYTES_PER_S = 25_000
 /** The most that is added for the chunks asked of Telegram. */
 export const MAX_EXTRA_MS = 65_000
+/** A wait that began with a seek has this much longer (SeekWait in core): Telegram starts again at the new place, and a burst of jumps does it each time. */
+export const SEEK_EXTRA_MS = 20_000
+/** How long after a seek the wait is still the seek's. */
+export const SEEK_GRACE_MS = 120_000
 /** A conversion on this device is slow by itself: its waits are three times as long. */
 export const TRANSCODE_FACTOR = 3
 
@@ -44,6 +48,7 @@ export class StallWatch {
     private bytesAt = 0
     private movedAt = 0
     private startBytes = 0
+    private seekAt = -Infinity
 
     /** A new source, or the page back in view: the count starts again. */
     reset(now: number, received = 0) {
@@ -51,6 +56,17 @@ export class StallWatch {
         this.bytesAt = now
         this.movedAt = now
         this.startBytes = received
+    }
+
+    /** A seek was made: the wait after it is given longer, and counts afresh. */
+    seeked(now: number) {
+        this.seekAt = now
+        this.bytesAt = Math.max(this.bytesAt, now)
+        this.movedAt = Math.max(this.movedAt, now)
+    }
+
+    private extra(now: number): number {
+        return now - this.seekAt >= 0 && now - this.seekAt <= SEEK_GRACE_MS ? SEEK_EXTRA_MS : 0
     }
 
     /** Bytes a second since the wait began, over the whole wait: reads end a chunk at a time, so a single second jumps about. */
@@ -68,7 +84,7 @@ export class StallWatch {
         this.bytes = s.received
         const scale = s.transcode ? TRANSCODE_FACTOR : 1
         if (s.local) return now - this.movedAt >= DECODE_STALL_MS * scale ? 'stalled' : 'ok'
-        if (now - this.bytesAt >= stallWindow(s.pending ?? 0) * scale) return 'stalled'
+        if (now - this.bytesAt >= (stallWindow(s.pending ?? 0) + this.extra(now)) * scale) return 'stalled'
         // Some bytes have come since the wait began (and the last one is under STALL_MS old): slow, not silent.
         return this.bytesAt > this.movedAt && now - this.movedAt >= TRICKLE_MS ? 'trickle' : 'ok'
     }

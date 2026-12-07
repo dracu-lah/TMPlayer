@@ -49,6 +49,14 @@ object Thumbnails {
 
     private fun newCache(bytes: Int) = SizedLru<String, ImageBitmap>(bytes) { it.byteCount() }
 
+    init {
+        // A TDLib file id means a file in one account's database only: account A's chat picture
+        // and account B's own photo can both be file 5. What the old profile decoded is let go on
+        // a switch, and every key also carries the profile's stamp ([ThumbnailKeys]), so a decode
+        // that was still running when the switch came lands under the old profile's keys.
+        Accounts.onSwitch { cache.evictAll() }
+    }
+
     /** Called once at start-up, before anything has been cached. */
     fun sizeFor(memoryClassMb: Int) {
         memoryClass = memoryClassMb
@@ -128,7 +136,8 @@ object Thumbnails {
     /** Downloads the real thumbnail if needed. Returns null when there isn't one. */
     suspend fun full(fileId: Int): ImageBitmap? {
         if (fileId <= 0) return null
-        val key = "file:$fileId"
+        // Taken before the wait: a decode that finishes after a switch is kept for its own profile.
+        val key = ThumbnailKeys.file(Accounts.stamp, fileId)
         cache.get(key)?.let { return it }
 
         val path = withContext(Dispatchers.IO) { downloadThumbnail(fileId) } ?: return null
@@ -149,7 +158,7 @@ object Thumbnails {
         if (fileId <= 0) null else withContext(Dispatchers.IO) { runCatching { downloadThumbnail(fileId) }.getOrNull() }
 
     /** A thumbnail already decoded, for the first frame, so a tile scrolled back to does not fade in again. */
-    fun peekFull(fileId: Int): ImageBitmap? = if (fileId <= 0) null else cache.get("file:$fileId")
+    fun peekFull(fileId: Int): ImageBitmap? = if (fileId <= 0) null else cache.get(ThumbnailKeys.file(Accounts.stamp, fileId))
 
     /**
      * A soft colour field for behind a hero or a page: the full thumbnail (or, until there is
@@ -162,7 +171,7 @@ object Thumbnails {
      * is kept under the preview's own key, so the full one still replaces it when it arrives.
      */
     suspend fun backdrop(fileId: Int, mini: ByteArray?): ImageBitmap? {
-        val key = "backdrop:$fileId"
+        val key = ThumbnailKeys.backdrop(Accounts.stamp, fileId)
         if (fileId > 0) cache.get(key)?.let { return it }
         full(fileId)?.let { source ->
             return withContext(Dispatchers.Default) { soften(source) }.also { cache.put(key, it) }
@@ -486,4 +495,19 @@ internal fun grow(source: ImageBitmap, width: Int): ImageBitmap {
         current = next
     }
     return current
+}
+
+/**
+ * The keys of [Thumbnails]' pictures that come from a TDLib file. A file id belongs to one
+ * account's database (the profile chip's own photo and a channel's picture in another profile can
+ * both be file 5), so each key carries the profile's [AccountStamp]: one profile's picture is never
+ * handed to another, and the same number in two profiles is two pictures (a group report: the
+ * account icon stayed on the old account and sometimes showed a channel's picture).
+ */
+internal object ThumbnailKeys {
+    fun scope(stamp: AccountStamp): String = "${stamp.generation}${stamp.folder?.let { "@$it" }.orEmpty()}"
+
+    fun file(stamp: AccountStamp, fileId: Int): String = "file:${scope(stamp)}:$fileId"
+
+    fun backdrop(stamp: AccountStamp, fileId: Int): String = "backdrop:${scope(stamp)}:$fileId"
 }

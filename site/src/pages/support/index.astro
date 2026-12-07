@@ -7,6 +7,7 @@ import JsonLd from '../../components/JsonLd.astro';
 import { breadcrumb } from '../../components/breadcrumb';
 import HeaderPlain from '../../components/plain/HeaderPlain.astro';
 import FooterPlain from '../../components/plain/FooterPlain.astro';
+import Shot from '../../components/Shot.astro';
 import CoffeeButton from '../../components/CoffeeButton.astro';
 import UpiButton from '../../components/UpiButton.astro';
 import { SPONSORS_URL } from '../../lib/support';
@@ -17,7 +18,7 @@ import { ENGLISH } from '../../i18n/langs';
 Astro.locals.lang = ENGLISH;
 
 ---
-<Base path="/support/" title="Support TMPlayer: sponsor, star or share it" description="Ways to support TMPlayer: sponsor it, buy a coffee, star it on GitHub or tell a friend. All voluntary, and nothing is locked behind it.">
+<Base path="/support/" title="Support TMPlayer: sponsor, star or share it" description="Ways to support TMPlayer: sponsor it, buy a coffee, become a Supporter on Google Play, star it on GitHub or tell a friend. All voluntary, nothing is locked.">
   <Fragment slot="head">
     <JsonLd data={breadcrumb(['Support', '/support/'])} />
   </Fragment>
@@ -28,9 +29,10 @@ Astro.locals.lang = ENGLISH;
   <div class="wrap policy-wrap">
     <p class="eyebrow">Support the project</p>
     <h1>Support <span class="support-mark icon-play" aria-hidden="true"><Icon name="hand-heart" /></span> TMPlayer</h1>
-    <p class="policy-lede">TMPlayer is free and open source: no ads, no paid tier, no account of ours. Everything here is voluntary and unlocks nothing.</p>
+    <p class="policy-lede">TMPlayer is free and open source: no ads of its own, no paid tier, no account of ours. Everything here is voluntary and unlocks nothing.</p>
 
-    <section id="chip-in">
+    <section id="chip-in" class="clay-section">
+      <Shot src="/clay/sponsor.webp" alt="" width="320" height="320" frame="clay-art clay-art-end" />
       <h2>Chip in</h2>
       <p>If TMPlayer saves you some bother, a coffee or a monthly sponsorship pays for the time that goes into it. Any amount counts, and the smallest one is not a small thing.</p>
       <div class="support-coffee support-coffee-start">
@@ -39,6 +41,13 @@ Astro.locals.lang = ENGLISH;
         <a class="support-alt" href={SPONSORS_URL} rel="noopener"><Icon name="heart-btn" /> {text(ENGLISH, 'home.sponsor_on_github')}</a>
       </div>
       <p class="upi-aside">Buy Me a Coffee takes cards and PayPal. Pay by UPI opens GPay, PhonePe, Paytm or any other UPI app on a phone, and shows the QR and the UPI ID on a computer.</p>
+    </section>
+
+    <section id="supporter" class="clay-section">
+      <Shot src="/clay/medal.webp" alt="" width="320" height="320" frame="clay-art clay-art-end" />
+      <h2>Supporter, on Google Play</h2>
+      <p>The Google Play build of the Android app has one optional, one-time purchase called Supporter. It says thank you and nothing more: a thank-you screen and a small badge on your profile and in About, with nothing else changed. Every feature stays free for everyone, and Telegram's sponsored messages are still shown to Supporters, as Telegram's terms require.</p>
+      <p>Google Play takes the payment. The GitHub, F-Droid and test builds, the desktop apps and the web player have no purchase at all. What the app keeps, and what it asks Google Play, is in the <a href="/privacy/">privacy policy</a>.</p>
     </section>
 
     <section id="star">

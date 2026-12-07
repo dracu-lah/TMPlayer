@@ -102,9 +102,14 @@ const defs: MapRow[] = [
     { id: 'home_starred_rows', page: 'home', core: true, title: 'settings.home_starred_rows' },
     { id: 'home_order', page: 'home', core: true, title: 'settings.home_order' },
     { id: 'chosen_chats', page: 'home', core: true, title: 'picker.row_title' },
+    { id: 'hide_small_clips', page: 'home', core: true, title: 'settings.hide_small_clips', details: ['settings.hide_small_clips_on', 'settings.hide_small_clips_off'] },
+    { id: 'size_min', page: 'home', core: true, title: 'settings.smallest', details: ['settings.size_smallest_detail'] },
+    { id: 'size_max', page: 'home', core: true, title: 'settings.largest', details: ['settings.size_largest_detail'] },
     { id: 'remember_searches', page: 'home', core: true, title: 'settings.remember_searches', details: ['settings.remember_searches_on', 'settings.remember_searches_off'] },
     { id: 'posters', page: 'home', core: true, title: 'web.posters_title' },
     { id: 'trailers_in_app', page: 'home', core: true, title: 'metadata.trailers_in_app' },
+    { id: 'search_only_mine', page: 'home', core: true, title: 'metadata.search_only_mine', details: ['metadata.search_only_mine_on', 'metadata.search_only_mine_off'] },
+    { id: 'group_versions', page: 'home', core: true, title: 'settings.home_group_versions', details: ['settings.home_group_versions_on', 'settings.home_group_versions_off'] },
     { id: 'clear_history', page: 'home', core: true, title: 'browse.clear_history' },
 
     // Help: the news, the reports.

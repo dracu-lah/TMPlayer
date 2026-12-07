@@ -73,12 +73,13 @@ class ArchiveListingTest {
     @Test
     fun `a handed over archive says why it cannot play, except a zip the player inspects itself`() {
         val l = com.tmplayer.i18n.L
-        assertEquals(l.gridArchiveReason("RAR"), Archives.blockedOnOpen("Season 1.rar"))
+        // A whole RAR opens in the player (a stored video plays, anything else is named there); only real volumes are blocked.
+        assertNull(Archives.blockedOnOpen("Season 1.rar"))
         assertEquals(l.gridArchiveReason("7z"), Archives.blockedOnOpen("Course.7z"))
         assertEquals(l.gridArchiveReason("archive"), Archives.blockedOnOpen("backup.tar.gz"))
         assertEquals(l.gridArchiveVolumeReason("RAR"), Archives.blockedOnOpen("Lectures.part2.rar"))
         assertEquals(l.gridArchiveVolumeReason("ZIP"), Archives.blockedOnOpen("Season.z01"))
-        assertEquals(l.gridArchivePasswordReason("RAR"), Archives.blockedOnOpen("Show.rar", caption = "password: 1234"))
+        assertNull(Archives.blockedOnOpen("Show.rar", caption = "password: 1234")) // the player inspects it and says so
         assertEquals(l.gridArchiveHugeReason("7z"), Archives.blockedOnOpen("Box.7z", sizeBytes = 3 * gb))
         assertEquals(l.gridArchiveReason("RAR"), Archives.blockedOnOpen("download", "application/vnd.rar"))
         // A ZIP, or the pieces of a split one, is the player's to open and inspect.
@@ -89,7 +90,7 @@ class ArchiveListingTest {
         assertNull(Archives.blockedOnOpen("Lecture 3.mp3", "audio/mpeg"))
         assertNull(Archives.blockedOnOpen(""))
         assertNull(Archives.blockedOnOpen("a".repeat(100_000)))
-        assertEquals(l.gridArchiveReason("RAR"), Archives.blockedOnOpen("é".repeat(5_000) + ".RAR"))
+        assertNull(Archives.blockedOnOpen("é".repeat(5_000) + ".RAR"))
     }
 
     @Test
@@ -97,5 +98,38 @@ class ArchiveListingTest {
         val started = System.nanoTime()
         repeat(100_000) { Archives.worthListing("Some.Show.S01E${it % 99}.1080p.WEB.rar", it.toLong()) }
         assertTrue((System.nanoTime() - started) / 1_000_000 < 3_000)
+    }
+
+    private fun part(name: String, size: Long, id: Long, candidate: Boolean) =
+        ArchiveFile(1, id, id.toInt(), name, size, 0, ArchiveKind.Rar, volume = true, candidate = candidate)
+
+    @Test
+    fun `a split rar is judged as one set, so a small last part is listed with the others`() {
+        val mb = 1024L * 1024
+        // Parts 1 to 3 are a gigabyte each; part 4 is 187 MB and its name says nothing of a video, so alone it is no row.
+        assertFalse(Archives.worthListing("Holiday.part4.rar", 187 * mb))
+        val parts = listOf(
+            part("Holiday.part1.rar", gb, 1, candidate = false),
+            part("Holiday.part2.rar", gb, 2, candidate = false),
+            part("Holiday.part3.rar", gb, 3, candidate = false),
+            part("Holiday.part4.rar", 187 * mb, 4, candidate = true),
+        )
+        assertEquals(listOf(1L, 2L, 3L, 4L), Archives.listed(parts).map { it.messageId })
+        // Whatever the order the pages brought them in, and with part 4 read first.
+        assertEquals(setOf(1L, 2L, 3L, 4L), Archives.listed(parts.reversed()).map { it.messageId }.toSet())
+        // The set's total decides when no part is big alone: four 150 MB parts are 600 MB.
+        val small = (1L..4L).map { part("Trip.part$it.rar", 150 * mb, it, candidate = true) }
+        assertEquals(4, Archives.listed(small).size)
+        // Three of them (450 MB) are not a video's box, and nothing is listed for them.
+        assertEquals(emptyList<ArchiveFile>(), Archives.listed(small.take(3)))
+        // Another set's parts and a lone part do not borrow from it.
+        val other = part("Backup.part1.rar", 20 * mb, 9, candidate = true)
+        assertEquals(listOf(1L, 2L, 3L, 4L), Archives.listed(parts + other).map { it.messageId }.sorted())
+        // Old style volumes (.r00) and 7z volumes share their set's name too.
+        assertEquals(Archives.setKey("Holiday.rar"), Archives.setKey("Holiday.R00"))
+        assertEquals(Archives.setKey("Film.7z.001"), Archives.setKey("film.7z.002"))
+        // Nothing to judge: the same list comes back.
+        val whole = listOf(file("Night.Train.2019.1080p.rar"))
+        assertEquals(whole, Archives.listed(whole))
     }
 }

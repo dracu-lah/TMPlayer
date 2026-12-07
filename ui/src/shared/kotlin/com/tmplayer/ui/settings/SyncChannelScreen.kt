@@ -230,10 +230,10 @@ fun SyncChannelContent(state: SyncChannelUiState, actions: SyncChannelActions, m
 
     // A remote lands on the one button that does the job; a question closed puts it back there.
     LaunchedEffect(state.asking) {
-        if (tv && !state.asking) runCatching { createFocus.requestFocus() }
+        if (tv && !state.asking) { val _ = runCatching { createFocus.requestFocus() } }
     }
     LaunchedEffect(state.options?.firstOrNull()?.chatId) {
-        if (tv && state.options?.isNotEmpty() == true) runCatching { firstOption.requestFocus() }
+        if (tv && state.options?.isNotEmpty() == true) { val _ = runCatching { firstOption.requestFocus() } }
     }
 
     val outer = when (form) {

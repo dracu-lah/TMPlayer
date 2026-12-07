@@ -127,9 +127,9 @@ fun DeviceFitCard(
     if (focusApply) {
         LaunchedEffect(Unit) {
             delay(FOCUS_DELAY_MS)
-            runCatching { apply.requestFocus() }
+            val _ = runCatching { apply.requestFocus() }
             // The focus brings only the button into view; the reason above it belongs with it.
-            runCatching { whole.bringIntoView() }
+            val _ = runCatching { whole.bringIntoView() }
         }
     }
 }
@@ -177,10 +177,10 @@ fun DeviceFitSettingsCard(settings: SettingsStore, onApplied: () -> Unit, modifi
         fit = fit,
         recommendations = recommendations,
         onApply = {
-            scope.launch { runCatching { settings.applyRecommendations(recommendations) } }
+            scope.launch { val _ = runCatching { settings.applyRecommendations(recommendations) } }
             onApplied()
         },
-        onDismiss = { scope.launch { runCatching { settings.dismissDeviceCard() } } },
+        onDismiss = { scope.launch { val _ = runCatching { settings.dismissDeviceCard() } } },
         modifier = modifier,
         // On a remote the card is the first thing on the page, and Apply all is what it is for.
         focusApply = remoteDriven(),

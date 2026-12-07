@@ -6,6 +6,7 @@ import com.sun.jna.WString
 import com.sun.jna.win32.StdCallLibrary
 import com.tmplayer.desktop.os.NativeInventory
 import com.tmplayer.desktop.os.OsInfo
+import com.tmplayer.desktop.player.MediampSkikoLink
 import com.tmplayer.desktop.player.MpvNatives
 import com.tmplayer.i18n.Icu
 import com.tmplayer.i18n.Languages
@@ -62,10 +63,12 @@ object SelfTest {
             org.jetbrains.skiko.Library.load()
             "loaded"
         }
+        // mediamp's picture path against this Skiko: a mismatch opens the player and dies on Play.
+        step("player surface") { MediampSkikoLink.check() }
         NativeInventory.report().forEach { say("info $it") }
         say(if (failed == 0) "SELF-TEST PASSED" else "SELF-TEST FAILED ($failed)")
 
-        arg.substringAfter("=", "").takeIf { it.isNotBlank() }?.let { path ->
+        val _ = arg.substringAfter("=", "").takeIf { it.isNotBlank() }?.let { path ->
             runCatching { File(path).writeText(out.toString()) }
         }
         return if (failed == 0) 0 else 1
@@ -121,7 +124,7 @@ object SelfTest {
             val entries = Translator.parse(json)
             val stray = entries.keys - keys
             check(stray.isEmpty()) { "$tag has keys English does not: ${stray.take(3)}" }
-            entries.forEach { (key, text) -> runCatching { Icu.parse(text) }.getOrElse { throw IllegalStateException("$tag $key: ${it.message}") } }
+            entries.forEach { (key, text) -> val _ = runCatching { Icu.parse(text) }.getOrElse { throw IllegalStateException("$tag $key: ${it.message}") } }
             check(Translator.load(tag).tag == tag)
             "$tag ${entries.size}"
         }

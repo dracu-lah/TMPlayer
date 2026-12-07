@@ -126,12 +126,12 @@ class FileLogSink(
 ) : LogSink {
 
     override fun i(tag: String, message: String) {
-        next?.let { runCatching { it.i(tag, message) } }
+        val _ = next?.let { runCatching { it.i(tag, message) } }
         log.write("${stamp(clock())} I/$tag: $message")
     }
 
     override fun w(tag: String, message: String, error: Throwable?) {
-        next?.let { runCatching { it.w(tag, message, error) } }
+        val _ = next?.let { runCatching { it.w(tag, message, error) } }
         val trace = error?.let { runCatching { "\n" + it.stackTraceToString().lines().take(TRACE_LINES).joinToString("\n") }.getOrDefault("") }.orEmpty()
         log.write("${stamp(clock())} W/$tag: $message$trace")
     }

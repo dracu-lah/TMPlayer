@@ -46,6 +46,7 @@ import androidx.compose.ui.semantics.ProgressBarRangeInfo
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.progressBarRangeInfo
 import androidx.compose.ui.semantics.semantics
+import com.tmplayer.data.CoverSize
 import com.tmplayer.ui.i18n.LocalStrings
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
@@ -135,15 +136,20 @@ fun rememberSkeletonLabelDue(key: Any?): Boolean {
  *
  * Deliberately slow. This is watched from three metres away, where a quick pulse stops reading as
  * "content is on its way" and starts reading as a fault in the picture.
+ *
+ * [raised] draws a step up the tonal scale ([Tone.surfaceHigh] swept with [Tone.surfaceHighest]),
+ * for placeholders that sit on a card of [Tone.surface] (a detail row's poster and words), where
+ * the usual tone would be the card's own colour and only the band would show.
  */
 @Composable
-fun rememberShimmer(): Shimmer {
-    val base = Tone.surface
-    val band = Tone.surfaceHigh
-    // Reduce motion (CP68), and always on a television: the placeholders stand still, drawn once.
-    // A sweep on a TV stick repainted every placeholder on screen every frame while a screen was
-    // loading, the time the stick has least to spare.
-    if (com.tmplayer.ui.theme.Motion.reduced || com.tmplayer.ui.theme.Motion.television) {
+fun rememberShimmer(raised: Boolean = false): Shimmer {
+    val base = if (raised) Tone.surfaceHigh else Tone.surface
+    val band = if (raised) Tone.surfaceHighest else Tone.surfaceHigh
+    // Wherever motion is not allowed (Reduce motion, CP68; the system's animations off; a low-end
+    // device), and always on a television: the placeholders stand still, drawn once. A sweep on a
+    // TV stick repainted every placeholder on screen every frame while a screen was loading, the
+    // time the stick has least to spare.
+    if (!com.tmplayer.ui.theme.rememberMotionAllowed() || com.tmplayer.ui.theme.Motion.television) {
         return remember(base) { Shimmer(null, listOf(base, base, base)) }
     }
     val transition = rememberInfiniteTransition(label = "shimmer")
@@ -302,7 +308,7 @@ fun MediaGridSkeleton(modifier: Modifier = Modifier, label: String? = null) {
             Modifier.padding(horizontal = edge),
             verticalArrangement = Arrangement.spacedBy(gridGap),
         ) {
-                val columns = TileGrid.wideColumns(inner, touch, landscape)
+                val columns = TileGrid.wideColumns(inner, touch, landscape, com.tmplayer.ui.theme.LocalCoverSize.current)
                 // The art is 16:9 of whatever a column came out as, and the caption beneath it
                 // is a fixed block, so the tile's height is only known once the width is.
                 val tile = (inner - gridGap * (columns - 1)) / columns * 9f / 16f +
@@ -398,12 +404,13 @@ object TileGrid {
      * three on a phone held upright and six on its side, a poster of about 126 dp; on a tablet as
      * many as keep one under [POSTER_TOUCH_MAX]; on a television about seven.
      */
-    fun posterColumns(width: Dp, touch: Boolean, landscape: Boolean, fontScale: Float = 1f): Int =
+    fun posterColumns(width: Dp, touch: Boolean, landscape: Boolean, fontScale: Float = 1f, cover: CoverSize = CoverSize.DEFAULT): Int =
         if (touch) {
             // Two across at a very large font on a phone upright: three broke "Harbour" into "Harbou" and "r" (phone audit, 2026-11-25).
             maxOf(if (landscape) 6 else if (fontScale >= 1.6f) 2 else 3, across(width, POSTER_TOUCH_MAX, TouchGap))
         } else {
-            across(width, POSTER_TV_MIN, TvGap)
+            // The television's cover size ([CoverSize]) scales the least a poster may be; never fewer than three across.
+            across(width, POSTER_TV_MIN * cover.factor, TvGap).coerceAtLeast(TV_MIN_COLUMNS)
         }
 
     /**
@@ -411,12 +418,22 @@ object TileGrid {
      * upright and four on its side, so a lecture's name has room to be read, and about four on a
      * television.
      */
-    fun wideColumns(width: Dp, touch: Boolean, landscape: Boolean): Int =
+    fun wideColumns(width: Dp, touch: Boolean, landscape: Boolean, cover: CoverSize = CoverSize.DEFAULT): Int =
         if (touch) {
             maxOf(if (landscape) 4 else 2, across(width, WIDE_TOUCH_MAX, TouchGap))
         } else {
-            across(width, WIDE_TV_MIN, TvGap)
+            // A larger cover size never takes a wide card grid below four across where Normal has four (1080p's 960 dp).
+            across(width, WIDE_TV_MIN * cover.factor, TvGap).coerceAtLeast(minOf(WIDE_TV_FLOOR, across(width, WIDE_TV_MIN, TvGap)))
         }
+
+    /**
+     * How many detail rows ([com.tmplayer.ui.browse.DetailListRow]) go across [width], the room inside the
+     * margins: a phone upright has one, a tablet or a phone on its side two or three (a row is never
+     * narrower than about 340 dp), a television two (never narrower than about 520 dp, so the story
+     * keeps its three lines).
+     */
+    fun rowColumns(width: Dp, touch: Boolean): Int =
+        if (touch) across(width, ROW_TOUCH_MIN, TouchGap).coerceAtMost(3) else across(width, ROW_TV_MIN, TvGap).coerceAtMost(2)
 
     /**
      * The grid's own column count when posters and wide cards share it: a count both divide, so a
@@ -428,10 +445,14 @@ object TileGrid {
 
     private tailrec fun gcd(a: Int, b: Int): Int = if (b == 0) a else gcd(b, a % b)
 
+    private const val TV_MIN_COLUMNS = 3
+    private const val WIDE_TV_FLOOR = 4
     private val POSTER_TOUCH_MAX: Dp = 160.dp
     private val POSTER_TV_MIN: Dp = 108.dp
     private val WIDE_TOUCH_MAX: Dp = 280.dp
     private val WIDE_TV_MIN: Dp = 196.dp
+    private val ROW_TOUCH_MIN: Dp = 340.dp
+    private val ROW_TV_MIN: Dp = 520.dp
 }
 
 /**
@@ -445,7 +466,13 @@ private fun rowsToFill(height: Dp, step: Dp): Int {
     return ((height / step).toInt() + 1).coerceIn(1, MAX_ROWS)
 }
 
-private const val SWEEP_MS = 1_400
+/**
+ * One sweep of the band across a placeholder: slow and steady (UX polish, 2026-12-06: a slow
+ * shimmer is felt as a shorter wait than a quick one).
+ */
+const val SHIMMER_SWEEP_MS = 1_600
+
+private const val SWEEP_MS = SHIMMER_SWEEP_MS
 
 /** A ceiling on the row count, so a very tall window cannot ask for a hundred placeholders. */
 private const val MAX_ROWS = 12

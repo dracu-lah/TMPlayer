@@ -1,13 +1,20 @@
 package com.tmplayer.player
 
+import android.graphics.Bitmap
+import android.graphics.Canvas
+import android.graphics.Color
 import android.os.Looper
 import android.view.LayoutInflater
 import android.view.View
 import android.widget.FrameLayout
+import android.widget.TextView
 import androidx.core.view.ViewCompat
 import androidx.fragment.app.FragmentActivity
 import androidx.media3.common.Player
 import com.tmplayer.R
+import java.io.File
+import java.lang.reflect.Proxy
+import java.time.Duration
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -17,8 +24,7 @@ import org.robolectric.Robolectric
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
-import java.lang.reflect.Proxy
-import java.time.Duration
+import org.robolectric.annotation.GraphicsMode
 
 /**
  * The row around a pause ([PauseControls]): up for the whole pause, on a television with the play
@@ -128,7 +134,7 @@ class PauseControlsRowTest {
         playing = true
         controls.resumed(PauseControls.hideAfterResumeMs(controls.timeoutMs, downBeforePause = false))
         controls.onPlayingChanged()
-        idle(2_000)
+        idle(4_000)
         assertTrue(controls.visible)
         idle(2_000)
         assertFalse(controls.visible)
@@ -388,5 +394,239 @@ class PauseControlsRowTest {
         val (phone, _) = row(tv = false)
         phone.scanTo(500_000L)
         assertEquals("nothing scans on a phone", View.GONE, phone.previewCard.visibility)
+    }
+
+    // From SeekChromeRenderTest.
+    // The row with a chaptered file's cuts in the bar and the chapter named after the time, an A-B
+    // repeat's amber marks beside them, and the "Back to" chip in its corner, on a phone held sideways
+    // and on a television. Drawn to `build/device-test/review/seek-*.png` for a look.
+
+    private val playerSeekChrome = Proxy.newProxyInstance(Player::class.java.classLoader, arrayOf(Player::class.java)) { _, method, _ ->
+        when (method.name) {
+            "getDuration" -> 2_634_000L
+            "getCurrentPosition" -> 1_260_000L
+            "getBufferedPosition" -> 1_700_000L
+            "isPlaying", "getPlayWhenReady" -> true
+            else -> when (method.returnType) {
+                java.lang.Boolean.TYPE -> false
+                Integer.TYPE -> 0
+                java.lang.Long.TYPE -> 0L
+                java.lang.Float.TYPE -> 0f
+                else -> null
+            }
+        }
+    } as Player
+
+    private val chapters = listOf(
+        Chapter(0, "Opening"),
+        Chapter(95_000, "Cold open"),
+        Chapter(610_000, "The Station"),
+        Chapter(1_180_000, "Night Train"),
+        Chapter(2_480_000, "Ending"),
+    )
+
+    private fun render(out: String, tv: Boolean): View {
+        val activity = Robolectric.buildActivity(FragmentActivity::class.java).setup().get()
+        val root = FrameLayout(activity).apply {
+            id = R.id.player_root
+            setBackgroundColor(Color.rgb(0x20, 0x30, 0x40))
+        }
+        LayoutInflater.from(activity).inflate(R.layout.player_controls, root, true)
+        val overlay = View(activity).apply { id = R.id.overlay_container }
+        root.addView(overlay, FrameLayout.LayoutParams(-1, -1))
+        activity.setContentView(root)
+        val controls = PlayerControls(
+            root = root,
+            isTv = tv,
+            player = { playerSeekChrome },
+            onVisibility = {},
+            onTogglePlay = {},
+            onPickSubtitles = {},
+            onPickAudio = {},
+            onPickSpeed = {},
+            onCycleOrientation = {},
+            onPlayEpisode = {},
+        )
+        controls.chapters = chapters
+        controls.loop = AbLoop(startMs = 1_900_000, endMs = 2_100_000)
+        controls.show()
+        val chip = UndoSeekChip(root, overlay, tv) {}
+        chip.show(backToMs = 312_000)
+        idle()
+        // Above the row, as the activity lifts it: the row's top, plus a gap.
+        val cluster = root.findViewById<View>(R.id.controls_cluster)
+        chip.view.translationY = -(root.height - cluster.top - NextUpCard.bottomPx(root) + 8 * activity.resources.displayMetrics.density).coerceAtLeast(0f)
+        idle()
+        val decor = activity.window.decorView
+        val bitmap = Bitmap.createBitmap(decor.width, decor.height, Bitmap.Config.ARGB_8888)
+        decor.draw(Canvas(bitmap))
+        val file = File("../build/device-test/review/$out").absoluteFile
+        file.parentFile?.mkdirs()
+        file.outputStream().use { bitmap.compress(Bitmap.CompressFormat.PNG, 100, it) }
+        assertTrue(file.length() > 0)
+        return root
+    }
+
+    private fun idle() = repeat(10) { shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(100)) }
+
+    @Test
+    @GraphicsMode(GraphicsMode.Mode.NATIVE)
+    @Config(sdk = [35], qualifiers = "w891dp-h411dp-land-night-xhdpi")
+    fun phoneSideways() {
+        val root = render("seek-phone.png", tv = false)
+        val time = root.findViewById<TextView>(R.id.times_position).text.toString()
+        assertTrue(time, "Chapter 4 of 5: Night Train" in time)
+    }
+
+    @Test
+    @GraphicsMode(GraphicsMode.Mode.NATIVE)
+    @Config(sdk = [35], qualifiers = "w960dp-h540dp-land-night-xhdpi")
+    fun television() {
+        val root = render("seek-tv.png", tv = true)
+        val time = root.findViewById<TextView>(R.id.controls_time).text.toString()
+        assertTrue(time, "Night Train" in time)
+    }
+
+    // Large screens (U17): the phone's controls on a tablet lying down and an unfolded foldable.
+    @Test
+    @GraphicsMode(GraphicsMode.Mode.NATIVE)
+    @Config(sdk = [35], qualifiers = "w1280dp-h800dp-land-night-xhdpi")
+    fun tabletLyingDown() {
+        render("seek-tablet-land.png", tv = false)
+    }
+
+    @Test
+    @GraphicsMode(GraphicsMode.Mode.NATIVE)
+    @Config(sdk = [35], qualifiers = "w841dp-h673dp-land-night-xhdpi")
+    fun foldableSideways() {
+        render("seek-foldable-land.png", tv = false)
+    }
+
+    // From PauseRowTest.
+    // PB-01 (WP-19): Play/Pause under the More panel or a track picker on a television keeps the
+    // remote on the panel. The real row is drawn beside a focusable stand in for the panel, and the
+    // player's pause and resume go through [PauseRow] as the activity sends them.
+
+    private var playingPauseRow = true
+    private var panelOpen = false
+    private var said = 0
+
+    private val playerPauseRow = Proxy.newProxyInstance(Player::class.java.classLoader, arrayOf(Player::class.java)) { _, method, _ ->
+        when (method.name) {
+            "isPlaying", "getPlayWhenReady" -> playingPauseRow
+            else -> when (method.returnType) {
+                java.lang.Boolean.TYPE -> false
+                Integer.TYPE -> 0
+                java.lang.Long.TYPE -> 0L
+                java.lang.Float.TYPE -> 0f
+                else -> null
+            }
+        }
+    } as Player
+
+    private class Rig(val controls: PlayerControls, val pauseRow: PauseRow, val panel: View, val disc: View)
+
+    private fun rig(): Rig {
+        val activity = Robolectric.buildActivity(FragmentActivity::class.java).setup().get()
+        val root = FrameLayout(activity).apply { id = R.id.player_root }
+        LayoutInflater.from(activity).inflate(R.layout.player_controls, root, true)
+        // The More panel or a picker: a focusable view of its own in the same window.
+        val panel = View(activity).apply {
+            isFocusable = true
+            isFocusableInTouchMode = true
+        }
+        root.addView(panel, FrameLayout.LayoutParams(200, 200))
+        activity.setContentView(root)
+        val controls = PlayerControls(
+            root = root,
+            isTv = true,
+            player = { playerPauseRow },
+            onVisibility = {},
+            onTogglePlay = { playingPauseRow = !playingPauseRow },
+            onPickSubtitles = {},
+            onPickAudio = {},
+            onPickSpeed = {},
+            onCycleOrientation = {},
+            onPlayEpisode = {},
+            onCycleShape = {},
+        )
+        val pauseRow = PauseRow(
+            controls = { controls },
+            controlsUp = { controls.visible },
+            blocked = { false },
+            stillWatching = { false },
+            underPanel = { panelOpen },
+            pausedNow = { !playingPauseRow },
+            sayPaused = { said++ },
+        )
+        return Rig(controls, pauseRow, panel, root.findViewById(R.id.center_play_pause))
+    }
+
+    /** What the activity does for Play/Pause under a panel: the row is asked first, then the player pauses and reports it. */
+    private fun Rig.playPauseKey() {
+        if (playingPauseRow) pauseRow.raiseForPause()
+        playingPauseRow = !playingPauseRow
+        pauseRow.changed(playWhenReady = playingPauseRow, endOfItem = false)
+    }
+
+    @Test
+    fun `a pause under the panel with the row down keeps the remote on the panel, and the row comes up once it closes`() {
+        val rig = rig()
+        panelOpen = true
+        assertTrue(rig.panel.requestFocus())
+        rig.playPauseKey()
+        assertFalse(playingPauseRow)
+        assertTrue("the panel keeps the remote", rig.panel.isFocused)
+        assertFalse("the row stays down under the panel", rig.controls.visible)
+        assertFalse(rig.disc.isFocused)
+        assertEquals("the pause is said over the picture", 1, said)
+        assertTrue(rig.pauseRow.owed)
+        // The panel closes: the row comes up for the pause, its disc holding the remote.
+        panelOpen = false
+        rig.pauseRow.pay()
+        assertFalse(rig.pauseRow.owed)
+        assertTrue(rig.controls.visible)
+        assertTrue(rig.disc.isFocused)
+    }
+
+    @Test
+    fun `a resume under the panel with the row down leaves the focus on the panel and owes nothing`() {
+        val rig = rig()
+        panelOpen = true
+        assertTrue(rig.panel.requestFocus())
+        rig.playPauseKey()
+        rig.playPauseKey()
+        assertTrue(playingPauseRow)
+        assertTrue(rig.panel.isFocused)
+        assertFalse(rig.controls.visible)
+        assertFalse(rig.pauseRow.owed)
+        panelOpen = false
+        rig.pauseRow.pay()
+        assertFalse("nothing to raise for a video playing again", rig.controls.visible)
+    }
+
+    @Test
+    fun `a pause from a headset under the panel, with the row up behind it, does not take the focus either`() {
+        val rig = rig()
+        rig.controls.show()
+        panelOpen = true
+        assertTrue(rig.panel.requestFocus())
+        playingPauseRow = false
+        rig.pauseRow.changed(playWhenReady = false, endOfItem = false)
+        assertTrue(rig.panel.isFocused)
+        assertFalse(rig.disc.isFocused)
+        assertTrue(rig.pauseRow.owed)
+    }
+
+    @Test
+    fun `with no panel the pause still brings the row up with the disc focused, and the resume lets it go`() {
+        val rig = rig()
+        rig.playPauseKey()
+        assertTrue(rig.controls.visible)
+        assertTrue(rig.disc.isFocused)
+        assertFalse(rig.pauseRow.owed)
+        rig.playPauseKey()
+        assertTrue(playingPauseRow)
+        assertTrue(rig.disc.isFocused)
     }
 }

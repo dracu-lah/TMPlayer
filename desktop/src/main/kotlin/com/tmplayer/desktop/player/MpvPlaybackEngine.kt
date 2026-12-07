@@ -230,7 +230,7 @@ class MpvPlaybackEngine(hwdec: String = OpenPrefs.HWDEC_AUTO) : PlaybackEngine {
             while (isActive) {
                 delay(POLL_MS)
                 if (closed || !_state.value.opened) continue
-                runCatching { poll(tick++) }
+                val _ = runCatching { poll(tick++) }
             }
         }
     }
@@ -315,7 +315,7 @@ class MpvPlaybackEngine(hwdec: String = OpenPrefs.HWDEC_AUTO) : PlaybackEngine {
         val id = probeId ?: return
         if (tracks.isEmpty() || tracks == probedTracks) return
         probedTracks = tracks
-        runCatching {
+        val _ = runCatching {
             val count = (h.int("track-list/count") ?: 0).coerceIn(0, MAX_PROBED_TRACKS)
             var video: Int? = null
             val sound = ArrayList<FormatFacts.AudioTrack>()
@@ -405,7 +405,7 @@ class MpvPlaybackEngine(hwdec: String = OpenPrefs.HWDEC_AUTO) : PlaybackEngine {
         // Track ids start again with each file, so the last file's ASS margins are settled again.
         assMarginsTrack = ASS_UNSETTLED
         val h = handle
-        runCatching {
+        val _ = runCatching {
             // mpv compares these as written, so every spelling a file might use: `ja,jpn`.
             h.setPropertyString("alang", (listOfNotNull(prefs.audioLanguage) + prefs.audioMore).flatMap(TrackLanguages::spellings).distinct().joinToString(","))
             val subtitles = prefs.subtitles
@@ -433,7 +433,7 @@ class MpvPlaybackEngine(hwdec: String = OpenPrefs.HWDEC_AUTO) : PlaybackEngine {
         setZoom(0.0, 0.0, 0.0)
         applySubtitleStyle(prefs.subtitleStyle)
         // Set before the file loads, so the first line is already in step; mpv keeps both across files.
-        runCatching {
+        val _ = runCatching {
             h.setPropertyDouble("sub-delay", prefs.delays.subtitleMs / 1000.0)
             h.setPropertyDouble("audio-delay", prefs.delays.audioMs / 1000.0)
         }
@@ -485,9 +485,11 @@ class MpvPlaybackEngine(hwdec: String = OpenPrefs.HWDEC_AUTO) : PlaybackEngine {
         }
         when (pick) {
             SubtitlePick.Leave -> Unit
-            SubtitlePick.None -> if (subs.any { it.selected }) runCatching { h.setPropertyString("sid", "no") }
-            is SubtitlePick.Track -> subs[pick.index].takeIf { !it.selected }
-                ?.let { runCatching { h.setPropertyString("sid", it.id.toString()) } }
+            SubtitlePick.None -> if (subs.any { it.selected }) { val _ = runCatching { h.setPropertyString("sid", "no") } }
+            is SubtitlePick.Track -> {
+                val _ = subs[pick.index].takeIf { !it.selected }
+                    ?.let { runCatching { h.setPropertyString("sid", it.id.toString()) } }
+            }
         }
     }
 
@@ -499,14 +501,16 @@ class MpvPlaybackEngine(hwdec: String = OpenPrefs.HWDEC_AUTO) : PlaybackEngine {
         val all = readTracks(h)
         val audio = all.filter { it.type == TrackType.Audio }
         val subs = all.filter { it.type == TrackType.Subtitle }
-        wanted.audioTrack?.let { audio.getOrNull(it) }
+        val _ = wanted.audioTrack?.let { audio.getOrNull(it) }
             ?.takeIf { ResumeState.sameTrack(wanted.audioLanguage, it.language) }
             ?.let { runCatching { h.setPropertyString("aid", it.id.toString()) } }
         when {
-            wanted.subtitlesOff -> runCatching { h.setPropertyString("sid", "no") }
-            else -> wanted.subtitleTrack?.let { subs.getOrNull(it) }
-                ?.takeIf { ResumeState.sameTrack(wanted.subtitleLanguage, it.language) }
-                ?.let { runCatching { h.setPropertyString("sid", it.id.toString()) } }
+            wanted.subtitlesOff -> { val _ = runCatching { h.setPropertyString("sid", "no") } }
+            else -> {
+                val _ = wanted.subtitleTrack?.let { subs.getOrNull(it) }
+                    ?.takeIf { ResumeState.sameTrack(wanted.subtitleLanguage, it.language) }
+                    ?.let { runCatching { h.setPropertyString("sid", it.id.toString()) } }
+            }
         }
     }
 
@@ -606,25 +610,25 @@ class MpvPlaybackEngine(hwdec: String = OpenPrefs.HWDEC_AUTO) : PlaybackEngine {
 
     override fun frameStep(forward: Boolean) {
         _state.update { it.copy(playing = false) }
-        runCatching { handle.command(if (forward) "frame-step" else "frame-back-step") }
+        val _ = runCatching { handle.command(if (forward) "frame-step" else "frame-back-step") }
     }
 
     override fun setSpeed(speed: Float) {
         val s = speed.coerceIn(SeekMath.MIN_SPEED, SeekMath.MAX_SPEED)
-        runCatching { handle.setPropertyDouble("speed", s.toDouble()) }
+        val _ = runCatching { handle.setPropertyDouble("speed", s.toDouble()) }
         _state.update { it.copy(speed = s) }
     }
 
     override fun setVolume(percent: Int) {
         val v = percent.coerceIn(0, 100)
-        runCatching { handle.setPropertyDouble("volume", mpvVolume(v)) }
+        val _ = runCatching { handle.setPropertyDouble("volume", mpvVolume(v)) }
         // Turning the volume up is a way out of mute, as in every other player.
         if (v > 0 && _state.value.muted) setMuted(false)
         _state.update { it.copy(volume = v) }
     }
 
     override fun setMuted(muted: Boolean) {
-        runCatching { handle.setPropertyBoolean("mute", muted) }
+        val _ = runCatching { handle.setPropertyBoolean("mute", muted) }
         _state.update { it.copy(muted = muted) }
     }
 
@@ -634,7 +638,7 @@ class MpvPlaybackEngine(hwdec: String = OpenPrefs.HWDEC_AUTO) : PlaybackEngine {
             TrackType.Subtitle -> "sid"
             TrackType.Video -> "vid"
         }
-        runCatching { handle.setPropertyString(property, id?.toString() ?: "no") }
+        val _ = runCatching { handle.setPropertyString(property, id?.toString() ?: "no") }
         _tracks.update { list ->
             list.map { if (it.type == type) it.copy(selected = it.id == id) else it }
         }
@@ -677,29 +681,30 @@ class MpvPlaybackEngine(hwdec: String = OpenPrefs.HWDEC_AUTO) : PlaybackEngine {
     override fun setZoom(zoom: Double, panX: Double, panY: Double) {
         val safe = { v: Double -> if (v.isFinite()) v else 0.0 }
         val h = handle
-        runCatching { h.setPropertyDouble("video-zoom", safe(zoom)) }
-        runCatching { h.setPropertyDouble("video-pan-x", safe(panX)) }
-        runCatching { h.setPropertyDouble("video-pan-y", safe(panY)) }
-        val now = safe(zoom) > 0.0
+        val _ = runCatching { h.setPropertyDouble("video-zoom", safe(zoom)) }
+        val _ = runCatching { h.setPropertyDouble("video-pan-x", safe(panX)) }
+        val _ = runCatching { h.setPropertyDouble("video-pan-y", safe(panY)) }
+        // Off the fit either way (T15): zoomed out the picture is a smaller window, and the lines stay in the window too.
+        val now = safe(zoom) != 0.0
         if (now == zoomed) return
         zoomed = now
         val word = if (now) "yes" else "no"
-        runCatching { h.setPropertyString("sub-use-margins", word) }
-        runCatching { h.setPropertyString("sub-ass-use-margins", word) }
-        runCatching { h.setPropertyString("sub-ass-scale-with-window", word) }
+        val _ = runCatching { h.setPropertyString("sub-use-margins", word) }
+        val _ = runCatching { h.setPropertyString("sub-ass-use-margins", word) }
+        val _ = runCatching { h.setPropertyString("sub-ass-scale-with-window", word) }
     }
 
     /** `video-aspect-override` as [AspectOwner] has it for the shape and the 3D in force. */
     @Synchronized
     private fun applyAspect(wanted: String) {
         runCatching { handle.setPropertyString("video-aspect-override", wanted) }
-            .onFailure { if (wanted == VideoAspect.NONE) runCatching { handle.setPropertyString("video-aspect-override", "-1") } }
+            .onFailure { if (wanted == VideoAspect.NONE) { val _ = runCatching { handle.setPropertyString("video-aspect-override", "-1") } } }
     }
 
     override fun setStereo3d(stereo: Stereo3d) {
         this.stereo = stereo
         _state.update { it.copy(stereo = stereo) }
-        if (_state.value.opened) runCatching { applyStereo() }
+        if (_state.value.opened) { val _ = runCatching { applyStereo() } }
     }
 
     /**
@@ -714,8 +719,8 @@ class MpvPlaybackEngine(hwdec: String = OpenPrefs.HWDEC_AUTO) : PlaybackEngine {
         val wanted = stereo
         if (!wanted.on) {
             if (stereoApplied == null) return
-            runCatching { h.setPropertyString("glsl-shaders", "") }
-            runCatching { stereoShaderFile?.delete() }
+            val _ = runCatching { h.setPropertyString("glsl-shaders", "") }
+            val _ = runCatching { stereoShaderFile?.delete() }
             stereoShaderFile = null
             stereoApplied = null
             // Back to the picture shape's aspect, or the file's own: a chosen ratio stays.
@@ -754,7 +759,7 @@ class MpvPlaybackEngine(hwdec: String = OpenPrefs.HWDEC_AUTO) : PlaybackEngine {
         if (!_state.value.opened) null else runCatching { DesktopStutter.facts(MpvProps(handle), appVersion) }.getOrNull()
 
     override fun setDownmix(stereo: Boolean) {
-        runCatching { handle.setPropertyString("audio-channels", if (stereo) "stereo" else "auto-safe") }
+        val _ = runCatching { handle.setPropertyString("audio-channels", if (stereo) "stereo" else "auto-safe") }
         _state.update { it.copy(downmix = stereo) }
     }
 
@@ -764,7 +769,7 @@ class MpvPlaybackEngine(hwdec: String = OpenPrefs.HWDEC_AUTO) : PlaybackEngine {
             _state.update { it.copy(volumeBoost = on) }
             return
         }
-        if (on) addLeveller() else runCatching { handle.command("af", "remove", LEVELLER_LABEL) }
+        if (on) addLeveller() else { val _ = runCatching { handle.command("af", "remove", LEVELLER_LABEL) } }
         _state.update { it.copy(volumeBoost = on) }
     }
 
@@ -787,11 +792,11 @@ class MpvPlaybackEngine(hwdec: String = OpenPrefs.HWDEC_AUTO) : PlaybackEngine {
         applyNightOptions(on)
         _state.update { it.copy(nightMode = on) }
         if (!_state.value.opened) return
-        if (on) addCompressor() else runCatching { handle.command("af", "remove", NIGHT_LABEL) }
+        if (on) addCompressor() else { val _ = runCatching { handle.command("af", "remove", NIGHT_LABEL) } }
         val h = handle
         val aid = runCatching { h.getPropertyString("aid") }.getOrNull()
         if (!aid.isNullOrBlank() && aid != "no") {
-            runCatching {
+            val _ = runCatching {
                 h.setPropertyString("aid", "no")
                 h.setPropertyString("aid", aid)
             }
@@ -800,8 +805,8 @@ class MpvPlaybackEngine(hwdec: String = OpenPrefs.HWDEC_AUTO) : PlaybackEngine {
 
     private fun applyNightOptions(on: Boolean) {
         val h = handle
-        runCatching { h.setPropertyString("ad-lavc-ac3drc", if (on) NIGHT_AC3_DRC else "0") }
-        runCatching { h.setPropertyString("audio-swresample-o", if (on) NIGHT_DOWNMIX else DIALOGUE_DOWNMIX) }
+        val _ = runCatching { h.setPropertyString("ad-lavc-ac3drc", if (on) NIGHT_AC3_DRC else "0") }
+        val _ = runCatching { h.setPropertyString("audio-swresample-o", if (on) NIGHT_DOWNMIX else DIALOGUE_DOWNMIX) }
     }
 
     private fun addCompressor() {
@@ -822,11 +827,11 @@ class MpvPlaybackEngine(hwdec: String = OpenPrefs.HWDEC_AUTO) : PlaybackEngine {
         val h = handle
         boost = on
         if (on) {
-            runCatching { h.setPropertyDouble("volume-max", BOOSTED_VOLUME_MAX.toDouble()) }
-            runCatching { h.setPropertyDouble("volume", mpvVolume(volume)) }
+            val _ = runCatching { h.setPropertyDouble("volume-max", BOOSTED_VOLUME_MAX.toDouble()) }
+            val _ = runCatching { h.setPropertyDouble("volume", mpvVolume(volume)) }
         } else {
-            runCatching { h.setPropertyDouble("volume", mpvVolume(volume)) }
-            runCatching { h.setPropertyDouble("volume-max", 100.0) }
+            val _ = runCatching { h.setPropertyDouble("volume", mpvVolume(volume)) }
+            val _ = runCatching { h.setPropertyDouble("volume-max", 100.0) }
         }
     }
 
@@ -867,12 +872,12 @@ class MpvPlaybackEngine(hwdec: String = OpenPrefs.HWDEC_AUTO) : PlaybackEngine {
         // the television put them, so a letterboxed video has its subtitles at the same height
         // on every device (PlayerActivity.subtitleBottomFraction).
         // While zoomed the window holds them instead (setZoom).
-        runCatching { h.setPropertyString("sub-use-margins", if (zoomed) "yes" else "no") }
+        val _ = runCatching { h.setPropertyString("sub-use-margins", if (zoomed) "yes" else "no") }
         for ((name, value) in style.mpvProperties(subtitleFont(style.face))) {
             val set = runCatching { h.setPropertyString(name, value) }.getOrDefault(false)
             if (!set && name == "sub-border-style" && value == "background-box") {
-                runCatching {
-                    h.setPropertyString("sub-outline-color", SubtitleStyle.mpvColour(style.boxLevel.argb))
+                val _ = runCatching {
+                    h.setPropertyString("sub-outline-color", SubtitleStyle.mpvColour(style.boxArgb))
                     h.setPropertyString("sub-border-style", "opaque-box")
                 }
             }
@@ -926,12 +931,12 @@ class MpvPlaybackEngine(hwdec: String = OpenPrefs.HWDEC_AUTO) : PlaybackEngine {
     }
 
     override fun setSubtitleDelay(ms: Long) {
-        runCatching { handle.setPropertyDouble("sub-delay", ms / 1000.0) }
+        val _ = runCatching { handle.setPropertyDouble("sub-delay", ms / 1000.0) }
         _state.update { it.copy(subtitleDelayMs = ms) }
     }
 
     override fun setAudioDelay(ms: Long) {
-        runCatching { handle.setPropertyDouble("audio-delay", ms / 1000.0) }
+        val _ = runCatching { handle.setPropertyDouble("audio-delay", ms / 1000.0) }
         _state.update { it.copy(audioDelayMs = ms) }
     }
 
@@ -972,7 +977,7 @@ class MpvPlaybackEngine(hwdec: String = OpenPrefs.HWDEC_AUTO) : PlaybackEngine {
         file.parentFile?.mkdirs()
         val h = handle
         val hideSubs = !withSubtitles && h.bool("sub-visibility") == true
-        if (hideSubs) runCatching { h.setPropertyBoolean("sub-visibility", false) }
+        if (hideSubs) { val _ = runCatching { h.setPropertyBoolean("sub-visibility", false) } }
         try {
             shots.takeScreenshot(file.absolutePath)
         } catch (e: CancellationException) {
@@ -980,14 +985,14 @@ class MpvPlaybackEngine(hwdec: String = OpenPrefs.HWDEC_AUTO) : PlaybackEngine {
         } catch (e: Throwable) {
             Logger.w(TAG, "Screenshot failed", e)
         } finally {
-            if (hideSubs) runCatching { h.setPropertyBoolean("sub-visibility", true) }
+            if (hideSubs) { val _ = runCatching { h.setPropertyBoolean("sub-visibility", true) } }
         }
         return file.isFile && file.length() > 0
     }
 
     override fun setAbLoop(loop: AbLoop?) {
         val end = loop?.endMs
-        runCatching {
+        val _ = runCatching {
             if (loop == null || end == null) {
                 handle.setPropertyString("ab-loop-b", "no")
                 handle.setPropertyString("ab-loop-a", "no")
@@ -1078,8 +1083,8 @@ class MpvPlaybackEngine(hwdec: String = OpenPrefs.HWDEC_AUTO) : PlaybackEngine {
         if (closed) return
         closed = true
         scope.cancel()
-        runCatching { player.close() }
-        runCatching { stereoShaderFile?.delete() }
+        val _ = runCatching { player.close() }
+        val _ = runCatching { stereoShaderFile?.delete() }
     }
 
     private fun onEdt(block: () -> Unit) {

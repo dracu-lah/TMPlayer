@@ -12,7 +12,7 @@ class FileSkipMarks(private val file: File) : UserSkipMarks.Persistence {
     override fun read(): String? = runCatching { if (file.isFile && file.length() <= MAX_BYTES) file.readText() else null }.getOrNull()
 
     override fun write(text: String) {
-        runCatching {
+        val _ = runCatching {
             file.parentFile?.mkdirs()
             val temp = File(file.parentFile, file.name + ".tmp")
             temp.writeText(text)

@@ -100,9 +100,9 @@ class CastServer(
     /** Closes the listener and every open connection; the resources are forgotten. */
     @Synchronized
     fun stop() {
-        runCatching { server?.close() }
+        val _ = runCatching { server?.close() }
         server = null
-        connections.forEach { runCatching { it.close() } }
+        connections.forEach { val _ = runCatching { it.close() } }
         connections.clear()
         streamsPerResource.clear()
         resources.clear()
@@ -118,14 +118,14 @@ class CastServer(
         resources[clean] = resource
         if (dlna != null) dlnaServing[clean] = dlna else dlnaServing.remove(clean)
         // A replaced video's open streams belong to the old one.
-        streamsPerResource.remove(clean)?.forEach { runCatching { it.close() } }
+        streamsPerResource.remove(clean)?.forEach { val _ = runCatching { it.close() } }
         return urlFor(clean)
     }
 
     fun unpublish(name: String) {
         resources.remove(name)
         dlnaServing.remove(name)
-        streamsPerResource.remove(name)?.forEach { runCatching { it.close() } }
+        streamsPerResource.remove(name)?.forEach { val _ = runCatching { it.close() } }
     }
 
     fun urlFor(name: String): String {
@@ -169,10 +169,10 @@ class CastServer(
                 }
                 client.shutdownOutput()
                 val sink = ByteArray(2048)
-                runCatching { client.getInputStream().read(sink) }
+                val _ = runCatching { client.getInputStream().read(sink) }
             } catch (_: Exception) {
             } finally {
-                runCatching { client.close() }
+                val _ = runCatching { client.close() }
             }
         }, "cast-refuse").apply {
             isDaemon = true
@@ -191,7 +191,7 @@ class CastServer(
                 val request = HttpRequest.read(input) ?: break
                 served.incrementAndGet()
                 lastActivityMs = clock()
-                onRequest?.let { hear -> runCatching { hear(socket.inetAddress, describe(request)) } }
+                val _ = onRequest?.let { hear -> runCatching { hear(socket.inetAddress, describe(request)) } }
                 val keepOpen = respond(socket, request, output)
                 output.flush()
                 if (!keepOpen || request.wantsClose) break
@@ -205,7 +205,7 @@ class CastServer(
         } finally {
             connections -= socket
             streamsPerResource.values.forEach { it.remove(socket) }
-            runCatching { socket.close() }
+            val _ = runCatching { socket.close() }
         }
     }
 
@@ -323,7 +323,7 @@ class CastServer(
         list += socket
         while (list.size > MAX_STREAMS) {
             val oldest = list.removeAt(0)
-            runCatching { oldest.close() }
+            val _ = runCatching { oldest.close() }
         }
     }
 

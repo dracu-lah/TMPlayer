@@ -358,7 +358,7 @@ private fun PhonePane(wrong: Boolean, initial: String?, onBack: (() -> Unit)?) {
         onFound = entry::guess,
     )
     // Into the number the moment it opens, with the code already in front of it.
-    LaunchedEffect(detecting) { if (!detecting) runCatching { focus.requestFocus() } }
+    LaunchedEffect(detecting) { if (!detecting) { val _ = runCatching { focus.requestFocus() } } }
 
     if (picking) {
         Dialog(onDismissRequest = { picking = false }) {
@@ -369,7 +369,7 @@ private fun PhonePane(wrong: Boolean, initial: String?, onBack: (() -> Unit)?) {
                     onPick = { picked ->
                         entry.pick(picked)
                         picking = false
-                        scope.launch { runCatching { focus.requestFocus() } }
+                        scope.launch { val _ = runCatching { focus.requestFocus() } }
                     },
                     onDismiss = { picking = false },
                 )
@@ -417,7 +417,7 @@ private fun PhonePane(wrong: Boolean, initial: String?, onBack: (() -> Unit)?) {
                     placeholder = if (detecting) null else ({ Text("+") }),
                     singleLine = true,
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Phone, imeAction = ImeAction.Next),
-                    keyboardActions = KeyboardActions(onNext = { runCatching { focus.requestFocus() } }),
+                    keyboardActions = KeyboardActions(onNext = { val _ = runCatching { focus.requestFocus() } }),
                     modifier = Modifier.fillMaxWidth().focusRequester(dialFocus),
                 )
                 // The code's shimmer, faded out as the guessed code comes in under it.
@@ -441,7 +441,7 @@ private fun PhonePane(wrong: Boolean, initial: String?, onBack: (() -> Unit)?) {
                     // Backspace in an empty number goes back into the code, as in Telegram.
                     .onPreviewKeyEvent { event ->
                         val back = event.type == KeyEventType.KeyDown && event.key == Key.Backspace && entry.national.isEmpty()
-                        if (back) runCatching { dialFocus.requestFocus() }
+                        if (back) { val _ = runCatching { dialFocus.requestFocus() } }
                         back
                     },
             )
@@ -583,7 +583,7 @@ private fun PasswordPane(state: AuthState.Password) {
     val request = rememberRequest()
     val asking = rememberRequest()
     val focus = remember { FocusRequester() }
-    LaunchedEffect(forgot) { if (!forgot) runCatching { focus.requestFocus() } }
+    LaunchedEffect(forgot) { if (!forgot) { val _ = runCatching { focus.requestFocus() } } }
 
     if (forgot) {
         // No password and no recovery email: TMPlayer never resets an account, so this points
@@ -630,7 +630,7 @@ private fun PasswordRecoveryPane(state: AuthState.PasswordRecovery) {
     val scope = rememberCoroutineScope()
     val request = rememberRequest()
     val focus = remember { FocusRequester() }
-    LaunchedEffect(state.code == null) { runCatching { focus.requestFocus() } }
+    LaunchedEffect(state.code == null) { val _ = runCatching { focus.requestFocus() } }
     val back: @Composable () -> Unit = {
         TextButton(onClick = { scope.launch { Td.backToPassword() } }) { Text(s.loginBackToPassword) }
     }

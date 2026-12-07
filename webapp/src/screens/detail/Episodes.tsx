@@ -1,10 +1,10 @@
 // The show's episodes on a detail page: the chat's own, with TMDB's laid over them.
 import { Round } from './Round'
-import { createMemo, createResource, createSignal, For, onCleanup, onMount, Show, untrack } from 'solid-js'
+import { createEffect, createMemo, createResource, createSignal, For, on, onCleanup, onMount, Show, untrack } from 'solid-js'
 import { A, useNavigate } from '@solidjs/router'
 import { Cancel01Icon, Clock01Icon, FilterHorizontalIcon, LeftToRightListBulletIcon, ListVideoIcon, Search01Icon, Tick02Icon } from '@hugeicons/core-free-icons'
 import { t } from '../../i18n'
-import { laterIds, setShowLater, setWatchedMany, showLaterId, watchedList, watchedTick } from '../../store'
+import { chosenCopies, laterIds, setShowLater, settings, setWatchedMany, showLaterId, watchedList, watchedTick } from '../../store'
 import { openListPicker } from '../Lists'
 import { showChoices, type MarkChoice } from '../showMarks'
 import { agrees, counted, hasGaps, numbering, rekey, rows as guideRows, seasons as guideSeasons, seasonsFor, type HeldSeason, type ProviderEpisode, type Row as GuideRow, type SeasonStop } from '../seriesGuide'
@@ -20,6 +20,8 @@ import '../versions.css'
 import type { VideoItem, WatchInfo } from '../../tg/types'
 import { dot } from '../../ui/dot'
 import { HeldStill } from './HeldStill'
+import { VersionsPicker, type PickerTarget } from './VersionsPicker'
+import { furthest, labelOf, playing, rowsOf, versionCount, watchedAny, wholeEpisode } from '../../tg/episodeVersions'
 
 
 /** The episode number in a code like "S01E04" or "S01E04a"; 0 when it has none. */
@@ -28,6 +30,32 @@ function numberOf(code: string): number {
 }
 
 const ONLY_MINE = 'tm.series.only_mine'
+
+/**
+ * The chip to put the focus back on once the page has read again: choosing a version bumps the copies, the
+ * page's info is rebuilt and the row (and its chip) drawn anew, so the focus the picker handed back is lost.
+ * Module-level, so it also survives the list being drawn again whole.
+ */
+let chipToFocus: string | null = null
+
+/** Gives the focus to the chip waiting for it, as soon as it is drawn (a few frames at most). */
+function focusChipSoon() {
+    const code = chipToFocus
+    if (!code) return
+    let frames = 0
+    const go = () => {
+        const chip = document.querySelector<HTMLElement>(`.versions-chip[data-code="${CSS.escape(code)}"]`)
+        if (chipToFocus !== code) return
+        if (chip && chip.isConnected && frames > 2) {
+            chipToFocus = null
+            if (document.activeElement !== chip) chip.focus()
+            return
+        }
+        if (++frames < 60) requestAnimationFrame(go)
+        else chipToFocus = null
+    }
+    requestAnimationFrame(go)
+}
 
 /** "Only show what I have" (T9), kept per browser; off (the full list) without it or where storage is blocked. */
 function readOnlyMine(): boolean {
@@ -81,6 +109,15 @@ export function Episodes(props: { info: WatchInfo; current: VideoItem; extras: E
         return stops().some((s) => s.number === want) ? want : (props.info.seasons[0]?.number ?? 0)
     })
     const season = createMemo(() => props.info.seasons.find((s) => s.number === shown()))
+    // The 1080p and 720p files of one episode are one row with a versions chip (the apps' "Group versions of an episode", on
+    // by default); off, every file is a row of its own and no chip is drawn.
+    const grouped = () => settings().groupVersions
+    const rows = createMemo(() => rowsOf(season()?.episodes ?? [], grouped()))
+    // The version picker's one dialog, open for one episode at a time.
+    const [picking, setPicking] = createSignal<PickerTarget | null>(null)
+    // After a choice the page reads again and redraws the row: the focus goes back to its chip once it is there.
+    createEffect(on(() => props.info, focusChipSoon, { defer: true }))
+    onMount(focusChipSoon)
     // The whole-season files of the season shown, after its episodes (a pack of several seasons sits under its first).
     const packsHere = () => props.info.packs.filter((p) => p.season === shown())
     const packName = (p: { season: number; seasonEnd: number | null }) => (p.seasonEnd ? t('series.pack_span', { first: p.season, last: p.seasonEnd }) : t('series.pack_whole'))
@@ -109,7 +146,8 @@ export function Episodes(props: { info: WatchInfo; current: VideoItem; extras: E
     const meta = createMemo(() => new Map((listedEpisodes() ?? []).map((e) => [e.number, e])))
     const lines = createMemo((): GuideRow[] => {
         const n = shown()
-        if (!guide()) return (season()?.episodes ?? []).map((e) => ({ kind: 'have' as const, number: numberOf(e.code) }))
+        // One line per episode number: an ungrouped list has several rows under one (each version), drawn under its line.
+        if (!guide()) return [...new Set(rows().map((e) => numberOf(e.code)))].map((number) => ({ kind: 'have' as const, number }))
         return guideRows(n, heldSeasons(), listed().find((s) => s.number === n), next(), today, listedEpisodes())
     })
     const [gap, setGap] = createSignal<{ number: number; state: 'missing' | 'upcoming'; airDate: string | null } | null>(null)
@@ -122,6 +160,8 @@ export function Episodes(props: { info: WatchInfo; current: VideoItem; extras: E
     const [seen] = createResource(watchedTick, async () => new Set((await watchedList()).map((w) => `${w.chatId}:${w.messageId}`)))
     const watchedSet = () => seen.latest ?? new Set<string>()
     const seasons = () => props.info.seasons.map((s) => ({ number: s.number, episodes: s.episodes.map((e) => e.item) }))
+    // Every version of each episode by its listed file: an episode is marked watched as a whole.
+    const wholeOf = createMemo(() => new Map(props.info.seasons.flatMap((s) => s.episodes.map((e) => [`${e.item.chatId}:${e.item.messageId}`, wholeEpisode(e)] as const))))
     const choices = createMemo(() => {
         const all = seasons()
         return showChoices(all, all.find((s) => s.number === season()?.number), watchedSet())
@@ -131,7 +171,7 @@ export function Episodes(props: { info: WatchInfo; current: VideoItem; extras: E
     let marks!: HTMLDialogElement
     const pick = (choice: MarkChoice<VideoItem>) => {
         marks.close()
-        setWatchedMany(choice.episodes, choice.watched)
+        setWatchedMany(grouped() ? choice.episodes.flatMap((v) => wholeOf().get(`${v.chatId}:${v.messageId}`) ?? [v]) : choice.episodes, choice.watched)
         // Watched whole, the show leaves Watch later, as a finished video does in the apps.
         if (choice.watched && choice.episodes.length >= props.info.seasons.reduce((n, s) => n + s.episodes.filter((e) => !watchedSet().has(`${e.item.chatId}:${e.item.messageId}`)).length, 0)) {
             setShowLater(props.current, props.info.title, false)
@@ -234,6 +274,7 @@ export function Episodes(props: { info: WatchInfo; current: VideoItem; extras: E
                     </Show>
                 </div>
             </Show>
+            <VersionsPicker target={picking()} onClose={() => setPicking(null)} />
             <dialog class="confirm card-menu" ref={gapCard} aria-labelledby="gap-title" onClick={(e) => e.target === gapCard && gapCard.close()}>
                 <h2 id="gap-title">{gap() ? code(gap()!.number) : ''}</h2>
                 <p class="muted">{props.info.title}</p>
@@ -281,26 +322,43 @@ export function Episodes(props: { info: WatchInfo; current: VideoItem; extras: E
                                 </li>
                             }
                         >
-                            <For each={(season()?.episodes ?? []).filter((e) => numberOf(e.code) === line.number)}>
+                            <For each={rows().filter((e) => numberOf(e.code) === line.number)}>
                                 {(e) => {
-                                    const here = () => e.item.messageId === props.current.messageId && e.item.chatId === props.current.chatId
+                                    // The version this row plays: the one the viewer chose on this browser, else the listed file.
+                                    const item = () => (grouped() ? playing(e, chosenCopies()) : e.item)
+                                    const here = () => e.versions.length > 1 && grouped() ? wholeEpisode(e).some((v) => v.messageId === props.current.messageId && v.chatId === props.current.chatId) : item().messageId === props.current.messageId && item().chatId === props.current.chatId
+                                    const count = () => (grouped() ? versionCount(e.versions) : 1)
+                                    const facts = () => [heldFacts(item(), meta().get(line.number), day), count() > 1 || !grouped() ? labelOf(e.versions, item()) : ''].filter(Boolean).join(dot)
+                                    const name = () => titled(meta().get(line.number), line.number) || (e.name ?? shortLength(item().duration))
                                     return (
-                                        <li>
-                                            <A class="episode" classList={{ playing: here() }} href={watchPath(e.item)} state={{ video: e.item }} aria-current={here() ? 'true' : undefined}>
+                                        <li classList={{ 'has-versions': count() > 1 }}>
+                                            <A class="episode" classList={{ playing: here() }} href={watchPath(item())} state={{ video: item() }} aria-current={here() ? 'true' : undefined}>
                                                 <HeldStill
-                                                    item={e.item}
+                                                    item={item()}
                                                     still={meta().get(line.number)?.still ?? null}
                                                     code={e.code}
                                                     number={line.number}
-                                                    watched={watchedSet().has(`${e.item.chatId}:${e.item.messageId}`)}
-                                                    progress={progress(e.item)}
+                                                    watched={grouped() ? watchedAny(e, watchedSet()) : watchedSet().has(`${e.item.chatId}:${e.item.messageId}`)}
+                                                    progress={grouped() ? furthest(e, progress) : progress(e.item)}
                                                 />
                                                 <span class="episode-text">
-                                                    <span class="episode-name">{titled(meta().get(line.number), line.number) || (e.name ?? shortLength(e.item.duration))}</span>
-                                                    <Show when={heldFacts(e.item, meta().get(line.number), day)}>{(facts) => <span class="episode-facts">{facts()}</span>}</Show>
+                                                    <span class="episode-name">{name()}</span>
+                                                    <Show when={facts()}>{(line) => <span class="episode-facts">{line()}</span>}</Show>
                                                     <Show when={meta().get(line.number)?.overview}>{(words) => <span class="episode-overview">{words()}</span>}</Show>
                                                 </span>
                                             </A>
+                                            <Show when={count() > 1}>
+                                                <button
+                                                    type="button"
+                                                    class="versions-chip"
+                                                    aria-haspopup="dialog"
+                                                    data-code={e.code}
+                                                    aria-label={t('series.versions_chip', { count: count(), episode: e.name ?? t('series.episode', { number: line.number }) })}
+                                                    onClick={() => setPicking({ episode: e, playing: item(), title: props.info.title, watched: watchedAny(e, watchedSet()), onPick: () => (chipToFocus = e.code) })}
+                                                >
+                                                    <span class="versions-pill">{t('detail.versions', { count: count() })}</span>
+                                                </button>
+                                            </Show>
                                         </li>
                                     )
                                 }}

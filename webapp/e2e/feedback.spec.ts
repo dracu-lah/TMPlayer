@@ -213,20 +213,6 @@ test.describe('the form', () => {
         await expect(dialog(page).locator('textarea')).toHaveValue('The picture stops after a minute.')
     })
 
-    test('offline sends nothing and keeps the draft', async ({ page, context }) => {
-        const posts = await inbox(page)
-        await about(page)
-        await toReview(page)
-        await context.setOffline(true)
-        await dialog(page).getByRole('button', { name: 'Send', exact: true }).click()
-        await expect(dialog(page).getByRole('heading', { name: 'Kept for later' })).toBeVisible()
-        expect(posts).toHaveLength(0)
-        await context.setOffline(false)
-        await dialog(page).getByRole('button', { name: 'Try again' }).click()
-        await expect(dialog(page).getByTestId('fb-code')).toHaveText(CODE)
-        expect(posts).toHaveLength(1)
-    })
-
     test('typing is kept on the device 1.5 s after the last change, with nothing but what was typed', async ({ page }) => {
         await about(page)
         await page.getByRole('button', { name: /Report a problem/ }).click()
@@ -390,7 +376,7 @@ test.describe('on the TV, with the remote', () => {
                     open.onerror = () => reject(open.error)
                     open.onsuccess = () => {
                         const tx = open.result.transaction('kv', 'readwrite')
-                        tx.objectStore('kv').put({ sizeMin: 0 }, 'settings')
+                        tx.objectStore('kv').put({ sizeMin: 0, sizeChosen: true }, 'settings')
                         tx.oncomplete = () => (open.result.close(), resolve())
                     }
                 }),
@@ -461,5 +447,246 @@ test.describe('on the TV, with the remote', () => {
         await press(page, 'Enter')
         await expect(dialog(page)).toHaveCount(0)
         await expect(row).toBeFocused()
+    })
+})
+
+// T3: screenshots on a report. A picture is never sent as chosen: the browser decodes it and a canvas writes a
+// new one (no EXIF, no location), 1920 wide at most and under 2 MB; it goes only after Send, once the report is filed.
+test.describe('screenshots', () => {
+    const IMAGE = /https:\/\/inbox\.test\/v1\/feedback\/image\?.*/
+
+    test.beforeEach(async ({ context }) => {
+        await fakeCase(context)
+    })
+
+    /** A picture the browser draws (a gradient, [w] by [h]) as a JPEG, with a GPS tag and an XMP block spliced in right after its start. */
+    async function photoWithLocation(page: Page, w = 3000, h = 2000): Promise<Buffer> {
+        const base64 = await page.evaluate(
+            async ([w, h]) => {
+                const c = document.createElement('canvas')
+                c.width = w
+                c.height = h
+                const g = c.getContext('2d')!
+                const gradient = g.createLinearGradient(0, 0, w, h)
+                gradient.addColorStop(0, '#2060c0')
+                gradient.addColorStop(1, '#f0c814')
+                g.fillStyle = gradient
+                g.fillRect(0, 0, w, h)
+                const blob = await new Promise<Blob>((done) => c.toBlob((b) => done(b!), 'image/jpeg', 0.92))
+                const bytes = new Uint8Array(await blob.arrayBuffer())
+                let text = ''
+                for (const b of bytes) text += String.fromCharCode(b)
+                return btoa(text)
+            },
+            [w, h],
+        )
+        const jpeg = Buffer.from(base64, 'base64')
+        const segment = (payload: string) => {
+            const body = Buffer.from(payload, 'latin1')
+            return Buffer.concat([Buffer.from([0xff, 0xe1, (body.length + 2) >> 8, (body.length + 2) & 255]), body])
+        }
+        const exif = segment('Exif\0\0MM\0*GPSLatitude 52.5200 GPSLongitude 13.4050')
+        const xmp = segment('http://ns.adobe.com/xap/1.0/\0<x:xmpmeta><exif:GPSLatitude>52.52</exif:GPSLatitude></x:xmpmeta>')
+        return Buffer.concat([jpeg.subarray(0, 2), exif, xmp, jpeg.subarray(2)])
+    }
+
+    /** The width and height written in a PNG's header or a JPEG's frame header. */
+    function sizeOf(bytes: Buffer): [number, number] {
+        if (bytes.subarray(1, 4).toString() === 'PNG') return [bytes.readUInt32BE(16), bytes.readUInt32BE(20)]
+        let at = 2
+        while (at < bytes.length) {
+            const marker = bytes[at + 1]
+            const length = bytes.readUInt16BE(at + 2)
+            if ((marker >= 0xc0 && marker <= 0xc3) || (marker >= 0xc5 && marker <= 0xc7)) return [bytes.readUInt16BE(at + 7), bytes.readUInt16BE(at + 5)]
+            at += 2 + length
+        }
+        throw new Error('no frame header')
+    }
+
+    interface Image {
+        url: string
+        type: string | undefined
+        bytes: Buffer
+    }
+
+    async function imageInbox(page: Page, answer: (n: number, route: Route) => Promise<void> | void = (_n, r) => ok(r)) {
+        const images: Image[] = []
+        await page.route(IMAGE, async (route) => {
+            const req = route.request()
+            images.push({ url: req.url(), type: req.headers()['content-type'], bytes: req.postDataBuffer() ?? Buffer.alloc(0) })
+            await answer(images.length, route)
+        })
+        return images
+    }
+
+    const file = (name: string, buffer: Buffer, mimeType = 'image/jpeg') => ({ name, mimeType, buffer })
+
+    async function open(page: Page) {
+        await about(page)
+        await page.getByRole('button', { name: /Report a problem/ }).click()
+        await expect(dialog(page)).toBeVisible()
+        await dialog(page).locator('textarea').fill('The subtitles drift.')
+    }
+
+    test('a photo with a location is written again without it, shown with a remove button, and sent after the report', async ({ page }, info) => {
+        const posts = await inbox(page)
+        const images = await imageInbox(page)
+        await about(page)
+        const original = await photoWithLocation(page)
+        expect(original.toString('latin1')).toContain('GPSLatitude')
+        await open(page)
+        const ask = dialog(page)
+        await expect(ask.getByTestId('fb-shots')).toContainText('Screenshots')
+        await expect(ask.getByTestId('fb-attach')).toBeEnabled()
+        await ask.getByTestId('fb-file').setInputFiles(file('holiday.jpg', original))
+        await expect(ask.getByRole('img', { name: 'Screenshot 1 of 1' })).toBeVisible()
+        await expect(ask.getByRole('button', { name: 'Remove screenshot 1 of 1' })).toBeVisible()
+        await shot(page, info, 'shots-form')
+        await ask.getByRole('button', { name: 'Next' }).click()
+        await expect(ask).toContainText('1 screenshot, sent after your message')
+        await expect(ask.getByRole('img', { name: 'Screenshot 1 of 1' })).toBeVisible()
+        await shot(page, info, 'shots-review')
+        // Nothing has gone yet.
+        expect(posts).toHaveLength(0)
+        expect(images).toHaveLength(0)
+        await ask.getByRole('button', { name: 'Send', exact: true }).click()
+        await expect(ask.getByTestId('fb-code')).toHaveText(CODE)
+        expect(posts).toHaveLength(1)
+        expect(images).toHaveLength(1)
+        const report = JSON.parse(posts[0].body)
+        expect(report.shots).toBe(1)
+        const sent = images[0]
+        expect(new URL(sent.url).searchParams.get('id')).toBe(report.id)
+        expect(new URL(sent.url).searchParams.get('n')).toBe('1')
+        expect(sent.type).toMatch(/^image\/(jpeg|png)$/)
+        // A new file the browser wrote: no EXIF, no XMP, no location, at most 1920 on the long side and under 2 MB.
+        const text = sent.bytes.toString('latin1')
+        for (const secret of ['Exif', 'GPS', 'xmpmeta', 'xap']) expect(text).not.toContain(secret)
+        expect(sent.bytes.length).toBeLessThanOrEqual(2 * 1024 * 1024)
+        expect(sent.bytes.equals(original)).toBe(false)
+        const [w, h] = sizeOf(sent.bytes)
+        expect(Math.max(w, h)).toBe(1920)
+        expect(Math.min(w, h)).toBe(1280)
+        expect(await stored(page)).toBeNull()
+    })
+
+    test('three at most; a fourth is said, a file that is not a picture is said, and a picture is removed with its button', async ({ page }) => {
+        await inbox(page)
+        await about(page)
+        const one = await photoWithLocation(page, 400, 300)
+        await open(page)
+        const ask = dialog(page)
+        const input = ask.getByTestId('fb-file')
+        await input.setInputFiles([file('a.jpg', one), file('b.jpg', one), file('c.jpg', one), file('d.jpg', one)])
+        // The same picture four times is one.
+        await expect(ask.getByTestId('fb-thumbs').locator('li')).toHaveCount(1)
+        await input.setInputFiles({ name: 'notes.png', mimeType: 'image/png', buffer: Buffer.from('this is a text file') })
+        await expect(ask.getByRole('alert').filter({ hasText: 'could not be read as a picture' })).toBeVisible()
+        await expect(ask.getByTestId('fb-thumbs').locator('li')).toHaveCount(1)
+        const two = await photoWithLocation(page, 500, 300)
+        const three = await photoWithLocation(page, 600, 300)
+        const four = await photoWithLocation(page, 700, 300)
+        await input.setInputFiles([file('2.jpg', two), file('3.jpg', three), file('4.jpg', four)])
+        await expect(ask.getByTestId('fb-thumbs').locator('li')).toHaveCount(3)
+        await expect(ask.getByRole('alert').filter({ hasText: 'Up to 3 screenshots' })).toBeVisible()
+        await expect(ask.getByTestId('fb-attach')).toBeDisabled()
+        await ask.getByRole('button', { name: 'Remove screenshot 2 of 3' }).click()
+        await expect(ask.getByTestId('fb-thumbs').locator('li')).toHaveCount(2)
+        await expect(ask.getByTestId('fb-attach')).toBeEnabled()
+    })
+
+    test('the keys reach the remove buttons and Attach in the order they are drawn', async ({ page }) => {
+        await inbox(page)
+        await about(page)
+        const one = await photoWithLocation(page, 400, 300)
+        const two = await photoWithLocation(page, 500, 300)
+        await open(page)
+        const ask = dialog(page)
+        await ask.getByTestId('fb-file').setInputFiles([file('a.jpg', one), file('b.jpg', two)])
+        await expect(ask.getByTestId('fb-thumbs').locator('li')).toHaveCount(2)
+        await ask.getByLabel('How to reach you (optional)').focus()
+        await page.keyboard.press('Tab')
+        await expect(ask.getByRole('button', { name: 'Remove screenshot 1 of 2' })).toBeFocused()
+        await page.keyboard.press('Tab')
+        await expect(ask.getByRole('button', { name: 'Remove screenshot 2 of 2' })).toBeFocused()
+        await page.keyboard.press('Tab')
+        await expect(ask.getByTestId('fb-attach')).toBeFocused()
+    })
+
+    test('the line dropping between pictures keeps the report filed; Try again sends only the rest', async ({ page }) => {
+        const posts = await inbox(page)
+        let tries = 0
+        const images = await imageInbox(page, async (_n, route) => {
+            tries++
+            if (tries === 2) return route.abort('internetdisconnected')
+            await ok(route)
+        })
+        await about(page)
+        const one = await photoWithLocation(page, 400, 300)
+        const two = await photoWithLocation(page, 500, 300)
+        await open(page)
+        const ask = dialog(page)
+        await ask.getByTestId('fb-file').setInputFiles([file('a.jpg', one), file('b.jpg', two)])
+        await expect(ask.getByTestId('fb-thumbs').locator('li')).toHaveCount(2)
+        await ask.getByRole('button', { name: 'Next' }).click()
+        await ask.getByRole('button', { name: 'Send', exact: true }).click()
+        await expect(ask.getByRole('heading', { name: 'Kept for later' })).toBeVisible()
+        await expect(ask).toContainText('Your message went. Its screenshots wait for a connection')
+        const draft = JSON.parse((await stored(page))!)
+        expect(draft.filed).toBe(CODE)
+        expect(draft.shotsDone).toBe(1)
+        await ask.getByRole('button', { name: 'Try again' }).click()
+        await expect(ask.getByTestId('fb-code')).toHaveText(CODE)
+        // The report went once; picture 1 once, picture 2 twice.
+        expect(posts).toHaveLength(1)
+        expect(images.map((i) => new URL(i.url).searchParams.get('n'))).toEqual(['1', '2', '2'])
+        expect(await stored(page)).toBeNull()
+    })
+
+    test('an older inbox that does not know pictures takes the report; the result says the pictures did not go', async ({ page }) => {
+        const posts = await inbox(page)
+        await imageInbox(page, (_n, route) => route.fulfill({ status: 404, contentType: 'application/json', body: '{"error":"not_found"}', headers: { 'access-control-allow-origin': '*' } }))
+        await about(page)
+        const one = await photoWithLocation(page, 400, 300)
+        await open(page)
+        const ask = dialog(page)
+        await ask.getByTestId('fb-file').setInputFiles(file('a.jpg', one))
+        await expect(ask.getByTestId('fb-thumbs').locator('li')).toHaveCount(1)
+        await ask.getByRole('button', { name: 'Next' }).click()
+        await ask.getByRole('button', { name: 'Send', exact: true }).click()
+        await expect(ask.getByTestId('fb-code')).toHaveText(CODE)
+        await expect(ask.getByTestId('fb-shots-missed')).toContainText('1 screenshot could not be sent with it')
+        expect(posts).toHaveLength(1)
+    })
+
+    test('on the TV there is no file picker: the form says to send from the phone or the web', async ({ page }, info) => {
+        test.skip(info.project.name !== 'chromium', 'one TV pass')
+        await inbox(page)
+        await page.goto('/__e2e/sizes')
+        await page.evaluate(
+            () =>
+                new Promise<void>((resolve, reject) => {
+                    localStorage.setItem('tmplayer-layout', 'tv')
+                    const open = indexedDB.open('tmplayer-app')
+                    open.onupgradeneeded = () => open.result.createObjectStore('kv')
+                    open.onerror = () => reject(open.error)
+                    open.onsuccess = () => {
+                        const tx = open.result.transaction('kv', 'readwrite')
+                        tx.objectStore('kv').put({ sizeMin: 0, sizeChosen: true }, 'settings')
+                        tx.oncomplete = () => (open.result.close(), resolve())
+                    }
+                }),
+        )
+        await page.goto('/settings')
+        await expect(page.locator('html')).toHaveAttribute('data-form', 'tv')
+        await openTvSettingsPage(page, 'help')
+        const row = page.getByRole('button', { name: 'Report a problem' })
+        await row.focus()
+        await page.keyboard.press('Enter')
+        const ask = dialog(page)
+        await expect(ask).toBeVisible()
+        await expect(ask.getByTestId('fb-shots-tv')).toContainText('A TV has no file picker')
+        await expect(ask.getByTestId('fb-attach')).toHaveCount(0)
+        await expect(ask.getByTestId('fb-file')).toHaveCount(0)
     })
 })

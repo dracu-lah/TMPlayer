@@ -25,7 +25,7 @@ class MetadataStore(private val file: File) : MetaSettingsStore {
 
     private fun load(): MetaSettings {
         val p = Properties()
-        runCatching { if (file.isFile) file.inputStream().use { p.load(it) } }
+        val _ = runCatching { if (file.isFile) file.inputStream().use { p.load(it) } }
         // Posters were turned back on once for everybody (user, 2026-10-22); what is chosen after
         // that, with the mark saved beside it, stands.
         val onAgain = p.getProperty(ON_AGAIN) == "true"
@@ -38,6 +38,7 @@ class MetadataStore(private val file: File) : MetaSettingsStore {
             omdbRefusedKey = p.getProperty("omdb_refused_key").orEmpty(),
             skipTimes = p.getProperty("skip_times") != "false",
             trailersInApp = p.getProperty("trailers_in_app") != "false",
+            searchOnlyMine = p.getProperty("search_only_mine") == "true",
             skipModes = SkipModes.decode(p.getProperty("skip_modes")),
             offByChoice = onAgain && p.getProperty("off_by_choice") == "true",
         )
@@ -53,10 +54,11 @@ class MetadataStore(private val file: File) : MetaSettingsStore {
         p["omdb_refused_key"] = s.omdbRefusedKey
         p["skip_times"] = s.skipTimes.toString()
         p["trailers_in_app"] = s.trailersInApp.toString()
+        p["search_only_mine"] = s.searchOnlyMine.toString()
         p["skip_modes"] = s.skipModes.encode()
         p["off_by_choice"] = s.offByChoice.toString()
         p[ON_AGAIN] = "true"
-        runCatching {
+        val _ = runCatching {
             file.parentFile?.mkdirs()
             val temp = File(file.parentFile, file.name + ".tmp")
             temp.outputStream().use { p.store(it, null) }

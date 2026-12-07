@@ -86,7 +86,7 @@ fun LanguageList(
     }
     if (more) HorizontalDivider(color = Tone.outline)
     if (helpTranslate) Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
-        TextButton(onClick = { runCatching { uri.openUri(Onboarding.TRANSLATE_URL) } }) { Text(s.onboardingHelpTranslate) }
+        TextButton(onClick = { val _ = runCatching { uri.openUri(Onboarding.TRANSLATE_URL) } }) { Text(s.onboardingHelpTranslate) }
         Text(s.onboardingHelpTranslateBody, style = MaterialTheme.typography.bodySmall, color = Tone.muted)
     }
 }

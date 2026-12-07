@@ -1,0 +1,85 @@
+package com.tmplayer.player
+
+import com.tmplayer.i18n.L
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotEquals
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+/**
+ * T5: the phone's More panel reads as five headed groups instead of about 25 flat rows, carries no
+ * twin of a button the row or the top bar already has, and gives each line its own place.
+ */
+class PhoneMenuGroupsTest {
+
+    private fun everything(speedOnRow: Boolean = false, shapeOnBar: Boolean = false) = PlayerMenu.phoneEntries(
+        pictureInPicture = true, openInAnotherApp = true, saveToDownloads = true, markWatched = true,
+        paused = true, bookmarks = true, chapters = true, chapterList = true, saveFrame = true,
+        pictureShape = true, stereo = true, zoomed = true, reportStutter = true, copyLinkAtTime = true,
+        otherEngine = true, repeatVideo = true, markIntro = true, removeIntroMark = true, rotatePicture = true,
+        playerVolume = true, brightness = true, addToList = true, airPlay = true, decoder = true,
+        passthroughOff = true, speedOnRow = speedOnRow, shapeOnBar = shapeOnBar,
+    )
+
+    @Test
+    fun `every line has a group and the groups come in order, each once`() {
+        val groups = everything().map(PlayerMenu::phoneGroupOf)
+        val order = PlayerMenuGroup.entries
+        // Never back to an earlier group, so each header is drawn once.
+        assertEquals(groups.sortedBy { order.indexOf(it) }, groups)
+        assertEquals(PlayerMenuGroup.Top, groups.first())
+        assertEquals(PlayerMenuGroup.Help, groups.last())
+        // Only the lock is under no header.
+        assertEquals(listOf(PhoneMenuEntry.LockScreen), everything().filter { PlayerMenu.phoneGroupOf(it) == PlayerMenuGroup.Top })
+    }
+
+    @Test
+    fun `a group a device leaves empty is never drawn`() {
+        val bare = PlayerMenu.phoneEntries(pictureInPicture = false, openInAnotherApp = false, saveToDownloads = false, markWatched = false)
+        val groups = bare.map(PlayerMenu::phoneGroupOf).toSet()
+        assertFalse("no Picture line on a bare phone", PlayerMenuGroup.Picture in groups)
+        assertFalse("no Library line either", PlayerMenuGroup.Library in groups)
+    }
+
+    @Test
+    fun `speed and picture shape leave More while a button carries them`() {
+        assertTrue(PhoneMenuEntry.Speed in everything())
+        assertTrue(PhoneMenuEntry.PictureShape in everything())
+        val withButtons = everything(speedOnRow = true, shapeOnBar = true)
+        assertFalse(PhoneMenuEntry.Speed in withButtons)
+        assertFalse(PhoneMenuEntry.PictureShape in withButtons)
+        // What the buttons do not do stays: the zoom reset, rotate and the rest of the picture lines.
+        assertTrue(PhoneMenuEntry.ResetZoom in withButtons)
+        assertTrue(PhoneMenuEntry.RotatePicture in withButtons)
+        assertTrue(PhoneMenuEntry.Brightness in withButtons)
+    }
+
+    @Test
+    fun `lock stays first and the lines the television shares keep their group`() {
+        assertEquals(PhoneMenuEntry.LockScreen, everything().first())
+        for (name in PhoneMenuEntry.entries.map { it.name }) {
+            val tv = PlayerMenuEntry.entries.firstOrNull { it.name == name } ?: continue
+            val phone = PlayerMenu.phoneGroupOf(PhoneMenuEntry.valueOf(name))
+            // The television puts Speed, Sleep timer, Mark as watched and Add to a list at the top without a header; the phone heads them.
+            if (PlayerMenu.groupOf(tv) == PlayerMenuGroup.Top) continue
+            assertEquals("$name is in one group on both", PlayerMenu.groupOf(tv), phone)
+        }
+    }
+
+    @Test
+    fun `every header has words`() {
+        for (group in PlayerMenuGroup.entries) {
+            val text = when (group) {
+                PlayerMenuGroup.Top -> continue
+                PlayerMenuGroup.Picture -> L.playerMenuGroupPicture
+                PlayerMenuGroup.Sound -> L.playerMenuGroupSound
+                PlayerMenuGroup.Playback -> L.playerMenuGroupPlayback
+                PlayerMenuGroup.Library -> L.playerMenuGroupLibrary
+                PlayerMenuGroup.Help -> L.playerMenuGroupHelp
+            }
+            assertTrue("$group", text.isNotBlank())
+        }
+        assertNotEquals(L.playerMenuGroupPicture, L.playerMenuGroupSound)
+    }
+}

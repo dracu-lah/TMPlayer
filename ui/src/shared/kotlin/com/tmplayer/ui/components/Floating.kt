@@ -124,7 +124,7 @@ private fun DialogRemotePart(onDismiss: () -> Unit, takeFocus: Boolean, content:
     if (takeFocus) {
         androidx.compose.runtime.LaunchedEffect(Unit) {
             androidx.compose.runtime.withFrameNanos { }
-            runCatching { first.requestFocus() }
+            val _ = runCatching { first.requestFocus() }
         }
     }
 }

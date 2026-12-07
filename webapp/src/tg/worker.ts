@@ -296,7 +296,8 @@ export const api = {
         return me(await tg.checkPassword(password))
     },
 
-    async logOut(_: Ctx): Promise<void> {
+    /** True when Telegram confirmed the logout; false when it did not answer in time or refused (this device forgets the account anyway). */
+    async logOut(_: Ctx): Promise<boolean> {
         // A session Telegram ended answers auth.logOut with a 401, or over a line that will not
         // come up never answers (HX23): either way this device forgets the account, rather than
         // keeping a session that opens signed in and is refused on every call.
@@ -309,6 +310,7 @@ export const api = {
         thumbnails.clear()
         forgetAll()
         warmedDcs.clear()
+        return told
     },
 
     /** Every chat outside the archive, pinned first; pages of it arrive as `ChatsEvent`s while it loads. */
@@ -343,8 +345,13 @@ export const api = {
     },
 
     /** Videos across every chat within the size limits, grouped as a chat's are, newest first. */
-    async search(_: Ctx, query: string, view: ListView, everyChat = false): Promise<Found> {
-        return searchAll(tg, query, view, everyChat)
+    async search(ctx: Ctx, query: string, view: ListView, everyChat = false): Promise<Found> {
+        // The added chats are read one by one: each finished chat is told to the page as a
+        // `SearchProgress` event ("Searching your chats: 12 of 40"), and other words typed abort the read.
+        return searchAll(tg, query, view, everyChat, {
+            signal: ctx.signal,
+            onProgress: (read, total) => ctx.emit({ kind: 'searchProgress', read, total }),
+        })
     },
 
     /**
@@ -397,11 +404,40 @@ export const api = {
         return reportSponsored(tg, id, option)
     },
 
-    /** The size switch's numbers and words: "Hide small clips" hides under clipMin, Home leaves out under homeMin. */
-    async sizeLimits(_: Ctx): Promise<{ clipMin: number; homeMin: number; ceiling: number; clipLabel: string; homeLabel: string }> {
+    /** The size switch's numbers and words: "Hide small clips" hides under clipMin, which is also the default smallest size. */
+    async sizeLimits(_: Ctx): Promise<{ clipMin: number; ceiling: number; clipLabel: string }> {
         const r = await rules()
         const l = r.sizeLimits()
-        return { clipMin: l.clipMin, homeMin: l.homeMin, ceiling: l.ceiling, clipLabel: r.sizeLabel(l.clipMin), homeLabel: r.sizeLabel(l.homeMin) }
+        return { clipMin: l.clipMin, ceiling: l.ceiling, clipLabel: r.sizeLabel(l.clipMin) }
+    },
+
+    /** The size limit rows: each choice with its words, the value set and the line saying what is left out. */
+    async sizeChoices(_: Ctx, minBytes: number, maxBytes: number): Promise<{ mins: { bytes: number; label: string }[]; maxs: { bytes: number; label: string }[]; min: number; max: number; line: string }> {
+        const c = (await rules()).sizeChoices(minBytes, maxBytes)
+        return { mins: [...c.mins].map((x) => ({ bytes: x.bytes, label: x.label })), maxs: [...c.maxs].map((x) => ({ bytes: x.bytes, label: x.label })), min: c.min, max: c.max, line: c.line }
+    },
+
+    /** The smallest video shown asked for `bytes` against the largest now set: what to store, or the plain sentence why not. */
+    async sizeCheckMin(_: Ctx, bytes: number, maxBytes: number): Promise<{ stored: number; refusal: string }> {
+        const c = (await rules()).sizeCheckMin(bytes, maxBytes)
+        return { stored: c.stored, refusal: c.refusal }
+    },
+
+    /** The largest video shown asked for `bytes` against the smallest now set. */
+    async sizeCheckMax(_: Ctx, bytes: number, minBytes: number): Promise<{ stored: number; refusal: string }> {
+        const c = (await rules()).sizeCheckMax(bytes, minBytes)
+        return { stored: c.stored, refusal: c.refusal }
+    },
+
+    /** What the Hide small clips switch writes when pressed (the apps' SizeFilter.clipSwitchFloor), checked against the largest. */
+    async sizeClipSwitch(_: Ctx, storedMin: number, maxBytes: number, on: boolean): Promise<{ stored: number; refusal: string }> {
+        const c = (await rules()).sizeClipSwitch(storedMin, maxBytes, on)
+        return { stored: c.stored, refusal: c.refusal }
+    },
+
+    /** The words of a size, "50 MB" or "1.5 GB". */
+    async sizeLabel(_: Ctx, bytes: number): Promise<string> {
+        return (await rules()).sizeLabel(bytes)
     },
 
     /** "You'll see videos from 50 MB upwards." */

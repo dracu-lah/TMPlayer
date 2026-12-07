@@ -4,8 +4,9 @@
 import { createSignal, onCleanup } from 'solid-js'
 import { t } from '../../i18n'
 import { onGlobal } from '../../ui/globalInput'
-import { readBoost, readEven, readNight, writeBoost, writeEven, writeNight } from '../../store'
+import { readBoost, readEven, readNight, readVolumeWarnSeen, readVolumeWarning, writeBoost, writeEven, writeNight, writeVolumeWarnSeen, writeVolumeWarning } from '../../store'
 import { applyAudio, boostIsIos, boostSupported, extrasHere, releaseBoost } from '../boost'
+import { volumeWarningRule } from '../volumeWarning'
 
 export function useBoost(v: HTMLVideoElement, listen: (name: 'playing', fn: () => void) => void, flash: (text: string) => void) {
     const ok = boostSupported()
@@ -13,6 +14,17 @@ export function useBoost(v: HTMLVideoElement, listen: (name: 'playing', fn: () =
     const [boost, setBoost] = createSignal(1)
     const [night, setNight] = createSignal(false)
     const [even, setEven] = createSignal(false)
+    // The warning when the level first passes 100 per cent (volumeWarning.ts): one line in a polite live region, never a dialog.
+    const [warnOn, setWarnOn] = createSignal(true)
+    const [warning, setWarning] = createSignal('')
+    const rule = volumeWarningRule()
+    let warnSeen = true
+    let warnTimer = 0
+    void Promise.all([readVolumeWarning(), readVolumeWarnSeen()]).then(([on, seen]) => {
+        setWarnOn(on)
+        warnSeen = seen
+    })
+    onCleanup(() => clearTimeout(warnTimer))
     let picked = false
     let touched = false
     // A level that could not start yet (no tap has allowed audio) starts on the next one.
@@ -57,10 +69,30 @@ export function useBoost(v: HTMLVideoElement, listen: (name: 'playing', fn: () =
     })
     const pick = (level: number) => {
         picked = true
+        rule.sync(boost() * 100)
         setBoost(level)
         writeBoost(level)
         start()
         flash(level > 1 ? t('player.volume_boost_now', { percent: Math.round(level * 100) }) : t('player.volume_boost_off'))
+        const said = rule.observe(level * 100, performance.now(), { enabled: warnOn(), firstTime: !warnSeen })
+        if (said.show) {
+            clearTimeout(warnTimer)
+            setWarning(t('player.volume_boost_warning'))
+            warnTimer = window.setTimeout(() => setWarning(''), said.holdMs)
+            if (!warnSeen) {
+                warnSeen = true
+                writeVolumeWarnSeen()
+            }
+        }
+    }
+    const toggleWarn = () => {
+        const on = !warnOn()
+        setWarnOn(on)
+        writeVolumeWarning(on)
+        if (!on) {
+            clearTimeout(warnTimer)
+            setWarning('')
+        }
     }
     const toggleNight = () => {
         touched = true
@@ -80,5 +112,5 @@ export function useBoost(v: HTMLVideoElement, listen: (name: 'playing', fn: () =
     }
     /** Night mode and Even out volume reach only the page's own sound path: a canvas engine has the boost alone. */
     const extras = () => ok && extrasHere(v)
-    return { ok, ios, level: boost, pick, night, even, toggleNight, toggleEven, extras }
+    return { ok, ios, level: boost, pick, night, even, toggleNight, toggleEven, extras, warning, warnOn, toggleWarn }
 }

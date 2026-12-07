@@ -218,12 +218,12 @@ class SettingsRowsTvFocusTest {
     }
 
     @Test
-    fun `Forget it leaves the remote on Remember searches under it`() {
+    fun `Forget it leaves the remote on Hide small clips under it`() {
         seedLibrary(favourites = false, history = false, lastChat = true)
         show(SettingsPage.Library)
         focus("Forget it")
         press("Forget it", Key.Enter)
-        waitFocused("Remember searches")
+        waitFocused("Hide small clips")
         rule.waitUntil(5_000) { runBlocking { settings.lastChatId.first() } == 0L }
         assertEquals(0, rule.onAllNodesWithText("Forget it").fetchSemanticsNodes().size)
     }
@@ -312,6 +312,44 @@ class SettingsRowsTvFocusTest {
         rule.mainClock.advanceTimeBy(1_000)
         rule.waitUntil(5_000) { scale() == tried }
         rule.onAllNodes(hasText("Keep this size?")).assertCountEquals(0)
+    }
+
+    private fun cover() = runBlocking { settings.coverSize.first() }
+
+    @Test
+    fun `Cover size steps with Right and Left, OK goes round, and it is one focus stop that keeps its height (user, 2026-12-06)`() {
+        show(SettingsPage.Appearance)
+        reveal(row("Cover size"))
+        val atRest = rule.onNode(row("Cover size")).getBoundsInRoot().let { it.bottom - it.top }
+        focus("Cover size")
+        val focusedHeight = rule.onNode(row("Cover size")).getBoundsInRoot().let { it.bottom - it.top }
+        assertEquals("the row keeps its height under the remote", atRest.value, focusedHeight.value, 0.5f)
+
+        assertEquals(com.tmplayer.data.CoverSize.Normal, cover())
+        press("Cover size", Key.DirectionRight)
+        rule.waitUntil(5_000) { cover() == com.tmplayer.data.CoverSize.Large }
+        // Right at the last value changes nothing, and the remote stays on the row.
+        press("Cover size", Key.DirectionRight)
+        assertEquals(com.tmplayer.data.CoverSize.Large, cover())
+        waitFocused("Cover size")
+        // Each step is waited for: the row steps from the value on screen, which follows the store a frame later.
+        press("Cover size", Key.DirectionLeft)
+        rule.waitUntil(5_000) { cover() == com.tmplayer.data.CoverSize.Normal }
+        rule.waitForIdle()
+        press("Cover size", Key.DirectionLeft)
+        rule.waitUntil(5_000) { cover() == com.tmplayer.data.CoverSize.Compact }
+        rule.waitForIdle()
+        press("Cover size", Key.DirectionLeft)
+        assertEquals(com.tmplayer.data.CoverSize.Compact, cover())
+        // OK takes the next value, and from the last goes round to the first.
+        press("Cover size", Key.Enter)
+        rule.waitUntil(5_000) { cover() == com.tmplayer.data.CoverSize.Normal }
+        rule.waitForIdle()
+        press("Cover size", Key.Enter)
+        rule.waitUntil(5_000) { cover() == com.tmplayer.data.CoverSize.Large }
+        rule.waitForIdle()
+        press("Cover size", Key.Enter)
+        rule.waitUntil(5_000) { cover() == com.tmplayer.data.CoverSize.Compact }
     }
 
     @Test

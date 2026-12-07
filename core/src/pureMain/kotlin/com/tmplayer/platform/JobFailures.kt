@@ -45,8 +45,8 @@ object JobFailures {
     fun handle(where: String, error: Throwable) {
         if (error is CancellationException) return
         count += 1
-        runCatching { Logger.w(TAG, "a background job in $where failed, the app carries on", error) }
-        runCatching { report?.invoke(error) }
+        val _ = runCatching { Logger.w(TAG, "a background job in $where failed, the app carries on", error) }
+        val _ = runCatching { report?.invoke(error) }
     }
 
     /**

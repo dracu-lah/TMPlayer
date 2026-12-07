@@ -158,7 +158,7 @@ private fun TopicFindField(value: String, onValue: (String) -> Unit, tv: Boolean
     val focusManager = LocalFocusManager.current
     val shape = CircleShape
     val style = if (tv) MaterialTheme.typography.titleSmall else MaterialTheme.typography.labelLarge
-    LaunchedEffect(editing) { if (editing && tv) runCatching { field.requestFocus() } }
+    LaunchedEffect(editing) { if (editing && tv) { val _ = runCatching { field.requestFocus() } } }
     Row(
         Modifier
             .focusRequester(pill)
@@ -191,7 +191,7 @@ private fun TopicFindField(value: String, onValue: (String) -> Unit, tv: Boolean
                     textStyle = style.copy(color = Tone.text),
                     cursorBrush = SolidColor(Tone.accent),
                     keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
-                    keyboardActions = KeyboardActions(onSearch = { if (tv) { runCatching { pill.requestFocus() }; editing = false } }),
+                    keyboardActions = KeyboardActions(onSearch = { if (tv) { val _ = runCatching { pill.requestFocus() }; editing = false } }),
                     modifier = Modifier
                         .focusRequester(field)
                         .onPreviewKeyEvent { event ->
@@ -205,7 +205,7 @@ private fun TopicFindField(value: String, onValue: (String) -> Unit, tv: Boolean
                                 else -> return@onPreviewKeyEvent false
                             }
                             // The pill takes the focus first, so the field leaves with none on it.
-                            runCatching { pill.requestFocus() }
+                            val _ = runCatching { pill.requestFocus() }
                             editing = false
                             if (direction != null) focusManager.moveFocus(direction)
                             true

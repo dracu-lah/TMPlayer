@@ -3,7 +3,7 @@
 import { expect, test } from '@playwright/test'
 import { fakeCase, noSizeFloor } from './helpers'
 
-// 'big': Home leaves out videos under 50 MB (SizeFilter.HOME_MIN), and the test files are tiny.
+// 'big': the test files are tiny, so they get a size that clears Home's rows; Home follows the smallest video shown (here Any size, noSizeFloor).
 test.beforeEach(async ({ context, page }) => {
     await fakeCase(context, 'big')
     await noSizeFloor(page)

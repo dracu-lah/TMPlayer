@@ -87,7 +87,7 @@ class TransformerEngine(context: Context) : TranscodeEngine {
     override fun cancel() {
         val h = handler ?: return finish(IOException("Cancelled"))
         h.post {
-            runCatching { transformer?.cancel() }
+            val _ = runCatching { transformer?.cancel() }
             // Transformer says nothing to its listener on a cancel.
             finish(IOException("Cancelled"))
         }
@@ -172,7 +172,7 @@ class TransformerEngine(context: Context) : TranscodeEngine {
     /** Every channel layout folded to stereo, as the receiver's AAC is: Media3 mixes by its matrices. */
     private fun stereo(): ChannelMixingAudioProcessor = ChannelMixingAudioProcessor().apply {
         // A layout Media3 has no matrix for goes through as it is (AAC carries 5.1 too).
-        for (channels in 1..8) runCatching { putChannelMixingMatrix(ChannelMixingMatrix.createForConstantGain(channels, 2)) }
+        for (channels in 1..8) { val _ = runCatching { putChannelMixingMatrix(ChannelMixingMatrix.createForConstantGain(channels, 2)) } }
     }
 
     /**
@@ -200,7 +200,7 @@ class TransformerEngine(context: Context) : TranscodeEngine {
                 }
                 override fun addMetadataEntry(metadataEntry: Metadata.Entry) {
                     // An entry this muxer does not take (it checks) is left out, not a failed export.
-                    runCatching { inner.addMetadataEntry(metadataEntry) }
+                    val _ = runCatching { inner.addMetadataEntry(metadataEntry) }
                 }
                 override fun close() = inner.close()
             }
@@ -224,7 +224,7 @@ class TransformerEngine(context: Context) : TranscodeEngine {
 
         /** No partial file left behind: at every start and end, and once when the app opens a cast. */
         fun clearScratch(context: Context) {
-            runCatching { scratchDir(context).listFiles()?.forEach { it.delete() } }
+            val _ = runCatching { scratchDir(context).listFiles()?.forEach { it.delete() } }
         }
     }
 }

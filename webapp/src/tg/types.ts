@@ -188,6 +188,15 @@ export interface Tile {
     pieces: number
     /** "Trailer", "Sample"... for an extra. */
     extra: string | null
+    /** The card's mark from the app's rules (Archives.badge): "5 parts", "4 of 5 parts", "ZIP"; null for an ordinary video. */
+    badge?: string | null
+}
+
+/** A compressed file the chat posted: its name, the app's mark for it ("RAR") and why it is not played. */
+export interface ArchiveRow {
+    name: string
+    badge: string | null
+    reason: string
 }
 
 export interface ChatPage {
@@ -207,10 +216,12 @@ export interface ChatPage {
     languages: string[]
     /** Videos loaded so far, before the limits. */
     loaded: number
+    /** The videos inside the size limits, counted for the header's line: how many, their lengths added up in seconds, how many state none. */
+    lengths: { videos: number; seconds: number; unlengthed: number }
     /** Every video in the chat is loaded. */
     done: boolean
-    /** Names of compressed files posted in the chat, which cannot be played. */
-    archives: string[]
+    /** The compressed files posted in the chat, which cannot be played. */
+    archives: ArchiveRow[]
     selfDestructing: number
     /** The chat restricts saving content: its videos stream only. */
     protected: boolean
@@ -292,6 +303,8 @@ export interface Found {
     chats: number
     /** The search read the viewer's added chats (HX62); false when it read every chat because none was added. */
     addedOnly: boolean
+    /** Added chats that did not answer in time and were let go (2026-12-06): said with Try again, never "Nothing found". */
+    slowChats?: number
 }
 
 /**
@@ -425,6 +438,21 @@ export interface EpisodeRef {
     code: string
     name: string | null
     item: VideoItem
+    /**
+     * The episode's quality versions best first (the apps' EpisodeVersions, through WebRules'
+     * `episodeVersions`), `item` among them; empty when the episode has one file.
+     */
+    versions: EpisodeVersionRef[]
+}
+
+/** One quality version of an episode, as its picker lists it: the file and the label the rules give it ("1080p", "4K  ·  HDR"). */
+export interface EpisodeVersionRef {
+    item: VideoItem
+    label: string
+    /** 2160 for 4K; null where nothing says. */
+    height: number | null
+    /** A dub in another audio language: listed, but not counted by the chip. */
+    otherLanguage: boolean
 }
 
 /** What the watch page shows round the player, from the chat's videos by the app's rules (WebRules' steps). */

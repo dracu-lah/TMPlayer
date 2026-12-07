@@ -78,14 +78,19 @@ class DlnaCastSupportTest {
     private var listener: DlnaDiscovery.Listener? = null
     private val made = ArrayList<DlnaCastSupport>()
 
-    private fun support(script: Script, platform: Platform = Platform(), withVolume: Boolean = true): DlnaCastSupport {
+    private fun support(
+        script: Script,
+        platform: Platform = Platform(),
+        withVolume: Boolean = true,
+        sleep: (Long) -> Unit = { Thread.sleep(it) },
+    ): DlnaCastSupport {
         val s = DlnaCastSupport(
             platform,
             discovery = { l ->
                 listener = l
                 DlnaDiscovery(l, interfaces = { emptyList() }, listenForNotify = false)
             },
-            rendererFor = { DlnaRenderer(it, script) },
+            rendererFor = { DlnaRenderer(it, script, sleep = sleep) },
             dispatcher = Dispatchers.Unconfined,
         )
         made += s
@@ -236,7 +241,9 @@ class DlnaCastSupportTest {
     fun `a TV that stops answering is lost, not ended`() {
         val platform = Platform()
         val script = Script()
-        val s = support(script, platform)
+        // The poll's back-off (1 s, 2 s, 4 s ...) runs at a fiftieth of its time: the rule is that a TV
+        // that stops answering is lost, not how long the real back-off takes.
+        val s = support(script, platform, sleep = { Thread.sleep(it / 50) })
         s.connect(id)
         s.load(load()) { }
         waitFor { s.remote.value.media != null }

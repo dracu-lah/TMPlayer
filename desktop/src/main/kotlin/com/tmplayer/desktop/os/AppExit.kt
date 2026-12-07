@@ -24,7 +24,7 @@ object AppExit {
     }
 
     fun now(code: Int = 0): Nothing {
-        runCatching { SingleInstance.close() }
+        val _ = runCatching { SingleInstance.close() }
         // Everywhere else `System.exit` runs the shutdown hooks first, and one that never returns
         // (a native library waiting on its own thread) would leave a process with no window that
         // still holds the single instance lock, so every later launch hands over to it and quits.
@@ -36,7 +36,7 @@ object AppExit {
         if (OsInfo.isLinux) {
             System.out.flush()
             System.err.flush()
-            runCatching { Native.load("c", CLib::class.java)._exit(code) }
+            val _ = runCatching { Native.load("c", CLib::class.java)._exit(code) }
         }
         exitProcess(code)
     }

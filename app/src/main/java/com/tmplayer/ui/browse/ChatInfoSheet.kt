@@ -204,7 +204,7 @@ private fun facts(info: ChatInfo): String? {
 
 private fun copy(context: Context, text: String, said: String) {
     val clipboard = context.getSystemService(ClipboardManager::class.java)
-    runCatching { clipboard?.setPrimaryClip(ClipData.newPlainText("Telegram", text)) }
+    val _ = runCatching { clipboard?.setPrimaryClip(ClipData.newPlainText("Telegram", text)) }
     showMessage(context, said)
 }
 

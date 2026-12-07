@@ -159,7 +159,7 @@ internal class CefTrailerBrowser(app: CefApp, html: String, private val listener
                     callback: CefQueryCallback?,
                 ): Boolean {
                     if (frame?.isMain != true) return false
-                    runCatching { callback?.success("") }
+                    val _ = runCatching { callback?.success("") }
                     listener.onMessage(request)
                     return true
                 }
@@ -231,11 +231,11 @@ internal class CefTrailerBrowser(app: CefApp, html: String, private val listener
 
     override fun dispose() {
         // Stop the sound first: closing a windowed browser can take a moment on some systems.
-        runCatching { browser.executeJavaScript(TrailerEmbed.PAUSE, PAGE_URL, 0) }
-        runCatching { client.removeMessageRouter(router) }
-        runCatching { router.dispose() }
-        runCatching { browser.close(true) }
-        runCatching { client.dispose() }
+        val _ = runCatching { browser.executeJavaScript(TrailerEmbed.PAUSE, PAGE_URL, 0) }
+        val _ = runCatching { client.removeMessageRouter(router) }
+        val _ = runCatching { router.dispose() }
+        val _ = runCatching { browser.close(true) }
+        val _ = runCatching { client.dispose() }
     }
 
     /** Serves the page for [PAGE_URL] from memory. */

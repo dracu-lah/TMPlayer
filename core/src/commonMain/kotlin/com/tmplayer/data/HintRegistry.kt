@@ -42,6 +42,9 @@ object HintIds {
     /** The desktop and web player's first-run line: Space plays, Left and Right jump, ? lists every key (WP-47). */
     const val PLAYER_KEYS = "player_keys"
 
+    /** The first time the volume went above 100 per cent: its warning line stays up longer (4 s instead of 2.5). */
+    const val VOLUME_WARNING = "volume_warning"
+
     /** Device fact, not a hint: how many times the quick tour was turned down or skipped. */
     const val TOUR_SKIPPED = "tour_skipped"
 

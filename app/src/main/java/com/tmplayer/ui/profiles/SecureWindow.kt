@@ -19,12 +19,12 @@ object SecureWindow {
     fun <A> follow(activity: A) where A : Activity, A : LifecycleOwner {
         openAccounts(activity)
         activity.lifecycleScope.launch {
-            runCatching { OutsideWrites.openHasPin().collect { apply(activity, OutsideWrites.secureWindow(it)) } }
+            val _ = runCatching { OutsideWrites.openHasPin().collect { apply(activity, OutsideWrites.secureWindow(it)) } }
         }
     }
 
     internal fun apply(activity: Activity, secure: Boolean, sdk: Int = Build.VERSION.SDK_INT) {
-        runCatching {
+        val _ = runCatching {
             if (sdk >= Build.VERSION_CODES.TIRAMISU) {
                 activity.setRecentsScreenshotEnabled(!secure)
             } else if (secure) {

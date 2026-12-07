@@ -29,11 +29,11 @@ object ProfileJobs {
         stop: () -> Unit,
     ): Job = scope.launch {
         if (current() != owner) {
-            runCatching(stop)
+            val _ = runCatching(stop)
             return@launch
         }
         switches.first()
-        runCatching(stop)
+        val _ = runCatching(stop)
     }
 
     /**

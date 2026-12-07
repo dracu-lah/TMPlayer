@@ -85,6 +85,9 @@ import com.tmplayer.ui.settings.LanguageNoticeCard
 import com.tmplayer.ui.settings.WhatsNewDialog
 import com.tmplayer.ui.settings.FeedbackDialog
 import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.WindowInsetsSides
+import androidx.compose.foundation.layout.displayCutout
+import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.ui.Alignment
@@ -257,6 +260,8 @@ class PromoCaptureActivity : ComponentActivity() {
         // can be captured with something in it. See [promoDownloads].
         if (intent.getBooleanExtra("downloads_demo", false)) promoDownloads()
         PromoShowOverride.key = intent.getStringExtra("show")?.lowercase() ?: "harbour lines"
+        // The store pictures carry no "New" wording (design/play-store/README.md).
+        PromoNewBadge.off = intent.getBooleanExtra("no_new", false)
         // `--es variant search` with `--es query "..."`: what the chat's search found for it.
         PromoSearch.query = intent.getStringExtra("query") ?: PromoSearch.query
         val start = intent.getStringExtra("screen") ?: "chats"
@@ -309,7 +314,16 @@ class PromoCaptureActivity : ComponentActivity() {
                             if (tv) {
                                 TvMediaScreen(variant)
                             } else {
-                                PhoneMediaScreen(variant, onBack = { screen = "chats" })
+                                // With the bars hidden the cutout's inset stays: the floating title
+                                // clears it but the grid only clears the (gone) status bar, so the
+                                // first row slid under the title. The app never hides the bars here;
+                                // clearing the cutout draws the grid as a phone with its bar does.
+                                val cutout = if (barsHidden) {
+                                    Modifier.windowInsetsPadding(WindowInsets.displayCutout.only(WindowInsetsSides.Top))
+                                } else {
+                                    Modifier
+                                }
+                                Box(cutout) { PhoneMediaScreen(variant, onBack = { screen = "chats" }) }
                             }
                         }
                         "chats-first" -> PromoChatsScreen(
@@ -501,11 +515,11 @@ private object PromoSearch {
     @Volatile
     var query = "harbor lines"
 
-    /** Cinema Lounge's videos matched as the chat's search would, every file on its own. */
+    /** Open Videos' videos matched as the chat's search would, every file on its own. */
     fun results(): List<MediaItem> = Fuzzy.rank(promoMedia(), query) { it.searchText }
 }
 
-private val PROMO_FOLDERS = listOf(ChatFolderSummary(1, "Films"), ChatFolderSummary(2, "Family"))
+private val PROMO_FOLDERS = listOf(ChatFolderSummary(1, "Shows"), ChatFolderSummary(2, "Family"))
 
 /** `--ez groups_demo true`: the demo chats placed in the demo folders (see [promoChats]). */
 private object PromoGroups {
@@ -515,8 +529,8 @@ private object PromoGroups {
 
 @Composable
 private fun promoChats(): List<ChatSummary> {
-    // With the groups demo, Films holds Cinema Lounge and Anime Vault and Family the two personal
-    // groups; Study Hub and Nature Docs are in no folder, so starring them gives the "Only my
+    // With the groups demo, Shows holds Open Videos and Animation Club and Family the two personal
+    // groups; Study Hub and Nature Videos are in no folder, so starring them gives the "Only my
     // folders" prompt two favourites to count.
     val inFolder: (Long) -> List<Int> = { id ->
         val folder = when (id) {
@@ -619,8 +633,8 @@ private fun promoVideoSearch(): VideoSearchSource {
     return remember {
         val orbit = PromoMeta.library.quietOrbit
         val reposts = listOf(
-            orbit.copy(chatId = PromoCatalog.FAMILY, messageId = 7_001, fileId = 7_001, fileName = "Quiet.Orbit.2024.1080p.WEB-DL.mkv", sizeBytes = orbit.sizeBytes / 3, date = orbit.date - 400, onDevice = false),
-            orbit.copy(chatId = PromoCatalog.CLIPS, messageId = 7_002, fileId = 7_002, fileName = "Quiet.Orbit.2024.720p.mkv", sizeBytes = orbit.sizeBytes / 6, date = orbit.date - 900, onDevice = false),
+            orbit.copy(chatId = PromoCatalog.FAMILY, messageId = 7_001, fileId = 7_001, fileName = "The Quiet Orbit (2024) 1080p.mkv", sizeBytes = orbit.sizeBytes / 3, date = orbit.date - 400, onDevice = false),
+            orbit.copy(chatId = PromoCatalog.CLIPS, messageId = 7_002, fileId = 7_002, fileName = "The Quiet Orbit (2024) 720p.mkv", sizeBytes = orbit.sizeBytes / 6, date = orbit.date - 900, onDevice = false),
         ).map { it.copy(title = it.fileName) }
         val pool = PromoMeta.library.all + reposts
         val chats = PromoCatalog.chats.associateBy { it.id }
@@ -802,7 +816,7 @@ private fun TvMediaScreen(variant: String) {
     held?.let { PromoDetail(it) { held = null } }
 }
 
-/** The Cinema Lounge chat: the films, each copy on its own, then Harbour Lines' episodes. */
+/** The Open Videos chat: the films, each copy on its own, then Harbour Lines' episodes. */
 private fun promoMedia(): List<MediaItem> = PromoMeta.library.cinema
 
 /**
@@ -885,7 +899,9 @@ private fun PromoShelfGrid(
                         com.tmplayer.ui.browse.SeriesCard(
                             series = shelf.series,
                             progress = remember(shelf.series) { watch.progress(shelf.series) },
-                            fresh = remember(shelf.series) { watch.newEpisodes(shelf.series) > 0 || shelf.series.key in PROMO_FRESH_SHOWS },
+                            fresh = remember(shelf.series) {
+                                !PromoNewBadge.off && (watch.newEpisodes(shelf.series) > 0 || shelf.series.key in PROMO_FRESH_SHOWS)
+                            },
                             onClick = { openSeries = shelf.series },
                             dense = touch,
                             poster = true,
@@ -914,10 +930,16 @@ private fun PromoShelfGrid(
 /** The shows with episodes the demo viewer has not seen yet, for the "New" badge (see [PromoCatalog.Library.newEpisodes]). */
 private val PROMO_FRESH_SHOWS = setOf("harbour lines", "skybound academy")
 
+/** `--ez no_new true`: no "New" badge on any show tile, for the store pictures. */
+private object PromoNewBadge {
+    @Volatile
+    var off = false
+}
+
 /**
- * The demo's three shows together, named the ways real uploads are: a scene release (Harbour
- * Lines), the fansub dash form (Skybound Academy) and a documentary posted in 4K (Wild Coasts),
- * with the films after them.
+ * The demo's three shows together, named in three plain ways: an episode code (Harbour Lines), an
+ * episode after a dash (Skybound Academy) and a documentary posted in 4K (Wild Coasts), with the
+ * films after them.
  */
 private fun promoSeriesMedia(): List<MediaItem> = PromoMeta.library.let { it.anime + it.nature + it.cinema }
 
@@ -954,7 +976,7 @@ private fun ComponentActivity.promoWatchNext() {
     val supported = com.tmplayer.data.DeviceQuirks.remote(context).watchNextSupported
     fun episode(n: Int) = com.tmplayer.data.WatchNext.Video(
         chatId = 1, messageId = n.toLong(), fileId = n, title = "The Coast S01E0$n",
-        chatTitle = "Nature Channel", sizeBytes = 1_400_000_000, durationSec = 2_634,
+        chatTitle = "Nature Videos", sizeBytes = 1_400_000_000, durationSec = 2_634,
     )
     Thread {
         val enabled = runBlocking { SettingsStore(context).watchNextNow() }
@@ -1046,7 +1068,7 @@ private fun ComponentActivity.promoChannels() {
 /** A demo frame for a video the library keeps without a picture, for its home screen card. */
 private fun promoChannelFrame(item: MediaItem): String = when {
     item.chatId == PromoCatalog.STUDY -> "demo_tutorial"
-    "Kestrel" in item.fileName -> "demo_coast"
+    "Kestrel" in item.fileName -> "promo_harbour_lines_backdrop"
     "Tiffin" in item.fileName -> "demo_kitchen"
     "ladakh" in item.fileName -> "demo_forest"
     else -> "demo_workshop"
@@ -1062,13 +1084,15 @@ internal fun promoFireOs(asked: String?) {
 
 /** Saves [tag] as the UI language and switches to it now, ahead of the first composition. */
 internal fun ComponentActivity.promoLanguage(asked: String?) {
+    // Whatever language is asked for, English gets the promo wording: see [PromoWording].
+    PromoWording.install(this)
     // `--es lang system` follows the system again: adb cannot pass an empty string.
     val tag = if (asked == "system") "" else asked ?: return
     runBlocking { SettingsStore(applicationContext).setLanguage(tag) }
     Translator.select(tag, com.tmplayer.data.AppLocales.system(applicationContext))
 }
 
-/** The Cinema Lounge chat's picture, for the listing's header as the chat list shows it. */
+/** The Open Videos chat's picture, for the listing's header as the chat list shows it. */
 private fun cinemaAvatar(): ByteArray? =
     PromoCatalog.chats.first { it.id == PromoCatalog.CINEMA }.avatar?.let(PromoMeta.pictures::bytes)
 

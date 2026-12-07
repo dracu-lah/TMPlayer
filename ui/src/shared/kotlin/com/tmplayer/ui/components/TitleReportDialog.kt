@@ -91,7 +91,7 @@ fun TitleReportDialog(
         },
     )
     // The safe press is under the keyboard from the start: nothing leaves by an accidental Enter.
-    LaunchedEffect(state::class) { runCatching { quiet.requestFocus() } }
+    LaunchedEffect(state::class) { val _ = runCatching { quiet.requestFocus() } }
 }
 
 /** What the viewer can do at each step, so the phone's dialog and the television's panel share the host. */

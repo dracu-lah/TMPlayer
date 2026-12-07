@@ -189,7 +189,7 @@ export function SubmakerJobLine(props: { jobs: Jobs }) {
                         <button type="button" class="pc-sheet-button" onClick={() => props.jobs.retry()}>{t('common.try_again')}</button>
                     </Show>
                     <Show when={view().phase !== 'running'}>
-                        <button type="button" class="pc-submaker-close" aria-label={t('common.close')} onClick={() => props.jobs.dismiss()}>
+                        <button type="button" class="pc-submaker-close" aria-label={t('common.close')} title={t('common.close')} onClick={() => props.jobs.dismiss()}>
                             <Icon icon={Cancel01Icon} size={20} />
                         </button>
                     </Show>

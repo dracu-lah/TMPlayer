@@ -21,6 +21,15 @@ import com.tmplayer.data.Td
 import com.tmplayer.data.runCatchingCancellable
 import com.tmplayer.platform.Background
 import com.tmplayer.platform.JobFailures
+import dev.g000sha256.tdl.TdlClient
+import dev.g000sha256.tdl.TdlResult
+import dev.g000sha256.tdl.dto.FormattedText
+import dev.g000sha256.tdl.dto.MessageDocument
+import dev.g000sha256.tdl.dto.MessageText
+import dev.g000sha256.tdl.dto.MessageVideo
+import dev.g000sha256.tdl.dto.SearchMessagesFilterUrl
+import dev.g000sha256.tdl.dto.TextEntityTypeTextUrl
+import dev.g000sha256.tdl.dto.TextEntityTypeUrl
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
@@ -85,6 +94,8 @@ class NameDumpReceiver : BroadcastReceiver() {
             summary.append("chat\tkind\tvideos\tshows\tfiles\tfilmCopyGroups\tcomplete\n")
             val leftovers = ArrayList<String>()
             var videos = 0
+            val linkLines = File(dir, "links.jsonl.tmp").bufferedWriter()
+            var linkTotal = 0
             names.bufferedWriter().use { out ->
                 targets.forEachIndexed { index, target ->
                     val (items, complete) = read(repository, target)
@@ -101,9 +112,13 @@ class NameDumpReceiver : BroadcastReceiver() {
                     summary.append("${clean(target.title)}\t${target.kind}\t${items.size}\t$shows\t$files\t$groups\t${if (complete) "yes" else "no"}\n")
                     leftovers += NameDump.leftovers(clean(target.title), items, placed)
                     videos += items.size
+                    linkTotal += links(session.client, target, linkLines)
                     Log.i(TAG, "chat ${index + 1}/${targets.size}: videos=${items.size} shows=$shows files=$files groups=$groups")
                 }
             }
+            linkLines.close()
+            moveInto(File(dir, "links.jsonl.tmp"), File(dir, "links.jsonl"))
+            summary.append("\nLINKS: $linkTotal in the chats' link search, see links.jsonl (host, file extension, shape; never the whole address)\n")
             summary.append("\nLEFTOVERS (${leftovers.size}): files with a 1 to 3 digit number that is not a resolution, year or codec\n")
             leftovers.forEach { summary.append(it).append('\n') }
 
@@ -112,6 +127,56 @@ class NameDumpReceiver : BroadcastReceiver() {
             writeAtomically(File(dir, "done"), "ok chats=${targets.size} videos=$videos leftovers=${leftovers.size}\n")
             Log.i(TAG, "done: chats=${targets.size} videos=$videos leftovers=${leftovers.size}")
         }
+
+        /**
+         * The links in [target]'s messages (Telegram's own link search, [LINK_PAGES] pages of 100),
+         * one line each: where they point and what the address ends in, never the whole address,
+         * as a link can carry a token. For judging whether a chat's links are direct video files.
+         */
+        private suspend fun links(client: TdlClient, target: Target, out: java.io.Writer): Int {
+            var from = 0L
+            var count = 0
+            var pages = 0
+            while (pages < LINK_PAGES) {
+                pages++
+                val found = client.searchChatMessages(target.id, null, "", null, from, 0, 100, SearchMessagesFilterUrl())
+                val page = (found as? TdlResult.Success)?.result
+                if (page == null || page.messages.isEmpty()) break
+                for (message in page.messages) {
+                    val text = when (val content = message.content) {
+                        is MessageText -> content.text
+                        is MessageDocument -> content.caption
+                        is MessageVideo -> content.caption
+                        else -> null
+                    }
+                    if (text == null) continue
+                    for (address in addresses(text)) {
+                        out.write(linkLine(target, message.date, address) ?: continue)
+                        count++
+                    }
+                }
+                from = page.nextFromMessageId
+                if (from == 0L) break
+            }
+            return count
+        }
+
+        private fun linkLine(target: Target, date: Int, address: String): String? {
+            val uri = runCatching { java.net.URI(address) }.getOrNull() ?: return null
+            val host = uri.host ?: return null
+            val path = uri.rawPath.orEmpty()
+            val extension = path.substringAfterLast('/').substringAfterLast('.', "").lowercase().take(6)
+            return "{\"chat\":\"${clean(target.title)}\",\"date\":$date,\"scheme\":\"${uri.scheme}\"," +
+                "\"host\":\"$host\",\"ext\":\"$extension\",\"pathLen\":${path.length},\"query\":${uri.rawQuery != null}}\n"
+        }
+
+        private fun addresses(text: FormattedText): List<String> = text.entities.mapNotNull { entity ->
+            when (val type = entity.type) {
+                is TextEntityTypeUrl -> text.text.substring(entity.offset, minOf(text.text.length, entity.offset + entity.length))
+                is TextEntityTypeTextUrl -> type.url
+                else -> null
+            }
+        }.filter { it.startsWith("http", ignoreCase = true) }
 
         /** Which chats, and how they were chosen. */
         private suspend fun targets(repository: ChatRepository): Pair<String, List<Target>> {
@@ -194,6 +259,7 @@ class NameDumpReceiver : BroadcastReceiver() {
         private const val MAX_FLOOD_S = 600
         private const val MAX_FLOODS = 10
         private const val MAX_FAILURES = 3
+        private const val LINK_PAGES = 3
         private const val SIGN_IN_WAIT_MS = 120_000L
         private const val WAKE_MS = 60 * 60 * 1000L
 
@@ -226,11 +292,11 @@ class NameDumpReceiver : BroadcastReceiver() {
                     throw e
                 } catch (e: Exception) {
                     JobFailures.handle("NameDump", e)
-                    runCatching { writeAtomically(File(outDir(app), "done"), "failed: ${e.javaClass.simpleName}\n") }
+                    val _ = runCatching { writeAtomically(File(outDir(app), "done"), "failed: ${e.javaClass.simpleName}\n") }
                 } finally {
-                    runCatching { if (lock?.isHeld == true) lock.release() }
+                    val _ = runCatching { if (lock?.isHeld == true) lock.release() }
                     running.set(false)
-                    runCatching { finished() }
+                    val _ = runCatching { finished() }
                 }
             }
             return true

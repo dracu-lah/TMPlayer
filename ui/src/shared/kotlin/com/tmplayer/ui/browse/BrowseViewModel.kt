@@ -140,7 +140,7 @@ class ChatListViewModel(
         // (HX86): a star added or taken off changes who is in [BrowseData.withStarred].
         val store = settings ?: return
         viewModelScope.launch {
-            runCatching {
+            val _ = runCatching {
                 store.favorites.collect { stars ->
                     if (stars == starred) return@collect
                     starred = stars
@@ -655,7 +655,7 @@ class ChatListViewModel(
         // On the background scope rather than this one: it outlives the screen on purpose, since
         // the whole value of the write is to the launch after this one.
         // As the profile whose chats these are (HX88): a snapshot never lands in the next profile.
-        Background.scope.launch(com.tmplayer.data.AccountOwner(com.tmplayer.data.Accounts.stamp)) { runCatching { store.saveChatSnapshot(chats) } }
+        Background.scope.launch(com.tmplayer.data.AccountOwner(com.tmplayer.data.Accounts.stamp)) { val _ = runCatching { store.saveChatSnapshot(chats) } }
     }
 
     private var syncBox: Job? = null
@@ -746,7 +746,7 @@ class ChatListViewModel(
                 // cold-start snapshot, whose photo id is a placeholder. Written down afterwards
                 // for the next launch; content-equal writes are skipped in the store.
                 account = runCatching { Td.me(session) }.getOrNull() ?: account
-                account?.let { fresh ->
+                val _ = account?.let { fresh ->
                     settings?.let { store -> runCatching { store.saveAccountSnapshot(fresh) } }
                 }
                 // Handed what the local read already produced, so the sync fetches only chats it
@@ -827,10 +827,10 @@ class ChatListViewModel(
         // The cold-start snapshots go with it: they exist so the next launch opens on the last
         // sync, and after a sign-out "the last sync" is somebody else's name, face and chats.
         settings?.let { store ->
-            Background.scope.launch { runCatching { store.clearColdStartSnapshots() } }
+            Background.scope.launch { val _ = runCatching { store.clearColdStartSnapshots() } }
         }
         // And Home's copy of its rows, for the same reason.
-        Background.scope.launch { runCatching { com.tmplayer.data.HomeCache.clear() } }
+        Background.scope.launch { val _ = runCatching { com.tmplayer.data.HomeCache.clear() } }
     }
 
     private companion object {
@@ -1201,7 +1201,7 @@ class MediaListViewModel(
         viewModelScope.launch(kotlinx.coroutines.Dispatchers.Default) {
             _state.collect { state ->
                 val items = (state as? UiState.Content)?.value?.items ?: return@collect
-                runCatching { com.tmplayer.ui.components.PromoCoverBook.observe(items) }
+                val _ = runCatching { com.tmplayer.ui.components.PromoCoverBook.observe(items) }
             }
         }
     }
@@ -1364,7 +1364,7 @@ class MediaListViewModel(
         if (id == topicId) return
         topicId = id
         PageQueries.noteTopic(chatId, id)
-        topicMemory?.let { memory -> viewModelScope.launch { runCatching { memory.remember(chatId, id) } } }
+        topicMemory?.let { memory -> viewModelScope.launch { val _ = runCatching { memory.remember(chatId, id) } } }
         recordJob?.cancel()
         load(preserveContent = false)
     }
@@ -1375,6 +1375,9 @@ class MediaListViewModel(
         listOf(pageJob, availabilityJob, sponsoredJob, recordJob, typeJob, scanJob, syncBox).forEach { it?.cancel() }
         watching?.close()
         watching = null
+        // And keeps only its first pages in memory: a grid scrolled (or read by itself) through
+        // thousands of videos held them all until the cache let it go (Mi TV, 2026-12-06).
+        val _ = runCatching { PageQueries.release(gridKey()) }
     }
 
     /**
@@ -1522,7 +1525,7 @@ class MediaListViewModel(
         recordJob?.cancel()
         recordJob = viewModelScope.launch {
             delay(RECORD_AFTER_MS)
-            if (searched == query) runCatching { record(searched) }
+            if (searched == query) { val _ = runCatching { record(searched) } }
         }
     }
 
@@ -1588,9 +1591,17 @@ class MediaListViewModel(
                     scanned += GridWalk.readIn(rawPage)
                     _selfDestructing.value += rawPage.hiddenSelfDestructing
                     val seen = rawPage.copy(items = marked(rawPage.items))
+                    // A Refresh, a Try again or Telegram coming back over a listing read further
+                    // down: the first page brings the newest videos up to date and the pages read
+                    // below it stay, with their cursors ([ChatGrid.refreshed]), as when a kept
+                    // listing is read again. It used to keep and list the first page alone: 240
+                    // videos read with Keep looking went back to 39 each time the stick's Wi-Fi came
+                    // back (Mi TV, 2026-12-07).
+                    val old = cache.data<ChatGrid>(key)
+                    val grid = if (old == null) ChatGrid.of(seen, serverQuery) else ChatGrid.refreshed(old, seen)
                     // Kept before the size limits, which are applied again on every read.
-                    cache.put(key, ChatGrid.of(seen, serverQuery))
-                    val page = seen.copy(items = keep(seen.items))
+                    cache.put(key, grid)
+                    val page = MediaPage(keep(grid.items), grid.cursors, grid.endReached, archives = grid.archives)
                     cursors = page.cursors
                     archives = com.tmplayer.data.Archives.merge(archives, page.archives)
                     // A first page can come back empty while older pages still hold videos: a chat
@@ -1610,7 +1621,7 @@ class MediaListViewModel(
                         return@onSuccess
                     }
                     if (page.items.isNotEmpty()) recordSearch(query)
-                    _state.value = if (page.items.isEmpty() && sponsored == null && archives.isEmpty()) {
+                    _state.value = if (page.items.isEmpty() && sponsored == null && com.tmplayer.data.Archives.listed(archives).isEmpty()) {
                         nothingFound()
                     } else {
                         UiState.Content(
@@ -1618,7 +1629,7 @@ class MediaListViewModel(
                                 items = page.items,
                                 sponsored = sponsored,
                                 endReached = page.endReached,
-                                archives = archives,
+                                archives = com.tmplayer.data.Archives.listed(archives),
                             ),
                         )
                     }
@@ -1723,11 +1734,11 @@ class MediaListViewModel(
             _state.value = UiState.Loading(if (query.isNotBlank()) L.browseSearching else L.browseFindingVideos)
             return true
         }
-        _state.value = if (items.isEmpty() && sponsored == null && archives.isEmpty()) {
+        _state.value = if (items.isEmpty() && sponsored == null && com.tmplayer.data.Archives.listed(archives).isEmpty()) {
             nothingFound(grid.endReached)
         } else {
             UiState.Content(
-                MediaListState(items = items, sponsored = sponsored, endReached = grid.endReached, archives = archives),
+                MediaListState(items = items, sponsored = sponsored, endReached = grid.endReached, archives = com.tmplayer.data.Archives.listed(archives)),
             )
         }
         return false
@@ -1800,7 +1811,8 @@ class MediaListViewModel(
                 val answer = run.first()
                 if (gen != searchGen) return@launch
                 show(answer.copy(items = marked(answer.items)), still = false)
-                if (answer.items.isNotEmpty()) recordSearch(query)
+                // A pasted link is not a search worth remembering, and a private post's number stays out of the list.
+                if (answer.items.isNotEmpty() && com.tmplayer.data.ChatSearch.linkIn(query) == null) recordSearch(query)
             } finally {
                 if (gen == searchGen) _searching.value = false
             }
@@ -1838,7 +1850,13 @@ class MediaListViewModel(
             answer.items.isEmpty() && failed != null -> UiState.Error(Failures.humanise(failed))
             answer.items.isEmpty() && !still -> {
                 val topic = _topics.value?.nameOf(topicId)
-                val said = if (topic != null) L.gridTopicNoMatch(topic, query) else L.browseNoMatch(query)
+                val said = when {
+                    // A pasted post link says what became of it rather than "nothing matches" a link.
+                    answer.link == com.tmplayer.data.ChatSearchLink.OtherChat -> L.browseLinkOtherChat
+                    answer.link == com.tmplayer.data.ChatSearchLink.NotFound -> L.linkNotFound
+                    topic != null -> L.gridTopicNoMatch(topic, query)
+                    else -> L.browseNoMatch(query)
+                }
                 if (note != null && answer.canGoDeeper) UiState.Empty("$said\n\n$note", StateAction.KeepLooking, icon = TmIcons.SearchRemove)
                 else if (note != null) UiState.Empty("$said\n\n$note", StateAction.SearchAllChats, icon = TmIcons.SearchRemove)
                 else UiState.Empty(said, StateAction.SearchAllChats, icon = TmIcons.SearchRemove)
@@ -2023,7 +2041,7 @@ class MediaListViewModel(
             !reachedEnd && hidden != null -> UiState.Empty("$STILL_MORE_TO_SEARCH\n\n$hidden", StateAction.KeepLooking, icon = TmIcons.FilterHorizontal)
             !reachedEnd -> UiState.Empty(STILL_MORE_TO_SEARCH, StateAction.KeepLooking)
             hidden != null && smallClips -> UiState.Empty(hidden, StateAction.ShowSmall, icon = TmIcons.FilterHorizontal)
-            hidden != null -> UiState.Empty("${noVideosWithin(minSizeBytes, maxSizeBytes)}\n\n$hidden", StateAction.ShowSmall, icon = TmIcons.FilterHorizontal)
+            hidden != null -> UiState.Empty("${noVideosWithin(minSizeBytes, maxSizeBytes)}\n\n$hidden ${L.browseSizeLimitsInSettings}", StateAction.ShowSmall, icon = TmIcons.FilterHorizontal)
             topic != null -> UiState.Empty(L.gridTopicEmpty(topic))
             else -> UiState.Empty(L.browseNoPlayableVideos)
         }
@@ -2145,7 +2163,7 @@ class MediaListViewModel(
                     val page = seen.copy(items = keep(seen.items))
                     cursors = page.cursors
                     archives = com.tmplayer.data.Archives.merge(archives, page.archives)
-                    items = (items + page.items).distinctBy { it.messageId }
+                    items = com.tmplayer.data.PageHorizon.append(items, page.items)
                     reachedEnd = page.endReached
                 }
                 .onFailure {
@@ -2159,14 +2177,14 @@ class MediaListViewModel(
         // An empty listing has to say something, whether the chat ran out or the walk gave up
         // after MAX_EMPTY_PAGES. A Content with no items is a blank screen, and a blank screen
         // asks the viewer to guess which of the two happened.
-        _state.value = if (items.isEmpty() && sponsored == null && archives.isEmpty()) {
+        _state.value = if (items.isEmpty() && sponsored == null && com.tmplayer.data.Archives.listed(archives).isEmpty()) {
             nothingFound(reachedEnd)
         } else {
             UiState.Content(
                 MediaListState(
                     items = items,
                     sponsored = sponsored,
-                    archives = archives,
+                    archives = com.tmplayer.data.Archives.listed(archives),
                     loadingMore = false,
                     // Nothing new and the page failed: said, with Try again, not dropped.
                     moreFailed = failed && items.size == startingFrom.size,
@@ -2207,6 +2225,14 @@ private class TdChatSearch(private val chatId: Long, private val topicId: Int) :
         repository().historyPage(chatId, fromMessageId, limit, onlyLocal)
 
     override suspend fun online(): Boolean = Td.awaitConnectedSessionOrNull(ONLINE_CHECK_MS) != null
+
+    /** The link looked up through `getMessageLinkInfo`, which only reads: nothing is joined or written. */
+    override suspend fun post(link: com.tmplayer.data.TgLink.Post): com.tmplayer.data.ResolvedPost? =
+        when (val open = repository().openPost(link)) {
+            is com.tmplayer.data.PostOpen.Play -> com.tmplayer.data.ResolvedPost(open.item.chatId, open.item)
+            is com.tmplayer.data.PostOpen.OpenChat -> com.tmplayer.data.ResolvedPost(open.chat.id, null)
+            is com.tmplayer.data.PostOpen.Refused -> null
+        }
 
     private companion object {
         const val ONLINE_CHECK_MS = 3_000L

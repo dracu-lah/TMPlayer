@@ -40,10 +40,10 @@ fun interface CommandRunner {
                 val pb = ProcessBuilder(args).redirectErrorStream(true).redirectInput(ProcessBuilder.Redirect.PIPE)
                 pb.environment().putAll(env)
                 val process = pb.start()
-                runCatching { process.outputStream.close() }
+                val _ = runCatching { process.outputStream.close() }
                 val out = java.io.ByteArrayOutputStream()
                 val reader = Thread {
-                    runCatching {
+                    val _ = runCatching {
                         val buffer = ByteArray(2048)
                         process.inputStream.use { input ->
                             while (true) {

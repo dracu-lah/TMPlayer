@@ -106,7 +106,7 @@ class ResumeHeroNoArtTest {
                 val focusManager = androidx.compose.ui.platform.LocalFocusManager.current
                 val requester = remember { FocusRequester() }
                 // What HomePane does once the banner is up: the remote starts on Play.
-                if (startOnPlay) LaunchedEffect(Unit) { runCatching { requester.requestFocus() } }
+                if (startOnPlay) LaunchedEffect(Unit) { val _ = runCatching { requester.requestFocus() } }
                 Column(
                     Modifier.fillMaxSize().background(Tone.background)
                         .onPreviewKeyEvent { event ->

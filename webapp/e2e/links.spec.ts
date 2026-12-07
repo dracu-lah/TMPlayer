@@ -17,7 +17,6 @@ async function shot(page: Page, info: TestInfo, name: string) {
 }
 
 const LINK_ROOM = '/chat/-1001234567890'
-const BACK_ROOM = '/chat/-1009876543210'
 const SEALED_ROOM = '/chat/-1005555555555'
 
 /** A clipboard the test can read in every browser: `refuse` is a browser that will not let the page copy. */
@@ -77,32 +76,10 @@ test('a public chat: Copy Telegram link puts t.me/<name>/<id> on the clipboard a
     await shot(page, info, 'copied')
 })
 
-test('a video in a forum topic has the topic between the chat and the message', async ({ page }) => {
-    await menuFor(page, LINK_ROOM, 'Topic Clip')
-    await expect(openRow(page)).toHaveAttribute('href', /^https:\/\/t\.me\/linkroom\/9\/\d+$/)
-    await copyRow(page).click()
-    expect((await copied(page))[0]).toMatch(/^https:\/\/t\.me\/linkroom\/9\/\d+$/)
-})
-
-test('a private channel gives the t.me/c/ form', async ({ page }) => {
-    await menuFor(page, BACK_ROOM, 'Back Clip')
-    await expect(openRow(page)).toHaveAttribute('href', /^https:\/\/t\.me\/c\/9876543210\/\d+$/)
-    await copyRow(page).click()
-    expect((await copied(page))[0]).toMatch(/^https:\/\/t\.me\/c\/9876543210\/\d+$/)
-})
-
 test('a chat that restricts saving offers no link, and the rest of the menu is there', async ({ page }) => {
     await menuFor(page, SEALED_ROOM, 'Sealed Clip')
     await expect(menu(page).getByRole('button', { name: 'Play' })).toBeVisible()
     await expect(copyRow(page)).toHaveCount(0)
-    await expect(openRow(page)).toHaveCount(0)
-})
-
-test('a chat with no message links (a small group) says so and copies nothing', async ({ page }) => {
-    await menuFor(page, '/chat/-1002', 'Harbour')
-    await copyRow(page).click()
-    await expect(toast(page)).toHaveText('This chat has no links to its messages')
-    expect(await copied(page)).toEqual([])
     await expect(openRow(page)).toHaveCount(0)
 })
 

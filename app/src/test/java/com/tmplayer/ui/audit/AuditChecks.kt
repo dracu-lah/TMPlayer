@@ -47,7 +47,7 @@ internal object AuditChecks {
 
     private fun SemanticsNode.layout(): TextLayoutResult? {
         val out = ArrayList<TextLayoutResult>()
-        config.getOrNull(SemanticsActions.GetTextLayoutResult)?.action?.invoke(out)
+        val _ = config.getOrNull(SemanticsActions.GetTextLayoutResult)?.action?.invoke(out)
         return out.firstOrNull()
     }
 

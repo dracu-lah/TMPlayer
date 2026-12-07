@@ -147,7 +147,7 @@ fun WhoIsWatching(
         if (busy) return@LaunchedEffect
         withFrameNanos { }
         val target = focusOn?.takeIf { id -> model.tiles.any { it.id == id } } ?: model.tiles.firstOrNull()?.id
-        runCatching { if (target != null) requester(target).requestFocus() else addFocus.requestFocus() }
+        val _ = runCatching { if (target != null) requester(target).requestFocus() else addFocus.requestFocus() }
     }
 
     BoxWithConstraints(
@@ -242,7 +242,7 @@ fun WhoIsWatching(
                             val cancelFocus = remember { FocusRequester() }
                             LaunchedEffect(Unit) {
                                 withFrameNanos { }
-                                if (tv) runCatching { cancelFocus.requestFocus() }
+                                if (tv) { val _ = runCatching { cancelFocus.requestFocus() } }
                             }
                             ProfileButton(label = s.commonCancel, onClick = onCancelStatus, modifier = Modifier.padding(top = 12.dp).focusRequester(cancelFocus))
                         }
@@ -544,7 +544,7 @@ fun ProfilePanel(
     val first = remember { FocusRequester() }
     LaunchedEffect(Unit) {
         withFrameNanos { }
-        runCatching { first.requestFocus() }
+        val _ = runCatching { first.requestFocus() }
     }
     Box(
         modifier

@@ -21,7 +21,7 @@ import kotlin.test.assertTrue
  * bring back a silent sync or a corner that never goes away. The single rules have their own tests
  * ([GlobalStatusTest], [SyncStreakTest], [RestoreRunTest], [WorkStatusTest]); this checks that
  * they hold together: the corner's countdown from a 42 s flood wait, catching up from the first
- * second to "slow", a sync that fails three runs in a row, stops, says so once a day, is asked
+ * second to "slow", a sync that fails and tries again by itself after a growing wait, says so once a day from the third, is asked
  * again by the viewer and ends in a run that goes through, a restore pressed ten times, and the
  * failure kinds a screen shows after content. Prints nothing; every number asserted is a spec number.
  */
@@ -46,7 +46,7 @@ class LoadingSyncScenarioTest {
             waitSeconds = waitSeconds,
             sync = sync?.kind,
             syncDismissed = dismissed,
-            syncStopped = SyncStreak.stopped(sync),
+            syncFailing = SyncStreak.failing(sync),
         )
     }
 
@@ -118,14 +118,17 @@ class LoadingSyncScenarioTest {
         assertEquals(GlobalLine.Idle, corner(TelegramLink.Ready, 90_000, until, epoch + 20_000))
     }
 
-    // ---- the sync: three failures, stop, once a day, the viewer's own run ------------------------
+    // ---- the sync: failures tried again by themselves, the corner, the viewer's own run --------------
 
-    /** A sync whose runs come from a script of outcomes, with the streak kept as [ResumeSync] keeps it. */
+    /** A sync whose runs come from a script of outcomes (a run past the script goes through), kept as [ResumeSync] keeps it. */
     private class SyncRig(scope: TestScope, script: List<ResumeSync.Outcome>) {
         private val queue = ArrayDeque(script)
         var held: SyncStatus? = null
         var lastRun = 0L
         val ran = mutableListOf<SyncScheduler.Why>()
+
+        /** When each run started, in the test clock's own time. */
+        val ranAt = mutableListOf<Long>()
         val scheduler = SyncScheduler(
             scope = scope.backgroundScope,
             clock = { scope.testScheduler.currentTime + EPOCH },
@@ -134,12 +137,15 @@ class LoadingSyncScenarioTest {
             lastRunAt = { lastRun },
             job = { why ->
                 ran += why
-                val status = ResumeSync.statusOf(queue.removeFirst(), now = scope.testScheduler.currentTime + EPOCH)
-                held = status.copy(failures = SyncStreak.next(held, status))
+                ranAt += scope.testScheduler.currentTime
+                val outcome = queue.removeFirstOrNull() ?: ResumeSync.Outcome.Done(0, false, 0)
+                val status = ResumeSync.statusOf(outcome, now = scope.testScheduler.currentTime + EPOCH)
+                // The jitter fixed at its middle: every wait is three quarters of its step.
+                held = SyncRetry.after(held, status, (outcome as? ResumeSync.Outcome.Failed)?.floodWaitS ?: 0, random = 0.5)
                 true
             },
             onRan = { lastRun = it },
-            stopped = { SyncStreak.stopped(held) },
+            holdUntil = { why -> SyncRetry.holdUntil(held, forStart = why == SyncScheduler.Why.Start) },
         )
 
         companion object {
@@ -147,79 +153,128 @@ class LoadingSyncScenarioTest {
         }
     }
 
-    private val failed = ResumeSync.Outcome.Failed("channel refuses")
+    private val failed = ResumeSync.Outcome.Failed("channel refuses", where = "send", code = "CHAT_WRITE_FORBIDDEN")
     private val done = ResumeSync.Outcome.Done(received = 2, wrote = true, dropped = 0)
     private val minute = 60_000L
 
-    private suspend fun TestScope.settleAndWait(rig: SyncRig, why: SyncScheduler.Why = SyncScheduler.Why.Settled) {
-        rig.scheduler.ask(why)
-        advanceTimeBy(SyncScheduler.MIN_GAP_MS + why.settleMs + 1_000)
-        runCurrent()
-    }
-
     @Test
-    fun `three failed runs in a row stop it, it says so once a day, the viewer's run goes, a run that goes through ends it`() = runTest {
-        val rig = SyncRig(this, listOf(failed, failed, failed, failed, ResumeSync.Outcome.NoConnection, done, done))
+    fun `failures are tried again by themselves with a growing wait, the corner says so from the third, a run that goes through ends it`() = runTest {
+        val rig = SyncRig(this, List(6) { failed })
         var hints = HintState()
         fun cornerNow(): GlobalLine = corner(sync = rig.held, dismissed = rig.held?.let { hints.seen(syncHint(it)) } ?: false)
 
-        // Run 1 at start, 2 and 3 after the few-minutes gap: each says its reason, none is a line yet.
+        // Run 1 at start; nothing else is asked for, and still it goes on trying.
         rig.scheduler.ask(SyncScheduler.Why.Start)
         advanceTimeBy(SyncScheduler.START_DELAY_MS + 1)
         runCurrent()
         assertEquals(1, rig.held?.failures)
         assertEquals(GlobalLine.Idle, cornerNow())
-        assertEquals(L.settingsResumeSyncFailed("channel refuses"), SyncWords.status(rig.held, 0L, false))
-        settleAndWait(rig)
-        assertEquals(2, rig.held?.failures)
-        assertEquals(GlobalLine.Idle, cornerNow())
-        settleAndWait(rig)
-        assertEquals(3, rig.ran.size)
+        // The Settings row says why and what happens next, never that it stopped.
+        assertEquals(
+            L.settingsResumeSyncFailed("channel refuses") + " " + SyncWords.next(rig.held!!, rig.held!!.at),
+            SyncWords.status(rig.held, 0L, false, rig.held!!.at),
+        )
+        assertTrue(rig.held!!.retryAt > rig.held!!.at)
+        assertEquals("send: CHAT_WRITE_FORBIDDEN", rig.held!!.cause)
 
-        // The third stops it: the corner says so, the Settings row says why.
-        assertTrue(SyncStreak.stopped(rig.held))
+        // Six hours with nobody pressing anything: every failure is followed by a try of its own.
+        advanceTimeBy(6 * 60 * minute)
+        runCurrent()
+        assertEquals(7, rig.ran.size, "six failures then a run that goes through: ${rig.ran}")
+        assertTrue(rig.ran.drop(1).all { it == SyncScheduler.Why.Retry }, "${rig.ran}")
+        // The waits grow: never shorter than the few-minutes gap, doubling, at most an hour.
+        val gaps = rig.ranAt.zipWithNext { a, b -> b - a }
+        assertEquals(gaps, gaps.sorted(), "growing: $gaps")
+        assertTrue(gaps.all { it >= SyncScheduler.MIN_GAP_MS && it <= SyncRetry.CAP_MS }, "$gaps")
+        assertEquals(SyncStatus.Kind.Done, rig.held?.kind)
+        assertEquals(0, rig.held?.failures)
+        assertEquals(0L, rig.held?.retryAt)
+        assertEquals(GlobalLine.Idle, cornerNow())
+        // Quiet after it went through: no try of its own.
+        advanceTimeBy(6 * 60 * minute)
+        runCurrent()
+        assertEquals(7, rig.ran.size)
+    }
+
+    @Test
+    fun `from the third failure the corner says it keeps failing, once a day, and Try again runs at once`() = runTest {
+        val rig = SyncRig(this, listOf(failed, failed, failed, failed, ResumeSync.Outcome.NoConnection))
+        var hints = HintState()
+        fun cornerNow(): GlobalLine = corner(sync = rig.held, dismissed = rig.held?.let { hints.seen(syncHint(it)) } ?: false)
+        repeat(3) {
+            rig.scheduler.ask(SyncScheduler.Why.Manual)
+            runCurrent()
+        }
+        assertEquals(3, rig.held?.failures)
+        assertTrue(SyncStreak.failing(rig.held))
         assertEquals(GlobalLine.SyncNeedsYou(SyncStatus.Kind.Failed), cornerNow())
-        assertEquals(L.settingsResumeSyncStopped + " channel refuses", SyncWords.status(rig.held, 0L, false))
+        val words = SyncWords.status(rig.held, 0L, false, rig.held!!.at)
+        assertTrue(words.startsWith(L.settingsResumeSyncFailing("channel refuses")), words)
+        assertTrue(words.contains(SyncWords.next(rig.held!!, rig.held!!.at)), words)
 
         // Once per day: closing it files the hint, the same day stays quiet, the next day asks again.
         hints = HintRegistry.raise(hints, syncHint(rig.held!!))
         assertEquals(GlobalLine.Idle, cornerNow())
         assertNotEquals(syncHint(rig.held!!), syncHint(rig.held!!, day = "20261125"))
 
-        // Nothing by itself for an hour: every kind of ask that nobody pressed is left alone.
-        repeat(12) {
-            rig.scheduler.ask(SyncScheduler.Why.Settled)
-            rig.scheduler.ask(SyncScheduler.Why.LeftPlayer)
-            rig.scheduler.ask(SyncScheduler.Why.Start)
-            advanceTimeBy(5 * minute)
-            runCurrent()
-        }
-        assertEquals(3, rig.ran.size, "still stopped: ${rig.ran}")
-
-        // Sync now: runs at once, fails again, stays stopped and the count keeps counting.
+        // Try again: at once, whatever the back off says.
         rig.scheduler.ask(SyncScheduler.Why.Manual)
         runCurrent()
-        assertEquals(4, rig.ran.size)
         assertEquals(4, rig.held?.failures)
-        assertTrue(SyncStreak.stopped(rig.held))
-
-        // A try by the viewer with no connection neither clears it nor adds to it.
+        // A try with no connection neither clears it nor adds to it, and looks again in a few minutes.
         rig.scheduler.ask(SyncScheduler.Why.Manual)
         runCurrent()
         assertEquals(SyncStatus.Kind.NoConnection, rig.held?.kind)
         assertEquals(4, rig.held?.failures)
-        assertTrue(SyncStreak.stopped(rig.held))
+        assertEquals(rig.held!!.at + SyncRetry.IDLE_MS, rig.held!!.retryAt)
         assertEquals(SyncStatus.Kind.Failed, GlobalStatusRules.hintKind(rig.held))
         assertEquals(syncHint(rig.held!!), GlobalStatusRules.syncHintId(SyncStatus.Kind.Failed, "20261124"))
+        // The script is out: the next try by itself goes through and the corner is empty.
+        advanceTimeBy(SyncRetry.IDLE_MS + 1)
+        runCurrent()
+        assertEquals(SyncStatus.Kind.Done, rig.held?.kind)
+        assertFalse(SyncStreak.failing(rig.held))
+        assertEquals(GlobalLine.Idle, corner(sync = rig.held))
+    }
 
-        // A run that goes through: the count is nothing, the corner is empty and the background resumes.
+    @Test
+    fun `a flood wait is honoured, nothing by itself before it ends, not even a start`() = runTest {
+        val flood = ResumeSync.Outcome.Failed("Telegram asked to wait", where = "download", code = "FLOOD_WAIT_7200", floodWaitS = 7200)
+        val rig = SyncRig(this, listOf(flood))
         rig.scheduler.ask(SyncScheduler.Why.Manual)
         runCurrent()
-        assertEquals(0, rig.held?.failures)
-        assertFalse(SyncStreak.stopped(rig.held))
-        assertEquals(GlobalLine.Idle, corner(sync = rig.held))
-        settleAndWait(rig)
-        assertEquals(7, rig.ran.size)
+        val floodUntil = rig.held!!.floodUntil
+        assertEquals(rig.held!!.at + 7200_000L + 1_000L, floodUntil)
+        assertTrue(rig.held!!.retryAt >= floodUntil)
+        // A start (the app opened, Telegram back) waits for the flood wait too.
+        repeat(10) {
+            rig.scheduler.ask(SyncScheduler.Why.Start)
+            rig.scheduler.ask(SyncScheduler.Why.Settled)
+            advanceTimeBy(10 * minute)
+            runCurrent()
+        }
+        assertEquals(1, rig.ran.size, "${rig.ran}")
+        advanceTimeBy(30 * minute)
+        runCurrent()
+        assertEquals(2, rig.ran.size)
+        assertTrue(rig.ranAt[1] + SyncRig.EPOCH >= floodUntil, "after the wait: ${rig.ranAt}")
+    }
+
+    @Test
+    fun `a start or Telegram coming back tries again at once, without waiting for the back off`() = runTest {
+        val rig = SyncRig(this, List(5) { failed })
+        repeat(5) {
+            rig.scheduler.ask(SyncScheduler.Why.Manual)
+            runCurrent()
+        }
+        // Five in a row: the back off is long now.
+        val backOff = rig.held!!.retryAt - rig.held!!.at
+        assertTrue(backOff >= 8 * minute, "$backOff")
+        advanceTimeBy(SyncScheduler.MIN_GAP_MS)
+        rig.scheduler.ask(SyncScheduler.Why.Start)
+        advanceTimeBy(SyncScheduler.START_DELAY_MS + 1)
+        runCurrent()
+        assertEquals(6, rig.ran.size)
         assertEquals(SyncStatus.Kind.Done, rig.held?.kind)
     }
 
@@ -227,37 +282,41 @@ class LoadingSyncScenarioTest {
         GlobalStatusRules.syncHintId(GlobalStatusRules.hintKind(status) ?: status.kind, day)
 
     @Test
-    fun `two failures with a run that did not try between them still count, and a good run in between does not`() = runTest {
-        val counting = SyncRig(this, listOf(failed, ResumeSync.Outcome.NoConnection, ResumeSync.Outcome.WaitingForUnmetered, failed, failed))
-        repeat(5) { settleAndWait(counting) }
-        assertEquals(5, counting.ran.size)
-        assertTrue(SyncStreak.stopped(counting.held), "3 failures with two waits between: ${counting.held}")
-        val reset = SyncRig(this, listOf(failed, failed, done, failed, failed))
-        repeat(5) { settleAndWait(reset) }
-        assertEquals(2, reset.held?.failures)
-        assertFalse(SyncStreak.stopped(reset.held))
+    fun `two failures with a run that did not try between them still count, and a good run in between does not`() {
+        var held: SyncStatus? = null
+        for (outcome in listOf(failed, ResumeSync.Outcome.NoConnection, ResumeSync.Outcome.WaitingForUnmetered, failed, failed)) {
+            held = SyncRetry.after(held, ResumeSync.statusOf(outcome, now = 5L), random = 0.5)
+        }
+        assertTrue(SyncStreak.failing(held), "3 failures with two waits between: $held")
+        held = null
+        for (outcome in listOf(failed, failed, done, failed, failed)) held = SyncRetry.after(held, ResumeSync.statusOf(outcome, now = 5L), random = 0.5)
+        assertEquals(2, held?.failures)
+        assertFalse(SyncStreak.failing(held))
     }
 
     @Test
-    fun `a sync that needs you is its own line and never counts as a failed try`() = runTest {
+    fun `a sync that needs you is its own line, never counts as a failed try and is not tried again by itself`() = runTest {
         for ((outcome, kind) in listOf(
             ResumeSync.Outcome.Unreadable to SyncStatus.Kind.Unreadable,
             ResumeSync.Outcome.TooNew(version = 9) to SyncStatus.Kind.TooNew,
             ResumeSync.Outcome.OtherAccount to SyncStatus.Kind.OtherAccount,
         )) {
             val rig = SyncRig(this, listOf(failed, failed, outcome))
-            repeat(3) { settleAndWait(rig) }
+            repeat(3) {
+                rig.scheduler.ask(SyncScheduler.Why.Manual)
+                runCurrent()
+            }
             assertEquals(kind, rig.held?.kind)
             assertEquals(0, rig.held?.failures, "$kind starts the count again")
+            assertEquals(0L, rig.held?.retryAt, "$kind waits for the viewer")
             assertEquals(GlobalLine.SyncNeedsYou(kind), corner(sync = rig.held), "$kind")
             // The words are the sync's own, never the raw reason.
             assertTrue(SyncWords.status(rig.held, 0L, false).isNotBlank())
             // Once the viewer has seen today's line, it stays gone.
             assertEquals(GlobalLine.Idle, corner(sync = rig.held, dismissed = true), "$kind")
-            // The viewer's run that goes through clears it.
-            val ok = SyncRig(this, listOf(outcome, done))
-            repeat(2) { settleAndWait(ok) }
-            assertEquals(GlobalLine.Idle, corner(sync = ok.held))
+            advanceTimeBy(3 * 60 * minute)
+            runCurrent()
+            assertEquals(3, rig.ran.size, "$kind: nothing by itself")
         }
     }
 
@@ -265,10 +324,11 @@ class LoadingSyncScenarioTest {
     fun `a sync stored by an older build reads as no failures and a stored count survives a restart`() {
         val older = listOf("failed", "5", "0", "0", "x").joinToString("\u001F")
         assertEquals(0, SyncStatus.decode(older)?.failures)
-        val stored = SyncStatus(SyncStatus.Kind.Failed, at = 7, detail = "x", failures = 3)
+        assertEquals(0L, SyncStatus.decode(older)?.retryAt)
+        val stored = SyncStatus(SyncStatus.Kind.Failed, at = 7, detail = "x", failures = 3, retryAt = 70, floodUntil = 9, cause = "download: no answer")
         val back = SyncStatus.decode(stored.encode())
         assertEquals(stored, back)
-        assertTrue(SyncStreak.stopped(back))
+        assertTrue(SyncStreak.failing(back))
         // Garbage in the stored count is held to its limits, never a crash.
         val garbage = listOf("failed", "5", "0", "0", "x", "999999999999").joinToString("\u001F")
         assertEquals(0, SyncStatus.decode(garbage)?.failures)

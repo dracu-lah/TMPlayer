@@ -169,7 +169,7 @@ object ContinueWidgetFollower {
 
     /** The in-app language, in force before any text is built: a cold start has not applied it yet. */
     private suspend fun useLanguage(context: Context) {
-        runCatching { Translator.select(settings(context).language.first(), AppLocales.system(context)) }
+        val _ = runCatching { Translator.select(settings(context).language.first(), AppLocales.system(context)) }
     }
 
     /** Every widget gets the tile, in the layout its own size asks for. */

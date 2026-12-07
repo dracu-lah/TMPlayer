@@ -23,7 +23,7 @@ class LogUploaderTest {
     @After
     fun stop() {
         server?.stop(0)
-        runCatching { raw?.close() }
+        val _ = runCatching { raw?.close() }
     }
 
     private fun serve(status: Int, body: String, headers: Map<String, String> = emptyMap(), path: String = "/v1/report", seen: (String, String?) -> Unit = { _, _ -> }): String {
@@ -76,7 +76,7 @@ class LogUploaderTest {
         val socket = ServerSocket(0)
         raw = socket
         Thread {
-            runCatching {
+            val _ = runCatching {
                 socket.accept().use { it.getInputStream().read(ByteArray(64)) }
             }
         }.start()
@@ -100,7 +100,7 @@ class LogUploaderTest {
         raw = socket
         val accepted = CountDownLatch(1)
         Thread {
-            runCatching {
+            val _ = runCatching {
                 socket.accept().use {
                     accepted.countDown()
                     Thread.sleep(10_000)

@@ -138,7 +138,12 @@ internal object HomeLayoutMemory {
 @Composable
 fun HomePage(state: ShellState, chats: ChatListViewModel) {
     val model = rememberViewModel(Unit) {
-        HomeViewModel(sizeLimits = { state.settings.minSizeBytes.first() to state.settings.maxSizeBytes.first() }, cached = true)
+        HomeViewModel(
+            sizeLimits = { state.settings.minSizeBytes.first() to state.settings.maxSizeBytes.first() },
+            cached = true,
+            // Nothing is asked of Telegram before the session is ready (Home drawn from the disk, UX2).
+            signedIn = { com.tmplayer.data.EarlyHome.signedIn(com.tmplayer.data.Td.auth.value) },
+        )
     }
     // Up to date while Home is open: when its rows are a minute old, then every few minutes, in
     // place, the cards staying where they are.
@@ -237,6 +242,12 @@ fun HomePage(state: ShellState, chats: ChatListViewModel) {
         onRetry = refreshHome,
         modifier = Modifier.align(Alignment.BottomCenter).padding(bottom = 24.dp),
     )
+    // The rows are the last run's and Telegram has not answered yet: a thin line, no spinner (UX2).
+    val live by model.live.collectAsState()
+    val cards by model.loaded.collectAsState()
+    if (!live && !stalled && cards.isNotEmpty()) {
+        com.tmplayer.ui.browse.HomeUpdatingLine(label = strings.homeUpdating, modifier = Modifier.align(Alignment.TopCenter))
+    }
     }
 }
 
@@ -590,10 +601,11 @@ private fun RowPage(
             },
         )
         val side = pageMargin()
-        // Home keeps clips and trailers out of these rows (R1): said here, with where to find them.
-        if (row is HomeRow.Recent || row is HomeRow.Chat) {
+        // Home follows the smallest video shown (50 MB by default), said here with where to change it.
+        val smallest by state.settings.minSizeBytes.collectAsState(initial = com.tmplayer.data.SizeFilter.DEFAULT_MIN)
+        if ((row is HomeRow.Recent || row is HomeRow.Chat) && smallest > com.tmplayer.data.SizeFilter.FLOOR) {
             Text(
-                s.homeSmallLeftOut(com.tmplayer.data.SizeFilter.label(com.tmplayer.data.SizeFilter.HOME_MIN)),
+                s.homeSmallLeftOut(com.tmplayer.data.SizeFilter.label(smallest)),
                 style = MaterialTheme.typography.bodySmall,
                 color = Tone.muted,
                 modifier = Modifier.padding(start = side, end = side, bottom = 8.dp),
@@ -823,7 +835,7 @@ internal fun LaterCell(
             } else if (laterLine) {
                 androidx.compose.material3.DropdownMenuItem(text = { Text(LocalStrings.current.detailWatchLaterRemove) }, onClick = {
                     close()
-                    com.tmplayer.platform.Background.scope.launch { runCatching { state.watched.watchLater.remove(record) } }
+                    com.tmplayer.platform.Background.scope.launch { val _ = runCatching { state.watched.watchLater.remove(record) } }
                 })
             }
         },

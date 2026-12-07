@@ -9,6 +9,8 @@ import com.tmplayer.data.SettingsSearch
 import com.tmplayer.ui.settings.LocalSettingsSeek
 import com.tmplayer.ui.settings.SettingsSeek
 import com.tmplayer.ui.components.FastScroller
+import com.tmplayer.ui.components.SubtitlePreview
+import com.tmplayer.ui.components.SubtitleSliderRow
 import com.tmplayer.ui.settings.seekable
 import com.tmplayer.ui.components.dropStaleArrowRepeats
 import com.tmplayer.ui.components.keepTopInSight
@@ -100,7 +102,6 @@ import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.Shadow
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.input.key.KeyEventType
@@ -437,7 +438,10 @@ fun SettingsScreen(
     val keepRepeat by settings.keepRepeat.collectAsStateWithLifecycle(initialValue = false)
     val resumeRewindMs by settings.resumeRewindMs.collectAsStateWithLifecycle(initialValue = ResumeRewind.DEFAULT_MS)
     val detailFirst by settings.detailFirst.collectAsStateWithLifecycle(initialValue = true)
+    val groupVersions by settings.groupEpisodeVersions.collectAsStateWithLifecycle(initialValue = true)
     val rememberSearches by settings.rememberSearches.collectAsStateWithLifecycle(initialValue = true)
+    val minSizeBytes by settings.minSizeBytes.collectAsStateWithLifecycle(initialValue = com.tmplayer.data.SizeFilter.DEFAULT_MIN)
+    val maxSizeBytes by settings.maxSizeBytes.collectAsStateWithLifecycle(initialValue = com.tmplayer.data.SizeFilter.DEFAULT_MAX)
     val resumeSync by settings.resumeSync.collectAsStateWithLifecycle(initialValue = false)
     val resumeSyncStatus by settings.resumeSyncStatus.collectAsStateWithLifecycle(initialValue = null)
     val resumeSyncAt by settings.resumeSyncAt.collectAsStateWithLifecycle(initialValue = 0L)
@@ -458,6 +462,7 @@ fun SettingsScreen(
     // Volume boost and Night mode, as the player's menu leaves them (WP-24), and whether audio passthrough
     // is allowed: with it on, Dolby and DTS sound goes to the speakers and neither touches it.
     val volumeBoostOn by settings.volumeBoost.collectAsStateWithLifecycle(initialValue = false)
+    val volumeWarning by settings.volumeWarning.collectAsStateWithLifecycle(initialValue = true)
     val nightModeOn by settings.nightMode.collectAsStateWithLifecycle(initialValue = false)
     val passthroughAllowed by settings.audioPassthrough.collectAsStateWithLifecycle(initialValue = true)
     val backgroundAudio by settings.backgroundAudio.collectAsStateWithLifecycle(initialValue = false)
@@ -501,6 +506,7 @@ fun SettingsScreen(
         }
     }
     val uiScale by rememberUiScale(settings)
+    val coverSize by settings.coverSize.collectAsStateWithLifecycle(initialValue = com.tmplayer.data.CoverSize.DEFAULT)
     // An interface size being tried (WP-10): when the question was asked (0: none), kept over a rotation.
     var sizeTrialStart by rememberSaveable { mutableStateOf(0L) }
     val lighterPictures by settings.lighterPictures.collectAsStateWithLifecycle(initialValue = false)
@@ -524,8 +530,11 @@ fun SettingsScreen(
     // A tablet's or unfolded foldable's window (840 dp and wider) shows the category list and the
     // open page side by side (WP-76); a phone, and a television (its own rail), do not.
     val twoPane = !remoteHere && androidx.compose.ui.platform.LocalConfiguration.current.screenWidthDp >= TWO_PANE_MIN_DP
-    val rememberSearchesRow = remember { FocusRequester() }
+    // Hide small clips, the first row under Forget it since the size limits came back (TV).
+    val hideSmallClipsRow = remember { FocusRequester() }
     val chooseChatsRow = remember { FocusRequester() }
+    // Largest video shown: where the remote goes when Reset size limits, under it, goes (TV).
+    val sizeMaxRow = remember { FocusRequester() }
     val clearFavouritesRow = remember { FocusRequester() }
     val clearHistoryRow = remember { FocusRequester() }
     val postersRow = remember { FocusRequester() }
@@ -540,6 +549,12 @@ fun SettingsScreen(
     // The Support row, which the remote goes back to when its dialog closes (WP-15).
     val supportRow = remember { FocusRequester() }
     val supportCounters by settings.supportCounters.collectAsState(initial = SupportReminder.Counters())
+    // The one-time Supporter thank-you (T10b): the Google Play build only; every other build's
+    // NoStoreBilling offers nothing, so the row is never drawn there.
+    val billing = com.tmplayer.data.Store.billing
+    val supporterUi by billing.state.collectAsStateWithLifecycle()
+    val supporterRow = remember { FocusRequester() }
+    var supporterThanks by remember { mutableStateOf(false) }
     // The language picker, the "What's new" sheet and "Report a problem", each over the list.
     var pickingLanguage by remember { mutableStateOf(false) }
     var pickingLayout by remember { mutableStateOf(false) }
@@ -1171,6 +1186,16 @@ fun SettingsScreen(
                         onToggle = { scope.launch { settings.setHomeStarredRows(!homeLayout.starredRows) } },
                     )
                 }
+                // Group versions of an episode (issue #43): the library, on a show's page.
+                item(key = "home_group_versions") {
+                    ToggleRow(
+                        title = s.settingsHomeGroupVersions,
+                        subtitle = if (groupVersions) s.settingsHomeGroupVersionsOn else s.settingsHomeGroupVersionsOff,
+                        icon = TmIcons.Layers,
+                        checked = groupVersions,
+                        onToggle = { scope.launch { settings.setGroupEpisodeVersions(!groupVersions) } },
+                    )
+                }
                 settingsNote { SettingsNoteText(s.settingsHomeFollowsAddedChosen) }
                 // The order Home draws its rows in (EG-F7, EG-F23): Move up and down and a drag
                 // handle on a phone, a move mode on a television (OK picks up, Up and Down move,
@@ -1379,6 +1404,23 @@ fun SettingsScreen(
                         // A held Right steps once in 600 ms, so the answer is asked at most that often.
                         repeatStepMs = SIZE_REPEAT_MS,
                     )
+                }
+
+                // The television's cover size (user, 2026-12-06): how large posters are in Home, a chat and a
+                // video's page. The same stepper as the interface size, Left and Right; OK takes the next one.
+                if (!touch) {
+                    item(key = "cover_size") {
+                        StepperRow(
+                            title = s.interfaceCoverSize,
+                            subtitle = s.interfaceCoverSizeDetail,
+                            value = coverSize.label,
+                            icon = TmIcons.Grid,
+                            canDecrease = coverSize.ordinal > 0,
+                            canIncrease = coverSize.ordinal < com.tmplayer.data.CoverSize.entries.lastIndex,
+                            onStep = { direction -> scope.launch { settings.setCoverSize(coverSize.step(direction)) } },
+                            onWrap = { scope.launch { settings.setCoverSize(com.tmplayer.data.CoverSize.entries.first()) } },
+                        )
+                    }
                 }
 
                 // CP68: the two lightening switches the low-end device card recommends, each its own
@@ -1746,6 +1788,16 @@ fun SettingsScreen(
                         onToggle = { scope.launch { settings.setVolumeBoost(!volumeBoostOn) } },
                     )
                 }
+                // The short line (and a phone's tick) when the volume goes above 100%; off keeps the yellow.
+                item {
+                    ToggleRow(
+                        title = s.settingsVolumeWarning,
+                        subtitle = if (volumeWarning) s.settingsVolumeWarningOn else s.settingsVolumeWarningOff,
+                        icon = ImageVector.vectorResource(R.drawable.ic_warning),
+                        checked = volumeWarning,
+                        onToggle = { scope.launch { settings.setVolumeWarning(!volumeWarning) } },
+                    )
+                }
                 item {
                     ToggleRow(
                         title = s.settingsNightMode,
@@ -1801,14 +1853,101 @@ fun SettingsScreen(
                             // press reads as having been lost.
                             onClick = {
                                 scope.launch {
-                                    // The remote moves to Remember searches under it before the row goes.
-                                    if (remoteHere) handOnFrom("forget_last_chat", listOf(rememberSearchesRow, chooseChatsRow), emptyList())
+                                    // The remote moves to Hide small clips under it before the row goes.
+                                    if (remoteHere) handOnFrom("forget_last_chat", listOf(hideSmallClipsRow), emptyList())
                                     settings.forgetLastChat()
                                     toast(s.settingsForgotLastChat, ToastKind.Success)
                                 }
                             },
                         )
                     }
+                }
+
+                // ---- video size limits ----------------------------------------------------------------
+                // Which videos a chat and Home list, by size: the one-press switch (also in a chat's Sort
+                // menu, R1) and the numbers under it, the smallest and the largest video shown (2026-12:
+                // R1 took the rows out and a viewer could no longer find them). All three write the two
+                // stored values; the switch reads on from 50 MB up. A choice that would put the smallest
+                // at or above the largest is refused with a plain line and keeps the old value.
+                sectionTitle { s.settingsSizeLimits }
+                item(key = "hide_small_clips") {
+                    val hiding = com.tmplayer.data.SizeFilter.hidesSmallClips(minSizeBytes)
+                    ToggleRow(
+                        title = s.settingsHideSmallClips,
+                        modifier = Modifier.focusRequester(hideSmallClipsRow),
+                        subtitle = if (hiding) s.settingsHideSmallClipsOn else s.settingsHideSmallClipsOff,
+                        icon = TmIcons.FilterHorizontal,
+                        checked = hiding,
+                        onToggle = {
+                            scope.launch {
+                                settings.setHideSmallClips(!hiding).refusal?.let { toast(it, ToastKind.Warning) }
+                            }
+                        },
+                    )
+                }
+                item(key = "size_min") {
+                    val choices = com.tmplayer.data.SizeFilter.minChoices(minSizeBytes)
+                    val at = choices.indexOf(minSizeBytes).coerceAtLeast(0)
+                    StepperRow(
+                        title = s.settingsSmallest,
+                        subtitle = s.settingsSizeSmallestDetail,
+                        value = com.tmplayer.data.SizeFilter.minLabel(minSizeBytes),
+                        icon = TmIcons.FilterHorizontal,
+                        canDecrease = at > 0,
+                        canIncrease = at < choices.lastIndex,
+                        onStep = { direction ->
+                            choices.getOrNull(at + direction)?.let { next ->
+                                scope.launch { settings.setMinSizeBytes(next).refusal?.let { toast(it, ToastKind.Warning) } }
+                            }
+                        },
+                        onWrap = { scope.launch { settings.setMinSizeBytes(choices.first()) } },
+                        repeatStepMs = 250L,
+                    )
+                }
+                item(key = "size_max") {
+                    val choices = com.tmplayer.data.SizeFilter.maxChoices(maxSizeBytes)
+                    val at = choices.indexOf(maxSizeBytes).coerceAtLeast(0)
+                    StepperRow(
+                        title = s.settingsLargest,
+                        subtitle = s.settingsSizeLargestDetail,
+                        value = com.tmplayer.data.SizeFilter.maxLabel(maxSizeBytes),
+                        icon = TmIcons.FilterHorizontal,
+                        modifier = Modifier.focusRequester(sizeMaxRow),
+                        canDecrease = at > 0,
+                        canIncrease = at < choices.lastIndex,
+                        onStep = { direction ->
+                            choices.getOrNull(at + direction)?.let { next ->
+                                scope.launch { settings.setMaxSizeBytes(next).refusal?.let { toast(it, ToastKind.Warning) } }
+                            }
+                        },
+                        onWrap = { scope.launch { settings.setMaxSizeBytes(choices.first()) } },
+                        repeatStepMs = 250L,
+                    )
+                }
+                // Reset only while a limit is set, so the row is never a button that does nothing. It removes
+                // itself, so the remote moves up to the largest row first (TV).
+                if (!com.tmplayer.data.SizeFilter.isDefault(minSizeBytes, maxSizeBytes)) {
+                    item(key = "size_reset") {
+                        ActionRow(
+                            title = s.settingsSizeReset,
+                            subtitle = s.settingsSizeLimitsResetDetail(
+                                com.tmplayer.data.SizeFilter.describe(
+                                    com.tmplayer.data.SizeFilter.DEFAULT_MIN,
+                                    com.tmplayer.data.SizeFilter.DEFAULT_MAX,
+                                ),
+                            ),
+                            icon = TmIcons.Refresh,
+                            onClick = {
+                                scope.launch {
+                                    if (remoteHere) handOnFrom("size_reset", listOf(sizeMaxRow), emptyList())
+                                    settings.resetSizeLimits()
+                                }
+                            },
+                        )
+                    }
+                }
+                settingsNote(key = "size_limits_line") {
+                    SettingsNoteText(com.tmplayer.data.SizeFilter.hiddenLine(minSizeBytes, maxSizeBytes))
                 }
 
                 // ---- lists ---------------------------------------------------------------------------
@@ -1821,7 +1960,6 @@ fun SettingsScreen(
                     // Off forgets the searches already kept, which is what switching it off is for.
                     ToggleRow(
                         title = s.settingsRememberSearches,
-                        modifier = Modifier.focusRequester(rememberSearchesRow),
                         subtitle = if (rememberSearches) s.settingsRememberSearchesOn else s.settingsRememberSearchesOff,
                         icon = TmIcons.Search,
                         checked = rememberSearches,
@@ -1895,7 +2033,7 @@ fun SettingsScreen(
                                     settings.setWatchNext(!turningOff)
                                     // Off means off: what was already put on the home screen comes back out.
                                     if (turningOff) {
-                                        withContext(Dispatchers.IO) { runCatching { WatchNextPublisher.clearAll(context) } }
+                                        withContext(Dispatchers.IO) { val _ = runCatching { WatchNextPublisher.clearAll(context) } }
                                     }
                                 }
                             },
@@ -2484,14 +2622,18 @@ fun SettingsScreen(
                 // Not in a build that a store keeps up to date (Updates.enabled, the F-Droid
                 // build): the store is what updates it, and the version is still on the About
                 // row and the About screen. The page then lands on the first help row instead.
-                if (Updates.enabled) {
+                if (Updates.visible) {
                     sectionTitle { s.settingsVersion }
                     updateState.release?.let { offered ->
                         item {
                             ActionRow(
                                 title = UpdateWords.settingsRow(offered),
                                 modifier = Modifier.focusRequester(landing),
-                                subtitle = s.settingsUpdateDetail(s.formatter.bytes(Updates.apkFor(offered)?.size ?: 0L)),
+                                subtitle = if (Updates.viaStore) {
+                                    s.settingsUpdateDetailStore
+                                } else {
+                                    s.settingsUpdateDetail(s.formatter.bytes(Updates.apkFor(offered)?.size ?: 0L))
+                                },
                                 icon = TmIcons.Refresh,
                                 tint = Tone.caution,
                                 onClick = { showUpdate = true },
@@ -2502,65 +2644,73 @@ fun SettingsScreen(
                         ActionRow(
                             title = s.settingsCheckUpdates,
                             modifier = if (updateState.release == null) Modifier.focusRequester(landing) else Modifier,
-                            subtitle = s.settingsCheckUpdatesDetail(Updates.installedVersion, Updates.RELEASES_PAGE),
+                            subtitle = if (Updates.viaStore) {
+                                s.settingsCheckUpdatesDetailStore(Updates.installedVersion)
+                            } else {
+                                s.settingsCheckUpdatesDetail(Updates.installedVersion, Updates.RELEASES_PAGE)
+                            },
                             icon = TmIcons.Refresh,
                             onClick = {
                                 showUpdate = true
                                 // Past the six hour wait and the skipped version: the viewer asked.
-                                scope.launch { updateScheduler(context).checkNow() }
+                                scope.launch { com.tmplayer.data.checkUpdatesNow(context) }
                             },
                         )
                     }
-                    item {
-                        ToggleRow(
-                            title = s.settingsUpdateNotify,
-                            subtitle = s.settingsUpdateNotifyDetail,
-                            icon = TmIcons.Bell,
-                            checked = updateNotify,
-                            onToggle = { scope.launch { settings.setUpdateNotify(!updateNotify) } },
-                        )
-                    }
-                    // GitHub pre-releases (RL1). On asks first, with what it means; off is not asked.
-                    item {
-                        ToggleRow(
-                            title = s.settingsTestVersions,
-                            subtitle = if (updateTestVersions) s.settingsTestVersionsOn else s.settingsTestVersionsOff,
-                            icon = TmIcons.Warning,
-                            checked = updateTestVersions,
-                            onToggle = {
-                                if (updateTestVersions) {
-                                    scope.launch {
-                                        settings.setUpdateTestVersions(false)
-                                        Updates.testVersionsSwitched(on = false, skipped = settings.updatePrefs.skippedVersion())
-                                    }
-                                } else {
-                                    prompt = Prompt.TestVersions
-                                }
-                            },
-                        )
-                    }
-                    // "Install updates by itself" (HX5): Android 12 and later only, where Android can
-                    // install an update without asking. Off by default; nothing more to answer.
-                    if (com.tmplayer.data.AutoUpdater.supported) {
+                    // The release feed's own switches: not in the build Play updates (Play's own
+                    // settings decide when it updates, so there is nothing here to turn on or off).
+                    if (Updates.enabled) {
                         item {
-                            // Read on each pass: the install permission may have changed meanwhile.
-                            val mayInstall = Updates.canInstall(context)
                             ToggleRow(
-                                title = s.settingsAutoInstall,
-                                subtitle = when {
-                                    !updateAutoInstall -> s.settingsAutoInstallOff
-                                    !mayInstall -> s.settingsAutoInstallBlocked
-                                    else -> s.settingsAutoInstallOn
-                                },
-                                icon = TmIcons.Refresh,
-                                checked = updateAutoInstall,
+                                title = s.settingsUpdateNotify,
+                                subtitle = s.settingsUpdateNotifyDetail,
+                                icon = TmIcons.Bell,
+                                checked = updateNotify,
+                                onToggle = { scope.launch { settings.setUpdateNotify(!updateNotify) } },
+                            )
+                        }
+                        // GitHub pre-releases (RL1). On asks first, with what it means; off is not asked.
+                        item {
+                            ToggleRow(
+                                title = s.settingsTestVersions,
+                                subtitle = if (updateTestVersions) s.settingsTestVersionsOn else s.settingsTestVersionsOff,
+                                icon = TmIcons.Warning,
+                                checked = updateTestVersions,
                                 onToggle = {
-                                    scope.launch {
-                                        settings.setUpdateAutoInstall(!updateAutoInstall)
-                                        runCatching { com.tmplayer.data.BackgroundChecks.schedule(context) }
+                                    if (updateTestVersions) {
+                                        scope.launch {
+                                            settings.setUpdateTestVersions(false)
+                                            Updates.testVersionsSwitched(on = false, skipped = settings.updatePrefs.skippedVersion())
+                                        }
+                                    } else {
+                                        prompt = Prompt.TestVersions
                                     }
                                 },
                             )
+                        }
+                        // "Install updates by itself" (HX5): Android 12 and later only, where Android can
+                        // install an update without asking. Off by default; nothing more to answer.
+                        if (com.tmplayer.data.AutoUpdater.supported) {
+                            item {
+                                // Read on each pass: the install permission may have changed meanwhile.
+                                val mayInstall = Updates.canInstall(context)
+                                ToggleRow(
+                                    title = s.settingsAutoInstall,
+                                    subtitle = when {
+                                        !updateAutoInstall -> s.settingsAutoInstallOff
+                                        !mayInstall -> s.settingsAutoInstallBlocked
+                                        else -> s.settingsAutoInstallOn
+                                    },
+                                    icon = TmIcons.Refresh,
+                                    checked = updateAutoInstall,
+                                    onToggle = {
+                                        scope.launch {
+                                            settings.setUpdateAutoInstall(!updateAutoInstall)
+                                            val _ = runCatching { com.tmplayer.data.BackgroundChecks.schedule(context) }
+                                        }
+                                    },
+                                )
+                            }
                         }
                     }
                 }
@@ -2570,7 +2720,7 @@ fun SettingsScreen(
                         subtitle = s.aboutLawfulUseDetail,
                         icon = TmIcons.Gavel,
                         // Without the version rows (a store build) the remote lands here.
-                        modifier = if (Updates.enabled) Modifier else Modifier.focusRequester(landing),
+                        modifier = if (Updates.visible) Modifier else Modifier.focusRequester(landing),
                         onClick = { openPage(About.LEGAL, s.settingsQrLawfulUsePage) },
                     )
                 }
@@ -2587,6 +2737,30 @@ fun SettingsScreen(
                     }
                     // The occasional support notification's switch lives on the Notifications
                     // page with the rest (CP76).
+                }
+
+                // Supporter (T10b): one row, pressed when wanted, never a popup or a nag. Drawn once
+                // Google Play answered, so a TV without Play never shows it.
+                if (billing.active && supporterUi.offered) {
+                    item(key = "supporter") {
+                        val model = supporterRowModel(supporterUi, s)
+                        ActionRow(
+                            title = model.title,
+                            subtitle = model.subtitle,
+                            icon = TmIcons.Favorite,
+                            tint = if (model.supporter) Tone.accent else Color.Unspecified,
+                            modifier = Modifier.focusRequester(supporterRow),
+                            busy = model.busy,
+                            onClick = {
+                                when (model.action) {
+                                    SupporterAction.Buy -> billing.buy()
+                                    SupporterAction.Retry -> billing.retry()
+                                    SupporterAction.Thanks -> supporterThanks = true
+                                    SupporterAction.None -> Unit
+                                }
+                            },
+                        )
+                    }
                 }
 
                 item {
@@ -2846,7 +3020,7 @@ fun SettingsScreen(
     LaunchedEffect(syncChannelClosed) {
         if (syncChannelClosed && !touch) {
             kotlinx.coroutines.delay(60)
-            runCatching { syncChannelFocus.requestFocus() }
+            val _ = runCatching { syncChannelFocus.requestFocus() }
         }
         syncChannelClosed = false
     }
@@ -2854,7 +3028,7 @@ fun SettingsScreen(
     LaunchedEffect(devicesClosed) {
         if (devicesClosed && !touch) {
             kotlinx.coroutines.delay(60)
-            runCatching { devicesFocus.requestFocus() }
+            val _ = runCatching { devicesFocus.requestFocus() }
         }
         devicesClosed = false
     }
@@ -2896,8 +3070,10 @@ fun SettingsScreen(
                                     Modifier.fillMaxWidth().padding(horizontal = 8.dp),
                                     verticalAlignment = Alignment.CenterVertically,
                                 ) {
-                                    IconButton(onClick = { closePage() }) {
-                                        M3Icon(TmIcons.ArrowBack, contentDescription = s.aboutBackToSettings)
+                                    com.tmplayer.ui.components.IconTip(s.aboutBackToSettings, side = com.tmplayer.ui.components.TipSide.Below) {
+                                        IconButton(onClick = { closePage() }) {
+                                            M3Icon(TmIcons.ArrowBack, contentDescription = s.aboutBackToSettings)
+                                        }
                                     }
                                     M3Text(titleOf(open), style = androidx.compose.material3.MaterialTheme.typography.titleMedium)
                                 }
@@ -3035,6 +3211,14 @@ fun SettingsScreen(
 
     qrLink?.let { (url, what) -> LinkQrDialog(url = url, what = what, onClose = { qrLink = null }) }
     if (supporting) SupportDialog(onClose = { supporting = false; if (!touch) scope.launch { supportRow.settle() } })
+    // The thank-you: once after a purchase made here went through, or from the row.
+    if (supporterThanks || supporterUi.thanks) {
+        SupporterThanks(onClose = {
+            supporterThanks = false
+            billing.thanked()
+            if (!touch) scope.launch { supporterRow.settle() }
+        })
+    }
     if (pickingLanguage) LanguageDialog(settings, onClose = { pickingLanguage = false; if (!touch) scope.launch { landing.settle() } })
     if (pickingLayout) LayoutSheet(onClose = { pickingLayout = false })
     if (sizeTrialStart != 0L) {
@@ -3670,61 +3854,6 @@ internal fun StepperRow(
 }
 
 /**
- * A frame of picture with a line of subtitle on it, drawn the way [style] says.
- *
- * Sized off its own height the way the player sizes off the video's, so Large here is Large there
- * in proportion, whatever the screen.
- */
-@Composable
-private fun SubtitlePreview(style: SubtitleStyle, modifier: Modifier = Modifier) {
-    val s = LocalStrings.current
-    BoxWithConstraints(
-        modifier
-            // The cap before the fill: the other way round the fill has already made the width
-            // exact and the cap is ignored, which on a television drew a 16:9 frame the width of
-            // the whole column, taller than the screen has room for beside the rows.
-            .widthIn(max = 560.dp)
-            .fillMaxWidth()
-            .aspectRatio(16f / 9f)
-            .clip(RoundedCornerShape(Corner.Large))
-            .background(Brush.verticalGradient(listOf(Color(0xFF3A4A5C), Color(0xFF12161C)))),
-        contentAlignment = Alignment.BottomCenter,
-    ) {
-        val density = LocalDensity.current
-        val fontSize = with(density) { (maxHeight * style.fraction).toSp() }
-        M3Text(
-            s.settingsSubtitlePreview,
-            color = Color(style.colourArgb),
-            fontSize = fontSize,
-            textAlign = TextAlign.Center,
-            fontFamily = when (style.face) {
-                com.tmplayer.player.SubtitleFace.Default -> null
-                com.tmplayer.player.SubtitleFace.Serif -> androidx.compose.ui.text.font.FontFamily.Serif
-                com.tmplayer.player.SubtitleFace.Monospace -> androidx.compose.ui.text.font.FontFamily.Monospace
-            },
-            fontWeight = if (style.bold) androidx.compose.ui.text.font.FontWeight.Bold else androidx.compose.ui.text.font.FontWeight.Normal,
-            style = TextStyle(shadow = previewShadow(style)),
-            modifier = Modifier
-                .padding(bottom = maxHeight * style.bottomFraction, start = 12.dp, end = 12.dp)
-                .then(if (style.box) Modifier.background(Color(style.boxLevel.argb)) else Modifier)
-                .padding(horizontal = 6.dp, vertical = 2.dp),
-        )
-    }
-}
-
-/**
- * The edge as Compose can draw it in a preview: a tight dark halo for the outline, a soft offset
- * shadow, or nothing. With a box the box is the edge, as in the player.
- */
-private fun previewShadow(style: SubtitleStyle): Shadow? = when {
-    style.box -> null
-    style.edge == com.tmplayer.player.SubtitleEdge.Outline -> Shadow(Color.Black, blurRadius = 6f)
-    style.edge == com.tmplayer.player.SubtitleEdge.Shadow ->
-        Shadow(Color.Black.copy(alpha = 0.8f), offset = androidx.compose.ui.geometry.Offset(3f, 3f), blurRadius = 4f)
-    else -> null
-}
-
-/**
  * The signed in account at the top of Settings, above the cards, from the start: the picture, with
  * the name and @username beside it.
  */
@@ -3759,6 +3888,8 @@ private fun AccountHeader(account: com.tmplayer.data.Account) {
                     overflow = TextOverflow.Ellipsis,
                 )
             }
+            // The Supporter badge (T10b, the Google Play build): nothing for everyone else.
+            com.tmplayer.ui.components.SupporterBadge(Modifier.padding(top = 4.dp))
         }
     }
 }
@@ -4118,6 +4249,7 @@ private fun SubtitleStyleDialog(style: SubtitleStyle, onChange: (SubtitleStyle) 
                 .padding(bottom = 8.dp)
                 .widthIn(max = if (touch) 560.dp else 300.dp)
                 .align(Alignment.CenterHorizontally),
+            onPosition = { onChange(style.withPositionPercent(it)) },
         )
         ChoiceList {
             ChoiceSection(s.settingsSubtitleSize)
@@ -4129,16 +4261,16 @@ private fun SubtitleStyleDialog(style: SubtitleStyle, onChange: (SubtitleStyle) 
                     modifier = if (selected) Modifier.focusRequester(first) else Modifier,
                 ) { onChange(style.copy(size = size, sizePercent = 0)) }
             }
-            // The fine size beside the four presets (WP-29): 50 to 250 per cent in tens, from where the size is now.
-            val fine = com.tmplayer.i18n.Translator.messages.formatter.scalePercent(style.fineSizePercent)
-            ChoiceLine(
-                title = s.subtitlesSmaller, detail = fine, icon = TmIcons.Remove,
-                enabled = style.fineSizePercent > SubtitleStyle.SIZE_MIN,
-            ) { onChange(style.stepSize(-1)) }
-            ChoiceLine(
-                title = s.subtitlesLarger, detail = fine, icon = TmIcons.Add,
-                enabled = style.fineSizePercent < SubtitleStyle.SIZE_MAX_PERCENT,
-            ) { onChange(style.stepSize(1)) }
+            // The size as a slider beside the four presets (T15): 50 to 300 per cent, from where the size is now.
+            SubtitleSliderRow(
+                title = s.subtitlesSize,
+                value = style.fineSizePercent,
+                range = SubtitleStyle.SIZE_MIN..SubtitleStyle.SIZE_MAX_PERCENT,
+                figure = com.tmplayer.i18n.Translator.messages.formatter.scalePercent(style.fineSizePercent),
+                onChange = { onChange(style.withSizePercent(it)) },
+                step = SubtitleStyle.SIZE_STEP,
+                modifier = Modifier.padding(horizontal = 24.dp),
+            )
             ChoiceSection(s.subtitlesColour)
             com.tmplayer.player.SubtitleColour.entries.forEach { colour ->
                 ChoiceLine(title = colour.label, selected = colour == style.colour && style.customColour == 0) {
@@ -4175,9 +4307,19 @@ private fun SubtitleStyleDialog(style: SubtitleStyle, onChange: (SubtitleStyle) 
                         com.tmplayer.player.SubtitleBox.Medium -> s.settingsSubtitleBoxOn
                         else -> null
                     },
-                    selected = level == style.boxLevel,
-                ) { onChange(style.copy(boxLevel = level)) }
+                    selected = level.percent == style.boxOpacity,
+                ) { onChange(style.withBoxOpacity(level.percent)) }
             }
+            // The box's opacity as a slider, 0 to 100 per cent; the steps above are quick picks (T15).
+            SubtitleSliderRow(
+                title = s.subtitlesBoxDarkness,
+                value = style.boxOpacity,
+                range = 0..100,
+                figure = com.tmplayer.i18n.Translator.messages.formatter.scalePercent(style.boxOpacity),
+                onChange = { onChange(style.withBoxOpacity(it)) },
+                step = OPACITY_STEP,
+                modifier = Modifier.padding(horizontal = 24.dp),
+            )
             // The edge only matters without a box; with one, the box is what separates the text.
             if (!style.box) {
                 ChoiceSection(s.subtitlesEdge)
@@ -4186,6 +4328,17 @@ private fun SubtitleStyleDialog(style: SubtitleStyle, onChange: (SubtitleStyle) 
                         onChange(style.copy(edge = edge))
                     }
                 }
+                SubtitleSliderRow(
+                    title = s.subtitlesEdgeOpacity,
+                    value = style.edgeOpacity,
+                    range = 0..100,
+                    figure = com.tmplayer.i18n.Translator.messages.formatter.scalePercent(style.edgeOpacity),
+                    onChange = { onChange(style.withEdgeOpacity(it)) },
+                    step = OPACITY_STEP,
+                    enabled = style.edge != com.tmplayer.player.SubtitleEdge.None,
+                    hint = s.subtitlesEdgeOpacityHint,
+                    modifier = Modifier.padding(horizontal = 24.dp),
+                )
             }
             ChoiceSection(s.subtitlesFace)
             com.tmplayer.player.SubtitleFace.entries.forEach { face ->
@@ -4202,16 +4355,24 @@ private fun SubtitleStyleDialog(style: SubtitleStyle, onChange: (SubtitleStyle) 
                     onChange(style.copy(position = position, positionPercent = -1))
                 }
             }
-            // The fine height (WP-29): 0 to 30 per cent up from the bottom, by two.
-            val height = com.tmplayer.i18n.Translator.messages.formatter.scalePercent(style.positionNowPercent)
-            ChoiceLine(
-                title = s.subtitlesLower, detail = height, icon = TmIcons.Remove,
-                enabled = style.positionNowPercent > 0,
-            ) { onChange(style.stepPosition(-1)) }
-            ChoiceLine(
-                title = s.subtitlesHigher, detail = height, icon = TmIcons.Add,
-                enabled = style.positionNowPercent < SubtitleStyle.POSITION_MAX,
-            ) { onChange(style.stepPosition(1)) }
+            // The height as a slider (T15): from the very bottom (0) to the middle (50 per cent); the sample above can be dragged too.
+            SubtitleSliderRow(
+                title = s.subtitlesPosition,
+                value = style.positionNowPercent,
+                range = 0..SubtitleStyle.POSITION_MAX,
+                figure = com.tmplayer.i18n.Translator.messages.formatter.scalePercent(style.positionNowPercent),
+                onChange = { onChange(style.withPositionPercent(it)) },
+                step = SubtitleStyle.POSITION_STEP,
+                hint = s.subtitlesPositionHint,
+                modifier = Modifier.padding(horizontal = 24.dp),
+            )
+            // What no setting reaches: the video's own black bars (T15).
+            Text(
+                s.subtitlesBarsNote,
+                style = M3Theme.typography.bodySmall,
+                color = Tone.muted,
+                modifier = Modifier.padding(horizontal = 24.dp, vertical = 8.dp),
+            )
             // Last, and greyed out (still focusable) while the look is the default one.
             ChoiceLine(
                 title = s.subtitlesDefaultLook,
@@ -4223,6 +4384,9 @@ private fun SubtitleStyleDialog(style: SubtitleStyle, onChange: (SubtitleStyle) 
         FocusOnOpen(first)
     }
 }
+
+/** One press of a television's "More solid" or "More see-through", and a remote's step on an opacity slider. */
+private const val OPACITY_STEP = 10
 
 /** The groups of the television's Subtitle style, in the order of the phone's sheet. */
 private enum class StyleGroup { Size, Colour, Box, Edge, Font, Weight, Position, Reset }
@@ -4262,7 +4426,7 @@ private fun TvSubtitleStyle(style: SubtitleStyle, onChange: (SubtitleStyle) -> U
     fun now(g: StyleGroup): String? = when (g) {
         StyleGroup.Size -> if (style.sizePercent > 0) percent.scalePercent(style.fineSizePercent) else style.size.label
         StyleGroup.Colour -> if (style.customColour != 0) hex(style.customColour) else style.colour.label
-        StyleGroup.Box -> style.boxLevel.label
+        StyleGroup.Box -> percent.scalePercent(style.boxOpacity)
         StyleGroup.Edge -> style.edge.label
         StyleGroup.Font -> style.face.label
         StyleGroup.Weight -> if (style.bold) s.subtitlesWeightBold else s.subtitlesWeightRegular
@@ -4290,19 +4454,19 @@ private fun TvSubtitleStyle(style: SubtitleStyle, onChange: (SubtitleStyle) -> U
                             .onFocusChanged { if (it.isFocused) group = g }
                             .onPreviewKeyEvent { event ->
                                 if (event.key == towardsOptions) {
-                                    if (event.type == KeyEventType.KeyDown) runCatching { chosen.requestFocus() }
+                                    if (event.type == KeyEventType.KeyDown) { val _ = runCatching { chosen.requestFocus() } }
                                     true
                                 } else {
                                     false
                                 }
                             },
-                    ) { runCatching { chosen.requestFocus() } }
+                    ) { val _ = runCatching { chosen.requestFocus() } }
                 }
             },
             end = {
                 val toGroups = Modifier.onPreviewKeyEvent { event ->
                     if (event.key == towardsGroups) {
-                        if (event.type == KeyEventType.KeyDown) runCatching { groupFocus.getValue(open).requestFocus() }
+                        if (event.type == KeyEventType.KeyDown) { val _ = runCatching { groupFocus.getValue(open).requestFocus() } }
                         true
                     } else {
                         false
@@ -4334,13 +4498,13 @@ private fun TvSubtitleStyle(style: SubtitleStyle, onChange: (SubtitleStyle) -> U
                         SubtitleSize.entries.forEach { o ->
                             option(o.label, o == style.size && style.sizePercent == 0) { onChange(style.copy(size = o, sizePercent = 0)) }
                         }
-                        // The fine size beside the presets (WP-29): 50 to 250 per cent in tens.
+                        // The fine size beside the presets (WP-29): 50 to 300 per cent in tens.
                         val fine = percent.scalePercent(style.fineSizePercent)
                         option(s.subtitlesSmaller, null, detail = fine, icon = TmIcons.Remove, enabled = style.fineSizePercent > SubtitleStyle.SIZE_MIN, target = style.sizePercent > 0) {
-                            onChange(style.stepSize(-1))
+                            onChange(style.withSizePercent(style.fineSizePercent - SubtitleStyle.SIZE_STEP))
                         }
                         option(s.subtitlesLarger, null, detail = fine, icon = TmIcons.Add, enabled = style.fineSizePercent < SubtitleStyle.SIZE_MAX_PERCENT) {
-                            onChange(style.stepSize(1))
+                            onChange(style.withSizePercent(style.fineSizePercent + SubtitleStyle.SIZE_STEP))
                         }
                     }
                     StyleGroup.Colour -> {
@@ -4352,18 +4516,37 @@ private fun TvSubtitleStyle(style: SubtitleStyle, onChange: (SubtitleStyle) -> U
                             option(hex(argb), style.customColour == argb) { onChange(style.copy(customColour = argb)) }
                         }
                     }
-                    StyleGroup.Box -> com.tmplayer.player.SubtitleBox.entries.forEach { o ->
-                        option(
-                            o.label,
-                            o == style.boxLevel,
-                            detail = when (o) {
-                                com.tmplayer.player.SubtitleBox.Off -> s.settingsSubtitleBoxOff
-                                com.tmplayer.player.SubtitleBox.Medium -> s.settingsSubtitleBoxOn
-                                else -> null
-                            },
-                        ) { onChange(style.copy(boxLevel = o)) }
+                    StyleGroup.Box -> {
+                        com.tmplayer.player.SubtitleBox.entries.forEach { o ->
+                            option(
+                                o.label,
+                                o.percent == style.boxOpacity,
+                                detail = when (o) {
+                                    com.tmplayer.player.SubtitleBox.Off -> s.settingsSubtitleBoxOff
+                                    com.tmplayer.player.SubtitleBox.Medium -> s.settingsSubtitleBoxOn
+                                    else -> null
+                                },
+                            ) { onChange(style.withBoxOpacity(o.percent)) }
+                        }
+                        // The opacity in tens from where it is (T15), as the size has; a slider is a touch control.
+                        val fine = percent.scalePercent(style.boxOpacity)
+                        option(s.subtitlesLessOpaque, null, detail = fine, icon = TmIcons.Remove, enabled = style.boxOpacity > 0, target = com.tmplayer.player.SubtitleBox.entries.none { it.percent == style.boxOpacity }) {
+                            onChange(style.withBoxOpacity(style.boxOpacity - OPACITY_STEP))
+                        }
+                        option(s.subtitlesMoreOpaque, null, detail = fine, icon = TmIcons.Add, enabled = style.boxOpacity < 100) {
+                            onChange(style.withBoxOpacity(style.boxOpacity + OPACITY_STEP))
+                        }
                     }
-                    StyleGroup.Edge -> com.tmplayer.player.SubtitleEdge.entries.forEach { o -> option(o.label, o == style.edge) { onChange(style.copy(edge = o)) } }
+                    StyleGroup.Edge -> {
+                        com.tmplayer.player.SubtitleEdge.entries.forEach { o -> option(o.label, o == style.edge) { onChange(style.copy(edge = o)) } }
+                        val fine = percent.scalePercent(style.edgeOpacity)
+                        option(s.subtitlesLessOpaque, null, detail = fine, icon = TmIcons.Remove, enabled = style.edgeOpacity > 0 && style.edge != com.tmplayer.player.SubtitleEdge.None, target = style.edgePercent >= 0) {
+                            onChange(style.withEdgeOpacity(style.edgeOpacity - OPACITY_STEP))
+                        }
+                        option(s.subtitlesMoreOpaque, null, detail = fine, icon = TmIcons.Add, enabled = style.edgeOpacity < 100 && style.edge != com.tmplayer.player.SubtitleEdge.None) {
+                            onChange(style.withEdgeOpacity(style.edgeOpacity + OPACITY_STEP))
+                        }
+                    }
                     StyleGroup.Font -> com.tmplayer.player.SubtitleFace.entries.forEach { o -> option(o.label, o == style.face) { onChange(style.copy(face = o)) } }
                     StyleGroup.Weight -> {
                         option(s.subtitlesWeightRegular, !style.bold) { onChange(style.copy(bold = false)) }
@@ -4373,13 +4556,13 @@ private fun TvSubtitleStyle(style: SubtitleStyle, onChange: (SubtitleStyle) -> U
                         SubtitlePosition.entries.forEach { o ->
                             option(o.label, o == style.position && style.positionPercent < 0) { onChange(style.copy(position = o, positionPercent = -1)) }
                         }
-                        // The fine height (WP-29): 0 to 30 per cent up from the bottom.
+                        // The fine height (WP-29): 0 (the very bottom) to 50 per cent (the middle), by two.
                         val height = percent.scalePercent(style.positionNowPercent)
                         option(s.subtitlesLower, null, detail = height, icon = TmIcons.Remove, enabled = style.positionNowPercent > 0, target = style.positionPercent >= 0) {
-                            onChange(style.stepPosition(-1))
+                            onChange(style.withPositionPercent(style.positionNowPercent - SubtitleStyle.POSITION_STEP))
                         }
                         option(s.subtitlesHigher, null, detail = height, icon = TmIcons.Add, enabled = style.positionNowPercent < SubtitleStyle.POSITION_MAX) {
-                            onChange(style.stepPosition(1))
+                            onChange(style.withPositionPercent(style.positionNowPercent + SubtitleStyle.POSITION_STEP))
                         }
                     }
                     // Greyed out (still focusable) while the look is the default one.

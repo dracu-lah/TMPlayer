@@ -51,7 +51,14 @@ class FeedbackSender(
     private val upload: suspend (String) -> TitleUpload.Outcome,
     /** Sends a log report, or null where this build cannot (then "Add my logs" is not offered). */
     private val uploadLogs: (suspend (String) -> LogUpload.Outcome)? = null,
+    /** Sends screenshot number `n` (1 to 3) of the draft with this id, or null where this build cannot (then none are offered). */
+    private val uploadShot: (suspend (id: String, n: Int, shot: Shot) -> TitleUpload.Outcome)? = null,
+    /** Keeps the screenshots of the draft on the device, null where there is no folder to write to (then none are offered). */
+    private val shotStore: FeedbackShotStore? = null,
 ) {
+
+    /** Why the last pick did not add everything, said under the pictures. */
+    enum class ShotNote { Unreadable, TooLarge, TooMany }
 
     sealed interface State {
         data object Idle : State
@@ -59,17 +66,41 @@ class FeedbackSender(
         /** The stored draft is being read. */
         data object Opening : State
 
-        data class Editing(val draft: FeedbackDraft, val facts: Feedback.Facts, val problem: FeedbackReport.Problem? = null) : State
+        data class Editing(
+            val draft: FeedbackDraft,
+            val facts: Feedback.Facts,
+            val problem: FeedbackReport.Problem? = null,
+            /** The screenshots attached so far (at most [FeedbackShots.MAX_COUNT]), as they will be sent. */
+            val shots: List<Shot> = emptyList(),
+            val shotNote: ShotNote? = null,
+        ) : State
 
         /** The log report is being put together, before the review. */
         data class PreparingLogs(val draft: FeedbackDraft, val facts: Feedback.Facts) : State
 
-        data class Review(val draft: FeedbackDraft, val facts: Feedback.Facts, val report: FeedbackReport, val logs: LogsPreview?) : State
+        data class Review(
+            val draft: FeedbackDraft,
+            val facts: Feedback.Facts,
+            val report: FeedbackReport,
+            val logs: LogsPreview?,
+            /** The screenshots that go after the report, shown with it. */
+            val shots: List<Shot> = emptyList(),
+        ) : State
 
         data class Sending(val draft: FeedbackDraft, val facts: Feedback.Facts) : State
 
-        /** Filed: say [code]. [logsCode] is the log report's, when one went; [logsMissed] when it was wanted and could not go. */
-        data class Sent(val code: String, val logsCode: String?, val logsMissed: Boolean = false) : State
+        /**
+         * Filed: say [code]. [logsCode] is the log report's, when one went; [logsMissed] when it was wanted
+         * and could not go. [shotsSent] screenshots were taken, [shotsMissed] were refused (an inbox that
+         * does not know them yet, a picture it would not take): the words went either way.
+         */
+        data class Sent(
+            val code: String,
+            val logsCode: String?,
+            val logsMissed: Boolean = false,
+            val shotsSent: Int = 0,
+            val shotsMissed: Int = 0,
+        ) : State
 
         /** Kept on this device for later; [waitSeconds] above 0 when it was the inbox's limit. */
         data class Queued(val draft: FeedbackDraft, val facts: Feedback.Facts, val logs: LogsPreview?, val waitSeconds: Int = 0) : State
@@ -83,6 +114,12 @@ class FeedbackSender(
 
     /** Whether "Add my logs" can be offered at all. */
     val logsAvailable: Boolean get() = uploadLogs != null && buildLogs != null
+
+    /** Whether screenshots can be attached at all: an inbox that takes them and a folder to keep them in. */
+    val shotsAvailable: Boolean get() = uploadShot != null && shotStore != null
+
+    /** The screenshots of the draft being written, the same list the steps show. */
+    private var shots: List<Shot> = emptyList()
 
     private var job: Job? = null
 
@@ -107,8 +144,9 @@ class FeedbackSender(
                 stored.message.isBlank() && stored.pending == null -> stored.copy(kind = kind)
                 else -> stored
             }.let { if (!logsAvailable) it.copy(includeLogs = false) else it }
+            shots = if (shotsAvailable) runCatching { shotStore?.read(draft.id) }.getOrNull().orEmpty().take(FeedbackShots.MAX_COUNT) else emptyList()
             if (_state.value !is State.Opening) return@launch
-            _state.value = if (draft.pending != null) State.Queued(draft, facts, logs = null) else State.Editing(draft, facts)
+            _state.value = if (draft.pending != null || draft.filed != null) State.Queued(draft, facts, logs = null) else State.Editing(draft, facts, shots = shots)
         }
     }
 
@@ -124,8 +162,8 @@ class FeedbackSender(
             .let { if (!it.includeLogs) it.copy(logsCode = null) else it }
         val changed = next.kind != now.draft.kind || next.message != now.draft.message ||
             next.contact != now.draft.contact || next.includeLogs != now.draft.includeLogs
-        val fresh = if (changed && now.draft.pending != null) next.copy(id = FeedbackReport.newId(), pending = null) else next
-        _state.value = now.copy(draft = fresh, problem = now.problem?.let { FeedbackReport.problem(fresh.message, fresh.contact) })
+        val fresh = if (changed && (now.draft.pending != null || now.draft.filed != null)) next.fresh() else next
+        _state.value = now.copy(draft = fresh, problem = now.problem?.let { FeedbackReport.problem(fresh.message, fresh.contact) }, shotNote = null)
         if (fresh != now.draft) saveSoon()
     }
 
@@ -135,8 +173,55 @@ class FeedbackSender(
         saveJob = scope.launch {
             delay(SAVE_DELAY_MS)
             val editing = _state.value as? State.Editing ?: return@launch
-            runCatching { store.write(if (editing.draft.isBlank) null else editing.draft) }
+            keep(editing.draft)
         }
+    }
+
+    /** A draft changed after a try is a new one: a new id, and nothing of the old try (its report, its pictures sent) carries over. */
+    private fun FeedbackDraft.fresh(): FeedbackDraft =
+        copy(id = FeedbackReport.newId(), pending = null, filed = null, shotsDone = 0, shotsMissed = 0)
+
+    /** Writes the draft and its screenshots; a blank draft leaves nothing of either. */
+    private suspend fun keep(draft: FeedbackDraft) {
+        val _ = runCatching { store.write(if (draft.isBlank) null else draft) }
+        val pictures = shotStore ?: return
+        val _ = runCatching { if (draft.isBlank || shots.isEmpty()) pictures.clear() else pictures.write(draft.id, shots) }
+    }
+
+    /** What the viewer picked, in order: a null is a file that could not be read. Over three, or not a safe picture, is said under them. */
+    fun addShots(picked: List<Shot?>) {
+        val now = _state.value as? State.Editing ?: return
+        if (!shotsAvailable) return
+        var list = shots
+        var note: ShotNote? = null
+        for (item in picked) {
+            when {
+                item == null -> note = ShotNote.Unreadable
+                FeedbackShots.check(item.bytes) == FeedbackShots.Refusal.TooLarge -> note = ShotNote.TooLarge
+                FeedbackShots.check(item.bytes) != null -> note = ShotNote.Unreadable
+                list.any { it == item } -> Unit
+                list.size >= FeedbackShots.MAX_COUNT -> note = ShotNote.TooMany
+                else -> list = list + item
+            }
+        }
+        changeShots(now, list, note)
+    }
+
+    /** The picture at [index] of the form's list is taken away. */
+    fun removeShot(index: Int) {
+        val now = _state.value as? State.Editing ?: return
+        if (index !in shots.indices) return
+        changeShots(now, shots.filterIndexed { i, _ -> i != index }, null)
+    }
+
+    private fun changeShots(now: State.Editing, list: List<Shot>, note: ShotNote?) {
+        if (list == shots && note == now.shotNote) return
+        val changed = list != shots
+        // Pictures changed after a try: a new draft, like changed words.
+        val draft = if (changed && (now.draft.pending != null || now.draft.filed != null)) now.draft.fresh() else now.draft
+        shots = list
+        _state.value = now.copy(draft = draft, shots = list, shotNote = note)
+        if (changed) saveSoon()
     }
 
     private fun stopSaving() {
@@ -179,23 +264,23 @@ class FeedbackSender(
     var buildLogs: (suspend () -> String?)? = null
 
     private fun toReview(draft: FeedbackDraft, facts: Feedback.Facts, logs: LogsPreview?) {
-        val report = FeedbackReport.of(draft.id, draft.kind, draft.message, draft.contact, draft.logsToSend, facts)
+        val report = FeedbackReport.of(draft.id, draft.kind, draft.message, draft.contact, draft.logsToSend, facts, shots.size)
         _state.value = if (report == null) {
-            State.Editing(draft, facts, FeedbackReport.problem(draft.message, draft.contact) ?: FeedbackReport.Problem.Empty)
+            State.Editing(draft, facts, FeedbackReport.problem(draft.message, draft.contact) ?: FeedbackReport.Problem.Empty, shots)
         } else {
-            State.Review(draft, facts, report, logs)
+            State.Review(draft, facts, report, logs, shots)
         }
     }
 
     /** From the confirm step (or a queued or refused one) back to the form. */
     fun back() {
         _state.value = when (val now = _state.value) {
-            is State.Review -> State.Editing(now.draft, now.facts)
-            is State.Queued -> State.Editing(now.draft, now.facts)
-            is State.Refused -> State.Editing(now.draft, now.facts)
+            is State.Review -> State.Editing(now.draft, now.facts, shots = shots)
+            is State.Queued -> State.Editing(now.draft, now.facts, shots = shots)
+            is State.Refused -> State.Editing(now.draft, now.facts, shots = shots)
             is State.PreparingLogs -> {
                 job?.cancel()
-                State.Editing(now.draft, now.facts)
+                State.Editing(now.draft, now.facts, shots = shots)
             }
             else -> return
         }
@@ -210,7 +295,7 @@ class FeedbackSender(
         }
         // A queued draft from an earlier run that wanted logs has none built yet: back to the review, which builds and shows them.
         if (draft.includeLogs && draft.logsCode == null && logs == null && draft.pending != null && buildLogs != null && uploadLogs != null) {
-            _state.value = State.Editing(draft, facts)
+            _state.value = State.Editing(draft, facts, shots = shots)
             review(scope)
             return
         }
@@ -222,12 +307,15 @@ class FeedbackSender(
         var draft = start
         var logsMissed = false
         val sendLogs = uploadLogs
-        if (draft.includeLogs && draft.logsCode == null && logs != null && sendLogs != null) {
+        if (draft.filed != null) {
+            // The report is in the inbox already: only its screenshots are left, and the logs are not sent again.
+            logsMissed = draft.includeLogs && draft.logsCode == null
+        } else if (draft.includeLogs && draft.logsCode == null && logs != null && sendLogs != null) {
             when (val got = sendLogs(logs.text)) {
                 is LogUpload.Outcome.Sent -> {
                     // Kept the moment it exists: a cancel or a kill from here never sends the logs twice.
                     draft = draft.copy(logsCode = got.code)
-                    runCatching { store.write(draft) }
+                    val _ = runCatching { store.write(draft) }
                     if (_state.value is State.Sending) _state.value = State.Sending(draft, facts)
                 }
                 is LogUpload.Outcome.SlowDown -> return queue(draft, facts, logs, got.retryAfterSeconds)
@@ -238,40 +326,100 @@ class FeedbackSender(
         } else if (draft.includeLogs && draft.logsCode == null) {
             logsMissed = true
         }
-        val report = FeedbackReport.of(draft.id, draft.kind, draft.message, draft.contact, draft.logsToSend, facts)
-        if (report == null) {
-            _state.value = State.Editing(draft, facts, FeedbackReport.problem(draft.message, draft.contact) ?: FeedbackReport.Problem.Empty)
-            return
-        }
-        // Kept before it goes: the app killed while sending sends it at the next start, under the same id.
-        draft = draft.copy(pending = report.toJson())
-        runCatching { store.write(draft) }
-        // The window's step holds it too, so a Cancel now keeps it queued rather than writing it back without.
-        if (_state.value is State.Sending) _state.value = State.Sending(draft, facts)
-        val outcome = upload(report.toJson())
-        when {
-            outcome is TitleUpload.Outcome.Sent -> {
-                runCatching { store.write(null) }
-                _state.value = State.Sent(outcome.code, draft.logsToSend, logsMissed)
+        var code = draft.filed
+        if (code == null) {
+            val report = FeedbackReport.of(draft.id, draft.kind, draft.message, draft.contact, draft.logsToSend, facts, shots.size)
+            if (report == null) {
+                _state.value = State.Editing(draft, facts, FeedbackReport.problem(draft.message, draft.contact) ?: FeedbackReport.Problem.Empty, shots)
+                return
             }
-            // No status at all (a redirect not followed, a captive portal): the line, not the report.
-            TitleUpload.worthRetrying(outcome) || (outcome as? TitleUpload.Outcome.Failed)?.status == 0 -> queue(draft, facts, logs, (outcome as? TitleUpload.Outcome.SlowDown)?.retryAfterSeconds ?: 0)
-            else -> {
-                val status = (outcome as? TitleUpload.Outcome.Failed)?.status ?: 0
-                val kept = draft.copy(pending = null)
-                runCatching { store.write(kept) }
-                _state.value = State.Refused(kept, facts, status)
+            // Kept before it goes: the app killed while sending sends it at the next start, under the same id.
+            draft = draft.copy(pending = report.toJson())
+            keep(draft)
+            // The window's step holds it too, so a Cancel now keeps it queued rather than writing it back without.
+            if (_state.value is State.Sending) _state.value = State.Sending(draft, facts)
+            val outcome = upload(report.toJson())
+            when {
+                outcome is TitleUpload.Outcome.Sent -> code = outcome.code
+                // No status at all (a redirect not followed, a captive portal): the line, not the report.
+                TitleUpload.worthRetrying(outcome) || (outcome as? TitleUpload.Outcome.Failed)?.status == 0 -> return queue(draft, facts, logs, (outcome as? TitleUpload.Outcome.SlowDown)?.retryAfterSeconds ?: 0)
+                else -> {
+                    val status = (outcome as? TitleUpload.Outcome.Failed)?.status ?: 0
+                    val kept = draft.copy(pending = null)
+                    val _ = runCatching { store.write(kept) }
+                    _state.value = State.Refused(kept, facts, status)
+                    return
+                }
+            }
+            // Filed: what is left is only its screenshots, which never send the words again.
+            draft = draft.copy(pending = null, filed = code)
+            if (shots.isNotEmpty()) {
+                val _ = runCatching { store.write(draft) }
+                if (_state.value is State.Sending) _state.value = State.Sending(draft, facts)
+            }
+        }
+        val list = shots
+        when (val got = sendShots(draft, list) { next -> progress(next, facts) }) {
+            is ShotsRun.Wait -> return queue(got.draft, facts, logs, got.seconds)
+            is ShotsRun.Done -> {
+                finish()
+                _state.value = State.Sent(code, draft.logsToSend, logsMissed, shotsSent = list.size - got.draft.shotsMissed, shotsMissed = got.draft.shotsMissed)
             }
         }
     }
 
+    /** Keeps what the screenshots have come to, in the store and in the step, so a cancel or a kill from here sends only the rest. */
+    private suspend fun progress(draft: FeedbackDraft, facts: Feedback.Facts) {
+        val _ = runCatching { store.write(draft) }
+        if (_state.value is State.Sending) _state.value = State.Sending(draft, facts)
+    }
+
+    private sealed interface ShotsRun {
+        data class Done(val draft: FeedbackDraft) : ShotsRun
+        data class Wait(val draft: FeedbackDraft, val seconds: Int) : ShotsRun
+    }
+
+    /**
+     * Sends the screenshots of a filed [start] from the first the inbox has not taken, one request each,
+     * in order. A line that is down or a limit stops and waits (the report stays filed, the rest goes
+     * on the next try); a picture the inbox will never take (an inbox that does not know the route, a
+     * refusal) is counted as missed and the rest go on.
+     */
+    private suspend fun sendShots(start: FeedbackDraft, list: List<Shot>, onProgress: suspend (FeedbackDraft) -> Unit): ShotsRun {
+        var draft = start
+        val send = uploadShot
+        var index = draft.shotsDone
+        while (index < list.size) {
+            val shot = list[index]
+            val outcome = if (send == null) TitleUpload.Outcome.Failed(404) else send(draft.id, index + 1, shot)
+            when {
+                outcome is TitleUpload.Outcome.Sent -> Unit
+                TitleUpload.worthRetrying(outcome) || (outcome as? TitleUpload.Outcome.Failed)?.status == 0 ->
+                    return ShotsRun.Wait(draft, (outcome as? TitleUpload.Outcome.SlowDown)?.retryAfterSeconds ?: 0)
+                else -> draft = draft.copy(shotsMissed = draft.shotsMissed + 1)
+            }
+            index++
+            draft = draft.copy(shotsDone = index)
+            onProgress(draft)
+        }
+        return ShotsRun.Done(draft)
+    }
+
+    /** Everything of a sent report leaves the device: the draft, its pictures and the list in memory. */
+    private suspend fun finish() {
+        shots = emptyList()
+        val _ = runCatching { store.write(null) }
+        val _ = runCatching { shotStore?.clear() }
+    }
+
     private suspend fun queue(draft: FeedbackDraft, facts: Feedback.Facts, logs: LogsPreview?, wait: Int) {
-        val kept = if (draft.pending == null) {
-            draft.copy(pending = FeedbackReport.of(draft.id, draft.kind, draft.message, draft.contact, draft.logsToSend, facts)?.toJson())
+        // A filed report is never queued again: only its pictures wait.
+        val kept = if (draft.pending == null && draft.filed == null) {
+            draft.copy(pending = FeedbackReport.of(draft.id, draft.kind, draft.message, draft.contact, draft.logsToSend, facts, shots.size)?.toJson())
         } else {
             draft
         }
-        runCatching { store.write(kept) }
+        keep(kept)
         _state.value = State.Queued(kept, facts, logs, wait)
     }
 
@@ -304,11 +452,11 @@ class FeedbackSender(
         job = null
         stopSaving()
         _state.value = State.Idle
-        scope.launch { runCatching { store.write(null) } }
+        scope.launch { finish() }
     }
 
     private fun persist(scope: CoroutineScope, draft: FeedbackDraft) {
-        scope.launch { runCatching { store.write(if (draft.isBlank) null else draft) } }
+        scope.launch { keep(draft) }
     }
 
     /**
@@ -319,10 +467,23 @@ class FeedbackSender(
     suspend fun flush() {
         if (_state.value !is State.Idle) return
         val draft = runCatching { store.read() }.getOrNull() ?: return
-        val pending = draft.pending ?: return
-        if (draft.includeLogs && draft.logsCode == null) return
-        val outcome = upload(pending)
-        if (outcome is TitleUpload.Outcome.Sent && _state.value is State.Idle) runCatching { store.write(null) }
+        if (draft.includeLogs && draft.logsCode == null && draft.filed == null) return
+        var current = draft
+        if (current.filed == null) {
+            val pending = current.pending ?: return
+            val outcome = upload(pending)
+            if (outcome !is TitleUpload.Outcome.Sent) return
+            current = current.copy(pending = null, filed = outcome.code)
+        }
+        // The pictures that were announced, from the folder: whatever of them is still there goes, the rest is counted missed by the inbox's file only.
+        val list = if (shotsAvailable) runCatching { shotStore?.read(current.id) }.getOrNull().orEmpty() else emptyList()
+        if (list.isNotEmpty()) {
+            if (_state.value !is State.Idle) return
+            val _ = runCatching { store.write(current) }
+            val got = sendShots(current, list) { next -> if (_state.value is State.Idle) { val _ = runCatching { store.write(next) } } }
+            if (got is ShotsRun.Wait) return
+        }
+        if (_state.value is State.Idle) finish()
     }
 
     companion object {
@@ -349,7 +510,13 @@ object FeedbackReports {
      * Starts the process's sender over [store] and the build's [address]. [buildLogs] puts the log
      * report together on this platform (null: "Add my logs" is not offered). Safe to call again.
      */
-    fun install(store: FeedbackDraftStore, address: String?, buildLogs: (suspend () -> String?)? = null) {
+    fun install(
+        store: FeedbackDraftStore,
+        address: String?,
+        buildLogs: (suspend () -> String?)? = null,
+        /** Where the pictures of a draft are kept; null (a platform with no picker, or no folder) offers no screenshots. */
+        shotStore: FeedbackShotStore? = null,
+    ) {
         val url = LogUpload.feedbackUrl(address)
         val reportUrl = address?.trim()
         sender = url?.let { target ->
@@ -357,6 +524,11 @@ object FeedbackReports {
                 store = store,
                 upload = { text -> LogUploader.sendFeedback(target, text) },
                 uploadLogs = if (buildLogs != null && reportUrl != null) ({ text -> LogUploader.send(reportUrl, text) }) else null,
+                uploadShot = if (shotStore != null) ({ id, n, shot ->
+                    val to = LogUpload.feedbackShotUrl(address, id, n)
+                    if (to == null) TitleUpload.Outcome.Failed(400) else LogUploader.sendFeedbackShot(to, shot)
+                }) else null,
+                shotStore = shotStore,
             ).also { it.buildLogs = buildLogs }
         }
     }
@@ -368,7 +540,7 @@ object FeedbackReports {
         val current = sender ?: return
         Background.scope.launch {
             delay(FLUSH_DELAY_MS)
-            runCatching { current.flush() }
+            val _ = runCatching { current.flush() }
         }
     }
 }

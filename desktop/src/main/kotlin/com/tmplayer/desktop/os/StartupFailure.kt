@@ -46,7 +46,7 @@ object StartupFailure {
     fun report(error: Throwable): Nothing {
         if (reported) AppExit.now(1)
         reported = true
-        runCatching {
+        val _ = runCatching {
             System.err.println("E/Startup: TMPlayer could not start")
             error.printStackTrace()
             System.err.flush()
@@ -54,7 +54,7 @@ object StartupFailure {
         // Sent and flushed before the dialog with the crash reports switch on, written down for the
         // next start otherwise (CP102g): the dialog can sit unanswered, and the exit after it halts.
         com.tmplayer.desktop.DesktopCrashReports.beforeStartupFailure(error)
-        runCatching {
+        val _ = runCatching {
             val trace = StringWriter().also { error.printStackTrace(PrintWriter(it)) }.toString()
             val log = DesktopLog.file?.let { "\n\nThe full log is in $it" }.orEmpty()
             val newer = "\n\nA newer version may already fix this: ${SelfUpdate.DOWNLOAD_PAGE}"

@@ -103,7 +103,7 @@ class PromoPlayerActivity : FragmentActivity(), TrackPickerHost {
         findViewById<View>(R.id.status_overlay).visibility = View.GONE
         findViewById<FrameLayout>(R.id.playback_container).addView(
             ImageView(this).apply {
-                setImageResource(R.drawable.demo_coast)
+                setImageResource(R.drawable.promo_harbour_lines_backdrop)
                 scaleType = ImageView.ScaleType.CENTER_CROP
             },
         )
@@ -127,8 +127,22 @@ class PromoPlayerActivity : FragmentActivity(), TrackPickerHost {
             onPlayEpisode = {},
             onEpisodes = { openPromoEpisodes() },
         )
+        // The TV's wall clock reads the device's time, so a capture would carry whatever minute it
+        // was taken; this pins the controls' clock to 9:30, the time the Play shots' status bars
+        // show (Android's marketing time).
+        findViewById<android.widget.TextView>(R.id.controls_clock)?.let { clock ->
+            val pinned = "9:30"
+            clock.text = pinned
+            clock.addTextChangedListener(object : android.text.TextWatcher {
+                override fun beforeTextChanged(s: CharSequence?, start: Int, count: Int, after: Int) = Unit
+                override fun onTextChanged(s: CharSequence?, start: Int, before: Int, count: Int) = Unit
+                override fun afterTextChanged(s: android.text.Editable?) {
+                    if (s?.toString() != pinned) clock.text = pinned
+                }
+            })
+        }
         controls.setEpisodesAvailable(true)
-        controls.setTitle("The Coast", "S01E04 · Nature Channel · 1.4 GB")
+        controls.setTitle("The Coast", "S01E04 · Nature Videos · 1.4 GB")
         controls.setEpisodes(demoEpisode(3), demoEpisode(5), L.playerPreviousUp("S01E03"), L.playerNextUp("S01E05"), "S01E03", "S01E05")
         controls.timeoutMs = 0
         // `--ez trickplay true`: scrub thumbnails from a fake download of the first 1,520 seconds,
@@ -380,7 +394,7 @@ class PromoPlayerActivity : FragmentActivity(), TrackPickerHost {
      */
     private class PromoThumbnails(private val activity: FragmentActivity) : com.tmplayer.player.ScrubThumbnails {
         private val pictures = intArrayOf(
-            R.drawable.demo_coast, R.drawable.demo_forest, R.drawable.demo_workshop,
+            R.drawable.promo_harbour_lines_backdrop, R.drawable.demo_forest, R.drawable.demo_workshop,
             R.drawable.demo_kitchen, R.drawable.demo_birthday, R.drawable.demo_tutorial,
         )
         private val size = 1_400_000_000L

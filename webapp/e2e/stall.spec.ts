@@ -27,7 +27,7 @@ async function prepare(page: Page, layout: string | null) {
                 open.onerror = () => reject(open.error)
                 open.onsuccess = () => {
                     const tx = open.result.transaction('kv', 'readwrite')
-                    tx.objectStore('kv').put({ sizeMin: 0 }, 'settings')
+                    tx.objectStore('kv').put({ sizeMin: 0, sizeChosen: true }, 'settings')
                     tx.oncomplete = () => (open.result.close(), resolve())
                 }
             }),
@@ -83,31 +83,34 @@ for (const form of FORMS) {
             await expect(page.locator('.pc-status')).toHaveCount(0)
         })
 
-        test('a chunk that comes late (a slow line) is not called a stall, and the video plays when it is in', async ({ page, context }) => {
-            await fakeCase(context, 'late')
-            await page.clock.install()
-            await prepare(page, form.layout)
-            await openClips(page)
-            await openCard(page, 'Native Clip')
-            // Past the 10 s that would have shown the sheet, while the read is still out (it answers after 6 s of real time).
-            await page.clock.runFor(14_000)
-            await expect(page.locator('.pc-status')).toHaveCount(0)
-            await playsPast(page, 0.5)
-        })
+        // The rules are src/player/openStall.test.ts and src/tg/flood.test.ts: the wiring runs on the desktop only.
+        if (form.name === 'desktop-1280') {
+            test('a chunk that comes late (a slow line) is not called a stall, and the video plays when it is in', async ({ page, context }) => {
+                await fakeCase(context, 'late')
+                await page.clock.install()
+                await prepare(page, form.layout)
+                await openClips(page)
+                await openCard(page, 'Native Clip')
+                // Past the 10 s that would have shown the sheet, while the read is still out (it answers after 6 s of real time).
+                await page.clock.runFor(14_000)
+                await expect(page.locator('.pc-status')).toHaveCount(0)
+                await playsPast(page, 0.5)
+            })
 
-        test('Telegram asking to wait is said with how long, and it carries on by itself', async ({ page, context }) => {
-            await fakeCase(context, 'flood:40')
-            await page.clock.install()
-            await prepare(page, form.layout)
-            await openClips(page)
-            await openCard(page, 'Native Clip')
-            await untilSheet(page)
-            const sheet = page.locator('.pc-status')
-            await expect(sheet.getByText(/Too many requests went out from this device in a short time, so the app is pausing for \d+ seconds\. It carries on by itself\./)).toBeVisible()
-            await expect(sheet.getByRole('button', { name: 'Try again' })).toBeVisible()
-            await expect(sheet.getByRole('button', { name: 'Go back' })).toBeVisible()
-            await shot(page, `${form.name}-flood-wait`)
-        })
+            test('Telegram asking to wait is said with how long, and it carries on by itself', async ({ page, context }) => {
+                await fakeCase(context, 'flood:40')
+                await page.clock.install()
+                await prepare(page, form.layout)
+                await openClips(page)
+                await openCard(page, 'Native Clip')
+                await untilSheet(page)
+                const sheet = page.locator('.pc-status')
+                await expect(sheet.getByText(/Too many requests went out from this device in a short time, so the app is pausing for \d+ seconds\. It carries on by itself\./)).toBeVisible()
+                await expect(sheet.getByRole('button', { name: 'Try again' })).toBeVisible()
+                await expect(sheet.getByRole('button', { name: 'Go back' })).toBeVisible()
+                await shot(page, `${form.name}-flood-wait`)
+            })
+        }
 
         test('a banner after 20 s of a held line, Retry answers, a blink does not clear it', async ({ page, context }) => {
             await page.clock.install()
@@ -162,6 +165,8 @@ test.describe('the banner and the offline line, apart', () => {
         await page.clock.runFor(40_000)
         await expect(page.locator('.offline-line')).toBeVisible()
         await expect(banner(page)).toHaveCount(0)
+        // And no "Connecting…" status line beside the offline line.
+        await expect(page.locator('.work-status.pill .work-status-line')).toHaveCount(0)
         await context.setOffline(false)
     })
 

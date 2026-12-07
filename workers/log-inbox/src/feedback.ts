@@ -4,7 +4,8 @@
    One JSON object, the app's FeedbackReport:
      {"v":1,"id":"<32 hex>","kind":"problem"|"feature","message":"...","contact":"...",
       "logs":"TMP-7K3Q","app":{"version":"...","platform":"...","device":"...","language":"..."}}
-   Only id, kind and message are needed. "contact" is there only when the viewer typed one, "logs"
+   Only id, kind and message are needed. "shots" (0 to 3) says how many screenshots follow, each
+   one POST to /v1/feedback/image (shots.ts), only after this report is filed. "contact" is there only when the viewer typed one, "logs"
    only when they ticked "Add my logs" (the code of a report they sent to /v1/report first).
 
    Nothing here trusts the text: every field has its type and its cap checked, control characters
@@ -28,6 +29,9 @@ export const MAX_FEEDBACK_BYTES = 16 * 1024
 export const MAX_MESSAGE = 4000
 export const MAX_CONTACT = 120
 export const MAX_FACT = 160
+
+/** Matches MAX_SHOTS in shots.ts (kept here so feedback.ts does not import it: shots.ts imports this file). */
+const MAX_SHOT_COUNT = 3
 
 export const KINDS = ['problem', 'feature'] as const
 export type Kind = (typeof KINDS)[number]
@@ -54,6 +58,8 @@ export interface Feedback {
   message: string
   contact: string | null
   logs: string | null
+  /** How many screenshots the app will send after this report (0 to 3); they arrive at shots.ts. */
+  shots: number
   facts: Facts
 }
 
@@ -104,6 +110,8 @@ export function parseFeedback(text: string): Parsed {
   if (message.length > MAX_MESSAGE) return { ok: false, error: 'message_too_long' }
   const contact = oneLine(o.contact, MAX_CONTACT) || null
   const logs = typeof o.logs === 'string' && LOG_CODE.test(o.logs) ? o.logs : null
+  // Older apps send none. A number outside 0 to 3 is not believed: it counts as none.
+  const shots = typeof o.shots === 'number' && Number.isInteger(o.shots) && o.shots >= 0 && o.shots <= MAX_SHOT_COUNT ? o.shots : 0
   const app = typeof o.app === 'object' && o.app !== null && !Array.isArray(o.app) ? (o.app as Record<string, unknown>) : {}
   const facts: Facts = {
     version: oneLine(app.version, 40),
@@ -111,7 +119,7 @@ export function parseFeedback(text: string): Parsed {
     device: oneLine(app.device, MAX_FACT),
     language: oneLine(app.language, 20),
   }
-  return { ok: true, feedback: { id: o.id, kind: o.kind as Kind, message, contact, logs, facts } }
+  return { ok: true, feedback: { id: o.id, kind: o.kind as Kind, message, contact, logs, shots, facts } }
 }
 
 /**
@@ -142,6 +150,7 @@ export function render(f: Feedback, code: string): string {
     `App language: ${f.facts.language || 'unknown'}`,
     `Logs: ${f.logs ?? 'none'}`,
     `Reply to: ${f.contact ?? 'none given'}`,
+    `Screenshots: ${f.shots === 0 ? 'none' : `${f.shots} (separate files under this code)`}`,
     '',
     f.message,
     '',

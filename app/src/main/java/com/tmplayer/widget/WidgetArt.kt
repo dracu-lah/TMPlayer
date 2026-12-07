@@ -144,7 +144,7 @@ object WidgetArt {
 
     /** Deletes every picture but [keep]'s (all of them for null), and any half copy left by a crash. */
     fun prune(context: Context, keep: String?) {
-        runCatching {
+        val _ = runCatching {
             val kept = keep?.let { fileFor(context, it).name }
             dir(context).listFiles()?.forEach { file -> if (file.name != kept) file.delete() }
         }

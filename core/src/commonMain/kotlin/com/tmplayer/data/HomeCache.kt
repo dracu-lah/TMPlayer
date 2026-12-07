@@ -22,8 +22,11 @@ import java.util.Base64
  * ([Td.fileIdFits]). Telegram's lighter copies and seek thumbnails are left out; the refresh a
  * moment later brings them back.
  *
- * One JSON file, written whole through a temporary file, read once per process. Forgotten on sign
- * out ([clear]), since it is one account's videos.
+ * One JSON file, written whole through a temporary file (a write cut short leaves the old file
+ * as it was), read once per process, capped to what the first screen needs ([HomeCacheRules]).
+ * Forgotten on sign out ([clear]) and when Telegram says the session is gone, since it is one
+ * account's videos; each profile has its own file, and it never travels in a backup or the sync
+ * file (it is the device's, like the other caches).
  */
 object HomeCache {
 
@@ -40,8 +43,8 @@ object HomeCache {
             val base = file ?: return@onPurge
             val doomed = Accounts.scopedFile(base, folder.ifEmpty { null })
             synchronized(this) {
-                runCatching { doomed.delete() }
-                runCatching { File(doomed.path + ".tmp").delete() }
+                val _ = runCatching { doomed.delete() }
+                val _ = runCatching { File(doomed.path + ".tmp").delete() }
                 if (readFor?.folder == folder.ifEmpty { null }) readFor = null
             }
         }
@@ -86,13 +89,29 @@ object HomeCache {
         synchronized(this) {
             val stamp = Accounts.stamp
             if (readFor == stamp) return memory
-            memory = runCatching {
-                file?.let { Accounts.scopedFile(it, stamp) }?.takeIf { it.isFile }?.readText()?.let(::decode)?.copy(stamp = stamp)
-            }.getOrNull()
+            val target = file?.let { Accounts.scopedFile(it, stamp) }
+            val text = runCatching { target?.takeIf { it.isFile }?.readText() }.getOrNull()
+            memory = text?.let { runCatching { decode(it) }.getOrNull() }?.copy(stamp = stamp)
             readFor = stamp
+            if (target != null) PerfLog.note(readLine(memory, text, stamp))
             return memory
         }
     }
+
+    /** What [load] found, for `adb logcat -s tm-perf`: once per process and profile. */
+    private fun readLine(read: Snapshot?, text: String?, stamp: AccountStamp): String {
+        val profile = stamp.folder ?: "main"
+        return when {
+            text == null -> "home snapshot read: none for profile $profile"
+            read == null -> "home snapshot read: unreadable (${text.length} chars) for profile $profile"
+            else -> "home snapshot read (${describe(read)}, saved ${(System.currentTimeMillis() - read.savedAt) / 1_000} s ago) for profile $profile"
+        }
+    }
+
+    /** "7 chats, videos 12 12 8, recent 20, art 5": each row's count in Home's order. */
+    private fun describe(snapshot: Snapshot): String =
+        "${snapshot.loaded.size} chats, videos ${snapshot.loaded.values.joinToString(" ") { it.size.toString() }.ifEmpty { "none" }}, " +
+            "recent ${snapshot.recent?.size?.toString() ?: "none"}, art ${snapshot.art.size}"
 
     /** Reads the file now, off the main thread, so Home's first frame finds it in memory. */
     fun preload() {
@@ -100,38 +119,64 @@ object HomeCache {
     }
 
     /**
-     * Writes [snapshot] over the last one of its own profile. Skipped when nothing changed, and
+     * Writes [whole] over the last one of its own profile. Skipped when nothing changed or nothing
+     * is left to draw once [HomeCacheRules.capped] has dropped the empty rows, and
      * dropped when its profile is no longer the open one: checked under the lock the write holds,
      * and the file is the snapshot's profile's, never the one open at the moment of writing.
      */
-    fun save(snapshot: Snapshot) {
+    fun save(whole: Snapshot) {
         val base = file ?: return
+        // Only what the first screen needs ([HomeCacheRules.capped]): a big account reads and
+        // writes as little as a small one.
+        val snapshot = HomeCacheRules.capped(whole)
+        // Nothing worth drawing (only rows still unanswered): the last good copy stays.
+        if (snapshot.isEmpty) {
+            PerfLog.note("home snapshot not saved: empty")
+            return
+        }
         val before = memory
         if (before != null && before.stamp == snapshot.stamp && before.loaded == snapshot.loaded && before.recent == snapshot.recent &&
             before.partial == snapshot.partial && before.art == snapshot.art && before.chats == snapshot.chats
         ) {
+            PerfLog.note("home snapshot not saved: unchanged")
             return
         }
         synchronized(this) {
-            if (!snapshot.stamp.isCurrent) return
+            if (!snapshot.stamp.isCurrent) {
+                PerfLog.note("home snapshot not saved: stale profile ${snapshot.stamp.folder ?: "main"}")
+                return
+            }
             memory = snapshot
             readFor = snapshot.stamp
             val target = Accounts.scopedFile(base, snapshot.stamp)
-            runCatching {
+            val written = runCatching {
                 target.parentFile?.mkdirs()
                 val temp = File(target.parentFile, target.name + ".tmp")
                 temp.writeText(encode(snapshot))
-                if (!temp.renameTo(target)) {
-                    target.delete()
+                temp.renameTo(target) || run {
+                    val _ = target.delete()
                     temp.renameTo(target)
                 }
             }
+            if (!written.getOrDefault(false)) {
+                PerfLog.note("home snapshot not saved: ${written.exceptionOrNull()?.javaClass?.simpleName ?: "rename failed"}")
+                return
+            }
+        }
+        PerfLog.note("home snapshot saved (${describe(snapshot)})")
+    }
+
+    /** Drops what was read, so the next [load] reads the file again: a new process, in a test. */
+    fun clearMemoryForTest() {
+        synchronized(this) {
+            memory = null
+            readFor = null
         }
     }
 
     /** Forgets the open profile's, on the disk and in memory: for sign out. */
     fun clear() {
-        synchronized(this) {
+        val _ = synchronized(this) {
             val stamp = Accounts.stamp
             memory = null
             readFor = stamp

@@ -219,16 +219,21 @@ internal fun HomePane(
     onRetryRows: () -> Unit = {},
     /** Retry on the foot's slow line: Home's rows asked again in place. */
     onRefresh: () -> Unit = {},
+    /** Whether the device has no network at all: only then does an empty Home stop waiting for its rows ([HomeWait]). */
+    noNetwork: kotlinx.coroutines.flow.Flow<Boolean> = HomeWait.noNetwork,
 ) {
     val s = LocalStrings.current
     val touch = isTouch()
     // Offline (R4): a press on a card that cannot play with no line opens its page, which says so,
     // instead of starting something that fails after the press.
     val offlineHome = LocalOfflineHome.current
-    val onPlay = remember(offlineHome, onPlay, onDetails) { offlineHome.gate(onPlay, onDetails) }
-    val onPlayNow = remember(offlineHome, onPlayNow, onDetails) { offlineHome.gate(onPlayNow, onDetails) }
-    val onResume = remember(offlineHome, onResume, onDetails) { offlineHome.gateResume(onResume, onDetails) }
-    val onOpenWatchLater = remember(offlineHome, onOpenWatchLater, onDetails) { offlineHome.gateLater(onOpenWatchLater, onDetails) }
+    // Home drawn from the disk before Telegram is ready (EarlyHome): a press waits for it, the
+    // offline gate then decides as it would on a live Home. Read at the press, so nothing recomposes.
+    val onDetails = remember(onDetails) { HomeWarmup.gate(onDetails) }
+    val onPlay = remember(offlineHome, onPlay, onDetails) { HomeWarmup.gate(offlineHome.gate(onPlay, onDetails)) }
+    val onPlayNow = remember(offlineHome, onPlayNow, onDetails) { HomeWarmup.gate(offlineHome.gate(onPlayNow, onDetails)) }
+    val onResume = remember(offlineHome, onResume, onDetails) { HomeWarmup.gateResume(offlineHome.gateResume(onResume, onDetails)) }
+    val onOpenWatchLater = remember(offlineHome, onOpenWatchLater, onDetails) { HomeWarmup.gateLater(offlineHome.gateLater(onOpenWatchLater, onDetails)) }
     // On a phone the page runs up under the status bar (see LocalUnderStatusBar).
     val under = if (touch) LocalUnderStatusBar.current else 0.dp
     if (rows.isEmpty() && allOff) {
@@ -248,28 +253,33 @@ internal fun HomePane(
             }
         }
         // The remote lands on the one thing there is to press, unless the top bar holds it.
-        if (!touch) LaunchedEffect(Unit) { if (mayTakeFocus()) runCatching { focus.requestFocus() } }
+        if (!touch) LaunchedEffect(Unit) { if (mayTakeFocus()) { val _ = runCatching { focus.requestFocus() } } }
         return
     }
     if (rows.isEmpty()) {
         LaunchedEffect(Unit) { HomeFirstPaint.markReady() }
-        // Rows still being built: the page's heading over a blank page, not the first run's card.
-        // A list of the chats' videos that never comes back gives way to the card after a while,
-        // so a first run without a connection still says what to do.
-        var waitedOut by remember { mutableStateOf(false) }
+        // Rows still being built: the placeholders, not the first run's card. Telegram slow,
+        // however slow (a TV stick took up to 35 s for its first rows, 2026-12-07), never gives way
+        // to the card; only a device with no network does, after a while, so a first run offline
+        // still says what to do ([HomeWait]).
         // Offline, the rows are also held till the download index and watch cache have been read.
         val held = !rowsReady || !LocalOfflineHome.current.settled
-        if (held) LaunchedEffect(Unit) {
-            kotlinx.coroutines.delay(ROWS_WAIT_MS)
-            waitedOut = true
-        }
-        if (held && !waitedOut) {
+        val givenUp by remember(held, noNetwork) {
+            if (held) HomeWait.givenUp(noNetwork) else kotlinx.coroutines.flow.flowOf(false)
+        }.collectAsState(initial = false)
+        if (held && !givenUp) {
+            // Why the placeholders and not rows, once each time they come up (`adb logcat -s tm-perf`):
+            // no rows handed to Home yet, and whether it waits on an answer or on the offline reads.
+            val offlineSettled = LocalOfflineHome.current.settled
+            LaunchedEffect(Unit) {
+                com.tmplayer.data.PerfLog.note("home placeholders: no rows built yet (rows ready $rowsReady, offline reads done $offlineSettled)")
+            }
             // Placeholder rows under the heading, and from a second on the words for them (LS-05):
             // a heading over a blank page for up to ten seconds read as a Home that had broken.
             Column(Modifier.fillMaxSize().padding(top = under)) {
                 tvHeader?.invoke(false)
                 if (touch) PhoneHomeBrand(Modifier.padding(start = start, top = BRAND_TOP), onArt = false)
-                HomeRowsWaiting(start = start, touch = touch, label = s.homeLoadingRows)
+                HomeRowsWaiting(start = start, touch = touch, label = s.homeLoadingRows, onRetry = onRefresh)
             }
             return
         }
@@ -368,7 +378,7 @@ internal fun HomePane(
         if (!heldContinueGone) return@LaunchedEffect
         if (!touch) {
             withFrameNanos { }
-            if (continueStandIn != null) runCatching { continueRefocus.requestFocus() } else runCatching { first.requestFocus() }
+            if (continueStandIn != null) { val _ = runCatching { continueRefocus.requestFocus() } } else { val _ = runCatching { first.requestFocus() } }
         }
         heldContinue = null
     }
@@ -432,7 +442,7 @@ internal fun HomePane(
         if (!carousel && !touch && focusedSpot[0] == FEATURED_KEY) {
             focusedSpot[0] = null
             withFrameNanos { }
-            runCatching { first.requestFocus() }
+            val _ = runCatching { first.requestFocus() }
         }
     }
 
@@ -835,7 +845,7 @@ internal fun HomePane(
                                 if (!touch) LaunchedEffect(returnTo) {
                                     if (returnTo != row.key) return@LaunchedEffect
                                     withFrameNanos {}
-                                    runCatching { tilesFocus.requestFocus() }
+                                    val _ = runCatching { tilesFocus.requestFocus() }
                                     returnTo = null
                                 }
                                 ShelfRows(row.entries, watch, touch, isFirst, first, chatTitle, onPlay, onHoldMedia, start, end, rowTiles, seeAllEnd) { opened.open(it) }
@@ -936,7 +946,7 @@ internal fun HomePane(
     LaunchedEffect(carouselOnly) {
         if (!carouselOnly || HomeFocusMemory.away || !mayTakeFocus()) return@LaunchedEffect
         withFrameNanos { }
-        tvPlayFocus?.let { play -> runCatching { play.requestFocus() } }
+        tvPlayFocus?.let { play -> val _ = runCatching { play.requestFocus() } }
     }
 
     // Somewhere for the remote to stand the moment Home opens. Keyed on the first row, so a row
@@ -952,7 +962,7 @@ internal fun HomePane(
         if (!bannerUp || keyed[0] || HomeFocusMemory.away || restored[0] || !mayTakeFocus()) return@LaunchedEffect
         withFrameNanos { }
         if (keyed[0] || focusedSpot[0] == FEATURED_KEY) return@LaunchedEffect
-        runCatching { tvPlayFocus?.requestFocus() }
+        val _ = runCatching { tvPlayFocus?.requestFocus() }
         listState.scrollToItem(0)
     }
     val firstKey = listed.firstOrNull()?.key
@@ -965,7 +975,7 @@ internal fun HomePane(
             // The banner first when there is one: the top of the page is where the remote starts,
             // and a ring on a card under a whole banner was a second thing that looked selected.
             val onBanner = carousel && !featured.isNullOrEmpty() && tvPlayFocus != null && !continueLeads
-            runCatching { if (onBanner) tvPlayFocus!!.requestFocus() else first.requestFocus() }
+            val _ = runCatching { if (onBanner) tvPlayFocus!!.requestFocus() else first.requestFocus() }
             // The focused row asks to be brought into view with room round it, which scrolled the
             // carousel above it half away; Home opens at its top, the carousel whole over the row.
             if (carousel) {
@@ -1019,7 +1029,7 @@ internal fun HomePane(
             if (!putBack()) break
         }
         // The place is gone (the row emptied or the carousel left): the first row, as Home opens.
-        if (focusedSpot[0] == null) runCatching { first.requestFocus() }
+        if (focusedSpot[0] == null) { val _ = runCatching { first.requestFocus() } }
     }
 
     seeAllRow?.let { row ->
@@ -1140,7 +1150,7 @@ private fun RowSeeAll(
     val firstTile = remember { FocusRequester() }
     if (!touch) LaunchedEffect(Unit) {
         withFrameNanos {}
-        runCatching { firstTile.requestFocus() }
+        val _ = runCatching { firstTile.requestFocus() }
     }
     val gap = if (touch) TILE_GAP_TOUCH else TILE_GAP_TV
     Column(
@@ -1177,13 +1187,17 @@ private fun RowSeeAll(
                 )
             }
         }
-        // Home keeps clips and trailers out of its rows (R1): said here, with where to find them.
-        M3Text(
-            s.homeSmallLeftOut(com.tmplayer.data.SizeFilter.label(com.tmplayer.data.SizeFilter.HOME_MIN)),
-            style = M3MaterialTheme.typography.bodySmall,
-            color = Tone.muted,
-            modifier = Modifier.padding(start = if (touch) 16.dp else start, end = end, bottom = 4.dp),
-        )
+        // Home follows the smallest video shown (50 MB by default), said here with where to change it.
+        val context = androidx.compose.ui.platform.LocalContext.current
+        val smallest by remember(context) { SettingsStore(context).minSizeBytes }.collectAsState(initial = com.tmplayer.data.SizeFilter.DEFAULT_MIN)
+        if (smallest > com.tmplayer.data.SizeFilter.FLOOR) {
+            M3Text(
+                s.homeSmallLeftOut(com.tmplayer.data.SizeFilter.label(smallest)),
+                style = M3MaterialTheme.typography.bodySmall,
+                color = Tone.muted,
+                modifier = Modifier.padding(start = if (touch) 16.dp else start, end = end, bottom = 4.dp),
+            )
+        }
         androidx.compose.foundation.lazy.grid.LazyVerticalGrid(
             columns = androidx.compose.foundation.lazy.grid.GridCells.Adaptive(if (poster) posterWidth(touch) else wideWidth(touch)),
             state = grid,
@@ -1429,8 +1443,10 @@ private fun PlaceholderRow(start: Dp, poster: Boolean = false) {
  * focusable: the remote stays where it is (the top bar) until the rows come.
  */
 @Composable
-internal fun HomeRowsWaiting(start: Dp, touch: Boolean, label: String) {
+internal fun HomeRowsWaiting(start: Dp, touch: Boolean, label: String, onRetry: (() -> Unit)? = null) {
     val due = com.tmplayer.ui.components.rememberSkeletonLabelDue(label)
+    // With no snapshot to draw, after 3 s the wait is plain words with Retry, never an endless shimmer (UX2).
+    val stalled = com.tmplayer.ui.components.rememberSkeletonStalled(label)
     Column(
         Modifier
             .fillMaxWidth()
@@ -1442,7 +1458,9 @@ internal fun HomeRowsWaiting(start: Dp, touch: Boolean, label: String) {
     ) {
         // Its height held from the first frame, so the rows under it never move when the words come.
         Box(Modifier.fillMaxWidth().padding(start = start, end = start, top = if (touch) 12.dp else 0.dp).height(HOME_WAIT_LABEL_HEIGHT), contentAlignment = Alignment.CenterStart) {
-            if (due) {
+            if (stalled) {
+                com.tmplayer.ui.components.StillLoadingLine(onRetry)
+            } else if (due) {
                 M3Text(
                     label,
                     style = M3MaterialTheme.typography.bodyLarge,
@@ -1485,23 +1503,31 @@ private fun PlaceholderTile(width: Dp, touch: Boolean, poster: Boolean = false) 
  * A film's or a show's poster: 126 x 189 dp on both, Nuvio's measure, which on a phone held
  * upright shows about 2.8 across, the cut third saying there is more this way.
  */
-@Suppress("UNUSED_PARAMETER")
-private fun posterWidth(touch: Boolean): Dp = POSTER_WIDTH
+@Composable
+private fun posterWidth(touch: Boolean): Dp = covered(com.tmplayer.ui.theme.CardSize.Poster, touch)
 
-private val POSTER_WIDTH = 126.dp
+/**
+ * [width] at the television's cover size ([com.tmplayer.data.CoverSize]): the width of the card is
+ * all that changes, so a row's height, which follows from the card, and the column count of a grid
+ * follow it; the text and the focus ring stay as they are. A phone's cards never change.
+ */
+@Composable
+private fun covered(width: Dp, touch: Boolean): Dp = com.tmplayer.ui.theme.CardSize.covered(width, touch, com.tmplayer.ui.theme.LocalCoverSize.current)
 
 /**
  * Any other video's 16:9 card. A television's fits [Tv.FocusClearance] when it grows, and is about
  * the size Netflix and Google TV give a landscape card: five or so across rather than four
  * (user, 2026-10-23: the cards made everything look big and showed too little).
  */
-private fun wideWidth(touch: Boolean): Dp = if (touch) 200.dp else 176.dp
+@Composable
+private fun wideWidth(touch: Boolean): Dp = covered(if (touch) com.tmplayer.ui.theme.CardSize.WideTouch else com.tmplayer.ui.theme.CardSize.WideTv, touch)
 
 /**
  * A Continue watching card, a little wider, as it carries its name on the art. On a television four
  * or so across, so the first row under the carousel fits whole on the first screen.
  */
-private fun continueWidth(touch: Boolean): Dp = if (touch) 247.dp else 208.dp
+@Composable
+private fun continueWidth(touch: Boolean): Dp = covered(if (touch) com.tmplayer.ui.theme.CardSize.ContinueTouch else com.tmplayer.ui.theme.CardSize.ContinueTv, touch)
 
 private const val PLACEHOLDER_TILES = 5
 
@@ -1659,9 +1685,6 @@ internal fun leadsWithResume(picks: List<com.tmplayer.data.FeaturedPick>?, resum
  */
 internal fun continueStartsTheRemote(first: HomeRow?, picks: List<com.tmplayer.data.FeaturedPick>?): Boolean =
     first is HomeRow.Continue && first.records.isNotEmpty() && !leadsWithResume(picks, first)
-
-/** How long an empty Home waits for its rows before it takes itself for a first run. */
-private const val ROWS_WAIT_MS = 10_000L
 
 /** Placeholder rows Home draws while its first rows are built (LS-05). */
 private const val HOME_WAIT_ROWS = 3

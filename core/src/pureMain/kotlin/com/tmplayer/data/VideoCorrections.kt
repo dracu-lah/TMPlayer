@@ -15,10 +15,10 @@ import kotlinx.coroutines.launch
  *
  * Names are all the app has to go on, and a guess is sometimes wrong: two different films with one
  * title folded into one tile, a poster for somebody else's film, a title nobody would recognise. So
- * each of those can be put right by hand, from the video's menu, and the answer is kept on this
- * device (and in a backup). Only a renamed title can leave, and only when the viewer chooses
- * "Wrong title?" or answers the question after a rename, after seeing exactly what goes
- * ([TitleReport]); nothing else here is ever sent.
+ * each of those can be put right by hand, from the video's "Fix this video" ([VideoFix]), and the
+ * answer is kept on this device (and in a backup and the sync file). Only a renamed title can
+ * leave, and only when the viewer ticks "Tell the developer the right title" there and agrees after
+ * seeing exactly what goes ([TitleReport]); nothing else here is ever sent.
  */
 data class VideoCorrection(
     /** "Not the same video": never folded together with any other file. */
@@ -29,8 +29,14 @@ data class VideoCorrection(
     val title: String? = null,
     /** "Choose the right poster": the TMDB title the viewer picked, followed on every screen. */
     val pick: PosterPick? = null,
+    /**
+     * "Choose your own picture": the viewer set one from a file on a device, which [CustomPosters]
+     * keeps. Only this fact travels (sync, backup): the picture itself stays on the device that
+     * chose it, so on another device it falls back to the online poster or the thumbnail.
+     */
+    val ownPoster: Boolean = false,
 ) {
-    val isEmpty: Boolean get() = !separate && !wrongMatch && title.isNullOrBlank() && pick == null
+    val isEmpty: Boolean get() = !separate && !wrongMatch && title.isNullOrBlank() && pick == null && !ownPoster
 
     /** The viewer's pick of a poster. Picking one lifts a "Wrong match", which it answers. */
     fun withPick(chosen: PosterPick?): VideoCorrection = copy(pick = chosen, wrongMatch = if (chosen != null) false else wrongMatch)
@@ -43,19 +49,21 @@ data class VideoCorrection(
 
     /**
      * One line per correction, so the stored value reads as what it means: `separate`, `wrong`,
-     * `tmdb=film:123`, `title=Night Train (2019)`. A title is the last line and keeps any
+     * `tmdb=film:123`, `poster=own`, `title=Night Train (2019)`. A title is the last line and keeps any
      * characters it has.
      */
     fun encode(): String = buildList {
         if (separate) add(SEPARATE)
         if (wrongMatch) add(WRONG)
         pick?.let { add("$TMDB${if (it.show) SHOW else FILM}:${it.tmdbId}") }
+        if (ownPoster) add(OWN_POSTER)
         title?.trim()?.takeIf { it.isNotEmpty() }?.let { add("$TITLE${it.replace('\n', ' ')}") }
     }.joinToString("\n")
 
     companion object {
         private const val SEPARATE = "separate"
         private const val WRONG = "wrong"
+        private const val OWN_POSTER = "poster=own"
         private const val TITLE = "title="
         private const val TMDB = "tmdb="
         private const val FILM = "film"
@@ -68,6 +76,7 @@ data class VideoCorrection(
             return VideoCorrection(
                 separate = SEPARATE in lines,
                 wrongMatch = WRONG in lines,
+                ownPoster = lines.any { it.trim() == OWN_POSTER },
                 title = lines.firstOrNull { it.startsWith(TITLE) }?.removePrefix(TITLE)?.trim()?.ifEmpty { null },
                 // Anything but `tmdb=film:<id>` or `tmdb=show:<id>` is no pick, and the rest still reads.
                 pick = lines.firstNotNullOfOrNull { line ->

@@ -100,7 +100,7 @@ class SettingsMapDesktopTest {
             // The wide layout draws the list beside the page: the pages' own names are not rows.
             val seen = drawn(category).toSet() - listedTitles
             val rows = SettingsMap.on(DeviceForm.Desktop, category.group)
-            val expected = rows.filter { it.need == null || it.need == SettingsNeed.Updates }.map { L.messages.text(it.titleOn(DeviceForm.Desktop)) }
+            val expected = rows.filter { it.need == null || it.need == SettingsNeed.Updates || it.need == SettingsNeed.UpdateFeed }.map { L.messages.text(it.titleOn(DeviceForm.Desktop)) }
             val known = rows.flatMap { row -> row.titlesOn(DeviceForm.Desktop).map { L.messages.text(it) } }.toSet()
             expected.filter { it !in seen }.takeIf { it.isNotEmpty() }?.let { problems += "$category misses $it" }
             (seen - known).takeIf { it.isNotEmpty() }?.let { problems += "$category draws rows SettingsMap does not list: $it" }

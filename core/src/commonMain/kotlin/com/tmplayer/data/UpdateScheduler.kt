@@ -57,7 +57,7 @@ class UpdateScheduler(
         runCatching { prefs.lastCheck() }.getOrDefault(0L).takeIf { it > 0L }?.let(Updates::noteAnswered)
         delay(FIRST_CHECK_DELAY_MS)
         while (true) {
-            runCatching { checkIfDue() }
+            val _ = runCatching { checkIfDue() }
             delay(REPEAT_MS)
         }
     }

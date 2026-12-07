@@ -5,10 +5,10 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
 /**
- * The one [TitleSender] a process has, and the entry points the screens use (N1): the video menu's
- * "Wrong title?" and the prompt after a rename. A build with no inbox address ([LogUpload.titlesUrl]
- * null: forks, CI) has none, so [available] is false, the menu line is not offered and a rename
- * asks nothing.
+ * The one [TitleSender] a process has, and the entry point the screens use (N1): "Tell the developer
+ * the right title" in "Fix this video" (off until the viewer ticks it), whose Save opens the review
+ * through [askAfterRename] with `force`. A build with no inbox address ([LogUpload.titlesUrl] null:
+ * forks, CI) has none, so [available] is false and the sheet has no report part.
  *
  * Lives in the process, not in a screen: the rename dialog closes its page the moment it saves, and
  * the question that follows must outlast it. The screens' host (`TitleReportHost`) draws [sender]'s state.
@@ -64,7 +64,7 @@ object TitleReports {
         val current = sender ?: return
         Background.scope.launch {
             delay(FLUSH_DELAY_MS)
-            runCatching { current.flush() }
+            val _ = runCatching { current.flush() }
         }
     }
 

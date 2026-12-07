@@ -76,10 +76,10 @@ object FrameSaver {
             resolver.openOutputStream(uri)?.use { out -> bitmap.compress(Bitmap.CompressFormat.PNG, 100, out) } == true
         }.getOrDefault(false)
         if (!written) {
-            runCatching { resolver.delete(uri, null, null) }
+            val _ = runCatching { resolver.delete(uri, null, null) }
             return@withContext null
         }
-        runCatching {
+        val _ = runCatching {
             resolver.update(uri, ContentValues().apply { put(MediaStore.Images.Media.IS_PENDING, 0) }, null, null)
         }
         uri

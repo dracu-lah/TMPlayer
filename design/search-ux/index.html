@@ -1,0 +1,64 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Search page, device by device</title>
+<style>
+  :root { color-scheme: light dark; --bg: #fff; --fg: #111; --muted: #555; --line: #ddd; }
+  @media (prefers-color-scheme: dark) { :root { --bg: #0d0f12; --fg: #eee; --muted: #aaa; --line: #333; } }
+  body { margin: 0; padding: 16px; background: var(--bg); color: var(--fg); font: 15px/1.5 system-ui, sans-serif; }
+  h1 { font-size: 22px; margin: 0 0 4px; }
+  p { color: var(--muted); margin: 0 0 16px; max-width: 70ch; }
+  section { margin-block: 24px; }
+  h2 { font-size: 17px; margin: 0 0 8px; }
+  .row { display: flex; flex-wrap: wrap; gap: 16px; align-items: flex-start; }
+  figure { margin: 0; border: 1px solid var(--line); border-radius: 12px; padding: 8px; }
+  figcaption { font-size: 13px; color: var(--muted); margin-top: 6px; }
+  img { display: block; max-width: 100%; height: auto; border-radius: 8px; }
+  .phone img { width: 300px; }
+  .wide img { width: 640px; }
+</style>
+</head>
+<body>
+<h1>Search page, device by device</h1>
+<p>After the SRCH pass (2026-12-06): best match on top, groups with counts, suggestions as you type,
+one row of filter chips with Clear filters while a filter is on (filters are remembered per device).
+Phone, tablet and TV from <code>app/src/test/.../SearchUxShots.kt</code>; desktop from
+<code>BrowseRenderTest.searchPalette</code> with <code>TMPLAYER_SHOTS=design/search-ux</code>.
+The shots before this pass are in <a href="../search-review/index.html">../search-review/</a>.</p>
+
+<section>
+  <h2>Phone</h2>
+  <div class="row phone">
+    <figure><img src="phone-360-results.png" alt="Phone 360 dp, results"><figcaption>360 dp, results, Videos chip on</figcaption></figure>
+    <figure><img src="phone-393-results.png" alt="Phone 393 dp, results"><figcaption>393 dp, results</figcaption></figure>
+    <figure><img src="phone-360-empty.png" alt="Phone 360 dp, empty search"><figcaption>360 dp, empty search</figcaption></figure>
+  </div>
+</section>
+
+<section>
+  <h2>Tablet</h2>
+  <div class="row wide">
+    <figure><img src="tablet-800x1280-results.png" alt="Tablet portrait, results"><figcaption>800 x 1280</figcaption></figure>
+    <figure><img src="tablet-1280x800-results.png" alt="Tablet landscape, results"><figcaption>1280 x 800</figcaption></figure>
+  </div>
+</section>
+
+<section>
+  <h2>Television</h2>
+  <div class="row wide">
+    <figure><img src="tv-720p-results.png" alt="TV 720p, results"><figcaption>720p</figcaption></figure>
+    <figure><img src="tv-1080p-results.png" alt="TV 1080p, results"><figcaption>1080p</figcaption></figure>
+  </div>
+</section>
+
+<section>
+  <h2>Desktop</h2>
+  <div class="row wide">
+    <figure><img src="desktop-search-palette-dark.png" alt="Desktop palette, results, dark"><figcaption>Palette, results, dark</figcaption></figure>
+    <figure><img src="desktop-search-palette-light.png" alt="Desktop palette, results, light"><figcaption>Palette, results, light</figcaption></figure>
+  </div>
+</section>
+</body>
+</html>

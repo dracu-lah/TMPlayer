@@ -2,7 +2,7 @@
 // `node --test "src/player/*.test.ts"` (pnpm test:player).
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { clampedTo, NONE, panBy, percent, pinch, settled, stepped, transformOf, wheelSteps, zoomed, type Frame } from './zoom.ts'
+import { clampedTo, enlarged, FLOOR, MAX, NONE, panBy, percent, pinch, settled, stepped, transformOf, wheelSteps, zoomed, type Frame } from './zoom.ts'
 
 /** A 16:9 picture filling a 1920 by 1080 screen. */
 const wide: Frame = { viewWidth: 1920, viewHeight: 1080, pictureWidth: 1920, pictureHeight: 1080 }
@@ -26,10 +26,51 @@ test('the point under the fingers stays under them', () => {
     near(z.panX + z.scale * -480, -480)
 })
 
-test('scale is held between 100 and 400 per cent', () => {
+test('scale is held between 50 and 400 per cent', () => {
     near(pinch(NONE, 10, 960, 540, wide).scale, 4)
-    near(pinch(NONE, 0.2, 960, 540, wide).scale, 1)
-    assert.ok(!zoomed(pinch(NONE, 0.2, 960, 540, wide)))
+    near(pinch(NONE, 0.2, 960, 540, wide).scale, 0.5)
+    // Smaller than the fit is off the fit, but there is nothing to move.
+    assert.ok(zoomed(pinch(NONE, 0.2, 960, 540, wide)))
+    assert.ok(!enlarged(pinch(NONE, 0.2, 960, 540, wide)))
+    assert.equal(percent(pinch(NONE, 0.2, 960, 540, wide)), 50)
+})
+
+test('a pinch in goes below the fit down to the floor, a pinch out comes back and goes on to the cap', () => {
+    let z = NONE
+    for (let i = 0; i < 40; i++) z = pinch(z, 0.9, 960, 540, wide)
+    near(z.scale, FLOOR)
+    near(z.panX, 0)
+    for (let i = 0; i < 40; i++) z = pinch(z, 1.1, 960, 540, wide)
+    near(z.scale, MAX)
+    near(pinch({ scale: FLOOR, panX: 0, panY: 0 }, 100, 0, 0, wide).scale, MAX)
+    near(pinch({ scale: MAX, panX: 0, panY: 0 }, 0.001, 0, 0, wide).scale, FLOOR)
+})
+
+test('lifting near the fit settles on it from either side, and the floor stays', () => {
+    assert.deepEqual(settled({ scale: 0.97, panX: 0, panY: 0 }, wide), NONE)
+    assert.deepEqual(settled({ scale: 1.03, panX: 0, panY: 0 }, wide), NONE)
+    near(settled({ scale: 0.9, panX: 0, panY: 0 }, wide).scale, 0.9)
+    near(settled({ scale: 0.2, panX: 0, panY: 0 }, wide).scale, 0.5)
+})
+
+test('smaller than the screen the picture stays centred and a drag has nowhere to go', () => {
+    const small = pinch(NONE, 0.6, 100, 100, wide)
+    near(small.panX, 0)
+    assert.deepEqual(panBy(small, 300, 300, wide), small)
+    const moved = pinch(panBy({ scale: 2, panX: 0, panY: 0 }, 500, 200, wide), 0.2, 100, 100, wide)
+    near(moved.scale, 0.5)
+    near(moved.panX, 0)
+    near(moved.panY, 0)
+})
+
+test('keys and the wheel step in and out over the same range', () => {
+    let z = NONE
+    for (let i = 0; i < 20; i++) z = stepped(z, -1, 960, 540, wide)
+    near(z.scale, 0.5)
+    near(stepped(NONE, -4, 0, 0, wide).scale, 0.5)
+    near(stepped(NONE, -1000, 0, 0, wide).scale, 0.5)
+    for (let i = 0; i < 20; i++) z = stepped(z, 1, 960, 540, wide)
+    near(z.scale, 4)
 })
 
 test("the picture's edge never comes inside the screen's edge", () => {

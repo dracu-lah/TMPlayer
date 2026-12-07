@@ -43,7 +43,7 @@ internal class MacKeepAwake : SerialKeepAwake("macos") {
     }
 
     override fun letGo() {
-        assertionId?.let { id -> runCatching { IOKitPower.INSTANCE.IOPMAssertionRelease(id) } }
+        val _ = assertionId?.let { id -> runCatching { IOKitPower.INSTANCE.IOPMAssertionRelease(id) } }
         assertionId = null
         caffeinate?.destroy()
         caffeinate = null

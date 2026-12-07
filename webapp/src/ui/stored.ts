@@ -15,9 +15,12 @@ const SETTINGS = {
     theme: z.enum(['system', 'dark', 'light', 'black']),
     sizeMin: bytes,
     sizeMax: bytes,
+    sizeChosen: z.boolean(),
     sort: z.enum(['Newest', 'Oldest', 'Name', 'Year', 'Size', 'Longest', 'LastPlayed', 'Unwatched']),
     posters: z.boolean(),
     trailersInApp: z.boolean(),
+    // The apps' search_only_mine: search reads the viewer's own chats alone (off by default).
+    searchOnlyMine: z.boolean(),
     // Milliseconds taken off a saved position when a video resumes; null is the app's default.
     rewindMs: z.nullable(z.number().check(z.gte(0), z.lte(600_000))),
     carousel: z.boolean(),
@@ -29,6 +32,10 @@ const SETTINGS = {
     // Reduce motion and High contrast: Automatic follows the system, On and Off are the viewer's word.
     reduceMotion: z.enum(['auto', 'on', 'off']),
     contrast: z.enum(['auto', 'on', 'off']),
+    // The apps' group_episode_versions: one row per episode with a versions chip (on by default).
+    groupVersions: z.boolean(),
+    // The apps' video_layout: anything but "details" is the posters.
+    videoLayout: z.enum(['posters', 'details']),
     // The order of Home's rows (HomeOrder.kt) is text; anything else, or an absurd length, is no order.
     homeOrder: z.string().check(z.maxLength(100_000)),
 }

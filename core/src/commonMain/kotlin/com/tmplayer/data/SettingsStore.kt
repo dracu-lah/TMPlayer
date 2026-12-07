@@ -40,11 +40,15 @@ private val DOWNLOAD_FIRST = booleanPreferencesKey("download_before_playing")
 private val AUTOPLAY_NEXT = booleanPreferencesKey("autoplay_next")
 private val DETAIL_FIRST = booleanPreferencesKey("detail_first")
 private val SERIES_ONLY_MINE = booleanPreferencesKey("series_only_mine")
+private val GROUP_EPISODE_VERSIONS = booleanPreferencesKey("group_episode_versions")
 private val COMPACT_NAV = booleanPreferencesKey("compact_nav")
+private val VIDEO_LAYOUT = stringPreferencesKey("video_layout")
+private val TV_COVER_SIZE = stringPreferencesKey("tv_cover_size")
 private val DOWNMIX_STEREO = booleanPreferencesKey("downmix_stereo")
 private val VOLUME_BOOST = booleanPreferencesKey("volume_boost")
 private val NIGHT_MODE = booleanPreferencesKey("night_mode")
 private val EVEN_VOLUME = booleanPreferencesKey("even_volume")
+private val VOLUME_WARNING = booleanPreferencesKey("volume_warning")
 private val PLAYER_VOLUME = longPreferencesKey("player_volume")
 
 private val RESUME_SYNC = booleanPreferencesKey("resume_sync")
@@ -161,6 +165,8 @@ private val SETUP = stringPreferencesKey("setup")
 private val TOUR = stringPreferencesKey("tour")
 // The notifications and support steps after the setup's question: see [OnboardingSteps].
 private val ONBOARDING_STEPS = stringPreferencesKey("onboarding_steps")
+// This device has had its player question or a first setup: the Player step is never armed again (this device's, kept by sign out).
+private val ENGINE_STEP_SEEN = stringPreferencesKey("engine_step_seen")
 // The one-time hint registry (WP-68): "id=count,id=count", the device's. See HintRegistry.
 private val HINTS_SEEN = stringPreferencesKey("hints_seen")
 private val HISTORY_TAB = stringPreferencesKey("history_tab")
@@ -205,6 +211,9 @@ private val RECENT_SEARCHES = stringPreferencesKey("recent_searches")
 /** "Remember searches" in Settings: on unless switched off, and switching it off forgets them. */
 private val REMEMBER_SEARCHES = booleanPreferencesKey("remember_searches")
 
+/** The search page's filter chips, remembered on this device ([SearchFilters.encode], SRCH 2026-12-06). */
+private val SEARCH_FILTERS = stringPreferencesKey("search_filters")
+
 // The update check's memory, shared by the phone, the TV and the desktop. See [UpdateScheduler].
 private val UPDATE_NOTIFY = booleanPreferencesKey("update_notify")
 private val UPDATE_LAST_CHECK = longPreferencesKey("update_last_check")
@@ -246,9 +255,22 @@ private val NEW_VIDEO_OFFERED = booleanPreferencesKey("new_video_offered")
 private val NEW_VIDEO_SEEN = stringPreferencesKey("new_video_seen")
 // "Sponsor reminders", the notification's switch. The device's, like the counters.
 private val SPONSOR_REMINDERS = booleanPreferencesKey("sponsor_reminders")
+// The sponsor flow's shared clock (2026-12-07), all the device's: which "Remind me" step the viewer
+// is at (7, 14, 30 days, then only Settings), the day the setup step moved the first ask to, when
+// the badge was earned, finished downloads, how often each place was shown, tapped and put off (one
+// encoded string, see [SponsorPrompt.encodePlaces]), and the clock's version: below 1 the old 14 day
+// snooze in SUPPORT_SNOOZED_UNTIL is cleared once.
+private val SUPPORT_SNOOZE_STEP = longPreferencesKey("support_snooze_step")
+private val SUPPORT_ARMED_AT = longPreferencesKey("support_armed_at")
+private val SUPPORT_SUPPORTER_SINCE = longPreferencesKey("support_supporter_since")
+private val SUPPORT_DOWNLOADS = longPreferencesKey("support_downloads")
+private val SUPPORT_PLACES = stringPreferencesKey("support_places")
+private val SUPPORT_CLOCK = longPreferencesKey("support_clock")
+private const val SPONSOR_CLOCK_VERSION = 1L
 private val SUPPORT_KEYS = listOf(
     SUPPORT_FIRST_SEEN, SUPPORT_SNOOZED_UNTIL, SUPPORT_WATCHES, SUPPORT_WATCH_MS, SUPPORT_ASKED,
     SUPPORT_ASKED_AT, SUPPORT_WINDOWS, SUPPORT_NUDGED_AT, SUPPORT_STAR_ASKED_AT,
+    SUPPORT_SNOOZE_STEP, SUPPORT_ARMED_AT, SUPPORT_SUPPORTER_SINCE, SUPPORT_DOWNLOADS, SUPPORT_CLOCK,
 )
 
 // The notifications that help (CP76), one switch each beside the two above, and what each one
@@ -293,6 +315,7 @@ private val DOWNLOADS_MIGRATED = booleanPreferencesKey("downloads_migrated")
 /** Set on every sign in, wiped by Sign out with the rest ([SettingsStore.wasSignedIn], HX23). */
 private val SIGNED_IN = booleanPreferencesKey("signed_in")
 private val SCREEN_ORIENTATION = stringPreferencesKey("screen_orientation")
+private val SCREEN_ORIENTATION_RESET = booleanPreferencesKey("screen_orientation_reset_2026_12")
 
 // The phone player's touch settings. See [TouchPrefs].
 private val TAP_PLAYS_PAUSES = booleanPreferencesKey("player_tap_plays_pauses")
@@ -315,6 +338,8 @@ private val SUBTITLE_COLOUR_RGB = longPreferencesKey("subtitle_colour_rgb")
 private val SUBTITLE_BOX = booleanPreferencesKey("subtitle_box")
 private val SUBTITLE_POSITION = stringPreferencesKey("subtitle_position")
 private val SUBTITLE_BOX_LEVEL = stringPreferencesKey("subtitle_box_level")
+private val SUBTITLE_BOX_PERCENT = longPreferencesKey("subtitle_box_percent")
+private val SUBTITLE_EDGE_PERCENT = longPreferencesKey("subtitle_edge_percent")
 private val SUBTITLE_COLOUR = stringPreferencesKey("subtitle_colour")
 private val SUBTITLE_EDGE = stringPreferencesKey("subtitle_edge")
 private val SUBTITLE_FACE = stringPreferencesKey("subtitle_face")
@@ -335,6 +360,11 @@ private val SUGGEST_VLC = booleanPreferencesKey("suggest_vlc")
 private val ENGINE_HISTORY = stringPreferencesKey("engine_history")
 // What the remedy ladder learned per class of video on this device (RL6, [RemedyMemory]): its decoders, so it stays behind.
 private val REMEDY_MEMORY = stringPreferencesKey("remedy_memory")
+// The player's engine sheet (T9): the pick per video, "Use for all videos on this device", and the
+// videos whose lag offer was dismissed. This device's decoders, so they stay behind.
+private val ENGINE_PICKS = stringPreferencesKey("engine_picks")
+private val ENGINE_DEVICE_PICK = stringPreferencesKey("engine_device_pick")
+private val LAG_QUIET = stringPreferencesKey("lag_quiet")
 private val FRAME_RATE_MATCHING = booleanPreferencesKey("frame_rate_matching")
 private val SCAN_THEN_JUMP = booleanPreferencesKey("scan_then_jump")
 private val TUNNELED_PLAYBACK = stringPreferencesKey("tunneled_playback")
@@ -431,6 +461,7 @@ private fun downloadKey(chatId: Long, messageId: Long) =
 private const val SYNC_TITLE_MAX = 120
 private const val CACHED_PREFIX = "wc_"
 private const val SETUP_PENDING = "pending"
+private const val ENGINE_SEEN = "seen"
 private const val SETUP_DONE = "done"
 private const val SETUP_REPLAY = "replay"
 private const val TOUR_PENDING = "pending"
@@ -622,6 +653,7 @@ class SettingsStore(private val prefs: DataStore<Preferences>) : AllowedChatsSou
             val starred = prefs[SUPPORT_STARRED]
             val reminders = prefs[SPONSOR_REMINDERS]
             val recent = prefs[SUPPORT_RECENT]
+            val supportPlaces = prefs[SUPPORT_PLACES]
             val kept = if (keepDownloads) {
                 prefs.asMap().mapNotNull { (key, value) ->
                     val ids = key.name.removePrefixOrNull("dl_") ?: return@mapNotNull null
@@ -634,7 +666,10 @@ class SettingsStore(private val prefs: DataStore<Preferences>) : AllowedChatsSou
             // How often the tour was skipped is the device's, so a sign out and the tour offered
             // again do not start the count over: two skips on this device silence the hints (WP-68).
             val tourSkips = hintStateOf(prefs).count(HintIds.TOUR_SKIPPED)
+            // A device that was set up once is no longer a first time device: the Player step does not come back after a sign in again.
+            val engineSeen = prefs[ENGINE_STEP_SEEN] != null || prefs[SETUP] != null || prefs[SIGNED_IN] == true || prefs[ONBOARDING_STEPS] != null
             prefs.clear()
+            if (engineSeen) prefs[ENGINE_STEP_SEEN] = ENGINE_SEEN
             if (tourSkips > 0) prefs[HINTS_SEEN] = HintRegistry.encode(HintRegistry.raise(HintState(), HintIds.TOUR_SKIPPED, tourSkips))
             theme?.let { prefs[THEME_CHOICE] = it }
             pureBlack?.let { prefs[PURE_BLACK] = it }
@@ -652,6 +687,7 @@ class SettingsStore(private val prefs: DataStore<Preferences>) : AllowedChatsSou
             starred?.let { prefs[SUPPORT_STARRED] = it }
             reminders?.let { prefs[SPONSOR_REMINDERS] = it }
             recent?.let { prefs[SUPPORT_RECENT] = it }
+            supportPlaces?.let { prefs[SUPPORT_PLACES] = it }
             if (keepDownloads) {
                 for ((key, value) in kept) prefs[key] = value
                 migrated?.let { prefs[DOWNLOADS_MIGRATED] = it }
@@ -772,6 +808,28 @@ class SettingsStore(private val prefs: DataStore<Preferences>) : AllowedChatsSou
     }
 
     /**
+     * How lists of videos are drawn on this device: the poster grid ([VideoLayout.Posters], the
+     * default) or one row of details per video ([VideoLayout.Details]). One setting for the chat's
+     * list, the search results and the other video lists, switched in their Sort and filter menu.
+     */
+    val videoLayout: Flow<VideoLayout> = read { VideoLayout.decode(it[VIDEO_LAYOUT]) }
+
+    suspend fun setVideoLayout(layout: VideoLayout) {
+        prefs.edit { if (layout == VideoLayout.DEFAULT) it.remove(VIDEO_LAYOUT) else it[VIDEO_LAYOUT] = layout.name }
+    }
+
+    /**
+     * How large the cover art is on a television ([CoverSize]): Home's rows, a chat's grid and a
+     * video's page. This device's, like the interface size; it travels in a backup and a name this
+     * build does not know reads as [CoverSize.Normal].
+     */
+    val coverSize: Flow<CoverSize> = read { CoverSize.decode(it[TV_COVER_SIZE]) }
+
+    suspend fun setCoverSize(size: CoverSize) {
+        prefs.edit { if (size == CoverSize.DEFAULT) it.remove(TV_COVER_SIZE) else it[TV_COVER_SIZE] = size.name }
+    }
+
+    /**
      * "Only show what I have" on a show's page (T9): on lists just the seasons and episodes the
      * chats hold; off (the default) lists every one the metadata knows, the missing ones quiet.
      */
@@ -779,6 +837,17 @@ class SettingsStore(private val prefs: DataStore<Preferences>) : AllowedChatsSou
 
     suspend fun setSeriesOnlyMine(value: Boolean) {
         prefs.edit { it[SERIES_ONLY_MINE] = value }
+    }
+
+    /**
+     * "Group versions of an episode" (issue #43): on (the default), the 1080p and 720p copies of one
+     * episode are one row with a versions chip and a picker ([EpisodeVersions]); off, every copy is a
+     * row of its own. Kept on this device.
+     */
+    val groupEpisodeVersions: Flow<Boolean> = read { it[GROUP_EPISODE_VERSIONS] ?: true }
+
+    suspend fun setGroupEpisodeVersions(value: Boolean) {
+        prefs.edit { it[GROUP_EPISODE_VERSIONS] = value }
     }
 
     /**
@@ -892,6 +961,8 @@ class SettingsStore(private val prefs: DataStore<Preferences>) : AllowedChatsSou
             }
         }
         updated.forEach { (item, correction) -> VideoCorrections.put(item.id, correction) }
+        // A picture of the viewer's own goes with the correction that asked for it ("Remove", or a reset).
+        CustomPosters.remove(updated.filter { (_, correction) -> !correction.ownPoster }.map { (item, _) -> item.id })
     }
 
     /**
@@ -902,6 +973,8 @@ class SettingsStore(private val prefs: DataStore<Preferences>) : AllowedChatsSou
     suspend fun applySyncedCorrections(add: List<SyncCorrection>, remove: Map<String, Long>): Int {
         if (add.isEmpty() && remove.isEmpty()) return 0
         var changed = 0
+        // The videos whose "own picture" another device took away: this device's file goes too.
+        val withoutPicture = mutableListOf<String>()
         prefs.edit { prefs ->
             for (incoming in add) {
                 val name = incoming.key
@@ -914,6 +987,10 @@ class SettingsStore(private val prefs: DataStore<Preferences>) : AllowedChatsSou
                 prefs[stamp] = incoming.at
                 prefs.remove(gone)
                 changed++
+                // The flag travels, the picture does not: no file here reads as no picture.
+                if (!VideoCorrection.decode(incoming.text).ownPoster) {
+                    VideoCorrections.idOf(VideoCorrections.PREFIX + name)?.let { withoutPicture.add(it) }
+                }
             }
             for ((name, at) in remove) {
                 val key = stringPreferencesKey(VideoCorrections.PREFIX + name)
@@ -924,8 +1001,10 @@ class SettingsStore(private val prefs: DataStore<Preferences>) : AllowedChatsSou
                 prefs.remove(stamp)
                 prefs[gone] = at
                 changed++
+                VideoCorrections.idOf(VideoCorrections.PREFIX + name)?.let { withoutPicture.add(it) }
             }
         }
+        CustomPosters.remove(withoutPicture)
         return changed
     }
 
@@ -1125,6 +1204,20 @@ class SettingsStore(private val prefs: DataStore<Preferences>) : AllowedChatsSou
     suspend fun setEvenVolume(value: Boolean) {
         prefs.edit { it[EVEN_VOLUME] = value }
     }
+
+    /**
+     * "Warn when volume goes above 100%": the short line (and, on a phone, the haptic tick) when the
+     * level first passes 100 per cent ([com.tmplayer.player.VolumeWarning]). On until turned off, per
+     * device. Off keeps the yellow colour: it only drops the line and the tick.
+     */
+    val volumeWarning: Flow<Boolean> = read { it[VOLUME_WARNING] ?: true }
+
+    suspend fun setVolumeWarning(value: Boolean) {
+        prefs.edit { it[VOLUME_WARNING] = value }
+    }
+
+    /** Read before the player is built, like [volumeBoostNow]. */
+    suspend fun volumeWarningNow(): Boolean = prefs.data.first()[VOLUME_WARNING] ?: true
 
     /** Read before the player is built, like [volumeBoostNow]. */
     suspend fun evenVolumeNow(): Boolean = prefs.data.first()[EVEN_VOLUME] ?: SettingsDefaults.evenVolume
@@ -1781,7 +1874,8 @@ class SettingsStore(private val prefs: DataStore<Preferences>) : AllowedChatsSou
         completedWatches = (prefs[SUPPORT_WATCHES] ?: 0L).coerceAtMost(Int.MAX_VALUE.toLong()).toInt(),
         watchTimeMs = prefs[SUPPORT_WATCH_MS] ?: 0L,
         asked = (prefs[SUPPORT_ASKED] ?: 0L).coerceIn(0L, SupportReminder.LADDER_ASKS.toLong()).toInt(),
-        snoozedUntil = prefs[SUPPORT_SNOOZED_UNTIL] ?: 0L,
+        // Before the shared clock a snooze was the old 14 days: ignored until the first edit clears it.
+        snoozedUntil = if ((prefs[SUPPORT_CLOCK] ?: 0L) >= SPONSOR_CLOCK_VERSION) prefs[SUPPORT_SNOOZED_UNTIL] ?: 0L else 0L,
         neverAgain = prefs[SUPPORT_NEVER] ?: false,
         supporter = prefs[SUPPORT_SUPPORTER] ?: false,
         askedAt = prefs[SUPPORT_ASKED_AT] ?: 0L,
@@ -1789,14 +1883,121 @@ class SettingsStore(private val prefs: DataStore<Preferences>) : AllowedChatsSou
         nudgedAt = prefs[SUPPORT_NUDGED_AT] ?: 0L,
         starAskedAt = prefs[SUPPORT_STAR_ASKED_AT] ?: 0L,
         starred = prefs[SUPPORT_STARRED] ?: false,
+        snoozeStep = SponsorSnooze.clamp((prefs[SUPPORT_SNOOZE_STEP] ?: 0L).coerceIn(0L, SponsorSnooze.MAX_STEP.toLong()).toInt()),
+        armedAt = prefs[SUPPORT_ARMED_AT] ?: 0L,
+        supporterSince = prefs[SUPPORT_SUPPORTER_SINCE] ?: 0L,
+        downloads = (prefs[SUPPORT_DOWNLOADS] ?: 0L).coerceIn(0L, Int.MAX_VALUE.toLong()).toInt(),
+        places = SponsorPrompt.decodePlaces(prefs[SUPPORT_PLACES]),
     )
+
+    /** The shared clock before 1: the old 14 day snooze is cleared, once. Inside an edit. */
+    private fun migrateSponsorClock(prefs: MutablePreferences) {
+        if ((prefs[SUPPORT_CLOCK] ?: 0L) >= SPONSOR_CLOCK_VERSION) return
+        prefs.remove(SUPPORT_SNOOZED_UNTIL)
+        prefs[SUPPORT_CLOCK] = SPONSOR_CLOCK_VERSION
+    }
+
+    /** What a decline or an undo changes, written back as it is. Inside an edit. */
+    private fun writeSponsorState(prefs: MutablePreferences, state: SponsorState) {
+        prefs[SUPPORT_SNOOZED_UNTIL] = state.snoozedUntil.coerceAtLeast(0L)
+        prefs[SUPPORT_SNOOZE_STEP] = SponsorSnooze.clamp(state.step).toLong()
+        prefs[SUPPORT_ARMED_AT] = state.armedAt.coerceAtLeast(0L)
+        prefs[SUPPORT_NEVER] = state.never
+        prefs[SUPPORT_PLACES] = SponsorPrompt.encodePlaces(state.places)
+    }
 
     /**
      * The day the counting starts. Called on every launch; only the first call writes. An install
-     * that predates the card starts counting from its first launch with it.
+     * that predates the card starts counting from its first launch with it. Also where the shared
+     * clock's migration runs on an existing install.
      */
     suspend fun noteSupportFirstSeen(now: Long) {
-        prefs.edit { if ((it[SUPPORT_FIRST_SEEN] ?: 0L) <= 0L) it[SUPPORT_FIRST_SEEN] = now }
+        prefs.edit {
+            migrateSponsorClock(it)
+            if ((it[SUPPORT_FIRST_SEEN] ?: 0L) <= 0L) it[SUPPORT_FIRST_SEEN] = now
+        }
+    }
+
+    /** A download finished: [SponsorPlace.Download] waits for the third. */
+    suspend fun noteSupportDownloadFinished() {
+        prefs.edit { it[SUPPORT_DOWNLOADS] = ((it[SUPPORT_DOWNLOADS] ?: 0L) + 1).coerceAtMost(1_000_000L) }
+    }
+
+    /**
+     * Whether [place] may ask at [now], and if so it counts as shown, in ONE store edit: the rules
+     * run on what the edit reads, so two places (the player and the chat list, say) cannot both
+     * pass, and the winner has already started the gap for everyone. [nudge] and [star] record the
+     * notification and its star rung.
+     */
+    suspend fun claimSponsorAsk(
+        place: SponsorPlace,
+        now: Long,
+        gates: SponsorGates = SponsorGates(),
+        nudge: Boolean = false,
+        star: Boolean = false,
+    ): Boolean {
+        var won = false
+        prefs.edit {
+            won = false
+            migrateSponsorClock(it)
+            val state = supportCountersOf(it).sponsor
+            if (!SponsorPrompt.shouldAsk(place, now, state, gates)) return@edit
+            won = true
+            writeSponsorState(it, SponsorPrompt.shown(state, place, now))
+            if (place != SponsorPlace.Setup && place != SponsorPlace.Settings && place != SponsorPlace.Thanks) {
+                it[SUPPORT_ASKED_AT] = now
+                it[SUPPORT_WINDOWS] = ((it[SUPPORT_WINDOWS] ?: 0L) + 1).coerceAtMost(Int.MAX_VALUE.toLong())
+            }
+            if (nudge) it[SUPPORT_NUDGED_AT] = now
+            if (star) it[SUPPORT_STAR_ASKED_AT] = now
+        }
+        return won
+    }
+
+    /** A place's sheet was opened (the Sponsor button, or a tap on its card). Local counter only. */
+    suspend fun noteSponsorTapped(place: SponsorPlace) {
+        prefs.edit { writeSponsorState(it, SponsorPrompt.tapped(supportCountersOf(it).sponsor, place)) }
+    }
+
+    /**
+     * "Remind me in N days", Back, a close or a swipe. The result names the days (null once only
+     * the Settings row remains) and holds the state before, for [undoSponsorDecline].
+     */
+    suspend fun sponsorRemindLater(now: Long, place: SponsorPlace? = null): SponsorDecline {
+        var out: SponsorDecline? = null
+        prefs.edit {
+            migrateSponsorClock(it)
+            val decline = SponsorPrompt.remindLater(supportCountersOf(it).sponsor, now, place)
+            writeSponsorState(it, decline.state)
+            out = decline
+        }
+        return checkNotNull(out)
+    }
+
+    /** "Don't ask again" for every place; the result holds the state before, for the Undo. */
+    suspend fun sponsorDontAskAgain(): SponsorDecline {
+        var out: SponsorDecline? = null
+        prefs.edit {
+            migrateSponsorClock(it)
+            val decline = SponsorPrompt.dontAskAgain(supportCountersOf(it).sponsor)
+            writeSponsorState(it, decline.state)
+            out = decline
+        }
+        return checkNotNull(out)
+    }
+
+    /** The Undo within [SponsorPrompt.UNDO_MS]: puts the decline's state before back. */
+    suspend fun undoSponsorDecline(decline: SponsorDecline) {
+        prefs.edit {
+            val now = supportCountersOf(it).sponsor
+            // Only what the decline changed, so a badge earned in between stays.
+            writeSponsorState(it, now.copy(
+                snoozedUntil = decline.undo.snoozedUntil,
+                step = decline.undo.step,
+                never = decline.undo.never,
+                places = decline.undo.places,
+            ))
+        }
     }
 
     /**
@@ -1827,6 +2028,7 @@ class SettingsStore(private val prefs: DataStore<Preferences>) : AllowedChatsSou
             it[SUPPORT_ASKED_AT] = now
             it[SUPPORT_WINDOWS] = (it[SUPPORT_WINDOWS] ?: 0L) + 1
             it[SUPPORT_SNOOZED_UNTIL] = SupportReminder.snoozedUntil(now)
+            it[SUPPORT_CLOCK] = SPONSOR_CLOCK_VERSION
         }
     }
 
@@ -1847,8 +2049,11 @@ class SettingsStore(private val prefs: DataStore<Preferences>) : AllowedChatsSou
     }
 
     /** The old "I already support", or the last card's "Done": no more asks, and About says thank you. */
-    suspend fun markSupporter() {
-        prefs.edit { it[SUPPORT_SUPPORTER] = true }
+    suspend fun markSupporter(now: Long = System.currentTimeMillis()) {
+        prefs.edit {
+            it[SUPPORT_SUPPORTER] = true
+            if ((it[SUPPORT_SUPPORTER_SINCE] ?: 0L) <= 0L) it[SUPPORT_SUPPORTER_SINCE] = now
+        }
     }
 
     /** "Don't show again" on the window: no more windows or notifications, and no thank you. */
@@ -2167,7 +2372,18 @@ class SettingsStore(private val prefs: DataStore<Preferences>) : AllowedChatsSou
      * Kept beside the scale: both describe how this viewer likes to watch rather than the video in
      * front of them. Read as a plain name so the player owns its meaning and this file stays a store.
      */
-    suspend fun screenOrientationNow(): String? = prefs.data.first()[SCREEN_ORIENTATION]
+    suspend fun screenOrientationNow(): String? {
+        val data = prefs.data.first()
+        if (data[SCREEN_ORIENTATION_RESET] == true) return data[SCREEN_ORIENTATION]
+        // Once (2026-12-07, user): movies and shows open sideways for everybody, so a choice saved
+        // before this (Portrait, or Follow left behind by the button) is dropped, and only a press
+        // of the rotate button from now on is remembered.
+        prefs.edit {
+            it.remove(SCREEN_ORIENTATION)
+            it[SCREEN_ORIENTATION_RESET] = true
+        }
+        return null
+    }
 
     suspend fun setScreenOrientation(name: String) {
         prefs.edit { it[SCREEN_ORIENTATION] = name }
@@ -2241,6 +2457,9 @@ class SettingsStore(private val prefs: DataStore<Preferences>) : AllowedChatsSou
             if (style.sizePercent > 0) it[SUBTITLE_SIZE_PERCENT] = style.sizePercent.toLong() else it.remove(SUBTITLE_SIZE_PERCENT)
             if (style.positionPercent >= 0) it[SUBTITLE_POSITION_PERCENT] = style.positionPercent.toLong() else it.remove(SUBTITLE_POSITION_PERCENT)
             if (style.customColour != 0) it[SUBTITLE_COLOUR_RGB] = SubtitleStyle.storedColour(style.customColour) else it.remove(SUBTITLE_COLOUR_RGB)
+            // The opacity sliders (T15): the step names above stay the whole story until a figure between two steps is chosen.
+            if (style.boxPercent >= 0) it[SUBTITLE_BOX_PERCENT] = style.boxPercent.toLong() else it.remove(SUBTITLE_BOX_PERCENT)
+            if (style.edgePercent >= 0) it[SUBTITLE_EDGE_PERCENT] = style.edgePercent.toLong() else it.remove(SUBTITLE_EDGE_PERCENT)
         }
     }
 
@@ -2256,6 +2475,8 @@ class SettingsStore(private val prefs: DataStore<Preferences>) : AllowedChatsSou
         sizePercent = prefs[SUBTITLE_SIZE_PERCENT],
         positionPercent = prefs[SUBTITLE_POSITION_PERCENT],
         customColour = prefs[SUBTITLE_COLOUR_RGB],
+        boxPercent = prefs[SUBTITLE_BOX_PERCENT],
+        edgePercent = prefs[SUBTITLE_EDGE_PERCENT],
     )
 
     // ---- video decoder (Android) --------------------------------------------------------------
@@ -2357,6 +2578,39 @@ class SettingsStore(private val prefs: DataStore<Preferences>) : AllowedChatsSou
     /** Counts one decoding failure of [engine] on this device. */
     suspend fun noteEngineFailure(engine: PlayerEngine) {
         prefs.edit { it[ENGINE_HISTORY] = com.tmplayer.player.EngineHistory.decode(it[ENGINE_HISTORY]).failed(engine).encode() }
+    }
+
+    // ---- the player's engine sheet (T9): device facts, never synced, left out of backups -----
+
+    /** The engine sheet's pick for the video [chatId]/[messageId], or null for none (garbage reads as none). */
+    suspend fun enginePickNow(chatId: Long, messageId: Long): com.tmplayer.player.EnginePick? =
+        com.tmplayer.player.EnginePicks.decode(prefs.data.first()[ENGINE_PICKS]).pickFor(ProgressKeys.of(chatId, messageId))
+
+    /** "Use for all videos on this device", or null when it is off. */
+    suspend fun engineDevicePickNow(): com.tmplayer.player.EnginePick? =
+        com.tmplayer.player.EnginePick.from(prefs.data.first()[ENGINE_DEVICE_PICK])
+
+    /** Stores what a press in the engine sheet decided ([com.tmplayer.player.EngineSwitch.store]), in one edit. */
+    suspend fun setEnginePick(chatId: Long, messageId: Long, perVideo: com.tmplayer.player.EnginePick?, device: com.tmplayer.player.EnginePick?) {
+        prefs.edit {
+            it[ENGINE_PICKS] = com.tmplayer.player.EnginePicks.decode(it[ENGINE_PICKS]).with(ProgressKeys.of(chatId, messageId), perVideo).encode()
+            if (device == null) it.remove(ENGINE_DEVICE_PICK) else it[ENGINE_DEVICE_PICK] = device.key
+        }
+    }
+
+    /** This video's pick alone, the device's left as it is (the desktop's chip: its device default is Settings' software decoding). */
+    suspend fun setVideoEnginePick(chatId: Long, messageId: Long, pick: com.tmplayer.player.EnginePick?) {
+        prefs.edit {
+            it[ENGINE_PICKS] = com.tmplayer.player.EnginePicks.decode(it[ENGINE_PICKS]).with(ProgressKeys.of(chatId, messageId), pick).encode()
+        }
+    }
+
+    /** Whether the lag offer was dismissed for this video: it stays quiet there. */
+    suspend fun lagQuietNow(chatId: Long, messageId: Long): Boolean =
+        ProgressKeys.of(chatId, messageId) in com.tmplayer.player.VideoKeySet.decode(prefs.data.first()[LAG_QUIET])
+
+    suspend fun quietLag(chatId: Long, messageId: Long) {
+        prefs.edit { it[LAG_QUIET] = com.tmplayer.player.VideoKeySet.decode(it[LAG_QUIET]).plus(ProgressKeys.of(chatId, messageId)).encode() }
     }
 
     /** The remedy ladder's memory per class ([RemedyMemory.decode]: anything unreadable is empty, stale entries dropped). */
@@ -2579,9 +2833,9 @@ class SettingsStore(private val prefs: DataStore<Preferences>) : AllowedChatsSou
     // ---- size filter ------------------------------------------------------------------------
 
     /**
-     * The smallest video a chat lists ([SizeFilter.effectiveMin]): 0 unless the viewer turned on
-     * "Hide small clips" (50 MB) or chose a floor before the sliders went. A stored 400 MB, the old
-     * default, reads as 0.
+     * The smallest video a chat lists ([SizeFilter.effectiveMin]): 50 MB unless the viewer chose
+     * another (0 is "Any size"). Nothing stored, or a stored 400 MB, the old implicit default, reads
+     * as 50 MB.
      */
     val minSizeBytes: Flow<Long> =
         read { SizeFilter.effectiveMin(it[MIN_SIZE]) }
@@ -2589,15 +2843,54 @@ class SettingsStore(private val prefs: DataStore<Preferences>) : AllowedChatsSou
     val maxSizeBytes: Flow<Long> =
         read { SizeFilter.effectiveMax(it[MAX_SIZE]) }
 
-    /** The Sort sheet's "Hide small clips" switch: on stores [SizeFilter.CLIP_MIN] (a custom floor is kept), off stores nothing. */
-    suspend fun setHideSmallClips(on: Boolean) {
+    /**
+     * The "Hide small clips" switch (Sort sheet, Settings): on stores [SizeFilter.CLIP_MIN] (a floor at
+     * or above it is kept), off stores 0, "Any size". Refused, with the plain sentence in the
+     * result, when the floor would not be below the largest video shown; nothing is written then.
+     */
+    suspend fun setHideSmallClips(on: Boolean): SizeFilter.SizeCheck {
+        var result = SizeFilter.SizeCheck(null, null)
         prefs.edit { prefs ->
             val floor = SizeFilter.clipSwitchFloor(prefs[MIN_SIZE], on)
-            if (floor != null) prefs[MIN_SIZE] = floor else prefs.remove(MIN_SIZE)
+            result = SizeFilter.checkMin(floor, SizeFilter.effectiveMax(prefs[MAX_SIZE]))
+            if (!result.accepted) return@edit
+            val stored = result.stored
+            if (stored != null) prefs[MIN_SIZE] = stored else prefs.remove(MIN_SIZE)
         }
+        return result
     }
 
-    /** Reset on the Sort sheet's custom limits line: both stored bounds go, every video is listed. */
+    /**
+     * Settings' "Smallest video shown": [value] bytes, 0 for "Any size". Garbage clamps and a value
+     * not below the largest video shown is refused (the result says so and nothing is written).
+     */
+    suspend fun setMinSizeBytes(value: Long): SizeFilter.SizeCheck {
+        var result = SizeFilter.SizeCheck(null, null)
+        prefs.edit { prefs ->
+            result = SizeFilter.checkMin(value, SizeFilter.effectiveMax(prefs[MAX_SIZE]))
+            if (!result.accepted) return@edit
+            val stored = result.stored
+            if (stored != null) prefs[MIN_SIZE] = stored else prefs.remove(MIN_SIZE)
+        }
+        return result
+    }
+
+    /**
+     * Settings' "Largest video shown": [value] bytes, 0 or the top for "No limit". A value not above
+     * the smallest video shown is refused (the result says so and nothing is written).
+     */
+    suspend fun setMaxSizeBytes(value: Long): SizeFilter.SizeCheck {
+        var result = SizeFilter.SizeCheck(null, null)
+        prefs.edit { prefs ->
+            result = SizeFilter.checkMax(value, SizeFilter.effectiveMin(prefs[MIN_SIZE]))
+            if (!result.accepted) return@edit
+            val stored = result.stored
+            if (stored != null) prefs[MAX_SIZE] = stored else prefs.remove(MAX_SIZE)
+        }
+        return result
+    }
+
+    /** Reset on the Sort sheet's custom limits line: both stored bounds go: 50 MB and No limit again. */
     suspend fun resetSizeLimits() {
         prefs.edit { prefs ->
             prefs.remove(MIN_SIZE)
@@ -2681,6 +2974,17 @@ class SettingsStore(private val prefs: DataStore<Preferences>) : AllowedChatsSou
 
     /** Whether searches are kept at all. */
     val rememberSearches: Flow<Boolean> = read { it[REMEMBER_SEARCHES] ?: true }
+
+    /**
+     * The search page's filters as this device last left them (SRCH): a filter is a choice about
+     * how this screen is used, so it stays on the device and the page shows a Clear filters chip
+     * whenever one is on, so it never hides results unseen.
+     */
+    val searchFilters: Flow<SearchFilters> = read { SearchFilters.decode(it[SEARCH_FILTERS]) }
+
+    suspend fun setSearchFilters(filters: SearchFilters) {
+        prefs.edit { if (filters.isDefault) it.remove(SEARCH_FILTERS) else it[SEARCH_FILTERS] = filters.encode() }
+    }
 
     /** Turning it off forgets what is kept, which is what somebody switching it off wants. */
     suspend fun setRememberSearches(value: Boolean) {
@@ -2961,7 +3265,9 @@ class SettingsStore(private val prefs: DataStore<Preferences>) : AllowedChatsSou
             // A first run (not a replay from Settings) arms the notifications and support steps, once:
             // an install that was updated never had them armed, so never sees them.
             if (it[SETUP] == SETUP_PENDING && it[ONBOARDING_STEPS] == null) {
-                it[ONBOARDING_STEPS] = OnboardingSteps.encode(OnboardingSteps.State(armed = true)) ?: "armed"
+                // The Player step too, for a first time device only (nothing stored about it yet).
+                val state = OnboardingSteps.State(armed = true, engineOffered = it[ENGINE_STEP_SEEN] == null)
+                it[ONBOARDING_STEPS] = OnboardingSteps.encode(state) ?: "armed"
             }
             it[SETUP] = SETUP_DONE
             if (it[TOUR] != TOUR_DONE) it.remove(TOUR)
@@ -2996,6 +3302,7 @@ class SettingsStore(private val prefs: DataStore<Preferences>) : AllowedChatsSou
             val state = OnboardingSteps.decode(it[ONBOARDING_STEPS])
             // Never arms by itself: a step recorded on an install that was not armed changes nothing.
             if (!state.armed) return@edit
+            if (step == OnboardingSteps.Step.Engine) it[ENGINE_STEP_SEEN] = ENGINE_SEEN
             it[ONBOARDING_STEPS] = OnboardingSteps.encode(state.with(step, outcome)) ?: return@edit
         }
     }

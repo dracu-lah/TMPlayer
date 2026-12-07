@@ -18,6 +18,8 @@
   --tonal: rgba(16, 16, 20, .70);
   --tonal-button: rgba(16, 16, 20, .55);
   --chip: rgba(16, 16, 20, .80);
+  /* The volume above 100 per cent (core's VolumeWarning.YELLOW_ARGB): Material yellow A700, about 13:1 on the dark player. */
+  --vol-yellow: #FFD600;
   --on-art-muted: rgba(255, 255, 255, .72);
   --bar-played: var(--accent);
   --bar-rest: rgba(255, 255, 255, .30);
@@ -214,6 +216,24 @@
 .pc-note.left { left: 40px; transform: translateY(-50%); }
 .pc-note.right { left: auto; right: 40px; transform: translateY(-50%); }
 .pc-note.hold { top: 84px; transform: translateX(-50%); }
+/* Yellow exactly above 100 per cent, crossfaded over 150 ms; none under Reduce motion. */
+.pc-above, .pc-entry-trail.pc-above, .pc-entry-text.pc-above { color: var(--vol-yellow); transition: color 150ms; }
+@media (prefers-reduced-motion: reduce) {
+  html:not([data-motion="full"]) .pc-above, html:not([data-motion="full"]) .pc-entry-trail.pc-above, html:not([data-motion="full"]) .pc-entry-text.pc-above { transition: none; }
+}
+html[data-motion="reduce"] .pc-above, html[data-motion="reduce"] .pc-entry-trail.pc-above, html[data-motion="reduce"] .pc-entry-text.pc-above { transition: none; }
+/* The warning line above 100 per cent: under the centre note (it never meets the zoom chip at the top or the cues at the foot), wraps at 1.3 text, RTL-safe (logical inset). */
+.pc-volwarn {
+  position: absolute; z-index: 2; top: calc(50% + 40px); inset-inline: 16px; margin-inline: auto; width: fit-content; max-width: min(360px, calc(100% - 32px));
+  display: flex; align-items: center; gap: 8px; padding: 8px 14px; border-radius: 22px; background: var(--chip); color: #fff;
+  font-size: 0.875rem; line-height: 1.25rem; font-weight: 700; pointer-events: none; animation: note-in 120ms ease-out;
+}
+.pc-volwarn[hidden] { display: none; }
+.pc-volwarn svg { flex: none; color: var(--vol-yellow); }
+@media (prefers-reduced-motion: reduce) {
+  html:not([data-motion="full"]) .pc-volwarn { animation: none; }
+}
+html[data-motion="reduce"] .pc-volwarn { animation: none; }
 @keyframes note-in { from { opacity: 0; } }
 .pc-ripple { position: absolute; top: 0; bottom: 0; width: 35%; overflow: hidden; pointer-events: none; z-index: 2; }
 .pc-ripple.left { left: 0; }

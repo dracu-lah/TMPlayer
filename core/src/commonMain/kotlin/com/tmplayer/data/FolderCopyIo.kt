@@ -146,7 +146,7 @@ object FolderCopyIo {
                     }
                 }
             } catch (error: Exception) {
-                runCatching { folder.discard(handle) }
+                val _ = runCatching { folder.discard(handle) }
                 when (val stop = classify(folder, error)) {
                     null -> failed += FolderCopy.Failure(source.title, reasonFor(error))
                     else -> return outcome(stop, total - index)
@@ -154,22 +154,22 @@ object FolderCopyIo {
                 continue
             }
             if (!finished) {
-                runCatching { folder.discard(handle) }
+                val _ = runCatching { folder.discard(handle) }
                 return outcome(FolderCopy.Stop.Cancelled, total - index)
             }
             when (runCatching { folder.size(handle) }.getOrNull()) {
                 null -> {
-                    runCatching { folder.finish(handle) }
+                    val _ = runCatching { folder.finish(handle) }
                     saved += source.title
                 }
                 length -> {
-                    runCatching { folder.finish(handle) }
+                    val _ = runCatching { folder.finish(handle) }
                     saved += source.title
                     verified += source.key
                 }
                 // Short or long: not the video. Removed, and said, rather than left looking whole.
                 else -> {
-                    runCatching { folder.discard(handle) }
+                    val _ = runCatching { folder.discard(handle) }
                     failed += FolderCopy.Failure(source.title, L.downloadsSaveToFolderIncomplete)
                 }
             }

@@ -91,6 +91,8 @@ import com.tmplayer.online.OnlineSubtitles
 import com.tmplayer.player.SubtitlePosition
 import com.tmplayer.player.SubtitleSize
 import com.tmplayer.player.SubtitleStyle
+import com.tmplayer.ui.components.SubtitlePreview
+import com.tmplayer.ui.components.SubtitleSliderRow
 import com.tmplayer.ui.components.JumpTarget
 import com.tmplayer.ui.components.LocalBottomChrome
 import com.tmplayer.ui.components.SettingsDividerStart
@@ -389,9 +391,9 @@ fun SettingsPage(
             if (wide || !keyboard.keyboard || jumpTo != null) return@LaunchedEffect
             withFrameNanos { }
             if (open != null) {
-                runCatching { backFocus.requestFocus() }
+                val _ = runCatching { backFocus.requestFocus() }
             } else {
-                returnTo?.let { runCatching { categoryFocus.getValue(it).requestFocus() } }
+                returnTo?.let { val _ = runCatching { categoryFocus.getValue(it).requestFocus() } }
             }
         }
         CompositionLocalProvider(LocalKeyboardFocus provides keyboard, LocalSettingsSeek provides seek) {
@@ -728,7 +730,7 @@ private fun desktopSearchRows(state: ShellState): List<SettingsRow> {
         SettingsMap.on(DeviceForm.Desktop).filter { row ->
             when (row.need) {
                 null, SettingsNeed.Advanced -> true
-                SettingsNeed.Updates -> updates
+                SettingsNeed.Updates, SettingsNeed.UpdateFeed -> updates
                 SettingsNeed.CrashReports -> com.tmplayer.desktop.DesktopCrashReports.available
                 SettingsNeed.OnlineSubtitles -> OnlineSubtitles.current?.inBuild == true
                 SettingsNeed.OnlineMetadata -> com.tmplayer.online.OnlineMetadata.current != null
@@ -779,49 +781,6 @@ private val PANE_GAP = 24.dp
 
 /** A page's rows stop growing here, as a line of text does. */
 private val PAGE_MAX = 760.dp
-
-/**
- * A small stand in for the picture, with a line drawn the way mpv will draw it: mpv's font size is
- * in pixels of a 720 line frame and its `sub-pos` is the share of the height the line's foot sits
- * at, above a 22 pixel margin, so both scale straight onto the preview's height.
- */
-@Composable
-private fun SubtitlePreview(style: SubtitleStyle, modifier: Modifier = Modifier) {
-    val s = LocalStrings.current
-    BoxWithConstraints(
-        modifier.width(360.dp).aspectRatio(16f / 9f).clip(RoundedCornerShape(8.dp))
-            .background(Brush.verticalGradient(listOf(Color(0xFF3A4A5C), Color(0xFF1A1F26)))),
-    ) {
-        val frame = maxHeight
-        val fontSize = with(LocalDensity.current) { (frame * (SubtitleSize.Medium.mpvFontSize * style.sizeScale / 720f)).toSp() }
-        val foot = frame * (1f - style.mpvSubPos / 100f) + frame * (22f / 720f)
-        val text = TextStyle(
-            color = Color(style.colourArgb),
-            fontSize = fontSize,
-            textAlign = TextAlign.Center,
-            fontFamily = when (style.face) {
-                com.tmplayer.player.SubtitleFace.Default -> null
-                com.tmplayer.player.SubtitleFace.Serif -> androidx.compose.ui.text.font.FontFamily.Serif
-                com.tmplayer.player.SubtitleFace.Monospace -> androidx.compose.ui.text.font.FontFamily.Monospace
-            },
-            fontWeight = if (style.bold) androidx.compose.ui.text.font.FontWeight.Bold else androidx.compose.ui.text.font.FontWeight.Normal,
-            // mpv's outline or shadow, near enough; the box replaces either, as mpv's does.
-            shadow = when {
-                style.box -> null
-                style.edge == com.tmplayer.player.SubtitleEdge.Outline -> Shadow(Color.Black, blurRadius = 3f)
-                style.edge == com.tmplayer.player.SubtitleEdge.Shadow ->
-                    Shadow(Color.Black.copy(alpha = 0.75f), offset = androidx.compose.ui.geometry.Offset(2f, 2f), blurRadius = 2f)
-                else -> null
-            },
-        )
-        Text(
-            s.subtitlesPreview,
-            style = text,
-            modifier = Modifier.align(Alignment.BottomCenter).padding(bottom = foot)
-                .then(if (style.box) Modifier.background(Color(style.boxLevel.argb)).padding(horizontal = 4.dp, vertical = 1.dp) else Modifier),
-        )
-    }
-}
 
 /** A PIN being set, changed or removed from the App lock page. See the phone's `PinFlow`. */
 internal enum class DesktopPinFlow { Set, SetForKids, ChangeCheck, ChangeChoose, Remove }
@@ -976,7 +935,7 @@ internal fun SubtitleStyleDialog(settings: SettingsStore, subtitleStyle: Subtitl
         title = { Text(s.settingsSubtitleStyle) },
         text = {
             Column(Modifier.widthIn(max = 520.dp)) {
-                SubtitlePreview(subtitleStyle, Modifier.padding(bottom = 8.dp))
+                SubtitlePreview(subtitleStyle, Modifier.padding(bottom = 8.dp), onPosition = { at -> scope.launch { settings.setSubtitleStyle(subtitleStyle.withPositionPercent(at)) } })
                 SubtitleLookChoices(settings, subtitleStyle, scope)
             }
         },
@@ -998,30 +957,48 @@ internal fun SubtitleStyleDialog(settings: SettingsStore, subtitleStyle: Subtitl
 private fun SubtitleLookChoices(settings: SettingsStore, subtitleStyle: SubtitleStyle, scope: kotlinx.coroutines.CoroutineScope) {
     val s = LocalStrings.current
     fun look(next: SubtitleStyle) = scope.launch { settings.setSubtitleStyle(next) }
+    val percent = com.tmplayer.i18n.Translator.messages.formatter
     Column(Modifier.heightIn(max = 420.dp).verticalScroll(rememberScrollState())) {
-        Setting(s.subtitlesSize, s.settingsSubtitleSizeHint(subtitleStyle.size.label)) {
-            val sizes = SubtitleSize.entries
-            fun size(by: Int) {
-                val next = sizes[(subtitleStyle.size.ordinal + by).coerceIn(0, sizes.lastIndex)]
-                scope.launch { settings.setSubtitleStyle(subtitleStyle.copy(size = next, sizePercent = 0)) }
-            }
-            Stepper(
-                onLess = { size(-1) },
-                onMore = { size(1) },
-                canLess = subtitleStyle.size.ordinal > 0,
-                canMore = subtitleStyle.size.ordinal < sizes.lastIndex,
-            )
+        Setting(s.subtitlesSize, s.settingsSubtitleSizeHint(if (subtitleStyle.sizePercent > 0) percent.scalePercent(subtitleStyle.fineSizePercent) else subtitleStyle.size.label)) {
+            Segments(SubtitleSize.entries, subtitleStyle.size, { it.label }) { look(subtitleStyle.copy(size = it, sizePercent = 0)) }
         }
+        // The size as a slider, 50 to 300 per cent (T15); the four sizes above are quick steps.
+        SubtitleSliderRow(
+            title = s.subtitlesSize,
+            value = subtitleStyle.fineSizePercent,
+            range = SubtitleStyle.SIZE_MIN..SubtitleStyle.SIZE_MAX_PERCENT,
+            figure = percent.scalePercent(subtitleStyle.fineSizePercent),
+            onChange = { look(subtitleStyle.withSizePercent(it)) },
+            step = SubtitleStyle.SIZE_STEP,
+        )
         Setting(s.subtitlesColour, subtitleStyle.colour.label) {
             Segments(com.tmplayer.player.SubtitleColour.entries, subtitleStyle.colour, { it.label }) { look(subtitleStyle.copy(colour = it, customColour = 0)) }
         }
         Setting(s.subtitlesBoxDarkness, s.subtitlesBoxDarknessHint) {
-            Segments(com.tmplayer.player.SubtitleBox.entries, subtitleStyle.boxLevel, { it.label }) { look(subtitleStyle.copy(boxLevel = it)) }
+            Segments(com.tmplayer.player.SubtitleBox.entries, com.tmplayer.player.SubtitleBox.nearest(subtitleStyle.boxOpacity), { it.label }) { look(subtitleStyle.withBoxOpacity(it.percent)) }
         }
+        SubtitleSliderRow(
+            title = s.subtitlesBoxDarkness,
+            value = subtitleStyle.boxOpacity,
+            range = 0..100,
+            figure = percent.scalePercent(subtitleStyle.boxOpacity),
+            onChange = { look(subtitleStyle.withBoxOpacity(it)) },
+            step = 5,
+        )
         if (!subtitleStyle.box) {
             Setting(s.subtitlesEdge, subtitleStyle.edge.label) {
                 Segments(com.tmplayer.player.SubtitleEdge.entries, subtitleStyle.edge, { it.label }) { look(subtitleStyle.copy(edge = it)) }
             }
+            SubtitleSliderRow(
+                title = s.subtitlesEdgeOpacity,
+                value = subtitleStyle.edgeOpacity,
+                range = 0..100,
+                figure = percent.scalePercent(subtitleStyle.edgeOpacity),
+                onChange = { look(subtitleStyle.withEdgeOpacity(it)) },
+                step = 5,
+                enabled = subtitleStyle.edge != com.tmplayer.player.SubtitleEdge.None,
+                hint = s.subtitlesEdgeOpacityHint,
+            )
         }
         Setting(s.subtitlesFace, subtitleStyle.face.label) {
             Segments(com.tmplayer.player.SubtitleFace.entries, subtitleStyle.face, { it.label }) { look(subtitleStyle.copy(face = it)) }
@@ -1030,5 +1007,17 @@ private fun SubtitleLookChoices(settings: SettingsStore, subtitleStyle: Subtitle
         Setting(s.subtitlesPosition, s.settingsSubtitlePositionHint) {
             Segments(SubtitlePosition.entries, subtitleStyle.position, { it.label }) { place -> look(subtitleStyle.copy(position = place, positionPercent = -1)) }
         }
+        // The height as a slider, from the very bottom to the middle (T15); the sample above can be dragged too.
+        SubtitleSliderRow(
+            title = s.subtitlesPosition,
+            value = subtitleStyle.positionNowPercent,
+            range = 0..SubtitleStyle.POSITION_MAX,
+            figure = percent.scalePercent(subtitleStyle.positionNowPercent),
+            onChange = { look(subtitleStyle.withPositionPercent(it)) },
+            step = SubtitleStyle.POSITION_STEP,
+            hint = s.subtitlesPositionHint,
+        )
+        // What no setting reaches: the video's own black bars (T15).
+        Text(s.subtitlesBarsNote, style = MaterialTheme.typography.bodySmall, color = Tone.muted, modifier = Modifier.padding(vertical = 8.dp))
     }
 }

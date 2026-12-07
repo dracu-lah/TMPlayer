@@ -1,21 +1,27 @@
 [versions]
 # AGP 9 because the current AndroidX generation (core 1.19, Compose 1.12 in BOM 2026.09.00 and on)
-# declares minAndroidGradlePluginVersion 9.1.0. AGP 9.4 needs Gradle 9.6 or newer, compiles Kotlin
-# itself (no org.jetbrains.kotlin.android plugin) and supports compileSdk 37. Kotlin 2.4.21's own
-# table lists AGP up to 9.3.1 and Gradle up to 9.7.0 as fully supported; 9.4.1 on Gradle 9.8.1
-# builds and tests cleanly here, and 9.3.x on Gradle 9.7.x is the tested pair to fall back to.
-agp = "9.4.1"
-# tdl-coroutines 15.0.0 is built against kotlin-stdlib 2.4.10, so the compiler has to be at least 2.4.
+# declares minAndroidGradlePluginVersion 9.1.0. AGP 9.5 needs Gradle 9.6 or newer, compiles Kotlin
+# itself (no org.jetbrains.kotlin.android plugin) and supports compileSdk 37. Kotlin 2.5.0's own
+# table lists AGP up to 9.4.1 and Gradle up to 9.8.1 as fully supported, the tested pair to fall
+# back to if a newer AGP or Gradle misbehaves; 9.5.3 on Gradle 9.9.3 builds and tests cleanly here
+# (2026-12-05).
+agp = "9.5.3"
+# tdl-coroutines 17.0.0 is built against kotlin-stdlib 2.4.21, so the compiler has to be at least 2.4.
 # The Kotlin Gradle plugin still comes from here: AGP 9 builds :app with it, and :core, :ui and
-# :desktop apply the multiplatform and jvm plugins at this version.
-kotlin = "2.4.21"
+# :desktop apply the multiplatform and jvm plugins at this version. 2.5.0 (2026-12-05) lists Gradle
+# up to 9.8.1 and AGP up to 9.4.1 as fully supported.
+kotlin = "2.5.0"
 coreKtx = "1.19.1"
+# The launch splash (minSdk 21): the branded icon on the window colour, Android 6 to 17 alike.
+coreSplashscreen = "1.2.0"
 activityCompose = "1.13.0"
+# Held (2026-12-05): the last BOM on Compose 1.12 (ui 1.12.1, material3 1.4.0); 2026.11.01 and on
+# bring Compose 1.13 and material3 1.5, whose AARs declare minSdk 24, and minSdk stays 23 (Android 6).
 composeBom = "2026.09.00"
 tvMaterial = "1.1.0"
-lifecycle = "2.11.0"
+lifecycle = "2.11.1"
 coroutines = "1.11.0"
-tdl = "15.0.0"
+tdl = "17.0.0"
 zxing = "3.5.4"
 # 1.8.0 was the release that began surfacing transient AudioTrack underruns as visible
 # freeze-then-resume buffering; 1.9.1 added the 100 ms grace period that debounces them, which is
@@ -23,40 +29,57 @@ zxing = "3.5.4"
 # <media3 version>-<nextlib version> and its FFmpeg renderers are built against that exact media3,
 # so the two move together, to a pair that exists on Maven Central. 1.11.1-0.16.0 brings FFmpeg 9
 # and adds VP8, VP9 and AV1 (dav1d) software decoders, which is why its natives are larger.
+# Held (2026-12-05): 1.11.1 is the newest stable; 1.12 is only a release candidate and needs minSdk 24.
 media3 = "1.11.1"
+# Held (2026-12-05): 0.19.0 is stable, but tmplayer-decoders.patch (tm4) no longer applies (ffmpeg/
+# setup.sh, cpp/CMakeLists.txt; 0.17+ adds libass subtitles), so the rebase, a new FFmpeg build,
+# the source archive and a playback check come first. annotation and errorprone below follow it.
 nextlib = "1.11.1-0.16.0"
-# libVLC, the second Android engine (PR2): only in a build made with -PtmVlc=true, never in the
-# F-Droid one (docs/distribution/libvlc-spike.md says why). 3.7.7 carries libVLC 3.0.25.
-libvlc = "3.7.7"
-leanback = "1.0.0"
+# libVLC, the second Android engine (PR2): in every release, preview and Play build, a debug one only
+# with -PtmVlc=true, never the F-Droid one (docs/distribution/libvlc-spike.md says why). 3.7.8
+# (2026-11-23) carries libVLC 3.0.25 like 3.7.7, same files, minSdk 17; 4.0.0-eap is not stable.
+libvlc = "3.7.8"
+leanback = "1.2.0"
 fragment = "1.9.1"
 # The fingerprint or face on the app lock (WP-41): 1.1.0 is the stable line that supports API 23 and Android 6.
+# Held (2026-12-05): 1.4.0, the next stable, declares minSdk 24.
 biometric = "1.1.0"
+# Held (2026-12-05): 1.3.0 declares minSdk 24.
 datastore = "1.2.1"
 # Crash reporting, and only when the viewer switches it on. Core alone: the "sentry-android"
 # umbrella pulls in NDK, fragment, Compose and Room integrations, none of which this needs.
-sentry = "8.61.0"
+sentry = "8.67.0"
 # Only for the R8 mapping: a UUID in the APK and the mapping uploaded under it, so a report's
 # stack trace reads as the source does. Every other feature of the plugin is off (app/build.gradle.kts).
-sentryGradle = "6.24.0"
+sentryGradle = "6.28.0"
 junit = "4.13.2"
 # Draws the TV player's Compose overlays on the JVM, so a screen that cannot compose fails CI.
-robolectric = "4.17"
+# 4.18 sets up SDK 36 on JDK 21 (4.17 could not: every test without @Config(sdk) failed once
+# targetSdk went to 36) and dropped SDK 23, so 24 is the oldest a test can ask for.
+robolectric = "4.18.1"
 androidxTestCore = "1.7.0"
 # Android ships org.json in the platform; a plain JVM does not, so `:core`'s jvm target carries
 # this for update-response parsing (and its tests), and the Android build never bundles it.
-json = "20240303"
+json = "20260814"
 # java.time, java.nio.file and the java.util additions on Android 6 and 7 (API 23 to 25), where the
 # platform does not have them yet. The _nio flavour, because the shared core moves and opens files
 # through java.nio.file (File.toPath(), Files.move, FileChannel.open) and the plain one stops at
 # java.time.
 desugarJdkLibs = "2.1.5"
 # Desktop (Part B of the 2026-10-03 plan). Compose Multiplatform 1.12.2 maps to Jetpack Compose
-# 1.12; mediamp 0.5.2 is built against 1.12 and wraps libmpv. Its native runtime is a separate
-# artifact per OS and does not come in transitively, so :desktop names the ones it ships.
+# 1.12; mediamp wraps libmpv. Its native runtime is a separate artifact per OS and does not come in
+# transitively, so :desktop names the ones it ships.
+# Back on 1.12.2 (2026-12-06): Compose MP and mediamp move together. 1.13.0 brings Skiko 0.156,
+# which dropped the internals mediamp 0.5.x reflects on (SkiaLayer.getRedrawer$skiko), so Play
+# crashed the desktop player; Skiko 0.150 cannot sit under 1.13 either (no SkiaLayer constructor
+# or RenderNode bounds it calls). mediamp 0.6.0 is the first built for 1.13: move to both at once
+# once it is on Maven Central, and MediampSkikoLinkTest (and --self-test) says whether they fit.
 composeMultiplatform = "1.12.2"
+# Held (2026-12-05): 0.5.3 is stable (surface lifecycle fixes #80, #98) but rebuilds the Windows
+# DLLs, so the GPL source archive (scripts/build-mediamp-source.sh, release.yml COVERED) must be
+# re-proven against the MSYS2 packages its build used before a release can carry it.
 mediamp = "0.5.2"
-appdirs = "1.4.0"
+appdirs = "1.5.0"
 # Material3 for Compose Multiplatform 1.12 (maps to Jetpack Material3 1.5 alphas); icons stay on
 # the last published core set, the same handful :app uses.
 cmpMaterial3 = "1.12.0-alpha03"
@@ -67,7 +90,7 @@ dbusJava = "5.2.2"
 jna = "5.19.1"
 # The native folder picker for Settings > Storage location: IFileOpenDialog on Windows, the
 # FileChooser portal on Linux (so it works inside the Flatpak), NSOpenPanel on macOS.
-filekit = "0.16.0"
+filekit = "0.17.1"
 # In-app trailers on the desktop (private/TRAILERS-PLAN.md, T4): the Java Chromium Embedded
 # Framework's API and its loader. Only the Java side ships (about 3 MB of jars with commons-compress
 # and Gson, before ProGuard); Chromium itself (140 to 170 MB per OS) is downloaded on the viewer's first
@@ -81,10 +104,20 @@ slf4j = "2.0.20"
 # Casting to a Chromecast or Google TV from the phone (CP73): Google's Cast framework and the
 # MediaRouter it finds receivers with. The regular APK only; an F-Droid build has neither
 # (app/build.gradle.kts, fdroidBuild).
-# JSON for the shared core's documents. At the version Kotlin 2.4 and Compose 1.12 resolve to.
-kotlinxSerialization = "1.11.0"
+# JSON for the shared core's documents. At least the version tdl-coroutines 17.0.0 brings in (1.12.0),
+# and the same on every target. 1.13.0 (2026-12-05) rolls back 1.12.0's wrapping of serializer
+# exceptions in JsonException.
+kotlinxSerialization = "1.13.0"
+# Held (2026-12-05): 22.3.1 is the last minSdk 23 release; 23.0.0 declares minSdk 24.
 playServicesCast = "22.3.1"
-playServicesAuthApiPhone = "18.1.0"
+# Play In-App Updates (the Play build only, see StoreUpdates in :app). 2.1.0 is the newest stable
+# (checked 2026-12-05 on Google Maven); FakeAppUpdateManager for the tests is inside app-update itself.
+playAppUpdate = "2.1.0"
+# Google Play Billing for the one-time Supporter thank-you (the Play build only, see StoreBilling in
+# :app). 9.1.0 is the newest stable (checked 2026-12-05 on Google Maven); its minSdk is 23.
+playBilling = "9.1.0"
+playServicesAuthApiPhone = "18.3.1"
+# Held (2026-12-05): 1.9.0 declares minSdk 24.
 mediarouter = "1.8.1"
 
 [libraries]
@@ -95,6 +128,7 @@ json = { group = "org.json", name = "json", version.ref = "json" }
 desugar-jdk-libs = { group = "com.android.tools", name = "desugar_jdk_libs_nio", version.ref = "desugarJdkLibs" }
 kotlinx-coroutines-test = { group = "org.jetbrains.kotlinx", name = "kotlinx-coroutines-test", version.ref = "coroutines" }
 androidx-core-ktx = { group = "androidx.core", name = "core-ktx", version.ref = "coreKtx" }
+androidx-core-splashscreen = { group = "androidx.core", name = "core-splashscreen", version.ref = "coreSplashscreen" }
 androidx-activity-compose = { group = "androidx.activity", name = "activity-compose", version.ref = "activityCompose" }
 androidx-compose-bom = { group = "androidx.compose", name = "compose-bom", version.ref = "composeBom" }
 androidx-compose-ui = { group = "androidx.compose.ui", name = "ui" }
@@ -131,6 +165,7 @@ androidx-biometric = { group = "androidx.biometric", name = "biometric", version
 nextlib-media3ext = { group = "io.github.anilbeesetti", name = "nextlib-media3ext", version.ref = "nextlib" }
 libvlc-all = { group = "org.videolan.android", name = "libvlc-all", version.ref = "libvlc" }
 # What nextlib-media3ext's POM depends on, for the AAR scripts/build-media3ext.sh builds from source.
+# Held with nextlib (2026-12-05): 0.19.0's POM wants annotation 1.11.0 and errorprone 2.51.0.
 androidx-annotation = { group = "androidx.annotation", name = "annotation", version = "1.10.0" }
 errorprone-annotations = { group = "com.google.errorprone", name = "error_prone_annotations", version = "2.50.0" }
 androidx-datastore-preferences = { group = "androidx.datastore", name = "datastore-preferences", version.ref = "datastore" }
@@ -153,6 +188,7 @@ cmp-material3 = { group = "org.jetbrains.compose.material3", name = "material3",
 # the BOM instead, so that adding `:ui` does not move the Android app's Compose versions.
 cmp-ui = { group = "org.jetbrains.compose.ui", name = "ui", version.ref = "composeMultiplatform" }
 cmp-foundation = { group = "org.jetbrains.compose.foundation", name = "foundation", version.ref = "composeMultiplatform" }
+skiko-awt-runtime-linux-x64 = { group = "org.jetbrains.skiko", name = "skiko-awt-runtime-linux-x64", version = "0.150.2" }
 cmp-runtime = { group = "org.jetbrains.compose.runtime", name = "runtime", version.ref = "composeMultiplatform" }
 # The desktop render tests' ComposeUiTest, named directly now that the plugin's compose.desktop.uiTestJUnit4 shorthand is deprecated.
 cmp-ui-test-junit4 = { group = "org.jetbrains.compose.ui", name = "ui-test-junit4", version.ref = "composeMultiplatform" }
@@ -167,10 +203,13 @@ slf4j-nop = { group = "org.slf4j", name = "slf4j-nop", version.ref = "slf4j" }
 play-services-cast-framework = { group = "com.google.android.gms", name = "play-services-cast-framework", version.ref = "playServicesCast" }
 kotlinx-serialization-json = { group = "org.jetbrains.kotlinx", name = "kotlinx-serialization-json", version.ref = "kotlinxSerialization" }
 play-services-auth-api-phone = { group = "com.google.android.gms", name = "play-services-auth-api-phone", version.ref = "playServicesAuthApiPhone" }
+play-app-update = { group = "com.google.android.play", name = "app-update", version.ref = "playAppUpdate" }
+play-app-update-ktx = { group = "com.google.android.play", name = "app-update-ktx", version.ref = "playAppUpdate" }
+play-billing-ktx = { group = "com.android.billingclient", name = "billing-ktx", version.ref = "playBilling" }
 androidx-mediarouter = { group = "androidx.mediarouter", name = "mediarouter", version.ref = "mediarouter" }
 
 [plugins]
-test-retry = { id = "org.gradle.test-retry", version = "1.6.2" }
+test-retry = { id = "org.gradle.test-retry", version = "1.6.6" }
 android-application = { id = "com.android.application", version.ref = "agp" }
 kotlin-compose = { id = "org.jetbrains.kotlin.plugin.compose", version.ref = "kotlin" }
 kotlin-multiplatform = { id = "org.jetbrains.kotlin.multiplatform", version.ref = "kotlin" }

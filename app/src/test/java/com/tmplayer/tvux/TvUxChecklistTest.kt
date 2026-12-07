@@ -207,7 +207,7 @@ internal class Fixtures : AutoCloseable {
         return store to id
     }
 
-    override fun close() = closers.forEach { runCatching { it() } }
+    override fun close() = closers.forEach { val _ = runCatching { it() } }
 }
 
 /**

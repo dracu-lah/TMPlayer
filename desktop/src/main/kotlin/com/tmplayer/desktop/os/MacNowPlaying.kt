@@ -244,10 +244,10 @@ internal class MacNowPlayingJna(private val callbacks: MediaSessionCallbacks) : 
                 failed = true
                 Logger.w(TAG, "Now Playing stopped: ${t.message}")
             } finally {
-                runCatching { msg(pool, "drain") }
+                val _ = runCatching { msg(pool, "drain") }
             }
         }
-        runCatching { if (wait) worker.submit(task).get() else worker.execute(task) }
+        val _ = runCatching { if (wait) worker.submit(task).get() else worker.execute(task) }
     }
 
     // One command: its block calls the callbacks on macOS's thread.

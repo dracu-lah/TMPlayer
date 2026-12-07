@@ -151,7 +151,7 @@ class CastCursor(private val source: CastSource, start: Long = 0L) : Closeable {
         // opens the source again at the new place.
         val open = reader
         if (open == null || position < readerAt || position - readerAt > SKIP_LIMIT) {
-            runCatching { open?.close() }
+            val _ = runCatching { open?.close() }
             reader = source.open(position)
             readerAt = position
         }
@@ -170,7 +170,7 @@ class CastCursor(private val source: CastSource, start: Long = 0L) : Closeable {
     }
 
     override fun close() {
-        runCatching { reader?.close() }
+        val _ = runCatching { reader?.close() }
         reader = null
     }
 

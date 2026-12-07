@@ -244,24 +244,37 @@ and `done` (`ok ...` or `failed: ...`). Every file is written whole and then ren
 ## Toolchain notes
 
 These version constraints are not free choices, and changing them breaks the build. The whole
-toolchain was moved forward on 2026-10-18 (Gradle 9.8.1, AGP 9.4.1, Kotlin 2.4.21, media3 1.11.1).
+toolchain was last moved forward on 2026-12-05 (Kotlin 2.5.0, Gradle 9.9.3, AGP 9.5.3). Held on
+purpose, each with its reason beside it in `gradle/libs.versions.toml`: media3 1.11.1 (the newest
+stable; 1.12 needs minSdk 24), the Compose BOM and the other AndroidX pins that would raise minSdk
+above 23, nextlib 0.16.0 (the FFmpeg patch needs a rebase) and mediamp 0.5.2 (its source archive).
 
-- **Kotlin must be 2.4.x or newer.** `dev.g000sha256:tdl-coroutines` 15 is built against
-  `kotlin-stdlib` 2.4.10 and ships Kotlin 2.4 metadata; an older compiler rejects it outright.
-- **tdl-coroutines 15.0.0 can kill TDLib's receiver (HX34).** The wrapper decodes each update
-  from TDLib's JSON on its own receive loop (`TdlEngine`, a private scope with a plain `Job` and no
-  exception handler), and a field it requires but TDLib left out throws
-  `NoSuchElementException: Key background is missing in the map` (or `Key photo ...`). The throw
-  never reaches our code: it ends that loop, cancels the wrapper's scope and goes to the thread's
-  uncaught handler, so the app dies, and swallowing it there would leave a client that never
-  answers again. 17.0.0 (2026-10-27, TDLib 1.8.69) fixes the gift without a background (its
-  #162); it is a two-release TDLib jump with API breaks, so it is its own task: bump `tdl`,
-  fix the compile errors, then a phone and TV pass. 16.0.0 also fixes updates after an
-  authorization close and the receiver start.
+- **Kotlin must be 2.4.x or newer.** `dev.g000sha256:tdl-coroutines` 17 is built against
+  `kotlin-stdlib` 2.4.21 and ships Kotlin 2.4 metadata; an older compiler rejects it outright. It
+  also brings `kotlinx-serialization-json` 1.12.0; the catalog pins 1.13.0 (never 1.12.0's
+  JsonException wrapping, which 1.13.0 rolled back).
+- **Kotlin 2.5's unused return value checker** is on by default and warns where a value from a
+  function the standard library marks as must-use is dropped, `runCatching { }` above all. A
+  deliberate drop is written `val _ = runCatching { ... }` (a branch without braces gets them:
+  `if (x) { val _ = runCatching { ... } }`), so a new warning of that kind is a real dropped value.
+- **tdl-coroutines 15.0.0 killed TDLib's receiver (HX34); 17.0.0 fixes the root cause.** The
+  wrapper decodes each update from TDLib's JSON on its own receive loop (`TdlEngine`, a private
+  scope with a plain `Job` and no exception handler), and in 15.0.0 a field it required but TDLib
+  left out threw `NoSuchElementException: Key background is missing in the map` (or
+  `Key photo ...`). The throw never reaches our code: it ends that loop, cancels the wrapper's
+  scope and goes to the thread's uncaught handler, so the app died. 17.0.0 (2026-10-27, TDLib
+  1.8.69, used since 2026-12-05) makes the gift's background nullable (its #162), and 16.0.0 fixed
+  updates after an authorization close (every update flow of a client now hears its Closed, #157)
+  and the receiver start (#158). The loop still has no handler, so the guard stays:
+  `core/.../platform/TdUpdateFailure.kt`, asked first by the uncaught handlers in `CrashReports`
+  and `SafeMode`, drops that one error off the main thread up to 5 times a run so Settings and Send
+  logs stay reachable; TDLib is then silent until the process ends. A tdl-coroutines bump also
+  means a new TDLib commit for `scripts/build-tdlib-linux.sh` and its pin in
+  `natives/linux-2-35/PINS.txt`. 18.0.0 (TDLib 1.8.70, 2026-11-17) exists and is not used yet.
 - **AGP 9, because the libraries now require it.** `androidx.core` 1.19, Compose 1.12 (the BOM
   from 2026.09.00 on) and the rest of that generation declare `minAndroidGradlePluginVersion`
   9.1.0 in their AAR metadata, so staying on AGP 8 would freeze every AndroidX dependency.
-  AGP 9.4 needs Gradle 9.6 or newer and supports API 37, so no `compileSdk` warning has to be
+  AGP 9.5 needs Gradle 9.6 or newer and supports API 37, so no `compileSdk` warning has to be
   silenced any more.
 - **AGP 9 compiles Kotlin itself.** There is no `org.jetbrains.kotlin.android` plugin: `:app`
   applies `com.android.application` and the Compose compiler plugin, configures Kotlin under
@@ -269,11 +282,36 @@ toolchain was moved forward on 2026-10-18 (Gradle 9.8.1, AGP 9.4.1, Kotlin 2.4.2
   `android.sourceSets.<name>.kotlin.directories` (a folder added to `java` is no longer
   compiled as Kotlin). AGP 9 also only makes unit test tasks for the tested build type, so the
   app's tests are `:app:testDebugUnitTest` and there is no `testReleaseUnitTest`.
-- **Kotlin and AGP compatibility.** The Kotlin Gradle plugin's own table lists 2.4.21 as fully
-  supported with Gradle up to 9.7.0 and AGP up to 9.3.1. Gradle 9.8.1 and AGP 9.4.1 build, test
-  and package everything here with no compatibility warning, so they are used; if a later Kotlin
-  or AGP bump misbehaves, AGP 9.3.x on Gradle 9.7.x is the officially tested pair to fall back
-  to. Check https://kotlinlang.org/docs/gradle-configure-project.html before moving either.
+- **Kotlin and AGP compatibility.** The Kotlin Gradle plugin's own table lists 2.5.0 as fully
+  supported with Gradle up to 9.8.1 and AGP up to 9.4.1. Gradle 9.9.3 and AGP 9.5.3 (2026-12-05)
+  are one minor above it each and build, test and package everything here with no compatibility
+  warning, so they are used; if a later Gradle or AGP bump misbehaves, the table's pair is the one
+  to fall back to. AGP 9.5's R8 (9.5.29) still writes the whole mapping that the Sentry plugin
+  uploads (9.5.0 fixed `l8DexDesugarLib` overwriting it). Check
+  https://kotlinlang.org/docs/gradle-configure-project.html before moving either.
+- **Compose Multiplatform and mediamp move together (2026-12-06).** mediamp draws mpv's frames
+  into Compose's own Skiko layer and reflects on Skiko internals, so each mediamp line fits one
+  Skiko: mediamp 0.5.x fits Compose Multiplatform 1.12 (Skiko 0.150); mediamp 0.6.0 is the first
+  built for 1.13 (Skiko 0.156). 1.13.0 with mediamp 0.5.2 built and passed every test, and every
+  Play crashed the desktop player (`NoSuchMethodException SkiaLayer.getRedrawer$skiko()` from
+  mediamp's `SkiaLayerRedrawer`), so the desktop and iOS are back on 1.12.2 (Material 3
+  1.12.0-alpha03, the Skiko test runtime 0.150.2) until mediamp 0.6.0 is on Maven Central; then
+  bump the three together. `MediampSkikoLinkTest` and the self-test's `player surface` step load
+  mediamp's picture classes against the Skiko on the classpath and fail on a mismatched pair. The
+  pin of Skiko alone does not work: Compose 1.13 calls a `SkiaLayer` constructor and `RenderNode`
+  setters that Skiko 0.150 does not have. On that bump, mediamp's GPL source archive is re-proven
+  as for 0.5.3 (see the `mediamp` pin), and the iOS stand-ins (`ui/src/iosStandIns`, `Graphics.kt`)
+  go back to Skiko 0.156's `FontStyle(FontWeight(weight), ...)` and `fontStyle.weight.value`.
+- **Compose Multiplatform 1.12 on the desktop and iOS, the BOM on Android.** `:ui`'s jvm and
+  iOS targets and `:desktop` build against Compose Multiplatform 1.12.2; `:app` and `:ui`'s
+  android target stay on the BOM (2026.09.00, Compose 1.12), because Compose 1.13's Android AARs
+  need minSdk 24 (`./gradlew :app:dependencies` shows no `org.jetbrains.compose` artifact). The
+  1.13 fixes stay in, as they work on both: 1.13 made
+  `onFocusedBoundsChanged` a no-op, and `keepTopInSight` hears the focused row through
+  bring-into-view instead (tested on both, `PageKeysTest` and `IntentModifiersTest`).
+  1.13 also sends a pointer move at the same place when the content under a resting pointer
+  changes, so the desktop player only counts a move to a new place as the viewer's, and a plain
+  JVM test that makes an `ImageBitmap` without a scene opens a throwaway `ImageComposeScene` first.
 - **`:core` and `:ui` use `com.android.kotlin.multiplatform.library`**, AGP's plugin for the
   Android target of a Kotlin Multiplatform library, configured in `kotlin { android { } }`
   (`androidLibrary { }` is the deprecated spelling). AGP 9 does not allow
@@ -292,11 +330,40 @@ toolchain was moved forward on 2026-10-18 (Gradle 9.8.1, AGP 9.4.1, Kotlin 2.4.2
   devices run 64-bit apps. `scripts/check-16kb.sh <apk|aab|jar|so|folder>` checks all of it
   (`--self-test` tests the script itself with generated 4 KB and 16 KB fixtures); the release job
   runs it on the universal APK, and `docs/RELEASING.md` lists it before tagging. Run it by hand on
-  a build that adds or bumps a native package before the PR opens: libVLC (PR2, 3.7.7 measured
+  a build that adds or bumps a native package before the PR opens: libVLC (PR2, 3.7.7 and 3.7.8 measured
   `0x4000` on its 64-bit libraries, `docs/distribution/libvlc-spike.md`) and libmpv (PR2b) are
   checked this way before they ship, and a desktop bundle folder takes the same call.
 - **`compileSdk` is 37** because `tdl-coroutines` 14+ declares that minimum in its AAR metadata.
-  `targetSdk` deliberately stays at 35.
+  **`targetSdk` is 36** (T10a, 2026-12-05): Google Play has required it for new apps and updates
+  since 2026-08-31. What Android 16 changes for an app that targets it, checked against
+  <https://developer.android.com/about/versions/16/behavior-changes-16>: edge to edge cannot be
+  opted out of (already the case at 35, `enableEdgeToEdge()` and every screen handle insets, no
+  `windowOptOutEdgeToEdgeEnforcement` is set); predictive back is on by default (the manifest has
+  declared `enableOnBackInvokedCallback="true"` all along, and Back goes through the
+  `OnBackPressedDispatcher`); orientation, resizability and aspect ratio restrictions are ignored
+  from a smallest width of 600 dp (the player is `fullUser` and the activities are resizable, so
+  only a tablet set to the TV layout, which asks for sensor landscape, now rotates freely; the player's rotate button is hidden only there and from Android 16, `ScreenOrientation.honoured`);
+  `scheduleAtFixedRate` replays one missed run, not all (unused); the Safer Intents matching is
+  opt-in (`intentMatchingFlags`, not set); the local network permission is implicit up to 36 (below).
+  `targetSdk` 37 is the next step (see the local network note).
+- **Store builds and their flags.** `-PtmFdroid=true` (F-Droid: no updater, no Cast, no VLC),
+  `-PtmPlay=true` (Google Play, built as an AAB: `./gradlew :app:bundleRelease -PtmPlay=true
+  -PtmRequireMedia3ext=true -PtmVersionName=<v>`) and neither (GitHub, with its own updater);
+  Play and F-Droid together fail the build. The Play build has `UPDATE_CHECK` false,
+  `STORE_UPDATES` true, no support links, `REQUEST_INSTALL_PACKAGES` removed
+  (`app/src/play/AndroidManifest.xml`) and Play's In-App Updates library
+  (`com.google.android.play:app-update` and `app-update-ktx`, pinned `playAppUpdate` in
+  `gradle/libs.versions.toml`, 2.1.0 the newest stable on 2026-12-05) behind `StoreUpdates`, and
+  Google Play Billing (`com.android.billingclient:billing-ktx`, pinned `playBilling`, 9.1.0 the
+  newest stable on 2026-12-05, minSdk 23) behind `StoreBilling` for the one-time Supporter
+  thank-you (T10b, [distribution/play-console-setup.md](distribution/play-console-setup.md)). Check
+  a build with `aapt2 dump badging` or `aapt2 dump xmltree --file AndroidManifest.xml` on the APK,
+  or `bundletool dump manifest --bundle app-release.aab`: the Play one has no
+  `REQUEST_INSTALL_PACKAGES`, `targetSdkVersion` 36, and `com.android.vending.BILLING`; the
+  GitHub or F-Droid APK has no `com.google.android.play` or `com.android.billingclient` class and
+  no BILLING permission (`ManifestCrashGuardsTest` holds the manifest and source side). `scripts/check-16kb.sh app/build/outputs/bundle/release/app-release.aab`
+  covers the native libraries of the bundle. The Play tests need no flag: `PlayStoreUpdatesTest`
+  runs the real class against `FakeAppUpdateManager` in a normal `:app:testDebugUnitTest`.
 - **Local network permission (DLNA casting).** Verified 2026-11-15 against the Android developer
   docs, not assumed. From Android 17 (API 37) an app that **targets 37 or higher** needs the runtime
   permission `ACCESS_LOCAL_NETWORK` (group `NEARBY_DEVICES`, so a user who allowed Bluetooth nearby

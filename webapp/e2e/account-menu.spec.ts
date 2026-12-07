@@ -1,5 +1,5 @@
 // WP-103: the account's picture on the bar and its menu, at the phone's and the desktop's widths
-// (FORM_SPECS runs it at 390, 412 and 1280 px). The button is named "Account, <name>" and says it
+// (FORM_SPECS runs it at 390 and 1280 px). The button is named "Account, <name>" and says it
 // opens a menu; it draws the profile's saved photo, else the letter, else the person glyph, never a
 // blank disc. The menu names whose account it is, offers Add account, Settings, the lists and Sign
 // out (which asks first), and is walked with the arrows; Escape gives the keyboard back to the picture.
@@ -86,19 +86,6 @@ test('Enter opens the menu with whose account it is, the arrows walk it, Escape 
     await page.keyboard.press('Escape')
     await expect(card).toHaveCount(0)
     await expect(picture(page)).toBeFocused()
-})
-
-test('the menu has no Sign out (Settings has it, and asks first)', async ({ page }) => {
-    await page.goto('/')
-    await picture(page).click()
-    await expect(menu(page).getByRole('menuitem', { name: /Sign out/ })).toHaveCount(0)
-    await menu(page).getByRole('menuitem', { name: /^Settings/ }).click()
-    await expect(page).toHaveURL(/\/settings(\/[a-z-]+)?$/)
-    await page.getByRole('button', { name: 'Sign out of Telegram' }).click()
-    await expect(page.getByRole('dialog', { name: 'Sign out of Telegram as Dana Test?' })).toBeVisible()
-    await page.keyboard.press('Escape')
-    await expect(page.locator('dialog[open]')).toHaveCount(0)
-    await expect(picture(page)).toBeVisible()
 })
 
 test('Settings from the menu opens Settings', async ({ page }) => {

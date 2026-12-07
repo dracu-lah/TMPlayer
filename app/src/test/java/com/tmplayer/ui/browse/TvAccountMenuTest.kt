@@ -702,7 +702,7 @@ class TvAccountMenuTest {
         val confirm = rule.onAllNodes(hasText(L.settingsSignOutConfirm) and hasClickAction())[1]
         // The same press twice before a frame passes.
         confirm.press()
-        runCatching { confirm.press() }
+        val _ = runCatching { confirm.press() }
         waitForText(L.signoutBackupAnyway)
         rule.waitForIdle()
         assertEquals("one backup, not two", 1, sent)

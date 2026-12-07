@@ -115,6 +115,8 @@ internal fun SeriesPoster(
     state: ShellState? = null,
     /** In a grid outside the show's chat (Home): the menu offers Go to it. */
     outsideChat: Boolean = true,
+    /** The Details layout: the show as a row with its seasons, story and a Play button for the next episode. */
+    rows: Boolean = false,
 ) {
     val interaction = remember { MutableInteractionSource() }
     val hovered by interaction.collectIsHoveredAsState()
@@ -163,7 +165,28 @@ internal fun SeriesPoster(
             onMessage = toast,
             onOpenChat = if (outsideChat) state.chatOf(series.cover.chatId)?.let { chat -> { state.go(Destination.Chats); state.openChat(chat) } } else null,
         )
-        ShowMenu(whole, watch, actions, onDismiss = { menu = false; runCatching { requester.requestFocus() } }, onOpen = onOpen)
+        ShowMenu(whole, watch, actions, onDismiss = { menu = false; val _ = runCatching { requester.requestFocus() } }, onOpen = onOpen)
+    }
+    if (rows) {
+        val summary = seriesSummary(series)
+        val facts = com.tmplayer.ui.browse.rememberShowRowFacts(series.cover, series.title, summary, progress.watched, progress.total, progress.finished)
+        val next = progress.next
+        val playNext: (() -> Unit)? = if (state != null && next != null) ({ state.openPlayer(watch.pick(next, progress), startFromBeginning = false) }) else null
+        com.tmplayer.ui.browse.DetailListRow(
+            facts = facts,
+            art = { artModifier ->
+                Box(artModifier) {
+                    SeriesArt(series, progress, Modifier.fillMaxSize(), poster = true, fresh = remember(series, watch) { watch.newEpisodes(series) > 0 })
+                }
+            },
+            body = behaviour
+                .background(if (hovered || focused) Tone.surfaceHigh else androidx.compose.ui.graphics.Color.Transparent)
+                .then(if (focused) Modifier.border(com.tmplayer.ui.theme.Focus.Ring, Tone.accent, MaterialTheme.shapes.medium) else Modifier),
+            onPlay = playNext,
+            playModifier = if (playNext != null) Modifier.clickable(role = androidx.compose.ui.semantics.Role.Button) { playNext() } else Modifier,
+            large = true,
+        )
+        return
     }
     Column(
         behaviour,
@@ -214,7 +237,11 @@ internal fun SeriesPage(
     outsideChat: Boolean = true,
 ) {
     // Every episode its chat holds, not only those the screen behind had read.
-    val series = com.tmplayer.ui.browse.rememberWholeSeries(shown)
+    val whole = com.tmplayer.ui.browse.rememberWholeSeries(shown)
+    // Group versions of an episode (issue #43): one row with a versions chip, or a row per version.
+    val groupVersions by state.settings.groupEpisodeVersions.collectAsState(initial = true)
+    val picks by state.settings.copyPicks.collectAsState(initial = emptyMap())
+    val series = remember(whole, groupVersions) { if (groupVersions) whole else com.tmplayer.data.EpisodeVersions.ungrouped(whole) }
     val s = LocalStrings.current
     BackHandler(enabled = true) { onClose() }
     val scope = rememberCoroutineScope()
@@ -233,6 +260,13 @@ internal fun SeriesPage(
         SeriesPanel(
             series = series,
             watch = watch,
+            versions = if (groupVersions) {
+                remember(picks) {
+                    com.tmplayer.ui.browse.EpisodeVersionChoice(picks) { copy -> scope.launch { val _ = runCatching { state.settings.setCopyPick(copy) } } }
+                }
+            } else {
+                null
+            },
             // The Play pill plays, always: it names the episode it starts, and one that opened
             // the pane instead was pressed again and again for the same pane.
             onPlay = { state.openPlayer(it, startFromBeginning = false) },

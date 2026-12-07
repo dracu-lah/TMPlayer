@@ -30,14 +30,22 @@ const cur = (id: PageId) => (id === page ? 'page' : undefined);
     </a>
 
     {/* Home, then what a visitor checks first: whether it runs on their television, what it does,
-        how hard the install is, and the questions about trust. The icons and the GitHub row show
+        how hard the install is, and a More menu for the questions about trust, sponsoring and the sibling app
+        TMPlayer Music (user, 2026-12-07). The icons and the GitHub row show
         only in the phone's menu card. */}
     <nav class="nav-links" id="site-nav" aria-label={t('common.primary')}>
         <a href={l(lang, '/')} aria-current={cur('home')}><span class="nav-ico" aria-hidden="true"><Icon name="home" /></span><span><T k="common.home" /></span></a>
         <a href={l(lang, '/android-tv/')} aria-current={cur('android_tv')}><span class="nav-ico" aria-hidden="true"><Icon name="tv-card" /></span><span>Android TV</span></a>
         <a href={l(lang, '/features/')} aria-current={cur('features')}><span class="nav-ico" aria-hidden="true"><Icon name="play-card" /></span><span><T k="common.features" /></span></a>
         <a href={l(lang, '/install/')} aria-current={cur('install')}><span class="nav-ico" aria-hidden="true"><Icon name="spec-tested-on" /></span><span><T k="common.install" /></span></a>
-        <a href={l(lang, '/faq/')} aria-current={cur('faq')}><span class="nav-ico" aria-hidden="true"><Icon name="question-card" /></span><span><T k="common.questions" /></span></a>
+        <details class="nav-more" data-nav-more>
+          <summary><span class="nav-ico" aria-hidden="true"><Icon name="question-card" /></span><span><T k="common.more" /></span><Icon name="faq-chevron" /></summary>
+          <div class="nav-more-panel">
+            <a href={l(lang, '/faq/')} aria-current={cur('faq')}><span class="nav-ico" aria-hidden="true"><Icon name="question-card" /></span><span><T k="common.questions" /></span></a>
+            <a href="/support/"><span class="nav-ico" aria-hidden="true"><Icon name="hand-heart" /></span><span><T k="common.sponsor" /></span></a>
+            <a href="https://music.tmplayer.org/" rel="noopener"><span class="nav-ico" aria-hidden="true"><Icon name="music-note" /></span><span>TMPlayer Music</span></a>
+          </div>
+        </details>
         <a class="nav-dl" href={l(lang, '/download/')} aria-current={cur('download')}><T k="common.download" /></a>
         <a class="nav-gh" href="https://github.com/dracu-lah/TMPlayer" rel="noopener"><span class="nav-ico" aria-hidden="true"><Icon name="github" /></span><span>{t('common.tmplayer_on_github')}</span><span class="nav-gh-count" data-count-wrap hidden><Icon name="star-small" /><span data-count="stars"></span></span></a>
       </nav>

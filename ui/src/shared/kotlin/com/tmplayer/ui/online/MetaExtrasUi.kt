@@ -220,22 +220,31 @@ fun MetaScoresRow(
 }
 
 /**
+ * [meta]'s one card score ([MetaScore.cardPick]) from what is already on this device, or null: no
+ * lookup, no placeholder. The state behind [CardScore], shared with the detail rows.
+ */
+@Composable
+fun rememberCardScore(meta: MetaInfo?): MetaScore? {
+    meta ?: return null
+    val online = OnlineMetadata.current ?: return null
+    val settings by com.tmplayer.ui.components.rememberMetaSettings(online)
+    if (!settings.enabled) return null
+    val known = remember(meta) { online.peekCardScore(meta) }
+    val score by produceState(known?.score, meta) {
+        if (known == null) value = withContext(Dispatchers.IO) { runCatching { online.cachedCardScore(meta) }.getOrNull() }
+    }
+    return score
+}
+
+/**
  * A card's one score ([MetaScore.cardPick]) with its site's mark, in a small dark pill for the
  * corner of a poster or a tile: only from what is already on this device
  * ([OnlineMetadata.cachedCardScore]), never a lookup per card, and nothing at all, no placeholder,
  * when none is kept. [meta] is the card's match, or null for none.
  */
 @Composable
-fun CardScore(meta: MetaInfo?, modifier: Modifier = Modifier, compact: Boolean = false) {
-    meta ?: return
-    val online = OnlineMetadata.current ?: return
-    val settings by com.tmplayer.ui.components.rememberMetaSettings(online)
-    if (!settings.enabled) return
-    val known = remember(meta) { online.peekCardScore(meta) }
-    val score by produceState(known?.score, meta) {
-        if (known == null) value = withContext(Dispatchers.IO) { runCatching { online.cachedCardScore(meta) }.getOrNull() }
-    }
-    val shown = score ?: return
+fun CardScore(meta: MetaInfo?, modifier: Modifier = Modifier, compact: Boolean = false, markless: Boolean = false) {
+    val shown = rememberCardScore(meta) ?: return
     val style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.SemiBold)
     Box(
         modifier
@@ -243,7 +252,7 @@ fun CardScore(meta: MetaInfo?, modifier: Modifier = Modifier, compact: Boolean =
             .background(com.tmplayer.ui.components.TileBadgeFill, CircleShape)
             .padding(horizontal = if (compact) 6.dp else 8.dp, vertical = 3.dp),
     ) {
-        ScoreItem(shown, style, ink = Color.White, logoHeight = if (compact) 11.dp else 12.dp, gap = 4.dp)
+        ScoreItem(shown, style, ink = Color.White, logoHeight = if (compact) 11.dp else 12.dp, gap = 4.dp, markless = markless)
     }
 }
 
@@ -254,6 +263,8 @@ private fun ScoreItem(
     ink: Color = Tone.text,
     logoHeight: Dp = LOGO_HEIGHT,
     gap: Dp = 6.dp,
+    /** No site mark or name, a star and the figure: for a tile too narrow for both (the television's Compact cover size). */
+    markless: Boolean = false,
 ) {
     val s = LocalStrings.current
     val site = scoreSiteName(score.source)
@@ -276,7 +287,9 @@ private fun ScoreItem(
         verticalAlignment = Alignment.CenterVertically,
     ) {
         val logo = scoreLogo(score)
-        if (logo != null) {
+        if (markless) {
+            Icon(com.tmplayer.ui.icons.TmIcons.Star, contentDescription = null, tint = Tone.accent, modifier = Modifier.size(logoHeight))
+        } else if (logo != null) {
             Image(
                 logo,
                 contentDescription = null,
@@ -659,7 +672,7 @@ private fun PersonEnlarged(person: MetaPerson, onClose: () -> Unit) {
                 }
             }
         }
-        if (tv) LaunchedEffect(Unit) { runCatching { close.requestFocus() } }
+        if (tv) LaunchedEffect(Unit) { val _ = runCatching { close.requestFocus() } }
     }
 }
 
@@ -712,7 +725,7 @@ fun MoreLikeThisRow(
                 if (back.done) return@LaunchedEffect
                 val placed = if (tv) runCatching { returnFocus.requestFocus() }.isSuccess else true
                 if (placed && back.claim()) {
-                    runCatching { returnView.bringIntoView() }
+                    val _ = runCatching { returnView.bringIntoView() }
                     return@LaunchedEffect
                 }
             }

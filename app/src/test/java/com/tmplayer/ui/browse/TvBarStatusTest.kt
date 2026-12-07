@@ -40,6 +40,26 @@ import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.semantics.getOrNull
+import androidx.compose.ui.test.onRoot
+import com.tmplayer.data.ChatKind
+import com.tmplayer.data.ChatSummary
+import com.tmplayer.data.HomeRow
+import com.tmplayer.data.MediaItem
+import com.tmplayer.data.ResumeRecord
+import com.tmplayer.data.ShelfEntry
+import com.tmplayer.ui.components.UiState
+import androidx.compose.foundation.background
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.ui.test.performClick
+import com.tmplayer.ui.components.TvStatusRules
+import com.tmplayer.ui.components.TvSyncStandingEffect
+import com.tmplayer.ui.theme.Tone
+import kotlinx.coroutines.flow.MutableStateFlow
+import org.junit.Assert.assertFalse
 
 /**
  * The television's status line lives in the top bar's free space (user, 2026-11-25, found on the Mi TV):
@@ -98,7 +118,7 @@ class TvBarStatusTest {
             Case("a newer sync file", L.stateSyncNeedsYouShortTv, line = GlobalLine.SyncNeedsYou(SyncStatus.Kind.TooNew)),
             Case("an unreadable sync file", L.stateSyncNeedsYouShortTv, line = GlobalLine.SyncNeedsYou(SyncStatus.Kind.Unreadable)),
             Case("another account", L.stateSyncNeedsYouShortTv, line = GlobalLine.SyncNeedsYou(SyncStatus.Kind.OtherAccount)),
-            Case("three failed tries", L.stateSyncStoppedShortTv, line = GlobalLine.SyncNeedsYou(SyncStatus.Kind.Failed)),
+            Case("three failed tries", L.stateSyncFailingShortTv, line = GlobalLine.SyncNeedsYou(SyncStatus.Kind.Failed)),
             Case("reconnecting", L.stateReconnectingTv, connection = ConnectionNotice.Reconnecting),
             Case("connecting", L.stateConnectingTv, connection = ConnectionNotice.Connecting),
             Case("a page updating", L.stateUpdatingTv, work = PageWork(WorkStatus.Syncing(), true)),
@@ -191,7 +211,7 @@ class TvBarStatusTest {
         assertTrue("idle draws nothing", rule.onAllNodesWithTagCount("tv-bar-status") == 0 || bounds("tv-bar-status").width <= 1f)
     }
 
-    /** One slot, one status: every signal at once shows only the highest in the order needs you, sync stopped, offline, connection, wait, updating. */
+    /** One slot, one status: every signal at once shows only the highest in the order needs you, sync failing, offline, connection, wait, updating. */
     private fun priority() {
         bar()
         TvBarSignals.statusSync.value = stopped
@@ -203,7 +223,7 @@ class TvBarStatusTest {
                 connection = ConnectionNotice.Reconnecting,
             ),
         )
-        assertEquals("sync stopped is the one status", 1, said(L.stateSyncStoppedShortTv))
+        assertEquals("sync failing is the one status", 1, said(L.stateSyncFailingShortTv))
         assertEquals("nothing else is said", 0, said(L.stateReconnectingTv) + said(L.stateUpdatingTv))
         send(Case("connection and work", "", connection = ConnectionNotice.Reconnecting, work = PageWork(WorkStatus.Syncing(), true)))
         assertEquals(1, said(L.stateReconnectingTv))
@@ -237,4 +257,302 @@ class TvBarStatusTest {
 
     @Test
     fun `one status at a time by priority, and offline holds the lower ones back`() = priority()
+
+    // Moved from TvStatusOverHomeTest: same tests, same assertions.
+    /**
+     * The real Home on a television, its Continue watching cards low on the screen (Mi TV, 2026-11-25: the
+     * Updating and connection pills sat over the second card's progress bar and the next card's title). Every
+     * status the TV can say, in every state, is drawn in the top bar's one slot: its bounds are inside the bar,
+     * never on a card, a title or the foot, and only one status is drawn at a time.
+     */
+
+    private fun media(id: Long, title: String) = MediaItem(
+        chatId = -5L, messageId = id, fileId = id.toInt(), title = title, sizeBytes = 1_000_000_000, durationSec = 5_000,
+        mimeType = "video/mp4", thumbnailFileId = 0, miniThumbnail = null, date = 1_000, fileName = "$title.mp4",
+
+    )
+
+    private val records = (1L..12L).map {
+        ResumeRecord(
+            chatId = -5L, messageId = it, fileId = it.toInt(), title = "Video $it", chatTitle = "Clips",
+            sizeBytes = 900_000_000, durationSec = 6_000, positionMs = 600_000, durationMs = 6_000_000, updatedAt = it,
+        )
+    }
+
+    private val rows = listOf(
+        HomeRow.Continue(records),
+        HomeRow.Chat(-5L, "Clips", (20L..32L).map { ShelfEntry.File(media(it, "Clip $it")) }, loaded = true),
+
+    )
+
+    private val nav = TouchNav(
+        account = null, favoriteCount = 0, downloadCount = 0, updateVersion = null,
+        onHome = {}, onChats = {}, onSearch = {}, onSettings = {},
+        onFavourites = {}, onDownloads = {}, onHistory = {}, onUpdate = {},
+        onSwitchOrAdd = {}, onSignOut = {},
+
+    )
+
+    private var homeStatus by androidx.compose.runtime.mutableStateOf<WorkStatus>(WorkStatus.Idle)
+
+    private fun home() {
+        FormFactor.override(true)
+        Motion.reduced = true
+        // The sync that stands is on show on Home for its first seconds (TvStatusRules.STANDING_MS).
+        TvBarSignals.syncStanding.value = true
+        rule.setContent {
+            TMPlayerTheme {
+                BrowseScreen(
+                    state = UiState.Content(BrowseData((1L..3L).map { ChatSummary(id = -it, title = "Chat $it", miniThumbnail = null, photoFileId = 0, kind = ChatKind.Channel) })),
+                    favorites = emptySet(),
+                    continueWatching = records,
+                    onRetry = {},
+                    onOpenChat = {},
+                    onResumeMedia = {},
+                    onOpenSettings = {},
+                    tvNav = nav,
+                    picked = BrowseSection.of(BrowseTab.Home),
+                    homeRows = rows,
+                    homeWatch = SeriesWatch.None,
+                    homeStatus = homeStatus,
+                )
+            }
+        }
+        repeat(8) { Thread.sleep(50); rule.waitForIdle() }
+    }
+
+    /** Every drawn card and title of the page under the bar: any node that carries text of a video or a row. */
+    private fun pageBounds(): List<Pair<String, Rect>> =
+        rule.onAllNodes(androidx.compose.ui.test.isRoot().not(), useUnmergedTree = true).fetchSemanticsNodes()
+            .mapNotNull { node ->
+                val text = node.config.getOrNull(SemanticsProperties.Text)?.joinToString { it.text }.orEmpty()
+                if (text.startsWith("Video ") || text.startsWith("Clip ") || text == "Clips") text to node.boundsInRoot else null
+            }
+
+    private fun assertOnlyInBar(label: String) {
+        val screen = rule.onRoot().fetchSemanticsNode().boundsInRoot
+        val status = rule.onNodeWithTag("tv-bar-status", useUnmergedTree = true).fetchSemanticsNode().boundsInRoot
+        val density = rule.activity.resources.displayMetrics.density
+        assertTrue("$label: drawn ($status)", status.width > 0f && status.height > 0f)
+        assertTrue("$label: in the top bar (bottom ${status.bottom / density} dp, bar ${TV_BAR_HEIGHT.value} dp)", status.bottom <= TV_BAR_HEIGHT.value * density + 1f)
+        assertTrue("$label: not at the foot (top ${status.top / density} dp of ${screen.height / density})", status.top < screen.height / 2f)
+        val page = pageBounds()
+        assertTrue("$label: the page has cards to check against, got ${page.size}", page.isNotEmpty())
+        // The cards that stand lower on the screen than the bar must exist, to prove the foot case is covered.
+        assertTrue("$label: cards stand low on the screen", page.any { it.second.bottom > screen.height * 0.5f })
+        for ((name, box) in page) {
+            assertTrue("$label: the status $status is over '$name' $box", !status.overlaps(box))
+        }
+        // One status only: exactly one node holds the slot's words, and no other status node is drawn anywhere.
+        assertEquals("$label: one slot", 1, rule.onAllNodes(hasTestTag("tv-bar-status"), useUnmergedTree = true).fetchSemanticsNodes().size)
+    }
+
+    @Test
+    @Config(sdk = [35], qualifiers = "w960dp-h540dp-land-television-night-xhdpi")
+    fun `a catch up, a wait, a stopped sync and a reconnect all stand in the bar, over no Continue watching card`() {
+        home()
+        val cases = listOf(
+            "catching up" to { TvBarSignals.statusLine.value = GlobalLine.Updating },
+            "slow" to { TvBarSignals.statusLine.value = GlobalLine.SlowAnswer },
+            "a wait" to { TvBarSignals.statusLine.value = GlobalLine.RateLimited(42) },
+            "sync stopped" to { TvBarSignals.statusLine.value = GlobalLine.SyncNeedsYou(com.tmplayer.data.SyncStatus.Kind.Failed) },
+            "reconnecting" to {
+                TvBarSignals.statusLine.value = GlobalLine.Idle
+                TvBarSignals.statusConnection.value = ConnectionNotice.Reconnecting
+            },
+            "connecting" to { TvBarSignals.statusConnection.value = ConnectionNotice.Connecting },
+        )
+        for ((name, set) in cases) {
+            TvBarSignals.statusLine.value = GlobalLine.Idle
+            TvBarSignals.statusConnection.value = ConnectionNotice.Hidden
+            set()
+            rule.waitForIdle()
+            assertOnlyInBar(name)
+        }
+    }
+
+    @Test
+    @Config(sdk = [35], qualifiers = "w960dp-h540dp-land-television-night-xhdpi")
+    fun `the page's own Updating and wait, as Home reports them, stand in the bar and not at the foot`() {
+        home()
+        // Home's rows are being built again: the asked ladder is past its quiet 3 s.
+        homeStatus = WorkStatus.RateLimited(System.currentTimeMillis() + 30_000)
+        rule.waitForIdle()
+        assertOnlyInBar("Home's wait")
+        homeStatus = WorkStatus.Syncing()
+        rule.mainClock.advanceTimeBy(4_000)
+        rule.waitForIdle()
+        assertOnlyInBar("Home's updating")
+        // No node says Updating or a wait anywhere but in the one slot.
+        val outside = rule.onAllNodes(
+            androidx.compose.ui.test.hasText(L.stateUpdatingTv) and hasAnyAncestor(hasTestTag("tv-bar-status")).not(),
+            useUnmergedTree = true,
+        ).fetchSemanticsNodes()
+        assertEquals("nothing says Updating outside the slot", 0, outside.size)
+    }
+
+    // Moved from TvSyncStandingTest: same tests, same assertions.
+    /**
+     * The sync status that stands (stopped, needs you) is not a pill for good on a television (user, 2026-11-25: "Sync stopped
+     * continuously showing on all places"): it is in the bar for [TvStatusRules.STANDING_MS] after the app opens, when its state
+     * changes and when Settings is opened, and only on Home; then it is a dot on the avatar and a row in the account sheet.
+     * Checked at 960 x 540 and 1920 x 1080.
+     */
+
+    private val tvSyncStandingStopped = SyncStatus(SyncStatus.Kind.Failed, at = 1_800_000_000_000L, detail = "No answer.", failures = 3)
+
+    private fun tvSyncStandingBar(current: TvBarTab?, searchOpen: Boolean = false, downloadsShown: Boolean = false, note: String? = L.stateSyncFailingTv(name = L.syncplaceSwitch)) {
+        FormFactor.override(true)
+        Motion.reduced = true
+        TvBarSignals.statusSync.value = tvSyncStandingStopped
+        TvBarSignals.statusLine.value = GlobalLine.SyncNeedsYou(SyncStatus.Kind.Failed)
+        val nav = TouchNav(
+            account = null, favoriteCount = 0, downloadCount = 0, updateVersion = null,
+            onHome = {}, onChats = {}, onSearch = {}, onSettings = {},
+            onFavourites = {}, onDownloads = {}, onHistory = {}, onUpdate = {},
+            profile = null, syncNote = note, onSyncNote = {},
+        )
+        rule.setContent {
+            TMPlayerTheme {
+                Column(Modifier.fillMaxSize().background(Tone.background)) {
+                    TvTopBar(
+                        nav = nav, current = current, inProfile = false, searchOpen = searchOpen,
+                        onHome = {}, onChats = {}, onSearch = {}, onRefresh = null,
+                        currentFocus = FocusRequester(), contentFocus = FocusRequester(), overArt = false,
+                        downloadsShown = downloadsShown,
+                    )
+                }
+            }
+        }
+        rule.waitForIdle()
+    }
+
+    private fun pill() = rule.onAllNodes(hasAnyAncestor(hasTestTag("tv-bar-status")) and hasText(L.stateSyncFailingShortTv), useUnmergedTree = true).fetchSemanticsNodes().size
+
+    private fun dot() = rule.onAllNodes(hasTestTag("tv-bar-update-dot"), useUnmergedTree = true).fetchSemanticsNodes().size
+
+    private fun standingOn(on: Boolean) {
+        TvBarSignals.syncStanding.value = on
+        rule.mainClock.advanceTimeBy(500)
+        rule.waitForIdle()
+    }
+
+    private fun tvSyncStandingHome() {
+        tvSyncStandingBar(TvBarTab.Home)
+        standingOn(true)
+        assertEquals("standing: the pill is in Home's bar", 1, pill())
+        assertEquals("standing: no dot yet, the pill says it", 0, dot())
+        standingOn(false)
+        assertEquals("folded: no pill", 0, pill())
+        assertEquals("folded: the dot is on the avatar", 1, dot())
+    }
+
+    private fun neverElsewhere() {
+        val places = listOf<Pair<String, () -> Unit>>(
+            "Chats" to { tvSyncStandingBar(TvBarTab.Chats) },
+            "Search" to { tvSyncStandingBar(TvBarTab.Home, searchOpen = true) },
+            "Downloads" to { tvSyncStandingBar(null, downloadsShown = true) },
+            "History or Favourites" to { tvSyncStandingBar(null) },
+        )
+        // One composition per test: each place is checked in a run of its own below (see the tests), here the first.
+        val (name, set) = places.first { it.first == place }
+        set()
+        standingOn(true)
+        assertEquals("$name: no standing sync pill even while it stands", 0, pill())
+    }
+
+    private var place = "Chats"
+
+    private fun sheetRow() {
+        FormFactor.override(true)
+        Motion.reduced = true
+        var opened = 0
+        val sentence = L.stateSyncFailingTv(name = L.syncplaceSwitch)
+        rule.setContent {
+            TMPlayerTheme {
+                androidx.compose.foundation.layout.BoxWithConstraints(Modifier.fillMaxSize().background(Tone.background)) {
+                    SheetPanel(
+                        width = tvSheetWidth(maxWidth), first = FocusRequester(), account = null, profile = null, name = "Asha Rao",
+                        username = "asha", favouriteCount = 0, watchingCount = 0, watchedCount = 0, several = false,
+                        updateVersion = null, onFavourites = {}, onHistory = {}, onWatchLater = {}, onSettings = {},
+                        onSwitchOrAdd = null, onRefresh = null, onUpdate = {}, onAbout = {}, onClose = {}, title = "Account",
+                        syncNote = sentence, onSyncNote = { opened++ },
+                    )
+                }
+            }
+        }
+        rule.waitForIdle()
+        val row = rule.onNodeWithTag("$TV_ACCOUNT_ROW_TAG-sync")
+        row.assertExists()
+        assertTrue("the row says the sentence", rule.onAllNodes(hasText(sentence), useUnmergedTree = true).fetchSemanticsNodes().isNotEmpty())
+        val rowBounds = row.fetchSemanticsNode().boundsInRoot
+        val settingsBounds = rule.onNodeWithTag("$TV_ACCOUNT_ROW_TAG-settings").fetchSemanticsNode().boundsInRoot
+        assertTrue("the row follows Settings", rowBounds.top >= settingsBounds.bottom - 1f)
+        assertEquals("the row is one 56 dp row", 56f * rule.activity.resources.displayMetrics.density, rowBounds.height, 1.5f)
+        row.performClick()
+        rule.waitForIdle()
+        assertEquals("OK on the row opens the sync setting", 1, opened)
+    }
+
+    @Test
+    fun `at 960 x 540 the standing sync is in Home's bar then folds into the avatar's dot`() = tvSyncStandingHome()
+
+    @Test
+    fun `at 960 x 540 the standing sync never shows on Chats`() { place = "Chats"; neverElsewhere() }
+
+    @Test
+    fun `at 960 x 540 the standing sync never shows with Search open`() { place = "Search"; neverElsewhere() }
+
+    @Test
+    fun `at 960 x 540 the standing sync never shows on Downloads`() { place = "Downloads"; neverElsewhere() }
+
+    @Test
+    fun `at 960 x 540 the standing sync never shows on History or Favourites`() { place = "History or Favourites"; neverElsewhere() }
+
+    @Test
+    fun `at 960 x 540 the account sheet has the sync row after Settings and it opens the setting`() = sheetRow()
+
+    @Test
+    fun `the pill folds after 8 s, comes back on a state change or a visit to Settings`() {
+        val standing = MutableStateFlow(false)
+        var key by mutableStateOf<Any?>("stopped")
+        var visits by mutableStateOf(0)
+        rule.mainClock.autoAdvance = false
+        rule.setContent { TvSyncStandingEffect(key, visits, tv = true, standing = standing) }
+        rule.mainClock.advanceTimeBy(100)
+        assertTrue("on when the app opens", standing.value)
+        rule.mainClock.advanceTimeBy(TvStatusRules.STANDING_MS - 500)
+        assertTrue("still on just before the time", standing.value)
+        rule.mainClock.advanceTimeBy(1_000)
+        assertFalse("folded after about 8 s", standing.value)
+        rule.runOnUiThread { key = "needs you" }; org.robolectric.shadows.ShadowLooper.idleMainLooper()
+        rule.mainClock.advanceTimeBy(100)
+        assertTrue("back on when the sync's state changes", standing.value)
+        rule.mainClock.advanceTimeBy(TvStatusRules.STANDING_MS + 100)
+        assertFalse(standing.value)
+        rule.runOnUiThread { visits = 1 }; org.robolectric.shadows.ShadowLooper.idleMainLooper()
+        rule.mainClock.advanceTimeBy(100)
+        assertTrue("back on when Settings is opened", standing.value)
+        rule.mainClock.advanceTimeBy(TvStatusRules.STANDING_MS + 100)
+        assertFalse(standing.value)
+        rule.runOnUiThread { key = null; visits = 2 }; org.robolectric.shadows.ShadowLooper.idleMainLooper()
+        rule.mainClock.advanceTimeBy(100)
+        assertFalse("nothing stands: nothing shows", standing.value)
+    }
+
+    @Test
+    @Config(sdk = [35], qualifiers = "w960dp-h540dp-land-television-night-xhdpi")
+    fun `at 1920 x 1080 the standing sync is in Home's bar then folds into the avatar's dot`() = tvSyncStandingHome()
+
+    @Test
+    @Config(sdk = [35], qualifiers = "w960dp-h540dp-land-television-night-xhdpi")
+    fun `at 1920 x 1080 the standing sync never shows on Chats`() { place = "Chats"; neverElsewhere() }
+
+    @Test
+    @Config(sdk = [35], qualifiers = "w960dp-h540dp-land-television-night-xhdpi")
+    fun `at 1920 x 1080 the standing sync never shows on Downloads`() { place = "Downloads"; neverElsewhere() }
+
+    @Test
+    @Config(sdk = [35], qualifiers = "w960dp-h540dp-land-television-night-xhdpi")
+    fun `at 1920 x 1080 the account sheet has the sync row after Settings and it opens the setting`() = sheetRow()
 }

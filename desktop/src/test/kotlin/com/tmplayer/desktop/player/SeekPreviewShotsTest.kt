@@ -155,16 +155,18 @@ class SeekPreviewShotsTest {
     fun hoverShots() {
         val dark = Color(0xFF14181D)
         val light = Color(0xFFE8E4DA)
+        // Both ends of the bar at both widths, for each kind of card; the mid point, the other
+        // backdrop and the wait are drawn once, where the card is narrowest.
         for ((w, label) in listOf(480 to "narrow", 1280 to "wide")) {
-            for ((edge, f) in listOf("left" to 0.0f, "mid" to 0.5f, "right" to 1.0f)) {
+            for ((edge, f) in listOf("left" to 0.0f, "right" to 1.0f)) {
                 shot("frame-$label-$edge-dark", w, f, dark, FrameSource { frame() })
-                shot("frame-$label-$edge-light", w, f, light, FrameSource { frame() })
                 shot("fallback-$label-$edge-dark", w, f, dark, FrameSource { null }, settleMs = 1_800)
-                shot("waiting-$label-$edge-dark", w, f, dark, FrameSource { kotlinx.coroutines.delay(10_000); null })
                 shot("time-only-$label-$edge-dark", w, f, dark, null)
-                shot("time-only-$label-$edge-light", w, f, light, null)
             }
         }
+        shot("frame-narrow-mid-light", 480, 0.5f, light, FrameSource { frame() })
+        shot("waiting-narrow-mid-dark", 480, 0.5f, dark, FrameSource { kotlinx.coroutines.delay(10_000); null })
+        shot("time-only-narrow-mid-light", 480, 0.5f, light, null)
     }
 
     /** A storyboard as Telegram sends one: a sprite of tiles and a WebVTT map, on the disk. */

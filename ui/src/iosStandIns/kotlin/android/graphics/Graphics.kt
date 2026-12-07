@@ -212,8 +212,8 @@ object PorterDuff {
     enum class Mode { CLEAR, SRC, DST, SRC_OVER, DST_OVER, SRC_IN, DST_IN, SRC_OUT, DST_OUT, SRC_ATOP, DST_ATOP, XOR, MULTIPLY, SCREEN, ADD, OVERLAY }
 }
 
-/** A colour filter, Android's. */
-open class ColorFilter internal constructor(internal val skia: org.jetbrains.skia.ColorFilter)
+/** A colour filter, Android's. Skia answers no filter (null) for a blend that changes nothing. */
+open class ColorFilter internal constructor(internal val skia: org.jetbrains.skia.ColorFilter?)
 
 /** A tint, Android's: [color] blended in [mode]. */
 class PorterDuffColorFilter(val color: Int, val mode: PorterDuff.Mode) : ColorFilter(

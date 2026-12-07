@@ -313,16 +313,16 @@ fun WorkStatusLine(
         if (!retryPressed || retryShown) return@LaunchedEffect
         retryPressed = false
         withFrameNanos { }
-        if (focusAfterRetry != null) runCatching { focusAfterRetry.requestFocus() } else holding = true
+        if (focusAfterRetry != null) { val _ = runCatching { focusAfterRetry.requestFocus() } } else holding = true
     }
     // Run once the words are composed focusable, so the request has somewhere to land.
     LaunchedEffect(holding) {
-        if (holding && !wordsFocused) runCatching { wordsFocus.requestFocus() }
+        if (holding && !wordsFocused) { val _ = runCatching { wordsFocus.requestFocus() } }
     }
     LaunchedEffect(retryShown, holding) {
         if (!retryShown || !holding) return@LaunchedEffect
         withFrameNanos { }
-        if (wordsFocused) runCatching { retryFocus.requestFocus() }
+        if (wordsFocused) { val _ = runCatching { retryFocus.requestFocus() } }
         holding = false
     }
 

@@ -354,7 +354,7 @@ fun SupportDialog(
         LaunchedEffect(step) {
             withFrameNanos { }
             withFrameNanos { }
-            runCatching {
+            val _ = runCatching {
                 when {
                     step != SupportStep.Ways -> pageFocus.requestFocus()
                     cameFrom == Method.Upi -> upiFocus.requestFocus()
@@ -420,11 +420,11 @@ private fun WaysPage(
     // The two free or quieter ways: a sponsorship, and a star, which costs nothing and is worth
     // asking for as much as a coffee (user, 2026-10-18).
     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        SupportButton(s.supportSponsorGithub, { actions.openLink(About.SPONSORS) }, Modifier.weight(1f), icon = TmIcons.Favorite)
+        SupportButton(s.supportSponsorGithub, { val _ = actions.openLink(About.SPONSORS) }, Modifier.weight(1f), icon = TmIcons.Favorite)
         SupportButton(
             s.supportStarGithub,
             {
-                actions.openLink(About.SOURCE)
+                val _ = actions.openLink(About.SOURCE)
                 actions.onStarred()
             },
             Modifier.weight(1f),
@@ -462,7 +462,7 @@ private fun CoffeePage(touch: Boolean, actions: SupportActions, pageFocus: Focus
         Text(About.COFFEE.removePrefix("https://"), style = MaterialTheme.typography.bodyMedium, color = BmcBrand.Ink)
     }
     // A phone whose browser would not open the page still has the button here to try again.
-    if (touch) SupportButton(s.commonOpen, { actions.openLink(About.COFFEE) }, Modifier.fillMaxWidth(), primary = true)
+    if (touch) SupportButton(s.commonOpen, { val _ = actions.openLink(About.COFFEE) }, Modifier.fillMaxWidth(), primary = true)
     SupportButton(s.commonBack, onBack, Modifier.fillMaxWidth().focusRequester(pageFocus), icon = TmIcons.ArrowBack)
 }
 

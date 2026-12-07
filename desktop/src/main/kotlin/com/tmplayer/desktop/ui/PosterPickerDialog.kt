@@ -43,7 +43,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.tmplayer.data.MediaItem
-import com.tmplayer.data.PosterPick
+import com.tmplayer.online.PosterChoice
 import com.tmplayer.data.VideoCorrection
 import com.tmplayer.online.MetaInfo
 import com.tmplayer.ui.browse.PickerLoad
@@ -69,7 +69,7 @@ internal fun PosterPickerDialog(
     item: MediaItem,
     correction: VideoCorrection?,
     shown: MetaInfo?,
-    onPick: (PosterPick, List<MediaItem>) -> Unit,
+    onPick: (PosterChoice, List<MediaItem>) -> Unit,
     onReset: () -> Unit,
     onDismiss: () -> Unit,
 ) {
@@ -81,7 +81,7 @@ internal fun PosterPickerDialog(
     val first = remember { FocusRequester() }
     TmAlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text(s.posterChoose) },
+        title = { Text(s.fixPicked) },
         text = { PosterPickerBody(load, shown, correction, others, first, onPick, onRetry = { attempt++ }) },
         confirmButton = {
             if (correction?.pick != null || correction?.wrongMatch == true) {
@@ -106,7 +106,7 @@ internal fun PosterPickerBody(
     correction: VideoCorrection?,
     others: List<MediaItem>,
     first: FocusRequester,
-    onPick: (PosterPick, List<MediaItem>) -> Unit,
+    onPick: (PosterChoice, List<MediaItem>) -> Unit,
     onRetry: () -> Unit,
 ) {
     val s = LocalStrings.current
@@ -141,7 +141,7 @@ internal fun PosterPickerBody(
                         scope.launch {
                             listState.scrollToItem(to)
                             withFrameNanos { }
-                            runCatching { requesters[to].requestFocus() }
+                            val _ = runCatching { requesters[to].requestFocus() }
                         }
                     }
                     true
@@ -168,7 +168,7 @@ internal fun PosterPickerBody(
                                 .clickable(role = Role.Button) {
                                     if (!chosen) {
                                         chosen = true
-                                        onPick(choice.pick, if (alsoOthers) others else emptyList())
+                                        onPick(choice, if (alsoOthers) others else emptyList())
                                     }
                                 }
                                 .padding(8.dp),

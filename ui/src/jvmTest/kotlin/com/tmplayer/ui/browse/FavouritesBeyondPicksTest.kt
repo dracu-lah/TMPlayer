@@ -42,9 +42,10 @@ class FavouritesBeyondPicksTest {
     private val dir: File = Files.createTempDirectory("fav-beyond").toFile()
 
     @After fun tearDown() {
-        Dispatchers.resetMain()
+        // Reset before Main: collectors left on Main by earlier classes must find a dispatcher (see HomeScaleTest).
         AddedChats.set(AddedChoice())
         ChatGate.set(null)
+        Dispatchers.resetMain()
         dir.deleteRecursively()
     }
 

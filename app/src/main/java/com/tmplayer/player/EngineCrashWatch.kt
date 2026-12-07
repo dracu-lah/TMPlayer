@@ -26,16 +26,27 @@ object EngineCrashWatch {
 
     private fun countFile(context: Context) = File(context.filesDir, "engine/vlc-crashes.txt")
 
-    /** VLC is opening or playing ([on]), or not any more. Main thread, a few bytes at most. */
-    fun active(context: Context, on: Boolean) {
-        runCatching {
+    /** The count of the other native engines (T9): `engine/mpv-crashes.txt`, `engine/system-crashes.txt`. */
+    private fun countFile(context: Context, engine: PlayerEngine) =
+        if (engine == PlayerEngine.Vlc) countFile(context) else File(context.filesDir, "engine/${engine.key}-crashes.txt")
+
+    /** Native crashes of [engine] counted on this device (T9's engine sheet and [EngineSelector]'s picks); 0 for ExoPlayer. */
+    fun crashCount(context: Context, engine: PlayerEngine): Int {
+        if (engine == PlayerEngine.ExoPlayer) return 0
+        return runCatching { countFile(context, engine).takeIf { it.isFile }?.readText()?.take(64) }.getOrNull()
+            .let(VlcCrashes::decode).count
+    }
+
+    /** [engine] is opening or playing ([on]), or not any more. Main thread, a few bytes at most. */
+    fun active(context: Context, on: Boolean, engine: PlayerEngine = PlayerEngine.Vlc) {
+        val _ = runCatching {
             val file = markFile(context)
             if (!on) {
                 file.delete()
                 return
             }
             file.parentFile?.mkdirs()
-            val mark = EngineMark(PlayerEngine.Vlc, System.currentTimeMillis(), sinceProcessStart())
+            val mark = EngineMark(engine, System.currentTimeMillis(), sinceProcessStart())
             file.writeText(mark.encode())
         }
     }
@@ -58,14 +69,23 @@ object EngineCrashWatch {
         val mark = EngineMark.decode(file.readText().take(128))
         file.delete()
         val exit = lastExit(context, mark?.startedAtMs ?: 0L)
-        if (!EngineCrashes.isVlcCrash(mark, exit, System.currentTimeMillis())) return null
-        write(context, crashes(context).crashed())
-        Log.w(TAG, "The last run ended while VLC played (${exit.name}): Automatic leaves VLC alone now")
+        if (!EngineCrashes.isNativeCrash(mark, exit, System.currentTimeMillis())) return null
+        val engine = mark?.engine ?: return null
+        if (engine == PlayerEngine.Vlc) {
+            write(context, crashes(context).crashed())
+            Log.w(TAG, "The last run ended while VLC played (${exit.name}): Automatic leaves VLC alone now")
+        } else {
+            val file = countFile(context, engine)
+            val next = VlcCrashes(count = crashCount(context, engine)).crashed()
+            file.parentFile?.mkdirs()
+            file.writeText(next.encode())
+            Log.w(TAG, "The last run ended while ${engine.key} played (${exit.name}): its picks play in ExoPlayer now")
+        }
         mark
     }.getOrNull()
 
     private fun write(context: Context, crashes: VlcCrashes) {
-        runCatching {
+        val _ = runCatching {
             val file = countFile(context)
             file.parentFile?.mkdirs()
             file.writeText(crashes.encode())

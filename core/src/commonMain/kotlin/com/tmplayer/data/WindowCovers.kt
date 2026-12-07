@@ -19,7 +19,7 @@ class WindowCovers<W : Any, V : Any>(
     /** Covers each of [windows] that has none; a window no longer in the list loses its cover. */
     fun cover(windows: List<W>) {
         val gone = covers.keys.filter { it !in windows }
-        for (window in gone) covers.remove(window)?.let { runCatching { remove(it) } }
+        for (window in gone) { val _ = covers.remove(window)?.let { runCatching { remove(it) } } }
         for (window in windows) {
             if (window in covers) continue
             runCatching { make(window) }.getOrNull()?.let { covers[window] = it }
@@ -30,6 +30,6 @@ class WindowCovers<W : Any, V : Any>(
     fun uncover() {
         val all = covers.values.toList()
         covers.clear()
-        for (view in all) runCatching { remove(view) }
+        for (view in all) { val _ = runCatching { remove(view) } }
     }
 }

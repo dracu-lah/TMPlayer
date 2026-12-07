@@ -1,0 +1,62 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Detail rows</title>
+<style>
+  :root { color-scheme: dark; --bg: #0c0e10; --fg: #e6eaed; --muted: #9aa4aa; --line: #2e3337; }
+  body { margin: 0; padding: 24px 16px 64px; background: var(--bg); color: var(--fg); font: 15px/1.5 system-ui, sans-serif; }
+  h1 { font-size: 1.4rem; margin: 0 0 4px; }
+  h2 { font-size: 1.05rem; margin: 32px 0 8px; }
+  p { color: var(--muted); max-width: 70ch; margin: 4px 0 12px; }
+  .row { display: flex; flex-wrap: wrap; gap: 16px; align-items: flex-start; }
+  figure { margin: 0; border: 1px solid var(--line); border-radius: 8px; padding: 8px; }
+  figcaption { color: var(--muted); font-size: 0.8rem; margin-top: 6px; }
+  img { display: block; max-width: 100%; height: auto; }
+  .phone img { width: 300px; }
+  .wide img { width: min(100%, 640px); }
+</style>
+</head>
+<body>
+<h1>Videos as detail rows</h1>
+<p>The optional Details layout (Sort and filter, Layout). Posters stay the default. Each row: poster, name, score, year, length, age rating, genres, a two-line story (three on TV and desktop), chips for quality, size, copies and where it stopped, and a Play button. Without a match a row shows the cleaned name, length, size and quality, and nothing else.</p>
+
+<h2>Phone, Compose (360, 393, light, long names, Arabic)</h2>
+<div class="row phone">
+  <figure><img src="compose-phone-360.webp" alt="Phone 360 wide"><figcaption>360 wide</figcaption></figure>
+  <figure><img src="compose-phone-393.webp" alt="Phone 393 wide"><figcaption>393 wide</figcaption></figure>
+  <figure><img src="compose-phone-393-light.webp" alt="Phone, light theme"><figcaption>Light theme</figcaption></figure>
+  <figure><img src="compose-phone-393-long.webp" alt="Long and German words, emoji, no name"><figcaption>German compound, emoji, no name, very long release name</figcaption></figure>
+  <figure><img src="compose-phone-393-arabic.webp" alt="Right to left"><figcaption>Right to left: Play moves to the start side</figcaption></figure>
+</div>
+
+<h2>Font scale</h2>
+<div class="row phone">
+  <figure><img src="compose-phone-393-font13.webp" alt="Font scale 1.3"><figcaption>Font 1.3</figcaption></figure>
+  <figure><img src="compose-phone-393-font20.webp" alt="Font scale 2.0"><figcaption>Font 2.0: narrower poster, score above the line</figcaption></figure>
+</div>
+
+<h2>Landscape phone, tablet, TV</h2>
+<div class="row wide">
+  <figure><img src="compose-phone-landscape-852.webp" alt="Landscape phone"><figcaption>Landscape phone 852</figcaption></figure>
+  <figure><img src="compose-tablet-834.webp" alt="Tablet"><figcaption>Tablet 834: two columns</figcaption></figure>
+  <figure><img src="compose-tv-1080p.webp" alt="TV 1080p"><figcaption>TV 1080p: three-line story</figcaption></figure>
+  <figure><img src="compose-tv-720p.webp" alt="TV 720p"><figcaption>TV 720p</figcaption></figure>
+</div>
+
+<h2>Desktop, Compose (800, 1280, 2560)</h2>
+<div class="row wide">
+  <figure><img src="compose-desktop-800.webp" alt="Desktop 800"><figcaption>800 wide: one column</figcaption></figure>
+  <figure><img src="compose-desktop-1280.webp" alt="Desktop 1280"><figcaption>1280 wide: two columns</figcaption></figure>
+  <figure><img src="compose-desktop-2560.webp" alt="Desktop 2560"><figcaption>2560 wide: three columns, never stretched</figcaption></figure>
+</div>
+
+<h2>Web app (Chromium)</h2>
+<div class="row wide">
+  <figure><img src="web-phone-390.webp" alt="Web phone 390"><figcaption>Phone 390</figcaption></figure>
+  <figure><img src="web-desktop-1280.webp" alt="Web desktop 1280"><figcaption>Desktop 1280, three columns</figcaption></figure>
+  <figure><img src="web-chromium.webp" alt="Web Chromium default window"><figcaption>Default Chromium window</figcaption></figure>
+</div>
+</body>
+</html>

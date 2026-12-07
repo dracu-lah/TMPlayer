@@ -47,6 +47,15 @@ import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
 import java.io.File
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.setValue
+import com.tmplayer.data.Series
+import com.tmplayer.online.OnlineMetadata
+import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.runtime.rememberCoroutineScope
+import kotlinx.coroutines.launch
+import kotlin.math.abs
 
 /**
  * The series page's episode list as a streaming app draws it: held episodes with the provider's
@@ -206,7 +215,7 @@ class SeriesEpisodeRowsRenderTest {
         activity.window.decorView.dispatchWindowFocusChanged(true)
         content(activity, large = false)
         idle()
-        nodes(activity).first { "S2 E1" in words(it) }.config.getOrNull(SemanticsActions.RequestFocus)?.action?.invoke()
+        val _ = nodes(activity).first { "S2 E1" in words(it) }.config.getOrNull(SemanticsActions.RequestFocus)?.action?.invoke()
         idle()
         assertTrue(here(activity), here(activity).contains("S2 E1"))
         press(activity, KeyEvent.KEYCODE_DPAD_DOWN)
@@ -243,4 +252,359 @@ class SeriesEpisodeRowsRenderTest {
 
     private fun words(node: SemanticsNode): List<String> =
         node.config.getOrNull(SemanticsProperties.Text).orEmpty().map { it.text }
+
+    // Moved from SeriesPhoneScrollTest: same tests, same assertions.
+    /**
+     * The same long show on a phone (the Die Bergretter report, 2026-11-07): 18 seasons, the last with
+     * 31 episodes and a sixth in two halves. A finger scrolls the page to the end, the halves are two
+     * cards with their own labels, and the season tabs row scrolls sideways.
+     */
+
+    private fun seriesPhoneScrollVideo(name: String): MediaItem {
+        val id = nextId++
+        return MediaItem(
+            chatId = 7, messageId = id, fileId = id.toInt(), title = name, sizeBytes = 400_000_000,
+            durationSec = 2600, mimeType = "video/mp4", thumbnailFileId = 0, miniThumbnail = null,
+            date = (1000 - id).toInt(), fileName = name,
+        )
+    }
+
+    @Test
+    @Config(sdk = [28], qualifiers = "w411dp-h891dp-port-notnight-xhdpi")
+    fun `a finger reaches the last episode of a long season and the halves are two cards`() {
+        FormFactor.override(false)
+        val names = buildList {
+            for (season in 1..17) for (ep in 1..3) add("Die Bergretter - S%02d E%02d.mp4".format(season, ep))
+            for (ep in 1..30) {
+                if (ep == 6) {
+                    add("Die Bergretter - S18 E06b - Teil 2.mp4")
+                    add("Die Bergretter - S18 E06a - Teil 1.mp4")
+                } else {
+                    add("Die Bergretter - S18 E%02d.mp4".format(ep))
+                }
+            }
+        }
+        val series = SeriesShelf.arrange(names.map(::seriesPhoneScrollVideo)).filterIsInstance<ShelfEntry.Show>().single().series
+        val activity = Robolectric.buildActivity(ComponentActivity::class.java).setup().get()
+        val watch = SeriesWatch(point = { null }, finished = { false })
+        activity.setContent {
+            TmMaterialTheme(dark = true) {
+                SeriesPanel(
+                    series = series,
+                    watch = watch,
+                    onPlay = {},
+                    modifier = Modifier.fillMaxSize(),
+                    contentPadding = PaddingValues(start = 16.dp, end = 16.dp, bottom = 24.dp),
+                )
+            }
+        }
+        repeat(3) { Thread.sleep(250); idle() }
+
+        // Down to the season tabs (the second item of the page's list).
+        val _ = nodes(activity).first { it.config.getOrNull(SemanticsActions.ScrollToIndex) != null }
+            .config[SemanticsActions.ScrollToIndex].action?.invoke(1)
+        idle()
+        // The tabs row scrolls sideways: 18 tabs are wider than the phone.
+        val row = nodes(activity).first { it.config.getOrNull(SemanticsProperties.HorizontalScrollAxisRange) != null }
+        assertTrue("the tab row has room to scroll", row.config[SemanticsProperties.HorizontalScrollAxisRange].maxValue() > 0f)
+
+        // Pick the long season, then a finger flick to the end of the list.
+        val _ = nodes(activity).first { words(it).contains("Season 18") && it.config.getOrNull(SemanticsActions.OnClick) != null }
+            .config[SemanticsActions.OnClick].action?.invoke()
+        idle()
+        val list = nodes(activity).first { it.config.getOrNull(SemanticsActions.ScrollToIndex) != null }
+        val _ = list.config[SemanticsActions.ScrollToIndex].action?.invoke(7)
+        idle()
+        val middle = nodes(activity).flatMap(::words)
+        assertTrue("the halves are two cards with their own labels: $middle", middle.contains("S18 E6a") && middle.contains("S18 E6b"))
+        val _ = list.config[SemanticsActions.ScrollToIndex].action?.invoke(32)
+        idle()
+        val end = nodes(activity).flatMap(::words)
+        assertTrue("the last episode is reachable: $end", end.contains("S18 E30"))
+    }
+
+    // Moved from SeriesTvScrollTest: same tests, same assertions.
+
+    private var metadata: OnlineMetadata? = null
+
+    @After
+    fun seriesTvScrollTearDown() {
+        FormFactor.override(false)
+        OnlineMetadata.current = metadata
+    }
+
+    private fun seriesTvScrollVideo(name: String): MediaItem {
+        val id = nextId++
+        return MediaItem(
+            chatId = 7, messageId = id, fileId = id.toInt(), title = name, sizeBytes = 400_000_000,
+            durationSec = 2600, mimeType = "video/mp4", thumbnailFileId = 0, miniThumbnail = null,
+            date = (1000 - id).toInt(), fileName = name,
+        )
+    }
+
+    private fun bergretter(): Series {
+        val names = buildList {
+            for (season in 1..17) for (ep in 1..3) add("Die Bergretter - S%02d E%02d.mp4".format(season, ep))
+            for (ep in 1..30) {
+                if (ep == 6) {
+                    add("Die Bergretter - S18 E06b - Teil 2.mp4")
+                    add("Die Bergretter - S18 E06a - Teil 1.mp4")
+                } else {
+                    add("Die Bergretter - S18 E%02d.mp4".format(ep))
+                }
+            }
+        }
+        val entries = SeriesShelf.arrange(names.map(::seriesTvScrollVideo))
+        return entries.filterIsInstance<ShelfEntry.Show>().single().series
+    }
+
+    /**
+     * The Die Bergretter report (2026-11-07), by remote alone: 18 season tabs, then a season of 31
+     * episodes whose sixth is posted in two halves (E06a, E06b, one season and episode number).
+     * Right walks the tabs to the last, Down enters the episodes, and every one is focused in
+     * turn, the halves apart, each inside the screen, to the last; Up comes back to the tabs.
+     */
+    @Test
+    @Config(sdk = [28], qualifiers = "w960dp-h540dp-land-television-night-xhdpi")
+    fun `the remote reaches the last season tab and every episode of a long season, halves apart`() {
+        val activity = open(bergretter())
+        focusPlay(activity)
+        press(activity, KeyEvent.KEYCODE_DPAD_DOWN)
+        seriesTvScrollHere(activity).let { assertTrue("Down from Play lands on the up-next episode: $it", it.contains("S1 E1")) }
+        press(activity, KeyEvent.KEYCODE_DPAD_UP)
+        seriesTvScrollHere(activity).let { assertTrue("Up from the episodes lands on the season shown: $it", it.startsWith("Season 1/")) }
+        repeat(17) { press(activity, KeyEvent.KEYCODE_DPAD_RIGHT) }
+        assertTrue("Right x17 reaches Season 18", seriesTvScrollHere(activity).startsWith("Season 18/"))
+        press(activity, KeyEvent.KEYCODE_DPAD_RIGHT)
+        assertTrue("Right at the last tab stays on it", seriesTvScrollHere(activity).startsWith("Season 18/"))
+
+        press(activity, KeyEvent.KEYCODE_DPAD_DOWN)
+        val stops = mutableListOf(seriesTvScrollHere(activity))
+        repeat(30) {
+            press(activity, KeyEvent.KEYCODE_DPAD_DOWN)
+            stops += seriesTvScrollHere(activity)
+        }
+        val labels = stops.map { stop -> Regex("S18 E\\d+[ab]?").find(stop)?.value }
+        assertEquals("every episode in turn, never stuck: $labels", 31, labels.distinct().size)
+        assertEquals("S18 E1", labels.first())
+        assertEquals("S18 E30", labels.last())
+        assertTrue("the halves are told apart", labels.containsAll(listOf("S18 E6a", "S18 E6b")))
+        stops.forEach { stop ->
+            val bottom = Regex("@y(-?\\d+)-(\\d+)").find(stop)?.groupValues?.get(2)?.toInt() ?: Int.MAX_VALUE
+            assertTrue("each focused card is on the 1080 px screen: $stop", bottom in 1..1080)
+        }
+        // One more Down at the last card keeps the remote in the page: on what is under the list
+        // when there is something (a show's cast, with online metadata), else on the last card,
+        // never on nothing. ("@y" is only written for a focused node.)
+        press(activity, KeyEvent.KEYCODE_DPAD_DOWN)
+        seriesTvScrollHere(activity).let { assertTrue("past the last episode the focus stays in the page: $it", it.contains("@y")) }
+        var ups = 0
+        while (!seriesTvScrollHere(activity).startsWith("Season") && ups++ < 80) press(activity, KeyEvent.KEYCODE_DPAD_UP)
+        assertTrue("Up walks back to the season tabs: ${here(activity)}", seriesTvScrollHere(activity).startsWith("Season 18/"))
+    }
+
+    /** The focused control's words, its box in the window with scrolling taken off, and the rows' scroll. */
+    private fun seriesTvScrollHere(activity: ComponentActivity): String {
+        val all = nodes(activity)
+        val focused = all.filter { it.config.getOrNull(SemanticsProperties.Focused) == true }
+        val scrolls = all.mapNotNull { n ->
+            n.config.getOrNull(SemanticsProperties.HorizontalScrollAxisRange)?.let { "h" + it.value().toInt() + "/" + it.maxValue().toInt() + "w" + n.size.width }
+        }
+        return focused.joinToString(";") {
+            words(it).take(3).joinToString("/") + "@y" + it.boundsInRoot.top.toInt() + "-" + it.boundsInRoot.bottom.toInt() + " x=" + it.positionInRoot.x.toInt() + "+" + it.size.width
+        } + " " + scrolls
+    }
+
+    private fun focusPlay(activity: ComponentActivity) {
+        val _ = nodes(activity).first { words(it).any { w -> w.startsWith("Play ") } }
+            .config.getOrNull(SemanticsActions.RequestFocus)?.action?.invoke()
+        idle()
+    }
+
+    private fun open(series: Series): ComponentActivity {
+        FormFactor.override(true)
+        // The page as the chats alone draw it. The test application turns online metadata on with
+        // the build's TMDB key, so a build with one fetched the show's real seasons over the
+        // network: the tabs gained the guide's dot and lost their episode count, and what the
+        // remote found depended on TMDB's answer.
+        metadata = OnlineMetadata.current
+        OnlineMetadata.current = null
+        androidx.test.platform.app.InstrumentationRegistry.getInstrumentation().setInTouchMode(false)
+        val activity = Robolectric.buildActivity(ComponentActivity::class.java).setup().get()
+        activity.window.decorView.dispatchWindowFocusChanged(true)
+        val watch = SeriesWatch(point = { null }, finished = { false })
+        activity.setContent {
+            TmMaterialTheme(dark = true) {
+                SeriesPanel(
+                    series = series,
+                    watch = watch,
+                    onPlay = {},
+                    modifier = Modifier.fillMaxSize(),
+                    contentPadding = PaddingValues(start = 48.dp, end = 48.dp, bottom = 27.dp),
+                )
+            }
+        }
+        // The first paint's hold is a real-time delay: wait it out, then let the frames run.
+        repeat(3) { Thread.sleep(250); idle() }
+        return activity
+    }
+
+    // Moved from EpisodeCardsLayoutTest: same tests, same assertions.
+    /**
+     * The episode card at each width (W15, 2026-11-25): its 16:9 picture is about 40 percent of a phone
+     * card (136 to 220 dp), 264 dp on a television and 256 dp in a large window; every card of a list
+     * has the same picture width and the same left edge for its words; the file's size is not on it;
+     * and a season of 500 episodes composes only the rows near the screen and shows its first rows well
+     * inside three seconds, scrolled to its end as much as at its start.
+     *
+     * Frames are written to `build/device-test/episodes/` for the review page.
+     */
+
+    private fun episodeCardsLayoutVideo(name: String): MediaItem {
+        val id = nextId++
+        return MediaItem(
+            chatId = 7, messageId = id, fileId = id.toInt(), title = name, sizeBytes = 2_700_000_000,
+            durationSec = 2_580, mimeType = "video/mp4", thumbnailFileId = 0, miniThumbnail = null,
+            date = (1_000_000 - id).toInt(), fileName = name,
+        )
+    }
+
+    private fun season(count: Int): List<SeriesEpisode> =
+        SeriesShelf.arrange((1..count).map { episodeCardsLayoutVideo("Blue.Box.S01E%03d.1080p.mkv".format(it)) })
+            .filterIsInstance<ShelfEntry.Show>().single().series.episodes
+
+    private fun episodeCardsLayoutContent(activity: ComponentActivity, episodes: List<SeriesEpisode>, large: Boolean, tv: Boolean, scrollTo: Int? = null) {
+        activity.setContent {
+            TmMaterialTheme(dark = true) {
+                val list = rememberLazyListState()
+                val scope = rememberCoroutineScope()
+                if (scrollTo != null) scope.launch { list.scrollToItem(scrollTo) }
+                LazyColumn(
+                    Modifier.fillMaxSize().background(Tone.background).padding(horizontal = if (large) 48.dp else 12.dp),
+                    state = list,
+                    verticalArrangement = Arrangement.spacedBy(if (tv) 8.dp else 6.dp),
+                ) {
+                    items(episodes, key = { it.item.id }) { episode ->
+                        EpisodeRow(
+                            episode = episode,
+                            point = if (episode.episode == 2) WatchPoint(900_000, 2_580_000) else null,
+                            finished = episode.episode == 1,
+                            upNext = episode.episode == 2,
+                            onClick = {},
+                            name = "Episode name ${episode.episode}",
+                            large = large,
+                        )
+                    }
+                }
+            }
+        }
+    }
+
+    /** The unmerged tree: a card's picture is tagged inside a clickable that merges its words. */
+    private fun episodeCardsLayoutNodes(activity: ComponentActivity): List<SemanticsNode> {
+        val out = mutableListOf<SemanticsNode>()
+        fun walk(view: View) {
+            if (view is ViewRootForTest) out += view.semanticsOwner.getAllSemanticsNodes(mergingEnabled = false)
+            if (view is ViewGroup) for (i in 0 until view.childCount) walk(view.getChildAt(i))
+        }
+        walk(activity.window.decorView)
+        return out
+    }
+
+    private fun arts(activity: ComponentActivity) =
+        episodeCardsLayoutNodes(activity).filter { it.config.getOrNull(SemanticsProperties.TestTag) == EPISODE_ART_TAG }
+
+    private fun titles(activity: ComponentActivity) = episodeCardsLayoutNodes(activity).filter { node ->
+        node.config.getOrNull(SemanticsProperties.Text)?.any { it.text.startsWith("Episode name") } == true
+    }
+
+    private fun save(activity: ComponentActivity, name: String) {
+        val root = activity.window.decorView
+        val bitmap = Bitmap.createBitmap(root.width, root.height, Bitmap.Config.ARGB_8888)
+        root.draw(Canvas(bitmap))
+        val file = File("../build/device-test/episodes/$name").absoluteFile
+        file.parentFile?.mkdirs()
+        file.outputStream().use { bitmap.compress(Bitmap.CompressFormat.PNG, 100, it) }
+    }
+
+    /** Every card of the list: 16:9 within a pixel, one width, one left edge for the picture and for the words. */
+    private fun check(tv: Boolean, large: Boolean, minDp: Float, maxDp: Float, out: String) {
+        FormFactor.override(tv)
+        val activity = Robolectric.buildActivity(ComponentActivity::class.java).setup().get()
+        episodeCardsLayoutContent(activity, season(8), large, tv)
+        idle()
+        val density = activity.resources.displayMetrics.density
+        val art = arts(activity)
+        assertTrue("pictures drawn", art.size >= 3)
+        art.forEach { node ->
+            // The layout size, not the bounds in the root: the last card is cut by the screen's edge.
+            val w = node.size.width.toFloat()
+            val h = node.size.height.toFloat()
+            assertTrue("16:9, got $w x $h", abs(w * 9f / 16f - h) <= 1.5f)
+            assertTrue("width ${w / density} dp within $minDp..$maxDp", w / density >= minDp - 0.5f && w / density <= maxDp + 0.5f)
+        }
+        assertEquals("one picture width", 1, art.map { it.size.width }.toSet().size)
+        assertEquals("one left edge for the pictures", 1, art.map { Math.round(it.positionInRoot.x) }.toSet().size)
+        val words = titles(activity)
+        assertTrue("titles drawn", words.size >= 3)
+        assertEquals("one left edge for the words", 1, words.map { Math.round(it.positionInRoot.x) }.toSet().size)
+        assertEquals("one title size", 1, words.map { it.size.height }.toSet().size)
+        // The words start after the picture, and the pictures are not squeezed to a sliver of a phone's card.
+        assertTrue(words.first().positionInRoot.x > art.first().positionInRoot.x + art.first().size.width)
+        val texts = episodeCardsLayoutNodes(activity).flatMap { it.config.getOrNull(SemanticsProperties.Text).orEmpty().map { t -> t.text } }
+        assertTrue(texts.toString(), texts.none { it.endsWith("GB") || it.contains(".mkv") })
+        save(activity, out)
+    }
+
+    @Test
+    @Config(sdk = [35], qualifiers = "w360dp-h780dp-port-night-xhdpi")
+    fun phone360() = check(tv = false, large = false, minDp = 136f, maxDp = 220f, out = "cards-phone-360.png")
+
+    @Test
+    @Config(sdk = [35], qualifiers = "w411dp-h891dp-port-night-xhdpi")
+    fun phone411() = check(tv = false, large = false, minDp = 150f, maxDp = 220f, out = "cards-phone-411.png")
+
+    @Test
+    @Config(sdk = [35], qualifiers = "w800dp-h1280dp-port-night-xhdpi")
+    fun tablet800() = check(tv = false, large = false, minDp = 136f, maxDp = 220f, out = "cards-tablet-800.png")
+
+    @Test
+    @Config(sdk = [35], qualifiers = "w1280dp-h800dp-land-night-xhdpi")
+    fun desktopWide() = check(tv = false, large = true, minDp = 256f, maxDp = 256f, out = "cards-large-1280.png")
+
+    @Test
+    @Config(sdk = [35], qualifiers = "w960dp-h540dp-land-television-night-mdpi")
+    fun television960() = check(tv = true, large = false, minDp = 264f, maxDp = 264f, out = "cards-tv-960.png")
+
+    @Test
+    @Config(sdk = [35], qualifiers = "w1920dp-h1080dp-land-television-night-mdpi")
+    fun television1920() = check(tv = true, large = false, minDp = 264f, maxDp = 264f, out = "cards-tv-1920.png")
+
+    /**
+     * A season of 500 episodes: the first cards stand within three seconds, only the rows near the
+     * screen are composed (not 500 pictures), and scrolled to the end it is the same handful.
+     */
+    @Test
+    @Config(sdk = [35], qualifiers = "w411dp-h891dp-port-night-xhdpi")
+    fun fiveHundredEpisodesComposeOnlyWhatIsNear() {
+        val episodes = season(500)
+        assertEquals(500, episodes.size)
+        FormFactor.override(false)
+        val activity = Robolectric.buildActivity(ComponentActivity::class.java).setup().get()
+        val started = System.nanoTime()
+        episodeCardsLayoutContent(activity, episodes, large = false, tv = false)
+        idle()
+        val firstMs = (System.nanoTime() - started) / 1_000_000
+        val atStart = arts(activity).size
+        assertTrue("first cards drawn", atStart >= 3)
+        assertTrue("first content in $firstMs ms, under 3000", firstMs < 3_000)
+        assertTrue("composed $atStart pictures for 500 episodes", atStart <= 16)
+
+        val far = Robolectric.buildActivity(ComponentActivity::class.java).setup().get()
+        episodeCardsLayoutContent(far, episodes, large = false, tv = false, scrollTo = 499)
+        idle()
+        val atEnd = arts(far).size
+        assertTrue("the end of the season is drawn", atEnd >= 3)
+        assertTrue("composed $atEnd pictures at the end", atEnd <= 16)
+    }
 }

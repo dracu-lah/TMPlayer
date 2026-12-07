@@ -84,11 +84,13 @@ import com.tmplayer.data.videoFollowsTransforms
 import com.tmplayer.data.LocalDownloads
 import com.tmplayer.data.LocalVideo
 import com.tmplayer.data.OpeningStall
+import com.tmplayer.data.SeekWait
 import com.tmplayer.data.StartVerdict
 import com.tmplayer.data.start
 import com.tmplayer.data.pauseAll
 import com.tmplayer.data.resume
 import com.tmplayer.data.Failures
+import com.tmplayer.data.HintIds
 import com.tmplayer.data.FormFactor
 import com.tmplayer.data.DeviceQuirks
 import com.tmplayer.data.RemoteQuirks
@@ -184,17 +186,32 @@ class PlayerActivity : FragmentActivity(), TrackPickerHost {
         private set
 
     /**
-     * The VLC engine while this video plays in it (PR2), or null on ExoPlayer, which [player]
-     * holds. Never both: one is released before the other is built ([switchEngine]).
+     * The native engine while this video plays in it: VLC (PR2), or since T9 the system's
+     * MediaPlayer (libmpv later), or null on ExoPlayer, which [player] holds. Never both: one is
+     * released before the other is built ([switchEngine], [moveToEngine]).
      */
-    private var vlcEngine: VlcEngine? = null
+    private var sideEngine: BackendEngine? = null
+
+    /** The engine sheet's pick for this video and for the device (T9), read with [readEngineInput]. */
+    private var enginePickVideo: EnginePick? = null
+    private var enginePickDevice: EnginePick? = null
+
+    /**
+     * ExoPlayer's picture decoder as picked in the engine sheet: true SW (FFmpeg first), false HW,
+     * null for no pick (Settings' Video decoder and the remedy ladder decide).
+     */
+    private var pickSoftware: Boolean? = null
+
+    /** The lag offer's watch for this video (T9); quiet when the offer was dismissed for it before. */
+    private var lagWatch = LagWatch()
+    private var lagQuietVideo = false
 
     /**
      * The Media3 player on screen, whichever engine it is: what the overlay, the track picker, the
      * media session and the reads of the place and the pause state go through. ExoPlayer when VLC
      * is not playing, so in a build without VLC this is always [player].
      */
-    private val playing: Player? get() = player ?: vlcEngine?.player
+    private val playing: Player? get() = player ?: sideEngine?.player
 
     override val trackPlayer: Player? get() = playing
 
@@ -418,9 +435,56 @@ class PlayerActivity : FragmentActivity(), TrackPickerHost {
     /** Subtitle files loaded from the phone; a field because its picker registers before start. */
     private val subtitleFiles = SubtitleFiles(this, { player }, { showGestureFeedback(it) }).also { files ->
         // A file of the viewer's own, or one from the chat, replaces any online pick remembered for this video (HX25).
-        files.onViewerChose = { OnlineSubtitles.current?.forgetPick(com.tmplayer.online.SubtitlePicks.keysOf(currentItem())) }
+        files.onViewerChose = {
+            val keys = com.tmplayer.online.SubtitlePicks.keysOf(currentItem())
+            OnlineSubtitles.current?.forgetPick(keys)
+            val _ = runCatching { filePicks.forget(keys) }
+        }
+        // A file from the device (the phone's picker or the television's browser) is remembered for this video.
+        files.onFilePicked = { file, name -> rememberFilePick(file, name) }
         // A growing translation is swapped in only when no scrub is under way (the swap rebuffers the video).
         files.isScrubbing = { controls?.isScrubbing == true || gestureScrubbing }
+    }
+
+    /** The subtitle file the viewer loaded from the device for each video, kept on this device only (see [FileSubtitlePicks]). */
+    private val filePicks by lazy { com.tmplayer.online.FileSubtitlePicks(File(filesDir, "online/file-picks.json")) }
+
+    /** The video's remembered subtitle file has been looked for: once per video. */
+    private var filePickChecked = false
+
+    private fun rememberFilePick(file: File, name: String) {
+        val keys = com.tmplayer.online.SubtitlePicks.keysOf(currentItem())
+        if (keys.isEmpty()) return
+        // A copy of up to 4 MB and a hash: not on the main thread.
+        lifecycleScope.launch(Dispatchers.IO) { val _ = runCatching { filePicks.remember(keys, name, file) } }
+    }
+
+    /**
+     * The subtitle file the viewer loaded from the device for this video before comes back by itself,
+     * as an online pick does (HX25), from its own copy. Not when an online pick is remembered too
+     * (choosing either forgets the other, so that is a stale state), and never a download or a
+     * network call: the copy is on the disk or there is nothing to do.
+     */
+    private fun restoreRememberedFile(current: Tracks) {
+        if (filePickChecked || current.groups.isEmpty() || player == null) return
+        filePickChecked = true
+        val keys = com.tmplayer.online.SubtitlePicks.keysOf(currentItem())
+        if (keys.isEmpty()) return
+        lifecycleScope.launch {
+            try {
+                val pick = withContext(Dispatchers.IO) {
+                    if (OnlineSubtitles.current?.picks?.recall(keys) != null) null else filePicks.recall(keys)
+                } ?: return@launch
+                if (isFinishing || isDestroyed || player == null) return@launch
+                suggestHandled = true
+                pickRestored = true
+                subtitleFiles.attachFile(pick.kept, pick.name, fromDevice = true)
+            } catch (e: kotlin.coroutines.cancellation.CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                com.tmplayer.platform.JobFailures.handle("restoreSubtitleFile", e)
+            }
+        }
     }
 
     /** A swipe scrub is under way (set by the gestures); see [SubtitleFiles.isScrubbing]. */
@@ -458,8 +522,18 @@ class PlayerActivity : FragmentActivity(), TrackPickerHost {
     /** True while [subtitleStyle] is this video's own look (WP-29 "This video only"), not the one of every video. */
     private var styleThisVideo = false
 
-    /** Volume boost as the viewer left it, read before the player is built. */
-    private var volumeBoostOn = false
+    /**
+     * Volume boost in per cent, [VolumeSwipe.BOOST_OFF] to [VolumeSwipe.BOOST_MAX]: the one figure the
+     * More options switch, Settings and the volume swipe share. It starts as the viewer left the
+     * switch (on is 200), and the swipe moves it between for this video only; it is the only place
+     * the swipe's boost lives, so there is no second gain.
+     */
+    private var boostPercent = VolumeSwipe.BOOST_OFF
+
+    /** The switch as the settings hold it, so the swipe writes it only when the swipe ends fully on or off. */
+    private var boostStoredOn = false
+
+    private val volumeBoostOn: Boolean get() = boostPercent > VolumeSwipe.BOOST_OFF
 
     /** Settings, Playback: scan while holding and jump once when let go (WP-79); off unless chosen. */
     private var scanThenJump = false
@@ -541,13 +615,9 @@ class PlayerActivity : FragmentActivity(), TrackPickerHost {
     private var downloadsHeldForTheCard: List<Int> = emptyList()
 
     /**
-     * Which way up the picture is held, and whether the viewer has said so themselves.
-     *
-     * The flag keeps the two orientation rules from fighting: a portrait video may turn the window
-     * on its own, but only until somebody presses the button, after which the choice is theirs.
+     * Which way up the picture is held: sideways unless the rotate button said otherwise.
      */
     private var orientation = lastOrientation
-    private var orientationChosen = false
 
     /** The video surface, on every device. Null until playback starts. */
     private var touchSurface: PlayerView? = null
@@ -670,7 +740,7 @@ class PlayerActivity : FragmentActivity(), TrackPickerHost {
         val context = applicationContext
         // The codec list is read on the report's own thread: Media3's cache, but never the main thread's job.
         Thread {
-            runCatching {
+            val _ = runCatching {
                 // How the chip fits the picture (HX71): a hardware stutter past its rated frame rate says so.
                 val fit = format?.let { HardwareDecoders.fitOf(context, it).name.lowercase() } ?: com.tmplayer.data.StutterReport.UNKNOWN
                 com.tmplayer.data.CrashReports.reportStutter(facts.copy(hwDecoders = HardwareDecoders.listed(mime), hwFit = fit))
@@ -769,6 +839,7 @@ class PlayerActivity : FragmentActivity(), TrackPickerHost {
         suggestAction = null
         suggestHandled = false
         pickRestored = false
+        filePickChecked = false
         suggestMeteredOk = false
         suggestBusy = false
         suggestHits = emptyList()
@@ -879,7 +950,7 @@ class PlayerActivity : FragmentActivity(), TrackPickerHost {
             } catch (e: Exception) {
                 // Whatever went wrong, the video plays on and says so in one line (HX10).
                 com.tmplayer.platform.JobFailures.handle("suggestSubtitles", e)
-                runCatching { suggestNote(L.onlineNoticeOffline) }
+                val _ = runCatching { suggestNote(L.onlineNoticeOffline) }
             } finally {
                 suggestBusy = false
             }
@@ -937,7 +1008,7 @@ class PlayerActivity : FragmentActivity(), TrackPickerHost {
                 throw e
             } catch (e: Exception) {
                 com.tmplayer.platform.JobFailures.handle("nextSubtitle", e)
-                runCatching { suggestNote(L.onlineNoticeOffline) }
+                val _ = runCatching { suggestNote(L.onlineNoticeOffline) }
             } finally {
                 suggestBusy = false
             }
@@ -1240,7 +1311,7 @@ class PlayerActivity : FragmentActivity(), TrackPickerHost {
      * why it is silent rather than leaving the viewer to guess. Not while casting or on VLC.
      */
     private fun soundUnplayable(tracks: Tracks) {
-        if (!soundNotice.shouldSay(tracks, otherEngine = vlcEngine != null)) return
+        if (!soundNotice.shouldSay(tracks, otherEngine = sideEngine != null)) return
         val format = tracks.groups.firstOrNull { it.type == C.TRACK_TYPE_AUDIO }?.getTrackFormat(0)
         Log.w("TMPlayer", "No decoder for the sound: ${format?.sampleMimeType} ${format?.codecs.orEmpty()}")
         feedback?.message(L.playerNoSoundHere, holdMs = SEEK_NOTICE_MS)
@@ -1443,7 +1514,7 @@ class PlayerActivity : FragmentActivity(), TrackPickerHost {
             host.showHeavyAsk(codec, deviceWord(), lighter?.let { com.tmplayer.data.TelegramQualities.label(it.height) }) { useLighter, dontAsk ->
                 if (dontAsk && kind != null) {
                     heavyAskSkips = heavyAskSkips + kind
-                    App.backgroundScope.launch { runCatching { settings.skipHeavyAsk(kind) } }
+                    App.backgroundScope.launch { val _ = runCatching { settings.skipHeavyAsk(kind) } }
                 }
                 when (useLighter) {
                     true -> lighter?.let { handOverTo(it, copies) }
@@ -1546,7 +1617,7 @@ class PlayerActivity : FragmentActivity(), TrackPickerHost {
                 val decoder = watchDecoder
                 val abi = android.os.Build.SUPPORTED_ABIS.firstOrNull().orEmpty()
                 if (com.tmplayer.data.CrashReports.available) {
-                    Thread { runCatching { com.tmplayer.data.CrashReports.notePlayStarted(abi, decoder) } }.start()
+                    Thread { val _ = runCatching { com.tmplayer.data.CrashReports.notePlayStarted(abi, decoder) } }.start()
                 }
             }
         }
@@ -1832,6 +1903,24 @@ class PlayerActivity : FragmentActivity(), TrackPickerHost {
     private var zoom = PictureZoom.NONE
 
     /**
+     * Each video's zoom for as long as this screen lives (T15): the next episode and back, or a switch
+     * of decoder or engine that builds the picture again, finds it as it was left. Not on the disk.
+     */
+    private val zoomMemory = ZoomMemory()
+
+    private fun zoomKey(): String? = ZoomMemory.keyOf(chatId, messageId, fileId)
+
+    private fun rememberZoom() = zoomMemory.remember(zoomKey(), zoom)
+
+    /** The zoom this video had, put back on the freshly built picture. */
+    private fun restoreZoom() {
+        val kept = zoomMemory.recall(zoomKey()) ?: return
+        zoom = kept
+        renderZoom()
+        feedback?.let { showZoom(live = false) }
+    }
+
+    /**
      * The soundtrack and subtitles this series was last watched with, read before the player is
      * built and written back whenever the viewer changes either.
      */
@@ -2032,10 +2121,8 @@ class PlayerActivity : FragmentActivity(), TrackPickerHost {
      * the failure sheet's two buttons.
      */
     private var openingWatch: Job? = null
-    private var lastProgressAtMs = 0L
+    private val arrival = com.tmplayer.data.ArrivalClock()
     private var lastProgressBytes = -1L
-    private var lastBufferedMs = -1L
-    private var lastReadBytes = -1L
     private var slowStartUp = false
 
     /**
@@ -2045,6 +2132,17 @@ class PlayerActivity : FragmentActivity(), TrackPickerHost {
      */
     private var rebufferWatch: Job? = null
     private var stalledMidPlay = false
+
+    /**
+     * When the last seek was made ([SystemClock.elapsedRealtime]), 0 before any. A wait right after
+     * one is a seek's ([SeekWait]): a jump past what is downloaded has Telegram start again at the
+     * new place, and a burst of jumps does it each time, so that wait is not the opening's.
+     */
+    private var lastSeekAtMs = 0L
+
+    /** Times a try that brought bytes in again refilled the retry budget, and what had been read at the last try ([SeekWait.progressed]). */
+    private var recoveryRefills = 0
+    private var readAtLastRecovery = -1L
 
     /** Automatic recoveries since playback was last healthy, and the one currently pending. */
     private var recoveryAttempts = 0
@@ -2064,7 +2162,7 @@ class PlayerActivity : FragmentActivity(), TrackPickerHost {
     // The TV theme and player sizes follow the app's layout, not only the system's UI mode (HX78).
     override fun attachBaseContext(newBase: android.content.Context) {
         super.attachBaseContext(newBase)
-        FormFactor.uiModeOverride(newBase)?.let { runCatching { applyOverrideConfiguration(it) } }
+        val _ = FormFactor.uiModeOverride(newBase)?.let { runCatching { applyOverrideConfiguration(it) } }
     }
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -2073,6 +2171,10 @@ class PlayerActivity : FragmentActivity(), TrackPickerHost {
         // fragment manager means the fragment below is always built against a live player, and
         // nothing here is worth restoring: the resume position lives on disk.
         super.onCreate(null)
+        lastPortrait = resources.configuration.orientation == Configuration.ORIENTATION_PORTRAIT
+        // The television's subtitle browser asks the storage service for its roots: made off the main
+        // thread now, so the picker finds it ready (a slow SD card or a stalled USB drive must not freeze the UI).
+        if (FormFactor.isTv(this)) lifecycleScope.launch(Dispatchers.IO) { val _ = runCatching { browseAccess } }
         // An update that installs while this is open (picture in picture, the sound playing on)
         // ends the process: the place is written first (HX5).
         com.tmplayer.data.SelfInstaller.addBeforeInstall(saveBeforeInstall)
@@ -2199,9 +2301,11 @@ class PlayerActivity : FragmentActivity(), TrackPickerHost {
             onCopies = ::openCopies,
             // The row's picture shape button: the next shape along, as W does on the desktop.
             onCycleShape = { applyScale(videoScale.next()) },
+            // A long press on it opens every shape as a page (T5); More carries no second line for them.
+            onShapes = { controls?.let { showShapesPage(it.shapeAnchor()) } },
             onLock = ::lockScreen,
-            // Back and forward beside play (R5): ten seconds each way, the figure on the button.
-            onSeekButton = { forward -> jumpFromRemote(forward, fixedStepMs = Skip.BUTTON_MS) },
+            // Back and forward beside play (R5): the "Double tap to jump" step on a phone, ten on a television, the figure on the button.
+            onSeekButton = { forward -> jumpFromRemote(forward, fixedStepMs = seekButtonMs()) },
             // Icons only (user, 2026-11-19): the words under the six icons ([ControlLabels]) are not
             // shown on any opening; [showLabels] stays at its default, false.
             onBack = ::finish,
@@ -2209,14 +2313,23 @@ class PlayerActivity : FragmentActivity(), TrackPickerHost {
             onRemainingToggled = { remaining ->
                 touchPrefs = touchPrefs.copy(showRemaining = remaining)
                 lifecycleScope.launch {
-                    runCatching { settings.updateTouchPrefs { it.copy(showRemaining = remaining) } }
+                    val _ = runCatching { settings.updateTouchPrefs { it.copy(showRemaining = remaining) } }
                 }
             },
         )
         controls?.previewArt = scrubArt.takeIf { Trickplay.PICTURES_SHOWN }
         // The text answers (and the resume offer) on both devices; the touch feedback around them
         // only ever fires from the phone's gestures.
-        feedback = PlayerFeedback(findViewById(R.id.player_root), findViewById(R.id.overlay_container))
+        feedback = PlayerFeedback(findViewById(R.id.player_root), findViewById(R.id.overlay_container)).also { fb ->
+            fb.volumeBoostApplied = { swipeBoostAllowed() }
+            fb.volumeWarningFirstTime = { !volumeWarningSeen }
+            fb.onVolumeWarningShown = {
+                if (!volumeWarningSeen) {
+                    volumeWarningSeen = true
+                    lifecycleScope.launch { val _ = runCatching { settings.markHintSeen(HintIds.VOLUME_WARNING) } }
+                }
+            }
+        }
         // A tap on the brightness pill goes back to the system's level (WP-27).
         feedback?.onBrightnessReset = { setBrightness(TouchPrefs.BRIGHTNESS_SYSTEM) }
         morePanel = PlayerMorePanel(this, findViewById(R.id.player_root), moreHost)
@@ -2225,8 +2338,10 @@ class PlayerActivity : FragmentActivity(), TrackPickerHost {
             holdControls()
             if (FormFactor.isTv(this)) {
                 controls?.show()
-                controls?.focusRow()
+                // Back from the engine sheet lands on the chip that opened it (T9).
+                if (engineSheetOpen) controls?.focusEngineChip() else controls?.focusRow()
             }
+            engineSheetOpen = false
         }
         episodesList = PlayerEpisodes(
             activity = this,
@@ -2258,7 +2373,7 @@ class PlayerActivity : FragmentActivity(), TrackPickerHost {
         // the next time the player is left. A phone's setting: a television never plays on unseen.
         if (!FormFactor.isTv(this)) {
             lifecycleScope.launch {
-                runCatching { settings.backgroundAudio.collect { backgroundAudioOn = it } }
+                val _ = runCatching { settings.backgroundAudio.collect { backgroundAudioOn = it } }
             }
             // Android 8 to 10 draw no buttons in the corner window themselves: ours come back here.
             if (PipActions.wanted() && hasPictureInPicture()) {
@@ -2267,7 +2382,7 @@ class PlayerActivity : FragmentActivity(), TrackPickerHost {
             // Followed too: turning it off with a video open updates the system's request at once,
             // so Home from here no longer shrinks the video (Android 12 decided that in advance).
             lifecycleScope.launch {
-                runCatching {
+                val _ = runCatching {
                     settings.pictureInPictureOnLeave.collect {
                         pipOnLeave = it
                         updatePictureInPictureParams()
@@ -2279,7 +2394,7 @@ class PlayerActivity : FragmentActivity(), TrackPickerHost {
         // and the system's media panel name no video: the lock keeps out anybody who picks the
         // phone up, and a title on the lock screen would tell them what was on.
         lifecycleScope.launch {
-            runCatching {
+            val _ = runCatching {
                 // And while the open profile is hidden behind its PIN (HX88): away from the app,
                 // or locked again, the controls name only the app.
                 kotlinx.coroutines.flow.combine(settings.appLock, com.tmplayer.data.ProfileUnlock.hidden()) { lock, hidden -> lock to hidden }.collect { (lock, hidden) ->
@@ -2294,7 +2409,7 @@ class PlayerActivity : FragmentActivity(), TrackPickerHost {
         // waits behind this window, so a video streamed from Telegram gives way to it rather than
         // ending on "Can't play this". A downloaded file plays on: it needs no session.
         lifecycleScope.launch {
-            runCatching { Td.sessionEnded.collect { ended -> if (ended && downloadedVideo == null) leaveForSignIn() } }
+            val _ = runCatching { Td.sessionEnded.collect { ended -> if (ended && downloadedVideo == null) leaveForSignIn() } }
         }
         // On a television too: the controls timeout and the remaining time readout apply there.
         lifecycleScope.launch {
@@ -2512,6 +2627,8 @@ class PlayerActivity : FragmentActivity(), TrackPickerHost {
         if (pressedAt > 0) Log.i(START_TAG, "player screen open at ${openedAt - pressedAt} ms since press (file $fileId)")
         // Read once: a later open of the same intent (a recreate) is not a press.
         from.removeExtra(EXTRA_PRESSED_AT)
+        // The video being left keeps its zoom (T15) before the ids are the next one's.
+        rememberZoom()
         chatId = from.getLongExtra(EXTRA_CHAT_ID, 0)
         messageId = from.getLongExtra(EXTRA_MESSAGE_ID, 0)
         readPlayAll(from)
@@ -2592,7 +2709,7 @@ class PlayerActivity : FragmentActivity(), TrackPickerHost {
                 onWatchedList = runCatching { watchedStore.isWatched(chatId, messageId) }.getOrDefault(false)
             }
             itemScope.launch {
-                runCatching { bookmarkStore.bookmarks(chatId, messageId).collect { bookmarkList.value = it } }
+                val _ = runCatching { bookmarkStore.bookmarks(chatId, messageId).collect { bookmarkList.value = it } }
             }
         }
         findEpisodes()
@@ -2681,11 +2798,13 @@ class PlayerActivity : FragmentActivity(), TrackPickerHost {
                 // playing with there, over the series' speed and languages. See [ResumeState].
                 if (hasMessage()) runCatching { settings.resumeRecord(chatId, messageId)?.state }.getOrNull() else null
             }
-            val scaleRead = async { runCatching { VideoScale.remembered(settings.videoScaleNow()) }.getOrDefault(VideoScale.Fit) }
+            val scaleRead = async { runCatching { VideoScale.rememberedUndistorted(settings.videoScaleNow()) }.getOrDefault(VideoScale.Fit) }
             val tracksRead = async { runCatching { settings.trackChoice(seriesKey) }.getOrDefault(TrackChoice()) }
             val trackPrefsRead = async { runCatching { settings.trackPreferencesNow() }.getOrDefault(TrackPreferences()) }
             val downmixRead = async { runCatching { settings.downmixChoiceNow() }.getOrNull() }
             val boostRead = async { runCatching { settings.volumeBoostNow() }.getOrDefault(false) }
+            val warnRead = async { runCatching { settings.volumeWarningNow() }.getOrDefault(true) }
+            val warnSeenRead = async { runCatching { settings.hintSeenNow(HintIds.VOLUME_WARNING) }.getOrDefault(true) }
             val scanRead = async { runCatching { settings.scanThenJumpNow() }.getOrDefault(false) }
             val nightRead = async { runCatching { settings.nightModeNow() }.getOrDefault(false) }
             val evenRead = async { runCatching { settings.evenVolumeNow() }.getOrDefault(true) }
@@ -2787,7 +2906,14 @@ class PlayerActivity : FragmentActivity(), TrackPickerHost {
             settingsSubtitlesPending = trackPlan.subtitleSource == TrackSource.Settings &&
                 (trackPlan.subtitles is SubtitlePlan.On || trackPlan.subtitles is SubtitlePlan.IfForeignAudio)
             downmixChoice = downmixRead.await()
-            volumeBoostOn = boostRead.await()
+            boostStoredOn = boostRead.await()
+            boostPercent = if (boostStoredOn) VolumeSwipe.BOOST_MAX else VolumeSwipe.BOOST_OFF
+            feedback?.let { fb ->
+                fb.volumeWarningEnabled = warnRead.await()
+                volumeWarningSeen = warnSeenRead.await()
+                // Where the video starts is not a crossing: a boost kept on from before does not warn again.
+                fb.volumeLevelStart(volumeLevelNow())
+            }
             scanThenJump = scanRead.await()
             nightModeOn = nightRead.await()
             evenVolumeOn = evenRead.await()
@@ -2821,25 +2947,16 @@ class PlayerActivity : FragmentActivity(), TrackPickerHost {
         }
     }
 
-    /**
-     * How many bytes the player may hold ahead. The size cap is the one that bites on a stream
-     * with a high rate: 20 MB is about four seconds of a 40 Mbps remux, far short of the 50 s
-     * [BUFFER_MAX_MS] asks for, so a dip in the line stalls the picture on any device that could
-     * have held more. The figure goes by Android's own say on memory: the low-RAM flag (the 1 GB
-     * sticks) and the heap the app is given, where the buffer lives.
-     */
+    /** How many bytes the player may hold ahead: [com.tmplayer.data.MemoryBudget.playerBufferBytes] for this device. */
     private fun targetBufferBytes(): Int {
         val manager = getSystemService(Context.ACTIVITY_SERVICE) as? android.app.ActivityManager
-            ?: return LOW_RAM_BUFFER_BYTES
-        val heapMb = manager.memoryClass
-        return when {
-            manager.isLowRamDevice || heapMb < LOW_HEAP_MB -> LOW_RAM_BUFFER_BYTES
-            // A TV stick or box reports a roomy heap but has 1 to 2 GB in all, shared with the
-            // decoder and the picture: 1.27.1's 20 MB played there, the 64 MB that followed lagged.
-            FormFactor.isTv(this) && heapMb < LARGE_HEAP_MB -> LOW_RAM_BUFFER_BYTES
-            heapMb >= LARGE_HEAP_MB -> LARGE_BUFFER_BYTES
-            else -> MID_BUFFER_BYTES
-        }
+            ?: return com.tmplayer.data.MemoryBudget.PLAYER_BUFFER_LOW
+        return com.tmplayer.data.MemoryBudget.playerBufferBytes(
+            lowRamDevice = manager.isLowRamDevice,
+            memoryClassMb = manager.memoryClass,
+            tight = com.tmplayer.data.LowEndProbe.isMemoryTight(this),
+            tv = FormFactor.isTv(this),
+        )
     }
 
     /**
@@ -2883,12 +3000,27 @@ class PlayerActivity : FragmentActivity(), TrackPickerHost {
         val decision = engineInput?.let { EngineSelector.choose(it.copy(stereo3d = stereo != Stereo3d.OFF)) }
         engineDecision = decision
         if (decision != null) Log.i(START_TAG, "Engine ${decision.engine.key} (${decision.reason}) for file $fileId")
-        if (decision?.engine == com.tmplayer.data.PlayerEngine.Vlc && vlcCanTake()) {
-            if (offerExoAfterCrashes(client)) return
-            startVlcPlayback(client, carry = null)
+        lagWatch = LagWatch(quiet = lagQuietVideo).also { it.seeked(SystemClock.elapsedRealtime()) }
+        pickSoftware = when (decision?.reason) {
+            EngineReason.VideoPick, EngineReason.DevicePick ->
+                decision.takeIf { it.engine == com.tmplayer.data.PlayerEngine.ExoPlayer }?.let { it.decoder == com.tmplayer.data.DecoderHint.Software }
+            else -> null
+        }
+        // A pick that cannot run here is said once, so the chip's HW is not a mystery (T9).
+        if (decision?.reason == EngineReason.PickUnavailable || decision?.reason == EngineReason.PickCrashed) {
+            engineInput?.pick?.let { feedback?.message(L.playerEngineFellBack(engine = engineName(it)), holdMs = SEEK_NOTICE_MS) }
+        }
+        val side = decision?.engine?.takeIf { it != com.tmplayer.data.PlayerEngine.ExoPlayer }
+        if (side != null && vlcCanTake()) {
+            if (side == com.tmplayer.data.PlayerEngine.Vlc && decision.reason == EngineReason.UserChoice && offerExoAfterCrashes(client)) return
+            startSidePlayback(client, carry = null, kind = side)
+            // A first start is watched only for a file on the disk: over the line a slow start is the network's, not the engine's.
+            if (downloadedVideo != null) watchEngineStart(null, side, decision.reason, EngineCarry(positionMs = resumeMs, speed = playbackSpeed))
             return
         }
+        if (side != null) engineDecision = EngineDecision(com.tmplayer.data.PlayerEngine.ExoPlayer, EngineReason.PickUnavailable)
         startExoPlayback(client)
+        refreshEngineChip()
     }
 
     /**
@@ -2896,16 +3028,31 @@ class PlayerActivity : FragmentActivity(), TrackPickerHost {
      * built. Null, so ExoPlayer plays as it always has, unless VLC can run here at all.
      */
     private suspend fun readEngineInput(): EngineInput? {
-        if (!EngineAvailability.vlcOffered) return null
         val store = settings
+        // The engine sheet's picks (T9): this video's and the device's, device facts never synced.
+        // The next episode starts clean: the last video's pick and quiet offer are its own.
+        enginePickVideo = null
+        lagQuietVideo = false
+        if (hasMessage()) {
+            enginePickVideo = runCatching { store.enginePickNow(chatId, messageId) }.getOrNull()
+            lagQuietVideo = runCatching { store.lagQuietNow(chatId, messageId) }.getOrDefault(false)
+        }
+        enginePickDevice = runCatching { store.engineDevicePickNow() }.getOrNull()
+        val pick = EngineSwitch.resolve(enginePickVideo, enginePickDevice)
+        val vlc = EngineAvailability.vlcOffered
+        if (!vlc && pick == null) return null
         engineSwitchOnError = runCatching { store.switchEngineOnErrorNow() }.getOrDefault(true)
         return EngineInput(
             choice = runCatching { store.engineChoiceNow() }.getOrDefault(EngineChoice.Automatic),
             device = EngineDevice.facts(),
             history = runCatching { store.engineHistoryNow() }.getOrDefault(EngineHistory.None),
             video = VideoFacts(mime = mediaMime.ifBlank { null }),
-            vlcAvailable = true,
+            vlcAvailable = vlc,
             vlcCrashes = EngineCrashWatch.crashes(this).count,
+            pick = pick,
+            pickFromDevice = pick != null && enginePickVideo == null,
+            mpvAvailable = MpvRuntime.onDevice(),
+            pickCrashes = pick?.let { EngineCrashWatch.crashCount(this, it.engine) } ?: 0,
         )
     }
 
@@ -2945,7 +3092,8 @@ class PlayerActivity : FragmentActivity(), TrackPickerHost {
             engineDecision = EngineDecision(com.tmplayer.data.PlayerEngine.ExoPlayer, EngineReason.VlcCrashed)
             startExoPlayback(client)
         } else {
-            startVlcPlayback(client, carry = null)
+            startSidePlayback(client, carry = null, kind = com.tmplayer.data.PlayerEngine.Vlc)
+            if (downloadedVideo != null) watchEngineStart(null, com.tmplayer.data.PlayerEngine.Vlc, EngineReason.UserChoice, EngineCarry(positionMs = resumeMs, speed = playbackSpeed))
         }
     }
 
@@ -2963,14 +3111,14 @@ class PlayerActivity : FragmentActivity(), TrackPickerHost {
             (downloadedVideo != null || (fileSizeBytes > 0 && savable != false))
 
     /** The engine on screen, as an [Engine]: VLC's, or ExoPlayer's wrapped for the switch. */
-    private fun currentEngine(): Engine? = vlcEngine ?: player?.let(::ExoEngine)
+    private fun currentEngine(): Engine? = sideEngine ?: player?.let(::ExoEngine)
 
     /** The menu's Try the other engine: offered only when there is another engine to try. */
     private fun otherEngineOffered(): Boolean {
         val input = engineInput ?: return false
         // A turned picture is drawn by Media3's pipeline, which VLC does not have.
         if (!vlcCanTake() || stereo != Stereo3d.OFF || pictureRotation != PictureRotation.NONE) return false
-        val running = if (vlcEngine != null) com.tmplayer.data.PlayerEngine.Vlc else com.tmplayer.data.PlayerEngine.ExoPlayer
+        val running = sideEngine?.kind ?: com.tmplayer.data.PlayerEngine.ExoPlayer
         return EngineSelector.toOffer(input, running) != null
     }
 
@@ -2980,12 +3128,12 @@ class PlayerActivity : FragmentActivity(), TrackPickerHost {
      * a fresh start at [resumeMs]. When libVLC does not start here the video goes on in
      * ExoPlayer, and VLC is not offered again in this version ([EngineAvailability.markLoadFailed]).
      */
-    private fun startVlcPlayback(client: TdlClient, carry: EngineCarry?) {
+    private fun startSidePlayback(client: TdlClient, carry: EngineCarry?, kind: com.tmplayer.data.PlayerEngine) {
         lifecycleScope.launch {
             val built = try {
-                buildVlcEngine(client)
+                buildSideEngine(client, kind)
             } catch (e: Exception) {
-                Log.w(START_TAG, "VLC did not start for file $fileId: ${e.message}")
+                Log.w(START_TAG, "${kind.key} did not start for file $fileId: ${e.message}")
                 null
             }
             if (isFinishing || isDestroyed) {
@@ -2993,26 +3141,32 @@ class PlayerActivity : FragmentActivity(), TrackPickerHost {
                 return@launch
             }
             if (built == null) {
-                engineDecision = EngineDecision(com.tmplayer.data.PlayerEngine.ExoPlayer, EngineReason.VlcUnavailable)
+                engineDecision = EngineDecision(
+                    com.tmplayer.data.PlayerEngine.ExoPlayer,
+                    if (kind == com.tmplayer.data.PlayerEngine.Vlc && engineInput?.pick == null) EngineReason.VlcUnavailable else EngineReason.PickUnavailable,
+                )
+                if (engineInput?.pick != null) feedback?.message(L.playerEngineFellBack(engine = engineName(EnginePick.of(kind, false))), holdMs = SEEK_NOTICE_MS)
                 carry?.let { resumeMs = it.positionMs; pendingCarry = it }
+                pickSoftware = false
                 startExoPlayback(client)
+                refreshEngineChip()
                 return@launch
             }
             val (vlc, source) = built
-            vlcEngine = vlc
+            sideEngine = vlc
             // profile-notifications: sessionMetadata(), private while the profile is hidden
             vlc.mediaItem = androidx.media3.common.MediaItem.Builder().setMediaMetadata(sessionMetadata()).build()
             vlc.player.addListener(playerListener)
-            // Asked before it opens, so libVLC is not paused as it starts ([VlcEngine.prepare]).
+            // Asked before it opens, so libVLC is not paused as it starts ([BackendEngine.prepare]).
             if (carry?.playWhenReady != false) vlc.play()
             vlc.prepare(source, carry?.positionMs ?: resumeMs.coerceAtLeast(0L))
             for (file in subtitleFiles.files) vlc.addSubtitleFile(file.uri.toString())
             vlc.speed = carry?.speed ?: playbackSpeed
             vlc.volume = if (keyMuted) 0f else carry?.volume ?: PlayerVolume.gain(playerVolumePercent)
             vlc.setDelays(syncDelays.audioMs, syncDelays.subtitleMs)
-            crashNote.began("libvlc")
+            crashNote.began(if (kind == com.tmplayer.data.PlayerEngine.Vlc) "libvlc" else kind.key)
             startStats()
-            // The tracks are not listed yet: the engine puts them back as they are ([VlcEngine.restore]).
+            // The tracks are not listed yet: the engine puts them back as they are ([BackendEngine.restore]).
             carry?.let(vlc::restore)
             if (inBackgroundAudio) hideVideoUnseen(vlc.player)
             markStart("prepare asked", STAGE_PREPARED)
@@ -3020,18 +3174,34 @@ class PlayerActivity : FragmentActivity(), TrackPickerHost {
             castClient = client
             attachMediaSession(vlc.player)
             attachSurface(vlc.player)
+            refreshEngineChip()
         }
     }
 
-    /** libVLC's player over this video's bytes, or null when the library does not start here. */
-    private suspend fun buildVlcEngine(client: TdlClient): Pair<VlcEngine, EngineSource>? {
-        val manager = getSystemService(Context.ACTIVITY_SERVICE) as? android.app.ActivityManager
-        val lowMemory = manager == null || manager.isLowRamDevice || manager.memoryClass < LOW_HEAP_MB
-        val options = VlcOptions(hardwareDecoding = videoDecoder != com.tmplayer.data.VideoDecoder.Software, lowMemory = lowMemory)
-        val backend = VlcRuntime.backend(this, options)
-        if (backend == null) {
-            EngineAvailability.markLoadFailed(this)
-            return null
+    /**
+     * The native engine [kind] over this video's bytes: libVLC, or the system's MediaPlayer (T9).
+     * Null when its library does not start here (libVLC's failure is marked for this version).
+     */
+    private suspend fun buildSideEngine(client: TdlClient, kind: com.tmplayer.data.PlayerEngine): Pair<BackendEngine, EngineSource>? {
+        val backend: EngineBackend = when (kind) {
+            com.tmplayer.data.PlayerEngine.Vlc -> {
+                val manager = getSystemService(Context.ACTIVITY_SERVICE) as? android.app.ActivityManager
+                val lowMemory = manager == null || manager.isLowRamDevice || manager.memoryClass < LOW_HEAP_MB ||
+                    com.tmplayer.data.LowEndProbe.isMemoryTight(this)
+                val options = VlcOptions(
+                    hardwareDecoding = videoDecoder != com.tmplayer.data.VideoDecoder.Software,
+                    lowMemory = lowMemory,
+                    subtitleStyle = subtitleStyle,
+                    audioOutput = vlcOutputTry ?: VlcAudioOutputStore.get(this),
+                )
+                VlcRuntime.backend(this, options) ?: run {
+                    EngineAvailability.markLoadFailed(this)
+                    return null
+                }
+            }
+            com.tmplayer.data.PlayerEngine.System -> SystemBackend(applicationContext)
+            // libmpv is in no build yet ([MpvRuntime]); ExoPlayer itself is never a side engine.
+            com.tmplayer.data.PlayerEngine.Mpv, com.tmplayer.data.PlayerEngine.ExoPlayer -> return null
         }
         var stream: com.tmplayer.cast.LoopbackStream? = null
         val source = try {
@@ -3065,11 +3235,13 @@ class PlayerActivity : FragmentActivity(), TrackPickerHost {
             throw e
         }
         val app = applicationContext
-        val engine = VlcEngine(
+        val engine = BackendEngine(
             backend,
-            onRelease = { runCatching { stream?.close() } },
-            // PR6: a mark while VLC plays, so a native crash is known at the next start.
-            onActive = { on -> EngineCrashWatch.active(app, on) },
+            kind = kind,
+            decoderName = if (kind == com.tmplayer.data.PlayerEngine.Vlc) "libVLC" else "MediaPlayer",
+            onRelease = { val _ = runCatching { stream?.close() } },
+            // PR6: a mark while the native engine plays, so a native crash is known at the next start.
+            onActive = { on -> EngineCrashWatch.active(app, on, kind) },
         )
         return engine to source
     }
@@ -3083,19 +3255,24 @@ class PlayerActivity : FragmentActivity(), TrackPickerHost {
 
     /** Lets go of the VLC engine, its surface and its loopback stream; nothing when VLC is not playing. */
     private fun releaseVlc() {
-        val vlc = vlcEngine ?: return
-        vlcEngine = null
-        runCatching { vlc.player.removeListener(playerListener) }
-        runCatching { touchSurface?.player = null }
+        val vlc = sideEngine ?: return
+        sideEngine = null
+        // The next start is looked at afresh ([watchVlcSound]).
+        vlcSoundWatch?.cancel()
+        vlcSoundLooked = false
+        val _ = runCatching { vlc.player.removeListener(playerListener) }
+        val _ = runCatching { touchSurface?.player = null }
         vlc.release()
     }
 
     /** Try the other engine (the menu's line, the failure sheet's button), at the same place. */
     private fun switchEngine() {
         val input = engineInput ?: return
-        val running = if (vlcEngine != null) com.tmplayer.data.PlayerEngine.Vlc else com.tmplayer.data.PlayerEngine.ExoPlayer
+        val running = sideEngine?.kind ?: com.tmplayer.data.PlayerEngine.ExoPlayer
         val target = EngineSelector.toOffer(input.copy(stereo3d = stereo != Stereo3d.OFF), running) ?: return
         if (target == com.tmplayer.data.PlayerEngine.Vlc && !vlcCanTake()) return
+        // Under an engine sheet pick the way out is a pick too, so the next start does not fail the same way (T9).
+        if (input.pick != null) return applyEnginePick(EnginePick.of(target, software = false), forAll = false)
         moveToEngine(target, EngineReason.UserChoice)
     }
 
@@ -3104,25 +3281,342 @@ class PlayerActivity : FragmentActivity(), TrackPickerHost {
      * the engine before it released in full first (a 1 GB stick holds one), the resume point
      * written on the way.
      */
-    private fun moveToEngine(target: com.tmplayer.data.PlayerEngine, reason: EngineReason, status: String? = null) {
+    private fun moveToEngine(target: com.tmplayer.data.PlayerEngine, reason: EngineReason, status: String? = null, carried: EngineCarry? = null) {
         val client = castClient ?: return
         // A scan waiting on the old player must not land on the new one (PB2-15).
         cancelScan()
-        val carry = currentEngine()?.carry() ?: EngineCarry(positionMs = resumeMs, speed = playbackSpeed)
+        val previous = sideEngine?.kind ?: com.tmplayer.data.PlayerEngine.ExoPlayer
+        val carry = carried ?: currentEngine()?.carry() ?: EngineCarry(positionMs = resumeMs, speed = playbackSpeed)
         Log.i(START_TAG, "Engine switch to ${target.key} ($reason) at ${carry.positionMs} ms, file $fileId")
+        vlcOutputTry = null
+        vlcSoundRetried = false
         saveResumePosition()
         engineOffer = null
         hideFailureActions()
         failurePinned = false
         showStatus(status ?: if (target == com.tmplayer.data.PlayerEngine.Vlc) L.playerEngineTryingVlc else L.playerEngineTryingExoplayer)
         releasePlayerAndSurface()
-        engineDecision = EngineDecision(target, reason)
-        if (target == com.tmplayer.data.PlayerEngine.Vlc) {
-            startVlcPlayback(client, carry)
+        engineDecision = EngineDecision(target, reason, pickSoftware?.let { if (it) com.tmplayer.data.DecoderHint.Software else com.tmplayer.data.DecoderHint.Device })
+        lagWatch.seeked(SystemClock.elapsedRealtime())
+        if (target != com.tmplayer.data.PlayerEngine.ExoPlayer) {
+            startSidePlayback(client, carry, target)
         } else {
             resumeMs = carry.positionMs
             pendingCarry = carry
             startExoPlayback(client)
+            refreshEngineChip()
+        }
+        watchEngineStart(previous, target, reason, carry)
+    }
+
+    /** The switch being watched for its first Ready ([EngineStartWatch]), cancelled by the next switch. */
+    private var engineStartWatch: Job? = null
+
+    /** Ready reached since the last switch of engine. */
+    private var readySinceSwitch = false
+
+    /**
+     * The audio output libVLC is started with, set by the watch when a start sat on its spinner: the
+     * other output is tried once ([EngineStartWatch.Step.RetryOtherOutput]). Null reads the stored one.
+     */
+    private var vlcOutputTry: VlcAudioOutput? = null
+
+    /**
+     * An engine started that is not Ready in [EngineStartWatch.OUTPUT_RETRY_MS] starts again once with
+     * the other audio output (libVLC); one that is not Ready in [EngineStartWatch.READY_TIMEOUT_MS]
+     * gives way to [previous] at the place the start carried, never at 0, or with none to go back to
+     * ends on the failure sheet with the other engine as its answer (Mi TV, 2026-12-06). Not while a
+     * failure sheet stands (it has its own way out), a cast runs, or another video or engine took over.
+     */
+    private fun watchEngineStart(previous: com.tmplayer.data.PlayerEngine?, target: com.tmplayer.data.PlayerEngine, reason: EngineReason, carry: EngineCarry) {
+        engineStartWatch?.cancel()
+        readySinceSwitch = false
+        if (!EngineStartWatch.startWatched(previous, target, reason)) return
+        val file = fileId
+        engineStartWatch = lifecycleScope.launch {
+            var retried = false
+            var waited = 0L
+            val stages = if (target == com.tmplayer.data.PlayerEngine.Vlc) listOf(EngineStartWatch.OUTPUT_RETRY_MS, EngineStartWatch.READY_TIMEOUT_MS) else listOf(EngineStartWatch.READY_TIMEOUT_MS)
+            for (stage in stages) {
+                delay((stage - waited).coerceAtLeast(0L))
+                waited = stage
+                val running = sideEngine?.kind ?: com.tmplayer.data.PlayerEngine.ExoPlayer
+                if (fileId != file || running != target || castUp() || failurePinned || isFinishing || readySinceSwitch) return@launch
+                when (val step = EngineStartWatch.step(previous, target, reason, readySinceSwitch, waited, retried)) {
+                    EngineStartWatch.Step.Wait -> Unit
+                    EngineStartWatch.Step.RetryOtherOutput -> {
+                        retried = true
+                        retryVlcOutput(carry)
+                    }
+                    is EngineStartWatch.Step.BackTo -> {
+                        val back = step.engine
+                        Log.w(START_TAG, "${target.key} not ready in ${EngineStartWatch.READY_TIMEOUT_MS} ms, back to ${back.key} at ${carry.positionMs} ms, file $fileId")
+                        moveToEngine(back, EngineReason.StartTimedOut, carried = carry)
+                        feedback?.message(
+                            L.playerEngineStartTimedOut(engine = engineName(EnginePick.of(target, false)), previous = engineName(EnginePick.of(back, false))),
+                            holdMs = SEEK_NOTICE_MS,
+                        )
+                    }
+                    EngineStartWatch.Step.Fail -> {
+                        Log.w(START_TAG, "${target.key} not ready in ${EngineStartWatch.READY_TIMEOUT_MS} ms, nothing to go back to, file $fileId")
+                        engineNeverStarted(target, carry)
+                    }
+                }
+            }
+        }
+    }
+
+    /**
+     * libVLC, still not Ready after [EngineStartWatch.OUTPUT_RETRY_MS], starts again over the other
+     * audio output at the same place: its first output may be the one that "failed to create audio
+     * output". The output that reaches Ready is kept for this device ([VlcAudioOutputStore]).
+     */
+    private fun retryVlcOutput(carry: EngineCarry) {
+        val client = castClient ?: return
+        val tried = vlcOutputTry ?: VlcAudioOutputStore.get(this)
+        val next = tried.other()
+        vlcOutputTry = next
+        Log.i(START_TAG, "libVLC not ready, again with the ${next.key} audio output at ${carry.positionMs} ms, file $fileId")
+        cancelScan()
+        releasePlayerAndSurface()
+        startSidePlayback(client, carry, com.tmplayer.data.PlayerEngine.Vlc)
+    }
+
+    /** The sound check of the libVLC start on screen ([watchVlcSound]). */
+    private var vlcSoundWatch: Job? = null
+
+    /** The libVLC start on screen has had its sound check, so a Ready after a seek does not start another. */
+    private var vlcSoundLooked = false
+
+    /** libVLC was started again over the other audio output for no sound, for [vlcSoundFile]. */
+    private var vlcSoundRetried = false
+    private var vlcSoundFile = 0
+
+    /**
+     * libVLC Ready and the picture going, but no sound played ([VlcSoundCheck]): its audio output
+     * "failed to create" (Mi TV, 2026-12-07) and nothing on screen said so. Started again once over
+     * the other audio output at the same place; silent again, a line says so and points to the other
+     * engine. Looked at every [VlcSoundCheck.LOOK_EVERY_MS] until a buffer was played or
+     * [VlcSoundCheck.MAX_LOOKS] ran out (a paused or stalled video is let go).
+     */
+    private fun watchVlcSound() {
+        val vlc = sideEngine ?: return
+        if (vlc.kind != com.tmplayer.data.PlayerEngine.Vlc || vlcSoundLooked || vlcSoundWatch?.isActive == true) return
+        vlcSoundLooked = true
+        if (vlcSoundFile != fileId) {
+            vlcSoundFile = fileId
+            vlcSoundRetried = false
+        }
+        val file = fileId
+        vlcSoundWatch = lifecycleScope.launch {
+            repeat(VlcSoundCheck.MAX_LOOKS) {
+                delay(VlcSoundCheck.LOOK_EVERY_MS)
+                if (sideEngine !== vlc || fileId != file || isFinishing || castUp() || failurePinned) return@launch
+                val (tracks, selected, counts) = vlc.soundSoFar()
+                val verdict = VlcSoundCheck.verdict(tracks, selected, counts?.pictures, counts?.audioBuffers)
+                when (VlcSoundCheck.action(verdict, vlcSoundRetried)) {
+                    VlcSoundCheck.Action.None -> if (verdict != VlcSoundCheck.Verdict.Wait) return@launch
+                    VlcSoundCheck.Action.RetryOtherOutput -> {
+                        vlcSoundRetried = true
+                        Log.w(START_TAG, "libVLC played no sound ($counts, $tracks soundtracks), again with the other audio output, file $fileId")
+                        retryVlcOutput(vlc.carry())
+                        return@launch
+                    }
+                    VlcSoundCheck.Action.SayNoSound -> {
+                        Log.w(START_TAG, "libVLC played no sound over either audio output ($counts), file $fileId")
+                        feedback?.message(L.playerEngineVlcNoSound, holdMs = SEEK_NOTICE_MS)
+                        return@launch
+                    }
+                }
+            }
+        }
+    }
+
+    /**
+     * A native engine that never got Ready and has no engine before it to give way to: the failure
+     * sheet says so, with the other engine as its answer and Try again (the same sheet as a decoder
+     * failure, never a spinner for good).
+     */
+    private fun engineNeverStarted(target: com.tmplayer.data.PlayerEngine, carry: EngineCarry) {
+        val input = engineInput
+        val offer = input?.let { EngineSelector.toOffer(it.copy(stereo3d = stereo != Stereo3d.OFF), target) }
+        resumeMs = carry.positionMs
+        saveResumePosition()
+        engineOffer = offer
+        // Whatever the engine does later, the sheet stays: a late Ready must not start it behind the sheet.
+        sideEngine?.pause()
+        showError(L.playerEngineVlcFailed, retryable = true)
+    }
+
+    // ---- the engine chip and sheet (T9) ---------------------------------------------------------
+
+    /** What the chip shows now: the native engine playing, else ExoPlayer's picture decoder. */
+    private fun enginePlaying(): EnginePick {
+        sideEngine?.let { return EnginePick.of(it.kind, software = false) }
+        val exo = player
+        val software = if (exo?.videoFormat != null) DecoderSwitch.softwareVideoChosen(exo) else pickSoftware ?: (videoDecoder == com.tmplayer.data.VideoDecoder.Software)
+        return EnginePick.of(com.tmplayer.data.PlayerEngine.ExoPlayer, software)
+    }
+
+    /** The engine's name for the viewer, in a toast or TalkBack. */
+    private fun engineName(pick: EnginePick): String = when (pick) {
+        EnginePick.Hardware -> L.playerEngineHwName
+        EnginePick.Software -> L.playerEngineSwName
+        EnginePick.Vlc -> L.playerEngineVlcLine
+        EnginePick.Mpv -> L.playerEngineMpv
+        EnginePick.System -> L.playerEngineSystem
+    }
+
+    /**
+     * The chip on the top bar (the television's top right corner) says what decodes the picture.
+     * Hidden while a cast runs: the TV at the other end decodes then.
+     */
+    private fun refreshEngineChip() {
+        val chips = controls ?: return
+        if (castUp() || castClient == null && sideEngine == null && player == null) {
+            chips.setEngineChip(null, "") {}
+            return
+        }
+        val pick = enginePlaying()
+        chips.setEngineChip(pick.chip, L.playerEngineChip(engine = engineName(pick))) { openEngineSheet() }
+    }
+
+    /** What the engine sheet is drawn from: this build, this device and this video. */
+    private fun engineSheetFacts(): EngineSheetFacts = EngineSheetFacts(
+        playing = enginePlaying(),
+        vlcInBuild = VlcRuntime.BUNDLED,
+        vlcOnDevice = EngineAvailability.vlcOffered,
+        mpvInBuild = MpvRuntime.BUNDLED,
+        mpvOnDevice = MpvRuntime.onDevice(),
+        exoOnly = joinedSource != null || castUp() || fileId <= 0 || stereo != Stereo3d.OFF || pictureRotation != PictureRotation.NONE,
+        streamable = downloadedVideo != null || (fileSizeBytes > 0 && savable != false),
+        crashed = com.tmplayer.data.PlayerEngine.entries
+            .filter { EngineCrashWatch.crashCount(this, it) >= EngineCrashes.AUTOMATIC_LIMIT }.toSet(),
+    )
+
+    /** The engine sheet is up, so closing it puts the remote back on the chip. */
+    private var engineSheetOpen = false
+
+    private fun openEngineSheet() {
+        if (castClient == null) return
+        engineSheetOpen = true
+        controls?.poke()
+        val facts = engineSheetFacts()
+        // Under the kids lock the device's settings stay as they are: no "for all videos" line.
+        val locked = com.tmplayer.data.ChatGate.allowed.value != null
+        sheets?.showEngine(
+            options = EngineSwitch.options(facts),
+            forAll = enginePickDevice != null,
+            forAllOffered = !locked,
+            onForAll = { on -> setEngineForAll(on) },
+            onPick = { pick, forAll -> applyEnginePick(pick, forAll && !locked) },
+        )
+    }
+
+    /** The sheet's "Use for all videos on this device" turned [on]: the engine playing becomes the device's, or the device's goes. */
+    private fun setEngineForAll(on: Boolean) {
+        val device = if (on) enginePlaying() else null
+        enginePickDevice = device
+        val store = settings
+        val video = enginePickVideo
+        val chat = chatId
+        val message = messageId
+        com.tmplayer.App.backgroundScope.launch { val _ = runCatching { store.setEnginePick(chat, message, video, device) } }
+        engineInput = engineInput?.copy(pick = EngineSwitch.resolve(video, device), pickFromDevice = video == null && device != null)
+    }
+
+    /**
+     * A line of the engine sheet, or the lag offer's button: stored for this video (and the
+     * device when [forAll]), then applied at once from the same moment ([moveToEngine] carries
+     * the place, the tracks, the speed and the volume). HW and SW rebuild ExoPlayer with the
+     * device's decoder or FFmpeg's first, so the pick holds whole.
+     */
+    private fun applyEnginePick(pick: EnginePick, forAll: Boolean) {
+        if (castClient == null || castUp()) return
+        val (video, device) = EngineSwitch.store(pick, forAll, enginePickDevice)
+        enginePickVideo = video
+        enginePickDevice = device
+        if (hasMessage()) {
+            val store = settings
+            val chat = chatId
+            val message = messageId
+            com.tmplayer.App.backgroundScope.launch { val _ = runCatching { store.setEnginePick(chat, message, video, device) } }
+        }
+        val resolved = EngineSwitch.resolve(video, device) ?: pick
+        val base = engineInput ?: EngineInput(choice = EngineChoice.Automatic, device = EngineDevice.facts(), vlcAvailable = EngineAvailability.vlcOffered)
+        engineInput = base.copy(
+            pick = resolved,
+            pickFromDevice = video == null,
+            mpvAvailable = MpvRuntime.onDevice(),
+            pickCrashes = EngineCrashWatch.crashCount(this, resolved.engine),
+        )
+        if (pick == enginePlaying()) {
+            feedback?.message(L.playerEngineNow(engine = engineName(pick)), holdMs = SEEK_NOTICE_MS)
+            return
+        }
+        Log.i(START_TAG, "Engine sheet: ${pick.key}${if (forAll) " for every video" else ""} at file $fileId")
+        if (pick.engine == com.tmplayer.data.PlayerEngine.ExoPlayer) {
+            pickSoftware = pick.software
+            remedies.viewerPickedDecoder(pick.software, heavy = pick.software && pictureHeavyInSoftware())
+            moveToEngine(com.tmplayer.data.PlayerEngine.ExoPlayer, EngineReason.VideoPick, L.playerEngineNow(engine = engineName(pick)))
+            return
+        }
+        if (!vlcCanTake()) return
+        pickSoftware = null
+        moveToEngine(pick.engine, EngineReason.VideoPick, L.playerEngineNow(engine = engineName(pick)))
+    }
+
+    /** A picture too heavy for software here ([com.tmplayer.data.SoftwareDecode.heavy]): never taught to its class. */
+    private fun pictureHeavyInSoftware(): Boolean {
+        val format = player?.videoFormat ?: return false
+        return com.tmplayer.data.SoftwareDecode.heavy(format.sampleMimeType, format.width, format.height, hardware = false, weak = weakDevice)
+    }
+
+    // ---- the lag offer (T9) -------------------------------------------------------------------
+
+    private val lagTick = Runnable { sampleLag() }
+
+    /** One sample a second while a picture plays in ExoPlayer: nothing posted while paused, hidden, on software or once said. */
+    private fun startLagWatch() {
+        loopHandler.removeCallbacks(lagTick)
+        if (lagWatch.fired || lagQuietVideo || sideEngine != null || player == null) return
+        loopHandler.postDelayed(lagTick, LAG_TICK_MS)
+    }
+
+    private fun sampleLag() {
+        val exo = player ?: return
+        if (sideEngine != null || castUp() || lagWatch.fired) return
+        val playingNow = exo.isPlaying
+        val fire = lagWatch.sample(
+            nowMs = SystemClock.elapsedRealtime(),
+            positionMs = exo.currentPosition,
+            droppedTotal = exo.videoDecoderCounters?.droppedBufferCount?.toLong() ?: 0L,
+            playing = playingNow,
+            ready = exo.playbackState == Player.STATE_READY,
+            buffering = exo.playbackState == Player.STATE_BUFFERING,
+            hidden = videoHiddenUnseen || inBackgroundAudio || exo.videoFormat == null,
+            software = exo.videoFormat != null && DecoderSwitch.softwareVideoChosen(exo),
+        )
+        if (fire) return offerLag()
+        if (playingNow) loopHandler.postDelayed(lagTick, LAG_TICK_MS)
+    }
+
+    /**
+     * "Choppy? Try software decoder", once, with its button: SW for this video from the same
+     * moment. Never silent: shown even when another offer was up before; quiet for this video
+     * from then on, on this device ([SettingsStore.quietLag]), whether taken or not.
+     */
+    private fun offerLag() {
+        Log.i(START_TAG, "Lag: sustained dropped frames or a stall on the device decoder, file $fileId: offering SW")
+        lagQuietVideo = true
+        if (hasMessage()) {
+            val store = settings
+            val chat = chatId
+            val message = messageId
+            com.tmplayer.App.backgroundScope.launch { val _ = runCatching { store.quietLag(chat, message) } }
+        }
+        feedback?.offer(L.playerLagOffer, L.playerLagSwitch, holdMs = LagWatch.TOAST_MS, focus = FormFactor.isTv(this)) {
+            applyEnginePick(EnginePick.Software, forAll = false)
         }
     }
 
@@ -3133,7 +3627,7 @@ class PlayerActivity : FragmentActivity(), TrackPickerHost {
     private fun alwaysUseVlc() {
         if (com.tmplayer.data.ChatGate.allowed.value != null) return
         val store = settings
-        com.tmplayer.App.backgroundScope.launch { runCatching { store.setEngineChoice(EngineChoice.Vlc) } }
+        com.tmplayer.App.backgroundScope.launch { val _ = runCatching { store.setEngineChoice(EngineChoice.Vlc) } }
         engineInput = engineInput?.copy(choice = EngineChoice.Vlc, history = EngineHistory.None)
         moveToEngine(com.tmplayer.data.PlayerEngine.Vlc, EngineReason.UserChoice)
         feedback?.message(L.playerEngineAlwaysVlcDone, holdMs = SEEK_NOTICE_MS)
@@ -3148,19 +3642,19 @@ class PlayerActivity : FragmentActivity(), TrackPickerHost {
      */
     private fun handleEngineError(error: PlaybackException): Boolean {
         val input = engineInput ?: return false
-        val vlcRunning = vlcEngine != null
-        val running = if (vlcRunning) com.tmplayer.data.PlayerEngine.Vlc else com.tmplayer.data.PlayerEngine.ExoPlayer
+        val vlcRunning = sideEngine != null
+        val running = sideEngine?.kind ?: com.tmplayer.data.PlayerEngine.ExoPlayer
         val failure = if (vlcRunning) {
             if (vlcStreamFailed) EngineFailure.Source else EngineFailure.Decoder
         } else {
-            EngineFailures.of(error.errorCode)
+            EngineFailures.of(error)
         }
         Log.w(START_TAG, "Engine ${running.key} failed (${failure.name}, ${error.errorCodeName}) on file $fileId")
         if (failure == EngineFailure.Decoder) {
             enginesFailed += running
             engineInput = input.copy(history = input.history.failed(running))
             val store = settings
-            com.tmplayer.App.backgroundScope.launch { runCatching { store.noteEngineFailure(running) } }
+            com.tmplayer.App.backgroundScope.launch { val _ = runCatching { store.noteEngineFailure(running) } }
         }
         if (!vlcRunning) {
             if (failure != EngineFailure.Decoder || !vlcCanTake()) return false
@@ -3292,10 +3786,14 @@ class PlayerActivity : FragmentActivity(), TrackPickerHost {
         // straight off onCues. Leaving Media3's own subtitle view up renders every line twice,
         // slightly offset.
         view.subtitleView?.visibility = View.GONE
+        // No thumbnail or shutter over libVLC's picture, which lists no picture track.
+        view.drawFor(exo)
         view.player = exo
         findViewById<FrameLayout>(R.id.playback_container).addView(view)
         touchSurface = view
         controls?.setShape(videoScale)
+        syncShapeChip()
+        restoreZoom()
         // On a television only while 3D is drawn for a headset, which needs a copy per eye.
         view.findViewById<View>(androidx.media3.ui.R.id.exo_content_frame)
             ?.addOnLayoutChangeListener { frame, _, _, _, _, _, _, _, _ ->
@@ -3333,19 +3831,28 @@ class PlayerActivity : FragmentActivity(), TrackPickerHost {
                 onZoom = ::zoomBy,
                 onZoomEnd = ::zoomEnded,
                 onPan = ::panZoom,
+                offFit = { zoom.changed },
+                onResetZoom = { resetZoom() },
                 positionMs = { playing?.currentPosition ?: 0L },
                 durationMs = { playing?.duration?.takeIf { it > 0 } ?: 0L },
                 onSeekTo = { at -> if (!refuseSeek()) playing?.seekTo(at) },
                 onHold = ::holdFastForward,
                 onTapControls = ::toggleControls,
+                onTapAt = { x, y -> !locked && !inPictureInPicture && controls?.actOnHiddenTap(x, y) == true },
                 onTogglePlay = ::togglePlaybackFromPicture,
                 isOnChrome = { x, y ->
                     controls?.isOnChrome(x, y) == true || isOnNextUpCard(x, y) || isOnSkipPill(x, y) || isOnUndoChip(x, y) ||
-                        feedback?.isOnZoomChip(x, y) == true || feedback?.isOnBrightnessPill(x, y) == true
+                        feedback?.isOnZoomChip(x, y) == true || feedback?.isOnShapeChip(x, y) == true || feedback?.isOnBrightnessPill(x, y) == true
                 },
                 systemEdges = ::systemGestureEdges,
                 onDragBegin = { controls?.hideAnimated() },
                 onBrightnessSettled = { level -> saveBrightness((level * 100).roundToInt()) },
+                boostAllowed = ::swipeBoostAllowed,
+                boostPercent = { boostPercent },
+                onBoost = ::applyBoost,
+                onBoostSettled = ::settledBoost,
+                onBoostBlocked = ::sayBoostBlocked,
+                onVolumeBegin = { level -> feedback?.volumeLevelStart(level) },
             ).also { it.prefs = touchPrefs }
         }
 
@@ -3524,7 +4031,7 @@ class PlayerActivity : FragmentActivity(), TrackPickerHost {
         if (remoteScan.target == null && event.repeatCount < PlayerRemoteKeys.SCAN_FROM_REPEAT) return false
         val exo = playing ?: return false
         val duration = exo.duration.takeIf { it > 0L && it != C.TIME_UNSET } ?: return false
-        if (castUp() || vlcEngine != null || refuseSeek()) return false
+        if (castUp() || sideEngine != null || refuseSeek()) return false
         val starting = remoteScan.target == null
         val next = remoteScan.step(exo.currentPosition, forward, event.repeatCount, event.eventTime, SystemClock.uptimeMillis(), duration, END_GUARD_MS)
         if (next != null) {
@@ -3542,7 +4049,7 @@ class PlayerActivity : FragmentActivity(), TrackPickerHost {
         val to = remoteScan.commit() ?: return
         controls?.endScan()
         // Asked again on landing: a sheet, a cast or a video that cannot seek may have come since (PB2-15).
-        if (refuseSeek() || castUp() || vlcEngine != null) return
+        if (refuseSeek() || castUp() || sideEngine != null) return
         playing?.seekTo(to)
     }
 
@@ -3560,7 +4067,7 @@ class PlayerActivity : FragmentActivity(), TrackPickerHost {
             val state = runCatching { settings.hintState.first() }.getOrNull()
             // A scan is the viewer steering, not a video playing on: the registry's playback rule does not apply.
             if (!com.tmplayer.ui.components.hintAllowed(state, com.tmplayer.data.HintIds.SCAN_JUMP, maxShows = 3, inPlayback = false)) return@launch
-            runCatching { settings.bumpHint(com.tmplayer.data.HintIds.SCAN_JUMP) }
+            val _ = runCatching { settings.bumpHint(com.tmplayer.data.HintIds.SCAN_JUMP) }
             showGestureFeedback(L.playerScanReleaseToJump)
         }
     }
@@ -3703,7 +4210,7 @@ class PlayerActivity : FragmentActivity(), TrackPickerHost {
         setCopies(CopyHandoff.copiesOf(here))
         // The quality played counts towards the one chosen for the viewer next time.
         val played = copies.firstOrNull { it.id == here.id } ?: here
-        App.backgroundScope.launch { runCatching { settings.notePlayedQuality(played) } }
+        App.backgroundScope.launch { val _ = runCatching { settings.notePlayedQuality(played) } }
         lifecycleScope.launch {
             copyHandPicked = runCatching { settings.copyPickFor(here) == here.id }.getOrDefault(false)
             heavyAskSkips = runCatching { settings.heavyAskSkipsNow() }.getOrDefault(emptySet())
@@ -3737,12 +4244,15 @@ class PlayerActivity : FragmentActivity(), TrackPickerHost {
         // The listed copy carries Telegram's picture size, which the start arguments do not.
         val playing = all.firstOrNull { it.id == here.id } ?: here
         val qualities = telegramQualities()
+        val playingNow = if (playingQuality != 0) {
+            com.tmplayer.data.TelegramQualities.label(playingQuality)
+        } else {
+            playing.copyQuality() ?: postItem?.copyQuality() ?: L.detailUploadQuality
+        }
+        // The button says what it opens (how many copies), not the quality that is playing (T5).
         controls?.setCopy(
-            when {
-                playingQuality != 0 -> com.tmplayer.data.TelegramQualities.label(playingQuality)
-                all.size > 1 || qualities.isNotEmpty() -> playing.copyQuality() ?: postItem?.copyQuality() ?: L.detailUploadQuality
-                else -> null
-            },
+            if (all.size > 1 || qualities.isNotEmpty()) L.playerCopiesCount(all.size + qualities.size) else null,
+            playingNow,
         )
     }
 
@@ -3777,11 +4287,11 @@ class PlayerActivity : FragmentActivity(), TrackPickerHost {
         if (copy.id == currentItem().id) return
         val at = playing?.currentPosition ?: 0L
         val from = playing?.duration?.takeIf { it > 0 } ?: durationSec * 1000L
-        VideoCopies.carryOver(at, from, copy.durationSec * 1000L)?.takeIf { it > 0 }?.let {
+        VideoCopies.carryFor(copy, at, from, copy.durationSec * 1000L)?.takeIf { it > 0 }?.let {
             BookmarkJump.request(copy.chatId, copy.messageId, it)
         }
         // A copy the player took by itself for smoothness is not the viewer's pick.
-        if (remember) App.backgroundScope.launch { runCatching { settings.setCopyPick(copy) } }
+        if (remember) App.backgroundScope.launch { val _ = runCatching { settings.setCopyPick(copy) } }
         // The new player finds the same list, chats and all.
         CopyHandoff.offer(copies, copies.associate { it.chatId to copyChatTitle(it) }.filterValues { it.isNotBlank() })
         playEpisode(copy, copyChatTitle(copy).ifBlank { chatTitle })
@@ -3977,6 +4487,7 @@ class PlayerActivity : FragmentActivity(), TrackPickerHost {
         // A touch that starts on the zoom's figure is the figure's tap (Reset zoom), controls or not.
         if (event.actionMasked == android.view.MotionEvent.ACTION_DOWN) {
             touchOnZoomChip = feedback?.isOnZoomChip(event.rawX, event.rawY) == true ||
+                feedback?.isOnShapeChip(event.rawX, event.rawY) == true ||
                 feedback?.isOnBrightnessPill(event.rawX, event.rawY) == true
         }
         gestures?.onTouchEvent(event, surface.width, surface.height)
@@ -4018,6 +4529,26 @@ class PlayerActivity : FragmentActivity(), TrackPickerHost {
             .takeIf { it.valid }
     }
 
+    /**
+     * Whether the zoom keys and the television's Zoom lines work now: the pinch's rules (not locked,
+     * not in the corner window, not casting, not in 3D, and a video surface that follows a view's
+     * scale) on any device, the television included, which has no pinch (T15).
+     */
+    private fun keyZoomAllowed(): Boolean =
+        !locked && !inPictureInPicture && !stereo.on && cast?.casting != true && videoFollowsTransforms(touchSurface?.videoSurfaceView)
+
+    /**
+     * One key or line step of the zoom, [direction] 1 in and -1 out, about the picture's centre and in the
+     * same range as a pinch, 50 to 400 per cent ([PictureZoom.stepped]). Settles on 100 near it.
+     */
+    private fun zoomStep(direction: Int) {
+        if (!keyZoomAllowed()) return
+        val frame = zoomFrame() ?: return
+        zoom = zoom.stepped(direction.toFloat(), frame.viewWidth / 2f, frame.viewHeight / 2f, frame)
+        renderZoom()
+        showZoom(live = false)
+    }
+
     /** One step of a pinch, from the gestures, in window pixels. */
     private fun zoomBy(factor: Float, focusX: Float, focusY: Float, dx: Float, dy: Float) {
         val frame = zoomFrame() ?: return
@@ -4055,7 +4586,7 @@ class PlayerActivity : FragmentActivity(), TrackPickerHost {
      * leaves "Zoom 100%" up a moment as the answer; a new shape says its own name instead.
      */
     private fun resetZoom(say: Boolean = true) {
-        val was = zoom.zoomed
+        val was = zoom.changed
         zoom = PictureZoom.NONE
         renderZoom()
         if (say && was) showZoom(live = false) else feedback?.zoomGone()
@@ -4065,7 +4596,7 @@ class PlayerActivity : FragmentActivity(), TrackPickerHost {
     private fun reclampZoom() {
         // The corner window is a passing size that shows no zoom: held against it, the move
         // would be lost on the way back to full screen.
-        if (!zoom.zoomed || inPictureInPicture) return
+        if (!zoom.changed || inPictureInPicture) return
         zoom = zoomFrame()?.let(zoom::clampedTo) ?: PictureZoom.NONE
         renderZoom()
     }
@@ -4145,13 +4676,14 @@ class PlayerActivity : FragmentActivity(), TrackPickerHost {
     }
 
     /**
-     * Whether Android does what the rotate button asks (WP-37): not on a tablet, an unfolded
-     * foldable or in a window shared with another app ([ScreenOrientation.honoured]).
+     * Whether Android does what the rotate button asks (WP-37): not in a window shared with another
+     * app, and not on a large screen (tablet, unfolded foldable) from Android 16 ([ScreenOrientation.honoured]).
      */
     private fun orientationHonoured(): Boolean = ScreenOrientation.honoured(
         tv = FormFactor.isTv(this),
         smallestWidthDp = resources.configuration.smallestScreenWidthDp,
         multiWindow = android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.N && isInMultiWindowMode,
+        sdk = android.os.Build.VERSION.SDK_INT,
     )
 
     /** The viewer's choice where it is honoured, otherwise the device's own way ([ScreenOrientation.Follow]). */
@@ -4166,6 +4698,17 @@ class PlayerActivity : FragmentActivity(), TrackPickerHost {
         // and then the viewer's choice again, which could turn a phone twice on the way out
         // (PB2-13). It keeps the orientation it had; only a real change of the answer writes it.
         if (inPictureInPicture || (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.N && isInPictureInPictureMode)) return
+        // A shape that bends the picture does not survive the turn upright (T5): Stretch filled a
+        // sideways screen and bent everything on an upright one, with the only reset in More.
+        val portrait = newConfig.orientation == Configuration.ORIENTATION_PORTRAIT
+        if (portrait != lastPortrait) {
+            lastPortrait = portrait
+            val straight = videoScale.afterTurn(portrait)
+            if (straight != videoScale) {
+                applyScale(straight)
+                showGestureFeedback(L.playerShapeResetTurn(straight.label))
+            }
+        }
         val honoured = orientationHonoured()
         controls?.setRotateAvailable(honoured)
         if (honoured == lastHonoured) return
@@ -4173,18 +4716,18 @@ class PlayerActivity : FragmentActivity(), TrackPickerHost {
         if (!locked) applyOrientation()
     }
 
+    /** Whether the screen was upright at the last configuration change, so only a turn resets the shape. */
+    private var lastPortrait = false
+
     /** What [orientationHonoured] said at the last configuration change, so only a change of it writes the orientation. */
     private var lastHonoured: Boolean? = null
 
     /** The button: the next state along, applied and said out loud. */
     private fun cycleOrientation() {
         orientation = orientation.next()
-        orientationChosen = true
-        // Only an explicit press is worth carrying to the next episode, and to the next launch.
-        // A tall clip turning the window on its own is about that one video, not about how this
-        // viewer watches things.
+        // A press is carried to the next episode and to the next launch.
         lastOrientation = orientation
-        lifecycleScope.launch { runCatching { settings.setScreenOrientation(orientation.name) } }
+        lifecycleScope.launch { val _ = runCatching { settings.setScreenOrientation(orientation.name) } }
         applyOrientation()
         renderOrientationButton()
         layOutSheetForThisScreen()
@@ -4364,8 +4907,21 @@ class PlayerActivity : FragmentActivity(), TrackPickerHost {
         renderShape()
         controls?.setShape(scale, animate = true)
         showGestureFeedback(scale.label)
+        syncShapeChip()
         updatePictureInPictureParams()
-        if (!scale.fixed) lifecycleScope.launch { runCatching { settings.setVideoScale(scale.name) } }
+        // What bends the picture (Stretch, the fixed ratios) is never written down: the next video
+        // and the next orientation start on a straight one (T5).
+        if (!scale.distorts) lifecycleScope.launch { val _ = runCatching { settings.setVideoScale(scale.name) } }
+    }
+
+    /** The "Stretched. Tap to reset" chip follows the shape: up for one that bends the picture, gone for Original and Fill. */
+    private fun syncShapeChip() {
+        val text = when {
+            videoScale == VideoScale.Stretch -> L.playerShapeStretchedReset
+            videoScale.distorts -> L.playerShapeForcedReset(videoScale.label)
+            else -> null
+        }
+        feedback?.shapeDistorted(text) { applyScale(VideoScale.Fit) }
     }
 
     /**
@@ -4503,7 +5059,7 @@ class PlayerActivity : FragmentActivity(), TrackPickerHost {
         skipSilence = on
         player?.skipSilenceEnabled = on
         showGestureFeedback(if (on) L.playerSkipSilenceOn else L.playerSkipSilenceOff)
-        lifecycleScope.launch { runCatching { settings.setSkipSilence(on) } }
+        lifecycleScope.launch { val _ = runCatching { settings.setSkipSilence(on) } }
     }
 
     /**
@@ -4635,6 +5191,8 @@ class PlayerActivity : FragmentActivity(), TrackPickerHost {
 
     /** The path the next player is built on ([DecoderPolicy]): the remedy ladder's, else the known device list's. */
     private fun decoderPolicyForBuild(): DecoderPolicy = remedies.policyForBuild().allowingPassthrough(audioPassthrough)
+        // The engine sheet's HW holds whatever the ladder moved to before (T9).
+        .let { if (pickSoftware == false) it.copy(softwareVideo = false) else it }
 
     /** The policy the player now playing was built on, for the stutter report's "why this decoder". */
     private var builtPolicy: DecoderPolicy? = null
@@ -4659,12 +5217,14 @@ class PlayerActivity : FragmentActivity(), TrackPickerHost {
         // constructor gets round to it.
         val maskHdr10Plus = HevcHdr10PlusMasker.affectedDevice(android.os.Build.MANUFACTURER, android.os.Build.MODEL)
         val fireTv = DeviceQuirks.isFireTv(this@PlayerActivity)
-        // Null on a normal device: NextLib's one thread per core, as before.
+        // Null on a normal device: NextLib's one thread per core, as before. A 32-bit process on
+        // about 2 GB counts as well (TMP-8H4B): each frame thread holds frames of its own, and
+        // that TV's FFmpeg on all four cores is what it was killed for memory beside.
         val ffmpegVideoThreads = com.tmplayer.data.LowEndDevice.softwareVideoThreads(
             Runtime.getRuntime().availableProcessors(),
-            com.tmplayer.data.LowEndProbe.isLowEnd(this@PlayerActivity),
+            com.tmplayer.data.LowEndProbe.isMemoryTight(this@PlayerActivity),
         )
-        if (ffmpegVideoThreads != null) Log.i(START_TAG, "Low-end device: FFmpeg video decodes on $ffmpegVideoThreads threads")
+        if (ffmpegVideoThreads != null) Log.i(START_TAG, "Low-end or tight memory device: FFmpeg video decodes on $ffmpegVideoThreads threads")
         // The remedy ladder's path for this build: decoder names left out, queueing, software first ([DecoderPolicy]).
         val policy = decoderPolicyForBuild().also {
             builtPolicy = it
@@ -4717,6 +5277,7 @@ class PlayerActivity : FragmentActivity(), TrackPickerHost {
                 soundBitstream = false
                 soundChipShown = false
                 val boost = VolumeBoostProcessor().also {
+                    it.amount = VolumeBoostProcessor.amountOf(boostPercent)
                     it.enabled = volumeBoostOn
                     it.night = nightModeOn
                     it.level = evenVolumeOn
@@ -4868,7 +5429,7 @@ class PlayerActivity : FragmentActivity(), TrackPickerHost {
         }
             // Prefer software video puts the app's FFmpeg video decoder ahead of the device's;
             // a format FFmpeg has no decoder for still goes to the device's.
-            .setExtensionRendererMode(policy.extensionMode(preferSoftwareVideo = videoDecoder == com.tmplayer.data.VideoDecoder.Software))
+            .setExtensionRendererMode(policy.extensionMode(preferSoftwareVideo = pickSoftware ?: (videoDecoder == com.tmplayer.data.VideoDecoder.Software)))
             // Decoder fallback on, the codec list without the decoders that failed, the queueing mode.
             .let(policy::applyTo)
 
@@ -4880,7 +5441,7 @@ class PlayerActivity : FragmentActivity(), TrackPickerHost {
         // high rate file left a few seconds ahead, or none, and the picture stalled with the line
         // fine. There the back buffer is cut to a few seconds: a longer jump back reads the bytes
         // off the disk, where the stream already put them.
-        val backBufferMs = if (bufferBytes <= LOW_RAM_BUFFER_BYTES) LOW_RAM_BACK_BUFFER_MS else BACK_BUFFER_MS
+        val backBufferMs = if (bufferBytes <= com.tmplayer.data.MemoryBudget.PLAYER_BUFFER_LOW) LOW_RAM_BACK_BUFFER_MS else BACK_BUFFER_MS
         val loadControl = DefaultLoadControl.Builder()
             .setBufferDurationsMs(BUFFER_MIN_MS, BUFFER_MAX_MS, BUFFER_PLAYBACK_MS, BUFFER_REBUFFER_MS)
             // The same figures again for what Media3 calls local playback. Since 1.9.0 a file://
@@ -4910,7 +5471,7 @@ class PlayerActivity : FragmentActivity(), TrackPickerHost {
             loadControl,
             playbackUs = BUFFER_PLAYBACK_MS * 1000L,
             rebufferUs = BUFFER_REBUFFER_MS * 1000L,
-            ceilingBytes = AheadFirstLoadControl.ceilingFor(bufferBytes, lowMemory = bufferBytes <= LOW_RAM_BUFFER_BYTES),
+            ceilingBytes = com.tmplayer.data.MemoryBudget.playerBufferCeiling(bufferBytes, Runtime.getRuntime().maxMemory()),
         )
 
         val plan = trackPlan
@@ -5215,7 +5776,7 @@ class PlayerActivity : FragmentActivity(), TrackPickerHost {
         if (metadata == subtitleFiles.metadata) return
         subtitleFiles.metadata = metadata
         // libVLC's player takes no change of its item: its item is written and the session told.
-        vlcEngine?.let { vlc ->
+        sideEngine?.let { vlc ->
             // profile-notifications: sessionMetadata() above
             vlc.mediaItem = vlc.mediaItem.buildUpon().setMediaMetadata(metadata).build()
             vlc.metadataChanged()
@@ -5223,7 +5784,7 @@ class PlayerActivity : FragmentActivity(), TrackPickerHost {
         val exo = playing ?: return
         val playing = exo.currentMediaItem ?: return
         // profile-notifications: sessionMetadata() above
-        runCatching { exo.replaceMediaItem(exo.currentMediaItemIndex, playing.buildUpon().setMediaMetadata(metadata).build()) }
+        val _ = runCatching { exo.replaceMediaItem(exo.currentMediaItemIndex, playing.buildUpon().setMediaMetadata(metadata).build()) }
     }
 
     /**
@@ -5556,10 +6117,11 @@ class PlayerActivity : FragmentActivity(), TrackPickerHost {
          * a phone, and the file's defaults on a series being watched for the first time.
          */
         override fun onTracksChanged(tracks: Tracks) {
+            controls?.setSubtitlesOn(tracks.groups.any { it.type == C.TRACK_TYPE_TEXT && it.isSelected })
             if (!tracks.isEmpty) markStart("tracks known", STAGE_TRACKS)
             // What the file declares, for the badges on its details page (T8). Cheap, once per listing.
             // Not for Telegram's lighter copy, whose picture is not the upload the page is about.
-            if (!tracks.isEmpty && playingQuality == 0) runCatching { com.tmplayer.data.FormatProbes.record("$chatId:$messageId", Media3Probe.of(tracks)) }
+            if (!tracks.isEmpty && playingQuality == 0) { val _ = runCatching { com.tmplayer.data.FormatProbes.record("$chatId:$messageId", Media3Probe.of(tracks)) } }
             // After a switch of engine: the languages, the speed and the volume of the one before.
             pendingCarry?.let { carry -> if (currentEngine()?.restore(carry) == true) pendingCarry = null }
             logSubtitleTracks(tracks)
@@ -5569,12 +6131,13 @@ class PlayerActivity : FragmentActivity(), TrackPickerHost {
             }
             applySubtitleDelay()
             // The class is known now: its remedy plan, and a re-open on its path when it starts elsewhere (RL6).
-            if (!tracks.isEmpty && vlcEngine == null) remedies.tracksKnown()
+            if (!tracks.isEmpty && sideEngine == null) remedies.tracksKnown()
             if (pictureUnplayable(tracks)) return
             soundUnplayable(tracks)
             if (checkSoftwareDecode(tracks)) return
             restoreResumeTracks(tracks)
             applySettingsSubtitles(tracks)
+            restoreRememberedFile(tracks)
             restoreRememberedSubtitle(tracks)
             rememberTracks(tracks)
             subtitleFiles.onTracksChanged(tracks)
@@ -5593,6 +6156,7 @@ class PlayerActivity : FragmentActivity(), TrackPickerHost {
             hintStereo()
             // The decoder is known by now: FFmpeg's frames skip the pipeline, so the shape moves.
             renderShape()
+            refreshEngineChip()
             if (videoBackAskedAt == 0L) return
             Log.i("TMPlayer", "Background audio: picture back in ${SystemClock.elapsedRealtime() - videoBackAskedAt} ms")
             videoBackAskedAt = 0L
@@ -5604,8 +6168,7 @@ class PlayerActivity : FragmentActivity(), TrackPickerHost {
             videoWidth = size.width
             videoHeight = size.height
             // The size libVLC reports is the one it has; ExoPlayer's input format said it already.
-            if (vlcEngine != null) crashNote.format("", size.width, size.height)
-            followVideoOrientation()
+            if (sideEngine != null) crashNote.format("", size.width, size.height)
             // After PlayerView's own listener has set the frame to the video's aspect: a fixed
             // shape goes back on, the subtitles find the picture, and a decoder switched to
             // FFmpeg takes the shape out of the pipeline.
@@ -5627,11 +6190,12 @@ class PlayerActivity : FragmentActivity(), TrackPickerHost {
         override fun onIsPlayingChanged(isPlaying: Boolean) {
             wakeEndWatch()
             // The remedy watches tick only while it plays: nothing posted while paused or stalled.
-            remedies.playingChanged(isPlaying && vlcEngine == null && !castUp())
+            remedies.playingChanged(isPlaying && sideEngine == null && !castUp())
             // A pause and play inside one sample interval would read as a slow clock (HX37).
             if (!isPlaying) watch.interrupted()
             if (isPlaying) startWatch()
             if (isPlaying) startStats()
+            if (isPlaying) startLagWatch() else loopHandler.removeCallbacks(lagTick)
             loopHandler.removeCallbacks(loopWatch)
             if (isPlaying && abLoop?.complete == true) loopHandler.post(loopWatch)
             // Started again from outside the card (a headset, the notification): the question
@@ -5666,11 +6230,18 @@ class PlayerActivity : FragmentActivity(), TrackPickerHost {
                 // Playing again is the only proof that a recovery worked, so the budget is
                 // refilled here rather than when the retry is issued.
                 Player.STATE_READY -> {
+                    readySinceSwitch = true
+                    // Ready is not sound: libVLC can play the picture while its audio output failed.
+                    watchVlcSound()
+                    // A start that needed the other audio output keeps it for this device.
+                    vlcOutputTry?.let { if (sideEngine?.kind == com.tmplayer.data.PlayerEngine.Vlc) VlcAudioOutputStore.set(this@PlayerActivity, it) }
+                    vlcOutputTry = null
                     if (seekStartedAt > 0) {
                         Log.i(START_TAG, "seek to ready ${SystemClock.elapsedRealtime() - seekStartedAt} ms (file $fileId)")
                         seekStartedAt = 0L
                     }
                     recoveryAttempts = 0
+                    recoveryRefills = 0
                     remedies.ready()
                     // Playing: a failure sheet's offer of the other engine is spent.
                     engineOffer = null
@@ -5687,6 +6258,11 @@ class PlayerActivity : FragmentActivity(), TrackPickerHost {
                     if (!controlsShownOnStart) {
                         controlsShownOnStart = true
                         controls?.show()
+                        // The picture is up, so the loader's art is done with: on a tight device
+                        // Home's posters go too (up to an eighth of the heap in bitmaps that
+                        // nothing on screen shows) and come back from the disk on the way out
+                        // (TMP-8H4B, a 2 GB TV the system killed for memory).
+                        if (com.tmplayer.data.LowEndProbe.isMemoryTight(this@PlayerActivity)) Thumbnails.trim(everything = true)
                     }
                     // A video whose pieces stop at a gap says so as it starts, long enough to read.
                     if (!piecesNoticeShown) {
@@ -5734,7 +6310,11 @@ class PlayerActivity : FragmentActivity(), TrackPickerHost {
             }
             if (!watch.done) watch.reset()
             remedies.seeked()
+            lagWatch.seeked(SystemClock.elapsedRealtime())
             seekStartedAt = SystemClock.elapsedRealtime()
+            // The wait that follows is the seek's, and each seek of a burst starts its count again.
+            lastSeekAtMs = seekStartedAt
+            arrival.seeked(seekStartedAt)
             noteSeek(oldPosition.positionMs, newPosition.positionMs)
         }
 
@@ -5745,7 +6325,7 @@ class PlayerActivity : FragmentActivity(), TrackPickerHost {
                 handlePlayerError(error)
             } catch (e: Exception) {
                 com.tmplayer.platform.JobFailures.handle("onPlayerError", e)
-                runCatching { showError(friendlyError(error), retryable = true) }
+                val _ = runCatching { showError(friendlyError(error), retryable = true) }
             }
         }
 
@@ -5753,6 +6333,8 @@ class PlayerActivity : FragmentActivity(), TrackPickerHost {
             // Worked out before anything else looks at the failure: the sheet shows the button
             // only when the other decoder can take this format.
             decoderPlan = DecoderSwitch.planFor(player, error)
+            // The failed decoder's own words, before any hop rebuilds the player (TMP-8H4B).
+            val _ = runCatching { traceRecorder.noteFacts(SessionFacts.decoderError(error)) }
             lastPlaybackError = error
             formatErrorPending = error
             // Refused as signed out: no retry or new id helps, and the sign in comes next (HX23).
@@ -5931,7 +6513,7 @@ class PlayerActivity : FragmentActivity(), TrackPickerHost {
         tracks = updated
         val key = seriesKey
         val store = settings
-        App.backgroundScope.launch { runCatching { store.setTrackChoice(key, updated) } }
+        App.backgroundScope.launch { val _ = runCatching { store.setTrackChoice(key, updated) } }
     }
 
     /**
@@ -5945,7 +6527,17 @@ class PlayerActivity : FragmentActivity(), TrackPickerHost {
     private fun recoverFrom(error: PlaybackException): Boolean {
         val exo = playing ?: return false
         if (!isRecoverable(error)) return false
-        if (recoveryAttempts >= MAX_RECOVERY_ATTEMPTS) return false
+        // A burst of seeks cancels and asks again for the same bytes: a try that brought bytes in
+        // earns the budget back (a few times), and a failure met in a seek wait with a picture up
+        // gets more tries, so only a failure that goes on is the error screen ([SeekWait]).
+        val nowMs = SystemClock.elapsedRealtime()
+        val read = readBytes.get()
+        if (SeekWait.mayRefill(recoveryRefills) && SeekWait.progressed(read, readAtLastRecovery)) {
+            recoveryAttempts = 0
+            recoveryRefills++
+        }
+        readAtLastRecovery = read
+        if (recoveryAttempts >= SeekWait.attemptsAllowed(MAX_RECOVERY_ATTEMPTS, lastSeekAtMs, nowMs, firstFrameReady)) return false
 
         val resumeAt = exo.currentPosition.coerceAtLeast(0)
         recoveryJob?.cancel()
@@ -5962,7 +6554,7 @@ class PlayerActivity : FragmentActivity(), TrackPickerHost {
                 }.first { it }
             } else {
                 val attempt = ++recoveryAttempts
-                delay(RECOVERY_BACKOFF_MS shl (attempt - 1))
+                delay(RECOVERY_BACKOFF_MS shl (attempt - 1).coerceAtMost(RECOVERY_BACKOFF_MAX_SHIFT))
             }
             val live = player ?: return@launch
             live.seekTo(resumeAt)
@@ -5998,7 +6590,8 @@ class PlayerActivity : FragmentActivity(), TrackPickerHost {
         if (reSourced || chatId == 0L || messageId == 0L) return false
         reSourced = true
         itemScope.launch {
-            showStatus(L.playerAskingAgain)
+            // Part way through a video the picture stays up under the spinner, not the opening sheet.
+            if (firstFrameReady) showRebuffering() else showStatus(L.playerAskingAgain)
             val fresh = runCatching { Td.refreshMedia(chatId, messageId) }.getOrNull()
             if (fresh == null || fresh.fileId == fileId) {
                 // Nothing new to try: the id in hand is the id Telegram gives, so the failure is
@@ -6012,7 +6605,7 @@ class PlayerActivity : FragmentActivity(), TrackPickerHost {
             // Low storage mode and "Save mobile data" were granted to the old id, which nothing
             // reads any more: decided again for the new one, or its stream would ask TDLib for the
             // whole video.
-            runCatching { boundTheStream(Td.localFileAvailability(fileId)) }
+            val _ = runCatching { boundTheStream(Td.localFileAvailability(fileId)) }
             // The old id is baked into the media source, so the player goes rather than re-prepares.
             releasePlayerAndSurface()
             retryPlayback()
@@ -6056,14 +6649,14 @@ class PlayerActivity : FragmentActivity(), TrackPickerHost {
         val exo = player ?: return
         player = null
         // The recorder stops with the player, before the release (its last reading reads the player).
-        runCatching { traceRecorder.stop() }
-        runCatching { exo.removeListener(playerListener) }
+        val _ = runCatching { traceRecorder.stop() }
+        val _ = runCatching { exo.removeListener(playerListener) }
         if (!exo.isReleased) {
-            runCatching { exo.stop() }
-            runCatching { exo.release() }
+            val _ = runCatching { exo.stop() }
+            val _ = runCatching { exo.release() }
         }
         // After the release, which is what makes this cost nothing: see above.
-        runCatching { touchSurface?.player = null }
+        val _ = runCatching { touchSurface?.player = null }
     }
 
     /**
@@ -6082,7 +6675,8 @@ class PlayerActivity : FragmentActivity(), TrackPickerHost {
         letGoOfPlayer()
         touchSurface?.let { findViewById<FrameLayout>(R.id.playback_container).removeView(it) }
         touchSurface = null
-        // The next frame starts unzoomed, as the next video does.
+        // The next frame starts unzoomed, as the next video does; this one's zoom is kept for its return (T15).
+        rememberZoom()
         zoom = PictureZoom.NONE
         feedback?.zoomGone()
         // The listener is gone before the release, so the player's own "no cues" never arrives:
@@ -6187,7 +6781,9 @@ class PlayerActivity : FragmentActivity(), TrackPickerHost {
      * exception rather than replacing it, so the error code alone would throw all of it away.
      */
     private fun friendlyError(error: PlaybackException): String =
-        specificCause(error) ?: byErrorCode(error)
+        // Media3's own words for a player that stopped moving name nothing a viewer can act on, and
+        // went to the log as an unmapped failure each time (TMP-8H4B).
+        if (EngineFailures.isStuckPlaying(error)) L.playerErrorStuck else specificCause(error) ?: byErrorCode(error)
 
     private fun specificCause(error: PlaybackException): String? {
         var cause: Throwable? = error.cause
@@ -6411,7 +7007,7 @@ class PlayerActivity : FragmentActivity(), TrackPickerHost {
                 // Asked every time a video only fits in Low storage mode, never just mentioned:
                 // "Switch and play" turns the mode on and plans again, "Not now" is today's refusal.
                 if (plan.fitsInLowStorage && askToSwitchToLowStorage()) {
-                    runCatching { settings.setLowStorageMode(true) }
+                    val _ = runCatching { settings.setLowStorageMode(true) }
                     return makeRoomForThisVideo(availability)
                 }
                 // A stream with the mode off names it: the one answer that deletes nothing.
@@ -6588,8 +7184,8 @@ class PlayerActivity : FragmentActivity(), TrackPickerHost {
     private fun mayBeJoined(): Boolean =
         hasMessage() && (pieces.isNotEmpty() || com.tmplayer.data.SplitPieces.pieceOf(mediaFileName)?.certain == true || isZipName(mediaFileName))
 
-    /** A video kept in a ZIP: the one file, or the pieces of a split one ([ZipArchive]). */
-    private fun isZipName(name: String): Boolean = com.tmplayer.data.SplitPieces.baseOf(name).endsWith(".zip", ignoreCase = true)
+    /** A video kept in a ZIP or a RAR: the one file, or the pieces of a split one ([ZipArchive], [com.tmplayer.data.RarArchive]). */
+    private fun isZipName(name: String): Boolean = com.tmplayer.data.Archives.opensAsContainer(name)
 
     /**
      * The pieces of the video, from the intent or else from the chat ([SplitPieces.lookUp]), for a
@@ -6636,7 +7232,7 @@ class PlayerActivity : FragmentActivity(), TrackPickerHost {
         // (CP76); a video found whole is forgotten.
         val store = settings
         val chat = chatTitle
-        if (!loneZip) com.tmplayer.App.backgroundScope.launch { runCatching { com.tmplayer.data.PieceAlerts.notePlayed(store, all, chat) } }
+        if (!loneZip) com.tmplayer.App.backgroundScope.launch { val _ = runCatching { com.tmplayer.data.PieceAlerts.notePlayed(store, all, chat) } }
         if (playable.isEmpty()) {
             showError(notice ?: L.playerNothingToPlay, retryable = false)
             return false
@@ -6675,7 +7271,7 @@ class PlayerActivity : FragmentActivity(), TrackPickerHost {
             val title = chatTitle
             val context = applicationContext
             val claimed = streamed.map { it.copy(title = mediaTitle, chatId = chatId) }
-            App.backgroundScope.launch { runCatching { WatchCache.claimAll(context, claimed, title) } }
+            App.backgroundScope.launch { val _ = runCatching { WatchCache.claimAll(context, claimed, title) } }
         }
         boundPieces(streamed)
         if (isZipName(all.first().fileName)) {
@@ -6728,7 +7324,7 @@ class PlayerActivity : FragmentActivity(), TrackPickerHost {
                 } catch (e: java.io.IOException) {
                     null
                 } finally {
-                    runCatching { data.close() }
+                    val _ = runCatching { data.close() }
                 }
             }
         }
@@ -6799,7 +7395,7 @@ class PlayerActivity : FragmentActivity(), TrackPickerHost {
             App.backgroundScope.launch {
                 if (WatchCache.isPlaying(id)) return@launch
                 if (Td.localFileAvailability(id) == LocalFileAvailability.Complete) return@launch
-                runCatching { Td.cancelDownload(id) }
+                val _ = runCatching { Td.cancelDownload(id) }
             }
         }
     }
@@ -6814,8 +7410,8 @@ class PlayerActivity : FragmentActivity(), TrackPickerHost {
         if (OfflineDownloads.isDownloading(id)) return
         App.backgroundScope.launch {
             if (Td.localFileAvailability(id) == LocalFileAvailability.Complete) return@launch
-            runCatching { Td.cancelDownload(id) }
-            if (LowStorageStreams.isRolling(id)) runCatching { Td.deleteFile(id) }
+            val _ = runCatching { Td.cancelDownload(id) }
+            if (LowStorageStreams.isRolling(id)) { val _ = runCatching { Td.deleteFile(id) } }
         }
     }
 
@@ -6845,7 +7441,7 @@ class PlayerActivity : FragmentActivity(), TrackPickerHost {
         // The application context, not the activity: this work outlives the activity by design,
         // and holding a whole player for the length of two preference writes buys nothing.
         App.backgroundScope.launch {
-            runCatching { WatchCache.claim(applicationContext, item, chatTitle) }
+            val _ = runCatching { WatchCache.claim(applicationContext, item, chatTitle) }
         }
     }
 
@@ -6922,7 +7518,7 @@ class PlayerActivity : FragmentActivity(), TrackPickerHost {
         resumeHeldDownloads()
         super.finish()
         if (stranded) {
-            runCatching {
+            val _ = runCatching {
                 startActivity(
                     Intent(this, com.tmplayer.MainActivity::class.java)
                         .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_REORDER_TO_FRONT),
@@ -7095,7 +7691,7 @@ class PlayerActivity : FragmentActivity(), TrackPickerHost {
     /** The offsets now in force, for the track picker's timing lines. */
     override fun syncDelaysNow(): SyncDelays =
         // What is in force: a track inside the file no earlier than its buffer reaches (PB2-11). VLC keeps its own.
-        if (vlcEngine != null) syncDelays else syncDelays.copy(subtitleMs = SyncDelays.subtitleApplied(syncDelays.subtitleMs, textSideLoaded))
+        if (sideEngine != null) syncDelays else syncDelays.copy(subtitleMs = SyncDelays.subtitleApplied(syncDelays.subtitleMs, textSideLoaded))
 
     /**
      * Moves subtitles ([C.TRACK_TYPE_TEXT]) or sound one step later ([direction] 1) or earlier
@@ -7111,7 +7707,7 @@ class PlayerActivity : FragmentActivity(), TrackPickerHost {
                     way == 0 -> 0
                     long -> SyncDelays.stepLong(syncDelaysNow().subtitleMs, way)
                     else -> SyncDelays.step(syncDelaysNow().subtitleMs, way)
-                }.let { if (vlcEngine != null) it else SyncDelays.subtitleApplied(it, textSideLoaded) },
+                }.let { if (sideEngine != null) it else SyncDelays.subtitleApplied(it, textSideLoaded) },
             )
         } else {
             syncDelays.copy(audioMs = if (way == 0) 0 else SyncDelays.stepAudio(syncDelays.audioMs, way, long))
@@ -7119,10 +7715,10 @@ class PlayerActivity : FragmentActivity(), TrackPickerHost {
         applySubtitleDelay()
         audioOffset?.offsetUs = syncDelays.audioMs * 1000
         // VLC keeps its own offsets (a Bluetooth delay, subtitles late or early).
-        vlcEngine?.setDelays(syncDelays.audioMs, syncDelays.subtitleMs)
+        sideEngine?.setDelays(syncDelays.audioMs, syncDelays.subtitleMs)
         if (hasMessage()) {
             val (chat, message, delays) = Triple(chatId, messageId, syncDelays)
-            lifecycleScope.launch { runCatching { settings.setSyncDelays(chat, message, delays) } }
+            lifecycleScope.launch { val _ = runCatching { settings.setSyncDelays(chat, message, delays) } }
         }
     }
 
@@ -7137,9 +7733,9 @@ class PlayerActivity : FragmentActivity(), TrackPickerHost {
         if (styleThisVideo && hasMessage()) {
             // "This video only" (WP-29): the shared look stays as it was.
             val (chat, message) = chatId to messageId
-            lifecycleScope.launch { runCatching { settings.setVideoSubtitleStyle(chat, message, style) } }
+            lifecycleScope.launch { val _ = runCatching { settings.setVideoSubtitleStyle(chat, message, style) } }
         } else {
-            lifecycleScope.launch { runCatching { settings.setSubtitleStyle(style) } }
+            lifecycleScope.launch { val _ = runCatching { settings.setSubtitleStyle(style) } }
         }
     }
 
@@ -7155,10 +7751,10 @@ class PlayerActivity : FragmentActivity(), TrackPickerHost {
         val (chat, message) = chatId to messageId
         if (on) {
             val own = subtitleStyle
-            lifecycleScope.launch { runCatching { settings.setVideoSubtitleStyle(chat, message, own) } }
+            lifecycleScope.launch { val _ = runCatching { settings.setVideoSubtitleStyle(chat, message, own) } }
         } else {
             lifecycleScope.launch {
-                runCatching { settings.setVideoSubtitleStyle(chat, message, null) }
+                val _ = runCatching { settings.setVideoSubtitleStyle(chat, message, null) }
                 val shared = runCatching { settings.subtitleStyleNow() }.getOrNull() ?: return@launch
                 // The viewer may have turned it on again while the shared look was read.
                 if (styleThisVideo) return@launch
@@ -7303,12 +7899,17 @@ class PlayerActivity : FragmentActivity(), TrackPickerHost {
     }
 
     override fun onlineSubtitlePicked(hit: com.tmplayer.online.SubtitleHit, file: File) {
-        OnlineSubtitles.current?.rememberPick(com.tmplayer.online.SubtitlePicks.keysOf(currentItem()), hit, file)
+        val keys = com.tmplayer.online.SubtitlePicks.keysOf(currentItem())
+        // The latest choice wins: an online pick ends a remembered file.
+        val _ = runCatching { filePicks.forget(keys) }
+        OnlineSubtitles.current?.rememberPick(keys, hit, file)
     }
 
     override fun subtitleChoiceMade(off: Boolean, external: Boolean) {
-        val online = OnlineSubtitles.current ?: return
         val keys = com.tmplayer.online.SubtitlePicks.keysOf(currentItem())
+        // Off or an embedded track ends a remembered file; another side file leaves it.
+        if (!external) { val _ = runCatching { filePicks.forget(keys) } }
+        val online = OnlineSubtitles.current ?: return
         when {
             off -> online.rememberOff(keys)
             external -> online.clearOff(keys)
@@ -7325,8 +7926,29 @@ class PlayerActivity : FragmentActivity(), TrackPickerHost {
     override suspend fun attachChatSubtitle(hit: ChatSubtitles.Hit): String? =
         chatSubtitleLoader.attach(chatId, messageId, hit, mediaFileName.ifBlank { mediaTitle }, mediaCaption, handover = savable != false)
 
+    // The phone always has its picker; a television only where an app answers it (most sticks have none), and then beside the browser.
     override val pickSubtitleFile: (() -> Unit)?
-        get() = if (FormFactor.isTv(this)) null else ({ subtitleFiles.pick() })
+        get() = if (FormFactor.isTv(this) && !documentPickerAvailable(this)) null else ({ subtitleFiles.pick() })
+
+    /** The television's file browser over the real disk, made when the subtitle picker first asks (nothing is read before that). */
+    private val browseAccess by lazy {
+        val browser = com.tmplayer.player.browse.SubtitleBrowser(
+            com.tmplayer.player.browse.NioBrowseFs(),
+            com.tmplayer.player.browse.StorageRoots.forContext(this),
+        )
+        object : com.tmplayer.player.browse.SubtitleBrowseAccess {
+            override val browser = browser
+            override fun access() = com.tmplayer.player.browse.StorageRoots.access(this@PlayerActivity)
+            override fun requestAccess(done: (Boolean) -> Unit) = subtitleFiles.requestStorageAccess(done)
+        }
+    }
+
+    override val subtitleBrowse: com.tmplayer.player.browse.SubtitleBrowseAccess?
+        get() = if (FormFactor.isTv(this)) browseAccess else null
+
+    override fun loadSubtitlePath(file: com.tmplayer.player.browse.SubtitleBrowser.Resolved) = subtitleFiles.loadPath(file)
+
+    override fun isSubtitleFromDevice(label: String?): Boolean = subtitleFiles.isFromDevice(label)
 
     fun showTrackPicker(trackType: Int) {
         TrackPickerFragment.show(supportFragmentManager, R.id.overlay_container, trackType)
@@ -7405,6 +8027,14 @@ class PlayerActivity : FragmentActivity(), TrackPickerHost {
                 if (!menuHeld && !event.isCanceled) showOverflow(statusOverlay)
                 return true
             }
+        }
+        // The hardware volume keys keep the device's behaviour (they are not consumed); while the boost
+        // lifts the sound they add its figure, which the system's own volume panel knows nothing of.
+        if (event.action == KeyEvent.ACTION_DOWN && !FormFactor.isTv(this) &&
+            (event.keyCode == KeyEvent.KEYCODE_VOLUME_UP || event.keyCode == KeyEvent.KEYCODE_VOLUME_DOWN) &&
+            volumeBoostOn && swipeBoostAllowed()
+        ) {
+            showGestureFeedback(L.playerVolumeBoostNow(Translator.messages.formatter.number(boostPercent)), PlayerGestures.SIDE_RIGHT)
         }
         // The fast-forward key let go (or cancelled): the held speed ends and the viewer's own returns (U3).
         if (remoteHolding && event.keyCode == KeyEvent.KEYCODE_MEDIA_FAST_FORWARD && event.action != KeyEvent.ACTION_DOWN) {
@@ -7576,6 +8206,12 @@ class PlayerActivity : FragmentActivity(), TrackPickerHost {
                 if (event.repeatCount == 0) applyScale(videoScale.next())
                 return true
             }
+            // The zoom keys some remotes and keyboards carry (T15): in and out over the same 50 to
+            // 400 per cent a pinch has, a held key repeating. Reset zoom is More, and the percent shows.
+            KeyEvent.KEYCODE_ZOOM_IN, KeyEvent.KEYCODE_ZOOM_OUT -> {
+                if (event.action == KeyEvent.ACTION_DOWN) zoomStep(if (event.keyCode == KeyEvent.KEYCODE_ZOOM_IN) 1 else -1)
+                return true
+            }
             // A remote's 3D key steps 3D: off, one eye, both eyes for a headset or a 3D TV, red and
             // cyan glasses, off again. The layout is the one in force, else the file's name's, else
             // side by side (HX16).
@@ -7709,6 +8345,15 @@ class PlayerActivity : FragmentActivity(), TrackPickerHost {
                 }
             }
             KeyEvent.KEYCODE_DPAD_UP, KeyEvent.KEYCODE_DPAD_DOWN -> {
+                // With the row up and the remote on the play disc, Up is the engine chip's, whatever
+                // is offered: the chip is reached only from the disc (T9), and an offer taking that
+                // Up left it out of reach (Mi TV, 2026-12-06).
+                if (event.keyCode == KeyEvent.KEYCODE_DPAD_UP && FormFactor.isTv(this) && controlsUp &&
+                    statusOverlay.visibility != View.VISIBLE && controls?.upReachesEngineChip() == true
+                ) {
+                    controls?.focusEngineChip()
+                    return true
+                }
                 // Up while "Back to" is offered takes it, row up or down: a key that otherwise
                 // only raises the row, so Left, Right and OK keep 1.16.0's meanings. The chip's
                 // second line says so.
@@ -8046,7 +8691,7 @@ class PlayerActivity : FragmentActivity(), TrackPickerHost {
         keyMuted = !keyMuted
         val gain = if (keyMuted) 0f else PlayerVolume.gain(playerVolumePercent)
         player?.volume = gain
-        vlcEngine?.volume = gain
+        sideEngine?.volume = gain
         showGestureFeedback(if (keyMuted) L.keysRowMute else L.playerVolumeLevelNow(L.messages.formatter.scalePercent(playerVolumePercent)))
     }
 
@@ -8282,30 +8927,6 @@ class PlayerActivity : FragmentActivity(), TrackPickerHost {
     }
 
     /**
-     * Turns the window to suit the video, once the decoder has said what shape it is.
-     *
-     * A clip shot on a phone would otherwise play as a narrow strip between two black fields with
-     * the phone held sideways. A television reports a single orientation and ignores every request
-     * made here, so this is touch only.
-     *
-     * It has one vote and the viewer has the other, and the viewer's wins: once the rotation button
-     * has been pressed, a tall video arriving later does not get to undo that. A wide video is left
-     * entirely alone, since the player already opened sideways for it.
-     */
-    private fun followVideoOrientation() {
-        if (FormFactor.isTv(this)) return
-        if (orientationChosen) return
-        if (videoWidth <= 0 || videoHeight <= 0) return
-        if (videoWidth >= videoHeight) return
-        // Not locked to portrait: a tall video is still watchable sideways, and somebody
-        // lying down should be allowed to decide that for themselves.
-        orientation = ScreenOrientation.Follow
-        applyOrientation()
-        renderOrientationButton()
-        layOutSheetForThisScreen()
-    }
-
-    /**
      * Leaving the app puts the video in the corner of whatever comes next, rather than stopping it.
      *
      * Only on a phone, only while something is actually playing, and never over an error sheet or
@@ -8326,7 +8947,7 @@ class PlayerActivity : FragmentActivity(), TrackPickerHost {
         ) {
             return
         }
-        runCatching { enterPictureInPictureMode(pictureInPictureParams()) }
+        val _ = runCatching { enterPictureInPictureMode(pictureInPictureParams()) }
     }
 
     /** The corner window's receiver on Android 8 to 10 ([PipActions]); unregistered in [onDestroy]. */
@@ -8335,8 +8956,8 @@ class PlayerActivity : FragmentActivity(), TrackPickerHost {
     /** A press on one of the corner window's buttons: the same jumps as the row's, and play or pause. */
     private fun onPipButton(kind: PipActions.Kind) {
         when (kind) {
-            PipActions.Kind.Back -> skipBy(-Skip.BUTTON_MS)
-            PipActions.Kind.Forward -> skipBy(Skip.BUTTON_MS)
+            PipActions.Kind.Back -> skipBy(-seekButtonMs())
+            PipActions.Kind.Forward -> skipBy(seekButtonMs())
             // The row's own toggle (PB2-14): an ended video starts again, the pause bookkeeping holds,
             // and a press while buffering pauses rather than calling play() on a player already asked to play.
             PipActions.Kind.PlayPause -> togglePlayback()
@@ -8364,7 +8985,7 @@ class PlayerActivity : FragmentActivity(), TrackPickerHost {
         // Android 12 for the auto enter, 8 to 10 for the corner window's own buttons (WP-36).
         if (android.os.Build.VERSION.SDK_INT < android.os.Build.VERSION_CODES.S && !PipActions.wanted()) return
         if (!hasPictureInPicture()) return
-        runCatching { setPictureInPictureParams(pictureInPictureParams()) }
+        val _ = runCatching { setPictureInPictureParams(pictureInPictureParams()) }
     }
 
     @androidx.annotation.RequiresApi(android.os.Build.VERSION_CODES.O)
@@ -8403,7 +9024,7 @@ class PlayerActivity : FragmentActivity(), TrackPickerHost {
         }
         // Back, play or pause and forward, drawn by the window itself on Android 8 to 10 only.
         // Asked to play, buffering included, shows Pause: what a press of it would do (PB2-14).
-        PipActions.apply(builder, this, playing = playing?.let { it.playWhenReady && it.playbackState != Player.STATE_ENDED } == true)
+        PipActions.apply(builder, this, playing = playing?.let { it.playWhenReady && it.playbackState != Player.STATE_ENDED } == true, seekMs = seekButtonMs())
         return builder.build()
     }
 
@@ -8436,12 +9057,16 @@ class PlayerActivity : FragmentActivity(), TrackPickerHost {
     // ---- the phone's extras: settings, overflow, lock, next up --------------------------------
 
     /** Hands the viewer's touch settings to everything that reads them. */
+    /** The step of the back and forward buttons beside play, and of the corner window's: [Skip.buttonMs]. */
+    private fun seekButtonMs(): Long = Skip.buttonMs(touchPrefs.doubleTapMs, FormFactor.isTv(this))
+
     private fun applyTouchPrefs() {
         gestures?.prefs = touchPrefs
+        controls?.setSeekStep(Skip.buttonSeconds(touchPrefs.doubleTapMs, FormFactor.isTv(this)))
         feedback?.hapticsEnabled = touchPrefs.haptics
         controls?.haptics = touchPrefs.haptics
         // The notification's seek buttons carry the double tap amount (WP-36).
-        mediaSession?.let { session ->
+        val _ = mediaSession?.let { session ->
             runCatching {
                 session.setMediaButtonPreferences(
                     BackgroundPlayback.notificationButtons(touchPrefs.doubleTapMs, touchPrefs.doubleTapMs),
@@ -8476,6 +9101,19 @@ class PlayerActivity : FragmentActivity(), TrackPickerHost {
         panel.open()
     }
 
+    /** The panel on the page of every picture shape (T5): the long press of the shape button, wherever it sits. */
+    private fun showShapesPage(anchor: View) {
+        val panel = morePanel ?: return
+        if (panel.isOpen) {
+            panel.close()
+            return
+        }
+        moreAnchor = anchor
+        menuOpen = true
+        holdControls()
+        panel.openOnShapes()
+    }
+
     /** What the panel reads and does: the player's own state, nothing fetched on open. */
     private val moreHost = object : PlayerMoreHost {
         override val tv: Boolean get() = FormFactor.isTv(this@PlayerActivity)
@@ -8495,7 +9133,7 @@ class PlayerActivity : FragmentActivity(), TrackPickerHost {
             // A picture to shape, as for 3D: not while a cast plays it.
             pictureShape = stereoOffered(),
             stereo = stereoOffered(),
-            zoomed = zoom.zoomed,
+            zoomed = zoom.changed,
             reportStutter = stutterReportable(),
             copyLinkAtTime = linkAtTimeOffered(),
             otherEngine = otherEngineOffered(),
@@ -8512,9 +9150,12 @@ class PlayerActivity : FragmentActivity(), TrackPickerHost {
             airPlay = hasAirPlay() && savable == true &&
                 (downloadedVideo != null || NetworkMonitor.status.value != NetworkStatus.Offline),
             passthroughOff = passthroughOffOffered(),
+            // T5: the speed button and the shape button (the row's, or the top bar's upright) carry these.
+            speedOnRow = controls?.speedOnRow == true,
+            shapeOnBar = controls != null,
         )
         override fun zoomDetail(): String? =
-            zoom.takeIf { it.zoomed }?.let { L.messages.formatter.scalePercent(it.percent) }
+            zoom.takeIf { it.changed }?.let { L.playerZoomKept(L.messages.formatter.scalePercent(it.percent)) }
         override fun tvEntries() = PlayerMenu.tvEntries(
             pictureInPicture = hasPictureInPicture(),
             saveToDownloads = canSaveToDownloads(),
@@ -8526,6 +9167,8 @@ class PlayerActivity : FragmentActivity(), TrackPickerHost {
             chapterList = Chapters.listable(chapters, playing?.duration ?: 0L),
             stereo = stereoOffered(),
             pictureShape = stereoOffered(),
+            zoomPicture = stereoOffered() && keyZoomAllowed(),
+            zoomed = zoom.changed,
             reportStutter = stutterReportable(),
             copyLinkAtTime = linkAtTimeOffered(),
             otherEngine = otherEngineOffered(),
@@ -8536,7 +9179,8 @@ class PlayerActivity : FragmentActivity(), TrackPickerHost {
             rotatePicture = stereoOffered(),
             playerVolume = !castUp(),
             addToList = hasMessage(),
-            loadSubtitleFile = documentPickerAvailable(this@PlayerActivity),
+            // A television always has the line: the system picker where there is one, else the browser.
+            loadSubtitleFile = documentPickerAvailable(this@PlayerActivity) || FormFactor.isTv(this@PlayerActivity),
             passthroughOff = passthroughOffOffered(),
         )
         override fun shape() = videoScale
@@ -8569,7 +9213,7 @@ class PlayerActivity : FragmentActivity(), TrackPickerHost {
         }
         override fun jumpToChapter(startMs: Long) = jumpToChapterStart(startMs)
         override fun watched() = onWatchedList
-        override fun engineNow(): String? = if (vlcEngine != null) L.settingsEngineVlc else L.settingsEngineExoplayer
+        override fun engineNow(): String? = engineName(enginePlaying())
         override fun decoderDetail(): String? = menuDecoderDetail()
         override fun bookmarks() = if (hasMessage()) bookmarkActions() else null
         override fun addToList() = listTarget()
@@ -8673,7 +9317,12 @@ class PlayerActivity : FragmentActivity(), TrackPickerHost {
             PlayerMenuEntry.ReportStutter -> reportStutter()
             PlayerMenuEntry.ReportWrongPicture -> reportWrongPicture()
             PlayerMenuEntry.CopyLinkAtTime -> copyLinkAtTime()
-            PlayerMenuEntry.LoadSubtitleFile -> subtitleFiles.pick()
+            PlayerMenuEntry.LoadSubtitleFile ->
+                if (documentPickerAvailable(this)) subtitleFiles.pick()
+                else TrackPickerFragment.show(supportFragmentManager, R.id.overlay_container, C.TRACK_TYPE_TEXT, files = true)
+            PlayerMenuEntry.ZoomOut -> zoomStep(-1)
+            PlayerMenuEntry.ZoomIn -> zoomStep(1)
+            PlayerMenuEntry.ResetZoom -> resetZoom()
             PlayerMenuEntry.MarkIntro -> markIntroTap()
             PlayerMenuEntry.RemoveIntroMark -> removeIntroMark()
             // Pages of the panel itself, opened there.
@@ -8863,7 +9512,7 @@ class PlayerActivity : FragmentActivity(), TrackPickerHost {
             .setType("image/png")
             .putExtra(Intent.EXTRA_STREAM, uri)
             .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
-        runCatching { startActivity(Intent.createChooser(send, null)) }
+        val _ = runCatching { startActivity(Intent.createChooser(send, null)) }
     }
 
     /** Runs [seek] as one the viewer did not ask for: no "Back to" offer comes of it. */
@@ -9015,7 +9664,7 @@ class PlayerActivity : FragmentActivity(), TrackPickerHost {
         val store = bookmarkStore
         val chat = chatId
         val message = messageId
-        App.backgroundScope.launch { runCatching { store.add(chat, message, positionMs, note) } }
+        App.backgroundScope.launch { val _ = runCatching { store.add(chat, message, positionMs, note) } }
         val at = Translator.messages.formatter.clock(positionMs)
         showGestureFeedback(if (FormFactor.isTv(this) && note.isEmpty()) L.playerBookmarkSavedTv(at) else L.playerBookmarkSaved(at))
     }
@@ -9027,11 +9676,11 @@ class PlayerActivity : FragmentActivity(), TrackPickerHost {
         add = ::addBookmark,
         rename = { mark, note ->
             val store = bookmarkStore
-            App.backgroundScope.launch { runCatching { store.rename(mark.chatId, mark.messageId, mark.id, note) } }
+            App.backgroundScope.launch { val _ = runCatching { store.rename(mark.chatId, mark.messageId, mark.id, note) } }
         },
         delete = { mark ->
             val store = bookmarkStore
-            App.backgroundScope.launch { runCatching { store.delete(mark.chatId, mark.messageId, mark.id) } }
+            App.backgroundScope.launch { val _ = runCatching { store.delete(mark.chatId, mark.messageId, mark.id) } }
             showGestureFeedback(L.playerBookmarkDeleted)
         },
         jump = { mark ->
@@ -9043,10 +9692,74 @@ class PlayerActivity : FragmentActivity(), TrackPickerHost {
     /** The menu's Volume boost: switched on the sound already playing, and kept for every video. */
     private fun toggleVolumeBoost() {
         val on = !volumeBoostOn
-        volumeBoostOn = on
-        volumeBoost?.enabled = on
-        showGestureFeedback(if (on) soundOnLine(L.playerVolumeBoostOn) else L.playerVolumeBoostOff)
-        lifecycleScope.launch { runCatching { settings.setVolumeBoost(on) } }
+        feedback?.volumeLevelStart(volumeLevelNow())
+        applyBoost(if (on) VolumeSwipe.BOOST_MAX else VolumeSwipe.BOOST_OFF)
+        // Turning the boost on lifts the sound over 100 per cent: the chip in yellow and the same warning
+        // line as a swipe past the top, beside the menu rather than under it ([PlayerFeedback.boostSwitched]).
+        feedback?.boostSwitched(if (on) soundOnLine(L.playerVolumeBoostOn) else L.playerVolumeBoostOff, volumeLevelNow())
+        storeBoost(on)
+    }
+
+    /** The first volume warning on this install is still to come, so it stays 4 s ([HintIds.VOLUME_WARNING]). */
+    private var volumeWarningSeen = true
+
+    /**
+     * Where the volume stands on [VolumeSwipe]'s scale, 0 to 2: the device's fraction plus the boost's lift
+     * over 100 per cent, where the boost acts. A device with fixed volume counts as at its top.
+     */
+    private fun volumeLevelNow(): Float {
+        val audio = getSystemService(AUDIO_SERVICE) as? android.media.AudioManager
+        val max = audio?.getStreamMaxVolume(android.media.AudioManager.STREAM_MUSIC) ?: 0
+        val system = if (audio == null || max <= 0) 1f else audio.getStreamVolume(android.media.AudioManager.STREAM_MUSIC) / max.toFloat()
+        return VolumeSwipe.Spot(system.coerceIn(0f, 1f), if (swipeBoostAllowed()) boostPercent else VolumeSwipe.BOOST_OFF).level
+    }
+
+    /** [percent] (sanitised, 100 to 200) on the sound already playing; the processor ramps, so it does not click. */
+    private fun applyBoost(percent: Int) {
+        boostPercent = VolumeSwipe.sanitise(percent)
+        volumeBoost?.let {
+            it.amount = VolumeBoostProcessor.amountOf(boostPercent)
+            it.enabled = volumeBoostOn
+        }
+    }
+
+    /** When the swipe is on a bitstream's way past the top, the sound is untouched and the chip says that (once per second at most). */
+    private var boostBlockedAt = 0L
+
+    private fun sayBoostBlocked() {
+        // Only for the sound the boost cannot reach; a video through VLC or while casting stays quiet as before.
+        if (!soundBitstream || volumeBoost == null || sideEngine != null || castUp()) return
+        val now = android.os.SystemClock.uptimeMillis()
+        if (now - boostBlockedAt < 1500L) return
+        boostBlockedAt = now
+        showGestureFeedback(L.playerBoostNotApplied, PlayerGestures.SIDE_RIGHT)
+    }
+
+    private fun storeBoost(on: Boolean) {
+        boostStoredOn = on
+        lifecycleScope.launch { val _ = runCatching { settings.setVolumeBoost(on) } }
+    }
+
+    /**
+     * Whether the volume swipe may go on past the device's maximum: only where the boost acts. Not
+     * for a Dolby or DTS bitstream (it would say a lift that is not there), not through VLC or the
+     * system's player (no processor in their sound), not while casting.
+     */
+    private fun swipeBoostAllowed(): Boolean =
+        volumeBoost != null && sideEngine == null && !castUp() && AudioPolicy.boostReaches(soundBitstream)
+
+    /**
+     * A volume drag ended at [percent]: fully on (200) or fully off (100) is the same as the switch
+     * and is kept like it; anything between is for this video only, so a half lift is never what the
+     * next video opens at.
+     */
+    private fun settledBoost(percent: Int) {
+        val on = when {
+            percent >= VolumeSwipe.BOOST_MAX -> true
+            percent <= VolumeSwipe.BOOST_OFF -> false
+            else -> return
+        }
+        if (on != boostStoredOn) storeBoost(on)
     }
 
     /**
@@ -9058,7 +9771,7 @@ class PlayerActivity : FragmentActivity(), TrackPickerHost {
         nightModeOn = on
         volumeBoost?.night = on
         showGestureFeedback(if (on) soundOnLine(L.playerQuietLoudScenesOn) else L.playerQuietLoudScenesOff)
-        lifecycleScope.launch { runCatching { settings.setNightMode(on) } }
+        lifecycleScope.launch { val _ = runCatching { settings.setNightMode(on) } }
     }
 
     /**
@@ -9085,7 +9798,7 @@ class PlayerActivity : FragmentActivity(), TrackPickerHost {
 
     /** Whether "Turn off passthrough for this video" is offered: the sound is a bitstream and the sound can still be rebuilt as PCM. */
     private fun passthroughOffOffered(): Boolean =
-        soundBitstream && builtPolicy?.passthroughOff == false && vlcEngine == null && !castUp()
+        soundBitstream && builtPolicy?.passthroughOff == false && sideEngine == null && !castUp()
 
     /**
      * "Turn off passthrough for this video" (WP-24): the ladder's own passthrough-off step (A2), taken
@@ -9214,7 +9927,7 @@ class PlayerActivity : FragmentActivity(), TrackPickerHost {
      * trusted with, and a video on the app's own (FFmpeg) decoder.
      */
     private fun rotationBlocked(): String? {
-        if (vlcEngine != null) return L.playerRotatePictureNotVlc
+        if (sideEngine != null) return L.playerRotatePictureNotVlc
         val exo = player ?: return L.playerRotatePictureNotVlc
         val color = exo.videoFormat?.colorInfo
         if (color != null && androidx.media3.common.ColorInfo.isTransferHdr(color)) return L.playerRotatePictureNotHdr
@@ -9269,12 +9982,12 @@ class PlayerActivity : FragmentActivity(), TrackPickerHost {
         keyMuted = false
         val gain = PlayerVolume.gain(next)
         player?.volume = gain
-        vlcEngine?.volume = gain
+        sideEngine?.volume = gain
         showGestureFeedback(L.playerVolumeLevelNow(L.messages.formatter.scalePercent(next)))
         playerVolumeSave?.cancel()
         playerVolumeSave = lifecycleScope.launch {
             kotlinx.coroutines.delay(VOLUME_SAVE_DELAY_MS)
-            runCatching { settings.setPlayerVolume(next) }
+            val _ = runCatching { settings.setPlayerVolume(next) }
         }
     }
 
@@ -9299,7 +10012,7 @@ class PlayerActivity : FragmentActivity(), TrackPickerHost {
 
     /** Written only while "Remember brightness" is on (the store checks); the system level forgets it. */
     private fun saveBrightness(percent: Int) {
-        lifecycleScope.launch { runCatching { settings.setPlayerBrightness(percent) } }
+        lifecycleScope.launch { val _ = runCatching { settings.setPlayerBrightness(percent) } }
     }
 
     /**
@@ -9311,7 +10024,7 @@ class PlayerActivity : FragmentActivity(), TrackPickerHost {
         evenVolumeOn = on
         volumeBoost?.level = on
         showGestureFeedback(if (on) L.playerEvenVolumeOn else L.playerEvenVolumeOff)
-        lifecycleScope.launch { runCatching { settings.setEvenVolume(on) } }
+        lifecycleScope.launch { val _ = runCatching { settings.setEvenVolume(on) } }
     }
 
     /** What the menu says about a running sleep timer, or null when there is none. */
@@ -9416,7 +10129,7 @@ class PlayerActivity : FragmentActivity(), TrackPickerHost {
         // Not [stopDownload], which leaves alone a file this player is still holding, as it is here.
         val id = fileId
         if (!downloadComplete && id > 0 && !OfflineDownloads.isDownloading(id)) {
-            App.backgroundScope.launch { runCatching { Td.cancelDownload(id) } }
+            App.backgroundScope.launch { val _ = runCatching { Td.cancelDownload(id) } }
         }
         downloadsHeldForTheCard = OfflineDownloads.active.value.values.filter { it.busy }.map { it.fileId }
         if (downloadsHeldForTheCard.isNotEmpty()) OfflineDownloads.pauseAll(this)
@@ -9533,7 +10246,7 @@ class PlayerActivity : FragmentActivity(), TrackPickerHost {
         // For the series, the course, the chat or the topic, not only this file: 1x forgets it.
         val scopes = speedScopes
         val store = settings
-        App.backgroundScope.launch { runCatching { store.rememberSpeed(scopes, value) } }
+        App.backgroundScope.launch { val _ = runCatching { store.rememberSpeed(scopes, value) } }
     }
 
     /** Puts the "Resuming from" line up for [atMs] and offers the phone's way back to the start. */
@@ -9580,7 +10293,7 @@ class PlayerActivity : FragmentActivity(), TrackPickerHost {
         lifecycleScope.launch {
             val seen = runCatching { settings.playerHintSeenNow() }.getOrDefault(true)
             if (seen) return@launch
-            runCatching { settings.markPlayerHintSeen() }
+            val _ = runCatching { settings.markPlayerHintSeen() }
             if (FormFactor.isTv(this@PlayerActivity)) {
                 // Said once through the hint registry (HintIds.PLAYER); Remote keys always sits in More, Help (WP-20).
                 feedback?.message(L.playerRemoteHint + "\n" + L.playerRemoteKeysHint, holdMs = HINT_MS)
@@ -9611,7 +10324,7 @@ class PlayerActivity : FragmentActivity(), TrackPickerHost {
             val state = runCatching { settings.hintState.first() }.getOrNull()
             val playingNow = playing?.isPlaying == true
             if (!com.tmplayer.ui.components.hintAllowed(state, com.tmplayer.data.HintIds.INFO_HOLD, inPlayback = playingNow)) return@launch
-            runCatching { settings.bumpHint(com.tmplayer.data.HintIds.INFO_HOLD) }
+            val _ = runCatching { settings.bumpHint(com.tmplayer.data.HintIds.INFO_HOLD) }
             feedback?.message(L.playerInfoHoldHint, holdMs = HINT_MS)
         }
     }
@@ -10166,11 +10879,12 @@ class PlayerActivity : FragmentActivity(), TrackPickerHost {
         val store = watchedStore
         val title = chatTitle
         track(App.backgroundScope.launch(com.tmplayer.data.AccountOwner(accountOwner)) {
-            runCatching {
+            val _ = runCatching {
+                val versions = CopyHandoff.copiesOf(item)
                 if (store.isWatched(item.chatId, item.messageId)) {
-                    store.markUnwatched(item.chatId, item.messageId)
+                    store.markUnwatched(item.chatId, item.messageId, copies = versions)
                 } else {
-                    store.markWatched(WatchedRecord.of(item, title, System.currentTimeMillis(), manual = true))
+                    store.markWatched(WatchedRecord.of(item, title, System.currentTimeMillis(), manual = true), copies = versions)
                     settings.clearResumePosition(item.chatId, item.messageId, item)
                 }
             }
@@ -10183,7 +10897,7 @@ class PlayerActivity : FragmentActivity(), TrackPickerHost {
         // The end watch reads the live copy: a paused video's loop sleeps, so it is told.
         endWatchWake.trySend(Unit)
         refreshEpisodes()
-        lifecycleScope.launch { runCatching { settings.setAutoplayNext(on) } }
+        lifecycleScope.launch { val _ = runCatching { settings.setAutoplayNext(on) } }
     }
 
     /** The transport row coming or going; the chips and the system bars ride with it. */
@@ -10340,14 +11054,18 @@ class PlayerActivity : FragmentActivity(), TrackPickerHost {
      * "Loading 32%" over a video playing smoothly read as buffering that was not there.
      */
     private fun updateDownloadChip() {
-        val exo = player
-        val aheadMs = if (exo != null && exo.duration != C.TIME_UNSET) (exo.bufferedPosition - exo.currentPosition).coerceAtLeast(0) else -1L
+        // VLC's Player (a [BackendPlayer]) is not [player]: reading only ExoPlayer's made a VLC video
+        // that played read "Loading 33%" for good (Mi TV, 2026-12-06). It knows no buffered position, so
+        // only whether it is starting says anything ([LoadingChip.sideEngineShows]).
+        val side = sideEngine != null
+        val exo = playing
+        val aheadMs = if (!side && exo != null && exo.duration != C.TIME_UNSET) (exo.bufferedPosition - exo.currentPosition).coerceAtLeast(0) else -1L
         // Not ready (opening, or stalled) is the "Loading" state; ready and playing on a buffer
         // that ran short is "Getting the next part". A buffer the load control has stopped
         // filling (its byte cap) has nothing more coming, so it never keeps the chip up.
         val starting = exo == null || exo.playbackState != Player.STATE_READY
         val bufferFull = exo != null && !starting && !exo.isLoading
-        cacheChipWanted = LoadingChip.shows(cacheChipWanted, aheadMs, isRealDownload(), starting, bufferFull)
+        cacheChipWanted = if (side) LoadingChip.sideEngineShows(isRealDownload(), starting) else LoadingChip.shows(cacheChipWanted, aheadMs, isRealDownload(), starting, bufferFull)
         val show = controlsUp &&
             statusOverlay.visibility != View.VISIBLE &&
             rebufferChip.visibility != View.VISIBLE &&
@@ -10661,7 +11379,7 @@ class PlayerActivity : FragmentActivity(), TrackPickerHost {
         val verdict = StartVerdict.of(
             StartVerdict.Facts(
                 waitedMs = waited,
-                quietMs = if (lastProgressAtMs > 0) now - lastProgressAtMs else waited,
+                quietMs = if (arrival.lastProgressAtMs > 0) now - arrival.lastProgressAtMs else waited,
                 local = downloadComplete,
                 deviceOffline = networkOffline,
                 bytesPerSec = rate,
@@ -10703,7 +11421,12 @@ class PlayerActivity : FragmentActivity(), TrackPickerHost {
         } else {
             feedback?.buffering(false)
             rebufferChip.visibility = View.VISIBLE
-            rebufferText.text = if (offline) L.playerOfflineWaiting else L.commonLoading
+            // "Buffering" after a seek: the wait is the jump's, and it says so rather than "Loading".
+            rebufferText.text = when {
+                offline -> L.playerOfflineWaiting
+                SeekWait.isSeekWait(lastSeekAtMs, SystemClock.elapsedRealtime()) -> L.playerBuffering
+                else -> L.commonLoading
+            }
         }
         updateDownloadChip()
         watchRebuffering()
@@ -10712,9 +11435,7 @@ class PlayerActivity : FragmentActivity(), TrackPickerHost {
     /** See [rebufferWatch]. Ends with the stall, or once the sheet is up. */
     private fun watchRebuffering() {
         if (rebufferWatch?.isActive == true) return
-        lastProgressAtMs = SystemClock.elapsedRealtime()
-        lastBufferedMs = -1L
-        lastReadBytes = -1L
+        arrival.begin(SystemClock.elapsedRealtime())
         rebufferWatch = lifecycleScope.launch {
             // Telegram's connections reopened once per wait (OpeningStall.NUDGE_MS).
             var nudged = false
@@ -10723,22 +11444,21 @@ class PlayerActivity : FragmentActivity(), TrackPickerHost {
                 val exo = playing ?: return@launch
                 if (openingFilm || exo.playbackState != Player.STATE_BUFFERING) return@launch
                 val buffered = exo.bufferedPosition
-                if (buffered > lastBufferedMs) {
-                    if (lastBufferedMs >= 0) noteOpeningProgress()
-                    lastBufferedMs = buffered
-                }
+                if (arrival.sampleBuffered(buffered)) noteOpeningProgress()
                 noteBytesRead()
                 val local = downloadComplete || downloadedVideo != null || (joinedSource != null && joinedAllLocal)
                 // Offline has its own words on the chip, and carries on by itself once back.
                 if (networkOffline) {
-                    lastProgressAtMs = SystemClock.elapsedRealtime()
+                    arrival.arrived(SystemClock.elapsedRealtime())
                     continue
                 }
-                if (!nudged && OpeningStall.nudgeDue(local, lastProgressAtMs, SystemClock.elapsedRealtime())) {
+                val now = SystemClock.elapsedRealtime()
+                if (!nudged && SeekWait.nudgeDue(local, arrival.lastProgressAtMs, lastSeekAtMs, now)) {
                     nudged = true
                     Td.nudgeForStream(fileId)
                 }
-                if (OpeningStall.stalled(opening = true, local = local, lastProgressAtMs, SystemClock.elapsedRealtime())) {
+                // A wait that began with a seek is given longer, and each seek of a burst starts it again.
+                if (SeekWait.stalled(local, arrival.lastProgressAtMs, lastSeekAtMs, now)) {
                     stalledMidPlay = true
                     showSlowStart()
                     return@launch
@@ -10820,18 +11540,19 @@ class PlayerActivity : FragmentActivity(), TrackPickerHost {
         override val appVersion: String = com.tmplayer.BuildConfig.VERSION_NAME
         override fun today() = RemedyFacts.today()
         override fun videoTag() = RemedyFacts.videoTag(chatId, messageId, fileId)
-        override fun sample() = player?.takeIf { vlcEngine == null && !castUp() }
+        override fun sample() = player?.takeIf { sideEngine == null && !castUp() }
             ?.let { RemedyFacts.sample(it, hidden = videoHiddenUnseen || inBackgroundAudio, nowMs = SystemClock.elapsedRealtime()) }
         override fun facts(excluded: Set<String>) = RemedyFacts.ladder(
-            player, watchDecoder, excluded, decoderPicked = videoDecoder != com.tmplayer.data.VideoDecoder.Automatic,
+            player, watchDecoder, excluded, decoderPicked = videoDecoder != com.tmplayer.data.VideoDecoder.Automatic || pickSoftware != null,
             tunneling = tunnelingActive, tunnelingPicked = tunneledMode != com.tmplayer.player.TunneledMode.Auto,
             passthrough = builtPolicy?.passthroughOff == false,
+            memoryTight = com.tmplayer.data.LowEndProbe.isMemoryTight(this@PlayerActivity),
         )
         override fun classKey() = RemedyFacts.classKey(player, mediaMime.ifBlank { mediaFileName })
         override fun failedRenderer(error: PlaybackException) = RemedyFacts.failedRenderer(player, error)
         override fun engineInput() = engineInput?.takeIf { engineSwitchOnError && vlcCanTake() && stereo == Stereo3d.OFF }
-        override fun engineRunning() = if (vlcEngine != null) {
-            EngineDecision(com.tmplayer.data.PlayerEngine.Vlc, engineDecision?.reason ?: EngineReason.Default)
+        override fun engineRunning() = if (sideEngine != null) {
+            EngineDecision(sideEngine?.kind ?: com.tmplayer.data.PlayerEngine.Vlc, engineDecision?.reason ?: EngineReason.Default)
         } else {
             engineDecision?.takeIf { it.engine == com.tmplayer.data.PlayerEngine.ExoPlayer } ?: EngineDecision(com.tmplayer.data.PlayerEngine.ExoPlayer, EngineReason.Default)
         }
@@ -10932,7 +11653,7 @@ class PlayerActivity : FragmentActivity(), TrackPickerHost {
      * yet, or the other side has no decoder for its format ([DecoderSwitch.planForPicture]).
      */
     private fun menuDecoderPlan(): DecoderSwitch.Plan? {
-        if (vlcEngine != null || castUp()) return null
+        if (sideEngine != null || castUp()) return null
         return runCatching { DecoderSwitch.planForPicture(player) }.getOrNull()
     }
 
@@ -11125,7 +11846,7 @@ class PlayerActivity : FragmentActivity(), TrackPickerHost {
         val open = Intent(this, com.tmplayer.MainActivity::class.java)
             .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP)
             .putExtra(com.tmplayer.MainActivity.EXTRA_OPEN, com.tmplayer.MainActivity.OPEN_FREE_UP_SPACE)
-        runCatching { startActivity(open) }
+        val _ = runCatching { startActivity(open) }
         finish()
     }
 
@@ -11161,7 +11882,7 @@ class PlayerActivity : FragmentActivity(), TrackPickerHost {
             showStatus(Reload.status(plan))
             if (plan == Reload.Plan.StartOver) {
                 val session = Td.awaitAuthorizedSession()
-                runCatching {
+                val _ = runCatching {
                     Td.cancelDownload(fileId)
                     // Off the downloads list as well as off the disk: an entry left behind is a
                     // TDLib record of a file it no longer has, which Downloads draws as an empty
@@ -11225,8 +11946,8 @@ class PlayerActivity : FragmentActivity(), TrackPickerHost {
         statusRetry?.visibility = View.GONE
         recoveryAttempts = 0
         showStatus(L.playerTryingAgain)
-        // VLC opens the same source again where it stood ([VlcEngine.prepareAgain]).
-        vlcEngine?.let { vlc ->
+        // VLC opens the same source again where it stood ([BackendEngine.prepareAgain]).
+        sideEngine?.let { vlc ->
             vlc.player.prepare()
             vlc.play()
             return
@@ -11253,9 +11974,7 @@ class PlayerActivity : FragmentActivity(), TrackPickerHost {
      */
     private fun watchOpening() {
         if (openingWatch?.isActive == true) return
-        lastProgressAtMs = SystemClock.elapsedRealtime()
-        lastBufferedMs = -1L
-        lastReadBytes = -1L
+        arrival.begin(SystemClock.elapsedRealtime())
         openingWatch = lifecycleScope.launch {
             // Telegram's connections reopened once per wait (OpeningStall.NUDGE_MS).
             var nudged = false
@@ -11263,21 +11982,18 @@ class PlayerActivity : FragmentActivity(), TrackPickerHost {
                 delay(OPENING_WATCH_TICK_MS)
                 if (!openingFilm) return@launch
                 val buffered = playing?.bufferedPosition ?: -1L
-                if (buffered > lastBufferedMs) {
-                    if (lastBufferedMs >= 0) noteOpeningProgress()
-                    lastBufferedMs = buffered
-                }
+                if (arrival.sampleBuffered(buffered)) noteOpeningProgress()
                 noteBytesRead()
                 val local = downloadComplete || downloadedVideo != null || (joinedSource != null && joinedAllLocal)
                 if (networkOffline) {
                     noteOpeningProgress()
                     continue
                 }
-                if (!nudged && OpeningStall.nudgeDue(local, lastProgressAtMs, SystemClock.elapsedRealtime())) {
+                if (!nudged && OpeningStall.nudgeDue(local, arrival.lastProgressAtMs, SystemClock.elapsedRealtime())) {
                     nudged = true
                     Td.nudgeForStream(fileId)
                 }
-                if (OpeningStall.stalled(opening = true, local = local, lastProgressAtMs, SystemClock.elapsedRealtime())) {
+                if (OpeningStall.stalled(opening = true, local = local, arrival.lastProgressAtMs, SystemClock.elapsedRealtime())) {
                     showSlowStart()
                     return@launch
                 }
@@ -11293,15 +12009,12 @@ class PlayerActivity : FragmentActivity(), TrackPickerHost {
      */
     private fun noteBytesRead() {
         val read = readBytes.get()
-        if (read > lastReadBytes) {
-            if (lastReadBytes >= 0) noteOpeningProgress()
-            lastReadBytes = read
-        }
+        if (arrival.sampleRead(read)) noteOpeningProgress()
     }
 
     /** A byte arrived: the count starts again, and a sheet that said nothing was arriving goes. */
     private fun noteOpeningProgress() {
-        lastProgressAtMs = SystemClock.elapsedRealtime()
+        arrival.arrived(SystemClock.elapsedRealtime())
         if (slowStartUp && stalledMidPlay) {
             // Bytes again in the middle of a video: back to the small spinner, not "Starting".
             stalledMidPlay = false
@@ -11321,6 +12034,8 @@ class PlayerActivity : FragmentActivity(), TrackPickerHost {
      * put the ordinary flow back.
      */
     private fun showSlowStart() {
+        // A picture has been up: this is a video that stopped arriving, never one that has not started.
+        stalledMidPlay = SeekWait.midPlay(firstFrameReady, stalledMidPlay)
         openingFilm = false
         statusOverlay.visibility = View.VISIBLE
         statusIcon.visibility = View.GONE
@@ -11393,7 +12108,7 @@ class PlayerActivity : FragmentActivity(), TrackPickerHost {
         showStatus(L.playerTryingAgain)
         val exo = player
         if (exo == null) {
-            App.backgroundScope.launch { runCatching { Td.retryConnecting() } }
+            App.backgroundScope.launch { val _ = runCatching { Td.retryConnecting() } }
             retryPlayback()
             return
         }
@@ -11403,7 +12118,7 @@ class PlayerActivity : FragmentActivity(), TrackPickerHost {
         // and again until another video was watched).
         lifecycleScope.launch {
             withContext(Dispatchers.IO) {
-                runCatching { Td.retryConnecting() }
+                val _ = runCatching { Td.retryConnecting() }
                 runCatching { Td.dropStalledDownload(fileId) }
             }
             val current = player ?: return@launch
@@ -11528,7 +12243,7 @@ class PlayerActivity : FragmentActivity(), TrackPickerHost {
     }
 
     override fun onDestroy() {
-        pipReceiver?.let { runCatching { unregisterReceiver(it) } }
+        val _ = pipReceiver?.let { runCatching { unregisterReceiver(it) } }
         pipReceiver = null
         // A translation belongs to the video on screen: it ends with the player.
         endTranslations()
@@ -11592,7 +12307,7 @@ class PlayerActivity : FragmentActivity(), TrackPickerHost {
             // Opened again straight away: the new player's download is the same file, and a late
             // cancel would stop it.
             if (WatchCache.isPlaying(id)) return@launch
-            runCatching { Td.cancelDownload(id) }
+            val _ = runCatching { Td.cancelDownload(id) }
         }
     }
 
@@ -11628,9 +12343,9 @@ class PlayerActivity : FragmentActivity(), TrackPickerHost {
      */
     private fun trimCache() {
         App.backgroundScope.launch {
-            runCatching { Td.trimStorage() }
+            val _ = runCatching { Td.trimStorage() }
             // And the videos with no owner, which the ceiling trim deliberately leaves alone.
-            runCatching { WatchCache.sweep(applicationContext) }
+            val _ = runCatching { WatchCache.sweep(applicationContext) }
         }
     }
 
@@ -11715,7 +12430,7 @@ class PlayerActivity : FragmentActivity(), TrackPickerHost {
         }
         val forget = watched || markedWatchedHere
         val write = App.backgroundScope.launch {
-            runCatching {
+            val _ = runCatching {
                 if (forget) store.clearResumePosition(chat, message, here, owner = accountOwner)
                 else store.saveResumePosition(chat, message, position, duration, description, owner = accountOwner)
             }
@@ -11739,7 +12454,7 @@ class PlayerActivity : FragmentActivity(), TrackPickerHost {
         val store = settings
         val context = applicationContext
         App.backgroundScope.launch {
-            runCatching {
+            val _ = runCatching {
                 val changes = WatchNext.changesFor(
                     video = video,
                     positionMs = position,
@@ -11782,9 +12497,11 @@ class PlayerActivity : FragmentActivity(), TrackPickerHost {
         onWatchedList = true
         val record = watchedRecord(manual = false)
         val store = watchedStore
+        // The episode as a whole: its other versions show watched too ([EpisodeVersions.markedAlong]).
+        val versions = copies
         // As the profile this player opened under (HX88): a late mark never lands in the next
         // profile's list, and a switch waits for it ([stopBeforeSwitch]).
-        track(App.backgroundScope.launch(com.tmplayer.data.AccountOwner(accountOwner)) { runCatching { store.markWatched(record) } })
+        track(App.backgroundScope.launch(com.tmplayer.data.AccountOwner(accountOwner)) { val _ = runCatching { store.markWatched(record, copies = versions) } })
     }
 
     /** The watched writes of this player still under way, which a switch waits for. */
@@ -11804,16 +12521,18 @@ class PlayerActivity : FragmentActivity(), TrackPickerHost {
         if (onWatchedList) {
             onWatchedList = false
             markedWatchedHere = false
-            track(App.backgroundScope.launch(com.tmplayer.data.AccountOwner(accountOwner)) { runCatching { store.markUnwatched(chat, message) } })
+            val versions = copies
+            track(App.backgroundScope.launch(com.tmplayer.data.AccountOwner(accountOwner)) { val _ = runCatching { store.markUnwatched(chat, message, copies = versions) } })
             showGestureFeedback(L.playerMarkedUnwatched)
         } else {
             onWatchedList = true
             markedWatchedHere = true
             val record = watchedRecord(manual = true)
             val item = currentItem()
+            val versions = copies
             track(App.backgroundScope.launch(com.tmplayer.data.AccountOwner(accountOwner)) {
-                runCatching {
-                    store.markWatched(record)
+                val _ = runCatching {
+                    store.markWatched(record, copies = versions)
                     settings.clearResumePosition(chat, message, item)
                 }
             })
@@ -11906,6 +12625,9 @@ class PlayerActivity : FragmentActivity(), TrackPickerHost {
         /** How long the word that a file cannot be sought in stays up. */
         private const val SEEK_NOTICE_MS = 6_000L
 
+        /** The lag offer's sample interval (T9, [LagWatch]): once a second while a picture plays. */
+        private const val LAG_TICK_MS = 1_000L
+
         /** How long after the last Player volume step the setting is written. */
         private const val VOLUME_SAVE_DELAY_MS = 600L
         private const val EXTRA_PIECE_MESSAGES = "piece_messages"
@@ -11931,16 +12653,8 @@ class PlayerActivity : FragmentActivity(), TrackPickerHost {
 
         /** After a stall, more than the start asks, so a struggling line does not stall again at once. */
         private const val BUFFER_REBUFFER_MS = 4_000
-        /** The buffer on a low-RAM device: a 1 GB stick. */
-        private const val LOW_RAM_BUFFER_BYTES = 20 * 1024 * 1024
-
-        /** The buffer elsewhere, by the app's heap: about 13 s of a 40 Mbps remux, and twice that. */
-        private const val MID_BUFFER_BYTES = 64 * 1024 * 1024
-        private const val LARGE_BUFFER_BYTES = 128 * 1024 * 1024
-
-        /** The heap, in MB, under which a device counts as low on memory for the buffer. */
+        /** The heap, in MB, under which a device counts as low on memory for VLC's cache. */
         private const val LOW_HEAP_MB = 192
-        private const val LARGE_HEAP_MB = 384
 
         /** See the note on the sink in [buildPlayer]: about two seconds of AC-3 bitstream. */
         private const val PASSTHROUGH_BUFFER_US = 500_000
@@ -11960,7 +12674,7 @@ class PlayerActivity : FragmentActivity(), TrackPickerHost {
         /** Enough for the back-seek a thumb makes when it missed a line of dialogue. */
         private const val BACK_BUFFER_MS = 10_000
 
-        /** The back buffer under [LOW_RAM_BUFFER_BYTES]: see [buildPlayer]. */
+        /** The back buffer on [com.tmplayer.data.MemoryBudget.PLAYER_BUFFER_LOW] or less: see [buildPlayer]. */
         private const val LOW_RAM_BACK_BUFFER_MS = 3_000
 
         /** NextLib's own figures for its FFmpeg video renderer, kept when only the thread count changes. */
@@ -12082,6 +12796,9 @@ class PlayerActivity : FragmentActivity(), TrackPickerHost {
          */
         private const val MAX_RECOVERY_ATTEMPTS = 4
         private const val RECOVERY_BACKOFF_MS = 800L
+
+        /** The backoff doubles to 6.4 s and no further: the extra tries of a seek wait would otherwise wait minutes. */
+        private const val RECOVERY_BACKOFF_MAX_SHIFT = 3
 
         /** 1..32; the same top slot the streaming path asks for. */
         private const val DOWNLOAD_PRIORITY = 32

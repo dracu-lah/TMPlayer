@@ -72,6 +72,34 @@
         android:textSize="15sp"
         android:visibility="gone" />
 
+    <!-- Television only: the engine chip (T9) in the top right corner, opposite the clock. The
+         remote reaches it with Up from the play disc (the scrub bar's Up, or the skip pill's when
+         one is up) and leaves it with Down. Shown by the activity. -->
+    <TextView
+        android:id="@+id/control_engine_tv"
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:layout_gravity="top|end"
+        android:layout_marginEnd="@dimen/player_safe_h"
+        android:layout_marginTop="@dimen/player_clock_top"
+        android:background="@drawable/bg_control_pill"
+        android:clickable="true"
+        android:focusable="true"
+        android:fontFamily="sans-serif-medium"
+        android:gravity="center"
+        android:maxLines="1"
+        android:minHeight="40dp"
+        android:minWidth="56dp"
+        android:nextFocusDown="@+id/center_play_pause"
+        android:nextFocusLeft="@id/control_engine_tv"
+        android:nextFocusRight="@id/control_engine_tv"
+        android:nextFocusUp="@id/control_engine_tv"
+        android:paddingStart="16dp"
+        android:paddingEnd="16dp"
+        android:textColor="@color/player_control_icon"
+        android:textSize="16sp"
+        android:visibility="gone" />
+
     <!-- Phone only: an even dim under the centre cluster, so white glyphs read on a bright frame. -->
     <View
         android:id="@+id/controls_tint"
@@ -159,6 +187,41 @@
             android:tint="@color/player_control_icon"
             android:visibility="gone" />
 
+        <!-- Picture shape (T5), where a thumb finds it on an upright phone: the row has no room for it
+             there, and the only other way was More. Shown by PlayerControls while the row does not carry it. -->
+        <ImageButton
+            android:id="@+id/control_shape_top"
+            android:layout_width="48dp"
+            android:layout_height="48dp"
+            android:background="@drawable/bg_control_button"
+            android:contentDescription="Picture shape"
+            android:padding="12dp"
+            android:scaleType="fitCenter"
+            android:src="@drawable/ic_shape_fit"
+            android:tint="@color/player_control_icon"
+            android:visibility="gone" />
+
+        <!-- The engine chip (T9): what plays and decodes the picture ("EXO HW", "EXO SW", "VLC", "MPV", "SYS"), MX
+             Player's place for it; a tap opens the engine sheet. Shown by the activity. -->
+        <TextView
+            android:id="@+id/control_engine"
+            android:layout_width="wrap_content"
+            android:layout_height="36dp"
+            android:layout_marginStart="4dp"
+            android:layout_marginEnd="4dp"
+            android:background="@drawable/bg_control_pill"
+            android:clickable="true"
+            android:focusable="true"
+            android:fontFamily="sans-serif-medium"
+            android:gravity="center"
+            android:maxLines="1"
+            android:minWidth="48dp"
+            android:paddingStart="12dp"
+            android:paddingEnd="12dp"
+            android:textColor="@color/player_control_icon"
+            android:textSize="14sp"
+            android:visibility="gone" />
+
         <ImageButton
             android:id="@+id/control_more"
             android:layout_width="48dp"
@@ -220,7 +283,7 @@
                 android:padding="14dp"
                 android:scaleType="fitCenter"
                 android:src="@drawable/ic_player_previous"
-                android:tint="@color/player_control_icon"
+                android:tint="#FFFFFFFF"
                 android:visibility="invisible" />
 
             <TextView
@@ -258,18 +321,17 @@
                 android:padding="10dp"
                 android:scaleType="fitCenter"
                 android:src="@drawable/ic_seek_back"
-                android:tint="@color/player_control_icon" />
+                android:tint="#FFFFFFFF" />
 
-            <TextView
+            <com.tmplayer.player.SeekFigureView
                 android:id="@+id/center_seek_back_text"
-                android:layout_width="wrap_content"
-                android:layout_height="wrap_content"
-                android:layout_gravity="center"
+                android:layout_width="match_parent"
+                android:layout_height="match_parent"
                 android:fontFamily="sans-serif-medium"
                 android:importantForAccessibility="no"
+                android:padding="10dp"
                 android:text="10"
-                android:textColor="@color/player_control_icon"
-                android:textSize="11sp" />
+                android:textColor="#FFFFFFFF" />
         </FrameLayout>
 
         <FrameLayout
@@ -316,18 +378,17 @@
                 android:padding="10dp"
                 android:scaleType="fitCenter"
                 android:src="@drawable/ic_seek_forward"
-                android:tint="@color/player_control_icon" />
+                android:tint="#FFFFFFFF" />
 
-            <TextView
+            <com.tmplayer.player.SeekFigureView
                 android:id="@+id/center_seek_forward_text"
-                android:layout_width="wrap_content"
-                android:layout_height="wrap_content"
-                android:layout_gravity="center"
+                android:layout_width="match_parent"
+                android:layout_height="match_parent"
                 android:fontFamily="sans-serif-medium"
                 android:importantForAccessibility="no"
+                android:padding="10dp"
                 android:text="10"
-                android:textColor="@color/player_control_icon"
-                android:textSize="11sp" />
+                android:textColor="#FFFFFFFF" />
         </FrameLayout>
 
         <LinearLayout
@@ -350,7 +411,7 @@
                 android:padding="14dp"
                 android:scaleType="fitCenter"
                 android:src="@drawable/ic_player_next"
-                android:tint="@color/player_control_icon"
+                android:tint="#FFFFFFFF"
                 android:visibility="invisible" />
 
             <TextView

@@ -77,9 +77,9 @@ export function ToggleRow(props: { id?: string; icon: IconData; service?: Servic
     )
 }
 
-export function Choices<T extends string | number>(props: { label: string; name: string; options: { value: T; label: string }[]; value: T; onPick: (v: T) => void }) {
+export function Choices<T extends string | number>(props: { label: string; name: string; options: { value: T; label: string }[]; value: T; onPick: (v: T) => void; columns?: number }) {
     return (
-        <div class="segmented" role="radiogroup" aria-labelledby={props.label} style={{ 'grid-template-columns': `repeat(${props.options.length}, 1fr)` }}>
+        <div class="segmented" role="radiogroup" aria-labelledby={props.label} style={{ 'grid-template-columns': `repeat(${props.columns ?? props.options.length}, 1fr)` }}>
             <For each={props.options}>
                 {(o) => (
                     <label classList={{ on: props.value === o.value }}>

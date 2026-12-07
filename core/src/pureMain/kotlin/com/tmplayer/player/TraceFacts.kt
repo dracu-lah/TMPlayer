@@ -54,7 +54,7 @@ object TraceFacts {
         "Ladder" to listOf("class", "rung", "visited", "hops"),
         "Decoder" to listOf(
             "dec.name", "dec.hw", "dec.sw", "dec.vendor", "dec.alias", "dec.instances", "dec.levels",
-            "dec.perf", "dec.fits", "dec.fps",
+            "dec.perf", "dec.fits", "dec.fps", "dec.error",
         ),
         "Codec output" to listOf("out.standard", "out.transfer", "out.range", "out.size", "out.crop", "out.fps", "out.pixfmt"),
         "Counters" to listOf(
@@ -72,7 +72,7 @@ object TraceFacts {
         ),
         "Display" to listOf("dsp.modes", "dsp.hdr", "dsp.dv", "dsp.mode", "dsp.match", "dsp.surface"),
         "Audio" to listOf("aud.encodings", "aud.sink", "aud.buffer", "aud.underruns", "aud.bluetooth"),
-        "Crash" to listOf("crash.reason", "crash.marker"),
+        "Crash" to listOf("crash.reason", "crash.importance", "crash.pssMb", "crash.rssMb", "crash.ageMin", "crash.marker"),
     )
 
     /** Every key a fact may have. */
@@ -119,7 +119,7 @@ object TraceFacts {
         for ((title, keys) in GROUPS) {
             val present = keys.filter { facts[it]?.isNotEmpty() == true }
             if (present.isEmpty()) continue
-            add("  $title: " + present.joinToString(", ") { "$it=${facts.getValue(it)}" })
+            add("  $title: " + present.joinToString(", ") { "$it=${facts[it].orEmpty()}" })
         }
         val first = hops.firstOrNull()?.atMs ?: return@buildList
         for (hop in hops) {

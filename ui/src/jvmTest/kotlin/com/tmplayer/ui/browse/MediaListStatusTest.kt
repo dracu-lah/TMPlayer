@@ -118,7 +118,8 @@ class MediaListStatusTest {
         gate.complete(page(50, 40, 30))
         runCurrent()
         assertTrue("${later.status.value}", later.status.value is WorkStatus.Updated)
-        assertEquals(listOf(50L, 40L, 30L), later.ids())
+        // The first page read again over the kept one: the newest brought up to date, the older pages kept below.
+        assertEquals(listOf(50L, 40L, 30L, 20L, 10L), later.ids())
     }
 
     @Test
@@ -281,5 +282,45 @@ class MediaListStatusTest {
             if (done()) return
             Thread.sleep(10)
         }
+    }
+
+    /**
+     * Mi TV, 2026-12-07: 240 videos read with Keep looking went back to the first 39 when the
+     * stick's Wi-Fi came back (the grid's reconnect asks [MediaListViewModel.load]) and on a
+     * Refresh. The first page asked again brings the newest videos in; the 300 read stay, and so
+     * does the way on (the cursors past the last of them).
+     */
+    @Test
+    fun `a Refresh or a reconnect after 300 videos were read keeps all 300 and reads on from the last`() = runTest(dispatcher) {
+        // Pages of 40, newest first: ids 1000 down.
+        val asked = ArrayList<Long>()
+        var newest = 1000L
+        val model = model { cursors, _, _ ->
+            val from = if (cursors.video == 0L) newest else cursors.video - 1
+            asked += cursors.video
+            val ids = (0 until 40).map { from - it }.filter { it > 0 }
+            page(*ids.toLongArray(), end = ids.last() <= 1)
+        }
+        runCurrent()
+        assertEquals(40, model.ids()?.size)
+        while ((model.ids()?.size ?: 0) < 300) {
+            model.loadMore()
+            runCurrent()
+        }
+        assertEquals(320, model.ids()?.size)
+        // Telegram comes back (or Refresh): two videos were posted meanwhile.
+        newest = 1002L
+        model.load()
+        runCurrent()
+        val after = model.ids().orEmpty()
+        assertEquals("the two new videos on top, then all 320 read before", 322, after.size)
+        assertEquals(listOf(1002L, 1001L, 1000L), after.take(3))
+        assertEquals("nothing listed twice", after.size, after.toSet().size)
+        // Scrolling on reads the page after the last of the 320, not the second page again.
+        asked.clear()
+        model.loadMore()
+        runCurrent()
+        assertEquals(listOf(681L), asked)
+        assertEquals(362, model.ids()?.size)
     }
 }

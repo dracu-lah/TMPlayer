@@ -1,0 +1,37 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Store art</title>
+<!--
+  One page draws every store image: tools/render.py opens it as shot.html?id=<id> at the image's
+  exact size in Chromium headless and saves the screenshot. The images and captions are in
+  shots.js. Served over a local web server from the repository root, so the site's Poppins loads.
+-->
+<style>
+  @font-face { font-family: Poppins; font-weight: 400; src: url(../../../site/public/fonts/poppins-400.woff2) format("woff2"); }
+  @font-face { font-family: Poppins; font-weight: 500; src: url(../../../site/public/fonts/poppins-500.woff2) format("woff2"); }
+  @font-face { font-family: Poppins; font-weight: 600; src: url(../../../site/public/fonts/poppins-600.woff2) format("woff2"); }
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  html, body { width: 100%; height: 100%; overflow: hidden; background: #000; }
+  body { font-family: Poppins, sans-serif; -webkit-font-smoothing: antialiased; }
+  #canvas { position: relative; overflow: hidden; }
+  .layer { position: absolute; }
+  .cap { position: absolute; z-index: 5; }
+  .cap h1 { font-weight: 400; letter-spacing: -0.01em; line-height: 1.2; white-space: pre-line; }
+  .device { position: absolute; overflow: hidden; }
+  .device .bezel { background: #000; width: 100%; height: 100%; overflow: hidden; }
+  .device .screen { position: relative; overflow: hidden; width: 100%; height: 100%; background: #000; }
+  .device img.app, .bare img.app { display: block; width: 100%; }
+  .status { position: relative; }
+  .status svg { position: absolute; inset: 0; width: 100%; height: 100%; }
+  .card, .bare { position: absolute; overflow: hidden; }
+  .card img { position: absolute; display: block; max-width: none; }
+</style>
+</head>
+<body>
+<div id="canvas"></div>
+<script src="shots.js"></script>
+<script src="shot.js"></script>
+</body>
+</html>

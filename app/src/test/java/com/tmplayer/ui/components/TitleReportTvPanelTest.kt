@@ -31,7 +31,8 @@ import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
 
 /**
- * "Wrong title?" (N1) on a television, by remote alone: the remote starts on No thanks, Up walks
+ * The title report (N1, opened after "Fix this video" when its report was ticked) on a television,
+ * by remote alone: the remote starts on No thanks, Up walks
  * the two ticks, Send works only once the first is on, and after a send the
  * short code is shown large with Close in focus.
  */

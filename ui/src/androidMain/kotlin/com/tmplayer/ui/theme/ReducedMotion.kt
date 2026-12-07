@@ -36,8 +36,16 @@ fun systemAnimatorsEnabled(context: Context): Boolean =
     if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
         ValueAnimator.areAnimatorsEnabled()
     } else {
-        Settings.Global.getFloat(context.contentResolver, Settings.Global.ANIMATOR_DURATION_SCALE, 1f) != 0f
+        Motion.scaleAllowsMotion(animatorScale(context))
     }
+
+/**
+ * The developer options' animator duration scale, 1 where it cannot be read. Whatever a settings
+ * app wrote there (a negative number, NaN) is judged by [Motion.scaleAllowsMotion], never trusted.
+ */
+private fun animatorScale(context: Context): Float =
+    runCatching { Settings.Global.getFloat(context.contentResolver, Settings.Global.ANIMATOR_DURATION_SCALE, 1f) }
+        .getOrDefault(1f)
 
 private object SystemMotion {
     // Android 6 and 7 need a context for the answer, so there it is read as the watch starts,
@@ -57,8 +65,7 @@ private object SystemMotion {
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O) reduced.value = !systemAnimatorsEnabled(app)
         val observer = object : ContentObserver(Handler(Looper.getMainLooper())) {
             override fun onChange(selfChange: Boolean) {
-                reduced.value = !systemAnimatorsEnabled(app) ||
-                    Settings.Global.getFloat(app.contentResolver, Settings.Global.ANIMATOR_DURATION_SCALE, 1f) == 0f
+                reduced.value = !systemAnimatorsEnabled(app) || !Motion.scaleAllowsMotion(animatorScale(app))
             }
         }
         app.contentResolver.registerContentObserver(

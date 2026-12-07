@@ -1,22 +1,30 @@
 package com.tmplayer.data
 
+import android.content.Context
+import android.net.Uri
 import android.os.Looper
+import android.provider.DocumentsContract
 import androidx.test.core.app.ApplicationProvider
+import java.io.File
+import java.io.IOException
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.TimeUnit
 import kotlinx.coroutines.runBlocking
+import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
+import org.junit.Before
 import org.junit.Rule
 import org.junit.Test
 import org.junit.rules.TemporaryFolder
 import org.junit.runner.RunWith
+import org.robolectric.Robolectric
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
-import java.io.File
-import java.util.concurrent.CountDownLatch
-import java.util.concurrent.TimeUnit
 
 /**
  * Moving the downloads folder to another volume, or back to internal storage (HX26): the file
@@ -230,5 +238,151 @@ class DownloadRelocationTest {
 
         assertEquals("", settings.downloadRootPendingNow())
         assertNull(DownloadRelocation.waitingFor(context, settings))
+    }
+
+    // From DownloadTreeTest.
+    // "Other folder" (HX57): a folder picked through the system picker takes a download whole, is
+    // read back as a [LocalVideo], and reads as missing (never a crash) once its grant is gone. The
+    // provider is [FakeTreeProvider], a plain folder served the way the device's own storage is.
+
+    private val contextDownloadTree = ApplicationProvider.getApplicationContext<Context>()
+    private lateinit var tree: Uri
+
+    @Before
+    fun setUp() {
+        FakeTreeProvider.base = folder.newFolder("storage")
+        FakeTreeProvider.revoked = false
+        FakeTreeProvider.full = false
+        File(FakeTreeProvider.base, "TMPlayer").mkdirs()
+        Robolectric.setupContentProvider(FakeTreeProvider::class.java, StoredLocation.LOCAL_PROVIDER)
+        tree = DocumentsContract.buildTreeDocumentUri(StoredLocation.LOCAL_PROVIDER, "primary:TMPlayer")
+        AndroidStorage.appContext = contextDownloadTree
+    }
+
+    @After
+    fun tearDown() {
+        FakeTreeProvider.revoked = false
+        FakeTreeProvider.full = false
+        AndroidStorage.currentRoot = ""
+    }
+
+    private fun record(path: String, size: Long) = ResumeRecord(
+        chatId = 1, messageId = 1, fileId = 1, title = "t", chatTitle = "c", sizeBytes = size,
+        durationSec = 0, positionMs = 0, durationMs = 0, updatedAt = 0, localPath = path,
+    )
+
+    private fun source(name: String, bytes: Int): File =
+        folder.newFile(name).apply { writeBytes(ByteArray(bytes) { (it % 251).toByte() }) }
+
+    @Test
+    fun `a picked local folder parses and a cloud or garbage one does not`() {
+        assertNotNull(DownloadTree.parse(tree.toString()))
+        assertNull(DownloadTree.parse("content://com.google.android.apps.docs.storage/tree/abc"))
+        assertNull(DownloadTree.parse("content://"))
+        assertNull(DownloadTree.parse("/storage/1A2B-3C4D"))
+        assertNull(DownloadTree.parse(""))
+        assertNull(DownloadTree.parse(null))
+    }
+
+    @Test
+    fun `the grant is kept and checked before the folder counts as usable`() {
+        assertFalse(DownloadTree.usable(contextDownloadTree, tree))
+
+        assertTrue(DownloadTree.take(contextDownloadTree, tree))
+
+        assertTrue(DownloadTree.hasGrant(contextDownloadTree, tree))
+        assertTrue(DownloadTree.usable(contextDownloadTree, tree))
+
+        DownloadTree.release(contextDownloadTree, tree)
+
+        assertFalse(DownloadTree.usable(contextDownloadTree, tree))
+    }
+
+    @Test
+    fun `a video is copied in whole, named free, and read back as a document`() = runBlocking {
+        DownloadTree.take(contextDownloadTree, tree)
+        val file = source("a.mkv", 5_000)
+
+        val first = DownloadTree.putFile(contextDownloadTree, tree, file, "Show.mkv")
+        val second = DownloadTree.putFile(contextDownloadTree, tree, file, "Show.mkv")
+
+        assertTrue(StoredLocation.documentIsIn(tree.toString(), first.toString()))
+        assertEquals(setOf("Show.mkv", "Show (2).mkv"), File(FakeTreeProvider.base, "TMPlayer").list()!!.toSet())
+        val video = LocalVideo.of(contextDownloadTree, first.toString())
+        assertTrue(video is LocalVideo.InTree)
+        assertEquals(5_000L, video!!.length())
+        assertEquals("Show.mkv", video.name())
+        assertEquals(file.readBytes().toList().subList(100, 200), video.readAt(100, 100)!!.toList())
+        assertNull(video.readAt(5_000, 10))
+        assertTrue(second.toString() != first.toString())
+    }
+
+    @Test
+    fun `a full folder leaves no partial copy`() = runBlocking {
+        DownloadTree.take(contextDownloadTree, tree)
+        FakeTreeProvider.full = true
+        val file = source("b.mkv", 5_000)
+
+        val failure = runCatching { DownloadTree.putFile(contextDownloadTree, tree, file, "Full.mkv") }.exceptionOrNull()
+
+        assertTrue(failure is IOException)
+        assertTrue(DownloadRelocation.isNoSpace(failure!!))
+        assertEquals(emptyList<String>(), File(FakeTreeProvider.base, "TMPlayer").list()!!.toList())
+        assertTrue(file.isFile)
+    }
+
+    @Test
+    fun `a taken back grant reads as missing and never throws`() = runBlocking {
+        DownloadTree.take(contextDownloadTree, tree)
+        val document = DownloadTree.putFile(contextDownloadTree, tree, source("c.mkv", 2_000), "Gone.mkv")
+        FakeTreeProvider.revoked = true
+        DownloadTree.release(contextDownloadTree, tree)
+
+        val video = LocalVideo.of(contextDownloadTree, document.toString())
+
+        assertNull(video!!.length())
+        assertFalse(video.exists())
+        assertNull(video.readAt(0, 10))
+        assertFalse(DownloadTree.usable(contextDownloadTree, tree))
+        assertEquals(LocalDownloads.FileState.Missing, LocalDownloads.stateOf(record(document.toString(), 2_000)))
+        val failure = runCatching { DownloadTree.putFile(contextDownloadTree, tree, source("d.mkv", 10), "X.mkv") }.exceptionOrNull()
+        assertTrue(failure is IOException)
+    }
+
+    @Test
+    fun `a garbage document string is a video that is not there`() {
+        listOf("content://", "content://x/y", "content:///", "content://com.android.externalstorage.documents/tree/x/document/").forEach {
+            val video = LocalVideo.of(contextDownloadTree, it)
+            assertNull(video?.length())
+            assertFalse(video?.exists() ?: false)
+        }
+    }
+
+    @Test
+    fun `pull brings a document out as a whole file with no part left`() = runBlocking {
+        DownloadTree.take(contextDownloadTree, tree)
+        val file = source("e.mkv", 70_000)
+        val document = DownloadTree.putFile(contextDownloadTree, tree, file, "Out.mkv")
+        val dir = folder.newFolder("out")
+
+        val pulled = DownloadTree.pull(LocalVideo.of(contextDownloadTree, document.toString()) as LocalVideo.InTree, dir, "Out.mkv")
+
+        assertEquals(file.readBytes().toList(), pulled.readBytes().toList())
+        assertEquals(listOf("Out.mkv"), dir.list()!!.toList())
+    }
+
+    @Test
+    fun `an unused grant is given back and one holding a download is kept`() = runBlocking {
+        val other = DocumentsContract.buildTreeDocumentUri(StoredLocation.LOCAL_PROVIDER, "primary:Other")
+        File(FakeTreeProvider.base, "Other").mkdirs()
+        DownloadTree.take(contextDownloadTree, tree)
+        DownloadTree.take(contextDownloadTree, other)
+        val settings = SettingsStore(SettingsStore.openDataStore(File(folder.root, "prefs/${SettingsStore.FILE_NAME}")))
+        settings.setDownloadRoot(tree.toString())
+
+        DownloadTree.releaseUnused(contextDownloadTree, settings)
+
+        assertTrue(DownloadTree.hasGrant(contextDownloadTree, tree))
+        assertFalse(DownloadTree.hasGrant(contextDownloadTree, other))
     }
 }

@@ -21,6 +21,7 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.indication
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.Row
@@ -1350,14 +1351,16 @@ private fun BarButton(
     val s = LocalStrings.current
     val press = remember { MutableInteractionSource() }
     var showLarge by remember { mutableStateOf(false) }
-    Column(
+    // No clip on the button itself: the count hangs past the icon's top end, which is the pill's rounded
+    // corner, and a clip sliced it (found 2026-12-05 with the avatar's update dot). Only the press ripple
+    // is clipped, to the pill, on its own layer behind the content.
+    Box(
         modifier
             .size(slot, height)
             .pressScale(press)
-            .clip(HIGHLIGHT_SHAPE)
             .combinedClickable(
                 interactionSource = press,
-                indication = ripple(),
+                indication = null,
                 role = role,
                 onClick = onClick,
                 // The name at full size, for a person the capped caption is too small for (WP-44).
@@ -1371,9 +1374,13 @@ private fun BarButton(
                 if (role == Role.Tab) selected = chosen
                 this.role = role
             },
-        horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.Center,
     ) {
+        Box(Modifier.matchParentSize().clip(HIGHLIGHT_SHAPE).indication(press, ripple()))
+        Column(
+            Modifier.fillMaxSize(),
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.Center,
+        ) {
         // The highlight behind is the bar's (see BarPill); the icon takes its colour as it lands
         // and fills in with a drop (SelectableIcon).
         val tint by androidx.compose.animation.animateColorAsState(if (chosen) Tone.accent else Tone.text, label = "barIcon")
@@ -1405,6 +1412,7 @@ private fun BarButton(
         }
         if (captionSize != null) BarCaption(label, chosen, captionSize)
         if (showLarge) LargeBarLabel(label) { showLarge = false }
+        }
     }
 }
 
@@ -1487,7 +1495,7 @@ private fun AccountMenu(
     LaunchedEffect(open) {
         if (!open && wasOpen && keyboard()) {
             androidx.compose.runtime.withFrameNanos { }
-            runCatching { focusBack.requestFocus() }
+            val _ = runCatching { focusBack.requestFocus() }
         }
         wasOpen = open
     }
@@ -1528,7 +1536,7 @@ private fun AccountMenu(
                 LaunchedEffect(Unit) {
                     if (keyboard()) {
                         androidx.compose.runtime.withFrameNanos { }
-                        runCatching { first.requestFocus() }
+                        val _ = runCatching { first.requestFocus() }
                     }
                 }
             }
@@ -1588,7 +1596,7 @@ private fun AccountMenu(
             LaunchedEffect(Unit) {
                 if (keyboard()) {
                     androidx.compose.runtime.withFrameNanos { }
-                    runCatching { first.requestFocus() }
+                    val _ = runCatching { first.requestFocus() }
                 }
             }
         }
@@ -1706,6 +1714,8 @@ private fun AccountMenuHead(
                 if (username != null) {
                     Text("@$username", style = MaterialTheme.typography.bodyMedium, color = Tone.muted, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 }
+                // The Supporter badge (T10b, the Google Play build): nothing for everyone else.
+                com.tmplayer.ui.components.SupporterBadge(Modifier.padding(top = 4.dp))
             }
         }
         if (onRefresh != null) HeadButton(TmIcons.Refresh, s.commonRefresh, REFRESH_BUTTON_TAG, onRefresh)

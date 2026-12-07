@@ -18,33 +18,35 @@ import kotlinx.coroutines.withContext
  * account's. Sign out runs it; a session Telegram ended runs [forgetSession] instead.
  */
 suspend fun forgetAccount(context: Context, settings: SettingsStore, watchedStore: WatchedStore, deleteDownloads: Boolean) {
-    runCatching { Td.clearMediaCache() }
+    val _ = runCatching { Td.clearMediaCache() }
     // The next sign in is a new database: nothing stored with this one's file ids is resumed on it.
-    runCatching { Td.renewDatabaseMarker() }
+    val _ = runCatching { Td.renewDatabaseMarker() }
     if (deleteDownloads) {
         withContext(Dispatchers.IO) { runCatching { LocalDownloads.deleteAll(settings) } }
     }
     // Consent goes out with the preferences, so the SDK is shut down here rather than left running
     // until the next launch: somebody handing the television on must not leave a reporter switched
     // on behind them.
-    runCatching { CrashReports.stop() }
-    runCatching { CrashReports.discardPending() }
-    runCatching { settings.clearEverything(keepDownloads = !deleteDownloads) }
+    val _ = runCatching { CrashReports.stop() }
+    val _ = runCatching { CrashReports.discardPending() }
+    val _ = runCatching { settings.clearEverything(keepDownloads = !deleteDownloads) }
     // What this account watched is its own as much as the preferences are, and it lives in a file
     // of its own, so it is cleared on its own, and so is Watch later, which shares that file.
-    runCatching { watchedStore.clear() }
-    runCatching { watchedStore.watchLater.clear() }
+    val _ = runCatching { watchedStore.clear() }
+    val _ = runCatching { watchedStore.watchLater.clear() }
     // The bookmarks go with it, for the same reason.
-    runCatching { BookmarkStore(context).clear() }
+    val _ = runCatching { BookmarkStore(context).clear() }
     // An upload of the backup before sign out that never finished: its copy of the lists goes too.
-    runCatching { com.tmplayer.data.SavedMessagesBackup.forgetFiles() }
+    val _ = runCatching { com.tmplayer.data.SavedMessagesBackup.forgetFiles() }
     // And what was kept to help with a bug report: the playback trace and its marks, the last
     // Playback test, the app log and a report waiting to be shared. They hold what was watched.
     withContext(Dispatchers.IO) { runCatching { DiagnosticFiles.forget(context) } }
     // The online subtitles picked for this account's videos, and their kept copies (HX25).
     withContext(Dispatchers.IO) {
-        runCatching { com.tmplayer.online.OnlineSubtitles.current?.picks?.clear() }
+        val _ = runCatching { com.tmplayer.online.OnlineSubtitles.current?.picks?.clear() }
         com.tmplayer.online.SubtitlePicks.wipe(java.io.File(context.filesDir, "online/picks.json"))
+        // The subtitle files loaded from the device for each video, and their copies.
+        com.tmplayer.online.FileSubtitlePicks.wipe(java.io.File(context.filesDir, "online/file-picks.json"))
     }
 }
 
@@ -68,16 +70,16 @@ suspend fun forgetProfile(
         forgetAccount(context, settings, watchedStore, deleteDownloads)
         return
     }
-    runCatching { Td.clearMediaCache() }
-    runCatching { Td.renewDatabaseMarker() }
+    val _ = runCatching { Td.clearMediaCache() }
+    val _ = runCatching { Td.renewDatabaseMarker() }
     if (deleteDownloads) {
         withContext(Dispatchers.IO) { runCatching { LocalDownloads.deleteAll(settings) } }
     }
-    runCatching { settings.clearAccountData(keepDownloads = !deleteDownloads) }
-    runCatching { watchedStore.clear() }
-    runCatching { watchedStore.watchLater.clear() }
-    runCatching { BookmarkStore(context).clear() }
-    runCatching { com.tmplayer.data.SavedMessagesBackup.forgetFiles() }
+    val _ = runCatching { settings.clearAccountData(keepDownloads = !deleteDownloads) }
+    val _ = runCatching { watchedStore.clear() }
+    val _ = runCatching { watchedStore.watchLater.clear() }
+    val _ = runCatching { BookmarkStore(context).clear() }
+    val _ = runCatching { com.tmplayer.data.SavedMessagesBackup.forgetFiles() }
 }
 
 /**
@@ -86,8 +88,8 @@ suspend fun forgetProfile(
  * the old session's own goes: TDLib's media cache, and the cold start snapshot of its chats.
  */
 suspend fun forgetSession(settings: SettingsStore) {
-    runCatching { Td.clearMediaCache() }
+    val _ = runCatching { Td.clearMediaCache() }
     // Telegram ended the session: the database it signs in to next is a new one (HX88).
-    runCatching { Td.renewDatabaseMarker() }
-    runCatching { settings.clearColdStartSnapshots() }
+    val _ = runCatching { Td.renewDatabaseMarker() }
+    val _ = runCatching { settings.clearColdStartSnapshots() }
 }

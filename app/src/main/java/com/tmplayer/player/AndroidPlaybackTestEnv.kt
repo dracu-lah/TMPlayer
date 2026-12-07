@@ -121,10 +121,10 @@ class AndroidPlaybackTestEnv(
     override suspend fun discardFetched(c: PlaybackTestSession.Candidate) {
         val media = sources[c.id]?.media ?: return
         val client = client() ?: return
-        runCatching { client.cancelDownloadFile(media.fileId, onlyIfPending = false) }
+        val _ = runCatching { client.cancelDownloadFile(media.fileId, onlyIfPending = false) }
         // Only what the test brought: a file that had bytes already (the watch cache) is not ours to delete.
         if ((priorBytes.remove(c.id) ?: 0L) == 0L && !OfflineDownloads.isDownloading(media.fileId)) {
-            runCatching { client.deleteFile(media.fileId) }
+            val _ = runCatching { client.deleteFile(media.fileId) }
         }
     }
 

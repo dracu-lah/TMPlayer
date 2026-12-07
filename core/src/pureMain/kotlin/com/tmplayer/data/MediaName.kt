@@ -122,7 +122,7 @@ object MediaName {
         if (fromName.isEpisode) return fromName
         val line = caption?.lineSequence()?.map { it.trim() }?.firstOrNull { it.isNotEmpty() }
             ?: return fromName
-        val fromCaption = read(line, maxYear).parsed
+        val fromCaption = read(bounded(line), maxYear).parsed
         if (!fromCaption.isEpisode) return fromName
         val nameTitle = fromName.title.takeIf { fileName.isNotBlank() }.orEmpty()
         return fromCaption.copy(
@@ -258,7 +258,7 @@ object MediaName {
         if (fileName.isBlank()) return null
         val tidy = clean(spaced(stripDecoration(stripExtension(fileName))))
         val parsed = parse(fileName, caption, maxYear)
-        val release = parsed.year != null || parsed.isEpisode || EpisodeCopies.markers(fileName).isNotEmpty() ||
+        val release = parsed.year != null || parsed.isEpisode || EpisodeCopies.markers(bounded(fileName)).isNotEmpty() ||
             endsInTags(tidy) || parsed.part != null || parsed.extra != null || SHORT_LANGUAGE.containsMatchIn(tidy) ||
             (HARD_TAGS.find(tidy)?.range?.first ?: 0) > 0 ||
             (CAST_BRACKET.find(tidy)?.range?.first ?: 0) > 0
@@ -286,7 +286,7 @@ object MediaName {
     /** What [read] found, with the title left empty when nothing came before the first marker. */
     private class Read(val parsed: ParsedName, val whole: String)
 
-    private fun read(text: String, maxYear: Int): Read {
+    private fun read(text: String, maxYear: Int, depth: Int = 0): Read {
         val stripped = stripDecoration(text)
         // Separators are interchangeable: the same release shows up dot-separated on one tracker
         // and space-separated on another.
@@ -310,11 +310,12 @@ object MediaName {
         // first and the title after it. Nothing stands before the code, so the cut below would leave
         // an empty title and every episode would stand alone. Read what follows the leading codes as
         // the name and keep the codes as the season and episode.
-        if (episode != null && episode.at == 0 && episode.number != null) {
+        // Only a few levels deep: "Cap 1 Cap 1 Cap 1 ..." would otherwise read its tail again and again until the stack ran out.
+        if (episode != null && episode.at == 0 && episode.number != null && depth < MAX_CODE_DEPTH) {
             val after = leadingCodesEnd(normalised)
             val rest = if (after > 0) clean(normalised.substring(after)) else ""
             if (rest.isNotEmpty()) {
-                val inner = read(rest, maxYear)
+                val inner = read(rest, maxYear, depth + 1)
                 if (inner.parsed.title.isNotBlank() && !inner.parsed.isEpisode && inner.parsed.extra == null) {
                     return Read(
                         inner.parsed.copy(
@@ -533,7 +534,8 @@ object MediaName {
      */
     private fun findEpisode(text: String, fansub: Boolean = false): Episode? {
         PAIRED_EPISODE.asSequence()
-            .mapNotNull { it.find(text) }
+            // "2x4 wood": a one digit episode needs a title in front of it, or it is a measure.
+            .mapNotNull { form -> form.findAll(text).firstOrNull { !(it.range.first == 0 && SINGLE_DIGIT_X.matches(it.value)) } }
             .minByOrNull { it.range.first }
             ?.let {
                 val number = it.groupValues[2].toIntOrNull()
@@ -561,14 +563,17 @@ object MediaName {
                 return Episode(season = null, number = null, at = span.range.first, seasonEnd = to, seasonFrom = from)
             }
         }
-        val season = SEASON_ONLY.find(text)
         val range = EPISODE_RANGE.find(text)
-        val number = range ?: EPISODE_ONLY.find(text) ?: DASHED_EPISODE.find(text)?.takeUnless { notAnEpisode(it, text) }
+        val word = EPISODE_ONLY.find(text)
+        val season = SEASON_ONLY.find(text) ?: if (word != null) T_SEASON.find(text) else null
+        val number = range ?: word ?: DASHED_EPISODE.find(text)?.takeUnless { notAnEpisode(it, text) }
         if (season == null && number == null) {
             // The forms only an anime's files take: a special, one digit after a fansub's dash, "123v2".
-            val anime = AnimeName.find(text, fansub) ?: return null
-            return Episode(anime.season, anime.number, anime.at, last = rangeAfter(text, anime.end, anime.number))
+            val anime = AnimeName.find(text, fansub)
+            if (anime != null) return Episode(anime.season, anime.number, anime.at, last = rangeAfter(text, anime.end, anime.number))
+            return unmarkedEpisode(text)
         }
+        if (season != null && number == null) codedEpisode(text, season)?.let { return it }
         val first = number?.groupValues?.get(1)?.toIntOrNull()
         val last = range?.groupValues?.get(2)?.toIntOrNull()?.takeIf { last -> first != null && last > first }
         return Episode(
@@ -578,6 +583,36 @@ object MediaName {
             // "Ep 1~4", "Ep 1 to 4", "Ep 1, 2, 3": the codes after the first, where the name has them.
             last = if (first == null || number == null) null else rangeAfter(text, number.range.last + 1, last ?: first) ?: last,
         )
+    }
+
+    /**
+     * "Harbour Notes 1-03": a season digit, a hyphen and a zero padded two digit episode, read only
+     * after a title and before the release tags. Anything looser, "1-10" (lessons 1 to 10), "3-16"
+     * or "101", stays part of the title. A bare "E05" is left to [looseEpisode], which takes it only
+     * where the chat's other files already name the show.
+     */
+    private fun unmarkedEpisode(text: String): Episode? {
+        val tagAt = TAGS.find(text)?.range?.first ?: text.length
+        val match = HYPHEN_EPISODE.find(text) ?: return null
+        if (match.range.first == 0 || match.range.first >= tagAt) return null
+        val number = match.groupValues[2].toIntOrNull() ?: return null
+        return Episode(season = match.groupValues[1].toIntOrNull(), number = number, at = match.range.first)
+    }
+
+    /**
+     * "Harbour Notes S2 205": three digits are a season and an episode only where the season is
+     * written beside them and is the first digit, and before the release tags (a "720" or an
+     * "x264" never counts). Null otherwise, so "Harbour Notes 101" alone is a title.
+     */
+    private fun codedEpisode(text: String, season: MatchResult): Episode? {
+        val value = season.groupValues[1].toIntOrNull() ?: return null
+        val tagAt = TAGS.find(text)?.range?.first ?: text.length
+        val match = CODED_EPISODE.findAll(text, season.range.last + 1)
+            .firstOrNull { it.range.first < tagAt && it.groupValues[1].toIntOrNull() == value && it.groupValues[2] != "00" && it.value != "264" && it.value != "265" }
+            ?: return null
+        if (match.range.first > 0 && !text[match.range.first - 1].isWhitespace()) return null
+        val number = match.groupValues[2].toIntOrNull() ?: return null
+        return Episode(season = value, number = number, at = season.range.first)
     }
 
     /**
@@ -601,6 +636,26 @@ object MediaName {
         return last
     }
 
+    private const val MAX_CODE_DEPTH = 4
+
+    /**
+     * The most of a name (a file name, or the first line of a caption) that is read: the first
+     * [MAX_NAME_CHARS] characters. Reading cost grows with the length (about 1 s for a name of
+     * 100,000 characters), so a hostile name (a caption pasted whole, a name built to be slow) could
+     * hold a chat's whole listing up. No real name comes near it: file systems stop a file name at
+     * 255 characters, release names with every tag run about 100 to 200, and the title, year and
+     * episode all stand at the front. Whatever lies past the cut is ignored, not an error, and a
+     * name this long or shorter is read exactly as written. The same bound [languageHints] puts on a
+     * chat's title.
+     */
+    const val MAX_NAME_CHARS = 300
+
+    /** [text] cut to its first [MAX_NAME_CHARS] characters, never in the middle of a surrogate pair. */
+    private fun bounded(text: String): String {
+        if (text.length <= MAX_NAME_CHARS) return text
+        val end = if (text[MAX_NAME_CHARS - 1].isHighSurrogate()) MAX_NAME_CHARS - 1 else MAX_NAME_CHARS
+        return text.substring(0, end)
+    }
     private const val MAX_RANGE_STEPS = 60
     private const val RANGE_WINDOW = 40
     private const val MAX_EPISODE = 999
@@ -916,7 +971,8 @@ object MediaName {
         return text
     }
 
-    private fun stripExtension(whole: String): String {
+    private fun stripExtension(name: String): String {
+        val whole = bounded(name)
         // A byte piece's suffix first ("Name.mkv.001", "Name.part007"): the name is its base's,
         // and a "part007" left in would read as a piece of a film cut into parts, or as a lesson.
         // Only a name that is surely a piece: "Name.part001.mkv" may be a whole file, "Part 1" of
@@ -1097,6 +1153,13 @@ object MediaName {
         // Not "DDP5.1x265": an audio layout glued to the codec (x264, x265) is no season and episode.
         Regex("""\b(\d{1,2})x(?!26[45]\b)(\d{1,3})\b""", RegexOption.IGNORE_CASE),
         Regex("""\bseason\s?(\d{1,2})\s?episode\s?(\d{1,3})\b""", RegexOption.IGNORE_CASE),
+        // Spanish and Portuguese: "T1 E1", "T01E02", "T2.E10". The T has to have its E, so "T2 Trainspotting" stays a title.
+        Regex("""\bt(\d{1,2})[\s.-]?e(\d{1,3})\b""", RegexOption.IGNORE_CASE),
+        // "Temporada 2 Episodio 5", "Temporada 2 - Capitulo 05", "Temp 3 Cap 7", "Temporada 1 Ep. 4".
+        Regex(
+            """\btemp(?:orada)?\.?\s?(\d{1,2})[\s.,:-]{0,3}(?:ep(?:isode|isodio|is[\u00F3o]dio)?|cap(?:[\u00EDi]tulo)?)\.?[\s-]?(\d{1,3})\b""",
+            RegexOption.IGNORE_CASE,
+        ),
     )
 
     /**
@@ -1110,14 +1173,28 @@ object MediaName {
     /** A bracketed group name at the very front, before any title. Never a year. */
     private val GROUP_TAG = Regex("""^\s*\[(?!\s*(?:19|20)\d{2}\s*\])[^\]]{1,40}\]\s*""")
 
-    private val SEASON_ONLY = Regex("""\b(?:s|season\s?)(\d{1,2})\b""", RegexOption.IGNORE_CASE)
+    private val SEASON_ONLY = Regex("""\b(?:s|season\s?|temporada\s?)(\d{1,2})\b""", RegexOption.IGNORE_CASE)
 
     /**
      * The word has to be there. A bare "E04" is too easy to find inside a title, and guessing
      * wrong turns a standalone video into episode four of a series that does not exist.
      * "Capítulo 80" and "Capitulo 80" (Spanish, the soap channels) and "Episodio 4" count as the word.
      */
-    private val EPISODE_ONLY = Regex("""\b(?:ep(?:isode|isodio|i|s)?|cap[ií]tulo)[\s-]?(\d{1,3})\b""", RegexOption.IGNORE_CASE)
+    private val EPISODE_ONLY = Regex(
+        """\b(?:ep(?:isode|isodio|is[\u00F3o]dio|i|s)?|cap(?:[\u00EDi]tulo)?)\.?[\s-]?(\d{1,3})\b""",
+        RegexOption.IGNORE_CASE,
+    )
+
+    /** "T3", a Spanish season, read as one only beside an episode word ("T3 Cap 4"), never alone. */
+    private val SINGLE_DIGIT_X = Regex("""\d{1,2}x\d""", RegexOption.IGNORE_CASE)
+
+    private val T_SEASON = Regex("""\bt(\d{1,2})\b""", RegexOption.IGNORE_CASE)
+
+    /** "Harbour Notes 1-03": one digit, a hyphen and a zero padded two. "1-10" is a range of lessons, not an episode. */
+    private val HYPHEN_EPISODE = Regex("""(?<![\d-])([1-9])-(0[1-9])(?![\d-])""")
+
+    /** "101": a season digit and two for the episode, read only where a season is written beside it. */
+    private val CODED_EPISODE = Regex("""(?<![\d.])([1-9])(\d{2})(?![\d.pPiIkKxX])""")
 
     /**
      * A combined range of episodes in one file, "EP(29-32)", "Ep 29-32": the first and the last

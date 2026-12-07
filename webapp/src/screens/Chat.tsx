@@ -3,8 +3,9 @@ import { A, useNavigate, useParams, useSearchParams } from '@solidjs/router'
 import { Cancel01Icon, InformationCircleIcon, RefreshIcon, Search01Icon, StarIcon } from '@hugeicons/core-free-icons'
 import { api, call, errorText } from '../tg/rpc'
 import { onBackOnline } from '../net'
-import { t } from '../i18n'
-import { chatPref, progress as readProgress, setChatPref, settings, setSetting, setStarred, starredIds } from '../store'
+import { formatNumber, t } from '../i18n'
+import { chatTotalsLine } from './chatTotals'
+import { chatPref, progress as readProgress, setChatPref, settings, setSizeLimits, setStarred, starredIds } from '../store'
 import { copiesTick } from '../copies'
 import { form } from '../form'
 import { Icon } from '../ui/Icon'
@@ -254,6 +255,10 @@ export function Chat() {
     onCleanup(() => clearTimeout(waitTimer))
 
     const title = () => (page() ? chatName(page()!) : '')
+    const totalsLine = () => {
+        const p = page()
+        return p && !view().query ? chatTotalsLine(p.lengths, p.hiddenBySize, p.done, t, formatNumber) : null
+    }
     // The tab's title names the chat while it is open (ui/pageTitle.ts).
     createEffect(() => setPageName(title()))
     onCleanup(() => setPageName(null))
@@ -299,18 +304,22 @@ export function Chat() {
         setSearch({ q: undefined }, { replace: true })
     }
 
-    // "Hide small clips" (the Sort menu's switch) on: the saved floor is the clip floor, and "Show them" is not in force.
-    const hidesSmall = () => !showAll() && sizeLimits() !== undefined && settings().sizeMin === sizeLimits()!.clipMin
-    const setHideSmall = (on: boolean) => {
+    // "Hide small clips" (the Sort menu's switch) on: the saved floor is the clip floor or higher, and "Show them" is not in force.
+    const hidesSmall = () => !showAll() && sizeLimits() !== undefined && settings().sizeMin >= sizeLimits()!.clipMin
+    const setHideSmall = async (on: boolean) => {
         const clip = sizeLimits()?.clipMin
         if (clip === undefined) return
-        if (on && showAll() && settings().sizeMin === clip) setShowAll(false)
-        else {
+        if (on && showAll() && settings().sizeMin >= clip) {
             setShowAll(false)
-            setSetting('sizeMin', on ? clip : 0)
+            return
         }
+        setShowAll(false)
+        // The same write as Settings' switch: the floor kept at 50 MB or higher, Any size (0) off; refused with a plain line when it would not be below the largest.
+        const next = await api.sizeClipSwitch(settings().sizeMin, settings().sizeMax, on)
+        if (next.refusal) showToast({ text: next.refusal })
+        else setSizeLimits({ sizeMin: next.stored })
     }
-    // A floor chosen before the switch (or a ceiling), kept working: one line in the menu with a Reset.
+    // A floor chosen beyond the switch's (or a ceiling), kept working: one line in the menu with a Reset.
     const custom = () => {
         const l = sizeLimits()
         if (!l) return false
@@ -323,8 +332,7 @@ export function Chat() {
     )
     const resetLimits = () => {
         setShowAll(false)
-        setSetting('sizeMin', 0)
-        setSetting('sizeMax', sizeLimits()?.ceiling ?? settings().sizeMax)
+        setSizeLimits({}, true)
     }
     const sortMenu = (cell?: boolean) => (
         <SortMenu
@@ -473,6 +481,10 @@ export function Chat() {
             <Show when={page()?.selfDestructing}>
                 <p class="notice muted small">{t('grid.self_destructing_hidden', { count: page()!.selfDestructing })}</p>
             </Show>
+            {/* The chat's count and length (the apps' ChatTotals): the videos inside the size limits, not while words are searched. */}
+            <Show when={totalsLine()}>
+                {(line) => <p class="notice muted small chat-totals" role="status">{line()}</p>}
+            </Show>
             {/* The chat's filters in force (U6): what they hide, with Show them, Keep looking and Clear filter; every video hidden gets the empty state in the grid's place. */}
             <Show when={state() === 'shown-all' || state() === 'hides-some' || ((page()?.unknown ?? 0) > 0 && state() === 'on')}>
                 <div class="filter-note" role="status">
@@ -551,7 +563,16 @@ export function Chat() {
                 <details class="archives">
                     <summary>{t('grid.archives_heading', { count: page()!.archives.length })}</summary>
                     <ul>
-                        <For each={page()!.archives}>{(name) => <li>{name}</li>}</For>
+                        <For each={page()!.archives}>
+                            {(row) => (
+                                <li title={row.reason}>
+                                    <Show when={row.badge}>
+                                        <span class="archive-mark">{row.badge}</span>{' '}
+                                    </Show>
+                                    {row.name}
+                                </li>
+                            )}
+                        </For>
                     </ul>
                 </details>
             </Show>

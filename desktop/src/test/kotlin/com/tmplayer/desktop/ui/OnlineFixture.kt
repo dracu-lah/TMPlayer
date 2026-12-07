@@ -24,9 +24,9 @@ object OnlineFixture {
         val store = OnlineSubtitlesStore(File(dir, "account.properties"))
         val now = System.currentTimeMillis()
         when (state) {
-            "signed_in", "unavailable" -> store.update { it.copy(username = "filmfan", token = "promo", allowed = 20, remaining = 17) }
-            "quota" -> store.update { it.copy(username = "filmfan", token = "promo", allowed = 20, remaining = 0, resetAt = now + 5 * 3_600_000L) }
-            "expired" -> store.update { it.copy(username = "filmfan", expired = true, allowed = 20) }
+            "signed_in", "unavailable" -> store.update { it.copy(username = "videofan", token = "promo", allowed = 20, remaining = 17) }
+            "quota" -> store.update { it.copy(username = "videofan", token = "promo", allowed = 20, remaining = 0, resetAt = now + 5 * 3_600_000L) }
+            "expired" -> store.update { it.copy(username = "videofan", expired = true, allowed = 20) }
             "subdl" -> store.update { it.copy(subdlKey = "promo-subdl-key") }
         }
         val transport = HttpTransport { request ->

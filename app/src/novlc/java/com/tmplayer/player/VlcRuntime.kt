@@ -13,5 +13,5 @@ object VlcRuntime {
     val libraries: List<String> = emptyList()
 
     @Suppress("UNUSED_PARAMETER")
-    fun backend(context: Context, options: VlcOptions): VlcBackend? = null
+    fun backend(context: Context, options: VlcOptions): EngineBackend? = null
 }

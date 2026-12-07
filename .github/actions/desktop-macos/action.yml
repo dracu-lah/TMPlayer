@@ -60,7 +60,7 @@ runs:
         ditto desktop/build/compose/binaries/main-release/app/TMPlayer.app "$stage/TMPlayer.app"
         tiffutil -cathidpicheck desktop/packaging/macos/dmg-background.png \
           desktop/packaging/macos/dmg-background@2x.png -out "$RUNNER_TEMP/dmg-background.tiff"
-        python3 -m pip install --quiet --break-system-packages dmgbuild==1.6.7
+        python3 -m pip install --quiet --break-system-packages dmgbuild==2.0.0
         python3 -m dmgbuild -s desktop/packaging/macos/dmg-settings.py \
           -D app="$stage/TMPlayer.app" -D background="$RUNNER_TEMP/dmg-background.tiff" \
           -D icon=desktop/packaging/icons/tmplayer.icns \

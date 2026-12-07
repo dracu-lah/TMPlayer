@@ -69,7 +69,7 @@ fun interface EngineDownloader {
                 val open = connection ?: throw IOException("too many redirects for $url")
                 // A cancel breaks a read that is waiting on the network, not only the next loop.
                 val job = coroutineContext[kotlinx.coroutines.Job]
-                val unhook = job?.invokeOnCompletion { runCatching { open.disconnect() } }
+                val unhook = job?.invokeOnCompletion { val _ = runCatching { open.disconnect() } }
                 try {
                     open.inputStream.use { input ->
                         val buffer = ByteArray(BUFFER)
@@ -198,7 +198,7 @@ class EngineInstaller(
             if (e is CancellationException) Logger.i(TAG, "download cancelled") else Logger.w(TAG, "install failed: ${e.message}")
             throw if (e is IOException && isDiskFull(e)) EngineNoRoom(e.message ?: "disk full") else e
         } finally {
-            if (hooked) runCatching { Runtime.getRuntime().removeShutdownHook(cleanUp) }
+            if (hooked) { val _ = runCatching { Runtime.getRuntime().removeShutdownHook(cleanUp) } }
         }
     }
 
@@ -298,7 +298,7 @@ class EngineInstaller(
         if (!text.contains("\"${native.platform}\"")) throw IOException("build_meta.json is for another platform")
         if (com.tmplayer.desktop.os.OsInfo.isMac) {
             // What jcefmaven does after its own unpack; a file Java wrote carries no quarantine, so this is a courtesy.
-            runCatching { me.friwi.jcefmaven.impl.util.macos.UnquarantineUtil.unquarantine(staging) }
+            val _ = runCatching { me.friwi.jcefmaven.impl.util.macos.UnquarantineUtil.unquarantine(staging) }
         }
     }
 
@@ -313,8 +313,8 @@ class EngineInstaller(
 
     /** What an interrupted run left: the partial download and a half unpacked folder. */
     private fun sweep(place: File) {
-        runCatching { File(place, PART).delete() }
-        runCatching { File(place, STAGING).takeIf { it.exists() }?.deleteRecursively() }
+        val _ = runCatching { File(place, PART).delete() }
+        val _ = runCatching { File(place, STAGING).takeIf { it.exists() }?.deleteRecursively() }
     }
 
     /** Older builds in every place, and this build in a place no longer used: one copy on disk. */
@@ -324,7 +324,7 @@ class EngineInstaller(
             for (child in children) {
                 if (child.absoluteFile == keep.absoluteFile || !child.isDirectory) continue
                 // Only what TMPlayer put there: a folder with its own build_meta.json.
-                if (File(child, META).isFile) runCatching { child.deleteRecursively() }
+                if (File(child, META).isFile) { val _ = runCatching { child.deleteRecursively() } }
             }
         }
     }

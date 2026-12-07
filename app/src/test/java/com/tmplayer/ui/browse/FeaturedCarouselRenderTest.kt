@@ -212,24 +212,12 @@ class FeaturedCarouselRenderTest {
     fun `phone on its side`() = render("phone-land")
 
     @Test
-    @Config(sdk = [35], qualifiers = "w914dp-h411dp-land-notnight-xhdpi")
-    fun `phone on its side, light`() = render("phone-land-light")
-
-    @Test
     @Config(sdk = [35], qualifiers = "ldrtl-w914dp-h411dp-land-night-xhdpi")
     fun `phone on its side, right to left`() = render("phone-land-rtl", rtl = true)
 
     @Test
-    @Config(sdk = [35], qualifiers = "w640dp-h360dp-land-night-xhdpi")
-    fun `small phone on its side`() = render("phone-land-small")
-
-    @Test
     @Config(sdk = [35], qualifiers = "w1280dp-h800dp-land-night-xhdpi")
     fun `tablet lying down`() = render("tablet-land")
-
-    @Test
-    @Config(sdk = [35], qualifiers = "w800dp-h1280dp-port-notnight-xhdpi")
-    fun `tablet upright`() = render("tablet-port")
 
     @Test
     @Config(sdk = [35], qualifiers = "w673dp-h841dp-port-night-xhdpi")

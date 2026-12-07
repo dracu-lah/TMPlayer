@@ -191,7 +191,7 @@ fun TvConfirm(
             }
         }
 
-        LaunchedEffect(Unit) { runCatching { (focusField ?: if (focusConfirm) confirmFocus else cancelFocus).requestFocus() } }
+        LaunchedEffect(Unit) { val _ = runCatching { (focusField ?: if (focusConfirm) confirmFocus else cancelFocus).requestFocus() } }
     }
 }
 

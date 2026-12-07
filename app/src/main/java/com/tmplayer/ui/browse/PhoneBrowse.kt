@@ -18,6 +18,7 @@ import androidx.compose.material3.Scaffold
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
 import com.tmplayer.ui.components.TouchPullRefresh
+import com.tmplayer.data.KidsLock
 import com.tmplayer.data.WorkStatus
 import androidx.compose.ui.semantics.CustomAccessibilityAction
 import androidx.compose.ui.semantics.customActions
@@ -146,13 +147,19 @@ internal fun PhoneBrowse(
     LaunchedEffect(tab) { if (tab.onChatsPage) lastChats = BrowseSection.encode(tab) }
     // The search starts fresh after the app was away for more than two minutes, and when this state
     // was restored into a new process ([SearchLifetime]); a rotation or a quick switch keeps it.
+    // The filters stay: they are this device's (SRCH), with a Clear filters chip while one is on.
     SearchFreshness {
         searchOpen = false
         searchText = TextFieldValue()
         savedFilters = ""
-        search.setFilters(SearchFilters())
         search.setSort(SearchSort.BestMatch)
         search.type("")
+    }
+    // The filters this device kept, put back once, and kept again as they change.
+    LaunchedEffect(search) {
+        val kept = runCatching { settings.searchFilters.first() }.getOrNull()
+        if (kept != null && search.state.value.filters.isDefault) search.restoreFilters(kept)
+        search.onFiltersChanged = { chosen -> scope.launch { val _ = runCatching { settings.setSearchFilters(chosen) } } }
     }
 
     // Back after the process was stopped: the model is new, the saved filters are not.
@@ -186,6 +193,10 @@ internal fun PhoneBrowse(
     val recent by remember(settings) { settings.recentSearches }.collectAsState(initial = emptyList())
     val allowed by ChatGate.allowed.collectAsState()
     val keepsSearches by remember(settings) { settings.rememberSearches }.collectAsState(initial = true)
+    // The suggestions as you type read the recent searches too, never under the kids lock.
+    LaunchedEffect(recent, allowed, keepsSearches) {
+        search.recentSearches = if (allowed != null || !keepsSearches) emptyList() else recent
+    }
 
     var searchSeries by remember { mutableStateOf<Pair<Series, String>?>(null) }
     val titleOf: (Long) -> String = { id -> searchState.chats[id]?.title ?: chats.firstOrNull { it.id == id }?.title.orEmpty() }
@@ -271,11 +282,13 @@ internal fun PhoneBrowse(
                 onSubmit = { search.submit(searchText.text) },
                 onClose = { searchOpen = false },
                 fieldModifier = field,
-                chats = chats,
+                // The kids lock on the idle page too: its chats, starred chats and Continue watching
+                // only from the chats a child may open, whatever the lists above hand in.
+                chats = chats.filter { KidsLock.allows(allowed, it.id) },
                 favourites = favourites,
                 // A child's profile keeps no trail of what was looked for.
                 recentSearches = if (allowed != null || !keepsSearches) emptyList() else recent,
-                continueWatching = continueWatching,
+                continueWatching = continueWatching.filter { KidsLock.allows(allowed, it.chatId) },
                 continueArt = { record -> homeArt[SettingsStore.progressKey(record.chatId, record.messageId)] ?: record.toMediaItem() },
                 progress = { item -> watch.point(item)?.fraction },
                 onOpenChat = { chat -> search.remember(); onOpenChat(chat) },

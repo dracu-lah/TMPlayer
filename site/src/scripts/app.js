@@ -1151,6 +1151,18 @@ var tmT = (function () {
 (function () {
   'use strict';
 
+  /* The More menu closes on a press elsewhere and on Escape (a native <details> only closes on its
+     own summary). */
+  var more = document.querySelector('[data-nav-more]');
+  if (more) {
+    document.addEventListener('click', function (event) {
+      if (more.open && !more.contains(event.target)) { more.open = false; }
+    });
+    document.addEventListener('keydown', function (event) {
+      if (event.key === 'Escape' && more.open) { more.open = false; more.firstElementChild.focus(); }
+    });
+  }
+
   var button = document.getElementById('menu-btn');
   var panel = document.getElementById('site-nav');
   if (!button || !panel) { return; }
@@ -1871,9 +1883,12 @@ var tmT = (function () {
     pill.classList.add('is-on');
   }
 
-  Array.prototype.forEach.call(nav.querySelectorAll('a'), function (link) {
-    link.addEventListener('pointerenter', function (event) { if (event.pointerType === 'mouse') { moveTo(link); } });
-    link.addEventListener('focus', function () { moveTo(link); });
+  /* The bar's own entries: the page links and the More button (its summary, boxed by the details
+     around it). The links inside the More card are not in the bar and do not move the pill. */
+  Array.prototype.forEach.call(nav.querySelectorAll(':scope > a, :scope > .nav-more > summary'), function (link) {
+    var box = link.parentNode === nav ? link : link.parentNode;
+    link.addEventListener('pointerenter', function (event) { if (event.pointerType === 'mouse') { moveTo(box); } });
+    link.addEventListener('focus', function () { moveTo(box); });
   });
   nav.addEventListener('pointerleave', function () { pill.classList.remove('is-on'); });
   nav.addEventListener('focusout', function (event) {

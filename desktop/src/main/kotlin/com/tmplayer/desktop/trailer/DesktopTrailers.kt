@@ -120,7 +120,7 @@ class DesktopTrailers(
 
     /** The window went to the background (minimised): the trailer stops there. */
     fun pause() {
-        if (screen is TrailerScreen.Playing) runCatching { browser?.run(TrailerEmbed.PAUSE) }
+        if (screen is TrailerScreen.Playing) { val _ = runCatching { browser?.run(TrailerEmbed.PAUSE) } }
     }
 
     private fun apply(step: TrailerStep) {

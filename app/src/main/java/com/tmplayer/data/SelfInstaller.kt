@@ -316,7 +316,7 @@ object SelfInstaller {
             Logger.w(TAG, "Install session failed", e)
             return Outcome(SessionSteps.Step.Failed, e.message)
         } finally {
-            runCatching { context.unregisterReceiver(receiver) }
+            val _ = runCatching { context.unregisterReceiver(receiver) }
             // A session that ended by itself is already gone and this does nothing; one cut short
             // here (no answer, cancelled, a background question) must not linger.
             if (!finished) withContext(NonCancellable) { runCatching { installer.abandonSession(id) } }
@@ -332,16 +332,16 @@ object SelfInstaller {
         }
 
     private suspend fun refused(settings: SettingsStore) {
-        runCatching { settings.setUpdateSilentRefused(Build.VERSION.SDK_INT.toLong()) }
+        val _ = runCatching { settings.setUpdateSilentRefused(Build.VERSION.SDK_INT.toLong()) }
     }
 
     private suspend fun remember(settings: SettingsStore, release: Release, session: Boolean, foreground: Boolean) {
         val pending = UpdateRestart.Pending(release.version, System.currentTimeMillis(), session, foreground)
-        runCatching { settings.setUpdateInstalling(pending.encode()) }
+        val _ = runCatching { settings.setUpdateInstalling(pending.encode()) }
     }
 
     private suspend fun forget(settings: SettingsStore) {
-        runCatching { settings.setUpdateInstalling("") }
+        val _ = runCatching { settings.setUpdateInstalling("") }
     }
 
     /** The system installer's screen, for Android 6 to 11 and a session that died. */

@@ -48,13 +48,13 @@ class PlayCounts(
     /** Forgets every count: reporting turned off. */
     @Synchronized
     fun clear() {
-        runCatching { file.delete() }
+        val _ = runCatching { file.delete() }
     }
 
     /** The days still in the window, each with its counts; anything unreadable is left out. */
     private fun read(today: Long): MutableMap<Long, MutableMap<String, Int>> {
         val out = LinkedHashMap<Long, MutableMap<String, Int>>()
-        runCatching {
+        val _ = runCatching {
             if (!file.isFile || file.length() > MAX_FILE_BYTES) return out
             val days = JSONObject(file.readText()).optJSONArray("days") ?: return out
             for (i in 0 until minOf(days.length(), DAYS)) {
@@ -76,7 +76,7 @@ class PlayCounts(
     }
 
     private fun write(days: Map<Long, Map<String, Int>>) {
-        runCatching {
+        val _ = runCatching {
             file.parentFile?.mkdirs()
             val array = JSONArray()
             for ((day, counts) in days.entries.sortedByDescending { it.key }.take(DAYS)) {

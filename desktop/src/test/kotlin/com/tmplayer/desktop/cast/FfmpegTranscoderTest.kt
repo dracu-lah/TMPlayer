@@ -38,7 +38,7 @@ class FfmpegTranscoderTest {
 
         init {
             thread(isDaemon = true) {
-                runCatching {
+                val _ = runCatching {
                     pipe.write(stdout)
                     if (hang) destroyed.await(10, TimeUnit.SECONDS)
                     pipe.close()
@@ -55,7 +55,7 @@ class FfmpegTranscoderTest {
         override fun exitValue(): Int = exit
         override fun destroy() {
             destroyed.countDown()
-            runCatching { pipe.close() }
+            val _ = runCatching { pipe.close() }
         }
         override fun destroyForcibly(): Process = also { destroy() }
     }
@@ -199,7 +199,7 @@ class FfmpegTranscoderTest {
     fun `the picture passed through is tried once`() {
         var runs = 0
         val t = FfmpegTranscoder(ffmpeg, launcher = { runs++; FakeProcess(ByteArray(0), "Invalid data\n", 1) }, serve = { "u" to Served() })
-        runCatching { t.write(job(copy = true), ByteArrayOutputStream()) {} }
+        val _ = runCatching { t.write(job(copy = true), ByteArrayOutputStream()) {} }
         assertEquals(1, runs)
     }
 

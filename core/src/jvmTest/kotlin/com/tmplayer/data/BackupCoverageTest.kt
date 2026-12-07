@@ -26,6 +26,9 @@ class BackupCoverageTest {
         "downloads_migrated", "download_queue", "download_queue_db", "developer_options",
         // The brightness the player was left at: this device's screen (WP-27); the switch travels.
         "player_brightness",
+        // The one-time reset of the saved player rotation (user, 2026-12-07): a flag about this device's
+        // own stored choice, so it stays here.
+        "screen_orientation_reset_2026_12",
         // One video's own subtitle look ("This video only", WP-29): per video, this device.
         "substyle_",
         // Keep my place on all my devices: the Home question was shown, and when this device last synced.
@@ -50,11 +53,13 @@ class BackupCoverageTest {
         "scan_then_jump",
         // An interface size being tried (WP-10): the size before it, until Keep. A change in progress on this device.
         "ui_scale_tentative",
+        // The search page's filter chips (SRCH): how this screen is used on this device, never carried.
+        "search_filters",
         // Hints, walkthroughs and notices already seen.
         "device_card_dismissed", "device_hint_shown", "first_video_tip_dismissed", "online_meta_invite_seen",
         "online_meta_notice_dismissed", "player_hint_seen", "tv_browse_hint_seen", "setup", "tour",
         // The notifications and support steps after the first run: this device's, never carried (OnboardingSteps).
-        "onboarding_steps",
+        "onboarding_steps", "engine_step_seen",
         "hide_default_groups", "external_hint_seen",
         // The one-time hint registry (WP-68): hints are per device, so a restore neither silences nor repeats them.
         "hints_seen",
@@ -65,6 +70,11 @@ class BackupCoverageTest {
         "support_asked", "support_first_seen", "support_never", "support_recent", "support_snoozed_until",
         "support_supporter", "support_watches", "support_watch_ms", "support_asked_at", "support_windows",
         "support_nudged_at",
+        // The sponsor flow's shared clock (2026-12-07): the "Remind me" step, the setup's day 3, when
+        // the badge was earned, finished downloads, how often each place was shown, and the clock's
+        // version. All this device's, like the counters above.
+        "support_snooze_step", "support_armed_at", "support_supporter_since", "support_downloads",
+        "support_places", "support_clock",
         // Which video each starred chat had at the last new videos check, and whether the offer
         // after a star was made: this account on this device, started afresh on another.
         "new_video_seen", "new_video_offered",
@@ -93,6 +103,9 @@ class BackupCoverageTest {
         "engine_history",
         // What the remedy ladder learned per class of video (RL6): this device's decoders too.
         "remedy_memory",
+        // The engine sheet's picks per video and for the device, and the videos whose lag offer was
+        // dismissed (T9): what this device's decoders play well, never another's.
+        "engine_picks", "engine_device_pick", "lag_quiet",
         // Title reports (N1): which pairs this device sent or was asked about, and the few waiting
         // for a connection. File names the viewer agreed to send from this device, never carried to another.
         "title_ledger",

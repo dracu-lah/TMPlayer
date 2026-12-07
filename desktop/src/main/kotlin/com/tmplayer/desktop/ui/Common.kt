@@ -467,7 +467,7 @@ fun ConfirmDialog(
             TextButton(onClick = onDismiss, modifier = Modifier.focusRequester(cancelFocus)) { Text(cancelLabel ?: s.commonCancel) }
         },
     )
-    LaunchedEffect(Unit) { runCatching { (if (focusConfirm) confirmFocus else cancelFocus).requestFocus() } }
+    LaunchedEffect(Unit) { val _ = runCatching { (if (focusConfirm) confirmFocus else cancelFocus).requestFocus() } }
 }
 
 /** A chat's picture, or its first letter on the chat's own colour while there is none (HX30 a). */

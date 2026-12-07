@@ -50,8 +50,11 @@ class BooksMatchStoresTest {
         val kv = DataStoreKeyValueStore(file)
         val book = SettingsBook(kv)
         val mb = SizeFilter.MB
-        // The default until 2026-11 was never a choice, so a stored 400 MB is "not set".
-        for ((stored, shown) in listOf(400 * mb to 0L, 0L to 0L, 50 * mb to 50 * mb, 700 * mb to 700 * mb, 1024 * mb to 1024 * mb)) {
+        // Nothing stored is "never set", and so is the old implicit 400 MB of before 2026-11: both read the
+        // default 50 MB. 0 is "Any size" chosen on purpose; 50 MB and others chosen on purpose stay.
+        assertEquals(SizeFilter.CLIP_MIN, store.minSizeBytes.first())
+        assertEquals(SizeFilter.CLIP_MIN, book.minSizeBytes.first())
+        for ((stored, shown) in listOf(400 * mb to 50 * mb, 0L to 0L, -3L to 50 * mb, 50 * mb to 50 * mb, 700 * mb to 700 * mb, 1024 * mb to 1024 * mb)) {
             kv.edit { it["min_size_bytes"] = stored }
             assertEquals("store reads $stored", shown, store.minSizeBytes.first())
             assertEquals("book reads $stored", shown, book.minSizeBytes.first())
@@ -59,11 +62,13 @@ class BooksMatchStoresTest {
         kv.edit { it["max_size_bytes"] = 2048 * mb }
         assertEquals(2048 * mb, store.maxSizeBytes.first())
         assertEquals(2048 * mb, book.maxSizeBytes.first())
-        // Reset removes both, so every video is listed again.
+        // Reset removes both: 50 MB and No limit again.
         store.resetSizeLimits()
-        assertEquals(0L, book.minSizeBytes.first())
+        assertEquals(SizeFilter.CLIP_MIN, book.minSizeBytes.first())
         assertEquals(SizeFilter.CEILING, book.maxSizeBytes.first())
-        // The clip switch writes 50 MB and nothing else; off removes the key.
+        // The clip switch writes 50 MB and nothing else; off writes 0, Any size, which is not the default.
+        store.setHideSmallClips(false)
+        assertEquals(0L, book.minSizeBytes.first())
         book.setHideSmallClips(true)
         assertEquals(SizeFilter.CLIP_MIN, store.minSizeBytes.first())
         store.setHideSmallClips(false)
@@ -76,6 +81,50 @@ class BooksMatchStoresTest {
         assertEquals(300 * mb, store.minSizeBytes.first())
         book.setHideSmallClips(false)
         assertEquals(0L, store.minSizeBytes.first())
+    }
+
+    @Test
+    fun `the size limit rows write the same in both stores and refuse a smallest above the largest`() = runBlocking {
+        val file = WatchedStore.openDataStore(dir.resolve("settings-limits.preferences_pb"))
+        val store = SettingsStore(file)
+        val kv = DataStoreKeyValueStore(file)
+        val book = SettingsBook(kv)
+        val mb = SizeFilter.MB
+        val gb = SizeFilter.GB
+
+        assertTrue(store.setMinSizeBytes(100 * mb).accepted)
+        assertTrue(book.setMaxSizeBytes(2 * gb).accepted)
+        for (reader in listOf(store.minSizeBytes, book.minSizeBytes)) assertEquals(100 * mb, reader.first())
+        for (reader in listOf(store.maxSizeBytes, book.maxSizeBytes)) assertEquals(2 * gb, reader.first())
+
+        // A smallest not below the largest, and a largest not above the smallest: refused, nothing written.
+        val tooHigh = store.setMinSizeBytes(2 * gb)
+        assertFalse(tooHigh.accepted)
+        assertTrue(tooHigh.refusal!!.isNotBlank())
+        assertEquals(100 * mb, book.minSizeBytes.first())
+        val tooLow = book.setMaxSizeBytes(50 * mb)
+        assertFalse(tooLow.accepted)
+        assertEquals(2 * gb, store.maxSizeBytes.first())
+        // The switch raises a floor under 50 MB to 50 MB, and is refused as well when the largest is below that.
+        assertTrue(store.setMinSizeBytes(0).accepted)
+        assertTrue(store.setHideSmallClips(true).accepted)
+        assertEquals(SizeFilter.CLIP_MIN, book.minSizeBytes.first())
+        assertTrue(store.setMaxSizeBytes(0).accepted)
+        assertEquals(SizeFilter.CEILING, book.maxSizeBytes.first())
+        assertTrue(book.setMaxSizeBytes(gb).accepted)
+        assertTrue(book.setMinSizeBytes(500 * mb).accepted)
+        assertFalse(store.setMinSizeBytes(gb).accepted)
+
+        // Any size is stored as 0 (it is not the default); No limit removes the key (it is).
+        assertTrue(store.setMinSizeBytes(0).accepted)
+        assertTrue(book.setMaxSizeBytes(SizeFilter.CEILING).accepted)
+        assertEquals(0L, kv.snapshot()["min_size_bytes"])
+        assertEquals(null, kv.snapshot()["max_size_bytes"])
+        // Garbage clamps: negative is Any size, nonsense is No limit.
+        assertTrue(store.setMinSizeBytes(-9).accepted)
+        assertTrue(book.setMaxSizeBytes(Long.MIN_VALUE).accepted)
+        assertEquals(0L, store.minSizeBytes.first())
+        assertEquals(SizeFilter.CEILING, store.maxSizeBytes.first())
     }
 
     @Test
@@ -96,15 +145,16 @@ class BooksMatchStoresTest {
         book.setPureBlack(true)
         assertTrue(store.pureBlack.first())
 
-        assertEquals("every video by default", 0L, store.minSizeBytes.first())
+        assertEquals("50 MB by default", SizeFilter.CLIP_MIN, store.minSizeBytes.first())
         assertEquals(store.minSizeBytes.first(), book.minSizeBytes.first())
         store.setHideSmallClips(true)
         assertEquals(SizeFilter.CLIP_MIN, store.minSizeBytes.first())
         assertEquals(store.minSizeBytes.first(), book.minSizeBytes.first())
-        book.setHideSmallClips(true)
+        book.setHideSmallClips(false)
+        assertEquals(0L, store.minSizeBytes.first())
         book.resetSizeLimits()
         store.resetSizeLimits()
-        assertEquals(0L, store.minSizeBytes.first())
+        assertEquals(SizeFilter.CLIP_MIN, store.minSizeBytes.first())
         assertEquals(store.minSizeBytes.first(), book.minSizeBytes.first())
         assertEquals(SizeFilter.CEILING, store.maxSizeBytes.first())
         book.setVideoSort(5L, VideoSort.entries.last())

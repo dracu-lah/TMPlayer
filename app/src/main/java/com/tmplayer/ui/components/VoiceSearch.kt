@@ -64,7 +64,7 @@ fun rememberVoiceSearch(
                 }
                 // A missing recogniser at this point means it was uninstalled since the probe;
                 // swallowing it keeps a dead mic button from taking the whole screen down.
-                runCatching { launcher.launch(intent) }
+                val _ = runCatching { launcher.launch(intent) }
             }
         }
     }

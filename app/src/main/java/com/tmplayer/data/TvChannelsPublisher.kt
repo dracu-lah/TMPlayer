@@ -172,7 +172,7 @@ object TvChannelsPublisher {
     private fun ensureChannel(context: Context, channel: Channel, name: String, existing: ChannelRow?): Long? {
         if (existing != null) {
             if (existing.name != name) {
-                runCatching {
+                val _ = runCatching {
                     // profile-notifications: under publish's OutsideWrites.mayWriteNow, or a clear
                     context.contentResolver.update(
                         TvContract.buildChannelUri(existing.id),
@@ -276,7 +276,7 @@ object TvChannelsPublisher {
             val diff = TvChannels.diff(existing.mapValues { it.value.existing }, wanted)
             diff.delete.forEach { id ->
                 // profile-notifications: under publish's OutsideWrites.mayWriteNow, or a clear
-                runCatching { context.contentResolver.delete(TvContract.buildPreviewProgramUri(id), null, null) }
+                val _ = runCatching { context.contentResolver.delete(TvContract.buildPreviewProgramUri(id), null, null) }
             }
             val deleted = diff.delete.toHashSet()
             existing.values.filter { it.existing.rowId !in deleted }.mapNotNullTo(keptArt) { TvArt.artName(context, it.art) }
@@ -291,7 +291,7 @@ object TvChannelsPublisher {
                 val values = values(context, channelId, program, keptArt, budget)
                 if (values == null) {
                     // profile-notifications: under publish's OutsideWrites.mayWriteNow, or a clear
-                    runCatching { context.contentResolver.delete(TvContract.buildPreviewProgramUri(id), null, null) }
+                    val _ = runCatching { context.contentResolver.delete(TvContract.buildPreviewProgramUri(id), null, null) }
                     continue
                 }
                 // profile-notifications: under publish's OutsideWrites.mayWriteNow, or a clear

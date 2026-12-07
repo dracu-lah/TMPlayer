@@ -47,6 +47,9 @@ enum class SearchQuality(val tag: String?) {
 /** The order of the results. Only [BestMatch] is Telegram's question; the rest reorder what came back. */
 enum class SearchSort { BestMatch, Newest, BestQuality, Largest }
 
+/** Which cards the kind chip keeps: every card, the ones that are not a show's, or a show's episodes alone. */
+enum class SearchKind { All, Videos, Shows }
+
 /** The filter chips over the results. The defaults are what a search with no chip touched asks. */
 data class SearchFilters(
     val chatType: SearchChatType = SearchChatType.All,
@@ -55,15 +58,47 @@ data class SearchFilters(
     val hideSmall: Boolean = false,
     /** On by default: somebody looking for a video does not care which list its chat was filed in. */
     val includeArchived: Boolean = true,
+    /** Videos or shows only (SRCH, 2026-12-06): screens the answer, never asks Telegram again. */
+    val kind: SearchKind = SearchKind.All,
 ) {
     val isDefault: Boolean get() = this == SearchFilters()
 
     /** What changes the question put to Telegram, as opposed to what only screens its answer. */
     val serverSide: Pair<SearchChatType, Boolean> get() = chatType to includeArchived
+
+    /**
+     * The filters as one short line for the device's settings (remembered per device, SRCH):
+     * `kind,chatType,quality,hideSmall,includeArchived` by name. [decode] reads it back.
+     */
+    fun encode(): String = listOf(kind.name, chatType.name, quality.name, hideSmall, includeArchived).joinToString(",")
+
+    companion object {
+        /** The longest stored line read: anything longer is not ours. */
+        private const val MAX_STORED = 200
+
+        /**
+         * [stored] read back, each part on its own: an unknown or missing part keeps its default,
+         * so a line from an older or newer build, cut short or garbage, never throws and never
+         * hides results by accident. Null or blank is the defaults.
+         */
+        fun decode(stored: String?): SearchFilters {
+            if (stored.isNullOrBlank() || stored.length > MAX_STORED) return SearchFilters()
+            val parts = stored.split(',')
+            fun part(i: Int) = parts.getOrNull(i)?.trim().orEmpty()
+            val d = SearchFilters()
+            return SearchFilters(
+                kind = SearchKind.entries.firstOrNull { it.name == part(0) } ?: d.kind,
+                chatType = SearchChatType.entries.firstOrNull { it.name == part(1) } ?: d.chatType,
+                quality = SearchQuality.entries.firstOrNull { it.name == part(2) } ?: d.quality,
+                hideSmall = part(3).toBooleanStrictOrNull() ?: d.hideSmall,
+                includeArchived = part(4).toBooleanStrictOrNull() ?: d.includeArchived,
+            )
+        }
+    }
 }
 
 /** A client side filter that left nothing, named so the empty state can say which and offer to clear it. */
-enum class HidingFilter { Quality, SmallClips, ChatType, Archived }
+enum class HidingFilter { Quality, SmallClips, ChatType, Archived, Kind }
 
 /**
  * What was typed, read: the words to send Telegram, and a quality that acts as a filter.
@@ -279,6 +314,13 @@ object GlobalSearch {
     /** ... or until it has asked this many times. */
     const val FIRST_PAGES = 3
 
+    /**
+     * ... except that an answer with no card at all keeps asking until it has one or the search
+     * runs out: a page of nothing is not the end (chosen chats are read a window of them at a time,
+     * 125 windows for 1,000 chats), and "Nothing found" must mean every chat was read.
+     */
+    const val MAX_EMPTY_PAGES = 400
+
     /** No list grows past this: a search that matched a thousand files was not specific enough. */
     const val MAX_GROUPS = 300
 
@@ -301,6 +343,13 @@ object GlobalSearch {
         if (words.size > 1 && words.first().startsWith("@")) words = words.drop(1)
         return words.joinToString(" ") { it.removePrefix("@") }.trim().take(MAX_QUERY).trim()
     }
+
+    /**
+     * Whether [raw] is a pasted post or invite link and nothing else: [clean] tidies a link away to
+     * an empty query, so its answer is "Open this post" and no "Nothing found for ''" stands beside it.
+     */
+    fun isLinkOnly(raw: String): Boolean =
+        raw.length <= ChatSearch.MAX_LINK && clean(raw).isEmpty() && TelegramLinks.opensSomething(raw)
 
     /**
      * Whether [query] is worth asking Telegram: two characters, or one in a script that writes a
@@ -379,10 +428,10 @@ object GlobalSearch {
             // A show's card is where its match leads, ahead of a lone file matched to it.
             val online = identity.onlineKey(item)
             if (online != null) {
-                if (group.show != null) byOnline[online] = group else byOnline.getOrPut(online) { group }
+                if (group.show != null) byOnline[online] = group else { val _ = byOnline.getOrPut(online) { group } }
             }
             val film = if (group.show == null) SameTitle.filmKey(item) else null
-            if (film != null) byFilm.getOrPut(film) { group }
+            if (film != null) { val _ = byFilm.getOrPut(film) { group } }
         }
         building.filter { it.show == null }.forEach { group -> bucketOf(group.copies.first(), group.extra)?.let { buckets.getOrPut(it) { mutableListOf() } += group } }
         building.forEach { group -> group.copies.forEach { note(group, it) } }
@@ -616,8 +665,13 @@ object GlobalSearch {
      */
     fun filter(groups: List<ResultGroup>, filters: SearchFilters, query: SearchQuery? = null): List<ResultGroup> {
         val quality = filters.quality.takeIf { it != SearchQuality.Any } ?: query?.quality ?: SearchQuality.Any
-        if (quality == SearchQuality.Any && !filters.hideSmall) return groups
-        return groups.mapNotNull { group ->
+        val kinds = when (filters.kind) {
+            SearchKind.All -> groups
+            SearchKind.Videos -> groups.filter { it.show == null }
+            SearchKind.Shows -> groups.filter { it.show != null }
+        }
+        if (quality == SearchQuality.Any && !filters.hideSmall) return kinds
+        return kinds.mapNotNull { group ->
             val kept = group.copies.filter { copy ->
                 (quality.tag == null || qualityOf(copy) == quality.tag) &&
                     (!filters.hideSmall || SizeFilter.matches(copy.sizeBytes, SizeFilter.CLIP_MIN, SizeFilter.DEFAULT_MAX))
@@ -644,6 +698,7 @@ object GlobalSearch {
         return buildList {
             if (filters.quality != SearchQuality.Any && filter(groups, SearchFilters(quality = filters.quality)).isEmpty()) add(HidingFilter.Quality)
             if (filters.hideSmall && filter(groups, SearchFilters(hideSmall = true)).isEmpty()) add(HidingFilter.SmallClips)
+            if (filters.kind != SearchKind.All && filter(groups, SearchFilters(kind = filters.kind)).isEmpty()) add(HidingFilter.Kind)
             if (isEmpty() && filters.quality != SearchQuality.Any && filters.hideSmall) {
                 add(HidingFilter.Quality)
                 add(HidingFilter.SmallClips)
@@ -708,7 +763,7 @@ object GlobalSearch {
 
     /** Whether the first answer should ask for another page before it is shown as finished. */
     fun wantsMore(groups: Int, pagesAsked: Int, done: Boolean): Boolean =
-        !done && groups < FIRST_GROUPS && pagesAsked < FIRST_PAGES
+        !done && ((groups < FIRST_GROUPS && pagesAsked < FIRST_PAGES) || (groups == 0 && pagesAsked < MAX_EMPTY_PAGES))
 
     // ---- any film or show (HX41) ----------------------------------------------------------------
 

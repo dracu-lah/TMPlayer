@@ -23,7 +23,7 @@ internal object DevOptions {
     /** One click on the version line. */
     fun tap() {
         taps++
-        if (taps == TAPS) Background.scope.launch { runCatching { DesktopServices.settings.setDeveloperOptions(true) } }
+        if (taps == TAPS) Background.scope.launch { val _ = runCatching { DesktopServices.settings.setDeveloperOptions(true) } }
     }
 }
 

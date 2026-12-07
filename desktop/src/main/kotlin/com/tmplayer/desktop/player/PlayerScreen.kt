@@ -73,6 +73,7 @@ import com.tmplayer.data.ResumeRecord
 import com.tmplayer.data.ResumeRules
 import com.tmplayer.data.ResumeState
 import com.tmplayer.data.SettingsStore
+import com.tmplayer.player.VolumeWarning
 import com.tmplayer.desktop.os.UserDirs
 import com.tmplayer.data.TrackChoice
 import com.tmplayer.data.WatchedRecord
@@ -146,11 +147,14 @@ internal sealed interface Phase {
 }
 
 /** One flash of feedback over the picture; [id] restarts the animation for a repeat. */
-internal data class Flash(val kind: Kind, val text: String, val id: Long) {
+internal data class Flash(val kind: Kind, val text: String, val id: Long, val above: Boolean = false) {
     // No play or pause glyph: a pause brings the controls up, and their centre button's own
     // change is the answer to it (see PauseControls).
     enum class Kind { SeekBack, SeekForward, Text, Volume }
 }
+
+/** The volume warning line up over the picture ("Above 100%: ..."), gone after [holdMs]; [id] restarts it for a repeat. */
+internal data class VolumeWarnLine(val id: Long, val holdMs: Long)
 
 internal enum class MenuPage { Main, Audio, Subtitles, Speed, Shape, Sleep, Options, SubtitleStyle, Bookmarks, Copies, Stereo, ChatSubtitles, Chapters }
 
@@ -312,6 +316,10 @@ private class PlayerUi(
     // The free zoom over the picture shape (PictureZoom), and the size of the area the picture is
     // drawn in, which its pointer positions and its clamp are measured against.
     var zoom by mutableStateOf(PictureZoom.NONE)
+
+    /** Each video's zoom for as long as this player lives (T15): the next episode and back finds it as left. */
+    val zoomMemory = com.tmplayer.player.ZoomMemory()
+    var zoomKey: String? = null
     var videoBox by mutableStateOf(androidx.compose.ui.unit.IntSize.Zero)
 
     var attempt by mutableIntStateOf(0)
@@ -341,6 +349,8 @@ private class PlayerUi(
 
     var controlsUp by mutableStateOf(true)
     var activity by mutableLongStateOf(0L)
+    /** Where the pointer last moved to over the player; not state, nothing draws from it. */
+    var lastPointer: Offset? = null
     var overControls by mutableStateOf(false)
     var menu by mutableStateOf(MenuPage.entries.firstOrNull { it.name.equals(menuOpen, ignoreCase = true) }?.let { MenuAt(it, MenuAt.Anchor.Cursor, Offset(240f, 120f)) })
     var showDetails by mutableStateOf(detailsOpen)
@@ -353,6 +363,8 @@ private class PlayerUi(
     var showShortcuts by mutableStateOf(shortcutsOpen)
     var showEpisodes by mutableStateOf(episodesOpen)
     var flash by mutableStateOf<Flash?>(null)
+
+    var volumeWarn by mutableStateOf<VolumeWarnLine?>(null)
     var seekRun by mutableStateOf(0L to 0L) // (accumulated ms, last at)
     // Videos marked watched from this player. Their position is forgotten on the way out rather
     // than saved, or leaving would put them straight back into Continue watching (as on Android).
@@ -481,6 +493,8 @@ private class PlayerSession(
     val castTitle = ui.castTitle
     val engineBlocked = ui.engineBlocked
     var zoom by ui::zoom
+    val zoomMemory get() = ui.zoomMemory
+    var zoomKey by ui::zoomKey
     var videoBox by ui::videoBox
     var attempt by ui::attempt
     var phase by ui::phase
@@ -503,6 +517,7 @@ private class PlayerSession(
     var tdlibVersion by ui::tdlibVersion
     var controlsUp by ui::controlsUp
     var activity by ui::activity
+    var lastPointer by ui::lastPointer
     var overControls by ui::overControls
     var menu by ui::menu
     var showDetails by ui::showDetails
@@ -513,6 +528,45 @@ private class PlayerSession(
     var showShortcuts by ui::showShortcuts
     var showEpisodes by ui::showEpisodes
     var flash by ui::flash
+
+    // The volume above 100 per cent ([VolumeWarning]): with the boost on, full volume is 150 per cent of the file's own.
+    private val volumeRule = com.tmplayer.player.VolumeWarningRule()
+    var volumeWarn by ui::volumeWarn
+    private var volumeWarningOn = true
+    private var volumeWarningSeen = true
+
+    init {
+        playerScope.launch {
+            volumeWarningOn = runCatching { settings.volumeWarningNow() }.getOrDefault(true)
+            volumeWarningSeen = runCatching { settings.hintSeenNow(com.tmplayer.data.HintIds.VOLUME_WARNING) }.getOrDefault(true)
+        }
+    }
+
+    /**
+     * The heard level ([SeekMath.heardVolumePercent]) of the engine as it stands now, not of the status the screen
+     * last drew, so a press right after another sees what the last one did.
+     */
+    private fun heardNow(volume: Int? = null, boost: Boolean? = null, muted: Boolean? = null): Int {
+        val now = activeEngine.state.value
+        return SeekMath.heardVolumePercent(volume ?: now.volume, boost ?: now.volumeBoost, muted ?: now.muted)
+    }
+
+    /** The HUD's flash for a heard level: its figure, yellow from 101. */
+    private fun showHeardVolume(heard: Int) {
+        showFlash(Flash.Kind.Volume, L.messages.formatter.percent(heard / 100.0), above = VolumeWarning.isAbove(heard))
+    }
+
+    /** Say the warning when a volume change took the heard level from [before] to [after] over 100 per cent. */
+    private fun noteVolumeLevel(before: Int, after: Int) {
+        volumeRule.sync(before.toFloat())
+        val decision = volumeRule.observe(after.toFloat(), System.nanoTime() / 1_000_000L, enabled = volumeWarningOn, firstTime = !volumeWarningSeen)
+        if (!decision.show) return
+        volumeWarn = VolumeWarnLine(System.nanoTime(), decision.holdMs)
+        if (!volumeWarningSeen) {
+            volumeWarningSeen = true
+            playerScope.launch { val _ = runCatching { settings.markHintSeen(com.tmplayer.data.HintIds.VOLUME_WARNING) } }
+        }
+    }
     var seekRun by ui::seekRun
     val markedHere = ui.markedHere
     val watchedHere = ui.watchedHere
@@ -614,8 +668,8 @@ private class PlayerSession(
     val playerKeyNow get() = playerKeyNowState.value
 
     // ---- actions, as the body declared them -----------------------------------------------------
-    fun showFlash(kind: Flash.Kind, text: String = "") {
-        flash = Flash(kind, text, System.nanoTime())
+    fun showFlash(kind: Flash.Kind, text: String = "", above: Boolean = false) {
+        flash = Flash(kind, text, System.nanoTime(), above)
     }
 
     // ---- free zoom ---------------------------------------------------------------------------
@@ -640,7 +694,7 @@ private class PlayerSession(
     /** [next], held inside the picture, to mpv; [say] puts the figure up ("Zoom 135%"). */
     fun applyZoom(next: PictureZoom, say: Boolean) {
         val frame = zoomFrame()
-        val held = if (frame == null || !next.zoomed) PictureZoom.NONE else next.clampedTo(frame)
+        val held = if (frame == null || !next.changed) PictureZoom.NONE else next.clampedTo(frame)
         if (held != zoom) {
             zoom = held
             val (x, y) = frame?.let(held::mpvPan) ?: (0.0 to 0.0)
@@ -658,13 +712,13 @@ private class PlayerSession(
     }
 
     fun resetZoom(say: Boolean) {
-        if (!zoom.zoomed && !say) return
+        if (!zoom.changed && !say) return
         applyZoom(PictureZoom.NONE, say)
     }
 
     fun refocus() {
         navByKeyboard = false
-        runCatching { focus.requestFocus() }
+        val _ = runCatching { focus.requestFocus() }
     }
 
     /**
@@ -755,9 +809,11 @@ private class PlayerSession(
         if (!manual && m.incomplete) return
         val known = it.durationSec.takeIf { d -> d > 0 } ?: (durationMs / 1000).toInt().coerceAtLeast(0)
         val record = WatchedRecord.of(it.copy(durationSec = known), m.chatTitle, System.currentTimeMillis(), manual)
+        val versions = if (::copies.isInitialized) copies else emptyList()
         playerScope.launch {
-            runCatching {
-                store.markWatched(record)
+            val _ = runCatching {
+                // The episode as a whole: its other versions show watched too.
+                store.markWatched(record, copies = versions)
                 then()
             }
         }
@@ -793,7 +849,7 @@ private class PlayerSession(
             caption = it.caption,
         )
         playerScope.launch {
-            runCatching {
+            val _ = runCatching {
                 if (forget) settings.clearResumePosition(it.chatId, it.messageId, it, owner = accountOwner)
                 else settings.saveResumePosition(it.chatId, it.messageId, position, duration, description, owner = accountOwner)
             }
@@ -816,10 +872,10 @@ private class PlayerSession(
         if (copy.id == current.item.id) return
         val s = engine.state.value
         val from = s.durationMs.takeIf { it > 0 } ?: current.item.durationSec * 1000L
-        VideoCopies.carryOver(s.positionMs, from, copy.durationSec * 1000L)?.takeIf { it > 0 }?.let {
+        VideoCopies.carryFor(copy, s.positionMs, from, copy.durationSec * 1000L)?.takeIf { it > 0 }?.let {
             BookmarkJump.request(copy.chatId, copy.messageId, it)
         }
-        playerScope.launch { runCatching { settings.setCopyPick(copy) } }
+        playerScope.launch { val _ = runCatching { settings.setCopyPick(copy) } }
         CopyHandoff.offer(copies)
         switchTo(copy)
     }
@@ -936,10 +992,13 @@ private class PlayerSession(
 
     /** The menu's Volume boost: switched on the sound already playing, and kept for every video. */
     fun toggleVolumeBoost() {
-        val on = !status.volumeBoost
+        val on = !activeEngine.state.value.volumeBoost
+        val before = heardNow()
         engine.setVolumeBoost(on)
         showFlash(Flash.Kind.Text, if (on) L.playerVolumeBoostOn else L.playerVolumeBoostOff)
-        playerScope.launch { runCatching { settings.setVolumeBoost(on) } }
+        // Turning the boost on lifts a loud volume over 100 per cent: the same warning as a slider dragged past it.
+        noteVolumeLevel(before, heardNow(boost = on))
+        playerScope.launch { val _ = runCatching { settings.setVolumeBoost(on) } }
     }
 
     /**
@@ -962,7 +1021,7 @@ private class PlayerSession(
         val on = !status.nightMode
         engine.setNightMode(on)
         showFlash(Flash.Kind.Text, if (on) L.playerQuietLoudScenesOn else L.playerQuietLoudScenesOff)
-        playerScope.launch { runCatching { settings.setNightMode(on) } }
+        playerScope.launch { val _ = runCatching { settings.setNightMode(on) } }
     }
 
     /** The pill, or G: past the segment, which is then left alone for the rest of this playback. */
@@ -1009,7 +1068,7 @@ private class PlayerSession(
         }
         if (updated == trackChoice) return
         trackChoice = updated
-        playerScope.launch { runCatching { settings.setTrackChoice(seriesKey, updated) } }
+        playerScope.launch { val _ = runCatching { settings.setTrackChoice(seriesKey, updated) } }
     }
 
     fun selectTrack(type: TrackType, track: MediaTrack?) {
@@ -1044,7 +1103,7 @@ private class PlayerSession(
         showFlash(Flash.Kind.Text, SeekMath.speedLabel(value))
         // For the series, the course, the chat or the topic, not only this file: 1x forgets it.
         val scopes = speedScopes
-        playerScope.launch { runCatching { settings.rememberSpeed(scopes, value) } }
+        playerScope.launch { val _ = runCatching { settings.rememberSpeed(scopes, value) } }
     }
 
     fun setScale(scale: VideoScale) {
@@ -1054,20 +1113,36 @@ private class PlayerSession(
         showFlash(Flash.Kind.Text, scale.label)
         // A fixed shape is for this player only; the other three are kept for every video.
         heldShape[0] = scale.takeIf { it.fixed }
-        if (!scale.fixed) playerScope.launch { runCatching { settings.setVideoScale(scale.name) } }
+        if (!scale.fixed) playerScope.launch { val _ = runCatching { settings.setVideoScale(scale.name) } }
+    }
+
+    private var lastVolumeStepAt = 0L
+
+    /** A volume key or wheel notch: the volume, or on past 100 the Volume boost ([SeekMath.volumeMove]). */
+    fun volumeBy(delta: Int) {
+        val now = System.nanoTime() / 1_000_000L
+        val quiet = now - lastVolumeStepAt
+        lastVolumeStepAt = now
+        val move = SeekMath.volumeMove(status.volume, delta, status.volumeBoost, quiet)
+        val to = move.boostTo
+        if (to != null) toggleVolumeBoost() else setVolume(move.volume)
     }
 
     fun setVolume(value: Int) {
+        val before = heardNow()
         engine.setVolume(value)
         prefs.update { it.copy(volume = value, muted = if (value > 0) false else it.muted) }
-        showFlash(Flash.Kind.Volume, L.messages.formatter.percent(value / 100.0))
+        // The figure is what is heard: with the boost on, 100 on the slider is 150, and at once, not with the status.
+        val heard = heardNow(volume = value, muted = if (value > 0) false else null)
+        showHeardVolume(heard)
+        noteVolumeLevel(before, heard)
     }
 
     fun toggleMute() {
-        val muted = !status.muted
+        val muted = !activeEngine.state.value.muted
         engine.setMuted(muted)
         prefs.update { it.copy(muted = muted) }
-        showFlash(Flash.Kind.Volume, if (muted) L.playerMuted else L.messages.formatter.percent(status.volume / 100.0))
+        if (muted) showFlash(Flash.Kind.Volume, L.playerMuted, above = false) else showHeardVolume(heardNow(muted = false))
     }
 
     /**
@@ -1081,7 +1156,7 @@ private class PlayerSession(
         val message = item.messageId
         val delays = engine.state.value.delays
         playerScope.launch(start = CoroutineStart.UNDISPATCHED) {
-            runCatching { settings.setSyncDelays(chat, message, delays) }
+            val _ = runCatching { settings.setSyncDelays(chat, message, delays) }
         }
     }
 
@@ -1094,7 +1169,7 @@ private class PlayerSession(
         val own = styleThisVideo && hasMessage(item)
         val (chat, message) = item.chatId to item.messageId
         playerScope.launch {
-            runCatching { if (own) settings.setVideoSubtitleStyle(chat, message, style) else settings.setSubtitleStyle(style) }
+            val _ = runCatching { if (own) settings.setVideoSubtitleStyle(chat, message, style) else settings.setSubtitleStyle(style) }
         }
     }
 
@@ -1106,9 +1181,9 @@ private class PlayerSession(
         val own = engine.state.value.subtitleStyle
         playerScope.launch {
             if (on) {
-                runCatching { settings.setVideoSubtitleStyle(chat, message, own) }
+                val _ = runCatching { settings.setVideoSubtitleStyle(chat, message, own) }
             } else {
-                runCatching { settings.setVideoSubtitleStyle(chat, message, null) }
+                val _ = runCatching { settings.setVideoSubtitleStyle(chat, message, null) }
                 val shared = runCatching { settings.subtitleStyleNow() }.getOrNull() ?: return@launch
                 if (!styleThisVideo) engine.setSubtitleStyle(shared)
             }
@@ -1169,7 +1244,8 @@ private class PlayerSession(
             markedHere.remove(key)
             val chat = item.chatId
             val message = item.messageId
-            playerScope.launch { runCatching { store.markUnwatched(chat, message) } }
+            val versions = if (::copies.isInitialized) copies else emptyList()
+            playerScope.launch { val _ = runCatching { store.markUnwatched(chat, message, copies = versions) } }
             showFlash(Flash.Kind.Text, L.playerMarkedUnwatched)
         } else {
             markedHere.add(key)
@@ -1190,12 +1266,13 @@ private class PlayerSession(
         if (!hasMessage(target)) return
         val key = SettingsStore.progressKey(target.chatId, target.messageId)
         val chatTitle = current.chatTitle
+        val versions = CopyHandoff.copiesOf(target)
         playerScope.launch {
-            runCatching {
+            val _ = runCatching {
                 if (key in watchedKeys) {
-                    store.markUnwatched(target.chatId, target.messageId)
+                    store.markUnwatched(target.chatId, target.messageId, copies = versions)
                 } else {
-                    store.markWatched(WatchedRecord.of(target, chatTitle, System.currentTimeMillis(), manual = true))
+                    store.markWatched(WatchedRecord.of(target, chatTitle, System.currentTimeMillis(), manual = true), copies = versions)
                     settings.clearResumePosition(target.chatId, target.messageId)
                 }
             }
@@ -1207,7 +1284,7 @@ private class PlayerSession(
         engine.play()
         resumedFrom = null
         // A short watch from here leaves a saved place alone, so starting over forgets it.
-        playerScope.launch { runCatching { settings.clearResumePosition(current.item.chatId, current.item.messageId) } }
+        playerScope.launch { val _ = runCatching { settings.clearResumePosition(current.item.chatId, current.item.messageId) } }
         showFlash(Flash.Kind.Text, L.playerFromStart)
     }
 
@@ -1307,7 +1384,7 @@ private class PlayerSession(
         val chat = editing?.chatId ?: prompt.chatId
         val message = editing?.messageId ?: prompt.messageId
         playerScope.launch {
-            runCatching {
+            val _ = runCatching {
                 if (editing != null) store.rename(chat, message, editing.id, note)
                 else store.add(chat, message, prompt.positionMs, note)
             }
@@ -1317,7 +1394,7 @@ private class PlayerSession(
 
     fun deleteBookmark(mark: Bookmark) {
         val store = bookmarks ?: return
-        playerScope.launch { runCatching { store.delete(mark.chatId, mark.messageId, mark.id) } }
+        playerScope.launch { val _ = runCatching { store.delete(mark.chatId, mark.messageId, mark.id) } }
         showFlash(Flash.Kind.Text, L.playerBookmarkDeleted)
     }
 
@@ -1336,7 +1413,7 @@ private class PlayerSession(
             }
             PlayerAction.JumpToEnd -> if (status.durationMs > 0) jumpTo(status.durationMs)
             is PlayerAction.FrameStep -> if (!status.playing) engine.frameStep(action.forward)
-            is PlayerAction.VolumeBy -> setVolume(SeekMath.volume(status.volume, action.delta))
+            is PlayerAction.VolumeBy -> volumeBy(action.delta)
             PlayerAction.ToggleMute -> toggleMute()
             PlayerAction.ToggleFullscreen -> onToggleFullscreen()
             PlayerAction.ExitFullscreen -> if (fullscreen) onToggleFullscreen()
@@ -1402,7 +1479,7 @@ private class PlayerSession(
             if (link == null) {
                 showFlash(Flash.Kind.Text, L.commonNoLinks)
             } else {
-                runCatching {
+                val _ = runCatching {
                     java.awt.Toolkit.getDefaultToolkit().systemClipboard.setContents(java.awt.datatransfer.StringSelection(link), null)
                 }
                 showFlash(Flash.Kind.Text, L.commonLinkCopied)
@@ -1602,6 +1679,22 @@ private class PlayerSession(
                 prefs.update { it.copy(downmix = on) }
                 showFlash(Flash.Kind.Text, if (on) s.playerDownmixOn else s.playerDownmixOff)
             }
+            MenuAction.EngineChip -> {
+                // This video only (T9): mpv's hwdec in place, the pick remembered for it on this
+                // computer; the device's default stays Settings' and the panel's software decoding.
+                val on = !status.softwareDecoding
+                engine.setSoftwareDecoding(on)
+                if (engine.state.value.softwareDecoding == on) {
+                    val video = item
+                    if (hasMessage(video)) {
+                        val pick = DesktopEngine.pickFor(on, prefs.now.softwareDecoding)
+                        playerScope.launch { val _ = runCatching { settings.setVideoEnginePick(video.chatId, video.messageId, pick) } }
+                    }
+                    showFlash(Flash.Kind.Text, s.playerEngineNow(if (on) s.playerEngineSw else s.playerEngineHw))
+                } else {
+                    showFlash(Flash.Kind.Text, s.playerDecoderSwitchFailed)
+                }
+            }
             MenuAction.ToggleSoftwareDecoding -> {
                 // mpv applies hwdec in place; kept as the setting, as the downmix is.
                 val on = !status.softwareDecoding
@@ -1619,7 +1712,7 @@ private class PlayerSession(
                 showFlash(Flash.Kind.Text, s.playerStutterMarkedDesktop)
                 if (facts != null) {
                     playerScope.launch(kotlinx.coroutines.Dispatchers.IO) {
-                        runCatching {
+                        val _ = runCatching {
                             com.tmplayer.platform.Logger.i("Player", DesktopStutter.line(facts))
                             com.tmplayer.desktop.DesktopCrashReports.reportStutter(facts)
                         }
@@ -1742,7 +1835,7 @@ private class PlayerSession(
     fun toggleRemaining() {
         showRemaining = !showRemaining
         val value = showRemaining
-        playerScope.launch { runCatching { settings.updateTouchPrefs { it.copy(showRemaining = value) } } }
+        playerScope.launch { val _ = runCatching { settings.updateTouchPrefs { it.copy(showRemaining = value) } } }
     }
 
     /** A hold on the picture: the phone's "Hold to speed up", and the speed before it back on letting go. */
@@ -1817,9 +1910,28 @@ private class PlayerSession(
         add("TDLib" to (tdlibVersion ?: if (item.chatId != 0L) s.playerDetailsUnknown else s.playerDetailsNotUsed))
     }
 
+    /**
+     * The nudge at [com.tmplayer.data.OpeningStall.NUDGE_MS]: the connections reopened and this
+     * file's stalled download dropped, so the stream's next wait asks TDLib afresh (the phone's
+     * since 2026-11-07; the desktop passed no file, and a dead "active" download held it for good).
+     */
+    fun nudgeStream() = com.tmplayer.data.Td.nudgeForStream(current.playingFileId)
+
+    /**
+     * The connections reopened and the stalled download dropped, and only then [then]: opened
+     * first, the stream would take the dead download for a running one and never ask for the bytes.
+     */
+    private fun reopenThen(then: () -> Unit) {
+        val fileId = current.playingFileId
+        scope.launch {
+            val _ = runCatching { com.tmplayer.data.Td.retryConnecting() }
+            val _ = runCatching { com.tmplayer.data.Td.dropStalledDownload(fileId) }
+            then()
+        }
+    }
+
     fun retryOpening() {
-        scope.launch { runCatching { com.tmplayer.data.Td.retryConnecting() } }
-        attempt++
+        reopenThen { attempt++ }
         refocus()
     }
 
@@ -1842,9 +1954,10 @@ private class PlayerSession(
     }
 
     fun retryStall() {
-        // The connections reopened and the stream asked for again from where it stands.
-        scope.launch { runCatching { com.tmplayer.data.Td.retryConnecting() } }
-        engine.seekToExact(liveStatus.value.positionMs)
+        // The connections reopened, the stalled download dropped, and the stream asked for again
+        // from where it stands.
+        val at = liveStatus.value.positionMs
+        reopenThen { engine.seekToExact(at) }
         refocus()
     }
 
@@ -1874,7 +1987,7 @@ private class PlayerSession(
 
     fun setAutoplay(on: Boolean) {
         autoplayNext = on
-        playerScope.launch { runCatching { settings.setAutoplayNext(on) } }
+        playerScope.launch { val _ = runCatching { settings.setAutoplayNext(on) } }
     }
 
     // ---- what the body drew, in its order -------------------------------------------------------
@@ -1890,7 +2003,7 @@ private class PlayerSession(
         val p by latest
         // A resized window, another picture size or shape: the zoom stays, its move held inside.
         LaunchedEffect(videoBox, status.videoWidth, status.videoHeight, status.scale) {
-            if (zoom.zoomed) applyZoom(zoom, say = false)
+            if (zoom.changed) applyZoom(zoom, say = false)
         }
         val casting = activeEngine as? com.tmplayer.desktop.cast.CastPlaybackEngine
         if (casting == null) {
@@ -1990,6 +2103,8 @@ private class PlayerSession(
         val next = next
         FeedbackLayer(
             flash = flash,
+            volumeWarn = volumeWarn,
+            onVolumeWarnDone = { volumeWarn = null },
             spinner = phase == Phase.Playing && status.buffering && !showControls,
             chip = if (phase == Phase.Playing && status.buffering && !showControls) s.playerBuffering else null,
         )
@@ -2127,11 +2242,13 @@ private class PlayerSession(
             startMs = openingStartMs,
             // What the opening measures: mpv's reads, whether it has opened, its cache ahead.
             signals = { p.openingSignals() },
+            onNudge = { p.nudgeStream() },
         )
 
         // A stall while playing that runs on says why, with the opening's three ways on.
         PlaybackStall(
             buffering = phase == Phase.Playing && status.buffering && !status.seekPending,
+            seeking = status.seekPending,
             bufferedMs = { liveStatus.value.bufferedMs },
             downloaded = downloaded,
             onRetry = { p.retryStall() },
@@ -2142,6 +2259,7 @@ private class PlayerSession(
             },
             onBack = onBack,
             lighter = lighterAction,
+            onNudge = { p.nudgeStream() },
         )
 
         StatusSheet(
@@ -2339,7 +2457,7 @@ private fun PlayerSession.Gather() {
     }
     LaunchedEffect(current.item.id) {
         val here = current.item
-        runCatching { settings.notePlayedQuality(copies.firstOrNull { it.id == here.id } ?: here) }
+        val _ = runCatching { settings.notePlayedQuality(copies.firstOrNull { it.id == here.id } ?: here) }
     }
     LaunchedEffect(current.item.chatId, current.item.messageId) {
         val here = current.item
@@ -2519,7 +2637,7 @@ private fun PlayerSession.Opening() {
         // page opens the video at its moment, once.
         val start = reopenAt ?: BookmarkJump.take(item.chatId, item.messageId) ?: if (ignoreSavedPosition) {
             // Start over forgets the old place: a short watch from here leaves a saved one alone.
-            runCatching { settings.clearResumePosition(item.chatId, item.messageId, item) }
+            val _ = runCatching { settings.clearResumePosition(item.chatId, item.messageId, item) }
             0L
         } else runCatching {
             // Resume across devices, when on: the other devices' places in first, briefly.
@@ -2571,7 +2689,13 @@ private fun PlayerSession.Opening() {
             muted = prefs.now.muted,
             volumeBoost = runCatching { settings.volumeBoostNow() }.getOrDefault(false),
             nightMode = runCatching { settings.nightModeNow() }.getOrDefault(false),
-            hwdec = OpenPrefs.hwdecFor(prefs.now.softwareDecoding),
+            // This video's engine chip pick (T9) over the device's setting.
+            hwdec = OpenPrefs.hwdecFor(
+                DesktopEngine.softwareFor(
+                    if (hasMessage(item)) runCatching { settings.enginePickNow(item.chatId, item.messageId) }.getOrNull() else null,
+                    prefs.now.softwareDecoding,
+                ),
+            ),
             subtitleStyle = ownLook ?: runCatching { settings.subtitleStyleNow() }.getOrDefault(SubtitleStyle()),
             delays = delays,
             resume = resumed,
@@ -2599,8 +2723,19 @@ private fun PlayerSession.Opening() {
             }
             if (playing != null) Logger.i("PlayerStart", "open to playing ${System.currentTimeMillis() - openStartedAt} ms (file ${item.fileId})")
         }
-        // Every file opens whole; the engine puts mpv's own zoom back as it opens.
+        // Every file opens whole; the engine puts mpv's own zoom back as it opens. The video being left keeps
+        // its zoom, and a video that had one gets it back once its picture has a size (T15).
+        zoomMemory.remember(zoomKey, zoom)
+        zoomKey = com.tmplayer.player.ZoomMemory.keyOf(item.chatId, item.messageId, item.fileId)
         zoom = PictureZoom.NONE
+        val kept = zoomMemory.recall(zoomKey)
+        if (kept != null) {
+            launch {
+                kotlinx.coroutines.withTimeoutOrNull(30_000) { engine.state.first { it.opened && it.videoWidth > 0 } }
+                kotlinx.coroutines.delay(300)
+                if (activeEngine === engine.local && !screenLocked) applyZoom(kept, say = false)
+            }
+        }
         // What the file declares goes to the badges on its details page once mpv lists its tracks.
         // Not for Telegram's lighter copy, whose picture is not the upload the page is about.
         if (item.playingQuality == 0) engine.probeFor(item.id)
@@ -2703,7 +2838,7 @@ private fun PlayerSession.Ending() {
             return@LaunchedEffect
         }
         recordWatched(current, status.durationMs, manual = false)
-        runCatching { settings.clearResumePosition(item.chatId, item.messageId) }
+        val _ = runCatching { settings.clearResumePosition(item.chatId, item.messageId) }
         val next = episodes.next
         val autoplays = next != null && autoplayNext && !nextUpDismissed
         if (sleepAtTheEnd) {
@@ -2789,7 +2924,7 @@ private fun PlayerSession.Ending() {
     LaunchedEffect(earlyCredits && nextUpVisible && nextUpSeconds <= 0) {
         if (!(earlyCredits && nextUpVisible && nextUpSeconds <= 0) || next == null) return@LaunchedEffect
         recordWatched(current, status.durationMs, manual = false)
-        runCatching { settings.clearResumePosition(item.chatId, item.messageId) }
+        val _ = runCatching { settings.clearResumePosition(item.chatId, item.messageId) }
         if (StillWatching.askBeforeAutoplay(autoplayedInARow)) {
             askStillWatching(s.playerStillAutoplayLimit(StillWatching.AUTOPLAY_LIMIT), next, ended = true)
         } else {
@@ -2930,7 +3065,15 @@ private fun PlayerSession.Body(modifier: Modifier) {
                 }
                 .focusRequester(focus)
                 .focusable()
-                .onPointerEvent(PointerEventType.Move, PointerEventPass.Initial) { poke() }
+                .onPointerEvent(PointerEventType.Move, PointerEventPass.Initial) { event ->
+                    // Only a move the viewer made: Compose also sends a move, at the same place,
+                    // when what lies under a resting pointer changes, and taking that for the
+                    // viewer kept the controls up for good (and, on Compose 1.13, never idle).
+                    val at = event.changes.firstOrNull()?.position ?: return@onPointerEvent
+                    if (at == lastPointer) return@onPointerEvent
+                    lastPointer = at
+                    poke()
+                }
                 .onPointerEvent(PointerEventType.Press, PointerEventPass.Initial) {
                     navByKeyboard = false
                     noteInput()

@@ -78,8 +78,8 @@ object DesktopStorage {
     suspend fun housekeeping(cache: WatchCacheRules?) {
         if (frozen) return
         runCatching { migration.run() }.onFailure { Logger.w(TAG, "Moving old downloads failed", it) }
-        runCatching { cache?.sweep() }
-        runCatching { Td.trimStorage() }
+        val _ = runCatching { cache?.sweep() }
+        val _ = runCatching { Td.trimStorage() }
         val migrated = runCatching { DesktopServices.settings.downloadsMigratedNow() }.getOrDefault(false)
         if (migrated && OfflineDownloads.active.value.isEmpty() && ActiveStreams.openIds().isEmpty() && !frozen) {
             Td.optimizeStorage(
@@ -111,7 +111,7 @@ object DesktopStorage {
         override suspend fun clearCache() {
             // Old downloads still in the cache go to the Downloads folder first, or clearing the
             // cache would take them with it.
-            runCatching { migration.run() }
+            val _ = runCatching { migration.run() }
             if (!Td.clearEverythingCached()) Logger.w(TAG, "TDLib did not clear its cache before the move")
         }
 

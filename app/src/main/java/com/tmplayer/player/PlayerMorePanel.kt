@@ -440,7 +440,7 @@ class PlayerMorePanel(
         // Closed from the panel (a line chosen, ⋮ again): the sheet goes down before it goes.
         LaunchedEffect(state.targetState) {
             if (!state.targetState) {
-                runCatching { sheetState.hide() }
+                val _ = runCatching { sheetState.hide() }
                 finish()
             }
         }
@@ -480,7 +480,7 @@ class PlayerMorePanel(
 
     /** Every line the panel can carry: the phone's and the television's entries share these names. */
     private enum class Kind {
-        LockScreen, PictureInPicture, AirPlay, PlaybackDetails, StartOver, PictureShape, ResetZoom, RotatePicture, Stereo, Speed,
+        LockScreen, PictureInPicture, AirPlay, PlaybackDetails, StartOver, PictureShape, ZoomOut, ZoomIn, ResetZoom, RotatePicture, Stereo, Speed,
         PlayerVolume, Brightness, VolumeBoost, NightMode, PassthroughOff, EvenVolume, SleepTimer, AbLoop, RepeatVideo, Chapters, NextChapter, PreviousChapter,
         NextFrame, PreviousFrame, SaveFrame, AddBookmark, Bookmarks, MarkIntro, RemoveIntroMark, Decoder, OtherEngine, OpenInAnotherApp,
         CopyLinkAtTime, LoadSubtitleFile, SaveToDownloads, MarkWatched, AddToList, ReportStutter, ReportWrongPicture, RemoteKeys,
@@ -501,7 +501,12 @@ class PlayerMorePanel(
         val requesters = remember { mutableMapOf<Kind, FocusRequester>() }
         // The television's groups (WP-20): the group of each line, and the line the remote is on,
         // so Page Down and Page Up jump from group to group.
-        val groups = if (host.tv) kinds.map { PlayerMenu.groupOf(PlayerMenuEntry.valueOf(it.name)) } else emptyList()
+        val groups = if (host.tv) {
+            kinds.map { PlayerMenu.groupOf(PlayerMenuEntry.valueOf(it.name)) }
+        } else {
+            // T5: the phone's lines are headed the same way, so the long list reads as five short ones.
+            kinds.map { PlayerMenu.phoneGroupOf(PhoneMenuEntry.valueOf(it.name)) }
+        }
         var focusedLine by remember { mutableIntStateOf(-1) }
         val pageKeys = if (host.tv) {
             Modifier.onPreviewKeyEvent { event ->
@@ -573,17 +578,19 @@ class PlayerMorePanel(
             Kind.PlaybackDetails -> Line(kind, s.playerPlaybackDetails, TmIcons.Info, null)
             Kind.StartOver -> Line(kind, s.playerStartOver, TmIcons.Refresh, null)
             Kind.PictureShape -> Line(kind, s.playerPictureShape, TmIcons.AspectRatio, host.shape().label)
-            Kind.ResetZoom -> Line(kind, s.playerResetZoom, TmIcons.Refresh, host.zoomDetail())
-            Kind.Stereo -> Line(kind, s.playerStereo, TmIcons.Visibility, host.stereoDetail() ?: s.commonOff)
+            Kind.ResetZoom -> Line(kind, s.playerResetZoom, TmIcons.FullscreenExit, host.zoomDetail())
+            Kind.ZoomOut -> Line(kind, s.playerZoomOut, TmIcons.Remove, host.zoomDetail())
+            Kind.ZoomIn -> Line(kind, s.playerZoomIn, TmIcons.Add, host.zoomDetail())
+            Kind.Stereo -> Line(kind, s.playerStereo, ImageVector.vectorResource(R.drawable.ic_stereo_3d), host.stereoDetail() ?: s.commonOff)
             Kind.Speed -> Line(kind, s.playerSpeed, ImageVector.vectorResource(R.drawable.ic_speed), PlaybackSpeed.label(host.speed()))
-            Kind.RotatePicture -> Line(kind, s.playerRotatePicture, TmIcons.Refresh, rotationDetail(host.pictureRotation()))
+            Kind.RotatePicture -> Line(kind, s.playerRotatePicture, ImageVector.vectorResource(R.drawable.ic_picture_rotate), rotationDetail(host.pictureRotation()))
             Kind.PlayerVolume -> {
                 val percent = Translator.messages.formatter.scalePercent(host.playerVolume())
                 Line(kind, s.playerVolumeLevel, TmIcons.VolumeUp, if (host.tv) s.playerVolumeLevelTvDetail(percent) else percent)
             }
             Kind.Brightness -> {
                 val now = host.brightness()
-                Line(kind, s.playerBrightness, TmIcons.Visibility, if (now < TouchPrefs.BRIGHTNESS_MIN) s.playerBrightnessSystem else Translator.messages.formatter.scalePercent(now))
+                Line(kind, s.playerBrightness, ImageVector.vectorResource(R.drawable.ic_brightness), if (now < TouchPrefs.BRIGHTNESS_MIN) s.playerBrightnessSystem else Translator.messages.formatter.scalePercent(now))
             }
             Kind.VolumeBoost -> Line(kind, s.playerVolumeBoost, volume, soundDetail(host.volumeBoost(), s.playerVolumeBoostOnDetail, host.soundBypassed(), s.playerBoostNotApplied, s.commonOff))
             Kind.NightMode -> Line(kind, s.playerQuietLoudScenes, TmIcons.VolumeDown, soundDetail(host.nightMode(), s.playerQuietLoudScenesOnDetail, host.soundBypassed(), s.playerBoostNotApplied, s.commonOff))
@@ -933,7 +940,7 @@ class PlayerMorePanel(
             LaunchedEffect(choice.title) {
                 withFrameNanos { }
                 withFrameNanos { }
-                if (!focusInside) runCatching { backFocus.requestFocus() }
+                if (!focusInside) { val _ = runCatching { backFocus.requestFocus() } }
             }
         }
     }
@@ -954,7 +961,7 @@ class PlayerMorePanel(
         const val SCRIM_ALPHA = 0.32f
 
         /** Lines that act and leave the panel up: the switches and the frame steps. */
-        val STAYS_OPEN = setOf(Kind.VolumeBoost, Kind.NightMode, Kind.EvenVolume, Kind.RepeatVideo, Kind.NextFrame, Kind.PreviousFrame)
+        val STAYS_OPEN = setOf(Kind.ZoomOut, Kind.ZoomIn, Kind.VolumeBoost, Kind.NightMode, Kind.EvenVolume, Kind.RepeatVideo, Kind.NextFrame, Kind.PreviousFrame)
     }
 }
 

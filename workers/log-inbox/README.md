@@ -60,8 +60,9 @@ the app's JSON for one message, which the viewer saw word for word before pressi
 - Control characters go, one line fields stay one line (so a field cannot forge a line of the
   file), every field is capped, unknown fields are dropped. The message is kept as written: one
   over the cap is refused (400 `message_too_long`), never cut.
+- `shots` (0 to 3, optional: older apps send none) says how many screenshots follow, see below.
 - Stored as `feedback/FB-XXXX-XXXX-<id>.txt`, a short header (kind, version, platform, device, language,
-  logs code, reply contact) and then the message. The code is worked out here from a SHA-256 of
+  logs code, reply contact, screenshots) and then the message. The code is worked out here from a SHA-256 of
   the whole id (eight letters, so the sender cannot choose it or collide with another), so the same draft
   sent twice (a double press, a retry after a lost connection, the app killed part way) is one
   file: the second answers `200` with `duplicate:true`.
@@ -70,6 +71,37 @@ the app's JSON for one message, which the viewer saw word for word before pressi
   covers `feedback/` too) and by a third lifecycle rule (step 2 below).
 - To read them: `npx wrangler r2 object get tmplayer-log-inbox/feedback/<key> --remote`, or the
   bucket's page in the dashboard (a prefix of `feedback/FB-7K3Q-M4XP` finds the one a viewer quotes).
+
+### Feedback screenshots (plan T3)
+
+Up to three pictures the viewer attached in the app (phone, desktop, web; a TV has no file picker and
+says to send from the phone or the web). The app shows them before Send, with a remove button, and has
+already re-encoded each through the platform's own decoder, which drops EXIF, XMP and location. Each is
+at most 2 MB after the app's own downscale. They go only after the viewer pressed Send, one request each,
+once the text report is filed:
+
+`POST /v1/feedback/image?id=<the report's 32 hex id>&n=<1, 2 or 3>`, `Content-Type: image/png`,
+`image/jpeg`, `image/webp` or `application/octet-stream`, at most 2 MB (header and counted bytes), the
+same rate limits (a report with three pictures is four requests, so a viewer sending several reports in
+one minute may be asked to wait: the app keeps the rest and tries again).
+
+- The type comes from the bytes (PNG, JPEG or WebP signature), never the header. The file's own
+  structure is walked: a picture with EXIF, XMP or IPTC (JPEG APP1 or APP13, PNG `eXIf` or XMP `iTXt`,
+  WebP `EXIF` or `XMP `) is refused (400 `metadata_present`) as is one that is cut short or not built as
+  its type says (400 `not_an_image`). SVG, GIF and everything else is refused too.
+- 404 `no_report` unless the report of that id is filed, so nothing is kept without its report. A bad `id`
+  or an `n` outside 1 to 3 is 400 `bad_address`, 413 over 2 MB, 415 for another content type.
+- Stored as `feedback/FB-XXXX-XXXX-<id>.img<n>.<png|jpg|webp>`, next to its report, with the content
+  type of the bytes. The same `n` twice is one object (200 `duplicate:true`). Answers
+  `201 {"code":"FB-7K3Q-M4XP","n":1,"duplicate":false,"keepDays":30}`.
+- Nothing else is kept: no address, user agent or header, and nothing is read out of the picture. They
+  fall under the same 30 days as the report: the daily cron (`sweep`) and the `feedback/` lifecycle
+  rule (step 2 below) already cover them, so no new bucket rule is needed.
+- The web app's origin may post pictures and read the answer (the same CORS as the text route).
+- Read them like a report: `npx wrangler r2 object get tmplayer-log-inbox/feedback/<key> --remote`, or
+  the bucket's page (prefix `feedback/FB-7K3Q-M4XP` lists the report and its pictures together).
+- An older worker answers 404 to the picture route: the app then says the report went but the
+  screenshots did not, and keeps nothing of them.
 
 ## Deploying (the maintainer, once)
 
@@ -96,6 +128,16 @@ Then build the app with the worker's address (see below), for example
 Check afterwards: a `curl -X POST -H 'Content-Type: text/plain' --data 'TMPlayer logs' <address>`
 answers a code; the same without the header answers 400; a 3 MB body answers 413; the object is in
 the bucket and no request appears in the worker's logs.
+
+Updating a deployment that exists for the screenshots: the bucket and its rules stay as they are, only
+the worker is shipped again (the same step 3 command), then one check that the route is live: a picture
+for a report that does not exist answers 404 `no_report`:
+
+```sh
+curl -s -X POST -H 'Content-Type: image/png' --data-binary 'x' \
+  'https://<your worker address>/v1/feedback/image?id=00000000000000000000000000000000&n=1'
+# {"error":"not_an_image"} for the one byte body, 404 no_report for a real picture
+```
 
 ## The app's side
 

@@ -23,6 +23,7 @@ import androidx.compose.ui.use
 import com.tmplayer.ui.theme.TmMaterialTheme
 import com.tmplayer.ui.theme.Tone
 import org.jetbrains.skia.EncodedImageFormat
+import com.tmplayer.desktop.assumeShots
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -184,6 +185,7 @@ class StorageLocationUiTest {
     /** Frames of the row and the question at the sizes and scales of a computer. */
     @Test
     fun `frames at window sizes and scales`() {
+        assumeShots()
         // Window sizes in dp (the minimum window, a laptop, a monitor); the frame is that times the scale.
         val windows = listOf(960 to 600, 1366 to 768, 1920 to 1080)
         val scales = listOf(1f, 1.5f, 2f)

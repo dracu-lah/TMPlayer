@@ -122,8 +122,11 @@ Inside the VM (http://127.0.0.1:8006), if the runner is not running:
   downloaded, watch copy B to the end (streamed): A stays in Downloads; watch downloaded A to the
   end: A goes, B is untouched, nothing else in Downloads changes. Check the Downloads folder on
   disk too.
-- D4. **Corrections stay put.** Not the same video, Wrong match and Rename survive restart, a chat
-  refresh and an app update; undo works.
+- D4. **Corrections stay put.** Not the same video and Fix this video (a new name, a picked title,
+  No match) survive restart, a chat refresh and an app update; Fix this video opens on what was
+  saved, Save with nothing touched changes nothing, Automatic undoes the match and Use the file name
+  the name. On the TV the remote starts on the marked match line, Back closes the title list first
+  and lands on Choose the right title, and closing the sheet lands on the Fix button.
 - D5. **Backup and restore.** Back up after changing the settings the batch added. Restore on a
   fresh AVD user or after clearing them: the restore summary lists them, and each is back. A
   backup from the previous release still restores.

@@ -20,6 +20,11 @@ data class ArchiveFile(
     val volume: Boolean = false,
     /** The name or the caption says a password is needed ("password: 1234"). */
     val locked: Boolean = false,
+    /**
+     * A volume not worth a row by itself (small, and its name says nothing of a video), kept so its set can
+     * be judged as one ([Archives.listed]): the last part of a split RAR is often a fraction of the others.
+     */
+    val candidate: Boolean = false,
 ) {
     /** Why it is not played, in a sentence. */
     val reason: String get() = Archives.reason(this)
@@ -61,6 +66,58 @@ object Archives {
     fun isVolume(fileName: String): Boolean = VOLUME.containsMatchIn(fileName.trim().lowercase())
 
     /**
+     * The short mark a row, a card or a selection wears for [fileName], one word or two on every
+     * platform: "RAR", "ZIP", "7z", "Archive" (a tarball or one compressed stream), or, for one
+     * piece of a video cut into parts, "Part 2 of 5" (the total from [total], else from the name when it
+     * says "of 5", else just "Part 2"). Null for an ordinary file. Pure, and the one place the
+     * words are chosen, so the phone, the television, the desktop and the web agree.
+     */
+    fun badge(fileName: String, total: Int? = null): String? {
+        val name = fileName.trim()
+        if (name.isEmpty()) return null
+        SplitPieces.pieceOf(name)?.let { return partMark(it.number, total ?: ofTotal(name)) }
+        kindOf(name)?.let { return label(it) }
+        // "Name.Part 2 of 5.mkv": a film posted in parts, each a whole video with its own header.
+        OF_TOTAL.find(name)?.let { match ->
+            val number = match.groupValues[1].toIntOrNull()
+            val of = match.groupValues[2].toIntOrNull()
+            if (number != null && of != null) return partMark(number, of)
+        }
+        return null
+    }
+
+    /**
+     * What a tile of [item] wears: a video cut into parts says how many ("5 parts", or "3 of 5
+     * parts" when some are not in the chat), a lone ZIP its kind, a named part its place. Null for
+     * an ordinary video. A piece the grid leaves as an ordinary file ([SplitPiece.certain] false) wears nothing.
+     */
+    fun badge(item: MediaItem): String? {
+        if (item.pieces.isNotEmpty()) {
+            val report = SplitPieces.report(item.pieces)
+            return when {
+                report.total < 2 -> null
+                report.complete -> L.gridPartsCount(report.total)
+                else -> L.gridBadgePartsHave(have = report.total - report.missing.size, total = report.total)
+            }
+        }
+        if (item.splitPiece?.certain == false) return null
+        return badge(item.fileName)
+    }
+
+    /** The word for a kind of archive. */
+    fun label(kind: ArchiveKind): String = if (kind == ArchiveKind.Other) L.gridBadgeArchive else kind.label
+
+    private fun partMark(number: Int, total: Int?): String =
+        if (total != null && total >= number && total in 2..MAX_PARTS) L.gridBadgePartOf(number = number, total = total) else L.gridPartNumber(number)
+
+    private fun ofTotal(name: String): Int? = OF_TOTAL.find(name)?.groupValues?.get(2)?.toIntOrNull()
+
+    /** More parts than this in a name is a number that means something else (a year, a size). */
+    private const val MAX_PARTS = 999
+
+    private val OF_TOTAL = Regex("""\bpart[\s._-]*(\d{1,3})[\s._-]*(?:of|/)[\s._-]*(\d{1,3})\b""", RegexOption.IGNORE_CASE)
+
+    /**
      * The sentence a row carries. A volume needs all of its fellows, and every archive needs
      * unpacking before what is inside it can be played: TMPlayer streams a video straight from
      * Telegram, and a compressed file has to be read whole and unpacked first.
@@ -95,7 +152,7 @@ object Archives {
      */
     fun worthListing(fileName: String, sizeBytes: Long, mimeType: String = ""): Boolean {
         val kind = kindOf(fileName, mimeType) ?: return false
-        if (kind == ArchiveKind.Zip && MediaText.looksLikeVideoArchive(fileName, sizeBytes)) return false
+        if ((kind == ArchiveKind.Zip || kind == ArchiveKind.Rar) && MediaText.looksLikeVideoArchive(fileName, sizeBytes)) return false
         if (sizeBytes >= UNNAMED_VIDEO_BYTES) return true
         val stem = fileName.trim().replace(SUFFIX, "")
         if (stem.isEmpty()) return false
@@ -107,18 +164,51 @@ object Archives {
     /**
      * Why a file handed to the player (a link, Continue watching, another app) is an archive it
      * cannot play, in the same sentence the listing carries ([reason]), or null when there is
-     * nothing to say: not an archive, or a ZIP the player opens and inspects itself
-     * ([ZipArchive.inspect]). A RAR, a 7z, a tarball and a ZIP volume (`.z01`) are told apart
+     * nothing to say: not an archive, or a ZIP or a RAR the player opens and inspects itself
+     * ([ZipArchive.inspect]). A RAR volume, a 7z, a tarball and a ZIP volume (`.z01`) are told apart
      * from a video by name, so the player says what the file is rather than failing to decode it.
      */
     fun blockedOnOpen(fileName: String, mimeType: String = "", sizeBytes: Long = 0, caption: String? = null): String? {
         val kind = kindOf(fileName, mimeType) ?: return null
-        if (kind == ArchiveKind.Zip && SplitPieces.baseOf(fileName.trim()).endsWith(".zip", ignoreCase = true)) return null
+        // A ZIP, or a RAR whole or cut as raw bytes (`.rar.001`), opens in the player; real volumes (`.part1.rar`) do not.
+        if ((kind == ArchiveKind.Zip || kind == ArchiveKind.Rar) && opensAsContainer(fileName)) return null
         return reason(ArchiveFile(0, 0, 0, fileName, sizeBytes, 0, kind, volume = isVolume(fileName), locked = looksLocked(fileName, caption)))
+    }
+
+    /**
+     * Whether [fileName] is a ZIP or a RAR the player opens to find a stored video in it: whole, or
+     * cut into raw byte pieces (`.zip.001`, `.rar.001`). A RAR's real volumes (`.part1.rar`,
+     * `.r00`) and every other archive are not. One rule for the phone, the television and the desktop.
+     */
+    fun opensAsContainer(fileName: String): Boolean {
+        val name = fileName.trim()
+        val base = SplitPieces.baseOf(name)
+        return base.endsWith(".zip", ignoreCase = true) ||
+            (base.endsWith(".rar", ignoreCase = true) && !PART_RAR.containsMatchIn(name))
     }
 
     /** Whether a name or a caption says a password is needed. */
     fun looksLocked(vararg texts: String?): Boolean = texts.any { it != null && PASSWORD.containsMatchIn(it) }
+
+    /**
+     * What a listing shows of the archives it has gathered: every one worth a row alone, and the volumes
+     * kept as candidates ([ArchiveFile.candidate]) whose set is worth one together. A split archive is one
+     * thing: `Name.part1.rar` to `Name.part4.rar` are judged by the set's total size ([UNNAMED_VIDEO_BYTES])
+     * or by any part that is named like a video, so a small last part (a 187 MB part 4 beside three of a
+     * gigabyte) is never lost to the size a single part is held to. A candidate alone is not listed.
+     */
+    fun listed(all: List<ArchiveFile>): List<ArchiveFile> {
+        if (all.none { it.candidate }) return all
+        val sets = all.groupBy { setKey(it.fileName) }
+        return all.filter { file ->
+            if (!file.candidate) return@filter true
+            val set = sets.getValue(setKey(file.fileName))
+            set.any { !it.candidate } || set.sumOf { it.sizeBytes.coerceAtLeast(0) } >= UNNAMED_VIDEO_BYTES
+        }
+    }
+
+    /** The name the parts of one split archive share: the volume's own suffix taken off, case folded. */
+    fun setKey(fileName: String): String = fileName.trim().replace(SUFFIX, "").lowercase()
 
     /** Newest first and each message once, as a listing gathers pages of them. */
     fun merge(listed: List<ArchiveFile>, more: List<ArchiveFile>): List<ArchiveFile> =
@@ -129,6 +219,7 @@ object Archives {
         """(\.(7z|zip|rar|tar|gz|tgz|bz2|xz|zst)(\.\d{1,4})?|\.part\d{1,4}\.rar|\.[rz]\d{2})$""",
         RegexOption.IGNORE_CASE,
     )
+    private val PART_RAR = Regex("""\.part\d{1,4}\.rar$""", RegexOption.IGNORE_CASE)
     private val PASSWORD = Regex("""\b(password|passwd|pwd|pass\s*[:=])""", RegexOption.IGNORE_CASE)
 
     private val ZIP = Regex("""\.zip$|\.zip\.\d{1,4}$|\.z\d{2}$""")

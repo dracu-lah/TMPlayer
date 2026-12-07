@@ -40,8 +40,8 @@ object CefProbe {
         val command = command(dir) ?: return false.also { Logger.w(TAG, "no way to start a child process") }
         val started = run(command)
         // The child is ended as soon as it answers, before it can tidy its own profile.
-        runCatching { profileOf(dir).deleteRecursively() }
-        runCatching {
+        val _ = runCatching { profileOf(dir).deleteRecursively() }
+        val _ = runCatching {
             if (started) {
                 failed.delete()
                 ok.writeText("${System.getProperty("os.name")} ${System.getProperty("os.version")}\n")
@@ -84,7 +84,7 @@ object CefProbe {
         // Done at the child's word or its end, whichever comes first; its output is otherwise dropped.
         val answer = java.util.concurrent.CompletableFuture<Boolean>()
         Thread {
-            runCatching {
+            val _ = runCatching {
                 process.inputStream.bufferedReader().useLines { lines -> lines.forEach { if (it.contains(SAID_OK)) answer.complete(true) } }
             }
             answer.complete(false)
@@ -92,7 +92,7 @@ object CefProbe {
         val started = runCatching { answer.get(TIMEOUT_MS, TimeUnit.MILLISECONDS) }.getOrDefault(false)
         if (!started) Logger.w(TAG, "Chromium did not start within ${TIMEOUT_MS / 1000} s here; trailers open in YouTube")
         // Chromium's helpers first, then the child: nothing of the check stays running.
-        runCatching { process.descendants().forEach { it.destroyForcibly() } }
+        val _ = runCatching { process.descendants().forEach { it.destroyForcibly() } }
         process.destroyForcibly()
         return started
     }
@@ -103,7 +103,7 @@ object CefProbe {
         val profile = profileOf(dir)
         // The parent holds this process's input open; when TMPlayer ends, so does the check, hung or not.
         Thread {
-            runCatching { while (System.`in`.read() >= 0) Unit }
+            val _ = runCatching { while (System.`in`.read() >= 0) Unit }
             Runtime.getRuntime().halt(3)
         }.apply { isDaemon = true; start() }
         // And a check that hangs past the parent's patience ends itself too.
@@ -126,7 +126,7 @@ object CefProbe {
             println("check failed: ${e::class.simpleName}: ${e.message}")
             1
         }
-        runCatching { profile.deleteRecursively() }
+        val _ = runCatching { profile.deleteRecursively() }
         // No shutdown: the parent ends this process and Chromium's helpers as soon as it has the answer.
         Runtime.getRuntime().halt(code)
         return code

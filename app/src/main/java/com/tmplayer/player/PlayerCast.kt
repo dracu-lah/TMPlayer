@@ -392,7 +392,7 @@ class PlayerCast(
         val bind = LanAddress.forReceiver(state.address) ?: throw IOException(L.castConnectFailed(state.name))
         val access = support.serverAccess
         if (server?.running == true && serverBind == bind && serverDlna == (access != null)) return
-        runCatching { server?.stop() }
+        val _ = runCatching { server?.stop() }
         val s = if (access != null) {
             CastServer(bind, allowed = access.allowed, meter = link.meter, onRequest = access.onRequest?.let { hear -> { from, _ -> hear(from) } })
         } else {
@@ -416,7 +416,7 @@ class PlayerCast(
         if (view.phase != CastPhase.Paused || s.idleMs() < limit) return
         Log.i(TAG, "Paused and untouched for ${s.idleMs() / 1000} s, closing the server")
         support.stopMedia()
-        runCatching { s.stop() }
+        val _ = runCatching { s.stop() }
         wantPlaying = false
         note = L.castIdleClosed
         refresh()
@@ -956,7 +956,7 @@ class PlayerCast(
         starting?.cancel()
         ticker?.cancel()
         transcodes.clear()
-        runCatching { server?.stop() }
+        val _ = runCatching { server?.stop() }
         server = null
         streams = null
         published = null
@@ -979,7 +979,7 @@ class PlayerCast(
         casting = false
         ticker?.cancel()
         transcodes.clear()
-        runCatching { server?.stop() }
+        val _ = runCatching { server?.stop() }
         server = null
     }
 

@@ -757,12 +757,12 @@ internal suspend fun runFreeUp(
                 com.tmplayer.data.FreeUpReview.Group.Recent -> ticked.forEach { item ->
                     val record = recents.firstOrNull { it.key == item.key } ?: return@forEach
                     val id = runCatching { Td.currentFileId(record.chatId, record.messageId, record.fileId) }.getOrDefault(record.fileId)
-                    runCatching { Td.deleteFile(id) }
+                    val _ = runCatching { Td.deleteFile(id) }
                     // Only forgotten once the bytes have gone: TDLib keeps a file a player has open.
                     if (runCatching { Td.localDownloadedBytes(id) }.getOrDefault(0L) > 0) {
                         skipped++
                     } else {
-                        runCatching { state.settings.forgetCachedVideo(record.chatId, record.messageId) }
+                        val _ = runCatching { state.settings.forgetCachedVideo(record.chatId, record.messageId) }
                         freed += item.bytes
                     }
                 }
@@ -772,7 +772,7 @@ internal suspend fun runFreeUp(
                 }
                 com.tmplayer.data.FreeUpReview.Group.Pictures -> if (com.tmplayer.data.FreeUpReview.wholePicked(picks, section)) {
                     if (runCatching { Td.clearPicturesAndPreviews() }.isSuccess) freed += section.bytes
-                    runCatching { com.tmplayer.online.OnlineMetadata.current?.purgeImages() }
+                    val _ = runCatching { com.tmplayer.online.OnlineMetadata.current?.purgeImages() }
                 }
                 com.tmplayer.data.FreeUpReview.Group.Unmatched -> Unit
             }
@@ -808,7 +808,7 @@ internal fun FreeUpReviewHost(
                 on = lowStorageTurned,
             ) {
                 lowStorageTurned = true
-                scope.launch { runCatching { state.settings.setLowStorageMode(true) } }
+                scope.launch { val _ = runCatching { state.settings.setLowStorageMode(true) } }
             }
         } else {
             null
@@ -826,10 +826,10 @@ private fun unfinishedAlso(line: String, row: OfflineDownloads.Progress): String
  */
 private suspend fun dropUnfinished(state: ShellState, fileId: Int) {
     OfflineDownloads.cancel(state.downloads, fileId)
-    runCatching { Td.cancelDownload(fileId) }
+    val _ = runCatching { Td.cancelDownload(fileId) }
     val cachedIds = runCatching { state.settings.cachedVideosNow() }.getOrDefault(emptyList())
         .map { runCatching { Td.currentFileId(it.chatId, it.messageId, it.fileId) }.getOrDefault(it.fileId) }
-    if (fileId !in cachedIds) runCatching { Td.deleteFile(fileId) }
+    if (fileId !in cachedIds) { val _ = runCatching { Td.deleteFile(fileId) } }
 }
 
 /** How many downloads are coming down right now, for the badge on the side bar and the rail. */
@@ -1047,7 +1047,8 @@ private fun Thumb(item: MediaItem, pick: Pick? = null) {
             .then(if (pick?.picked == true) Modifier.border(2.dp, Tone.accent, shape) else Modifier),
     ) {
         val meta = com.tmplayer.ui.online.rememberMeta(item, showOnly = true)
-        PosterArt(item.miniThumbnail, item.thumbnailFileId, shown, meta?.posterUrl, Modifier.fillMaxSize(), compactCover = true)
+        val own = com.tmplayer.ui.browse.rememberOwnPosterUrl(item)
+        PosterArt(item.miniThumbnail, item.thumbnailFileId, shown, own ?: meta?.posterUrl, Modifier.fillMaxSize(), compactCover = true)
         if (pick != null && pick.shown) {
             val s = LocalStrings.current
             // The tick, on the poster as a photo grid has it: there under the pointer and once

@@ -57,8 +57,9 @@ class ChatPickerScaleTest {
     }
 
     @After fun tearDown() {
-        Dispatchers.resetMain()
+        // Reset before Main: collectors left on Main by earlier classes must find a dispatcher (see HomeScaleTest).
         reset()
+        Dispatchers.resetMain()
         dir.deleteRecursively()
     }
 

@@ -177,7 +177,7 @@ object ExternalPlayRouter {
     fun chosen(context: Context, settings: SettingsStore, request: Chooser, choice: PlayerChoice, always: Boolean) {
         _chooser.value = null
         scope.launch {
-            if (always) runCatching { settings.setDefaultPlayer(choice) }
+            if (always) { val _ = runCatching { settings.setDefaultPlayer(choice) } }
             when (choice) {
                 is PlayerChoice.App -> {
                     val app = request.apps.firstOrNull { it.app.packageName == choice.packageName }?.app
@@ -252,7 +252,7 @@ object ExternalPlayRouter {
             return
         }
         if (viaDefault && !runCatching { settings.externalHintSeenNow() }.getOrDefault(true)) {
-            runCatching { settings.markExternalHintSeen() }
+            val _ = runCatching { settings.markExternalHintSeen() }
             showMessage(context, L.externalHint(app = app.label))
         }
     }
@@ -310,7 +310,7 @@ object ExternalPlayRouter {
             }.getOrNull()
             return Prepared(ExternalPlayer.viewIntent(context, app, uri, mime, item.title, positionMs, subtitle))
         } catch (e: Throwable) {
-            if (streamOpened) runCatching { ExternalStreams.close(context) }
+            if (streamOpened) { val _ = runCatching { ExternalStreams.close(context) } }
             throw e
         }
     }
@@ -332,7 +332,7 @@ object ExternalPlayRouter {
         record.reportedMs = position
         if (position != null) {
             scope.launch {
-                runCatching { settings.saveResumePosition(record.item.chatId, record.item.messageId, position, record.durationMs) }
+                val _ = runCatching { settings.saveResumePosition(record.item.chatId, record.item.messageId, position, record.durationMs) }
             }
         }
     }

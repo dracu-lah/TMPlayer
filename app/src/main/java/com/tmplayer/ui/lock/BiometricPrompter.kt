@@ -102,14 +102,14 @@ class BiometricPrompter internal constructor(
         }
         val lifecycle = activity.lifecycle
         if (lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED)) {
-            show()
+            val _ = show()
         } else {
             // Not before the activity can show it; if it is destroyed first, the prompt never comes.
             val observer = object : DefaultLifecycleObserver {
                 override fun onResume(owner: LifecycleOwner) {
                     lifecycle.removeObserver(this)
                     waiter = null
-                    if (current === token) show()
+                    if (current === token) { val _ = show() }
                 }
 
                 override fun onDestroy(owner: LifecycleOwner) {
@@ -127,7 +127,7 @@ class BiometricPrompter internal constructor(
         current = null
         waiter?.let { activity.lifecycle.removeObserver(it) }
         waiter = null
-        prompt?.let { runCatching { it() } }
+        val _ = prompt?.let { runCatching { it() } }
         prompt = null
     }
 

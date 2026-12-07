@@ -3,6 +3,8 @@
 // kept finding by eye: the page scrolling sideways, text hard clipped by its own box, a control or tab truncated
 // with an ellipsis, a label not centred in its pill, and something to press hidden under the fixed bar once the
 // page is scrolled to its end. With AUDIT_SHOTS=<dir> each route is also saved as <dir>/<engine>/<form>/<route>.png.
+// Tagged @nightly: about ten minutes a run, so a normal run and the pull request run skip it (playwright.config.ts);
+// E2E_NIGHTLY=1 pnpm e2e:nightly, and the nightly set of webapp.yml, run it.
 import { mkdirSync } from 'node:fs'
 import { expect, test, type Page } from '@playwright/test'
 import { fakeCase } from './helpers'
@@ -76,7 +78,7 @@ async function seed(page: Page, layout: Form['layout']) {
                 open.onsuccess = () => {
                     const tx = open.result.transaction('kv', 'readwrite')
                     const kv = tx.objectStore('kv')
-                    kv.put({ sizeMin: 0 }, 'settings')
+                    kv.put({ sizeMin: 0, sizeChosen: true }, 'settings')
                     kv.put({ chatId: -1001, time: 1 }, 'star:-1001')
                     kv.put({ chatId: -1002, time: 2 }, 'star:-1002')
                     tx.oncomplete = () => (open.result.close(), resolve())
@@ -210,7 +212,7 @@ async function faults(page: Page, atEnd: boolean): Promise<string[]> {
 }
 
 for (const form of FORMS)
-    test.describe(`${form.name}`, () => {
+    test.describe(`${form.name}`, { tag: '@nightly' }, () => {
         test(`every route is whole at ${form.width}x${form.height}`, async ({ browser, browserName }) => {
             test.setTimeout(600_000)
             const shots = process.env.AUDIT_SHOTS

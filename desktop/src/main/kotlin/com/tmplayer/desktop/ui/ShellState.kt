@@ -351,6 +351,11 @@ class ShellState(
 
     /** Opens a pane afresh, from a poster on a page: any panes open before are let go. */
     fun openDetail(request: DetailRequest) {
+        // Home drawn from the disk before Telegram is ready (UX2): the press waits for it.
+        if (com.tmplayer.ui.browse.HomeWarmup.waiting) {
+            com.tmplayer.ui.browse.HomeWarmup.hold(request.item.title) { openDetail(request) }
+            return
+        }
         details.open(request)
         detailUnderPlayer = false
     }
@@ -457,6 +462,11 @@ class ShellState(
      *   off, if anywhere.
      */
     fun openPlayer(item: MediaItem, startFromBeginning: Boolean) {
+        // Home drawn from the disk before Telegram is ready (UX2): the press waits for it.
+        if (com.tmplayer.ui.browse.HomeWarmup.waiting) {
+            com.tmplayer.ui.browse.HomeWarmup.hold(item.title) { openPlayer(item, startFromBeginning) }
+            return
+        }
         // Known gone from Telegram this session (HX21): said in the window, and its kept entries
         // go ([com.tmplayer.data.GoneVideos.follow]), unless a download of it still plays.
         val gone = com.tmplayer.data.GoneVideos.reasonFor(item.chatId, item.messageId)
@@ -554,7 +564,7 @@ class ShellState(
             return
         }
         go(Destination.Home)
-        if (BigScreen.on) runCatching { tvBar.home.requestFocus() }
+        if (BigScreen.on) { val _ = runCatching { tvBar.home.requestFocus() } }
     }
 
     /**
@@ -679,7 +689,7 @@ class ShellState(
             // The interface size, as a browser's zoom keys have it (WP-50): Ctrl+= and Ctrl+- step, Ctrl+0 resets.
             command && sizeStep(event.key, event.isShiftPressed) != null -> {
                 val direction = sizeStep(event.key, event.isShiftPressed) ?: 0
-                Background.scope.launch { runCatching { InterfaceSize.step(settings, extras.prefs, direction) } }
+                Background.scope.launch { val _ = runCatching { InterfaceSize.step(settings, extras.prefs, direction) } }
                 true
             }
             command && event.key == Key.K -> {
@@ -797,7 +807,7 @@ class ShellState(
             if (direction != null && plain) return arrow(direction, event.key)
             if (remote == RemoteKey.Home) {
                 go(Destination.Home)
-                runCatching { tvBar.home.requestFocus() }
+                val _ = runCatching { tvBar.home.requestFocus() }
                 return true
             }
         }

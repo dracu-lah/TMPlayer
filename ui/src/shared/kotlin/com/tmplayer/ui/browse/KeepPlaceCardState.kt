@@ -31,13 +31,13 @@ class KeepPlaceCardState(private val settings: SettingsStore, private val say: (
 
     /** The card's item is in the list: counted as shown, for good. */
     fun shown() {
-        Background.scope.launch { runCatching { settings.setKeepPlaceCardSeen() } }
+        Background.scope.launch { val _ = runCatching { settings.setKeepPlaceCardSeen() } }
     }
 
     fun yes() {
         keep = false
         Background.scope.launch {
-            runCatching {
+            val _ = runCatching {
                 settings.setKeepPlaceCardSeen()
                 settings.setResumeSync(true)
                 ResumeSync.syncSoon(settings, afterMs = 0)
@@ -48,7 +48,7 @@ class KeepPlaceCardState(private val settings: SettingsStore, private val say: (
 
     fun notNow() {
         keep = false
-        Background.scope.launch { runCatching { settings.setKeepPlaceCardSeen() } }
+        Background.scope.launch { val _ = runCatching { settings.setKeepPlaceCardSeen() } }
     }
 }
 

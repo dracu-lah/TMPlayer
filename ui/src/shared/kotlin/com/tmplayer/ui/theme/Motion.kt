@@ -2,45 +2,82 @@ package com.tmplayer.ui.theme
 
 import androidx.compose.animation.core.CubicBezierEasing
 import androidx.compose.animation.core.Easing
+import androidx.compose.animation.core.FiniteAnimationSpec
+import androidx.compose.animation.core.SpringSpec
 import androidx.compose.animation.core.TweenSpec
+import androidx.compose.animation.core.snap
+import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
+import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 
 /**
- * How long things take to move, and how they ease, as one set of figures every screen reads.
+ * How long things take to move, and how they ease, as one set of figures every screen reads. The
+ * rules behind them (what may move, for how long, and when nothing moves) are in
+ * docs/agents/motion.md, the single copy; this object is their code.
  *
  * Before these existed each screen picked its own (`tween(140)` here, a spring default there), and
  * two things that should move together did not. Motion here moves pictures (a scale, a
- * cross-fade, a parallax) rather than repainting colours, and every piece of it asks
- * [rememberReducedMotion] first: with the system's animations off nothing scales, slides or
- * advances on its own. Cross-fades stay even then, because a fade is not motion.
+ * cross-fade, a parallax) rather than repainting colours.
+ *
+ * Three durations, 100, 200 and 300 ms, and nothing longer (UX polish run, 2026-12-06: "no motion
+ * over 300 ms"): [standard] holds every tween to [MaxMs]. The curve is Material 3's standard
+ * easing, and the springs ([Springs]) are the figures of Material 3's standard motion scheme
+ * (`MotionScheme.standard()`), the subtle one: no bounce anywhere.
+ *
+ * Whether anything moves at all is one answer, [allowed] (in a composition [rememberMotionAllowed]):
+ * the viewer's Reduce motion ([reduced]), the system's animations ([rememberReducedMotion], which on
+ * Android is the animator duration scale), and a low-end device ([lowEnd], LowEndProbe in :app).
+ * Where it is false, shimmer stands still, nothing scales or slides, and fades land at once.
  */
 object Motion {
 
     /** A focus or a press settling: quick enough that a D-pad sweep never waits on it. */
-    const val Fast = 150
+    const val Fast = 100
 
-    /** A picture arriving, a panel opening, a rail widening. */
-    const val Normal = 220
+    /** A picture arriving, a panel opening, a rail widening, an item entering. */
+    const val Normal = 200
 
-    /** Something large changing place: a hero's backdrop, a page. */
-    const val Slow = 400
+    /** Something large changing place: a hero's backdrop, a page. The longest motion there is. */
+    const val Slow = 300
+
+    /** The ceiling on every tween ([standard] holds to it): the user's "no motion over 300 ms". */
+    const val MaxMs = Slow
 
     /** Material's standard curve: off the mark briskly and a long, soft arrival. */
     val Standard: Easing = CubicBezierEasing(0.2f, 0f, 0f, 1f)
+
+    /** Material's emphasised decelerate curve, for something arriving on screen (an item's enter). */
+    val Decelerate: Easing = CubicBezierEasing(0.05f, 0.7f, 0.1f, 1f)
+
+    /** Material's emphasised accelerate curve, for something leaving. */
+    val Accelerate: Easing = CubicBezierEasing(0.3f, 0f, 0.8f, 0.15f)
 
     /**
      * How much a tile grows when the remote or the keyboard lands on it, on the television and
      * the desktop. More than the 1.02 a phone app would use, because the tiles here are smaller
      * in dp and the sofa is further away. [Tv.FocusClearance] is sized to leave room for it on a
-     * 208 dp tile.
+     * 208 dp tile. The television reads [FocusStyle.TvScale] through [focusScale].
      */
     const val FocusScale = 1.05f
 
     /** How far a tile sinks under a finger. */
     const val PressScale = 0.97f
+
+    /** How far an item rises as it fades in ([enterFade]), in dp. */
+    const val EnterRiseDp = 8f
+
+    /** The step between two items of a staggered entrance. */
+    const val StaggerStepMs = 25
+
+    /**
+     * Only the first this many items of a list stagger; the rest arrive with the last of them. Four
+     * steps of [StaggerStepMs] and a [Normal] fade make [MaxMs], so a whole entrance is never longer
+     * than one slow motion.
+     */
+    const val StaggerMax = 5
 
     /** How long a hero holds one item before it moves on to the next. */
     const val HeroAdvanceMs = 8_000L
@@ -51,7 +88,9 @@ object Motion {
     /**
      * The "Reduce motion" setting (CP68), set by the app from the stored choice: every tween made
      * by [standard] (pictures fading in, panels opening) lands at once, and the loading shimmer
-     * stands still. Focus and press scaling stay, since they are how a remote shows where it is.
+     * stands still. Focus and press scaling stay on the older call sites, since they are how a
+     * remote shows where it is; the modifiers of the polish run ([pressFeedback], [focusScale])
+     * read [allowed] and keep only the ring.
      *
      * Snapshot state, so a screen already open reads the switch again when it changes: as a plain
      * field, the carousel, the page transitions and the tiles on screen kept moving until
@@ -67,7 +106,100 @@ object Motion {
     @Volatile
     var television: Boolean = false
 
-    /** A tween of [durationMillis] on [Standard], or none at all under [reduced]. */
+    /**
+     * Set by the Android app from LowEndProbe (Android's low RAM flag, or under 2 GiB on a phone
+     * and 1.5 GiB on a television): no shimmer, no scale, no slide there, as under [reduced]. The
+     * desktop and the web never set it.
+     */
+    var lowEnd: Boolean by mutableStateOf(false)
+
+    /**
+     * The one answer to "may this move?": none of the viewer's Reduce motion, the system's
+     * animations off, or a low-end device. Pure, so a test holds every combination.
+     */
+    fun allowed(appReduced: Boolean, systemReduced: Boolean, lowEnd: Boolean): Boolean =
+        !appReduced && !systemReduced && !lowEnd
+
+    /**
+     * Whether an animator duration scale read from the system lets things move: only a real,
+     * positive number. Zero is Android's "Animation off"; a negative, NaN or infinite value is a
+     * setting written by something else, and is read as off rather than trusted.
+     */
+    fun scaleAllowsMotion(scale: Float): Boolean = scale.isFinite() && scale > 0f
+
+    /** [durationMillis] held between 0 and [MaxMs], or 0 where motion is not [allowed]. */
+    fun duration(durationMillis: Int, allowed: Boolean = !reduced): Int =
+        if (!allowed) 0 else durationMillis.coerceIn(0, MaxMs)
+
+    /**
+     * How long item [index] of a staggered entrance waits: [StaggerStepMs] per place up to
+     * [StaggerMax], so the sixth item and every one after it start with the fifth. 0 for a
+     * negative index, and 0 for all where motion is not [allowed].
+     */
+    fun staggerDelay(index: Int, allowed: Boolean = true): Int =
+        if (!allowed) 0 else index.coerceIn(0, StaggerMax - 1) * StaggerStepMs
+
+    /** A tween of [durationMillis] (at most [MaxMs]) on [Standard], or none at all under [reduced]. */
     fun <T> standard(durationMillis: Int = Normal): TweenSpec<T> =
-        tween(if (reduced) 0 else durationMillis, easing = Standard)
+        tween(duration(durationMillis), easing = Standard)
+
+    /**
+     * The springs of Material 3's standard motion scheme, written out: `MotionScheme` and
+     * `MaterialTheme.motionScheme` are internal in the Android material3 1.4 this app is held to
+     * (minSdk 23), public in the desktop's and iPhone's 1.5, and the figures are the same
+     * (StandardMotionTokens; MotionRulesTest holds them to the desktop's scheme). Spatial springs
+     * move a thing (a position, a size, a scale) and are a touch under critically damped; effects
+     * springs change how it looks (alpha, colour) and never overshoot. In a composition, read
+     * them through [spatial] and [effects], which also honour [rememberMotionAllowed].
+     */
+    object Springs {
+        const val SpatialDamping = 0.9f
+        const val EffectsDamping = 1f
+        const val FastSpatialStiffness = 1400f
+        const val DefaultSpatialStiffness = 700f
+        const val SlowSpatialStiffness = 300f
+        const val FastEffectsStiffness = 3800f
+        const val DefaultEffectsStiffness = 1600f
+        const val SlowEffectsStiffness = 800f
+
+        fun <T> fastSpatial(): SpringSpec<T> = spring(SpatialDamping, FastSpatialStiffness)
+        fun <T> defaultSpatial(): SpringSpec<T> = spring(SpatialDamping, DefaultSpatialStiffness)
+        fun <T> slowSpatial(): SpringSpec<T> = spring(SpatialDamping, SlowSpatialStiffness)
+        fun <T> fastEffects(): SpringSpec<T> = spring(EffectsDamping, FastEffectsStiffness)
+        fun <T> defaultEffects(): SpringSpec<T> = spring(EffectsDamping, DefaultEffectsStiffness)
+        fun <T> slowEffects(): SpringSpec<T> = spring(EffectsDamping, SlowEffectsStiffness)
+    }
 }
+
+/**
+ * [Motion.allowed] for this composition: the viewer's Reduce motion, the system's animations and
+ * a low-end device. Reads snapshot state, so a change in any of them reaches a screen already open.
+ */
+@Composable
+fun rememberMotionAllowed(): Boolean =
+    Motion.allowed(appReduced = Motion.reduced, systemReduced = rememberReducedMotion(), lowEnd = Motion.lowEnd)
+
+/**
+ * Material 3's standard spatial spring ([Motion.Springs]), [fast] for a small thing such as a press
+ * or a focus, or a snap where motion is not allowed.
+ */
+@Composable
+fun <T> Motion.spatial(fast: Boolean = false): FiniteAnimationSpec<T> =
+    if (!rememberMotionAllowed()) {
+        snap()
+    } else if (fast) {
+        Motion.Springs.fastSpatial()
+    } else {
+        Motion.Springs.defaultSpatial()
+    }
+
+/** Material 3's standard effects spring (alpha, colour), [fast] or default, or a snap where motion is not allowed. */
+@Composable
+fun <T> Motion.effects(fast: Boolean = false): FiniteAnimationSpec<T> =
+    if (!rememberMotionAllowed()) {
+        snap()
+    } else if (fast) {
+        Motion.Springs.fastEffects()
+    } else {
+        Motion.Springs.defaultEffects()
+    }

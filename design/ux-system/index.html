@@ -1,0 +1,33 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>UX system skeletons</title>
+<style>
+  :root { color-scheme: dark light; --bg: #0c0e10; --fg: #f2f4f5; --muted: #aeb5bb; --line: #2e3337; }
+  @media (prefers-color-scheme: light) { :root { --bg: #f6fafd; --fg: #171c1f; --muted: #40484c; --line: #c0c8cd; } }
+  body { margin: 0; background: var(--bg); color: var(--fg); font: 16px/1.5 system-ui, sans-serif; }
+  main { max-width: 1400px; margin-inline: auto; padding: 24px 16px 48px; }
+  h1 { font-size: 1.5rem; margin: 0 0 4px; }
+  p { color: var(--muted); margin: 0 0 24px; max-width: 70ch; }
+  .grid { display: grid; gap: 24px; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); align-items: start; }
+  figure { margin: 0; border: 1px solid var(--line); border-radius: 12px; overflow: hidden; }
+  figure img { display: block; width: 100%; height: auto; }
+  figcaption { padding: 8px 12px; font-size: .875rem; color: var(--muted); border-block-start: 1px solid var(--line); }
+  .wide { grid-column: 1 / -1; }
+</style>
+</head>
+<body>
+<main>
+  <h1>Skeleton shapes per form factor</h1>
+  <p>Rendered by <code>SkeletonGalleryShots</code> (ui jvmTest, <code>WRITE_SHOTS=1</code>) halfway through the 1.6 s sweep. Each card, row, chip and line is the size of the real one (<code>SkeletonShapesTest</code>). On a television and wherever motion is off the shimmer stands still. Rules: docs/agents/motion.md.</p>
+  <div class="grid">
+    <figure><img src="skeleton-phone-dark.webp" alt="Phone 393 dp, dark: hero, poster and wide cards with two-line captions, detail row, chips, lines, Still loading"><figcaption>Phone 393 dp, dark (2x)</figcaption></figure>
+    <figure><img src="skeleton-phone-light.webp" alt="Phone 393 dp, light theme"><figcaption>Phone 393 dp, light (2x)</figcaption></figure>
+    <figure class="wide"><img src="skeleton-tv-1080p.webp" alt="Television 960 dp at 2x: one-line captions, 48 dp safe area"><figcaption>TV 1080p (960 dp at 2x), 48 by 27 dp safe area</figcaption></figure>
+    <figure class="wide"><img src="skeleton-desktop-1280.webp" alt="Desktop window 1280 wide"><figcaption>Desktop 1280 (1x), 32 dp gutter</figcaption></figure>
+  </div>
+</main>
+</body>
+</html>

@@ -88,7 +88,7 @@ internal class AndroidProfilePlatform(private val app: Context) : ProfilePlatfor
     private suspend fun resume(ids: List<Int>) {
         if (ids.isEmpty()) return
         val runner = com.tmplayer.data.AndroidDownloadRunner(app)
-        withContext(Dispatchers.Main) { for (id in ids) runCatching { OfflineDownloads.resume(runner, id) } }
+        withContext(Dispatchers.Main) { for (id in ids) { val _ = runCatching { OfflineDownloads.resume(runner, id) } } }
     }
 
     override suspend fun wipe(profile: Profile, last: Boolean, deleteDownloads: Boolean) {
@@ -115,7 +115,7 @@ internal class AndroidProfilePlatform(private val app: Context) : ProfilePlatfor
     override fun appLockNow(): com.tmplayer.data.AppLockSettings? = null
 
     override fun say(text: String) {
-        Handler(Looper.getMainLooper()).post { runCatching { Toast.makeText(app, text, Toast.LENGTH_SHORT).show() } }
+        Handler(Looper.getMainLooper()).post { val _ = runCatching { Toast.makeText(app, text, Toast.LENGTH_SHORT).show() } }
     }
 
     private companion object {

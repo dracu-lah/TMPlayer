@@ -86,7 +86,7 @@ class LoopbackStream private constructor(
         timer = Executors.newSingleThreadScheduledExecutor { r ->
             Thread(r, "loopback-sweep").apply { isDaemon = true }
         }.also {
-            it.scheduleWithFixedDelay({ runCatching { sweep() } }, config.sweepEveryMs, config.sweepEveryMs, TimeUnit.MILLISECONDS)
+            it.scheduleWithFixedDelay({ val _ = runCatching { sweep() } }, config.sweepEveryMs, config.sweepEveryMs, TimeUnit.MILLISECONDS)
         }
     }
 
@@ -235,7 +235,7 @@ internal class LoopbackSource(
             }
             raf.seek(position)
         } catch (e: IOException) {
-            runCatching { raf.close() }
+            val _ = runCatching { raf.close() }
             return null
         }
         return guarded(object : CastReader {
@@ -249,7 +249,7 @@ internal class LoopbackSource(
             reader.read(buffer, offset, length)
         } catch (e: IOException) {
             // A reader closed under it is the request ending (a hang up, a seek), not a failure.
-            if (e !is ReadArbiter.ReaderClosedException) runCatching { onFailure(e) }
+            if (e !is ReadArbiter.ReaderClosedException) { val _ = runCatching { onFailure(e) } }
             throw e
         }
 

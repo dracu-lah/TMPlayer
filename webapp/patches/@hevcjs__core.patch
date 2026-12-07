@@ -1,8 +1,8 @@
 diff --git a/dist/index.js b/dist/index.js
-index 3be214d2061583d4a1a983d7e473fdc97d06c525..92cbff79e19af73057dd7de4abb40045ec6fd4e7 100644
+index cf18f4e77f0d962f0b6079e54a1b95508658e291..7bfe1e1b6037594a2bc9610fab41e1e8dfd78e9f 100644
 --- a/dist/index.js
 +++ b/dist/index.js
-@@ -16,8 +16,13 @@ var H264Encoder = class {
+@@ -62,8 +62,13 @@ var H264Encoder = class _H264Encoder {
      this.onChunk = null;
      /** Callback invoked when codec description (avcC) is available */
      this.onCodecDescription = null;
@@ -16,12 +16,12 @@ index 3be214d2061583d4a1a983d7e473fdc97d06c525..92cbff79e19af73057dd7de4abb40045
 +    this._width = this._step === 2 ? Math.floor(config.width / 4) * 2 : config.width;
 +    this._height = this._step === 2 ? Math.floor(config.height / 4) * 2 : config.height;
      this._fps = config.fps ?? 25;
-     this._encoder = new VideoEncoder({
-       output: (chunk, metadata) => this._handleOutput(chunk, metadata),
-@@ -50,6 +55,44 @@ var H264Encoder = class {
-    * Converts Uint16Array YUV planes to I420 Uint8Array, creates VideoFrame, encodes.
-    */
-   encode(frame, timestampUs, keyFrame = false) {
+     let chosen = null;
+     const failures = [];
+@@ -124,6 +129,44 @@ var H264Encoder = class _H264Encoder {
+         `VideoEncoder is no longer usable in latencyMode "${this._latencyMode}" (${describeError(this._error)})`
+       );
+     }
 +    if (this._step === 2 && frame.width === this._srcWidth && frame.height === this._srcHeight) {
 +      const ow = this._width;
 +      const oh = this._height;
@@ -63,3 +63,19 @@ index 3be214d2061583d4a1a983d7e473fdc97d06c525..92cbff79e19af73057dd7de4abb40045
      const w = frame.width;
      const h = frame.height;
      const cw = frame.chromaWidth;
+@@ -213,8 +256,13 @@ var H264Encoder = class _H264Encoder {
+   static async validateLatencyModes(options) {
+     if (typeof VideoEncoder === "undefined") return null;
+     latencyValidation ?? (latencyValidation = (async () => {
+-      const width = options?.width ?? PROBE_WIDTH;
+-      const height = options?.height ?? PROBE_HEIGHT;
++      let width = options?.width ?? PROBE_WIDTH;
++      let height = options?.height ?? PROBE_HEIGHT;
++      if (width >= 2560) {
++        // TMPlayer patch: the encoder halves a source this wide, so the probe asks about the halved size.
++        width = Math.floor(width / 4) * 2;
++        height = Math.floor(height / 4) * 2;
++      }
+       const fps = options?.fps ?? 25;
+       for (const latencyMode of LATENCY_MODES) {
+         const config = buildEncoderConfig(width, height, fps, options?.bitrate, latencyMode);

@@ -36,7 +36,10 @@ import com.tmplayer.desktop.DesktopSettings
 import com.tmplayer.desktop.os.DesktopLog
 import com.tmplayer.desktop.os.FilePicker
 import com.tmplayer.desktop.os.OpenExternal
+import com.tmplayer.desktop.player.DesktopEngine
+import com.tmplayer.desktop.player.DesktopEngineChoice
 import com.tmplayer.online.OnlineMetadata
+import com.tmplayer.player.EngineAdvisor
 import com.tmplayer.player.SubtitleStyle
 import com.tmplayer.player.TouchPrefs
 import com.tmplayer.player.TrackPreferences
@@ -49,6 +52,7 @@ import com.tmplayer.ui.i18n.languageRowDetail
 import com.tmplayer.ui.icons.TmIcons
 import com.tmplayer.ui.lock.AppLockWords
 import com.tmplayer.ui.onboarding.SetupStep
+import com.tmplayer.ui.settings.adviceLine
 import com.tmplayer.ui.theme.Tone
 import com.tmplayer.ui.theme.rememberUiScale
 import kotlinx.coroutines.Dispatchers
@@ -285,6 +289,12 @@ internal fun PlaybackRows(state: ShellState, jumps: Map<SetupStep, JumpTarget>) 
     Group(s.settingsPageMouse)
     MouseRows(state)
     Group(s.settingsAdvanced)
+    // The default engine, with what TMPlayer recommends for this computer and why: the phone's row says the same.
+    Setting(s.settingsEngine, s.adviceLine(EngineAdvisor.forDesktop()), icon = TmIcons.Play) {
+        Segments(DesktopEngine.offered(), desktop.engine, { if (it == DesktopEngineChoice.Mpv) s.playerEngineMpv else s.settingsEngineAutomatic }) { choice ->
+            state.extras.prefs.update { it.copy(engine = choice) }
+        }
+    }
     Toggle(
         s.settingsSoftwareDecoding,
         if (DesktopSettings.defaultSoftwareDecoding()) s.settingsSoftwareDecodingLinux else s.settingsSoftwareDecodingDetail,
@@ -326,6 +336,10 @@ internal fun SubtitlesRows(state: ShellState) {
     val evenVolume by settings.evenVolume.collectAsState(initial = true)
     Toggle(s.playerEvenVolume, if (evenVolume) s.settingsEvenVolumeOn else s.settingsEvenVolumeOff, evenVolume, icon = TmIcons.VolumeUp) { on ->
         scope.launch { settings.setEvenVolume(on) }
+    }
+    val volumeWarning by settings.volumeWarning.collectAsState(initial = true)
+    Toggle(s.settingsVolumeWarning, if (volumeWarning) s.settingsVolumeWarningOn else s.settingsVolumeWarningOff, volumeWarning, icon = TmIcons.VolumeUp) { on ->
+        scope.launch { settings.setVolumeWarning(on) }
     }
     OnlineSubtitlesGroup()
 
@@ -432,6 +446,61 @@ internal fun LibraryRows(state: ShellState, chatList: List<com.tmplayer.data.Cha
         }
     }
     // The carousel and Home's other rows are on Settings' Home page (HomeLayoutRows).
+
+    // Video size limits: the one-press switch (also in a chat's Sort menu, R1) and the numbers under it, the
+    // smallest and the largest video shown (2026-12, the rows R1 took out came back as choices). All three
+    // write the two stored values; the switch reads on from 50 MB up. A choice that would put the smallest
+    // at or above the largest is refused with a plain line and keeps the old value.
+    Group(s.settingsSizeLimits)
+    val sizeMin by settings.minSizeBytes.collectAsState(initial = com.tmplayer.data.SizeFilter.DEFAULT_MIN)
+    val sizeMax by settings.maxSizeBytes.collectAsState(initial = com.tmplayer.data.SizeFilter.DEFAULT_MAX)
+    val hidingSmall = com.tmplayer.data.SizeFilter.hidesSmallClips(sizeMin)
+    val sizeWarn: (com.tmplayer.data.SizeFilter.SizeCheck) -> Unit = { check -> check.refusal?.let { toast(it, ToastKind.Warning) } }
+    Toggle(
+        s.settingsHideSmallClips,
+        if (hidingSmall) s.settingsHideSmallClipsOn else s.settingsHideSmallClipsOff,
+        hidingSmall,
+        icon = TmIcons.FilterHorizontal,
+    ) { on -> scope.launch { runCatching { settings.setHideSmallClips(on) }.onSuccess(sizeWarn).onFailure { toast(com.tmplayer.data.Failures.humanise(it)) } } }
+    ChoiceSetting(
+        s.settingsSmallest,
+        s.settingsSizeSmallestDetail,
+        TmIcons.FilterHorizontal,
+        com.tmplayer.data.SizeFilter.minLabel(sizeMin),
+        com.tmplayer.data.SizeFilter.minChoices(sizeMin).map { bytes ->
+            MenuChoice(com.tmplayer.data.SizeFilter.minLabel(bytes), null, bytes == sizeMin) {
+                scope.launch { runCatching { settings.setMinSizeBytes(bytes) }.onSuccess(sizeWarn).onFailure { toast(com.tmplayer.data.Failures.humanise(it)) } }
+            }
+        },
+    )
+    ChoiceSetting(
+        s.settingsLargest,
+        s.settingsSizeLargestDetail,
+        TmIcons.FilterHorizontal,
+        com.tmplayer.data.SizeFilter.maxLabel(sizeMax),
+        com.tmplayer.data.SizeFilter.maxChoices(sizeMax).map { bytes ->
+            MenuChoice(com.tmplayer.data.SizeFilter.maxLabel(bytes), null, bytes == sizeMax) {
+                scope.launch { runCatching { settings.setMaxSizeBytes(bytes) }.onSuccess(sizeWarn).onFailure { toast(com.tmplayer.data.Failures.humanise(it)) } }
+            }
+        },
+    )
+    // Reset only while a limit is set, so the row is never a button that does nothing.
+    if (!com.tmplayer.data.SizeFilter.isDefault(sizeMin, sizeMax)) {
+        Action(
+            s.settingsSizeReset,
+            s.settingsSizeLimitsResetDetail(
+                com.tmplayer.data.SizeFilter.describe(com.tmplayer.data.SizeFilter.DEFAULT_MIN, com.tmplayer.data.SizeFilter.DEFAULT_MAX),
+            ),
+            TmIcons.Refresh,
+            end = RowEnd.None,
+        ) { scope.launch { runCatching { settings.resetSizeLimits() }.onFailure { toast(com.tmplayer.data.Failures.humanise(it)) } } }
+    }
+    Text(
+        com.tmplayer.data.SizeFilter.hiddenLine(sizeMin, sizeMax),
+        style = MaterialTheme.typography.bodySmall,
+        color = Tone.muted,
+        modifier = Modifier.padding(start = SETTING_INSET, end = SETTING_INSET, top = 4.dp),
+    )
 
     // The lists TMPlayer keeps: recent searches, then a clear for each list with anything in it.
     Group(s.settingsLists)
@@ -548,7 +617,7 @@ internal fun PrivacyRows(state: ShellState, onPin: (DesktopPinFlow) -> Unit, onK
             icon = TmIcons.Warning,
         ) { on ->
             scope.launch {
-                runCatching { settings.setCrashReports(on) }
+                val _ = runCatching { settings.setCrashReports(on) }
                 withContext(Dispatchers.IO) {
                     if (on) com.tmplayer.desktop.DesktopCrashReports.start(true) else com.tmplayer.desktop.DesktopCrashReports.stop()
                 }
@@ -977,7 +1046,7 @@ internal fun AboutRows(state: ShellState, version: String, onShowAbout: () -> Un
         modifier = Modifier.padding(start = SETTING_INSET, end = SETTING_INSET, top = 12.dp),
     )
 
-    if (supporting) SupportPopup(onClose = { supporting = false }, onStarred = { Background.scope.launch { runCatching { settings.markSupportStarred() } } })
+    if (supporting) SupportPopup(onClose = { supporting = false }, onStarred = { Background.scope.launch { val _ = runCatching { settings.markSupportStarred() } } })
 }
 
 /**

@@ -166,7 +166,7 @@ fun CountryPicker(
     // The keyboard is the point of this screen on a phone: two hundred rows are found by typing,
     // not by scrolling. A remote starts on the list instead, where Up reaches the search box.
     LaunchedEffect(Unit) {
-        runCatching { if (touch) search.requestFocus() else firstRow.requestFocus() }
+        val _ = runCatching { if (touch) search.requestFocus() else firstRow.requestFocus() }
     }
 }
 

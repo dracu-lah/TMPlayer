@@ -113,7 +113,7 @@ fun SetupChoicesList(
 
     fun pick(choice: SetupChoice) {
         scope.launch {
-            runCatching {
+            val _ = runCatching {
                 choice.applyTo(
                     settings,
                     posters = online?.let { o -> { on: Boolean -> o.setEnabled(on) } },

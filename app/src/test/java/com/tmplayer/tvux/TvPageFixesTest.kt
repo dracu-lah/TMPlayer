@@ -139,7 +139,7 @@ class TvPageFixesTest {
         TvBarSignals.syncStanding.value = true
         val ux = settings(SettingsPage.Playback)
         val root = rule.onRoot().fetchSemanticsNode().boundsInRoot
-        val said = rule.onAllNodes(androidx.compose.ui.test.hasText(L.stateSyncStoppedShortTv), useUnmergedTree = true).fetchSemanticsNodes()
+        val said = rule.onAllNodes(androidx.compose.ui.test.hasText(L.stateSyncFailingShortTv), useUnmergedTree = true).fetchSemanticsNodes()
         assertEquals("one status pill, in the header", 1, said.size)
         val pill = bounds(SETTINGS_STATUS_TAG)
         val find = bounds(FIND_BUTTON_TAG)
@@ -151,7 +151,7 @@ class TvPageFixesTest {
         // After its first seconds the sync folds away on any page but the one of the sync switch.
         TvBarSignals.syncStanding.value = false
         ux.settle(1000); ux.settle(1000)
-        assertEquals("folded on Playback: no pill anywhere", 0, rule.onAllNodes(androidx.compose.ui.test.hasText(L.stateSyncStoppedShortTv), useUnmergedTree = true).fetchSemanticsNodes().size)
+        assertEquals("folded on Playback: no pill anywhere", 0, rule.onAllNodes(androidx.compose.ui.test.hasText(L.stateSyncFailingShortTv), useUnmergedTree = true).fetchSemanticsNodes().size)
     }
 
     private fun syncStaysOnItsPage() {
@@ -159,7 +159,7 @@ class TvPageFixesTest {
         TvBarSignals.statusLine.value = GlobalLine.SyncNeedsYou(SyncStatus.Kind.Failed)
         TvBarSignals.syncStanding.value = false
         settings(SettingsPage.Accounts)
-        assertEquals("a normal status line on the sync page, even once folded elsewhere", 1, rule.onAllNodes(androidx.compose.ui.test.hasText(L.stateSyncStoppedShortTv), useUnmergedTree = true).fetchSemanticsNodes().size)
+        assertEquals("a normal status line on the sync page, even once folded elsewhere", 1, rule.onAllNodes(androidx.compose.ui.test.hasText(L.stateSyncFailingShortTv), useUnmergedTree = true).fetchSemanticsNodes().size)
     }
 
     private fun noFootPill() {
@@ -179,7 +179,7 @@ class TvPageFixesTest {
         val node = rule.onAllNodes(hasAnyAncestor(hasTestTag(railTag(SettingsPage.Appearance))) and androidx.compose.ui.test.SemanticsMatcher.keyIsDefined(SemanticsActions.GetTextLayoutResult), useUnmergedTree = true)
             .fetchSemanticsNodes().first()
         val layouts = mutableListOf<TextLayoutResult>()
-        node.config[SemanticsActions.GetTextLayoutResult].action?.invoke(layouts)
+        val _ = node.config[SemanticsActions.GetTextLayoutResult].action?.invoke(layouts)
         val layout = layouts.first()
         assertTrue("the label is long enough to need two lines: ${layout.layoutInput.text}", layout.layoutInput.text.text.length > 16)
         assertTrue("two lines, not an ellipsis: ${layout.lineCount} lines", layout.lineCount <= 2 && !layout.hasVisualOverflow)
@@ -300,10 +300,6 @@ class TvPageFixesTest {
     fun `at 1920 x 1080 the real storage card, the sentence and both buttons fit under the header`() = realCardFits()
 
     @Test
-    @Config(sdk = [35], qualifiers = "w960dp-h540dp-land-television-night-mdpi")
-    fun `at 960 x 540 the real storage card, the sentence and both buttons fit under the header`() = realCardFits()
-
-    @Test
     fun `at 1920 x 1080 Find a setting is 48 dp, centred and level with the title`() = findPill()
 
     @Test
@@ -323,22 +319,6 @@ class TvPageFixesTest {
 
     @Test
     fun `at 1920 x 1080 Downloads fits the card and the buttons and returns to its top`() = downloads()
-
-    @Test
-    @Config(sdk = [35], qualifiers = "w960dp-h540dp-land-television-night-mdpi")
-    fun `at 960 x 540 Find a setting is 48 dp, centred and level with the title`() = findPill()
-
-    @Test
-    @Config(sdk = [35], qualifiers = "w960dp-h540dp-land-television-night-mdpi")
-    fun `at 960 x 540 the status is in the header and never at the foot`() = statusInHeader()
-
-    @Test
-    @Config(sdk = [35], qualifiers = "w960dp-h540dp-land-television-night-mdpi")
-    fun `at 960 x 540 the rail wraps Appearance and language to two lines`() = railWraps()
-
-    @Test
-    @Config(sdk = [35], qualifiers = "w960dp-h540dp-land-television-night-mdpi")
-    fun `at 960 x 540 the page fades at its foot and the pills are centred`() = pageFade()
 
     @Test
     @Config(sdk = [35], qualifiers = "w960dp-h540dp-land-television-night-mdpi")

@@ -155,7 +155,7 @@ fun LinkQrDialog(url: String, what: String, onClose: () -> Unit) {
     }
 
     // Close is the only thing on the pane, so the remote starts there.
-    LaunchedEffect(Unit) { runCatching { close.requestFocus() } }
+    LaunchedEffect(Unit) { val _ = runCatching { close.requestFocus() } }
 }
 
 /** The code's plate: big enough to scan from a sofa, small enough to sit beside its words. */

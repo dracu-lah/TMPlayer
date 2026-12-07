@@ -383,7 +383,12 @@ internal fun BrowseScreen(
         factory = object : ViewModelProvider.Factory {
             @Suppress("UNCHECKED_CAST")
             override fun <T : ViewModel> create(modelClass: Class<T>): T =
-                GlobalSearchViewModel(videoSearch, onSearched) as T
+                GlobalSearchViewModel(
+                    videoSearch,
+                    onSearched,
+                    // A phone's keyboard at typing speed rests a shorter while; a remote's letters come further apart.
+                    settleMs = if (com.tmplayer.ui.theme.Motion.television) com.tmplayer.data.SearchSettle.MS else com.tmplayer.data.SearchSettle.TYPING_MS,
+                ) as T
         },
     )
     val searchState by search.state.collectAsState()
@@ -434,6 +439,10 @@ internal fun BrowseScreen(
     // Copies named for the viewer's preferred audio language lead a search result (EG-F5).
     LaunchedEffect(browseSettings, search) {
         browseSettings.trackPreferences.collect { search.audioLanguage = com.tmplayer.player.TrackLanguages.normalise(it.audioLanguage) }
+    }
+    // "Search only my chats" (Settings, Posters and details): no online titles or Where to watch above the cards.
+    LaunchedEffect(search) {
+        com.tmplayer.online.OnlineMetadata.current?.settings?.collect { search.setOnlyMyChats(it.searchOnlyMine) }
     }
     val chatFilter by remember(browseSettings) { browseSettings.chatFilter.map(ChatFilter::decode) }
         .collectAsState(initial = ChatFilter.All)
@@ -1104,14 +1113,14 @@ internal fun BrowseScreen(
         LaunchedEffect(barRefocus) {
             if (barRefocus == 0) return@LaunchedEffect
             withFrameNanos { }
-            runCatching { barFocus.requestFocus() }
+            val _ = runCatching { barFocus.requestFocus() }
         }
         val homeShown = !tvSearchOpen && tab.isHome
         // Back anywhere in a page goes up to the bar first, on the page's own item, and Home
         // goes back to its top as it does; only Back on Home's bar asks to leave the app.
         BackHandler(enabled = !tvBarHasFocus) {
             if (homeShown) TvBarSignals.homeToTop.tryEmit(Unit)
-            runCatching { barFocus.requestFocus() }
+            val _ = runCatching { barFocus.requestFocus() }
         }
         // Back on the bar of any other page: Home, the remote still on the bar.
         BackHandler(enabled = tvBarHasFocus && !homeShown) {
@@ -1148,7 +1157,7 @@ internal fun BrowseScreen(
             repeat(RETURN_HOLD_FRAMES) {
                 if (pressedSinceArrival[0]) return@repeat
                 withFrameNanos { }
-                if (!pressedSinceArrival[0]) runCatching { landing.requestFocus() }
+                if (!pressedSinceArrival[0]) { val _ = runCatching { landing.requestFocus() } }
             }
             onReturnedToRail()
         }
@@ -1794,16 +1803,16 @@ private fun <T : Any> ContinueSection(
     // This is the landing tab for anyone with a video on the go, and the remote has nowhere to go
     // until something holds focus.
     LaunchedEffect(records.firstOrNull()?.let { text(it).key }, autoFocus) {
-        if (autoFocus && mayTakeFocus()) runCatching { first.requestFocus() }
+        if (autoFocus && mayTakeFocus()) { val _ = runCatching { first.requestFocus() } }
     }
     // Select mode over: the bar the remote stood on is gone, so it goes back to the list, at the
     // top, where the first card is drawn.
     LaunchedEffect(refocusSignal) {
         if (refocusSignal == 0 || !autoFocus) return@LaunchedEffect
         androidx.compose.runtime.withFrameNanos { }
-        runCatching { listState.scrollToItem(0) }
+        val _ = runCatching { listState.scrollToItem(0) }
         androidx.compose.runtime.withFrameNanos { }
-        runCatching { first.requestFocus() }
+        val _ = runCatching { first.requestFocus() }
     }
     // Back from a video's page, the remote lands on the card it was opened from, scrolled back
     // to where the list went while the page was up. Its lazy index counts the day headings.
@@ -1833,7 +1842,7 @@ private fun <T : Any> ContinueSection(
         if (!heldGone) return@LaunchedEffect
         if (autoFocus && standIn != null) {
             androidx.compose.runtime.withFrameNanos { }
-            runCatching { refocus.requestFocus() }
+            val _ = runCatching { refocus.requestFocus() }
         }
         held = null
     }
@@ -1894,7 +1903,9 @@ internal fun HistorySelectionBar(
             Modifier.fillMaxWidth().padding(start = insets.start, end = insets.end, top = 4.dp, bottom = 4.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            IconButton(onClick = onDone) { M3Icon(TmIcons.Close, contentDescription = s.commonDone) }
+            com.tmplayer.ui.components.IconTip(s.commonDone, side = com.tmplayer.ui.components.TipSide.Below) {
+                IconButton(onClick = onDone) { M3Icon(TmIcons.Close, contentDescription = s.commonDone) }
+            }
             M3Text(
                 label,
                 style = M3MaterialTheme.typography.titleMedium,
@@ -1906,8 +1917,12 @@ internal fun HistorySelectionBar(
                 // At a large font the words would push the count out of the row, and the count is
                 // what the viewer needs to see: the two actions shrink to icons with their names.
                 val toggleLabel = if (all) s.browseSelectNone else s.browseSelectAll
-                IconButton(onClick = if (all) onSelectNone else onSelectAll) { M3Icon(TmIcons.Check, contentDescription = toggleLabel) }
-                IconButton(onClick = onRemove, enabled = count > 0) { M3Icon(TmIcons.Delete, contentDescription = removeLabel) }
+                com.tmplayer.ui.components.IconTip(toggleLabel, side = com.tmplayer.ui.components.TipSide.Below) {
+                    IconButton(onClick = if (all) onSelectNone else onSelectAll) { M3Icon(TmIcons.Check, contentDescription = toggleLabel) }
+                }
+                com.tmplayer.ui.components.IconTip(removeLabel, side = com.tmplayer.ui.components.TipSide.Below) {
+                    IconButton(onClick = onRemove, enabled = count > 0) { M3Icon(TmIcons.Delete, contentDescription = removeLabel) }
+                }
                 return
             }
             androidx.compose.material3.TextButton(onClick = if (all) onSelectNone else onSelectAll) {
@@ -2114,7 +2129,7 @@ private fun SearchRow(
             // focused takes the focus with it, leaving the D-pad nowhere to go. Move focus to the
             // search field first, which is where the viewer wants to be next anyway.
             PillButton(s.commonClear, TmIcons.Close) {
-                runCatching { searchField.requestFocus() }
+                val _ = runCatching { searchField.requestFocus() }
                 onQuery("")
             }
         }
@@ -2277,7 +2292,7 @@ private fun ChipRowItems(
                 val onScreen = LocalPageOnScreen.current
                 if (chip.selected && size != IntSize.Zero && onScreen) {
                     LaunchedEffect(Unit) {
-                        runCatching { view.bringIntoView(Rect(-margin, 0f, size.width + margin, size.height.toFloat())) }
+                        val _ = runCatching { view.bringIntoView(Rect(-margin, 0f, size.width + margin, size.height.toFloat())) }
                     }
                 }
                 val last = chip === chips.last()
@@ -2809,13 +2824,13 @@ internal fun ChatSection(
                     }
                     settled = 0
                     val placed = runCatching { backFocus.requestFocus() }.getOrDefault(false)
-                    if (!placed) runCatching { shownGrid.scrollToItem(index) }
+                    if (!placed) { val _ = runCatching { shownGrid.scrollToItem(index) } }
                 }
             }
             ChatListReturn.forget()
             if (backOn[0]) return@LaunchedEffect
         }
-        runCatching { first.requestFocus() }
+        val _ = runCatching { first.requestFocus() }
     }
 }
 

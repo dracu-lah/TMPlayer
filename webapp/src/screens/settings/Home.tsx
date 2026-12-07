@@ -1,6 +1,6 @@
 import { createEffect, createMemo, createSignal, For, on, Show } from 'solid-js'
 import { A } from '@solidjs/router'
-import { ArrowDown01Icon, ArrowUp01Icon, ClapperboardIcon, Clock01Icon, Delete02Icon, Home03Icon, Image01Icon, Message01Icon, Search01Icon, StarIcon, VideoReplayIcon } from '@hugeicons/core-free-icons'
+import { ArrowDown01Icon, ArrowUp01Icon, ClapperboardIcon, Clock01Icon, Delete02Icon, Home03Icon, Image01Icon, LayersIcon, Message01Icon, Search01Icon, StarIcon, VideoReplayIcon } from '@hugeicons/core-free-icons'
 import { clearSearches, homeChatRows, namedLists, settings, setSetting, starredIds } from '../../store'
 import { editorRows, encodeOrder, moveKey, parseOrder, type OrderEntry } from '../../ui/homeOrder'
 import { t } from '../../i18n'
@@ -9,7 +9,9 @@ import { form } from '../../form'
 import { Icon, type IconData } from '../../ui/Icon'
 import { ActionRow, Chevron, RowBody, TmdbCredit, ToggleRow } from '../../ui/SettingsParts'
 import { rowDomId } from '../SettingsFind'
+import { sizeLimits } from '../sizes'
 import { chosenDetail } from './shared'
+import { SizeLimits } from './SizeLimits'
 
 type Key = Parameters<typeof t>[0]
 
@@ -145,10 +147,10 @@ export function HomeOrder() {
                                     <span class="set-sub">{t('common.off')}</span>
                                 </Show>
                             </span>
-                            <button type="button" class="order-move" aria-label={`${t('settings.home_order_up')}: ${homeOrderTitle(row)}`} disabled={i() === 0} onClick={() => move(row.key, -1)}>
+                            <button type="button" class="order-move" aria-label={`${t('settings.home_order_up')}: ${homeOrderTitle(row)}`} title={`${t('settings.home_order_up')}: ${homeOrderTitle(row)}`} disabled={i() === 0} onClick={() => move(row.key, -1)}>
                                 <Icon icon={ArrowUp01Icon} size={20} />
                             </button>
-                            <button type="button" class="order-move" aria-label={`${t('settings.home_order_down')}: ${homeOrderTitle(row)}`} disabled={i() === rows().length - 1} onClick={() => move(row.key, 1)}>
+                            <button type="button" class="order-move" aria-label={`${t('settings.home_order_down')}: ${homeOrderTitle(row)}`} title={`${t('settings.home_order_down')}: ${homeOrderTitle(row)}`} disabled={i() === rows().length - 1} onClick={() => move(row.key, 1)}>
                                 <Icon icon={ArrowDown01Icon} size={20} />
                             </button>
                         </li>
@@ -169,6 +171,7 @@ export function HomeOrder() {
 export function Library() {
     return (
         <>
+            <SizeLimits />
             <div class="set-card">
                 <A class="set-row" id={rowDomId('chosen_chats')} href="/added-chats">
                     <RowBody icon={Message01Icon} title={t('picker.row_title')} subtitle={chosenDetail()} />
@@ -190,6 +193,22 @@ export function Library() {
                     subtitle={t('metadata.trailers_in_app_detail')}
                     on={settings().trailersInApp}
                     onChange={(on) => setSetting('trailersInApp', on)}
+                />
+                <ToggleRow
+                    id="group_versions"
+                    icon={LayersIcon}
+                    title={t('settings.home_group_versions')}
+                    subtitle={settings().groupVersions ? t('settings.home_group_versions_on') : t('settings.home_group_versions_off')}
+                    on={settings().groupVersions}
+                    onChange={(on) => setSetting('groupVersions', on)}
+                />
+                <ToggleRow
+                    id="search_only_mine"
+                    icon={Search01Icon}
+                    title={t('metadata.search_only_mine')}
+                    subtitle={settings().searchOnlyMine ? t('metadata.search_only_mine_on') : t('metadata.search_only_mine_off')}
+                    on={settings().searchOnlyMine}
+                    onChange={(on) => setSetting('searchOnlyMine', on)}
                 />
                 <div class="set-block set-credit">
                     <TmdbCredit />

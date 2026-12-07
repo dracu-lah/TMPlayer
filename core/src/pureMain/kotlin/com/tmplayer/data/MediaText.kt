@@ -53,9 +53,9 @@ object MediaText {
     const val MIN_ZIP_VIDEO_BYTES = 100L * 1024 * 1024
 
     /**
-     * Whether a document is a video kept in a ZIP, to be played out of it ([ZipArchive]): the
-     * pieces of a split archive (`Name.1080p.zip.001`, `.002`, which join like any cut video), or
-     * one `.zip` as large as a video whose name reads like a release (a resolution, an episode
+     * Whether a document is a video kept in a ZIP or a RAR, to be played out of it ([ZipArchive],
+     * [RarArchive]): the pieces of a split archive (`Name.1080p.zip.001`, `.002`, which join like
+     * any cut video), or one `.zip` or `.rar` as large as a video whose name reads like a release (a resolution, an episode
      * mark, a video extension inside). Anything else in a chat (a backup, a Magisk module, an OTA
      * zip, a photo pack) stays out of the grid, as it always did.
      *
@@ -66,9 +66,10 @@ object MediaText {
         val name = fileName.trim()
         if (name.isEmpty()) return false
         val piece = SplitPieces.pieceOf(name)
-        val whole = name.endsWith(".zip", ignoreCase = true)
+        // A volume of a real multi-volume RAR set (`.part1.rar`) is no archive of one video.
+        val whole = name.endsWith(".zip", ignoreCase = true) || (name.endsWith(".rar", ignoreCase = true) && !RAR_VOLUME.containsMatchIn(name))
         val base = when {
-            piece != null && piece.base.endsWith(".zip", ignoreCase = true) -> piece.base
+            piece != null && (piece.base.endsWith(".zip", ignoreCase = true) || piece.base.endsWith(".rar", ignoreCase = true)) -> piece.base
             whole -> name
             else -> return false
         }
@@ -77,9 +78,34 @@ object MediaText {
             qualityTags(stem).isNotEmpty() || EpisodeCopies.markers(stem).isNotEmpty()
         if (!release) return false
         // A piece of a numbered set is one whatever its size (the last is the remainder); a lone
-        // .zip has to be as large as a video to be taken for one.
+        // archive has to be as large as a video to be taken for one.
         return piece != null || sizeBytes >= MIN_ZIP_VIDEO_BYTES
     }
+
+    /**
+     * The name a ZIP or RAR (or one piece of a split one) goes by in the listing.
+     *
+     * File hosts and re-uploaders rename the file to a hash or a site tag
+     * (`GDFlix.com cc7d3ef76033c94781e11.zip.003`) and keep the release name in the caption
+     * (`Hope 2026 1080p AMZN WEB-DL [Hindi AAC 2.0] H.265 (KyoGo-Mack).zip.003`). Read by the file
+     * name alone these pieces look like a backup and are listed as archives that cannot be played.
+     * So when the file name reads like no release, and the caption's first line ends in the very
+     * same archive suffix and does read like one, that line is the name. Anything else keeps the
+     * file name: a caption is somebody's text, so it is only believed for a shape this exact.
+     */
+    fun archiveName(fileName: String, caption: String?): String {
+        val name = fileName.trim()
+        if (name.isEmpty() || caption.isNullOrBlank()) return fileName
+        val suffix = ARCHIVE_SUFFIX.find(name)?.value ?: return fileName
+        if (looksLikeVideoArchive(name, Long.MAX_VALUE)) return fileName
+        val line = captionOf(caption).lineSequence().firstOrNull { it.isNotBlank() }?.trim() ?: return fileName
+        if (line.length > MediaName.MAX_NAME_CHARS || !line.endsWith(suffix, ignoreCase = true)) return fileName
+        return if (looksLikeVideoArchive(line, Long.MAX_VALUE)) line else fileName
+    }
+
+    private val ARCHIVE_SUFFIX = Regex("""\.(zip|rar)(\.\d{1,4})?$""", RegexOption.IGNORE_CASE)
+
+    private val RAR_VOLUME = Regex("""\.part\d{1,4}\.rar$""", RegexOption.IGNORE_CASE)
 
     /**
      * The one marker worth a badge: how sharp the file is.

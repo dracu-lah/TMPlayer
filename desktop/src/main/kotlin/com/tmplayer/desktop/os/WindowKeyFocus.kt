@@ -88,7 +88,7 @@ object WindowKeyFocus {
         val onFocus = object : WindowAdapter() {
             override fun windowGainedFocus(e: WindowEvent) {
                 // After AWT has settled who holds the focus in the window.
-                EventQueue.invokeLater { runCatching { takeBack(window, focusManager) } }
+                EventQueue.invokeLater { val _ = runCatching { takeBack(window, focusManager) } }
             }
         }
         val dispatcher = KeyEventDispatcher { e -> runCatching { redirect(e, window) }.getOrDefault(false) }

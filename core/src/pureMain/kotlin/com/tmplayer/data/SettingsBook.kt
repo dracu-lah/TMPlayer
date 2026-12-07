@@ -262,9 +262,38 @@ class SettingsBook(private val kv: KeyValueStore) : AllowedChatsSource, Correcti
     val minSizeBytes: Flow<Long> = read { SizeFilter.effectiveMin(it.long(MIN_SIZE)) }
     val maxSizeBytes: Flow<Long> = read { SizeFilter.effectiveMax(it.long(MAX_SIZE)) }
 
-    suspend fun setHideSmallClips(on: Boolean) = kv.edit { e ->
-        val floor = SizeFilter.clipSwitchFloor(e.long(MIN_SIZE), on)
-        if (floor != null) e[MIN_SIZE] = floor else e.remove(MIN_SIZE)
+    suspend fun setHideSmallClips(on: Boolean): SizeFilter.SizeCheck {
+        var result = SizeFilter.SizeCheck(null, null)
+        kv.edit { e ->
+            val floor = SizeFilter.clipSwitchFloor(e.long(MIN_SIZE), on)
+            result = SizeFilter.checkMin(floor, SizeFilter.effectiveMax(e.long(MAX_SIZE)))
+            if (!result.accepted) return@edit
+            val stored = result.stored
+            if (stored != null) e[MIN_SIZE] = stored else e.remove(MIN_SIZE)
+        }
+        return result
+    }
+
+    suspend fun setMinSizeBytes(value: Long): SizeFilter.SizeCheck {
+        var result = SizeFilter.SizeCheck(null, null)
+        kv.edit { e ->
+            result = SizeFilter.checkMin(value, SizeFilter.effectiveMax(e.long(MAX_SIZE)))
+            if (!result.accepted) return@edit
+            val stored = result.stored
+            if (stored != null) e[MIN_SIZE] = stored else e.remove(MIN_SIZE)
+        }
+        return result
+    }
+
+    suspend fun setMaxSizeBytes(value: Long): SizeFilter.SizeCheck {
+        var result = SizeFilter.SizeCheck(null, null)
+        kv.edit { e ->
+            result = SizeFilter.checkMax(value, SizeFilter.effectiveMin(e.long(MIN_SIZE)))
+            if (!result.accepted) return@edit
+            val stored = result.stored
+            if (stored != null) e[MAX_SIZE] = stored else e.remove(MAX_SIZE)
+        }
+        return result
     }
 
     suspend fun resetSizeLimits() = kv.edit { e ->

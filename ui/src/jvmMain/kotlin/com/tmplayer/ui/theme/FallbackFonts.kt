@@ -86,7 +86,7 @@ internal fun ProvideFallbackFonts(content: @Composable () -> Unit) {
     val han = FallbackFonts.hanFor(messages.tag)
     val resolver = remember(han) {
         createFontFamilyResolver().also { resolver ->
-            for (family in FallbackFonts.inOrder(han)) runCatching { resolver.resolve(family) }
+            for (family in FallbackFonts.inOrder(han)) { val _ = runCatching { resolver.resolve(family) } }
         }
     }
     CompositionLocalProvider(LocalFontFamilyResolver provides resolver, content = content)

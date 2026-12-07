@@ -272,7 +272,7 @@ class QueryCache(
         val entry = table.value.map[key]
         if (entry != null && !entry.invalidated && clock() - entry.updatedAt < staleTimeMs) return null
         if (isFetching(key)) return null
-        return scope.launch { runCatching { fetch(key, fetcher) } }
+        return scope.launch { val _ = runCatching { fetch(key, fetcher) } }
     }
 
     /**
@@ -289,7 +289,7 @@ class QueryCache(
             try {
                 // Low priority: whatever was already queued on the dispatcher goes first.
                 yield()
-                runCatching { fetch(key, fetcher) }
+                val _ = runCatching { fetch(key, fetcher) }
             } finally {
                 prefetching.release()
             }
@@ -338,12 +338,33 @@ data class ChatGrid(
 ) {
     /** The next page appended. */
     fun plus(page: MediaPage): ChatGrid = copy(
-        items = (items + page.items).distinctBy { it.messageId },
+        items = PageHorizon.append(items, page.items),
         cursors = page.cursors,
         endReached = page.endReached,
         archives = Archives.merge(archives, page.archives),
         selfDestructing = selfDestructing + page.hiddenSelfDestructing,
     )
+
+    /**
+     * The first [max] videos, for a listing kept after its grid was left or written to the disk.
+     * Its cursors no longer follow on from the last of them, so it carries on from the oldest
+     * kept (scrolling on reads the rest again), and the place it was scrolled to is forgotten,
+     * since it may lie past what is kept. The archives older than what is kept go with the pages.
+     * A listing within [max] is returned as it is.
+     */
+    fun trimmedTo(max: Int): ChatGrid {
+        if (items.size <= max) return this
+        val kept = items.take(max.coerceAtLeast(1))
+        val oldest = kept.minOf { it.messageId }
+        return copy(
+            items = kept,
+            cursors = MediaCursors(video = oldest, document = oldest, animation = oldest),
+            endReached = false,
+            archives = archives.filter { it.messageId >= oldest },
+            scrollIndex = 0,
+            scrollOffset = 0,
+        )
+    }
 
     companion object {
         /** A listing of one page. */
@@ -381,7 +402,7 @@ data class ChatGrid(
                 return of(fresh, old.serverQuery).copy(scrollIndex = old.scrollIndex, scrollOffset = old.scrollOffset)
             }
             return old.copy(
-                items = fresh.items.distinctBy { it.messageId } + tail,
+                items = PageHorizon.append(fresh.items.distinctBy { it.messageId }, tail),
                 archives = Archives.merge(fresh.archives, old.archives),
             )
         }

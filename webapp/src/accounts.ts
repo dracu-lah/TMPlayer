@@ -360,7 +360,7 @@ export const setPending = (next: B.Pending | null) => setSession(PENDING_KEY, ne
 
 // ---- Intents carried over a reload ----
 
-export type Intent = { kind: 'signinAgain' } | { kind: 'notice'; text: 'same' | 'removed' | 'cancelled' | 'failed' | 'deleted' }
+export type Intent = { kind: 'signinAgain' } | { kind: 'notice'; text: 'same' | 'removed' | 'cancelled' | 'failed' | 'deleted' | 'hereOnly' }
 
 export function takeIntent(): Intent | null {
     const text = session(INTENT_KEY)
@@ -369,7 +369,7 @@ export function takeIntent(): Intent | null {
     try {
         const v = JSON.parse(text) as { kind?: unknown; text?: unknown }
         if (v.kind === 'signinAgain') return { kind: v.kind }
-        if (v.kind === 'notice' && (v.text === 'same' || v.text === 'removed' || v.text === 'cancelled' || v.text === 'failed' || v.text === 'deleted')) return { kind: 'notice', text: v.text }
+        if (v.kind === 'notice' && (v.text === 'same' || v.text === 'removed' || v.text === 'cancelled' || v.text === 'failed' || v.text === 'deleted' || v.text === 'hereOnly')) return { kind: 'notice', text: v.text }
     } catch {}
     return null
 }

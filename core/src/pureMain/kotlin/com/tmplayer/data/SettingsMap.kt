@@ -89,8 +89,11 @@ enum class SettingsNeed {
     /** A build with online posters and details. */
     OnlineMetadata,
 
-    /** A build that updates itself (not a store's). */
+    /** A build that shows its update state: it updates itself, or a store reports (Google Play). */
     Updates,
+
+    /** A build that checks the release feed itself (not a store's): the notice, test versions and alert rows. */
+    UpdateFeed,
 
     /** Installing an update without asking (Android 12 and later, a build that updates itself). */
     AutoInstall,
@@ -106,6 +109,12 @@ enum class SettingsNeed {
 
     /** The launcher has channels. */
     LauncherChannels,
+
+    /**
+     * A build that sells the one-time Supporter thank-you (the Google Play build) on a device whose
+     * store answered (T10b): never on a TV without Google Play, the desktop or the web.
+     */
+    StoreBilling,
 
     /** Shown for what the viewer has or has switched on: never searched for. */
     State,
@@ -234,6 +243,8 @@ object SettingsMap {
         row("wheel_seeks", mouse, "settings.wheel_seeks", D, onOff("settings.wheel_seeks"))
         // Esc outside full screen leaves the video, or does nothing (WP-47): a stray Esc cannot close one.
         row("esc_leaves_video", mouse, "settings.esc_leaves_video", D, onOff("settings.esc_leaves_video"))
+        // The computer's default engine (Automatic or mpv) with the recommended line; the phone's row is player_engine.
+        row("desktop_engine", g, "settings.engine", D, listOf("settings.engine_automatic_detail", "settings.engine_recommended_line"))
         row("software_decoding", g, "settings.software_decoding", D, listOf("settings.software_decoding_detail"))
 
         val sub = SettingsGroup.Subtitles
@@ -247,6 +258,8 @@ object SettingsMap {
         // Volume boost and Night mode (WP-24): the stored values the player's menu also switches, with the
         // plain line that Dolby and DTS sound sent to the speakers is not touched by either.
         row("volume_boost", sub, "settings.volume_boost", PT, onOff("settings.volume_boost") + "settings.sound_untouched")
+        // The warning line and the phone's tick when the volume first goes above 100 per cent; the yellow stays when it is off.
+        row("volume_warning", sub, "settings.volume_warning", PTD, onOff("settings.volume_warning"))
         row("night_mode", sub, "settings.night_mode", PT, onOff("settings.night_mode") + "settings.sound_untouched")
         row("online_account", sub, "online.sign_in", PTD, need = SettingsNeed.OnlineSubtitles, drawnAs = listOf("online.sign_out", "online.title"))
         row("find_subtitles", sub, "online.suggest_toggle", PT, onOff("online.suggest"), SettingsNeed.OnlineSubtitles)
@@ -277,7 +290,7 @@ object SettingsMap {
         row("alert_episodes", n, "settings.alert_episodes", PD, listOf("settings.alert_episodes_detail"))
         row("alert_new_videos", n, "settings.new_videos", PD, listOf("settings.new_videos_detail"))
         row("alert_pieces", n, "settings.alert_pieces", PD, listOf("settings.alert_pieces_detail"))
-        row("alert_update", n, "settings.alert_update", PD, listOf("settings.alert_update_detail"), SettingsNeed.Updates)
+        row("alert_update", n, "settings.alert_update", PD, listOf("settings.alert_update_detail"), SettingsNeed.UpdateFeed)
         row("sponsor_reminders", n, "settings.sponsor_reminders", PD, need = SettingsNeed.State)
 
         val a = SettingsGroup.Appearance
@@ -293,6 +306,8 @@ object SettingsMap {
         row("high_contrast", a, "settings.high_contrast", PTD, listOf("settings.high_contrast_detail"))
         row("layout", a, "interface.layout", PTD, desktopTitle = "settings.layout")
         row("interface_size", a, "interface.size", PTD, listOf("interface.size_detail"), keywords = true)
+        // How large posters are on a television (user, 2026-12-06): Home, a chat's grid and a video's page.
+        row("cover_size", a, "interface.cover_size", T, listOf("interface.cover_size_detail"))
         row("lighter_pictures", a, "settings.lighter_pictures", PT, onOff("settings.lighter_pictures"))
         row("reduce_motion", a, "settings.reduce_motion", PTD, onOff("settings.reduce_motion"))
         row("high_contrast_focus", a, "settings.high_contrast_focus", T, listOf("settings.high_contrast_focus_detail"))
@@ -342,12 +357,24 @@ object SettingsMap {
         row("forget_last_chat", lib, "settings.forget_last_chat", PTD, need = SettingsNeed.State)
         row("remember_searches", lib, "settings.remember_searches", PTD, onOff("settings.remember_searches"))
         row("chosen_chats", lib, "picker.row_title", PTD)
+        // The size limit's one switch, also in a chat's Sort menu (R1): here so it is found by looking in Settings (issue 44).
+        row("hide_small_clips", lib, "settings.hide_small_clips", PTD, onOff("settings.hide_small_clips"), keywords = true)
+        // The size limits as numbers (2026-12, the rows R1 took out came back as choices): the smallest and the
+        // largest video shown, and a Reset that is there only while a limit is set. The switch above is the
+        // one-press form of the smallest.
+        row("size_min", lib, "settings.smallest", PTD, listOf("settings.size_smallest_detail"), keywords = true)
+        row("size_max", lib, "settings.largest", PTD, listOf("settings.size_largest_detail"), keywords = true)
+        row("size_reset", lib, "settings.size_reset", PTD, need = SettingsNeed.State)
+        // One row per episode with a versions chip, or every file its own row (issue 43).
+        row("group_versions", lib, "settings.home_group_versions", PTD, onOff("settings.home_group_versions"), keywords = true)
         row("clear_favourites", lib, "settings.clear_favourites", PTD, need = SettingsNeed.State)
         row("clear_history", lib, "browse.clear_history", PTD, listOf("browse.clear_history_detail"), SettingsNeed.State)
         row("posters", lib, "metadata.toggle", PTD, onOff("metadata.toggle"), SettingsNeed.OnlineMetadata)
         // A detail page's trailer in YouTube's embedded player here, or in the YouTube app and the browser.
         row("trailers_in_app", lib, "metadata.trailers_in_app", PTD, listOf("metadata.trailers_in_app_detail"), SettingsNeed.OnlineMetadata)
         row("skip_times", lib, "metadata.skip_times", PTD, listOf("metadata.skip_times_privacy"), SettingsNeed.OnlineMetadata)
+        // Search lists the videos of the viewer's chats alone: no online titles, no Where to watch (issue 44).
+        row("search_only_mine", lib, "metadata.search_only_mine", PTD, onOff("metadata.search_only_mine"), SettingsNeed.OnlineMetadata, keywords = true)
         row("tmdb_key", lib, "metadata.key", PTD, need = SettingsNeed.OnlineMetadata)
         row("omdb_key", lib, "metadata.omdb_key", PTD, need = SettingsNeed.OnlineMetadata)
         row("details_cache", lib, "metadata.clear_cache", PTD, need = SettingsNeed.OnlineMetadata)
@@ -385,11 +412,12 @@ object SettingsMap {
         // About row and one Support row; the About screen's own Support group keeps Coffee and Sponsors.
         val ab = SettingsGroup.About
         row("check_updates", ab, "settings.check_updates", PTD, need = SettingsNeed.Updates)
-        row("update_notify", ab, "settings.update_notify", PTD, listOf("settings.update_notify_detail"), SettingsNeed.Updates)
-        row("test_versions", ab, "settings.test_versions", PTD, onOff("settings.test_versions"), SettingsNeed.Updates)
+        row("update_notify", ab, "settings.update_notify", PTD, listOf("settings.update_notify_detail"), SettingsNeed.UpdateFeed)
+        row("test_versions", ab, "settings.test_versions", PTD, onOff("settings.test_versions"), SettingsNeed.UpdateFeed)
         row("auto_install", ab, "settings.auto_install", PT, onOff("settings.auto_install"), SettingsNeed.AutoInstall)
         row("lawful_use", ab, "about.lawful_use", PTD, listOf("about.lawful_use_detail"), desktopTitle = "settings.lawful_use")
         row("support", ab, "about.support_title", PTD, listOf("settings.support_detail"), SettingsNeed.State, drawnAs = listOf("about.support_thanks_title"))
+        row("supporter", ab, "supporter.title", PT, listOf("supporter.detail_no_price", "supporter.detail_owned"), SettingsNeed.StoreBilling, drawnAs = listOf("supporter.title_owned"))
         row("about", ab, "settings.about", PTD)
     }
 

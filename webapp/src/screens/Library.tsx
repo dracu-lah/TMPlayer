@@ -306,7 +306,7 @@ export function HistoryPage() {
                                                                 }
                                                             >
                                                                 {card}
-                                                                <button class="hover-tick pick-box" type="button" aria-label={`${t('browse.select')}: ${e.item.name}`} onClick={() => startWith(id, false)}>
+                                                                <button class="hover-tick pick-box" type="button" aria-label={`${t('browse.select')}: ${e.item.name}`} title={`${t('browse.select')}: ${e.item.name}`} onClick={() => startWith(id, false)}>
                                                                     <Icon icon={Tick02Icon} size={16} />
                                                                 </button>
                                                             </div>

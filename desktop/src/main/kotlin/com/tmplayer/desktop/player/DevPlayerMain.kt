@@ -63,7 +63,7 @@ import kotlin.system.exitProcess
  * - `--shots <dir>` puts S's screenshots there instead of Pictures/TMPlayer.
  * - `--press "<ms>:<key>;<ms>:<key>"` presses each key at its time through `java.awt.Robot`, for
  *   keys that need their own moment (A-B repeat, chapters). A key is a letter, or a name with
- *   modifiers in front: `r`, `shift+s`, `ctrl+right`, `ctrl+left`.
+ *   modifiers in front: `r`, `shift+s`, `ctrl+right`, `ctrl+left`, `up` (volume), `alt+-` (zoom out).
  * - `--stereo <sbs|tab|rows|cols>[,rc|gm|yb|2d|vr][,swap]` turns 3D video on once the file plays, as the
  *   menu's 3D video page would.
  * - `--quit-after <ms>` closes the window, so a scripted run ends on its own.
@@ -289,6 +289,8 @@ private fun pressKey(spec: String) {
     val code = when (val name = parts.last()) {
         "left" -> java.awt.event.KeyEvent.VK_LEFT
         "right" -> java.awt.event.KeyEvent.VK_RIGHT
+        "up" -> java.awt.event.KeyEvent.VK_UP
+        "down" -> java.awt.event.KeyEvent.VK_DOWN
         "space" -> java.awt.event.KeyEvent.VK_SPACE
         "slash", "?" -> java.awt.event.KeyEvent.VK_SLASH
         else -> java.awt.event.KeyEvent.getExtendedKeyCodeForChar(name.first().code)

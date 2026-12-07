@@ -27,6 +27,7 @@ class WebRulesTest {
         withheld: Boolean = false,
         albumId: String? = null,
         mime: String? = null,
+        duration: Double = 0.0,
     ): RawVideo {
         val o: dynamic = js("({})")
         o.chatId = -1001234567890.0
@@ -36,7 +37,7 @@ class WebRulesTest {
         o.mimeType = mime ?: if (fileName.endsWith(".pdf")) "application/pdf" else "video/x-matroska"
         o.caption = caption
         o.size = size
-        o.duration = 0.0
+        o.duration = duration
         o.width = 0.0
         o.height = 0.0
         o.date = 1_700_000_000.0 + id
@@ -102,6 +103,29 @@ class WebRulesTest {
     }
 
     @Test
+    fun `the header's count and length are of the videos inside the size limits`() {
+        // Kind "video": a document's own duration is not trusted (toItem reads 0 for it).
+        val videos = screen(
+            arrayOf(
+                raw(1, "A.mkv", size = 10 * mb, kind = "video", duration = 600.0),
+                raw(2, "B.mkv", kind = "video", duration = 3600.0),
+                raw(3, "C.mkv", kind = "video", duration = 0.0),
+                raw(4, "D.mkv", kind = "video", duration = 90.0),
+            ),
+        ).videos
+        val none = emptyArray<String>()
+        val view = shelfView(videos, "Newest", "All", null, 50 * mb, 8 * 1024 * mb, none, none, none, emptyArray(), 1_700_100_000.0)
+        // A is under the floor: three videos count, 3,690 s, one without a length.
+        assertEquals(1, view.hiddenBySize)
+        assertEquals(3, view.videos)
+        assertEquals(3690.0, view.seconds)
+        assertEquals(1, view.unlengthed)
+        val empty = shelfView(emptyArray(), "Newest", "All", null, 0.0, 1e12, none, none, none, emptyArray(), 0.0)
+        assertEquals(0, empty.videos)
+        assertEquals(0.0, empty.seconds)
+    }
+
+    @Test
     fun `next and previous episode`() {
         val videos = screen((1..3).map { raw(it, "Harbour.Notes.S01E0$it.mkv") }.toTypedArray()).videos
         val steps = steps(videos[1], videos)
@@ -121,6 +145,24 @@ class WebRulesTest {
         val film = parse("Quiet.Valley.2019.720p.mkv", null)
         assertEquals(2019, film.year)
         assertNull(film.code)
+    }
+
+    @Test
+    fun `the Spanish and short episode names read here as in the apps`() {
+        for ((name, code) in listOf(
+            "Harbour Notes 1x01.mkv" to "S01E01",
+            "Harbour Notes T01E02.mkv" to "S01E02",
+            "Harbour Notes Temporada 2 Episodio 5.mkv" to "S02E05",
+            "Harbour Notes Capitulo 12.mkv" to "E12",
+            "Harbour Notes Cap. 3.mkv" to "E03",
+            "Harbour Notes 1-03.mkv" to "S01E03",
+            "Harbour Notes S1 105.mkv" to "S01E05",
+        )) {
+            assertEquals(code, parse(name, null).code, name)
+        }
+        for (name in listOf("2x4 Wood.mkv", "Harbour Notes Vol 3.mkv", "Harbour Notes 1999.mkv", "Harbour Notes 101.mkv", "Lessons 1-10.mkv")) {
+            assertNull(parse(name, null).code, name)
+        }
     }
 
     @Test
@@ -229,16 +271,28 @@ class WebRulesTest {
         assertEquals(60_000.0, resumeKept(60_000.0, 57_200.0, 3_000.0))
         assertEquals(3_000.0, rewindSetting(7.0))
         val limits = sizeLimits()
-        // Every video by default; the clip switch is 50 MB; the old 400 MB default reads as unset.
-        assertEquals(0.0, limits.defaultMin)
+        // 50 MB by default, the clip floor; Any size is a stored 0; the old implicit 400 MB reads as never set.
+        assertEquals(50 * mb, limits.defaultMin)
         assertEquals(50 * mb, limits.clipMin)
-        assertEquals(50 * mb, limits.homeMin)
-        assertEquals(0.0, sizeEffectiveMin(400 * mb))
-        assertEquals(0.0, sizeEffectiveMin(null))
+        assertEquals(50 * mb, sizeEffectiveMin(400 * mb))
+        assertEquals(50 * mb, sizeEffectiveMin(null))
+        assertEquals(0.0, sizeEffectiveMin(0.0))
         assertEquals(50 * mb, sizeEffectiveMin(50 * mb))
         assertEquals(700 * mb, sizeEffectiveMin(700 * mb))
+        // Home follows the setting.
         assertEquals(700 * mb, sizeHomeMin(700 * mb))
-        assertEquals(50 * mb, sizeHomeMin(0.0))
+        assertEquals(0.0, sizeHomeMin(0.0))
+        // The rows: choices with words, a refusal when the smallest would not be below the largest.
+        val rows = sizeChoices(100 * mb, limits.ceiling)
+        assertEquals("Any size", rows.mins.first().label)
+        assertEquals("No limit", rows.maxs.first().label)
+        assertEquals(100 * mb, rows.min)
+        assertEquals("", sizeCheckMin(100 * mb, 2048 * mb).refusal)
+        assertTrue(sizeCheckMin(4096 * mb, 2048 * mb).refusal.isNotEmpty())
+        assertTrue(sizeCheckMax(50 * mb, 100 * mb).refusal.isNotEmpty())
+        assertEquals(limits.ceiling, sizeCheckMax(0.0, 100 * mb).stored)
+        assertEquals(50 * mb, sizeClipSwitch(0.0, limits.ceiling, true).stored)
+        assertEquals(0.0, sizeClipSwitch(300 * mb, limits.ceiling, false).stored)
         assertTrue(sizeMatches(0.0, limits.clipMin, limits.ceiling))
         assertTrue(!sizeMatches(10 * mb, limits.clipMin, limits.ceiling))
     }
@@ -254,6 +308,21 @@ class WebRulesTest {
         assertEquals("7z", archive("notes", "application/x-7z-compressed")!!.kind)
         assertNull(archive("Harbour.Notes.S01E02.mkv", "video/x-matroska"))
         assertTrue(sizeLabel(50 * mb).isNotBlank())
+    }
+
+    @Test
+    fun `archives and cut videos carry the one badge the apps use`() {
+        assertEquals("ZIP", archive("Harbour Notes S01.zip", null)!!.badge)
+        assertEquals("RAR", archive("Harbour.Notes.part2.rar", null)!!.badge)
+        assertEquals("7z", archive("notes", "application/x-7z-compressed")!!.badge)
+        // A stored RAR of video size is a video now, as a ZIP is; its volumes stay archives.
+        assertTrue(looksLikeVideoArchive("Quiet.Valley.2019.1080p.BluRay.rar", 2_000 * mb))
+        assertFalse(looksLikeVideoArchive("Quiet.Valley.2019.1080p.BluRay.part1.rar", 2_000 * mb))
+        val pieces = (1..3).map { raw(it, "Quiet.Valley.2019.1080p.mkv.00$it", size = 3_900 * mb, mime = "application/octet-stream") }
+        val videos = screen(pieces.toTypedArray()).videos
+        val tile = shelf(videos, "Newest", 50 * mb, 8 * 1024 * mb, emptyArray(), emptyArray()).tiles.single()
+        assertEquals("3 parts", tile.badge)
+        isPlain(tile)
     }
 
     @Test

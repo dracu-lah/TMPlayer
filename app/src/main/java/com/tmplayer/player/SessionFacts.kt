@@ -36,12 +36,12 @@ object SessionFacts {
         out["dev.device"] = Build.DEVICE
         out["dev.sdk"] = Build.VERSION.SDK_INT.toString()
         out["dev.bits"] = if (Build.SUPPORTED_64_BIT_ABIS.isNotEmpty() && android.os.Process.is64Bit()) "64" else "32"
-        runCatching {
+        val _ = runCatching {
             val am = context.getSystemService(Context.ACTIVITY_SERVICE) as ActivityManager
             out["dev.lowRam"] = am.isLowRamDevice.toString()
             out["dev.memClass"] = am.memoryClass.toString()
         }
-        runCatching {
+        val _ = runCatching {
             val power = context.getSystemService(Context.POWER_SERVICE) as android.os.PowerManager
             out["dev.saver"] = power.isPowerSaveMode.toString()
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) out["dev.thermal"] = power.currentThermalStatus.toString()
@@ -52,7 +52,7 @@ object SessionFacts {
     /** The screen: its current mode, how many modes it has and which HDR types it takes. */
     fun display(context: Context): Map<String, String> {
         val out = LinkedHashMap<String, String>()
-        runCatching {
+        val _ = runCatching {
             val display = (context.getSystemService(Context.DISPLAY_SERVICE) as DisplayManager).getDisplay(android.view.Display.DEFAULT_DISPLAY)
                 ?: return@runCatching
             val mode = display.mode
@@ -107,15 +107,59 @@ object SessionFacts {
         )
     }
 
-    /** How the last run of the app ended (Android 11 and later): the system's own reason number, nothing else. */
+    /**
+     * How the last run of the app ended (Android 11 and later): the system's own numbers, nothing
+     * else. The reason alone could not tell a kill for memory while a video played from the
+     * ordinary end of an app left in the background (TMP-8H4B, TMP-2SJQ: "crash.reason=3" on every
+     * session of one run read as five kills), so how important the process was when it went, its
+     * memory then and how long ago go with it.
+     */
     fun earlierExit(context: Context): Map<String, String> {
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.R) return emptyMap()
         return runCatching {
             val am = context.getSystemService(Context.ACTIVITY_SERVICE) as ActivityManager
             val last = am.getHistoricalProcessExitReasons(null, 0, 1).firstOrNull() ?: return@runCatching emptyMap()
-            mapOf("crash.reason" to last.reason.toString())
+            exitFacts(last.reason, last.importance, last.pss, last.rss, last.timestamp, System.currentTimeMillis())
         }.getOrDefault(emptyMap())
     }
+
+    /**
+     * [earlierExit]'s facts from the system's numbers: the reason, the importance (100 in front,
+     * 125 a foreground service, 400 and up cached), the memory in MB and the minutes since. A
+     * number the system left at zero, or a time in the future, is left out.
+     */
+    fun exitFacts(reason: Int, importance: Int, pssKb: Long, rssKb: Long, atMs: Long, nowMs: Long): Map<String, String> = buildMap {
+        put("crash.reason", reason.toString())
+        if (importance > 0) put("crash.importance", importance.toString())
+        if (pssKb > 0) put("crash.pssMb", (pssKb / 1024).toString())
+        if (rssKb > 0) put("crash.rssMb", (rssKb / 1024).toString())
+        if (atMs in 1..nowMs) put("crash.ageMin", ((nowMs - atMs) / 60_000).toString())
+    }
+
+    /**
+     * The failed decoder's own words, as `dec.error`: the codec's name with the system's error code
+     * and diagnostic, or the app decoder's class and message. A hop said only "DecoderError: ex ->
+     * sw" (TMP-8H4B: a TCL TV's H.264 chip, and once the system's own c2.android.avc.decoder, failed
+     * with nothing to say why). Empty when no decoder failed.
+     */
+    @UnstableApi
+    fun decoderError(error: Throwable?): Map<String, String> {
+        val failed = generateSequence(error) { it.cause }.take(MAX_CAUSE_HOPS).firstOrNull {
+            it is androidx.media3.exoplayer.mediacodec.MediaCodecDecoderException ||
+                it is androidx.media3.exoplayer.mediacodec.MediaCodecRenderer.DecoderInitializationException ||
+                it is androidx.media3.decoder.DecoderException
+        } ?: return emptyMap()
+        val words = when (failed) {
+            is androidx.media3.exoplayer.mediacodec.MediaCodecDecoderException ->
+                listOfNotNull(failed.codecInfo?.name, "code ${failed.errorCode}", failed.diagnosticInfo)
+            is androidx.media3.exoplayer.mediacodec.MediaCodecRenderer.DecoderInitializationException ->
+                listOfNotNull(failed.codecInfo?.name ?: failed.mimeType, "init", failed.diagnosticInfo ?: failed.cause?.javaClass?.simpleName)
+            else -> listOfNotNull(failed.javaClass.simpleName, failed.message)
+        }
+        return mapOf("dec.error" to words.joinToString(" "))
+    }
+
+    private const val MAX_CAUSE_HOPS = 8
 
     /** The ladder: its class, the remedies taken, the paths visited and the hops so far. */
     fun ladder(classKey: String?, taken: List<Remedy>, visited: Int, hops: Int): Map<String, String> = buildMap {

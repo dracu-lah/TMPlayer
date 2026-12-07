@@ -551,13 +551,13 @@ class SettingsPaneTvFocusTest {
     }
 
     @Test
-    fun `in the pane, Forget it hands the remote to Remember searches under it`() {
+    fun `in the pane, Forget it hands the remote to Hide small clips under it`() {
         seedLibrary(favourites = false, history = false, lastChat = true)
         intoLibrary()
         reach("Forget it")
         row("Forget it").press(Key.Enter)
         settle()
-        assertPaneRowFocused("Remember searches")
+        assertPaneRowFocused("Hide small clips")
         rule.waitUntil(5_000) { rule.waitForIdle(); rule.onAllNodes(hasText("Forget it")).fetchSemanticsNodes().isEmpty() }
         assertEquals(0, rule.onAllNodes(hasText("Forget it")).fetchSemanticsNodes().size)
     }

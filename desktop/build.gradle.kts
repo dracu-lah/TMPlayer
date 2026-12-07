@@ -132,6 +132,21 @@ kotlin.sourceSets.test { kotlin.srcDir("../app/src/promo/shared") }
 // of them, since the macOS and Windows CI runners have animations off and Linux has none.
 tasks.withType<Test>().configureEach {
     systemProperty("tmplayer.systemReducedMotion", "false")
+    // Picture generators (store, site and review pictures, only a png size asserted) run with -Pshots=true.
+    // Whole classes of them are left out here; one test among real ones calls assumeShots() (src/test).
+    val shots = providers.gradleProperty("shots").orNull == "true"
+    systemProperty("tmplayer.shots", shots.toString())
+    if (!shots) {
+        listOf(
+            "PromoShots",
+            "DetailSheetRenderTest",
+            "TitlePagesRenderTest",
+            "ThemeAuditRenderTest",
+            "DownloadsRenderTest",
+            "TileRenderTest",
+            "BrowseRenderTest",
+        ).forEach { exclude("**/$it.class") }
+    }
     // On CI only, a failed test runs again (twice at most) before the run is red: a frame that came
     // late on a loaded runner is not a bug. Over 25 failures is a real break and is not retried.
     if (System.getenv("CI") != null) {
@@ -161,10 +176,13 @@ val mpvRuntime = when {
 //    only ever loads its own, so the other five are removed: about 85 MB off every package.
 //  - On a Linux host, the ELF .so entries (libtdjsonjava, libmpv and FFmpeg) are stripped of
 //    symbols that nothing reads at runtime. Windows DLLs are left alone.
-//  - On a Mac host, the kept libtdjsonjava.dylib has its references to the build machine's
-//    Homebrew (libjvm, libssl, libcrypto by absolute /opt/homebrew paths, upstream
-//    g000sha256/tdl-coroutines#163) rewritten to @rpath/<name> and is signed again ad hoc. The
-//    app carries the OpenSSL they then resolve to (macOpenSsl below, loaded by MacOpenSsl).
+//  - On a Mac host, the kept libtdjsonjava.dylib has any reference to the build machine's
+//    Homebrew (tdl-coroutines 15.0.0 linked libjvm, libssl and libcrypto by absolute /opt/homebrew
+//    paths, upstream g000sha256/tdl-coroutines#163) rewritten to @rpath/<name> and is signed again
+//    ad hoc. From 16.0.0 TDLib links OpenSSL statically and only system libraries remain (17.0.0's
+//    macos/arm64 loads libz, libc++ and libSystem from /usr/lib), so this is a no-op kept as a
+//    guard, and the OpenSSL the app carries (macOpenSsl below, loaded by MacOpenSsl) is unused by
+//    TDLib; removing both needs a Mac run.
 //  - On a Linux x64 host given -PtmplayerLinuxNatives=<dir> (or TMPLAYER_LINUX_NATIVES), the TDLib
 //    and the libmpv libraries that need glibc 2.38 or GCC 13's libstdc++ are replaced by the ones
 //    scripts/build-tdlib-linux.sh and scripts/build-mpv-linux-2-35.sh build on Ubuntu 22.04, which
@@ -632,8 +650,9 @@ compose.desktop {
             // The DMG (a preview, Apple Silicon, from 1.26.0) is not made by jpackage: the release
             // job signs the app image ad hoc and packs it with hdiutil (.github/actions/desktop-macos),
             // so this only shapes the app bundle. macOS 26 is the floor because the TDLib in
-            // tdl-coroutines 15.0.0 is built for it (the mpv runtime's libraries ask for 15), and the
-            // floor in Info.plist makes an older Mac say so instead of failing at sign in.
+            // tdl-coroutines 15.0.0 was built for it (17.0.0's asks for macOS 12 and the mpv
+            // runtime's libraries for 15, so it can come down after a Mac check), and the floor in
+            // Info.plist makes an older Mac say so instead of failing at sign in.
             macOS {
                 bundleID = "io.github.dracu-lah.tmplayer"
                 iconFile.set(packagingDir.file("icons/tmplayer.icns"))

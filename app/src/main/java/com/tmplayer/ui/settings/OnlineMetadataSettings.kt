@@ -50,6 +50,7 @@ internal fun LazyListScope.onlineMetadataSection(
     item(key = "metadata_toggle") { MetadataToggleRow(toggleModifier) }
     item(key = "metadata_trailers") { TrailersInAppToggleRow() }
     item(key = "metadata_skip_times") { SkipTimesToggleRow() }
+    item(key = "metadata_search_only_mine") { SearchOnlyMineToggleRow() }
     // The four kinds of skip are one Skip buttons row in Playback now (WP-08); this switch and its
     // privacy line stay with the lookups they ride on.
     item(key = "metadata_tmdb_key") { MetadataKeyRow(onEditKey) }
@@ -108,6 +109,25 @@ private fun SkipTimesToggleRow() {
         icon = TmIcons.Episodes,
         checked = settings.skipTimes,
         onToggle = { online.setSkipTimes(!settings.skipTimes) },
+    )
+}
+
+/**
+ * "Search only my chats" (issue 44): search lists the videos of the viewer's chats alone, with no
+ * online titles above them and no Where to watch. Off by default; it needs no lookups itself, so
+ * the switch is there with lookups off too.
+ */
+@Composable
+private fun SearchOnlyMineToggleRow() {
+    val s = LocalStrings.current
+    val online = OnlineMetadata.current ?: return
+    val settings by online.settings.collectAsState()
+    ToggleRow(
+        title = s.metadataSearchOnlyMine,
+        subtitle = if (settings.searchOnlyMine) s.metadataSearchOnlyMineOn else s.metadataSearchOnlyMineOff,
+        icon = TmIcons.Search,
+        checked = settings.searchOnlyMine,
+        onToggle = { online.setSearchOnlyMine(!settings.searchOnlyMine) },
     )
 }
 

@@ -112,7 +112,7 @@ object AlbumPosts {
         val captions = HashMap<Long, String>()
         for ((album, members) in byAlbum) {
             if (album in mixed) continue
-            val photo = photos.getValue(album)
+            val photo = photos[album] ?: continue
             var bestId = Long.MAX_VALUE
             var best = ""
             if (photo.caption.isNotBlank()) { bestId = photo.messageId; best = photo.caption }
@@ -122,7 +122,7 @@ object AlbumPosts {
         return items.map { item ->
             val album = item.albumId
             if (album == 0L || album !in photos || album in mixed) return@map item
-            val photo = photos.getValue(album)
+            val photo = photos[album] ?: return@map item
             var next = item
             val shared = captions[album]
             if (shared != null && item.caption.isBlank()) {
@@ -175,12 +175,12 @@ object AlbumPosts {
     ): List<MediaItem> {
         val wanted = LinkedHashMap<Pair<Long, Long>, Pair<Long, AlbumPhoto?>>()
         for (hit in hitsOf(hits).sortedByDescending { it.messageId }) {
-            wanted.getOrPut(hit.chatId to hit.albumId) { hit.messageId to hit }
+            val _ = wanted.getOrPut(hit.chatId to hit.albumId) { hit.messageId to hit }
         }
         for (item in items.sortedByDescending { it.messageId }) {
             if (item.albumId == 0L || item.albumPhotoFileId != 0) continue
             if (item.caption.isNotBlank() && item.hasCover) continue
-            wanted.getOrPut(item.chatId to item.albumId) { item.messageId to null }
+            val _ = wanted.getOrPut(item.chatId to item.albumId) { item.messageId to null }
         }
         if (wanted.isEmpty()) return items
         val reads = wanted.entries.take(ALBUMS_PER_PAGE)

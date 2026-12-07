@@ -28,7 +28,7 @@ function recorder() {
         dropLater: (c, m) => log.push(`unlater ${c}:${m}`),
         putStar: (c) => log.push(`star ${c}`),
         dropStar: (c) => log.push(`unstar ${c}`),
-        putPick: (c, m, p, at) => log.push(`pick ${c}:${m} ${p ? `${p.kind}:${p.id}` : 'none'} @${at}`),
+        putPick: (c, m, p, at) => log.push(`pick ${c}:${m} ${p === 'none' ? 'no match' : p ? `${p.kind}:${p.id}` : 'none'} @${at}`),
         putTitle: (c, m, title, at) => log.push(`title ${c}:${m} ${title ?? 'none'} @${at}`),
     }
     return { log, writer }
@@ -87,6 +87,29 @@ test('a poster pick keeps the rename and "not the same video" the apps put on th
     assert.equal(withPick(undefined, 'tmdb=film:1'), 'tmdb=film:1')
     assert.equal(withPick('wrong', 'tmdb=film:1'), 'tmdb=film:1', 'a pick lifts a wrong match')
     assert.equal(withoutPick('wrong\ntmdb=film:1'), 'wrong')
+})
+
+test('No match (Fix this video) goes out as the apps\' "wrong" line, drops the pick, keeps the rest, and comes back in as No match', async () => {
+    const remote = emptyDoc(1)
+    remote.corrections.push({ chat: CHAT, msg: tdlibMessageId(6), text: 'separate\ntmdb=show:123\ntitle=Night Lantern (2022)', at: 5 })
+    const none = collect(lists({ picks: [{ chatId: CHAT, messageId: 6, text: 'wrong', at: NOW }] }), noBase(), remote, 1, NOW, 'web')
+    assert.deepEqual(none.corrections.map((c) => [c.text, c.at]), [['separate\nwrong\ntitle=Night Lantern (2022)', NOW]])
+    // A pick on the web lifts a "wrong" the file holds, as the apps' withPick does.
+    const wrongThere = emptyDoc(1)
+    wrongThere.corrections.push({ chat: CHAT, msg: tdlibMessageId(6), text: 'wrong\ntitle=A', at: 5 })
+    const picked = collect(lists({ picks: [{ chatId: CHAT, messageId: 6, text: 'tmdb=film:9', at: NOW }] }), noBase(), wrongThere, 1, NOW, 'web')
+    assert.deepEqual(picked.corrections.map((c) => c.text), ['tmdb=film:9\ntitle=A'])
+    // Taking No match off on the web (back to automatic) takes the "wrong" line off and keeps the rename.
+    const back = collect(lists({ tombs: [{ list: 'correction', key: keyOf(CHAT, tdlibMessageId(6)), at: NOW - 10 }] }), noBase(), wrongThere, 1, NOW, 'web')
+    assert.deepEqual(back.corrections.map((c) => c.text), ['title=A'])
+    assert.equal(withLines('wrong\ntmdb=film:1', { wrong: true, pick: null }), 'wrong')
+    // In from a phone's file: the web stores No match (the "wrong" line beats a pick there too).
+    const phone = emptyDoc(777)
+    phone.corrections.push({ chat: CHAT, msg: tdlibMessageId(6), text: 'wrong\ntmdb=film:5', at: NOW - 4_000 })
+    const web = collect(lists(), noBase(), emptyDoc(777), 777, NOW, 'web')
+    const got = recorder()
+    await applyLocal(apply(web, mergeCounting(phone, web, NOW).doc), got.writer)
+    assert.deepEqual(got.log.filter((l) => l.startsWith('pick')), [`pick ${CHAT}:6 no match @${NOW - 4_000}`])
 })
 
 test('a rename is the title line of the video\'s correction, joined to the pick and "not the same video" the file holds, cut to the file\'s 60', () => {

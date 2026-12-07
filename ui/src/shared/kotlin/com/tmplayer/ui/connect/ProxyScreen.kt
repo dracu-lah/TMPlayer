@@ -104,7 +104,7 @@ fun ProxyScreen(onClose: () -> Unit, modifier: Modifier = Modifier) {
             } catch (e: Exception) {
                 s.errorsNoAnswer
             }
-            runCatching { reload() }
+            val _ = runCatching { reload() }
         }
     }
 
@@ -141,7 +141,7 @@ fun ProxyScreen(onClose: () -> Unit, modifier: Modifier = Modifier) {
 
     LaunchedEffect(Unit) {
         reload()
-        if (form == DeviceForm.Tv) runCatching { linkFocus.requestFocus() }
+        if (form == DeviceForm.Tv) { val _ = runCatching { linkFocus.requestFocus() } }
     }
 
     val outer = when (form) {
@@ -195,7 +195,7 @@ fun ProxyScreen(onClose: () -> Unit, modifier: Modifier = Modifier) {
                     entry = entry,
                     ping = pings[entry.id],
                     onUse = { act { Td.enableProxy(entry.id).also { if (it == null) ping(entry) } } },
-                    onTest = { scope.launch { runCatching { ping(entry) } } },
+                    onTest = { scope.launch { val _ = runCatching { ping(entry) } } },
                     onRemove = { act { Td.removeProxy(entry.id) } },
                     s = s,
                 )

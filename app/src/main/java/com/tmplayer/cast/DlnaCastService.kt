@@ -126,7 +126,7 @@ class DlnaCastService : Service() {
                     .build(),
             )
         }
-        runCatching { com.tmplayer.data.ProfileNotifications.post(this, NOTIFICATION_ID, notification(isPlaying), com.tmplayer.data.ProfileNotifications.Kind.Ongoing, owner) }
+        val _ = runCatching { com.tmplayer.data.ProfileNotifications.post(this, NOTIFICATION_ID, notification(isPlaying), com.tmplayer.data.ProfileNotifications.Kind.Ongoing, owner) }
     }
 
     private fun ensureSession() {
@@ -203,11 +203,11 @@ class DlnaCastService : Service() {
 
     override fun onDestroy() {
         scope.cancel()
-        runCatching { wakeLock?.takeIf { it.isHeld }?.release() }
-        runCatching { wifiLock?.takeIf { it.isHeld }?.release() }
+        val _ = runCatching { wakeLock?.takeIf { it.isHeld }?.release() }
+        val _ = runCatching { wifiLock?.takeIf { it.isHeld }?.release() }
         wakeLock = null
         wifiLock = null
-        runCatching { session?.release() }
+        val _ = runCatching { session?.release() }
         session = null
         stopForegroundRemoving()
         super.onDestroy()

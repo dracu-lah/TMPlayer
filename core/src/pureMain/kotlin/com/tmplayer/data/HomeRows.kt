@@ -131,6 +131,16 @@ sealed interface HomeRow {
 }
 
 /**
+ * Whether the row is an answer rather than a placeholder: a loaded row, or Recently added's "no
+ * chosen chats" line. Home is settled on such a row ([HomeRows.answered] says the rest).
+ */
+fun HomeRow.hasContent(): Boolean = when (this) {
+    is HomeRow.Recent -> loaded || noneChosen
+    is HomeRow.Chat -> loaded
+    else -> true
+}
+
+/**
  * Builds Home's rows from what is on this device and what Telegram has answered so far.
  *
  * Pure, so the rules live in one place for the phone, the television and the desktop:
@@ -177,6 +187,21 @@ object HomeRows {
 
     /** Starred chats it takes for Recently added: one alone already has a row of its own. */
     const val RECENT_MIN_STARRED = 2
+
+    /**
+     * The chat list with Home's own chats it does not hold yet ([own]: the chats Home had last time,
+     * already through the gate) after it, for Home to pick from. A list on its way (the cold start's
+     * first 60 chats, TDLib's first page on a slow TV) left the chosen chats further down out, so
+     * Home dropped their rows, wrote the smaller Home to the disk and drew placeholders for them on
+     * the next start (Mi TV, 2026-12-07). The picking rules still decide which of them stay.
+     */
+    fun withOwn(list: List<ChatSummary>, own: List<ChatSummary>): List<ChatSummary> {
+        if (own.isEmpty()) return list
+        val have = HashSet<Long>(list.size * 2)
+        list.forEach { have += it.id }
+        val missing = own.filter { it.id !in have }
+        return if (missing.isEmpty()) list else list + missing
+    }
 
     /** The starred chats that get a row, in the chat list's order, which is Telegram's recency. */
     fun favouriteChats(chats: List<ChatSummary>, favourites: Set<Long>): List<ChatSummary> =
@@ -271,6 +296,40 @@ object HomeRows {
         starred, autoFill, chatsPending, layout, recentFrom, noneChosen,
     ) + listRows(lists), layout.order)
 
+    /**
+     * Whether an empty Home is the real answer ("nothing to show from your chosen chats") rather
+     * than a Home still waiting on Telegram. Only real answers count: the empty stand-ins a stall
+     * puts in for rows still out are not answers (Mi TV, 2026-12-06: the empty card flashed for 4 to
+     * 5 s before the rows of a slow cold start came in).
+     *
+     * @param autoPick Home picks its own chats: the search across chats settles it ([recentAnswered]).
+     * @param home the ids of Home's chats, in Home's order; the first [CHOSEN_WAIT] are read at once.
+     * @param answered the chats whose fetch has come back (with videos, none, or failed for good).
+     * @param chatsKnown the chats Home reads are known: the chat list is in, Home's own chats were
+     *   learned, or there is nothing to learn (no chat chosen or starred).
+     */
+    fun answered(
+        autoPick: Boolean,
+        recentAnswered: Boolean,
+        home: List<Long>,
+        answered: Set<Long>,
+        chatsKnown: Boolean,
+    ): Boolean = if (autoPick) {
+        recentAnswered
+    } else {
+        chatsKnown && home.asSequence().take(CHOSEN_WAIT).all { it in answered }
+    }
+
+    /**
+     * Home's rows while Telegram may be stalled: [build] with the stall's empty stand-ins for the
+     * rows still out (true), so what is there shows, unless that leaves Home empty before it has
+     * [answered]: then the placeholders stay ([build] false), never an empty Home.
+     */
+    inline fun buildStalled(stalled: Boolean, answered: Boolean, build: (standIns: Boolean) -> List<HomeRow>): List<HomeRow> {
+        val shown = build(stalled)
+        return if (shown.isEmpty() && stalled && !answered) build(false) else shown
+    }
+
     /** Lines read for a list's Home row: its first cards are among them however its shows fold. */
     private const val LIST_PREFIX = LIMIT * 20
 
@@ -346,20 +405,25 @@ object HomeRows {
             add(HomeRow.Recent(emptyList(), loaded = false, starredOnly = false, asRow = asRow))
         } else if (wanted && (homeIds.size >= recentMinStarred.coerceAtLeast(1) || (recentFrom == null && autoFill && (recent == null || chatsPending)))) {
             val starredIds = homeIds
-            if (recent == null) {
+            // Added chats: the row is read chat by chat ([loaded]) and the search across chats only
+            // adds to it, so the chats' videos are drawn without waiting for the search. A cached
+            // Home on a slow TV stick drew a loading row over seven chats' videos until Telegram
+            // answered at 25 s (Mi TV, 2026-12-07): an empty search is not written to the disk.
+            val searched = recent ?: if (recentFrom != null) emptyList() else null
+            if (searched == null) {
                 add(HomeRow.Recent(emptyList(), loaded = false, starredOnly = starredOnly, chatIds = homeOrder, asRow = asRow))
             } else {
                 // The search across chats reaches a starred chat further back than its own row's
                 // fetch, and a starred chat's fetch fills in whatever the search did not reach.
-                val pool = recent.filter { it.chatId in starredIds } + starredIds.flatMap { loaded[it].orEmpty() }
+                val pool = searched.filter { it.chatId in starredIds } + starredIds.flatMap { loaded[it].orEmpty() }
                 // A copy, so the rows below still show these videos in their own chats.
                 val entries = row(pool, HashSet(inContinue), shownCopies, inContinue, perChat = RECENT_PER_CHAT)
                 if (entries.isNotEmpty()) {
                     add(HomeRow.Recent(entries, loaded = true, starredOnly = starredOnly, chatIds = homeOrder, asRow = asRow))
-                } else if (chatsPending || (if (recentFrom == null) starredIds.any { it !in loaded } else homeOrder.take(CHOSEN_WAIT).any { it !in loaded })) {
-                    // Nothing yet, but a starred chat's own videos are still on their way: the row
-                    // stays as loading, so the carousel holds its place rather than vanishing and
-                    // coming back once they land (seen on a cold start on the TV stick).
+                } else if (recent == null || chatsPending || (if (recentFrom == null) starredIds.any { it !in loaded } else homeOrder.take(CHOSEN_WAIT).any { it !in loaded })) {
+                    // Nothing yet, but the search or a starred chat's own videos are still on their
+                    // way: the row stays as loading, so the carousel holds its place rather than
+                    // vanishing and coming back once they land (seen on a cold start on the TV stick).
                     add(HomeRow.Recent(emptyList(), loaded = false, starredOnly = starredOnly, chatIds = homeOrder, asRow = asRow))
                 }
             }
@@ -562,16 +626,21 @@ object HomeRows {
      * What Continue watching lists, on Home and in History alike.
      */
     fun foldCopies(records: List<ResumeRecord>): List<ResumeRecord> {
+        // Each key read once: it comes from the viewer's corrections and the grouping, which can
+        // change between two reads (they load a moment after start), and a second read that
+        // named another key made `latest.getValue(key)` throw (Sentry TMPLAYER-ANDROID-50, "Key
+        // episode:... is missing in the map", and the other two getValue crashes of issue 29).
+        val keys = records.map { foldKeyOf(it) }
         val latest = HashMap<String, ResumeRecord>()
-        records.forEach { record ->
-            val key = foldKeyOf(record) ?: return@forEach
+        records.forEachIndexed { index, record ->
+            val key = keys[index] ?: return@forEachIndexed
             val held = latest[key]
             if (held == null || record.updatedAt > held.updatedAt) latest[key] = record
         }
         val placed = HashSet<String>()
-        return records.mapNotNull { record ->
-            val key = foldKeyOf(record) ?: return@mapNotNull record
-            if (placed.add(key)) latest.getValue(key) else null
+        return records.mapIndexedNotNull { index, record ->
+            val key = keys[index] ?: return@mapIndexedNotNull record
+            if (placed.add(key)) latest[key] ?: record else null
         }
     }
 

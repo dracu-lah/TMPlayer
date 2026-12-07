@@ -477,9 +477,11 @@ tasks.withType<JavaCompile>().configureEach {
 }
 
 // The web player's copy of the rules module (webapp/src/rules/core, not committed): `pnpm rules`
-// in webapp/ runs this, and `pnpm build` does first.
+// in webapp/ runs this, and `pnpm build` does first. Kotlin 2.5 writes the TypeScript declarations
+// (tmplayer-rules.d.mts) to their own folder beside the module instead of next to it.
 tasks.register<Sync>("webRules") {
     dependsOn("jsProductionExecutableCompileSync")
     from(layout.buildDirectory.dir("compileSync/js/main/productionExecutable/kotlin"))
+    from(layout.buildDirectory.dir("compileSync/js/main/productionExecutable/typescript-definitions"))
     into(rootProject.layout.projectDirectory.dir("webapp/src/rules/core"))
 }

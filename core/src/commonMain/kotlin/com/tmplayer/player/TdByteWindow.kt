@@ -348,7 +348,7 @@ class TdByteWindow(private val td: TdlClient) {
             // deleted file comes back under a new name, so the handle is dropped on any path change
             // rather than reading a stale inode.
             if (usablePath != localPath) {
-                runCatching { handle?.close() }
+                val _ = runCatching { handle?.close() }
                 handle = null
                 localPath = usablePath
                 // A stretch found on the old file says nothing about the new one: a delete by
@@ -931,7 +931,7 @@ class TdByteWindow(private val td: TdlClient) {
         }
         try {
             Logger.i(TAG, "Low storage: deleting file $fileId to restart at $offset")
-            runCatching { td.deleteFile(fileId) }
+            val _ = runCatching { td.deleteFile(fileId) }
         } finally {
             deleting = false
         }
@@ -951,7 +951,7 @@ class TdByteWindow(private val td: TdlClient) {
     }
 
     private fun closeHandle() = synchronized(this) {
-        runCatching { handle?.close() }
+        val _ = runCatching { handle?.close() }
         handle = null
         localPath = null
     }

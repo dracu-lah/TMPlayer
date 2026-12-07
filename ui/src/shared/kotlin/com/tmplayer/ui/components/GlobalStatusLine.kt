@@ -51,13 +51,13 @@ fun rememberGlobalLine(
     active: Boolean,
     syncKind: SyncStatus.Kind?,
     syncDismissed: Boolean,
-    /** The sync gave up after three failed tries ([com.tmplayer.data.SyncStreak.stopped]). */
-    syncStopped: Boolean = false,
+    /** Three or more failed tries in a row ([com.tmplayer.data.SyncStreak.failing]); it keeps trying by itself. */
+    syncFailing: Boolean = false,
 ): GlobalLine {
     val link by Td.link.collectAsState()
     val waitUntil by Td.floodWaitUntil.collectAsState()
     var line by remember { mutableStateOf<GlobalLine>(GlobalLine.Idle) }
-    LaunchedEffect(active, link, waitUntil, syncKind, syncDismissed, syncStopped) {
+    LaunchedEffect(active, link, waitUntil, syncKind, syncDismissed, syncFailing) {
         if (!active) {
             line = GlobalLine.Idle
             return@LaunchedEffect
@@ -72,7 +72,7 @@ fun rememberGlobalLine(
                 waitSeconds = waitSeconds,
                 sync = syncKind,
                 syncDismissed = syncDismissed,
-                syncStopped = syncStopped,
+                syncFailing = syncFailing,
             )
             line = next
             if (!GlobalStatusRules.ticks(next, link)) return@LaunchedEffect
@@ -106,7 +106,7 @@ fun GlobalStatusPill(
     modifier: Modifier = Modifier,
     syncStatus: SyncStatus? = null,
     onRetry: (() -> Unit)? = null,
-    /** "Try again" on a sync that stopped after three failed tries: one more run, asked for by the viewer. */
+    /** "Try again" on a sync that keeps failing: one more run now, asked for by the viewer. */
     onTryAgainSync: (() -> Unit)? = null,
     /** "Send logs" beside it, where the platform can. */
     onSendLogs: (() -> Unit)? = null,
@@ -129,7 +129,7 @@ fun GlobalStatusPill(
             is GlobalLine.RateLimited -> s.stateRateLimited(shown.seconds)
             is GlobalLine.SyncNeedsYou ->
                 if (shown.kind == SyncStatus.Kind.Failed) {
-                    SyncWords.stopped(syncStatus ?: SyncStatus(shown.kind, 0L))
+                    SyncWords.failing(syncStatus ?: SyncStatus(shown.kind, 0L))
                 } else {
                     SyncWords.status(syncStatus?.takeIf { it.kind == shown.kind } ?: SyncStatus(shown.kind, 0L), 0L, false)
                 }
@@ -141,7 +141,7 @@ fun GlobalStatusPill(
         // One line on a television: the short wording for a sync that needs the viewer, the long one read by a screen reader.
         val words = when {
             touch || shown !is GlobalLine.SyncNeedsYou -> full
-            shown.kind == SyncStatus.Kind.Failed -> s.stateSyncStoppedTv(rowName)
+            shown.kind == SyncStatus.Kind.Failed -> s.stateSyncFailingTv(rowName)
             else -> s.stateSyncNeedsYouTv(rowName)
         }
         Row(
@@ -171,7 +171,7 @@ fun GlobalStatusPill(
                     GlobalLine.SlowAnswer -> onRetry?.let { retry -> TextButton(onClick = retry) { Text(s.commonRetry) } }
                     is GlobalLine.SyncNeedsYou -> {
                         if (shown.kind == SyncStatus.Kind.Failed) {
-                            // Stopped after three tries: the way out is another try or the logs, not Settings.
+                            // Failing again and again: the way out is a try now or the logs, not Settings.
                             onTryAgainSync?.let { again -> TextButton(onClick = again) { Text(s.commonTryAgain) } }
                             onSendLogs?.let { logs -> TextButton(onClick = logs) { Text(s.logsSend) } }
                         } else {

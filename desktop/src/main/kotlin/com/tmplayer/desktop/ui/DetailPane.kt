@@ -253,12 +253,9 @@ private fun DetailPane(state: ShellState, request: DetailRequest) {
     val outlives = Background.scope
     // "Remove from Downloads?" is asked over the pane, which stays open until it is answered.
     var confirmingRemove by remember(item.id) { mutableStateOf(false) }
-    // "Rename" is asked over the pane too, which closes once the title is saved.
-    var renaming by remember(item.id) { mutableStateOf(false) }
-    // "Wrong title?" for a video not renamed yet: the rename comes first, and its save opens the review.
-    var renamingToReport by remember(item.id) { mutableStateOf(false) }
-    // "Choose the right poster" is asked over the pane too; the pane stays open under it.
-    var choosingPoster by remember(item.id) { mutableStateOf(false) }
+    // "Fix this video" is asked over the pane, which stays open under it (the keyboard is back on
+    // its button when it closes).
+    var fixing by remember(item.id) { mutableStateOf(false) }
     // The comments' videos open over the pane, which stays until they close.
     var commentsOpen by remember(item.id) { mutableStateOf(false) }
 
@@ -270,23 +267,8 @@ private fun DetailPane(state: ShellState, request: DetailRequest) {
             confirmingRemove = record != null
             return
         }
-        if (action == DetailAction.Rename) {
-            renaming = true
-            return
-        }
-        if (action == DetailAction.WrongTitle) {
-            val chosen = correction?.title?.takeIf { it.isNotBlank() }
-            if (chosen != null) {
-                com.tmplayer.data.TitleReports.open(item, chosen, title.ifBlank { null })
-                close()
-            } else {
-                renamingToReport = true
-                renaming = true
-            }
-            return
-        }
-        if (action == DetailAction.ChoosePoster) {
-            choosingPoster = true
+        if (action == DetailAction.FixVideo) {
+            fixing = true
             return
         }
         if (action == DetailAction.CommentVideos) {
@@ -324,13 +306,13 @@ private fun DetailPane(state: ShellState, request: DetailRequest) {
                         if (undo != null && !undo.isEmpty) {
                             val name = com.tmplayer.ui.browse.continueCardTitle(item, s.messages).ifBlank { item.title }
                             undoToast(s.mainMarkedWatched(name), s.browseUndo) {
-                                outlives.launch { runCatching { com.tmplayer.data.HistoryEdits.undo(state.settings, state.watched, undo) } }
+                                outlives.launch { val _ = runCatching { com.tmplayer.data.HistoryEdits.undo(state.settings, state.watched, undo) } }
                             }
                         }
                     }
                 } else {
                     // Not said: the button and the tick on the card show it.
-                    outlives.launch { runCatching { setWatched(state.watched, state.settings, item, title, false) } }
+                    outlives.launch { val _ = runCatching { setWatched(state.watched, state.settings, item, title, false) } }
                 }
                 return
             }
@@ -340,7 +322,7 @@ private fun DetailPane(state: ShellState, request: DetailRequest) {
                     val undo = runCatching { com.tmplayer.data.HistoryEdits.removeVideo(state.settings, state.watched, item) }.getOrNull()
                     if (undo != null && !undo.isEmpty) {
                         undoToast(s.browseRemovedFromHistory(1), s.browseUndo) {
-                            outlives.launch { runCatching { com.tmplayer.data.HistoryEdits.undo(state.settings, state.watched, undo) } }
+                            outlives.launch { val _ = runCatching { com.tmplayer.data.HistoryEdits.undo(state.settings, state.watched, undo) } }
                         }
                     }
                 }
@@ -349,7 +331,7 @@ private fun DetailPane(state: ShellState, request: DetailRequest) {
             DetailAction.AddWatchLater, DetailAction.RemoveWatchLater -> {
                 val add = action == DetailAction.AddWatchLater
                 outlives.launch {
-                    runCatching { setWatchLater(state.watched, item, title, add) }
+                    val _ = runCatching { setWatchLater(state.watched, item, title, add) }
                     toast(if (add) s.detailWatchLaterAdded(item.title) else s.detailWatchLaterRemoved(item.title))
                 }
                 return
@@ -396,15 +378,9 @@ private fun DetailPane(state: ShellState, request: DetailRequest) {
             DetailAction.OpenChat -> chat?.let(state::openChat)
             DetailAction.SplitCopy, DetailAction.JoinCopies -> {
                 val apart = action == DetailAction.SplitCopy
-                outlives.launch { runCatching { state.settings.correct(listOf(item)) { it.copy(separate = apart) } } }
+                outlives.launch { val _ = runCatching { state.settings.correct(listOf(item)) { it.copy(separate = apart) } } }
             }
-            DetailAction.WrongMatch, DetailAction.UseMatch -> {
-                val wrong = action == DetailAction.WrongMatch
-                outlives.launch {
-                    runCatching { state.settings.correct(com.tmplayer.data.VideoCorrections.filesOf(item)) { it.withWrongMatch(wrong) } }
-                }
-            }
-            DetailAction.Rename, DetailAction.WrongTitle, DetailAction.CommentVideos, DetailAction.ChoosePoster -> Unit
+            DetailAction.FixVideo, DetailAction.CommentVideos -> Unit
             DetailAction.ExportCopy -> outlives.launch {
                 val file = record?.localPath?.let(::File)?.takeIf { it.isFile }
                 if (file == null) {
@@ -484,7 +460,7 @@ private fun DetailPane(state: ShellState, request: DetailRequest) {
                 },
                 onPickCopy = { copy ->
                     scope.launch {
-                        runCatching { state.settings.setCopyPick(copy) }
+                        val _ = runCatching { state.settings.setCopyPick(copy) }
                         turnTo(copy)
                     }
                 },
@@ -521,60 +497,30 @@ private fun DetailPane(state: ShellState, request: DetailRequest) {
         )
     }
 
-    if (choosingPoster) {
-        PosterPickerDialog(
-            item = item,
-            correction = correction,
-            shown = shownMatch,
-            onPick = { pick, others ->
-                choosingPoster = false
-                // Every copy of the tile, so the pick holds whichever one it shows; the others of the
-                // title in this chat only when the viewer ticked the box.
-                outlives.launch {
-                    runCatching {
-                        state.settings.correct(
-                            com.tmplayer.data.VideoCorrections.filesOf(item) + others.flatMap { com.tmplayer.data.VideoCorrections.filesOf(it) },
-                            com.tmplayer.ui.browse.correctionFor(pick),
-                        )
-                    }
-                }
-            },
-            onReset = {
-                choosingPoster = false
-                outlives.launch {
-                    runCatching { state.settings.correct(com.tmplayer.data.VideoCorrections.filesOf(item), com.tmplayer.ui.browse.correctionFor(null)) }
-                }
-            },
-            onDismiss = { choosingPoster = false },
+    if (fixing) {
+        val fixState = com.tmplayer.ui.browse.rememberFixVideoState(
+            item, correction, shownMatch, canReportTitle = com.tmplayer.data.TitleReports.canReport(item),
         )
-    }
-
-    if (renaming) {
-        RenameDialog(
-            initial = correction?.title ?: com.tmplayer.data.SeriesShelf.filmTitle(item),
-            onSave = { newTitle ->
-                renaming = false
-                // Every copy of the tile, so the title holds whichever one it shows.
+        FixVideoDialog(
+            state = fixState,
+            onSave = {
+                fixing = false
+                // On the process's scope: the dialog goes now. The review the viewer ticked lives in
+                // the window, not in this pane.
                 outlives.launch {
-                    runCatching { state.settings.correct(com.tmplayer.data.VideoCorrections.filesOf(item)) { it.copy(title = newTitle) } }
+                    val fault = runCatching { com.tmplayer.ui.browse.saveFix(state.settings, fixState, title.ifBlank { null }) }.getOrNull()
+                    // Everything else was saved; only the picture could not be kept: say why.
+                    if (fault != null) toast(s.fixOwnSavedNot(com.tmplayer.ui.browse.ownPosterMessage(fault, s)), ToastKind.Error)
                 }
-                // Once per title (or at once when "Wrong title?" asked for the rename): the dialog that
-                // shows what would be sent. It lives in the window, not in this pane, which closes now.
-                com.tmplayer.data.TitleReports.askAfterRename(
-                    item, shownBefore = correction?.title ?: com.tmplayer.data.SeriesShelf.filmTitle(item), newTitle = newTitle,
-                    chatName = title.ifBlank { null }, force = renamingToReport,
-                )
-                renamingToReport = false
-                close()
             },
-            onDismiss = { renaming = false; renamingToReport = false },
+            onDismiss = { fixing = false },
         )
     }
 
     if (confirmingRemove) {
         ConfirmDialog(
             title = s.gridRemoveDownloadTitle,
-            message = s.gridRemoveDownloadMessage(item.title),
+            message = com.tmplayer.ui.browse.removeDownloadMessage(item, s),
             confirmLabel = s.commonRemove,
             onDismiss = { confirmingRemove = false },
             onConfirm = {

@@ -195,7 +195,7 @@ internal class LinuxNotifications(
 
     override fun dismiss(key: Long) = post {
         for (at in keyedIds.take(key)) {
-            runCatching { server()?.CloseNotification(UInt32(at)) }
+            val _ = runCatching { server()?.CloseNotification(UInt32(at)) }
             targets.remove(at)
             presses.remove(at)
             buttonPresses.remove(at)
@@ -250,7 +250,7 @@ internal class LinuxNotifications(
         val serverId = progressIds.remove(id) ?: return
         val notifications = server()
         if (notifications != null) {
-            runCatching { notifications.CloseNotification(serverId) }
+            val _ = runCatching { notifications.CloseNotification(serverId) }
         } else {
             // notify-send cannot close one; replacing it with a short lived empty one is the nearest.
             notifySend()?.takeIf { it.canReplace }?.expire(serverId.toLong())
@@ -306,7 +306,7 @@ internal class LinuxNotifications(
     }
 
     private fun post(block: () -> Unit) {
-        runCatching {
+        val _ = runCatching {
             worker.execute { runCatching(block).onFailure { Logger.w(TAG, "notification failed: ${it.message}") } }
         }
     }
@@ -338,11 +338,11 @@ internal class LinuxNotifications(
                         val buttons = buttonPresses.remove(signal.id.toLong())
                         if (index != null) {
                             presses.remove(signal.id.toLong())
-                            buttons?.getOrNull(index)?.let { runCatching(it.onPress) }
+                            val _ = buttons?.getOrNull(index)?.let { runCatching(it.onPress) }
                             return@addSigHandler
                         }
                         presses.remove(signal.id.toLong())?.let { press ->
-                            runCatching(press)
+                            val _ = runCatching(press)
                             return@addSigHandler
                         }
                         // A stale result of a profile locked or left since (HX88) opens nothing, and
@@ -361,7 +361,7 @@ internal class LinuxNotifications(
 
     private fun open(target: OpenTarget) {
         when (target) {
-            OpenTarget.DownloadsScreen -> runCatching(onOpenDownloads)
+            OpenTarget.DownloadsScreen -> { val _ = runCatching(onOpenDownloads) }
             is OpenTarget.File -> OpenExternal.reveal(File(target.path))
             is OpenTarget.Folder -> OpenExternal.open(File(target.path))
         }
@@ -510,7 +510,7 @@ internal class NotifySend private constructor(val canReplace: Boolean) {
 
     /** Replaces a progress notification with one that goes at once. */
     fun expire(id: Long) {
-        runCatching {
+        val _ = runCatching {
             ProcessBuilder(COMMAND, "-a", LinuxNotifications.APP_NAME, "-r", id.toString(), "-t", "1", "--", " ")
                 .redirectErrorStream(true).redirectOutput(ProcessBuilder.Redirect.DISCARD)
                 .start().waitFor(WAIT_S, TimeUnit.SECONDS)

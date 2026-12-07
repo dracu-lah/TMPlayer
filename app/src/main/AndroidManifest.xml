@@ -1,5 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
-<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+<manifest xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:tools="http://schemas.android.com/tools">
 
     <!--
       Built for a D-pad first, but leanback stays optional: a phone reports no leanback feature at
@@ -18,6 +19,13 @@
     <uses-permission android:name="android.permission.INTERNET" />
     <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
     <uses-permission android:name="android.permission.WAKE_LOCK" />
+    <!--
+      Read a subtitle file from internal storage or a USB drive in the television's file browser.
+      Only up to Android 12 (from 13 the permission does nothing), asked for only when the viewer
+      opens the browser and presses Allow, and only to read: the app never asks for all files
+      access (MANAGE_EXTERNAL_STORAGE), which Google Play keeps for file managers.
+    -->
+    <uses-permission android:name="android.permission.READ_EXTERNAL_STORAGE" android:maxSdkVersion="32" />
     <!--
       Sideloaded rather than on a store, so updating means fetching an APK from the project's own
       GitHub releases and handing it to Android's installer, and the TV's "allow apps from this
@@ -127,6 +135,7 @@
 
         <activity
             android:name=".MainActivity"
+            android:theme="@style/Theme.TMPlayer.Starting"
             android:configChanges="locale|layoutDirection|screenSize|smallestScreenSize|screenLayout|orientation"
             android:exported="true"
             android:launchMode="singleTask"
@@ -260,6 +269,17 @@
             android:name=".player.PlaybackService"
             android:exported="false"
             android:foregroundServiceType="mediaPlayback" />
+
+        <!--
+          Media3 once declared this receiver in its own manifest (1.27.1 shipped it), and a media
+          button pressed with no session alive made it throw "Could not find any Service that
+          handles any of the actions" and end the app (Sentry TMPLAYER-ANDROID-9, 25 events on a
+          phone and a set-top box). Removed from the merged manifest whoever declares it: the live
+          session takes the buttons itself and there is no service for a receiver to start.
+        -->
+        <receiver
+            android:name="androidx.media3.session.MediaButtonReceiver"
+            tools:node="remove" />
 
         <!--
           Keeps a DLNA cast alive with the screen off (HX40): the cast server lives in the player,

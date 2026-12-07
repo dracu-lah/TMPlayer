@@ -38,7 +38,7 @@ class PlayerGestures(
     private val onSkip: (Long) -> Unit,
     /** One more double tap in a run: the side, the run's total so far, and where the finger was. */
     private val onSeekStep: (TapZone, Long, Float, Float) -> Unit = { _, _, _, _ -> },
-    /** A vertical drag's level, 0 to 1, on the left (brightness) or the right (volume). */
+    /** A vertical drag's level on the left (brightness, 0 to 1) or the right (volume, 0 to 2 once the boost is in play). */
     private val onLevel: (left: Boolean, fraction: Float, brightness: Boolean) -> Unit = { _, _, _ -> },
     /** A sideways drag in progress: how far it has moved, where it would land, and the length. */
     /** Where a sideways drag would land, and the [FineScrub] rate the finger is at. */
@@ -61,6 +61,12 @@ class PlayerGestures(
     private val onZoomEnd: () -> Unit = {},
     /** A one finger drag on the enlarged picture, in pixels. */
     private val onPan: (dx: Float, dy: Float) -> Unit = { _, _ -> },
+    /**
+     * True while the picture is off its fit either way, larger or smaller (T15): a double tap in the
+     * middle then brings it back ([onResetZoom]) instead of playing or pausing.
+     */
+    private val offFit: () -> Boolean = { false },
+    private val onResetZoom: () -> Unit = {},
     /** Where the video is now and how long it is, for the drag that scrubs. */
     private val positionMs: () -> Long = { 0L },
     private val durationMs: () -> Long = { 0L },
@@ -69,6 +75,11 @@ class PlayerGestures(
     private val onHold: (holding: Boolean) -> Unit = {},
     /** A single tap on the picture, which raises or drops the controls. */
     private val onTapControls: () -> Unit = {},
+    /**
+     * A single tap on the bare picture at these window coordinates, offered before it raises or drops
+     * the controls: true when it was answered (a tap on the place of a hidden button, [HiddenTap]).
+     */
+    private val onTapAt: (Float, Float) -> Boolean = { _, _ -> false },
     /** Play or pause from the picture: a double tap in the middle, or a tap under that setting. */
     private val onTogglePlay: (fromSingleTap: Boolean) -> Unit = {},
     /** True when a touch at these window coordinates lands on the controls, not the picture. */
@@ -85,6 +96,21 @@ class PlayerGestures(
     private val onDragBegin: () -> Unit = {},
     /** A brightness drag ended at this window level, 0 to 1: kept for the next video when the viewer asked (WP-27). */
     private val onBrightnessSettled: (Float) -> Unit = {},
+    /**
+     * Whether a volume drag may go on past the device's maximum into Volume boost ([VolumeSwipe]):
+     * false while the sound is a Dolby or DTS bitstream or plays through an engine without the boost.
+     */
+    private val boostAllowed: () -> Boolean = { false },
+    /** The boost as it stands, [VolumeSwipe.BOOST_OFF] to [VolumeSwipe.BOOST_MAX] per cent. */
+    private val boostPercent: () -> Int = { VolumeSwipe.BOOST_OFF },
+    /** The drag moved the boost: the new figure, 100 (off) to 200 per cent. */
+    private val onBoost: (percent: Int) -> Unit = {},
+    /** A volume drag ended with the boost at this figure (once per drag): the two end stops are kept like the switch is. */
+    private val onBoostSettled: (percent: Int) -> Unit = {},
+    /** The finger went on past the device's maximum where there is no boost to go into: say so rather than do nothing. */
+    private val onBoostBlocked: () -> Unit = {},
+    /** A volume drag begins at this level (0 to 2): where it starts from is not a crossing of 100 per cent. */
+    private val onVolumeBegin: (level: Float) -> Unit = {},
 ) {
 
     /** The viewer's settings for all of this; replaced when they are read off disk. */
@@ -178,6 +204,7 @@ class PlayerGestures(
             override fun onSingleTapConfirmed(event: MotionEvent): Boolean {
                 if (scaling || holding || dragKind != DRAG_NONE) return false
                 if (counter.isLive(SystemClock.uptimeMillis())) return true
+                if (!controlsVisible && onTapAt(event.rawX, event.rawY)) return true
                 if (prefs.tapPlaysPauses) onTogglePlay(true) else onTapControls()
                 return true
             }
@@ -188,7 +215,7 @@ class PlayerGestures(
                 when (val zone = TapZone.of(event.x, viewWidth)) {
                     TapZone.Centre -> {
                         counter.reset()
-                        onTogglePlay(false)
+                        if (offFit()) onResetZoom() else onTogglePlay(false)
                     }
                     else -> step(zone, event, now)
                 }
@@ -344,6 +371,7 @@ class PlayerGestures(
             if (dragKind == DRAG_SEEK) onScrubEnd()
             if (dragKind == DRAG_SEEK && seekTarget >= 0) onSeekTo(seekTarget)
             if (dragKind == DRAG_BRIGHTNESS && finalBrightness >= 0f) onBrightnessSettled(finalBrightness)
+            if (dragKind == DRAG_VOLUME && boostAllowed()) onBoostSettled(VolumeSwipe.sanitise(boostPercent()))
             finalBrightness = -1f
             if (holding) {
                 holding = false
@@ -448,6 +476,7 @@ class PlayerGestures(
                 if (!prefs.volumeGesture) return false
                 dragKind = DRAG_VOLUME
                 dragFrom = currentVolume()
+                onVolumeBegin(VolumeSwipe.spotAt(dragFrom, boostAllowed()).level)
             }
             TapZone.Centre -> return false
         }
@@ -495,21 +524,34 @@ class PlayerGestures(
         onLevel(true, level, true)
     }
 
+    /** Where the volume drag starts on [VolumeSwipe]'s scale: the device's fraction, or the boost zone above it. */
     private fun currentVolume(): Float {
         val max = audio.getStreamMaxVolume(AudioManager.STREAM_MUSIC)
         if (max <= 0) return 0f
-        return audio.getStreamVolume(AudioManager.STREAM_MUSIC) / max.toFloat()
+        val system = audio.getStreamVolume(AudioManager.STREAM_MUSIC) / max.toFloat()
+        return VolumeSwipe.positionOf(system, if (boostAllowed()) boostPercent() else VolumeSwipe.BOOST_OFF)
     }
 
-    private fun applyVolume(value: Float) {
+    private fun applyVolume(position: Float) {
         val max = audio.getStreamMaxVolume(AudioManager.STREAM_MUSIC)
+        // A device with no volume steps (fixed volume) has nothing to lift past either.
         if (max <= 0) return
-        val steps = (value.coerceIn(0f, 1f) * max).roundToInt()
+        val allowed = boostAllowed()
+        val spot = VolumeSwipe.spotAt(position, allowed)
+        val steps = (spot.system * max).roundToInt()
         audio.setStreamVolume(AudioManager.STREAM_MUSIC, steps, 0)
-        onLevel(false, steps / max.toFloat(), false)
+        // Only on a change, and only where the boost can act: a bitstream never has its switch moved by a drag.
+        // A boost parked above a device the keys lowered is dropped by the drag's first move.
+        if (allowed && spot.boostPercent != boostPercent()) onBoost(spot.boostPercent)
+        // A drag meant for the boost zone (a clear way past the top) with nowhere to go.
+        if (!allowed && position > 1f + BLOCKED_TRAVEL) onBoostBlocked()
+        onLevel(false, VolumeSwipe.Spot(steps / max.toFloat(), if (allowed) spot.boostPercent else VolumeSwipe.BOOST_OFF).level, false)
     }
 
     companion object {
+        /** How far past the top, in drag travel, before a drag counts as asking for the boost (a thumb's overshoot is not). */
+        private const val BLOCKED_TRAVEL = 0.08f
+
         private const val DRAG_NONE = 0
         private const val DRAG_BRIGHTNESS = 1
         private const val DRAG_VOLUME = 2

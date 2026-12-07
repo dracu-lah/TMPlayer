@@ -106,6 +106,8 @@ interface ShelfTile {
     val piecesFirstMissing: Int
     val piecesPlayable: Int
     val extra: String?
+    /** The mark the card wears ([Archives.badge]): "5 parts", "4 of 5 parts", "ZIP"; null for an ordinary video. */
+    val badge: String?
     val seasons: Array<WebSeason>
 
     /** The whole-season files of a show ("Season 2 Complete"), listed under their season; empty for a file. */
@@ -135,6 +137,20 @@ interface WebEpisode {
     val video: Video
     /** Every copy's id, the listed one first. */
     val copies: Array<String>
+}
+
+/**
+ * One quality version of an episode, as its picker lists it ([com.tmplayer.data.EpisodeVersions.ordered]):
+ * best first, labelled from the file ("1080p", "4K  ·  HDR", "Tamil  ·  720p"). [otherLanguage] is a
+ * dub, listed under the versions but not counted in the chip.
+ */
+interface WebVersion {
+    /** The video's id ("chatId:messageId"). */
+    val id: String
+    val label: String
+    /** 2160 for 4K; null where neither the name nor the file says. */
+    val height: Int?
+    val otherLanguage: Boolean
 }
 
 interface Shelf {
@@ -214,6 +230,8 @@ interface Archive {
     val volume: Boolean
     /** Why it is not played, in the provided catalog's words. */
     val reason: String
+    /** The row's mark ([Archives.badge]): "RAR", "ZIP", "7z", "Archive". */
+    val badge: String?
 }
 
 interface SizeLimits {
@@ -223,10 +241,29 @@ interface SizeLimits {
     val defaultMax: Double
     /** What "Hide small clips" hides below ([SizeFilter.CLIP_MIN]). */
     val clipMin: Double
-    /** Home's own floor ([SizeFilter.HOME_MIN]). */
-    val homeMin: Double
     /** The stored minimum the old default wrote (400 MB), which reads as "not set". */
     val oldDefaultMin: Double
+}
+
+/** One choice of a size row: its bytes and its words. */
+interface SizeChoice {
+    val bytes: Double
+    val label: String
+}
+
+/** The size limit rows' choices, the value set and the line under them ([SizeFilter.hiddenLine]). */
+interface SizeChoices {
+    val mins: Array<SizeChoice>
+    val maxs: Array<SizeChoice>
+    val min: Double
+    val max: Double
+    val line: String
+}
+
+/** A checked request for one end of the size limits: what to store and why not (empty when accepted). */
+interface SizeCheckResult {
+    val stored: Double
+    val refusal: String
 }
 
 /** A video left part way, as the page keeps its place, with the video read again off its message. */
@@ -292,4 +329,10 @@ interface ShelfView {
     val unknown: Int
     /** The audio languages the loaded names state, most common first, for the Language group; the picked one is always in. */
     val languages: Array<String>
+    /** Videos that pass the size limits (what the chat's header counts, [com.tmplayer.data.ChatTotals]), before the filters. */
+    val videos: Int
+    /** Their lengths added up, in seconds; a video that states none adds nothing. */
+    val seconds: Double
+    /** How many of [videos] state no length. */
+    val unlengthed: Int
 }

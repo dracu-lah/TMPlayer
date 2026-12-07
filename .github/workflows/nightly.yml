@@ -43,7 +43,9 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           fail=0
-          for wf in android-check.yml desktop-check.yml webapp.yml apple-ci.yml; do
+          for wf in android-check.yml desktop-check.yml apple-ci.yml; do
             gh workflow run "$wf" --ref main || fail=1
           done
+          # The web player also runs its nightly set: the screen sweep and every spec on WebKit.
+          gh workflow run webapp.yml --ref main -f nightly=true || fail=1
           exit $fail

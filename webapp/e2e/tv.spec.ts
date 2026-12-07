@@ -18,7 +18,7 @@ async function tv(page: Page) {
                 open.onsuccess = () => {
                     const tx = open.result.transaction('kv', 'readwrite')
                     const kv = tx.objectStore('kv')
-                    kv.put({ sizeMin: 0 }, 'settings')
+                    kv.put({ sizeMin: 0, sizeChosen: true }, 'settings')
                     kv.put({ chatId: -1001, time: 1 }, 'star:-1001')
                     kv.put({ chatId: -1002, time: 2 }, 'star:-1002')
                     tx.oncomplete = () => (open.result.close(), resolve())
@@ -71,7 +71,7 @@ for (const size of [
             await tv(page)
         })
 
-        // 'mid' (the tests that open Home): the fake account's files say 100 MB, over Home's 50 MB floor and under the carousel's 400 MB, so Home has rows, no carousel and opens on its first card. The player's tests keep the real sizes, which its stream needs.
+        // 'mid' (the tests that open Home): the fake account's files say 100 MB, over the default 50 MB floor (this suite sets Any size, so it matters only for the carousel) and under the carousel's 400 MB, so Home has rows, no carousel and opens on its first card. The player's tests keep the real sizes, which its stream needs.
         test('Home: no carousel to show opens on the first card, rows, OK opens the page on Play, Back returns to Play and then the card, Back goes to the bar', async ({ page, context }) => {
             await fakeCase(context, 'mid')
             await page.goto('/')

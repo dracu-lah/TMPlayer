@@ -36,12 +36,19 @@ fun rememberWholeSeries(series: Series): Series {
 object WholeSeries {
     private val kept = LruMap<String, Series>(KEPT)
 
+    /**
+     * The smallest video the search keeps: the viewer's "Smallest video shown", told by Home each
+     * time it reads its limits (the default 50 MB until then), so a sample is not taken for an episode.
+     */
+    @Volatile
+    var floor: Long = SizeFilter.DEFAULT_MIN
+
     /** [series] as made whole before, when that still holds every episode it has now. */
     fun peek(series: Series): Series? =
         kept[keyOf(series)]?.takeIf { it.episodeCount >= series.episodeCount && it.key == series.key }
 
     /**
-     * Searches [series]' chat for it ([fetch], Telegram by default), within Home's size floor so a short sample is not taken for an episode, and folds in what belongs to it.
+     * Searches [series]' chat for it ([fetch], Telegram by default), within the smallest video shown ([floor]) so a short sample is not taken for an episode, and folds in what belongs to it.
      */
     suspend fun read(
         series: Series,
@@ -54,7 +61,7 @@ object WholeSeries {
         var cursors = MediaCursors()
         for (page in 0 until SeriesFill.MAX_PAGES) {
             val read = fetch(chatId, query, cursors, topic) ?: break
-            found += read.items.filter { SizeFilter.matches(it.sizeBytes, SizeFilter.HOME_MIN, SizeFilter.DEFAULT_MAX) }
+            found += read.items.filter { SizeFilter.matches(it.sizeBytes, floor, SizeFilter.DEFAULT_MAX) }
             if (read.endReached || read.cursors.allDone) break
             cursors = read.cursors
         }

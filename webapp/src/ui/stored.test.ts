@@ -6,13 +6,13 @@ import { cleanHomeChats, cleanResume, cleanSettings, parseJournal, parseLast, re
 const GARBAGE: unknown[] = [undefined, null, 0, -1, 1e999, NaN, '', 'x', 'x'.repeat(200_000), true, false, [], [1, 'a', null], {}, { a: 1 }, () => 1]
 
 test('good settings stand', () => {
-    const good = { theme: 'dark', sizeMin: 0, sizeMax: 1024, sort: 'Name', posters: false, trailersInApp: true, rewindMs: 5000, carousel: false, homeContinue: true, homeRecent: false, homeStarred: true, homeOrder: 'recent,continue' }
+    const good = { theme: 'dark', sizeMin: 0, sizeMax: 1024, sizeChosen: true, sort: 'Name', posters: false, trailersInApp: true, searchOnlyMine: true, groupVersions: false, rewindMs: 5000, carousel: false, homeContinue: true, homeRecent: false, homeStarred: true, videoLayout: 'details', homeOrder: 'recent,continue' }
     assert.deepEqual(cleanSettings(good), good)
     assert.deepEqual(cleanSettings({ rewindMs: null }), { rewindMs: null })
 })
 
 test('garbage: a settings value of the wrong type is left out, so the default stands', () => {
-    for (const key of ['theme', 'sizeMin', 'sizeMax', 'sort', 'posters', 'trailersInApp', 'rewindMs', 'carousel', 'homeContinue', 'homeRecent', 'homeStarred', 'homeOrder']) {
+    for (const key of ['theme', 'sizeMin', 'sizeMax', 'sizeChosen', 'sort', 'posters', 'trailersInApp', 'searchOnlyMine', 'groupVersions', 'rewindMs', 'carousel', 'homeContinue', 'homeRecent', 'homeStarred', 'videoLayout', 'homeOrder']) {
         for (const bad of [5, 'yes', {}, ['recent'], 'x'.repeat(200_000), NaN, -3]) {
             const out = cleanSettings({ [key]: bad }) as Record<string, unknown>
             // A string is a fine homeOrder, a number a fine size: only the others must be gone.

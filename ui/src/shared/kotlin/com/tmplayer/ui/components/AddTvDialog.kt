@@ -126,8 +126,10 @@ fun AddTvDialog(
                                 }
                             }
                             val label = s.castAddRemove(tv.name.ifBlank { tv.address })
-                            IconButton(onClick = { onRemove(tv.key) }, modifier = Modifier.semantics { contentDescription = label }) {
-                                Icon(TmIcons.Close, contentDescription = null, modifier = Modifier.size(18.dp))
+                            IconTip(label) {
+                                IconButton(onClick = { onRemove(tv.key) }, modifier = Modifier.semantics { contentDescription = label }) {
+                                    Icon(TmIcons.Close, contentDescription = null, modifier = Modifier.size(18.dp))
+                                }
                             }
                         }
                     }

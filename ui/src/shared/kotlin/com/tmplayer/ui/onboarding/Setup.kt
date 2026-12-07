@@ -155,7 +155,7 @@ object Setup {
      */
     suspend fun markLanguageSeen(settings: SettingsStore, active: String) {
         if (active.isBlank()) return
-        runCatching { settings.setLanguageAnnounced(active) }
+        val _ = runCatching { settings.setLanguageAnnounced(active) }
     }
 
     /** How long the chat list may take before the chat question offers a way out (Continue without choosing). */

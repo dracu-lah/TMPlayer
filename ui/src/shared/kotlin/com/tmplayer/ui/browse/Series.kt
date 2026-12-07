@@ -116,6 +116,7 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.tmplayer.data.CourseProgress
 import com.tmplayer.data.EpisodeCopies
+import com.tmplayer.data.EpisodeVersions
 import com.tmplayer.data.EpisodeGuide
 import com.tmplayer.data.FeaturedPick
 import com.tmplayer.data.MediaItem
@@ -158,6 +159,17 @@ import com.tmplayer.ui.theme.focusRing
  * its tile, and the panel with the season picker and the episode list. Each platform puts its own chrome round these: a bottom sheet on the phone, a full
  * screen page on the television, and a page with a season dropdown on the desktop.
  */
+
+/**
+ * The version each episode plays and how a new one is remembered (issue #43): [picks] is
+ * [com.tmplayer.data.SettingsStore.copyPicks] (video key to [MediaItem.id], on this device only),
+ * [onPick] stores the version the viewer chose from an episode's versions chip. Null on a page
+ * means no chip: a screen that cannot remember a choice does not offer one.
+ */
+class EpisodeVersionChoice(
+    val picks: Map<String, String>,
+    val onPick: (MediaItem) -> Unit,
+)
 
 /**
  * What the panels need to know about watching, read from the platform's stores.
@@ -454,6 +466,14 @@ fun EpisodeRow(
     compact: Boolean = false,
     /** The picture's width where the list is narrower than the window (the player's side panel); null follows the window. */
     artWidth: Dp? = null,
+    /**
+     * How many quality versions of the episode this row stands for ([EpisodeVersions.count]). With
+     * [onVersions], more than one puts a versions chip at the row's end that opens the picker.
+     */
+    versions: Int = 1,
+    onVersions: (() -> Unit)? = null,
+    /** Put on the versions chip, so the focus goes back to it when its picker closes. */
+    versionsFocus: FocusRequester? = null,
 ) {
     val shape = RoundedCornerShape(Corner.Medium)
     val card = modifier
@@ -462,7 +482,8 @@ fun EpisodeRow(
         .background(if (current) Tone.accent.copy(alpha = 0.14f) else Tone.surface)
         .border(1.dp, if (current) Tone.accent.copy(alpha = 0.5f) else Tone.outline, shape)
     EpisodeLine(
-        episode, chosen, point, finished, upNext, onClick, card.then(lineModifier), onLongClick, current, holdOk, name,
+        episode, chosen, point, finished, upNext, onClick, card, onLongClick, current, holdOk, name,
+        lineModifier = lineModifier,
         still = guide?.stillUrl,
         overview = guide?.overview?.trim()?.takeIf { (showOverview || (compact && current)) && it.isNotEmpty() },
         large = large,
@@ -473,6 +494,10 @@ fun EpisodeRow(
         // The provider's air date and running time, on the show's page only: the player's list keeps its facts.
         airDate = guide?.airDate?.takeIf { showOverview && !compact },
         runtimeMin = guide?.runtimeMin?.takeIf { showOverview },
+        versions = versions,
+        onVersions = onVersions,
+        versionsName = name,
+        versionsFocus = versionsFocus,
     )
 }
 
@@ -482,7 +507,19 @@ fun EpisodeRow(
  * television control does.
  */
 @Composable
-fun CopyChip(label: String, chosen: Boolean, onClick: () -> Unit, modifier: Modifier = Modifier, description: String = label, enabled: Boolean = true) {
+fun CopyChip(
+    label: String,
+    chosen: Boolean,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+    description: String = label,
+    enabled: Boolean = true,
+    /**
+     * Whether the hit target is at least 48 dp tall round the slim pill. On by default for a finger;
+     * the episode's versions chip turns it on for the television too, where the pill itself stays slim.
+     */
+    minTarget: Boolean = isTouch(),
+) {
     val tv = !isTouch()
     val interactions = remember { MutableInteractionSource() }
     val focused by interactions.collectIsFocusVisibleAsState()
@@ -506,7 +543,7 @@ fun CopyChip(label: String, chosen: Boolean, onClick: () -> Unit, modifier: Modi
             .clickable(interactionSource = interactions, indication = if (tv) null else androidx.compose.foundation.LocalIndication.current, role = Role.Button, enabled = enabled, onClick = onClick)
             // A finger's 48 dp, round a pill that stays as slim as it was: the press lands on the
             // taller box, the fill and ring are drawn on the pill inside it.
-            .then(if (tv) Modifier else Modifier.minimumInteractiveComponentSize())
+            .then(if (minTarget) Modifier.minimumInteractiveComponentSize() else Modifier)
             .clip(shape)
             .background(
                 when {
@@ -585,6 +622,12 @@ private fun EpisodeLine(
     runtimeMin: Int? = null,
     compact: Boolean = false,
     artWidth: Dp? = null,
+    versions: Int = 1,
+    onVersions: (() -> Unit)? = null,
+    versionsName: String? = null,
+    versionsFocus: FocusRequester? = null,
+    /** The focus and its tracking, hung on the focusable line (the card's look is [modifier]). */
+    lineModifier: Modifier = Modifier,
 ) {
     val s = LocalStrings.current
     val tv = !isTouch()
@@ -593,8 +636,13 @@ private fun EpisodeLine(
     val shape = RoundedCornerShape(Corner.Medium)
     val cover = rememberCover(item)
     val art = artWidth ?: episodeArtWidth(large, tv)
+    val chipShown = versions > 1 && onVersions != null
+    val chipTrailing = chipShown && (tv || large)
+    // The row's own focusable line. With a versions chip the chip sits beside it, in the card, not
+    // inside it: a focusable inside a focusable is not reached by a remote's Right.
+    val line: @Composable (Modifier) -> Unit = { lineMod ->
     Row(
-        modifier
+        lineMod
             .fillMaxWidth()
             .clip(shape)
             .background(if (focused) Tone.surfaceHigh else Color.Transparent)
@@ -707,6 +755,18 @@ private fun EpisodeLine(
                     }
                 }
             }
+            // On a phone the chip goes under the facts, so the title keeps its width; a nested control
+            // is fine for a finger. A television and a large window have it at the card's end.
+            if (chipShown && !chipTrailing && onVersions != null) {
+                CopyChip(
+                    s.detailVersions(versions),
+                    chosen = false,
+                    onClick = onVersions,
+                    modifier = Modifier.then(if (versionsFocus != null) Modifier.focusRequester(versionsFocus) else Modifier).testTag(EPISODE_VERSIONS_TAG),
+                    description = s.seriesVersionsChip(versions, versionsName ?: s.seriesEpisode(episode.episode)),
+                    minTarget = true,
+                )
+            }
             if (overview != null || holdOverview) {
                 Text(
                     overview.orEmpty(),
@@ -720,7 +780,35 @@ private fun EpisodeLine(
             }
         }
     }
+    }
+    if (chipTrailing && onVersions != null) {
+        // The versions chip (issue #43): the episode's 1080p and 720p are this one row, and the chip
+        // is the way to the others. Its own control, so OK on the row still plays the chosen version.
+        Row(modifier, verticalAlignment = Alignment.CenterVertically) {
+            line(lineModifier.weight(1f))
+            CopyChip(
+                s.detailVersions(versions),
+                chosen = false,
+                onClick = onVersions,
+                modifier = Modifier.padding(end = 8.dp).then(if (versionsFocus != null) Modifier.focusRequester(versionsFocus) else Modifier).testTag(EPISODE_VERSIONS_TAG),
+                description = s.seriesVersionsChip(versions, versionsName ?: s.seriesEpisode(episode.episode)),
+                    minTarget = true,
+            )
+        }
+    } else {
+        line(modifier.then(lineModifier))
+    }
 }
+
+/** The versions chip of an episode row, for tests. */
+const val EPISODE_VERSIONS_TAG = "episode_versions_chip"
+
+/** The versions picker being open for [episode], [playing] its chosen version with the others in its versions. */
+private class VersionsOpen(
+    val episode: SeriesEpisode,
+    val playing: MediaItem,
+    val returnFocus: FocusRequester,
+)
 
 /**
  * An episode's still from the provider, faded in over whatever stands under it (the video's own
@@ -902,6 +990,11 @@ fun SeriesPanel(
     onFindElsewhere: ((String) -> Unit)? = null,
     /** "Keep the next 2 episodes" (WP-84); null leaves the button out. Hidden for a chat that restricts saving. */
     keepNext: KeepNextSwitch? = null,
+    /**
+     * Versions of an episode (issue #43): the remembered pick and how to remember one. Null leaves
+     * the versions chip out, and each row plays the copy [SeriesWatch.pick] chooses.
+     */
+    versions: EpisodeVersionChoice? = null,
 ) {
     val s = LocalStrings.current
     val tv = !isTouch()
@@ -929,6 +1022,22 @@ fun SeriesPanel(
         series.episodes.flatMap { it.copies }.mapNotNull(VideoCopies::heightOf).distinct().sortedDescending()
     }
     var pickedHeight by rememberSaveable(series.key) { mutableStateOf<Int?>(null) }
+    // The episode whose versions picker is open (issue #43), and the row to give focus back to.
+    var choosingVersion by remember(series.key) { mutableStateOf<VersionsOpen?>(null) }
+    choosingVersion?.let { open ->
+        VersionsPicker(
+            item = open.playing,
+            onDismiss = {
+                choosingVersion = null
+                val _ = runCatching { open.returnFocus.requestFocus() }
+            },
+            onPick = { copy -> versions?.onPick?.invoke(copy) },
+            chatTitle = chatTitle.orEmpty(),
+            started = { copy -> (watch.point(copy)?.fraction ?: 0f) > 0f },
+            // An episode is watched as a whole: with any version watched, every version says so.
+            watched = open.playing.versions.any(watch.finished),
+        )
+    }
     val height = pickedHeight ?: (progress.like ?: next?.item ?: series.cover).let(VideoCopies::heightOf)
     fun copyOf(episode: SeriesEpisode, fallback: MediaItem) =
         if (pickedHeight == null) fallback else copyAt(episode, pickedHeight, fallback)
@@ -963,7 +1072,7 @@ fun SeriesPanel(
         while (System.nanoTime() < until) {
             withFrameNanos { }
             if (playFocused || keyPressed) return@LaunchedEffect
-            runCatching { playFocus.requestFocus() }
+            val _ = runCatching { playFocus.requestFocus() }
         }
     }
     // Download is for the season shown, so its buttons follow the season picked.
@@ -1078,7 +1187,7 @@ fun SeriesPanel(
                 scope.launch {
                     list.scrollToItem((FIRST_EPISODE_ITEM + upNextAt - 1).coerceAtLeast(SEASONS_ITEM))
                     withFrameNanos { }
-                    runCatching { upNextFocus.requestFocus() }
+                    val _ = runCatching { upNextFocus.requestFocus() }
                 }
             }
             true
@@ -1097,7 +1206,7 @@ fun SeriesPanel(
                 false
             }
             // Should focus come into the page from outside before Play has it, it goes to Play.
-            .then(if (tv) Modifier.focusProperties { onEnter = { runCatching { playFocus.requestFocus() } } } else Modifier)
+            .then(if (tv) Modifier.focusProperties { onEnter = { val _ = runCatching { playFocus.requestFocus() } } } else Modifier)
             .focusGroup(),
     ) {
         val wide = maxWidth > maxHeight || maxWidth >= WIDE_PAGE
@@ -1151,7 +1260,7 @@ fun SeriesPanel(
             if (url != null || holdPoster) {
                 Box(
                     Modifier
-                        .width(if (large) SERIES_POSTER_LARGE else if (tv) SERIES_POSTER_TV else if (wide) SERIES_POSTER_WIDE else SERIES_POSTER)
+                        .width(if (large) SERIES_POSTER_LARGE else if (tv) SERIES_POSTER_TV * com.tmplayer.ui.theme.LocalCoverSize.current.factor else if (wide) SERIES_POSTER_WIDE else SERIES_POSTER)
                         .aspectRatio(2f / 3f)
                         .clip(RoundedCornerShape(Corner.Medium))
                         .background(Tone.surfaceHigh),
@@ -1386,8 +1495,20 @@ fun SeriesPanel(
         // One episode's card, in the list or in a row of the grid below.
         val episodeCard: @Composable (SeriesEpisode, Modifier) -> Unit = { episode, cardModifier ->
             androidx.compose.runtime.key(episode.item.id) {
-                    val chosen = copyOf(episode, if (next != null && episode.sameAs(next)) next.item else watch.pick(episode, progress))
+                    val shownCopy = if (next != null && episode.sameAs(next)) next.item else watch.pick(episode, progress)
+                    // The show's chosen quality, when the viewer picked one here, outranks what was remembered
+                    // per episode; else the version remembered for this episode, else the show's own choice.
+                    val resolved = if (pickedHeight != null || versions == null) {
+                        copyOf(episode, shownCopy)
+                    } else {
+                        EpisodeVersions.resolve(episode, versions.picks, shownCopy)
+                    }
                     val rowFocus = remember { FocusRequester() }
+                    val chipFocus = remember { FocusRequester() }
+                    val versionCount = if (versions == null) 1 else remember(episode.copies) { EpisodeVersions.count(episode.copies) }
+                    // The version that plays carries the episode's other versions, so a mark as watched
+                    // (by hand or at the end of playback) reaches the episode as a whole.
+                    val chosen = if (versionCount > 1 && resolved.versions.size < 2) resolved.asVersion(episode.item.copy(versions = episode.copies)) else resolved
                     if (episodeReturn) {
                         DisposableEffect(episode.item.id) {
                             episodeFocus.attach(episode.item.id, rowFocus)
@@ -1402,7 +1523,7 @@ fun SeriesPanel(
                         onClick = {
                             val open = onOpenEpisode
                             if (open != null) {
-                                open(chosen) { runCatching { rowFocus.requestFocus() } }
+                                open(chosen) { val _ = runCatching { rowFocus.requestFocus() } }
                             } else {
                                 if (episodeReturn) returnEpisode = episode.item.id
                                 onPlay(chosen)
@@ -1419,6 +1540,13 @@ fun SeriesPanel(
                         showOverview = true,
                         large = large,
                         holdOverview = holdEpisodeWords,
+                        versions = versionCount,
+                        versionsFocus = chipFocus,
+                        onVersions = if (versionCount > 1) {
+                            { choosingVersion = VersionsOpen(episode, chosen.asVersion(episode.item.copy(versions = episode.copies)), chipFocus) }
+                        } else {
+                            null
+                        },
                     )
             }
         }
@@ -1435,7 +1563,7 @@ fun SeriesPanel(
                         row.episode,
                         large = large,
                         modifier = cardModifier,
-                        onClick = if (missing) ({ gapPrompt.show(row.episode) { runCatching { gapFocus.requestFocus() } } }) else null,
+                        onClick = if (missing) ({ gapPrompt.show(row.episode) { val _ = runCatching { gapFocus.requestFocus() } } }) else null,
                         focusRequester = gapFocus,
                     )
                 }
@@ -1446,7 +1574,7 @@ fun SeriesPanel(
                         large = large,
                         onClick = {
                             val open = onOpenEpisode
-                            if (open != null) open(row.pack.item) { runCatching { packFocus.requestFocus() } } else onPlay(row.pack.item)
+                            if (open != null) open(row.pack.item) { val _ = runCatching { packFocus.requestFocus() } } else onPlay(row.pack.item)
                         },
                         modifier = cardModifier,
                         focusRequester = packFocus,

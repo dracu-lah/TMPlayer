@@ -109,7 +109,7 @@ fun TvSearchField(
     // is removed: press Back and then Down and the remote carries on from here.
     fun stopEditing() {
         keyboard?.hide()
-        runCatching { box.requestFocus() }
+        val _ = runCatching { box.requestFocus() }
         editing = false
     }
 
@@ -145,7 +145,7 @@ fun TvSearchField(
                     if (held.externalChange && focused) {
                         reclaimingFocus = true
                         focusManager.clearFocus(force = true)
-                        runCatching { field.requestFocus() }
+                        val _ = runCatching { field.requestFocus() }
                         reclaimingFocus = false
                     }
                 }
@@ -219,7 +219,7 @@ fun TvSearchField(
                 }
                 LaunchedEffect(Unit) {
                     everFocused = false
-                    runCatching { field.requestFocus() }
+                    val _ = runCatching { field.requestFocus() }
                     keyboard?.show()
                 }
                 BackHandler { stopEditing() }

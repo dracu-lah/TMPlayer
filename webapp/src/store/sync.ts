@@ -1,14 +1,14 @@
 // Resume across devices (sync/local.ts): what a sync reads of this device's lists and what it writes
 // into them.
 import type { VideoItem } from '../tg/types'
-import { encodePick, type Pick } from '../pick'
+import { encodePick, NO_MATCH, type Pick } from '../pick'
 import { admit, cleanTitle } from '../rename'
 import { cleanResume } from '../ui/stored'
 import { all, allEntries, id, read, remove, removeRaw, VIDEO_KEY, write } from './kv'
 import { setWatchedTick, watchedTick, type Resume } from './history'
 import { laterIds, setLaterIds, type Later } from './later'
 import { setStarredIds, starredIds } from './chats'
-import { picks, setPicks } from './picks'
+import { noMatch, picks, setNoMatchIds, setPicks } from './picks'
 import { forgetTitle, setTitles, TITLES_MAX, titles } from './titles'
 
 // Resume across devices (sync/local.ts): what a sync reads of this device's lists and what it writes
@@ -146,17 +146,22 @@ export function syncDropStar(chatId: number) {
     setStarredIds(next)
 }
 
-/** A pick from the file (null: none), with the time the file gave it. */
-export function syncPutPick(chatId: number, messageId: number, pick: Pick | null, at: number) {
+/** A match from the file (a pick, 'none' for No match, null: automatic), with the time the file gave it. */
+export function syncPutPick(chatId: number, messageId: number, pick: Pick | 'none' | null, at: number) {
     const key = id(chatId, messageId)
     const next = new Map(picks())
+    const none = new Set(noMatch())
+    const hadPick = next.delete(key)
+    const hadNone = none.delete(key)
     if (pick) {
-        next.set(key, pick)
-        write(`fix:${key}`, encodePick(pick))
+        if (pick === 'none') none.add(key)
+        else next.set(key, pick)
+        write(`fix:${key}`, pick === 'none' ? NO_MATCH : encodePick(pick))
         write(`fixat:${key}`, at)
-    } else if (next.delete(key)) {
+    } else if (hadPick || hadNone) {
         remove(`fix:${key}`, true)
         remove(`fixat:${key}`, true)
     }
     setPicks(next)
+    setNoMatchIds(none)
 }

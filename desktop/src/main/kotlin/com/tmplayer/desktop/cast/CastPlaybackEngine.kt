@@ -310,7 +310,7 @@ class CastPlaybackEngine(
         if (route !is CastRoute.Transcode) return
         val text = transcodeStopText(stop, t.message) ?: return
         Logger.w(TAG, "Transcode stopped: $stop (${t.message})")
-        runCatching { receiver.stopMedia() }
+        val _ = runCatching { receiver.stopMedia() }
         _state.value = _state.value.copy(error = text)
         _phase.value = CastPhase.Failed
     }
@@ -328,7 +328,7 @@ class CastPlaybackEngine(
     /** The panel's Stop converting: the TV's player stops and the transcode with it. */
     fun cancelTranscode() {
         if (!transcodes.running) return
-        runCatching { receiver.stopMedia() }
+        val _ = runCatching { receiver.stopMedia() }
         transcodes.cancel()
     }
 
@@ -338,8 +338,8 @@ class CastPlaybackEngine(
         val s = server?.takeIf { it.running } ?: return
         if (_phase.value != CastPhase.Paused || s.idleMs() < limit) return
         Logger.i(TAG, "Paused and untouched for ${s.idleMs() / 1000} s, closing the server")
-        runCatching { receiver.stopMedia() }
-        runCatching { s.stop() }
+        val _ = runCatching { receiver.stopMedia() }
+        val _ = runCatching { s.stop() }
         wantPlaying = false
         _note.value = L.castIdleClosed
     }
@@ -625,9 +625,9 @@ class CastPlaybackEngine(
     override fun close() {
         transcodes.clear()
         watcher?.cancel()
-        runCatching { receiver.stopMedia() }
+        val _ = runCatching { receiver.stopMedia() }
         scope.cancel()
-        runCatching { server?.stop() }
+        val _ = runCatching { server?.stop() }
         server = null
         closeData()
     }
@@ -637,13 +637,13 @@ class CastPlaybackEngine(
         transcodes.clear()
         watcher?.cancel()
         scope.cancel()
-        runCatching { server?.stop() }
+        val _ = runCatching { server?.stop() }
         server = null
         closeData()
     }
 
     private fun closeData() {
-        runCatching { data?.close() }
+        val _ = runCatching { data?.close() }
         data = null
         source = null
         published = null

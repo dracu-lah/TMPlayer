@@ -124,7 +124,8 @@ class NotificationsOffTest {
     }
 
     @Test
-    @Config(sdk = [23])
+    // Robolectric 4.18 dropped SDK 23; 24 is its oldest and is still before Android 13.
+    @Config(sdk = [24])
     fun androidBefore13ReadsTheAppSwitchAndTheCardLinkStillOpensSettings() {
         rule.setContent { TMPlayerTheme { NotificationsOffCard() } }
         rule.onNodeWithText(L.notifyOpenSettings).performClick()

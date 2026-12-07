@@ -95,7 +95,7 @@ internal abstract class SerialKeepAwake(osName: String) : KeepAwake {
         submit {
             if (applied) runCatching { letGo() }.onFailure { warn("release", it) }
             applied = false
-            runCatching { dispose() }
+            val _ = runCatching { dispose() }
         }
         closed = true
         worker.shutdown()
@@ -111,7 +111,7 @@ internal abstract class SerialKeepAwake(osName: String) : KeepAwake {
     internal val isApplied: Boolean get() = applied
 
     private fun submit(task: () -> Unit) {
-        runCatching { worker.execute(task) }
+        val _ = runCatching { worker.execute(task) }
     }
 
     private fun warn(what: String, error: Throwable) = Logger.w(TAG, "$what failed", error)

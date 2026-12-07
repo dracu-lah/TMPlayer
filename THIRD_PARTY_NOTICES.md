@@ -53,7 +53,7 @@ SHA-256 sums. Releases up to 1.27.x shipped NextLib's own AAR from Maven Central
 
 ### TDLib with OpenSSL 1.1.1w
 
-tdl-coroutines' Android artifact (see "Shared") bundles TDLib 1.8.67 native libraries
+tdl-coroutines' Android artifact (see "Shared") bundles TDLib 1.8.69 native libraries
 (`libtdjsonjava.so`), which link OpenSSL 1.1.1w statically.
 
 - OpenSSL 1.1.1w: OpenSSL License and the original SSLeay License (dual licence):
@@ -67,19 +67,20 @@ Because the OpenSSL License is not compatible with the GPL, TMPlayer's own code 
 additional permission to be combined with it; see
 [LICENSE-OPENSSL-EXCEPTION.md](LICENSE-OPENSSL-EXCEPTION.md).
 
-### libVLC for Android 3.7.7 (only in a build made with `-PtmVlc=true`)
+### libVLC for Android 3.7.8 (in every release, preview and Play build; never F-Droid's)
 
-The second playback engine (PR2). It is not in the default build, the F-Droid build or any store
-build; an APK that carries it says so in its release notes.
+The second playback engine (PR2), offered in the player's engine sheet (T9). Since 2026-12-05
+every release, preview and Play build carries it in both release ABIs (armeabi-v7a and
+arm64-v8a); a debug build only with `-PtmVlc=true`, and the F-Droid build never.
 
 - Author: VideoLAN and the VLC authors
-- Artifact: `org.videolan.android:libvlc-all:3.7.7` from Maven Central, unmodified
+- Artifact: `org.videolan.android:libvlc-all:3.7.8` from Maven Central, unmodified
   (libVLC 3.0.25, `libvlc.so`, `libvlcjni.so`, `libc++_shared.so` and the Java binding)
 - Licence: the binding and libVLC are LGPL-2.1-or-later. The prebuilt `libvlc.so` links in
   modules and libraries under GPL-2.0-or-later (among them x264, libdvdnav and libdvdread) and
   others under LGPL, BSD and MIT terms, so the library as shipped is distributed under
   GPL-2.0-or-later, which TMPlayer's GPL-3.0-or-later is compatible with.
-- Source: <https://code.videolan.org/videolan/libvlcjni/-/tree/3.7.7> and the VLC 3.0.25 tree it
+- Source: <https://code.videolan.org/videolan/libvlcjni/-/tree/3.7.8> and the VLC 3.0.25 tree it
   builds, <https://code.videolan.org/videolan/vlc/-/tree/3.0.25>; the contribs' versions are in that
   tree's `contrib/src/*/rules.mak`.
 
@@ -88,11 +89,21 @@ its public Java binding, so a modified libVLC built from the source above can re
 `.so` files in the APK (re-signed with your own key) without any change to TMPlayer. A release
 that carries libVLC links its corresponding source archive from its notes, as for NextLib.
 
+### libmpv on Android (not shipped)
+
+The engine sheet lists mpv (T9), greyed "Not in this version of TMPlayer": no Android build
+carries libmpv yet. The prebuilt that was checked, `dev.jdtech.mpv:libmpv:1.1.0` (Maven Central,
+<https://github.com/jarnedemeulemeester/libmpv-android/tree/v1.1.0>, mpv 0.42.0 with FFmpeg built
+`--enable-gpl --enable-version3`, so GPL-3.0-or-later as shipped; arm64 libraries 16 KB aligned,
+about 27 MB), ships FFmpeg under the same library names as NextLib above, so it cannot share an
+APK with it. A build that adds libmpv gets its entry here, with its source link and the same
+relinking note as libVLC, before it ships.
+
 ### Android libraries
 
 - AndroidX Core, Activity, Compose, TV Material, Lifecycle, Media3 1.11.1, Leanback, Fragment, Biometric and
   DataStore: Apache License 2.0: <https://github.com/androidx/androidx>
-- Sentry Android SDK 8.61.0 (crash reports, see the privacy page): MIT:
+- Sentry Android SDK 8.67.0 (crash reports, see the privacy page): MIT:
   <https://github.com/getsentry/sentry-java>
 - AndroidX MediaRouter 1.8.1 (casting to a TV): Apache License 2.0:
   <https://github.com/androidx/androidx>
@@ -100,9 +111,14 @@ that carries libVLC links its corresponding source archive from its notes, as fo
   published on GitHub only: the F-Droid build is made without it and has no Cast button. Google's
   own terms: <https://developers.google.com/terms>, with the Android Software Development Kit
   License for the Play services libraries: <https://developer.android.com/studio/terms>
-- Google Play services Auth API Phone 18.1.0 (SMS User Consent, which offers the sign in code from
+- Google Play services Auth API Phone 18.3.1 (SMS User Consent, which offers the sign in code from
   an SMS after the viewer allows it), in the APKs published on GitHub only, like the Cast
   framework above, and under the same Google terms
+- Google Play Billing Library 9.1.0 (the optional one-time Supporter purchase) and Google Play
+  In-App Updates 2.1.0 (updates through Play), in the Google Play build only: the GitHub, F-Droid
+  and preview builds are made without them. Google's terms: the Play Core Software Development Kit
+  Terms of Service <https://developer.android.com/guide/playcore#license> and the Android Software
+  Development Kit License <https://developer.android.com/studio/terms>
 - Android desugared library (`desugar_jdk_libs_nio`) 2.1.5, which brings newer Java APIs to
   Android 6 and 7: GNU General Public License version 2 with the Classpath Exception:
   <https://github.com/google/desugar_jdk_libs>
@@ -194,11 +210,11 @@ linked as "mediamp macOS source" from the release notes.
 
 ### TDLib on the desktop
 
-tdl-coroutines' JVM artifact (see "Shared") bundles TDLib 1.8.67 for Windows, Linux and macOS. On Windows
-it ships OpenSSL 3.6.4 (`libcrypto-3-x64.dll`, `libssl-3-x64.dll`, Apache-2.0) and zlib (`z.dll`,
+tdl-coroutines' JVM artifact (see "Shared") bundles TDLib 1.8.69 for Windows, Linux and macOS. On Windows
+it ships OpenSSL 3.6.5 (`libcrypto-3-x64.dll`, `libssl-3-x64.dll`, Apache-2.0) and zlib (`z.dll`,
 Zlib) beside it; on Linux `libtdjsonjava.so` links the system's OpenSSL 3 (`libssl.so.3`, `libcrypto.so.3`, Apache-2.0) and zlib dynamically, and the bundled mpv runtime carries its own `libcrypto.so.3` (OpenSSL 3.0.13, Apache-2.0). On macOS
-it links OpenSSL 3 dynamically, so the macOS build carries `libcrypto.3.dylib` and `libssl.3.dylib`
-(Apache-2.0) in the app's resources: Homebrew's `openssl@3` bottle as installed on the Mac that
+it links OpenSSL 3.1.5 (Apache-2.0) statically, and the macOS build still carries `libcrypto.3.dylib` and `libssl.3.dylib`
+(Apache-2.0) in the app's resources, which tdl-coroutines 15.0.0 linked dynamically: Homebrew's `openssl@3` bottle as installed on the Mac that
 built that release, source at <https://github.com/openssl/openssl> and in Homebrew's formula.
 
 ### Java runtime
@@ -217,10 +233,10 @@ source at <https://github.com/adoptium/jdk21u>.
   licence): <https://github.com/java-native-access/jna>
 - dbus-java 5.2.2 (core and the native unix socket transport): MIT:
   <https://github.com/hypfvieh/dbus-java>
-- FileKit 0.16.0: MIT: <https://github.com/vinceglb/FileKit>
-- AppDirs 1.4.0: Apache License 2.0: <https://github.com/harawata/appdirs>
+- FileKit 0.17.1: MIT: <https://github.com/vinceglb/FileKit>
+- AppDirs 1.5.0: Apache License 2.0: <https://github.com/harawata/appdirs>
 - SLF4J 2.0.20 (no-operation binding): MIT: <https://github.com/qos-ch/slf4j>
-- Sentry Java SDK 8.61.0 (crash reports, off until turned on, see the privacy page): MIT:
+- Sentry Java SDK 8.67.0 (crash reports, off until turned on, see the privacy page): MIT:
   <https://github.com/getsentry/sentry-java>
 
 ### In-app trailers on the desktop: JCEF and Chromium
@@ -347,14 +363,14 @@ the app's own source, with what it takes to build and sign it, is this repositor
 
 ## Shared
 
-### tdl-coroutines 15.0.0 and TDLib 1.8.67
+### tdl-coroutines 17.0.0 and TDLib 1.8.69
 
 - Author: Georgii Ippolitov and contributors
 - Licence: Apache License 2.0
-- Source: <https://github.com/g000sha256/tdl-coroutines/tree/15.0.0>
-- Exact commit: `1e21103b4204a9dae060b8f203a4fcc1388cdb3d`
-- TDLib 1.8.67: Boost Software License 1.0:
-  <https://github.com/tdlib/td/tree/bc9c263e2bfee06aaab41e82db51a103376030bc>
+- Source: <https://github.com/g000sha256/tdl-coroutines/tree/17.0.0>
+- Exact commit: `c9ca40d5b943889bbf41cbabc03d7e3cc071c023`
+- TDLib 1.8.69: Boost Software License 1.0:
+  <https://github.com/tdlib/td/tree/0e88653dcbf4e44c73cb655a05b58cd749a91169>
 
 The exact tdl-coroutines and TDLib source revisions are linked here for reproducibility. Both are
 under permissive licences. The OpenSSL each platform links is listed in its own section above.

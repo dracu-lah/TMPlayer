@@ -239,6 +239,13 @@ class TranslatorTest {
         val en = Translator.english().formatter
         assertEquals("", en.size(0))
         assertEquals("12 KB", en.size(12 * 1024))
+        // Under a kilobyte (a short subtitle file): never "0 KB", which reads as an empty file.
+        assertEquals("under 1 KB", en.size(1))
+        assertEquals("under 1 KB", en.size(511))
+        assertEquals("under 1 KB", en.size(1023))
+        assertEquals("1 KB", en.size(1024))
+        assertEquals("", en.size(-1))
+        assertEquals("", en.size(Long.MIN_VALUE))
         assertEquals("350 MB", en.size(350L * 1024 * 1024))
         assertEquals("1.5 GB", en.size(1536L * 1024 * 1024))
         assertEquals("1h 05m", en.duration(3900))

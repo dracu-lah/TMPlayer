@@ -69,7 +69,7 @@ security, About and help, Redo setup choices.
 
 | Row | Title | Detail | Stored | Forms |
 | --- | --- | --- | --- | --- |
-| Subtitle style (dialog) | `settings.subtitle_style` | style summary | `subtitle_size`, `_box`, `_position`, `_box_level`, `_colour`, `_edge`, `_face`, `_bold` | P T |
+| Subtitle style (dialog) | `settings.subtitle_style` | style summary | `subtitle_size`, `_box`, `_position`, `_box_level`, `_box_percent`, `_edge_percent`, `_colour`, `_edge`, `_face`, `_bold` | P T |
 | Subtitles on open | `settings.subtitle_mode` | mode label | `subtitle_mode` | P T |
 | Subtitle language | `settings.subtitle_language` | `subtitleSummary` | `preferred_subtitle_language` | P T |
 | Learnt languages | `settings.learnt_languages` | `_empty`, `_count` | per series memory | P T |
@@ -103,10 +103,12 @@ security, About and help, Redo setup choices.
 | Account: Sync now / Replace | `SyncWords.action` | `SyncWords.status` | sync bookkeeping | P T, while on |
 | Lists: Turn off and delete the sync file | `settings.resume_sync_delete` | `_detail` | sync file | P T, while on |
 | Lists: Chosen chats | `picker.row_title` | `chosenChatsDetail` | `added_chats`, `added_chats_mode` | P T |
+| Hide small clips | `settings.hide_small_clips` | `_on/_off` | `min_size_bytes` (a floor of 50 MB or more reads on, which is the default; off stores 0 = Any size; also the chat's Sort menu) | P T D, web |
 | Lists: Clear favourites | `settings.clear_favourites` | `_detail` | `favorite_chats` | P T, while any |
 | Lists: Clear history | `browse.clear_history` | `browse.clear_history_detail` | history | P T, while any |
 | Posters and details | `metadata.toggle` | `metadata.toggle_on/_off` | metadata settings | P T |
 | Skip intro times | `metadata.skip_times` | `metadata.skip_times_privacy` | metadata settings | P T D, while on, then four per kind rows (`settings.skip_recap` and kin) |
+| Search only my chats | `metadata.search_only_mine` | `_on/_off` | metadata settings `search_only_mine` (in a backup, off by default) | P T D, web (stored; the web search names no online titles yet) |
 | TMDB key | `metadata.key` | `MetaWords.key` | metadata settings | P T |
 | OMDb key | `metadata.omdb_key` | `MetaWords.omdbKey` | metadata settings | P T |
 | Clear details cache | `metadata.clear_cache` | `metadata.cache_detail/_empty` | cache | P T |
@@ -181,6 +183,7 @@ bounds a stream on a metered line for whoever set it; the setup choices' Mobile 
 | Send crash reports | `settings.crash_reports` | `_on/_off` | `crash_reports` | P T, build with a DSN |
 | Lawful use | `about.lawful_use` | `_detail` | none | P T |
 | Support | `About.SUPPORT_TITLE` | `settings.support_detail` | support counters | P T, ladder on |
+| Supporter | `supporter.title` | `supporter.detail` | Google Play's answer, a device-local cache | P T, Google Play build with Play on the device |
 | About TMPlayer | `settings.about` | `_detail` | none | P T |
 | Note | `settings.privacy_note` | none | none | P T |
 
@@ -231,7 +234,7 @@ form shows one long page of panels (`TvSettings`) with the same settings.
 | Appearance | Theme (`theme`), Layout (not on a phone) |
 | Home | the four Home switches, the note |
 | Playback | Rewind on resume (`rewindMs`), Msone (hidden flag) |
-| Library | Chosen chats (link to `/added-chats`), Posters (`posters`), TMDB note, Size limits (`#size`, `sizeMin`, `sizeMax`), Clear history |
+| Library | Chosen chats (link to `/added-chats`), Posters (`posters`), TMDB note, Video size limits (Hide small clips, Smallest video shown, Largest video shown, Reset; `size_min`, `size_max`, `size_reset`; stored `min_size_bytes`, `max_size_bytes`; web `sizeMin`, `sizeMax`, `sizeChosen`), Clear history |
 | Storage | Install as an app, storage used, Clear cache, Keep storage |
 | About | Chip in, Third-party notices, Terms and privacy, licence line |
 

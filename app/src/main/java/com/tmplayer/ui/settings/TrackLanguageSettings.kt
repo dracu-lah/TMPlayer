@@ -233,14 +233,20 @@ private fun OrderedLanguageLine(
     }
     Row(modifier.fillMaxWidth().heightIn(min = 56.dp).padding(start = 24.dp, end = 12.dp), verticalAlignment = Alignment.CenterVertically) {
         M3Text(name, color = Tone.text, modifier = Modifier.weight(1f))
-        IconButton(onClick = { onMove(-1) }, enabled = index > 0) {
-            M3Icon(TmIcons.ChevronUp, contentDescription = "${s.tracksMoveUp}: $name", modifier = Modifier.size(22.dp))
+        com.tmplayer.ui.components.IconTip(s.tracksMoveUp) {
+            IconButton(onClick = { onMove(-1) }, enabled = index > 0) {
+                M3Icon(TmIcons.ChevronUp, contentDescription = "${s.tracksMoveUp}: $name", modifier = Modifier.size(22.dp))
+            }
         }
-        IconButton(onClick = { onMove(1) }, enabled = index < count - 1) {
-            M3Icon(TmIcons.ChevronDown, contentDescription = "${s.tracksMoveDown}: $name", modifier = Modifier.size(22.dp))
+        com.tmplayer.ui.components.IconTip(s.tracksMoveDown) {
+            IconButton(onClick = { onMove(1) }, enabled = index < count - 1) {
+                M3Icon(TmIcons.ChevronDown, contentDescription = "${s.tracksMoveDown}: $name", modifier = Modifier.size(22.dp))
+            }
         }
-        IconButton(onClick = onRemove) {
-            M3Icon(TmIcons.Close, contentDescription = "${s.commonRemove}: $name", modifier = Modifier.size(22.dp))
+        com.tmplayer.ui.components.IconTip(s.commonRemove) {
+            IconButton(onClick = onRemove) {
+                M3Icon(TmIcons.Close, contentDescription = "${s.commonRemove}: $name", modifier = Modifier.size(22.dp))
+            }
         }
     }
 }

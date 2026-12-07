@@ -62,7 +62,7 @@ object FormFactor {
      * `apply`, because the process is about to be replaced.
      */
     fun setChoice(context: Context, choice: InterfaceChoice) {
-        runCatching { prefs(context).edit().putString(KEY_INTERFACE, choice.key).commit() }
+        val _ = runCatching { prefs(context).edit().putString(KEY_INTERFACE, choice.key).commit() }
     }
 
     /** What Automatic would answer on this device, whatever is picked. */
@@ -103,7 +103,7 @@ object FormFactor {
     fun nudgeNever(context: Context): Boolean = runCatching { prefs(context).getBoolean(KEY_NUDGE_NEVER, false) }.getOrDefault(false)
 
     fun setNudgeNever(context: Context) {
-        runCatching { prefs(context).edit().putBoolean(KEY_NUDGE_NEVER, true).apply() }
+        val _ = runCatching { prefs(context).edit().putBoolean(KEY_NUDGE_NEVER, true).apply() }
     }
 
     private fun signals(context: Context): FormSignals =

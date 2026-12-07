@@ -56,7 +56,7 @@ object DownloadTree {
 
     /** Lets go of the grant; the folder and what is in it are untouched. */
     fun release(context: Context, tree: Uri) {
-        runCatching {
+        val _ = runCatching {
             context.contentResolver.releasePersistableUriPermission(
                 tree,
                 Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_WRITE_URI_PERMISSION,
@@ -198,7 +198,7 @@ object DownloadTree {
             }
             target
         } catch (failure: Throwable) {
-            runCatching { Files.deleteIfExists(part.toPath()) }
+            val _ = runCatching { Files.deleteIfExists(part.toPath()) }
             throw if (failure is SecurityException) IOException("Folder permission lost", failure) else failure
         }
     }

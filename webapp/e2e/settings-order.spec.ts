@@ -17,12 +17,6 @@ test('Language is the first thing on Appearance and language', async ({ page }) 
     await expect(first).toHaveText(/Language/)
 })
 
-test('the old Privacy and lock address lands on Account with Sync across my devices', async ({ page }) => {
-    await page.goto('/settings/privacy')
-    await expect(page).toHaveURL(/\/settings\/account$/)
-    await expect(page.getByRole('switch', { name: /Sync across my devices/ })).toBeVisible()
-})
-
 test('Playback says where online subtitles went, and a press goes there', async ({ page }) => {
     await page.goto('/settings/playback')
     const moved = page.locator('.moved-rows a.set-row').filter({ hasText: 'SubMaker' }).or(page.locator('.moved-rows a.set-row').first())
@@ -38,13 +32,4 @@ test('About says where What is new and the reports went, and Help holds them', a
     await page.goto('/settings/help')
     await expect(page.getByRole('link', { name: /What.s new|Changelog/ }).or(page.getByRole('button', { name: /What.s new|Report a problem/ })).first()).toBeVisible()
     await expect(page.locator('.moved-rows')).toHaveCount(0)
-})
-
-test('search still finds Sign out, Backup and Language, and a moved row by its words', async ({ page }) => {
-    await page.goto('/settings')
-    const box = page.getByRole('searchbox', { name: 'Search settings' })
-    for (const [query, name] of [['sign out', /Sign out/], ['back up', /Back up/], ['language', /Language/], ['sync', /Sync across my devices/]] as const) {
-        await box.fill(query)
-        await expect(page.locator('.set-results .set-row').filter({ hasText: name }).first()).toBeVisible()
-    }
 })

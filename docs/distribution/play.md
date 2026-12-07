@@ -8,19 +8,24 @@ before acting on them.
 
 - **The in-app updater.** Play's Device and Network Abuse policy forbids an app from Play updating
   itself any other way than through Play, and `REQUEST_INSTALL_PACKAGES` is a restricted
-  permission that needs a declared core use. A Play build drops both, the way the F-Droid build
-  already does (`-PtmFdroid=true`, `BuildConfig.UPDATE_CHECK`, `src/fdroid/AndroidManifest.xml`).
+  permission that needs a declared core use. The Play build (`-PtmPlay=true`) drops both, as the
+  F-Droid build already does for its store (`-PtmFdroid=true`): `BuildConfig.UPDATE_CHECK` is
+  false, and `app/src/play/AndroidManifest.xml` removes the permission (T10a, done 2026-12-05).
+  What it has instead is **Play In-App Updates** (`com.google.android.play:app-update` and
+  `app-update-ktx` 2.1.0, only in this build): the same dot, pill and dialog, driven by Play.
+  See "In-app updates" below.
 - **Target API level.** Since 2026-08-31 new apps and updates on Play must target API 36 (Android
   16); an extension to 2026-11-01 can be asked for in the console. The TV-only floor (API 34) does
-  not cover TMPlayer, which also ships to phones. The app targets 35 today
-  (`app/build.gradle.kts`), so CP34 raises it and the player's Back handling moves to the
-  predictive back API. <https://developer.android.com/google/play/requirements/target-sdk>
+  not cover TMPlayer, which also ships to phones. The app targets 36 (`app/build.gradle.kts`, T10a:
+  the player's Back already goes through the predictive back dispatcher, edge to edge was already
+  on at 35, `docs/BUILDING.md` lists what Android 16 changes and what was checked).
+  <https://developer.android.com/google/play/requirements/target-sdk>
 - **Foreground service types.** `FOREGROUND_SERVICE_DATA_SYNC` (downloads) and
   `FOREGROUND_SERVICE_MEDIA_PLAYBACK` (background audio) each need a declaration in the console
   with a short video of the feature.
 - **An AAB.** Play takes an Android App Bundle, so the release job builds one beside the APKs.
-- **libVLC, if a Play build carries it** (PR2, `-PtmVlc=true`; see
-  [libvlc-spike.md](libvlc-spike.md)). 16 KB pages: met, every 64-bit `.so` in libvlc-all 3.7.7
+- **libVLC, which every Play build carries since T9** (PR2, on by default for release and bundle tasks; see
+  [libvlc-spike.md](libvlc-spike.md)). 16 KB pages: met, every 64-bit `.so` in libvlc-all 3.7.8
   has 16 KB LOAD alignment (Play requires it for apps targeting Android 15 and later since
   2025-11-01, <https://developer.android.com/guide/practices/page-sizes>). Downloaded code: the
   library and its Lua scripts ship inside the bundle and nothing is fetched at run time, which
@@ -29,6 +34,34 @@ before acting on them.
   change, libVLC sends nothing for a local file or a 127.0.0.1 stream. Size: the AAB gives each
   device one ABI, 20 to 24 MB more. Licence: the GPL source offer goes in the listing's
   description link and the release notes, as for NextLib.
+
+## In-app updates
+
+Play delivers every update of the Play build; the app only asks Play and shows the answer
+(`StoreUpdates`, `PlayStoreUpdates`, docs/ARCHITECTURE.md, "Updates by store"). Checked against
+<https://developer.android.com/guide/playcore/in-app-updates/kotlin-java> on 2026-12-05.
+
+- **Flexible by default.** Update now opens Play's consent screen, Play downloads in the
+  background (the dialog shows the progress and can be closed), then the dialog and the pill say
+  **Restart to update**. A downloaded update asks once per launch.
+- **Immediate only when it matters.** Priority 4 or 5 (`inAppUpdatePriority`, set through the Play
+  Developer API, see docs/RELEASING.md) uses Play's blocking screen and cannot be skipped; it is
+  resumed when the app comes back with one in progress, as Play's guide says. Priority 3 and above,
+  or an update 3 days old on Play (`clientVersionStalenessDays`), opens the dialog by itself; a
+  newer, low priority one only shows the dot.
+- **Edge cases handled.** No Play on the device (a TV without it, a ROM without Play services):
+  quiet, and not asked again that run, with a plain sentence from the Settings button. A copy Play
+  did not install (adb or GitHub APK, `ERROR_APP_NOT_OWNED`): the same. The viewer says no or
+  cancels the download: the offer comes back, no error. A download that fails: the error code and
+  Try again, and Open in Google Play as the way out. An update already downloading is shown as
+  such, never offered twice. Offline: the last known offer stays.
+- **TV.** The dialog is the same card with the remote's buttons, first one focused, Right steps
+  along (`StoreUpdateDialogTest`). Play's own consent screen on a TV is Play's: if it cannot open,
+  Open in Google Play falls back to the store page. Check it on a TV with Play before the first
+  release (the one thing machine tests cannot show).
+- **Policy fit.** Updates go through Play, so no self updater, no `REQUEST_INSTALL_PACKAGES`, no
+  download from outside Play. Data safety: the library talks to Play on the device and the app
+  sends nothing to the developer; no change to the form.
 
 ## The account
 
@@ -123,10 +156,17 @@ play, and the user generated content rules. A removal can also come without a st
 - **Don't set `ignore_platform_restrictions`** and don't remove the `MediaMapper` restriction
   skip in the Play build.
 - **Don't keep the updater, `REQUEST_INSTALL_PACKAGES`, donation or sponsor links** in the Play
-  flavor. Play policy bans self updates and outside payment prompts.
+  flavor (the updater and the permission are gone since T10a: a check is `bundletool dump manifest`). Play policy bans self updates and outside payment prompts.
   Build it with `-PtmPlay=true`: `BuildConfig.SUPPORT_LINKS` goes false, which removes the support
   window (Buy Me a Coffee and UPI cards), the Settings and About rows and the reminder (D1,
   `design/redesign/support-cards.md`). Amazon and F-Droid keep them: voluntary, unlock nothing.
+- **Don't sell anything but the Supporter thank-you, and never let it hide Telegram's
+  sponsored messages** (T10b, 2026-12-05). Telegram's API terms 3.3: an app showing channels "may
+  not interfere" with sponsored messages; the sponsored messages page says apps that do not show
+  them get disconnected. The sponsor steps (`supporter_49` to `supporter_499`, consumable) and
+  the grandfathered `supporter` (Play Billing in the Play build only) give a thank-you and a
+  badge, nothing else. The console steps, the Data safety
+  answers and the checklist are in [play-console-setup.md](play-console-setup.md).
 - **Don't submit without reviewer access.** The demo mode is found from the first screen and the
   steps are in "App access". Test it on a fresh install.
 - **Don't skip Report and Block.** Chats and their videos get a Report action and a hide option
@@ -134,7 +174,9 @@ play, and the user generated content rules. A removal can also come without a st
 - **Don't let the Data safety form drift** from the privacy page or the real behaviour (Sentry is
   opt in, the Telegram session stays on the device).
 - **Don't change the foreground service types or permissions** after approval without a new
-  declaration and video.
+  declaration and video. `READ_EXTERNAL_STORAGE` (up to Android 12 only) is declared for the TV
+  subtitle file browser, asked at the press of "Allow access to files" and never at launch; it needs
+  no declaration form. Never add `MANAGE_EXTERNAL_STORAGE`: it is for file managers and backup tools.
 - **Don't ignore a complaint.** Reply within the stated days, with a counter-notice if the claim is
   wrong. Don't upload a second listing or a second account to get around a removal: that
   endangers the whole developer account.

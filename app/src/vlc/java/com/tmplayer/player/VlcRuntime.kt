@@ -28,7 +28,7 @@ object VlcRuntime {
     private const val TAG = "TMPlayer"
 
     /** A new player over a new library instance, or null when libVLC cannot start here. Main thread. */
-    fun backend(context: Context, options: VlcOptions): VlcBackend? = try {
+    fun backend(context: Context, options: VlcOptions): EngineBackend? = try {
         LibVlcBackend(context.applicationContext, options)
     } catch (e: Throwable) {
         // UnsatisfiedLinkError and LinkageError are Errors, not Exceptions: caught on purpose,
@@ -38,8 +38,8 @@ object VlcRuntime {
     }
 }
 
-/** libVLC's player behind [VlcBackend]. One per video; [release] ends the library instance with it. */
-private class LibVlcBackend(private val context: Context, options: VlcOptions) : VlcBackend {
+/** libVLC's player behind [EngineBackend]. One per video; [release] ends the library instance with it. */
+private class LibVlcBackend(private val context: Context, options: VlcOptions) : EngineBackend {
 
     private val library = LibVLC(context, options.arguments())
     private val player = MediaPlayer(library)
@@ -53,20 +53,20 @@ private class LibVlcBackend(private val context: Context, options: VlcOptions) :
         runCatching { player.vlcVout.setWindowSize(v.width, v.height) }
     }
 
-    override var listener: ((VlcEvent) -> Unit)? = null
+    override var listener: ((BackendEvent) -> Unit)? = null
 
     init {
         player.setEventListener { event ->
             val mapped = when (event.type) {
-                MediaPlayer.Event.Opening -> VlcEvent.Opening
-                MediaPlayer.Event.Buffering -> VlcEvent.Buffering(event.buffering)
-                MediaPlayer.Event.Playing -> VlcEvent.Playing
-                MediaPlayer.Event.Paused -> VlcEvent.Paused
-                MediaPlayer.Event.Stopped -> VlcEvent.Stopped
-                MediaPlayer.Event.EndReached -> VlcEvent.Ended
-                MediaPlayer.Event.EncounteredError -> VlcEvent.Error
-                MediaPlayer.Event.ESAdded, MediaPlayer.Event.ESDeleted, MediaPlayer.Event.ESSelected -> VlcEvent.TracksChanged
-                MediaPlayer.Event.Vout -> VlcEvent.VideoOut
+                MediaPlayer.Event.Opening -> BackendEvent.Opening
+                MediaPlayer.Event.Buffering -> BackendEvent.Buffering(event.buffering)
+                MediaPlayer.Event.Playing -> BackendEvent.Playing
+                MediaPlayer.Event.Paused -> BackendEvent.Paused
+                MediaPlayer.Event.Stopped -> BackendEvent.Stopped
+                MediaPlayer.Event.EndReached -> BackendEvent.Ended
+                MediaPlayer.Event.EncounteredError -> BackendEvent.Error
+                MediaPlayer.Event.ESAdded, MediaPlayer.Event.ESDeleted, MediaPlayer.Event.ESSelected -> BackendEvent.TracksChanged
+                MediaPlayer.Event.Vout -> BackendEvent.VideoOut
                 else -> null
             } ?: return@setEventListener
             if (Looper.myLooper() == Looper.getMainLooper()) listener?.invoke(mapped) else main.post { listener?.invoke(mapped) }
@@ -107,7 +107,7 @@ private class LibVlcBackend(private val context: Context, options: VlcOptions) :
 
     override val isPlaying: Boolean get() = player.isPlaying
 
-    override fun tracks(): List<VlcTrack> {
+    override fun tracks(): List<BackendTrack> {
         val languages = HashMap<Int, String?>()
         player.media?.let { media ->
             runCatching {
@@ -118,12 +118,24 @@ private class LibVlcBackend(private val context: Context, options: VlcOptions) :
             }
             media.release()
         }
-        fun list(descriptions: Array<MediaPlayer.TrackDescription>?, type: EngineTrack.Type): List<VlcTrack> =
-            descriptions.orEmpty().filter { it.id >= 0 }.map { VlcTrack(it.id, type, it.name.orEmpty(), languages[it.id] ?: languageInName(it.name)) }
+        fun list(descriptions: Array<MediaPlayer.TrackDescription>?, type: EngineTrack.Type): List<BackendTrack> =
+            descriptions.orEmpty().filter { it.id >= 0 }.map { BackendTrack(it.id, type, it.name.orEmpty(), languages[it.id] ?: languageInName(it.name)) }
         return list(player.audioTracks, EngineTrack.Type.Audio) + list(player.spuTracks, EngineTrack.Type.Subtitle)
     }
 
     override val audioTrack: Int get() = player.audioTrack
+
+    override fun playedCounts(): PlayedCounts? {
+        if (released) return null
+        val media = player.media ?: return null
+        return try {
+            media.stats?.let { PlayedCounts(pictures = it.displayedPictures, audioBuffers = it.playedAbuffers) }
+        } catch (_: Exception) {
+            null
+        } finally {
+            media.release()
+        }
+    }
 
     override val spuTrack: Int get() = player.spuTrack
 

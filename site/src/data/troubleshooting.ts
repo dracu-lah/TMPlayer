@@ -110,7 +110,7 @@ export const GUIDES: Guide[] = [
     card: 'Choose the chats, check the smallest size shown, and what offline looks like.',
     steps: [
       { h: 'Choose the chats that hold videos', p: 'Home shows videos only from the chats you picked when you set it up. Open Chats and use Choose chats to tick more. Nothing changes in Telegram. No video yet? Forward one to Saved Messages in Telegram, then open Saved Messages in TMPlayer.' },
-      { h: 'Check the smallest size shown', p: 'A line says how many videos are hidden by their size ("Videos under 400 MB are not on Home"). Open Settings and change Smallest video shown to a lower size. Short clips and phone videos are small, so they come back.' },
+      { h: 'Check the smallest size shown', p: 'A line says how many videos are hidden by their size ("Videos under 50 MB are left out. Change the smallest size in Settings"). Open Settings, Home and library, Video size limits, and set Smallest video shown to a lower size or Any size. Short clips and phone videos are small, so they come back.' },
       { h: 'Look at the connection', p: 'With no network TMPlayer says "Offline", Home shows On this phone first (what is downloaded or already kept) and greys the rest as "Needs internet". It comes back by itself when the line does. If the line is up and it says it cannot reach Telegram, use the guide on a blocked network.' },
     ],
     whyH: 'What TMPlayer does by itself',

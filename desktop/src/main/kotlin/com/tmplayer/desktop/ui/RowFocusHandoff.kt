@@ -77,7 +77,7 @@ internal fun Modifier.handoffRow(handoff: RowFocusHandoff, key: String): Modifie
     val requester = remember { FocusRequester() }
     LaunchedEffect(handoff.landOn) {
         if (handoff.landOn == key) {
-            runCatching { requester.requestFocus() }
+            val _ = runCatching { requester.requestFocus() }
             handoff.landOn = null
         }
     }

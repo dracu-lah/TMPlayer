@@ -60,7 +60,7 @@ object DeviceDecode {
         // does not pay for it on a stick.
         Background.scope.launch {
             for (mime in listOf(DecodeJudge.MIME_AVC, DecodeJudge.MIME_HEVC, DecodeJudge.MIME_AV1, DecodeJudge.MIME_VP9)) {
-                runCatching { androidx.media3.exoplayer.mediacodec.MediaCodecUtil.getDecoderInfos(mime, false, false) }
+                val _ = runCatching { androidx.media3.exoplayer.mediacodec.MediaCodecUtil.getDecoderInfos(mime, false, false) }
             }
         }
     }
@@ -82,6 +82,15 @@ object DeviceDecode {
     fun verdictOf(format: Format): DecodeJudge.Verdict {
         val picture = pictureOf(format) ?: return DecodeJudge.Verdict.UNKNOWN
         return DecodeJudge.judge(picture, HardwareDecoders.has(appContext, format), cpu, remembered(picture))
+    }
+
+    /**
+     * The judgement of [format] as if no hardware decoder took it: what a software decoder faces
+     * once the chip has failed (the remedy ladder's [LadderFacts.softwareOnlyVerdict]).
+     */
+    fun softwareVerdictOf(format: Format): DecodeJudge.Verdict {
+        val picture = pictureOf(format) ?: return DecodeJudge.Verdict.UNKNOWN
+        return DecodeJudge.judge(picture, hardware = false, cpu = cpu, remembered = remembered(picture))
     }
 
     /**
@@ -133,7 +142,7 @@ object DeviceDecode {
     fun note(picture: DecodeJudge.Picture, keptUp: Boolean) {
         memory = DecodeMemory.noted(memory, picture, keptUp)
         if (!::appContext.isInitialized) return
-        Background.scope.launch { runCatching { SettingsStore(appContext).noteDecode(picture, keptUp) } }
+        Background.scope.launch { val _ = runCatching { SettingsStore(appContext).noteDecode(picture, keptUp) } }
     }
 
     /**

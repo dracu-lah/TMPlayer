@@ -31,6 +31,7 @@ import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.gestures.BringIntoViewSpec
 import androidx.compose.foundation.gestures.LocalBringIntoViewSpec
+import androidx.compose.foundation.gestures.scrollBy
 import androidx.compose.foundation.lazy.grid.GridItemSpan
 import androidx.compose.foundation.lazy.grid.LazyGridItemSpanScope
 import androidx.compose.foundation.lazy.grid.LazyGridState
@@ -68,6 +69,8 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.Dp
@@ -76,9 +79,11 @@ import com.tmplayer.data.AllChatsSearch
 import com.tmplayer.data.ChatBrief
 import com.tmplayer.data.ChatSummary
 import com.tmplayer.data.GlobalSearch
+import com.tmplayer.data.KidsLock
 import com.tmplayer.data.MediaItem
 import com.tmplayer.data.ResultGroup
 import com.tmplayer.data.SearchChatType
+import com.tmplayer.data.SearchKind
 import com.tmplayer.data.SearchFilters
 import com.tmplayer.data.SearchQuality
 import com.tmplayer.data.SearchSort
@@ -92,6 +97,7 @@ import com.tmplayer.ui.components.TvKeyboard
 import com.tmplayer.ui.theme.Tone
 import com.tmplayer.ui.theme.Tv
 import com.tmplayer.ui.theme.rememberReducedMotion
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import com.tmplayer.ui.components.SlowAnswerNotice
 
@@ -160,7 +166,7 @@ internal fun TvSearchScreen(
         val from = watchFrom
         if (!watchOpen && from != null) {
             withFrameNanos { }
-            runCatching { titleFocus[from]?.requestFocus() }
+            val _ = runCatching { titleFocus[from]?.requestFocus() }
             watchFrom = null
         }
     }
@@ -179,11 +185,18 @@ internal fun TvSearchScreen(
     val titleRetryFocus = remember { FocusRequester() }
     var titleRetrying by remember { mutableStateOf(false) }
     val titlesNow = state.titleHits
+    val grid = com.tmplayer.ui.components.rememberAheadGridState()
     LaunchedEffect(state.titleLookup, titlesNow.isEmpty()) {
         if (!titleRetrying || state.titleLookup == TitleLookup.Looking) return@LaunchedEffect
         titleRetrying = false
         withFrameNanos { }
         val first = titlesNow.firstOrNull()?.title?.onlineKey?.let { titleFocus[it] }
+        // The field may be scrolled out of the list (the first row of cards kept in sight while
+        // the remote was on the keys), where it cannot take the remote: the list goes to its top first.
+        if (first == null && state.titleLookup != TitleLookup.Unavailable && grid.firstVisibleItemIndex > 0) {
+            grid.scrollToItem(0)
+            withFrameNanos { }
+        }
         val landed = runCatching {
             when {
                 state.titleLookup == TitleLookup.Unavailable -> titleRetryFocus.requestFocus()
@@ -192,23 +205,23 @@ internal fun TvSearchScreen(
             }
         }.isSuccess
         // A pill not laid out yet: the field, never nowhere.
-        if (!landed) runCatching { fieldFocus.requestFocus() }
+        if (!landed) { val _ = runCatching { fieldFocus.requestFocus() } }
     }
-    // Clear: the words, the filters and the sort go at once, and the remote returns to the field.
+    // Clear: the words and the sort go at once, and the remote returns to the field. The filters
+    // are this device's and stay, said by the Clear filters pill.
     val clear: () -> Unit = {
         onText("")
-        onFilters(SearchFilters())
         onSort(SearchSort.BestMatch)
         // From a poster the field is scrolled out of the list and cannot take the remote: the
         // keys beside the list always can, so the remote is never left on nothing.
-        if (!runCatching { fieldFocus.requestFocus() }.getOrDefault(false)) runCatching { firstKey.requestFocus() }
+        if (!runCatching { fieldFocus.requestFocus() }.getOrDefault(false)) { val _ = runCatching { firstKey.requestFocus() } }
     }
     // Back with words in the field clears them first; the next Back leaves as it always did.
     com.tmplayer.ui.nav.BackHandler(enabled = text.isNotEmpty(), onBack = clear)
     // A frame first: the field is an item of the results' list now, composed as the list is laid out.
     LaunchedEffect(Unit) {
         withFrameNanos { }
-        runCatching { if (voice != null) micFocus.requestFocus() else firstKey.requestFocus() }
+        val _ = runCatching { if (voice != null) micFocus.requestFocus() else firstKey.requestFocus() }
     }
 
     // The viewer's own chats only (HX62): no username is looked up on Telegram.
@@ -220,7 +233,6 @@ internal fun TvSearchScreen(
     val offer = rememberLinkOffer(text)
     val briefs = remember(state.chats, chats) { state.chats + chats.associate { it.id to ChatBrief.of(it) } }
     var focusedGroup by remember { mutableStateOf<ResultGroup?>(null) }
-    val grid = com.tmplayer.ui.components.rememberAheadGridState()
     // The results a Page or Channel key can land on (WP-12), by their lazy item key.
     val pageTiles = com.tmplayer.ui.components.rememberPageTiles()
     // Back from a result's page the remote lands on the poster it was opened from, as in a chat's
@@ -248,6 +260,20 @@ internal fun TvSearchScreen(
     val full: LazyGridItemSpanScope.() -> GridItemSpan = { GridItemSpan(maxLineSpan) }
     // The states every result tile reads, collected once for the page rather than per tile.
     val tileShared = com.tmplayer.ui.components.rememberTileShared()
+    // Whether the remote is on the keyboard beside the list: the list only scrolls by itself then.
+    // Not "out of the list": a pill that goes (Look up titles again answered) leaves the remote on
+    // nothing for a frame, and scrolling then took the field it was handed to out of the list.
+    var remoteOnKeys by remember { mutableStateOf(false) }
+    // The rows over the posters (titles, the chats being read, the count) come in after the first
+    // cards: on a television they pushed the cards under the details strip for seconds, and the
+    // cards looked gone (Mi TV, 2026-12-07). The first row of posters stays in sight instead.
+    val cardTail = (if (state.loadingMore) 1 else 0) + (if (state.moreFailed && !state.loadingMore) 1 else 0)
+    KeepCardsInSight(
+        grid = grid,
+        cards = if (text.isBlank()) 0 else shown.size,
+        tail = cardTail,
+        enabled = remoteOnKeys && !pageOpen,
+    )
     androidx.compose.runtime.CompositionLocalProvider(com.tmplayer.ui.components.LocalTileShared provides tileShared) {
     Row(Modifier.fillMaxSize().padding(start = TV_START, bottom = Tv.SafeV)) {
         // The keyboard is a column of its own beside the results, not the system's keyboard over
@@ -257,7 +283,7 @@ internal fun TvSearchScreen(
             text = text,
             onText = onText,
             onSearch = { onSubmit(text) },
-            modifier = Modifier.width(KEYBOARD_WIDTH).padding(top = 4.dp),
+            modifier = Modifier.width(KEYBOARD_WIDTH).padding(top = 4.dp).onFocusChanged { remoteOnKeys = it.hasFocus },
             firstKey = firstKey,
             // Another script or voice typing: the system keyboard, as OK on the field opens it.
             onSystemKeyboard = { keyboardRequests++ },
@@ -268,7 +294,8 @@ internal fun TvSearchScreen(
                 columns = GridCells.Fixed(COLUMNS),
                 state = grid,
                 modifier = Modifier.weight(1f).fillMaxWidth().keepTopInSight(grid).dropStaleArrowRepeats()
-                    .pageKeys(grid, pageTiles),
+                    .pageKeys(grid, pageTiles)
+                    .testTag("search-results"),
                 // Under the top bar, which names the page and carries the clock, the field leads.
                 contentPadding = PaddingValues(end = Tv.SafeH, top = 4.dp, bottom = CARD_CLEARANCE),
                 horizontalArrangement = Arrangement.spacedBy(20.dp),
@@ -277,7 +304,7 @@ internal fun TvSearchScreen(
                 item(span = full, key = "field") {
                     Row(
                         // The row reaches as far as it did over the old grid, past the results' margin.
-                        Modifier.bleedEnd(Tv.SafeH - Tv.FocusClearance),
+                        Modifier.bleedEnd(Tv.SafeH - Tv.FocusClearance).testTag("search-field-row"),
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(16.dp),
                     ) {
@@ -319,13 +346,45 @@ internal fun TvSearchScreen(
                             }
                         }
                     }
-                } else if (showFilters) {
+                }
+                // Names the viewer already has that answer the words (SRCH): local, instant, one
+                // row under the field, OK searches it. Never focused by itself as they change.
+                if (text.isNotBlank() && state.suggestions.isNotEmpty()) {
+                    item(span = full, key = "suggestions") {
+                        LazyRow(
+                            Modifier.bleedEnd(Tv.SafeH).semantics { contentDescription = s.searchSuggested },
+                            horizontalArrangement = Arrangement.spacedBy(12.dp),
+                            contentPadding = PaddingValues(end = Tv.SafeH),
+                        ) {
+                            items(state.suggestions, key = { it }) { name ->
+                                TvPill(name, TmIcons.Search, plain = true, modifier = Modifier.testTag("search-suggestion")) {
+                                    onText(name)
+                                    onSubmit(name)
+                                }
+                            }
+                        }
+                    }
+                }
+                if (text.isNotBlank() && showFilters) {
                     item(span = full, key = "filters") {
                         LazyRow(
                             Modifier.bleedEnd(Tv.SafeH),
                             horizontalArrangement = Arrangement.spacedBy(12.dp),
                             contentPadding = PaddingValues(end = Tv.SafeH),
                         ) {
+                            // Clear filters first while one is on (SRCH): remembered on this TV, so
+                            // never a filter hiding results without a pill that says so.
+                            if (!state.filters.isDefault) {
+                                item(key = "clear") {
+                                    TvPill(s.searchClearFilters, TmIcons.Close, modifier = Modifier.testTag("search-clear-filters")) { onFilters(SearchFilters()) }
+                                }
+                            }
+                            // Videos or Shows only; OK on the chosen one goes back to both.
+                            items(listOf(SearchKind.Videos, SearchKind.Shows), key = { "kind-${it.name}" }) { kind ->
+                                TvPill(kind.label, null, chosen = state.filters.kind == kind, modifier = Modifier.testTag("search-kind-${kind.name}")) {
+                                    onFilters(state.filters.copy(kind = if (state.filters.kind == kind) SearchKind.All else kind))
+                                }
+                            }
                             items(SearchChatType.entries, key = { it.name }) { type ->
                                 TvPill(type.label, null, chosen = state.filters.chatType == type) { onFilters(state.filters.copy(chatType = type)) }
                             }
@@ -404,7 +463,12 @@ internal fun TvSearchScreen(
                 if (text.isNotBlank() && (titleHits.isNotEmpty() || retryRow)) {
                     item(span = full, key = "titles") {
                         Column(Modifier.bleedEnd(Tv.SafeH), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                            Text(s.searchTitlesHeading, style = MaterialTheme.typography.titleSmall, color = Tone.muted)
+                            Text(
+                                if (titleHits.isEmpty()) s.searchTitlesHeading else titlesHeading(titleHits.size),
+                                style = MaterialTheme.typography.titleSmall,
+                                color = Tone.muted,
+                                modifier = Modifier.semantics { heading() },
+                            )
                             if (retryRow) {
                                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                                     Text(s.searchTitlesUnavailable, style = MaterialTheme.typography.bodyLarge, color = Tone.muted, modifier = Modifier.weight(1f, fill = false))
@@ -448,9 +512,26 @@ internal fun TvSearchScreen(
 
                 searchStatus(state)?.let { status ->
                     item(span = full, key = "status") {
-                        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                            Text(status, style = MaterialTheme.typography.bodyLarge, color = Tone.muted)
-                            if (state.error != null || state.offline) TvPill(s.commonRetry, TmIcons.Refresh, onClick = onRetry)
+                        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                            // Chats streamed one by one: a thin still bar over the posters already
+                            // listed (no spinner, nothing that sweeps on a stick), never focusable,
+                            // so the remote stays where it is while cards come in.
+                            val fraction = searchProgressFraction(state)
+                            if (fraction != null && shown.isNotEmpty()) {
+                                androidx.compose.material3.LinearProgressIndicator(
+                                    progress = { fraction },
+                                    modifier = Modifier.fillMaxWidth().height(3.dp),
+                                    drawStopIndicator = {},
+                                )
+                            }
+                            Row(
+                                Modifier.semantics { liveRegion = androidx.compose.ui.semantics.LiveRegionMode.Polite },
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(12.dp),
+                            ) {
+                                Text(rememberThrottled(status, immediate = !state.busy) ?: status, style = MaterialTheme.typography.bodyLarge, color = Tone.muted)
+                                if (searchRetryable(state)) TvPill(s.commonRetry, TmIcons.Refresh, onClick = onRetry)
+                            }
                         }
                     }
                 }
@@ -461,8 +542,13 @@ internal fun TvSearchScreen(
                     val count = searchCountLine(state)
                     if (count != null || state.everyChatNote) {
                         item(span = full, key = "count") {
+                            Column(Modifier.testTag("search-count-row"), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                            // The note on a line of its own: beside the pill and the count it was
+                            // squeezed into a column two words wide and cut off (SRCH, 1080p shot).
+                            if (state.everyChatNote) {
+                                Text(s.searchEveryChatNote, style = MaterialTheme.typography.bodyLarge, color = Tone.muted)
+                            }
                             Row(
-                                Modifier.testTag("search-count-row"),
                                 verticalAlignment = Alignment.CenterVertically,
                                 horizontalArrangement = Arrangement.spacedBy(16.dp),
                             ) {
@@ -472,9 +558,16 @@ internal fun TvSearchScreen(
                                 }
                                 if (state.everyChatNote) {
                                     TvPill(s.pickerAddMore, TmIcons.PersonAdd, onClick = onAddChats)
-                                    Text(s.searchEveryChatNote, style = MaterialTheme.typography.bodyLarge, color = Tone.muted, modifier = Modifier.weight(1f, fill = false))
                                 }
-                                if (count != null) Text(count, style = MaterialTheme.typography.bodyLarge, color = Tone.muted, modifier = Modifier.testTag("search-count"))
+                                if (count != null) {
+                                    Text(
+                                        rememberThrottled(count, immediate = !state.busy) ?: count,
+                                        style = MaterialTheme.typography.bodyLarge,
+                                        color = Tone.muted,
+                                        modifier = Modifier.testTag("search-count").semantics { liveRegion = androidx.compose.ui.semantics.LiveRegionMode.Polite },
+                                    )
+                                }
+                            }
                             }
                         }
                     }
@@ -482,13 +575,17 @@ internal fun TvSearchScreen(
 
                 when {
                     text.isBlank() -> Unit
-                    shown.isEmpty() && state.searching -> {
+                    // While later chats are still read after the first ones found nothing too: a
+                    // row of placeholders, never an empty page with only "Still searching".
+                    shown.isEmpty() && (state.searching || state.stillSearching) -> {
                         items(COLUMNS, key = { "skeleton$it" }) { SearchResultSkeleton(posterWidth = 140.dp) }
-                        item(span = full, key = "slow") {
-                            SlowAnswerNotice(key = state.query, onRetry = onRetry, modifier = Modifier.padding(top = 4.dp))
+                        if (state.progress == null) {
+                            item(span = full, key = "slow") {
+                                SlowAnswerNotice(key = state.query, onRetry = onRetry, modifier = Modifier.padding(top = 4.dp))
+                            }
                         }
                     }
-                    shown.isEmpty() && !state.busy && state.error == null -> item(span = full, key = "empty") {
+                    state.nothingFound -> item(span = full, key = "empty") {
                         Column(Modifier.padding(top = 4.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                             val hidden = state.hiddenBy
                             // The empty pages' picture, never focusable: the remote stays on the keyboard
@@ -501,10 +598,12 @@ internal fun TvSearchScreen(
                                 hidden.forEach { Text(it.message(state), style = MaterialTheme.typography.titleMedium, color = Tone.text) }
                                 TvPill(s.searchClearFilters, TmIcons.Close) { onFilters(SearchFilters()) }
                             } else {
-                                Text(s.searchNone(state.query.text), style = MaterialTheme.typography.titleMedium, color = Tone.text)
-                                Text(s.searchNoneDetail, style = MaterialTheme.typography.bodyLarge, color = Tone.muted)
+                                // A pasted post link is answered by "Open this post"; its words tidy away to nothing, so no "Nothing found for ''" beside it.
+                                val linkOnly = GlobalSearch.isLinkOnly(text)
+                                if (!linkOnly) Text(s.searchNone(state.query.text), style = MaterialTheme.typography.titleMedium, color = Tone.text)
+                                if (!linkOnly) Text(s.searchNoneDetail, style = MaterialTheme.typography.bodyLarge, color = Tone.muted)
                                 // Nothing in the chats the viewer chose: the way to choose more (HX62).
-                                if (state.addedOnly) Text(s.searchNoneAdded, style = MaterialTheme.typography.bodyLarge, color = Tone.muted)
+                                if (state.noneAddedNote) Text(s.searchNoneAdded, style = MaterialTheme.typography.bodyLarge, color = Tone.muted)
                                 // One main way on, tinted, and the others plain text beside it (Raju pass 2, 4.7):
                                 // the order is unchanged, so the remote still walks them down in it.
                                 if (state.canSearchOthers) {
@@ -651,6 +750,78 @@ internal object WholeInView {
             // Below the list: its foot at the list's foot.
             else -> foot - container
         }
+    }
+}
+
+/**
+ * While [enabled] (the remote is on the keyboard, not in the list) and [cards] posters are
+ * listed, the list scrolls the least that shows the first row of them whole: rows that come in
+ * over the posters later (the titles, "Searching your chats", the count) push the header up
+ * instead of the posters out of sight. With nothing listed it goes back to its top, so the field
+ * and the pills show again. [tail] counts the list's items after the posters.
+ */
+@Composable
+private fun KeepCardsInSight(grid: LazyGridState, cards: Int, tail: Int, enabled: Boolean) {
+    val clearance = with(LocalDensity.current) { CARD_CLEARANCE.toPx() }
+    val cardsNow by androidx.compose.runtime.rememberUpdatedState(cards)
+    val tailNow by androidx.compose.runtime.rememberUpdatedState(tail)
+    LaunchedEffect(grid, enabled, cards > 0) {
+        if (!enabled) return@LaunchedEffect
+        if (cards == 0) {
+            if (grid.firstVisibleItemIndex > 0 || grid.firstVisibleItemScrollOffset > 0) grid.scrollToItem(0)
+            return@LaunchedEffect
+        }
+        androidx.compose.runtime.snapshotFlow {
+            val info = grid.layoutInfo
+            val first = info.totalItemsCount - cardsNow - tailNow
+            if (first < 0 || cardsNow == 0) return@snapshotFlow 0f
+            val card = info.visibleItemsInfo.firstOrNull { it.index == first }
+            val last = info.visibleItemsInfo.lastOrNull()
+            CardsInSight.distance(
+                cardTop = card?.offset?.y?.toFloat(),
+                cardHeight = card?.size?.height?.toFloat(),
+                lastFoot = last?.let { (it.offset.y + it.size.height).toFloat() },
+                lastBefore = last != null && last.index < first,
+                viewportStart = info.viewportStartOffset.toFloat(),
+                viewportEnd = info.viewportEndOffset.toFloat(),
+                gap = info.mainAxisItemSpacing.toFloat(),
+                clearance = clearance,
+            )
+        }.collect { distance ->
+            if (distance > 0.5f) {
+                val _ = grid.scrollBy(distance)
+            }
+        }
+    }
+}
+
+/** [KeepCardsInSight]'s arithmetic, apart from composition so a test can ask it directly. */
+internal object CardsInSight {
+    /**
+     * How far down to scroll so the first row of posters, at [cardTop] and [cardHeight] (null when
+     * it is not laid out), stands whole above [viewportEnd] with [clearance] for its focus ring,
+     * never further than its top reaching [viewportStart]. A row not laid out yet and below the
+     * last item laid out ([lastBefore], whose foot is [lastFoot]) is first brought just into
+     * the list: the next layout says exactly how far. 0 when nothing needs to move.
+     */
+    fun distance(
+        cardTop: Float?,
+        cardHeight: Float?,
+        lastFoot: Float?,
+        lastBefore: Boolean,
+        viewportStart: Float,
+        viewportEnd: Float,
+        gap: Float,
+        clearance: Float,
+    ): Float {
+        if (viewportEnd <= viewportStart) return 0f
+        if (cardTop == null || cardHeight == null) {
+            if (!lastBefore || lastFoot == null) return 0f
+            return (lastFoot + gap + 1f - viewportEnd).coerceAtLeast(0f)
+        }
+        val over = cardTop + cardHeight + clearance - viewportEnd
+        if (over <= 0f) return 0f
+        return over.coerceAtMost((cardTop - viewportStart).coerceAtLeast(0f))
     }
 }
 
@@ -849,16 +1020,22 @@ internal fun TvSearchPage(
     val settings = remember(context) { com.tmplayer.data.SettingsStore(context) }
     val scope = androidx.compose.runtime.rememberCoroutineScope()
     var text by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(state.query.text) }
-    // Words, filters and sort start fresh after two minutes away or a restore into a new process.
+    // Words and sort start fresh after two minutes away or a restore into a new process. The
+    // filters stay: they are this device's (SRCH), with a Clear filters pill while one is on.
     SearchFreshness {
         text = ""
-        search.setFilters(com.tmplayer.data.SearchFilters())
         search.setSort(com.tmplayer.data.SearchSort.BestMatch)
+    }
+    LaunchedEffect(search) {
+        val kept = runCatching { settings.searchFilters.first() }.getOrNull()
+        if (kept != null && search.state.value.filters.isDefault) search.restoreFilters(kept)
+        search.onFiltersChanged = { chosen -> scope.launch { val _ = runCatching { settings.setSearchFilters(chosen) } } }
     }
     LaunchedEffect(text) { search.type(text) }
     val recent by remember(settings) { settings.recentSearches }.collectAsState(initial = emptyList())
     val keeps by remember(settings) { settings.rememberSearches }.collectAsState(initial = true)
     val allowed by com.tmplayer.data.ChatGate.allowed.collectAsState()
+    LaunchedEffect(recent, allowed, keeps) { search.recentSearches = if (allowed != null || !keeps) emptyList() else recent }
     val suggestions = remember(homeRows, favourites) {
         homeRows.filterIsInstance<com.tmplayer.data.HomeRow.Chat>()
             .filter { it.chatId in favourites }
@@ -880,7 +1057,8 @@ internal fun TvSearchPage(
         text = text,
         onText = { text = it },
         onSubmit = { search.submit(it) },
-        chats = chats,
+        // The kids lock on the idle page too: only the chats a child may open.
+        chats = chats.filter { KidsLock.allows(allowed, it.id) },
         favourites = favourites,
         recentSearches = if (allowed != null || !keeps) emptyList() else recent,
         suggestions = if (allowed != null) emptyList() else suggestions,

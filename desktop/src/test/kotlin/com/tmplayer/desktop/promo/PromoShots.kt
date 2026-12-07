@@ -75,8 +75,6 @@ import com.tmplayer.desktop.ui.ListSurface
 import com.tmplayer.i18n.Languages
 import com.tmplayer.i18n.Translator
 import com.tmplayer.ui.icons.TmIcons
-import com.tmplayer.ui.onboarding.SetupChoice
-import com.tmplayer.ui.onboarding.setupImageName
 import com.tmplayer.ui.theme.TmMaterialTheme
 import com.tmplayer.ui.theme.Tone
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -102,7 +100,7 @@ import java.nio.file.Files
  * As a test it only checks that every screen draws. With TMPLAYER_PROMO=<dir> it also writes the
  * PNGs there:
  *
- *     TMPLAYER_PROMO=/tmp/promo ./gradlew :desktop:test --tests '*PromoShots*' -PdesktopVersion=1.22.1
+ *     TMPLAYER_PROMO=/tmp/promo ./gradlew :desktop:test --tests '*PromoShots*' -Pshots=true -PdesktopVersion=1.22.1
  *
  * (the version is the one the sidebar shows beside the logo; without it, a shot says 1.0.0-dev).
  *
@@ -216,7 +214,7 @@ class PromoShots {
     }
 
     /**
-     * Cinema Lounge as its page draws it: the films and the show first as one block of 2:3
+     * Open Videos as its page draws it: the films and the show first as one block of 2:3
      * posters (copies of one film folded into one), each with its poster from the canned TMDB.
      */
     @Test
@@ -313,7 +311,7 @@ class PromoShots {
     }
 
     @Test
-    fun player() = both("player", before = {
+    fun player() = both("player", settleMs = 3_000, before = {
         // Controls that never hide, so the shot has them up however long the frame takes.
         runBlocking { settings.updateTouchPrefs { it.copy(controlsTimeoutMs = 0L) } }
     }) {
@@ -345,7 +343,7 @@ class PromoShots {
         runBlocking { settings.updateTouchPrefs { it.copy(controlsTimeoutMs = 0L) } }
     }) {
         val frame = remember { SkImage.makeFromEncoded(demo("promo_harbour_lines_backdrop")).toComposeImageBitmap() }
-        val episode = remember { library.all.first { "Harbour.Lines.S01E03" in it.fileName } }
+        val episode = remember { library.all.first { "Harbour Lines S01E03" in it.fileName } }
         Box(Modifier.fillMaxSize()) {
             Image(frame, contentDescription = null, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize())
             PlayerScreen(
@@ -375,7 +373,7 @@ class PromoShots {
 
     /** The subtitle menu with "Search online" in it, in a build that has the OpenSubtitles key. */
     @Test
-    fun playerSubtitleMenu() = both("player-subtitles-online", darkOnly = true, before = {
+    fun playerSubtitleMenu() = both("player-subtitles-online", darkOnly = true, settleMs = 3_000, before = {
         runBlocking { settings.updateTouchPrefs { it.copy(controlsTimeoutMs = 0L) } }
         com.tmplayer.desktop.ui.OnlineFixture.install("signed_in")
     }) {
@@ -433,7 +431,7 @@ class PromoShots {
         }
     }
 
-    /** The raw shots of the posters step: Cinema Lounge with posters looked up, and without. */
+    /** The raw shots of the posters step: Open Videos with posters looked up, and without. */
     @Test
     fun setupPosters() {
         for (on in listOf(true, false)) {
@@ -506,7 +504,7 @@ class PromoShots {
         val folder = dir.resolve("Downloads").apply { mkdirs() }
         both("tour-downloads", settleMs = 6_000, before = {
             runBlocking {
-                listOf("Saltwater.Lanterns.2023.1080p", "Harbour.Lines.S01E04", "Skybound Academy - 04", "Lesson 04")
+                listOf("Saltwater Lanterns (2023) 1080p", "Harbour Lines S01E04", "Skybound Academy - 04", "Lesson 04")
                     .mapNotNull { part -> library.all.firstOrNull { part in it.fileName } }
                     .forEachIndexed { index, item ->
                         val file = folder.resolve(item.fileName)
@@ -683,10 +681,5 @@ class PromoShots {
 
         /** Gradle runs the tests from the module directory. */
         val DEMO_DIR = File("../app/src/promo/res/drawable-nodpi")
-
-        init {
-            // The setup reads these names; keep the specs in scripts/annotations and the classpath in step.
-            check(setupImageName(SetupChoice.PostersOn, dark = true) == "posters-on-dark.webp")
-        }
     }
 }

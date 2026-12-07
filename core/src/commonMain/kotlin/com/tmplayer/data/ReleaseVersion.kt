@@ -79,6 +79,26 @@ object ReleaseVersion {
     }
 
     /**
+     * The version name a versionCode stands for, the reverse of [androidCode]: 1280299 is "1.28.2",
+     * 1280201 is "1.28.2-beta.1". A store that reports only a code (Play's in-app updates) is
+     * shown by name this way. Null for a code that is not of this scheme (below a major of 1, or
+     * stage 0, which only a dev build carries and no store ships).
+     */
+    fun fromAndroidCode(code: Int): String? {
+        if (code < 1_000_000 || code > MAX_CODE) return null
+        val major = code / 1_000_000
+        val minor = code / 10_000 % 100
+        val patch = code / 100 % 100
+        val stage = code % 100
+        val base = "$major.$minor.$patch"
+        return when (stage) {
+            FINAL_STAGE -> base
+            in 1..MAX_BETA -> "$base-beta.$stage"
+            else -> null
+        }
+    }
+
+    /**
      * The x.y.z the desktop installers carry: the MSI's ProductVersion and macOS's
      * CFBundleVersion. Null when Windows Installer could not take it (major or minor above 255,
      * the third field above 65535).

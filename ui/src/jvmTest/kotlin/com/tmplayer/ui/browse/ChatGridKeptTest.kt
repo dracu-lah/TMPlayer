@@ -73,10 +73,18 @@ class ChatGridKeptTest {
     }
 
     @Test
-    fun `every video is listed by default and nothing is counted as hidden`() {
-        val model = MediaListViewModel(chatId, minSizeBytes = SizeFilter.DEFAULT_MIN, maxSizeBytes = SizeFilter.DEFAULT_MAX)
+    fun `Any size lists every video and counts nothing as hidden`() {
+        val model = MediaListViewModel(chatId, minSizeBytes = SizeFilter.FLOOR, maxSizeBytes = SizeFilter.DEFAULT_MAX)
         assertEquals(300, (model.state.value as UiState.Content).value.items.size)
         assertEquals(0, model.sizeHidden.value)
+    }
+
+    @Test
+    fun `the default smallest size of 50 MB leaves out basic clips and counts them`() {
+        // The kept listing's videos are a few bytes long, so every one is under the default floor.
+        val model = MediaListViewModel(chatId, minSizeBytes = SizeFilter.DEFAULT_MIN, maxSizeBytes = SizeFilter.DEFAULT_MAX)
+        assertEquals(SizeFilter.CLIP_MIN, SizeFilter.DEFAULT_MIN)
+        assertEquals(300, model.sizeHidden.value)
     }
 
     @Test

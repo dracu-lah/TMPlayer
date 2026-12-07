@@ -155,7 +155,50 @@ object Tone {
     val success: Color
         @Composable @ReadOnlyComposable get() =
             if (LocalDarkTheme.current) Success else Color(0xFF1B7A43)
+
+    /*
+     * The tonal steps (UX polish, 2026-12-06): Material 3's surface containers by job, so a screen
+     * lifts a thing by a tone rather than a shadow. They come from the same scheme as the rest, so
+     * light, dark, pure black and the wallpaper's Material You scheme (Android 12 and later, the
+     * brand scheme of TmSchemes below that or when the viewer prefers it) all have them.
+     * Lowest to highest: [surfaceLowest], [surface], [surfaceMid], [surfaceHigh], [surfaceHighest].
+     */
+
+    /** Below [surface]: a well a list sits in, the ground of a pure black page. */
+    val surfaceLowest: Color
+        @Composable @ReadOnlyComposable get() =
+            M3.colorScheme.surfaceContainerLowest
+
+    /** Between [surface] and [surfaceHigh]: a card inside a sheet, a selected row at rest. */
+    val surfaceMid: Color
+        @Composable @ReadOnlyComposable get() =
+            M3.colorScheme.surfaceContainer
+
+    /** The top step: a chip or a control on a [surfaceHigh] panel, a skeleton's sweep. */
+    val surfaceHighest: Color
+        @Composable @ReadOnlyComposable get() =
+            M3.colorScheme.surfaceContainerHighest
+
+    /**
+     * The tonal layer laid over a thing under a finger or a click ([pressFeedback]): the text
+     * colour at Material's pressed state-layer opacity, so it darkens a light card and lightens a
+     * dark one by the same step.
+     */
+    val pressOverlay: Color
+        @Composable @ReadOnlyComposable get() =
+            M3.colorScheme.onSurface.copy(alpha = PRESS_OVERLAY_ALPHA)
+
+    /** The same for a pointer resting on a thing (desktop and web): Material's hover opacity. */
+    val hoverOverlay: Color
+        @Composable @ReadOnlyComposable get() =
+            M3.colorScheme.onSurface.copy(alpha = HOVER_OVERLAY_ALPHA)
 }
+
+/** Material 3's pressed state layer: 10 per cent of the content colour. */
+const val PRESS_OVERLAY_ALPHA = 0.10f
+
+/** Material 3's hover state layer: 8 per cent of the content colour. */
+const val HOVER_OVERLAY_ALPHA = 0.08f
 
 /** [Tone.onArt], as a constant for code that draws outside composition. */
 internal val OnArt = Color.White

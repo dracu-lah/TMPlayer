@@ -13,6 +13,12 @@ import kotlin.math.abs
 /** The inline preview made soft: larger, the same colours, and no hard edge left between blocks. */
 class MiniBlurTest {
 
+    init {
+        // Compose Multiplatform 1.13 makes ImageBitmap() ask for a registered graphics
+        // implementation, which a window or a scene registers; one throwaway scene does it here.
+        androidx.compose.ui.ImageComposeScene(1, 1) {}.close()
+    }
+
     private fun picture(w: Int, h: Int, paint: (Int, Int) -> Color): ImageBitmap {
         val image = ImageBitmap(w, h)
         val canvas = Canvas(image)

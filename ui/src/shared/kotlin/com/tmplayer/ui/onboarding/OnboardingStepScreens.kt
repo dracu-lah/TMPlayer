@@ -72,6 +72,9 @@ enum class StepArt(val icon: ImageVector) {
 
     /** Support: the heart beats twice. */
     Heart(TmIcons.Favorite),
+
+    /** The player: the play disc scales in and stays still. */
+    Player(TmIcons.PlayCircle),
 }
 
 /** Where a step sits among the optional steps: "Step 1 of 2" is shown only when there is more than one. */
@@ -84,6 +87,8 @@ data class StepOf(val index: Int, val total: Int)
  * heading and a sentence, then [primary] with [skipLabel] under it. Skip is always there, and Back
  * is Skip. [primary] null (a television has no browser to open) leaves Skip as the one button, and
  * it is what the remote lands on; [below] draws under the tile, or under the sentence on a narrow screen (the television's code).
+ * [options] (the player step's choices) draw under the sentence, above the buttons; when [optionsFocus] is given
+ * (a row inside them) the remote lands there rather than on a button.
  *
  * Every move is one run when the step appears, never a loop, so nothing runs while it sits. With
  * reduced motion, or the system's animations off ([rememberLessMotion]), all of it is drawn at
@@ -101,6 +106,8 @@ fun OnboardingStepScreen(
     onPrimary: () -> Unit = {},
     position: StepOf? = null,
     below: (@Composable ColumnScope.() -> Unit)? = null,
+    options: (@Composable ColumnScope.() -> Unit)? = null,
+    optionsFocus: FocusRequester? = null,
 ) {
     val s = LocalStrings.current
     val form = deviceForm()
@@ -110,16 +117,16 @@ fun OnboardingStepScreen(
     val primaryFocus = remember { FocusRequester() }
     // A remote lands on Skip where the step offers a gift (a television's one button; the phone's
     // first Tab is the primary one), and on the primary button elsewhere.
-    val landOnSkip = primaryLabel == null || form == DeviceForm.Tv
+    val landOnSkip = optionsFocus == null && (primaryLabel == null || form == DeviceForm.Tv)
     var landed by remember { mutableStateOf(false) }
     if (form != DeviceForm.Phone) {
         LaunchedEffect(title) {
-            val target = if (landOnSkip) skipFocus else primaryFocus
+            val target = optionsFocus ?: if (landOnSkip) skipFocus else primaryFocus
             repeat(FOCUS_TRIES) {
                 withFrameNanos { }
                 if (it > 0) delay(FOCUS_RETRY_MS)
                 if (landed) return@LaunchedEffect
-                runCatching { target.requestFocus() }
+                val _ = runCatching { target.requestFocus() }
             }
         }
     }
@@ -175,6 +182,15 @@ fun OnboardingStepScreen(
                     modifier = Modifier.fillMaxWidth(),
                 )
             }
+            val choices: @Composable ColumnScope.() -> Unit = {
+                if (options != null) {
+                    Column(
+                        Modifier.fillMaxWidth().onFocusChanged { if (it.hasFocus && optionsFocus != null) landed = true },
+                        verticalArrangement = Arrangement.spacedBy(8.dp),
+                        content = options,
+                    )
+                }
+            }
             val buttons: @Composable ColumnScope.() -> Unit = {
                 if (primaryLabel != null) {
                     SetupButton(
@@ -225,6 +241,7 @@ fun OnboardingStepScreen(
                         verticalArrangement = Arrangement.spacedBy(14.dp),
                     ) {
                         text()
+                        choices()
                         Spacer(Modifier.height(6.dp))
                         buttons()
                     }
@@ -238,6 +255,7 @@ fun OnboardingStepScreen(
                     StepTile(art, TILE_NARROW)
                     Spacer(Modifier.height(4.dp))
                     text()
+                    choices()
                     below?.invoke(this)
                 }
                 Spacer(Modifier.height(12.dp))
@@ -271,6 +289,8 @@ private fun StepTile(art: StepArt, side: androidx.compose.ui.unit.Dp) {
                 beat.animateTo(BEAT, tween(BEAT_MS, easing = FastOutSlowInEasing))
                 beat.animateTo(1f, tween(BEAT_MS, easing = FastOutSlowInEasing))
             }
+            // The scale-in is its whole move.
+            StepArt.Player -> Unit
         }
     }
     Box(

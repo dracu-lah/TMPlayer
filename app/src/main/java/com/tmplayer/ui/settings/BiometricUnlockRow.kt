@@ -54,7 +54,7 @@ internal fun BiometricUnlockRow(settings: SettingsStore) {
         icon = TmIcons.Lock,
         checked = on && ready,
         enabled = ready,
-        onToggle = { scope.launch { runCatching { settings.setAppLockBiometric(!on) } } },
+        onToggle = { scope.launch { val _ = runCatching { settings.setAppLockBiometric(!on) } } },
     )
 }
 

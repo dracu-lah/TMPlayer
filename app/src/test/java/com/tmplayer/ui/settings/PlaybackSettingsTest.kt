@@ -46,6 +46,12 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.RuntimeEnvironment
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.ui.Modifier
+import com.tmplayer.ui.theme.TMPlayerTheme
+import com.tmplayer.ui.theme.Tone
 
 /**
  * Settings, Playback, the default player and engine rows (PR4, PR5): what is on the page on a
@@ -246,8 +252,12 @@ class PlaybackSettingsTest {
         show(touch = true)
         rule.onNodeWithText("Player engine").performClick()
         rule.waitForIdle()
-        // The row's own second line says Automatic too, so two nodes: the row and the sheet's line.
-        rule.onAllNodesWithText("Automatic").assertCountEquals(2)
+        // The row's own second line says Automatic and the recommended engine, so only the sheet's line is plain "Automatic".
+        rule.onAllNodesWithText("Automatic").assertCountEquals(1)
+        rule.onNodeWithText("Automatic. Recommended: ExoPlayer").assertExists()
+        // The sheet says what is recommended for this device and why, and marks that engine once.
+        rule.onNodeWithText("Recommended for this device: ExoPlayer. VLC is not available here, so ExoPlayer plays everything.").assertIsDisplayed()
+        rule.onAllNodesWithText(L.settingsEngineRecommended).assertCountEquals(1)
         rule.onNodeWithText("ExoPlayer").assertIsDisplayed()
         rule.onNodeWithText("VLC").assertDoesNotExist()
         rule.onNodeWithText("ExoPlayer").performClick()
@@ -312,5 +322,49 @@ class PlaybackSettingsTest {
         assertEquals(L.settingsDefaultPlayerNone, defaultPlayerSummary(L, PlayerChoice.TmPlayer, emptyList(), locked = false))
         assertEquals(L.externalTmplayer, defaultPlayerSummary(L, PlayerChoice.TmPlayer, listOf(vlc), locked = false))
         assertTrue(defaultPlayerSummary(L, PlayerChoice.TmPlayer, null, locked = false).isNotBlank())
+    }
+
+    // Moved from AddTvRowTest: same tests, same assertions.
+    /**
+     * "Add a TV by its address" on the phone's Playback page: the line is there, one press opens the
+     * Cast picker's own dialog (a field for the address and Add TV), and a second press with it open
+     * does not open another. A television has no casting, so its Playback page has no such line.
+     */
+
+    private fun addTvRowShow() {
+        rule.setContent {
+            TMPlayerTheme {
+                Box(Modifier.fillMaxSize().background(Tone.background)) {
+                    SettingsScreen(chats = emptyList(), onLoggedOut = {}, initialPage = SettingsPage.Playback, accountFolders = emptyList())
+                }
+            }
+        }
+        rule.waitForIdle()
+    }
+
+    @Test
+    @Config(sdk = [35], qualifiers = "w411dp-h4000dp-port-night-xhdpi")
+    fun `the phone's Playback page opens the add a TV dialog from its own line`() {
+        FormFactor.override(false)
+        addTvRowShow()
+        // The dialog's field blinks its cursor for ever, so the clock is stepped by hand from here.
+        rule.mainClock.autoAdvance = false
+        rule.onNode(hasText("Add a TV by its address")).performClick()
+        repeat(30) {
+            rule.mainClock.advanceTimeBy(100)
+            org.robolectric.shadows.ShadowLooper.idleMainLooper()
+        }
+        // The dialog's title is the same words, so two of them now: the line under it and the dialog.
+        assertEquals(2, rule.onAllNodes(hasText("Add a TV by its address")).fetchSemanticsNodes().size)
+        rule.onNode(hasText("Add TV")).assertExists()
+        rule.onNode(hasText("IP address or description link")).assertExists()
+    }
+
+    @Test
+    @Config(sdk = [35], qualifiers = "w960dp-h4000dp-port-television-night-xhdpi")
+    fun `a television's Playback page has no line for it`() {
+        FormFactor.override(true)
+        addTvRowShow()
+        assertEquals(0, rule.onAllNodes(hasText("Add a TV by its address")).fetchSemanticsNodes().size)
     }
 }

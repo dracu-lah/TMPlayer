@@ -142,8 +142,8 @@ class DlnaDiscovery(
         for (candidate in interfaces()) {
             try {
                 val socket = MulticastSocket(InetSocketAddress(candidate.address, 0))
-                runCatching { socket.networkInterface = NetworkInterface.getByInetAddress(candidate.address) }
-                runCatching { socket.timeToLive = 2 }
+                val _ = runCatching { socket.networkInterface = NetworkInterface.getByInetAddress(candidate.address) }
+                val _ = runCatching { socket.timeToLive = 2 }
                 val net = Net(candidate, socket)
                 nets += net
                 daemon({ receiveLoop(net) }, "dlna-search-${candidate.interfaceName}").start()
@@ -188,9 +188,9 @@ class DlnaDiscovery(
         if (!running.compareAndSet(true, false)) return
         timers?.shutdownNow()
         pool?.shutdownNow()
-        nets.forEach { runCatching { it.socket.close() } }
+        nets.forEach { val _ = runCatching { it.socket.close() } }
         nets.clear()
-        notifySocket?.let { runCatching { it.close() } }
+        val _ = notifySocket?.let { runCatching { it.close() } }
         notifySocket = null
     }
 
@@ -249,7 +249,7 @@ class DlnaDiscovery(
             socket.bind(InetSocketAddress(notifyPort))
             val group = InetAddress.getByName(Ssdp.MULTICAST_ADDRESS)
             for (net in nets) {
-                runCatching {
+                val _ = runCatching {
                     val nif = NetworkInterface.getByInetAddress(net.candidate.address) ?: return@runCatching
                     socket.joinGroup(InetSocketAddress(group, 0), nif)
                 }

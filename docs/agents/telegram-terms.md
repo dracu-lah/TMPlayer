@@ -6,8 +6,35 @@ change touches sign in, what is shown from a chat, the manifest, the updater or 
 
 - **Telegram API terms.** The app's own `api_id` from secrets, never a sample one. No "Telegram"
   in any app or store title and no paper plane logo; "unofficial, not affiliated with Telegram" in
-  every description. Telegram's sponsored messages stay shown in channels. Nothing is done on the
+  every description. Telegram's sponsored messages stay shown in channels, for everyone: a paid
+  Supporter included (terms 3.3 "may not interfere", checked 2026-12-05), so no purchase or
+  setting of ours ever hides them. Every store description names every monetisation method (3.2). Nothing is done on the
   user's behalf without them knowing, and read state is never faked or hidden.
+- **What TMPlayer writes to Telegram (user, 2026-12-05): a closed allow list.** TMPlayer does not
+  manipulate the user's Telegram: it never sends a message of its own, forwards, joins, leaves,
+  reports a chat or person, marks anything read, posts a live stream or changes chats, folders or
+  contacts. The only writes, all on purpose, all on the public pages (privacy page, section "What
+  TMPlayer does to your Telegram"):
+  1. the opt in sync file in Saved Messages, or in the one private channel the user turned on or had
+     made with "Create it for me" (`ResumeSync`, `SyncDestinations`; the web player only Saved Messages);
+  2. the settings backup posted when signing out, only while the box is ticked (`SavedMessagesBackup`);
+     signing out itself ends this device's session (`Td.logOut`, web `tg.logOut`);
+  3. "End other sessions" and ending one session in Devices, behind a confirm (`AccountSessions`);
+  4. `openChat` and `closeChat` for the chat on screen, so Telegram delivers its updates and media
+     (`Td.watchChat`; never a read mark);
+  5. sponsored message seen, click and report signals (`SponsoredMessageRepository`, web
+     `tg/sponsored.ts`), which Telegram's terms require.
+  The list is enforced by `TelegramWritesPolicyTest` (core, TDLib methods by reflection) and
+  `webapp/src/tg/writesPolicy.test.ts` (mtcute calls and raw TL methods). A new write fails them
+  until it is added there on purpose, and then it must be added to the privacy page, the legal page,
+  `docs/FEATURES.md` and the store texts in the same change. Never describe the app as "read only".
+- **Sponsored messages are shown for everyone, Supporters included (2026-12-05).** Terms 3.3: an app
+  that shows channel content "must include support for official sponsored messages" and "may not
+  interfere" with them; <https://core.telegram.org/api/sponsored-messages> says apps that do not
+  show them will be disconnected. So the Supporter purchase hides nothing and no setting, build or
+  text may suppress them or call the app ad-free. The Play listing answers "Contains ads: yes" and
+  names them (terms 3.1 and 3.2: every monetisation method is stated). Telegram Premium hides them,
+  decided by Telegram's servers (`sponsored_premium`).
 - **Telegram's own restrictions stay on.** Never set TDLib's `ignore_platform_restrictions`, and
   keep `MediaMapper` skipping messages with a restriction reason.
 - **The loopback hand-off stays on the device.** The external player hand-off and the VLC engine

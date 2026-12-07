@@ -53,7 +53,7 @@ data class TvStatusSay(
     val spinner: Boolean,
 ) {
     /** In the order of the slot's priority, first wins. */
-    enum class Kind { NeedsYou, SyncStopped, Offline, Connection, RateLimited, Updating }
+    enum class Kind { NeedsYou, SyncFailing, Offline, Connection, RateLimited, Updating }
 
     /** The offline card says offline (with Try again) where it stands; the slot draws nothing and holds every lower status back. */
     val drawn: Boolean get() = words.isNotEmpty()
@@ -71,7 +71,7 @@ data class TvStatusInput(
     val work: PageWork = PageWork(WorkStatus.Idle, false),
     val connection: ConnectionNotice = ConnectionNotice.Hidden,
     /**
-     * Whether a standing sync status (needs you, stopped) may be drawn now: false once its [TvStatusRules.STANDING_MS]
+     * Whether a standing sync status (needs you, failing) may be drawn now: false once its [TvStatusRules.STANDING_MS]
      * have passed, and on every page that must never show it (the player, Details, Search, Downloads, Chats). The
      * sync then lives in the avatar's dot and the account sheet's row. Transient statuses ignore it.
      */
@@ -86,13 +86,13 @@ object TvStatusRules {
     const val HOURS_FROM_SECONDS = 5_940
 
     /**
-     * How long a standing sync status (needs you, stopped) stays in the bar after the app opens, after the sync's state
+     * How long a standing sync status (needs you, failing) stays in the bar after the app opens, after the sync's state
      * changes and after Settings is opened: then it folds into the avatar's dot and the account sheet's row.
      */
     const val STANDING_MS = 8_000L
 
     /**
-     * What the slot says, by priority: the sync that needs the viewer, the sync that stopped, offline,
+     * What the slot says, by priority: the sync that needs the viewer, the sync that keeps failing, offline,
      * the line to Telegram coming back, a wait Telegram asked for, then work (updating, loading, up to date,
      * a failure the viewer asked to see). [work] is a status already run through the timing ladder and
      * filtered for what a pill says ([TvStatusRules.workShown]); [now] ticks a wait's seconds.
@@ -102,7 +102,7 @@ object TvStatusRules {
         val rowName = m.syncplaceSwitch
         if (line is GlobalLine.SyncNeedsYou && input.standing) {
             return if (line.kind == SyncStatus.Kind.Failed) {
-                TvStatusSay(TvStatusSay.Kind.SyncStopped, m.stateSyncStoppedShortTv, m.stateSyncStoppedTv(rowName), spinner = false)
+                TvStatusSay(TvStatusSay.Kind.SyncFailing, m.stateSyncFailingShortTv, m.stateSyncFailingTv(rowName), spinner = false)
             } else {
                 TvStatusSay(TvStatusSay.Kind.NeedsYou, m.stateSyncNeedsYouShortTv, m.stateSyncNeedsYouTv(rowName), spinner = false)
             }
@@ -143,13 +143,13 @@ object TvStatusRules {
     }
 
     /**
-     * The sentence of a standing sync status for the account sheet's row ("Sync stopped. Turn it on again in Settings: Sync
+     * The sentence of a standing sync status for the account sheet's row ("Sync keeps failing and tries again by itself. See Settings: Sync
      * across my devices."), or null when [line] is no standing sync status.
      */
     fun standingSentence(m: Messages, line: GlobalLine): String? {
         if (line !is GlobalLine.SyncNeedsYou) return null
         val rowName = m.syncplaceSwitch
-        return if (line.kind == SyncStatus.Kind.Failed) m.stateSyncStoppedTv(rowName) else m.stateSyncNeedsYouTv(rowName)
+        return if (line.kind == SyncStatus.Kind.Failed) m.stateSyncFailingTv(rowName) else m.stateSyncNeedsYouTv(rowName)
     }
 
     /** A wait past this many hours is just "Retry later": the words stay short whatever Telegram asks. */
@@ -268,7 +268,7 @@ fun TvStatusPill(input: TvStatusInput, modifier: Modifier = Modifier) {
 
 /**
  * Keeps [standing] true for [holdMs] each time [key] or [visits] changes, then false: the sync status that stands
- * (stopped, needs you) is on show for its first seconds when the app opens (the first composition), when its state
+ * (failing, needs you) is on show for its first seconds when the app opens (the first composition), when its state
  * changes ([key]) and when Settings is opened ([visits] goes up), then it is the avatar's dot and the account sheet's
  * row. A null [key] (nothing stands) or no television clears it at once. One effect, ended by the wait.
  */

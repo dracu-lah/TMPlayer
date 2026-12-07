@@ -41,7 +41,7 @@ class EngineCrashesTest {
     @Test
     fun `the mark is written and read back, and garbage reads as none`() {
         assertEquals(mark, EngineMark.decode(mark.encode()))
-        for (bad in listOf(null, "", "vlc", "vlc;x;1", "vlc;1;-1", "mpv;1;1", "vlc;0;1", "vlc;1;1;1", "x".repeat(500))) {
+        for (bad in listOf(null, "", "vlc", "vlc;x;1", "vlc;1;-1", "dvd;1;1", "vlc;0;1", "vlc;1;1;1", "x".repeat(500))) {
             assertNull(EngineMark.decode(bad), "$bad")
         }
     }

@@ -144,7 +144,7 @@ class OnlineSubtitles(
     /** Ends the session here and, as a courtesy, at OpenSubtitles. Never fails from the viewer's side. */
     suspend fun signOut() {
         val a = store.now
-        if (a.signedIn && !keyRefused(a)) runCatching { api.logout(a.token, a.host) }
+        if (a.signedIn && !keyRefused(a)) { val _ = runCatching { api.logout(a.token, a.host) } }
         store.update {
             it.copy(username = "", token = "", host = OpenSubtitlesApi.DEFAULT_HOST, allowed = 0, remaining = -1, resetAt = 0, expired = false)
         }
@@ -411,17 +411,17 @@ class OnlineSubtitles(
 
     /** Remembers that subtitles are off for the video under [keys]. */
     fun rememberOff(keys: List<String>) {
-        runCatching { picks?.rememberOff(keys) }
+        val _ = runCatching { picks?.rememberOff(keys) }
     }
 
     /** The viewer chose another subtitle (an embedded track, a file of their own): whatever was remembered for the video no longer stands. */
     fun forgetPick(keys: List<String>) {
-        runCatching { picks?.forget(keys) }
+        val _ = runCatching { picks?.forget(keys) }
     }
 
     /** The viewer chose a track again: an "Off" kept for the video no longer stands. */
     fun clearOff(keys: List<String>) {
-        runCatching { picks?.clearOff(keys) }
+        val _ = runCatching { picks?.clearOff(keys) }
     }
 
     /**

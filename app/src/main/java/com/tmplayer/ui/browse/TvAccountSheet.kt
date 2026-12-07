@@ -388,7 +388,7 @@ private fun SheetRow(
     if (isFirst) {
         LaunchedEffect(Unit) {
             androidx.compose.runtime.withFrameNanos { }
-            runCatching { own.requestFocus() }
+            val _ = runCatching { own.requestFocus() }
         }
     }
     val focused by interactions.collectIsFocusedAsState()

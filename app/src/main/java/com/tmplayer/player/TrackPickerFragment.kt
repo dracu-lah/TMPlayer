@@ -9,7 +9,9 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -80,7 +82,10 @@ import com.tmplayer.online.SubtitleHit
 import com.tmplayer.online.TranslationState
 import com.tmplayer.online.SubtitleNotice
 import com.tmplayer.online.SubtitleTarget
+import com.tmplayer.player.browse.SubtitleBrowserSheet
 import com.tmplayer.ui.components.ChoiceLine
+import com.tmplayer.ui.components.SubtitlePreview
+import com.tmplayer.ui.components.SubtitleSliderRow
 import com.tmplayer.ui.components.ChoiceColumns
 import com.tmplayer.ui.components.ChoiceList
 import com.tmplayer.ui.components.ChoiceSection
@@ -133,7 +138,7 @@ class TrackPickerFragment : Fragment() {
         val service: com.tmplayer.ui.components.Service? = null,
     )
 
-    private enum class Page { Tracks, Online, Msone, SubMaker, Chat }
+    private enum class Page { Tracks, Online, Msone, SubMaker, Chat, Files }
 
     /** The groups a page's lines fall into, in order, with the heading each one carries. */
     private enum class Group(val heading: () -> String?) {
@@ -175,7 +180,8 @@ class TrackPickerFragment : Fragment() {
     @Composable
     private fun PickerPanel() {
         val startOnline = requireArguments().getBoolean(ARG_ONLINE)
-        var page by remember { mutableStateOf(if (startOnline) Page.Online else Page.Tracks) }
+        val startOnFiles = requireArguments().getBoolean(ARG_FILES)
+        var page by remember { mutableStateOf(if (startOnFiles) Page.Files else if (startOnline) Page.Online else Page.Tracks) }
         val touch = isTouch()
         val closeFocus = remember { FocusRequester() }
         val firstFocus = remember { FocusRequester() }
@@ -219,6 +225,7 @@ class TrackPickerFragment : Fragment() {
                             onOnline = { page = Page.Online },
                             onMsone = { page = Page.Msone },
                             onSubmaker = { page = Page.SubMaker },
+                            onFiles = { page = Page.Files },
                             onInPlace = { tick++ },
                             lookIcon = lookIcon,
                         )
@@ -236,16 +243,33 @@ class TrackPickerFragment : Fragment() {
                     FocusOnOpen(firstFocus)
                 }
             }
-            Page.Online -> OnlinePage(closeFocus, firstFocus, back, msone = false)
-            Page.Msone -> OnlinePage(closeFocus, firstFocus, { page = Page.Tracks }, msone = true)
-            Page.SubMaker -> OnlinePage(closeFocus, firstFocus, { page = Page.Tracks }, msone = false, submaker = true)
+            Page.Online -> OnlinePage(closeFocus, firstFocus, back, msone = false, onFiles = { page = Page.Files })
+            Page.Msone -> OnlinePage(closeFocus, firstFocus, { page = Page.Tracks }, msone = true, onFiles = { page = Page.Files })
+            Page.SubMaker -> OnlinePage(closeFocus, firstFocus, { page = Page.Tracks }, msone = false, submaker = true, onFiles = { page = Page.Files })
+            Page.Files -> {
+                val browse = host?.subtitleBrowse
+                if (browse == null) {
+                    LaunchedEffect(Unit) { page = Page.Tracks }
+                } else {
+                    SubtitleBrowserSheet(
+                        browse = browse,
+                        systemPicker = host?.pickSubtitleFile?.let { pick -> { close(); pick() } },
+                        onLeave = { if (startOnFiles) close() else page = Page.Tracks },
+                        onClose = ::close,
+                        onPick = { file ->
+                            host?.loadSubtitlePath(file)
+                            close()
+                        },
+                    )
+                }
+            }
             Page.Chat -> ChatPage(closeFocus, firstFocus) { if (chatHits.isEmpty() || startOnline) close() else page = Page.Tracks }
         }
     }
 
     // ---- the tracks ---------------------------------------------------------------------------
 
-    private fun trackLines(onChat: () -> Unit, onOnline: () -> Unit, onMsone: () -> Unit, onSubmaker: () -> Unit, onInPlace: () -> Unit, lookIcon: ImageVector): List<Line> {
+    private fun trackLines(onChat: () -> Unit, onOnline: () -> Unit, onMsone: () -> Unit, onSubmaker: () -> Unit, onFiles: () -> Unit, onInPlace: () -> Unit, lookIcon: ImageVector): List<Line> {
         val host = host ?: return emptyList()
         val player = host.trackPlayer ?: return emptyList()
         // Tracks the player cannot decode on this device: listed dimmed below, so a file with only
@@ -281,6 +305,7 @@ class TrackPickerFragment : Fragment() {
                     onlineLine(onOnline)?.let(::add)
                     msoneLine(onMsone)?.let(::add)
                     submakerLine(onSubmaker)?.let(::add)
+                    fileLines(onFiles).forEach(::add)
                 }
                 if (trackType == C.TRACK_TYPE_AUDIO && options.isNotEmpty()) addAll(timingLines(host, onInPlace))
                 return@buildList
@@ -296,6 +321,7 @@ class TrackPickerFragment : Fragment() {
                     onlineLine(onOnline)?.let(::add)
                     msoneLine(onMsone)?.let(::add)
                     submakerLine(onSubmaker)?.let(::add)
+                    fileLines(onFiles).forEach(::add)
                 }
                 return@buildList
             }
@@ -322,6 +348,7 @@ class TrackPickerFragment : Fragment() {
                 onlineLine(onOnline)?.let(::add)
                 msoneLine(onMsone)?.let(::add)
                 submakerLine(onSubmaker)?.let(::add)
+                fileLines(onFiles).forEach(::add)
             }
             addAll(timingLines(host, onInPlace))
             if (trackType == C.TRACK_TYPE_TEXT) addAll(styleLines(host, onInPlace, lookIcon))
@@ -371,6 +398,25 @@ class TrackPickerFragment : Fragment() {
         return Line("submaker", L.submakerSearch, L.submakerSearchDetail, icon = TmIcons.Search, service = com.tmplayer.ui.components.Service.SubMaker, group = Group.Online, onClick = onSubmaker)
     }
 
+    /**
+     * A subtitle file from the device, on a television (the phone has the More menu's line and the
+     * system picker): "Browse files", always, and "Load a file" beside it where the system picker
+     * exists. Nothing where the host has no browser (a phone, the promo fixture).
+     */
+    private fun fileLines(onFiles: () -> Unit): List<Line> {
+        if (trackType != C.TRACK_TYPE_TEXT || host?.subtitleBrowse == null) return emptyList()
+        val picker = host?.pickSubtitleFile
+        return listOfNotNull(
+            Line("files", L.tracksBrowseFiles, L.tracksBrowseFilesDetail, icon = TmIcons.FolderOpen, group = Group.Online, onClick = onFiles),
+            picker?.let { pick ->
+                Line("file", L.playerLoadSubtitleFile, icon = TmIcons.Folder, group = Group.Online) {
+                    close()
+                    pick()
+                }
+            },
+        )
+    }
+
     /** The offset now in force, under each timing line, so a press shows where it got to. */
     private fun timingLines(host: TrackPickerHost, onInPlace: () -> Unit): List<Line> {
         val subtitles = trackType == C.TRACK_TYPE_TEXT
@@ -412,15 +458,40 @@ class TrackPickerFragment : Fragment() {
                     onInPlace()
                 }
             },
-            Line("size", L.tracksSubtitleSize, style.size.label, icon = icon, group = Group.Look) { change(host.subtitleStyleNow().nextSize()) },
+            Line("size", L.tracksSubtitleSize, if (style.sizePercent > 0) percent(style.fineSizePercent) else style.size.label, icon = icon, group = Group.Look) { change(host.subtitleStyleNow().nextSize()) },
+            // The size in tens, 50 to 300 per cent (T15): the remote has no slider, so a line steps it each way.
+            Line("size_less", L.subtitlesSmaller, percent(style.fineSizePercent), icon = icon, enabled = style.fineSizePercent > SubtitleStyle.SIZE_MIN, group = Group.Look) {
+                host.subtitleStyleNow().let { change(it.withSizePercent(it.fineSizePercent - SubtitleStyle.SIZE_STEP)) }
+            },
+            Line("size_more", L.subtitlesLarger, percent(style.fineSizePercent), icon = icon, enabled = style.fineSizePercent < SubtitleStyle.SIZE_MAX_PERCENT, group = Group.Look) {
+                host.subtitleStyleNow().let { change(it.withSizePercent(it.fineSizePercent + SubtitleStyle.SIZE_STEP)) }
+            },
             Line("colour", L.subtitlesColour, style.colour.label, icon = icon, group = Group.Look) { change(host.subtitleStyleNow().nextColour()) },
             Line("edge", L.subtitlesEdge, style.edge.label, icon = icon, enabled = !style.box, group = Group.Look) { change(host.subtitleStyleNow().nextEdge()) },
-            Line("box", L.tracksBackgroundBox, style.boxLevel.label, icon = icon, group = Group.Look) { change(host.subtitleStyleNow().nextBox()) },
+            Line("edge_less", L.commonWithDetail(L.subtitlesEdgeOpacity, L.subtitlesLessOpaque), percent(style.edgeOpacity), icon = icon, enabled = !style.box && style.edge != SubtitleEdge.None && style.edgeOpacity > 0, group = Group.Look) {
+                host.subtitleStyleNow().let { change(it.withEdgeOpacity(it.edgeOpacity - OPACITY_STEP)) }
+            },
+            Line("edge_more", L.commonWithDetail(L.subtitlesEdgeOpacity, L.subtitlesMoreOpaque), percent(style.edgeOpacity), icon = icon, enabled = !style.box && style.edge != SubtitleEdge.None && style.edgeOpacity < 100, group = Group.Look) {
+                host.subtitleStyleNow().let { change(it.withEdgeOpacity(it.edgeOpacity + OPACITY_STEP)) }
+            },
+            Line("box", L.tracksBackgroundBox, percent(style.boxOpacity), icon = icon, group = Group.Look) { change(host.subtitleStyleNow().nextBox()) },
+            Line("box_less", L.commonWithDetail(L.tracksBackgroundBox, L.subtitlesLessOpaque), percent(style.boxOpacity), icon = icon, enabled = style.boxOpacity > 0, group = Group.Look) {
+                host.subtitleStyleNow().let { change(it.withBoxOpacity(it.boxOpacity - OPACITY_STEP)) }
+            },
+            Line("box_more", L.commonWithDetail(L.tracksBackgroundBox, L.subtitlesMoreOpaque), percent(style.boxOpacity), icon = icon, enabled = style.boxOpacity < 100, group = Group.Look) {
+                host.subtitleStyleNow().let { change(it.withBoxOpacity(it.boxOpacity + OPACITY_STEP)) }
+            },
             Line("face", L.subtitlesFace, style.face.label, icon = icon, group = Group.Look) { change(host.subtitleStyleNow().nextFace()) },
             Line("weight", L.subtitlesWeight, style.weightLabel, icon = icon, group = Group.Look) {
                 host.subtitleStyleNow().let { change(it.copy(bold = !it.bold)) }
             },
-            Line("position", L.tracksSubtitlePosition, style.position.label, icon = icon, group = Group.Look) { change(host.subtitleStyleNow().nextPosition()) },
+            Line("position", L.tracksSubtitlePosition, if (style.positionPercent >= 0) percent(style.positionNowPercent) else style.position.label, icon = icon, group = Group.Look) { change(host.subtitleStyleNow().nextPosition()) },
+            Line("position_lower", L.subtitlesLower, percent(style.positionNowPercent), icon = icon, enabled = style.positionNowPercent > 0, group = Group.Look) {
+                host.subtitleStyleNow().let { change(it.withPositionPercent(it.positionNowPercent - SubtitleStyle.POSITION_STEP)) }
+            },
+            Line("position_higher", L.subtitlesHigher, percent(style.positionNowPercent), icon = icon, enabled = style.positionNowPercent < SubtitleStyle.POSITION_MAX, group = Group.Look) {
+                host.subtitleStyleNow().let { change(it.withPositionPercent(it.positionNowPercent + SubtitleStyle.POSITION_STEP)) }
+            },
             // Greys itself out on the default look, but keeps the remote: the row stays focusable.
             Line(
                 key = "look_reset",
@@ -461,7 +532,7 @@ class TrackPickerFragment : Fragment() {
      * with the gateway's own words under it, Check again, and a subtitle file of the viewer's own.
      */
     @Composable
-    private fun OnlinePage(closeFocus: FocusRequester, firstFocus: FocusRequester, onBack: () -> Unit, msone: Boolean, submaker: Boolean = false) {
+    private fun OnlinePage(closeFocus: FocusRequester, firstFocus: FocusRequester, onBack: () -> Unit, msone: Boolean, submaker: Boolean = false, onFiles: () -> Unit = {}) {
         val online = OnlineSubtitles.current ?: return close()
         // SubMaker's translations run outside this page: it only shows them, and starts or ends them.
         val jobs by online.translations.states.collectAsState()
@@ -634,6 +705,10 @@ class TrackPickerFragment : Fragment() {
                         close()
                         pick()
                     })
+                }
+                // On a television, with or without the system picker, the browser is the way to a file.
+                if (shown.hits.isEmpty() && (notice == null || msone) && host?.subtitleBrowse != null) {
+                    add(Line("files", L.tracksBrowseFiles, icon = TmIcons.FolderOpen, group = Group.Online, onClick = onFiles))
                 }
             }
             val focusKey = lines.firstOrNull { it.enabled }?.key
@@ -831,28 +906,77 @@ class TrackPickerFragment : Fragment() {
                     Switch(checked = own, onCheckedChange = null)
                 }
             }
+            // The sample line (T15): the look as it is now, here in the sheet, and the line can be dragged up and down.
+            Box(Modifier.fillMaxWidth().padding(horizontal = ADJUST_PAD).padding(top = 4.dp, bottom = 4.dp), contentAlignment = Alignment.Center) {
+                SubtitlePreview(
+                    style,
+                    Modifier.widthIn(max = 260.dp),
+                    onPosition = { change(host.subtitleStyleNow().withPositionPercent(it)) },
+                )
+            }
+            M3Text(L.subtitlesPositionHint, style = M3Theme.typography.bodySmall, color = Tone.muted, modifier = Modifier.padding(horizontal = ADJUST_PAD))
             SegmentsLabel(L.tracksSubtitleSize)
-            Segments(SubtitleSize.entries.map { it.label }, SubtitleSize.entries.indexOf(style.size)) {
+            Segments(SubtitleSize.entries.map { it.shortLabel }, if (style.sizePercent == 0) SubtitleSize.entries.indexOf(style.size) else -1) {
                 change(host.subtitleStyleNow().copy(size = SubtitleSize.entries[it], sizePercent = 0))
             }
+            SubtitleSliderRow(
+                title = L.subtitlesSize,
+                value = style.fineSizePercent,
+                range = SubtitleStyle.SIZE_MIN..SubtitleStyle.SIZE_MAX_PERCENT,
+                figure = percent(style.fineSizePercent),
+                onChange = { change(host.subtitleStyleNow().withSizePercent(it)) },
+                step = SubtitleStyle.SIZE_STEP,
+                modifier = Modifier.padding(horizontal = ADJUST_PAD),
+            )
             SegmentsLabel(L.tracksSubtitlePosition)
-            Segments(SubtitlePosition.entries.map { it.label }, SubtitlePosition.entries.indexOf(style.position)) {
+            Segments(SubtitlePosition.entries.map { it.label }, if (style.positionPercent < 0) SubtitlePosition.entries.indexOf(style.position) else -1) {
                 change(host.subtitleStyleNow().copy(position = SubtitlePosition.entries[it], positionPercent = -1))
             }
+            SubtitleSliderRow(
+                title = L.subtitlesPosition,
+                value = style.positionNowPercent,
+                range = 0..SubtitleStyle.POSITION_MAX,
+                figure = percent(style.positionNowPercent),
+                onChange = { change(host.subtitleStyleNow().withPositionPercent(it)) },
+                step = SubtitleStyle.POSITION_STEP,
+                modifier = Modifier.padding(horizontal = ADJUST_PAD),
+            )
             val boldTick = com.tmplayer.ui.components.rememberToggleTick()
             SegmentsLabel(L.subtitlesColour)
             ColourSwatches(style.colour) { change(host.subtitleStyleNow().copy(colour = it, customColour = 0)) }
             SegmentsLabel(L.tracksBackgroundBox)
-            Segments(SubtitleBox.entries.map { it.label }, SubtitleBox.entries.indexOf(style.boxLevel)) {
-                change(host.subtitleStyleNow().copy(boxLevel = SubtitleBox.entries[it]))
+            Segments(SubtitleBox.entries.map { it.label }, SubtitleBox.entries.indexOfFirst { it.percent == style.boxOpacity }) {
+                change(host.subtitleStyleNow().withBoxOpacity(SubtitleBox.entries[it].percent))
             }
+            SubtitleSliderRow(
+                title = L.subtitlesBoxDarkness,
+                value = style.boxOpacity,
+                range = 0..100,
+                figure = percent(style.boxOpacity),
+                onChange = { change(host.subtitleStyleNow().withBoxOpacity(it)) },
+                step = OPACITY_STEP,
+                modifier = Modifier.padding(horizontal = ADJUST_PAD),
+            )
             // The edge is for text without a box; with one it has nothing to do, and says so.
             if (!style.box) {
                 SegmentsLabel(L.subtitlesEdge)
                 Segments(SubtitleEdge.entries.map { it.label }, SubtitleEdge.entries.indexOf(style.edge)) {
                     change(host.subtitleStyleNow().copy(edge = SubtitleEdge.entries[it]))
                 }
+                SubtitleSliderRow(
+                    title = L.subtitlesEdgeOpacity,
+                    value = style.edgeOpacity,
+                    range = 0..100,
+                    figure = percent(style.edgeOpacity),
+                    onChange = { change(host.subtitleStyleNow().withEdgeOpacity(it)) },
+                    step = OPACITY_STEP,
+                    enabled = style.edge != SubtitleEdge.None,
+                    hint = L.subtitlesEdgeOpacityHint,
+                    modifier = Modifier.padding(horizontal = ADJUST_PAD),
+                )
             }
+            // What no slider reaches: the video's own black bars (T15).
+            M3Text(L.subtitlesBarsNote, style = M3Theme.typography.bodySmall, color = Tone.muted, modifier = Modifier.padding(horizontal = ADJUST_PAD, vertical = 8.dp))
             SegmentsLabel(L.subtitlesFace)
             Segments(SubtitleFace.entries.map { it.label }, SubtitleFace.entries.indexOf(style.face)) {
                 change(host.subtitleStyleNow().copy(face = SubtitleFace.entries[it]))
@@ -929,9 +1053,14 @@ class TrackPickerFragment : Fragment() {
     @Composable
     private fun Segments(labels: List<String>, selected: Int, onPick: (Int) -> Unit) {
         val segmentTick = com.tmplayer.ui.components.rememberStepTick()
-        SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth().padding(horizontal = ADJUST_PAD).padding(bottom = 12.dp)) {
+        // Equal height (T5): one label that wrapped made its own box taller than its neighbours'.
+        SingleChoiceSegmentedButtonRow(
+            Modifier.fillMaxWidth().padding(horizontal = ADJUST_PAD).padding(bottom = 12.dp)
+                .height(androidx.compose.foundation.layout.IntrinsicSize.Min),
+        ) {
             labels.forEachIndexed { index, label ->
                 SegmentedButton(
+                    modifier = Modifier.fillMaxHeight(),
                     selected = index == selected,
                     onClick = { if (index != selected) segmentTick(); onPick(index) },
                     shape = SegmentedButtonDefaults.itemShape(index, labels.size),
@@ -1029,6 +1158,8 @@ class TrackPickerFragment : Fragment() {
         return buildList {
             Translator.messages.formatter.trackLanguageVariant(format.language)?.let(::add)
             if (format.selectionFlags and C.SELECTION_FLAG_FORCED != 0) add(L.tracksForced)
+            // A file loaded from this device (or remembered from one): a small marker, so it is told from an online or embedded track.
+            if (format.id?.contains("external-") == true && host?.isSubtitleFromDevice(format.label) == true) add(L.tracksFromFile)
             when {
                 format.roleFlags and C.ROLE_FLAG_DESCRIBES_MUSIC_AND_SOUND != 0 -> add("SDH")
                 format.roleFlags and C.ROLE_FLAG_CAPTION != 0 -> add("CC")
@@ -1107,6 +1238,7 @@ class TrackPickerFragment : Fragment() {
         /** Earlier and Later: room for the word beside its arrow in half a phone's width. */
         private val STEP_PADDING = PaddingValues(horizontal = 12.dp, vertical = 8.dp)
         private const val ARG_ONLINE = "online"
+        private const val ARG_FILES = "files"
         private const val TAG = "track_picker"
         private const val BACK_STACK = "track_picker"
 
@@ -1134,14 +1266,16 @@ class TrackPickerFragment : Fragment() {
 
         /**
          * Opens the picker for [trackType] over [container]; with [online] straight on the
-         * subtitles' "Search online" results, which Back then closes.
+         * subtitles' "Search online" results, which Back then closes, or with [files] straight on
+         * the television's file browser, which Back leaves from its volumes.
          */
-        fun show(fm: FragmentManager, container: Int, trackType: Int, online: Boolean = false) {
+        fun show(fm: FragmentManager, container: Int, trackType: Int, online: Boolean = false, files: Boolean = false) {
             if (isOpen(fm) || fm.isStateSaved) return
             val picker = TrackPickerFragment().apply {
                 arguments = Bundle().apply {
                     putInt(ARG_TRACK_TYPE, trackType)
                     putBoolean(ARG_ONLINE, online)
+                    putBoolean(ARG_FILES, files)
                 }
             }
             fm.beginTransaction().add(container, picker, TAG).addToBackStack(BACK_STACK).commit()
@@ -1189,6 +1323,12 @@ internal fun rememberHoldSource(onHold: () -> Unit): HoldSource {
     }
     return holder
 }
+
+/** One press of a television line, or a remote key on an opacity slider (T15). */
+private const val OPACITY_STEP = 10
+
+/** A whole per cent as the language writes it. */
+private fun percent(value: Int): String = L.messages.formatter.scalePercent(value)
 
 private const val HOLD_START_MS = 500L
 private const val HOLD_REPEAT_MS = 250L

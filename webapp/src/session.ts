@@ -8,7 +8,7 @@ import { forgetLinks } from './ui/tgLinks'
 import { wipeAllPicks } from './player/subpicks-db'
 import type { Me } from './tg/types'
 import { activeId, freshBook, saveBook } from './accounts'
-import { attachSignedIn, signOutLast, signOutThisProfile } from './accountFlows'
+import { attachSignedIn, endTelegramSession, signOutLast, signOutThisProfile } from './accountFlows'
 import { markAttention } from './ui/accountBook'
 
 /** undefined while the session is checked, null when signed out. */
@@ -43,7 +43,7 @@ export async function sessionEndedElsewhere() {
     // With other profiles, the picker says this one needs signing in again; the others are untouched.
     if (freshBook().profiles.length > 1) saveBook(markAttention(freshBook(), activeId))
     forgetLinks()
-    await api.logOut().catch(() => {})
+    await endTelegramSession()
     // Its names are in the page's log: they go with the old session, whoever signs in next (WB18).
     clearLogs()
     await clearThumbs().catch(() => {})

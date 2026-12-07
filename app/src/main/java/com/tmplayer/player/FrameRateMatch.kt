@@ -49,7 +49,7 @@ object FrameRateMatch {
     fun apply(surface: Surface?, frameRate: Float) {
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.S) return
         val target = surface?.takeIf { it.isValid } ?: return
-        runCatching {
+        val _ = runCatching {
             target.setFrameRate(
                 FrameRates.forDisplay(frameRate),
                 Surface.FRAME_RATE_COMPATIBILITY_FIXED_SOURCE,

@@ -125,7 +125,7 @@ class SoapClient(
             val status = connection.responseCode
             val stream = if (status in 200..299) connection.inputStream else connection.errorStream
             val body = stream?.use { readCapped(it, connection.contentType) }
-            trace?.let { hear ->
+            val _ = trace?.let { hear ->
                 val headers = connection.headerFields.entries.filter { it.key != null }.joinToString("\n") { "${it.key}: ${it.value.joinToString(", ")}" }
                 runCatching { hear(service.controlUrl, request(service, action, payload), status, "${connection.getHeaderField(0)}\n$headers\n\n${body.orEmpty()}") }
             }
@@ -134,7 +134,7 @@ class SoapClient(
             SoapResult.Failed("The answer was too large")
         } catch (e: IOException) {
             Logger.i(TAG, "$action failed: ${e.message}")
-            trace?.let { hear -> runCatching { hear(service.controlUrl, request(service, action, payload), -1, "No answer: ${e.message}") } }
+            val _ = trace?.let { hear -> runCatching { hear(service.controlUrl, request(service, action, payload), -1, "No answer: ${e.message}") } }
             SoapResult.Failed(e.message ?: "No answer")
         } catch (e: Exception) {
             SoapResult.Failed(e.message ?: "Bad call")

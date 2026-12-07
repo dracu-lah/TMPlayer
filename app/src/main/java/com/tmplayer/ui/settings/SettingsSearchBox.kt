@@ -83,12 +83,14 @@ internal class SettingsNeeds(
         SettingsNeed.PictureInPicture -> pictureInPicture
         SettingsNeed.OnlineSubtitles -> com.tmplayer.online.OnlineSubtitles.available
         SettingsNeed.OnlineMetadata -> com.tmplayer.online.OnlineMetadata.current != null
-        SettingsNeed.Updates -> com.tmplayer.data.Updates.enabled
+        SettingsNeed.Updates -> com.tmplayer.data.Updates.visible
+        SettingsNeed.UpdateFeed -> com.tmplayer.data.Updates.enabled
         SettingsNeed.AutoInstall -> com.tmplayer.data.Updates.enabled && com.tmplayer.data.AutoUpdater.supported
         SettingsNeed.CrashReports -> com.tmplayer.data.CrashReports.available
         SettingsNeed.LogInbox -> logInbox
         SettingsNeed.LauncherPlayNext -> playNext
         SettingsNeed.LauncherChannels -> channels
+        SettingsNeed.StoreBilling -> com.tmplayer.data.Store.billing.let { it.active && it.state.value.offered }
         // What the viewer has (favourites to clear, a PIN to change): the row is not always there
         // to be taken to, so the search leaves it out.
         SettingsNeed.State -> false

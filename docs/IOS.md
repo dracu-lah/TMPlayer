@@ -450,21 +450,47 @@ commit. `check --published` on a copy of the file is the last step before a hand
 
 ### Pictures for the source
 
-`iosApp/screenshots/iphone/` (1320x2868, the 6.9 inch iPhone) and `iosApp/screenshots/ipad/`
-(2064x2752, the 13 inch iPad) hold six pictures each, `01-home.png` to `06-settings.png`: Home, a
-chat's video grid, a video's page, the player, Downloads and Settings, dark. **They are Compose
-renders at iOS sizes, not simulator captures.** TMPlayer's screens are shared Compose, so
-`scripts/ios-store-pictures.py` draws the real ones from the Android promo build (`app/src/promo`,
-the demo library only: invented videos, no account) on an emulator whose display is set to the
-iPhone's or iPad's size and density, with the system bars hidden. Fonts, the keyboard and the iOS
-chrome are Android's, so a Mac capture (`-promo`, "Building and running") should replace them when one
-is available. They are PNG, never recompressed (AltStore reads PNG and JPEG only;
-[docs/agents/screenshots.md](agents/screenshots.md)). To redo them:
+`iosApp/screenshots/iphone/` holds six pictures at 1320x2868 (the 6.9 inch iPhone class) and
+`iosApp/screenshots/ipad/` four at 2752x2064 (the 13 inch iPad class, landscape); App Store Connect
+takes both sizes, and the source carries each picture's width and height. They are **styled store
+pictures in Apple's own manner** (2026-12-07, the plan in `design/store-references/ANALYSIS.md`):
+a flat F2F2F2, black or brand blue ground, a caption of a bold and a regular line, and a vector
+iPhone (Dynamic Island, 9:41) or landscape iPad Pro drawn around a real capture; one bare full-bleed
+screen per device. The order is the file names, `01-hook` first (only the first three show in
+search):
+
+| | iPhone | iPad |
+| --- | --- | --- |
+| 01 | `01-hook`: photo hook, "Every video, ready to play." | `01-hook`: photo hook, the same caption |
+| 02 | `02-library`: "Every chat, a library." F2F2F2 | `02-home`: "All your videos. One home." F2F2F2 |
+| 03 | `03-plays`: "Tap, and it plays." black | `03-series`: "Every season, in order." black |
+| 04 | `04-home`: bare Home | `04-player`: bare player |
+| 05 | `05-subtitles`: brand blue, left caption | |
+| 06 | `06-screens`: "Phone. Tablet. TV. Computer." | |
+
+**The hook waits for a photo.** Each `01-hook` is one black and white photo of a hand holding the
+device, made by the owner in Gemini from `design/ios-art/PROMPTS.md` and saved as
+`design/ios-art/out/hook-iphone.png` and `hook-ipad.png`. The renderer keys out the photo's chroma
+green screen and lays our capture onto it; until the file exists the hook draws a black fallback
+(the drawn device on black under the same caption).
+
+**The captures are Compose renders at iOS sizes, not simulator captures.** TMPlayer's screens are
+shared Compose, so `scripts/ios-store-pictures.py` takes the real ones from the Android promo build
+(`app/src/promo`, the demo library only: invented videos, no account, the "New" badge off) on an
+emulator whose display is set to the iPhone's or iPad's size and density, with the system bars
+hidden, into `build/ios-shots/`. `design/ios-art/tools/render.py` then draws each picture with
+Chromium (`design/ios-art/src/shots.js` lists them). Fonts and the in-app chrome are Android's, so a
+Mac capture (`-promo`, "Building and running") should replace the raw captures when one is available.
+They are PNG at the size drawn, never recompressed, alpha dropped losslessly (AltStore reads PNG and
+JPEG only, App Store Connect takes no alpha; [docs/agents/screenshots.md](agents/screenshots.md)).
+Review gallery: `design/ios-art/index.html`; the honest review: `design/ios-art/review.md`. To redo
+them:
 
 ```sh
 ./gradlew :app:assemblePromo -PpromoShots
 emulator -avd tmplayer_promo -port 5558 -no-window -no-audio -gpu host -no-snapshot-load  # in the background
 python3 -I scripts/ios-store-pictures.py --serial emulator-5558 --apk app/build/outputs/apk/promo/app-promo.apk
+python3 -I design/ios-art/tools/render.py            # or: render.py iphone-01 ipad-01 after a new photo
 python3 -I iosApp/release/altstore_source.py screenshots --repo dracu-lah/TMPlayer
 ```
 
@@ -518,13 +544,13 @@ Audit of 2026-11-17, made on Linux by reading the sources; the floor itself is u
   used. Kotlin/Native's own minimum for the compiled klibs is lower than every floor considered here.
   Compose Multiplatform's own minimum for iOS and MPVKit's (its `Package.swift`, resolved only on a
   Mac) are **unverified here**: check both when the trial below runs.
-- **The blocker is TDLib, not Swift.** tdl-coroutines 15.0.0 (`gradle/libs.versions.toml`, `tdl`)
-  ships TDLib built for iOS 26.4. `project.yml` says why the floor sits there: linking it into an app
-  for an older iOS only trades the linker's warning for crashes on those devices. A lower floor needs
-  a TDLib built for it: an older tdl-coroutines release (find the newest built for a lower minimum
-  with `vtool -show-build` on its framework, `minos`), or TDLib built from its sources for
-  `-miphoneos-version-min=17.0` (TDLib's `example/ios` build scripts, on a Mac), then published or
-  vendored the way tdl-coroutines is used.
+- **TDLib no longer holds the floor (2026-12-05).** tdl-coroutines 15.0.0 shipped TDLib built for
+  iOS 26.4, which is why `project.yml` set the floor there: linking it into an app for an older iOS
+  only trades the linker's warning for crashes on those devices. 17.0.0 (`gradle/libs.versions.toml`,
+  `tdl`; upstream's #164 set iOS 15 as the minimum from 16.0.0) ships it built for iOS 15.0: read on
+  Linux from the `LC_BUILD_VERSION` of every object in `libtdcore.a` inside its cinterop klib (390 of
+  390 say 15.0; 15.0.0's said 26.4). The floor stays 26.4 until a Mac runs steps 1, 3 and 4 below
+  (step 2 only needs `vtool -show-build` on the linked framework to confirm the 15.0).
 
 ### Why 17.0
 
@@ -595,7 +621,7 @@ into TMPlayer's current code by hand.
 | 14 | Its README, privacy page and issue template | issue template adapted as `.github/ISSUE_TEMPLATE/apple_bug_report.yml`; the rest is TMPlayer's own |
 | 15 | Lists stopped short above the home indicator | variant: `AboutScreen.kt`, `SettingsScreen.kt`, `PhoneBrowse.kt`, `BrowseScreen.kt`; `ios/src/iosMain/.../ios/HomeIndicator.kt` |
 | 15 | A downloaded video waited for the sign in | `Td.awaitAnySession` (shared), variant: `PlayerActivity.kt` (iOS only) |
-| 15 | Promo names made plain for screenshots | variant `iosPromo`; `ios/src/iosMain/.../ios/PromoNames.kt`, `PromoPictures.kt` |
+| 15 | Promo names made plain for screenshots | the shared demo library (`app/src/promo/shared/.../PromoCatalog.kt`) now names its files plainly on every platform (2026-12-07), so `PromoNames.kt` is gone; variant `iosPromo` keeps `PromoPictures.kt` |
 
 Also from the port, for every platform: the browser's three-letter language codes moved to
 `core/src/pureMain/.../i18n/ThreeLetterCodes.kt`, shared with iOS.
@@ -604,8 +630,8 @@ Also from the port, for every platform: the browser's three-letter language code
 
 Found while bringing the port over; fixed ones are listed under the next heading.
 
-- **iOS 26.4 or later only.** tdl-coroutines 15.0.0 ships TDLib built for iOS 26.4; lower the
-  deployment target only with TDLib binaries built for an older iOS.
+- **iOS 26.4 or later only.** tdl-coroutines 15.0.0 shipped TDLib built for iOS 26.4; 17.0.0's is
+  built for iOS 15.0, so the floor can come down once a Mac run confirms it ("Steps, in order").
 - **CI covers the Kotlin compile, not the link.** A change to `app/` or `core/` that uses an API no
   stand-in has fails `apple-ci.yml`'s Linux job before merge. Linking the framework, the Xcode
   build and the Swift tests run only when the repository variable `APPLE_MAC_CI` is `true`, and a Mac
@@ -733,7 +759,8 @@ Skipped in the import (2026-11-17): none of this can be done or checked on Linux
   - `altstore://source?url=` and `sidestore://source?url=` opening the right app from a web page.
   - iPhone and iPad pictures in `iosApp/screenshots/iphone` and `/ipad`: they are Compose renders at
     iOS sizes, not seen on an iPhone or iPad. Check that AltStore and SideStore load them from their
-    raw addresses once on `main` (the sizes in the source), and replace them with simulator captures.
+    raw addresses once on `main` (the sizes in the source), that the landscape iPad pictures show
+    well there, and replace the raw captures with simulator captures.
   - Installing the IPA with Sideloadly and LiveContainer (the app's sound with the screen locked and
     TDLib's storage under LiveContainer).
   - The lower-iOS trial (`min_ios`) and everything in "Lowering the minimum iOS", which needs a TDLib

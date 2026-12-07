@@ -101,7 +101,10 @@ class TvPagesRenderTest(private val screen: String) {
     }
 }
 
-/** The same pages on a 960 x 540 pixel panel (density 1.0). */
+/**
+ * The same pages on a 960 x 540 pixel panel (density 1.0), except history, lists, tvSearch and about: their
+ * labels are the same shared components as the other pages, and the 1920 x 1080 run above checks them.
+ */
 @RunWith(ParameterizedRobolectricTestRunner::class)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 @Config(sdk = [35], qualifiers = "w960dp-h540dp-land-television-night-mdpi")
@@ -110,7 +113,8 @@ class TvPagesRender540Test(private val screen: String) {
     companion object {
         @JvmStatic
         @ParameterizedRobolectricTestRunner.Parameters(name = "{0}")
-        fun screens(): List<Array<Any>> = TvPagesRenderTest.screens()
+        fun screens(): List<Array<Any>> =
+            TvPagesRenderTest.screens().filterNot { it[0] in setOf("history", "lists", "tvSearch", "about") }
     }
 
     @get:Rule

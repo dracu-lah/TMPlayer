@@ -107,6 +107,9 @@ class OnlineMetadata(
     /** Trailers in TMPlayer's own player ([MetaSettings.trailersInApp]), or in the YouTube app and the browser. */
     fun setTrailersInApp(value: Boolean) = store.update { it.copy(trailersInApp = value) }
 
+    /** Search reads the viewer's own chats alone ([MetaSettings.searchOnlyMine]): no online titles, no Where to watch. */
+    fun setSearchOnlyMine(value: Boolean) = store.update { it.copy(searchOnlyMine = value) }
+
     /** What the player does at [group]'s stretches: ask, skip by itself, or leave them alone. */
     fun setSkipMode(group: SkipGroup, mode: SkipMode) = store.update { it.copy(skipModes = it.skipModes.with(group, mode)) }
 
@@ -612,7 +615,11 @@ class OnlineMetadata(
                 if (reply is MetaReply.Failed && reply.code == 404) {
                     // A number no season of a TMDB show reaches is an anime counted straight through
                     // ("Show 123.mkv" with nothing to say so): the same title asked of AniList finds the run.
-                    return (if (number > ABSOLUTE_FROM) absoluteFallback(query, season, number) else null) to true
+                    val absolute = if (number > ABSOLUTE_FROM) absoluteFallback(query, season, number) else null
+                    if (absolute != null) return absolute to true
+                    // Issue 31: a chat that counts straight through ("S02E13" for the second season's
+                    // first) asks TMDB for an episode it does not have; its seasons place the number.
+                    return placedEpisode(show, season, number)
                 }
                 trouble(MetaProvider.Tmdb, reply, key)?.let { return null to false }
                 var episode = (reply as MetaReply.Ok).value
@@ -1508,6 +1515,24 @@ class OnlineMetadata(
     private fun partial(source: AnimeEpisodes.Source, got: List<MetaEpisode>, expected: Int?): AnimePart =
         AnimePart(got.takeIf { it.isNotEmpty() }?.let { AnimeEpisodes.fromNumbered(source, it) }, false)
 
+    /**
+     * Episode [number] of the chat's [season] of a TMDB show, where TMDB has no such episode because
+     * the number runs on from the season before ([EpisodeNumbering]): the name, picture and words of
+     * the episode it stands for, under the file's own season and number so [EpisodeNames.named]
+     * takes it. Null with a final answer when the number is no place in TMDB's seasons; not final
+     * while TMDB's seasons or that season's list could not be had.
+     */
+    private suspend fun placedEpisode(show: MetaInfo, season: Int, number: Int): Pair<MetaEpisode?, Boolean> {
+        if (season < 1) return null to true
+        val layout = providerExtras(show)?.seasonList ?: return null to false
+        // Only a number past the season's own count is placed: within it TMDB had the answer.
+        if (layout.firstOrNull { it.number == season }?.let { number > it.episodeCount } != true) return null to true
+        val at = EpisodeNumbering.place(season, number, listOf(number), layout)?.takeIf { it != season to number } ?: return null to true
+        val list = season(show, at.first) ?: return null to false
+        val episode = list.firstOrNull { it.number == at.second } ?: return null to true
+        return episode.copy(season = season, number = number) to true
+    }
+
     /** The guide's name for episode [number] of a TMDB show that has no such episode, found through AniList; null when it is no anime. */
     private suspend fun absoluteFallback(query: MetaQuery, season: Int, number: Int): MetaEpisode? {
         val anime = (lookup(query.showOnly().copy(anime = true)) as? MetaResult.Found)?.info?.takeIf { animeShow(it) } ?: return null
@@ -1623,7 +1648,7 @@ class OnlineMetadata(
         warmLogos()
         if (!store.now.enabled) return
         listOf("https://api.themoviedb.org/3/", "https://image.tmdb.org/t/p/w92/").forEach { url ->
-            runCatching { http.send(HttpRequest("HEAD", url, mapOf("User-Agent" to userAgent))) }
+            val _ = runCatching { http.send(HttpRequest("HEAD", url, mapOf("User-Agent" to userAgent))) }
         }
     }
 

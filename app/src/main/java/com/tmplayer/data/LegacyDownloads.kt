@@ -72,9 +72,9 @@ class LegacyDownloads(
                     DownloadFiles.safeName(record.title, source.name),
                 )
                 settings.setDownloadPath(record.chatId, record.messageId, target.absolutePath)
-                runCatching { settings.forgetCachedVideo(record.chatId, record.messageId) }
+                val _ = runCatching { settings.forgetCachedVideo(record.chatId, record.messageId) }
                 // Only for the profile whose file it is (HX88).
-                if (runCatching { OwnedSessions.ensure() }.isSuccess) runCatching { td.deleteFile(fileId) }
+                if (runCatching { OwnedSessions.ensure() }.isSuccess) { val _ = runCatching { td.deleteFile(fileId) } }
                 moved++
             } catch (_: IOException) {
                 failed++
@@ -98,7 +98,7 @@ class LegacyDownloads(
                 )
             }
         }
-        if (failed == 0) runCatching { settings.markDownloadsMigrated() }
+        if (failed == 0) { val _ = runCatching { settings.markDownloadsMigrated() } }
         return Result(moved = moved, partial = partial, failed = failed)
     }
 

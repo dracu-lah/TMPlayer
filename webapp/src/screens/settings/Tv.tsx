@@ -13,6 +13,7 @@ import { TmdbCredit, TvPanel, TvSwitch } from '../../ui/SettingsParts'
 import { rowFor, type PageId } from '../../ui/settingsMap'
 import { AboutNews, rowDomId } from '../SettingsFind'
 import { HOME_SWITCHES, HomeOrder } from './Home'
+import { SizeLimitsTv } from './SizeLimits'
 import { LanguageBlock } from './Language'
 import { Rewind, TvMsone } from './Playback'
 import { SignOut } from './SignOut'
@@ -179,6 +180,7 @@ export function TvSettings() {
                         </For>
                         <p class="muted small">{t('settings.home_follows_added')}</p>
                         <HomeOrder />
+                        <SizeLimitsTv />
                         <TvPanel title={t('browse.clear_history')} id="history-label" anchor={rowDomId('clear_history')}>
                             <p class="muted small">{t('browse.clear_history_detail')}</p>
                             <button class="outline-button" style={{ 'align-self': 'start' }} type="button" aria-labelledby="history-label" onClick={() => void clearHistoryWithUndo()}>
@@ -189,6 +191,8 @@ export function TvSettings() {
                             <TmdbCredit />
                         </TvSwitch>
                         <TvSwitch id="trailers" row="trailers_in_app" title={t('metadata.trailers_in_app')} on={settings().trailersInApp} onText={t('metadata.trailers_in_app_detail')} offText={t('metadata.trailers_in_app_detail')} onPick={(on) => setSetting('trailersInApp', on)} />
+                        <TvSwitch id="group-versions" row="group_versions" title={t('settings.home_group_versions')} on={settings().groupVersions} onText={t('settings.home_group_versions_on')} offText={t('settings.home_group_versions_off')} onPick={(on) => setSetting('groupVersions', on)} />
+                        <TvSwitch id="search-only-mine" row="search_only_mine" title={t('metadata.search_only_mine')} on={settings().searchOnlyMine} onText={t('metadata.search_only_mine_on')} offText={t('metadata.search_only_mine_off')} onPick={(on) => setSetting('searchOnlyMine', on)} />
                     </Match>
                     <Match when={page() === 'help'}>
                         <TvPanel title={t('feedback.title')} id="feedback-label" anchor={rowDomId('report_problem')}>

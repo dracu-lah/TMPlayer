@@ -149,7 +149,7 @@ the reference test devices, and the version pins that are not free choices.
 - **Help and chat:** the [Telegram group](https://t.me/tmplayer_chat) or
   [GitHub Discussions](https://github.com/dracu-lah/TMPlayer/discussions). Bugs go in
   [Issues](https://github.com/dracu-lah/TMPlayer/issues); security reports follow [SECURITY.md](SECURITY.md).
-- **Chip in:** TMPlayer has no ads of our own (Telegram's sponsored messages appear in public channels, as Telegram requires) and no paid tier. If it helps you,
+- **Chip in:** TMPlayer has no ads of our own (Telegram's sponsored messages appear in public channels, as Telegram requires) and no paid tier: the optional Google Play Supporter purchase locks nothing and does not hide Telegram's sponsored messages. TMPlayer never sends, forwards, joins or marks anything read in your Telegram; what it does write is on [the privacy page](https://tmplayer.org/privacy/). If it helps you,
   [sponsor it on GitHub](https://github.com/sponsors/dracu-lah) or
   [buy me a coffee](https://buymeacoffee.com/nevil.dev). Either way, a star helps the next person trust it.
 - **Email:** [hello@tmplayer.org](mailto:hello@tmplayer.org).

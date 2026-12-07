@@ -14,6 +14,7 @@ import com.tmplayer.data.ContentProtection
 import com.tmplayer.data.DeviceForm
 import com.tmplayer.data.EpisodeNeighbours
 import com.tmplayer.data.EpisodeTag
+import com.tmplayer.data.EpisodeVersions
 import com.tmplayer.data.FormatFacts
 import com.tmplayer.data.Fuzzy
 import com.tmplayer.data.GlobalSearch
@@ -187,6 +188,9 @@ fun shelfView(
         "hiddenByFilter" to (led.size - faceted.shown.size),
         "unknown" to faceted.unknown,
         "languages" to VideoFaceting.languagesIn(led, keep = parsed.language).toTypedArray(),
+        "videos" to split.kept.size,
+        "seconds" to split.kept.sumOf { it.durationSec.coerceAtLeast(0).toLong() }.toDouble(),
+        "unlengthed" to split.kept.count { it.durationSec <= 0 },
     )
 }
 
@@ -338,14 +342,13 @@ fun sizeLimits(): SizeLimits = plain(
     "defaultMin" to SizeFilter.DEFAULT_MIN.toDouble(),
     "defaultMax" to SizeFilter.DEFAULT_MAX.toDouble(),
     "clipMin" to SizeFilter.CLIP_MIN.toDouble(),
-    "homeMin" to SizeFilter.HOME_MIN.toDouble(),
     "oldDefaultMin" to SizeFilter.OLD_DEFAULT_MIN.toDouble(),
 )
 
-/** A stored minimum read as the apps read it: nothing, zero and the old 400 MB default are 0. */
+/** A stored minimum read as the apps read it: nothing and the old 400 MB default are 50 MB, 0 is Any size. */
 fun sizeEffectiveMin(stored: Double?): Double = SizeFilter.effectiveMin(stored?.toLong()).toDouble()
 
-/** Home's floor for a viewer's minimum: its own 50 MB, or a higher custom floor. */
+/** Home's floor for a viewer's minimum: the same as the chats' (Home follows the setting, 2026-12-06). */
 fun sizeHomeMin(minBytes: Double): Double = SizeFilter.homeMin(minBytes.toLong()).toDouble()
 
 /** Whether a file of [bytes] passes; an unknown size (0) always does, the top means no limit. */
@@ -357,6 +360,42 @@ fun sizeRange(minBytes: Double, maxBytes: Double): String = SizeFilter.describe(
 
 /** "50 MB", "1.5 GB", as the apps label a size limit. */
 fun sizeLabel(bytes: Double): String = SizeFilter.label(bytes.toLong())
+
+/**
+ * The Video size limits rows as the apps have them: each choice with its words ("Any size", "50 MB",
+ * "No limit"), the value now set, and the plain line saying what is left out. A stored value the lists
+ * lack is among them, so a row never shows a value it cannot show.
+ */
+fun sizeChoices(minBytes: Double, maxBytes: Double): SizeChoices {
+    val min = SizeFilter.effectiveMin(minBytes.toLong())
+    val max = SizeFilter.effectiveMax(maxBytes.toLong())
+    return plain(
+        "mins" to SizeFilter.minChoices(min).map { plain<SizeChoice>("bytes" to it.toDouble(), "label" to SizeFilter.minLabel(it)) }.toTypedArray(),
+        "maxs" to SizeFilter.maxChoices(max).map { plain<SizeChoice>("bytes" to it.toDouble(), "label" to SizeFilter.maxLabel(it)) }.toTypedArray(),
+        "min" to min.toDouble(),
+        "max" to max.toDouble(),
+        "line" to SizeFilter.hiddenLine(min, max),
+    )
+}
+
+/**
+ * A request for [bytes] as the smallest video shown (the largest now in force is [maxBytes]): what to
+ * store (`stored`, 0 for Any size) and, when refused, the plain sentence (`refusal`, empty otherwise).
+ */
+fun sizeCheckMin(bytes: Double, maxBytes: Double): SizeCheckResult {
+    val check = SizeFilter.checkMin(bytes.toLong(), SizeFilter.effectiveMax(maxBytes.toLong()))
+    return plain("stored" to (check.stored ?: 0L).toDouble(), "refusal" to (check.refusal ?: ""))
+}
+
+/** The same for the largest video shown against the smallest now in force; `stored` is the top for No limit. */
+fun sizeCheckMax(bytes: Double, minBytes: Double): SizeCheckResult {
+    val check = SizeFilter.checkMax(bytes.toLong(), SizeFilter.effectiveMin(minBytes.toLong()))
+    return plain("stored" to (check.stored ?: SizeFilter.CEILING).toDouble(), "refusal" to (check.refusal ?: ""))
+}
+
+/** What the "Hide small clips" switch writes when pressed, as a [sizeCheckMin] result. */
+fun sizeClipSwitch(storedMin: Double, maxBytes: Double, on: Boolean): SizeCheckResult =
+    sizeCheckMin(SizeFilter.clipSwitchFloor(storedMin.toLong(), on).toDouble(), maxBytes)
 
 /**
  * The chats Home reads (HomeRows.homeChats): the starred ones, Saved Messages, the first pinned
@@ -534,6 +573,7 @@ fun archive(fileName: String, mimeType: String?): Archive? {
     return plain(
         "kind" to kind.label,
         "volume" to volume,
+        "badge" to (Archives.badge(fileName) ?: Archives.label(kind)),
         "reason" to Archives.reason(
             ArchiveFile(0, 0, 0, fileName, 0, 0, kind, volume = volume, locked = Archives.looksLocked(fileName)),
         ),
@@ -651,6 +691,7 @@ private fun tile(entry: ShelfEntry): ShelfTile = when (entry) {
             "piecesFirstMissing" to (report?.firstMissing ?: 0),
             "piecesPlayable" to (report?.playable ?: 0),
             "extra" to item.extra?.name,
+            "badge" to Archives.badge(item),
             "seasons" to emptyArray<WebSeason>(),
             "packs" to emptyArray<WebPack>(),
         )
@@ -670,6 +711,7 @@ private fun show(key: String, series: Series): ShelfTile = plain(
     "piecesFirstMissing" to 0,
     "piecesPlayable" to 0,
     "extra" to null,
+    "badge" to null,
     "seasons" to series.seasons.map { season ->
         plain<WebSeason>(
             "number" to season.number,
@@ -859,6 +901,30 @@ fun habitNoted(habit: String?, height: Int?): String = QualityHabit.decode(habit
  */
 fun versionCount(copies: Array<Video>): Int =
     if (copies.size < 2) 1 else VideoCopies.distinctFiles(copies.map(::toItem), null).size.coerceAtLeast(1)
+
+/**
+ * The quality versions of one episode ([copies]: every file of it, [WebEpisode.copies]), best first
+ * as the apps' picker lists them (height, bitrate, size: [EpisodeVersions.byQuality]), each with
+ * its label. The same file posted twice is one version. Empty for no copies. The null gate is on
+ * purpose, as in [versionCount].
+ */
+fun episodeVersions(copies: Array<Video>): Array<WebVersion> =
+    EpisodeVersions.ordered(copies.map(::toItem), null).map { version ->
+        plain<WebVersion>(
+            "id" to version.item.id,
+            "label" to version.label,
+            "height" to version.height,
+            "otherLanguage" to version.otherLanguage,
+        )
+    }.toTypedArray()
+
+/**
+ * Where version B of an episode resumes from the place [positionMs] saved in version A: the same
+ * moment where the lengths (seconds) match within 1.5% or 20 s, else null, and B starts from its own
+ * place ([EpisodeVersions.carried]).
+ */
+fun episodeCarry(positionMs: Double, fromSec: Double, toSec: Double): Double? =
+    EpisodeVersions.carried(positionMs.toLong(), fromSec.toInt(), toSec.toInt())?.toDouble()
 
 // ---- the chat's language as a hint for the poster lookup (HX24) -----------------------------------
 
@@ -1223,7 +1289,7 @@ fun topicHits(chatId: Double, chatTitle: String, topics: Array<WebTopic>, query:
 /** [hits] best first, one per chat and topic, at most the budget's ([TopicSearch.rank]); [chatOrder] is the chat list's order, by id. */
 fun topicRank(hits: Array<WebTopicHit>, chatOrder: Array<Double>): Array<WebTopicHit> {
     val order = HashMap<Long, Int>()
-    chatOrder.forEachIndexed { i, id -> order.getOrPut(id.toLong()) { i } }
+    chatOrder.forEachIndexed { i, id -> val _ = order.getOrPut(id.toLong()) { i } }
     return TopicSearch.rank(hits.map(::hitFrom), order).map(::hitOf).toTypedArray()
 }
 

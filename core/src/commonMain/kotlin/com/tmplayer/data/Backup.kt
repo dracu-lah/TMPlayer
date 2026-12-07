@@ -150,6 +150,7 @@ object Backups {
         "controls_timeout_ms" to Kind.LONG,
         "detail_first" to Kind.BOOL,
         "series_only_mine" to Kind.BOOL,
+        "group_episode_versions" to Kind.BOOL,
         "compact_nav" to Kind.BOOL,
         "double_tap_ms" to Kind.LONG,
         "download_before_playing" to Kind.BOOL,
@@ -217,9 +218,11 @@ object Backups {
         "subtitle_bold" to Kind.BOOL,
         "subtitle_box" to Kind.BOOL,
         "subtitle_box_level" to Kind.TEXT,
+        "subtitle_box_percent" to Kind.LONG,
         "subtitle_colour" to Kind.TEXT,
         "subtitle_colour_rgb" to Kind.LONG,
         "subtitle_edge" to Kind.TEXT,
+        "subtitle_edge_percent" to Kind.LONG,
         "subtitle_face" to Kind.TEXT,
         "subtitle_mode" to Kind.TEXT,
         "subtitle_position" to Kind.TEXT,
@@ -232,6 +235,10 @@ object Backups {
         "ui_scale" to Kind.TEXT,
         "update_notify" to Kind.BOOL,
         "video_decoder" to Kind.TEXT,
+        // How video lists are drawn travels with the other look settings (ui_scale, compact_nav).
+        "video_layout" to Kind.TEXT,
+        // The television's cover size (CoverSize): a look setting like the two above; a name this build lacks reads as Normal.
+        "tv_cover_size" to Kind.TEXT,
         // The default player is checked against what is installed when it is used, so a package
         // this phone lacks asks again instead of failing (PlayerChoice, ExternalPlay.plan).
         "default_player" to Kind.TEXT,
@@ -244,6 +251,7 @@ object Backups {
         "playback_stats" to Kind.BOOL,
         "video_scale" to Kind.TEXT,
         "volume_boost" to Kind.BOOL,
+        "volume_warning" to Kind.BOOL,
         "watch_next" to Kind.BOOL,
         "wifi_only_downloads" to Kind.BOOL,
     )
@@ -297,7 +305,7 @@ object Backups {
         createdAt = createdAt,
         appVersion = appVersion,
         settings = settings.filter { (name, value) -> SETTINGS[name]?.let { fits(value, it) } == true },
-        metadata = mapOf("enabled" to metadata.enabled, "skip_times" to metadata.skipTimes, "trailers_in_app" to metadata.trailersInApp),
+        metadata = mapOf("enabled" to metadata.enabled, "skip_times" to metadata.skipTimes, "trailers_in_app" to metadata.trailersInApp, "search_only_mine" to metadata.searchOnlyMine),
         favourites = favouritesOf(settings),
         recentSearches = RecentSearches.decode(settings[RECENT_SEARCHES] as? String),
         memory = settings.filter { (name, value) -> memoryKind(name)?.let { fits(value, it) } == true },
@@ -447,7 +455,7 @@ object Backups {
         val settings = valuesOf(root.optJSONObject("settings")) { name -> SETTINGS[name] }
         val metaJson = root.optJSONObject("metadata")
         val metadata = buildMap {
-            for (name in listOf("enabled", "skip_times", "trailers_in_app")) {
+            for (name in listOf("enabled", "skip_times", "trailers_in_app", "search_only_mine")) {
                 (metaJson?.opt(name) as? Boolean)?.let { put(name, it) }
             }
         }
@@ -572,6 +580,7 @@ object Backups {
             backup.metadata["enabled"]?.let { it != metadata.enabled },
             backup.metadata["skip_times"]?.let { it != metadata.skipTimes },
             backup.metadata["trailers_in_app"]?.let { it != metadata.trailersInApp },
+            backup.metadata["search_only_mine"]?.let { it != metadata.searchOnlyMine },
         ).count { it == true }
         return RestorePlan(
             backup = backup,
@@ -685,6 +694,7 @@ object Backups {
         enabled = backup.metadata["enabled"] ?: current.enabled,
         skipTimes = backup.metadata["skip_times"] ?: current.skipTimes,
         trailersInApp = backup.metadata["trailers_in_app"] ?: current.trailersInApp,
+        searchOnlyMine = backup.metadata["search_only_mine"] ?: current.searchOnlyMine,
         // Off in a backup was chosen on the device that wrote it, so a restore does not ask again.
         offByChoice = current.offByChoice || backup.metadata["enabled"] == false,
     )

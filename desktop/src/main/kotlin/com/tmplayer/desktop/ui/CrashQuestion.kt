@@ -29,10 +29,10 @@ fun CrashQuestionHost(settings: SettingsStore) {
         onSend = { always ->
             Background.scope.launch(Dispatchers.IO) {
                 if (always) {
-                    runCatching { settings.setCrashReports(true) }
-                    runCatching { DesktopCrashReports.start(true) }
+                    val _ = runCatching { settings.setCrashReports(true) }
+                    val _ = runCatching { DesktopCrashReports.start(true) }
                 }
-                runCatching { DesktopCrashReports.sendPending() }
+                val _ = runCatching { DesktopCrashReports.sendPending() }
             }
         },
         onDismiss = { DesktopCrashReports.discardPending() },

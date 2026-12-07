@@ -53,7 +53,7 @@ class LinuxSessionBusLiveTest {
         val monitor = ProcessBuilder("gdbus", "monitor", "--session", "--dest", session.busName)
             .redirectErrorStream(true).start()
         val captured = StringBuffer()
-        val reader = Thread { runCatching { monitor.inputStream.bufferedReader().forEachLine { captured.appendLine(it) } } }
+        val reader = Thread { val _ = runCatching { monitor.inputStream.bufferedReader().forEachLine { captured.appendLine(it) } } }
             .apply { isDaemon = true; start() }
         Thread.sleep(500) // let the monitor subscribe before anything is sent
         try {

@@ -15,6 +15,6 @@ import androidx.compose.runtime.LaunchedEffect
 @Composable
 fun AnnounceOnce(text: String) {
     LaunchedEffect(text) {
-        if (text.isNotBlank()) runCatching { platformAnnounce(text) }
+        if (text.isNotBlank()) { val _ = runCatching { platformAnnounce(text) } }
     }
 }

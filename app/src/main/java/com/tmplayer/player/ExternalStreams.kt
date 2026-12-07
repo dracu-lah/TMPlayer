@@ -115,8 +115,8 @@ object ExternalStreams {
         val s = stream
         stream = null
         returnedAt = 0L
-        if (s != null) runCatching { s.close() }
-        runCatching { context.applicationContext.stopService(Intent(context.applicationContext, ExternalStreamService::class.java)) }
+        if (s != null) { val _ = runCatching { s.close() } }
+        val _ = runCatching { context.applicationContext.stopService(Intent(context.applicationContext, ExternalStreamService::class.java)) }
     }
 }
 
@@ -153,17 +153,33 @@ class ExternalStreamService : Service() {
 
     override fun onBind(intent: Intent?): IBinder? = null
 
+    /**
+     * startForegroundService() promises a startForeground within seconds, and a service that is
+     * created and then stopped before onStartCommand (a close racing the start, a profile switch)
+     * broke the promise and ended the app (Sentry TMPLAYER-ANDROID-4T, Android 13). So the
+     * notification goes up here, before anything else can stop the service.
+     */
+    override fun onCreate() {
+        super.onCreate()
+        enterForeground()
+    }
+
+    private fun enterForeground(): Boolean {
+        PlaybackService.ensureChannel(this)
+        return runCatching {
+            val note = notification()
+            com.tmplayer.data.ProfileNotifications.foreground(this, NOTIFICATION_ID, note, com.tmplayer.data.ProfileNotifications.Kind.Ongoing, ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PLAYBACK, owner)
+        }.onFailure { Log.w(TAG, "Not allowed into the foreground", it) }.isSuccess
+    }
+
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
+        // Before the Stop check: a start that only stops still owes its startForeground.
+        val foreground = enterForeground()
         if (intent?.action == ACTION_STOP) {
             ExternalStreams.close(this)
             stopSelf()
             return START_NOT_STICKY
         }
-        PlaybackService.ensureChannel(this)
-        val foreground = runCatching {
-            val note = notification()
-            com.tmplayer.data.ProfileNotifications.foreground(this, NOTIFICATION_ID, note, com.tmplayer.data.ProfileNotifications.Kind.Ongoing, ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PLAYBACK, owner)
-        }.onFailure { Log.w(TAG, "Not allowed into the foreground", it) }.isSuccess
         if (!foreground) {
             // startForegroundService() promised a foreground within seconds; leaving instead of
             // idling keeps the platform from killing the app over the broken promise.

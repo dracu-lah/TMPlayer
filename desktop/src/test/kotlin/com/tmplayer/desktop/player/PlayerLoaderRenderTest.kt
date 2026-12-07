@@ -16,6 +16,7 @@ import com.tmplayer.ui.player.loaderWords
 import com.tmplayer.ui.theme.TmMaterialTheme
 import org.jetbrains.skia.EncodedImageFormat
 import org.jetbrains.skia.Image as SkImage
+import com.tmplayer.desktop.assumeShots
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -41,6 +42,7 @@ class PlayerLoaderRenderTest {
 
     @Test
     fun loaderAtEverySize() {
+        assumeShots()
         val backdrop = art("promo_bbb_backdrop")
         val poster = art("promo_bbb_poster")
         // Scores made up but for TMDB's, as the metadata fixture's.
@@ -82,6 +84,7 @@ class PlayerLoaderRenderTest {
     /** The sheet once nothing has arrived for the opening: why, Try again, Download first, Back. */
     @Test
     fun stalledOpeningSaysWhyAndOffersAWayOn() {
+        assumeShots()
         val item = com.tmplayer.data.MediaItem(
             chatId = 2, messageId = 1, fileId = 7, title = "Big Buck Bunny", sizeBytes = 300L * 1024 * 1024,
             durationSec = 600, mimeType = "video/mp4", thumbnailFileId = 0, miniThumbnail = null, date = 0,
@@ -102,6 +105,7 @@ class PlayerLoaderRenderTest {
                             onRetry = {},
                             onDownloadFirst = {},
                             stalledOverride = true,
+                            onNudge = {},
                         )
                     }
                 }

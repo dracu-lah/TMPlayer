@@ -8,6 +8,8 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.LazyGridState
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
@@ -290,5 +292,59 @@ class PageKeysTest {
         rule.onNodeWithTag("p2").performKeyInput { pressKey(Key.PageUp) }
         rule.waitForIdle()
         rule.onNodeWithTag("p0").assertIsFocused()
+    }
+
+    // From KeepTopInSightTest.
+    // keepTopInSight on Android's Compose: focus on a first row that fits brings the list back to its
+    // top, so the heading above it is not left cut. The desktop's IntentModifiersTest checks the same on
+    // Compose Multiplatform; the modifier hears the focused row through bring-into-view on both, since
+    // Compose 1.13 made onFocusedBoundsChanged a no-op.
+
+    @After
+    fun tearDownKeepTopInSight() {
+        Motion.television = false
+    }
+
+    @Test
+    fun `focus on a first row that fits brings the list back to its top`() = topComesBack(television = false)
+
+    @Test
+    fun `on a television the list jumps back to its top`() = topComesBack(television = true)
+
+    @Test
+    fun `a row that would not fit on the first screen leaves the list where it is`() {
+        val state = LazyListState()
+        rule.setContent {
+            LazyColumn(Modifier.size(200.dp, 300.dp).keepTopInSight(state), state = state) {
+                item { Box(Modifier.fillMaxWidth().height(100.dp)) }
+                items(20) { row -> Box(Modifier.fillMaxWidth().height(80.dp).testTag("row$row").focusable()) }
+            }
+        }
+        rule.runOnIdle { state.requestScrollToItem(0, 40) }
+        rule.waitForIdle()
+        // Row 2's foot with the list at its top: 100 + 3 x 80 = 340 dp, past the 300 dp list.
+        rule.onNodeWithTag("row2").requestFocus()
+        rule.waitForIdle()
+        assertEquals(0, state.firstVisibleItemIndex)
+        assertEquals(true, state.firstVisibleItemScrollOffset > 0)
+    }
+
+    private fun topComesBack(television: Boolean) {
+        Motion.television = television
+        val state = LazyListState()
+        rule.setContent {
+            LazyColumn(Modifier.size(200.dp, 300.dp).keepTopInSight(state), state = state) {
+                // A heading that takes no focus, then rows that do.
+                item { Box(Modifier.fillMaxWidth().height(100.dp)) }
+                items(20) { row -> Box(Modifier.fillMaxWidth().height(80.dp).testTag("row$row").focusable()) }
+            }
+        }
+        rule.runOnIdle { state.requestScrollToItem(0, 40) }
+        rule.waitForIdle()
+        assertEquals(40, state.firstVisibleItemScrollOffset)
+        rule.onNodeWithTag("row0").requestFocus()
+        rule.waitForIdle()
+        assertEquals(0, state.firstVisibleItemIndex)
+        assertEquals(0, state.firstVisibleItemScrollOffset)
     }
 }

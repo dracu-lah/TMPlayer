@@ -112,9 +112,14 @@ object AccountDirs {
      * it is empty: downloads are the viewer's files, deleted only when Sign out was asked to.
      */
     fun wipe(paths: Paths) {
-        runCatching { deleteTree(paths.databaseDir) }
-        runCatching { deleteTree(paths.filesDir) }
-        runCatching { paths.downloadsDir.takeIf { it.isDirectory && it.list().isNullOrEmpty() }?.delete() }
+        val _ = runCatching { deleteTree(paths.databaseDir) }
+        val _ = runCatching { deleteTree(paths.filesDir) }
+        val _ = runCatching { paths.downloadsDir.takeIf { it.isDirectory && it.list().isNullOrEmpty() }?.delete() }
+    }
+
+    /** True when [paths]' database and files folders hold nothing (or are gone): a wipe that took. */
+    fun isEmpty(paths: Paths): Boolean = listOf(paths.databaseDir, paths.filesDir).all { dir ->
+        runCatching { !dir.exists() || dir.list().isNullOrEmpty() }.getOrDefault(false)
     }
 
     /** Bytes under [dir], counted without following anything outside it; 0 when unreadable. */
@@ -234,7 +239,7 @@ class AccountBook(
             } catch (e: Exception) {
                 Logger.w(TAG, "a removed profile's keys could not be cleared", e)
             }
-            runCatching { File(photoDir, "${folder.ifEmpty { AccountRules.ADOPTED_ID }}.jpg").delete() }
+            val _ = runCatching { File(photoDir, "${folder.ifEmpty { AccountRules.ADOPTED_ID }}.jpg").delete() }
             Logger.i(TAG, "deleted the folders and keys of a removed profile")
         }
         update { it.copy(trash = it.trash - done.toSet()) }
@@ -359,7 +364,7 @@ object Accounts {
         folder.value = next
         before.cancel()
         val each = synchronized(listeners) { listeners.toList() }
-        for (listener in each) runCatching(listener)
+        for (listener in each) { val _ = runCatching(listener) }
     }
 
     /** For tests: point the process at [book]'s open profile, as a switch would. */

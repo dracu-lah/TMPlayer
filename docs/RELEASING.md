@@ -125,8 +125,9 @@ About, **Get test versions** on (off by default, and switched on only after a wa
 each check also reads GitHub's release list, pre-releases included, and offers whichever is newer:
 the newest test version or the release. Turning it off keeps the test version installed until the
 next release passes it. An installed test version is offered its release whatever the setting
-says, since 1.28.2 is newer than 1.28.2-beta.N. Store builds (F-Droid, Play, Amazon) have no
-updater at all.
+says, since 1.28.2 is newer than 1.28.2-beta.N. Store builds have no updater of their own:
+F-Droid and Amazon update the app, and the Play build is told by Play's In-App Updates (see
+"The Google Play build" below), so none of them reads GitHub's release list or offers test versions.
 
 **The cadence guard** (no release less than 7 days after the last, nor a third in 7 days) counts
 releases only. A pre-release prompts nobody who has not opted in, so test versions neither count
@@ -319,6 +320,46 @@ of them to see the in-app offer.
    `gh search prs --repo microsoft/winget-pkgs --author dracu-lah --state open`, and answer a
    Needs-Author-Feedback label within 5 days. Until the first manual submission it skips or
    fails without failing the release (`docs/distribution/winget.md`).
+
+## The Google Play build
+
+Not part of the release workflow: the user builds and uploads it (store submissions are user-only).
+The cadence guard above applies to the tag, not to a Play upload. Details and the policy checks:
+[distribution/play.md](distribution/play.md).
+
+```sh
+./gradlew :app:bundleRelease -PtmPlay=true -PtmRequireMedia3ext=true -PtmVersionName=<v>
+scripts/check-16kb.sh app/build/outputs/bundle/release/app-release.aab
+```
+
+- **What it is.** The release build with `-PtmPlay=true`: no GitHub update check
+  (`UPDATE_CHECK` false), no `REQUEST_INSTALL_PACKAGES` (`app/src/play/AndroidManifest.xml`), no
+  support links, `targetSdk` 36, and Play's In-App Updates (`StoreUpdates`). It carries the same
+  `versionCode` as the GitHub APK of that version (`ReleaseVersion.androidCode`), so a version is
+  uploaded once, and Play cuts each device its own ABI from the bundle. The bundle is signed with
+  `keystore.properties` when it exists; which key that is for Play App Signing (the GitHub release
+  key or a separate upload key) is the account's decision (U07). Play re-signs what it delivers, so
+  a Play install and a GitHub install are separate apps that do not update each other.
+- **Before upload.** `bundletool dump manifest --bundle app-release.aab` shows `targetSdkVersion`
+  36 and no `REQUEST_INSTALL_PACKAGES`; the 16 KB script passes on the bundle; the two APKs of the
+  GitHub release still have their updater (`UPDATE_CHECK` true) and no `com.google.android.play`
+  classes.
+- **Update priority (the only thing set outside the bundle).** Play Console has no field for it:
+  `inAppUpdatePriority` goes in the track's release through the Play Developer API
+  (`Edits.tracks.update`, `"inAppUpdatePriority": 5`). 0 (the default) is a flexible update: the dot
+  and pill show, the dialog opens by itself after 3 days, Play downloads in the background and
+  TMPlayer asks before it restarts. 3 opens the dialog at once. 4 and 5 make it immediate: Play's
+  blocking screen, no Skip. Set it for a security or data loss fix only. The priority counts every
+  version code between the installed one and the newest, on any track, and cannot be changed after
+  the rollout.
+- **Test it before production.** Upload version N to the internal testing track and install it
+  from Play on a device; upload N+1 to the same track and open the app on N: the dot appears (the
+  update can take a few minutes to reach the device), Update now shows Play's consent screen, the
+  download runs in the background and "Restart to update" finishes. Internal app sharing links
+  work the same. A copy installed by adb or from GitHub sees no update (`ERROR_APP_NOT_OWNED`),
+  which is quiet at launch and explained by the Settings button.
+- **No Play on the device** (a TV without it, a ROM without Play services): the check fails
+  quietly and is not asked again that run; the About page still shows the version.
 
 ## Repository secrets
 

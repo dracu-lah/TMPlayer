@@ -200,11 +200,7 @@ fun detailRow(
         )
         DetailAction.SplitCopy -> DetailRow(action, s.gridNotSameVideo, TmIcons.Remove, s.gridNotSameVideoDetail, onSelect = onSelect)
         DetailAction.JoinCopies -> DetailRow(action, s.gridSameVideoAgain, TmIcons.Add, onSelect = onSelect)
-        DetailAction.WrongMatch -> DetailRow(action, s.gridWrongMatch, TmIcons.VisibilityOff, s.gridWrongMatchDetail, onSelect = onSelect)
-        DetailAction.UseMatch -> DetailRow(action, s.gridMatchAgain, TmIcons.Image, onSelect = onSelect)
-        DetailAction.ChoosePoster -> DetailRow(action, s.posterChoose, TmIcons.Search, s.posterChooseDetail, onSelect = onSelect)
-        DetailAction.Rename -> DetailRow(action, s.gridRename, TmIcons.Edit, s.gridRenameDetail, onSelect = onSelect)
-        DetailAction.WrongTitle -> DetailRow(action, s.titlesMenu, TmIcons.Help, s.titlesMenuDetail, onSelect = onSelect)
+        DetailAction.FixVideo -> DetailRow(action, s.fixTitle, TmIcons.Edit, s.fixDetail, onSelect = onSelect)
         DetailAction.CommentVideos -> DetailRow(action, s.detailCommentsVideos, TmIcons.Chats, onSelect = onSelect)
         DetailAction.ExportCopy -> DetailRow(action, s.keepExportGallery, TmIcons.Image, s.keepExportGalleryDetail, onSelect = onSelect)
     }
@@ -283,6 +279,8 @@ fun MediaDetailPanel(
     val art = rememberArtItem(item)
     val source = remember(item.id, art, cover, meta?.wideUrl) { BackdropSource(art.miniThumbnail, art.thumbnailFileId, cover, meta?.wideUrl) }
     val facts = remember(item) { MediaFacts.of(item) }
+    // The picture the viewer chose for this video ("Fix this video"), over any online poster.
+    val ownPoster = rememberOwnPosterUrl(item)
     val online = OnlineMetadata.current
     // Collected once here: read behind the conditions below, a collector started and stopped as
     // the poster or the overview came and went.
@@ -325,10 +323,10 @@ fun MediaDetailPanel(
         }
 
         Row(horizontalArrangement = Arrangement.spacedBy(14.dp), verticalAlignment = Alignment.Bottom) {
-            meta?.posterUrl?.let { url ->
+            (ownPoster ?: meta?.posterUrl)?.let { url ->
                 Box(
                     Modifier
-                        .width(if (compactArt) DETAIL_POSTER_TV else DETAIL_POSTER)
+                        .width(if (compactArt) DETAIL_POSTER_TV * com.tmplayer.ui.theme.LocalCoverSize.current.factor else DETAIL_POSTER)
                         .aspectRatio(2f / 3f)
                         .clip(RoundedCornerShape(Corner.Small))
                         .background(Tone.surfaceHigh),
@@ -343,7 +341,7 @@ fun MediaDetailPanel(
                 Text(
                     heading,
                     // The page's display size, a step down beside a poster in a pane this narrow.
-                    style = if (meta?.posterUrl != null) MaterialTheme.typography.headlineSmall else MaterialTheme.typography.displaySmall.trackedFor(heading),
+                    style = if (ownPoster != null || meta?.posterUrl != null) MaterialTheme.typography.headlineSmall else MaterialTheme.typography.displaySmall.trackedFor(heading),
                     fontWeight = FontWeight.Bold,
                     color = Tone.text,
                     maxLines = 3,

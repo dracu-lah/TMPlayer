@@ -1,6 +1,6 @@
 package com.tmplayer.ui.browse
 
-import com.tmplayer.ui.theme.tileFootScrim
+import com.tmplayer.ui.theme.progressFootScrim
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
@@ -60,7 +60,7 @@ fun ContinueCardArt(record: ResumeRecord, item: MediaItem, modifier: Modifier = 
                 GeneratedCover(cover, Modifier.fillMaxSize(), showTitle = false)
             }
         }
-        Box(Modifier.fillMaxSize().tileFootScrim())
+        Box(Modifier.fillMaxSize().progressFootScrim())
         // Offline: the cards that play without a line say so (PL-13). The ones that cannot are
         // dimmed by the tile's own frame, which also sends their press to the page (R4).
         if (downloaded) TileBadge(s.gridBadgeDownloaded, Modifier.align(Alignment.TopStart).padding(TileBadgeInset))

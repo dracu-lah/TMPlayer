@@ -15,7 +15,9 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.test.ExperimentalTestApi
+import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.captureToImage
 import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
@@ -28,8 +30,14 @@ import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.dp
+import com.tmplayer.data.ChatBrief
+import com.tmplayer.data.ChatKind
+import com.tmplayer.data.ChatSummary
 import com.tmplayer.data.GlobalSearch
+import com.tmplayer.data.MediaItem
+import com.tmplayer.data.ResultGroup
 import com.tmplayer.data.SearchFilters
+import com.tmplayer.data.SearchKind
 import com.tmplayer.data.SearchSort
 import com.tmplayer.ui.DrainMainLooperRule
 import com.tmplayer.ui.components.ClearButton
@@ -44,6 +52,13 @@ import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
+import androidx.compose.ui.graphics.asAndroidBitmap
+import androidx.compose.ui.test.isDialog
+import com.tmplayer.i18n.L
+import com.tmplayer.online.PosterChoice
+import com.tmplayer.online.WatchOffers
+import com.tmplayer.online.WhereToWatch
+import java.io.File
 
 /**
  * The phone's search page: Back clears the words first (with the filters and the sort) and closes
@@ -83,7 +98,11 @@ class PhoneSearchTest {
 
     private val keyboard = FakeKeyboard()
 
-    private fun open(start: String, continuing: List<com.tmplayer.data.ResumeRecord> = emptyList()) {
+    private fun open(
+        start: String,
+        continuing: List<com.tmplayer.data.ResumeRecord> = emptyList(),
+        found: GlobalSearchState? = null,
+    ) {
         Motion.reduced = true
         words = start
         rule.setContent {
@@ -93,7 +112,7 @@ class PhoneSearchTest {
                 // The words as the page reads them, so the test can see what Back did to the field.
                 androidx.compose.runtime.SideEffect { words = text.text }
                 PhoneSearchScreen(
-                    state = GlobalSearchState(query = GlobalSearch.parse(text.text)),
+                    state = (found ?: GlobalSearchState()).copy(query = GlobalSearch.parse(text.text)),
                     text = text,
                     onText = { text = it },
                     onSubmit = {},
@@ -124,19 +143,23 @@ class PhoneSearchTest {
         rule.waitForIdle()
     }
 
+    private fun video(id: Long, name: String, chat: Long = 1) = MediaItem(
+        chatId = chat, messageId = id, fileId = id.toInt(), title = name, sizeBytes = 900_000_000, durationSec = 5_400,
+        mimeType = "video/mp4", thumbnailFileId = 0, miniThumbnail = null, date = (1000 - id).toInt(), fileName = name,
+    )
+
     private fun back() {
         rule.runOnUiThread { rule.activity.onBackPressedDispatcher.onBackPressed() }
         rule.waitForIdle()
     }
 
     @Test
-    fun `Back clears the words first, with the filters and sort, and closes on an empty field`() {
+    fun `Back clears the words first, with the sort, keeps the filters (remembered per device), and closes on an empty field`() {
         open("harbour")
         rule.onNodeWithContentDescription("Clear search").assertIsDisplayed()
         back()
-        // The words are gone, the filters and sort are back to default, and the page is still open.
-        assertEquals("", words)
-        assertEquals(SearchFilters(), filtersSet)
+        // The words are gone, the sort is back to default, the filters are left as they were (SRCH), and the page is still open.
+        assertEquals("the filters are this device's and stay", null, filtersSet)
         assertEquals(SearchSort.BestMatch, sortSet)
         assertEquals(0, closed)
         // Back with the recent searches showing: the clear button is gone, and a second Back closes.
@@ -191,9 +214,185 @@ class PhoneSearchTest {
         assertEquals(0, closed)
     }
 
+    @Test
+    fun `a pasted post link shows Open this post and no empty Nothing found beside it`() {
+        open("https://t.me/c/2055810877/67302")
+        rule.onNodeWithText("Open this post").assertIsDisplayed()
+        rule.onNode(androidx.compose.ui.test.hasText("Nothing found for", substring = true)).assertDoesNotExist()
+    }
+
+    @Test
+    fun `words that find nothing still say so`() {
+        open("zebra")
+        rule.onNodeWithText("Nothing found for “zebra”").assertIsDisplayed()
+    }
+
+    /** Moved from SearchUxShots (a picture generator now behind -Pshots=true): the parts of the results page. */
+    @Test
+    fun `results show the best match, the group with its count, the suggestions and Clear filters`() {
+        val chats = listOf(
+            ChatSummary(1, "Harbour Lights fans", null, 0, ChatKind.Group),
+            ChatSummary(2, "Weekend Club", null, 0, ChatKind.Channel),
+            ChatSummary(3, "Harbour photos", null, 0, ChatKind.Channel),
+        )
+        open(
+            "harbour",
+            found = GlobalSearchState(
+                groups = listOf(
+                    ResultGroup("video:1", listOf(video(1, "Harbour.2020.1080p.mkv"), video(11, "Harbour.2020.720p.mkv", 3))),
+                    ResultGroup("video:3", listOf(video(3, "Night Harbour 2021 1080p.mkv", 2))),
+                    ResultGroup("video:4", listOf(video(4, "Harbour at Dawn 2019 2160p.mkv", 2))),
+                    ResultGroup("video:5", listOf(video(5, "Harbour Notes 2018 720p.mkv", 3))),
+                ),
+                chats = chats.associate { it.id to ChatBrief.of(it) },
+                endReached = true,
+                suggestions = listOf("Harbour Lights", "Harbour at Dawn", "Night Harbour"),
+                filters = SearchFilters(kind = SearchKind.Videos),
+            ),
+        )
+        // The group heading and the sort chip.
+        rule.onAllNodesWithText("Best match").assertCountEquals(2)
+        rule.onNodeWithText("Videos in your chats (3)").assertExists()
+        rule.onNodeWithTag("search-clear-filters").assertExists()
+        rule.onNodeWithText("Harbour Lights").assertExists()
+    }
+
     private fun androidx.compose.ui.test.SemanticsNodeInteraction.performClickOn() {
         performClick()
         rule.waitForIdle()
+    }
+
+    // Moved from SearchTitlesPhoneTest: same tests, same assertions.
+    /**
+     * HX41 on the phone: titles over the videos, a title with copies saying how many and opening the
+     * best card, one "Not in your chats" with Where to watch, and the sheet listing the services with
+     * the one-off search of the other chats. Pictures into build/device-test/review for a look.
+     */
+
+    private fun searchTitlesPhoneVideo(id: Long, name: String, chat: Long) = MediaItem(
+        chatId = chat, messageId = id, fileId = id.toInt(), title = name, sizeBytes = 900_000_000, durationSec = 5_400,
+        mimeType = "video/mp4", thumbnailFileId = 0, miniThumbnail = null, date = (1000 - id).toInt(), fileName = name,
+
+    )
+
+    private val nightTrain = PosterChoice(7, false, "Night Train", 2019, "en", "", null)
+
+    private val harbour = PosterChoice(8, false, "Night Train Home", 2001, "en", "", null)
+
+    private fun state(watching: Pair<PosterChoice, WhereToWatch?>? = null): GlobalSearchState {
+        val groups = listOf(
+            ResultGroup("g1", listOf(searchTitlesPhoneVideo(1, "Night.Train.2019.1080p.mkv", 1), searchTitlesPhoneVideo(2, "Night.Train.2019.720p.mkv", 2))),
+        )
+        return GlobalSearchState(
+            query = GlobalSearch.parse("night train"), groups = groups, titles = listOf(nightTrain, harbour),
+            titleLookup = TitleLookup.Found, addedOnly = true, watching = watching,
+        )
+    }
+
+    private var current by mutableStateOf(state())
+
+    private val opened = mutableListOf<ResultGroup>()
+
+    private val watched = mutableListOf<PosterChoice>()
+
+    private var others = 0
+
+    private fun searchTitlesPhoneOpen() {
+        Motion.reduced = true
+        rule.setContent {
+            TMPlayerTheme {
+                PhoneSearchScreen(
+                    state = current,
+                    text = TextFieldValue("night train", TextRange(11)),
+                    onText = {},
+                    onSubmit = {},
+                    onClose = {},
+                    fieldModifier = Modifier,
+                    chats = emptyList(),
+                    favourites = emptySet(),
+                    recentSearches = emptyList(),
+                    continueWatching = emptyList(),
+                    continueArt = { it.toMediaItem() },
+                    progress = { null },
+                    onOpenChat = {},
+                    onOpenGroup = { opened += it },
+                    onResume = {},
+                    onFilters = {},
+                    onSort = {},
+                    onLoadMore = {},
+                    onRetry = {},
+                    onSearchOthers = { others++ },
+                    onWhereToWatch = { watched += it },
+                    onCloseWhereToWatch = { current = current.copy(watching = null) },
+                    onRemoveRecent = {},
+                    onClearRecent = { emptyList() },
+                    onRestoreRecent = {},
+                    onVoice = null,
+                    listState = rememberLazyListState(),
+                )
+            }
+        }
+        rule.waitForIdle()
+    }
+
+    private fun shot(name: String) {
+        val bitmap = rule.onRoot().captureToImage().asAndroidBitmap()
+        val file = File("../build/device-test/review/$name").absoluteFile
+        file.parentFile?.mkdirs()
+        file.outputStream().use { bitmap.compress(android.graphics.Bitmap.CompressFormat.PNG, 100, it) }
+        assertTrue(file.length() > 0)
+    }
+
+    @Test
+    fun `a title with copies says how many and opens its best card, one not in the chats offers Where to watch`() {
+        searchTitlesPhoneOpen()
+        rule.onNodeWithText(L.searchTitlesHeading, substring = true).assertIsDisplayed()
+        rule.onNodeWithText(L.searchTitleCopies(2, 2)).assertIsDisplayed()
+        rule.onNodeWithText(L.searchNotInChats).assertIsDisplayed()
+        shot("phone-search-titles.png")
+        rule.onNodeWithTag("title-tmdb:film:7").performClick()
+        rule.waitForIdle()
+        assertEquals(listOf("g1"), opened.map { it.key })
+        rule.onAllNodesWithText(L.searchWhereToWatch)[0].performClick()
+        rule.waitForIdle()
+        assertEquals(listOf(harbour), watched)
+    }
+
+    @Test
+    fun `the sheet lists the services by kind, names JustWatch, and searches the other chats`() {
+        current = state(watching = harbour to WhereToWatch.Found(WatchOffers("GB", stream = listOf("Stream One", "Stream Two"), rent = listOf("Rent Shop"))))
+        searchTitlesPhoneOpen()
+        rule.onNode(isDialog()).assertIsDisplayed()
+        rule.onNodeWithText("Stream One, Stream Two").assertIsDisplayed()
+        rule.onNodeWithText(L.searchWatchSource).assertIsDisplayed()
+        shot("phone-where-to-watch.png")
+        rule.onNodeWithTag("where-to-watch-search-others").performClick()
+        rule.waitForIdle()
+        assertEquals(1, others)
+        assertTrue(rule.onAllNodes(isDialog()).fetchSemanticsNodes().isEmpty())
+    }
+
+    @Test
+    fun `a region with nothing listed and an unreachable TMDB say so`() {
+        current = state(watching = harbour to WhereToWatch.NoneHere("GB"))
+        searchTitlesPhoneOpen()
+        rule.onNodeWithText(L.searchWatchNoneHere(regionName("GB"))).assertIsDisplayed()
+        current = current.copy(watching = harbour to WhereToWatch.Unavailable)
+        rule.waitForIdle()
+        rule.onNodeWithText(L.searchWatchUnavailable).assertIsDisplayed()
+        rule.onNodeWithText(L.commonTryAgain).performClick()
+        rule.waitForIdle()
+        assertEquals(listOf(harbour), watched)
+    }
+
+    @Test
+    fun `a huge answer of titles and copies draws`() {
+        val many = (1..10).map { PosterChoice(it, it % 2 == 0, "Night Train ${"x".repeat(it * 30)}", 1990 + it, "en", "y".repeat(140), null) }
+        val groups = (1L..300L).map { ResultGroup("g$it", listOf(searchTitlesPhoneVideo(it, "Night.Train.$it.2019.mkv", it))) }
+        current = GlobalSearchState(query = GlobalSearch.parse("night train"), groups = groups, titles = many, titleLookup = TitleLookup.Found)
+        searchTitlesPhoneOpen()
+        rule.onNodeWithText(L.searchTitlesHeading, substring = true).assertIsDisplayed()
+        assertTrue(current.titleHits.size <= GlobalSearch.TITLES_SHOWN)
     }
 }
 

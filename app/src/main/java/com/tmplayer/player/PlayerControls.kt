@@ -2,6 +2,7 @@ package com.tmplayer.player
 
 import android.graphics.Color
 import android.os.SystemClock
+import android.text.TextUtils
 import android.view.View
 import android.view.ViewGroup
 import android.widget.ImageButton
@@ -90,6 +91,11 @@ class PlayerControls(
     private val onQuickSpeed: (() -> Boolean)? = null,
     /** The back and forward buttons beside play ([Skip.BUTTON_MS] each way): true for forward. */
     private val onSeekButton: (forward: Boolean) -> Unit = {},
+    /**
+     * A long press on the picture shape button (and TalkBack's action on it): the page of every shape,
+     * which the More panel carries no second line for (T5).
+     */
+    private val onShapes: () -> Unit = {},
     /** Whether this opening of the player says the words under the six icons ([ControlLabels]). */
     showLabels: Boolean = false,
 ) {
@@ -107,6 +113,9 @@ class PlayerControls(
     /** The lock in the phone's top bar, beside cast and More: shown while the row has no room for its own. */
     private val topLockButton: ImageButton = root.findViewById(R.id.control_lock_top)
 
+    /** The picture shape in the phone's top bar, shown while the row has no room for its own (T5). */
+    private val topShapeButton: ImageButton = root.findViewById(R.id.control_shape_top)
+
     /**
      * Back and forward beside play, on the phone and the television alike: the same buttons for a
      * thumb and a remote (a remote's Left and Right do the same jump over the bare picture, a
@@ -114,6 +123,11 @@ class PlayerControls(
      */
     private val seekBack: ImageButton = root.findViewById(R.id.center_seek_back)
     private val seekForward: ImageButton = root.findViewById(R.id.center_seek_forward)
+    private val seekBackText: TextView = root.findViewById(R.id.center_seek_back_text)
+    private val seekForwardText: TextView = root.findViewById(R.id.center_seek_forward_text)
+
+    /** The seconds each skip button jumps, drawn inside its arrow and spoken in its name ([Skip.buttonSeconds]). */
+    private var seekSeconds = SKIP_SECONDS
 
     /** Each labelled button's word, in the order of [labelledButtons]. */
     private val labelViews: Map<View, TextView> = mapOf(
@@ -197,6 +211,11 @@ class PlayerControls(
 
     /** The copy button's words ("1080p"), kept while the row shows its glyph alone. */
     private var copyLabel = ""
+
+    /** The copy playing ("1080p"), which the button's name carries now that its words say how many there are (T5). */
+    private var copyPlaying = ""
+
+    private fun copyName(): String = if (copyPlaying.isBlank()) L.playerCopies else L.commonWithDetail(L.playerCopies, copyPlaying)
 
     /** The phone's times line shows what is left rather than the total. */
     var showRemaining = false
@@ -369,6 +388,19 @@ class PlayerControls(
         }
         wire(lockButton) { onLock() }
         wire(topLockButton) { onLock() }
+        wire(topShapeButton) { onCycleShape() }
+        if (!isTv) {
+            for (button in listOf(shapeButton, topShapeButton)) {
+                button.setOnLongClickListener {
+                    onShapes()
+                    poke()
+                    true
+                }
+                // A long press is not for everyone: TalkBack lists the page as an action.
+                ViewCompat.addAccessibilityAction(button, L.playerPictureShape) { _, _ -> onShapes(); true }
+            }
+            ViewCompat.addAccessibilityAction(speedButton, L.playerSpeed) { _, _ -> onPickSpeed(); true }
+        }
         wire(episodesButton) { onEpisodes() }
         wire(copyButton) { onCopies() }
         wire(nextEpisodeButton) { nextEpisodeToPlay?.let(onPlayEpisode) }
@@ -751,14 +783,21 @@ class PlayerControls(
      * does not.
      */
     val shapeOnRow: Boolean get() = slotOf(shapeButton).visibility == View.VISIBLE
+    val speedOnRow: Boolean get() = slotOf(speedButton).visibility == View.VISIBLE
+
+    /** The shape button that is on screen, the row's or the top bar's: where the page of shapes anchors. */
+    fun shapeAnchor(): View = if (topShapeButton.visibility == View.VISIBLE) topShapeButton else shapeButton
     val lockOnRow: Boolean get() = slotOf(lockButton).visibility == View.VISIBLE
 
     /** True while the lock sits in the top bar (a phone whose row is too narrow for it). */
     val lockInTopBar: Boolean get() = topLockButton.visibility == View.VISIBLE
 
+    /** True while the picture shape sits in the top bar (an upright phone, T5). */
+    val shapeInTopBar: Boolean get() = topShapeButton.visibility == View.VISIBLE
+
     /**
      * Whether the screen orientation button shows (WP-37). Not on a television, and not where Android
-     * ignores what an app asks for (a tablet, a window shared with another app): a button that says
+     * ignores what an app asks for (a large screen on Android 16 and up, a window shared with another app): a button that says
      * "Landscape" and turns nothing is worse than none.
      */
     fun setRotateAvailable(available: Boolean) {
@@ -785,6 +824,7 @@ class PlayerControls(
         if (isTv) {
             slotOf(shapeButton).visibility = View.VISIBLE
             topLockButton.visibility = View.GONE
+            topShapeButton.visibility = View.GONE
             return
         }
         val metrics = cluster.resources.displayMetrics
@@ -797,6 +837,8 @@ class PlayerControls(
         }
         // The lock has one home at a time: the row's, or (when the row had to give it up) the top bar's.
         topLockButton.visibility = if (slotOf(lockButton).visibility == View.VISIBLE) View.GONE else View.VISIBLE
+        // The same for the shape: one home at a time, the row's or the top bar's.
+        topShapeButton.visibility = if (slotOf(shapeButton).visibility == View.VISIBLE) View.GONE else View.VISIBLE
         // Measuring left each part at its natural size: the next pass sizes them for the row.
         row.requestLayout()
     }
@@ -812,8 +854,8 @@ class PlayerControls(
             copyButton,
             copyLabel,
             words = step < 3,
-            spoken = L.playerCopies,
-            alone = L.commonWithDetail(L.playerCopies, copyLabel),
+            spoken = copyName(),
+            alone = copyName(),
         )
     }
 
@@ -917,6 +959,8 @@ class PlayerControls(
             nextEpisodeButton,
             more,
             centerPlay,
+            seekBack,
+            seekForward,
         )
     }
 
@@ -958,17 +1002,10 @@ class PlayerControls(
             R.id.control_tv_next_episode to L.playerNextEpisode,
             R.id.control_episodes to L.episodesTitle,
             R.id.control_copy to L.playerCopies,
-            R.id.center_seek_back to L.playerSkipBackButton(SKIP_SECONDS),
-            R.id.center_seek_forward to L.playerSkipForwardButton(SKIP_SECONDS),
         )
         for ((id, name) in names) root.findViewById<View>(id)?.contentDescription = name
-        // The figure sits inside the arrow's circle, so it keeps its size whatever the system font is.
-        for (id in listOf(R.id.center_seek_back_text, R.id.center_seek_forward_text)) {
-            root.findViewById<TextView>(id).apply {
-                text = L.messages.formatter.number(SKIP_SECONDS)
-                setTextSize(android.util.TypedValue.COMPLEX_UNIT_PX, (if (isTv) SEEK_FIGURE_TV_DP else SEEK_FIGURE_DP) * resources.displayMetrics.density)
-            }
-        }
+        // The figure is fitted to the arrow's circle by SeekFigureView, so it keeps its place whatever the system font is.
+        setSeekStep(seekSeconds)
         val words = mapOf(
             R.id.label_subtitles to L.playerSubtitles,
             R.id.label_audio to L.playerLabelSound,
@@ -993,6 +1030,30 @@ class PlayerControls(
             word.visibility = if (show) View.VISIBLE else View.GONE
         }
         if (show) hideTip()
+    }
+
+    /**
+     * Sets the step the back and forward buttons show and name: the real jump (the "Double tap to
+     * jump" choice on a phone, ten on a television). A number outside 1 to [SEEK_STEP_MAX] reads as ten,
+     * so the glyph is never blank or three digits wide.
+     */
+    fun setSeekStep(seconds: Int) {
+        seekSeconds = if (seconds in 1..SEEK_STEP_MAX) seconds else SKIP_SECONDS
+        val figure = L.messages.formatter.number(seekSeconds)
+        seekBackText.text = figure
+        seekForwardText.text = figure
+        describe(seekBack, L.playerSkipBackButton(seekSeconds))
+        describe(seekForward, L.playerSkipForwardButton(seekSeconds))
+    }
+
+    /**
+     * Says whether a subtitle track is showing as the Subtitles button's STATE ("On", "Off"), so a screen
+     * reader reads "Subtitles, Off" and not only "Subtitles": the picture says it to a sighted viewer, the
+     * button's name alone says nothing. The name stays "Subtitles", which the long press tip shows too.
+     */
+    fun setSubtitlesOn(on: Boolean) {
+        val button = container.findViewById<View>(R.id.control_subtitles) ?: return
+        androidx.core.view.ViewCompat.setStateDescription(button, if (on) L.commonOn else L.commonOff)
     }
 
     private fun describe(view: View?, text: String) {
@@ -1138,12 +1199,14 @@ class PlayerControls(
     }
 
     /**
-     * Names the copy playing on the copy button ("1080p"), or takes the button away with null: a
-     * video with no other copy has nothing to switch to.
+     * Words the copy button with what it opens ([label], "8 copies"; it said "1080p" and opened a
+     * list called Copies, T5) and names the one [playing] ("1080p") in its spoken name, or takes the
+     * button away with null: a video with no other copy has nothing to switch to.
      */
-    fun setCopy(label: String?) {
+    fun setCopy(label: String?, playing: String? = null) {
         val wanted = if (label.isNullOrBlank()) View.GONE else View.VISIBLE
         copyLabel = label.orEmpty()
+        copyPlaying = playing.orEmpty()
         copyButton.text = copyLabel
         if (copyButton.visibility != wanted) {
             val hadFocus = copyButton.hasFocus()
@@ -1181,28 +1244,33 @@ class PlayerControls(
      * plain swap.
      */
     fun setShape(scale: VideoScale, animate: Boolean = false) {
-        shapeButton.setImageResource(
-            when (scale) {
-                VideoScale.Fit -> R.drawable.ic_shape_fit
-                VideoScale.Crop -> R.drawable.ic_shape_crop
-                VideoScale.Stretch -> R.drawable.ic_shape_stretch
-                VideoScale.Ratio16x9 -> R.drawable.ic_shape_ratio_16x9
-                VideoScale.Ratio4x3 -> R.drawable.ic_shape_ratio_4x3
-                VideoScale.Ratio21x9 -> R.drawable.ic_shape_ratio_21x9
-                VideoScale.Ratio235 -> R.drawable.ic_shape_ratio_235
-                VideoScale.Square -> R.drawable.ic_shape_square
-            },
-        )
+        val glyph = shapeGlyph(scale)
+        topShapeButton.setImageResource(glyph)
+        describe(topShapeButton, L.playerPictureShapeNow(scale.label))
+        shapeButton.setImageResource(glyph)
         describe(shapeButton, L.playerPictureShapeNow(scale.label))
         labelViews[shapeButton]?.text = scale.label
         if (!animate || !visible || com.tmplayer.ui.theme.Motion.reduced ||
             !com.tmplayer.ui.theme.systemAnimatorsEnabled(container.context)
         ) return
-        shapeButton.animate().cancel()
-        shapeButton.scaleX = SHAPE_POP
-        shapeButton.scaleY = SHAPE_POP
-        shapeButton.animate().scaleX(1f).scaleY(1f).setDuration(SHAPE_POP_MS)
-            .setInterpolator(android.view.animation.OvershootInterpolator(2f)).start()
+        for (button in listOf(shapeButton, topShapeButton)) {
+            button.animate().cancel()
+            button.scaleX = SHAPE_POP
+            button.scaleY = SHAPE_POP
+            button.animate().scaleX(1f).scaleY(1f).setDuration(SHAPE_POP_MS)
+                .setInterpolator(android.view.animation.OvershootInterpolator(2f)).start()
+        }
+    }
+
+    private fun shapeGlyph(scale: VideoScale): Int = when (scale) {
+        VideoScale.Fit -> R.drawable.ic_shape_fit
+        VideoScale.Crop -> R.drawable.ic_shape_crop
+        VideoScale.Stretch -> R.drawable.ic_shape_stretch
+        VideoScale.Ratio16x9 -> R.drawable.ic_shape_ratio_16x9
+        VideoScale.Ratio4x3 -> R.drawable.ic_shape_ratio_4x3
+        VideoScale.Ratio21x9 -> R.drawable.ic_shape_ratio_21x9
+        VideoScale.Ratio235 -> R.drawable.ic_shape_ratio_235
+        VideoScale.Square -> R.drawable.ic_shape_square
     }
 
     /** The orientation button carries its current state, drawn by the activity that owns it. */
@@ -1274,6 +1342,47 @@ class PlayerControls(
         timeBar.nextFocusUpId = pillId ?: R.id.center_play_pause
     }
 
+    /** The engine chip (T9): the phone's in the top bar, the television's in the top right corner. */
+    private val engineChip: TextView = container.findViewById(if (isTv) R.id.control_engine_tv else R.id.control_engine)
+
+    /**
+     * Shows the engine chip with [label] ("EXO HW", "EXO SW", "VLC"...) and [description] for TalkBack, or
+     * hides it for null (a cast, a video in pieces). [onPress] opens the engine sheet. On a
+     * television the play disc's Up leads to it and its Down back, so the remote reaches it from
+     * the scrub bar in two presses without taking the skip pill's place.
+     */
+    fun setEngineChip(label: String?, description: String, onPress: () -> Unit) {
+        if (label == null) {
+            if (engineChip.hasFocus()) centerPlay.requestFocus()
+            engineChip.visibility = View.GONE
+            if (isTv) centerPlay.nextFocusUpId = View.NO_ID
+            return
+        }
+        engineChip.text = label
+        engineChip.contentDescription = description
+        engineChip.visibility = View.VISIBLE
+        wire(engineChip, onPress)
+        if (isTv) centerPlay.nextFocusUpId = engineChip.id
+    }
+
+    /** Puts the remote back on the engine chip, where the engine sheet was opened from; the row when it is hidden. */
+    fun focusEngineChip() {
+        if (!isTv || !visible) return
+        if (engineChip.visibility == View.VISIBLE) engineChip.requestFocus() else focusRow()
+        poke()
+    }
+
+    /**
+     * Whether Up now belongs to the engine chip: a television, the row up, the remote on the play
+     * disc and the chip shown. The activity asks before an offer ("Back to", the subtitle offer)
+     * takes Up, so the chip is always one Up above the disc (Mi TV, 2026-12-06: Up from the play
+     * button never reached it).
+     */
+    fun upReachesEngineChip(): Boolean = isTv && visible && centerPlay.isFocused && engineChip.visibility == View.VISIBLE
+
+    /** The chip's label in force, or null while it is hidden: for the tests and the screenshots. */
+    val engineChipLabel: String? get() = engineChip.takeIf { it.visibility == View.VISIBLE }?.text?.toString()
+
     /** Puts the remote back on the scrub bar, where a skip pill it stood on went away. */
     fun focusBar() {
         if (!isTv || !visible) return
@@ -1283,10 +1392,61 @@ class PlayerControls(
 
     fun toggle() = if (visible) hideAnimated() else show()
 
+    /** The buttons a tap on a hidden row may still press, as they stood when the row went ([HiddenTap]). */
+    private val hiddenSpots = ArrayList<HiddenTap.Spot>()
+
+    /** The window's size the spots were taken in: a turn makes them stale. */
+    private var spotsWindow: Pair<Int, Int>? = null
+
+    private fun windowSize(): Pair<Int, Int> = container.rootView.let { it.width to it.height }
+
+    private fun hiddenButton(target: HiddenTap.Target): View? = when (target) {
+        HiddenTap.Target.Subtitles -> container.findViewById(R.id.control_subtitles)
+        HiddenTap.Target.Audio -> container.findViewById(R.id.control_audio)
+        HiddenTap.Target.Speed -> speedButton
+        HiddenTap.Target.Shape -> if (topShapeButton.visibility == View.VISIBLE) topShapeButton else shapeButton
+        HiddenTap.Target.Copies -> copyButton
+        HiddenTap.Target.Episodes -> episodesButton
+        HiddenTap.Target.More -> container.findViewById(R.id.control_more)
+    }
+
+    /** Remembers where the safe buttons are, just before the row goes ([hideAnimated], [hideNow]). */
+    private fun rememberSpots() {
+        hiddenSpots.clear()
+        spotsWindow = null
+        if (isTv) return
+        val at = IntArray(2)
+        for (target in HiddenTap.Target.entries) {
+            val view = hiddenButton(target) ?: continue
+            if (!view.isShown || view.width <= 0 || view.height <= 0) continue
+            view.getLocationInWindow(at)
+            hiddenSpots += HiddenTap.Spot(target, at[0], at[1], at[0] + view.width, at[1] + view.height)
+        }
+        spotsWindow = windowSize()
+    }
+
+    /**
+     * A tap on the bare picture with the row hidden, at these window coordinates: when it lands on
+     * the place of a button that is safe to press unseen ([HiddenTap]) the row comes back and the
+     * button is pressed, exactly as a tap on it would have. True when it did; false leaves the tap
+     * to the usual one, which only raises the row.
+     */
+    fun actOnHiddenTap(rawX: Float, rawY: Float): Boolean {
+        if (isTv || visible || !HiddenTap.stillValid(spotsWindow, windowSize())) return false
+        val slop = HIDDEN_TAP_SLOP_DP * container.resources.displayMetrics.density
+        val target = HiddenTap.targetAt(hiddenSpots, rawX, rawY, slop) ?: return false
+        val view = hiddenButton(target) ?: return false
+        // The row first, so the button is on screen when it answers; then its own click, which ticks, acts and buys time.
+        show()
+        view.performClick()
+        return true
+    }
+
     fun hideAnimated() {
         container.removeCallbacks(hide)
         container.removeCallbacks(tick)
         if (!shown) return
+        rememberSpots()
         shown = false
         // A row put away (by Back) with the reader on one of its parts may send no focus cleared
         // from a gone view: without this every later show would stay up for good (PB-11).
@@ -1339,6 +1499,7 @@ class PlayerControls(
         hidePreview()
         container.removeCallbacks(hide)
         container.removeCallbacks(tick)
+        if (shown) rememberSpots()
         shown = false
         container.animate().cancel()
         container.alpha = 0f
@@ -1556,17 +1717,19 @@ class PlayerControls(
             } else {
                 Translator.messages.formatter.clock(duration)
             }
-            time.text = "${Translator.messages.formatter.clock(position)} / $end" + loopBadge() + chapterBadge(position)
+            time.showText("${Translator.messages.formatter.clock(position)} / $end" + loopBadge() + chapterBadge(position))
             // What OK on the readout does, the phone's total says the same (below).
             describe(time, if (showRemaining) L.playerShowTotalLength else L.playerShowTimeRemaining)
             return
         }
-        timesPosition.text = Translator.messages.formatter.clock(position) + loopBadge() + chapterBadge(position)
-        timesDuration.text = if (showRemaining && duration > 0) {
-            "-" + Translator.messages.formatter.clock((duration - position).coerceAtLeast(0))
-        } else {
-            Translator.messages.formatter.clock(duration)
-        }
+        timesPosition.showText(Translator.messages.formatter.clock(position) + loopBadge() + chapterBadge(position))
+        timesDuration.showText(
+            if (showRemaining && duration > 0) {
+                "-" + Translator.messages.formatter.clock((duration - position).coerceAtLeast(0))
+            } else {
+                Translator.messages.formatter.clock(duration)
+            },
+        )
         describe(timesDuration, if (showRemaining) L.playerShowTotalLength else L.playerShowTimeRemaining)
     }
 
@@ -1588,7 +1751,27 @@ class PlayerControls(
      * controls and already shows the time, and a second clock beside it was just noise.
      */
     private fun renderWallClock() {
-        if (isTv) clock.text = timeOfDay(System.currentTimeMillis())
+        if (!isTv) return
+        // Once a minute, not on every tick: the formatter is built anew each time it is asked for
+        // (it reads the 12 or 24 hour setting), which was two objects and a relayout of the row
+        // every half second on a TV with a 128 MB heap (TMPLAYER-ANDROID-4Z and -55: the main
+        // thread caught in this tick on a Mi Box 4).
+        val now = System.currentTimeMillis()
+        val minute = now / MINUTE_MS
+        if (minute == wallMinute) return
+        wallMinute = minute
+        clock.showText(timeOfDay(now))
+    }
+
+    /** The minute the TV's clock last showed, so [renderWallClock] formats once a minute. */
+    private var wallMinute = -1L
+
+    /**
+     * Sets [text] only when it differs: the readouts are rendered on every tick, and the same text
+     * set again still asks the row for a layout pass.
+     */
+    private fun TextView.showText(text: CharSequence) {
+        if (!TextUtils.equals(this.text, text)) this.text = text
     }
 
     private fun timeOfDay(atMillis: Long): String =
@@ -1625,8 +1808,14 @@ class PlayerControls(
         /** How far the top bar and the row at the foot travel as they fade in and out, in dp. */
         const val SLIDE_DP = 10f
 
-        /** Long enough to read the row and reach for something on it, short enough to get out. */
-        const val TIMEOUT_MS = 3_500L
+        /**
+         * Long enough to read the row and reach for something on it, short enough to get out. 5 s
+         * since T5 (2026-12-05): at 3.5 s a button pressed a beat late met a hidden row and felt dead.
+         */
+        const val TIMEOUT_MS = 5_000L
+
+        /** A thumb is wider than the button it aims at: a hidden tap this close still counts ([HiddenTap]). */
+        const val HIDDEN_TAP_SLOP_DP = 8f
 
         /** How long after a resume the player's own answers to it still count as the resume. */
         const val RESUME_ECHO_MS = 500L
@@ -1635,6 +1824,9 @@ class PlayerControls(
 
         /** Twice a second: faster than the eye needs on a scrub bar this size. */
         const val TICK_MS = 500L
+
+        /** The TV clock changes once a minute: [renderWallClock]. */
+        const val MINUTE_MS = 60_000L
 
         /**
          * How wide the phone's row must be, in dp inside its padding, to take picture shape and
@@ -1646,14 +1838,12 @@ class PlayerControls(
         /** The seconds the back and forward buttons name and jump ([Skip.BUTTON_MS]). */
         const val SKIP_SECONDS = (Skip.BUTTON_MS / 1000).toInt()
 
+        /** The largest step the figure can carry: two digits fit the arrow's circle. */
+        const val SEEK_STEP_MAX = 99
+
         /** How long a stall lasts before a screen reader is told "Buffering": short ones stay silent. */
         const val BUFFERING_SPOKEN_MS = 500L
 
-        /** The figure inside the skip buttons' arrow, in dp (not sp: it must stay inside the circle). */
-        const val SEEK_FIGURE_DP = 10f
-
-        /** The same on a television, where nothing is under 14 (the circle is 48 dp, the figure two digits). */
-        const val SEEK_FIGURE_TV_DP = 14f
 
         /** [fitRow]'s last step: both pills as their glyphs alone and speed gone. */
         const val LAST_ROW_STEP = 4

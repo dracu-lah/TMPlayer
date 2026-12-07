@@ -1,6 +1,10 @@
 package com.tmplayer.desktop.ui
 
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.width
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.unit.dp
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
@@ -117,7 +121,7 @@ class GlobalStatusPillTest {
     }
 
     @Test
-    fun `three failed tries says it stopped with Try again and Send logs, and no Open settings`() = runComposeUiTest {
+    fun `three failed tries says it keeps failing and tries again by itself, with Try again and Send logs, and no Open settings`() = runComposeUiTest {
         var again = 0
         var logs = 0
         var closed = 0
@@ -126,14 +130,16 @@ class GlobalStatusPillTest {
                 GlobalStatusPill(
                     line = GlobalLine.SyncNeedsYou(SyncStatus.Kind.Failed),
                     syncStatus = stopped,
-                    onOpenSettings = { error("Settings is not the way out of a stopped sync") },
+                    onOpenSettings = { error("Settings is not the way out of a failing sync") },
                     onTryAgainSync = { again++ },
                     onSendLogs = { logs++ },
                     onDismiss = { closed++ },
                 )
             }
         }
-        onNodeWithText(SyncWords.stopped(stopped)).assertExists()
+        onNodeWithText(SyncWords.failing(stopped)).assertExists()
+        // It says what happens next: another try by itself (T11), never that it stopped.
+        org.junit.Assert.assertTrue(SyncWords.failing(stopped).endsWith(L.settingsResumeSyncRetrySoon))
         assertEquals(0, shown(L.notifyOpenSettings))
         onNodeWithText(L.commonTryAgain).performClick()
         onNodeWithText(L.logsSend).performClick()
@@ -154,6 +160,32 @@ class GlobalStatusPillTest {
         mainClock.advanceTimeBy(2_000)
         waitForIdle()
         assertEquals(0, shown(L.commonTryAgain))
-        assertEquals(0, shown(SyncWords.stopped(stopped)))
+        assertEquals(0, shown(SyncWords.failing(stopped)))
+    }
+    @Test
+    fun `in a narrow window the stopped line keeps clear of the window buttons, its Close included`() = runComposeUiTest {
+        setContent {
+            TmMaterialTheme(dark = true) {
+                androidx.compose.ui.platform.LocalDensity.current.let {
+                    Box(Modifier.width(760.dp).height(400.dp).testTag("window")) {
+                        GlobalStatusPill(
+                            line = GlobalLine.SyncNeedsYou(SyncStatus.Kind.Failed),
+                            syncStatus = stopped,
+                            modifier = Modifier.align(Alignment.TopCenter).statusSlot(),
+                            onTryAgainSync = {},
+                            onSendLogs = {},
+                            onDismiss = {},
+                        )
+                        // The window buttons: about 90 dp at the right edge, drawn over everything.
+                        Box(Modifier.align(Alignment.TopEnd).width(90.dp).height(40.dp).testTag("buttons"))
+                    }
+                }
+            }
+        }
+        val close = onNodeWithText(L.commonClose).getBoundsInRoot()
+        val buttons = onNodeWithTag("buttons").getBoundsInRoot()
+        assert(close.right <= buttons.left) { "Close ends at ${close.right}, the window buttons start at ${buttons.left}" }
+        val window = onNodeWithTag("window").getBoundsInRoot()
+        assert(close.right <= window.right - StatusSlotInset + 1.dp) { "the line stays inside the slot" }
     }
 }
