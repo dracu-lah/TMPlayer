@@ -49,12 +49,16 @@ async function sweep(page: Page) {
     })
 }
 
+// The 320 px pass runs on the four screens that differ most (Home, a chat, Settings, a video page); the sideways scroll
+// of the rest is asserted by screen-sweep.spec.ts (nightly) and the unzoomed pass below still names every control.
+const ZOOMED = new Set(['Home', 'a chat', 'Settings', 'a video page'])
+
 for (const zoom of [false, true])
     test.describe(zoom ? 'reflowed to 320 px wide (page zoom 400% on a desktop)' : 'at normal text', () => {
         test.beforeEach(async ({ page }) => {
             await noSizeFloor(page)
         })
-        for (const [title, path, ready] of SCREENS)
+        for (const [title, path, ready] of SCREENS.filter(([title]) => !zoom || ZOOMED.has(title)))
             test(title, async ({ page }, info) => {
                 if (zoom) await page.setViewportSize({ width: 320, height: 640 })
                 await page.goto(path)

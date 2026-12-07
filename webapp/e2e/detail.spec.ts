@@ -38,7 +38,7 @@ test('the video page shows the title, the story and the marks; Play starts the p
     await expect(page.locator('.detail-title')).toHaveText('Big Buck Bunny')
 })
 
-test('Watch later pressed and the page reloaded at once still holds it', async ({ page }) => {
+test('Watch later and Watched pressed and the page reloaded at once still hold them', async ({ page }) => {
     await page.goto('/video/-1001/1')
     const later = () => page.locator('.detail-round', { hasText: 'Watch later' })
     await expect(later()).toHaveAttribute('aria-pressed', 'false')
@@ -51,10 +51,7 @@ test('Watch later pressed and the page reloaded at once still holds it', async (
     await expect(later()).toHaveAttribute('aria-pressed', 'false')
     await page.reload()
     await expect(later()).toHaveAttribute('aria-pressed', 'false')
-})
-
-test('Watched pressed and the page reloaded at once still holds it', async ({ page }) => {
-    await page.goto('/video/-1001/1')
+    // Watched, the same flow: pressed, then reloaded straight after.
     await page.locator('.detail-round', { hasText: 'Watched' }).click()
     await expect(page.locator('.detail-watched')).toBeVisible()
     await page.reload()
@@ -276,6 +273,16 @@ test('a video posted three times: the card badges and opens the recommended copy
         await expect(options.nth(0)).toContainText(`Smooth on this ${best.device}`)
     } else {
         await expect(page.getByText(/May stutter/)).toHaveCount(0)
+    }
+    // The summary names the page's copy in full.
+    if (best.height === '1080p') await expect(summary).toContainText('1080p · H.264 · Blu-ray')
+    // R9: the list is a list box, so the arrows walk it (a TV has its remote's own walk).
+    if (!(await page.evaluate(() => document.documentElement.dataset.form === 'tv'))) {
+        await options.nth(0).focus()
+        await page.keyboard.press('ArrowDown')
+        await expect(options.nth(1)).toBeFocused()
+        await page.keyboard.press('End')
+        await expect(options.nth(2)).toBeFocused()
     }
     if (writeShots()) {
         await options.nth(0).scrollIntoViewIfNeeded()

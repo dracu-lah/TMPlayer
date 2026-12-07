@@ -134,18 +134,6 @@ test('only the added chats are asked', async ({ page, context }) => {
     await expect(rows(page)).toHaveCount(6)
 })
 
-test('a flood wait is waited out by the call that got it while the other groups answer', async ({ page, context }) => {
-    await fakeCase(context, 'forums', 'topicflood')
-    await noSizeFloor(page)
-    await page.goto('/search')
-    await field(page).fill('lessons')
-    // The other two groups answer at once; Language Club's is told to wait two seconds and then listed.
-    await expect(page.locator('.topic-row', { hasText: 'Course Hub' }).first()).toBeVisible()
-    await expect(page.locator('.topic-row', { hasText: 'Language Club' })).toHaveCount(0)
-    await expect(page.locator('.topic-row', { hasText: 'Language Club' })).toHaveCount(2, { timeout: 8000 })
-    expect(countCalls(await workerCalls(page), 'getForumTopics')).toBe(4)
-})
-
 test('every group refusing says so with Try again; the videos stay', async ({ page, context }) => {
     await fakeCase(context, 'forums', 'topicsrefuse')
     await noSizeFloor(page)

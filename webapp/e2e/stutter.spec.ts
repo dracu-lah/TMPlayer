@@ -144,50 +144,53 @@ for (const form of FORMS) {
             await shot(page, `${form.name}-copy-refused`)
         })
 
-        test('a browser with no frame counters does not offer Report stutter, but Copy details stays', async ({ page }) => {
-            await page.addInitScript(() => {
-                delete (HTMLVideoElement.prototype as { getVideoPlaybackQuality?: unknown }).getVideoPlaybackQuality
+        // The rules are src/player/stutter-watch.test.ts's: the counters run on the phone only, the timer on the phone and the TV (which runs no watch).
+        if (form.name === 'phone-390')
+            test('a browser with no frame counters does not offer Report stutter, but Copy details stays', async ({ page }) => {
+                await page.addInitScript(() => {
+                    delete (HTMLVideoElement.prototype as { getVideoPlaybackQuality?: unknown }).getVideoPlaybackQuality
+                })
+                await prepare(page, form.layout)
+                await openClips(page)
+                await openCard(page, 'Native Clip')
+                await playsPast(page, 0.5)
+                await openDetails(page, form.touch)
+                const sheet = page.locator('.pc-details')
+                if (form.layout !== 'tv') await expect(sheet.getByRole('button', { name: 'Copy details' })).toBeVisible()
+                await expect(sheet.getByRole('button', { name: 'Report stutter' })).toHaveCount(0)
+                await expect(sheet).not.toContainText('Marks this moment')
             })
-            await prepare(page, form.layout)
-            await openClips(page)
-            await openCard(page, 'Native Clip')
-            await playsPast(page, 0.5)
-            await openDetails(page, form.touch)
-            const sheet = page.locator('.pc-details')
-            if (form.layout !== 'tv') await expect(sheet.getByRole('button', { name: 'Copy details' })).toBeVisible()
-            await expect(sheet.getByRole('button', { name: 'Report stutter' })).toHaveCount(0)
-            await expect(sheet).not.toContainText('Marks this moment')
-        })
 
-        test('the watch runs a 2 s timer only while the video plays', async ({ page }) => {
-            await page.addInitScript(() => {
-                const live = new Set<unknown>()
-                const set = window.setInterval.bind(window)
-                const clear = window.clearInterval.bind(window)
-                window.setInterval = ((fn: TimerHandler, ms?: number, ...rest: unknown[]) => {
-                    const id = set(fn, ms, ...rest)
-                    if (ms === 2000) live.add(id)
-                    return id
-                }) as typeof window.setInterval
-                window.clearInterval = ((id?: number) => {
-                    live.delete(id)
-                    clear(id)
-                }) as typeof window.clearInterval
-                ;(window as unknown as { __twoSecond: () => number }).__twoSecond = () => live.size
+        if (form.name !== 'desktop-1280')
+            test('the watch runs a 2 s timer only while the video plays', async ({ page }) => {
+                await page.addInitScript(() => {
+                    const live = new Set<unknown>()
+                    const set = window.setInterval.bind(window)
+                    const clear = window.clearInterval.bind(window)
+                    window.setInterval = ((fn: TimerHandler, ms?: number, ...rest: unknown[]) => {
+                        const id = set(fn, ms, ...rest)
+                        if (ms === 2000) live.add(id)
+                        return id
+                    }) as typeof window.setInterval
+                    window.clearInterval = ((id?: number) => {
+                        live.delete(id)
+                        clear(id)
+                    }) as typeof window.clearInterval
+                    ;(window as unknown as { __twoSecond: () => number }).__twoSecond = () => live.size
+                })
+                await prepare(page, form.layout)
+                await openClips(page)
+                await openCard(page, 'Native Clip')
+                await playsPast(page, 0.5)
+                const count = () => page.evaluate(() => (window as unknown as { __twoSecond: () => number }).__twoSecond())
+                // A TV does not run the watch at all: nothing there can receive a mark.
+                const running = form.layout === 'tv' ? 0 : 1
+                await expect.poll(count).toBe(running)
+                await page.locator('video').first().evaluate((v: HTMLVideoElement) => v.pause())
+                await expect.poll(count).toBe(0)
+                await page.locator('video').first().evaluate((v: HTMLVideoElement) => v.play())
+                await expect.poll(count).toBe(running)
             })
-            await prepare(page, form.layout)
-            await openClips(page)
-            await openCard(page, 'Native Clip')
-            await playsPast(page, 0.5)
-            const count = () => page.evaluate(() => (window as unknown as { __twoSecond: () => number }).__twoSecond())
-            // A TV does not run the watch at all: nothing there can receive a mark.
-            const running = form.layout === 'tv' ? 0 : 1
-            await expect.poll(count).toBe(running)
-            await page.locator('video').first().evaluate((v: HTMLVideoElement) => v.pause())
-            await expect.poll(count).toBe(0)
-            await page.locator('video').first().evaluate((v: HTMLVideoElement) => v.play())
-            await expect.poll(count).toBe(running)
-        })
     })
 }
 

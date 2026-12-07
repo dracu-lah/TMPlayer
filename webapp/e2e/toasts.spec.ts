@@ -88,42 +88,43 @@ for (const f of FORMS) {
 test.describe('the kinds', () => {
     test.use({ viewport: { width: 390, height: 844 }, screen: { width: 390, height: 844 }, hasTouch: true, isMobile: true })
 
-    for (const kind of KINDS) {
-        test(`${kind}: a tinted card, a 32 px chip and its icon, the right role, one move of the icon`, async ({ page }) => {
+    // One test walks the four kinds: the page is loaded once for each, the start of a test is paid once.
+    test('each kind: a tinted card, a 32 px chip and its icon, the right role, one move of the icon', async ({ page }) => {
+        for (const kind of KINDS) {
             await page.goto('/')
             await show(page, kind, TEXT[kind], true)
             const card = toast(page)
-            await expect(card).toBeVisible()
-            await expect(card).toHaveAttribute('data-kind', kind)
-            await expect(card).toHaveAttribute('role', kind === 'error' ? 'alert' : 'status')
-            await expect(card).toHaveAttribute('aria-live', kind === 'error' ? 'assertive' : 'polite')
-            await expect(card).toHaveText(`${TEXT[kind]}Undo`)
+            await expect(card, kind).toBeVisible()
+            await expect(card, kind).toHaveAttribute('data-kind', kind)
+            await expect(card, kind).toHaveAttribute('role', kind === 'error' ? 'alert' : 'status')
+            await expect(card, kind).toHaveAttribute('aria-live', kind === 'error' ? 'assertive' : 'polite')
+            await expect(card, kind).toHaveText(`${TEXT[kind]}Undo`)
             const chip = (await card.locator('.toast-chip').boundingBox())!
-            expect(Math.round(chip.width)).toBe(32)
-            expect(Math.round(chip.height)).toBe(32)
-            await expect(card.locator('.toast-chip svg')).toHaveCount(1)
+            expect(Math.round(chip.width), kind).toBe(32)
+            expect(Math.round(chip.height), kind).toBe(32)
+            await expect(card.locator('.toast-chip svg'), kind).toHaveCount(1)
             // No shadow, a hairline in the kind's colour, a wash of it on the card.
             const look = await card.evaluate((el) => {
                 const s = getComputedStyle(el)
                 return { shadow: s.boxShadow, border: s.borderTopColor, bg: s.backgroundColor, bw: s.borderTopWidth }
             })
-            expect(look.shadow).toBe('none')
-            expect(look.bw).toBe('1px')
-            expect(look.border).not.toBe('rgba(0, 0, 0, 0)')
+            expect(look.shadow, kind).toBe('none')
+            expect(look.bw, kind).toBe('1px')
+            expect(look.border, kind).not.toBe('rgba(0, 0, 0, 0)')
             // The icon alone moves.
             const move = await card.evaluate((el) => {
                 const icon = el.querySelector<SVGElement>('.toast-icon')!
                 const draw = el.querySelector<SVGElement>('.toast-draw')
                 return { icon: getComputedStyle(icon).animationName, draw: draw ? getComputedStyle(draw).animationName : null, chip: getComputedStyle(el.querySelector('.toast-chip')!).animationName }
             })
-            expect(move.chip).toBe('none')
-            expect(move.icon).toBe({ success: 'none', info: 'toast-pop', warning: 'toast-pulse', error: 'toast-shake' }[kind])
-            expect(move.draw).toBe(kind === 'success' ? 'toast-draw' : null)
+            expect(move.chip, kind).toBe('none')
+            expect(move.icon, kind).toBe({ success: 'none', info: 'toast-pop', warning: 'toast-pulse', error: 'toast-shake' }[kind])
+            expect(move.draw, kind).toBe(kind === 'success' ? 'toast-draw' : null)
             // It never took the keyboard and is no focus stop of its own (the Undo button stays reachable).
-            expect(await page.evaluate(() => !!document.activeElement?.closest('.toast'))).toBe(false)
-            expect(await card.evaluate((el) => el.tabIndex)).toBe(-1)
-        })
-    }
+            expect(await page.evaluate(() => !!document.activeElement?.closest('.toast')), kind).toBe(false)
+            expect(await card.evaluate((el) => el.tabIndex), kind).toBe(-1)
+        }
+    })
 
     test('the default kind is info, a long message stops at two lines, a press dismisses it, a new one replaces it', async ({ page }) => {
         await page.goto('/')

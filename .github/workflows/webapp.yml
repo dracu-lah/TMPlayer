@@ -4,6 +4,9 @@ name: Web player
 # (the iPhone's engine). Nothing deploys by itself: a deploy is a manual run (Actions, Web player,
 # Run workflow) with "deploy" set to preview or production, and it is the user's call. Cloudflare
 # Pages keeps every earlier deployment, so the earlier build stays one Rollback away.
+# The e2e jobs run the normal set: Chromium, the Safari behaviour specs on WebKit (WEBKIT_SPECS in
+# webapp/playwright.config.ts) and the iPhone specs. The nightly set (input nightly, which nightly.yml
+# sets) adds the screen sweep and the whole suite on WebKit: E2E_NIGHTLY=1, see docs/CI.md.
 on:
   pull_request:
     branches: [main]
@@ -18,6 +21,10 @@ on:
         type: choice
         options: [none, preview, production]
         default: none
+      nightly:
+        description: "Also run the nightly set: the screen sweep and every spec on WebKit (about 30 minutes; nightly.yml starts it this way)"
+        type: boolean
+        default: false
 
 concurrency:
   group: webapp-${{ github.ref }}
@@ -123,7 +130,7 @@ jobs:
     # Playwright's own image has both browsers and what they need; its version matches
     # @playwright/test in webapp/package.json.
     container:
-      image: mcr.microsoft.com/playwright:v1.64.1-noble
+      image: mcr.microsoft.com/playwright:v1.65.2-noble
       options: --ipc=host
     strategy:
       fail-fast: false
@@ -157,6 +164,55 @@ jobs:
         uses: actions/upload-artifact@v7
         with:
           name: e2e-${{ matrix.project }}
+          path: webapp/test-results
+          retention-days: 7
+
+  # The nightly set, only when asked (nightly.yml passes nightly=true): the screen sweep (tagged @nightly, about
+  # 10 minutes) in Chromium, and every spec on WebKit, which a normal run limits to the Safari behaviour specs.
+  nightly:
+    name: Nightly set (${{ matrix.name }})
+    needs: build
+    if: github.event_name == 'workflow_dispatch' && inputs.nightly
+    runs-on: ubuntu-latest
+    container:
+      image: mcr.microsoft.com/playwright:v1.65.2-noble
+      options: --ipc=host
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - name: screen sweep
+            args: --project=chromium e2e/screen-sweep.spec.ts
+          - name: WebKit, every spec
+            args: --project=webkit
+
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: pnpm/action-setup@v6
+        with:
+          package_json_file: webapp/package.json
+
+      - name: Install
+        run: pnpm -C webapp install --frozen-lockfile
+
+      - name: Download the rules
+        uses: actions/download-artifact@v8
+        with:
+          name: webapp-rules
+          path: webapp/src/rules/core
+
+      - name: Test
+        env:
+          HOME: /root
+          E2E_NIGHTLY: "1"
+        run: pnpm -C webapp exec playwright test ${{ matrix.args }}
+
+      - name: Upload the traces
+        if: failure()
+        uses: actions/upload-artifact@v7
+        with:
+          name: e2e-nightly-${{ strategy.job-index }}
           path: webapp/test-results
           retention-days: 7
 

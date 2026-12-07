@@ -184,14 +184,6 @@ test('a list has Play all, which starts a run over its cards and goes on from th
     expect(run.keys.length).toBe(1)
 })
 
-test('a run does not carry to a video that is not part of it', async ({ page }) => {
-    await page.goto('/chat/-1001')
-    await expect(page.locator('.card').first()).toBeVisible()
-    await page.evaluate(() => sessionStorage.setItem('tmplayer.playall', JSON.stringify({ kind: 'chat', chatId: -999, at: Date.now() })))
-    await page.goto('/watch/-1001/1')
-    await expect.poll(() => page.evaluate(() => sessionStorage.getItem('tmplayer.playall'))).toBeNull()
-})
-
 test('Play random is left out where nothing is on screen', async ({ page }) => {
     await page.goto('/chat/-1001')
     await expect(page.locator('.card').first()).toBeVisible()

@@ -4,7 +4,7 @@
 // "TMPlayer web (<commit>, <day>) <browser on system>" for support, the words changing once to
 // "Version details copied" in a polite live region, with no account data. "Update available" is a button
 // of its own beside the compact version and only shows when a new version waits. Run at the phone's and
-// the desktop's widths (FORM_SPECS runs it at 390, 412 and 1280 px).
+// the desktop's widths (FORM_SPECS runs it at 390 and 1280 px).
 import { expect, test, type Page } from '@playwright/test'
 
 const LINE = /^TMPlayer web \(\w{3,7}, \d{4}-\d{2}-\d{2}\)/

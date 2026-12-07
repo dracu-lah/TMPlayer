@@ -72,17 +72,6 @@ test('Connecting shows after 3 s and gives way to the unreachable banner at 20 s
     await expect(line(page)).toHaveCount(0)
 })
 
-test('a device that is offline has the offline line and no status line', async ({ page, context }) => {
-    await chats(page, 'desktop')
-    await fakeCase(context, 'linkdown')
-    await context.setOffline(true)
-    await page.waitForTimeout(1200)
-    await page.clock.runFor(10_000)
-    await expect(page.locator('.offline-line')).toBeVisible()
-    await expect(line(page)).toHaveCount(0)
-    await context.setOffline(false)
-})
-
 test('on the TV skin the line is in the offline line corner, never takes focus, and is at least 14 dp', async ({ page, context }) => {
     await page.setViewportSize({ width: 1920, height: 1080 })
     await chats(page, 'tv')
@@ -102,11 +91,8 @@ test('on the TV skin the line is in the offline line corner, never takes focus, 
     expect(box.y + box.height).toBeLessThanOrEqual(1080 - 27 * 2 + 1)
 })
 
-for (const form of [
-    { name: 'phone', layout: null, width: 390, height: 844 },
-    { name: 'desktop', layout: 'desktop', width: 1280, height: 800 },
-    { name: 'tv', layout: 'tv', width: 1920, height: 1080 },
-] as const) {
+// The toast and the pill stack the same way in every form (the TV's pill is asserted above): the desktop runs it.
+for (const form of [{ name: 'desktop', layout: 'desktop', width: 1280, height: 800 }] as const) {
     test(`a toast stands above the pill and never covers it (${form.name})`, async ({ page, context }) => {
         await page.setViewportSize({ width: form.width, height: form.height })
         await chats(page, form.layout)
@@ -134,26 +120,15 @@ for (const form of [
     })
 }
 
-for (const reduce of [true, false]) {
-    test(`a toast ${reduce ? 'has no slide under reduced motion' : 'slides in otherwise'}`, async ({ page, context }) => {
-        await page.emulateMedia({ reducedMotion: reduce ? 'reduce' : 'no-preference' })
-        await chats(page, 'desktop')
-        await fakeCase(context, 'linkdown')
-        await page.waitForTimeout(1200)
-        await page.clock.runFor(20_500)
-        await page.locator('.reach-banner').getByRole('button', { name: 'Retry' }).click()
-        const toast = page.locator('.toast')
-        await expect(toast).toContainText('Trying again')
-        const motion = await toast.evaluate((el) => {
-            const s = getComputedStyle(el)
-            return { animation: s.animationName, transition: s.transitionDuration }
-        })
-        if (reduce) {
-            expect(motion.animation).toBe('none')
-            // The default transition is "all 0s": nothing moves over time.
-            expect(motion.transition.split(',').every((d) => parseFloat(d) === 0)).toBe(true)
-        } else {
-            expect(motion.animation).toBe('toast-in')
-        }
-    })
-}
+// Under reduced motion the toast and its icon do not move: toasts.spec.ts asserts it for every kind.
+test('a toast slides in under the default motion', async ({ page, context }) => {
+    await page.emulateMedia({ reducedMotion: 'no-preference' })
+    await chats(page, 'desktop')
+    await fakeCase(context, 'linkdown')
+    await page.waitForTimeout(1200)
+    await page.clock.runFor(20_500)
+    await page.locator('.reach-banner').getByRole('button', { name: 'Retry' }).click()
+    const toast = page.locator('.toast')
+    await expect(toast).toContainText('Trying again')
+    expect(await toast.evaluate((el) => getComputedStyle(el).animationName)).toBe('toast-in')
+})

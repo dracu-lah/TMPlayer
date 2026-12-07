@@ -1782,6 +1782,41 @@ where its time goes (196 s before, 184 s to 200 s after, noise), so its 40 s was
 
 70 classes or files, 764 tests, 10948 s now, verdicts save about 1328 s (12 percent). GATE 1, KEEP 64, MERGE 5.
 
+**W5 result (2026-12-07, Playwright 1.65.2 in `mcr.microsoft.com/playwright:v1.65.2-noble` under podman, `--workers=3`, `CI=1`, `--project=chromium --project=webkit --project=webkit-iphone`, the default run without `@slow`, same command before and after; seconds are the summed test durations of the JSON report, retries included):**
+
+| | Tests run | Skipped | Test seconds | Wall |
+| --- | ---: | ---: | ---: | ---: |
+| Before (main at the W2 merge) | 1,309 (chromium 737, webkit 425, webkit-iphone 147) | 468 | 6,504 (chromium 3,663, webkit 2,340, webkit-iphone 501) | 38 min 48 s |
+| After | 925 (chromium 662, webkit 126, webkit-iphone 137) | 80 | 4,395 (chromium 3,181, webkit 613, webkit-iphone 601) | 25 min 36 s |
+
+- 32 percent fewer test seconds and 34 percent less wall time. CI estimate (a CI job runs 2 workers, so seconds / 2): chromium 31 min to 27 min,
+  webkit 19.5 min to 5 min, webkit-iphone 4 min to 5 min (the iPhone entry is inflated: the second run shared the machine with another
+  worker, load 11 to 17, and unchanged specs ran 5 to 15 percent slower; it lost 5 dead entries and gained nothing). The chromium job also
+  loses the 10 minute screen sweep (now nightly). The after run was made before the hero revert below (about 10 s more in chromium).
+- Of the 2,109 s saved: screen-sweep 1,165 s (nightly), the webkit project's engine free specs about 1,300 s, the spec trims the rest. The
+  merges into looped tests saved little (a test's start is about 0.4 s): the 12 hero sizes as one looped test took 46 s in Chromium against
+  35 s for the 12 tests, so that merge was undone; the layout, toasts and feedback loops are kept.
+- The failures before (29 in 1,309: episodes-panel, filter-tv, modal-history, nav-sheet label sizes, settings-look player look, the three
+  screen sweeps) are in `known-failures.md` territory and were not touched; the after run has the same ones minus the sweeps and the WebKit
+  runs of the specs that left it. One new red in the after run: `scale.spec.ts` "Deep Room (20,000 videos)" over its 3 s budget at load 11 to
+  17, green alone on a quieter machine (4.7 s settled, 1 of 1). One flaky: `confirm.spec.ts` Clear history (`page.goto` ERR_ABORTED, green on retry).
+- Done (commit per spec, `git log --grep "Test prune"`): 2 nav-sheet, 3 ux-audit, 4 links, 6 feedback, 7 toasts, 8 search-topics (flood wait
+  only), 9 episode-versions, 10 filter (run not carried only), 11 stutter, 12 tv-hero (page.clock), 13 layout, 14 stall, 15 ipad-layout, 16
+  work-status, 17 recents-share, 18 rem-text, 19 settings-order (into settings-find), 21 pages (into detail), 23 detail, 24 fix-video, 25
+  confirm, 26 account-menu, 27 loading-states; 1 screen-sweep is tagged `@nightly`; 5 hero was done and undone (above).
+- Skipped, covering test does not assert the rule: 20 about-version (nav-sheet has no 44 px target, no `/settings/about` link, no
+  aria-label, no update chip; also protected), 22 app.spec thousands of chats (scale.spec asserts the 3 s first content of Chats, not
+  that only rows near the screen are drawn: only its picker test counts rows), 28 tv-safe-area (tv-checklist's safeArea rule reads
+  focusables only, tv-safe-area also reads the clock, the bar and the corner chips). Partly skipped: 8 search-topics (the only added
+  chats test also drives the Search my other chats button, no unit test sees that), 10 filter (Play random left out and Watch later has
+  Play random are menu wiring, no unit test sees them), 7 and 13 saved about nothing (see above). Dropped with the work-status reduced
+  motion test: its `transition-duration` of 0 assert (toasts.spec asserts the card and icon animation names are none, not the transition).
+- Project rows: webkit runs `WEBKIT_SPECS` (17 spec files: player, oldformats, zip, autoplay, modal-history, safari-backup, in-app-browser,
+  ipad-layout, shell-keys, shortcuts-player, library, seek-keys, floating-chrome-align, links, feedback, fix-video, layout) and the whole
+  suite when `E2E_NIGHTLY=1`; `IPHONE_SPECS` lost a11y, extras, sync, titlelogo, ux-audit; phone-412 is gone. `webapp.yml` has a `nightly` input
+  (nightly.yml passes it) that runs the screen sweep in Chromium and every spec on WebKit, and its e2e image is now v1.65.2 (it was v1.64.1
+  against @playwright/test 1.65.2, whose browsers are a newer revision).
+
 | Class or file | Tests | s | Cat | Prot | Verdict | Target or covering test | Saves s | Reason |
 | --- | ---: | ---: | --- | --- | --- | --- | ---: | --- |
 | scale.spec.ts | 24 | 924.0 | d | yes | KEEP | - | 0 | HX58 scale budgets, protected; already chromium only (462 s est, measured from CI). |

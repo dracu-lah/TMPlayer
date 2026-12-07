@@ -295,6 +295,8 @@ for (const size of [
         })
 
         test('out of sight under the rows: the placeholder stands still and the pages stop turning', async ({ page }) => {
+            // The page's clock runs on the page's fake time: the 8 s of waiting is a jump, not 8 s of sleeping.
+            await page.clock.install()
             let release!: () => void
             await mockTmdb(page, { hold: new Promise<void>((go) => (release = go)) })
             await tv(page)
@@ -315,7 +317,7 @@ for (const size of [
             await expect(page.locator('.tv-hero')).not.toHaveClass(/\bin-sight\b/)
             const dot = () => page.locator('.tv-hero-dots span').evaluateAll((els) => els.findIndex((e) => e.classList.contains('on')))
             const before = await dot()
-            await page.waitForTimeout(8_000)
+            await page.clock.runFor(8_000)
             expect(await dot()).toBe(before)
         })
 

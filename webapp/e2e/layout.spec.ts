@@ -33,10 +33,10 @@ test.describe('detection table', () => {
         // No "TV" in it, a fine pointer and no touch: the real one, from a Mi TV's WebView (2026-10-27).
         ['Mi TV', 'Mozilla/5.0 (Linux; Android 9; MiTV-AESP0 Build/PI; wv) AppleWebKit/537.36 (KHTML, like Gecko) Version/4.0 Chrome/138.0.7204.179 Mobile Safari/537.36'],
     ]
-    for (const [name, ua] of tvs)
-        test(`${name} is tv`, async ({ browser }) => {
-            expect(await formOf(browser, { ua, width: 1920, height: 1080 })).toBe('tv')
-        })
+    // One test walks the seven user agents: each is its own page load, the start of a test is paid once.
+    test('every TV user agent is tv', async ({ browser }) => {
+        for (const [name, ua] of tvs) expect(await formOf(browser, { ua, width: 1920, height: 1080 }), `${name} is tv`).toBe('tv')
+    })
     test('a phone (coarse, no hover, short side under 840) is phone, in both turns', async ({ browser }) => {
         expect(await formOf(browser, { ua: IPHONE, width: 390, height: 844, touch: true })).toBe('phone')
         expect(await formOf(browser, { ua: IPHONE, width: 844, height: 390, touch: true })).toBe('phone')

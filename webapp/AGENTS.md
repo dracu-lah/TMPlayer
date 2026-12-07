@@ -14,4 +14,9 @@ The web player (web.tmplayer.org): SolidJS, pnpm, Vite. iPhone first, then deskt
   other folder must be added to that job in `.github/workflows/webapp.yml`.
 - A new e2e test that counts real time is tagged `@slow`. Screenshots go into `design/` only with
   `WRITE_SHOTS=1`.
+- Nightly set: `pnpm e2e:nightly` (`E2E_NIGHTLY=1`) adds the `@nightly` tests (the screen sweep, about 10
+  minutes) and runs every spec on WebKit; a normal run and the pull request run skip both. The `webkit`
+  project's normal list is `WEBKIT_SPECS` in `playwright.config.ts`: add a spec there only when it tests
+  Safari's own behaviour (docs/CI.md, "Nightly set"). `webapp.yml` runs the set when started with `nightly=true`
+  (`nightly.yml` does).
 - Deploy is manual only: see docs/CI.md.

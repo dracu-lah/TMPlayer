@@ -25,7 +25,8 @@
     "test:src": "node --test \"src/*.test.ts\"",
     "test:unit": "pnpm test:tmdb && pnpm test:player && pnpm test:stream && pnpm test:ui && pnpm test:screens && pnpm test:sync && pnpm test:tg && pnpm test:tv && pnpm test:src",
     "e2e": "playwright test",
-    "e2e:full": "E2E_FULL=1 playwright test"
+    "e2e:full": "E2E_FULL=1 playwright test",
+    "e2e:nightly": "E2E_NIGHTLY=1 playwright test"
   },
   "dependencies": {
     "@hevcjs/core": "1.9.1",

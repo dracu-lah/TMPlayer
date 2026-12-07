@@ -25,7 +25,12 @@ async function watched(page: Page, name = 'Native Clip') {
     await page.locator('.detail-round', { hasText: 'Watched' }).click()
 }
 
-test('Clear history asks first: focus on Cancel, Escape and Cancel keep it, the answer clears, Undo follows', async ({ page }, info) => {
+test('Clear history asks first (nothing in it asks nothing): focus on Cancel, Escape and Cancel keep it, the answer clears, Undo follows', async ({ page }, info) => {
+    // With nothing in it, Clear history asks nothing and says it is done.
+    await page.goto('/settings/library')
+    await page.getByRole('button', { name: /^Clear history/ }).click()
+    await expect(dialog(page)).toHaveCount(0)
+    await expect(page.getByText('History cleared')).toBeVisible()
     await watched(page)
     await page.goto('/history/watched')
     await expect(page.locator('.card')).toHaveCount(1)
@@ -59,13 +64,6 @@ test('Clear history asks first: focus on Cancel, Escape and Cancel keep it, the 
     await page.getByRole('button', { name: 'Undo' }).click()
     await page.goto('/history/watched')
     await expect(page.locator('.card')).toHaveCount(1)
-})
-
-test('Clear history with nothing in it asks nothing', async ({ page }) => {
-    await page.goto('/settings/library')
-    await page.getByRole('button', { name: /^Clear history/ }).click()
-    await expect(dialog(page)).toHaveCount(0)
-    await expect(page.getByText('History cleared')).toBeVisible()
 })
 
 test('Clear Watch later asks first; Cancel keeps the list, the answer takes it, Undo still follows', async ({ page }, info) => {

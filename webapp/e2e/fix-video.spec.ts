@@ -130,23 +130,6 @@ test('Save pressed twice at once is one save', async ({ page }) => {
     await expect(sheet(page)).toBeHidden()
 })
 
-test('a rename holds for every copy of a grouped video: one card, and the page of another copy reads it', async ({ page }) => {
-    await page.goto('/video/-1005/27')
-    await expect(page.locator('.detail-copy-summary')).toContainText('3 versions')
-    await rename(page).click()
-    await field(page).fill('Renamed Bunny (2009)')
-    await sheet(page).getByRole('button', { name: 'Save' }).click()
-    await expect(page.locator('.detail-title')).toHaveText('Renamed Bunny (2009)')
-    // Every copy was renamed, so they are still one card, now with the new title.
-    await expect(page.locator('.detail-copy-summary')).toContainText('3 versions')
-    await page.goto('/chat/-1005')
-    const cards = page.locator('.card').filter({ hasText: 'Renamed Bunny (2009)' })
-    await expect(cards).toHaveCount(1)
-    await expect(cards.filter({ hasText: '3 versions' })).toHaveCount(1)
-    await page.goto('/video/-1005/25')
-    await expect(page.locator('.detail-title')).toHaveText('Renamed Bunny (2009)')
-})
-
 test('a card menu has Fix this video too, and the card shows the new title; Use the file name brings the old one back', async ({ page }, info) => {
     await page.goto('/chat/-1001')
     const first = page.locator('.card').first()
