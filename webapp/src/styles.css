@@ -1483,7 +1483,8 @@ html[data-motion="reduce"] .home-updating::after { animation: none; width: 100%;
 .hero-info:hover { background: var(--surface-high); }
 .hero-nav { position: absolute; inset-inline: 0; bottom: 6px; display: flex; justify-content: center; align-items: center; gap: 8px; pointer-events: none; }
 .hero-nav > * { pointer-events: auto; }
-.hero-dots { display: flex; align-items: center; gap: 6px; }
+/* The gap keeps each dot's centre out of its neighbour's 24 px target (a tap on a dot's middle turns to that dot). */
+.hero-dots { display: flex; align-items: center; gap: 12px; }
 /* The pause toggle (WCAG 2.2.2): at the nav's start on a phone, before the dots on the desktop. */
 .hero-pause { position: absolute; inset-inline-start: calc(var(--gutter) + env(safe-area-inset-left)); width: 36px; height: 36px; padding: 0; border: 0; border-radius: 50%; display: grid; place-items: center; background: transparent; color: var(--fg); cursor: pointer; }
 .hero-pause:hover { background: var(--hover-layer); }
