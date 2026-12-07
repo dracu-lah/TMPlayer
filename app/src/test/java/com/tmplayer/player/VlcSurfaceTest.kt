@@ -21,7 +21,7 @@ import org.robolectric.Shadows.shadowOf
 /**
  * The video's thumbnail over a video playing in VLC (user report, 2026-12-07).
  *
- * [VlcPlayer] lists no picture track, so a bare PlayerView takes every VLC video for a sound file:
+ * [BackendPlayer] lists no picture track, so a bare PlayerView takes every VLC video for a sound file:
  * once the soundtracks are listed it closes its black shutter over the picture and draws the
  * session's artwork, which is the video's own thumbnail, on top. ExoPlayer lists its picture
  * track and keeps PlayerView's defaults.
@@ -60,7 +60,7 @@ class VlcSurfaceTest {
     @Test
     fun `no thumbnail and no shutter over VLC's picture, after a switch and after its tracks change`() {
         val backend = FakeVlcBackend(tracksAtOpen = false)
-        val vlc = VlcEngine(backend)
+        val vlc = BackendEngine(backend)
         vlc.mediaItem = itemWithThumbnail()
         val view = surfaceFor(vlc)
         vlc.play()
