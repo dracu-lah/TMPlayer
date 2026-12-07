@@ -405,20 +405,25 @@ object HomeRows {
             add(HomeRow.Recent(emptyList(), loaded = false, starredOnly = false, asRow = asRow))
         } else if (wanted && (homeIds.size >= recentMinStarred.coerceAtLeast(1) || (recentFrom == null && autoFill && (recent == null || chatsPending)))) {
             val starredIds = homeIds
-            if (recent == null) {
+            // Added chats: the row is read chat by chat ([loaded]) and the search across chats only
+            // adds to it, so the chats' videos are drawn without waiting for the search. A cached
+            // Home on a slow TV stick drew a loading row over seven chats' videos until Telegram
+            // answered at 25 s (Mi TV, 2026-12-07): an empty search is not written to the disk.
+            val searched = recent ?: if (recentFrom != null) emptyList() else null
+            if (searched == null) {
                 add(HomeRow.Recent(emptyList(), loaded = false, starredOnly = starredOnly, chatIds = homeOrder, asRow = asRow))
             } else {
                 // The search across chats reaches a starred chat further back than its own row's
                 // fetch, and a starred chat's fetch fills in whatever the search did not reach.
-                val pool = recent.filter { it.chatId in starredIds } + starredIds.flatMap { loaded[it].orEmpty() }
+                val pool = searched.filter { it.chatId in starredIds } + starredIds.flatMap { loaded[it].orEmpty() }
                 // A copy, so the rows below still show these videos in their own chats.
                 val entries = row(pool, HashSet(inContinue), shownCopies, inContinue, perChat = RECENT_PER_CHAT)
                 if (entries.isNotEmpty()) {
                     add(HomeRow.Recent(entries, loaded = true, starredOnly = starredOnly, chatIds = homeOrder, asRow = asRow))
-                } else if (chatsPending || (if (recentFrom == null) starredIds.any { it !in loaded } else homeOrder.take(CHOSEN_WAIT).any { it !in loaded })) {
-                    // Nothing yet, but a starred chat's own videos are still on their way: the row
-                    // stays as loading, so the carousel holds its place rather than vanishing and
-                    // coming back once they land (seen on a cold start on the TV stick).
+                } else if (recent == null || chatsPending || (if (recentFrom == null) starredIds.any { it !in loaded } else homeOrder.take(CHOSEN_WAIT).any { it !in loaded })) {
+                    // Nothing yet, but the search or a starred chat's own videos are still on their
+                    // way: the row stays as loading, so the carousel holds its place rather than
+                    // vanishing and coming back once they land (seen on a cold start on the TV stick).
                     add(HomeRow.Recent(emptyList(), loaded = false, starredOnly = starredOnly, chatIds = homeOrder, asRow = asRow))
                 }
             }

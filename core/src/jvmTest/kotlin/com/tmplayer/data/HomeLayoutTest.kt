@@ -89,6 +89,26 @@ class HomeLayoutTest {
     }
 
     @Test
+    fun `added chats draw Recently added from their own videos before the search across chats answers`() {
+        // A cached Home on a slow TV (Mi TV, 2026-12-07): the chats' rows are in, the search is not.
+        fun recentRow(recent: List<MediaItem>?, loaded: Map<Long, List<MediaItem>>) = HomeRows.build(
+            continueWatching = emptyList(), favourites = listOf(chat(3)), loaded = loaded, recent = recent,
+            recentMinStarred = 1, starred = emptySet(), autoFill = true, recentFrom = listOf(3),
+        ).filterIsInstance<HomeRow.Recent>().single()
+        val drawn = recentRow(recent = null, loaded = loaded)
+        assertTrue(drawn.loaded)
+        assertEquals(loaded.getValue(3).map { it.id }, ids(drawn))
+        // Nothing of the chats in yet, and no search: still loading, never an empty Home.
+        assertFalse(recentRow(recent = null, loaded = mapOf(3L to emptyList())).loaded)
+        // Home picking its own chats still waits for the search: it is what picks them.
+        val own = HomeRows.build(
+            continueWatching = emptyList(), favourites = chats, loaded = loaded, recent = null,
+            recentMinStarred = 1, starred = setOf(1, 2), autoFill = true,
+        ).filterIsInstance<HomeRow.Recent>().single()
+        assertFalse(own.loaded)
+    }
+
+    @Test
     fun `none added says so in the row's place`() {
         val layout = HomeLayout()
         val recentRow = build(layout, recentFrom = emptyList(), noneChosen = true).filterIsInstance<HomeRow.Recent>().single()
