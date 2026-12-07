@@ -161,6 +161,8 @@ private val SETUP = stringPreferencesKey("setup")
 private val TOUR = stringPreferencesKey("tour")
 // The notifications and support steps after the setup's question: see [OnboardingSteps].
 private val ONBOARDING_STEPS = stringPreferencesKey("onboarding_steps")
+// The two storage popups' memory: see [StorageNudge]. The device's, never carried by a backup.
+private val STORAGE_NUDGE = stringPreferencesKey("storage_nudge")
 // The one-time hint registry (WP-68): "id=count,id=count", the device's. See HintRegistry.
 private val HINTS_SEEN = stringPreferencesKey("hints_seen")
 private val HISTORY_TAB = stringPreferencesKey("history_tab")
@@ -975,6 +977,27 @@ class SettingsStore(private val prefs: DataStore<Preferences>) : AllowedChatsSou
 
     /** Read once at the start of playback, where a flow that has not emitted yet would lie. */
     suspend fun lowStorageModeNow(): Boolean = prefs.data.first()[LOW_STORAGE_MODE] ?: false
+
+    /**
+     * Whether [lowStorageMode] has never been written: an install updated from before Save space was
+     * the default, whose Keep video is only the missing value. Unlike the flow above this tells
+     * unset from an explicit Keep video, which the migration popup must not ask about ([StorageNudge]).
+     */
+    suspend fun lowStorageModeUnset(): Boolean = prefs.data.first()[LOW_STORAGE_MODE] == null
+
+    /** What the two storage popups remember. */
+    val storageNudge: Flow<StorageNudge.State> = read { StorageNudge.decode(it[STORAGE_NUDGE]) }
+
+    suspend fun storageNudgeNow(): StorageNudge.State = StorageNudge.decode(prefs.data.first()[STORAGE_NUDGE])
+
+    /** Reads the stored state, lets [change] move it and writes the result, in one edit. */
+    suspend fun updateStorageNudge(change: (StorageNudge.State) -> StorageNudge.State) {
+        prefs.edit {
+            val next = change(StorageNudge.decode(it[STORAGE_NUDGE]))
+            val text = StorageNudge.encode(next)
+            if (text == null) it.remove(STORAGE_NUDGE) else it[STORAGE_NUDGE] = text
+        }
+    }
 
     /**
      * Where Android moves a finished download to, blank for the default (the app's own internal
