@@ -143,7 +143,7 @@ class StreamInput(
     }
 
     override fun read(buffer: ByteArray, offset: Int, length: Int): Int {
-        if (closed) throw IOException("Input closed")
+        if (closed) throw ReadStopped("the input was closed")
         if (length == 0) return 0
         repeat(SHORT_READ_RETRIES) {
             val at = pos
@@ -182,8 +182,9 @@ class StreamInput(
             return runBlocking(job) { withTimeout(READ_TIMEOUT_MS) { block() } }
         } catch (e: TimeoutCancellationException) {
             throw IOException("Telegram did not respond in time", e)
-        } catch (e: CancellationException) {
-            throw IOException("Read cancelled", e)
+        } catch (_: CancellationException) {
+            // The player closed (Back, the next video) while mpv's demuxer waited: expected.
+            throw ReadStopped("the player closed the stream")
         } finally {
             job.complete()
         }
@@ -197,4 +198,14 @@ class StreamInput(
 
         private const val SHORT_READ_RETRIES = 3
     }
+}
+
+/**
+ * A read that ended because the player let go of the stream, not because Telegram failed. libmpv
+ * prints what a read throws to the log as a stack trace, every time (four to six on each close in a
+ * Windows log, 2026-12-03, where they read as the failure itself), so this one carries no frames
+ * and no cause: one line that says what happened.
+ */
+class ReadStopped(why: String) : IOException("Read stopped: $why") {
+    override fun fillInStackTrace(): Throwable = this
 }

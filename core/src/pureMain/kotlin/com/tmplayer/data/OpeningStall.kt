@@ -42,4 +42,39 @@ object OpeningStall {
         !local && nowMs - lastProgressAtMs >= NUDGE_MS
 
     fun reason(link: TelegramLink): Reason = if (link.isUp) Reason.Slow else Reason.NoLine
+
+    /**
+     * The log line for reopening Telegram's connections. A nudge for a stalled video reopens them
+     * on a line that is up, which must not read as "no line to Telegram" (a Windows report,
+     * 2026-12-03, had the line Ready throughout).
+     */
+    fun reopenLine(link: TelegramLink): String =
+        if (link.isUp) {
+            "line to Telegram is up (${link.name}); reopening connections anyway"
+        } else {
+            "no line to Telegram (${link.name}); reopening connections"
+        }
+
+    /**
+     * What TDLib says of a stalled video's file when the nudge comes, for the log: a download
+     * TDLib calls active with nothing at the read position tells a dead download from a slow line
+     * or no download at all. Sizes in KB, which a log reader can compare at a glance.
+     */
+    fun downloadStateLine(
+        fileId: Int,
+        active: Boolean,
+        completed: Boolean,
+        offset: Long,
+        prefix: Long,
+        downloaded: Long,
+        size: Long,
+    ): String {
+        val state = when {
+            completed -> "complete"
+            active -> "active"
+            else -> "not running"
+        }
+        return "file $fileId: TDLib's download $state, from byte $offset with ${prefix / 1024} KB there, " +
+            "${downloaded / 1024} KB of ${size / 1024} KB on the disk"
+    }
 }

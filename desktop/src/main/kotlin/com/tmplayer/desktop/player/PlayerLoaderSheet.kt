@@ -94,6 +94,13 @@ internal fun BoxScope.LoaderSheet(
     signals: (() -> OpeningProgress.Signals)? = null,
     /** Where the video starts, for "Finding 13:54"; 0 for the start. */
     startMs: Long = 0,
+    /**
+     * Once per wait at [OpeningStall.NUDGE_MS] with nothing arriving: the connections reopened and
+     * the playing file's stalled download dropped, as the phone does ([com.tmplayer.data.Td.nudgeForStream]
+     * with the file's id). Without the id a download TDLib calls active but that sends nothing was
+     * never asked for again.
+     */
+    onNudge: () -> Unit,
 ) {
     val s = LocalStrings.current
     val loading = phase as? Phase.Loading
@@ -118,6 +125,7 @@ internal fun BoxScope.LoaderSheet(
     val buffered by rememberUpdatedState(bufferedMs)
     val measure by rememberUpdatedState(signals)
     val seeks by rememberUpdatedState(startMs > 0)
+    val nudge by rememberUpdatedState(onNudge)
     // The line, in stages ([OpeningProgress]); a new one for each wait.
     var opening by remember(item.fileId) { mutableStateOf(OpeningProgress()) }
     var line by remember(item.fileId) { mutableStateOf(0f) }
@@ -158,7 +166,7 @@ internal fun BoxScope.LoaderSheet(
             stage = opening.stage
             if (!nudged && OpeningStall.nudgeDue(local = (fraction ?: 0f) >= 1f, lastProgressAtMs = lastAt, nowMs = now)) {
                 nudged = true
-                com.tmplayer.data.Td.nudgeForStream()
+                nudge()
             }
             stalled = OpeningStall.stalled(opening = true, local = (fraction ?: 0f) >= 1f, lastProgressAtMs = lastAt, nowMs = now)
             fraction?.let { meter.sample((it * item.sizeBytes).toLong(), now) }
@@ -258,9 +266,12 @@ internal fun BoxScope.PlaybackStall(
     lighter: Pair<String, () -> Unit>? = null,
     /** A seek is in flight: the wait after it is a seek's ([SeekWait]), given longer and counted afresh by each seek of a burst. */
     seeking: Boolean = false,
+    /** As [LoaderSheet]'s: the connections reopened and the playing file's stalled download dropped, once per wait. */
+    onNudge: () -> Unit,
 ) {
     val fraction by rememberUpdatedState(downloaded)
     val buffered by rememberUpdatedState(bufferedMs)
+    val nudge by rememberUpdatedState(onNudge)
     var stalled by remember { mutableStateOf(false) }
     var tries by remember { mutableStateOf(0) }
     var lastSeekAt by remember { mutableStateOf(0L) }
@@ -286,7 +297,7 @@ internal fun BoxScope.PlaybackStall(
             // A wait that began with a seek is given longer, and each seek of a burst starts it again.
             if (!nudged && SeekWait.nudgeDue(local, lastAt, lastSeekAt, now)) {
                 nudged = true
-                com.tmplayer.data.Td.nudgeForStream()
+                nudge()
             }
             stalled = SeekWait.stalled(local, lastAt, lastSeekAt, now)
             delay(TICK_MS)

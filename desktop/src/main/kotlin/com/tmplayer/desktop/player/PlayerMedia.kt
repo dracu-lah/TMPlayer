@@ -69,6 +69,13 @@ interface PlayerMedia {
     val playsAll: Boolean get() = false
 
     /**
+     * The TDLib file the stream reads now (a stale id found again, Telegram's lighter copy, a
+     * joined video's first piece), for dropping its stalled download ([com.tmplayer.data.Td.dropStalledDownload]);
+     * 0 for a file that is not Telegram's.
+     */
+    val playingFileId: Int get() = 0
+
+    /**
      * Where this video's intro, recap and credits are, for the skip button: asked of the online
      * lookups once per video, and empty without asking anybody when they are off. A file on disk
      * (the dev harness) has none, since nothing names it the way a lookup needs.
@@ -218,6 +225,8 @@ class TelegramPlayerMedia(
     private var playingId: Int = item.fileId
 
     override val isDownload: Boolean get() = downloadFile != null || OfflineDownloads.isDownloading(playingId)
+
+    override val playingFileId: Int get() = playingId
 
     override suspend fun open(): MediaData {
         // An item rebuilt from a saved record (Continue watching, Downloads) carries no word on

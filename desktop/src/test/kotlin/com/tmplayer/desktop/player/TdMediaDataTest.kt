@@ -6,6 +6,7 @@ import kotlinx.coroutines.withTimeout
 import org.junit.After
 import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Assert.fail
 import org.junit.Before
@@ -107,6 +108,30 @@ class TdMediaDataTest {
         reader.join(5_000)
         assertTrue("reader should have returned", !reader.isAlive)
         assertTrue("expected IOException, got $failure", failure is IOException)
+        assertOneLine(failure!!)
+    }
+
+    /**
+     * libmpv prints whatever a read throws as a stack trace; a close is expected, so its failure is
+     * one line with no frames and no cause (a Windows log of 2026-12-03 had six traces per close).
+     */
+    private fun assertOneLine(failure: Throwable) {
+        assertTrue("expected ReadStopped, got $failure", failure is ReadStopped)
+        assertNull(failure.cause)
+        assertEquals(0, failure.stackTrace.size)
+        val printed = java.io.StringWriter().also { failure.printStackTrace(java.io.PrintWriter(it)) }.toString()
+        assertEquals(printed, 1, printed.trim().lines().size)
+    }
+
+    @Test
+    fun `a first byte that takes seconds is waited for, not failed`() {
+        // Telegram's first bytes of a throttled download can take seconds; the read waits.
+        val input = StreamInput(growing(rate = 1024L * 1024, latency = 2_500), Job())
+        val far = 12L * MB
+        input.seekTo(far)
+        val started = System.currentTimeMillis()
+        assertArrayEquals(expected(far, 4096), readFully(input, 4096))
+        assertTrue(System.currentTimeMillis() - started >= 2_000)
     }
 
     @Test
@@ -126,10 +151,12 @@ class TdMediaDataTest {
         input.close()
         reader.join(5_000)
         assertTrue(failure is IOException)
+        assertOneLine(failure!!)
         try {
             input.read(ByteArray(1), 0, 1)
             fail("read after close")
-        } catch (_: IOException) {
+        } catch (e: IOException) {
+            assertOneLine(e)
         }
     }
 
