@@ -2,7 +2,9 @@ package com.tmplayer.player
 
 import android.os.Looper
 import android.widget.FrameLayout
+import androidx.compose.ui.graphics.asAndroidBitmap
 import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.test.captureToImage
 import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.assert
 import androidx.compose.ui.test.hasAnyDescendant
@@ -147,6 +149,28 @@ class PlayerEndHostTest {
         press(Key.Enter)
         assertEquals(listOf(more[0].id), played)
         assertEquals(0, backs)
+    }
+
+    @Test
+    @Config(sdk = [35], qualifiers = "w960dp-h540dp-land-television-night-xhdpi")
+    fun `with Back focused Replay does not look focused too, and the sheet under the screen is covered whole`() {
+        // Mi TV, 2026-12-07: Replay kept a light blue like the focused button's, and a ghost of the sheet's file name and
+        // Watch again showed through the 95 per cent scrim.
+        assertEquals("the scrim is opaque", 1f, PlayerEndHost.END_SCRIM.alpha)
+        open(EndScreenRows.Rows())
+        waitFocused("Replay")
+        press(Key.DirectionRight)
+        focusedHas("Back to the series")
+        fun fill(tag: String): Int {
+            val image = rule.onNode(androidx.compose.ui.test.hasTestTag(tag)).captureToImage().asAndroidBitmap()
+            // Inside the button's padding, clear of its words and its edge.
+            return image.getPixel((10 * image.density / 160f).toInt().coerceAtLeast(6), image.height / 2)
+        }
+        val back = fill(com.tmplayer.ui.player.PLAYER_END_BACK_TAG)
+        val replay = fill(com.tmplayer.ui.player.PLAYER_END_REPLAY_TAG)
+        fun channels(c: Int) = listOf(android.graphics.Color.red(c), android.graphics.Color.green(c), android.graphics.Color.blue(c))
+        val apart = channels(back).zip(channels(replay)).sumOf { (a, b) -> kotlin.math.abs(a - b) }
+        assertTrue("Replay at rest (#${Integer.toHexString(replay)}) is far from the focused Back (#${Integer.toHexString(back)})", apart > 120)
     }
 
     @Test

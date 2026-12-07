@@ -411,10 +411,56 @@ class SettingsPaneTvFocusTest {
     }
 
     @Test
+    fun `Home and library walked back up keeps the focused row drawn on screen at every step`() {
+        // TV pass 2 (Mi TV, 2026-12-08): Up from "Carry on from the last chat" put the remote on the Order of rows
+        // block, whose top the list's head cut, so the whole block was left undrawn and no focused row showed.
+        walkPage(SettingsPage.Library, fromPlayback = 4)
+        val density = rule.density.density
+        var last = ""
+        var steps = 0
+        while (steps++ < 40) {
+            rule.onNode(isFocused()).press(Key.DirectionUp)
+            settle()
+            if (rule.onAllNodes(hasTestTag(FIND_BUTTON_TAG) and isFocused()).fetchSemanticsNodes().isNotEmpty()) break
+            val list = paneList()
+            val focused = rule.onNode(isFocused()).fetchSemanticsNode().boundsInRoot
+            val now = focusedText() + focused.toString()
+            assertTrue("Up step $steps moved", now != last)
+            last = now
+            assertTrue("Up step $steps: the focused row is in the list ($focused in $list)", focused.top >= list.top - 1f && focused.bottom <= list.bottom + 1f)
+            val image = rule.onRoot().captureToImage().asAndroidBitmap()
+            // The row's middle line has something drawn on it: it was not left out with the item round it.
+            val middle = ((focused.top + focused.bottom) / 2f).toInt()
+            assertTrue("Up step $steps: the focused row ${focusedText()} is drawn", !bare(image, list, middle))
+            // And the row's top edge too, a few pixels in, not only a sliver of it.
+            assertTrue("Up step $steps: the focused row's top is drawn", !bare(image, list, (focused.top + 4 * density).toInt()))
+        }
+        assertTrue("the walk came back up to Find a setting", steps < 40)
+    }
+
+    @Test
     fun `Privacy and lock draws no heading cut at the strip`() {
         // Mi TV: "PRIVACY" cut through its letters at the strip on the first view after Right, "Hide the controls after"
         // on Playback.
         walkPage(SettingsPage.Privacy, fromPlayback = 5)
+    }
+
+    @Test
+    fun `with the rail focused, a chevron under the last row drawn says the page goes on`() {
+        // TV pass 2 (Mi TV, 2026-12-08): Playback showed 4 of its 14 rows over an empty band, nothing hinting at more.
+        show()
+        rail(SettingsPage.Playback).assertIsFocused()
+        val list = paneList()
+        val drawn = rule.onAllNodes(hasAnyAncestor(hasTestTag(SETTINGS_PANE_TAG)) and hasClickAction()).fetchSemanticsNodes()
+            // Unclipped: a row the strip cuts reports bounds clipped to the list, so its own size is read.
+            .map { it.positionInRoot.y to it.positionInRoot.y + it.size.height }
+            .filter { (top, bottom) -> top >= list.top - 1f && bottom <= list.bottom + 1f }
+            .maxOf { it.second }
+        assertTrue("Playback has rows below the last one drawn ($drawn in $list)", drawn < list.bottom - 40 * rule.density.density)
+        val image = rule.onRoot().captureToImage().asAndroidBitmap()
+        val marked = ((drawn + 4f).toInt() until (list.bottom - 2f).toInt()).any { !bare(image, list, it) }
+        assertTrue("something is drawn under the last row: the chevron", marked)
+        assertTrue("and nothing at the strip itself", bare(image, list, (list.bottom - 1f).toInt()))
     }
 
     @Test

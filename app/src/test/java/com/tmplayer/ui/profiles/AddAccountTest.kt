@@ -329,6 +329,67 @@ class AddAccountTest {
         hold.complete(Unit)
     }
 
+    /** The gate over a sign in screen, as MainActivity draws it while the open profile signs in. */
+    private fun showSignIn(flow: ProfileFlow) {
+        FormFactor.override(true)
+        Motion.reduced = true
+        rule.setContent {
+            TMPlayerTheme {
+                ProfilesGate(flow, signInStep = true) {
+                    Column(Modifier.fillMaxSize().background(Tone.background)) { Text(SIGN_IN) }
+                }
+            }
+        }
+        remoteWindows()
+    }
+
+    @Test
+    fun `Back on the sign in of a new profile gives Add account up, opens the profile it was pressed in, and leaves no half made tile`() {
+        // Mi TV, 2026-12-07: Back landed on "Who's watching?" with "Account 2, Not signed in yet", and the picker's Add
+        // account made an "Account 3" beside it.
+        val k = ProfileKit("Asha Rao").also { kit = it }
+        val flow = k.flow()
+        showSignIn(flow)
+        rule.runOnIdle { flow.add() }
+        waitFor("the new profile to open on its sign in") { k.book.list.value.profiles.size == 2 && !flow.adding }
+        assertTrue(k.book.list.value.active?.adding == true)
+        rule.runOnIdle { rule.activity.onBackPressedDispatcher.onBackPressed() }
+        waitFor("the first profile open again, the new one gone") {
+            val list = k.book.list.value
+            list.profiles.size == 1 && list.activeId == k.ids[0] && flow.status == null
+        }
+        assertFalse("no picker over it", flow.asked)
+    }
+
+    @Test
+    fun `Add account on the sign in of a profile being added closes the picker onto that sign in and adds nothing`() {
+        val k = ProfileKit("Asha Rao").also { kit = it }
+        val flow = k.flow()
+        showSignIn(flow)
+        rule.runOnIdle { flow.add() }
+        waitFor("the new profile to open on its sign in") { k.book.list.value.profiles.size == 2 && !flow.adding }
+        val added = k.book.list.value.activeId
+        rule.runOnIdle { flow.ask() }
+        rule.runOnIdle { flow.add() }
+        rule.waitForIdle()
+        assertEquals("no third profile", 2, k.book.list.value.profiles.size)
+        assertEquals("the one being added stays open", added, k.book.list.value.activeId)
+        assertFalse("the picker closed onto its sign in", flow.asked)
+        assertFalse(flow.adding)
+    }
+
+    @Test
+    fun `Back on the sign in of a profile not made by Add account still brings the picker`() {
+        val k = ProfileKit("Asha Rao", "Ben").also { kit = it }
+        val flow = k.flow()
+        showSignIn(flow)
+        rule.runOnIdle { flow.close() }
+        rule.runOnIdle { rule.activity.onBackPressedDispatcher.onBackPressed() }
+        rule.waitForIdle()
+        assertTrue("the picker", flow.asked)
+        assertEquals(2, k.book.list.value.profiles.size)
+    }
+
     // ---- Settings' row and the phone: the same flow, pressed from inside the shell ------------
 
     @Test
@@ -359,5 +420,6 @@ class AddAccountTest {
     private companion object {
         const val HOME = "Home page"
         const val SETTINGS_ADD = "Settings: Add account"
+        const val SIGN_IN = "Sign in screen"
     }
 }

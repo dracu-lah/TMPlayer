@@ -51,7 +51,17 @@ internal fun LazyListScope.settingsGroups(build: LazyListScope.() -> Unit) {
     collected.forEachIndexed { index, entry ->
         if (entry.section != null) section = entry.section
         if (entry.breaks) {
-            item(entry.key, entry.contentType) { OutsidePaneSpec { entry.content(this) } }
+            item(entry.key, entry.contentType) {
+                OutsidePaneSpec {
+                    if (entry.section != null || LocalSettingsBreadcrumb.current == null) {
+                        entry.content(this)
+                    } else {
+                        // A note can hold rows of its own (Home's Order of rows): on a television the
+                        // remote coming into it brings the whole note in, as the pane draws whole items only.
+                        Box(Modifier.wholeWhenFocused(), propagateMinConstraints = true) { entry.content(this@item) }
+                    }
+                }
+            }
             return@forEachIndexed
         }
         val under = section
@@ -113,7 +123,7 @@ internal fun LazyListScope.sectionTitle(text: @Composable () -> String) {
     if (this is GroupCollector) {
         sectionEntry(text)
     } else {
-        item(contentType = GroupBreak) { SectionTitle(text()) }
+        item(contentType = SectionBreak) { SectionTitle(text()) }
     }
 }
 
@@ -128,8 +138,14 @@ internal fun LazyListScope.settingsNote(key: Any? = null, content: @Composable L
  */
 internal val LocalGroupPlace = staticCompositionLocalOf { GroupPlace.Alone }
 
-/** The content type that marks an item as outside the cards: a heading or a note. */
+/** The content type that marks an item as outside the cards: a note. */
 private object GroupBreak
+
+/**
+ * The content type of a section's heading, a break too: the television's pane leaves a heading out
+ * at its foot while the heading's first row is not drawn with it ([wholeItemsBand]).
+ */
+internal object SectionBreak
 
 /** The room above a group's first row and below its last. */
 private val GROUP_GAP = 6.dp
@@ -141,7 +157,7 @@ private class Entry(
     /** The heading's words when this entry is a section title, else null. */
     val section: (@Composable () -> String)? = null,
 ) {
-    val breaks: Boolean get() = contentType === GroupBreak
+    val breaks: Boolean get() = contentType === GroupBreak || contentType === SectionBreak
 }
 
 /**
@@ -154,7 +170,7 @@ private class GroupCollector(target: LazyListScope) : LazyListScope by target {
 
     /** A section title: a break like a note, which also names the rows under it. */
     fun sectionEntry(text: @Composable () -> String) {
-        entries += Entry(null, GroupBreak, { SectionTitle(text()) }, section = text)
+        entries += Entry(null, SectionBreak, { SectionTitle(text()) }, section = text)
     }
 
     override fun item(key: Any?, contentType: Any?, content: @Composable LazyItemScope.() -> Unit) {

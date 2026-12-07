@@ -976,7 +976,7 @@ fun SettingsScreen(
             // The heading at the top takes no focus: back on the first row, it comes back whole.
             .keepTopInSight(shownState, enabled = !touch, footRoom = PANE_FOOT_ROOM)
             // A television draws whole items only: nothing cut through its letters at the strip or the header.
-            .then(if (touch) Modifier else Modifier.wholeItemsOnly(shownState))
+            .then(if (touch) Modifier else Modifier.wholeItemsOnly(shownState, Tone.muted))
             .dropStaleArrowRepeats()
             .then(
                 if (touch) {

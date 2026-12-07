@@ -382,6 +382,34 @@ class ProfileFlow(
         focusAsk++
     }
 
+    /**
+     * Back on the sign in with other profiles beside it. On the sign in of a profile Add account made
+     * in this run, it is Add account given up: the profile it was pressed in opens again (its PIN
+     * asked as its tile would ask it) and the half made one goes with the switch ([switchNow]). Mi
+     * TV, 2026-12-07: Back left a tile "Account 2, Not signed in yet" on the picker, and its Add
+     * account made an "Account 3". Any other sign in: the picker, as before.
+     */
+    fun backFromSignIn() {
+        val list = switcher.profiles.value
+        val from = addedFrom?.takeIf { it != list.activeId && list.byId(it) != null }
+        val back = from?.let { tile(it) }
+        if (status == null && onHalfMadeProfile() && back != null) {
+            open(back)
+            return
+        }
+        ask()
+    }
+
+    /** The profile Add account was pressed in, once the new one has opened on its sign in; null otherwise. */
+    private var addedFrom: String? = null
+
+    /** On the sign in of a profile being added, with no switch under way: that is the add itself. */
+    private fun onHalfMadeProfile(): Boolean {
+        val list = switcher.profiles.value
+        val open = list.active ?: return false
+        return list.switchingTo == null && open.adding && !open.signedIn
+    }
+
     /** Back from a picker the menu opened: the open profile again, as it was. */
     fun close() {
         pinGiven = null
@@ -458,6 +486,12 @@ class ProfileFlow(
     fun add() {
         // Already under way: its line is up (over the shell, or on the picker), nothing to add twice.
         if (adding) return
+        // The open profile is the one being added, still on its sign in: the picker closes onto that
+        // sign in rather than making another half made profile beside it.
+        if (status == null && onHalfMadeProfile()) {
+            close()
+            return
+        }
         // Another switch or sign out runs: said, never a press that does nothing.
         if (status != null) {
             notice = Notice(L.profilesAdd, L.profilesAddBusy, retry = ::addAfterWork)
@@ -723,9 +757,13 @@ class ProfileFlow(
         work(L.profilesAddingNow, failure = ::addFailed, onEnd = { adding = false }) {
             stopFirst()
             ProfileUnlock.lock()
+            val from = switcher.profiles.value.activeId
             val result = switcher.add()
             when (result) {
-                is AddResult.Added -> enter()
+                is AddResult.Added -> {
+                    addedFrom = from
+                    enter()
+                }
                 AddResult.Full -> notice = Notice(L.profilesAdd, L.profilesLimit(count = com.tmplayer.data.AccountRules.MAX))
                 is AddResult.NoSpace -> notice = Notice(
                     L.profilesNoSpaceTitle,
@@ -1017,8 +1055,9 @@ fun ProfilesGate(
                 Box(Modifier.fillMaxSize().focusRequester(shellFocus).focusGroup()) {
                     key(list.activeId) { content() }
                 }
-                // A profile on its sign in with others beside it: Back brings the picker.
-                BackHandler(enabled = several && signInStep) { flow.ask() }
+                // A profile on its sign in with others beside it: Back gives up an Add account (the
+                // profile it was pressed in opens again), and otherwise brings the picker.
+                BackHandler(enabled = several && signInStep) { flow.backFromSignIn() }
                 // A panel a press in the shell asked for (Add account behind the app lock's PIN, or
                 // asked first while a video plays), with one profile too: drawn over the shell,
                 // which stays composed, so Cancel lands back where it came from (Settings).

@@ -602,7 +602,10 @@ internal fun ReviewButton(
 ) {
     val interactions = remember { MutableInteractionSource() }
     val focused by interactions.collectIsFocusVisibleAsState()
-    val rest = if (kind == ButtonKind.Primary) Tone.accent else Tone.surfaceHigh
+    // Off and not working: drawn as a quiet button with muted words, never the accent fill at a lower
+    // alpha, which on a television still read as a button to press (Mi TV, 2026-12-07).
+    val off = !enabled && !busy
+    val rest = if (kind == ButtonKind.Primary && !off) Tone.accent else Tone.surfaceHigh
     val target = when {
         focused && kind == ButtonKind.Danger -> Tone.danger
         focused && !isTouch() -> focusFillOver(rest)
@@ -610,6 +613,7 @@ internal fun ReviewButton(
     }
     val background by animateColorAsState(target, Motion.standard(Motion.Fast), label = "reviewButton")
     val foreground = when {
+        off -> Tone.muted
         focused && kind == ButtonKind.Danger -> Color.White
         focused && !isTouch() -> Tone.onFocusFill
         kind == ButtonKind.Primary -> Tone.onAccent
@@ -624,9 +628,9 @@ internal fun ReviewButton(
             .background(background)
             // A quiet button keeps an edge, so it still reads as a button on a fill of its own
             // colour (Low storage mode's box in the review).
-            .then(if (kind != ButtonKind.Primary && !focused) Modifier.border(1.dp, Tone.outline, CircleShape) else Modifier)
+            .then(if ((kind != ButtonKind.Primary || off) && !focused) Modifier.border(1.dp, Tone.outline, CircleShape) else Modifier)
             .clickable(interactionSource = interactions, indication = LocalIndication.current, enabled = enabled, role = Role.Button, onClick = onClick)
-            .alpha(if (enabled || busy) 1f else 0.45f)
+            .alpha(if (off) 0.6f else 1f)
             .padding(horizontal = 20.dp, vertical = 10.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(10.dp, Alignment.CenterHorizontally),
