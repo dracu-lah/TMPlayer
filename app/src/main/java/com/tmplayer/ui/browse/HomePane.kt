@@ -281,7 +281,7 @@ internal fun HomePane(
             Column(Modifier.fillMaxSize().padding(top = under)) {
                 tvHeader?.invoke(false)
                 if (touch) PhoneHomeBrand(Modifier.padding(start = start, top = BRAND_TOP), onArt = false)
-                HomeRowsWaiting(start = start, touch = touch, label = s.homeLoadingRows)
+                HomeRowsWaiting(start = start, touch = touch, label = s.homeLoadingRows, onRetry = onRefresh)
             }
             return
         }
@@ -1445,8 +1445,10 @@ private fun PlaceholderRow(start: Dp, poster: Boolean = false) {
  * focusable: the remote stays where it is (the top bar) until the rows come.
  */
 @Composable
-internal fun HomeRowsWaiting(start: Dp, touch: Boolean, label: String) {
+internal fun HomeRowsWaiting(start: Dp, touch: Boolean, label: String, onRetry: (() -> Unit)? = null) {
     val due = com.tmplayer.ui.components.rememberSkeletonLabelDue(label)
+    // With no snapshot to draw, after 3 s the wait is plain words with Retry, never an endless shimmer (UX2).
+    val stalled = com.tmplayer.ui.components.rememberSkeletonStalled(label)
     Column(
         Modifier
             .fillMaxWidth()
@@ -1458,7 +1460,9 @@ internal fun HomeRowsWaiting(start: Dp, touch: Boolean, label: String) {
     ) {
         // Its height held from the first frame, so the rows under it never move when the words come.
         Box(Modifier.fillMaxWidth().padding(start = start, end = start, top = if (touch) 12.dp else 0.dp).height(HOME_WAIT_LABEL_HEIGHT), contentAlignment = Alignment.CenterStart) {
-            if (due) {
+            if (stalled) {
+                com.tmplayer.ui.components.StillLoadingLine(onRetry)
+            } else if (due) {
                 M3Text(
                     label,
                     style = M3MaterialTheme.typography.bodyLarge,
