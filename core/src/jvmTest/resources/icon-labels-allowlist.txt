@@ -1,3 +1,4 @@
 # Places allowed to break an icon label rule (IconLabelsSourceTest): path :: rule :: the line text # why
 # A moved line stays allowed; a changed line must be listed again, on purpose.
 ui/src/shared/kotlin/com/tmplayer/ui/about/TmdbLogo.kt :: english-name :: contentDescription = "TMDB", # a brand name is not translated
+ui/src/shared/kotlin/com/tmplayer/ui/components/PressButtons.kt :: icon-tip :: IconButton( # the shared press wrapper around IconButton: it takes the icon as content, so each caller names and tips its own

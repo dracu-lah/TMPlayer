@@ -60,7 +60,7 @@ class TdSessionPolicyTest {
         "desktop/src/main/kotlin/com/tmplayer/desktop/DesktopStorage.kt" to (1 to "the housekeeping trim after sign in, of the open profile's own cache; a switch builds the window that runs it again"),
         "desktop/src/main/kotlin/com/tmplayer/desktop/DownloadIndex.kt" to (3 to "a download's delete and its bytes, pressed on the Downloads page of the open profile, or Remove after watching for the profile the mark was made for"),
         "desktop/src/main/kotlin/com/tmplayer/desktop/player/PlayerMedia.kt" to (20 to "the desktop player's reads (Play all and Shuffle read the chat's next videos, WP-32) and its own downloads' cancels; it closes before a switch (BeforeSwitch, PlayerHost) and its writes carry its owner"),
-        "desktop/src/main/kotlin/com/tmplayer/desktop/player/PlayerScreen.kt" to (3 to "the desktop player's reads; it closes before a switch and its resume saves carry the owner it opened under"),
+        "desktop/src/main/kotlin/com/tmplayer/desktop/player/PlayerScreen.kt" to (4 to "the desktop player's reads and the stall nudge's drop of its own stalled download (262389077); it closes before a switch and its resume saves carry the owner it opened under"),
         "desktop/src/main/kotlin/com/tmplayer/desktop/ui/DetailPane.kt" to (1 to desktopScreen),
         "desktop/src/main/kotlin/com/tmplayer/desktop/ui/Downloads.kt" to (13 to "presses on the desktop's Downloads page of the open profile"),
         "desktop/src/main/kotlin/com/tmplayer/desktop/ui/GridSelection.kt" to (3 to desktopScreen),
