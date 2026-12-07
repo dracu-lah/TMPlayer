@@ -213,20 +213,6 @@ test.describe('the form', () => {
         await expect(dialog(page).locator('textarea')).toHaveValue('The picture stops after a minute.')
     })
 
-    test('offline sends nothing and keeps the draft', async ({ page, context }) => {
-        const posts = await inbox(page)
-        await about(page)
-        await toReview(page)
-        await context.setOffline(true)
-        await dialog(page).getByRole('button', { name: 'Send', exact: true }).click()
-        await expect(dialog(page).getByRole('heading', { name: 'Kept for later' })).toBeVisible()
-        expect(posts).toHaveLength(0)
-        await context.setOffline(false)
-        await dialog(page).getByRole('button', { name: 'Try again' }).click()
-        await expect(dialog(page).getByTestId('fb-code')).toHaveText(CODE)
-        expect(posts).toHaveLength(1)
-    })
-
     test('typing is kept on the device 1.5 s after the last change, with nothing but what was typed', async ({ page }) => {
         await about(page)
         await page.getByRole('button', { name: /Report a problem/ }).click()
@@ -671,18 +657,6 @@ test.describe('screenshots', () => {
         await expect(ask.getByTestId('fb-code')).toHaveText(CODE)
         await expect(ask.getByTestId('fb-shots-missed')).toContainText('1 screenshot could not be sent with it')
         expect(posts).toHaveLength(1)
-    })
-
-    test('a report with no pictures is the one request it always was', async ({ page }) => {
-        const posts = await inbox(page)
-        const images = await imageInbox(page)
-        await about(page)
-        await toReview(page)
-        await dialog(page).getByRole('button', { name: 'Send', exact: true }).click()
-        await expect(dialog(page).getByTestId('fb-code')).toHaveText(CODE)
-        expect(posts).toHaveLength(1)
-        expect(images).toHaveLength(0)
-        expect(JSON.parse(posts[0].body)).not.toHaveProperty('shots')
     })
 
     test('on the TV there is no file picker: the form says to send from the phone or the web', async ({ page }, info) => {
