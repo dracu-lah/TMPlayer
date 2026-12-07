@@ -1240,7 +1240,7 @@ private fun Root() {
     var connectionNotice by remember { mutableStateOf(ConnectionNotice.Hidden) }
     var wasOffline by remember { mutableStateOf(false) }
     var wasDisconnected by remember { mutableStateOf(false) }
-    // Offline as the screens believe it: held for 2 s each way by the host (OfflineSettle), so the
+    // Offline as the screens believe it: held for 12 s going down and 2 s coming back by the host (OfflineSettle), so the
     // banner and Home's cards never flash on a flaky link (R4).
     val settledOffline = com.tmplayer.ui.browse.LocalOfflineHome.current.offline
     LaunchedEffect(settledOffline, networkStatus, telegramConnected, auth) {

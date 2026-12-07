@@ -7,21 +7,34 @@ import kotlinx.coroutines.flow.channelFlow
 
 /**
  * The offline answer, held steady (R4): a flaky link that flips offline and online must not flash
- * Home's cards grey and back. A change is passed on only once the line has said the same thing for
- * [HOLD_MS]; a flip back inside that time cancels it and nothing shows.
+ * Home's cards grey and back. Going offline is believed only once the line has been down for
+ * [DOWN_HOLD_MS]; coming back is believed after [UP_HOLD_MS]. A flip back inside that time cancels
+ * the change and nothing shows.
+ *
+ * The long hold going down is the Mi TV's (2026-12-07): its router let the DHCP lease run out every
+ * minute and the Wi-Fi was gone for about 5 s each time. With 2 s each way every drop sent Home back
+ * to its placeholders once a minute; a drop shorter than [DOWN_HOLD_MS] now leaves the rows as they are.
  */
 object OfflineSettle {
 
-    /** How long the line must hold a state before the screen believes it, both ways. */
-    const val HOLD_MS = 2_000L
+    /** How long the line must stay down before the screen believes it is offline. */
+    const val DOWN_HOLD_MS = 12_000L
+
+    /** How long the line must stay up again before the screen believes it is back online. */
+    const val UP_HOLD_MS = 2_000L
 
     /** [raw] (true while the line is down) as the screen should show it, starting from [start]. */
-    fun settled(raw: Flow<Boolean>, start: Boolean = false, holdMs: Long = HOLD_MS): Flow<Boolean> = channelFlow {
+    fun settled(
+        raw: Flow<Boolean>,
+        start: Boolean = false,
+        downHoldMs: Long = DOWN_HOLD_MS,
+        upHoldMs: Long = UP_HOLD_MS,
+    ): Flow<Boolean> = channelFlow {
         var shown = start
         send(shown)
         raw.collectLatest { now ->
             if (now == shown) return@collectLatest
-            delay(holdMs)
+            delay(if (now) downHoldMs else upHoldMs)
             shown = now
             send(now)
         }

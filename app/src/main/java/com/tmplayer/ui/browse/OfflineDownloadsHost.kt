@@ -20,8 +20,8 @@ import com.tmplayer.data.Td
 import com.tmplayer.data.runCatchingCancellable
 
 /**
- * Gives every screen [LocalOfflineHome] (R4): whether the line is down, held for 2 s each way so a
- * flaky link never flashes (see [com.tmplayer.data.OfflineSettle]), and while it is, one read of
+ * Gives every screen [LocalOfflineHome] (R4): whether the line is down, held for 12 s going down and 2 s
+ * coming back so a flaky link never flashes (see [com.tmplayer.data.OfflineSettle]), and while it is, one read of
  * the download index. It does not poll and does no work per card; Home adds the watch cache's
  * answer for its own cards ([OfflineHomeScope]).
  */

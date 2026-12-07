@@ -27,7 +27,7 @@ class OfflineModeTest {
     // The debounce: a flaky link must not flash.
 
     @Test
-    fun `an offline that holds for two seconds is shown, and so is the way back`() = runTest {
+    fun `an offline that holds for twelve seconds is shown, and the way back after two`() = runTest {
         val raw = Channel<Boolean>(Channel.UNLIMITED)
         val shown = ArrayList<Pair<Long, Boolean>>()
         val job = launch {
@@ -35,12 +35,34 @@ class OfflineModeTest {
         }
         advanceTimeBy(1)
         raw.send(true)
-        advanceTimeBy(OfflineSettle.HOLD_MS + 1)
+        advanceTimeBy(OfflineSettle.DOWN_HOLD_MS + 1)
         raw.send(false)
-        advanceTimeBy(OfflineSettle.HOLD_MS + 1)
+        val back = testScheduler.currentTime
+        advanceTimeBy(OfflineSettle.UP_HOLD_MS + 1)
         job.cancel()
         assertEquals(listOf(false, true, false), shown.map { it.second })
-        assertTrue("offline is believed only after the hold", shown[1].first >= OfflineSettle.HOLD_MS)
+        assertTrue("offline is believed only after the long hold", shown[1].first >= OfflineSettle.DOWN_HOLD_MS)
+        assertTrue("online again after the short hold", shown[2].first - back in OfflineSettle.UP_HOLD_MS..OfflineSettle.UP_HOLD_MS + 1)
+    }
+
+    @Test
+    fun `the Mi TV's five second Wi-Fi drop once a minute never shows offline`() = runTest {
+        // Its router's 60 s DHCP lease ran out every minute and the line was gone for about 5 s (2026-12-07):
+        // held 2 s, each drop turned Home back into placeholders.
+        assertEquals(12_000L, OfflineSettle.DOWN_HOLD_MS)
+        assertEquals(2_000L, OfflineSettle.UP_HOLD_MS)
+        val raw = Channel<Boolean>(Channel.UNLIMITED)
+        val shown = ArrayList<Boolean>()
+        val job = launch { OfflineSettle.settled(flow { for (v in raw) emit(v) }).collect { shown += it } }
+        advanceTimeBy(1)
+        repeat(5) {
+            raw.send(true)
+            advanceTimeBy(5_000)
+            raw.send(false)
+            advanceTimeBy(55_000)
+        }
+        job.cancel()
+        assertEquals("five drops of 5 s, nothing shown", listOf(false), shown)
     }
 
     @Test
@@ -51,11 +73,11 @@ class OfflineModeTest {
         advanceTimeBy(1)
         repeat(10) {
             raw.send(true)
-            advanceTimeBy(OfflineSettle.HOLD_MS / 2)
+            advanceTimeBy(OfflineSettle.DOWN_HOLD_MS / 2)
             raw.send(false)
-            advanceTimeBy(OfflineSettle.HOLD_MS / 2)
+            advanceTimeBy(OfflineSettle.UP_HOLD_MS / 2)
         }
-        advanceTimeBy(OfflineSettle.HOLD_MS * 2)
+        advanceTimeBy(OfflineSettle.DOWN_HOLD_MS * 2)
         job.cancel()
         assertEquals("ten flaps, nothing shown", listOf(false), shown)
     }
@@ -67,11 +89,11 @@ class OfflineModeTest {
         val job = launch { OfflineSettle.settled(flow { for (v in raw) emit(v) }).collect { shown += it } }
         advanceTimeBy(1)
         raw.send(true)
-        advanceTimeBy(OfflineSettle.HOLD_MS + 1)
+        advanceTimeBy(OfflineSettle.DOWN_HOLD_MS + 1)
         raw.send(false)
-        advanceTimeBy(OfflineSettle.HOLD_MS / 2)
+        advanceTimeBy(OfflineSettle.UP_HOLD_MS / 2)
         raw.send(true)
-        advanceTimeBy(OfflineSettle.HOLD_MS * 2)
+        advanceTimeBy(OfflineSettle.DOWN_HOLD_MS * 2)
         job.cancel()
         assertEquals(listOf(false, true), shown)
     }

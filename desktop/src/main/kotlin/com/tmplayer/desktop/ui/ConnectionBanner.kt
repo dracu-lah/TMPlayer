@@ -32,7 +32,7 @@ enum class ConnectionNotice { Hidden, Offline, Reconnecting }
 
 /**
  * The phone's offline rule, on the desktop: Offline once the settled offline answer says so (the
- * computer has no network *and* TDLib has no connection, held for 2 s each way by
+ * computer has no network *and* TDLib has no connection, held for 12 s going down and 2 s coming back by
  * [com.tmplayer.data.OfflineSettle], so a blip does not flash); Reconnecting while the network is
  * back and TDLib is not yet; and when both are back, [onBackOnline] once (the chat list reloads).
  */
