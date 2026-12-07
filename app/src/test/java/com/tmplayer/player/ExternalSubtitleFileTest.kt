@@ -1,7 +1,10 @@
 package com.tmplayer.player
 
 import android.content.Context
+import android.content.Intent
+import android.content.pm.ResolveInfo
 import androidx.test.core.app.ApplicationProvider
+import java.io.File
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
@@ -11,7 +14,8 @@ import org.junit.Test
 import org.junit.rules.TemporaryFolder
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
-import java.io.File
+import org.robolectric.Shadows.shadowOf
+import org.robolectric.annotation.Config
 
 /** The subtitle handed to VLC or MX Player with a video: what is picked, what is skipped, and the address it goes out at. */
 @RunWith(RobolectricTestRunner::class)
@@ -128,5 +132,41 @@ class ExternalSubtitleFileTest {
         cached.delete()
         assertNull(ExternalSubtitleFile.forVideo(context, key, null))
         assertNull(ExternalSubtitleFile.forVideo(context, SubtitleMemory.keyOf(5L, 5L), null))
+    }
+
+    // Merged in from DocumentPickerAvailableTest (tests moved unchanged).
+    // WP-81: the television's "Load a subtitle file" line is offered only where a document picker answers.
+
+    private val contextDocumentPickerAvailable: Context get() = ApplicationProvider.getApplicationContext()
+
+    private fun openDocument() = Intent(Intent.ACTION_OPEN_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE).setType("*/*")
+
+    @Test
+    fun `no document picker installed, the line is left out`() {
+        assertFalse(documentPickerAvailable(contextDocumentPickerAvailable))
+    }
+
+    @Test
+    fun `a document picker that answers the open document intent, the line is shown`() {
+        val info = ResolveInfo().apply {
+            activityInfo = android.content.pm.ActivityInfo().apply {
+                packageName = "com.android.documentsui"
+                name = "com.android.documentsui.picker.PickActivity"
+            }
+        }
+        shadowOf(contextDocumentPickerAvailable.packageManager).addResolveInfoForIntent(openDocument(), info)
+        assertTrue(documentPickerAvailable(contextDocumentPickerAvailable))
+    }
+
+    @Test
+    fun `the TV framework stubs that only say no app can do it count as no picker (PB2-08)`() {
+        val info = ResolveInfo().apply {
+            activityInfo = android.content.pm.ActivityInfo().apply {
+                packageName = "com.android.tv.frameworkpackagestubs"
+                name = "com.android.tv.frameworkpackagestubs.Stubs\$DocumentsStub"
+            }
+        }
+        shadowOf(contextDocumentPickerAvailable.packageManager).addResolveInfoForIntent(openDocument(), info)
+        assertFalse(documentPickerAvailable(contextDocumentPickerAvailable))
     }
 }
