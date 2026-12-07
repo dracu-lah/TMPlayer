@@ -1,6 +1,7 @@
 package com.tmplayer.desktop
 
 import com.tmplayer.desktop.os.OsInfo
+import com.tmplayer.desktop.player.DesktopEngineChoice
 import com.tmplayer.platform.Logger
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -19,6 +20,8 @@ data class DesktopSettings(
     val wheelSeeks: Boolean = false,
     /** Decode in software even where the OS has a hardware decoder (mpv `hwdec=no`). */
     val softwareDecoding: Boolean = defaultSoftwareDecoding(),
+    /** The default player engine (Settings, Playback): Automatic, or libmpv by name. */
+    val engine: DesktopEngineChoice = DesktopEngineChoice.Automatic,
     /**
      * The folder the viewer chose to hold TMPlayer's files, or blank for the default folders.
      *
@@ -156,6 +159,7 @@ class DesktopPrefs(private val file: File) {
             setProperty("downmix", s.downmix.toString())
             setProperty("wheel_seeks", s.wheelSeeks.toString())
             setProperty("software_decoding", s.softwareDecoding.toString())
+            setProperty("engine", s.engine.key)
             setProperty("storage_root", s.storageRoot)
             setProperty("cache_limit_bytes", s.cacheLimitBytes.toString())
             setProperty("storage_root_pending", s.storageRootPending)
@@ -200,6 +204,7 @@ class DesktopPrefs(private val file: File) {
                 downmix = bool("downmix", d.downmix),
                 wheelSeeks = bool("wheel_seeks", d.wheelSeeks),
                 softwareDecoding = bool("software_decoding", d.softwareDecoding),
+                engine = DesktopEngineChoice.from(p.getProperty("engine")),
                 storageRoot = p.getProperty("storage_root")?.trim() ?: d.storageRoot,
                 cacheLimitBytes = p.getProperty("cache_limit_bytes")?.toLongOrNull()?.takeIf { it > 0 }
                     ?: d.cacheLimitBytes,

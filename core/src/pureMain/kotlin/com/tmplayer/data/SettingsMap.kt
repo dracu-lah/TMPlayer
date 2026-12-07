@@ -243,6 +243,8 @@ object SettingsMap {
         row("wheel_seeks", mouse, "settings.wheel_seeks", D, onOff("settings.wheel_seeks"))
         // Esc outside full screen leaves the video, or does nothing (WP-47): a stray Esc cannot close one.
         row("esc_leaves_video", mouse, "settings.esc_leaves_video", D, onOff("settings.esc_leaves_video"))
+        // The computer's default engine (Automatic or mpv) with the recommended line; the phone's row is player_engine.
+        row("desktop_engine", g, "settings.engine", D, listOf("settings.engine_automatic_detail", "settings.engine_recommended_line"))
         row("software_decoding", g, "settings.software_decoding", D, listOf("settings.software_decoding_detail"))
 
         val sub = SettingsGroup.Subtitles
