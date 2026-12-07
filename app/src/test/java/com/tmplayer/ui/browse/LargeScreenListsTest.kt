@@ -278,9 +278,6 @@ class LargeScreenListsTest {
      * a chat with no videos has none.
      */
 
-    @get:Rule
-    val chatTotalsPhoneDrain = DrainMainLooperRule()
-
     private val chatId = -7_003L
 
     @After

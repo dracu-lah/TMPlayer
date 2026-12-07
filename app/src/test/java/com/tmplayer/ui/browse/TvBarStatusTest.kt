@@ -399,9 +399,6 @@ class TvBarStatusTest {
      * Checked at 960 x 540 and 1920 x 1080.
      */
 
-    @get:Rule
-    val tvSyncStandingDrain = DrainMainLooperRule()
-
     private val tvSyncStandingStopped = SyncStatus(SyncStatus.Kind.Failed, at = 1_800_000_000_000L, detail = "No answer.", failures = 3)
 
     private fun tvSyncStandingBar(current: TvBarTab?, searchOpen: Boolean = false, downloadsShown: Boolean = false, note: String? = L.stateSyncFailingTv(name = L.syncplaceSwitch)) {

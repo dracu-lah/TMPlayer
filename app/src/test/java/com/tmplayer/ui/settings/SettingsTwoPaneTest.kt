@@ -375,10 +375,6 @@ class SettingsTwoPaneTest {
      * MainActivity does, which is what used to hand the old words back.
      */
 
-    /** A state write left on the looper must not silence Compose for the next test (HX92). */
-    @get:Rule
-    val settingsSearchLeaveDrain = DrainMainLooperRule()
-
     @After
     fun settingsSearchLeaveTearDown() {
         FormFactor.override(false)

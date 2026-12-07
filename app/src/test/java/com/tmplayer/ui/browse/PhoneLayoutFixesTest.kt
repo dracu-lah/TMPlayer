@@ -239,10 +239,6 @@ class PhoneLayoutFixesTest {
      * itself, and the star mode Home's "Choose favourites" opens on the chat list.
      */
 
-    /** A state write left on the looper must not silence Compose for the next test (HX92). */
-    @get:Rule
-    val groupAFixesDrain = DrainMainLooperRule()
-
     @After
     fun groupAFixesTearDown() {
         Motion.reduced = false
@@ -372,10 +368,6 @@ class PhoneLayoutFixesTest {
      * scroll (2026-11-15). An empty state inside a list row (Downloads) still draws, with no scroll of
      * its own to fail in a list. Pictures go to `build/device-test/review/`.
      */
-
-    /** A state write left on the looper must not silence Compose for the next test (HX92). */
-    @get:Rule
-    val largeTextUnderBarDrain = DrainMainLooperRule()
 
     private val settings get() = SettingsStore(RuntimeEnvironment.getApplication())
 

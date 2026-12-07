@@ -234,9 +234,6 @@ class TvFocusRenderTest {
     @get:Rule
     val rule = createAndroidComposeRule<ComponentActivity>()
 
-    @get:Rule
-    val tvAccentFocusRenderDrain = DrainMainLooperRule()
-
     private var dark = true
 
     private var style = FocusStyle.tv(false)
