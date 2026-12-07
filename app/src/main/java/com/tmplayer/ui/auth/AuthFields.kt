@@ -21,8 +21,14 @@ import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.MaterialTheme as M3
 import androidx.compose.material3.Text as M3Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.onFocusChanged
+import com.tmplayer.ui.theme.focusEdge
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
@@ -99,9 +105,14 @@ fun PaneField(
         return
     }
 
+    // The field the remote is on says so: an accent edge, as the TV search box has. Without it a
+    // prompt opened on its field showed no focus at all (Mi TV, 2026-12-07).
+    var focused by remember { mutableStateOf(false) }
     Box(
         modifier
             .height(FIELD_HEIGHT)
+            .onFocusChanged { focused = it.hasFocus }
+            .focusEdge(focused, RoundedCornerShape(Corner.Medium))
             .clip(RoundedCornerShape(Corner.Medium))
             .background(Tone.surface)
             .padding(horizontal = 16.dp),

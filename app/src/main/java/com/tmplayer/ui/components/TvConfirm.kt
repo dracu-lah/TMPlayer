@@ -16,13 +16,28 @@ import androidx.compose.material3.Icon as M3Icon
 import androidx.compose.material3.MaterialTheme as M3MaterialTheme
 import androidx.compose.material3.Text as M3Text
 import androidx.compose.material3.TextButton
+import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.Stable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.input.key.KeyEventType
+import androidx.compose.ui.input.key.key
+import androidx.compose.ui.input.key.onPreviewKeyEvent
+import androidx.compose.ui.input.key.type
+import androidx.compose.ui.platform.LocalSoftwareKeyboardController
+import androidx.compose.ui.platform.SoftwareKeyboardController
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.min
@@ -134,15 +149,27 @@ fun TvConfirm(
         return
     }
 
+    // The field's way to the buttons (WP-11 keys, Mi TV 2026-12-07), handed to [extra]'s field.
+    val keyboard = LocalSoftwareKeyboardController.current
+    val field = remember(confirmFocus) { ConfirmField(confirmFocus) }
+    field.keyboard = keyboard
+
     // In its own window, so every prompt sits over the whole app, the navigation rail included.
-    FloatingWindow(onDismiss = onDismiss) {
+    // A prompt with a field asks the window to make room for the keyboard where the keyboard says
+    // how much it covers; one that says nothing is answered by the panel moving up (below).
+    FloatingWindow(onDismiss = onDismiss, resizeForKeyboard = focusField != null) {
         // Sized to the words, not to the screen. These prompts carry one line of question and
         // two buttons; a panel wide enough for a paragraph just leaves the viewer's eye
         // travelling across empty space to find the answer.
         val panel = min(maxWidth - PhonePad.Side * 2, PANEL_MAX)
+        // While the keyboard is up the panel stands at the top of the screen with only its title,
+        // the field and the buttons: the TV keyboard covered the lower half, Cancel and OK with it,
+        // and the remote's Down moved inside the keyboard (Mi TV, 2026-12-07).
+        val typing = focusField != null && field.typing
 
         Column(
             Modifier
+                .then(if (typing) Modifier.align(Alignment.TopCenter).padding(top = TYPING_TOP) else Modifier)
                 .width(panel)
                 .floatingSurface()
                 .padding(horizontal = 32.dp, vertical = 28.dp),
@@ -165,11 +192,13 @@ fun TvConfirm(
                 // A Material dialog's headline, as the pickers' (ChoiceSheet) is.
                 Text(title, style = MaterialTheme.typography.headlineSmall, color = Tone.text)
             }
-            Text(message, style = MaterialTheme.typography.bodyMedium, color = Tone.text)
-            if (detail != null) {
-                Text(detail, style = MaterialTheme.typography.bodySmall, color = Tone.muted)
+            if (!typing) {
+                Text(message, style = MaterialTheme.typography.bodyMedium, color = Tone.text)
+                if (detail != null) {
+                    Text(detail, style = MaterialTheme.typography.bodySmall, color = Tone.muted)
+                }
             }
-            extra?.invoke()
+            CompositionLocalProvider(LocalConfirmField provides field.takeIf { focusField != null }) { extra?.invoke() }
 
             // Cancel is the quiet one and confirm the loud one, stated by which button is used
             // rather than by a colour table each caller passes in. At the bottom end, where a
@@ -197,5 +226,80 @@ fun TvConfirm(
 
 /** As wide as this prompt ever gets, on any screen. */
 private val PANEL_MAX = 520.dp
+
+/** The panel's distance from the top of the screen while the keyboard is up: the TV's safe area. */
+private val TYPING_TOP = 27.dp
+
+/**
+ * What a television [TvConfirm] with a field (its `focusField`) hands that field: the keyboard
+ * opened on the release of OK and never on its press, so the keyboard that comes up does not take
+ * the same press as a key of its own (the Mi TV's typed a "q"); Done on the keyboard, or Enter,
+ * closing it and putting the remote on the confirm button; and whether the keyboard is up, which
+ * moves the panel above it.
+ */
+@Stable
+class ConfirmField internal constructor(private val confirm: FocusRequester) {
+    /** The keyboard is up, or was asked for, and the field still has the remote. */
+    var typing: Boolean by mutableStateOf(false)
+        private set
+
+    internal var keyboard: SoftwareKeyboardController? = null
+
+    /** Text arrived in the field: a keyboard is typing into it. */
+    fun typed() {
+        typing = true
+    }
+
+    internal fun openKeyboard() {
+        typing = true
+        keyboard?.show()
+    }
+
+    /** Done or Enter: the keyboard goes and the remote is on the confirm button. */
+    fun done() {
+        keyboard?.hide()
+        typing = false
+        val _ = runCatching { confirm.requestFocus() }
+    }
+
+    internal fun left() {
+        typing = false
+    }
+}
+
+/** The [ConfirmField] of the television prompt drawing this field; null elsewhere (a phone's dialog, any other field). */
+val LocalConfirmField = staticCompositionLocalOf<ConfirmField?> { null }
+
+/**
+ * The keys of a field inside a television [TvConfirm] (see [ConfirmField]): OK opens the keyboard
+ * when it is let go, Enter is Done. Put it on the field's outermost modifier, so it hears the keys
+ * before the text field does. Nothing outside such a prompt.
+ */
+@Composable
+fun Modifier.confirmFieldKeys(): Modifier {
+    val field = LocalConfirmField.current ?: return this
+    return this
+        .onFocusChanged { if (!it.hasFocus) field.left() }
+        .onPreviewKeyEvent { event ->
+            when (event.key) {
+                Key.DirectionCenter -> {
+                    if (event.type == KeyEventType.KeyUp) field.openKeyboard()
+                    true
+                }
+                Key.Enter, Key.NumPadEnter -> {
+                    if (event.type == KeyEventType.KeyUp) field.done()
+                    true
+                }
+                else -> false
+            }
+        }
+}
+
+/** The keyboard's Done for a field inside a television [TvConfirm]: to the confirm button. Default elsewhere. */
+@Composable
+fun confirmFieldActions(): KeyboardActions {
+    val field = LocalConfirmField.current ?: return KeyboardActions.Default
+    return KeyboardActions(onDone = { field.done() })
+}
 
 

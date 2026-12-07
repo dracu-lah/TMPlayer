@@ -44,6 +44,8 @@ fun FloatingWindow(
      * screen over the player (a full-screen [ChoiceSheet]); it pads itself clear of a cutout.
      */
     immersive: Boolean = false,
+    /** A panel with a field: the window shrinks above the on-screen keyboard rather than sitting under it. */
+    resizeForKeyboard: Boolean = false,
     content: @Composable BoxWithConstraintsScope.() -> Unit,
 ) {
     Dialog(
@@ -55,6 +57,8 @@ fun FloatingWindow(
         SideEffect {
             window?.addFlags(WindowManager.LayoutParams.FLAG_DIM_BEHIND)
             window?.setDimAmount(Floating.SCRIM_ALPHA)
+            @Suppress("DEPRECATION")
+            if (resizeForKeyboard) window?.setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE)
             if (immersive && window != null) {
                 // Cutouts are Android 9's; an older phone has none to draw under.
                 if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.P) {
