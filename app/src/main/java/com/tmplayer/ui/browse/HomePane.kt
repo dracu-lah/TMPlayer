@@ -268,6 +268,12 @@ internal fun HomePane(
             if (held) HomeWait.givenUp(noNetwork) else kotlinx.coroutines.flow.flowOf(false)
         }.collectAsState(initial = false)
         if (held && !givenUp) {
+            // Why the placeholders and not rows, once each time they come up (`adb logcat -s tm-perf`):
+            // no rows handed to Home yet, and whether it waits on an answer or on the offline reads.
+            val offlineSettled = LocalOfflineHome.current.settled
+            LaunchedEffect(Unit) {
+                com.tmplayer.data.PerfLog.note("home placeholders: no rows built yet (rows ready $rowsReady, offline reads done $offlineSettled)")
+            }
             // Placeholder rows under the heading, and from a second on the words for them (LS-05):
             // a heading over a blank page for up to ten seconds read as a Home that had broken.
             Column(Modifier.fillMaxSize().padding(top = under)) {
