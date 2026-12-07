@@ -203,7 +203,7 @@ class FineTimeBarKeysTest {
     }
 
     @Test
-    fun `the barSeekBarTalkBack is named and states where it stands`() {
+    fun `the bar is named and states where it stands`() {
         val info = barSeekBarTalkBack.createAccessibilityNodeInfo()
         assertEquals("android.widget.SeekBar", info.className)
         assertEquals(L.playerSeekBar, info.contentDescription)

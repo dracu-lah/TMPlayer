@@ -562,7 +562,7 @@ class PauseControlsRowTest {
         return Rig(controls, pauseRow, panel, root.findViewById(R.id.center_play_pause))
     }
 
-    /** What the activity does for Play/Pause under a panel: the row is asked first, then the playerPauseRow pauses and reports it. */
+    /** What the activity does for Play/Pause under a panel: the row is asked first, then the player pauses and reports it. */
     private fun Rig.playPauseKey() {
         if (playingPauseRow) pauseRow.raiseForPause()
         playingPauseRow = !playingPauseRow
@@ -602,7 +602,7 @@ class PauseControlsRowTest {
         assertFalse(rig.pauseRow.owed)
         panelOpen = false
         rig.pauseRow.pay()
-        assertFalse("nothing to raise for a video playingPauseRow again", rig.controls.visible)
+        assertFalse("nothing to raise for a video playing again", rig.controls.visible)
     }
 
     @Test

@@ -586,7 +586,7 @@ class FfmpegExtractorTest {
         for (target in listOf(SECONDS / 2, SECONDS * 9 / 10, 1, 0, SECONDS / 4, SECONDS - 2, SECONDS * 3 / 4).map { it * 1_000_000L + 370_000L }) {
             opensCuelessMatroskaSeek = 0
             assertLandsNear(opened, file, target)
-            assertTrue("${opensCuelessMatroskaSeek} opensCuelessMatroskaSeek for one seek", opensCuelessMatroskaSeek <= MkvCuelessSeek.MAX_STEPS + 1)
+            assertTrue("${opensCuelessMatroskaSeek} opens for one seek", opensCuelessMatroskaSeek <= MkvCuelessSeek.MAX_STEPS + 1)
         }
     }
 

@@ -215,12 +215,12 @@ class AddToListFocusTest {
     /** The writes run off the caller's thread: wait for [done] rather than for a fixed time. */
     private fun until(what: String, done: () -> Boolean) {
         repeat(400) {
-            // The line is saidListPickerActions on the main thread, which Robolectric runs when its looper is let to.
+            // The line is said on the main thread, which Robolectric runs when its looper is let to.
             shadowOf(android.os.Looper.getMainLooper()).idle()
             if (done()) return
             Thread.sleep(10)
         }
-        throw AssertionError("never happened: $what, saidListPickerActions $saidListPickerActions")
+        throw AssertionError("never happened: $what, said $saidListPickerActions")
     }
 
     @Test
@@ -230,12 +230,12 @@ class AddToListFocusTest {
         val record = video()
         actions(record).pick(visible().first(), inIt = false)
         until("added") { visible().first().ids.contains(record.id) }
-        until("saidListPickerActions") { saidListPickerActions.any { it.contains("Weekend") } }
+        until("said") { saidListPickerActions.any { it.contains("Weekend") } }
 
         val before = saidListPickerActions.size
         actions(record).pick(visible().first(), inIt = true)
         until("removed") { !visible().first().ids.contains(record.id) }
-        until("saidListPickerActions again") { saidListPickerActions.size > before }
+        until("said again") { saidListPickerActions.size > before }
         assertEquals(made.id, visible().first().info.id)
     }
 
@@ -245,7 +245,7 @@ class AddToListFocusTest {
         runBlocking { listsListPickerActions.create("Weekend") }
         actions().create("Weekend", known = 1)
         // create() writes the list, then adds the video: wait for the end state, not the first write.
-        until("two listsListPickerActions, one holding the video") { visible().size == 2 && visible().count { it.ids.isNotEmpty() } == 1 }
+        until("two lists, one holding the video") { visible().size == 2 && visible().count { it.ids.isNotEmpty() } == 1 }
         assertEquals(listOf("Weekend", "Weekend"), visible().map { it.info.name })
         assertEquals(1, visible().count { it.ids.isNotEmpty() })
     }
@@ -279,7 +279,7 @@ class AddToListFocusTest {
         // Both presses were made against the same drawn list, which did not have the video.
         picker.toggle(stale)
         picker.toggle(stale)
-        until("two lines saidListPickerActions") { saidListPickerActions.size == 2 }
+        until("two lines said") { saidListPickerActions.size == 2 }
         assertEquals(L.messages.listsAdded(record.title, "Weekend"), saidListPickerActions[0])
         assertEquals(L.messages.listsRemoved(record.title, "Weekend"), saidListPickerActions[1])
         assertFalse(visible().first().ids.contains(record.id))
