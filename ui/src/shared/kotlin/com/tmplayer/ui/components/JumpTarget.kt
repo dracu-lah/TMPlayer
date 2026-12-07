@@ -21,8 +21,14 @@ import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.layout.onPlaced
+import com.tmplayer.ui.theme.LocalFocusStyle
+import com.tmplayer.ui.theme.Motion
 import com.tmplayer.ui.theme.Tone
+import com.tmplayer.ui.theme.rememberMotionAllowed
 import kotlinx.coroutines.delay
 
 /**
@@ -74,6 +80,23 @@ fun Modifier.jumpTarget(target: JumpTarget?): Modifier = if (target == null) {
             delay(FLASH_HOLD_MS)
             glow.animateTo(0f, tween(FLASH_FADE_MS))
         }
+        // The found-row ring (MI6): the web's `.set-found`. Phone, tablet and desktop only: a remote
+        // already has its focus ring on the row, which `arrive` gave it.
+        val ringShown = !LocalFocusStyle.current.tv
+        val motion = rememberMotionAllowed()
+        val ring = remember { Animatable(0f) }
+        LaunchedEffect(target.flashes, ringShown, motion) {
+            if (target.flashes == 0 || !ringShown) return@LaunchedEffect
+            ring.snapTo(1f)
+            if (motion) {
+                delay(FoundRing.HOLD_MS - FoundRing.FADE_MS)
+                ring.animateTo(0f, tween(FoundRing.FADE_MS, easing = Motion.Standard))
+            } else {
+                // Reduce motion: the ring stands for the same time and is gone at once.
+                delay(FoundRing.HOLD_MS)
+                ring.snapTo(0f)
+            }
+        }
         val color = Tone.accent
         this
             .onPlaced { target.placed = true }
@@ -86,8 +109,32 @@ fun Modifier.jumpTarget(target: JumpTarget?): Modifier = if (target == null) {
                     val r = 12f * density
                     drawRoundRect(color.copy(alpha = alpha), cornerRadius = CornerRadius(r, r))
                 }
+                val ringAlpha = ring.value
+                if (ringAlpha > 0f) {
+                    // Inside the row's bounds, like the web's `outline-offset: -2px`: the stroke is never cut by a parent's clip.
+                    val w = FoundRing.WIDTH_DP * density
+                    val r = 12f * density
+                    drawRoundRect(
+                        color = color.copy(alpha = ringAlpha),
+                        topLeft = Offset(w / 2f, w / 2f),
+                        size = Size(size.width - w, size.height - w),
+                        cornerRadius = CornerRadius(r - w / 2f, r - w / 2f),
+                        style = Stroke(w),
+                    )
+                }
             }
     }
+}
+
+/**
+ * The ring round a settings row that a search (or an "Also in" link) landed on, in the accent: 2 dp
+ * for [HOLD_MS], the last [FADE_MS] fading out, or, with Reduce motion, the whole time at full and
+ * then gone. The web's `.set-found`. Not on a television (its focus ring does it).
+ */
+object FoundRing {
+    const val WIDTH_DP = 2f
+    const val HOLD_MS = 1_500L
+    const val FADE_MS = 200
 }
 
 private const val FLASH_ALPHA = 0.28f
