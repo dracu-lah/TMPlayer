@@ -24,6 +24,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.painter.Painter
 import androidx.compose.ui.input.pointer.PointerIcon
 import androidx.compose.ui.input.pointer.pointerHoverIcon
@@ -78,7 +79,7 @@ fun SponsorCard(
     val shape = RoundedCornerShape(if (quiet) Corner.Medium else Corner.Large)
     val fill = when {
         focused -> Tone.focusFill
-        quiet -> androidx.compose.ui.graphics.Color.Transparent
+        quiet -> Color.Transparent
         else -> Tone.accent.copy(alpha = 0.10f)
     }
     val ink = if (focused) Tone.onFocusFill else Tone.text
@@ -136,7 +137,7 @@ private fun DismissX(label: String, onClick: () -> Unit, tv: Boolean) {
         Modifier
             .size(size)
             .clip(CircleShape)
-            .background(if (focused) Tone.focusFill else androidx.compose.ui.graphics.Color.Transparent)
+            .background(if (focused) Tone.focusFill else Color.Transparent)
             .hoverable(interactions)
             .pointerHoverIcon(PointerIcon.Hand)
             .clickable(interactionSource = interactions, indication = null, role = Role.Button, onClick = onClick)

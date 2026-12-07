@@ -7,6 +7,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.ImageComposeScene
 import androidx.compose.ui.Modifier
@@ -118,7 +119,7 @@ class SponsorGalleryShots {
 
     @Composable
     private fun Content(page: Page, form: DeviceForm) {
-        val sponsor = androidx.compose.runtime.remember { clay("13-sponsor") }
+        val sponsor = remember { clay("13-sponsor") }
         when (page) {
             Page.Upi -> SponsorSheet(SponsorWay.Upi(SponsorWays.rupees(s)), {}, {}, {}, {}, {}, art = sponsor, form = form)
             Page.Play -> SponsorSheet(

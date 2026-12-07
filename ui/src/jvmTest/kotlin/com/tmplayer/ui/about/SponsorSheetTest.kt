@@ -17,8 +17,10 @@ import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.assertIsFocused
 import androidx.compose.ui.test.assertTextEquals
 import androidx.compose.ui.test.hasClickAction
+import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.isFocused
+import androidx.compose.ui.test.isRoot
 import androidx.compose.ui.test.onChildren
 import androidx.compose.ui.test.onFirst
 import androidx.compose.ui.test.onNodeWithTag
@@ -121,7 +123,7 @@ class SponsorSheetTest {
     }
 
     private fun ComposeUiTest.texts(): List<String> =
-        onAllNodes(androidx.compose.ui.test.isRoot().not(), useUnmergedTree = true).fetchSemanticsNodes().flatMap { node ->
+        onAllNodes(isRoot().not(), useUnmergedTree = true).fetchSemanticsNodes().flatMap { node ->
             node.config.getOrNull(SemanticsProperties.Text).orEmpty().map { it.text } +
                 listOfNotNull(node.config.getOrNull(SemanticsProperties.ContentDescription)).flatten()
         }
@@ -346,14 +348,14 @@ class SponsorSheetTest {
             var dismissed = 0
             show(tv = true) { SponsorCard(s.supportPlaceCard, { open++ }, { dismissed++ }, form = DeviceForm.Tv) }
             onNodeWithText(s.supportPlaceCard, substring = true, useUnmergedTree = true).assertExists()
-            onNode(hasClickAction() and androidx.compose.ui.test.hasContentDescription(s.supportSheetClose)).performClick()
+            onNode(hasClickAction() and hasContentDescription(s.supportSheetClose)).performClick()
             onNodeWithTag(SponsorTags.CARD).onChildren().onFirst().performClick()
             assertEquals(1, dismissed)
             assertEquals(1, open)
         }
         runComposeUiTest {
             show { SponsorCard(s.supportPlaceEmpty, {}, {}, quiet = true, form = DeviceForm.Phone) }
-            onNode(androidx.compose.ui.test.hasContentDescription(s.supportSheetClose)).assertDoesNotExist()
+            onNode(hasContentDescription(s.supportSheetClose)).assertDoesNotExist()
         }
     }
 
