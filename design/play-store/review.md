@@ -1,87 +1,77 @@
-# Review, 2026-12-07 redraw
+# Review, 2026-12-07 redraw (Google TV system)
 
-Every image checked by eye at full size against the rules in README.md and the plan in
-`design/store-references/ANALYSIS.md`. The 2026-12-05 review panel and its demo data fixes (T12b,
-T12c) are in git history; the promo data they fixed is what these captures show. A second pass the
-same day fixed the four review points listed under "Second pass" at the end.
+I checked every image by eye at full size against README.md ("The system") and the Play rules. The
+earlier tonal set, its second pass and the 2026-12-05 review are in git history. The demo data fixes
+those passes made (plain demo names, no "New" badge, the phone chat grid clear of the header) are in
+the captures used here.
 
-Columns: **Cap.** caption 3 to 6 words, one idea, about 4 per cent of the height, medium weight, key
-phrase in the primary tone. **Edges** nothing important clipped or in an edge zone. **Status** a
-drawn status bar reads 9:30 with wifi and a full battery (n/a where no device is drawn). **Copy**
-no film, movie, real title, brand, rating, price, Free or New in the art's own text.
+Columns:
+
+- **Cap.:** a white, centred, regular weight caption of 3 to 6 words, never clipped and not in the edge
+  zone.
+- **Card:** the lifted section, how much larger it is than in the device, and its tone. The crop is
+  never upscaled past 1.03x of its capture pixels.
+- **Glow:** the outline sits outside the section and hides nothing in it.
+- **Copy:** no film, movie, real title, brand, rating, price, Free or New in the art's own text.
 
 ## Phone, 1080 x 1920
 
-| Shot | Cap. | Edges | Status | Copy | Notes |
-| --- | --- | --- | --- | --- | --- |
-| 01 home | yes, 5 words, 76 px (4.0%) | yes | 9:30 | yes | Device 62% wide, ends at 97%. The floating card is the same capture's Continue watching card at 1.37x; its bottom edge sits close under the title because the bottom bar starts just below |
-| 02 chat | yes, 4 words, 76 px (4.0%) | yes | 9:30 | yes | The first poster row now starts under the floating chat header, as on a phone with its status bar (second pass). Two demo videos have no poster art on purpose (plain colour tiles, the app's generated cover). No "New" badge |
-| 03 plays | yes, 4 words | yes | n/a (bare screen) | yes | The player as a bare rounded screen, bleeding off the bottom; off centre by 24 px |
-| 04 resume | yes, 4 words, 76 px (4.0%), left aligned | yes | 9:30 (icons off the right edge with the device) | yes | One of the 2 sublines: "With sync on, on your TV and computer too.", now 38 px in #57492F on the amber (7.7:1, was 32 px at 5.7:1); caption 20 px higher and the device and card 40 and 23 px lower so the larger subline clears the device's corner. The zoomed card bleeds off the right edge with the device. The empty band left of the device is by design (Gmail's pattern) |
-| 05 downloads | yes, 3 words, 76 px (4.0%) | yes | 9:30 on both | yes | The only tilt (6 degrees, front device, soft shadow so the two outlines separate). Every demo file name is plain now ("Coding from Zero - Lesson 04 - Files.mp4", "Skybound Academy - 03 1080p.mkv"), so no part of the Downloads list reads like a release, whatever shows |
-| 06 subtitles | yes, 5 words | yes | 9:30 | yes | The real subtitle sheet (from the landscape player) raised over the Subtitles and audio settings, so subtitles and sound are both in view |
-| 07 screens | yes, 4 words, 76 px (4.0%) | yes | n/a (cards) | yes | Whole TV Home, tablet loader and phone chat screens as cards over a blurred phone screen; the phone card is the fixed chat capture, with no "New" badge. The blurred screen reads as a soft smudge rather than a device; the tops of the TV's third and fourth titles meet the phone card's top edge (as before) |
-| 08 private | statement, not a caption: 124 px (6.5%), 3 lines, low left | yes | 9:30 | yes | The second subline: "A PIN and a kids lock. It never sends, forwards, joins or marks anything read.", now 40 px in #D4F1FF (7.9:1, was 36 px at 7.3:1) on 3 lines instead of 4. The device shows the top of Privacy and lock only: further down that page names Telegram, now off the canvas |
+Device 900 base units wide. A capture pixel is drawn at 0.777 in the device.
 
-Captions: every phone caption is 76 px, 4.0 per cent of the height (rule: at least 3.4); 08's
-statement is 124 px. Sublines: 2 of 8 (04, 08). Backdrops: 5 light (01, 02, 04, 05, 07), 3 dark (03, 06, 08). Device
-outline on 6 of 8 (01, 02, 04, 05, 06, 08), as 11 of Google's 13 sets do; Google's device art page
-recommends screenshots alone, so this stays a soft point.
+| Shot | Cap. | Card | Glow | Copy | Notes |
+| --- | --- | --- | --- | --- | --- |
+| 01 home | yes, 5 words, 2 lines, centred under the mark | none | n/a | yes | A wall of real crops: 3 tablet Continue watching cards, 5 TV chat tiles and 4 phone poster cards, drawn at 0.62 to 0.95 of their capture pixels, so they are crisp. All four tones are in the strip. No device, as Google TV's first shot |
+| 02 chat | yes, 4 words | First poster row, 1.24x, blue | yes | yes | Two demo videos have no poster art on purpose: they show the app's own generated cover |
+| 03 plays | yes, 4 words | Transport row, 1.19x, violet | yes | yes | Video on video: the card is the same frame as the screen behind it, so only the glow and the larger size set it apart. Weaker than the others |
+| 04 resume | yes, 4 words | Continue watching, 1.17x, coral | yes | yes | The crop ends above the meta line, with 34 px of card fill under it so the nav pill does not show. A sliver of the original row shows under the card in the bottom 30 px |
+| 05 downloads | yes, 3 words | One download card, 1.27x, amber | yes | yes | The promo build has no in-progress download, so the card is the finished "Lesson 3, Coding from Zero" download (see "Open for the owner") |
+| 06 subtitles | yes, 4 words; the longest caption, side padding 30 | Track list and timing, 1.19x, white | yes | yes | The full-screen phone subtitle sheet (new `picker` capture). Only subtitles are shown: "sound" is not pictured |
+| 07 screens | yes, 4 words | none | n/a | yes | A drawn TV (TV Home), a tablet (loader) and a phone (a chat), each with its own real capture. There is no brand look |
+| 08 private | yes, 4 words | App lock group (PIN, allowed chats), 1.29x, green | yes | yes | The card is placed so "APP LOCK" stays readable above it, and it covers the page's paragraph that names Telegram |
+
+The phone status bar reads 9:30 with wifi and a full battery on every drawn phone.
 
 ## Tablets, 7 inch 1920 x 1080 and 10 inch 2560 x 1440
 
-| Shot | Cap. | Edges | Status | Copy | Notes |
+Device 1360 base units wide at y 175. A capture pixel is drawn at 0.676 (7 inch) or 0.507 (10 inch).
+
+| Shot | Cap. | Card (7 / 10 inch) | Glow | Copy | Notes |
 | --- | --- | --- | --- | --- | --- |
-| 01 home | yes, one line, 46 px (4.3%) | yes | 9:30 | yes | Tablet 75% wide, cropped at the bottom |
-| 02 plays | yes, 4 words, left column at 72 px (6.7%) | yes | 9:30 (icons off the right edge) | yes | Larger than 4% because it stands alone in its column, as Gmail's tablet hook does. The 10 inch chat grid had one row of posters and a black screen below, so this slot shows the loader ("Resuming from 13:54") on both sizes instead of the library |
-| 03 series | yes, 4 words | yes | n/a (card) | yes | The real episodes panel (two seasons, watched, stopped, playing, up next) over the blurred player of the same video. The series page itself was not used: it shows the metadata source's logo |
-| 04 subtitles | none, by design | yes | n/a | yes | Bare 16:9 capture, player with the subtitle sheet. The 7 inch one is captured at 280 dpi (at 320 the sheet fills the screen) |
+| 01 home | yes, one line, 5 words | Continue watching, 1.24x / 1.30x, blue | yes | yes | The 10 inch card shows 5 cards with titles; the 7 inch crop ends on the thumbnails, so it shows no titles |
+| 02 plays | yes, 4 words | Resume panel (poster, title, "Resuming from 13:54"), 1.14x on both, violet | yes | yes | The loader of the same video |
+| 03 series | yes, 4 words | Episodes panel, 1.24x / 1.38x, coral | yes | yes | The original panel continues under the card's bottom edge (S1 E5 or E6 peeks out). It reads as the list going on, but it is visible |
+| 04 subtitles | none, by design | none | n/a | yes | A bare full-bleed 16:9 capture of the player with the subtitle sheet, as the brief asks |
 
-Play asks tablet shots to leave out text that is not part of the app; Google's own tablet sets keep
-a one-line caption, so 3 of 4 carry one (soft point, as before).
+Where the tablets depart from the brief: the device sits higher than on the phone, so its bottom bezel
+shows inside the frame and is only just cut by the edge. When the device was lower, the cards covered
+too much of the screen. The bezel is cut on both sizes, so it still reads as "cropped at the bottom",
+but only just.
 
-## TV, 1920 x 1080, unaltered
-
-| Shot | Notes |
-| --- | --- |
-| 01 home | Focus ring on the first Continue watching card. Fresh capture (second pass): the course is "Coding from Zero" |
-| 02 chat | Focus ring on the first poster. Fresh capture without the "New" badge on Harbour Lines (second pass) |
-| 03 next | New in this set, replaces the series page (that page shows the metadata source's logo). "Play now" focused |
-| 04 player | The controls' clock now reads 9:30 (promo player pin, was 9:41) |
-| 05 subtitles | English focused |
-| 06 search | Search "harbor lines" in a chat, four results, first focused |
-
-## Feature graphics, 1024 x 500, no alpha
+## Feature graphics, 1024 x 500, 24 bit, no alpha
 
 | File | Notes |
 | --- | --- |
-| feature-graphic-tv.png (chosen) | Redrawn in the second pass only for the TV's renamed course card. Flat light blue tone. Name and line at 7% from the left, the TV and phone end at 93%; the lifted card is the TV's own Continue watching card. Central weight is right of centre because the text takes the left; nothing important in the outer 7%. Little fine detail apart from the phone's small Home, which is texture, not message |
-| feature-graphic.png | Dark navy. Phone with the player bleeding off the bottom (not important content), one card. Alternative only |
+| feature-graphic-tv.png (chosen) | Black ground with a four-tone strip and haze. The mark and "Your videos, on every screen." start at x 130 (12.7 per cent). A drawn TV with TV Home ends at x 900 (88 per cent). Its Continue watching row is lifted at 1.37x of the TV's scale, in blue, and overlaps the TV's lower left corner. Nothing important is in the outer 12 per cent. Fine detail is the small TV Home, which is texture, not message |
+| feature-graphic.png | The phone-led alternative: the same text, and a phone with a chat's videos and its first poster row lifted at 1.36x, in blue. The phone runs off the bottom edge, which only cuts the lower posters |
 
-## Second pass, 2026-12-07
+## TV, 1920 x 1080
 
-- **Phone 02, first row under the header: a capture artefact, not an app bug.** The captures hide the
-  system bars (`--ez nobars true`). Hidden, the status bar's inset is 0 but the camera cutout's is
-  not: the floating Back and title (placed by `safeDrawing`) stayed clear of the cutout while the grid
-  (placed by `statusBars`) moved up under them. The app never hides the bars on this screen; with
-  the status bar showing, the same build on the same 1080 x 2400 emulator draws the grid clear of the
-  header, exactly as the fixed capture does. Fix in the promo fixture only: the phone chat screen pads
-  the cutout's top inset when the bars are hidden (`PromoCaptureActivity`).
-- **Demo names.** `PromoCatalog` names every file plainly: "The Quiet Orbit (2024) 2160p.mkv",
-  "Harbour Lines S01E03 1080p.mkv", "Skybound Academy - 03 1080p.mkv", "Wild Coasts S01E01
-  2160p.mkv"; the course is "Coding from Zero" (no language name). No group tag, source or codec
-  word. Chats and folders were already invented and neutral. The iOS promo build used to clean the
-  names itself (`PromoNames`); that is gone now the shared names are plain.
-- **"New" badge.** The promo build takes `--ez no_new true` (capture.py passes it on every shot) and
-  then draws no "New" badge on a show tile. The app is unchanged. Phone 02, phone 07 and TV 02 are
-  fresh captures without it.
-- **Device outlines** stay on 6 of 8 phone shots, as Google's own sets.
-- **Sublines** of 04 and 08 larger and higher in contrast (see the table).
+Unchanged in this redraw (not re-rendered; the files are byte for byte as on main).
 
-Re-rendered: phone 02, 04, 05, 07, 08, TV 01 and 02 (fresh captures), feature-graphic-tv. The rest
-are unchanged.
+## Compared with the previous tonal set
+
+The tonal set used light pastel grounds, outline devices and a two-tone caption with a subline. This set
+is darker and more uniform. Each shot points the eye at one real section, so it reads as one product line
+with the Google TV listing the owner liked. The cost is that it is less varied from shot to shot, and
+the phone set no longer has a subline to say that it syncs to TV and computer (shot 7 shows it instead).
 
 ## Open for the owner
 
-- Nothing from the first pass. The online subtitle demo (player, not in the store art) still lists
-  release-style subtitle names ("The.Coast.S01E04.1080p.WEB.H264"), as a subtitle site names them.
+- **Shot 5:** the lifted card is a finished download, not one in progress. Showing a progress bar would
+  need a demo in-progress state in the promo build (`downloads_demo`).
+- **Shot 6:** the caption says "and sound", but only subtitles are pictured. Option: "Subtitles, your
+  way." (3 words).
+- **Shot 3:** the transport card over the same video frame is the weakest lift. Option: lift the top
+  bar (title and the lock/fit buttons) instead.
+- **Tablets:** the bottom bezel shows (see above). Moving the device lower means smaller cards, or
+  cards that cover most of the screen.
