@@ -236,6 +236,52 @@ class HomeStatusPaneTest {
     }
 
     @Test
+    @Config(sdk = [35], qualifiers = "w960dp-h540dp-land-television-night-xhdpi")
+    fun `on a television the rows being built from the saved Home are not called Still loading`() {
+        // TV pass 2 (Mi TV, 2026-12-08): the saved Home read at 1 s, its rows built by 11 s, and
+        // "Still loading, Retry" for about 5 s in between on every cold start.
+        val line = kotlinx.coroutines.flow.MutableStateFlow(com.tmplayer.data.TelegramLink.Connecting)
+        val network = kotlinx.coroutines.flow.MutableStateFlow(com.tmplayer.data.NetworkFacts(known = true))
+        val noNetwork = kotlinx.coroutines.flow.combine(network, line, HomeWait::noNetwork)
+        rule.mainClock.autoAdvance = false
+        var shown by mutableStateOf<List<HomeRow>>(emptyList())
+        var ready by mutableStateOf(false)
+        FormFactor.override(true)
+        Motion.reduced = true
+        rule.setContent {
+            TMPlayerTheme {
+                Box(Modifier.fillMaxSize().background(Tone.background)) {
+                    HomePane(
+                        rows = shown, watch = SeriesWatch(point = { null }, finished = { false }), art = emptyMap(),
+                        chatTitle = { "Clips" }, start = 48.dp, end = 48.dp, bottom = 0.dp, onRowShown = {}, onArtWanted = {},
+                        onResume = {}, onPlay = { _, _ -> }, onHoldMedia = { _, _ -> }, onSeeContinue = {}, onOpenChat = {},
+                        carouselOn = false, rowsReady = ready, fromSaved = true, noNetwork = noNetwork,
+                    )
+                }
+            }
+        }
+        // Up to 12 s: the placeholders with "Loading your videos", no Still loading and no Retry.
+        repeat(6) {
+            rule.mainClock.advanceTimeBy(2_000)
+            rule.waitForIdle()
+            rule.onAllNodesWithText(L.commonStillLoading, useUnmergedTree = true).assertCountEquals(0)
+            rule.onAllNodesWithText(L.commonRetry, useUnmergedTree = true).assertCountEquals(0)
+            rule.onAllNodesWithText(L.homeFirstTitle, useUnmergedTree = true).assertCountEquals(0)
+        }
+        rule.onAllNodesWithText(L.homeLoadingRows, useUnmergedTree = true).assertCountEquals(1)
+        // A build that never finishes still ends in Still loading with Retry, never an endless shimmer.
+        rule.mainClock.advanceTimeBy(HomeWait.SAVED_STALL_MS)
+        rule.waitForIdle()
+        rule.onAllNodesWithText(L.commonStillLoading, useUnmergedTree = true).assertCountEquals(1)
+        shown = rows
+        ready = true
+        rule.waitForIdle()
+        rule.mainClock.advanceTimeBy(1_000)
+        rule.waitForIdle()
+        rule.onAllNodesWithText(L.commonStillLoading, useUnmergedTree = true).assertCountEquals(0)
+    }
+
+    @Test
     fun `with no network an empty Home gives way to the first run card after ten seconds`() {
         rule.mainClock.autoAdvance = false
         offline.value = true
