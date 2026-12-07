@@ -8956,7 +8956,7 @@ class PlayerActivity : FragmentActivity(), TrackPickerHost {
                     val player = playing ?: continue
                     if (!player.isPlaying || controls?.isScrubbing == true) continue
                     val duration = player.duration.takeIf { it > 0 } ?: durationSec * 1_000L
-                    if (!PreviewFrames.buildsOwn(on = true, tv = false, memoryAllows = true, durationMs = duration)) continue
+                    if (!PreviewFrames.buildableLength(duration)) continue
                     frames.build(player.currentPosition)
                 }
             }

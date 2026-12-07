@@ -2553,7 +2553,6 @@ private fun PlayerSession.Gather() {
             false
         } else {
             try {
-                com.tmplayer.data.Td.awaitAuthorizedSession()
                 com.tmplayer.data.Td.maySave(current.item.chatId, current.item.messageId)
             } catch (e: kotlinx.coroutines.CancellationException) {
                 throw e
