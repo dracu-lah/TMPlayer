@@ -15,7 +15,9 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.test.ExperimentalTestApi
+import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.captureToImage
 import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
@@ -28,8 +30,14 @@ import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.dp
+import com.tmplayer.data.ChatBrief
+import com.tmplayer.data.ChatKind
+import com.tmplayer.data.ChatSummary
 import com.tmplayer.data.GlobalSearch
+import com.tmplayer.data.MediaItem
+import com.tmplayer.data.ResultGroup
 import com.tmplayer.data.SearchFilters
+import com.tmplayer.data.SearchKind
 import com.tmplayer.data.SearchSort
 import com.tmplayer.ui.DrainMainLooperRule
 import com.tmplayer.ui.components.ClearButton
@@ -83,7 +91,11 @@ class PhoneSearchTest {
 
     private val keyboard = FakeKeyboard()
 
-    private fun open(start: String, continuing: List<com.tmplayer.data.ResumeRecord> = emptyList()) {
+    private fun open(
+        start: String,
+        continuing: List<com.tmplayer.data.ResumeRecord> = emptyList(),
+        found: GlobalSearchState? = null,
+    ) {
         Motion.reduced = true
         words = start
         rule.setContent {
@@ -93,7 +105,7 @@ class PhoneSearchTest {
                 // The words as the page reads them, so the test can see what Back did to the field.
                 androidx.compose.runtime.SideEffect { words = text.text }
                 PhoneSearchScreen(
-                    state = GlobalSearchState(query = GlobalSearch.parse(text.text)),
+                    state = (found ?: GlobalSearchState()).copy(query = GlobalSearch.parse(text.text)),
                     text = text,
                     onText = { text = it },
                     onSubmit = {},
@@ -123,6 +135,11 @@ class PhoneSearchTest {
         }
         rule.waitForIdle()
     }
+
+    private fun video(id: Long, name: String, chat: Long = 1) = MediaItem(
+        chatId = chat, messageId = id, fileId = id.toInt(), title = name, sizeBytes = 900_000_000, durationSec = 5_400,
+        mimeType = "video/mp4", thumbnailFileId = 0, miniThumbnail = null, date = (1000 - id).toInt(), fileName = name,
+    )
 
     private fun back() {
         rule.runOnUiThread { rule.activity.onBackPressedDispatcher.onBackPressed() }
@@ -201,6 +218,35 @@ class PhoneSearchTest {
     fun `words that find nothing still say so`() {
         open("zebra")
         rule.onNodeWithText("Nothing found for “zebra”").assertIsDisplayed()
+    }
+
+    /** Moved from SearchUxShots (a picture generator now behind -Pshots=true): the parts of the results page. */
+    @Test
+    fun `results show the best match, the group with its count, the suggestions and Clear filters`() {
+        val chats = listOf(
+            ChatSummary(1, "Harbour Lights fans", null, 0, ChatKind.Group),
+            ChatSummary(2, "Weekend Club", null, 0, ChatKind.Channel),
+            ChatSummary(3, "Harbour photos", null, 0, ChatKind.Channel),
+        )
+        open(
+            "harbour",
+            found = GlobalSearchState(
+                groups = listOf(
+                    ResultGroup("video:1", listOf(video(1, "Harbour.2020.1080p.mkv"), video(11, "Harbour.2020.720p.mkv", 3))),
+                    ResultGroup("video:3", listOf(video(3, "Night Harbour 2021 1080p.mkv", 2))),
+                    ResultGroup("video:4", listOf(video(4, "Harbour at Dawn 2019 2160p.mkv", 2))),
+                ),
+                chats = chats.associate { it.id to ChatBrief.of(it) },
+                endReached = true,
+                suggestions = listOf("Harbour Lights", "Harbour at Dawn", "Night Harbour"),
+                filters = SearchFilters(kind = SearchKind.Videos),
+            ),
+        )
+        // The group heading and the sort chip.
+        rule.onAllNodesWithText("Best match").assertCountEquals(2)
+        rule.onNodeWithText("Videos in your chats (3)").assertExists()
+        rule.onNodeWithTag("search-clear-filters").assertExists()
+        rule.onNodeWithText("Harbour Lights").assertExists()
     }
 
     private fun androidx.compose.ui.test.SemanticsNodeInteraction.performClickOn() {

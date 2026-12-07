@@ -443,6 +443,7 @@ android {
                         "com/tmplayer/ui/settings/DownloadLocationRenderTest*",
                         "com/tmplayer/ui/settings/DevicesRenderTest*",
                         "com/tmplayer/ui/browse/MoreVideosRenderTest*",
+                        "com/tmplayer/ui/browse/SearchUx*Shots",
                     ).forEach { pattern -> it.exclude(pattern) }
                 }
                 // Exit value 134 (SIGABRT) from a test JVM is not a shutdown fault: it is the native
