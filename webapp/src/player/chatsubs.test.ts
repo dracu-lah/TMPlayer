@@ -5,17 +5,17 @@ import assert from 'node:assert/strict'
 import { randomBytes } from 'node:crypto'
 import { test } from 'node:test'
 import { crc32, deflateRawSync } from 'node:zlib'
-import { ChatSubtitleError, chatSubtitleFile, MAX_BYTES, MAX_ZIP_BYTES } from './chatsubs.ts'
+import { ChatSubtitleError, chatSubtitleFile, inflateCapped, MAX_BYTES, MAX_ZIP_BYTES } from './chatsubs.ts'
 
 const SRT = '1\n00:00:01,000 --> 00:00:02,000\nHello\n\n'
 
-/** A zip of [entries], each stored or deflated, with a central directory. */
-function zip(entries: { name: string; text: string; deflate?: boolean }[]): Uint8Array {
+/** A zip of [entries], each stored or deflated, with a central directory; [claimed] is a size both headers give instead of the real one. */
+function zip(entries: { name: string; text: string | Buffer; deflate?: boolean; claimed?: number }[]): Uint8Array {
     const parts: Buffer[] = []
     const central: Buffer[] = []
     let offset = 0
     for (const e of entries) {
-        const raw = Buffer.from(e.text)
+        const raw = typeof e.text === 'string' ? Buffer.from(e.text) : e.text
         const data = e.deflate ? deflateRawSync(raw) : raw
         const name = Buffer.from(e.name)
         const local = Buffer.alloc(30)
@@ -24,7 +24,7 @@ function zip(entries: { name: string; text: string; deflate?: boolean }[]): Uint
         local.writeUInt16LE(e.deflate ? 8 : 0, 8)
         local.writeUInt32LE(crc32(raw), 14)
         local.writeUInt32LE(data.length, 18)
-        local.writeUInt32LE(raw.length, 22)
+        local.writeUInt32LE(e.claimed ?? raw.length, 22)
         local.writeUInt16LE(name.length, 26)
         parts.push(local, name, data)
         const dir = Buffer.alloc(46)
@@ -34,7 +34,7 @@ function zip(entries: { name: string; text: string; deflate?: boolean }[]): Uint
         dir.writeUInt16LE(e.deflate ? 8 : 0, 10)
         dir.writeUInt32LE(crc32(raw), 16)
         dir.writeUInt32LE(data.length, 20)
-        dir.writeUInt32LE(raw.length, 24)
+        dir.writeUInt32LE(e.claimed ?? raw.length, 24)
         dir.writeUInt16LE(name.length, 28)
         dir.writeUInt32LE(offset, 42)
         central.push(dir, name)
@@ -101,4 +101,16 @@ test('garbage never throws anything but a ChatSubtitleError', async () => {
             }
         }
     }
+})
+
+test('a deflated entry that lies about its size is stopped at the cap, not unpacked whole', async () => {
+    // 64 MB of spaces deflate to about 64 KB; both headers claim a small subtitle.
+    const bomb = zip([{ name: 'Show.S01E02.srt', text: Buffer.alloc(64 * 1024 * 1024, 0x20), deflate: true, claimed: 2000 }])
+    assert.ok(bomb.length < MAX_ZIP_BYTES)
+    await assert.rejects(chatSubtitleFile('pack.zip', true, bomb, { season: 1, episode: 2 }), (e) => e instanceof ChatSubtitleError && e.why === 'too-big')
+    // The reader stops at the limit and hands back nothing; under it, the whole text.
+    const packed = new Uint8Array(deflateRawSync(Buffer.alloc(MAX_BYTES + 1, 0x20)))
+    assert.equal(await inflateCapped(packed, MAX_BYTES), null)
+    const fits = await inflateCapped(new Uint8Array(deflateRawSync(Buffer.from(SRT))), MAX_BYTES)
+    assert.equal(new TextDecoder().decode(fits ?? new Uint8Array()), SRT)
 })

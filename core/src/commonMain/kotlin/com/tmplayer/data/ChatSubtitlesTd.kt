@@ -182,10 +182,6 @@ object ChatSubtitleText {
         data object Unreadable : Result
     }
 
-    /** The most entries and bytes of a zip that are looked at: a season pack is dozens, not thousands. */
-    private const val ZIP_ENTRIES = 600
-    private const val ZIP_BYTES = 40L * 1024 * 1024
-
     /**
      * [bytes] of the file named [fileName] as text. A zip gives the entry for [season] and
      * [episode] (the only one, or the first, when the names number none); anything else is read
@@ -206,7 +202,7 @@ object ChatSubtitleText {
             // The directory is read first and bounded, so a zip of thousands of entries or of a bomb is refused unopened.
             val entries = ZipArchive.entries(BytesSource(bytes)) ?: return Result.Unreadable
             val inside = entries.filter { !it.isDirectory && ChatSubtitles.extensionOf(it.name) in SubtitleText.FORMATS }
-            if (inside.isEmpty() || entries.size > ZIP_ENTRIES || inside.sumOf { it.uncompressedSize } > ZIP_BYTES) return Result.Unreadable
+            if (inside.isEmpty() || entries.size > SubtitleText.MAX_ZIP_ENTRIES || inside.sumOf { it.uncompressedSize } > SubtitleText.MAX_ZIP_BYTES) return Result.Unreadable
             if (inside.any { it.encrypted }) return Result.Unreadable
             val picked = withContext(Dispatchers.Default) {
                 runCatching { SubtitleText.fromArchive(bytes, season, episode, language, strict = true) }.getOrNull()

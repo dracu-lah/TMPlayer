@@ -22,6 +22,10 @@ object SubtitleText {
     /** The largest subtitle worth keeping: a feature film's are tens of kilobytes. */
     const val MAX_BYTES = 4 * 1024 * 1024
 
+    /** The most entries and inflated bytes of a zip that are looked at: a season pack is dozens, not thousands. */
+    const val MAX_ZIP_ENTRIES = 600
+    const val MAX_ZIP_BYTES = 40L * 1024 * 1024
+
     data class Text(val extension: String, val text: String)
 
     /**
@@ -150,32 +154,48 @@ object SubtitleText {
      * episodes and none is this one, there is nothing to take.
      */
     fun fromArchive(bytes: ByteArray, season: Int? = null, episode: Int? = null, language: String? = null, strict: Boolean = false): Text? {
-        val found = mutableListOf<Pair<String, ByteArray>>()
+        // ZipInputStream walks the local headers, which a crafted zip can make disagree with the
+        // central directory any caller checked first. So the walk is bounded on its own: at most
+        // MAX_ZIP_ENTRIES entries and MAX_ZIP_BYTES inflated in all, and only the first subtitle and
+        // the matching one are kept. A zip past either cap gives nothing (2026-12-07, audit M1).
+        val names = mutableListOf<String>()
+        var first: Pair<String, ByteArray>? = null
+        var match: Pair<String, ByteArray>? = null
+        var entries = 0
+        var total = 0L
+        val chunk = ByteArray(16 * 1024)
         ZipInputStream(ByteArrayInputStream(bytes)).use { zip ->
-            while (true) {
+            while (match == null) {
                 val entry = zip.nextEntry ?: break
+                if (++entries > MAX_ZIP_ENTRIES) return null
                 val name = entry.name.substringAfterLast('/')
-                if (entry.isDirectory || name.substringAfterLast('.', "").lowercase(Locale.ROOT) !in FORMATS) continue
+                val wanted = !entry.isDirectory && name.substringAfterLast('.', "").lowercase(Locale.ROOT) in FORMATS
+                // Every entry is read through and counted, a skipped one too: closing an entry
+                // inflates the rest of it anyway.
                 // Read by hand: InputStream.readNBytes is newer than the oldest Android we run on.
-                val out = java.io.ByteArrayOutputStream()
-                val chunk = ByteArray(16 * 1024)
-                while (out.size() <= MAX_BYTES) {
+                val out = if (wanted) java.io.ByteArrayOutputStream() else null
+                var size = 0L
+                while (true) {
                     val n = zip.read(chunk)
                     if (n < 0) break
-                    out.write(chunk, 0, n)
+                    size += n
+                    total += n
+                    if (total > MAX_ZIP_BYTES) return null
+                    if (out != null && out.size() <= MAX_BYTES) out.write(chunk, 0, n)
                 }
-                if (out.size() <= MAX_BYTES) found += name to out.toByteArray()
+                if (out == null || size > MAX_BYTES) continue
+                names += name
+                val read = name to out.toByteArray()
+                if (first == null) first = read
+                if (episode == null) break
+                val parsed = MediaName.parse(name)
+                if (parsed.episode == episode && (season == null || parsed.season == null || parsed.season == season)) match = read
             }
         }
-        if (found.isEmpty()) return null
-        val pick = if (episode != null) {
-            found.firstOrNull { (name, _) ->
-                val parsed = MediaName.parse(name)
-                parsed.episode == episode && (season == null || parsed.season == null || parsed.season == season)
-            } ?: found.takeUnless { strict && found.size > 1 && it.any { (name, _) -> MediaName.parse(name).episode != null } }?.first()
-                ?: return null
-        } else {
-            found.first()
+        val fallback = first ?: return null
+        val pick = when {
+            episode == null -> fallback
+            else -> match ?: if (strict && names.size > 1 && names.any { MediaName.parse(it).episode != null }) return null else fallback
         }
         return Text(extensionOf(pick.first), decode(pick.second, language))
     }

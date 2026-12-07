@@ -501,14 +501,15 @@ class RepositoryTest(unittest.TestCase):
         def pins(name):
             return set(re.findall(r"uses:\s*([\w./-]+@[\w.]+)", read(".github", "workflows", name)))
 
-        # Every action at a major version some other workflow already uses (setup-xcode is the one
-        # only the Apple workflows need, and the release's own pin since the import).
-        others = {"maxim-lobanov/setup-xcode@v1"}
+        # Every action at a commit some other workflow already pins (setup-xcode is the one only the
+        # Apple workflows need, and the release's own pin since the import).
+        others = set()
         for name in os.listdir(os.path.join(ROOT, ".github", "workflows")):
             if name.endswith(".yml") and not name.startswith("apple-"):
                 others |= pins(name)
         for name in ("apple-ci.yml", "apple-release.yml"):
-            self.assertEqual(set(), pins(name) - others, name)
+            own = {pin for pin in pins(name) if not pin.startswith("maxim-lobanov/setup-xcode@")}
+            self.assertEqual(set(), own - others, name)
 
     def test_the_apple_workflows_are_guarded_and_name_no_fork(self):
         release = read(".github", "workflows", "apple-release.yml")

@@ -8,6 +8,16 @@ it publishes, change this file in the same commit.
 `<surface>-<verb>.yml`. `check` means it tests and builds and publishes nothing. `release` or
 `deploy` means it publishes. Files that only support others are named after what they do.
 
+## Pinned actions
+
+Every third-party action is pinned by its full commit SHA, with the tag it came from in a comment
+(`actions/checkout@<sha> # v7.0.1`), so a moved or hijacked tag cannot change what runs next to the
+release secrets (2026-12-07). `.github/dependabot.yml` opens a weekly grouped pull request that moves
+the SHA and the comment together; local `./.github/actions/*` stay as they are. Each workflow sets
+`permissions:` itself, at least `contents: read`. A new `uses:` is pinned the same way: resolve the
+tag with `gh api repos/OWNER/REPO/git/ref/tags/TAG` (an annotated tag points at a tag object;
+follow its `object.sha` to the commit).
+
 ## At a glance
 
 | Workflow file | Runs when | What it does | Publishes or deploys | Run by hand |

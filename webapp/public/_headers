@@ -1,10 +1,23 @@
 # Cloudflare Pages headers for web.tmplayer.org. The page and the worker are looked at again on every
 # visit (a release is a new sw.js, src/install.ts); built files carry their content's hash in the name.
+#
+# Framing (audit L7, 2026-12-07): the page keeps a signed-in Telegram session, so no other site may
+# frame it. The TV wrappers open it at the top (tv/shell), and the hidden save frame (saveRuntime.ts)
+# is answered by the service worker, whose response carries none of these headers.
+#
+# The full policy is Report-Only for now: the browser logs what it would block and blocks nothing.
+# Before it is enforced: the four inline scripts in index.html are allowed by hash (recompute them
+# when one changes, or the browser reports it), and the too-old check's `new Function` needs
+# 'unsafe-eval' or another test, else every browser is told it is too old. connect-src keeps https:
+# because subtitle add-ons are any host the viewer adds.
 /*
   X-Content-Type-Options: nosniff
   Referrer-Policy: no-referrer
   Permissions-Policy: camera=(), microphone=(), geolocation=(), payment=()
   Cache-Control: public, max-age=0, must-revalidate
+  X-Frame-Options: DENY
+  Content-Security-Policy: frame-ancestors 'none'
+  Content-Security-Policy-Report-Only: default-src 'self'; script-src 'self' 'wasm-unsafe-eval' 'sha256-LWp07iv1SOQ7Lp5Rfa/ke5XAmF6W5HJ2O53PBjo/6rY=' 'sha256-VfEStJ2bvZigx2n2j01Uem0hKH+PdE8/EW0F4kGDtvo=' 'sha256-aFkpNwQGZkWU3qcfRErgfMIHhlgbcSh48ltdsJFDzLc=' 'sha256-CioOUenERwhh06U5De21PSeFb2F/GbJtvWQXs/2CRyM='; worker-src 'self' blob:; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: https:; media-src 'self' blob: data:; font-src 'self' data:; connect-src 'self' blob: data: https: wss://*.web.telegram.org; frame-src 'self' https://www.youtube-nocookie.com; manifest-src 'self'; object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'none'
 
 /assets/*
   ! Cache-Control
