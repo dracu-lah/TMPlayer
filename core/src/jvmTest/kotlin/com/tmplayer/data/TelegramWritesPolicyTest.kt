@@ -32,17 +32,21 @@ class TelegramWritesPolicyTest {
 
     private val skipped = listOf("/build/", "/jvmTest/", "/commonTest/", "/jsTest/", "/test/", "/androidTest/", "/synthetic/", "/node_modules/")
 
-    private fun sources(): List<File> = roots.flatMap { dir ->
+    // The tree is walked and read once for the whole class (a companion cache, because JUnit makes
+    // one instance per test), not again by every test.
+    private fun sources(): List<File> = scanned.sources ?: roots.flatMap { dir ->
         File(root, dir).walkTopDown()
             .filter { it.isFile && (it.extension == "kt" || it.extension == "swift") }
             .filter { file -> skipped.none { file.invariantSeparatorsPath.contains(it) } }
             .toList()
-    }
+    }.also { scanned.sources = it }
 
     /** The file's code without comments, so a KDoc that names a call is not a call. */
-    private fun code(file: File): String = file.readText()
-        .replace(Regex("/\\*.*?\\*/", RegexOption.DOT_MATCHES_ALL), " ")
-        .lines().joinToString("\n") { it.replace(Regex("(^|\\s)//.*$"), "") }
+    private fun code(file: File): String = scanned.code.getOrPut(file) {
+        file.readText()
+            .replace(Regex("/\\*.*?\\*/", RegexOption.DOT_MATCHES_ALL), " ")
+            .lines().joinToString("\n") { it.replace(Regex("(^|\\s)//.*$"), "") }
+    }
 
     private val tdlMethods: Set<String> = TdlClient::class.java.declaredMethods.filter { !it.isSynthetic && '$' !in it.name }.map { it.name }.toSet()
 
@@ -68,14 +72,14 @@ class TelegramWritesPolicyTest {
     private val ownNames = Regex("\\b(?:fun|func)\\s*(?:<[^>]*>\\s*)?(?:\\w+\\.)?(\\w+)|\\b(\\w+)\\s*:\\s*(?:suspend\\s+)?\\(")
 
     /** File path (from the repo root) to the write methods it calls, by name, on any receiver. */
-    private fun calls(): Map<String, Set<String>> {
+    private fun calls(): Map<String, Set<String>> = scanned.calls ?: run {
         val found = sortedMapOf<String, Set<String>>()
         for (file in sources()) {
             val names = callsIn(code(file))
             if (names.isNotEmpty()) found[file.relativeTo(root).invariantSeparatorsPath] = names
         }
-        return found
-    }
+        found
+    }.also { scanned.calls = it }
 
     /** The write methods [text] (already without comments) calls, by name. */
     private fun callsIn(text: String): Set<String> {
@@ -192,7 +196,15 @@ class TelegramWritesPolicyTest {
         assertEquals(listOf("name,false,true,description,null,0,false"), calls)
     }
 
+    private class Scanned {
+        var sources: List<File>? = null
+        var calls: Map<String, Set<String>>? = null
+        val code = HashMap<File, String>()
+    }
+
     private companion object {
+        val scanned = Scanned()
+
         /** TDLib methods that only read. */
         val READ_PREFIXES = listOf("get", "search", "check", "test", "can", "is", "parse", "load")
 
