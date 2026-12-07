@@ -49,7 +49,7 @@ export const faqLd = {
       "name": "Is there a Windows, macOS or Linux version?",
       "acceptedAnswer": {
         "@type": "Answer",
-        "text": "Yes: Windows 10 and 11, 64-bit Linux and, as a preview, Macs with Apple Silicon running macOS 26 or newer, all from the same release and played through mpv. There is no iPhone or iPad version."
+        "text": "Yes: Windows 10 and 11, 64-bit Linux and Macs with Apple Silicon running macOS 26 or newer, all from the same release and played through mpv. iPhone and iPad (iOS or iPadOS 26.4 or newer) have their own app, installed by sideloading; the web app at web.tmplayer.org, a beta, plays your videos in a browser with nothing to install."
       }
     },
     {

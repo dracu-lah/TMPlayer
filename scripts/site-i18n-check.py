@@ -43,6 +43,10 @@ UNUSED_OK |= {"ld.yes_once_you_turn_9ec7"}
 # 2026-11-03, so the build never looks these up. Its strings stay translated for when it comes
 # back; delete these four lines then. (They failed the Style job on every push until 2026-11-08.)
 UNUSED_OK |= {"home.bmc_pop_title", "home.bmc_pop_line", "home.bmc_pop_note", "home.bmc_pop_later"}
+# The "no iPhone app" lines, replaced when the iPhone and iPad app (apple-v releases) reached the
+# site on 2026-12-07 (ld.yes_windows_10_and_3710, desktop.iphone_own_app, js.os_note_ios). The
+# catalogs still hold them; drop them from en.json and every catalog at the next sync, then this line.
+UNUSED_OK |= {"ld.yes_windows_10_and_cb16", "desktop.no_iphone", "js.os_note_ios_only"}
 # Keys of the English-only pages that read their text from en.json (the one-app comparisons under
 # /alternatives/). They do not count towards a language's share, as in site/src/i18n/t.ts.
 ENGLISH_ONLY = ("vs.",)

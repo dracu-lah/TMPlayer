@@ -80,15 +80,40 @@ var tmT = (function () {
     { id: 'mac-dmg', label: tmT('kind_mac_dmg', 'macOS DMG'), test: /macos-arm64\.dmg$/i },
     { id: 'tv-webos', label: tmT('kind_lg_webos', 'LG webOS package'), test: /lg-webos\.ipk$/i },
     { id: 'tv-tizen', label: tmT('kind_samsung_tizen', 'Samsung Tizen package'), test: /samsung-tizen\.wgt$/i },
+    { id: 'ios-ipa', label: 'IPA', test: /\.ipa$/i },
     { id: 'sums', label: tmT('kind_checksums', 'Checksums'), test: /^sha256sums/i, quiet: true }
   ];
+
+  /* The iPhone and iPad app ships on its own release, tagged apple-vX.Y.Z (.github/workflows/
+     apple-release.yml), with only the IPA, its dSYMs and the checksums. It is never the page's
+     "latest release" nor one of the previous ones: the Android, TV and desktop files are not in it.
+     Its card takes the newest stable apple-v release, and a test version only when no stable one
+     is listed. GitHub lists releases newest first by creation date, so both halves keep that order. */
+  var APPLE_TAG = /^apple-v/i;
+  var APPLE_RELEASES = RELEASES_PAGE + '?q=apple-v&expanded=true';
+
+  function pickReleases(list) {
+    var published = (Array.isArray(list) ? list : []).filter(function (r) {
+      return r && !r.draft && typeof r.tag_name === 'string';
+    });
+    var apple = published.filter(function (r) { return APPLE_TAG.test(r.tag_name); });
+    var main = published.filter(function (r) { return !APPLE_TAG.test(r.tag_name); });
+    var stable = main.filter(function (r) { return !r.prerelease; });
+    var latest = stable.length ? stable[0] : (main[0] || null);
+    /* Test versions (GitHub pre-releases, vX.Y.Z-beta.N) stay off the page while any release is
+       listed: they are for people who opted in from the app, not for a first download. */
+    var rest = (stable.length ? stable : main).filter(function (r) { return r !== latest; }).slice(0, 6);
+    var appleStable = apple.filter(function (r) { return !r.prerelease; });
+    return { latest: latest, rest: rest, apple: appleStable[0] || apple[0] || null };
+  }
 
   var NAMES = {
     android: 'Android',
     'android-tv': 'Android TV',
     windows: 'Windows',
     macos: 'macOS',
-    linux: 'Linux'
+    linux: 'Linux',
+    ios: tmT('ios_name', 'iPhone and iPad')
   };
 
   var el = {
@@ -172,9 +197,8 @@ var tmT = (function () {
        there is no file of this system's to point it at. A Mac keeps it until the release says. */
     if (os !== 'macos' && !(os && document.getElementById(os))) { el.osBtn.hidden = true; }
     if (os === 'ios') {
-      el.osNote.textContent = tmT('os_note_ios_only', 'There is no iPhone or iPad app: open the web app (a beta) at web.tmplayer.org and add it to the home screen. The files below are for Android phones, Android TV and computers.');
+      el.osNote.textContent = tmT('os_note_ios', 'TMPlayer for iPhone and iPad is installed by sideloading: pick a way below. The other files on this page are for Android, Windows, Mac and Linux.');
       el.osNote.hidden = false;
-      return;
     }
     /* A Mac waits for the release only when the build did not know of a DMG: when it did, the
        card is in the page already, and the note and the first place are given now rather than
@@ -418,6 +442,20 @@ var tmT = (function () {
       return;
     }
 
+    /* The iPhone and iPad app is on its own release and installed by sideloading, so both buttons
+       open its card on the download page, in the reader's language, where the ways to install it
+       are; the version is left out, since the home page reads only the main release's feed. */
+    if (os === 'ios') {
+      var downloadsPage = document.querySelector('a[href$="/download/"]');
+      el.osBtn.href = '#ios';
+      el.osBtn.removeAttribute('title');
+      el.heroBtn.href = (downloadsPage ? downloadsPage.getAttribute('href') : '/download/') + '#ios';
+      el.heroBtn.removeAttribute('title');
+      el.heroLabel.textContent = tmT('download_for', 'Download for {os}', { os: NAMES.ios });
+      el.osLabel.textContent = el.heroLabel.textContent;
+      return;
+    }
+
     /* Windows leads with the PowerShell command, which installs without the SmartScreen prompt the
        unsigned MSI raises, so the button opens the steps rather than handing over the installer.
        The download page scrolls to its Windows card; the home page goes to the install steps in
@@ -447,9 +485,33 @@ var tmT = (function () {
 
     // No guess, or a guess this release has no file for: the download page.
     el.heroBtn.href = '/download/';
-    el.heroLabel.textContent = os === 'ios'
-      ? tmT('download_version_other_os', 'Download {version} for Android, Windows or Linux', { version: tag })
-      : tmT('download_version', 'Download {version}', { version: tag });
+    el.heroLabel.textContent = tmT('download_version', 'Download {version}', { version: tag });
+  }
+
+  /* The IPA row on the iPhone and iPad card, from the newest apple-v release. Its link goes to
+     github.com itself, not through the download mirror, whose path pattern takes only the v* tags
+     and the Android, TV and desktop files. Without an apple-v release in the list the row keeps its
+     link to the apple-v releases on GitHub. */
+  function renderIos(release) {
+    var row = document.querySelector('[data-ios-asset]');
+    if (!row || !release) { return; }
+    var asset = findAsset(release, row.getAttribute('data-ios-asset'));
+    var dl = row.querySelector('[data-dl]');
+    if (!asset) {
+      if (dl) { dl.href = release.html_url || APPLE_RELEASES; }
+      return;
+    }
+    if (dl && /^https:\/\/github\.com\//.test(String(asset.browser_download_url || ''))) {
+      dl.href = asset.browser_download_url;
+      dl.setAttribute('aria-label', tmT('download_file', 'Download {file}', { file: asset.name }));
+    }
+    var size = row.querySelector('[data-size]');
+    if (size) {
+      var bits = [formatSize(asset.size)];
+      if (asset.download_count) { bits.push(formatCount(asset.download_count)); }
+      size.textContent = bits.filter(Boolean).join(', ');
+    }
+    Array.prototype.forEach.call(row.querySelectorAll('[data-file]'), function (f) { f.textContent = asset.name; });
   }
 
   function renderLatest(release) {
@@ -628,20 +690,14 @@ var tmT = (function () {
     }).then(function (data) {
       if (!Array.isArray(data)) { throw new Error('shape'); }
 
-      var published = data.filter(function (r) { return r && !r.draft; });
-      if (published.length === 0) {
+      var picked = pickReleases(data);
+      renderIos(picked.apple);
+      if (!picked.latest) {
         noReleases();
         return;
       }
-
-      var stable = published.filter(function (r) { return !r.prerelease; });
-      var latest = stable.length ? stable[0] : published[0];
-      /* Test versions (GitHub pre-releases, vX.Y.Z-beta.N) stay off the page while any release is
-         listed: they are for people who opted in from the app, not for a first download. */
-      var rest = (stable.length ? stable : published).filter(function (r) { return r !== latest; }).slice(0, 6);
-
-      renderLatest(latest);
-      renderPrevious(rest);
+      renderLatest(picked.latest);
+      renderPrevious(picked.rest);
     }).catch(function (err) {
       clearTimeout(timer);
       var message = String((err && err.message) || '');
@@ -1859,11 +1915,11 @@ var tmT = (function () {
   if (/Android/i.test(ua)) {
     os = /\b(TV|AFT[A-Z0-9]*|BRAVIA|SmartTV|GoogleTV|Chromecast|AndroidTV)\b/i.test(ua) ? 'android-tv' : 'android';
   } else if (/iPhone|iPad|iPod/i.test(ua)) {
-    os = null;
+    os = 'ios';
   } else if (/Win/i.test(platform) || /Windows/i.test(ua)) {
     os = 'windows';
   } else if (/Mac/i.test(platform) || /Macintosh/i.test(ua)) {
-    os = nav.maxTouchPoints > 1 ? null : 'macos';
+    os = nav.maxTouchPoints > 1 ? 'ios' : 'macos';
   } else if (/Linux|X11/i.test(platform + ' ' + ua) && !/CrOS/i.test(ua)) {
     os = 'linux';
   }

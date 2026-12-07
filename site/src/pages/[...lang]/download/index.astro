@@ -46,6 +46,11 @@ const hasMac = Boolean((latest.assets as Record<string, unknown>)['macos-arm64-d
 // The four things a visitor checks before taking a file from outside a store, beside the button.
 const trust = ['download.trust_free', 'download.trust_source', 'download.trust_account', 'download.trust_unofficial'];
 
+// The iPhone and iPad app's AltStore source (docs/IOS.md, "The source to add"): AltStore and
+// SideStore open it from these links and offer each new apple-v release from then on.
+const IOS_SOURCE = 'https://raw.githubusercontent.com/dracu-lah/TMPlayer/main/altstore/source.json';
+const IOS_GUIDE = 'https://github.com/dracu-lah/TMPlayer/blob/main/docs/IOS.md';
+
 ---
 <Base page="download" title={t('download.download_tmplayer_for_android_tv')} description={t('download.download_tmplayer_free_the_apk')}>
   {/*
@@ -68,13 +73,14 @@ const trust = ['download.trust_free', 'download.trust_source', 'download.trust_a
     {/*
       Which device's tab shows, chosen before the first paint so the page is drawn once in its
       final shape: the address's #id (every link other pages use: #android-tv, #android, #windows,
-      #macos, #linux), then ?os=, then the browser's own system, then the television. With
+      #macos, #linux, #ios), then ?os=, then the browser's own system, then the television. An
+      iPad that asks for the desktop site says Macintosh, so a Mac with a touch screen is an iPad. With
       scripting off this never runs, the attribute is never set and every device shows, stacked,
       which is also what a crawler reads. app.js switches tabs after that (the tabs IIFE).
     */}
     <script is:inline define:vars={{ hasMac }}>
       (function () {
-        var ids = ['android-tv', 'android', 'windows', 'macos', 'linux'];
+        var ids = ['android-tv', 'android', 'windows', 'macos', 'linux', 'ios'];
         var pick = location.hash.slice(1);
         var forced = /[?&]os=([a-z-]+)/.exec(location.search);
         if (ids.indexOf(pick) < 0 && forced) { pick = forced[1] === 'mac' ? 'macos' : forced[1]; }
@@ -82,8 +88,9 @@ const trust = ['download.trust_free', 'download.trust_source', 'download.trust_a
           var nav = navigator, ua = String(nav.userAgent || '');
           var pf = String((nav.userAgentData && nav.userAgentData.platform) || nav.platform || '');
           if (/Android/i.test(ua)) { pick = /\b(TV|AFT[A-Z0-9]*|BRAVIA|SmartTV|GoogleTV|Chromecast|AndroidTV)\b/i.test(ua) ? 'android-tv' : 'android'; }
+          else if (/iPhone|iPad|iPod/i.test(ua)) { pick = 'ios'; }
           else if (/Win/i.test(pf) || /Windows/i.test(ua)) { pick = 'windows'; }
-          else if ((/Mac/i.test(pf) || /Macintosh/i.test(ua)) && !(nav.maxTouchPoints > 1)) { pick = 'macos'; }
+          else if (/Mac/i.test(pf) || /Macintosh/i.test(ua)) { pick = nav.maxTouchPoints > 1 ? 'ios' : 'macos'; }
           else if (/Linux|X11/i.test(pf + ' ' + ua) && !/CrOS/i.test(ua)) { pick = 'linux'; }
         }
         if (ids.indexOf(pick) < 0 || (pick === 'macos' && !hasMac)) { pick = 'android-tv'; }
@@ -113,6 +120,7 @@ const trust = ['download.trust_free', 'download.trust_source', 'download.trust_a
       <a href="#windows" data-tab="windows"><Icon name="windows-panel" /><span class="dl-tab-name">Windows</span></a>
       <a href="#macos" data-tab="macos" data-mac-jump hidden={!hasMac}><Icon name="apple" /><span class="dl-tab-name">Mac</span></a>
       <a href="#linux" data-tab="linux"><Icon name="linux" /><span class="dl-tab-name">Linux</span></a>
+      <a href="#ios" data-tab="ios"><Icon name="phone-panel" /><span class="dl-tab-name">{t('download.tab_ios')}</span></a>
     </nav>
     <TickRow items={trust.map((k) => t(k))} />
     <p class="only-here muted small">{t('download.only_here')}</p>
@@ -276,6 +284,39 @@ const trust = ['download.trust_free', 'download.trust_source', 'download.trust_a
                 </AbiRow>
               </ul>
             </details>
+          </Platform>
+
+          {/*
+            iPhone and iPad: a separate release, tagged apple-vX.Y.Z, never GitHub's "latest" (the
+            Android, TV and desktop files are not in it), so the IPA row is an `ios` row that
+            app.js fills from the newest apple-v release (renderIos). The two source links add
+            the AltStore source, which installs and updates the app from those releases; they open
+            in the app that handles the link, so they are plain links, not downloads.
+          */}
+          <Platform id="ios" icon="phone-panel" tone="browse" title={t('download.ios_title')} req={t('download.ios_req')}>
+            <AbiRow ios="ios-ipa">
+              <Fragment slot="name">IPA</Fragment>
+              <Fragment slot="note">{t('download.ios_ipa_note')}</Fragment>
+              <p slot="file" class="abi-file" data-file>TMPlayer-ios-&lt;version&gt;.ipa</p>
+            </AbiRow>
+            <Fragment slot="steps">
+              <ol class="dl-steps">
+                <li>{t('download.ios_s1')}</li>
+                <li>{t('download.ios_s2')}</li>
+                <li>{t('download.ios_s3')}</li>
+              </ol>
+              <p class="abi-list-label">{t('download.ios_source_h')}</p>
+              <ul class="abi-list">
+                <AbiRow href={`altstore://source?url=${IOS_SOURCE}`} label={t('download.ios_source_altstore')}>
+                  <Fragment slot="name">AltStore</Fragment>
+                </AbiRow>
+                <AbiRow href={`sidestore://source?url=${IOS_SOURCE}`} label={t('download.ios_source_sidestore')}>
+                  <Fragment slot="name">SideStore</Fragment>
+                </AbiRow>
+              </ul>
+              <p class="platform-note">{t('download.ios_source_note')}</p>
+            </Fragment>
+            <Fragment slot="foot"><a href={IOS_GUIDE} rel="noopener">{t('download.ios_docs')}</a><span class="sep" aria-hidden="true">&middot;</span><a href="https://web.tmplayer.org/" rel="noopener">{t('download.web_open')}</a></Fragment>
           </Platform>
 
         </div>

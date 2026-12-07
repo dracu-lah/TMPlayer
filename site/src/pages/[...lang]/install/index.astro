@@ -109,6 +109,8 @@ const ld1 = {
         <a href="#macos" data-os="macos"><Icon name="apple" /><span>macOS</span></a>
         <a href="#linux" data-os="linux"><Icon name="linux" /><span>Linux</span></a>
         <a href="#smart-tv"><Icon name="tv-card" /><span>{t('install.smart_tv_tab')}</span></a>
+        {/* The iPhone and iPad steps live on the download page's card, beside the IPA and the source links. */}
+        <a href={l('/download/#ios')} data-os="ios"><Icon name="phone-panel" /><span>{t('download.tab_ios')}</span></a>
       </div>
       <a class="install-pick-more" href="#shortcuts">{t('install.desktop_and_menu_shortcuts')}</a>
     </nav>
