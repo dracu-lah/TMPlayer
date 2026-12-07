@@ -1,5 +1,6 @@
 package com.tmplayer.ui.browse
 
+import com.tmplayer.ui.components.ToastKind
 import android.app.Activity
 import android.content.Context
 import android.content.Intent
@@ -55,6 +56,8 @@ internal suspend fun queueDownloads(
     context: Context,
     settings: SettingsStore,
     ticked: List<MediaItem>,
+    /** True from a press (a Download button, a selection, Download season): a started download is felt. Keep next, which runs by itself, leaves it false. */
+    byPress: Boolean = false,
     chatTitle: (MediaItem) -> String,
 ): String? {
     val savable = ticked.filter { it.canBeSaved }
@@ -67,7 +70,7 @@ internal suspend fun queueDownloads(
     if (chosen.isEmpty()) return null
     var handedOver = false
     try {
-        return planAndQueue(context, settings, chosen, chatTitle).also { handedOver = true }
+        return planAndQueue(context, settings, chosen, byPress, chatTitle).also { handedOver = true }
     } finally {
         if (!handedOver) QueueingDownloads.release(claimed)
     }
@@ -78,6 +81,7 @@ private suspend fun planAndQueue(
     context: Context,
     settings: SettingsStore,
     chosen: List<MediaItem>,
+    byPress: Boolean,
     chatTitle: (MediaItem) -> String,
 ): String {
     // Android 13 counts a download's progress notification as one the viewer has to have agreed
@@ -106,6 +110,8 @@ private suspend fun planAndQueue(
         }
     }
     taken.forEach { OfflineDownloads.start(context, it, chatTitle(it)) }
+    // The press asked for a download and one began: the hand feels it (a refusal says its words).
+    if (byPress && taken.isNotEmpty()) com.tmplayer.ui.components.pressHaptic(com.tmplayer.ui.components.Haptic.Confirm)
     QueueingDownloads.releaseOnceQueued(chosen.map { it.fileId }.toSet(), taken)
     // A refusal costs the progress in the shade: the line says so, once the system has nothing left to ask.
     return if (taken.isEmpty()) message else withBlockedLine(context, message)
@@ -166,6 +172,7 @@ internal suspend fun queueSeason(
     context: Context,
     settings: SettingsStore,
     request: SeasonDownloadRequest,
+    byPress: Boolean = false,
     chatTitle: (MediaItem) -> String,
 ): String? {
     val chosen = withContext(Dispatchers.Default) {
@@ -174,7 +181,7 @@ internal suspend fun queueSeason(
         request.copies { it.id in inDownloads || coming.containsKey(it.fileId) }
     }
     if (chosen.isEmpty()) return L.gridAlreadyDownloadedMany
-    return queueDownloads(context, settings, chosen, chatTitle)
+    return queueDownloads(context, settings, chosen, byPress, chatTitle)
 }
 
 /**
@@ -344,13 +351,13 @@ internal suspend fun shareVideo(context: Context, item: MediaItem, send: Boolean
         // file already on the phone. Said out loud anyway: silence here is indistinguishable from
         // a press that missed.
         Log.w(SHARE_TAG, "No local file for ${item.fileId}")
-        com.tmplayer.ui.components.showMessage(context, L.gridShareNotHere)
+        com.tmplayer.ui.components.showMessage(context, L.gridShareNotHere, ToastKind.Warning, byPress = true)
         return
     }
     val uri = runCatching {
         com.tmplayer.data.LocalVideo.handoutUri(context, path) ?: error("Nothing to hand out")
     }.onFailure { Log.w(SHARE_TAG, "Cannot share $path", it) }.getOrNull() ?: run {
-        com.tmplayer.ui.components.showMessage(context, L.gridShareFailed)
+        com.tmplayer.ui.components.showMessage(context, L.gridShareFailed, ToastKind.Error, byPress = true)
         return
     }
 
@@ -371,7 +378,7 @@ internal suspend fun shareVideo(context: Context, item: MediaItem, send: Boolean
         .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
     runCatching { context.startActivity(chooser) }.onFailure {
         Log.w(SHARE_TAG, "No app took the video", it)
-        com.tmplayer.ui.components.showMessage(context, L.gridNoAppOpens)
+        com.tmplayer.ui.components.showMessage(context, L.gridNoAppOpens, ToastKind.Error, byPress = true)
     }
 }
 

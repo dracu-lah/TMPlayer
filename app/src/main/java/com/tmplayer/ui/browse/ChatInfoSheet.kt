@@ -39,6 +39,7 @@ import androidx.compose.ui.unit.dp
 import com.tmplayer.data.ChatInfo
 import com.tmplayer.data.ChatKind
 import com.tmplayer.i18n.L
+import com.tmplayer.ui.components.ToastKind
 import com.tmplayer.ui.components.ChoiceSheet
 import com.tmplayer.ui.components.MediaPreview
 import com.tmplayer.ui.components.PhoneSheet
@@ -126,7 +127,7 @@ private fun JoinChatButton(info: ChatInfo?) {
 internal fun openLink(context: Context, link: String): Boolean =
     runCatching {
         context.startActivity(Intent(Intent.ACTION_VIEW, android.net.Uri.parse(link)).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
-    }.onFailure { showMessage(context, L.gridNoAppOpens) }.isSuccess
+    }.onFailure { showMessage(context, L.gridNoAppOpens, ToastKind.Error, byPress = true) }.isSuccess
 
 /** The rest could not be loaded: said, with Try again, so a failure does not pass for a wait. */
 @Composable
@@ -205,11 +206,11 @@ private fun facts(info: ChatInfo): String? {
 private fun copy(context: Context, text: String, said: String) {
     val clipboard = context.getSystemService(ClipboardManager::class.java)
     val _ = runCatching { clipboard?.setPrimaryClip(ClipData.newPlainText("Telegram", text)) }
-    showMessage(context, said)
+    showMessage(context, said, ToastKind.Success, byPress = true)
 }
 
 private fun share(context: Context, link: String) {
     val send = Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT, link)
     runCatching { context.startActivity(Intent.createChooser(send, L.commonShare).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }
-        .onFailure { showMessage(context, L.gridNoAppOpens) }
+        .onFailure { showMessage(context, L.gridNoAppOpens, ToastKind.Error, byPress = true) }
 }

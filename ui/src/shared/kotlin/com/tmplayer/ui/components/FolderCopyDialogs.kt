@@ -96,10 +96,12 @@ fun <T> FolderCopyConfirmDialog(
             }
         },
         confirmButton = {
+            // Saving to the folder starts a copy (and may remove TMPlayer's own): the press is felt.
+            val play = rememberHaptics()
             when {
                 nothing -> Unit
-                plan.fits -> TextButton(onClick = { onSave(plan.items) }) { Text(s.downloadsSaveToFolderStart) }
-                someFit -> TextButton(onClick = { onSave(plan.fitting) }) { Text(s.downloadsSaveToFolderFitSome(count = plan.fitting.size)) }
+                plan.fits -> TextButton(onClick = { play(Haptic.Confirm); onSave(plan.items) }) { Text(s.downloadsSaveToFolderStart) }
+                someFit -> TextButton(onClick = { play(Haptic.Confirm); onSave(plan.fitting) }) { Text(s.downloadsSaveToFolderFitSome(count = plan.fitting.size)) }
                 else -> Unit
             }
         },

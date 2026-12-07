@@ -142,14 +142,14 @@ fun rememberSendLogs(): () -> Unit {
                             .onFailure { Logger.w(TAG, "Logs not written to Download", it) }
                             .getOrNull()
                     }
-                    if (place != null) savedTo = place else toast(L.logsFailed, ToastKind.Error)
+                    if (place != null) savedTo = place else toast(L.logsFailed, ToastKind.Error, byPress = true)
                 } else {
                     val file = withContext(Dispatchers.IO) {
                         runCatching { shareableLogFile(context, name) }
                             .onFailure { Logger.w(TAG, "Logs not written for sharing", it) }
                             .getOrNull()
                     }
-                    if (file == null || !shareLogFile(context, file)) toast(L.logsFailed, ToastKind.Error)
+                    if (file == null || !shareLogFile(context, file)) toast(L.logsFailed, ToastKind.Error, byPress = true)
                 }
                 busy = false
             }

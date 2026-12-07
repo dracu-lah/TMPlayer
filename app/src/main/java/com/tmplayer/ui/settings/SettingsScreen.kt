@@ -708,7 +708,7 @@ fun SettingsScreen(
         val clear = {
             historyRemoval.run({ s.browseHistoryCleared }) { st, w -> com.tmplayer.data.HistoryEdits.clear(st, w) }
             // What was cleared lives on History, not here, so the line is the only sign.
-            toast(s.browseHistoryCleared, ToastKind.Success)
+            toast(s.browseHistoryCleared, ToastKind.Success, byPress = true)
         }
         // The row goes with the lists: the remote moves on first, to the posters switch under it, or up.
         if (remoteHere) {
@@ -1860,7 +1860,7 @@ fun SettingsScreen(
                                     // The remote moves to Hide small clips under it before the row goes.
                                     if (remoteHere) handOnFrom("forget_last_chat", listOf(hideSmallClipsRow), emptyList())
                                     settings.forgetLastChat()
-                                    toast(s.settingsForgotLastChat, ToastKind.Success)
+                                    toast(s.settingsForgotLastChat, ToastKind.Success, byPress = true)
                                 }
                             },
                         )
@@ -1884,7 +1884,7 @@ fun SettingsScreen(
                         checked = hiding,
                         onToggle = {
                             scope.launch {
-                                settings.setHideSmallClips(!hiding).refusal?.let { toast(it, ToastKind.Warning) }
+                                settings.setHideSmallClips(!hiding).refusal?.let { toast(it, ToastKind.Warning, byPress = true) }
                             }
                         },
                     )
@@ -1901,7 +1901,7 @@ fun SettingsScreen(
                         canIncrease = at < choices.lastIndex,
                         onStep = { direction ->
                             choices.getOrNull(at + direction)?.let { next ->
-                                scope.launch { settings.setMinSizeBytes(next).refusal?.let { toast(it, ToastKind.Warning) } }
+                                scope.launch { settings.setMinSizeBytes(next).refusal?.let { toast(it, ToastKind.Warning, byPress = true) } }
                             }
                         },
                         onWrap = { scope.launch { settings.setMinSizeBytes(choices.first()) } },
@@ -1921,7 +1921,7 @@ fun SettingsScreen(
                         canIncrease = at < choices.lastIndex,
                         onStep = { direction ->
                             choices.getOrNull(at + direction)?.let { next ->
-                                scope.launch { settings.setMaxSizeBytes(next).refusal?.let { toast(it, ToastKind.Warning) } }
+                                scope.launch { settings.setMaxSizeBytes(next).refusal?.let { toast(it, ToastKind.Warning, byPress = true) } }
                             }
                         },
                         onWrap = { scope.launch { settings.setMaxSizeBytes(choices.first()) } },
@@ -2432,7 +2432,7 @@ fun SettingsScreen(
                                 busy = s.settingsResumeSyncSyncing.takeIf { resumeSyncRunning },
                                 onClick = {
                                     if (!resumeSyncRunning) {
-                                        toast(s.syncplaceConflictRestored, ToastKind.Success)
+                                        toast(s.syncplaceConflictRestored, ToastKind.Success, byPress = true)
                                         com.tmplayer.platform.Background.scope.launch {
                                             runCatching { com.tmplayer.data.ResumeSync.restoreBefore(settings) }
                                         }
@@ -3049,7 +3049,7 @@ fun SettingsScreen(
                         close()
                         scope.launch {
                             settings.removePin()
-                            toast(s.lockPinRemovedToast, ToastKind.Success)
+                            toast(s.lockPinRemovedToast, ToastKind.Success, byPress = true)
                         }
                     }
                     PinFlow.Set, PinFlow.ChangeChoose, PinFlow.SetForKids -> {
@@ -3060,7 +3060,7 @@ fun SettingsScreen(
                                 settings.setKidsLock(true)
                                 if (appLock.kidsChats.isEmpty()) pickingKidsChats = true
                             }
-                            toast(s.lockPinSetToast, ToastKind.Success)
+                            toast(s.lockPinSetToast, ToastKind.Success, byPress = true)
                         }
                     }
                 }
@@ -3320,7 +3320,7 @@ fun SettingsScreen(
                 askForgetAllLearnt = false
                 scope.launch {
                     settings.forgetAllLearntLanguages()
-                    toast(s.settingsLearntLanguagesForgetAllDone, ToastKind.Success)
+                    toast(s.settingsLearntLanguagesForgetAllDone, ToastKind.Success, byPress = true)
                 }
             },
             onDismiss = { askForgetAllLearnt = false },
@@ -3414,7 +3414,7 @@ fun SettingsScreen(
                     val deleted = withContext(kotlinx.coroutines.NonCancellable) {
                         runCatching { com.tmplayer.data.ResumeSync.turnOffAndDelete(settings) }.getOrDefault(false)
                     }
-                    toast(if (deleted) s.settingsResumeSyncDeleted else s.settingsResumeSyncDeleteFailed, if (deleted) ToastKind.Success else ToastKind.Error)
+                    toast(if (deleted) s.settingsResumeSyncDeleted else s.settingsResumeSyncDeleteFailed, if (deleted) ToastKind.Success else ToastKind.Error, byPress = true)
                 }
             },
             onDismiss = { prompt = null },
@@ -3446,7 +3446,7 @@ fun SettingsScreen(
                     // under it, or the posters switch, or up to Choose chats.
                     if (remoteHere) handOnFrom("clear_favourites", listOf(clearHistoryRow, postersRow), listOf(chooseChatsRow))
                     settings.clearFavorites(allowedChats)
-                    toast(s.settingsFavouritesCleared(count), ToastKind.Success)
+                    toast(s.settingsFavouritesCleared(count), ToastKind.Success, byPress = true)
                 }
             },
             onDismiss = { prompt = null },
