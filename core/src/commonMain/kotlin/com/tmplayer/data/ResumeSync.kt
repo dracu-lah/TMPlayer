@@ -582,6 +582,11 @@ object ResumeSync {
         if (file.local?.isDownloadingCompleted == true) {
             val kept = waited { td.readFilePart(file.id, 0, 0) }
             kept.valueOrNull?.data?.let { return Download.Bytes(it) }
+            // The copy this device sent itself stays in the upload folder, outside the cache TDLib reads
+            // from: read it where it is, since fetching it again would hand back the same path.
+            if (Failures.isOutsideCache(kept.errorMessage)) {
+                OutsideCacheRead.fromDisk(td, file.id, SyncDocuments.MAX_READ_BYTES.toLong())?.let { return Download.Bytes(it) }
+            }
             Logger.i(TAG, "sync file: the kept copy could not be read (${SyncRetry.scrub(kept.errorMessage)}), fetched again")
         }
         // The time limit is each try's own, inside the flood wait: a wait Telegram asked for is waited
@@ -595,7 +600,9 @@ object ResumeSync {
             return Download.Failed(Failures.humanise(raw ?: "download"), "download", raw ?: "no answer")
         }
         val data = waited { td.readFilePart(file.id, 0, 0) }
-        val bytes = data.valueOrNull?.data ?: return Download.Failed(Failures.humanise(data.errorMessage ?: "read"), "read", data.errorMessage ?: "no answer")
+        val bytes = data.valueOrNull?.data
+            ?: (if (Failures.isOutsideCache(data.errorMessage)) OutsideCacheRead.fromDisk(td, file.id, SyncDocuments.MAX_READ_BYTES.toLong()) else null)
+            ?: return Download.Failed(Failures.humanise(data.errorMessage ?: "read"), "read", data.errorMessage ?: "no answer")
         return Download.Bytes(bytes)
     }
 
