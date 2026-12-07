@@ -2125,10 +2125,8 @@ class PlayerActivity : FragmentActivity(), TrackPickerHost {
      * the failure sheet's two buttons.
      */
     private var openingWatch: Job? = null
-    private var lastProgressAtMs = 0L
+    private val arrival = com.tmplayer.data.ArrivalClock()
     private var lastProgressBytes = -1L
-    private var lastBufferedMs = -1L
-    private var lastReadBytes = -1L
     private var slowStartUp = false
 
     /**
@@ -6336,7 +6334,7 @@ class PlayerActivity : FragmentActivity(), TrackPickerHost {
             seekStartedAt = SystemClock.elapsedRealtime()
             // The wait that follows is the seek's, and each seek of a burst starts its count again.
             lastSeekAtMs = seekStartedAt
-            lastProgressAtMs = seekStartedAt
+            arrival.seeked(seekStartedAt)
             noteSeek(oldPosition.positionMs, newPosition.positionMs)
         }
 
@@ -11425,7 +11423,7 @@ class PlayerActivity : FragmentActivity(), TrackPickerHost {
         val verdict = StartVerdict.of(
             StartVerdict.Facts(
                 waitedMs = waited,
-                quietMs = if (lastProgressAtMs > 0) now - lastProgressAtMs else waited,
+                quietMs = if (arrival.lastProgressAtMs > 0) now - arrival.lastProgressAtMs else waited,
                 local = downloadComplete,
                 deviceOffline = networkOffline,
                 bytesPerSec = rate,
@@ -11481,9 +11479,7 @@ class PlayerActivity : FragmentActivity(), TrackPickerHost {
     /** See [rebufferWatch]. Ends with the stall, or once the sheet is up. */
     private fun watchRebuffering() {
         if (rebufferWatch?.isActive == true) return
-        lastProgressAtMs = SystemClock.elapsedRealtime()
-        lastBufferedMs = -1L
-        lastReadBytes = -1L
+        arrival.begin(SystemClock.elapsedRealtime())
         rebufferWatch = lifecycleScope.launch {
             // Telegram's connections reopened once per wait (OpeningStall.NUDGE_MS).
             var nudged = false
@@ -11492,24 +11488,21 @@ class PlayerActivity : FragmentActivity(), TrackPickerHost {
                 val exo = playing ?: return@launch
                 if (openingFilm || exo.playbackState != Player.STATE_BUFFERING) return@launch
                 val buffered = exo.bufferedPosition
-                if (buffered > lastBufferedMs) {
-                    if (lastBufferedMs >= 0) noteOpeningProgress()
-                    lastBufferedMs = buffered
-                }
+                if (arrival.sampleBuffered(buffered)) noteOpeningProgress()
                 noteBytesRead()
                 val local = downloadComplete || downloadedVideo != null || (joinedSource != null && joinedAllLocal)
                 // Offline has its own words on the chip, and carries on by itself once back.
                 if (networkOffline) {
-                    lastProgressAtMs = SystemClock.elapsedRealtime()
+                    arrival.arrived(SystemClock.elapsedRealtime())
                     continue
                 }
                 val now = SystemClock.elapsedRealtime()
-                if (!nudged && SeekWait.nudgeDue(local, lastProgressAtMs, lastSeekAtMs, now)) {
+                if (!nudged && SeekWait.nudgeDue(local, arrival.lastProgressAtMs, lastSeekAtMs, now)) {
                     nudged = true
                     Td.nudgeForStream(fileId)
                 }
                 // A wait that began with a seek is given longer, and each seek of a burst starts it again.
-                if (SeekWait.stalled(local, lastProgressAtMs, lastSeekAtMs, now)) {
+                if (SeekWait.stalled(local, arrival.lastProgressAtMs, lastSeekAtMs, now)) {
                     stalledMidPlay = true
                     showSlowStart()
                     return@launch
@@ -12024,9 +12017,7 @@ class PlayerActivity : FragmentActivity(), TrackPickerHost {
      */
     private fun watchOpening() {
         if (openingWatch?.isActive == true) return
-        lastProgressAtMs = SystemClock.elapsedRealtime()
-        lastBufferedMs = -1L
-        lastReadBytes = -1L
+        arrival.begin(SystemClock.elapsedRealtime())
         openingWatch = lifecycleScope.launch {
             // Telegram's connections reopened once per wait (OpeningStall.NUDGE_MS).
             var nudged = false
@@ -12034,21 +12025,18 @@ class PlayerActivity : FragmentActivity(), TrackPickerHost {
                 delay(OPENING_WATCH_TICK_MS)
                 if (!openingFilm) return@launch
                 val buffered = playing?.bufferedPosition ?: -1L
-                if (buffered > lastBufferedMs) {
-                    if (lastBufferedMs >= 0) noteOpeningProgress()
-                    lastBufferedMs = buffered
-                }
+                if (arrival.sampleBuffered(buffered)) noteOpeningProgress()
                 noteBytesRead()
                 val local = downloadComplete || downloadedVideo != null || (joinedSource != null && joinedAllLocal)
                 if (networkOffline) {
                     noteOpeningProgress()
                     continue
                 }
-                if (!nudged && OpeningStall.nudgeDue(local, lastProgressAtMs, SystemClock.elapsedRealtime())) {
+                if (!nudged && OpeningStall.nudgeDue(local, arrival.lastProgressAtMs, SystemClock.elapsedRealtime())) {
                     nudged = true
                     Td.nudgeForStream(fileId)
                 }
-                if (OpeningStall.stalled(opening = true, local = local, lastProgressAtMs, SystemClock.elapsedRealtime())) {
+                if (OpeningStall.stalled(opening = true, local = local, arrival.lastProgressAtMs, SystemClock.elapsedRealtime())) {
                     showSlowStart()
                     return@launch
                 }
@@ -12064,15 +12052,12 @@ class PlayerActivity : FragmentActivity(), TrackPickerHost {
      */
     private fun noteBytesRead() {
         val read = readBytes.get()
-        if (read > lastReadBytes) {
-            if (lastReadBytes >= 0) noteOpeningProgress()
-            lastReadBytes = read
-        }
+        if (arrival.sampleRead(read)) noteOpeningProgress()
     }
 
     /** A byte arrived: the count starts again, and a sheet that said nothing was arriving goes. */
     private fun noteOpeningProgress() {
-        lastProgressAtMs = SystemClock.elapsedRealtime()
+        arrival.arrived(SystemClock.elapsedRealtime())
         if (slowStartUp && stalledMidPlay) {
             // Bytes again in the middle of a video: back to the small spinner, not "Starting".
             stalledMidPlay = false

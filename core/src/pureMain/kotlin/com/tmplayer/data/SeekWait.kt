@@ -92,3 +92,55 @@ object SeekWait {
      */
     fun midPlay(pictureShown: Boolean, alreadyMid: Boolean): Boolean = pictureShown || alreadyMid
 }
+
+/**
+ * What a wait for bytes has seen so far: when the last new byte arrived (or the wait began), and
+ * the buffered position and byte count it is measured against. One for the opening's watch and the
+ * mid-play one, so a seek is told to it the same way ([seeked]).
+ *
+ * A seek moves the buffered position to the new place, which after a jump back is lower than the
+ * old one: measured against the old one, the bytes of the new place would not count as arriving
+ * until they passed it, and a wait that is answering would read as one that is not. So a seek
+ * forgets the buffered position it was compared with.
+ */
+class ArrivalClock {
+    /** When the last new byte arrived, or the wait or the last seek began; 0 before any. */
+    var lastProgressAtMs = 0L
+        private set
+    private var lastBufferedMs = -1L
+    private var lastReadBytes = -1L
+
+    /** A wait begins now: nothing has been seen yet. */
+    fun begin(nowMs: Long) {
+        lastProgressAtMs = nowMs
+        lastBufferedMs = -1L
+        lastReadBytes = -1L
+    }
+
+    /** A seek was made: the count starts again, against whatever the new place buffers. */
+    fun seeked(nowMs: Long) {
+        lastProgressAtMs = nowMs
+        lastBufferedMs = -1L
+    }
+
+    /** A byte arrived at [nowMs] (told by a download update). */
+    fun arrived(nowMs: Long) {
+        lastProgressAtMs = nowMs
+    }
+
+    /** The player's buffered position now: true when it moved on from the last look (not the first). */
+    fun sampleBuffered(bufferedMs: Long): Boolean {
+        if (bufferedMs <= lastBufferedMs) return false
+        val first = lastBufferedMs < 0
+        lastBufferedMs = bufferedMs
+        return !first
+    }
+
+    /** The bytes the player has read in all: true when more than at the last look (not the first). */
+    fun sampleRead(readBytes: Long): Boolean {
+        if (readBytes <= lastReadBytes) return false
+        val first = lastReadBytes < 0
+        lastReadBytes = readBytes
+        return !first
+    }
+}
