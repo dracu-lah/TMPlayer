@@ -14,7 +14,7 @@ it publishes, change this file in the same commit.
 | --- | --- | --- | --- | --- |
 | `android-check.yml` | pull request touching the build, manual, nightly | Unit tests of core, ui, app; debug APKs | Nothing (14 day artifacts) | `gh workflow run android-check.yml` |
 | `desktop-check.yml` | pull request touching the build, manual, nightly | Packages the desktop app on Linux and Windows and self-tests it (macOS: manual and nightly only) | Nothing (14 day artifacts) | `gh workflow run desktop-check.yml` |
-| `webapp.yml` | pull request touching `webapp/**` or `core/**`, manual | Build, then e2e in chromium, webkit, webkit-iphone | **Cloudflare Pages, only on a manual run with `deploy` = preview or production** | `gh workflow run webapp.yml -f deploy=none` |
+| `webapp.yml` | pull request touching `webapp/**` or `core/**`, manual | Build, then e2e in chromium, webkit (the Safari behaviour specs only), webkit-iphone; with `nightly=true` also the Nightly set (see below) | **Cloudflare Pages, only on a manual run with `deploy` = preview or production** | `gh workflow run webapp.yml -f deploy=none` (add `-f nightly=true` for the nightly set) |
 | `apple-ci.yml` | pull request touching iOS paths, manual, nightly | Kotlin compile for iOS (Linux); Xcode build and Swift tests only when the variable `APPLE_MAC_CI` is `true` | Nothing | `gh workflow run apple-ci.yml` |
 | `release.yml` | **a tag `v*`** | Builds Android, desktop (3 OS), TV; then the publish job | **GitHub release, update feed and changelog commit to main, AUR, IndexNow, Telegram post, winget** | Push a tag (user only, see docs/RELEASING.md) |
 | `apple-release.yml` | **a tag `apple-v*`**, manual (dry run by default) | Builds the IPA | **GitHub release, AltStore `source.json` (push or PR), Telegram post** | `gh workflow run apple-release.yml` (dry run) |
@@ -22,7 +22,7 @@ it publishes, change this file in the same commit.
 | `download-mirror.yml` | pull request touching `workers/download-mirror/**` (dry run), manual | Validates the Worker; manual run deploys it | **Cloudflare Worker, manual only** | `gh workflow run download-mirror.yml` |
 | `announce.yml` | manual | Posts a message to the Telegram channel | **Telegram** | `gh workflow run announce.yml -f text=...` |
 | `test-build.yml` | manual | macOS DMG with secrets (release environment gate) | Artifact only | `gh workflow run test-build.yml -f version=...` |
-| `nightly.yml` | cron 02:17 UTC | If `main` moved since the last green Android check, dispatches android-check, desktop-check, webapp, apple-ci | Nothing (it never deploys) | `gh workflow run nightly.yml` |
+| `nightly.yml` | cron 02:17 UTC | If `main` moved since the last green Android check, dispatches android-check, desktop-check, apple-ci and webapp (with `nightly=true`) | Nothing (it never deploys) | `gh workflow run nightly.yml` |
 | `site-rebuild.yml` | **cron 05:17 UTC every day**, manual | POSTs the Vercel deploy hook | **tmplayer.org rebuild** (ends green if the secret is missing) | `gh workflow run site-rebuild.yml` |
 | `indexnow.yml` | **push to main touching `site/**`** | Waits up to 20 min for Vercel's commit status, then pings Bing | **IndexNow ping** | none |
 
@@ -91,6 +91,15 @@ run is the only one that can match.
   seconds), `pnpm -C webapp e2e` runs Playwright without the `@slow` tests, `pnpm -C webapp
   e2e:full` runs everything.
 - Tag a new e2e test `@slow` in its title when it counts real time (rest timers, flings, idle CPU).
+- **Nightly set** (`webapp.yml` input `nightly`, which `nightly.yml` sets; locally `pnpm -C webapp e2e:nightly`,
+  `E2E_NIGHTLY=1`). A normal run, the pull request run and the pre-push gate skip two things that cost
+  about 30 minutes of the run: `screen-sweep.spec.ts` (tagged `@nightly`, 29 routes at 4 sizes, about 10
+  minutes in Chromium) and the specs that are not about Safari. The `webkit` project runs only
+  `WEBKIT_SPECS` (the decode path and formats, the clipboard, window keys, Safari's cards, the iPad windows,
+  the photo and canvas work, the bar's alignment; the list and why are in `webapp/playwright.config.ts`).
+  The Nightly set runs the screen sweep in Chromium and every spec on WebKit, so a Safari only break in
+  a spec outside that list shows within a day. Add a spec that tests Safari's own behaviour to `WEBKIT_SPECS`;
+  tag a sweep of many routes `@nightly`.
 - Specs write their screenshots through `webapp/e2e/shots.ts`: a normal run puts them under the OS
   temp directory (`tmplayer-shots/`), so the tracked pictures in `design/` stay untouched. Set
   `WRITE_SHOTS=1` to refresh the tracked pictures. A new spec uses `shotsDir()` or `shotsUrl()`,
