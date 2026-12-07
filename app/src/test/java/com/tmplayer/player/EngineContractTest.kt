@@ -1,9 +1,14 @@
 package com.tmplayer.player
 
+import android.graphics.Bitmap
+import android.graphics.Color
+import android.graphics.drawable.ColorDrawable
 import android.os.Looper
+import android.view.View
 import androidx.media3.common.C
 import androidx.media3.common.Format
 import androidx.media3.common.MediaItem
+import androidx.media3.common.MediaMetadata
 import androidx.media3.common.MimeTypes
 import androidx.media3.common.PlaybackParameters
 import androidx.media3.common.Player
@@ -12,11 +17,14 @@ import androidx.media3.common.TrackGroup
 import androidx.media3.common.TrackSelectionParameters
 import androidx.media3.common.Tracks
 import androidx.media3.common.util.UnstableApi
+import androidx.media3.ui.PlayerView
+import androidx.test.core.app.ApplicationProvider
 import com.google.common.util.concurrent.Futures
 import com.google.common.util.concurrent.ListenableFuture
 import com.tmplayer.data.PlayerEngine
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -34,6 +42,7 @@ import org.robolectric.Shadows.shadowOf
  * runs on the JVM: real decoding, the surface, libVLC's own event timing, HDR, passthrough, and
  * memory and CPU on a television. Those are the device checks listed in the PR notes.
  */
+@OptIn(UnstableApi::class)
 @RunWith(RobolectricTestRunner::class)
 class EngineContractTest {
 
@@ -305,6 +314,77 @@ class EngineContractTest {
         assertEquals("4:3", BackendEngine.aspectText(4.0 / 3.0))
         assertEquals("47:20", BackendEngine.aspectText(2.35))
         assertEquals("1:1", BackendEngine.aspectText(1.0))
+    }
+
+    // Merged in from VlcSurfaceTest (tests moved unchanged).
+    // The video's thumbnail over a video playing in VLC (user report, 2026-12-07).
+    //
+    // [BackendPlayer] lists no picture track, so a bare PlayerView takes every VLC video for a sound file:
+    // once the soundtracks are listed it closes its black shutter over the picture and draws the
+    // session's artwork, which is the video's own thumbnail, on top. ExoPlayer lists its picture
+    // track and keeps PlayerView's defaults.
+
+    private fun idleVlcSurface() = shadowOf(Looper.getMainLooper()).idle()
+
+    /** The item as the activity hands it to an engine: the session's thumbnail in its metadata. */
+    private fun itemWithThumbnail(): MediaItem {
+        val bitmap = Bitmap.createBitmap(32, 18, Bitmap.Config.ARGB_8888).apply { eraseColor(Color.RED) }
+        val bytes = java.io.ByteArrayOutputStream().use { out ->
+            bitmap.compress(Bitmap.CompressFormat.PNG, 100, out)
+            out.toByteArray()
+        }
+        val metadata = MediaMetadata.Builder()
+            .setTitle("video")
+            .setMediaType(MediaMetadata.MEDIA_TYPE_VIDEO)
+            .setArtworkData(bytes, MediaMetadata.PICTURE_TYPE_FRONT_COVER)
+            .build()
+        return MediaItem.Builder().setMediaMetadata(metadata).build()
+    }
+
+    private fun surfaceFor(engine: Engine): PlayerView {
+        val view = PlayerView(ApplicationProvider.getApplicationContext())
+        view.drawFor(engine.player)
+        view.player = engine.player
+        return view
+    }
+
+    private val PlayerView.artwork: View get() = findViewById(androidx.media3.ui.R.id.exo_artwork)
+    private val PlayerView.shutter: View get() = findViewById(androidx.media3.ui.R.id.exo_shutter)
+
+    @Test
+    fun `no thumbnail and no shutter over VLC's picture, after a switch and after its tracks change`() {
+        val backend = FakeVlcBackend(tracksAtOpen = false)
+        val vlc = BackendEngine(backend)
+        vlc.mediaItem = itemWithThumbnail()
+        val view = surfaceFor(vlc)
+        vlc.play()
+        // At the place the engine before it reached, as the in-player switch and the fallback do.
+        vlc.prepare(EngineSource.File("/downloads/video.mkv"), 42_000L)
+        idleVlcSurface()
+        backend.listTracks()
+        idleVlcSurface()
+        assertTrue("VLC lists its soundtracks", !vlc.player.currentTracks.isEmpty)
+        assertNotEquals("the thumbnail is not drawn over VLC's picture", View.VISIBLE, view.artwork.visibility)
+        val shutter = view.shutter
+        assertTrue(
+            "a closed shutter does not hide VLC's picture",
+            shutter.visibility != View.VISIBLE || (shutter.background as? ColorDrawable)?.color == Color.TRANSPARENT,
+        )
+        // The session's artwork arriving later (the full thumbnail, a hidden profile's icon).
+        vlc.mediaItem = itemWithThumbnail()
+        vlc.metadataChanged()
+        idleVlcSurface()
+        assertNotEquals("nor once the metadata changes", View.VISIBLE, view.artwork.visibility)
+        vlc.release()
+    }
+
+    @Test
+    fun `ExoPlayer keeps PlayerView's own artwork and shutter`() {
+        val exo = ExoEngine(FakeMedia3Player())
+        val view = surfaceFor(exo)
+        assertEquals(PlayerView.ARTWORK_DISPLAY_MODE_FIT, view.artworkDisplayMode)
+        assertEquals(Color.BLACK, (view.shutter.background as? ColorDrawable)?.color)
+        exo.release()
     }
 }
 
