@@ -25,6 +25,7 @@ import com.tmplayer.data.HomeCache
 import com.tmplayer.data.HomeLayout
 import com.tmplayer.data.HomeRow
 import com.tmplayer.data.MediaItem
+import com.tmplayer.data.ShelfEntry
 import com.tmplayer.data.SizeFilter
 import com.tmplayer.data.hasContent
 import com.tmplayer.i18n.L
@@ -32,6 +33,7 @@ import com.tmplayer.ui.DrainMainLooperRule
 import com.tmplayer.ui.theme.Motion
 import com.tmplayer.ui.theme.TMPlayerTheme
 import com.tmplayer.ui.theme.Tone
+import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -46,8 +48,11 @@ import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
+import org.robolectric.shadows.ShadowLooper
 import java.io.File
 import java.nio.file.Files
+import java.util.concurrent.TimeUnit
+import kotlin.coroutines.CoroutineContext
 
 /**
  * The last run's Home on the disk ([HomeCache], UX2), drawn on a television while Telegram has not
@@ -92,7 +97,8 @@ class HomeSnapshotOnTvTest {
 
     private fun video(chat: Long, id: Long) = MediaItem(
         chatId = chat, messageId = id, fileId = id.toInt(), title = "Clip $chat $id", sizeBytes = 600L * 1024 * 1024,
-        durationSec = 600, mimeType = "video/mp4", thumbnailFileId = 0, miniThumbnail = null, date = (1_000 + id).toInt(),
+        // A blurred preview, as Telegram's videos carry: the hero only takes videos with a picture.
+        durationSec = 600, mimeType = "video/mp4", thumbnailFileId = 0, miniThumbnail = ByteArray(8) { 1 }, date = (1_000 + id).toInt(),
         fileName = "Clip $chat $id.mp4",
     )
 
@@ -112,8 +118,51 @@ class HomeSnapshotOnTvTest {
         HomeCache.save(HomeCache.Snapshot(loaded, recent, emptySet(), emptyMap(), savedAt = System.currentTimeMillis() - 10 * 60_000, chats = own))
     }
 
+    /**
+     * Home's own thread as a slow TV stick runs it: every build waits until [runHeld], so the test
+     * decides what changes while it is out. A step asked for while they run waits for the next call.
+     */
+    private class HeldBuilds : CoroutineDispatcher() {
+        private val held = ArrayList<Runnable>()
+
+        override fun dispatch(context: CoroutineContext, block: Runnable) {
+            synchronized(held) { held += block }
+        }
+
+        fun runHeld() {
+            val now = synchronized(held) { held.toList().also { held.clear() } }
+            now.forEach(Runnable::run)
+        }
+    }
+
+    /** The last run's Home written as the app writes it: a signed in Home that read its seven chats and settled. */
+    private fun saveAsTheAppWould() {
+        FormFactor.override(true)
+        val answering = object : HomeSource {
+            override suspend fun chatMedia(chatId: Long): List<MediaItem> = listOf(video(chatId, chatId * 10 + 1), video(chatId, chatId * 10 + 2))
+            override suspend fun recentMedia(): List<MediaItem> = emptyList()
+            override suspend fun mediaItem(chatId: Long, messageId: Long): MediaItem? = null
+        }
+        val running = HomeViewModel(answering, sizeLimits = { 0L to SizeFilter.CEILING }, cached = true, connected = MutableStateFlow(true))
+        models += running
+        running.fill(own)
+        ShadowLooper.idleMainLooper(HomeViewModel.PERSIST_AFTER_TV_MS + 1_000, TimeUnit.MILLISECONDS)
+        rule.waitUntil(5_000) {
+            ShadowLooper.idleMainLooper()
+            HomeCache.clearMemoryForTest()
+            HomeCache.load()?.loaded?.size == own.size
+        }
+        running.viewModelScope.cancel()
+        // A new process: the next Home reads the file.
+        HomeCache.clearMemoryForTest()
+    }
+
     /** Home as the shell draws it ([rememberHomeRows] into [HomePane]), with [chats] as the chat list so far. */
-    private fun showHome(favourites: Set<Long>, chats: MutableState<List<ChatSummary>> = mutableStateOf(emptyList())): Pair<HomeViewModel, () -> List<HomeRow>> {
+    private fun showHome(
+        favourites: Set<Long>,
+        chats: MutableState<List<ChatSummary>> = mutableStateOf(emptyList()),
+        buildOn: CoroutineContext? = null,
+    ): Pair<HomeViewModel, () -> List<HomeRow>> {
         FormFactor.override(true)
         Motion.reduced = true
         val model = HomeViewModel(
@@ -127,7 +176,11 @@ class HomeSnapshotOnTvTest {
         rule.setContent {
             TMPlayerTheme {
                 Box(Modifier.fillMaxSize().background(Tone.background)) {
-                    val rows = rememberHomeRows(model, chats.value, favourites, emptyList(), recentMinStarred = 1, layout = HomeLayout())
+                    val rows = if (buildOn == null) {
+                        rememberHomeRows(model, chats.value, favourites, emptyList(), recentMinStarred = 1, layout = HomeLayout())
+                    } else {
+                        rememberHomeRows(model, chats.value, favourites, emptyList(), recentMinStarred = 1, layout = HomeLayout(), buildOn = buildOn)
+                    }
                     shown.value = rows
                     HomePane(
                         rows = rows, watch = SeriesWatch(point = { null }, finished = { false }), art = emptyMap(),
@@ -177,6 +230,39 @@ class HomeSnapshotOnTvTest {
         assertDrawn(rows)
         assertEquals(own.map { it.id }.toSet(), model.loaded.value.keys)
         assertEquals(own.map { it.id }, rows().filterIsInstance<HomeRow.Recent>().single().chatIds)
+    }
+
+    /**
+     * Mi TV stick, 2026-12-07, round 2: "home rows from cache (7 chats)" at 2.6 s, then only the
+     * placeholders and Still loading until 25 to 30 s. Telegram's first seconds change the chat list
+     * over and over (unread counts, a reorder, the next page), and every change started Home's build
+     * again from the top, throwing away the one under way. On a phone a build is done between two
+     * changes; on the stick, whose build thread runs below the screen's priority, none finished
+     * until the chat list settled.
+     */
+    @Test
+    fun `a chat list changing during every build still draws the saved rows and the hero`() {
+        addAll()
+        saveAsTheAppWould()
+        val list = mutableStateOf(emptyList<ChatSummary>(), referentialEqualityPolicy())
+        val builds = HeldBuilds()
+        val (_, rows) = showHome(favourites = emptySet(), chats = list, buildOn = builds)
+        // Six seconds of a slow TV's start, the chat list changing before each build is through.
+        repeat(12) { turn ->
+            rule.runOnIdle { list.value = listOf(chat(100L + turn)) + own.drop(turn % own.size) + own.take(turn % own.size) }
+            rule.waitForIdle()
+            rule.runOnIdle { builds.runHeld() }
+            rule.mainClock.advanceTimeBy(500)
+            rule.waitForIdle()
+        }
+        assertDrawn(rows)
+        // What the hero is picked from (Recently added) holds every saved chat's videos; the hero's
+        // own pages also need the online lookups, which this test leaves off.
+        val recent = rows().filterIsInstance<HomeRow.Recent>().single()
+        assertTrue("Recently added is drawn, not loading", recent.loaded && recent.entries.isNotEmpty())
+        val from = recent.entries.filterIsInstance<ShelfEntry.File>().map { it.item.chatId }.toSet()
+        assertTrue("the row is the saved chats' videos, got $from", from.isNotEmpty() && own.map { it.id }.containsAll(from))
+        assertEquals(own.map { it.id }.toSet(), recent.chatIds.toSet())
     }
 
     @Test

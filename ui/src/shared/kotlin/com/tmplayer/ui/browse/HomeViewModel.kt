@@ -1247,6 +1247,8 @@ fun rememberHomeRows(
     layout: HomeLayout? = HomeLayout(),
     /** The viewer's named lists, as the kids lock lets them be seen ([ListsStore.visible]): a row each on Home. */
     lists: List<com.tmplayer.data.VisibleList> = emptyList(),
+    /** Where the rows are worked out: Home's own thread ([homeBuild]); a test passes one that holds each build. */
+    buildOn: kotlin.coroutines.CoroutineContext = homeBuild,
 ): List<HomeRow> {
     // The chats the viewer added (HX27): with a choice made, Recently added reads them one by one
     // ([HomeLayout.chosenChats]) rather than Telegram's newest across the whole account, which a
@@ -1290,84 +1292,111 @@ fun rememberHomeRows(
     // filled Home reads a dozen chats, each answer changed the inputs, and every build reads
     // hundreds of names. Built on the main thread, that held a TV stick past the ANR limit
     // (1.28.0, Bell Streamer). The last rows stay on screen meanwhile.
+    val scope = androidx.compose.runtime.rememberCoroutineScope()
+    val firstBuild = remember { FirstBuild() }
     val rows by produceState(model.lastRows, continueWatching, watchLater, chats, own, favourites, loaded, recent, partial, fresh, corrections, recentMinStarred, autoFill, stalled, layout, added, lists) {
-        // The setting not read yet: nothing is picked, built or fetched (see [layout]).
-        val layout = layout ?: return@produceState
-        // Home's chats picked for itself only feed Recently added and the carousel.
-        val autoPick = autoFill && layout.needsRecent && added == null
-        val chosen = layout.needsRecent && added != null
-        val addedIds = added.orEmpty()
-        val key = listOf(chats, own, favourites, recent, autoFill, layout, added)
-        val picking = homeMemo.home.takeIf { homeMemo.same(homeMemo.key, key) }?.let { it to homeMemo.recentFrom } ?: withContext(homeBuild) {
-            // A chat list that has not brought Home's own chats yet (the cold start's first chats,
-            // TDLib's first page on a slow TV) is no reason to drop their rows (HomeRows.withOwn).
-            val pool = if (fromList) HomeRows.withOwn(chats, own) else chats
-            val rowChats = if (layout.starredRows || (layout.needsRecent && !chosen)) HomeRows.favouriteChats(pool, favourites) else emptyList()
-            val chosenChats = if (chosen) HomeLayout.chosenChats(pool, addedIds) else emptyList()
-            val picked = when {
-                autoPick -> HomeRows.homeChats(pool, favourites, recent)
-                // The added chats first: they are what Recently added waits on, and the first of
-                // Home's chats are the ones read at once ([HomeViewModel.fill]).
-                chosen -> (chosenChats + rowChats).distinctBy { it.id }
-                else -> rowChats
+        suspend fun buildOnce(first: Boolean) {
+            // The setting not read yet: nothing is picked, built or fetched (see [layout]).
+            val layout = layout ?: return
+            // Home's chats picked for itself only feed Recently added and the carousel.
+            val autoPick = autoFill && layout.needsRecent && added == null
+            val chosen = layout.needsRecent && added != null
+            val addedIds = added.orEmpty()
+            val key = listOf(chats, own, favourites, recent, autoFill, layout, added)
+            val picking = homeMemo.home.takeIf { homeMemo.same(homeMemo.key, key) }?.let { it to homeMemo.recentFrom } ?: withContext(buildOn) { atScreenPriority(first) {
+                // A chat list that has not brought Home's own chats yet (the cold start's first chats,
+                // TDLib's first page on a slow TV) is no reason to drop their rows (HomeRows.withOwn).
+                val pool = if (fromList) HomeRows.withOwn(chats, own) else chats
+                val rowChats = if (layout.starredRows || (layout.needsRecent && !chosen)) HomeRows.favouriteChats(pool, favourites) else emptyList()
+                val chosenChats = if (chosen) HomeLayout.chosenChats(pool, addedIds) else emptyList()
+                val picked = when {
+                    autoPick -> HomeRows.homeChats(pool, favourites, recent)
+                    // The added chats first: they are what Recently added waits on, and the first of
+                    // Home's chats are the ones read at once ([HomeViewModel.fill]).
+                    chosen -> (chosenChats + rowChats).distinctBy { it.id }
+                    else -> rowChats
+                }
+                // The same chats as before keep the list rows were built from, so the check below holds.
+                (homeMemo.home?.takeIf { it == picked } ?: picked) to (if (chosen) chosenChats.map { it.id } else null)
+            } }
+            val home = picking.first.also { picked ->
+                homeMemo.key = key
+                if (picked !== homeMemo.home) {
+                    homeMemo.home = picked
+                    // Filling itself, Home has no row for a chat it picked to ask for its videos when
+                    // drawn, so Recently added saw only the newest videos across every chat. The first
+                    // of Home's chats are asked for their own now, the rest as their rows come on
+                    // screen ([HomeViewModel.fill]).
+                    // Rows of chats Home no longer picks are let go only once the picking is whole.
+                    model.fill(picked, whole = fromList && (recent != null || !autoPick))
+                }
+                homeMemo.recentFrom = picking.second
             }
-            // The same chats as before keep the list rows were built from, so the check below holds.
-            (homeMemo.home?.takeIf { it == picked } ?: picked) to (if (chosen) chosenChats.map { it.id } else null)
-        }
-        val home = picking.first.also { picked ->
-            homeMemo.key = key
-            if (picked !== homeMemo.home) {
-                homeMemo.home = picked
-                // Filling itself, Home has no row for a chat it picked to ask for its videos when
-                // drawn, so Recently added saw only the newest videos across every chat. The first
-                // of Home's chats are asked for their own now, the rest as their rows come on
-                // screen ([HomeViewModel.fill]).
-                // Rows of chats Home no longer picks are let go only once the picking is whole.
-                model.fill(picked, whole = fromList && (recent != null || !autoPick))
+            val recentFrom = picking.second
+            // Added chats, and none added, or none of them left in a whole chat list (left, deleted
+            // or kept out by the kids lock): a line in the row's place says so.
+            val noneChosen = chosen && (addedIds.isEmpty() || (fromList && recentFrom.isNullOrEmpty()))
+            // A new chat list that leaves Home's chats as they were, with nothing else changed, is
+            // not a new Home: the rows stand, as they did when the chats were picked in composition.
+            // The last run's videos are in but the chat list is not: Home's chats are not known yet.
+            val chatsPending = autoPick && chats.isEmpty() && !recent.isNullOrEmpty() && !stalled
+            // Whether the list of where the videos are has really come back, before a stall stands an
+            // empty one in for it: only an answer settles Home. Settled on the stand-in, a slow account
+            // (All chats on) was told "Get your first video in, open Saved Messages" for a few seconds
+            // until its videos arrived (user, 2026-11-23).
+            val recentAnswered = recent != null
+            // The same for chosen or starred chats: settled only once the chats Home reads first have
+            // really answered. Settled on the first build, a slow TV showed "Nothing to show from your
+            // chosen chats yet" for 4 to 5 s before its rows (Mi TV, 2026-12-06).
+            val chatsKnown = fromList || home.isNotEmpty() || (if (chosen) addedIds.isEmpty() else favourites.isEmpty())
+            val answered = noneChosen || HomeRows.answered(autoPick, recentAnswered, home.map { it.id }, loaded.keys, chatsKnown)
+            // Stalled: what is there is shown, and the rows still out are left out rather than drawn
+            // as placeholders for as long as Telegram takes (user, 2026-10-26). With nothing there yet
+            // the placeholders stay (below): an empty Home built from stand-ins reads as "nothing to show".
+            val standIns = if (stalled) loaded + home.filter { it.id !in loaded }.associate { it.id to emptyList() } else loaded
+            val recentIn = if (stalled) recent ?: emptyList() else recent
+            val inputs = listOf(continueWatching, watchLater, home, favourites, standIns, recentIn, partial, fresh, corrections, recentMinStarred, autoFill, chatsPending, layout, recentFrom, noneChosen, lists, answered)
+            if (value.isNotEmpty() && homeMemo.same(homeMemo.built, inputs)) return
+            if (value.isNotEmpty()) delay(HomeViewModel.ROWS_SETTLE_MS)
+            val built = withContext(buildOn) { atScreenPriority(first) {
+                fun buildWith(loaded: Map<Long, List<MediaItem>>, recent: List<MediaItem>?) = HomeRows.build(
+                    continueWatching, home, loaded, recent, partial = partial, watchLater = watchLater, fresh = fresh,
+                    recentMinStarred = recentMinStarred, starred = favourites, autoFill = autoFill,
+                    chatsPending = chatsPending, layout = layout, recentFrom = recentFrom, noneChosen = noneChosen,
+                    lists = lists,
+                )
+                HomeRows.buildStalled(stalled, answered) { stand -> if (stand) buildWith(standIns, recentIn) else buildWith(loaded, recent) }
+            } }
+            homeMemo.built = inputs
+            model.lastRows = built
+            value = built
+            if (first && built.isNotEmpty()) {
+                // For a device pass (`adb logcat -s tm-perf`): how long the first rows took, and how often
+                // Home's inputs changed while they were being built.
+                com.tmplayer.data.PerfLog.mark(
+                    "home first rows built (${built.size} rows, ${built.count { it.hasContent() }} with videos, ${firstBuild.changes} changes while empty)",
+                    com.tmplayer.data.PerfLog.processStart,
+                )
             }
-            homeMemo.recentFrom = picking.second
+            // Rows with something in them, or every answer Home waits on in: either way what Home
+            // shows now is the answer. Placeholder rows alone are not one.
+            if (built.any { it.hasContent() } || answered) model.rowsSettled = true
         }
-        val recentFrom = picking.second
-        // Added chats, and none added, or none of them left in a whole chat list (left, deleted
-        // or kept out by the kids lock): a line in the row's place says so.
-        val noneChosen = chosen && (addedIds.isEmpty() || (fromList && recentFrom.isNullOrEmpty()))
-        // A new chat list that leaves Home's chats as they were, with nothing else changed, is
-        // not a new Home: the rows stand, as they did when the chats were picked in composition.
-        // The last run's videos are in but the chat list is not: Home's chats are not known yet.
-        val chatsPending = autoPick && chats.isEmpty() && !recent.isNullOrEmpty() && !stalled
-        // Whether the list of where the videos are has really come back, before a stall stands an
-        // empty one in for it: only an answer settles Home. Settled on the stand-in, a slow account
-        // (All chats on) was told "Get your first video in, open Saved Messages" for a few seconds
-        // until its videos arrived (user, 2026-11-23).
-        val recentAnswered = recent != null
-        // The same for chosen or starred chats: settled only once the chats Home reads first have
-        // really answered. Settled on the first build, a slow TV showed "Nothing to show from your
-        // chosen chats yet" for 4 to 5 s before its rows (Mi TV, 2026-12-06).
-        val chatsKnown = fromList || home.isNotEmpty() || (if (chosen) addedIds.isEmpty() else favourites.isEmpty())
-        val answered = noneChosen || HomeRows.answered(autoPick, recentAnswered, home.map { it.id }, loaded.keys, chatsKnown)
-        // Stalled: what is there is shown, and the rows still out are left out rather than drawn
-        // as placeholders for as long as Telegram takes (user, 2026-10-26). With nothing there yet
-        // the placeholders stay (below): an empty Home built from stand-ins reads as "nothing to show".
-        val standIns = if (stalled) loaded + home.filter { it.id !in loaded }.associate { it.id to emptyList() } else loaded
-        val recentIn = if (stalled) recent ?: emptyList() else recent
-        val inputs = listOf(continueWatching, watchLater, home, favourites, standIns, recentIn, partial, fresh, corrections, recentMinStarred, autoFill, chatsPending, layout, recentFrom, noneChosen, lists, answered)
-        if (value.isNotEmpty() && homeMemo.same(homeMemo.built, inputs)) return@produceState
-        if (value.isNotEmpty()) delay(HomeViewModel.ROWS_SETTLE_MS)
-        val built = withContext(homeBuild) {
-            fun buildWith(loaded: Map<Long, List<MediaItem>>, recent: List<MediaItem>?) = HomeRows.build(
-                continueWatching, home, loaded, recent, partial = partial, watchLater = watchLater, fresh = fresh,
-                recentMinStarred = recentMinStarred, starred = favourites, autoFill = autoFill,
-                chatsPending = chatsPending, layout = layout, recentFrom = recentFrom, noneChosen = noneChosen,
-                lists = lists,
-            )
-            HomeRows.buildStalled(stalled, answered) { stand -> if (stand) buildWith(standIns, recentIn) else buildWith(loaded, recent) }
+        // Nothing on screen yet: a build under way is drawn rather than thrown away when an input
+        // changes, and the next one waits for it. Telegram's first seconds change the chat list over
+        // and over (unread counts, a reorder, its next page); each change started the build again,
+        // and on a TV stick, whose build thread runs below the screen's priority, none finished
+        // until the list settled: the placeholders and "Still loading" from 2.6 s, with seven chats'
+        // rows read off the disk, until 25 to 30 s (Mi TV, 2026-12-07).
+        firstBuild.job?.join()
+        if (value.isNotEmpty()) {
+            buildOnce(first = false)
+        } else {
+            firstBuild.changes++
+            val job = scope.launch { buildOnce(first = true) }
+            firstBuild.job = job
+            job.join()
         }
-        homeMemo.built = inputs
-        model.lastRows = built
-        value = built
-        // Rows with something in them, or every answer Home waits on in: either way what Home
-        // shows now is the answer. Placeholder rows alone are not one.
-        if (built.any { it.hasContent() } || answered) model.rowsSettled = true
     }
     PrefetchHomeArt(rows, model)
     return rows
@@ -1400,6 +1429,30 @@ private fun rememberOwnChats(model: HomeViewModel, favourites: Set<Long>): List<
     return remember(own, allowed, kids, favourites) {
         if (allowed == kids) com.tmplayer.data.KidsLock.chats(own, allowed)
         else com.tmplayer.data.KidsLock.chats(own, kids).filter { com.tmplayer.data.AddedChats.shows(allowed, it.id) || it.id in favourites }
+    }
+}
+
+/** Home's first build, while nothing is on screen: let finish rather than restarted ([rememberHomeRows]). */
+private class FirstBuild {
+    var job: Job? = null
+
+    /** How often the inputs changed while Home had nothing on screen, for the tm-perf line. */
+    var changes = 0
+}
+
+/**
+ * [block] at the screen's priority when [first]: the first rows, with nothing on screen yet, are
+ * what the viewer waits for. Later builds keep [homeBuild]'s lower one.
+ */
+private inline fun <T> atScreenPriority(first: Boolean, block: () -> T): T {
+    val thread = Thread.currentThread()
+    val before = thread.priority
+    if (!first || before >= Thread.NORM_PRIORITY) return block()
+    thread.priority = Thread.NORM_PRIORITY
+    try {
+        return block()
+    } finally {
+        thread.priority = before
     }
 }
 

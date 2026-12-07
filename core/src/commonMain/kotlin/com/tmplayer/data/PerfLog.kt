@@ -23,4 +23,10 @@ object PerfLog {
 
     /** "[what] at N ms" after the process started. */
     fun sinceStart(what: String) = mark("$what (since start)", processStart)
+
+    /** "[what] at N ms" after the process started, for a fact about the start rather than a timing (what Home's snapshot held). */
+    fun note(what: String) {
+        if (!enabled) return
+        com.tmplayer.platform.Logger.i("tm-perf", "$what at ${(System.nanoTime() - processStart) / 1_000_000} ms")
+    }
 }

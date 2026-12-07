@@ -89,13 +89,29 @@ object HomeCache {
         synchronized(this) {
             val stamp = Accounts.stamp
             if (readFor == stamp) return memory
-            memory = runCatching {
-                file?.let { Accounts.scopedFile(it, stamp) }?.takeIf { it.isFile }?.readText()?.let(::decode)?.copy(stamp = stamp)
-            }.getOrNull()
+            val target = file?.let { Accounts.scopedFile(it, stamp) }
+            val text = runCatching { target?.takeIf { it.isFile }?.readText() }.getOrNull()
+            memory = text?.let { runCatching { decode(it) }.getOrNull() }?.copy(stamp = stamp)
             readFor = stamp
+            if (target != null) PerfLog.note(readLine(memory, text, stamp))
             return memory
         }
     }
+
+    /** What [load] found, for `adb logcat -s tm-perf`: once per process and profile. */
+    private fun readLine(read: Snapshot?, text: String?, stamp: AccountStamp): String {
+        val profile = stamp.folder ?: "main"
+        return when {
+            text == null -> "home snapshot read: none for profile $profile"
+            read == null -> "home snapshot read: unreadable (${text.length} chars) for profile $profile"
+            else -> "home snapshot read (${describe(read)}, saved ${(System.currentTimeMillis() - read.savedAt) / 1_000} s ago) for profile $profile"
+        }
+    }
+
+    /** "7 chats, videos 12 12 8, recent 20, art 5": each row's count in Home's order. */
+    private fun describe(snapshot: Snapshot): String =
+        "${snapshot.loaded.size} chats, videos ${snapshot.loaded.values.joinToString(" ") { it.size.toString() }.ifEmpty { "none" }}, " +
+            "recent ${snapshot.recent?.size?.toString() ?: "none"}, art ${snapshot.art.size}"
 
     /** Reads the file now, off the main thread, so Home's first frame finds it in memory. */
     fun preload() {
@@ -114,32 +130,44 @@ object HomeCache {
         // writes as little as a small one.
         val snapshot = HomeCacheRules.capped(whole)
         // Nothing worth drawing (only rows still unanswered): the last good copy stays.
-        if (snapshot.isEmpty) return
+        if (snapshot.isEmpty) {
+            PerfLog.note("home snapshot not saved: empty")
+            return
+        }
         val before = memory
         if (before != null && before.stamp == snapshot.stamp && before.loaded == snapshot.loaded && before.recent == snapshot.recent &&
             before.partial == snapshot.partial && before.art == snapshot.art && before.chats == snapshot.chats
         ) {
+            PerfLog.note("home snapshot not saved: unchanged")
             return
         }
-        val _ = synchronized(this) {
-            if (!snapshot.stamp.isCurrent) return
+        synchronized(this) {
+            if (!snapshot.stamp.isCurrent) {
+                PerfLog.note("home snapshot not saved: stale profile ${snapshot.stamp.folder ?: "main"}")
+                return
+            }
             memory = snapshot
             readFor = snapshot.stamp
             val target = Accounts.scopedFile(base, snapshot.stamp)
-            runCatching {
+            val written = runCatching {
                 target.parentFile?.mkdirs()
                 val temp = File(target.parentFile, target.name + ".tmp")
                 temp.writeText(encode(snapshot))
-                if (!temp.renameTo(target)) {
-                    target.delete()
+                temp.renameTo(target) || run {
+                    val _ = target.delete()
                     temp.renameTo(target)
                 }
             }
+            if (!written.getOrDefault(false)) {
+                PerfLog.note("home snapshot not saved: ${written.exceptionOrNull()?.javaClass?.simpleName ?: "rename failed"}")
+                return
+            }
         }
+        PerfLog.note("home snapshot saved (${describe(snapshot)})")
     }
 
     /** Drops what was read, so the next [load] reads the file again: a new process, in a test. */
-    internal fun clearMemoryForTest() {
+    fun clearMemoryForTest() {
         synchronized(this) {
             memory = null
             readFor = null
