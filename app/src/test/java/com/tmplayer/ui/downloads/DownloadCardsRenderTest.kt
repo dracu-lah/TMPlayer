@@ -53,6 +53,8 @@ import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.test.requestFocus
 import com.tmplayer.ui.icons.TmIcons
 import com.tmplayer.ui.theme.Motion
+import androidx.lifecycle.Lifecycle
+import org.junit.Assert.assertNull
 
 /**
  * The cards of the one list (R2): a download, an auto-saved video (the old "Recently played") with
@@ -304,5 +306,68 @@ class DownloadCardsRenderTest {
         open()
         rule.onNodeWithContentDescription(L.commonDelete).performSemanticsAction(SemanticsActions.OnClick)
         assertEquals(listOf("delete"), calls)
+    }
+
+    // Moved from OpenerFocusTest: same tests, same assertions.
+    /**
+     * "Back from the player returns focus to the opener" (R2): the row that opened the player is the one
+     * the page gives the remote back to when it resumes, once, and a resume with nothing opened (the
+     * page's first, or after the notification shade) gives it to nothing.
+     */
+
+    private val memory = OpenerMemory()
+
+    private val restored = mutableListOf<String>()
+
+    private fun openerFocusOpen() {
+        rule.setContent { RestoreOpenerOnResume(memory) { restored += it } }
+        rule.waitForIdle()
+    }
+
+    /** The player coming up over the page and closing again: the page stops, then resumes. */
+    private fun playerOpensAndCloses() {
+        rule.activityRule.scenario.moveToState(Lifecycle.State.CREATED)
+        rule.activityRule.scenario.moveToState(Lifecycle.State.RESUMED)
+        rule.waitForIdle()
+    }
+
+    @Test
+    @Config(sdk = [35], qualifiers = "w960dp-h540dp-land-television-night-xhdpi")
+    fun `the row that opened the player gets the remote back when the page resumes`() {
+        openerFocusOpen()
+        memory.opened("kept_2_21")
+        playerOpensAndCloses()
+        assertEquals(listOf("kept_2_21"), restored)
+    }
+
+    @Test
+    @Config(sdk = [35], qualifiers = "w960dp-h540dp-land-television-night-xhdpi")
+    fun `only once, and a resume with nothing opened gives it to nothing`() {
+        openerFocusOpen()
+        assertEquals("the page's own first resume", emptyList<String>(), restored)
+        memory.opened("kept_2_21")
+        playerOpensAndCloses()
+        playerOpensAndCloses()
+        assertEquals(listOf("kept_2_21"), restored)
+    }
+
+    @Test
+    @Config(sdk = [35], qualifiers = "w960dp-h540dp-land-television-night-xhdpi")
+    fun `a second video opened is the one remembered`() {
+        openerFocusOpen()
+        memory.opened("kept_2_21")
+        memory.opened("cached_2_31")
+        playerOpensAndCloses()
+        assertEquals(listOf("cached_2_31"), restored)
+    }
+
+    @Test
+    @Config(sdk = [35], qualifiers = "w960dp-h540dp-land-television-night-xhdpi")
+    fun `the memory gives a row once and then nothing`() {
+        val memory = OpenerMemory()
+        assertNull(memory.takeOnReturn())
+        memory.opened("a")
+        assertEquals("a", memory.takeOnReturn())
+        assertNull(memory.takeOnReturn())
     }
 }
