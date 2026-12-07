@@ -3,6 +3,7 @@ package com.tmplayer.desktop.os
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
+import org.junit.Assert.fail
 import org.junit.Rule
 import org.junit.Test
 import org.junit.rules.TemporaryFolder
@@ -124,7 +125,11 @@ class InstanceLockTest {
             val pid = File(tmp.root, "instance.pid")
             val deadline = System.currentTimeMillis() + 20_000
             while (!pid.isFile && System.currentTimeMillis() < deadline) Thread.sleep(100)
-            assertTrue("child never took the lock: " + child.inputStream.bufferedReader().readText().take(500), pid.isFile)
+            // The message is built only on failure: reading the child's output waits for it to end, and it sleeps for a minute.
+            if (!pid.isFile) {
+                child.destroyForcibly().waitFor()
+                fail("child never took the lock: " + child.inputStream.bufferedReader().readText().take(500))
+            }
 
             val later = InstanceLock(tmp.root, stuckAfterMs = 0)
             try {
