@@ -139,6 +139,7 @@ tasks.withType<Test>().configureEach {
     if (!shots) {
         listOf(
             "PromoShots",
+            "DetailSheetRenderTest",
         ).forEach { exclude("**/$it.class") }
     }
     // On CI only, a failed test runs again (twice at most) before the run is red: a frame that came
