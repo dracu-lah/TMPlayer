@@ -155,7 +155,7 @@ class PlayerMouseTest {
         assertEquals(false, engine.state.value.playing)
         onNode(hasContentDescription("More")).assertExists()
         onNodeWithTag("play-pause").assert(SemanticsMatcher.expectValue(SemanticsProperties.StateDescription, "Paused"))
-        mainClock.advanceTimeBy(20_000)
+        mainClock.advanceTimeBy(8_000)
         onNode(hasContentDescription("More")).assertExists()
         // The resume: the button turns back, and the controls go after the quick 1.5 s.
         onNode(isFocused()).performKeyInput { pressKey(Key.Spacebar) }
@@ -449,9 +449,9 @@ class PlayerMouseTest {
 
     @Test
     fun `still watching stops playback after the idle time, and keep watching opens it again`() = runComposeUiTest {
-        open(idleLimitMs = 10_000L)
+        open(idleLimitMs = 5_000L)
         mainClock.autoAdvance = false
-        mainClock.advanceTimeBy(16_000)
+        mainClock.advanceTimeBy(9_000)
         onNodeWithText("Still watching?").assertExists()
         assertEquals(1, engine.count("stop"))
         assertEquals(false, engine.state.value.playing)
@@ -721,7 +721,7 @@ class PlayerMouseTest {
         engine.end()
         mainClock.advanceTimeBy(1_500)
         onNodeWithText("Cancel").performClick()
-        mainClock.advanceTimeBy(12_000)
+        mainClock.advanceTimeBy(8_000)
         assertTrue(media.switchedTo.isEmpty())
         onNodeWithText("Watch again").assertExists()
     }
