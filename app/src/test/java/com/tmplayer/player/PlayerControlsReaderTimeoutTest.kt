@@ -373,4 +373,52 @@ class PlayerControlsReaderTimeoutTest {
         idleForPlayerControlsTalkBack(1_000)
         assertEquals(L.playerPlaying, ViewCompat.getStateDescription(disc))
     }
+
+    // Merged in from PlayerControlsHapticTest (tests moved unchanged).
+    // WP-35: a press on the row, the seek buttons and play ticks once on a phone and never on a television.
+
+    private fun open(tv: Boolean, ticks: MutableList<View>): FrameLayout {
+        val activity = Robolectric.buildActivity(FragmentActivity::class.java).setup().get()
+        val root = FrameLayout(activity).apply {
+            id = R.id.player_root
+            setBackgroundColor(Color.BLACK)
+        }
+        LayoutInflater.from(activity).inflate(R.layout.player_controls, root, true)
+        activity.setContentView(root)
+        val controls = PlayerControls(
+            root = root,
+            isTv = tv,
+            player = { player },
+            onVisibility = {},
+            onTogglePlay = {},
+            onPickSubtitles = {},
+            onPickAudio = {},
+            onPickSpeed = {},
+            onCycleOrientation = {},
+            onPlayEpisode = {},
+        )
+        controls.onTick = { ticks += it }
+        controls.show()
+        return root
+    }
+
+    @Test
+    fun aPhonePressTicksOnceEach() {
+        val ticks = mutableListOf<View>()
+        val root = open(tv = false, ticks = ticks)
+        listOf(R.id.center_seek_back, R.id.center_seek_forward, R.id.control_audio, R.id.control_subtitles).forEach {
+            root.findViewById<View>(it).performClick()
+        }
+        assertEquals(4, ticks.size)
+    }
+
+    @Test
+    fun aTelevisionNeverTicks() {
+        val ticks = mutableListOf<View>()
+        val root = open(tv = true, ticks = ticks)
+        listOf(R.id.center_seek_back, R.id.center_seek_forward, R.id.control_audio).forEach {
+            root.findViewById<View>(it).performClick()
+        }
+        assertEquals(0, ticks.size)
+    }
 }
