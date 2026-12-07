@@ -14,7 +14,7 @@ screen works too, with the corners written by hand (ART-DIRECTION.md, last secti
 ## 1. iPhone hook
 
 Use: iPhone picture 1 (`iosApp/screenshots/iphone/01-hook.png`, 1320 x 2868), the first one seen in
-search; the player is composited onto the screen, the caption "All your videos. One home." sits on
+search; the player is composited onto the screen, the caption "Every video, ready to play." sits on
 the bottom of the frame.
 
 ```

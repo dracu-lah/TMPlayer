@@ -36,10 +36,11 @@ LAND = ["--es", "orient", "land"]
 
 # Form: panel size in pixels, Android density, extras every shot gets. iPhone 6.9 inch (17 Pro Max):
 # 1320x2868 at 3x, 440 x 956 points; Android density 480 is 3x, so the layout is 440 dp wide as on the
-# phone. Its status bar takes the top 62 points (186 px), so "iphone" is the screen below it for pages
-# whose header would sit under the drawn status bar, and "iphone-full" the whole screen for Home (its
-# picture runs under the status bar) and the player (iOS hides the status bar there). iPad Pro 13
-# inch: 2752x2064 landscape at 2x; density 320 is 2x; its status bar is 24 points (48 px).
+# phone. Its status bar takes the top 62 points (186 px): "iphone-full" is the whole screen (Home's
+# picture runs under the status bar; the emulator's cutout inset puts the chat's header just below it;
+# the subtitle page leaves that band empty), "iphone" the screen below it for the player, whose top row
+# would sit under the drawn status bar. iPad Pro 13 inch: 2752x2064 landscape at 2x; density 320 is 2x;
+# its status bar is 24 points (48 px).
 FORMS = {
     "iphone": ((1320, 2682), 480, []),
     "iphone-full": ((1320, 2868), 480, []),
@@ -49,15 +50,18 @@ FORMS = {
 }
 
 # (name, activity, extras, swipe) per form. swipe, when set, is "x1 y1 x2 y2" in pixels, run after the
-# screen settles (the iPad series page scrolls its metadata credit, another service's logo, out of view).
-SERIES = ["--es", "screen", "media", "--es", "variant", "series-open", *META]
+# screen settles, slowly so the list does not fling: iPad Home scrolled to its rows, the iPad series
+# page to its episodes.
+# The series page without `meta`: with it the page credits its metadata source with that service's
+# logo, which no store picture shows, and no scroll takes the credit out of view on the iPad.
+SERIES = ["--es", "screen", "media", "--es", "variant", "series-open", "--ez", "poster_thumbs", "true"]
 SHOTS = {
     "iphone": [
-        ("chat", CAPTURE, ["--es", "screen", "media", *META], None),
         ("player", PLAYER, ["--ez", "playing", "true"], None),
     ],
     "iphone-full": [
         ("home", CAPTURE, ["--es", "screen", "home", *META], None),
+        ("chat", CAPTURE, ["--es", "screen", "media", *META], None),
         ("player", PLAYER, ["--ez", "playing", "true"], None),
         ("picker", PLAYER, ["--ez", "subtitles", "true", "--es", "picker", "subtitles"], None),
     ],
@@ -65,10 +69,8 @@ SHOTS = {
         ("player-sub", PLAYER, ["--ez", "playing", "true", "--ez", "subtitles", "true"], None),
     ],
     "ipad": [
-        ("chat", CAPTURE, ["--es", "screen", "media", *META], None),
-        ("chats", CAPTURE, ["--es", "screen", "chats", *META], None),
-        ("series", CAPTURE, SERIES, "1376 1900 1376 700"),
-        ("series-top", CAPTURE, SERIES, None),
+        ("home-rows", CAPTURE, ["--es", "screen", "home", *META], "1376 1800 1376 565"),
+        ("series", CAPTURE, SERIES, "1376 1700 1376 1000"),
     ],
     "ipad-full": [
         ("home", CAPTURE, ["--es", "screen", "home", *META], None),
@@ -97,7 +99,7 @@ def shoot(serial: str, form: str, name: str, activity: str, extras: list[str], s
     # The first frame, the art and the bars hiding (the activity hides them once its window has focus).
     time.sleep(9.0)
     if swipe:
-        adb(serial, "shell", "input", "swipe", *swipe.split(), "900")
+        adb(serial, "shell", "input", "swipe", *swipe.split(), "2500")
         time.sleep(2.5)
     data = adb(serial, "exec-out", "screencap", "-p", binary=True)
     got = png_size(data)

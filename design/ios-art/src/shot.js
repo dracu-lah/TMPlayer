@@ -139,8 +139,9 @@
       radius = DW * 0.042;
     } else {
       // Width of the phone held upright: the drawn width, or the drawn height when on its side.
-      short = landscape ? it.w / ((1 - 0.072) * 956 / 440 + 0.072) : it.w;
-      edge = short * 0.012; border = short * 0.024;
+      const bezel = 0.011 + 0.019;
+      short = landscape ? it.w / ((1 - 2 * bezel) * 956 / 440 + 2 * bezel) : it.w;
+      edge = short * 0.011; border = short * 0.019;
       const a = short - 2 * (edge + border), b = a * 956 / 440;
       [sw, sh] = landscape ? [b, a] : [a, b];
       DW = sw + 2 * (edge + border); DH = sh + 2 * (edge + border);
