@@ -133,12 +133,25 @@ object Thumbnails {
         return withContext(Dispatchers.IO) { downloadThumbnail(fileId) }
     }
 
-    /** Downloads the real thumbnail if needed. Returns null when there isn't one. */
-    suspend fun full(fileId: Int): ImageBitmap? {
-        if (fileId <= 0) return null
+    /**
+     * Downloads the real thumbnail if needed. Returns null when there isn't one.
+     *
+     * [stableKey] is Telegram's stable id of the same picture ([MediaItem.thumbnailKey]), or empty:
+     * with one, a copy kept on the disk ([HomeThumbs]) is drawn without asking TDLib, even with no
+     * file id yet (a cold start's Home from its cache), and [keep] (Home's tiles) keeps a copy of
+     * what TDLib downloads for the next start.
+     */
+    suspend fun full(fileId: Int, stableKey: String = "", keep: Boolean = false): ImageBitmap? {
+        val stable = HomeThumbs.validKey(stableKey)
+        if (fileId <= 0 && !stable) return null
         // Taken before the wait: a decode that finishes after a switch is kept for its own profile.
         val stamp = Accounts.stamp
-        cache.get(fileKey(fileId, stamp = stamp))?.let { return it }
+        if (fileId > 0) cache.get(fileKey(fileId, stamp = stamp))?.let { return it }
+        if (stable) {
+            cache.get(ThumbnailKeys.stable(stamp, stableKey))?.let { return it }
+            fromDisk(stableKey, stamp)?.let { return it }
+        }
+        if (fileId <= 0) return null
 
         // The client the id is asked of, and the key under it: a picture downloaded across a
         // switch is kept for the client that answered, never for the one before (HX97).
@@ -149,9 +162,44 @@ object Thumbnails {
         // Another tile with the same video (Home's rows and the carousel share many) may have
         // decoded it while this one waited for the file.
         cache.get(key)?.let { return it }
-        return withContext(decoding) {
+        val decoded = withContext(decoding) {
             runCatching { decodeTdImage(fileId, path, lighter(MAX_THUMBNAIL_WIDTH)) }.getOrNull()?.also { cache.put(key, it) }
+        } ?: return null
+        noteSharp(fromDisk = false)
+        // Only a picture that decoded is kept, and only for the profile it was fetched for.
+        if (stable) {
+            cache.put(ThumbnailKeys.stable(stamp, stableKey), decoded)
+            if (keep) withContext(Dispatchers.IO) { val _ = runCatching { HomeThumbs.keep(stableKey, java.io.File(path), stamp) } }
         }
+        return decoded
+    }
+
+    /** [stableKey]'s copy on the disk ([HomeThumbs]), decoded; one that does not decode is dropped. */
+    private suspend fun fromDisk(stableKey: String, stamp: AccountStamp): ImageBitmap? {
+        val file = withContext(Dispatchers.IO) { runCatching { HomeThumbs.find(stableKey, stamp) }.getOrNull() } ?: return null
+        val decoded = withContext(decoding) { runCatching { decodeImageFile(file.path, lighter(MAX_THUMBNAIL_WIDTH)) }.getOrNull() }
+        if (decoded == null) {
+            withContext(Dispatchers.IO) { val _ = runCatching { HomeThumbs.forget(stableKey, stamp) } }
+            return null
+        }
+        cache.put(ThumbnailKeys.stable(stamp, stableKey), decoded)
+        noteSharp(fromDisk = true)
+        return decoded
+    }
+
+    @Volatile private var sharpFromDisk = false
+    @Volatile private var sharpFromTdlib = false
+
+    /** For a device pass (`adb logcat -s tm-perf`): the first sharp thumbnail of a process from each place. */
+    private fun noteSharp(fromDisk: Boolean) {
+        if (fromDisk) {
+            if (sharpFromDisk) return
+            sharpFromDisk = true
+        } else {
+            if (sharpFromTdlib) return
+            sharpFromTdlib = true
+        }
+        PerfLog.note("first sharp thumbnail (${if (fromDisk) "disk" else "tdlib"})")
     }
 
     /**
@@ -162,8 +210,15 @@ object Thumbnails {
     suspend fun file(fileId: Int): String? =
         if (fileId <= 0) null else withContext(Dispatchers.IO) { runCatching { downloadThumbnail(fileId) }.getOrNull() }
 
-    /** A thumbnail already decoded, for the first frame, so a tile scrolled back to does not fade in again. */
-    fun peekFull(fileId: Int): ImageBitmap? = if (fileId <= 0) null else cache.get(fileKey(fileId))
+    /**
+     * A thumbnail already decoded, for the first frame, so a tile scrolled back to does not fade in
+     * again: by its file id, or by Telegram's stable id ([full]'s stableKey), so a tile drawn from
+     * the disk keeps its picture when the live row brings the file id.
+     */
+    fun peekFull(fileId: Int, stableKey: String = ""): ImageBitmap? {
+        if (fileId > 0) cache.get(fileKey(fileId))?.let { return it }
+        return if (HomeThumbs.validKey(stableKey)) cache.get(ThumbnailKeys.stable(Accounts.stamp, stableKey)) else null
+    }
 
     /**
      * A TDLib picture's key: its file id under the profile ([ThumbnailKeys]) and the client that
@@ -525,4 +580,7 @@ internal object ThumbnailKeys {
     fun file(stamp: AccountStamp, fileId: Int, client: Long = FileIdScope.generation): String = "file:${scope(stamp)}:$client:$fileId"
 
     fun backdrop(stamp: AccountStamp, fileId: Int, client: Long = FileIdScope.generation): String = "backdrop:${scope(stamp)}:$client:$fileId"
+
+    /** By Telegram's stable id of the picture ([MediaItem.thumbnailKey]): the same in every client, still kept per profile. */
+    fun stable(stamp: AccountStamp, key: String): String = "stable:${scope(stamp)}:$key"
 }

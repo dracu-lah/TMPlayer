@@ -773,6 +773,7 @@ internal suspend fun runFreeUp(
                 com.tmplayer.data.FreeUpReview.Group.Pictures -> if (com.tmplayer.data.FreeUpReview.wholePicked(picks, section)) {
                     if (runCatching { Td.clearPicturesAndPreviews() }.isSuccess) freed += section.bytes
                     val _ = runCatching { com.tmplayer.online.OnlineMetadata.current?.purgeImages() }
+                    val _ = runCatching { com.tmplayer.data.HomeThumbs.clearAll() }
                 }
                 com.tmplayer.data.FreeUpReview.Group.Unmatched -> Unit
             }

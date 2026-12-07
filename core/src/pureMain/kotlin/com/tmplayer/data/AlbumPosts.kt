@@ -21,6 +21,8 @@ class AlbumPhoto(
     val mini: ByteArray?,
     /** The caption of the album as the photo carries it, trimmed and cleaned like any caption, or empty. */
     val caption: String,
+    /** Telegram's stable id of the photo's file at [fileId] ([MediaItem.thumbnailKey]), or empty. */
+    val key: String = "",
 )
 
 /** What one read of an album's neighbourhood found: its videos (the photo already folded in) and its photo. */
@@ -89,6 +91,7 @@ object AlbumPosts {
                 fileId = pictured?.fileId ?: 0,
                 mini = pictured?.mini,
                 caption = captioned?.caption.orEmpty(),
+                key = pictured?.key.orEmpty(),
             )
         }
         return picked
@@ -131,6 +134,7 @@ object AlbumPosts {
             if (!item.hasCover && item.albumPhotoFileId == 0 && photo.fileId != 0 && !MediaText.isRound(item)) {
                 next = next.copy(
                     thumbnailFileId = photo.fileId,
+                    thumbnailKey = photo.key,
                     miniThumbnail = photo.mini ?: item.miniThumbnail,
                     albumPhotoFileId = photo.fileId,
                 )

@@ -61,11 +61,14 @@ fun PosterArt(
      * it before fetching the thumbnail, which a poster would only hide.
      */
     posterPending: Boolean = false,
+    /** Telegram's stable id of the picture ([com.tmplayer.data.MediaItem.thumbnailKey]), or empty: see [Thumbnails.full]. */
+    thumbnailKey: String = "",
 ) {
     // The inline preview first, off the composition thread, then the thumbnail when it arrives.
     // Decoding: nothing drawn yet, so the colour cover is not flashed for a frame under a preview
     // about to land. [NoPreview] once there is none to decode.
-    var full by remember(thumbnailFileId) { mutableStateOf(Thumbnails.peekFull(thumbnailFileId)) }
+    val keep = LocalKeepThumbnails.current
+    var full by remember(thumbnailFileId, thumbnailKey) { mutableStateOf(Thumbnails.peekFull(thumbnailFileId, thumbnailKey)) }
     // An uploader's advert on the cover ([PromoCovers]) and no online poster: the generated cover
     // is drawn, and neither the preview nor the thumbnail is decoded or fetched. A poster, when
     // there is one, is drawn over all of this as ever.
@@ -95,7 +98,7 @@ fun PosterArt(
     // the card meanwhile, and the thumbnail is fetched only when the poster cannot be had.
     val tv = Motion.television
     var posterFailed by remember(posterUrl) { mutableStateOf(false) }
-    LaunchedEffect(thumbnailFileId, posterUrl, posterPending, posterFailed, promo) {
+    LaunchedEffect(thumbnailFileId, thumbnailKey, posterUrl, posterPending, posterFailed, promo) {
         if (full != null || promo) return@LaunchedEffect
         // The viewer's own picture is on this device: Telegram's thumbnail is not fetched under it.
         if (com.tmplayer.data.CustomPoster.isCustom(posterUrl) && !posterFailed) return@LaunchedEffect
@@ -104,7 +107,7 @@ fun PosterArt(
         val online = com.tmplayer.online.OnlineMetadata.current
         if (tv && online != null && !posterFailed && (posterUrl != null || posterPending)) return@LaunchedEffect
         if (posterUrl != null && online != null && withContext(Dispatchers.IO) { online.hasImage(posterUrl) }) return@LaunchedEffect
-        full = Thumbnails.full(thumbnailFileId)
+        full = Thumbnails.full(thumbnailFileId, thumbnailKey, keep)
     }
     val picture: Any? = if (promo) NoPreview else full ?: mini
     // On a television, once the online poster is fully drawn it covers the card edge to edge: the

@@ -693,7 +693,11 @@ internal fun BrowseScreen(
                     if (tab.isHome) {
                         val titles = remember(data.withStarred) { data.withStarred.associate { it.id to it.title } }
                         // A show card held on Home opens its menu (HX20), drawn below with the other menus.
-                        androidx.compose.runtime.CompositionLocalProvider(LocalSeriesHold provides { show -> heldShow = show to titles[show.cover.chatId].orEmpty() }) {
+                        // Home's thumbnails are kept on the disk for the next cold start (HomeThumbs, SP1).
+                        androidx.compose.runtime.CompositionLocalProvider(
+                            LocalSeriesHold provides { show -> heldShow = show to titles[show.cover.chatId].orEmpty() },
+                            com.tmplayer.ui.components.LocalKeepThumbnails provides true,
+                        ) {
                         Box(Modifier.fillMaxSize()) {
                             // Offline (R4): the rows as an offline Home draws them, and the cards' greying.
                             OfflineHomeScope(homeRows) { shownRows ->

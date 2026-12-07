@@ -788,6 +788,7 @@ fun DownloadsScreen(
                         FreeUpReview.Group.Pictures -> if (FreeUpReview.wholePicked(picks, section)) {
                             if (runCatching { Td.clearPicturesAndPreviews() }.isSuccess) freed += section.bytes
                             val _ = runCatching { com.tmplayer.online.OnlineMetadata.current?.purgeImages() }
+                            val _ = runCatching { com.tmplayer.data.HomeThumbs.clearAll() }
                         }
                     }
                 }

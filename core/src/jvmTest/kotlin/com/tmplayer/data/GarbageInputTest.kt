@@ -447,6 +447,15 @@ class GarbageInputTest {
                 check(home == null || home.loaded.values.flatten().all { it.thumbnailFileId == 0 || text == FileIdScope.token })
                 ChatGridDisk.decode("{\"v\":1,\"ids\":[" + text.length + "],\"grids\":" + org.json.JSONObject.quote(text) + "}")
             }
+            // SP1: Telegram's stable picture id, read back from the cache, never names a file unless it reads as one.
+            survive("HomeThumbs keys", text) {
+                val item = HomeCache.itemOf(org.json.JSONObject("{\"c\":1,\"m\":2,\"f\":3,\"tk\":" + org.json.JSONObject.quote(text) + "}"), keepIds = false)
+                check(item == null || item.thumbnailKey.isEmpty() || HomeThumbs.validKey(item.thumbnailKey))
+                if (HomeThumbs.validKey(text)) check(HomeThumbs.fileName(text).all { it in "0123456789abcdef" })
+                // No folder set: nothing is read or written, whatever the key.
+                check(HomeThumbs.find(text) == null)
+                HomeThumbs.forget(text)
+            }
         }
         assertNoFailures()
     }

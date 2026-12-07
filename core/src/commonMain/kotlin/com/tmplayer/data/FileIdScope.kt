@@ -21,8 +21,10 @@ import java.util.UUID
  * in the order files are met, so the same database gives other numbers after a restart; TDLib's
  * API names only `remoteFile.id` as good across restarts. HX97's wrong pictures came from exactly
  * that (a cache drawn by the next launch). A key tied to the database would therefore not keep the
- * cache right: the process stays in the token, and the first frame after a cold start has the
- * inline previews until the refresh brings the sharp pictures.
+ * cache right: the process stays in the token. What is stable is `remoteFile.uniqueId`
+ * ([MediaItem.thumbnailKey]), and Home keeps its thumbnails on the disk under it ([HomeThumbs], SP1),
+ * so the first frame after a cold start draws them sharp; the rest have the inline previews until
+ * the refresh brings the sharp pictures.
  */
 object FileIdScope {
 

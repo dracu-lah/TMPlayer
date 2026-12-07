@@ -206,6 +206,8 @@ fun HomePage(state: ShellState, chats: ChatListViewModel) {
     Box(Modifier.fillMaxSize()) {
     // Offline (R4): the rows as an offline Home draws them, and the cards' greying.
     com.tmplayer.ui.browse.OfflineHomeScope(rows) { offlineRows ->
+    // Home's thumbnails are kept on the disk for the next cold start (HomeThumbs, SP1).
+    androidx.compose.runtime.CompositionLocalProvider(com.tmplayer.ui.components.LocalKeepThumbnails provides true) {
     HomeRowsView(
         rowsReady = model.loadState(rows).ready,
         layout = layout ?: HomeLayout(),
@@ -235,6 +237,7 @@ fun HomePage(state: ShellState, chats: ChatListViewModel) {
         onRefresh = refreshHome,
         seeAll = model::seeAll,
     )
+    }
     }
     com.tmplayer.ui.components.AskedRefreshLine(
         status = asked.status,

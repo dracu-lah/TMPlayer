@@ -267,6 +267,10 @@ class App : Application() {
         // and pictures under the app's cache. Off until the viewer turns it on in Settings.
         // Home as it was last built, read now so its first frame finds it in memory (HomeCache).
         com.tmplayer.data.HomeCache.file = java.io.File(filesDir, "home/home-cache.json")
+        // Home's thumbnails by Telegram's stable id, drawn sharp on a cold start's first frame: in
+        // the cache folder, so the system's cache clear takes them too (HomeThumbs, SP1).
+        com.tmplayer.data.HomeThumbs.dir = cacheDir
+        com.tmplayer.data.HomeThumbs.capBytes = if (com.tmplayer.ui.theme.Motion.television) com.tmplayer.data.HomeThumbs.CAP_BYTES_TV else com.tmplayer.data.HomeThumbs.CAP_BYTES
         // The lists from before a destructive sync answer, kept 30 days (HX96 review).
         com.tmplayer.data.SyncAnswerBackup.file = java.io.File(filesDir, "sync/before-answer.json")
         if (!safe) backgroundScope.launch { val _ = runCatching { com.tmplayer.data.HomeCache.preload() } }

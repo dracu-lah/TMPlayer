@@ -997,7 +997,7 @@ private fun ContinueTile(
 private fun ContinueArt(item: MediaItem) {
     val cover = rememberCover(item)
     OnlineArt(item, Modifier.fillMaxSize()) {
-        MediaArt(item.miniThumbnail, item.thumbnailFileId, Modifier.fillMaxSize()) {
+        MediaArt(item.miniThumbnail, item.thumbnailFileId, Modifier.fillMaxSize(), thumbnailKey = item.thumbnailKey) {
             GeneratedCover(cover, Modifier.fillMaxSize(), showTitle = false)
         }
     }
@@ -1073,11 +1073,11 @@ internal fun MediaTile(
             val own = com.tmplayer.ui.browse.rememberOwnPosterUrl(item)
             Box(Modifier.fillMaxSize()) {
                 if (poster) {
-                    PosterArt(item.miniThumbnail, item.thumbnailFileId, rememberCover(item), own ?: meta?.posterUrl, Modifier.fillMaxSize(), showCoverTitle = false)
+                    PosterArt(item.miniThumbnail, item.thumbnailFileId, rememberCover(item), own ?: meta?.posterUrl, Modifier.fillMaxSize(), showCoverTitle = false, thumbnailKey = item.thumbnailKey)
                 } else {
                     // On Home, the show's or the film's own picture over the frame once a match arrives.
                     com.tmplayer.ui.online.OnlineArt(item, Modifier.fillMaxSize()) {
-                        MediaArt(item.miniThumbnail, item.thumbnailFileId, Modifier.fillMaxSize(), cover = rememberCover(item), showCoverTitle = false)
+                        MediaArt(item.miniThumbnail, item.thumbnailFileId, Modifier.fillMaxSize(), cover = rememberCover(item), showCoverTitle = false, thumbnailKey = item.thumbnailKey)
                     }
                 }
                 // The title's one score at the bottom end, only when it is already on the device;

@@ -25,12 +25,14 @@ fun MediaPreview(
     cover: Cover? = null,
     /** False when the name is written beside or under the art: see [MediaArt]. */
     showCoverTitle: Boolean = true,
+    /** Telegram's stable id of the picture, or empty: see [MediaArt]. */
+    thumbnailKey: String = "",
 ) {
     if (cover != null) {
-        MediaArt(miniThumbnail, thumbnailFileId, modifier, cover = cover, compactCover = isTouch(), showCoverTitle = showCoverTitle)
+        MediaArt(miniThumbnail, thumbnailFileId, modifier, cover = cover, compactCover = isTouch(), showCoverTitle = showCoverTitle, thumbnailKey = thumbnailKey)
         return
     }
-    MediaArt(miniThumbnail, thumbnailFileId, modifier) {
+    MediaArt(miniThumbnail, thumbnailFileId, modifier, thumbnailKey = thumbnailKey) {
         // The name's own colour under the letter (HX30 a). A name of only emoji or symbols has no
         // letter at all: the colour then stands alone, which still reads as art and not as a hole.
         NameArtTile(fallbackLabel) {

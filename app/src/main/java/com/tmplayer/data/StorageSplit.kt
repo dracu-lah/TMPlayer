@@ -146,7 +146,9 @@ data class StorageSplit(
             count += strays.size
 
             val unfinishedBytes = unfinished.sumOf { it.downloadedBytes }
-            val posters = runCatching { com.tmplayer.online.OnlineMetadata.current?.imageBytes() ?: 0L }.getOrDefault(0L)
+            // The online posters and Home's kept thumbnails (HomeThumbs): both pictures, both freed with Pictures.
+            val posters = runCatching { com.tmplayer.online.OnlineMetadata.current?.imageBytes() ?: 0L }.getOrDefault(0L) +
+                runCatching { HomeThumbs.bytes() }.getOrDefault(0L)
 
             StorageSplit(
                 downloadBytes = downloads,

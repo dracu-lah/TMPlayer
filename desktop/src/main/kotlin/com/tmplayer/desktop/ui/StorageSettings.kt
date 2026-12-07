@@ -650,7 +650,9 @@ internal suspend fun measureStorage(state: ShellState): StorageFigures = withCon
         if (id in unfinishedIds) 0L else runCatching { Td.localDownloadedBytes(id) }.getOrDefault(0L)
     }
     val unfinishedBytes = unfinished.sumOf { it.downloadedBytes }
-    val posters = runCatching { com.tmplayer.online.OnlineMetadata.current?.imageBytes() ?: 0L }.getOrDefault(0L)
+    // The online posters and Home's kept thumbnails (HomeThumbs): both pictures, both freed with Pictures.
+    val posters = runCatching { com.tmplayer.online.OnlineMetadata.current?.imageBytes() ?: 0L }.getOrDefault(0L) +
+        runCatching { com.tmplayer.data.HomeThumbs.bytes() }.getOrDefault(0L)
     val tdTotal = runCatching { Td.storageUsedBytes() }.getOrDefault(0L)
     val home = DiskInfo.of(DesktopPaths.profileDownloadsDir.let { dir -> generateSequence(dir) { it.parentFile }.firstOrNull { it.exists() } ?: dir })
     val dirs = listOf(DesktopPaths.profileDownloadsDir, DesktopPaths.layoutFor(DesktopPaths.storageRoot, com.tmplayer.data.Accounts.active.folder).cacheDir)

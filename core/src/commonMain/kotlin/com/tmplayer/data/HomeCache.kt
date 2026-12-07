@@ -20,7 +20,8 @@ import java.util.Base64
  * TDLib's file ids are kept as they are for the video itself, and the player checks one against
  * the message's size before trusting it ([Td.fileIdFits]). The picture ids are kept only for the
  * client that wrote them ([sameClient], HX97): after a restart or a switch the same number names
- * another file. Telegram's lighter copies and seek thumbnails are left out; the refresh a
+ * another file. Telegram's stable id of each picture ([MediaItem.thumbnailKey]) is kept whoever
+ * wrote it: it names a copy on the disk ([HomeThumbs]) that the first frame draws sharp. Telegram's lighter copies and seek thumbnails are left out; the refresh a
  * moment later brings them back.
  *
  * One JSON file, written whole through a temporary file (a write cut short leaves the old file
@@ -175,14 +176,15 @@ object HomeCache {
         }
     }
 
-    /** Forgets the open profile's, on the disk and in memory: for sign out. */
+    /** Forgets the open profile's, on the disk and in memory, and its kept thumbnails ([HomeThumbs]): for sign out. */
     fun clear() {
+        val stamp = Accounts.stamp
         val _ = synchronized(this) {
-            val stamp = Accounts.stamp
             memory = null
             readFor = stamp
             runCatching { file?.let { Accounts.scopedFile(it, stamp) }?.delete() }
         }
+        HomeThumbs.clear(stamp.folder)
     }
 
     // ---- the format ---------------------------------------------------------------------------
@@ -285,6 +287,8 @@ object HomeCache {
             // Only for an album's video: most items never carry these keys, so a big cache stays as small as it was.
             if (albumPhotoFileId != 0) put("aph", albumPhotoFileId)
             if (hasCover) put("cov", true)
+            // Telegram's stable id of the picture, kept across restarts ([HomeThumbs]).
+            if (thumbnailKey.isNotEmpty()) put("tk", thumbnailKey)
             if (versions.isNotEmpty()) put("versions", versions.toJson())
             if (parts.isNotEmpty()) put("parts", parts.toJson())
             if (pieces.isNotEmpty()) put("pieces", pieces.toJson())
@@ -322,6 +326,9 @@ object HomeCache {
             // A cache written before albums read as one post has neither key: both read as none.
             albumPhotoFileId = if (keepIds) json.optInt("aph") else 0,
             hasCover = json.optBoolean("cov"),
+            // Stable across restarts and profiles, unlike the ids above: kept whoever wrote it, and
+            // only ever used as a name once it reads as one ([HomeThumbs.validKey]).
+            thumbnailKey = json.optString("tk").takeIf(HomeThumbs::validKey).orEmpty(),
         )
     }.getOrNull()
 

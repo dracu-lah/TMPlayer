@@ -44,6 +44,14 @@ import kotlinx.coroutines.withContext
  * chat's letter with tv-material's text and the phone and the desktop with Material 3's. Without
  * one it is the [GeneratedCover] for [cover], and with neither the frame is left as the surface.
  */
+/**
+ * True under Home's rows: a thumbnail fetched there is also kept on the disk under its stable id
+ * ([com.tmplayer.data.HomeThumbs]), so the next cold start draws it sharp at once. Elsewhere (a
+ * chat's grid, search) a kept copy is drawn when there is one, but nothing new is kept, so the
+ * cap stays for Home's pictures.
+ */
+val LocalKeepThumbnails = androidx.compose.runtime.staticCompositionLocalOf { false }
+
 @Composable
 fun MediaArt(
     miniThumbnail: ByteArray?,
@@ -56,6 +64,8 @@ fun MediaArt(
      * only its colour, number and chat initial rather than the same words twice.
      */
     showCoverTitle: Boolean = true,
+    /** Telegram's stable id of the picture ([com.tmplayer.data.MediaItem.thumbnailKey]), or empty: see [Thumbnails.full]. */
+    thumbnailKey: String = "",
     fallback: (@Composable () -> Unit)? = null,
 ) {
     // Decoded off the composition thread. One ~40 px JPEG is nothing, but a grid row scrolling into
@@ -63,7 +73,9 @@ fun MediaArt(
     // which is a dropped frame on a stick every time the list moves. Null while that is under way,
     // so the stand-in is not flashed for a frame under a picture that is about to arrive.
     val profile = Accounts.stamp
-    var full by remember(thumbnailFileId, profile) { mutableStateOf(Thumbnails.peekFull(thumbnailFileId)) }
+    val keep = LocalKeepThumbnails.current
+    val stable = com.tmplayer.data.HomeThumbs.validKey(thumbnailKey)
+    var full by remember(thumbnailFileId, thumbnailKey, profile) { mutableStateOf(Thumbnails.peekFull(thumbnailFileId, thumbnailKey)) }
     // An uploader's advert on the cover ([PromoCovers]): not drawn, not decoded, not fetched. The
     // stand-in is drawn instead, which is the generated cover wherever the caller gave one.
     val promo = rememberIsPromoCover(miniThumbnail)
@@ -93,13 +105,14 @@ fun MediaArt(
     // [Td.connected]: TDLib on a stick flaps often, and twenty collectors would mean the effect
     // restarting under every visible tile at once. A message with no thumbnail at all has nothing
     // to wait for.
-    LaunchedEffect(thumbnailFileId, promo, profile) {
-        if (thumbnailFileId <= 0 || promo) return@LaunchedEffect
-        if (full == null) full = Thumbnails.full(thumbnailFileId)
-        if (full != null) return@LaunchedEffect
+    LaunchedEffect(thumbnailFileId, thumbnailKey, promo, profile) {
+        if ((thumbnailFileId <= 0 && !stable) || promo) return@LaunchedEffect
+        if (full == null) full = Thumbnails.full(thumbnailFileId, thumbnailKey, keep)
+        // No file id yet (a tile drawn from Home's cache): nothing to wait for but the live row.
+        if (full != null || thumbnailFileId <= 0) return@LaunchedEffect
         Td.connected.collectLatest { connected ->
             if (!connected || full != null) return@collectLatest
-            full = Thumbnails.full(thumbnailFileId)
+            full = Thumbnails.full(thumbnailFileId, thumbnailKey, keep)
         }
     }
 

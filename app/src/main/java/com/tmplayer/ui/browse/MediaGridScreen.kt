@@ -3100,6 +3100,7 @@ internal fun MediaArt(
                 compactCover = compact,
                 showCoverTitle = false,
                 posterPending = meta.pending && own == null,
+                thumbnailKey = item.thumbnailKey,
             )
         } else {
             // On Home, the show's or the film's own picture over the frame once a match arrives.
@@ -3111,6 +3112,7 @@ internal fun MediaArt(
                     modifier = Modifier.fillMaxSize(),
                     cover = cover,
                     showCoverTitle = false,
+                    thumbnailKey = item.thumbnailKey,
                 )
             }
         }

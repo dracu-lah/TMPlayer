@@ -56,7 +56,7 @@ fun ContinueCardArt(record: ResumeRecord, item: MediaItem, modifier: Modifier = 
     val cover = rememberCover(item)
     Box(modifier) {
         OnlineArt(item, Modifier.fillMaxSize()) {
-            MediaArt(item.miniThumbnail, item.thumbnailFileId, Modifier.fillMaxSize()) {
+            MediaArt(item.miniThumbnail, item.thumbnailFileId, Modifier.fillMaxSize(), thumbnailKey = item.thumbnailKey) {
                 GeneratedCover(cover, Modifier.fillMaxSize(), showTitle = false)
             }
         }

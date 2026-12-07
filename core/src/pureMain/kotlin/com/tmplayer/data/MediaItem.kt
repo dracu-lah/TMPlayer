@@ -118,6 +118,13 @@ data class MediaItem(
      * photo never replaces. False for a video with only the frame Telegram took.
      */
     val hasCover: Boolean = false,
+    /**
+     * Telegram's stable id of the picture [thumbnailFileId] names (`file.remote.uniqueId`), or empty
+     * where there is none. Unlike the file id it names the same picture after a restart and in any
+     * profile, so Home's thumbnails kept on the disk under it ([HomeThumbs]) are drawn sharp on a
+     * cold start's first frame, before Telegram answers. Changed together with [thumbnailFileId].
+     */
+    val thumbnailKey: String = "",
 ) {
     /**
      * Which byte piece of a cut video this file is, read off its name ([SplitPieces.pieceOf]), or
@@ -403,6 +410,7 @@ data class MediaItem(
             durationSec == other.durationSec &&
             mimeType == other.mimeType &&
             thumbnailFileId == other.thumbnailFileId &&
+            thumbnailKey == other.thumbnailKey &&
             date == other.date &&
             fileName == other.fileName &&
             onDevice == other.onDevice &&
@@ -438,6 +446,7 @@ data class MediaItem(
         result = 31 * result + durationSec
         result = 31 * result + mimeType.hashCode()
         result = 31 * result + thumbnailFileId
+        result = 31 * result + thumbnailKey.hashCode()
         result = 31 * result + date
         result = 31 * result + fileName.hashCode()
         result = 31 * result + onDevice.hashCode()

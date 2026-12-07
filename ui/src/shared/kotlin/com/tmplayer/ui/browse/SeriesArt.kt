@@ -85,9 +85,9 @@ fun SeriesArt(
         if (poster) {
             // The show's own poster where the providers know it, else the newest episode's frame.
             val nameless = remember(generated) { generated.copy(title = "") }
-            PosterArt(cover.miniThumbnail, cover.thumbnailFileId, nameless, meta?.posterUrl, Modifier.fillMaxSize(), compactCover = compact)
+            PosterArt(cover.miniThumbnail, cover.thumbnailFileId, nameless, meta?.posterUrl, Modifier.fillMaxSize(), compactCover = compact, thumbnailKey = cover.thumbnailKey)
         } else {
-            MediaArt(cover.miniThumbnail, cover.thumbnailFileId, Modifier.fillMaxSize()) {
+            MediaArt(cover.miniThumbnail, cover.thumbnailFileId, Modifier.fillMaxSize(), thumbnailKey = cover.thumbnailKey) {
                 GeneratedCover(generated, Modifier.fillMaxSize(), compact = compact, showTitle = false)
             }
             // The backdrop only: without one, the newest episode's frame stays.

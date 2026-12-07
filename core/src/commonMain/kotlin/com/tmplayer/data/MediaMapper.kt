@@ -56,6 +56,7 @@ object MediaMapper {
             albumId = message.mediaAlbumId,
             messageId = message.id,
             fileId = coverSize(content.photo)?.photo?.id ?: 0,
+            key = stableKey(coverSize(content.photo)?.photo),
             mini = content.photo.minithumbnail?.data,
             caption = captionOf(content.caption.text),
         )
@@ -92,6 +93,7 @@ object MediaMapper {
         if (post == null) return base
         return base.copy(
             thumbnailFileId = cover?.photo?.id ?: base.thumbnailFileId,
+            thumbnailKey = if (cover != null) stableKey(cover.photo) else base.thumbnailKey,
             miniThumbnail = post.cover?.minithumbnail?.data ?: base.miniThumbnail,
             qualities = TelegramQualities.fromTdlib(post.alternativeVideos.orEmpty().toList(), video.height, size),
             startSec = post.startTimestamp.coerceAtLeast(0),
@@ -107,6 +109,15 @@ object MediaMapper {
     }
 
     private const val COVER_MAX_WIDTH = 800
+
+    /**
+     * Telegram's stable id of a picture's file ([MediaItem.thumbnailKey]), or empty when it has
+     * none or one that could not name a file on the disk ([HomeThumbs.validKey]).
+     */
+    internal fun stableKey(file: dev.g000sha256.tdl.dto.File?): String {
+        if (file == null || file.id == 0) return ""
+        return file.remote.uniqueId.takeIf(HomeThumbs::validKey).orEmpty()
+    }
 
     /** The storyboard whose tiles come closest to a scrub preview's width without passing it. */
     private fun storyboardOf(boards: List<dev.g000sha256.tdl.dto.VideoStoryboard>): StoryboardFiles? {
@@ -127,6 +138,7 @@ object MediaMapper {
         durationSec = video.duration,
         mimeType = video.mimeType.orEmpty(),
         thumbnailFileId = video.thumbnail?.file?.id ?: 0,
+        thumbnailKey = stableKey(video.thumbnail?.file),
         miniThumbnail = video.minithumbnail?.data,
         date = message.date,
         onDevice = onDevice(video.video),
@@ -179,6 +191,7 @@ object MediaMapper {
                 durationSec = 0,
                 mimeType = document.mimeType.orEmpty(),
                 thumbnailFileId = document.thumbnail?.file?.id ?: 0,
+                thumbnailKey = stableKey(document.thumbnail?.file),
                 miniThumbnail = document.minithumbnail?.data,
                 date = message.date,
                 onDevice = onDevice(document.document),
@@ -199,6 +212,7 @@ object MediaMapper {
                 durationSec = animation.duration,
                 mimeType = animation.mimeType.orEmpty(),
                 thumbnailFileId = animation.thumbnail?.file?.id ?: 0,
+                thumbnailKey = stableKey(animation.thumbnail?.file),
                 miniThumbnail = animation.minithumbnail?.data,
                 date = message.date,
                 onDevice = onDevice(animation.animation),
@@ -229,6 +243,7 @@ object MediaMapper {
             durationSec = note.duration,
             mimeType = "video/mp4",
             thumbnailFileId = note.thumbnail?.file?.id ?: 0,
+            thumbnailKey = stableKey(note.thumbnail?.file),
             miniThumbnail = note.minithumbnail?.data,
             date = message.date,
             onDevice = onDevice(note.video),
