@@ -71,9 +71,9 @@ object MediaMapper {
     fun isVideoContent(content: dev.g000sha256.tdl.dto.MessageContent): Boolean = when (content) {
         is MessageVideo, is MessageAnimation -> true
         is dev.g000sha256.tdl.dto.MessagePaidMedia -> content.media.any { it is dev.g000sha256.tdl.dto.PaidMediaVideo }
-        is MessageDocument -> content.document.fileName.orEmpty().let { name ->
-            looksLikeVideo(name, content.document.mimeType.orEmpty()) ||
-                MediaText.looksLikeVideoArchive(name, content.document.document.size)
+        is MessageDocument -> content.document.fileName.orEmpty().let { fileName ->
+            looksLikeVideo(fileName, content.document.mimeType.orEmpty()) ||
+                MediaText.looksLikeVideoArchive(MediaText.archiveName(fileName, content.caption?.text), content.document.document.size)
         }
         else -> false
     }
@@ -164,7 +164,8 @@ object MediaMapper {
 
         is MessageDocument -> {
             val document = content.document
-            val name = document.fileName.orEmpty()
+            // A hash or a site tag for a file name, the release name in the caption: see MediaText.archiveName.
+            val name = MediaText.archiveName(document.fileName.orEmpty(), content.caption?.text)
             if (!looksLikeVideo(name, document.mimeType.orEmpty()) &&
                 !MediaText.looksLikeVideoArchive(name, fileSize(document.document.size, document.document.expectedSize))
             ) null

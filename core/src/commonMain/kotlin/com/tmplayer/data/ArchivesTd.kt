@@ -12,7 +12,7 @@ import dev.g000sha256.tdl.dto.MessageDocument
 internal fun archiveOf(message: Message): ArchiveFile? {
     val content = message.content as? MessageDocument ?: return null
     val document = content.document
-    val name = document.fileName.orEmpty()
+    val name = MediaText.archiveName(document.fileName.orEmpty(), content.caption?.text)
     val mime = document.mimeType.orEmpty()
     val kind = Archives.kindOf(name, mime) ?: return null
     val size = document.document.size.takeIf { it > 0 } ?: document.document.expectedSize

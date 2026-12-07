@@ -352,6 +352,56 @@ class PartsAndArchivesTest {
         assertEquals(emptyList<Long>(), PageHorizon.append(emptyList(), emptyList()).map { it.messageId })
     }
 
+    // Ritu Jain's chat (2026-12-07): a file host renamed the pieces to a hash and kept the release
+    // name in the caption, so they were listed as archives that cannot be played.
+    private val hashed = "GDFlix.com cc7d3ef76033c94781e1103ca389a68b.zip.003"
+    private val released = "Hope 2026 1080p AMZN WEB-DL [Hindi AAC 2.0 + Korean DDP 5.1] H.265 (KyoGo-Mack).zip.003"
+
+    @Test
+    fun hashNamedPieceTakesTheReleaseNameFromItsCaption() {
+        assertFalse(MediaText.looksLikeVideoArchive(hashed, 1_600 * MB))
+        assertEquals(released, MediaText.archiveName(hashed, released))
+        assertTrue(MediaText.looksLikeVideoArchive(MediaText.archiveName(hashed, released), 1_600 * MB))
+        // The caption's first line is the name; a note under it changes nothing.
+        assertEquals(released, MediaText.archiveName(hashed, "$released\nSent by a friend"))
+    }
+
+    @Test
+    fun pieceNamesGroupAsOneVideoOnceNamedFromTheCaption() {
+        val names = (1..3).map { n ->
+            val suffix = ".zip.00$n"
+            MediaText.archiveName("GDFlix.com cc7d3ef76033c94781e1103ca389a68b$suffix", released.dropLast(8) + suffix)
+        }
+        val keys = names.mapNotNull { SplitPieces.pieceOf(it)?.key }.toSet()
+        assertEquals(1, keys.size)
+    }
+
+    @Test
+    fun archiveNameKeepsTheFileNameUnlessTheCaptionIsTheSameKindOfName() {
+        // Already a release name: kept.
+        assertEquals(released, MediaText.archiveName(released, "Other 2024 1080p WEB-DL.zip.003"))
+        // No caption, an empty one, or a caption that is no name.
+        assertEquals(hashed, MediaText.archiveName(hashed, null))
+        assertEquals(hashed, MediaText.archiveName(hashed, "   "))
+        assertEquals(hashed, MediaText.archiveName(hashed, "Great video, enjoy"))
+        // A different piece number or archive kind in the caption is not this file's name.
+        assertEquals(hashed, MediaText.archiveName(hashed, released.dropLast(3) + "004"))
+        assertEquals(hashed, MediaText.archiveName(hashed, released.dropLast(8) + ".rar.003"))
+        // A caption name that reads like no release (a backup) is not believed.
+        assertEquals(hashed, MediaText.archiveName(hashed, "phone backup.zip.003"))
+        // Not an archive at all, or empty.
+        assertEquals("movie.mkv", MediaText.archiveName("movie.mkv", released))
+        assertEquals("", MediaText.archiveName("", released))
+    }
+
+    @Test
+    fun archiveNameSurvivesGarbageCaptions() {
+        val long = "a".repeat(5_000) + ".zip.003"
+        assertEquals(hashed, MediaText.archiveName(hashed, long))
+        assertEquals(hashed, MediaText.archiveName(hashed, "\u0000\uFFFF\n\n\r\n.zip.003"))
+        assertEquals(hashed, MediaText.archiveName(hashed, "\uD83D"))
+    }
+
     private companion object {
         const val MB = 1024L * 1024
     }

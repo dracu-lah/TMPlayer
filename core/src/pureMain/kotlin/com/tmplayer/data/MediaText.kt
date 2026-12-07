@@ -82,6 +82,29 @@ object MediaText {
         return piece != null || sizeBytes >= MIN_ZIP_VIDEO_BYTES
     }
 
+    /**
+     * The name a ZIP or RAR (or one piece of a split one) goes by in the listing.
+     *
+     * File hosts and re-uploaders rename the file to a hash or a site tag
+     * (`GDFlix.com cc7d3ef76033c94781e11.zip.003`) and keep the release name in the caption
+     * (`Hope 2026 1080p AMZN WEB-DL [Hindi AAC 2.0] H.265 (KyoGo-Mack).zip.003`). Read by the file
+     * name alone these pieces look like a backup and are listed as archives that cannot be played.
+     * So when the file name reads like no release, and the caption's first line ends in the very
+     * same archive suffix and does read like one, that line is the name. Anything else keeps the
+     * file name: a caption is somebody's text, so it is only believed for a shape this exact.
+     */
+    fun archiveName(fileName: String, caption: String?): String {
+        val name = fileName.trim()
+        if (name.isEmpty() || caption.isNullOrBlank()) return fileName
+        val suffix = ARCHIVE_SUFFIX.find(name)?.value ?: return fileName
+        if (looksLikeVideoArchive(name, Long.MAX_VALUE)) return fileName
+        val line = captionOf(caption).lineSequence().firstOrNull { it.isNotBlank() }?.trim() ?: return fileName
+        if (line.length > MediaName.MAX_NAME_CHARS || !line.endsWith(suffix, ignoreCase = true)) return fileName
+        return if (looksLikeVideoArchive(line, Long.MAX_VALUE)) line else fileName
+    }
+
+    private val ARCHIVE_SUFFIX = Regex("""\.(zip|rar)(\.\d{1,4})?$""", RegexOption.IGNORE_CASE)
+
     private val RAR_VOLUME = Regex("""\.part\d{1,4}\.rar$""", RegexOption.IGNORE_CASE)
 
     /**

@@ -172,8 +172,13 @@ object ChatVideoCount {
                 when (found) {
                     is TdlResult.Success -> CountAnswer.Counted(
                         ZippedVideos.count(
-                            found.result.messages.orEmpty().mapNotNull { (it.content as? MessageDocument)?.document }
-                                .map { ZippedVideos.Named(it.fileName.orEmpty(), MediaText.fileSize(it.document.size, it.document.expectedSize)) },
+                            found.result.messages.orEmpty().mapNotNull { it.content as? MessageDocument }
+                                .map {
+                                    ZippedVideos.Named(
+                                        MediaText.archiveName(it.document.fileName.orEmpty(), it.caption?.text),
+                                        MediaText.fileSize(it.document.document.size, it.document.document.expectedSize),
+                                    )
+                                },
                         ),
                     )
                     is TdlResult.Failure -> CountAnswer.Failed(found.message)
