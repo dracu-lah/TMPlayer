@@ -36,7 +36,10 @@ import com.tmplayer.desktop.DesktopSettings
 import com.tmplayer.desktop.os.DesktopLog
 import com.tmplayer.desktop.os.FilePicker
 import com.tmplayer.desktop.os.OpenExternal
+import com.tmplayer.desktop.player.DesktopEngine
+import com.tmplayer.desktop.player.DesktopEngineChoice
 import com.tmplayer.online.OnlineMetadata
+import com.tmplayer.player.EngineAdvisor
 import com.tmplayer.player.SubtitleStyle
 import com.tmplayer.player.TouchPrefs
 import com.tmplayer.player.TrackPreferences
@@ -49,6 +52,7 @@ import com.tmplayer.ui.i18n.languageRowDetail
 import com.tmplayer.ui.icons.TmIcons
 import com.tmplayer.ui.lock.AppLockWords
 import com.tmplayer.ui.onboarding.SetupStep
+import com.tmplayer.ui.settings.adviceLine
 import com.tmplayer.ui.theme.Tone
 import com.tmplayer.ui.theme.rememberUiScale
 import kotlinx.coroutines.Dispatchers
@@ -285,6 +289,12 @@ internal fun PlaybackRows(state: ShellState, jumps: Map<SetupStep, JumpTarget>) 
     Group(s.settingsPageMouse)
     MouseRows(state)
     Group(s.settingsAdvanced)
+    // The default engine, with what TMPlayer recommends for this computer and why: the phone's row says the same.
+    Setting(s.settingsEngine, s.adviceLine(EngineAdvisor.forDesktop()), icon = TmIcons.Play) {
+        Segments(DesktopEngine.offered(), desktop.engine, { if (it == DesktopEngineChoice.Mpv) s.playerEngineMpv else s.settingsEngineAutomatic }) { choice ->
+            state.extras.prefs.update { it.copy(engine = choice) }
+        }
+    }
     Toggle(
         s.settingsSoftwareDecoding,
         if (DesktopSettings.defaultSoftwareDecoding()) s.settingsSoftwareDecodingLinux else s.settingsSoftwareDecodingDetail,

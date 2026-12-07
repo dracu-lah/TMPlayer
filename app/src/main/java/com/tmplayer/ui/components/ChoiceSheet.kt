@@ -453,22 +453,33 @@ private fun Modifier.bleed(by: Dp): Modifier = layout { measurable, constraints 
 /**
  * A group's subheader inside a [ChoiceList] (the subtitle picker's Timing and Look): Material's
  * list subheader, `titleSmall` in the primary colour as Settings' group titles are on a phone,
- * lined up with the lines' radio or tick, with a gap above it that parts the groups.
+ * lined up with the lines' radio or tick, with a gap above it that parts the groups. [detail] is
+ * one muted line of words under it.
  */
 @Composable
-fun ChoiceSection(title: String) {
+fun ChoiceSection(title: String, detail: String? = null) {
     val touch = isTouch()
+    val start = if (touch) PANEL_PAD_TOUCH else 20.dp
     Text(
         title,
         style = MaterialTheme.typography.titleSmall,
         color = Tone.accent,
         // A heading for TalkBack, and never a focus stop: the remote walks the lines only.
         modifier = Modifier.semantics { heading() }.padding(
-            start = if (touch) PANEL_PAD_TOUCH else 20.dp,
+            start = start,
             top = if (touch) 16.dp else 12.dp,
-            bottom = if (touch) 4.dp else 2.dp,
+            bottom = if (detail != null) 0.dp else if (touch) 4.dp else 2.dp,
         ),
     )
+    // One line under the heading that says what the group is (the engine sheet's ExoPlayer).
+    if (detail != null) {
+        Text(
+            detail,
+            style = MaterialTheme.typography.bodySmall,
+            color = Tone.muted,
+            modifier = Modifier.padding(start = start, end = start, top = 2.dp, bottom = if (touch) 4.dp else 2.dp),
+        )
+    }
 }
 
 /**

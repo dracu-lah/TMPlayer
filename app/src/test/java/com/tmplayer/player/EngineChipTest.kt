@@ -89,12 +89,12 @@ class EngineChipTest {
     fun `the television's chip is two Ups from the scrub bar and Down leads back`() {
         val (root, controls) = controls(tv = true)
         var pressed = 0
-        controls.setEngineChip("SW", "Player engine: SW") { pressed++ }
+        controls.setEngineChip("EXO SW", "Player engine: ExoPlayer, software decoder") { pressed++ }
         val chip = root.findViewById<TextView>(R.id.control_engine_tv)
         val play = root.findViewById<View>(R.id.center_play_pause)
         val bar = root.findViewById<View>(R.id.controls_timebar)
         assertEquals(View.VISIBLE, chip.visibility)
-        assertEquals("SW", controls.engineChipLabel)
+        assertEquals("EXO SW", controls.engineChipLabel)
         assertTrue(chip.isFocusable)
         // The phone's chip stays out of the television's way.
         assertEquals(View.GONE, root.findViewById<View>(R.id.control_engine).visibility)
@@ -141,7 +141,7 @@ class EngineChipTest {
     fun `the phone's chip sits in the top bar beside More`() {
         val (root, controls) = controls(tv = false)
         var pressed = 0
-        controls.setEngineChip("HW", "Player engine: HW") { pressed++ }
+        controls.setEngineChip("EXO HW", "Player engine: ExoPlayer, hardware decoder") { pressed++ }
         val chip = root.findViewById<TextView>(R.id.control_engine)
         assertEquals(View.VISIBLE, chip.visibility)
         assertEquals(R.id.controls_topbar, (chip.parent as View).id)
@@ -150,10 +150,39 @@ class EngineChipTest {
         assertEquals(View.GONE, root.findViewById<View>(R.id.control_engine_tv).visibility)
         chip.performClick()
         assertEquals(1, pressed)
-        assertEquals("Player engine: HW", chip.contentDescription)
+        assertEquals("Player engine: ExoPlayer, hardware decoder", chip.contentDescription)
         // A 48 dp wide target at least.
         assertTrue(chip.minWidth >= (48 * chip.resources.displayMetrics.density).toInt() - 1)
     }
+
+    /** The chip names the engine first ("EXO HW", "EXO SW", "VLC"), fits on one line and says the engine to TalkBack. */
+    private fun chipReadsEngineFirst(tv: Boolean) {
+        val (root, controls) = controls(tv)
+        val chip = root.findViewById<TextView>(if (tv) R.id.control_engine_tv else R.id.control_engine)
+        val expected = mapOf(EnginePick.Hardware to "EXO HW", EnginePick.Software to "EXO SW", EnginePick.Vlc to "VLC")
+        for ((pick, label) in expected) {
+            controls.setEngineChip(pick.chip, "Player engine: $label") {}
+            assertEquals(label, controls.engineChipLabel)
+            chip.measure(
+                View.MeasureSpec.makeMeasureSpec(chip.resources.displayMetrics.widthPixels, View.MeasureSpec.AT_MOST),
+                View.MeasureSpec.makeMeasureSpec(chip.resources.displayMetrics.heightPixels, View.MeasureSpec.AT_MOST),
+            )
+            assertEquals("$label is one line", 1, chip.lineCount)
+            assertEquals("$label is not cut", 0, chip.layout.getEllipsisCount(0))
+        }
+    }
+
+    @Test
+    @Config(sdk = [35], qualifiers = "w411dp-h891dp-port-xxhdpi")
+    fun `the phone's chip reads the engine first and fits`() = chipReadsEngineFirst(tv = false)
+
+    @Test
+    @Config(sdk = [35], qualifiers = "w960dp-h540dp-land-television-night-xhdpi")
+    fun `the television's chip reads the engine first and fits`() = chipReadsEngineFirst(tv = true)
+
+    @Test
+    @Config(sdk = [35], qualifiers = "w320dp-h568dp-port-xhdpi", fontScale = 2f)
+    fun `the phone's chip still fits on a narrow screen with the largest font`() = chipReadsEngineFirst(tv = false)
 
     // ---- the sheet, drawn per form factor ------------------------------------------------------
 

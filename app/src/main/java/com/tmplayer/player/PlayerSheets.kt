@@ -676,17 +676,17 @@ internal fun ShapeSheet(current: VideoScale, onPick: (VideoScale) -> Unit, onDis
 internal fun engineTitle(pick: EnginePick): String {
     val s = LocalStrings.current
     return when (pick) {
-        EnginePick.Hardware -> s.playerEngineHw
-        EnginePick.Software -> s.playerEngineSw
-        EnginePick.Vlc -> s.playerEngineVlcLine
+        EnginePick.Hardware -> s.playerEngineHwRow
+        EnginePick.Software -> s.playerEngineSwRow
+        EnginePick.Vlc -> s.playerEngineVlcRow
         EnginePick.Mpv -> s.playerEngineMpv
-        EnginePick.System -> s.playerEngineSystem
+        EnginePick.System -> s.playerEngineSystemRow
     }
 }
 
 /** An engine's line detail: why it cannot be picked, that it crashed here, or what it gives and gives up. */
 @Composable
-internal fun engineDetail(option: EngineOption): String {
+internal fun engineDetail(option: EngineOption): String? {
     val s = LocalStrings.current
     return when (option.block) {
         EngineBlock.NotInBuild -> s.playerEngineBlockedBuild
@@ -698,16 +698,17 @@ internal fun engineDetail(option: EngineOption): String {
             else -> when (option.pick) {
                 EnginePick.Hardware -> s.playerEngineHwDetail
                 EnginePick.Software -> s.playerEngineSwDetail
-                EnginePick.Vlc -> s.playerEngineVlcLineDetail
+                // VLC and the system player say what they are on their group's heading, so the line says only why not.
+                EnginePick.Vlc, EnginePick.System -> null
                 EnginePick.Mpv -> s.playerEngineMpvDetail
-                EnginePick.System -> s.playerEngineSystemDetail
             }
         }
     }
 }
 
 /**
- * The engine sheet (T9), MX Player's HW / SW choice and the other engines: one line each, the one
+ * The engine sheet (T9), MX Player's HW / SW choice and the other engines: one line each, grouped
+ * under ExoPlayer (Hardware decoder, Software decoder), VLC and the system player, each with its one line, the one
  * playing ticked and where the remote starts, a greyed line saying why it cannot be picked here.
  * "Use for all videos on this device" sits under the lines, a tick that acts at once. Back is
  * [onDismiss], Close is [onClose].
@@ -727,7 +728,15 @@ internal fun EngineSheet(
     val focus = remember { FocusRequester() }
     ChoiceSheet(title = s.playerEngineSheetTitle, note = s.playerEngineSheetNote, onDismiss = onDismiss, onClose = onClose, ignoreRelease = !touch, fullScreen = true) {
         ChoiceList {
-            options.forEach { option ->
+            // mpv is for the desktop and iPhone: this build has no mpv, so there is no greyed line for it.
+            options.filter { it.pick != EnginePick.Mpv }.forEach { option ->
+                // HW and SW are two modes of ExoPlayer, so they sit under its name; VLC and the system's own player are groups of one.
+                when (option.pick) {
+                    EnginePick.Hardware -> com.tmplayer.ui.components.ChoiceSection(s.playerEngineGroupExo, s.playerEngineGroupExoDetail)
+                    EnginePick.Vlc -> com.tmplayer.ui.components.ChoiceSection(s.playerEngineVlcLine, s.playerEngineVlcLineDetail)
+                    EnginePick.System -> com.tmplayer.ui.components.ChoiceSection(s.playerEngineSystem, s.playerEngineSystemDetail)
+                    else -> Unit
+                }
                 ChoiceLine(
                     title = engineTitle(option.pick),
                     detail = engineDetail(option),

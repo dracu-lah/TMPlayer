@@ -111,27 +111,29 @@ class EngineSheetFocusTest {
         remoteMode()
         rule.mainClock.advanceTimeBy(500)
         rule.waitForIdle()
-        rule.onNodeWithText(L.playerEngineSw).assertIsFocused()
+        rule.onNodeWithText(L.playerEngineSwRow).assertIsFocused()
 
-        // mpv is not in this build: greyed, with why.
-        rule.onNodeWithText(L.playerEngineBlockedBuild).assertExists()
-        rule.onNodeWithText(L.playerEngineMpv).assertIsNotEnabled()
+        // HW and SW sit under ExoPlayer's name, with its line; VLC and the system player each under their own name and line.
+        rule.onNodeWithText(L.playerEngineGroupExo).assertExists()
+        rule.onNodeWithText(L.playerEngineGroupExoDetail).assertExists()
+        rule.onNodeWithText(L.playerEngineVlcLine).assertExists()
+        rule.onNodeWithText(L.playerEngineVlcLineDetail).assertExists()
+        rule.onNodeWithText(L.playerEngineSystem).assertExists()
+        rule.onNodeWithText(L.playerEngineSystemDetail).assertExists()
+
+        // mpv is not in this build of the app: no line for it at all, not a greyed one.
+        rule.onNodeWithText(L.playerEngineMpv).assertDoesNotExist()
+        rule.onNodeWithText(L.playerEngineBlockedBuild).assertDoesNotExist()
         // The system player stopped here before: said, still pickable.
         rule.onNodeWithText(L.playerEngineCrashedHere).assertExists()
 
-        rule.onNodeWithText(L.playerEngineSw).performKeyInput { pressKey(Key.DirectionDown) }
+        rule.onNodeWithText(L.playerEngineSwRow).performKeyInput { pressKey(Key.DirectionDown) }
         rule.waitForIdle()
-        rule.onNodeWithText(L.playerEngineVlcLine).assertIsFocused()
-        rule.onNodeWithText(L.playerEngineVlcLine).performKeyInput { pressKey(Key.DirectionDown) }
+        rule.onNodeWithText(L.playerEngineVlcRow).assertIsFocused()
+        rule.onNodeWithText(L.playerEngineVlcRow).performKeyInput { pressKey(Key.DirectionDown) }
         rule.waitForIdle()
-        rule.onNodeWithText(L.playerEngineMpv).assertIsFocused()
-        rule.onNodeWithText(L.playerEngineMpv).performKeyInput { pressKey(Key.DirectionCenter) }
-        rule.waitForIdle()
-        assertEquals("a greyed line picks nothing", emptyList<Pair<EnginePick, Boolean>>(), picked)
-        rule.onNodeWithText(L.playerEngineMpv).performKeyInput { pressKey(Key.DirectionDown) }
-        rule.waitForIdle()
-        rule.onNodeWithText(L.playerEngineSystem).assertIsFocused()
-        rule.onNodeWithText(L.playerEngineSystem).performKeyInput { pressKey(Key.DirectionDown) }
+        rule.onNodeWithText(L.playerEngineSystemRow).assertIsFocused()
+        rule.onNodeWithText(L.playerEngineSystemRow).performKeyInput { pressKey(Key.DirectionDown) }
         rule.waitForIdle()
         rule.onNodeWithText(L.playerEngineForAll).assertIsFocused()
 
@@ -144,12 +146,10 @@ class EngineSheetFocusTest {
         // Up and OK on VLC picks it, for every video now.
         rule.onNodeWithText(L.playerEngineForAll).performKeyInput { pressKey(Key.DirectionUp) }
         rule.waitForIdle()
-        rule.onNodeWithText(L.playerEngineSystem).performKeyInput { pressKey(Key.DirectionUp) }
+        rule.onNodeWithText(L.playerEngineSystemRow).performKeyInput { pressKey(Key.DirectionUp) }
         rule.waitForIdle()
-        rule.onNodeWithText(L.playerEngineMpv).performKeyInput { pressKey(Key.DirectionUp) }
-        rule.waitForIdle()
-        rule.onNodeWithText(L.playerEngineVlcLine).assertIsFocused()
-        rule.onNodeWithText(L.playerEngineVlcLine).performKeyInput { pressKey(Key.DirectionCenter) }
+        rule.onNodeWithText(L.playerEngineVlcRow).assertIsFocused()
+        rule.onNodeWithText(L.playerEngineVlcRow).performKeyInput { pressKey(Key.DirectionCenter) }
         rule.waitForIdle()
         assertEquals(listOf(EnginePick.Vlc to true), picked)
     }
@@ -178,12 +178,12 @@ class EngineSheetFocusTest {
         remoteMode()
         rule.mainClock.advanceTimeBy(500)
         rule.waitForIdle()
-        rule.onNodeWithText(L.playerEngineHw).assertIsFocused()
-        rule.onNodeWithText(L.playerEngineVlcLine).assertIsNotEnabled()
-        rule.onNodeWithText(L.playerEngineSystem).assertIsNotEnabled()
+        rule.onNodeWithText(L.playerEngineHwRow).assertIsFocused()
+        rule.onNodeWithText(L.playerEngineVlcRow).assertIsNotEnabled()
+        rule.onNodeWithText(L.playerEngineSystemRow).assertIsNotEnabled()
         rule.onNodeWithText(L.playerEngineForAll).assertDoesNotExist()
-        rule.onNodeWithText(L.playerEngineHw).performKeyInput { pressKey(Key.DirectionDown) }
+        rule.onNodeWithText(L.playerEngineHwRow).performKeyInput { pressKey(Key.DirectionDown) }
         rule.waitForIdle()
-        rule.onNodeWithText(L.playerEngineSw).assertIsFocused()
+        rule.onNodeWithText(L.playerEngineSwRow).assertIsFocused()
     }
 }

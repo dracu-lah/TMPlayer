@@ -7,12 +7,13 @@ import com.tmplayer.data.PlayerEngine
  * engines: [Hardware] is ExoPlayer on the device's decoder, [Software] ExoPlayer with the app's
  * FFmpeg video decoder first, then libVLC, libmpv and the system's own MediaPlayer.
  *
- * [key] is what is stored; [chip] the short label the player's chip shows (a technical
+ * [key] is what is stored; [chip] the short label the player's chip shows, engine first, because HW and SW
+ * are two modes of ExoPlayer and not two players ("EXO HW", "EXO SW", "VLC"; a technical
  * abbreviation, the same in every language, as MX Player's is).
  */
 enum class EnginePick(val key: String, val engine: PlayerEngine, val software: Boolean, val chip: String) {
-    Hardware("hw", PlayerEngine.ExoPlayer, false, "HW"),
-    Software("sw", PlayerEngine.ExoPlayer, true, "SW"),
+    Hardware("hw", PlayerEngine.ExoPlayer, false, "EXO HW"),
+    Software("sw", PlayerEngine.ExoPlayer, true, "EXO SW"),
     Vlc("vlc", PlayerEngine.Vlc, false, "VLC"),
     Mpv("mpv", PlayerEngine.Mpv, false, "MPV"),
     System("system", PlayerEngine.System, false, "SYS"),

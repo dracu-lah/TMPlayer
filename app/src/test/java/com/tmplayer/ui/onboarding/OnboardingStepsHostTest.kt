@@ -9,6 +9,7 @@ import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsFocused
 import androidx.compose.ui.test.hasText
+import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.test.isFocused
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onNodeWithText
@@ -107,7 +108,9 @@ class OnboardingStepsHostTest {
             rule.waitUntil(5_000) { rule.onAllNodes(hasText(text)).fetchSemanticsNodes().isNotEmpty() }
         } catch (e: Throwable) {
             rule.onRoot().printToLog("OnboardingStepsHostTest")
-            throw AssertionError("waiting for \"$text\"; drew=$drew; outcomes=${outcomes()}", e)
+            val onScreen = rule.onAllNodes(hasText("", substring = true)).fetchSemanticsNodes()
+                .flatMap { it.config.getOrNull(androidx.compose.ui.semantics.SemanticsProperties.Text).orEmpty<androidx.compose.ui.text.AnnotatedString>() }.map { it.text }
+            throw AssertionError("waiting for \"$text\"; drew=$drew; outcomes=${outcomes()}; engine=${runBlocking { store.engineChoiceNow() }}; on screen=$onScreen", e)
         }
     }
 
@@ -298,4 +301,113 @@ class OnboardingStepsHostTest {
         rule.onNodeWithText(L.onboardingNotificationsTitle).assertIsDisplayed()
         assertNull(outcomes()[Step.Notifications])
     }
+
+    // ---- the player step (first run, where VLC can run) -------------------------------------------
+
+    private fun showWithVlc() {
+        rule.setContent { TMPlayerTheme { drew = OnboardingStepsHost(store, lockRead = true, locked = false, vlcOffered = true) } }
+        rule.waitUntil(5_000) { drew }
+        rule.waitForIdle()
+    }
+
+    private fun engineNow() = runBlocking { store.engineChoiceNow() }
+
+    @Test
+    @Config(sdk = [33])
+    fun theFirstRunAsksForThePlayerFirst() {
+        firstRun()
+        showWithVlc()
+        waitForText(L.onboardingEngineTitle)
+        rule.onNodeWithText(L.setupStep(1, 3)).assertIsDisplayed()
+        assertEquals("notifications wait their turn", 0, rule.onAllNodes(hasText(L.onboardingNotificationsTitle)).fetchSemanticsNodes().size)
+        assertEquals(0, asks)
+        assertEquals("nothing is stored until it is answered", com.tmplayer.player.EngineChoice.Automatic, engineNow())
+    }
+
+    @Test
+    @Config(sdk = [33], qualifiers = "w411dp-h891dp-port-night-xxhdpi")
+    fun aRowPickedStoresThatEngineAndMovesToNotifications() {
+        firstRun()
+        showWithVlc()
+        waitForText(L.onboardingEngineTitle)
+        rule.onNodeWithText(L.settingsEngineVlc).performClick()
+        waitForText(L.onboardingNotificationsTitle)
+        assertEquals(com.tmplayer.player.EngineChoice.Vlc, engineNow())
+        assertEquals(Outcome.Picked, outcomes()[Step.Engine])
+        rule.onNodeWithText(L.setupStep(2, 3)).assertIsDisplayed()
+    }
+
+    private fun answerWithoutAPick(back: Boolean) {
+        firstRun()
+        showWithVlc()
+        waitForText(L.onboardingEngineChoose)
+        if (back) rule.runOnUiThread { rule.activity.onBackPressedDispatcher.onBackPressed() }
+        else rule.onNodeWithText(L.onboardingEngineChoose).performClick()
+        waitForText(L.onboardingNotificationsTitle)
+        assertEquals(com.tmplayer.player.EngineChoice.Automatic, engineNow())
+        assertEquals(Outcome.Skipped, outcomes()[Step.Engine])
+    }
+
+    @Test
+    @Config(sdk = [33])
+    fun letTmplayerChooseKeepsAutomaticAndIsNeverAskedAgain() = answerWithoutAPick(back = false)
+
+    @Test
+    @Config(sdk = [33])
+    fun backIsLetTmplayerChooseToo() = answerWithoutAPick(back = true)
+
+    @Test
+    @Config(sdk = [33])
+    fun withoutVlcThereIsNoPlayerStep() {
+        firstRun()
+        show()
+        rule.onNodeWithText(L.onboardingNotificationsTitle).assertIsDisplayed()
+        assertEquals(0, rule.onAllNodes(hasText(L.onboardingEngineTitle)).fetchSemanticsNodes().size)
+        rule.onNodeWithText(L.setupStep(1, 2)).assertIsDisplayed()
+    }
+
+    @Test
+    @Config(sdk = [33])
+    fun anInstallThatWasOnlyUpdatedOrSignedInAgainNeverSeesThePlayerStep() {
+        // Updated: nothing armed at all.
+        rule.setContent { TMPlayerTheme { drew = OnboardingStepsHost(store, lockRead = true, locked = false, vlcOffered = true) } }
+        rule.waitForIdle()
+        assertFalse(drew)
+    }
+
+    @Test
+    @Config(sdk = [33])
+    fun aSignInAgainOnThisDeviceGoesStraightToNotifications() {
+        firstRun()
+        runBlocking { store.clearEverything() }
+        firstRun()
+        showWithVlc()
+        rule.onNodeWithText(L.onboardingNotificationsTitle).assertIsDisplayed()
+        assertEquals(0, rule.onAllNodes(hasText(L.onboardingEngineTitle)).fetchSemanticsNodes().size)
+    }
+
+    @Test
+    @Config(sdk = [33])
+    fun aViewerWhoAlreadyPickedAnEngineIsNotAsked() {
+        runBlocking { store.setEngineChoice(com.tmplayer.player.EngineChoice.Vlc) }
+        firstRun()
+        showWithVlc()
+        rule.onNodeWithText(L.onboardingNotificationsTitle).assertIsDisplayed()
+        assertEquals(com.tmplayer.player.EngineChoice.Vlc, engineNow())
+    }
+
+    @Test
+    @Config(sdk = [33], qualifiers = "w960dp-h540dp-land-television-night-xhdpi")
+    fun aTelevisionLandsTheRemoteOnARowOfThePlayerStep() {
+        FormFactor.override(true)
+        firstRun()
+        showWithVlc()
+        waitForText(L.onboardingEngineTitle)
+        rule.waitUntil(5_000) { rule.onAllNodes(isFocused()).fetchSemanticsNodes().isNotEmpty() }
+        val focused = rule.onAllNodes(isFocused()).fetchSemanticsNodes().first()
+        val names = listOf(L.settingsEngineExoplayer, L.settingsEngineVlc)
+        assertTrue("the remote is on an engine row", names.any { name -> rule.onAllNodes(hasText(name) and isFocused()).fetchSemanticsNodes().isNotEmpty() })
+        assertNotNull(focused)
+    }
 }
+

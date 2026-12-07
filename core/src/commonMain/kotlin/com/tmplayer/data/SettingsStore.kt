@@ -165,6 +165,8 @@ private val SETUP = stringPreferencesKey("setup")
 private val TOUR = stringPreferencesKey("tour")
 // The notifications and support steps after the setup's question: see [OnboardingSteps].
 private val ONBOARDING_STEPS = stringPreferencesKey("onboarding_steps")
+// This device has had its player question or a first setup: the Player step is never armed again (this device's, kept by sign out).
+private val ENGINE_STEP_SEEN = stringPreferencesKey("engine_step_seen")
 // The one-time hint registry (WP-68): "id=count,id=count", the device's. See HintRegistry.
 private val HINTS_SEEN = stringPreferencesKey("hints_seen")
 private val HISTORY_TAB = stringPreferencesKey("history_tab")
@@ -445,6 +447,7 @@ private fun downloadKey(chatId: Long, messageId: Long) =
 private const val SYNC_TITLE_MAX = 120
 private const val CACHED_PREFIX = "wc_"
 private const val SETUP_PENDING = "pending"
+private const val ENGINE_SEEN = "seen"
 private const val SETUP_DONE = "done"
 private const val SETUP_REPLAY = "replay"
 private const val TOUR_PENDING = "pending"
@@ -648,7 +651,10 @@ class SettingsStore(private val prefs: DataStore<Preferences>) : AllowedChatsSou
             // How often the tour was skipped is the device's, so a sign out and the tour offered
             // again do not start the count over: two skips on this device silence the hints (WP-68).
             val tourSkips = hintStateOf(prefs).count(HintIds.TOUR_SKIPPED)
+            // A device that was set up once is no longer a first time device: the Player step does not come back after a sign in again.
+            val engineSeen = prefs[ENGINE_STEP_SEEN] != null || prefs[SETUP] != null || prefs[SIGNED_IN] == true || prefs[ONBOARDING_STEPS] != null
             prefs.clear()
+            if (engineSeen) prefs[ENGINE_STEP_SEEN] = ENGINE_SEEN
             if (tourSkips > 0) prefs[HINTS_SEEN] = HintRegistry.encode(HintRegistry.raise(HintState(), HintIds.TOUR_SKIPPED, tourSkips))
             theme?.let { prefs[THEME_CHOICE] = it }
             pureBlack?.let { prefs[PURE_BLACK] = it }
@@ -3120,7 +3126,9 @@ class SettingsStore(private val prefs: DataStore<Preferences>) : AllowedChatsSou
             // A first run (not a replay from Settings) arms the notifications and support steps, once:
             // an install that was updated never had them armed, so never sees them.
             if (it[SETUP] == SETUP_PENDING && it[ONBOARDING_STEPS] == null) {
-                it[ONBOARDING_STEPS] = OnboardingSteps.encode(OnboardingSteps.State(armed = true)) ?: "armed"
+                // The Player step too, for a first time device only (nothing stored about it yet).
+                val state = OnboardingSteps.State(armed = true, engineOffered = it[ENGINE_STEP_SEEN] == null)
+                it[ONBOARDING_STEPS] = OnboardingSteps.encode(state) ?: "armed"
             }
             it[SETUP] = SETUP_DONE
             if (it[TOUR] != TOUR_DONE) it.remove(TOUR)
@@ -3155,6 +3163,7 @@ class SettingsStore(private val prefs: DataStore<Preferences>) : AllowedChatsSou
             val state = OnboardingSteps.decode(it[ONBOARDING_STEPS])
             // Never arms by itself: a step recorded on an install that was not armed changes nothing.
             if (!state.armed) return@edit
+            if (step == OnboardingSteps.Step.Engine) it[ENGINE_STEP_SEEN] = ENGINE_SEEN
             it[ONBOARDING_STEPS] = OnboardingSteps.encode(state.with(step, outcome)) ?: return@edit
         }
     }

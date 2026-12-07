@@ -1346,7 +1346,7 @@ class PlayerControls(
     private val engineChip: TextView = container.findViewById(if (isTv) R.id.control_engine_tv else R.id.control_engine)
 
     /**
-     * Shows the engine chip with [label] ("HW", "SW", "VLC"...) and [description] for TalkBack, or
+     * Shows the engine chip with [label] ("EXO HW", "EXO SW", "VLC"...) and [description] for TalkBack, or
      * hides it for null (a cast, a video in pieces). [onPress] opens the engine sheet. On a
      * television the play disc's Up leads to it and its Down back, so the remote reaches it from
      * the scrub bar in two presses without taking the skip pill's place.
