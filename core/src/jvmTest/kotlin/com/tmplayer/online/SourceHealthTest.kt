@@ -269,17 +269,22 @@ class SourceHealthTest {
         assertEquals(MetaResult.Unavailable, online.lookup(MetaQuery.of("Big.Buck.Bunny.2008.mkv", null)!!))
         assertEquals(MetaResult.Unavailable, online.lookup(MetaQuery.of("Sintel.2010.mkv", null)!!))
         val asked = network.sent.size
+        // TMDB itself once; then TMPlayer's route (TmdbRoute), blocked here too, until its breaker opens.
+        assertEquals(1, network.sent.count { "api.themoviedb.org" in it.url })
+        assertTrue(online.health.routes("api.themoviedb.org"))
         assertTrue("at least the three that opened it: $asked", asked >= SourceHealth.TRIP_AFTER)
-        assertTrue(online.health.skips("api.themoviedb.org"))
+        assertTrue(online.health.skips(TmdbApi.ROUTE_HOST))
         assertEquals(MetaResult.Unavailable, online.lookup(MetaQuery.of("Elephants.Dream.2006.mkv", null)!!))
         assertEquals("skipped, not asked", asked, network.sent.size)
         assertEquals(0L, online.cacheBytes())
         assertEquals(TmdbState.AppKey, online.tmdbState())
-        // Pictures: a blocked picture host, then a portal's page in place of a picture; neither is kept.
-        assertNull(online.image("https://image.tmdb.org/t/p/w342/a.jpg"))
+        // Pictures: a blocked picture host, then (on another network) a portal's page in place of a picture; neither is kept.
+        assertNull(online.image("https://image.tmdb.org/t/p/w342/abcdefgh12.jpg"))
+        online.networkChanged()
         network.fail = null
         network.answer = { HttpResponse(200, mapOf("Content-Type" to "text/html"), "<html>portal</html>".toByteArray()) }
-        assertNull(online.image("https://image.tmdb.org/t/p/w342/a.jpg"))
+        assertNull(online.image("https://image.tmdb.org/t/p/w342/abcdefgh12.jpg"))
+        assertEquals("image.tmdb.org", hostOf(network.sent.last().url))
         assertEquals(0L, online.imageBytes())
     }
 

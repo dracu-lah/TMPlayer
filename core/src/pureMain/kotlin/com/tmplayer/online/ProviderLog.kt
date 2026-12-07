@@ -48,8 +48,22 @@ internal object ProviderLog {
         Logger.i(TAG, "Metadata ${providerOf(host)} $host reachable again")
     }
 
+    /**
+     * [host] (TMDB's) could not be reached on this network ([why], a [NetworkFailure.Kind.word]): its
+     * calls go through TMPlayer's route until the network changes ([TmdbRoute]). No path or title.
+     */
+    fun route(host: String, why: String) {
+        Logger.i(TAG, "Metadata ${providerOf(host)} $host not reachable ($why): using TMPlayer's route (${TmdbApi.ROUTE_HOST}) until the network changes")
+    }
+
+    /** The route answered [code] (a 429 or 503 above its allowance, or an answer not its own): left alone [seconds]. */
+    fun routePaused(code: Int, seconds: Long) {
+        Logger.w(TAG, "Metadata TMPlayer route ${TmdbApi.ROUTE_HOST} answered HTTP $code: left alone ${seconds}s")
+    }
+
     /** The provider a metadata or picture host belongs to, for the log line. */
     fun providerOf(host: String): String = when {
+        host == TmdbApi.ROUTE_HOST -> "TMPlayer route"
         host.endsWith("themoviedb.org") || host.endsWith("tmdb.org") -> "TMDB"
         "tvmaze" in host -> "TVmaze"
         "anilist" in host || host.endsWith("anili.st") -> "AniList"

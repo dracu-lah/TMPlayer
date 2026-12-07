@@ -465,6 +465,35 @@ class TmdbApi(
     companion object {
         const val BASE = "https://api.themoviedb.org/3"
         const val IMAGES = "https://image.tmdb.org/t/p"
+        const val API_HOST = "api.themoviedb.org"
+        const val IMAGE_HOST = "image.tmdb.org"
+
+        /**
+         * TMPlayer's own way to TMDB, for a network that does not let TMDB through ([TmdbRoute]): the
+         * web player's server (webapp/tmdb/handler.ts), which adds its own key. Injectable through
+         * [OnlineMetadata]'s `tmdbRoute`.
+         */
+        const val ROUTE = "https://web.tmplayer.org/tmdb"
+        const val ROUTE_HOST = "web.tmplayer.org"
+
+        /** The sizes and files the route's picture path takes (handler.ts `SIZES` and `FILE`). */
+        private val ROUTE_IMAGE = Regex("""w(92|154|185|300|342|500|780|1280)/[A-Za-z0-9_-]{8,64}\.(jpg|png|webp)""")
+
+        /**
+         * [url], a direct call to TMDB's API or picture host, as the same call on the route at
+         * [route]: the API's path and parameters with the key left out (the server adds its own),
+         * a picture's size and file. Null for anything the route does not carry.
+         */
+        fun routeUrl(url: String, route: String = ROUTE): String? = when {
+            url.startsWith("$BASE/") -> {
+                val path = url.removePrefix("$BASE/").substringBefore('?').substringBefore('#')
+                val query = url.substringAfter('?', "").substringBefore('#')
+                    .split('&').filter { it.isNotEmpty() && !it.startsWith("api_key=") }.joinToString("&")
+                if (path.isEmpty() || ".." in path || '%' in path) null else "$route/raw/3/$path" + if (query.isEmpty()) "" else "?$query"
+            }
+            url.startsWith("$IMAGES/") -> url.removePrefix("$IMAGES/").takeIf { ROUTE_IMAGE.matches(it) }?.let { "$route/img/$it" }
+            else -> null
+        }
 
         /**
          * About 40 requests a second per address is TMDB's ceiling. A screenful of titles is a
