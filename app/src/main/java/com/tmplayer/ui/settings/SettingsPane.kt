@@ -30,6 +30,8 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyListItemInfo
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.relocation.BringIntoViewRequester
+import androidx.compose.foundation.relocation.bringIntoViewRequester
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
@@ -49,6 +51,10 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.StrokeJoin
+import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.clipRect
 import androidx.compose.ui.focus.FocusDirection
 import androidx.compose.ui.focus.FocusRequester
@@ -66,6 +72,7 @@ import androidx.compose.ui.input.key.key
 import androidx.compose.ui.input.key.onKeyEvent
 import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.input.key.type
+import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalFocusManager
@@ -547,6 +554,9 @@ private fun RailItem(
 @Stable
 internal class SettingsDetailHolder {
     var text: String by mutableStateOf("")
+
+    /** The row whose words [text] is; plain, never state. */
+    var owner: Any? = null
 }
 
 /** Provided by the television's pane: its rows hand their description to it. Null elsewhere. */
@@ -560,12 +570,26 @@ internal val LocalSettingsDetail = staticCompositionLocalOf<SettingsDetailHolder
 internal fun Modifier.detailOnFocus(text: String): Modifier {
     val holder = LocalSettingsDetail.current ?: return this
     var focused by remember { mutableStateOf(false) }
-    // Written only while focused, and never cleared by a row losing it: the row that takes the
-    // remote next writes its own words, so the strip never flickers empty between two rows.
-    if (focused) LaunchedEffect(text) { holder.text = text }
+    val me = remember { Any() }
+    // Written only while focused. A row losing the remote clears its own words only, never another
+    // row's: the row that takes it writes its own in the same move (nothing flickers), and a control
+    // with no sentence of its own (While streaming, Sign out, Home's order) shows an empty strip,
+    // not the last row's words (Mi TV, 2026-12-07 and 2026-12-08).
+    if (focused) {
+        LaunchedEffect(text) {
+            holder.owner = me
+            holder.text = text
+        }
+    }
     return this.onFocusChanged { state ->
         focused = state.hasFocus
-        if (state.hasFocus) holder.text = text
+        if (state.hasFocus) {
+            holder.owner = me
+            holder.text = text
+        } else if (holder.owner === me) {
+            holder.owner = null
+            holder.text = ""
+        }
     }
 }
 
@@ -794,6 +818,32 @@ internal fun paneScrollDistance(offset: Float, size: Float, containerSize: Float
     return offset - target
 }
 
+/**
+ * For one item of the television's pane that holds several rows (Home's Order of rows): when the
+ * remote comes into it, the whole item is brought into view, not only the row it lands on. The
+ * pane leaves out an item an edge cuts ([wholeItemsOnly]), so Up onto the block's last row with its
+ * top above the list drew no focused row at all (TV pass 2, 2026-12-08). An item taller than the
+ * list is left to its rows: the pane draws such an item as it is.
+ */
+@OptIn(ExperimentalFoundationApi::class)
+@Composable
+internal fun Modifier.wholeWhenFocused(): Modifier {
+    val crumb = LocalSettingsBreadcrumb.current ?: return this
+    val requester = remember { BringIntoViewRequester() }
+    val scope = rememberCoroutineScope()
+    val height = remember { intArrayOf(0) }
+    return this
+        .bringIntoViewRequester(requester)
+        .onSizeChanged { height[0] = it.height }
+        .onFocusChanged { state ->
+            if (!state.hasFocus) return@onFocusChanged
+            val info = crumb.state?.layoutInfo ?: return@onFocusChanged
+            if (height[0] > info.viewportEndOffset - info.viewportStartOffset) return@onFocusChanged
+            // After the row's own request, which has already moved the list for the row.
+            scope.launch { val _ = runCatching { requester.bringIntoView() } }
+        }
+}
+
 /** The bring-into-view rule the pane's items give back to what they hold (see [PaneBringIntoView]); null outside the pane. */
 internal val LocalPaneItemSpec = staticCompositionLocalOf<BringIntoViewSpec?> { null }
 
@@ -811,7 +861,7 @@ internal fun OutsidePaneSpec(content: @Composable () -> Unit) {
  * header) is left out until the remote brings it in, rather than drawn cut or under a dark fade.
  * Read in the draw phase, so scrolling redraws and composes nothing.
  */
-internal fun Modifier.wholeItemsOnly(state: LazyListState): Modifier = drawWithContent {
+internal fun Modifier.wholeItemsOnly(state: LazyListState, more: Color): Modifier = drawWithContent {
     val info = state.layoutInfo
     val band = wholeItemsBand(info.visibleItemsInfo, info.viewportStartOffset, info.viewportEndOffset)
     val top = (band shr 32).toInt().toFloat()
@@ -821,13 +871,33 @@ internal fun Modifier.wholeItemsOnly(state: LazyListState): Modifier = drawWithC
     } else {
         clipRect(0f, top, size.width, bottom) { this@drawWithContent.drawContent() }
     }
+    // Rows left out below: a small chevron under the last one drawn says the page goes on (TV pass 2, Mi TV
+    // 2026-12-08: with the rail focused Playback showed 4 of 14 rows over an empty band, nothing hinting at more).
+    val room = size.height - bottom
+    if (state.canScrollForward && room >= MORE_ROOM.toPx()) {
+        val half = MORE_WIDTH.toPx() / 2f
+        val y = bottom + minOf(room / 2f, MORE_GAP.toPx()) - MORE_HEIGHT.toPx() / 2f
+        val path = Path().apply {
+            moveTo(size.width / 2f - half, y)
+            lineTo(size.width / 2f, y + MORE_HEIGHT.toPx())
+            lineTo(size.width / 2f + half, y)
+        }
+        drawPath(path, more, style = Stroke(width = MORE_STROKE.toPx(), cap = StrokeCap.Round, join = StrokeJoin.Round))
+    }
 }
+
+/** The pane's "more below" chevron: its size, its stroke, how far under the last row it sits and the room it needs. */
+private val MORE_WIDTH = 16.dp
+private val MORE_HEIGHT = 8.dp
+private val MORE_STROKE = 2.dp
+private val MORE_GAP = 16.dp
+private val MORE_ROOM = 28.dp
 
 /**
  * The band of the list that [wholeItemsOnly] draws, in the list's own pixels from its top, packed as
  * top in the high 32 bits and bottom in the low: from the foot of an item cut by the top edge to the
- * top of one cut by the bottom edge. An item taller than the list is drawn as it is, and so is
- * everything while no item is whole.
+ * top of one cut by the bottom edge, or of a section's heading whose first row that edge leaves out.
+ * An item taller than the list is drawn as it is, and so is everything while no item is whole.
  */
 internal fun wholeItemsBand(items: List<LazyListItemInfo>, viewportStart: Int, viewportEnd: Int): Long {
     val height = viewportEnd - viewportStart
@@ -838,6 +908,11 @@ internal fun wholeItemsBand(items: List<LazyListItemInfo>, viewportStart: Int, v
             ?.let { bottom = it.offset }
         items.lastOrNull { it.offset < viewportStart && it.offset + it.size > viewportStart && it.offset + it.size <= viewportEnd && it.size <= height }
             ?.let { top = it.offset + it.size }
+        // A section's heading left whole at the foot while its first row is not: left out with the row, so no
+        // heading stands alone at the strip (TV pass 2, Mi TV 2026-12-08: PRIVACY, ORDER OF ROWS). Not the only item.
+        val whole = items.filter { it.offset >= top && it.offset + it.size <= bottom }
+        val foot = whole.lastOrNull()
+        if (foot != null && foot.contentType === SectionBreak && whole.size > 1) bottom = foot.offset
     }
     return ((top - viewportStart).toLong() shl 32) or ((bottom - viewportStart).toLong() and 0xFFFFFFFFL)
 }

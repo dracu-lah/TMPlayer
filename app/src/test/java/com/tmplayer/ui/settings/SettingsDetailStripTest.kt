@@ -71,6 +71,9 @@ class SettingsDetailStripTest {
 
     private val descriptions = listOf("", "One short line.", long) + List(9) { "Row ${it + 3} says something." }
 
+    /** Rows with no sentence of their own: a control that never calls detailOnFocus. */
+    private var plain = emptySet<Int>()
+
     @After
     fun tearDown() = FormFactor.override(false)
 
@@ -108,7 +111,7 @@ class SettingsDetailStripTest {
                                         .fillMaxWidth()
                                         .height(56.dp)
                                         .then(if (index == 0) Modifier.focusRequester(landing) else Modifier)
-                                        .detailOnFocus(text)
+                                        .then(if (index in plain) Modifier else Modifier.detailOnFocus(text))
                                         .testTag("row$index")
                                         .focusable(),
                                 ) { Text("Row $index") }
@@ -156,6 +159,30 @@ class SettingsDetailStripTest {
         repeat(9) { down() }
         assertEquals("Row 11 says something.", stripText())
         assertEquals("a focus move recomposes the strip and never the page", before, pageCompositions)
+    }
+
+    @Test
+    fun `a row with no sentence of its own empties the strip instead of keeping the last row's`() {
+        // Mi TV, 2026-12-07 and 2026-12-08: While streaming showed Storage location's sentence, Sign out of Telegram
+        // Add account's, and Home's order rows Group versions'.
+        plain = setOf(2)
+        show()
+        rule.onNodeWithTag("row0").requestFocus()
+        rule.waitForIdle()
+        down()
+        assertEquals("One short line.", stripText())
+        down()
+        rule.onNodeWithTag("row2").assertIsFocused()
+        assertEquals("", stripText())
+        down()
+        assertEquals("Row 3 says something.", stripText())
+        // And back up through it: the plain row empties it again, the row above writes its own.
+        rule.onNode(isFocused()).performKeyInput { pressKey(Key.DirectionUp) }
+        rule.waitForIdle()
+        assertEquals("", stripText())
+        rule.onNode(isFocused()).performKeyInput { pressKey(Key.DirectionUp) }
+        rule.waitForIdle()
+        assertEquals("One short line.", stripText())
     }
 
     @Test
