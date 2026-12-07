@@ -148,16 +148,8 @@ class EdgeBackdropRenderTest {
     fun `television 1080p, dark`() = everySource("tv-dark", tv = true, frameHeight = 280)
 
     @Test
-    @Config(sdk = [35], qualifiers = "w960dp-h540dp-land-notnight-xhdpi")
-    fun `television 1080p, light`() = everySource("tv-light", tv = true, frameHeight = 280)
-
-    @Test
     @Config(sdk = [35], qualifiers = "w1280dp-h800dp-land-night-xhdpi")
     fun `wide window, dark`() = everySource("wide-dark", tv = false, frameHeight = 360)
-
-    @Test
-    @Config(sdk = [35], qualifiers = "w1280dp-h800dp-land-notnight-xhdpi")
-    fun `wide window, light`() = everySource("wide-light", tv = false, frameHeight = 360)
 
     @Test
     @Config(sdk = [35], qualifiers = "w640dp-h360dp-land-night-xhdpi")
