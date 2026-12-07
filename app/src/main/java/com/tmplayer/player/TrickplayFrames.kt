@@ -15,6 +15,7 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.io.File
@@ -135,16 +136,19 @@ class TrickplayFrames(
         if (job?.isActive == true || building?.isActive == true) return
         val duration = durationMs()
         val file = path() ?: return
-        if (duration <= 0) return
+        if (!PreviewFrames.buildableLength(duration)) return
         val done = complete()
         val size = sizeBytes()
-        val runs = Trickplay.merge(spans())
         val key = videoKey()
+        val raw = spans()
         building = scope.launch(worker) {
+            // Merged once, off the main thread, for the at most 121 slots looked at.
+            val runs = Trickplay.merge(raw)
             syncStored(key)
             val have = HashSet<Long>(stored).apply { addAll(cache.snapshot().keys) }
-            val slot = PreviewFrames.nextBuildSlot(playMs, duration, have) { Trickplay.covered(it, duration, size, runs, done) }
+            val slot = PreviewFrames.nextBuildSlot(playMs, duration, have) { done || Trickplay.coveredIn(it, duration, size, runs) }
                 ?: return@launch
+            ensureActive()
             frameAt(file, done, slot)?.let { keep(key, slot, it) }
         }
     }

@@ -23,6 +23,27 @@ object PreviewFrames {
     /** The most our own storyboard's frames take on the disk, every profile together. */
     const val DISK_CAP_BYTES = 20L * 1024 * 1024
 
+    /**
+     * How many slots either side of the playing one our own storyboard looks at, ten minutes each
+     * way: a length that is garbage (days, billions of milliseconds) never makes a walk of every slot.
+     */
+    const val BUILD_REACH_SLOTS = 60L
+
+    /** The lengths a video may have for our own storyboard: a second to a day. Anything else is not trusted. */
+    const val MIN_BUILD_DURATION_MS = 1_000L
+    const val MAX_BUILD_DURATION_MS = 24L * 60 * 60 * 1000
+
+    /** Whether [durationMs] is a length our own storyboard is built for. */
+    fun buildableLength(durationMs: Long): Boolean = durationMs in MIN_BUILD_DURATION_MS..MAX_BUILD_DURATION_MS
+
+    /**
+     * Whether a video's frames may be kept on the disk: only once Telegram has said it may be
+     * saved ([savable] true). A protected chat or message (content protection, "no forwards") and
+     * one not checked yet ([savable] null) keep their frames in memory only, the gate the app uses
+     * for downloads and Open in another app.
+     */
+    fun mayKeepOnDisk(savable: Boolean?): Boolean = savable == true
+
     /** How the card shows a frame a source answered with, or none. */
     fun face(frame: Held?): PreviewFace = when {
         frame == null -> PreviewFace.TimeOnly
@@ -97,19 +118,20 @@ object PreviewFrames {
      * ([decodes]), and only for a video of a known length (a live stream has no slots to fill).
      */
     fun buildsOwn(on: Boolean, tv: Boolean, memoryAllows: Boolean, durationMs: Long): Boolean =
-        decodes(on, tv, memoryAllows) && durationMs > 0
+        decodes(on, tv, memoryAllows) && buildableLength(durationMs)
 
     /**
      * The next slot of our own storyboard to make while the video plays at [playMs]: the playing
      * slot first, then outward from it, the later one first at each distance; only a slot whose
-     * bytes are here ([covered]) and that [have] lacks. Null when every covered slot is made, or
-     * the length is not known.
+     * bytes are here ([covered]) and that [have] lacks, no further than [BUILD_REACH_SLOTS] either
+     * way. Null when every such slot is made, or the length is not known or not believable
+     * ([buildableLength]): [covered] is asked at most 121 times whatever the length.
      */
     fun nextBuildSlot(playMs: Long, durationMs: Long, have: Set<Long>, covered: (Long) -> Boolean): Long? {
-        if (durationMs <= 0) return null
+        if (!buildableLength(durationMs)) return null
         val last = (durationMs - 1) / OWN_STEP_MS * OWN_STEP_MS
         val here = Trickplay.bucketMs(playMs.coerceIn(0, durationMs - 1))
-        val reach = maxOf(here, last - here) / OWN_STEP_MS
+        val reach = minOf(maxOf(here, last - here) / OWN_STEP_MS, BUILD_REACH_SLOTS)
         for (i in 0..reach) {
             for (slot in if (i == 0L) longArrayOf(here) else longArrayOf(here + i * OWN_STEP_MS, here - i * OWN_STEP_MS)) {
                 if (slot < 0 || slot > last || slot in have) continue

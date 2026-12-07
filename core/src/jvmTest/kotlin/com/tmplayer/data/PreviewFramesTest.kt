@@ -120,4 +120,46 @@ class PreviewFramesTest {
         assertTrue(asked.all { it in 0..599_999 })
         assertEquals(60, asked.size)
     }
+
+    // ---- security review (TP1): garbage lengths and span lists, protected videos --------------
+
+    @Test
+    fun `a garbage length builds nothing and a long one walks only sixty slots either way, fast`() {
+        for (bad in listOf(0L, -1L, -600_000L, Long.MIN_VALUE, Long.MAX_VALUE, 10L * 24 * 60 * 60 * 1000, 999L)) {
+            var asked = 0
+            assertNull("length $bad", PreviewFrames.nextBuildSlot(300_000, bad, emptySet()) { asked++; true })
+            assertEquals("length $bad asks nothing", 0, asked)
+            assertFalse(PreviewFrames.buildsOwn(on = true, tv = false, memoryAllows = true, durationMs = bad))
+        }
+        // Twenty hours, nothing here: at most 121 slots looked at, around the playing one.
+        val asked = mutableListOf<Long>()
+        val started = System.nanoTime()
+        assertNull(PreviewFrames.nextBuildSlot(36_000_000, 20L * 60 * 60 * 1000, emptySet()) { asked += it; false })
+        assertTrue("asked ${asked.size}", asked.size <= 121)
+        assertTrue(asked.all { kotlin.math.abs(it - 36_000_000) <= 600_000 })
+        assertTrue((System.nanoTime() - started) / 1_000_000 < 500)
+        assertTrue(PreviewFrames.buildableLength(1_000))
+        assertTrue(PreviewFrames.buildableLength(24L * 60 * 60 * 1000))
+    }
+
+    @Test
+    fun `a hundred thousand downloaded runs are merged once and walked in a small time budget`() {
+        val duration = 7_200_000L
+        val size = 4_000_000_000L
+        // Every other 20 kB of a 4 GB file, as a hostile or broken list of updates could say.
+        val runs = (0 until 100_000).map { Trickplay.Span(it * 40_000L, it * 40_000L + 20_000L) } + Trickplay.Span(0, Trickplay.HEAD_BYTES)
+        val started = System.nanoTime()
+        val merged = Trickplay.merge(runs)
+        val slot = PreviewFrames.nextBuildSlot(3_600_000, duration, emptySet()) { Trickplay.coveredIn(it, duration, size, merged) }
+        val tookMs = (System.nanoTime() - started) / 1_000_000
+        assertNull(slot)
+        assertTrue("took $tookMs ms", tookMs < 2_000)
+    }
+
+    @Test
+    fun `only a video Telegram says may be saved keeps frames on the disk`() {
+        assertTrue(PreviewFrames.mayKeepOnDisk(true))
+        assertFalse("protected", PreviewFrames.mayKeepOnDisk(false))
+        assertFalse("not checked yet", PreviewFrames.mayKeepOnDisk(null))
+    }
 }

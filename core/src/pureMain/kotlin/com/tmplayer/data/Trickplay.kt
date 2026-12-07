@@ -93,7 +93,15 @@ object Trickplay {
     ): Boolean {
         if (complete) return true
         if (durationMs <= 0 || sizeBytes <= 0) return false
-        val merged = merge(spans)
+        return coveredIn(positionMs, durationMs, sizeBytes, merge(spans))
+    }
+
+    /**
+     * [covered] for a file not yet complete, over spans already [merge]d: a walk of many slots
+     * (our own storyboard's) merges once rather than once a slot.
+     */
+    fun coveredIn(positionMs: Long, durationMs: Long, sizeBytes: Long, merged: List<Span>): Boolean {
+        if (durationMs <= 0 || sizeBytes <= 0) return false
         val head = minOf(HEAD_BYTES, sizeBytes)
         if (merged.none { it.start <= 0 && it.end >= head }) return false
         val bytesPerMs = sizeBytes.toDouble() / durationMs
