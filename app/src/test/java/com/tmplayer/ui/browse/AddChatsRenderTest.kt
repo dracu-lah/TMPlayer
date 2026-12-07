@@ -585,30 +585,30 @@ class AddChatsRenderTest {
 
     @Test
     @Config(sdk = [35], qualifiers = "w411dp-h891dp-port-night-xhdpi")
-    fun phoneInAddChatsAudit() = audit("phone", tvInAddChatsAudit = false, fontScale = 1f)
+    fun phoneInAddChatsAudit() = audit("phone", tv = false, fontScale = 1f)
 
     @Test
     @Config(sdk = [35], qualifiers = "w891dp-h411dp-land-night-xhdpi")
-    fun `phone on its side`() = audit("phone-landscape", tvInAddChatsAudit = false, fontScale = 1f)
+    fun `phone on its side`() = audit("phone-landscape", tv = false, fontScale = 1f)
 
     @Test
     @Config(sdk = [35], qualifiers = "w320dp-h640dp-port-night-xhdpi")
-    fun `smallest phoneInAddChatsAudit at a 200 percent font`() = audit("phone-large-font", tvInAddChatsAudit = false, fontScale = 2f)
+    fun `smallest phone at a 200 percent font`() = audit("phone-large-font", tv = false, fontScale = 2f)
 
     @Test
     @Config(sdk = [35], qualifiers = "w800dp-h1280dp-port-night-xhdpi")
-    fun tablet() = audit("tablet", tvInAddChatsAudit = false, fontScale = 1f)
+    fun tablet() = audit("tablet", tv = false, fontScale = 1f)
 
     @Test
     @Config(sdk = [35], qualifiers = "w673dp-h841dp-port-night-xhdpi")
-    fun `foldable opened out`() = audit("foldable", tvInAddChatsAudit = false, fontScale = 1f)
+    fun `foldable opened out`() = audit("foldable", tv = false, fontScale = 1f)
 
     @Test
     @Config(sdk = [28], qualifiers = "w960dp-h540dp-land-television-night-xhdpi")
-    fun tvInAddChatsAudit() = audit("tv", tvInAddChatsAudit = true, fontScale = 1f)
+    fun tvInAddChatsAudit() = audit("tv", tv = true, fontScale = 1f)
 
-    private fun audit(name: String, tvInAddChatsAudit: Boolean, fontScale: Float) {
-        FormFactor.override(tvInAddChatsAudit)
+    private fun audit(name: String, tv: Boolean, fontScale: Float) {
+        FormFactor.override(tv)
         val activity = Robolectric.buildActivity(ComponentActivity::class.java).setup().get()
         val model = AddChatsViewModel(counts = null, write = {})
         activity.setContent {
@@ -643,7 +643,7 @@ class AddChatsRenderTest {
         val problems = mutableListOf<String>()
         // What a viewer needs on the first screen: leaving, finding, choosing, finishing.
         val must = buildList<Pair<String, String>> {
-            if (!tvInAddChatsAudit) add("Back" to "Back")
+            if (!tv) add("Back" to "Back")
             // Saved Messages is ticked for a fresh start (HX86), so Done is Done and one chat is chosen.
             add("Done" to "Done")
             add("count" to "1 chat chosen")
@@ -654,7 +654,7 @@ class AddChatsRenderTest {
             add("scope Archived" to "Archived")
             add("folder Films" to "Films")
             add("folder Family" to "Family")
-            // The phoneInAddChatsAudit's field has a placeholder of this name, the television's rail an entry.
+            // The phone's field has a placeholder of this name, the television's rail an entry.
             add("search" to "Search")
         }
         val checked = mutableListOf<Pair<String, SemanticsNode>>()
@@ -677,7 +677,7 @@ class AddChatsRenderTest {
                 }
             }
             // A chip scrolled out of the bar has no visible box to measure.
-            if (!tvInAddChatsAudit && node.config.getOrNull(SemanticsActions.OnClick) != null && !(scrolls && r.height <= 0f)) {
+            if (!tv && node.config.getOrNull(SemanticsActions.OnClick) != null && !(scrolls && r.height <= 0f)) {
                 // A scrolling bar's chip may be cut by the window at its end: its height counts, not its visible width.
                 val smallest = (if (scrolls) r.height else minOf(r.width, r.height)) / density
                 if (smallest < MIN_TARGET_DP) problems += "$label is ${"%.0f".format(smallest)} dp across, under $MIN_TARGET_DP dp"
@@ -690,13 +690,13 @@ class AddChatsRenderTest {
             val b = bars[j].second.boundsInRoot
             if (a.overlaps(b)) problems += "${bars[i].first} and ${bars[j].first} overlap ($a, $b)"
         }
-        // A whole chat row is on the first screen, above the foot (not at the largest font on the smallest phoneInAddChatsAudit, where the header alone is a screen).
+        // A whole chat row is on the first screen, above the foot (not at the largest font on the smallest phone, where the header alone is a screen).
         if (fontScale <= 1f) {
             val row = find("Saved Messages", clickable = false)
             val foot = checked.firstOrNull { it.first == "Done" }?.second
             val rowBox = row?.boundsInRoot
             if (rowBox == null) problems += "no chat row on the first screen"
-            else if (!tvInAddChatsAudit && foot != null && rowBox.bottom > foot.boundsInRoot.top) problems += "the first chat row $rowBox is under the foot"
+            else if (!tv && foot != null && rowBox.bottom > foot.boundsInRoot.top) problems += "the first chat row $rowBox is under the foot"
         }
         println("AUDIT| $name: ${all.count { it.config.getOrNull(SemanticsActions.OnClick) != null }} pressable controls, problems: $problems")
         assertTrue("$name: ${problems.joinToString("; ")}", problems.isEmpty())
@@ -811,7 +811,7 @@ class AddChatsRenderTest {
 
     @Test
     @Config(sdk = [35], qualifiers = "w411dp-h891dp-port-night-xxhdpi")
-    fun `the phone shows the cross over typed addChatsClearWords and it empties them`() {
+    fun `the phone shows the cross over typed words and it empties them`() {
         val model = AddChatsViewModel(counts = null, write = {})
         model.type("harb")
         val activity = open(tv = false, model)
@@ -826,7 +826,7 @@ class AddChatsRenderTest {
 
     @Test
     @Config(sdk = [35], qualifiers = "w411dp-h891dp-port-night-xxhdpi")
-    fun `Back on the phone clears the addChatsClearWords before it closes`() {
+    fun `Back on the phone clears the words before it closes`() {
         val model = AddChatsViewModel(counts = null, write = {})
         model.type("harb")
         var closed = 0

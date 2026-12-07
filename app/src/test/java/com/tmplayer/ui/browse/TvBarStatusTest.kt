@@ -495,7 +495,7 @@ class TvBarStatusTest {
     }
 
     @Test
-    fun `at 960 x 540 the standing sync is in Home's tvSyncStandingBar then folds into the avatar's dot`() = tvSyncStandingHome()
+    fun `at 960 x 540 the standing sync is in Home's bar then folds into the avatar's dot`() = tvSyncStandingHome()
 
     @Test
     fun `at 960 x 540 the standing sync never shows on Chats`() { place = "Chats"; neverElsewhere() }
@@ -542,7 +542,7 @@ class TvBarStatusTest {
 
     @Test
     @Config(sdk = [35], qualifiers = "w960dp-h540dp-land-television-night-xhdpi")
-    fun `at 1920 x 1080 the standing sync is in Home's tvSyncStandingBar then folds into the avatar's dot`() = tvSyncStandingHome()
+    fun `at 1920 x 1080 the standing sync is in Home's bar then folds into the avatar's dot`() = tvSyncStandingHome()
 
     @Test
     @Config(sdk = [35], qualifiers = "w960dp-h540dp-land-television-night-xhdpi")

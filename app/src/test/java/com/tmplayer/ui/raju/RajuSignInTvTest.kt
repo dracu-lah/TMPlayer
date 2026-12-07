@@ -204,7 +204,7 @@ class RajuSignInTvTest {
         has("Your phone number")
         has("Telegram will send a code to the account this number belongs to.")
         has("Send me a code")
-        // The "unofficial app" line sits in MainActivity's footer under every rajuSignInPhonePane, not in LoginScreen.
+        // The "unofficial app" line sits in MainActivity's footer under every pane, not in LoginScreen.
         has("Scan a QR code instead")
         RajuPass.shot(rule, "phone-signin-1-number")
         thumbs()
