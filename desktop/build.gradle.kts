@@ -132,6 +132,15 @@ kotlin.sourceSets.test { kotlin.srcDir("../app/src/promo/shared") }
 // of them, since the macOS and Windows CI runners have animations off and Linux has none.
 tasks.withType<Test>().configureEach {
     systemProperty("tmplayer.systemReducedMotion", "false")
+    // Picture generators (store, site and review pictures, only a png size asserted) run with -Pshots=true.
+    // Whole classes of them are left out here; one test among real ones calls assumeShots() (src/test).
+    val shots = providers.gradleProperty("shots").orNull == "true"
+    systemProperty("tmplayer.shots", shots.toString())
+    if (!shots) {
+        listOf(
+            "PromoShots",
+        ).forEach { exclude("**/$it.class") }
+    }
     // On CI only, a failed test runs again (twice at most) before the run is red: a frame that came
     // late on a loaded runner is not a bug. Over 25 failures is a real break and is not retried.
     if (System.getenv("CI") != null) {

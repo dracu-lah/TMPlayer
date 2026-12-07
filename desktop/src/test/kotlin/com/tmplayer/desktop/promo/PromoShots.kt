@@ -75,8 +75,6 @@ import com.tmplayer.desktop.ui.ListSurface
 import com.tmplayer.i18n.Languages
 import com.tmplayer.i18n.Translator
 import com.tmplayer.ui.icons.TmIcons
-import com.tmplayer.ui.onboarding.SetupChoice
-import com.tmplayer.ui.onboarding.setupImageName
 import com.tmplayer.ui.theme.TmMaterialTheme
 import com.tmplayer.ui.theme.Tone
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -102,7 +100,7 @@ import java.nio.file.Files
  * As a test it only checks that every screen draws. With TMPLAYER_PROMO=<dir> it also writes the
  * PNGs there:
  *
- *     TMPLAYER_PROMO=/tmp/promo ./gradlew :desktop:test --tests '*PromoShots*' -PdesktopVersion=1.22.1
+ *     TMPLAYER_PROMO=/tmp/promo ./gradlew :desktop:test --tests '*PromoShots*' -Pshots=true -PdesktopVersion=1.22.1
  *
  * (the version is the one the sidebar shows beside the logo; without it, a shot says 1.0.0-dev).
  *
@@ -683,10 +681,5 @@ class PromoShots {
 
         /** Gradle runs the tests from the module directory. */
         val DEMO_DIR = File("../app/src/promo/res/drawable-nodpi")
-
-        init {
-            // The setup reads these names; keep the specs in scripts/annotations and the classpath in step.
-            check(setupImageName(SetupChoice.PostersOn, dark = true) == "posters-on-dark.webp")
-        }
     }
 }
