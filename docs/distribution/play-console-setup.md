@@ -9,10 +9,13 @@ confirmed against the console on the day of writing.
 
 ## What the Play build sells (and what it does not)
 
-- **One in-app product**, id `supporter`, a one-time, non-consumable product. It locks nothing:
-  every feature stays free in every build. A buyer gets a thank-you screen and a small Supporter
-  badge on their profile and in About. The price is Play's: the app shows Play's own formatted
-  price in the buyer's currency and has no price in code.
+- **Four sponsor steps and one grandfathered product** (S5, owner 2026-12-07): `supporter_49`,
+  `supporter_99`, `supporter_199` and `supporter_499` are one-time products the app consumes, so a
+  Supporter can give again any number of times; `supporter`, the earlier one-time product, is kept
+  only so whoever bought it keeps the badge (the app restores it and never sells it again). None
+  of them locks anything: every feature stays free in every build. A buyer gets a thank-you screen
+  and a small Supporter badge on their profile and in About. The prices are Play's: the app shows
+  Play's own formatted price in the buyer's currency for each step and has no price in code.
 - **Telegram's sponsored messages stay on for everyone, Supporters included.** The user asked
   (2026-12-05) for Supporter to hide them. Telegram's API terms 3.3 say an app that shows channel
   content "must include support for official sponsored messages" and "may not interfere with this
@@ -22,7 +25,7 @@ confirmed against the console on the day of writing.
   Premium, decided by Telegram's servers, not by TMPlayer.
 - **Nothing to buy anywhere else.** The GitHub, F-Droid and preview builds have no billing
   library, no `com.android.vending.BILLING` permission and no Supporter row
-  (`StoreBillingFlavorTest`); their Buy Me a Coffee and UPI support stays as it is. The Play build
+  (`ManifestCrashGuardsTest`); their Buy Me a Coffee and UPI support stays as it is. The Play build
   has no donation links (`SUPPORT_LINKS` false).
 
 ## Order of work
@@ -67,26 +70,49 @@ bundletool dump manifest --bundle app/build/outputs/bundle/release/app-release.a
   list of testers (you, plus the licence testers of step 4) and open the opt-in link on each tester
   device.
 
-### 3. Create the in-app product `supporter`
+### 3. Create the sponsor products
 
-Monetize with Play, Products, One-time products, Create one-time product:
+Monetize with Play, Products, One-time products, Create one-time product, once for each row. The
+ids are permanent: Play never lets an id be used again, and the app asks for exactly these.
+
+| Product ID | Name | Kind in the app | India price |
+| --- | --- | --- | --- |
+| `supporter_49` | `Sponsor TMPlayer` | consumable step | ₹49, if the console allows it (see the floor below) |
+| `supporter_99` | `Sponsor TMPlayer` | consumable step, the default on the slider | ₹99 |
+| `supporter_199` | `Sponsor TMPlayer` | consumable step | ₹199 |
+| `supporter_499` | `Sponsor TMPlayer` | consumable step | ₹499 |
+| `supporter` | `Supporter` | grandfathered, non-consumable, never sold again | leave as it is |
+
+For each of the four steps (the name carries no amount: Play's sheet shows its own price in the
+buyer's currency beside it, and outside India that is not a rupee number):
 
 | Field | Value |
 | --- | --- |
-| Product ID | `supporter` (fixed forever; the app asks for exactly this id) |
-| Name | `Supporter` |
 | Description | `A one-time thank you to the developer. Nothing is locked: every feature stays free. You get a small Supporter badge.` |
 | Tax and compliance | Digital content, not a subscription; leave "this is a donation" unticked unless the console's category list has an exact fit (check) |
-| Purchase option | One "Buy" option, non-consumable (the app never consumes it), not limited in quantity |
-| Base price | Set it in your own currency, for example the INR price below, and let Play convert the rest |
-| India price | Override India to a round local price (for example ₹89 or ₹99; pick what you want; Play shows the allowed range) |
-| Other countries | Review Play's converted prices once; round the large markets if you like |
+| Purchase option | One "Buy" option, no limited quantity. The console has no consumable switch: the app makes a step consumable by consuming it after the thank-you screen, which is what lets the same step be bought again |
+| Base price | Set it in INR as in the table and let Play convert the rest |
+| Other countries | Review Play's converted prices once; round the large markets if you like. Outside India the app shows Play's local price for each step |
+
+- **INR floor (check, not verified):** Play has a lowest price per country. When the console
+  refuses ₹49 for India, set `supporter_49` to the lowest price it allows, or leave it inactive:
+  the app then shows that step as not offered and keeps the others.
+- **The legacy `supporter`:** if it was created and sold before, keep it as it is: the app still
+  restores it on every start and after a reinstall, and a refund of it removes the badge. If it
+  was never created, do not create it now.
+- **What a consumed step means:** Play stops listing a consumed purchase, so the badge from a step
+  is a record on that device only. It does not come back after a reinstall or on another device,
+  and a refund of a step cannot be seen by the app (nothing is locked, so nothing needs taking
+  back). Only `supporter` restores.
 
 Then **Activate** the purchase option and the product. A product that is not active is answered as
-"not offered" and the app says "Google Play is not offering the Supporter purchase right now".
+"not offered": a step without a price is drawn as not offered, and with no step offered the app
+says "Google Play is not offering the Supporter purchase right now".
 
 Wording rules for the name and description (and any promo): "thank you", "one-time", "nothing is
-locked"; never "premium", "unlock", "ad-free", "remove ads", "limited", or a countdown.
+locked"; never "premium", "unlock", "ad-free", "remove ads", "limited", or a countdown. No word
+about UPI, GPay, Buy Me a Coffee or any outside way to pay anywhere in the Play build or its
+listing: Play allows only its own billing for this.
 
 ### 4. Licence testers and test cards
 
@@ -103,11 +129,15 @@ locked"; never "premium", "unlock", "ad-free", "remove ads", "limited", or a cou
      grants nothing; when Play approves, the row turns into the Supporter state (the thank-you
      opens if TMPlayer is open on Settings).
    - **Slow test card, declines after a few minutes**: back to the price.
-4. Refund test: Order management (in the console), find the test order, Refund, tick "Remove
-   entitlement". On the next start or return to the app the badge goes.
-5. Test purchases are free and Play cancels them after a few minutes to days; buy again after
+4. Give twice: buy the same step again after the thank-you closed; Play's sheet opens again (the
+   first purchase was consumed). Close the app while the thank-you is open, start it again: no
+   second thank-you, and the step can be bought again.
+5. Refund test: Order management (in the console), find the test order, Refund, tick "Remove
+   entitlement". For the legacy `supporter`, the badge goes on the next start or return to the
+   app. For a step, the badge stays (a consumed purchase cannot be checked).
+6. Test purchases are free and Play cancels them after a few minutes to days; buy again after
    that, or refund as above to test again sooner.
-6. TV: install the internal test on a Google TV or Android TV with Play, press the Supporter row
+7. TV: install the internal test on a Google TV or Android TV with Play, press the Supporter row
    with OK, and check that Play's sheet works with the remote. A TV without Play never shows the row.
 
 No emulator purchase is possible without a Google account signed in to the Play Store app in the
@@ -189,8 +219,9 @@ both before every submission. "Collected" means it leaves the device.
 - **Not collected:** personal info, financial info, location, contacts, messages, files, audio,
   calendar, device or other IDs, web history, search history.
 - **Financial info / purchase history: not collected by the app.** Google Play takes the payment
-  and keeps the purchase; TMPlayer asks Play on the device whether this account owns `supporter`
-  and keeps only a local flag (owned, pending, when Play last said so) in its private storage,
+  and keeps the purchase; TMPlayer asks Play on the device which sponsor products this account
+  holds and keeps only a local record (the legacy purchase owned, a step given, pending, when Play
+  last said so, the date the badge started) in its private storage,
   out of every backup, never sent anywhere. Play's own handling of payments is Google's, under
   Google's privacy policy; check the form's help text on Play Billing when you fill it in.
 - **Processed ephemerally:** No (crash reports up to 90 days, uploads 30 days).
@@ -227,7 +258,7 @@ changelog. Run the release cadence guard first (`gh release list --limit 10`,
 - [ ] App created as `TMPlayer`, free, Play App Signing set, upload key noted
 - [ ] AAB built with `-PtmPlay=true`, 16 KB check passed, manifest shows BILLING, targetSdk 36, no REQUEST_INSTALL_PACKAGES
 - [ ] Internal testing release uploaded, testers opted in
-- [ ] One-time product `supporter` created with the name and description above, India price set, activated
+- [ ] One-time products `supporter_49`, `supporter_99`, `supporter_199`, `supporter_499` created with the names and description above, INR floor checked, India prices set, activated; `supporter` left as it is
 - [ ] Licence testers added; approve, decline, slow approve and refund tested on a phone
 - [ ] Supporter row and Play's sheet tested on a TV with Play by remote
 - [ ] A device or TV without Play shows no Supporter row and no error

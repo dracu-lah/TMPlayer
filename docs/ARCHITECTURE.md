@@ -374,7 +374,9 @@ the Play build and drops the GitHub-only switches (`SettingsNeed.UpdateFeed`).
 
 ### The Supporter purchase (Google Play build only, T10b)
 
-One one-time, non-consumable product, `supporter`, that locks nothing: a thank-you and a badge.
+Four consumable sponsor steps (`supporter_49`, `supporter_99`, `supporter_199`, `supporter_499`,
+bought any number of times) and the grandfathered non-consumable `supporter` (restored, never sold
+again). They lock nothing: a thank-you and a badge.
 Telegram's sponsored messages stay on for everyone (API terms 3.3). The layers:
 
 - `Entitlements` (`core/pureMain`): the live `SupporterStatus` (None, Pending, Supporter), None by
@@ -384,13 +386,15 @@ Telegram's sponsored messages stay on for everyone (API terms 3.3). The layers:
   in `noBackupFilesDir` (`SupporterRecordFile`), never synced or backed up, trusted for 7 days
   while Play cannot be asked; garbage reads as none (`GarbageInputTest`).
 - `SupporterBilling` (`core/commonMain`): the rules over a `BillingPort` (connect with doubling
-  retries, the price, restore, acknowledge on grant and on every start, Pending never granted,
-  a refund or revoke removes it, the thank-you only for a purchase made in this run). Held by
+  retries, every step's price in one ask, restore, acknowledge on grant and on every start, a
+  step consumed only after its thank-you or on the next start, Pending never granted, a refund or
+  revoke removes only the legacy purchase, a step is a local honour badge with a since date that
+  a reinstall does not bring back, the thank-you only for a purchase made in this run). Held by
   `SupporterBillingTest` with `FakeBilling`.
 - `StoreBilling` (`app/.../data/StoreBilling.kt`, on `Store.billing`): `PortStoreBilling` with
   `PlayBillingPort` (`app/src/playlib`, Play Billing, created by `createStoreBilling` in `src/play`)
   in the Play build; `NoStoreBilling` in every other, which has no billing library and no BILLING
-  permission (`StoreBillingFlavorTest`). MainActivity attaches itself for Play's sheet and asks
+  permission (`ManifestCrashGuardsTest`, which also scans the shipped sources for billing classes). MainActivity attaches itself for Play's sheet and asks
   again on resume.
 - The Settings row (About page, `SettingsNeed.StoreBilling`, `supporterRowModel`) and
   `SupporterThanks` (phone dialog, TV floating panel with Close focused). The row is drawn only
