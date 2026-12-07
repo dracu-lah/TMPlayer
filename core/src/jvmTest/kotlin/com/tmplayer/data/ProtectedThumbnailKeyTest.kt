@@ -76,6 +76,36 @@ class ProtectedThumbnailKeyTest {
         assertEquals(21, item.thumbnailFileId)
     }
 
+    /**
+     * TV pass 2 (2026-12-08) suspected the protected-content getter emptied every key on Home, so
+     * no cold start drew from the disk. It does not: an ordinary video's key survives the mapper
+     * and a whole saved Home written and read back (another client, so no file ids), and the copy
+     * kept under it is found by the read-back item.
+     */
+    @Test
+    fun `an ordinary video keeps its key through a whole saved Home and finds its kept copy`() {
+        val mapped = MediaMapper.fromMessage(message(canBeSaved = true, clip()), chatProtected = false)!!
+        assertEquals(true, mapped.canBeSaved)
+        HomeThumbs.keep(mapped.thumbnailKey, png())
+        val text = HomeCache.encode(HomeCache.Snapshot(mapOf(7L to listOf(mapped)), listOf(mapped), emptySet(), mapOf("a" to mapped), 1L))
+        // Read by the next process: Telegram's file ids are another client's and are dropped.
+        val back = HomeCache.decode(text.replace("\"ids\":\"${FileIdScope.token}\"", "\"ids\":\"another\""))!!
+        for (item in listOf(back.loaded.getValue(7L).single(), back.recent!!.single(), back.art.getValue("a"))) {
+            assertEquals(0, item.thumbnailFileId)
+            assertEquals(KEY, item.thumbnailKey)
+            assertNotNull(HomeThumbs.find(item.thumbnailKey))
+        }
+    }
+
+    @Test
+    fun `a protected video has no key after a saved Home round trip either`() {
+        val mapped = MediaMapper.fromMessage(message(canBeSaved = true, clip()), chatProtected = true)!!
+        val back = HomeCache.decode(HomeCache.encode(HomeCache.Snapshot(mapOf(7L to listOf(mapped)), null, emptySet(), emptyMap(), 1L)))!!
+        val item = back.loaded.getValue(7L).single()
+        assertEquals(false, item.canBeSaved)
+        assertEquals("", item.thumbnailKey)
+    }
+
     @Test
     fun `a protected message has no picture key, by its own flag or by its chat`() {
         assertEquals("", MediaMapper.fromMessage(message(canBeSaved = false, clip()))!!.thumbnailKey)
