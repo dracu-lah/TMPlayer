@@ -303,6 +303,21 @@ object MediaName {
             if (normalised.isEmpty()) return Read(ParsedName("", null, extra = extraOf(leadingExtra.value)), "")
         }
 
+        // "snake (4)", "Download(5)": the counter a browser or a second save adds, not the video's.
+        COPY_COUNTER.find(normalised)?.takeIf { match -> normalised.substring(0, match.range.first).any { it.isLetter() } }
+            ?.let { normalised = normalised.substring(0, it.range.first).trimEnd() }
+
+        // "1965 - Le Bambole": a collection kept in year order names each video by its year first.
+        if (depth < MAX_CODE_DEPTH) {
+            val yearFirst = yearFirst(stripped, normalised, maxYear)
+            if (yearFirst != null) {
+                val inner = read(yearFirst.second, maxYear, depth + 1).parsed
+                if (inner.title.isNotBlank() && inner.year == null && !inner.isSeries && inner.extra == null && inner.part == null) {
+                    return Read(inner.copy(year = yearFirst.first), whole = clean(normalised))
+                }
+            }
+        }
+
         // A daily show or a match is numbered by the day it aired, "Show 2024.10.14 720p".
         val date = findAirDate(normalised)
         val episode = if (date == null) findEpisode(normalised, fansub = GROUP_TAG.containsMatchIn(text)) else null
@@ -363,6 +378,25 @@ object MediaName {
             ),
             whole = clean(normalised),
         )
+    }
+
+    /**
+     * The year and the rest of the name for "1965 - Le Bambole" ([normalised], separators as spaces)
+     * and "1968_Riusciranno_i_nostri_eroi_a_ritrovare" ([stripped], with its underscores): a year, then
+     * a dash or an underscore, then words. The dash needs only a word after it; the underscore at
+     * least three, because "2012 Doomsday" and "1917 Home Front" are titles. Null for any other name,
+     * and for a year outside the range a release can have.
+     */
+    private fun yearFirst(stripped: String, normalised: String, maxYear: Int): Pair<Int, String>? {
+        val dashed = YEAR_DASH_TITLE.find(normalised)
+        if (dashed != null) {
+            val year = dashed.groupValues[1].toIntOrNull()?.takeIf { it in MIN_YEAR..maxYear } ?: return null
+            return year to normalised.substring(dashed.range.last + 1)
+        }
+        val underscored = YEAR_UNDERSCORE_TITLE.find(stripped) ?: return null
+        val year = underscored.groupValues[1].toIntOrNull()?.takeIf { it in MIN_YEAR..maxYear } ?: return null
+        val rest = stripped.substring(underscored.range.last + 1)
+        return if (rest.count { it == '_' } >= 2) year to rest else null
     }
 
     /**
@@ -820,15 +854,67 @@ object MediaName {
             }
         }
         // A fansub group's tag, "[SubsPlease] Show - 02", is a signature in brackets.
-        val unsigned = withoutSymbols.replace(GROUP_TAG, "")
-        return unsigned
-            .replace(HANDLE) {
-                handleOf(it.value, unsigned.substring(0, it.range.first), unsigned.substring(it.range.last + 1))
-            }
-            .replace(SITE, " ")
+        val folded = foldedLetters(withoutSymbols)
+        val afterTag = folded.replace(GROUP_TAG, "")
+        // "[BonoboSubs][4k] Show": a second bracket that only says the picture is part of the signature.
+        val unsigned = if (afterTag.length != folded.length) afterTag.replace(QUALITY_TAG, "") else afterTag
+        val unhandled = unsigned.replace(HANDLE) {
+            handleOf(it.value, unsigned.substring(0, it.range.first), unsigned.substring(it.range.last + 1))
+        }
+        return unhandled
+            .replace(SITE) { if (isSite(it, unhandled)) " " else it.value }
             // Whatever the signature was attached with, once it is gone.
             .trimStart { it.isWhitespace() || it in TRIM_CHARS || it == '*' }
             .replace(LEADING_RELEASE_TAG, "")
+            .replace(LEADING_CHANNEL_TAG, "")
+    }
+
+    /**
+     * Whether [match] of [SITE] in [text] is a tracker's address and not words of the title joined by
+     * dots: "Despicable.Me.4", "Letters.to.Juliet", "Rifle.Club.2024", "x264.Org.Auds" all hold a
+     * label, a dot and a short word that is also a domain ending. A signature stands apart from the
+     * title (in brackets, after a dash, or at the end of the name), so a match run into the words
+     * on either side by a dot or an underscore is title text; so is one that is the whole name. A
+     * "www." and an ending that no word of a title is (".com", ".cc", ".ws") settle it either way.
+     */
+    private fun isSite(match: MatchResult, text: String): Boolean {
+        val value = match.value
+        if (value.startsWith("www.", ignoreCase = true)) return true
+        if (value.substringAfterLast('.').lowercase() !in WORD_ENDINGS) return true
+        fun joined(separatorAt: Int, wordAt: Int): Boolean =
+            text.getOrNull(separatorAt).let { it == '.' || it == '_' } && text.getOrNull(wordAt)?.isLetterOrDigit() == true
+        if (joined(match.range.first - 1, match.range.first - 2) || joined(match.range.last + 1, match.range.last + 2)) return false
+        return text.removeRange(match.range).any { it.isLetterOrDigit() }
+    }
+
+    /**
+     * Mathematical alphanumerics (U+1D400 to U+1D7FF: "𝙰𝚜𝙷", "𝐇𝐞𝐥𝐥𝐨") as the plain letters and digits
+     * they are drawn from, so a styled name reads, matches and searches like the plain one.
+     */
+    private fun foldedLetters(name: String): String {
+        if (name.none { it.isHighSurrogate() }) return name
+        return buildString(name.length) {
+            var i = 0
+            while (i < name.length) {
+                val code = name.codePointAtIndex(i)
+                val plain = plainOfStyled(code)
+                if (plain != null) append(plain) else appendCodePointValue(code)
+                i += charCountOf(code)
+            }
+        }
+    }
+
+    /** The ASCII letter or digit a mathematical alphanumeric code stands for, or null for any other code. */
+    private fun plainOfStyled(code: Int): Char? {
+        if (code !in 0x1D400..0x1D7FF) return null
+        if (code >= 0x1D7CE) return '0' + (code - 0x1D7CE) % 10
+        // The Greek styles and the dotless i and j between the two runs are not Latin letters.
+        if (code > 0x1D6A3) return null
+        // Each style is 52 letters, capitals then small, in blocks of 52 from U+1D400; a few code
+        // points of italic, script, fraktur and double struck sit in the Letterlike block instead
+        // and are left as they are.
+        val offset = (code - 0x1D400) % 52
+        return if (offset < 26) 'A' + offset else 'a' + (offset - 26)
     }
 
     /**
@@ -904,7 +990,11 @@ object MediaName {
             // "@Cinemahub182_Tamil_HQ_HDRip" is Tamil, and it is what tells "Idiot" of 2022 in Tamil from
             // the Czech one of the same year (a Tamil Idiot showed the Czech poster).
             val language = words.size > 1 && words[1].lowercase() in LANGUAGE_CODES
-            val rest = words.drop(if (language) 1 else 2)
+            // "@CC_Kaattu_2017_Malayalam": a short handle ("@CC") is one word, so the word before the
+            // year is the title's, not a second word of the handle.
+            val oneWordTitle = !language && words.size > 2 && words[0].length <= 3 &&
+                words[1].lowercase() !in CHANNEL_WORDS && (BARE_YEAR.matches(words[2]) || TAGS.matches(words[2]))
+            val rest = words.drop(if (language || oneWordTitle) 1 else 2)
             return if (rest.isNotEmpty()) " " + rest.joinToString(" ") else " "
         }
         if (words.size < 2) return " "
@@ -923,10 +1013,46 @@ object MediaName {
 
     private fun clean(raw: String): String =
         // An unterminated "(" is what is left when the title is cut at a bracketed year.
-        collapsedSpaces(raw.trim { it.isWhitespace() || it in TRIM_CHARS })
+        collapsedSpaces(trimmedOutside(raw))
             // A leading star is decoration ("*SAW X"); a leading # can be a real title ("#Alive") and stays.
             .trimStart { it == '*' || it.isWhitespace() }
             .trim()
+
+    /**
+     * [raw] without the separators and brackets at its ends, except a bracket that has its partner
+     * inside the text: "Hum Tum (Bobby) (" keeps "(Bobby)" whole, where cutting every bracket off
+     * left "Hum Tum (Bobby" and "[Krishna" for a search to choke on.
+     */
+    private fun trimmedOutside(raw: String): String {
+        if (raw.none { it == '(' || it == '[' || it == '{' || it in CLOSING }) return raw.trim { it.isWhitespace() || it in TRIM_CHARS }
+        var start = 0
+        var end = raw.length
+        while (start < end && (raw[start].isWhitespace() || raw[start] in TRIM_CHARS) && !closedLater(raw, start, end)) start++
+        while (end > start && (raw[end - 1].isWhitespace() || raw[end - 1] in TRIM_CHARS) && !openedEarlier(raw, start, end - 1)) end--
+        return raw.substring(start, end)
+    }
+
+    /** Whether the opening bracket at [at] is closed before [end]. False for any other character. */
+    private fun closedLater(text: String, at: Int, end: Int): Boolean {
+        val open = text[at]
+        val close = when (open) { '(' -> ')'; '[' -> ']'; '{' -> '}'; else -> return false }
+        var depth = 0
+        for (i in at until end) {
+            if (text[i] == open) depth++ else if (text[i] == close && --depth == 0) return true
+        }
+        return false
+    }
+
+    /** Whether the closing bracket at [at] closes one opened from [start]. False for any other character. */
+    private fun openedEarlier(text: String, start: Int, at: Int): Boolean {
+        val close = text[at]
+        val open = when (close) { ')' -> '('; ']' -> '['; '}' -> '{'; else -> return false }
+        var depth = 0
+        for (i in at downTo start) {
+            if (text[i] == close) depth++ else if (text[i] == open && --depth == 0) return true
+        }
+        return false
+    }
 
     /**
      * [text] with each run of dots and underscores a space and each run of whitespace one space,
@@ -1055,7 +1181,7 @@ object MediaName {
      */
     private val HARD_TAGS = Regex(
         """\b(""" + listOf(
-            "\\d{3,4}[pi]", "4k", "uhd", "2160p",
+            "\\d{3,4}[pi]", "\\d{3,4}x\\d{3,4}", "4k", "uhd", "2160p",
             "bluray", "blu-ray", "bdrip", "brrip", "bdremux", "remux", "web-?rip", "web-?dl",
             "webrip", "hdrip", "hdtvrip", "dvdrip", "dvdr", "hdtv", "pdtv", "vodrip", "ds4k",
             "x264", "x265", "h ?264", "h ?265", "hevc", "xvid", "divx", "10bit", "8bit", "hdr10\\+?",
@@ -1139,8 +1265,27 @@ object MediaName {
         RegexOption.IGNORE_CASE,
     )
 
+    /** "1965 - Le Bambole": a year, a spaced dash, then a word. */
+    private val YEAR_DASH_TITLE = Regex("""^((?:19|20)\d{2})\s+[-\u2013]\s+(?=\p{L})""")
+
+    /** "1968_Le_Bambole": a year, an underscore, then a letter. */
+    private val YEAR_UNDERSCORE_TITLE = Regex("""^((?:19|20)\d{2})_(?=\p{L})""")
+
+    /** " (2)" or "(5)" at the very end: a copy's number, one to three digits (a year has four). */
+    private val COPY_COUNTER = Regex("""\s*\(\d{1,3}\)$""")
+
+    /** The domain endings that are also English words, so a title can end its dotted words with one. */
+    private val WORD_ENDINGS = setOf("to", "me", "org", "net", "club", "top", "link", "info", "site")
+
+    /** "[4k]" or "[1080p]" right after a group's tag: part of the signature, never the title's first word. */
+    private val QUALITY_TAG = Regex("""^\s*\[\s*(?:[48]k|uhd|hd|\d{3,4}[pi]|hevc|x26[45]|dual|multi|batch)\s*\]\s*""", RegexOption.IGNORE_CASE)
+
+    /** "MM_", "CC." or "CC_All." at the very front: a channel's tag stapled on the title, as "DVDWO " is. */
+    private val LEADING_CHANNEL_TAG = Regex("""^(?:MM|CC)[_.](?:All[_.])?(?=[\p{L}\d])""")
+
     private val BRACKETED_YEAR = Regex("""[(\[{]\s*((?:19|20)\d{2})\s*[)\]}]""")
-    private val BARE_YEAR = Regex("""(?<![\d])((?:19|20)\d{2})(?![\d])""")
+    /** A year, but not half of a picture size: "1920x1080" and "1080x1920" hold no year. */
+    private val BARE_YEAR = Regex("""(?<!\d)(?<!\d[xX])((?:19|20)\d{2})(?!\d)(?![xX]\d)""")
 
     /**
      * Season and episode written together. A multi-episode file ("S01E01E02", "S01E01-E02") is
@@ -1218,7 +1363,7 @@ object MediaName {
     private val TAGS = Regex(
         """\b(""" + listOf(
             // Resolution and scan
-            "\\d{3,4}[pi]", "4k", "uhd", "hd", "sd",
+            "\\d{3,4}[pi]", "\\d{3,4}x\\d{3,4}", "4k", "uhd", "hd", "sd",
             // Source
             "bluray", "blu-ray", "bdrip", "brrip", "bdremux", "remux", "web-?rip", "web-?dl",
             "webrip", "web", "hdrip", "hdtvrip", "dvdrip", "dvdr", "hdtv", "pdtv",
