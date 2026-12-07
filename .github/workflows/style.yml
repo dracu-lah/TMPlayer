@@ -20,7 +20,7 @@ jobs:
     runs-on: ubuntu-latest
 
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
       # House style: no em or en dashes in tracked files. They are awkward to type consistently
       # and they arrive invisibly on copy-paste, so the build rejects them rather than leaving it
@@ -40,17 +40,17 @@ jobs:
     runs-on: ubuntu-latest
 
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
       # tmplayer.org is an Astro site in site/ (site/README.md). Vercel builds it from the
       # same commit; this builds it first, so a page that does not compile, a catalog key nothing
       # uses or a page using a key en.json lacks, a translation that lost a {placeholder}, or a
       # broken internal link fails here rather than on the live site. pnpm and Node come from
       # site/package.json (packageManager, engines).
-      - uses: pnpm/action-setup@v6
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
         with:
           package_json_file: site/package.json
-      - uses: actions/setup-node@v7
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: 24
           cache: pnpm

@@ -345,7 +345,7 @@ never sees a secret: Telegram's api id and hash are dummies made at run time.
 
 Variables: `APPLE_MAC_CI` (`true` turns the macOS job on; unset, a fork without macOS minutes is not
 charged), `APPLE_CI_RUNNER` (a runner label, `macos-26` when unset), `APPLE_CI_KOTLIN_HEAP` (the Kotlin
-compiler's heap for the Debug framework, `3g` when unset). Every action is at a major version the other
+compiler's heap for the Debug framework, `3g` when unset). Every action is at a commit the other
 workflows already use (a test in `test_altstore_source.py` keeps it so). The Linux job's Kotlin compile
 is what T9 ran by hand (`docs/IOS.md`, "What Linux can check"); the macOS job has not run yet (last
 section).
