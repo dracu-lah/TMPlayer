@@ -20,9 +20,14 @@ Dolby, DTS and HDR names appear only as words describing what a file declares.
 | winget | [winget/](winget/) | ShortDescription 256, Description 10,000, ReleaseNotes 10,000 |
 | AlternativeTo, Uptodown | [telegram-apps.md](telegram-apps.md) | none that matter |
 
+## Title (30 characters, Play, F-Droid)
+
+`TMPlayer: Video Player for TV` (29). Never "Telegram" in a title. Written 2026-12-07 for Play search
+(the title carries the most weight); change it only with the console's listing.
+
 ## Short description (80 characters, Play, F-Droid)
 
-`Play the videos in your Telegram chats on Android TV, phone and PC. Unofficial.` (79)
+`Video player for your Telegram chats on Android TV, phone and PC. Unofficial.` (77)
 
 "Telegram" is fine here: it is not the title, and the sentence says it is unofficial.
 

@@ -1,1 +1,1 @@
-Play the videos in your Telegram chats on Android TV, phone and PC. Unofficial.
+Video player for your Telegram chats on Android TV, phone and PC. Unofficial.

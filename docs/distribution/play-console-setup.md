@@ -116,8 +116,10 @@ image, so none of this was run by Claude; the app's states are covered by `Suppo
 
 ### 5. Store listing
 
-- **Title:** `TMPlayer` (30 max). Never "Telegram" in the title (Telegram API terms 2.3).
-- **Short description (80):** `Play the videos in your Telegram chats on Android TV, phone and PC. Unofficial.`
+- **Title:** `TMPlayer: Video Player for TV` (29 of 30). Never "Telegram" in the title (Telegram API terms 2.3).
+  The words after the brand are the two Play search keywords that fit ("video player", "TV"); no
+  emoji, no "best" or "free" claims in the title (Play metadata policy).
+- **Short description (80):** `Video player for your Telegram chats on Android TV, phone and PC. Unofficial.`
 - **Full description (4,000):** paste [play-full-description.txt](play-full-description.txt)
   (3,990 characters). It is the F-Droid master with the last paragraph but one rewritten for Play:
   the Telegram API statement (terms 2.2), every monetisation method (terms 3.1 and 3.2: the
@@ -127,6 +129,14 @@ image, so none of this was run by Claude; the app's states are covered by `Suppo
 - **Wording:** "video", never "film" or "movie"; no real titles, posters or channel names in the
   text, the screenshots or the feature graphic; demo content only (see [play.md](play.md), Don't dos).
 - **Category:** Video players and editors. **Tags:** video player, media player.
+- **ASO (2026-12-07):** Play ranks on the title, short and full description text, then on retention,
+  Android vitals (crash and ANR rates), ratings and update cadence, so the text is only a part. The
+  full description names the main phrase ("video player") in its first sentence and one heading, and
+  once more for Android TV, never stuffed. Console-only items the user does: a short, localized
+  listing for the languages the app has (the 22 locales are the user's), screenshots whose first two
+  show the Android TV and phone player with demo content, a Listing experiment on the icon and first
+  screenshot after 1,000 views, and answering reviews. Keywords change only with the truth: do not
+  add a keyword the app cannot do.
 - **Contact:** hello@tmplayer.org, website https://tmplayer.org, privacy policy
   https://tmplayer.org/privacy/.
 - **Graphics:** the app's own icon (512 px), a 1024x500 feature graphic with no Telegram logo,
