@@ -15,6 +15,10 @@ on:
       - "desktop/packaging/aur/**"
   workflow_dispatch:
 
+# Read only, whatever the repository default becomes.
+permissions:
+  contents: read
+
 concurrency:
   group: desktop-check-${{ github.ref }}
   cancel-in-progress: true

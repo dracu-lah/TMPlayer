@@ -17,6 +17,10 @@ on:
       - "desktop/packaging/aur/**"
   workflow_dispatch:
 
+# Read only, whatever the repository default becomes.
+permissions:
+  contents: read
+
 concurrency:
   group: android-check-${{ github.ref }}
   cancel-in-progress: true

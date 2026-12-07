@@ -10,6 +10,10 @@ on:
     branches: [main]
   workflow_dispatch:
 
+# Read only, whatever the repository default becomes.
+permissions:
+  contents: read
+
 jobs:
   dashes:
     name: No em or en dashes
