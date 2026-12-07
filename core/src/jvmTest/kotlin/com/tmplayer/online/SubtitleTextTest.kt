@@ -148,4 +148,22 @@ class SubtitleTextTest {
         val hidden = lyingDirectory(zipOf((1..12).map { n -> "junk$n.bin" to blank } + ("Show.S01E01.srt" to cue.toByteArray())))
         assertNull(SubtitleText.fromArchive(hidden, 1, 1))
     }
+
+    @Test
+    fun `one deflated entry that unpacks to hundreds of megabytes is refused without unpacking it whole`() {
+        val out = ByteArrayOutputStream()
+        ZipOutputStream(out).use { z ->
+            z.putNextEntry(ZipEntry("Show.S01E01.srt"))
+            val blank = ByteArray(1024 * 1024) { ' '.code.toByte() }
+            repeat(300) { z.write(blank) }
+            z.closeEntry()
+        }
+        val bomb = lyingDirectory(out.toByteArray())
+        assertTrue("the bomb is small: ${bomb.size}", bomb.size < 512 * 1024)
+        val threads = java.lang.management.ManagementFactory.getThreadMXBean() as com.sun.management.ThreadMXBean
+        val before = threads.getThreadAllocatedBytes(Thread.currentThread().id)
+        assertNull(SubtitleText.fromArchive(bomb, 1, 1))
+        val allocated = threads.getThreadAllocatedBytes(Thread.currentThread().id) - before
+        assertTrue("allocated $allocated bytes", allocated < 64L * 1024 * 1024)
+    }
 }
