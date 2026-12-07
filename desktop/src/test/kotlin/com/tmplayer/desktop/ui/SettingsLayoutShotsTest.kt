@@ -14,6 +14,7 @@ import com.tmplayer.data.ThemeChoice
 import com.tmplayer.data.UpdateScheduler
 import com.tmplayer.data.WatchedStore
 import com.tmplayer.desktop.DesktopPrefs
+import com.tmplayer.desktop.assumeShots
 import com.tmplayer.desktop.DesktopWatchCache
 import com.tmplayer.desktop.os.SystemAppearance
 import com.tmplayer.ui.theme.TmMaterialTheme
@@ -71,6 +72,7 @@ class SettingsLayoutShotsTest {
 
     @Test
     fun everyPageAtEverySize() {
+        assumeShots()
         for (size in sizes) {
             for (dark in listOf(true, false)) {
                 val theme = if (dark) "dark" else "light"
@@ -91,6 +93,7 @@ class SettingsLayoutShotsTest {
      */
     @Test
     fun pureBlackFollowsTheTheme() {
+        assumeShots()
         val laptop = sizes.first { it.name == "laptop" }
         val page: @Composable () -> Unit = { SettingsPage(shell, "2.0.0", initialCategory = SettingsCategory.Appearance) }
         runBlocking { settings.setThemeChoice(ThemeChoice.Dark); settings.setPureBlack(false) }
