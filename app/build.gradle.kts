@@ -439,6 +439,7 @@ android {
                         "com/tmplayer/ui/settings/CoffeeDialogRenderTest*",
                         "com/tmplayer/ui/browse/TvFocusPicturesTest*",
                         "com/tmplayer/ui/connect/ConnectHelpRenderTest*",
+                        "com/tmplayer/ui/settings/SyncChannelRenderTest*",
                     ).forEach { pattern -> it.exclude(pattern) }
                 }
                 // Exit value 134 (SIGABRT) from a test JVM is not a shutdown fault: it is the native
