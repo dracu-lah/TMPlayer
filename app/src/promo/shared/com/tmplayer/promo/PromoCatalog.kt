@@ -183,7 +183,7 @@ object PromoCatalog {
             Episode(3, "Rough Water", 2_940, 1_460, "Captain Hale takes the old boat out against orders, and Nadia goes with him."),
             Episode(4, "Market Day", 2_820, 1_400, "The whole town turns up at the fish market, and so do the new owners."),
         ),
-        fileName = { "Harbour Lines S01E%02d 1080p.mkv".format(it.number) },
+        fileName = { "Harbour Lines S01E%02d.mkv".format(it.number) },
     )
 
     val skybound = Show(
