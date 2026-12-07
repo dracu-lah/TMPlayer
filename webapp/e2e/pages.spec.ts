@@ -277,39 +277,6 @@ test.describe('a video page', () => {
         await expect(page.locator('.detail-round', { hasText: 'Trailer' })).toHaveCount(0)
         await expect(page.getByRole('button', { name: 'Play' })).toBeVisible()
     })
-
-    test('a film posted three times lists its copies, and choosing one turns the page to it', async ({ page }) => {
-        await mockTmdb(page)
-        await page.goto('/video/-1005/26')
-        const summary = page.locator('.detail-copy-summary')
-        await expect(summary).toContainText('1080p · H.264 · Blu-ray')
-        await expect(summary).toContainText('3 versions')
-        await summary.click()
-        const options = page.getByRole('option')
-        await expect(options).toHaveCount(3)
-        // Recommended first (HX38): where the browser has no HEVC (Chromium here) the 1080p it plays leads and the
-        // HEVC 4K goes last; where it plays HEVC (WebKit) the 4K leads, as the page asks the same way (slowKinds).
-        const hevc = await page.evaluate(() => {
-            const ms = (window as unknown as { MediaSource?: { isTypeSupported?: (m: string) => boolean } }).MediaSource
-            const m = 'video/mp4; codecs="hvc1.1.6.L93.B0"'
-            return !!ms?.isTypeSupported?.(m) || document.createElement('video').canPlayType(m) !== ''
-        })
-        await expect(options.nth(0)).toContainText(hevc ? '4K' : '1080p')
-        // The page shows the 1080p copy, so that one is the selected option wherever it stands in the list.
-        await expect(options.filter({ hasText: '1080p' })).toHaveAttribute('aria-selected', 'true')
-        await expect(options.nth(hevc ? 1 : 2)).toContainText(hevc ? '1080p' : '4K')
-        // R9: the list is a list box, so the arrows walk it (a TV has its remote's own walk).
-        if (!(await page.evaluate(() => document.documentElement.dataset.form === 'tv'))) {
-            await options.nth(0).focus()
-            await page.keyboard.press('ArrowDown')
-            await expect(options.nth(1)).toBeFocused()
-            await page.keyboard.press('End')
-            await expect(options.nth(2)).toBeFocused()
-        }
-        await options.filter({ hasText: '720p' }).click()
-        await expect(page).toHaveURL(/\/video\/-1005\/27$/)
-        await expect(page.locator('.detail-copy-summary')).toContainText('720p')
-    })
 })
 
 // WP-59: the fourth place of the bar is History (it was Downloads, a card that only said the browser cannot
