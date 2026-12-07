@@ -26,6 +26,9 @@ class BackupCoverageTest {
         "downloads_migrated", "download_queue", "download_queue_db", "developer_options",
         // The brightness the player was left at: this device's screen (WP-27); the switch travels.
         "player_brightness",
+        // The one-time reset of the saved player rotation (user, 2026-12-07): a flag about this device's
+        // own stored choice, so it stays here.
+        "screen_orientation_reset_2026_12",
         // One video's own subtitle look ("This video only", WP-29): per video, this device.
         "substyle_",
         // Keep my place on all my devices: the Home question was shown, and when this device last synced.
