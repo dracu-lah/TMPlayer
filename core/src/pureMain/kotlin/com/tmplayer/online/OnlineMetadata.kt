@@ -60,9 +60,14 @@ class OnlineMetadata(
     animeSkipClientId: String = SkipSources.ANIME_SKIP_CLIENT_ID,
     /** How each provider's hosts are doing, shared by the API calls and the pictures ([SourceHealth]). */
     val health: SourceHealth = SourceHealth(now),
+    /** TMPlayer's own way to TMDB for a network that blocks it ([TmdbRoute]); a test points it elsewhere. */
+    tmdbRoute: String = TmdbApi.ROUTE,
 ) {
-    /** Every call goes through [health]: counted, logged once a minute per host, skipped while its breaker is open. */
-    private val net: HttpTransport = WatchedTransport(http, health)
+    /**
+     * Every call goes through [health]: counted, logged once a minute per host, skipped while its
+     * breaker is open; a TMDB call the network will not let through goes through [TmdbRoute].
+     */
+    private val net: HttpTransport = TmdbRoute(WatchedTransport(http, health), health, tmdbRoute)
 
     /**
      * Moves on when an unknown answer is worth asking for again ([MetaEpoch]): [networkChanged], and
@@ -1816,8 +1821,12 @@ class OnlineMetadata(
         /** Cards' scores ([cachedCardScore]): a score or a "none" each, so thousands cost little. */
         private const val CARD_SCORE_ENTRIES = 4_096
 
-        /** Where posters may come from. Nothing else is fetched, whatever an answer says. */
-        val IMAGE_HOSTS = setOf("image.tmdb.org", "static.tvmaze.com", "s4.anilist.co", "img.anili.st", "media.kitsu.app", "media.kitsu.io", "img1.ak.crunchyroll.com")
+        /**
+         * Where posters may come from. Nothing else is fetched, whatever an answer says. TMPlayer's
+         * route ([TmdbRoute]) carries TMDB's pictures on a network that blocks TMDB, kept under
+         * TMDB's own address; it is listed for the picture connect timeout.
+         */
+        val IMAGE_HOSTS = setOf("image.tmdb.org", TmdbApi.ROUTE_HOST, "static.tvmaze.com", "s4.anilist.co", "img.anili.st", "media.kitsu.app", "media.kitsu.io", "img1.ak.crunchyroll.com")
 
         /** An episode number past this that a TMDB show lacks is tried as an anime numbered straight through. */
         private const val ABSOLUTE_FROM = 24

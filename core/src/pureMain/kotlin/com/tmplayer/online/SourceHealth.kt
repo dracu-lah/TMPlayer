@@ -85,9 +85,35 @@ class SourceHealth(private val now: () -> Long = { monotonicMillis() }) {
         true
     }
 
-    /** Another network, or the same one back: every host gets a fresh chance. The outcomes are kept. */
+    /** Another network, or the same one back: every host gets a fresh chance, directly. The outcomes are kept. */
     fun networkChanged() {
-        lock.locked { hosts.values.forEach { it.reset() } }
+        lock.locked {
+            hosts.values.forEach { it.reset() }
+            routed.clear()
+            routePausedUntil = 0
+        }
+    }
+
+    // ---- TMPlayer's route ([TmdbRoute]) -------------------------------------------------------
+
+    private val routed = HashSet<String>()
+    private var routePausedUntil = 0L
+
+    /** Whether [host]'s calls go through TMPlayer's route on this network. */
+    fun routes(host: String): Boolean = lock.locked { host in routed }
+
+    /** [host] could not be reached on this network: its calls go through the route until the network changes. True when this is news. */
+    fun routeOn(host: String): Boolean = lock.locked { routed.add(host) }
+
+    /** Whether the route asked to be left alone (a 429 or 503) and its time is not up. */
+    fun routePaused(): Boolean = lock.locked { routePausedUntil > now() }
+
+    /** The route is left alone for [ms]. True when it was not paused already. */
+    fun pauseRoute(ms: Long): Boolean = lock.locked {
+        val at = now()
+        val was = routePausedUntil > at
+        routePausedUntil = maxOf(routePausedUntil, at + ms)
+        !was
     }
 
     /**

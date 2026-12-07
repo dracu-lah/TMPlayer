@@ -41,9 +41,20 @@
 //        An anime episode's skip times (SkipTimesApi.aniSkip): the opening, ending and recap AniSkip holds for the
 //        MyAnimeList id of the AniList title, matched to the file's length. { segments: [{ kind, start, end }] }
 //        in seconds, empty when nobody timed it; 503 as above when a source was throttled or down. Kept a day.
-//   GET /tmdb/img/<w185|w300|w342|w500|w780>/<file>.jpg   (and .../al/<cover|banner|character>/... for AniList's)
+//   GET /tmdb/img/<w92|w154|w185|w300|w342|w500|w780|w1280>/<file>.<jpg|png|webp>   (and .../al/<cover|banner|character>/... for AniList's)
 //        a picture's bytes from TMDB's image host, same origin so the page can keep them in the
-//        Cache API as it keeps thumbnails.
+//        Cache API as it keeps thumbnails. Kept at the edge too (caches.default), so a picture asked
+//        twice is fetched from TMDB once.
+//   GET /tmdb/raw/3/<path>?<params>
+//        The apps' fallback route (2026-12-07): when a viewer's network does not let TMDB's own hosts
+//        through (a carrier's DNS block, a connection reset during the handshake), the Android, desktop
+//        and iPhone apps send the same TMDB call here (core TmdbRoute). Only the paths and parameters
+//        the apps use pass (RAW_PATHS, RAW_PARAMS); the server's key is added here and nothing of the
+//        client's request but those parameters goes on to TMDB (no headers, no cookies, no address).
+//        Answers are kept at the edge (RAW_TTL, within TMDB's six months). Each client address has an
+//        allowance (RouteLimit, per isolate); above it a quiet 429 with Retry-After. Every answer of
+//        the route and of the picture route carries X-TMPlayer-Route: 1, so the apps can tell it from
+//        a page something else put in the way.
 //
 // The rules are the apps' (OnlineMetadata, MetadataCache): TMDB only, English, the search asked
 // as a film and then as a show for a name with no episode, with the year and then without it,
@@ -99,11 +110,111 @@ const PLAIN_WAIT = 30_000
 /** OnlineMetadata.MISSING_TITLES_OK and TMDB_NAMES. */
 const MISSING_TITLES_OK = 2
 const TMDB_NAMES = 4
-const SIZES = new Set(['w185', 'w300', 'w342', 'w500', 'w780'])
+const SIZES = new Set(['w92', 'w154', 'w185', 'w300', 'w342', 'w500', 'w780', 'w1280'])
 const FILE = /^\/[A-Za-z0-9_-]{8,64}\.(jpg|png|webp)$/
+
+/** Marks an answer of the route and the picture route as this server's own (core TmdbRoute checks it). */
+export const ROUTE_HEADER = 'X-TMPlayer-Route'
+
+/** The TMDB calls the apps make (core TmdbApi), and nothing else. */
+const RAW_PATHS: readonly RegExp[] = [
+    /^search\/(movie|tv)$/,
+    /^(movie|tv)\/\d{1,9}$/,
+    /^(movie|tv)\/\d{1,9}\/(images|videos|external_ids|watch\/providers)$/,
+    /^tv\/\d{1,9}\/season\/\d{1,4}$/,
+    /^tv\/\d{1,9}\/season\/\d{1,4}\/episode\/\d{1,5}$/,
+    /^find\/tt\d{5,10}$/,
+    /^tv\/episode_group\/[A-Za-z0-9]{1,64}$/,
+]
+const LANGUAGES = /^([a-z]{2,3}|null)(,([a-z]{2,3}|null)){0,7}$/
+const APPENDS = new Set(['images', 'credits', 'aggregate_credits', 'videos', 'release_dates', 'content_ratings', 'recommendations', 'similar', 'external_ids', 'episode_groups'])
+/** The parameters the apps send, each with what its value may be; any other is left out. */
+const RAW_PARAMS: Record<string, (v: string) => boolean> = {
+    query: (v) => v.trim().length > 0 && v.length <= 200,
+    year: (v) => /^\d{4}$/.test(v),
+    first_air_date_year: (v) => /^\d{4}$/.test(v),
+    language: (v) => /^[a-z]{2,3}(-([A-Z]{2}|\d{3}))?$/.test(v),
+    include_adult: (v) => v === 'false',
+    external_source: (v) => v === 'imdb_id',
+    include_image_language: (v) => LANGUAGES.test(v),
+    include_video_language: (v) => LANGUAGES.test(v),
+    // TMDB takes at most 20 pieces (TmdbApi.APPEND_LIMIT).
+    append_to_response: (v) => {
+        const pieces = v.split(',')
+        return pieces.length <= 20 && pieces.every((p) => APPENDS.has(p) || /^season\/\d{1,4}$/.test(p))
+    },
+}
+/** A query string longer than any the apps make. */
+const MAX_RAW_QUERY = 1_024
+/** An answer bigger than any the apps ask for (a show with 20 seasons appended is about 1 MB). */
+const MAX_RAW_BYTES = 4 * 1024 * 1024
+/** How long the edge keeps each kind of answer, in seconds; TMDB allows six months at most. */
+export function rawTtl(path: string, status: number): number {
+    if (status === 404) return DAY
+    if (path.endsWith('/watch/providers')) return DAY
+    if (path.startsWith('search/')) return 7 * DAY
+    if (path.startsWith('tv/episode_group/')) return 7 * DAY
+    if (/^tv\/\d+$/.test(path)) return DAY // a running show's next episode and seasons change
+    if (path.includes('/season/')) return 3 * DAY
+    return 30 * DAY
+}
+
+/**
+ * A client address's allowance: [capacity] calls at once, coming back at [perSecond]. Per isolate,
+ * so it holds back one client hammering the route, not a crowd; at most [maxClients] addresses are
+ * kept, after which the table starts over.
+ */
+export class RouteLimit {
+    private readonly clients = new Map<string, { tokens: number; at: number }>()
+    private readonly capacity: number
+    private readonly perSecond: number
+    private readonly maxClients: number
+
+    constructor(capacity: number, perSecond: number, maxClients = 10_000) {
+        this.capacity = capacity
+        this.perSecond = perSecond
+        this.maxClients = maxClients
+    }
+
+    /** 0 when [who] may go on now, else the seconds until it may. */
+    take(who: string, nowMs: number): number {
+        let entry = this.clients.get(who)
+        if (!entry) {
+            if (this.clients.size >= this.maxClients) this.clients.clear()
+            entry = { tokens: this.capacity, at: nowMs }
+            this.clients.set(who, entry)
+        }
+        entry.tokens = Math.min(this.capacity, entry.tokens + (Math.max(0, nowMs - entry.at) / 1000) * this.perSecond)
+        entry.at = nowMs
+        if (entry.tokens >= 1) {
+            entry.tokens -= 1
+            return 0
+        }
+        return Math.max(1, Math.ceil((1 - entry.tokens) / this.perSecond))
+    }
+}
+
+/** A blocked viewer opening Home is some 40 to 200 calls (the network plan, 2026-12-07). */
+export const RAW_LIMIT = { capacity: 200, perSecond: 1 }
+export const IMAGE_LIMIT = { capacity: 400, perSecond: 4 }
+
+/** Who is asking, for the allowance: Cloudflare's client address, an IPv6 one by its /64. */
+export function clientOf(request: Request): string {
+    const ip = (request.headers.get('cf-connecting-ip') ?? '').trim().toLowerCase()
+    if (!ip.includes(':')) return ip || 'unknown'
+    const [head, tail = ''] = ip.split('::')
+    const left = head ? head.split(':') : []
+    const right = ip.includes('::') && tail ? tail.split(':') : []
+    const groups = ip.includes('::') ? [...left, ...Array(Math.max(0, 8 - left.length - right.length)).fill('0'), ...right] : left
+    return groups.slice(0, 4).map((g) => g.replace(/^0+(?=.)/, '')).join(':') + '::/64'
+}
 
 const json = (body: unknown, status = 200, headers: Record<string, string> = {}) =>
     new Response(JSON.stringify(body), { status, headers: { 'Content-Type': 'application/json', ...headers } })
+
+/** An answer of the route that is not TMDB's: marked, and kept by nobody. */
+const routeJson = (body: unknown, status: number, headers: Record<string, string> = {}) =>
+    json(body, status, { 'Cache-Control': 'no-store', [ROUTE_HEADER]: '1', ...headers })
 
 const unavailable = (why: string, retryAfterS = 30) =>
     json({ error: why }, 503, { 'Cache-Control': 'no-store', 'Retry-After': String(Math.max(1, Math.ceil(retryAfterS))) })
@@ -1012,42 +1123,136 @@ export function createHandler(deps: Deps) {
         return { list: usable, complete: finished && !cut }
     }
 
-    async function image(url: URL): Promise<Response> {
+    const imageLimit = new RouteLimit(IMAGE_LIMIT.capacity, IMAGE_LIMIT.perSecond)
+    const rawLimit = new RouteLimit(RAW_LIMIT.capacity, RAW_LIMIT.perSecond)
+
+    /** Above a client's allowance: a quiet 429 that says when to come back, which the apps wait out. */
+    const tooMany = (waitS: number) => routeJson({ error: 'too many requests' }, 429, { 'Retry-After': String(waitS) })
+
+    async function image(request: Request, url: URL): Promise<Response> {
         const [, , , size, ...rest] = url.pathname.split('/')
         const file = '/' + rest.join('/')
         // "/al/<tail>" is an AniList picture (anilist.ts): one size only, from AniList's image host.
         const aniAddress = rest[0] === 'al' ? imageAddress(rest.slice(1).join('/')) : null
         if (!SIZES.has(size) || (rest[0] === 'al' ? !aniAddress : !FILE.test(file))) return new Response('Not found', { status: 404 })
+        const wait = imageLimit.take(clientOf(request), now())
+        if (wait > 0) return tooMany(wait)
+        const cacheKey = new Request(`${url.origin}/tmdb/img/${size}${file}`)
+        const kept = await deps.cache?.match(cacheKey).catch(() => undefined)
+        if (kept) return kept
         let upstream: Response
         try {
             upstream = await deps.fetch(new Request(aniAddress ?? `${IMAGES}/${size}${file}`))
         } catch {
             return unavailable('unavailable')
         }
-        if (upstream.status === 404) return new Response('Not found', { status: 404, headers: { 'Cache-Control': 'public, max-age=3600' } })
+        if (upstream.status === 404) return new Response('Not found', { status: 404, headers: { 'Cache-Control': 'public, max-age=3600', [ROUTE_HEADER]: '1' } })
         if (!upstream.ok) return unavailable('unavailable')
         // A poster file never changes under its name: the browser and the edge keep it for TMDB's six months.
-        return new Response(upstream.body, {
+        const response = new Response(upstream.body, {
             headers: {
                 'Content-Type': upstream.headers.get('content-type') ?? 'image/jpeg',
                 'Cache-Control': 'public, max-age=15552000, immutable',
                 'X-Content-Type-Options': 'nosniff',
+                [ROUTE_HEADER]: '1',
             },
         })
+        if (deps.cache) {
+            const put = deps.cache.put(cacheKey, response.clone()).catch(() => {})
+            deps.later?.(put)
+        }
+        return response
+    }
+
+    /**
+     * The apps' fallback route: one TMDB call on their behalf, allowlisted, with the server's key,
+     * kept at the edge. Every answer is marked ([ROUTE_HEADER]); TMDB's refusal of the server's key
+     * is this server's trouble, not the app's key, so it is a 503 and never a 401.
+     */
+    async function raw(request: Request, url: URL, env: Env): Promise<Response> {
+        if (request.method !== 'GET') return new Response('Method not allowed', { status: 405, headers: { Allow: 'GET' } })
+        const path = url.pathname.slice('/tmdb/raw/3/'.length)
+        if (!RAW_PATHS.some((p) => p.test(path))) return new Response('Not found', { status: 404 })
+        if (url.search.length > MAX_RAW_QUERY) return new Response('Query too long', { status: 414 })
+        // The allowlisted parameters, sorted so the same call is kept once; a bad value is refused, an unknown name left out.
+        const params = new URLSearchParams()
+        for (const [name, value] of [...url.searchParams].sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0))) {
+            const check = RAW_PARAMS[name]
+            if (!check || params.has(name)) continue
+            if (!check(value)) return new Response('Bad request', { status: 400 })
+            params.set(name, value)
+        }
+        if (path.startsWith('search/') && !params.has('query')) return new Response('Bad request', { status: 400 })
+        const wait = rawLimit.take(clientOf(request), now())
+        if (wait > 0) return tooMany(wait)
+        const cacheKey = new Request(`${url.origin}/tmdb/raw/3/${path}?v=1&${params}`)
+        const kept = await deps.cache?.match(cacheKey).catch(() => undefined)
+        if (kept) return kept
+        const key = env.TMDB_API_KEY?.trim()
+        if (!key) return routeJson({ error: 'no key' }, 503, { 'Retry-After': '300' })
+        if (now() < pausedUntil) return routeJson({ error: 'throttled' }, 429, { 'Retry-After': String(Math.max(1, Math.ceil((pausedUntil - now()) / 1000))) })
+        if (refusedAt && now() - refusedAt < REFUSED_RETRY) return routeJson({ error: 'unavailable' }, 503, { 'Retry-After': '3600' })
+        const bearer = key.length > 40
+        const query = params.toString()
+        const address = `${API}/${path}?${query}${bearer ? '' : `${query ? '&' : ''}api_key=${encodeURIComponent(key)}`}`
+        const headers: Record<string, string> = { Accept: 'application/json', 'User-Agent': 'TMPlayer-route' }
+        if (bearer) headers.Authorization = `Bearer ${key}`
+        let upstream: Response | null = null
+        for (let attempt = 0; attempt < 2 && (upstream === null || upstream.status >= 500); attempt++) {
+            if (attempt > 0) await sleep(RETRY)
+            upstream = await deps.fetch(new Request(address, { headers })).catch(() => null)
+        }
+        if (upstream === null) return routeJson({ error: 'unavailable' }, 503, { 'Retry-After': '30' })
+        if (upstream.status === 429) {
+            const seconds = Number(upstream.headers.get('retry-after'))
+            const waitMs = seconds > 0 ? Math.min(600, Math.max(1, seconds)) * 1000 : DEFAULT_WAIT
+            pausedUntil = now() + waitMs
+            return routeJson({ error: 'throttled' }, 429, { 'Retry-After': String(waitMs / 1000) })
+        }
+        if (upstream.status === 401 || upstream.status === 403) {
+            refusedAt = now()
+            return routeJson({ error: 'unavailable' }, 503, { 'Retry-After': '3600' })
+        }
+        if (upstream.status !== 200 && upstream.status !== 404) return routeJson({ error: 'unavailable' }, 503, { 'Retry-After': '30' })
+        const declared = Number(upstream.headers.get('content-length'))
+        if (declared > MAX_RAW_BYTES) return routeJson({ error: 'unavailable' }, 503, { 'Retry-After': '30' })
+        const body = await upstream.text().catch(() => null)
+        // Only TMDB's own JSON is passed on and kept: an empty, cut or oversized body is not.
+        let parsed = false
+        if (body !== null && body.length <= MAX_RAW_BYTES) {
+            try {
+                const value: unknown = JSON.parse(body)
+                parsed = value !== null && typeof value === 'object'
+            } catch {
+                parsed = false
+            }
+        }
+        if (!parsed) return routeJson({ error: 'unavailable' }, 503, { 'Retry-After': '30' })
+        const response = new Response(body, {
+            status: upstream.status,
+            headers: { 'Content-Type': 'application/json', 'Cache-Control': `public, max-age=${rawTtl(path, upstream.status)}`, [ROUTE_HEADER]: '1' },
+        })
+        if (deps.cache) {
+            const put = deps.cache.put(cacheKey, response.clone()).catch(() => {})
+            deps.later?.(put)
+        }
+        return response
     }
 
     return async function handle(request: Request, env: Env): Promise<Response> {
         const url = new URL(request.url)
-        if (request.method !== 'GET' && request.method !== 'HEAD') return new Response('Method not allowed', { status: 405, headers: { Allow: 'GET, HEAD' } })
         // The key's quota is the apps' to spend: another site's page may not use this proxy.
         if (request.headers.get('sec-fetch-site') === 'cross-site') return new Response('Forbidden', { status: 403 })
+        // The apps' route has its own rules (GET only).
+        if (url.pathname.startsWith('/tmdb/raw/3/')) return raw(request, url, env)
+        if (request.method !== 'GET' && request.method !== 'HEAD') return new Response('Method not allowed', { status: 405, headers: { Allow: 'GET, HEAD' } })
         if (url.pathname === '/tmdb/poster') return poster(request, url, env)
         if (url.pathname === '/tmdb/search') return search(url, env)
         if (url.pathname === '/tmdb/extras') return details(url, env)
         if (url.pathname === '/tmdb/season') return seasonAnswer(request, url, env)
         if (url.pathname === '/tmdb/anime') return anime(url, env)
         if (url.pathname === '/tmdb/skip') return skip(url)
-        if (url.pathname.startsWith('/tmdb/img/')) return image(url)
+        if (url.pathname.startsWith('/tmdb/img/')) return image(request, url)
         return new Response('Not found', { status: 404 })
     }
 }
