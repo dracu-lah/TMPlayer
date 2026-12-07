@@ -4,7 +4,7 @@ import assert from 'node:assert/strict'
 import { test, beforeEach } from 'node:test'
 import { forgetKept, setKeepStore, type Hit, type KeepStore } from './msone.ts'
 import { boundCopies, clearOff, forgetPick, MAX_COPY_BYTES, MAX_PICKS, pickCount, readState, recallPick, rememberOff, rememberPick, restorePick, setPickClock, setPickStore, wipePicks, type RestoreDeps } from './subpicks.ts'
-import { wipeAllPicks } from './subpicks-db.ts'
+import { setPickTimeout, wipeAllPicks } from './subpicks-db.ts'
 
 const hit = (id: string): Hit => ({
     id, title: `Harbour Notes ${id}`, year: 2020, season: null, episode: null, translator: { name: 'Translator name', url: null },
@@ -186,8 +186,13 @@ test('a store that fails or hangs (a private window) is no picks and no error', 
 test('a store that hangs is given up on', { timeout: 10_000 }, async () => {
     const hanging: KeepStore = { get: () => new Promise(() => {}), set: () => new Promise(() => {}), del: () => new Promise(() => {}), keys: () => new Promise(() => {}) }
     setPickStore(hanging)
-    assert.equal(await recallPick(KEYS), null)
-    await rememberOff(KEYS)
+    setPickTimeout(50)
+    try {
+        assert.equal(await recallPick(KEYS), null)
+        await rememberOff(KEYS)
+    } finally {
+        setPickTimeout()
+    }
 })
 
 test('a full disk for the copy keeps the pick without it', async () => {
@@ -314,24 +319,30 @@ test('a wipe drops the writes queued or running before it: the next account find
 })
 
 test('a job that timed out stops before its next write', { timeout: 15_000 }, async () => {
-    let first = true
-    const hangs: KeepStore = {
-        ...fake.store,
-        get: async (k) => {
-            if (first) {
-                first = false
-                await sleep(2600)
-            }
-            return fake.map.get(k)
-        },
+    // The store gets 100 ms here; the first read answers at 260 ms, after the job's time was up.
+    setPickTimeout(100)
+    try {
+        let first = true
+        const hangs: KeepStore = {
+            ...fake.store,
+            get: async (k) => {
+                if (first) {
+                    first = false
+                    await sleep(260)
+                }
+                return fake.map.get(k)
+            },
+        }
+        setPickStore(hangs)
+        await rememberOff(KEYS)
+        await sleep(280)
+        assert.equal(fake.map.has('state'), false, 'the late job wrote nothing after its time was up')
+        // The next change works.
+        await rememberOff(KEYS)
+        assert.equal(await pickCount(), 2)
+    } finally {
+        setPickTimeout()
     }
-    setPickStore(hangs)
-    await rememberOff(KEYS)
-    await sleep(2800)
-    assert.equal(fake.map.has('state'), false, 'the late job wrote nothing after its time was up')
-    // The next change works.
-    await rememberOff(KEYS)
-    assert.equal(await pickCount(), 2)
 })
 
 test('the copies are held to 64 MB, the least recently used going first and their picks staying', async () => {
