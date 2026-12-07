@@ -7,7 +7,7 @@ Reads the art direction block (design/clay/ART-DIRECTION.md, the lines starting 
 prompt's Subject line, sends them (plus optional style reference files) to the model, and writes
 design/clay/out/<NN>-<name>.png. The key is read from the environment and never printed.
 """
-import base64, json, os, re, sys, urllib.request, urllib.error
+import base64, json, os, re, subprocess, sys, urllib.request, urllib.error
 
 ROOT = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..")
 MODEL = "gemini-3-pro-image"
@@ -58,7 +58,23 @@ def generate(model, text, refs):
     return None, "no image in the answer: " + json.dumps(answer)[:300]
 
 
+def key_out(raw, target, key):
+    """Flood the key colour from the four corners, soften the edge and pull its spill out of the object."""
+    last = 1023
+    draw = []
+    for x, y in ((6, 6), (last - 6, 6), (6, last - 6), (last - 6, last - 6)):
+        draw += ["-draw", f"color {x},{y} floodfill"]
+    if key == "#00FF00":
+        spill = ["-channel", "G", "-fx", "min(g,max(r,b))", "+channel"]
+    else:
+        spill = ["-channel", "R", "-fx", "min(r,g+0.2)", "+channel", "-channel", "B", "-fx", "min(b,g+0.2)", "+channel"]
+    subprocess.run(["magick", raw, "-alpha", "set", "-fuzz", "14%", "-fill", "none", *draw,
+                    "-channel", "A", "-blur", "0x0.6", "-level", "30%,100%", "+channel", *spill, target], check=True)
+
+
 def main(argv):
+    cutout = "--cutout" in argv
+    argv = [a for a in argv if a != "--cutout"]
     model, refs, wanted = MODEL, [], []
     it = iter(argv)
     for arg in it:
@@ -74,9 +90,22 @@ def main(argv):
     for number in wanted or sorted(table):
         name, subject = table[number]
         lead = "Use the attached images only as a style reference (material, lighting, colour blocking, softness). Create a new, different object in that style. " if refs else ""
+        if cutout:
+            key = "#FF00FF" if re.search(r"green|#12A150", subject, re.I) else "#00FF00"
+            subject = re.sub(r"\s*Background flat #[0-9A-Fa-f]{6}\.?", "", subject) + (
+                f" OVERRIDE for this image: every pixel that is not the object is one perfectly flat chroma key colour {key}, "
+                "edge to edge, no gradient, no vignette, no ground, no floor, no shadow, no reflection, no glow, and nothing "
+                f"in the object uses {key} or any colour close to it.")
         image, problem = generate(model, f"Create an image. {lead}{direction} {subject}", refs)
         if image is None:
             print(number, name, "FAILED", problem)
+            continue
+        if cutout:
+            os.makedirs(os.path.join(ROOT, "out", "cutout", "raw"), exist_ok=True)
+            raw = os.path.join(ROOT, "out", "cutout", "raw", f"{number}-{name}.png")
+            open(raw, "wb").write(image)
+            key_out(raw, os.path.join(ROOT, "out", "cutout", f"{number}-{name}.png"), key)
+            print(number, name, "cutout ok", len(image), "bytes")
             continue
         target = os.path.join(ROOT, "out", f"{number}-{name}.png")
         open(target, "wb").write(image)
