@@ -188,6 +188,21 @@ object HomeRows {
     /** Starred chats it takes for Recently added: one alone already has a row of its own. */
     const val RECENT_MIN_STARRED = 2
 
+    /**
+     * The chat list with Home's own chats it does not hold yet ([own]: the chats Home had last time,
+     * already through the gate) after it, for Home to pick from. A list on its way (the cold start's
+     * first 60 chats, TDLib's first page on a slow TV) left the chosen chats further down out, so
+     * Home dropped their rows, wrote the smaller Home to the disk and drew placeholders for them on
+     * the next start (Mi TV, 2026-12-07). The picking rules still decide which of them stay.
+     */
+    fun withOwn(list: List<ChatSummary>, own: List<ChatSummary>): List<ChatSummary> {
+        if (own.isEmpty()) return list
+        val have = HashSet<Long>(list.size * 2)
+        list.forEach { have += it.id }
+        val missing = own.filter { it.id !in have }
+        return if (missing.isEmpty()) list else list + missing
+    }
+
     /** The starred chats that get a row, in the chat list's order, which is Telegram's recency. */
     fun favouriteChats(chats: List<ChatSummary>, favourites: Set<Long>): List<ChatSummary> =
         if (favourites.isEmpty()) emptyList() else chats.filter { it.id in favourites }

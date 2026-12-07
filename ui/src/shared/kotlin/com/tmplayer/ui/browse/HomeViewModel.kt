@@ -482,6 +482,9 @@ class HomeViewModel(
         viewModelScope.launch {
             fetches.busy.collect { busy -> if (!busy) _refreshing.value = false }
         }
+        viewModelScope.launch {
+            fetches.failed.collect(::giveUp)
+        }
         // The status line's state, from the flows above; nothing runs while they stand still.
         viewModelScope.launch {
             combine(_refreshing, fetches.failed, syncBoxed) { refreshing, failed, boxed ->
@@ -497,6 +500,19 @@ class HomeViewModel(
                 )
             }.collect { _status.value = it }
         }
+    }
+
+    /**
+     * A row or Recently added that failed for good ([HomeFetches.failed], after its retries) with
+     * nothing to show: an empty stand-in, so Home stops waiting for it. Not at its first failure:
+     * a fetch still being retried is Telegram being slow (a chat TDLib has not listed yet answers
+     * "not found" for the first seconds), and an empty answer then put "Nothing to show from your
+     * chosen chats" over an account full of videos until the retry came back (Mi TV, 2026-12-07).
+     */
+    private fun giveUp(failed: Set<String>) {
+        val chats = failed.mapNotNull { key -> if (key.startsWith(CHAT_KEY)) key.removePrefix(CHAT_KEY).toLongOrNull() else null }
+        if (chats.any { it !in _loaded.value }) _loaded.update { now -> now + chats.filter { it !in now }.associateWith { emptyList() } }
+        if (RECENT_KEY in failed && _recent.value == null) _recent.value = emptyList()
     }
 
     /** Returns once no video is playing ([busy]) and Home is on screen ([shown]), checking every [BUSY_RECHECK_MS]. */
@@ -762,9 +778,8 @@ class HomeViewModel(
             throw cancelled
         } catch (failure: Throwable) {
             Td.noteFailure(failure.message)
-            // A failed refresh keeps the tiles it had; a row never answered shows as empty, and
-            // is asked again after a pause (HomeFetches), or with the line, or on a refresh.
-            if (_loaded.value[chatId] == null) _loaded.update { it + (chatId to emptyList()) }
+            // A failed refresh keeps the tiles it had. A row never answered stays unanswered while
+            // it is asked again (HomeFetches); it shows as empty only once it failed for good ([giveUp]).
             return HomeFetches.Outcome.of(failure)
         }
         val ended = lane?.done == true
@@ -820,8 +835,7 @@ class HomeViewModel(
             } catch (failure: Throwable) {
                 Td.noteFailure(failure.message)
                 recentFailed = true
-                // Never answered: an empty answer, so Home stops waiting for it.
-                if (_recent.value == null) _recent.value = emptyList()
+                // Never answered: still unanswered while it is asked again ([giveUp]).
                 return@ask HomeFetches.Outcome.of(failure)
             }
             val kept = carryReads(withinLimits(items).let { it + piecesBeyond(it) }, _recent.value.orEmpty() + _loaded.value.values.flatten())
@@ -1264,7 +1278,8 @@ fun rememberHomeRows(
     // fills from them within the first seconds rather than after the whole list.
     val chosenIds = added?.takeIf { layout?.needsRecent == true }.orEmpty()
     val learn = remember(favourites, chosenIds) { if (chosenIds.isEmpty()) favourites else favourites + chosenIds.take(HomeLayout.CHOSEN_MAX) }
-    val chats = rememberHomeChatList(model, chats, learn, recent)
+    val own = rememberOwnChats(model, learn)
+    val chats = rememberHomeChatList(model, chats, learn, recent, own)
     // Home's chats are picked with the rows below, off the main thread: picked here they were
     // worked out again on every change to the chat list, which a busy account sends often.
     val homeMemo = remember { HomeChatsMemo() }
@@ -1275,19 +1290,22 @@ fun rememberHomeRows(
     // filled Home reads a dozen chats, each answer changed the inputs, and every build reads
     // hundreds of names. Built on the main thread, that held a TV stick past the ANR limit
     // (1.28.0, Bell Streamer). The last rows stay on screen meanwhile.
-    val rows by produceState(model.lastRows, continueWatching, watchLater, chats, favourites, loaded, recent, partial, fresh, corrections, recentMinStarred, autoFill, stalled, layout, added, lists) {
+    val rows by produceState(model.lastRows, continueWatching, watchLater, chats, own, favourites, loaded, recent, partial, fresh, corrections, recentMinStarred, autoFill, stalled, layout, added, lists) {
         // The setting not read yet: nothing is picked, built or fetched (see [layout]).
         val layout = layout ?: return@produceState
         // Home's chats picked for itself only feed Recently added and the carousel.
         val autoPick = autoFill && layout.needsRecent && added == null
         val chosen = layout.needsRecent && added != null
         val addedIds = added.orEmpty()
-        val key = listOf(chats, favourites, recent, autoFill, layout, added)
+        val key = listOf(chats, own, favourites, recent, autoFill, layout, added)
         val picking = homeMemo.home.takeIf { homeMemo.same(homeMemo.key, key) }?.let { it to homeMemo.recentFrom } ?: withContext(homeBuild) {
-            val rowChats = if (layout.starredRows || (layout.needsRecent && !chosen)) HomeRows.favouriteChats(chats, favourites) else emptyList()
-            val chosenChats = if (chosen) HomeLayout.chosenChats(chats, addedIds) else emptyList()
+            // A chat list that has not brought Home's own chats yet (the cold start's first chats,
+            // TDLib's first page on a slow TV) is no reason to drop their rows (HomeRows.withOwn).
+            val pool = if (fromList) HomeRows.withOwn(chats, own) else chats
+            val rowChats = if (layout.starredRows || (layout.needsRecent && !chosen)) HomeRows.favouriteChats(pool, favourites) else emptyList()
+            val chosenChats = if (chosen) HomeLayout.chosenChats(pool, addedIds) else emptyList()
             val picked = when {
-                autoPick -> HomeRows.homeChats(chats, favourites, recent)
+                autoPick -> HomeRows.homeChats(pool, favourites, recent)
                 // The added chats first: they are what Recently added waits on, and the first of
                 // Home's chats are the ones read at once ([HomeViewModel.fill]).
                 chosen -> (chosenChats + rowChats).distinctBy { it.id }
@@ -1362,17 +1380,22 @@ fun rememberHomeRows(
  * kids lock and the added chats) applies to these as to the list.
  */
 @Composable
-private fun rememberHomeChatList(model: HomeViewModel, chats: List<ChatSummary>, favourites: Set<Long>, recent: List<MediaItem>?): List<ChatSummary> {
-    val own by model.ownChats.collectAsState()
-    val allowed by com.tmplayer.data.ChatGate.browsing.collectAsState()
-    val kids by com.tmplayer.data.ChatGate.allowed.collectAsState()
+private fun rememberHomeChatList(model: HomeViewModel, chats: List<ChatSummary>, favourites: Set<Long>, recent: List<MediaItem>?, own: List<ChatSummary>): List<ChatSummary> {
     val listMissing = chats.isEmpty()
     LaunchedEffect(listMissing, favourites, recent) {
         if (!listMissing) return@LaunchedEffect
         val found = recent.orEmpty().asSequence().map { it.chatId }.distinct().take(HomeRows.AUTO_CHATS * 4).toList()
         model.learnChats(favourites + found)
     }
-    if (!listMissing) return chats
+    return if (listMissing) own else chats
+}
+
+/** Home's own chats ([HomeViewModel.ownChats]) as the gate (the kids lock and the added chats) lets them be seen. */
+@Composable
+private fun rememberOwnChats(model: HomeViewModel, favourites: Set<Long>): List<ChatSummary> {
+    val own by model.ownChats.collectAsState()
+    val allowed by com.tmplayer.data.ChatGate.browsing.collectAsState()
+    val kids by com.tmplayer.data.ChatGate.allowed.collectAsState()
     // The starred chats the viewer did not add stay (HX86), the kids lock still applies.
     return remember(own, allowed, kids, favourites) {
         if (allowed == kids) com.tmplayer.data.KidsLock.chats(own, allowed)

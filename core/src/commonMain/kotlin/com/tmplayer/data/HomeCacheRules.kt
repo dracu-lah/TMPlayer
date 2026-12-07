@@ -29,12 +29,16 @@ object HomeCacheRules {
      * [snapshot] cut to what the first screen needs. A row cut short is marked partial, so Home
      * knows the chat has more and the refresh reads on. The rows keep Home's order: the chats of
      * [HomeCache.Snapshot.chats] first, then any others in the order they were stored.
+     *
+     * An empty row, or an empty Recently added, is not kept: on the next start it would read as
+     * Telegram's answer before Telegram was asked, and Home said "Nothing to show" at once. Left
+     * out, that row waits for this run's answer like any other (Mi TV, 2026-12-07).
      */
     fun capped(snapshot: HomeCache.Snapshot): HomeCache.Snapshot {
         val order = snapshot.chats.map { it.id }
         val rank = HashMap<Long, Int>(order.size * 2)
         order.forEachIndexed { index, id -> rank.putIfAbsent(id, index) }
-        val ordered = snapshot.loaded.entries.sortedBy { rank[it.key] ?: Int.MAX_VALUE }
+        val ordered = snapshot.loaded.entries.filter { it.value.isNotEmpty() }.sortedBy { rank[it.key] ?: Int.MAX_VALUE }
         val cut = LinkedHashSet<Long>()
         val loaded = LinkedHashMap<Long, List<MediaItem>>()
         ordered.forEachIndexed { index, (chatId, items) ->
@@ -42,11 +46,12 @@ object HomeCacheRules {
             if (items.size > room) cut += chatId
             loaded[chatId] = if (items.size > room) items.take(room) else items
         }
-        val recent = snapshot.recent?.take(RECENT_CARDS)
+        val recent = snapshot.recent?.takeIf { it.isNotEmpty() }?.take(RECENT_CARDS)
         val art = if (snapshot.art.size > ART_CARDS) snapshot.art.entries.take(ART_CARDS).associate { it.key to it.value } else snapshot.art
         val unchanged = cut.isEmpty() && recent == snapshot.recent && art === snapshot.art && ordered.map { it.key } == snapshot.loaded.keys.toList()
         if (unchanged) return snapshot
-        return snapshot.copy(loaded = loaded, recent = recent, partial = snapshot.partial + cut, art = art)
+        val empty = snapshot.loaded.keys - loaded.keys
+        return snapshot.copy(loaded = loaded, recent = recent, partial = snapshot.partial - empty + cut, art = art)
     }
 
     /**

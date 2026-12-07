@@ -111,7 +111,6 @@ import com.tmplayer.ui.theme.Corner
 import com.tmplayer.ui.theme.Tone
 import com.tmplayer.ui.theme.Tv
 import kotlinx.coroutines.launch
-import kotlinx.coroutines.withTimeoutOrNull
 import androidx.compose.material3.MaterialTheme as M3MaterialTheme
 import androidx.compose.material3.Text as M3Text
 import androidx.compose.foundation.interaction.MutableInteractionSource
@@ -220,8 +219,8 @@ internal fun HomePane(
     onRetryRows: () -> Unit = {},
     /** Retry on the foot's slow line: Home's rows asked again in place. */
     onRefresh: () -> Unit = {},
-    /** Whether Telegram is connected: an empty Home waits longer for its rows while it is. */
-    linkUp: kotlinx.coroutines.flow.Flow<Boolean> = com.tmplayer.data.Td.connected,
+    /** Whether the device has no network at all: only then does an empty Home stop waiting for its rows ([HomeWait]). */
+    noNetwork: kotlinx.coroutines.flow.Flow<Boolean> = HomeWait.noNetwork,
 ) {
     val s = LocalStrings.current
     val touch = isTouch()
@@ -259,23 +258,16 @@ internal fun HomePane(
     }
     if (rows.isEmpty()) {
         LaunchedEffect(Unit) { HomeFirstPaint.markReady() }
-        // Rows still being built: the page's heading over a blank page, not the first run's card.
-        // A list of the chats' videos that never comes back gives way to the card after a while,
-        // so a first run without a connection still says what to do.
-        var waitedOut by remember { mutableStateOf(false) }
+        // Rows still being built: the placeholders, not the first run's card. Telegram slow,
+        // however slow (a TV stick took up to 35 s for its first rows, 2026-12-07), never gives way
+        // to the card; only a device with no network does, after a while, so a first run offline
+        // still says what to do ([HomeWait]).
         // Offline, the rows are also held till the download index and watch cache have been read.
         val held = !rowsReady || !LocalOfflineHome.current.settled
-        if (held) LaunchedEffect(Unit) {
-            kotlinx.coroutines.delay(ROWS_WAIT_MS)
-            // Connected, Telegram is only slow (a 2 GB TV stick took up to 27 s for its first
-            // rows, 2026-12-06): the placeholders stay a while longer rather than the empty card
-            // flashing up before the rows. Without a line the card says what to do at once.
-            withTimeoutOrNull(ROWS_WAIT_CONNECTED_MS - ROWS_WAIT_MS) {
-                linkUp.first { !it }
-            }
-            waitedOut = true
-        }
-        if (held && !waitedOut) {
+        val givenUp by remember(held, noNetwork) {
+            if (held) HomeWait.givenUp(noNetwork) else kotlinx.coroutines.flow.flowOf(false)
+        }.collectAsState(initial = false)
+        if (held && !givenUp) {
             // Placeholder rows under the heading, and from a second on the words for them (LS-05):
             // a heading over a blank page for up to ten seconds read as a Home that had broken.
             Column(Modifier.fillMaxSize().padding(top = under)) {
@@ -1687,12 +1679,6 @@ internal fun leadsWithResume(picks: List<com.tmplayer.data.FeaturedPick>?, resum
  */
 internal fun continueStartsTheRemote(first: HomeRow?, picks: List<com.tmplayer.data.FeaturedPick>?): Boolean =
     first is HomeRow.Continue && first.records.isNotEmpty() && !leadsWithResume(picks, first)
-
-/** How long an empty Home waits for its rows before it takes itself for a first run. */
-private const val ROWS_WAIT_MS = 10_000L
-
-/** The same while Telegram is connected and only slow to answer. */
-private const val ROWS_WAIT_CONNECTED_MS = 60_000L
 
 /** Placeholder rows Home draws while its first rows are built (LS-05). */
 private const val HOME_WAIT_ROWS = 3
