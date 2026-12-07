@@ -122,7 +122,9 @@ import androidx.compose.ui.platform.testTag
 import com.tmplayer.ui.components.captionStyle
 import com.tmplayer.ui.components.scrimDismiss
 import com.tmplayer.ui.components.swallowClicks
+import com.tmplayer.ui.components.Haptic
 import com.tmplayer.ui.components.pressScale
+import com.tmplayer.ui.components.rememberHaptics
 import androidx.compose.material3.ripple
 import androidx.compose.ui.unit.IntOffset
 import kotlin.math.roundToInt
@@ -891,7 +893,7 @@ private fun FloatingBar(
 
 /** The pill itself: its four slots, the highlight under the chosen one and the caption size they share. */
 @Composable
-private fun BarPill(
+internal fun BarPill(
     width: Dp,
     slot: Dp,
     current: TouchDestination?,
@@ -1038,6 +1040,7 @@ internal fun AccountButton(modifier: Modifier = Modifier, movedHint: Boolean = f
     val chrome = LocalTouchChrome.current ?: return
     val nav = LocalTouchNav.current
     val s = LocalStrings.current
+    val play = rememberHaptics()
     val name = accountName(nav?.account, nav?.profile)
     val label = accountLabel(
         named = name?.let { s.navAccountNamed(it) },
@@ -1048,7 +1051,7 @@ internal fun AccountButton(modifier: Modifier = Modifier, movedHint: Boolean = f
         com.tmplayer.ui.components.FloatingEndButton(
             label = label,
             onClickLabel = s.navAccountMenu,
-            onClick = { chrome.youOpen = !chrome.youOpen },
+            onClick = { play(Haptic.Tap); chrome.youOpen = !chrome.youOpen },
             modifier = Modifier.focusRequester(chrome.accountFocus).testTag(ACCOUNT_BUTTON_TAG),
         ) { focused ->
             AccountButtonPicture(nav?.account, nav?.profile, focused, badge = chrome.youBadge)
@@ -1351,6 +1354,10 @@ private fun BarButton(
     val s = LocalStrings.current
     val press = remember { MutableInteractionSource() }
     var showLarge by remember { mutableStateOf(false) }
+    // A light tap for every press on a bar button: switching tab, and pressing the chosen one
+    // again (back to its top). One buzz per press; the tabs are the app's main navigation.
+    val play = rememberHaptics()
+    val tapped = remember(onClick, play) { { play(Haptic.Tap); onClick() } }
     // No clip on the button itself: the count hangs past the icon's top end, which is the pill's rounded
     // corner, and a clip sliced it (found 2026-12-05 with the avatar's update dot). Only the press ripple
     // is clipped, to the pill, on its own layer behind the content.
@@ -1362,7 +1369,7 @@ private fun BarButton(
                 interactionSource = press,
                 indication = null,
                 role = role,
-                onClick = onClick,
+                onClick = tapped,
                 // The name at full size, for a person the capped caption is too small for (WP-44).
                 onLongClickLabel = label,
                 onLongClick = { showLarge = true },

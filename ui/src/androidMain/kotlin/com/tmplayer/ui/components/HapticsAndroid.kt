@@ -27,6 +27,9 @@ fun rememberHaptics(): (Haptic) -> Unit {
  */
 fun View.haptic(event: Haptic, enabled: Boolean = Micro.haptics): Boolean {
     if (!Haptics.allowed(enabled, FormFactor.isTv(context), HapticDevice.hasVibrator(context))) return false
+    // A test's stand-in for the motor: only a haptic the gates let through gets here, so a test
+    // counting calls proves the setting and the television gate as well as the call site.
+    HapticSeam.motor?.let { return it(event) }
     // The vibrator's own predefined effects first: a view's haptic feedback was dropped silently on
     // a POCO F5 under HyperOS (nothing from the app in the vibrator's log, 2026-10-22), while the
     // click, tick and heavy click every vibrator implements reach the motor everywhere.
@@ -87,4 +90,13 @@ internal object HapticDevice {
         }
         vibrator?.hasVibrator() == true
     }.getOrDefault(false)
+}
+
+/**
+ * Test seam: where a haptic that passed every gate is delivered instead of the vibrator. Null (the
+ * default, and always in a release) plays for real. Set it in a test, and set it back to null after.
+ */
+object HapticSeam {
+    @Volatile
+    var motor: ((Haptic) -> Boolean)? = null
 }

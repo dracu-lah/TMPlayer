@@ -60,7 +60,9 @@ import com.tmplayer.ui.components.ArtBackdrop
 import com.tmplayer.ui.components.BackdropSource
 import com.tmplayer.ui.components.Micro
 import com.tmplayer.ui.components.SwapIcon
+import com.tmplayer.ui.components.Haptic
 import com.tmplayer.ui.components.isTouch
+import com.tmplayer.ui.components.rememberHaptics
 import com.tmplayer.ui.components.pressScale
 import com.tmplayer.ui.components.rememberToggleTick
 import com.tmplayer.ui.i18n.LocalStrings
@@ -185,6 +187,7 @@ fun HeroPill(
 ) {
     val tv = !isTouch()
     val interactions = remember { MutableInteractionSource() }
+    val play = rememberHaptics()
     val focused by interactions.collectIsFocusVisibleAsState()
     val ink = if (focused) Tone.onFocusFill else Tone.onHero
     Row(
@@ -198,7 +201,7 @@ fun HeroPill(
             .then(if (tv) Modifier else Modifier.pressScale(interactions, Micro.PillPressScale))
             .clip(CircleShape)
             .background(if (focused) Tone.focusFill else Tone.hero)
-            .clickable(interactionSource = interactions, indication = if (tv) null else LocalIndication.current, role = Role.Button, onClick = onClick)
+            .clickable(interactionSource = interactions, indication = if (tv) null else LocalIndication.current, role = Role.Button, onClick = { play(Haptic.Tap); onClick() })
             .padding(start = if (large) 24.dp else 20.dp, end = if (large) 30.dp else 24.dp, top = 6.dp, bottom = 6.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(10.dp, Alignment.CenterHorizontally),
