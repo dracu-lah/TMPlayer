@@ -5,7 +5,7 @@ import { randomBytes } from 'node:crypto'
 import { test, beforeEach } from 'node:test'
 import {
     download, episodeOf, failureOf, FILE_MAX, health, KEEP_FILES, keptBytes, keptHits, knownHealth, parseHealth, parseHit, parseHits, resetMemory,
-    retryAfterSeconds, search, searchUrl, setKeepStore, type Hit, type KeepStore,
+    retryAfterSeconds, search, searchUrl, setKeepStore, setKeepTimeout, type Hit, type KeepStore,
 } from './msone.ts'
 
 const json = (body: unknown, status = 200, headers: Record<string, string> = {}) => new Response(JSON.stringify(body), { status, headers: { 'Content-Type': 'application/json', ...headers } })
@@ -323,13 +323,19 @@ test('a broken store is tolerated: failing, hanging, or holding garbage', async 
     for (const v of ['index', 'file|msone:21763', 'search|x']) junk.map.set(v, 'garbage')
     junk.map.set('index', { files: { 'msone:21763': [1, 2] }, searches: 'x' })
     junk.map.set('file|msone:21763', { name: 5, bytes: 'not bytes' })
-    for (const store of [failing, hanging, junk.store]) {
-        resetMemory()
-        setKeepStore(store)
-        assert.ok((await search({ q: 'Harbour' }, undefined, fake(json({ hits: [GOOD_HIT] })).f)).ok)
-        const r = await download(hit(), { season: null, episode: null }, undefined, fake(new Response(SRT)).f)
-        assert.ok(r.ok && (await r.file.text()) === SRT)
-        assert.ok(Array.isArray(await keptHits({ q: 'Harbour' }, EP)))
-        await search({ q: 'x' }, undefined, fake(json({ error: 'stopped' }, 410)).f)
+    // A hanging store is given up on after its time: 50 ms here instead of 2 s a call.
+    setKeepTimeout(50)
+    try {
+        for (const store of [failing, hanging, junk.store]) {
+            resetMemory()
+            setKeepStore(store)
+            assert.ok((await search({ q: 'Harbour' }, undefined, fake(json({ hits: [GOOD_HIT] })).f)).ok)
+            const r = await download(hit(), { season: null, episode: null }, undefined, fake(new Response(SRT)).f)
+            assert.ok(r.ok && (await r.file.text()) === SRT)
+            assert.ok(Array.isArray(await keptHits({ q: 'Harbour' }, EP)))
+            await search({ q: 'x' }, undefined, fake(json({ error: 'stopped' }, 410)).f)
+        }
+    } finally {
+        setKeepTimeout()
     }
 })
