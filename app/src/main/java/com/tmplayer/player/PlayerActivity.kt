@@ -2817,6 +2817,12 @@ class PlayerActivity : FragmentActivity(), TrackPickerHost {
             itemScope.launch {
                 Td.awaitAuthorizedSession()
                 savable = Td.maySave(chatId, messageId)
+                // Protected since its frames were kept (a chat can turn it on later): they go (TP1).
+                if (savable == false) {
+                    val chat = chatId
+                    val message = messageId
+                    withContext(Dispatchers.IO) { val _ = runCatching { PreviewStore.forgetMessages(chat, listOf(message)) } }
+                }
             }
         }
 
@@ -8924,8 +8930,10 @@ class PlayerActivity : FragmentActivity(), TrackPickerHost {
                 sizeBytes = { downloadedVideo?.length() ?: fileSizeBytes },
                 durationMs = { playing?.duration?.takeIf { it > 0 } ?: durationSec * 1_000L },
                 context = this@PlayerActivity,
-                // Our own storyboard on the disk, per video: not for a video joined from pieces.
-                videoKey = { if (joinedSource != null) null else PreviewStore.videoKey(chatId, messageId, downloadedVideo?.length() ?: fileSizeBytes) },
+                // Our own storyboard on the disk, per video: only once Telegram says the video may be
+                // saved (a protected one, or one not checked yet, keeps its frames in memory), and
+                // not for a video joined from pieces.
+                videoKey = { PreviewStore.keyIfSavable(savable, joinedSource != null, chatId, messageId, downloadedVideo?.length() ?: fileSizeBytes) },
             )
             trickplay = frames
             showScrubPictures()

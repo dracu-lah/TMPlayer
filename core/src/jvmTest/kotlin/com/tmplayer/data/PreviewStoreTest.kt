@@ -132,4 +132,29 @@ class PreviewStoreTest {
         PreviewStore.forget(key, 0)
         assertNull(PreviewStore.read(key, 0))
     }
+
+    @Test
+    fun `a protected video, or one not checked yet, or one joined from pieces has no key, so nothing on the disk`() {
+        assertNull(PreviewStore.keyIfSavable(null, joined = false, 77, 5, 100))
+        assertNull(PreviewStore.keyIfSavable(false, joined = false, 77, 5, 100))
+        assertNull(PreviewStore.keyIfSavable(true, joined = true, 77, 5, 100))
+        assertEquals("77_5_100", PreviewStore.keyIfSavable(true, joined = false, 77, 5, 100))
+    }
+
+    @Test
+    fun `a deleted or newly protected message takes its frames with it, and only its own`() {
+        val a = PreviewStore.videoKey(-100123, 5, 100)!!
+        val b = PreviewStore.videoKey(-100123, 55, 100)!!
+        val other = PreviewStore.videoKey(-100123, 6, 100)!!
+        for (key in listOf(a, b, other)) PreviewStore.keep(key, 0, jpeg(200))
+        PreviewStore.keep(a, 10_000, jpeg(200))
+        PreviewStore.forgetMessages(-100123, listOf(5L))
+        assertTrue(PreviewStore.slots(a).isEmpty())
+        assertEquals("message 55 shares only a prefix of digits", setOf(0L), PreviewStore.slots(b))
+        assertEquals(setOf(0L), PreviewStore.slots(other))
+        PreviewStore.forgetMessages(-100123, emptyList())
+        PreviewStore.forgetMessages(0, listOf(6L))
+        assertEquals(setOf(0L), PreviewStore.slots(other))
+        assertEquals(400L, PreviewStore.bytes())
+    }
 }

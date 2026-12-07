@@ -114,6 +114,35 @@ object PreviewStore {
         if (over) trim(base)
     }
 
+    /**
+     * The video's frames for this profile when it may be kept on the disk
+     * ([PreviewFrames.mayKeepOnDisk]): the key, else null and its frames stay in memory. A video
+     * joined from pieces has no key of its own.
+     */
+    fun keyIfSavable(savable: Boolean?, joined: Boolean, chatId: Long, messageId: Long, sizeBytes: Long): String? =
+        if (joined || !PreviewFrames.mayKeepOnDisk(savable)) null else videoKey(chatId, messageId, sizeBytes)
+
+    /**
+     * Every kept frame of these messages gone, for the profile of [stamp]: deleted from the chat,
+     * or found to be protected (content protection) after its frames were kept. Call off the main thread.
+     */
+    fun forgetMessages(chatId: Long, messageIds: Collection<Long>, stamp: AccountStamp = Accounts.stamp) {
+        val base = dir ?: return
+        if (messageIds.isEmpty()) return
+        val prefixes = messageIds.mapNotNull { id -> videoKey(chatId, id, 1)?.removeSuffix("_1")?.plus("_") }.toSet()
+        if (prefixes.isEmpty()) return
+        val folder = folderOf(base, stamp.folder)
+        val names = runCatching { folder.list() }.getOrNull() ?: return
+        var freed = 0L
+        for (name in names) {
+            if (prefixes.none { name.startsWith(it) }) continue
+            val file = File(folder, name)
+            val size = file.length()
+            if (file.delete()) freed += size
+        }
+        if (freed > 0) synchronized(this) { if (total >= 0) total -= freed }
+    }
+
     /** Drops a kept frame that did not decode. */
     fun forget(key: String, slotMs: Long, stamp: AccountStamp = Accounts.stamp) {
         val base = dir ?: return
