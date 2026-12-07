@@ -1,0 +1,102 @@
+---
+// The support sheet: the app's sponsor sheet on the site (sponsor plan 2026-12-07, site refresh W3),
+// with the web app's pattern for paying (Pay by UPI opens the UPI app on a phone and the box with
+// the QR and the ID everywhere, Buy Me a Coffee opens their page over the site). One body, used
+// inline on /support/ (`mode="page"`) and inside SupportDialog (`mode="dialog"`), so the words, the
+// slider and the states cannot drift apart.
+//
+// Three states, one shown at a time (data-state, app.js switches them): ask (art, words, the amount
+// slider in India, the pay buttons and, in the dialog, Skip and Don't ask again), return ("Did it
+// go through?" after a pay button was pressed: honour system, nothing is checked) and thanks (the
+// medal, "Supporter since <month>", nothing unlocked).
+//
+// Region, as the apps decide it (core SupportRegion), from what the browser already says and
+// nothing sent anywhere: India by the time zone (Asia/Kolkata) or a language tagged -IN. In India
+// the slider (0, 49, 99, 199, 499 rupees, 99 preselected and marked Suggested) and Pay by UPI lead,
+// with Buy Me a Coffee as a quiet link; elsewhere there is no slider and no UPI, and the one button
+// is Sponsor on Buy Me a Coffee, which picks the amount in the reader's own currency. At 0 the pay
+// button reads Continue and asks for nothing.
+//
+// With scripting off this is the page's plain offer: both pay buttons as real links, no slider,
+// no Skip (the dialog never opens without scripting). Every word is a catalog string; the ones
+// app.js fills in (the amount, the days, the month) ride along as data-t-* templates, so a
+// translated page needs nothing from js.*. Keep the words in step with core's `support` strings.
+import ClayCut from '../ClayCut.astro';
+import CoffeeButton from '../CoffeeButton.astro';
+import UpiButton from '../UpiButton.astro';
+import { text, format } from '../../i18n/t';
+import { l } from '../../i18n/links';
+import { BMC_URL, DEFAULT_NOTCH, NOTCHES, SNOOZE_DAYS, UPI_LINK } from '../../lib/support';
+
+interface Props { mode: 'page' | 'dialog'; id: string }
+const { mode, id } = Astro.props;
+const lang = Astro.locals.lang;
+const t = (k: string) => text(lang, k);
+const dialog = mode === 'dialog';
+const rupees = (n: number) => format(lang, 'sponsor.slider_rupees', { amount: String(n) });
+const start = NOTCHES.indexOf(DEFAULT_NOTCH);
+---
+<div class:list={['sup-sheet', `sup-sheet-${mode}`]} id={id} data-sup-sheet={mode} data-state="ask"
+  data-notches={NOTCHES.join(',')} data-default={DEFAULT_NOTCH} data-days={SNOOZE_DAYS.join(',')} data-upi-base={UPI_LINK}
+  data-t-rupees={t('sponsor.slider_rupees')} data-t-value={t('sponsor.slider_value')} data-t-value-suggested={t('sponsor.slider_value_suggested')}
+  data-t-zero={t('sponsor.slider_zero')} data-t-amount={t('sponsor.sponsor_amount')} data-t-bmc={t('sponsor.sponsor_bmc')}
+  data-t-since={t('sponsor.medal_since')} data-t-no={t('sponsor.return_no_note')}>
+
+  <div class="sup-state" data-sup-state="ask">
+    {dialog && <p class="sup-eyebrow" data-sup-download hidden>{t('sponsor.download_started')}</p>}
+    <ClayCut name="sponsor" size={dialog ? 96 : 140} motion="settle" frame="sup-art" lazy={dialog} />
+    <h2 class="sup-title" id={`${id}-ask-h`}>{t('sponsor.title')}</h2>
+    <p class="sup-body">{t('sponsor.body')}</p>
+
+    <div class="sup-amount" data-sup-amount hidden>
+      <div class="sup-amount-head">
+        <label class="sup-amount-label" for={`${id}-range`}>{t('sponsor.slider_label')}</label>
+        <output class="sup-value" for={`${id}-range`} data-sup-value>{rupees(DEFAULT_NOTCH)}</output>
+        <span class="sup-tag" data-sup-tag>{t('sponsor.slider_suggested')}</span>
+      </div>
+      <input class="sup-range" type="range" id={`${id}-range`} min="0" max={NOTCHES.length - 1} step="1" value={start}
+        aria-valuetext={format(lang, 'sponsor.slider_value_suggested', { amount: String(DEFAULT_NOTCH) })} data-sup-range>
+      {/* The notch labels repeat the slider's value for the eye; a pointer can pick one, the
+          keyboard and a screen reader use the slider itself. */}
+      <div class="sup-notches" aria-hidden="true">
+        {NOTCHES.map((n, i) => <button type="button" tabindex="-1" data-sup-notch={i} class:list={[{ 'is-default': n === DEFAULT_NOTCH }]}>{rupees(n)}</button>)}
+      </div>
+    </div>
+
+    <div class="sup-actions">
+      <UpiButton label={t('home.pay_by_upi')} large class="sup-pay sup-pay-upi" />
+      <CoffeeButton label={t('home.buy_me_a_coffee')} large class="sup-pay sup-pay-bmc" />
+      <button type="button" class="btn btn-filled sup-pay sup-continue" data-sup-continue hidden>{t('sponsor.continue')}</button>
+      {dialog && <button type="button" class="btn sup-skip" data-sup-skip data-label-download={t('sponsor.skip')} data-label-ask={t('sponsor.maybe_later')} autofocus>{t('sponsor.maybe_later')}</button>}
+    </div>
+    <a class="support-alt sup-coffee-alt" data-bmc href={BMC_URL} rel="noopener" hidden>{t('sponsor.coffee_alt')}</a>
+    <p class="sup-note" data-sup-note data-note-in={t('sponsor.one_time')} data-note-world={t('sponsor.sponsor_bmc_note')}>{t('sponsor.one_time')}</p>
+    {dialog && <button type="button" class="sup-quiet-btn" data-sup-never hidden>{t('sponsor.never')}</button>}
+    {!dialog && <button type="button" class="sup-quiet-btn" data-sup-already hidden>{t('sponsor.already')}</button>}
+    {dialog && <p class="sup-retry" data-sup-download hidden><a data-sup-retry href={l(lang, '/download/')}>{t('sponsor.download_retry')}</a></p>}
+  </div>
+
+  <div class="sup-state" data-sup-state="return" hidden>
+    <ClayCut name="scan" size={dialog ? 96 : 120} motion="settle" frame="sup-art" />
+    <h2 class="sup-title" id={`${id}-return-h`} tabindex="-1">{t('sponsor.return_title')}</h2>
+    <div class="sup-actions">
+      <button type="button" class="btn btn-filled" data-sup-yes>{t('sponsor.return_yes')}</button>
+      <button type="button" class="btn sup-skip" data-sup-no>{t('sponsor.return_no')}</button>
+    </div>
+  </div>
+
+  <div class="sup-state" data-sup-state="thanks" hidden>
+    <ClayCut name="medal" size={dialog ? 96 : 140} motion="settle" frame="sup-art" />
+    <h2 class="sup-title" id={`${id}-thanks-h`} tabindex="-1">{t('sponsor.thanks_headline')}</h2>
+    <p class="sup-body">{t('sponsor.thanks_note')} <a href="mailto:hello@tmplayer.org">{t('sponsor.thanks_write')}</a></p>
+    <p class="sup-since" data-sup-since hidden></p>
+    <p class="sup-note">{t('sponsor.thanks_free')}</p>
+    <div class="sup-actions sup-actions-one">
+      {dialog
+        ? <button type="button" class="btn btn-filled" data-sup-done>{t('sponsor.thanks_done')}</button>
+        : <button type="button" class="btn btn-outline" data-sup-again>{t('sponsor.give_again')}</button>}
+    </div>
+  </div>
+
+  <p class="sup-said" data-sup-said role="status" aria-live="polite"></p>
+</div>

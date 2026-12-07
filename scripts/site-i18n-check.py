@@ -43,9 +43,9 @@ UNUSED_OK |= {"home.go_to_the_download_page", "home.read_the_install_steps",
 # the old translation under this key. Drop it from en.json and every catalog at the next sync, then
 # this line.
 UNUSED_OK |= {"ld.yes_once_you_turn_9ec7"}
-# The support popup (SupportPopup.astro) is switched off by SHOW_SUPPORT_POPUP in Base.astro since
-# 2026-11-03, so the build never looks these up. Its strings stay translated for when it comes
-# back; delete these four lines then. (They failed the Style job on every push until 2026-11-08.)
+# The old support popup (SupportPopup.astro, off since 2026-11-03) was replaced by the support sheet
+# (components/support/, sponsor.* strings) on 2026-12-07. The catalogs still hold its four strings;
+# drop them from en.json and every catalog at the next sync, then these lines.
 UNUSED_OK |= {"home.bmc_pop_title", "home.bmc_pop_line", "home.bmc_pop_note", "home.bmc_pop_later"}
 # The "no iPhone app" lines, replaced when the iPhone and iPad app (apple-v releases) reached the
 # site on 2026-12-07 (ld.yes_windows_10_and_3710, desktop.iphone_own_app, js.os_note_ios). The
@@ -53,7 +53,10 @@ UNUSED_OK |= {"home.bmc_pop_title", "home.bmc_pop_line", "home.bmc_pop_note", "h
 UNUSED_OK |= {"ld.yes_windows_10_and_cb16", "desktop.no_iphone", "js.os_note_ios_only"}
 # Keys of the English-only pages that read their text from en.json (the one-app comparisons under
 # /alternatives/). They do not count towards a language's share, as in site/src/i18n/t.ts.
-ENGLISH_ONLY = ("vs.",)
+# sponsor.* (the support sheet, 2026-12-07) is English first: 38 strings at once would take every
+# language under the publish line. A translated page shows them in English until the owner's next
+# translation pass; drop "sponsor." here and in t.ts once the catalogs carry them.
+ENGLISH_ONLY = ("vs.", "sponsor.")
 PH = re.compile(r"\{(\w+)\}")
 JS_RE = re.compile(r"""tmT\(\s*'([a-z0-9_]+)'\s*,\s*'((?:[^'\\]|\\.)*)'""")
 

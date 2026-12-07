@@ -1,0 +1,33 @@
+---
+// The slim support card (the app's Home card, place 2 of the sponsor plan): the sponsor cut-out,
+// "Keep TMPlayer going", one line, Sponsor (opens SupportDialog) and Maybe later, side by side and
+// the same size. On the home page under the hero, on the download page under the device cards and
+// on the changelog between releases: in the page's flow, never over content or sticky.
+//
+// It is written hidden and only shows under html.sup-ask, which Base.astro's head script sets
+// before the first paint when the shared snooze ladder allows an ask (so it never pops in and
+// shifts the page), never without scripting and never for a crawler. Maybe later steps the ladder
+// (7, 14, 30 days, then never) and says so in the card, with Undo; the card keeps its place until
+// the next page, so nothing jumps under the pointer.
+import ClayCut from '../ClayCut.astro';
+import { text } from '../../i18n/t';
+
+interface Props { class?: string }
+const { class: extra } = Astro.props;
+const t = (k: string) => text(Astro.locals.lang, k);
+---
+<aside class:list={['sup-slim', extra]} aria-label={t('sponsor.title')} data-sup-slim
+  data-t-later-days={t('sponsor.decline_later_days')} data-t-later={t('sponsor.decline_later')}>
+  <ClayCut name="sponsor" size={72} motion="float" frame="sup-slim-art" />
+  <div class="sup-slim-text">
+    <p class="sup-slim-title">{t('sponsor.title')}</p>
+    <p class="sup-slim-line" data-sup-slim-line aria-live="polite">{t('sponsor.place_card')}</p>
+  </div>
+  <div class="sup-slim-actions" data-sup-slim-ask>
+    <button type="button" class="btn btn-filled" data-sup-open>{t('sponsor.sponsor_button')}</button>
+    <button type="button" class="btn btn-outline" data-sup-later>{t('sponsor.maybe_later')}</button>
+  </div>
+  <div class="sup-slim-actions" data-sup-slim-undo hidden>
+    <button type="button" class="btn btn-outline" data-sup-undo>{t('sponsor.decline_undo')}</button>
+  </div>
+</aside>

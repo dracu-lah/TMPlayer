@@ -12,3 +12,12 @@ export const SPONSORS_URL = 'https://github.com/sponsors/dracu-lah';
 export const UPI_ID = 'nevilnicks4321@okaxis';
 export const UPI_LINK = `upi://pay?pa=${UPI_ID}&pn=TMPlayer&cu=INR&tn=${encodeURIComponent('TMPlayer support')}`;
 export const UPI_QR = '/brand/upi-qr.svg';
+
+// The amount slider and the snooze ladder, kept in step by hand with core's SponsorPrompt
+// (core/src/commonMain/kotlin/com/tmplayer/data/SponsorPrompt.kt: NOTCHES, DEFAULT_NOTCH) and
+// SponsorSnooze (DAYS): the same notches and the same 7, 14, 30 days on the site as in the apps.
+// Rupees, for UPI only: outside India the sheet has no slider and Buy Me a Coffee picks the amount.
+// app.js reads them from the sheet's data attributes, so this is the one copy on the site.
+export const NOTCHES = [0, 49, 99, 199, 499];
+export const DEFAULT_NOTCH = 99;
+export const SNOOZE_DAYS = [7, 14, 30];

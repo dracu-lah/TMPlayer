@@ -1662,62 +1662,6 @@ var tmT = (function () {
   whenLoaded();
 })();
 
-/* The support popup (src/components/SupportPopup.astro): opens a few seconds after the page has
-   loaded, once per tab session. No close icon (user, 2026-11-03): "Maybe later" shows from the
-   start, dimmed for a few seconds; until then it, Esc and a click outside do nothing. The
-   pay buttons open the UPI and coffee dialogs above it, so it needs no handling here. */
-(function () {
-  'use strict';
-
-  var pop = document.getElementById('support-pop');
-  if (!pop || typeof pop.showModal !== 'function') { return; }
-  var KEY = 'tmp-support-pop';
-  try { if (sessionStorage.getItem(KEY)) { return; } } catch (e) { /* storage blocked: show it anyway */ }
-  var OPEN_AFTER = 3000;
-  var CLOSE_AFTER = 5000;
-  var ready = false;
-  var later = pop.querySelector('.support-pop-later');
-
-  function open() {
-    // Not over another dialog, and not while the page is in a background tab.
-    if (document.querySelector('dialog[open]') || document.hidden) { setTimeout(open, 3000); return; }
-    try { sessionStorage.setItem(KEY, '1'); } catch (e) { /* ignore */ }
-    pop.showModal();
-    setTimeout(function () {
-      ready = true;
-      later.disabled = false;
-    }, CLOSE_AFTER);
-  }
-
-  function close() {
-    if (!ready) { return; }
-    pop.close();
-  }
-
-  Array.prototype.forEach.call(pop.querySelectorAll('[data-pop-close]'), function (b) { b.addEventListener('click', close); });
-  // Esc is held back until "Maybe later" is live.
-  // Chrome lets a second Esc press close a dialog whose cancel was prevented, so a close before
-  // the control is ready opens it again.
-  pop.addEventListener('cancel', function (e) { if (!ready) { e.preventDefault(); } });
-  pop.addEventListener('close', function () { if (!ready) { pop.showModal(); } });
-  // A click on the backdrop closes it, once it may.
-  pop.addEventListener('click', function (e) { if (e.target === pop) { close(); } });
-
-  if (pop.hasAttribute('data-after-download')) {
-    // A direct visit to the download page: wait for the reader to start a download, once.
-    var armed = false;
-    document.addEventListener('click', function (e) {
-      var hit = e.target.closest && e.target.closest('a[data-dl], #os-download');
-      if (!hit || armed) { return; }
-      armed = true;
-      setTimeout(open, 4000);
-    });
-    return;
-  }
-  var go = function () { setTimeout(open, OPEN_AFTER); };
-  if (document.readyState === 'complete') { go(); } else { window.addEventListener('load', go); }
-})();
-
 /* The downloads figure is final in the HTML as of the last site build. This asks the download
    mirror for the live total (GitHub's count plus the mirror's own hits, cached 15 minutes at the
    edge) and raises the figure to it, so the page follows the downloads between builds without a
@@ -2099,4 +2043,347 @@ var tmT = (function () {
     entries.forEach(function (entry) { entry.target.classList.toggle('clay-live', entry.isIntersecting); });
   });
   Array.prototype.forEach.call(boxes, function (box) { watch.observe(box); });
+})();
+
+/* Support: the sheet, the slim cards and the download interstitial (support/SupportSheet.astro,
+   SupportDialog.astro, SupportSlim.astro; site refresh W3, 2026-12-07). The app's sponsor sheet on
+   the site, under the apps' rules (core SponsorPrompt): one ladder for every place, stored here
+   as tm-support = { step, until, never, gave, since }. Maybe later, Skip, Esc or a click outside
+   the dialog step it: no ask for 7 days, then 14, then 30, then none (only the support page and
+   the footer link stay). Don't ask again and "Yes, I supported" end the asks for good. Storage
+   that throws keeps the state for this page view only. Nothing is sent anywhere and nothing is
+   checked: the thank-you is the honour system, as in the apps.
+
+   The dialog opens only from a reader's own press: a download (the file goes ahead at once and
+   the dialog opens beside it, as VLC's and Blender's download pages thank and ask while the file
+   arrives) or a slim card's Sponsor. Focus lands on Skip, which is as large as the pay button;
+   no countdown, nothing disabled. Base.astro's head script reads the same state before the first
+   paint for the slim cards (html.sup-ask) and the floating card (html.sup-quiet). */
+(function () {
+  'use strict';
+
+  var sheets = document.querySelectorAll('[data-sup-sheet]');
+  var slims = document.querySelectorAll('[data-sup-slim]');
+  if (!sheets.length && !slims.length) { return; }
+
+  var KEY = 'tm-support';
+  var DAY = 86400000;
+  var root = document.documentElement;
+  var bot = /bot|crawl|spider|slurp|preview|lighthouse/i.test(navigator.userAgent || '');
+  var DAYS = [7, 14, 30];
+  var dialog = document.getElementById('sup-dialog');
+  var memory = null;
+  var reduced = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+
+  /* ---- The ladder ---- */
+  function num(v) { var n = Number(v); return isFinite(n) && n > 0 ? n : 0; }
+  function clean(raw) {
+    var s = raw && typeof raw === 'object' ? raw : {};
+    var step = Math.floor(Number(s.step));
+    return {
+      step: step >= 0 && step <= DAYS.length ? step : 0,
+      until: num(s.until),
+      never: s.never === true,
+      gave: s.gave === true,
+      since: num(s.since)
+    };
+  }
+  function read() {
+    if (memory) { return clean(memory); }
+    try { return clean(JSON.parse(localStorage.getItem(KEY) || '{}')); } catch (e) { return clean(null); }
+  }
+  function write(s) {
+    try { localStorage.setItem(KEY, JSON.stringify(s)); memory = null; } catch (e) { memory = s; }
+    sync();
+  }
+  function canAsk(s, now) { return !bot && !s.never && !s.gave && s.step < DAYS.length && now >= s.until; }
+  function sync() {
+    var s = read();
+    root.classList.toggle('sup-quiet', s.never || s.gave);
+    root.classList.toggle('sup-ask', canAsk(s, Date.now()));
+  }
+  /* Maybe later: the days this step waits, or 0 once the ladder is done. */
+  function later() {
+    var s = read();
+    var prev = clean(s);
+    var days = DAYS[s.step] || 0;
+    if (days) { s.step += 1; s.until = Date.now() + days * DAY; }
+    write(s);
+    return { prev: prev, days: days };
+  }
+  function never() { var s = read(); s.never = true; write(s); }
+  function gave() { var s = read(); s.gave = true; s.never = false; if (!s.since) { s.since = Date.now(); } write(s); }
+
+  /* ---- Region, as core SupportRegion decides it: nothing asked of any server ---- */
+  function india() {
+    var forced = /[?&]sup-region=(in|world)\b/.exec(location.search);
+    if (forced) { return forced[1] === 'in'; }
+    try {
+      var tz = Intl.DateTimeFormat().resolvedOptions().timeZone || '';
+      if (/^Asia\/(Kolkata|Calcutta)$/.test(tz)) { return true; }
+    } catch (e) { /* no Intl: the languages decide */ }
+    var langs = navigator.languages && navigator.languages.length ? navigator.languages : [navigator.language || ''];
+    for (var i = 0; i < langs.length; i++) { if (/-IN$/i.test(String(langs[i]))) { return true; } }
+    return false;
+  }
+  var region = india() ? 'in' : 'world';
+
+  function fill(template, vars) {
+    return String(template || '').replace(/\{(\w+)\}/g, function (all, k) {
+      return vars && Object.prototype.hasOwnProperty.call(vars, k) ? String(vars[k]) : all;
+    });
+  }
+
+  /* The pay link with the amount: am=99.00 and cu=INR, as core's SponsorPrompt.upiLink. */
+  function upiLink(base, amount) {
+    var at = base.indexOf('?');
+    var head = at < 0 ? base : base.slice(0, at);
+    var parts = at < 0 ? [] : base.slice(at + 1).split('&').filter(function (p) { return p && !/^(am|cu)=/.test(p); });
+    if (amount > 0) { parts.push('am=' + amount.toFixed(2)); }
+    parts.push('cu=INR');
+    return head + '?' + parts.join('&');
+  }
+
+  /* ---- One sheet ---- */
+  function Sheet(el) {
+    var self = this;
+    var q = function (sel) { return el.querySelector(sel); };
+    var t = function (name, vars) { return fill(el.getAttribute('data-t-' + name), vars); };
+    var notches = String(el.getAttribute('data-notches') || '').split(',').map(Number);
+    var def = Number(el.getAttribute('data-default'));
+    var base = el.getAttribute('data-upi-base') || '';
+    var range = q('[data-sup-range]');
+    var value = q('[data-sup-value]');
+    var tag = q('[data-sup-tag]');
+    var upi = q('.sup-pay-upi');
+    var upiLabel = upi.querySelector('span');
+    var bmc = q('.sup-pay-bmc');
+    var alt = q('.sup-coffee-alt');
+    var cont = q('[data-sup-continue]');
+    var skip = q('[data-sup-skip]');
+    var note = q('[data-sup-note]');
+    var said = q('[data-sup-said]');
+    var already = q('[data-sup-already]');
+    var neverBtn = q('[data-sup-never]');
+    var dialogMode = el.getAttribute('data-sup-sheet') === 'dialog';
+    var rupees = function (n) { return t('rupees', { amount: n }); };
+
+    self.onAnswer = null;
+    el.setAttribute('data-region', region);
+
+    if (region === 'in') {
+      q('[data-sup-amount]').hidden = false;
+      bmc.hidden = true;
+      alt.hidden = false;
+    } else {
+      upi.hidden = true;
+      bmc.querySelector('span').textContent = t('bmc');
+      note.textContent = note.getAttribute('data-note-world');
+    }
+    if (neverBtn) { neverBtn.hidden = false; }
+
+    function setNotch(i) {
+      i = Math.max(0, Math.min(notches.length - 1, i));
+      var n = notches[i];
+      range.value = String(i);
+      value.textContent = n === 0 ? t('zero') : rupees(n);
+      tag.hidden = n !== def;
+      range.setAttribute('aria-valuetext', n === 0 ? t('zero') : t(n === def ? 'value-suggested' : 'value', { amount: n }));
+      Array.prototype.forEach.call(el.querySelectorAll('[data-sup-notch]'), function (b) {
+        b.classList.toggle('is-on', Number(b.getAttribute('data-sup-notch')) === i);
+      });
+      // At 0 nothing is asked: Continue stands where the pay button was (and Skip, in the dialog).
+      upi.hidden = n === 0;
+      cont.hidden = n !== 0;
+      if (skip) { skip.hidden = n === 0; }
+      note.hidden = n === 0;
+      upiLabel.textContent = t('amount', { amount: rupees(n) });
+      upi.setAttribute('href', upiLink(base, n));
+    }
+    if (region === 'in') {
+      range.addEventListener('input', function () { setNotch(Number(range.value)); });
+      Array.prototype.forEach.call(el.querySelectorAll('[data-sup-notch]'), function (b) {
+        b.addEventListener('click', function () { setNotch(Number(b.getAttribute('data-sup-notch'))); range.focus(); });
+      });
+    }
+
+    function heading(state) { return el.querySelector('[data-sup-state="' + state + '"] .sup-title'); }
+
+    self.state = function (name, focus) {
+      el.setAttribute('data-state', name);
+      Array.prototype.forEach.call(el.querySelectorAll('[data-sup-state]'), function (s) {
+        s.hidden = s.getAttribute('data-sup-state') !== name;
+      });
+      if (name === 'ask' && already) { already.hidden = read().gave; }
+      if (name === 'thanks') {
+        var since = read().since;
+        var line = q('[data-sup-since]');
+        var month = '';
+        try { month = since ? new Date(since).toLocaleDateString(tmLocale, { month: 'long', year: 'numeric' }) : ''; } catch (e) { month = ''; }
+        line.textContent = month ? t('since', { month: month }) : '';
+        line.hidden = !month;
+      }
+      var h = heading(name);
+      if (dialogMode && dialog && h) { dialog.setAttribute('aria-labelledby', h.id); }
+      if (focus && h && name !== 'ask') {
+        // Behind the UPI or coffee box the heading is inert: wait for that box to close.
+        var top = document.querySelector('dialog[open]:not(#sup-dialog)');
+        if (top) { top.addEventListener('close', function () { h.focus(); }, { once: true }); }
+        else { h.focus(); }
+      }
+    };
+
+    self.reset = function () {
+      said.textContent = '';
+      if (region === 'in') { setNotch(notches.indexOf(def)); }
+      self.state(read().gave && !dialogMode ? 'thanks' : 'ask', false);
+    };
+
+    function answer(kind) { if (self.onAnswer) { self.onAnswer(kind); } }
+
+    // A pay button: its own handlers open the UPI box or the coffee page; this turns the sheet to
+    // "Did it go through?" behind it, so it is there when the reader comes back.
+    [upi, bmc, alt].forEach(function (link) {
+      link.addEventListener('click', function (event) {
+        if (event.button !== 0) { return; }
+        if (link === upi) {
+          var open = document.querySelector('#upi-dialog [data-upi-open]');
+          if (open) { open.setAttribute('href', upi.getAttribute('href')); }
+        }
+        setTimeout(function () { self.state('return', true); }, 0);
+      });
+    });
+    cont.addEventListener('click', function () { answer('continue'); });
+    if (skip) { skip.addEventListener('click', function () { answer('skip'); }); }
+    if (neverBtn) { neverBtn.addEventListener('click', function () { answer('never'); }); }
+    if (already) {
+      already.addEventListener('click', function () { gave(); self.state('thanks', true); });
+    }
+    q('[data-sup-yes]').addEventListener('click', function () { gave(); self.state('thanks', true); answer('gave'); });
+    q('[data-sup-no]').addEventListener('click', function () {
+      if (dialogMode) { answer('skip'); return; }
+      self.state('ask', false);
+      said.textContent = t('no');
+      var h = heading('ask');
+      if (h) { h.setAttribute('tabindex', '-1'); h.focus(); }
+    });
+    var done = q('[data-sup-done]');
+    if (done) { done.addEventListener('click', function () { answer('done'); }); }
+    var again = q('[data-sup-again]');
+    if (again) {
+      again.addEventListener('click', function () {
+        self.state('ask', false);
+        var first = region === 'in' ? range : bmc;
+        first.focus();
+      });
+    }
+
+    self.reset();
+  }
+
+  /* ---- The page's own sheet (/support/) ---- */
+  Array.prototype.forEach.call(sheets, function (el) {
+    if (el.getAttribute('data-sup-sheet') !== 'page') { return; }
+    var page = new Sheet(el);
+    page.onAnswer = function (kind) {
+      if (kind !== 'continue') { return; }
+      // Nothing to pay at 0: the free ways to help are further down.
+      var star = document.getElementById('star');
+      if (!star) { return; }
+      star.scrollIntoView({ behavior: reduced ? 'auto' : 'smooth' });
+      var h = star.querySelector('h2');
+      if (h) { h.setAttribute('tabindex', '-1'); h.focus({ preventScroll: true }); }
+    };
+  });
+
+  /* ---- The dialog ---- */
+  var inDialog = dialog && typeof dialog.showModal === 'function' ? dialog.querySelector('[data-sup-sheet]') : null;
+  var sheet = inDialog ? new Sheet(inDialog) : null;
+  var opener = null;
+  var answered = false;
+  var shown = false;
+
+  function openDialog(kind, from, retry) {
+    if (!sheet || dialog.open) { return; }
+    shown = true;
+    opener = from;
+    answered = false;
+    sheet.reset();
+    var download = kind === 'download';
+    Array.prototype.forEach.call(inDialog.querySelectorAll('[data-sup-download]'), function (n) { n.hidden = !download; });
+    var retryLink = inDialog.querySelector('[data-sup-retry]');
+    if (retryLink && retry) { retryLink.setAttribute('href', retry); }
+    var skip = inDialog.querySelector('[data-sup-skip]');
+    skip.textContent = skip.getAttribute(download ? 'data-label-download' : 'data-label-ask');
+    dialog.showModal();
+    if (!skip.hidden) { skip.focus(); }
+  }
+
+  if (sheet) {
+    sheet.onAnswer = function (kind) {
+      if (kind === 'gave') { answered = true; return; }
+      if (kind === 'never') { answered = true; never(); }
+      dialog.close();
+    };
+    // Skip, Esc, a click outside, Continue at 0 or Not this time: Maybe later, one step up the
+    // ladder. Someone who said they supported or asked never to be asked has already answered.
+    dialog.addEventListener('close', function () {
+      if (!answered && !read().gave) { later(); }
+      answered = true;
+      if (opener && document.contains(opener) && opener.offsetParent !== null) { opener.focus(); }
+      opener = null;
+    });
+    dialog.addEventListener('click', function (event) { if (event.target === dialog) { dialog.close(); } });
+
+    // A press on a download: the file goes ahead as it always did (nothing is prevented) and the
+    // dialog opens beside it, once per page view and only when the ladder allows an ask.
+    var FILE = /\/releases\/download\/|\/download\/v\d[^/]*\/|\.(apk|msi|exe|dmg|appimage|deb|rpm|ipa|ipk|wgt|tpk|zip|tar\.(gz|xz))([?#]|$)/i;
+    document.addEventListener('click', function (event) {
+      if (event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) { return; }
+      var link = event.target.closest ? event.target.closest('a[href]') : null;
+      if (!link || link.closest('dialog') || !FILE.test(link.href)) { return; }
+      if (shown || !canAsk(read(), Date.now())) { return; }
+      shown = true;
+      setTimeout(function () { openDialog('download', link, link.href); }, 0);
+    });
+  }
+
+  /* ---- The slim cards ---- */
+  Array.prototype.forEach.call(slims, function (card) {
+    var line = card.querySelector('[data-sup-slim-line]');
+    var first = line.textContent;
+    var ask = card.querySelector('[data-sup-slim-ask]');
+    var undoRow = card.querySelector('[data-sup-slim-undo]');
+    var undoBtn = undoRow.querySelector('button');
+    var laterBtn = card.querySelector('[data-sup-later]');
+    var openBtn = card.querySelector('[data-sup-open]');
+    var prev = null;
+    openBtn.addEventListener('click', function () {
+      // Without the dialog (an old browser) the support page is the sheet.
+      if (sheet) { openDialog('ask', openBtn, null); } else { location.href = '/support/'; }
+    });
+    laterBtn.addEventListener('click', function () {
+      var r = later();
+      prev = r.prev;
+      // This card keeps its place (sup-keep) with the answer in it; the others go quiet.
+      card.classList.add('sup-keep');
+      line.textContent = r.days
+        ? fill(card.getAttribute('data-t-later-days'), { days: r.days })
+        : card.getAttribute('data-t-later');
+      ask.hidden = true;
+      undoRow.hidden = false;
+      undoBtn.focus();
+    });
+    undoBtn.addEventListener('click', function () {
+      if (prev) { write(prev); }
+      prev = null;
+      line.textContent = first;
+      ask.hidden = false;
+      undoRow.hidden = true;
+      card.classList.remove('sup-keep');
+      laterBtn.focus();
+    });
+  });
+
+  sync();
 })();

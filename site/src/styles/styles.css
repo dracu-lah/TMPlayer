@@ -2262,6 +2262,22 @@ kbd {
 .footer-icon:hover { background: var(--surface-container-high); color: var(--on-surface); text-decoration: none; }
 
 .footer-icon svg { width: 18px; height: 18px; }
+/* The support link under the profiles: a quiet pill, the heart in the quaternary accent. */
+.footer-support {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 40px;
+  margin-top: 12px;
+  padding: 0 16px;
+  border: 1px solid var(--outline-variant);
+  border-radius: var(--shape-full);
+  color: var(--on-surface);
+  font-size: 0.92rem;
+  font-weight: 500;
+}
+.footer-support:hover { background: var(--surface-container); color: var(--on-surface); text-decoration: none; }
+.footer-support svg { flex: none; width: 18px; height: 18px; color: var(--quaternary); }
 
 .footer-cols { display: grid; gap: 32px 24px; grid-template-columns: repeat(2, minmax(0, 1fr)); }
 @media (min-width: 700px) { .footer-cols { grid-template-columns: repeat(4, minmax(0, 1fr)); } }
@@ -5263,73 +5279,180 @@ html.dl-tabs-live[data-dl-tab] .platforms > .platform { animation: dl-tab-in 0.2
 /* The line under the two pay buttons on /support/, which says what each of them takes. */
 .upi-aside { max-width: none; margin-top: 0; padding-top: 14px; border-top: 1px solid var(--outline-variant); color: var(--on-surface-variant); font-size: 0.94rem; }
 
-/* The support popup (SupportPopup.astro): the floating card's surface, border and radii, centred
-   over a dimmed page. The close button is a disabled ring while it fills, then the x. */
-.support-pop {
-  width: min(420px, calc(100% - 32px));
-  max-width: none;
-  margin: auto;
-  padding: 0;
-  border: 1px solid var(--outline-variant);
-  border-radius: var(--shape-xl);
-  background: var(--surface-container-low);
-  color: var(--on-surface);
-  box-shadow: var(--shadow-2);
-  overflow: visible;
-}
-.support-pop::backdrop { background: rgba(13, 12, 34, 0.55); }
-.support-pop[open] { animation: support-pop-in 0.4s var(--ease-emphasised); }
-.support-pop[open]::backdrop { animation: support-pop-fade 0.3s var(--ease-standard); }
-@keyframes support-pop-in { from { opacity: 0; transform: translate3d(0, 24px, 0) scale(0.97); } }
-@keyframes support-pop-fade { from { opacity: 0; } }
-.support-pop-box { position: relative; display: grid; justify-items: center; gap: 12px; padding: 32px 24px 20px; text-align: center; }
-.support-pop-badge {
-  display: grid;
-  place-items: center;
-  width: 56px;
-  height: 56px;
+/* ---------- Support: the sheet, its dialog and the slim card (support/*.astro, W3 2026-12-07) ----------
+   One body (SupportSheet) inline on /support/ and inside the dialog. Borders, not shadows (site
+   preference); the pay buttons keep each brand's colours; Skip is the same size as the pay button
+   beside it. The dialog rises once on open (none under reduced motion); the clay art settles
+   through ClayCut. */
+.sup-sheet { display: grid; justify-items: center; gap: 12px; text-align: center; }
+.sup-state { display: grid; justify-items: center; gap: 12px; width: 100%; }
+.sup-eyebrow {
+  margin: 0;
+  padding: 4px 12px;
   border-radius: var(--shape-full);
-  background: var(--primary-container);
-  color: var(--primary);
+  background: var(--secondary-container);
+  color: var(--on-secondary-container);
+  font-size: 0.84rem;
+  font-weight: 600;
 }
-.support-pop-badge svg { width: 28px; height: 28px; }
-.support-pop-title { margin: 4px 0 0; font-size: 1.35rem; font-weight: 600; line-height: 1.25; color: var(--on-surface); }
-.support-pop-line { margin: 0; font-size: 0.95rem; line-height: 1.55; color: var(--on-surface-variant); text-wrap: pretty; }
-.support-pop-actions { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; width: 100%; margin-top: 8px; }
-.support-pop-actions .btn {
-  min-height: 48px;
-  padding: 8px 10px;
-  gap: 8px;
-  border-radius: var(--shape-l);
-  font-size: 0.92rem;
-  white-space: nowrap;
+.sup-art.clay-cut { width: 96px; height: 96px; }
+.sup-sheet-page .sup-art.clay-cut { width: 140px; height: 140px; }
+.sup-title { margin: 0; font-size: clamp(1.3rem, 3vw, 1.7rem); font-weight: 600; line-height: 1.25; color: var(--on-surface); }
+.sup-title:focus { outline: none; }
+.sup-title:focus-visible { outline: 2px solid var(--primary); outline-offset: 4px; border-radius: var(--shape-xs); }
+.sup-sheet .sup-body { margin: 0; max-width: 46ch; color: var(--on-surface-variant); font-size: 0.98rem; line-height: 1.6; text-wrap: pretty; }
+.sup-sheet .sup-note, .sup-sheet .sup-since { margin: 0; color: var(--on-surface-variant); font-size: 0.86rem; line-height: 1.45; }
+.sup-sheet .sup-since { color: var(--on-surface); font-weight: 600; }
+.sup-said { margin: 0; color: var(--on-surface-variant); font-size: 0.9rem; }
+.sup-said:empty { display: none; }
+
+/* The amount: the value and its Suggested tag over a stepped slider (0, 49, 99, 199, 499). */
+.sup-amount { width: 100%; max-width: 400px; margin-top: 4px; padding: 14px 16px 10px; border: 1px solid var(--outline-variant); border-radius: var(--shape-l); background: var(--surface-container-lowest); }
+.sup-amount-head { display: flex; align-items: baseline; justify-content: center; flex-wrap: wrap; gap: 4px 10px; }
+.sup-amount-label { flex-basis: 100%; color: var(--on-surface-variant); font-size: 0.84rem; font-weight: 500; }
+.sup-value { color: var(--on-surface); font-size: 1.9rem; font-weight: 600; line-height: 1.2; font-variant-numeric: tabular-nums; }
+.sup-tag {
+  padding: 2px 10px;
+  border-radius: var(--shape-full);
+  background: var(--tertiary-container);
+  color: var(--on-tertiary-container);
+  font-size: 0.78rem;
+  font-weight: 600;
 }
-.support-pop-actions .btn span { overflow: hidden; text-overflow: ellipsis; }
-.support-pop-actions .btn-upi .upi-mark { width: 22px; height: 22px; }
-.support-pop-actions .btn:active { transform: scale(0.98); }
-.support-pop-note { margin: 0; font-size: 0.8rem; line-height: 1.4; color: var(--on-surface-variant); }
-.support-pop-later {
-  min-height: 40px;
-  padding: 0 16px;
+.sup-range {
+  display: block;
+  width: 100%;
+  height: 44px;
+  margin: 2px 0 0;
+  accent-color: var(--primary);
+  cursor: pointer;
+}
+.sup-range:focus-visible { outline: 2px solid var(--primary); outline-offset: 2px; border-radius: var(--shape-xs); }
+/* The labels sit under the slider's five stops: a thumb is about 16 px wide, so stop i is at
+   8 px + (100% - 16 px) * i / 4 from the start edge. */
+.sup-notches { position: relative; height: 32px; margin: -4px 0 0; }
+.sup-notches button {
+  position: absolute;
+  top: 0;
+  min-width: 40px;
+  min-height: 32px;
+  padding: 0 4px;
   border: 0;
   border-radius: var(--shape-full);
   background: transparent;
   color: var(--on-surface-variant);
   font: inherit;
-  font-size: 0.9rem;
+  font-size: 0.82rem;
+  font-variant-numeric: tabular-nums;
+  cursor: pointer;
+  transform: translateX(-50%);
+}
+[dir="rtl"] .sup-notches button { transform: translateX(50%); }
+.sup-notches button:nth-child(1) { inset-inline-start: 8px; }
+.sup-notches button:nth-child(2) { inset-inline-start: calc(8px + (100% - 16px) * 0.25); }
+.sup-notches button:nth-child(3) { inset-inline-start: calc(8px + (100% - 16px) * 0.5); }
+.sup-notches button:nth-child(4) { inset-inline-start: calc(8px + (100% - 16px) * 0.75); }
+.sup-notches button:nth-child(5) { inset-inline-start: calc(100% - 8px); }
+.sup-notches button.is-on { color: var(--on-surface); font-weight: 600; }
+.sup-notches button:hover { background: var(--surface-container); }
+
+/* The buttons: the pay button and Skip side by side, the same height and width. */
+.sup-actions { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); gap: 10px; width: 100%; max-width: 420px; margin-top: 4px; }
+.sup-actions-one { max-width: 260px; }
+.sup-actions .btn {
+  min-height: 52px;
+  justify-content: center;
+  padding: 10px 14px;
+  gap: 10px;
+  border-radius: var(--shape-l);
+  font-size: 0.98rem;
+  white-space: nowrap;
+}
+.sup-actions .btn span { overflow: hidden; text-overflow: ellipsis; }
+.sup-actions .btn-upi .upi-mark { width: 26px; height: 26px; }
+.sup-actions .btn-bmc .bmc-cup { width: 16px; height: 23px; }
+.sup-skip { border: 1px solid var(--outline); background: var(--surface-container-lowest); color: var(--on-surface); cursor: pointer; font: inherit; font-weight: 600; }
+.sup-skip:hover { background: var(--surface-container); }
+.sup-actions .btn:active { transform: scale(0.98); }
+.sup-sheet button.btn { font-family: inherit; cursor: pointer; }
+.sup-coffee-alt { font-size: 0.9rem; }
+.sup-quiet-btn {
+  min-height: 40px;
+  padding: 0 14px;
+  border: 0;
+  border-radius: var(--shape-full);
+  background: transparent;
+  color: var(--on-surface-variant);
+  font: inherit;
+  font-size: 0.88rem;
   font-weight: 500;
+  text-decoration: underline;
+  text-underline-offset: 3px;
   cursor: pointer;
 }
-.support-pop-later:hover { background: var(--surface-container-high); color: var(--on-surface); }
-.support-pop-later:disabled { opacity: 0.45; cursor: default; background: transparent; color: var(--on-surface-variant); }
-.support-pop-later { transition: opacity 0.25s var(--ease-standard); }
-@media (max-width: 460px) {
-  .support-pop-actions { grid-template-columns: 1fr; }
-  .support-pop-box { padding-inline: 20px; }
+.sup-quiet-btn:hover { background: var(--surface-container); color: var(--on-surface); }
+.sup-retry { margin: 0; font-size: 0.86rem; }
+@media (max-width: 420px) {
+  .sup-actions { grid-auto-flow: row; }
 }
+
+/* On /support/ the sheet is the page's first card. */
+.policy-wrap .sup-page-card { padding: clamp(24px, 4vw, 40px) clamp(18px, 4vw, 40px); }
+.policy-wrap .sup-page-card p { line-height: 1.6; }
+
+/* The dialog: centred over a dimmed page, scrolls inside on a short screen. */
+.sup-dialog {
+  width: min(460px, calc(100% - 24px));
+  max-width: none;
+  max-height: calc(100dvh - 24px);
+  margin: auto;
+  padding: 24px 20px 18px;
+  border: 1px solid var(--outline-variant);
+  border-radius: var(--shape-xl);
+  background: var(--surface-container-low);
+  color: var(--on-surface);
+  overflow: auto;
+  overscroll-behavior: contain;
+}
+.sup-dialog::backdrop { background: rgba(13, 12, 34, 0.55); }
+.sup-dialog[open] { animation: sup-in 0.35s var(--ease-emphasised); }
+.sup-dialog[open]::backdrop { animation: sup-fade 0.25s var(--ease-standard); }
+@keyframes sup-in { from { opacity: 0; transform: translate3d(0, 16px, 0) scale(0.98); } }
+@keyframes sup-fade { from { opacity: 0; } }
+
+/* The slim card: in the page's flow, shown only when the ladder allows an ask (html.sup-ask, set
+   before the first paint) or when it holds this page's answer (sup-keep). */
+.sup-slim { display: none; }
+.js.sup-ask .sup-slim, .sup-slim.sup-keep {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 12px 18px;
+  margin: clamp(20px, 3vw, 32px) 0;
+  padding: 14px clamp(16px, 2.4vw, 22px);
+  border: 1px solid var(--outline-variant);
+  border-radius: var(--shape-xl);
+  background: var(--surface-container-low);
+  text-align: start;
+}
+.sup-slim-art.clay-cut { width: 72px; height: 72px; }
+.sup-slim-text { display: grid; gap: 2px; min-width: 0; }
+.sup-slim-title { margin: 0; color: var(--on-surface); font-size: 1.08rem; font-weight: 600; }
+.sup-slim-line { margin: 0; color: var(--on-surface-variant); font-size: 0.94rem; line-height: 1.5; }
+.sup-slim-actions { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); gap: 8px; }
+.sup-slim-actions[hidden] { display: none; }
+.sup-slim-actions .btn { justify-content: center; min-height: 44px; padding: 8px 18px; font-family: inherit; cursor: pointer; white-space: nowrap; }
+@media (max-width: 700px) {
+  .js.sup-ask .sup-slim, .sup-slim.sup-keep { grid-template-columns: auto minmax(0, 1fr); }
+  .sup-slim-actions { grid-column: 1 / -1; }
+  .sup-slim-art.clay-cut { width: 56px; height: 56px; }
+}
+/* Someone who supported or asked not to be asked: the floating card stays away too. */
+.sup-quiet .bmc-float { display: none !important; }
+
 @media (prefers-reduced-motion: reduce) {
-  .support-pop[open], .support-pop[open]::backdrop { animation: none; }
-  .support-pop-actions .btn:active { transform: none; }
+  .sup-dialog[open], .sup-dialog[open]::backdrop { animation: none; }
+  .sup-actions .btn:active { transform: none; }
 }
 
 /* ---------- Install warnings: drawn stand-ins for a step's window (/install-warnings/) ---------- */
