@@ -62,7 +62,36 @@ data class LadderFacts(
     val passthrough: Boolean = false,
     /** Off when the viewer set "Never switch by itself": hard evidence then only offers. */
     val autoSwitch: Boolean = true,
-)
+    /** The device is short of memory ([com.tmplayer.data.LowEndDevice.tightMemory]: low end, or a 32-bit process on about 2 GB). */
+    val memoryTight: Boolean = false,
+    /**
+     * [DecodeJudge] for the picture as if no hardware decoder took it: what any software decoder,
+     * the app's or the system's, faces here. Unlike [softwareVerdict], never
+     * [DecodeJudge.Verdict.HARDWARE], so a picture the chip claims but fails is still judged.
+     */
+    val softwareOnlyVerdict: DecodeJudge.Verdict = DecodeJudge.Verdict.UNKNOWN,
+    /** The hardware decoders the device lists for the picture's format, by name. */
+    val hardwareDecoders: Set<String> = emptySet(),
+) {
+    /**
+     * Software, the app's FFmpeg or a system decoder such as `c2.android.avc.decoder`, is the last
+     * resort here, not the next step: the device is [memoryTight] and the picture is too heavy for
+     * its CPU in software. TMP-8H4B (TCL G07, rtd2851a, Android 11, 32-bit, 2 GB, H.264 1080p30):
+     * the chip's decoder failed, leaving it out left only Google's software decoders, and FFmpeg
+     * after them drew 5 frames, while VLC (its own decoder and short cache) was never tried.
+     */
+    val softwareLast: Boolean
+        get() = memoryTight && softwareOnlyVerdict == DecodeJudge.Verdict.SOFTWARE_TOO_SLOW
+
+    /** A hardware decoder is listed that is not in [gone] (any case). */
+    fun hardwareBeyond(gone: Set<String>): Boolean {
+        val out = gone.map { it.trim().lowercase() }.toSet()
+        return hardwareDecoders.any { it.trim().lowercase() !in out }
+    }
+
+    /** [name] is one of [hardwareDecoders] (any case). */
+    fun isHardware(name: String): Boolean = hardwareDecoders.any { it.trim().equals(name.trim(), ignoreCase = true) }
+}
 
 /** What [RemedyLadder] tells the player to do. */
 sealed interface RemedyAction {
@@ -104,6 +133,8 @@ sealed interface RemedyAction {
  * - Soft evidence offers once per video; only a class that stuttered before takes a stutter step by itself.
  * - The viewer's choices win: a picked engine (through [EngineSelector]), a picked decoder, a set
  *   tunneling mode, and "Never switch by itself" (then hard evidence offers too).
+ * - Where software is the last resort ([LadderFacts.softwareLast]), the other engine comes before
+ *   it, and a decoder is left out only for another hardware one.
  * - No picture after a hop: stop, the sheet (research C7), so a bad hop never leaves sound over black.
  * - After the sheet, only the sheet.
  *
@@ -161,8 +192,13 @@ class RemedyLadder(
     val visited: Set<RemedyPath> get() = visitedPaths.toSet()
 
     init {
-        if (running.engine == PlayerEngine.ExoPlayer && !facts.decoderPicked && plan.exclude.isNotEmpty()) {
-            path = path.copy(excluded = plan.exclude.take(MAX_EXCLUDED).toSet())
+        // Where software is the last resort, a learned exclusion that leaves no hardware decoder
+        // would only start the video on a system software decoder: the chip is tried again instead,
+        // and a failure goes to the other engine first.
+        val learned = plan.exclude.take(MAX_EXCLUDED).toSet()
+        val excludeAtStart = learned.isNotEmpty() && (!facts.softwareLast || facts.hardwareBeyond(learned))
+        if (running.engine == PlayerEngine.ExoPlayer && !facts.decoderPicked && excludeAtStart) {
+            path = path.copy(excluded = learned)
             takenList += Remedy.ExcludeDecoder
         }
         for (remedy in plan.start.sortedBy { it.ordinal }) {
@@ -210,7 +246,7 @@ class RemedyLadder(
         }
         if (evidence == RemedyEvidence.NoFirstFrame && hopList.isNotEmpty()) return exhaust()
         val auto = (facts.autoSwitch || viewer) && (evidence.hard || (evidence == RemedyEvidence.Stutter && plan.stutteredBefore))
-        val pick = pick(ladderFor(evidence), facts)
+        val pick = pick(ladderFor(evidence, facts.softwareLast), facts)
         // A viewer's press with nothing left to try is "Stay", not the sheet: see [RemedyEvidence.fromViewer].
         fun dead(): RemedyAction = if (evidence.hard && !viewer) exhaust() else RemedyAction.Stay
         return when {
@@ -263,7 +299,9 @@ class RemedyLadder(
             Remedy.Reload -> path.copy(reloaded = true).takeIf { !path.reloaded }
             Remedy.ExcludeDecoder ->
                 if (hardwarePicture && !facts.decoderPicked && facts.otherDecoder && name != null &&
-                    name !in path.excluded && path.excluded.size < MAX_EXCLUDED
+                    name !in path.excluded && path.excluded.size < MAX_EXCLUDED &&
+                    // Where software is the last resort: only from one hardware decoder to another.
+                    (!facts.softwareLast || (facts.isHardware(name) && facts.hardwareBeyond(path.excluded + name)))
                 ) path.copy(excluded = path.excluded + name) else null
             Remedy.FlipAsync ->
                 path.copy(asyncFlipped = true).takeIf { hardwarePicture && !path.asyncFlipped && facts.sdk in 1 until ASYNC_DEFAULT_SDK }
@@ -332,19 +370,27 @@ class RemedyLadder(
         /** Decoder names left out at most, per video and per class. */
         const val MAX_EXCLUDED = 3
 
-        /** The remedies to try for [evidence], first that applies wins (research 4.4). */
-        fun ladderFor(evidence: RemedyEvidence): List<Remedy> = when (evidence) {
-            RemedyEvidence.DecoderError -> listOf(Remedy.ExcludeDecoder, Remedy.Software, Remedy.OtherEngine)
-            RemedyEvidence.NoDecoder -> listOf(Remedy.Software, Remedy.OtherEngine)
-            RemedyEvidence.NoFirstFrame ->
-                listOf(Remedy.ExcludeDecoder, Remedy.FlipAsync, Remedy.FlipTunneling, Remedy.Software, Remedy.OtherEngine)
-            RemedyEvidence.Frozen -> listOf(Remedy.Reload, Remedy.ExcludeDecoder, Remedy.Software, Remedy.OtherEngine)
-            RemedyEvidence.WrongPicture, RemedyEvidence.UserReport ->
-                listOf(Remedy.ExcludeDecoder, Remedy.Software, Remedy.OtherEngine)
-            RemedyEvidence.AudioFailed -> listOf(Remedy.AudioSoftware, Remedy.PassthroughOff, Remedy.OtherEngine)
-            RemedyEvidence.Stutter, RemedyEvidence.UserStutter ->
-                listOf(Remedy.FlipAsync, Remedy.FlipTunneling, Remedy.Software, Remedy.OtherEngine)
-            RemedyEvidence.SoftwareTooSlow, RemedyEvidence.Source -> emptyList()
+        /**
+         * The remedies to try for [evidence], first that applies wins (research 4.4). With
+         * [softwareLast] ([LadderFacts.softwareLast]) the app's software decoder moves behind the
+         * other engine: still the step where VLC is not there, so a device where software is all
+         * that plays still gets it.
+         */
+        fun ladderFor(evidence: RemedyEvidence, softwareLast: Boolean = false): List<Remedy> {
+            val order = when (evidence) {
+                RemedyEvidence.DecoderError -> listOf(Remedy.ExcludeDecoder, Remedy.Software, Remedy.OtherEngine)
+                RemedyEvidence.NoDecoder -> listOf(Remedy.Software, Remedy.OtherEngine)
+                RemedyEvidence.NoFirstFrame ->
+                    listOf(Remedy.ExcludeDecoder, Remedy.FlipAsync, Remedy.FlipTunneling, Remedy.Software, Remedy.OtherEngine)
+                RemedyEvidence.Frozen -> listOf(Remedy.Reload, Remedy.ExcludeDecoder, Remedy.Software, Remedy.OtherEngine)
+                RemedyEvidence.WrongPicture, RemedyEvidence.UserReport ->
+                    listOf(Remedy.ExcludeDecoder, Remedy.Software, Remedy.OtherEngine)
+                RemedyEvidence.AudioFailed -> listOf(Remedy.AudioSoftware, Remedy.PassthroughOff, Remedy.OtherEngine)
+                RemedyEvidence.Stutter, RemedyEvidence.UserStutter ->
+                    listOf(Remedy.FlipAsync, Remedy.FlipTunneling, Remedy.Software, Remedy.OtherEngine)
+                RemedyEvidence.SoftwareTooSlow, RemedyEvidence.Source -> emptyList()
+            }
+            return if (softwareLast) order.sortedBy { it == Remedy.Software } else order
         }
     }
 }

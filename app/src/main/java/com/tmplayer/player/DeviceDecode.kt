@@ -85,6 +85,15 @@ object DeviceDecode {
     }
 
     /**
+     * The judgement of [format] as if no hardware decoder took it: what a software decoder faces
+     * once the chip has failed (the remedy ladder's [LadderFacts.softwareOnlyVerdict]).
+     */
+    fun softwareVerdictOf(format: Format): DecodeJudge.Verdict {
+        val picture = pictureOf(format) ?: return DecodeJudge.Verdict.UNKNOWN
+        return DecodeJudge.judge(picture, hardware = false, cpu = cpu, remembered = remembered(picture))
+    }
+
+    /**
      * The judgement of a copy before it is opened, from its name and Telegram's stated size
      * ([DecodeJudge.pictureOfName]); [DecodeJudge.Verdict.UNKNOWN] when the name does not say the
      * codec. A copy the player already found too slow while the app runs counts as too slow.

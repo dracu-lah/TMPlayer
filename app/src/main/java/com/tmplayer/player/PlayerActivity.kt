@@ -11597,6 +11597,7 @@ class PlayerActivity : FragmentActivity(), TrackPickerHost {
             player, watchDecoder, excluded, decoderPicked = videoDecoder != com.tmplayer.data.VideoDecoder.Automatic || pickSoftware != null,
             tunneling = tunnelingActive, tunnelingPicked = tunneledMode != com.tmplayer.player.TunneledMode.Auto,
             passthrough = builtPolicy?.passthroughOff == false,
+            memoryTight = com.tmplayer.data.LowEndProbe.isMemoryTight(this@PlayerActivity),
         )
         override fun classKey() = RemedyFacts.classKey(player, mediaMime.ifBlank { mediaFileName })
         override fun failedRenderer(error: PlaybackException) = RemedyFacts.failedRenderer(player, error)
