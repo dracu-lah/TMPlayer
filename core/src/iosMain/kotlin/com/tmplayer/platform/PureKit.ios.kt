@@ -11,6 +11,7 @@ import kotlinx.coroutines.Dispatchers
 import platform.Foundation.NSCalendar
 import platform.Foundation.NSCalendarIdentifierGregorian
 import platform.Foundation.NSCalendarUnitDay
+import platform.Foundation.NSCalendarUnitHour
 import platform.Foundation.NSCalendarUnitMonth
 import platform.Foundation.NSCalendarUnitYear
 import platform.Foundation.NSCaseInsensitiveSearch
@@ -83,6 +84,9 @@ internal fun epochDayOf(year: Long, month: Long, day: Long): Long {
 
 actual fun localYear(epochMillis: Long, zone: TmZone): Int =
     gregorianIn(zone).components(NSCalendarUnitYear, fromDate = dateOf(epochMillis)).year.toInt()
+
+actual fun localHour(epochMillis: Long, zone: TmZone): Int =
+    gregorianIn(zone).components(NSCalendarUnitHour, fromDate = dateOf(epochMillis)).hour.toInt()
 
 actual fun dayMonthIn(locale: TmLocale, epochMillis: Long, zone: TmZone, withYear: Boolean): String {
     val calendar = gregorianIn(zone)

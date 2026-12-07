@@ -26,6 +26,8 @@ actual fun localEpochDay(epochMillis: Long, zone: TmZone): Long =
 
 actual fun localYear(epochMillis: Long, zone: TmZone): Int = Instant.ofEpochMilli(epochMillis).atZone(zone.toZoneId()).year
 
+actual fun localHour(epochMillis: Long, zone: TmZone): Int = Instant.ofEpochMilli(epochMillis).atZone(zone.toZoneId()).hour
+
 actual fun dayMonthIn(locale: TmLocale, epochMillis: Long, zone: TmZone, withYear: Boolean): String =
     DateTimeFormatter.ofPattern(if (withYear) "d MMM yyyy" else "d MMM", locale)
         .format(Instant.ofEpochMilli(epochMillis).atZone(zone.toZoneId()))

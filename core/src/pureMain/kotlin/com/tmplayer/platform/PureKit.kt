@@ -30,6 +30,9 @@ expect fun localEpochDay(epochMillis: Long, zone: TmZone): Long
 /** The calendar year at [epochMillis] in [zone]. */
 expect fun localYear(epochMillis: Long, zone: TmZone): Int
 
+/** The hour of the day (0 to 23) at [epochMillis] in [zone]. */
+expect fun localHour(epochMillis: Long, zone: TmZone): Int
+
 /** "27 Sep", or "27 Sep 2025" with [withYear], at [epochMillis] in [zone], in [locale]. */
 expect fun dayMonthIn(locale: TmLocale, epochMillis: Long, zone: TmZone, withYear: Boolean): String
 

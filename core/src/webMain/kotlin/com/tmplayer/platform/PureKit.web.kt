@@ -14,6 +14,8 @@ private fun jsLocalEpochDay(millis: Double): Double =
 
 private fun jsLocalYear(millis: Double): Int = js("(new Date(millis)).getFullYear()")
 
+private fun jsLocalHour(millis: Double): Int = js("(new Date(millis)).getHours()")
+
 private fun jsDayMonth(tag: String, millis: Double, year: Boolean): String =
     js("(new Intl.DateTimeFormat(tag, year ? { day: 'numeric', month: 'short', year: 'numeric' } : { day: 'numeric', month: 'short' })).format(new Date(millis))")
 
@@ -31,6 +33,8 @@ actual fun currentYear(): Int = jsYear()
 actual fun localEpochDay(epochMillis: Long, zone: TmZone): Long = jsLocalEpochDay(epochMillis.toDouble()).toLong()
 
 actual fun localYear(epochMillis: Long, zone: TmZone): Int = jsLocalYear(epochMillis.toDouble())
+
+actual fun localHour(epochMillis: Long, zone: TmZone): Int = jsLocalHour(epochMillis.toDouble())
 
 actual fun dayMonthIn(locale: TmLocale, epochMillis: Long, zone: TmZone, withYear: Boolean): String =
     jsDayMonth(locale.tag, epochMillis.toDouble(), withYear)

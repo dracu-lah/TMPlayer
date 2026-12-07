@@ -1,5 +1,7 @@
 package com.tmplayer.data
 
+import com.tmplayer.platform.localHour
+import com.tmplayer.platform.systemZone
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharedFlow
@@ -152,8 +154,7 @@ object SupportReminder {
     }
 
     /** The local hour of [now] on this device, for the notification's quiet hours. */
-    fun localHourOf(now: Long): Int =
-        java.util.Calendar.getInstance().apply { timeInMillis = now }.get(java.util.Calendar.HOUR_OF_DAY)
+    fun localHourOf(now: Long): Int = localHour(now, systemZone())
 
     /**
      * Whether the viewer has really used the app: past its first day, and either [MIN_WATCHES]
