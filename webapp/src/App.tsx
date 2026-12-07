@@ -19,6 +19,7 @@ import { SaveStatus } from './ui/SaveStatus'
 import { ReachBanner } from './ui/ReachBanner'
 import { LinkStatusLine } from './ui/WorkStatus'
 import { CardMenu } from './ui/CardMenu'
+import { SponsorLayer } from './ui/SponsorLayer'
 import { installShellKeys } from './ui/shellKeys'
 import { ListPicker, ListsPage } from './screens/Lists'
 import { PosterPicker } from './ui/PosterPicker'
@@ -325,6 +326,9 @@ function Shell(props: ParentProps) {
                 </Show>
             </Show>
             <Toaster />
+            <Show when={signedIn()}>
+                <SponsorLayer />
+            </Show>
             <SaveStatus />
             <CardMenu />
             <ListPicker />

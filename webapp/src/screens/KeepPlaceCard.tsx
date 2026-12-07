@@ -5,6 +5,10 @@ import { Icon } from '../ui/Icon'
 import { showToast } from '../ui/Toast'
 import { keepPlacePending, keepPlaceShown, keepPlaceYes } from '../sync'
 
+/** The question is on screen now: the sponsor card (SponsorCards.tsx) leaves this visit to it. */
+const [keep, setKeep] = createSignal(false)
+export const keepCardOpen = keep
+
 /**
  * Home's one question about resume across devices (the apps' KeepPlaceCard): "Keep my place on
  * all my devices?", at the end of a Home that has rows, never over a first run or an empty page.
@@ -17,7 +21,6 @@ import { keepPlacePending, keepPlaceShown, keepPlaceYes } from '../sync'
  * on screen after it was counted as shown, as the apps' does.
  */
 export function KeepPlaceCard(props: { eligible: boolean }) {
-    const [keep, setKeep] = createSignal(false)
     createEffect(() => {
         if (keepPlacePending() && props.eligible) setKeep(true)
     })
