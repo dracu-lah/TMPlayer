@@ -116,7 +116,7 @@ const ld1 = {
     </nav>
   </PageHead>
 
-  <Band wave id="android-tv" labelledby="tv-h" title={t('install.tv_title')} tonal body>
+  <Band wave id="android-tv" art="tv" labelledby="tv-h" title={t('install.tv_title')} tonal body>
     <T slot="sub" k="install.tv_sub"><a href={l('/guides/telegram-videos-on-fire-tv/')} slot="a1">{t('install.tv_sub__a1')}</a></T>
         <p class="step-time"><Icon name="tv-card" />{t('install.time_note')}</p>
         <Steps rail>
@@ -155,7 +155,7 @@ adb install <span data-name="android-universal">TMPlayer-&lt;version&gt;-univers
 
   <StarBand lede={t('install.if_these_steps_got_your')} />
 
-  <Band id="android" labelledby="phone-h" title={t('install.phone_title')} sub={t('install.phone_sub')} body>
+  <Band id="android" art="phone" labelledby="phone-h" title={t('install.phone_title')} sub={t('install.phone_sub')} body>
     <Steps rail>
       <Step id="phone-1" title={t('install.phone_step1_h')}>
         <p><T k="install.phone_step1"><a href={l('/download/')} slot="a1">{t('install.phone_step1__a1')}</a></T></p>
@@ -170,7 +170,7 @@ adb install <span data-name="android-universal">TMPlayer-&lt;version&gt;-univers
     <p class="muted small section-note"><T k="install.phone_obtainium"><a href="https://apps.obtainium.imranr.dev/redirect?r=obtainium://add/https://github.com/dracu-lah/TMPlayer" rel="noopener" slot="a1">Obtainium</a></T></p>
   </Band>
 
-  <Band wave id="windows" labelledby="windows-h" title={t('install.on_windows')} sub={t('install.windows_10_or_11_64')} tonal body>
+  <Band wave id="windows" art="windows" labelledby="windows-h" title={t('install.on_windows')} sub={t('install.windows_10_or_11_64')} tonal body>
     <Steps rail>
       <Step id="win-1" title={t('install.win_step1_h')}>
         <p><T k="install.win_step1"><em slot="em1">{t('install.win_step1__em1')}</em><em slot="em2">{t('install.win_step1__em2')}</em></T></p>
@@ -197,7 +197,7 @@ adb install <span data-name="android-universal">TMPlayer-&lt;version&gt;-univers
     <p class="muted small section-note">{t('install.win_zip_note')}</p>
   </Band>
 
-  <Band wave id="macos" labelledby="macos-h" title={t('install.on_macos')} sub={t('install.macos_sub')} body>
+  <Band wave id="macos" art="mac" labelledby="macos-h" title={t('install.on_macos')} sub={t('install.macos_sub')} body>
     <Steps rail>
       <Step id="mac-1" title={t('install.mac_step1_h')}>
         <p><T k="install.mac_step1"><code slot="code1">TMPlayer-&lt;version&gt;-macos-arm64.dmg</code><a href={l('/download/#macos')} slot="a1">{t('install.mac_step1__a1')}</a><em slot="em1">TMPlayer</em><em slot="em2">{t('install.mac_step1__em2')}</em></T></p>
@@ -217,7 +217,7 @@ adb install <span data-name="android-universal">TMPlayer-&lt;version&gt;-univers
     <p class="muted small section-note"><T k="install.mac_preview_note"><a href="https://github.com/dracu-lah/TMPlayer/issues" rel="noopener" slot="a1">{t('install.mac_preview_note__a1')}</a></T></p>
   </Band>
 
-  <Band wave id="linux" labelledby="linux-h" title={t('install.on_linux')} sub={t('download.x86_64_with_glibc_2')} tonal body>
+  <Band wave id="linux" art="linux" labelledby="linux-h" title={t('install.on_linux')} sub={t('download.x86_64_with_glibc_2')} tonal body>
     <Steps rail>
       <Step id="linux-1" title={t('install.linux_step1_h')}>
         <p><T k="install.linux_step1"><code data-name="linux-x64-appimage" slot="code1">TMPlayer-&lt;version&gt;-x86_64.AppImage</code><a href={l('/download/#linux')} slot="a1">{t('install.linux_step1__a1')}</a></T></p>
@@ -255,7 +255,7 @@ chmod +x <span data-name="linux-x64-appimage">TMPlayer-&lt;version&gt;-x86_64.Ap
   {/* Samsung and LG (a beta): the TV's browser, which web.tmplayer.org answers with its TV build.
       The release's .ipk and .wgt need a developer's setup, so they are on the download page and
       in the Samsung and LG guide, not here. */}
-  <Band wave id="smart-tv" labelledby="smart-tv-h" title={t('install.smart_tv_title')} sub={t('install.smart_tv_sub')} body>
+  <Band wave id="smart-tv" art="smart-tv" labelledby="smart-tv-h" title={t('install.smart_tv_title')} sub={t('install.smart_tv_sub')} body>
     <Steps rail>
       <Step id="smart-tv-1" title={t('install.smart_tv_step1_h')}>
         <p>{t('install.smart_tv_step1')}</p>

@@ -4,8 +4,10 @@
 // slot, then the "steps" slot (the numbered install lines), the "foot" slot (the install link
 // line) and anything after it in "after". `shot` is a
 // small cropped screenshot beside the heading, from 600 px up, so a reader sees which app the card
-// is for; it loads lazily and a phone, where it is hidden, never fetches it.
+// is for; it loads lazily and a phone, where it is hidden, never fetches it. `art` names a clay
+// cut-out (public/clay/cutout/) drawn in the icon's place; `icon` stays for a card without one.
 import Icon from '../Icon.astro';
+import ClayCut from '../ClayCut.astro';
 import Shot, { type ShotProps } from '../Shot.astro';
 import { SHOT_PLATFORM } from '../shot-sizes';
 import { text } from '../../i18n/t';
@@ -19,15 +21,18 @@ interface Props {
   computer?: boolean;
   hidden?: boolean;
   shot?: ShotProps;
+  art?: string;
 }
-const { id, icon, tone, title, req, computer = false, hidden = false, shot } = Astro.props;
+const { id, icon, tone, title, req, computer = false, hidden = false, shot, art } = Astro.props;
 const t = (k: string) => text(Astro.locals.lang, k);
 ---
 <section class="platform" id={id} data-os={id} aria-labelledby={`${id}-h`} hidden={hidden}>
             <div class="platform-head">
+              {art ? <ClayCut name={art} size={64} motion="settle" frame="platform-art" /> : (
               <span class={`panel-icon icon-${tone}`} aria-hidden="true">
                 <Icon name={icon} />
               </span>
+              )}
               <div class="platform-title">
                 <h3 id={`${id}-h`}>{title}</h3>
                 <p class="platform-req">{req}</p>

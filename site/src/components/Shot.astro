@@ -32,6 +32,10 @@ const loading = lazy ? 'lazy' : undefined;
 
 const widths: number[] = (shotWidths as Record<string, number[]>)[String(img.width)] ?? [];
 const srcset = (file: string) => {
+  // A clay cut-out (public/clay/cutout/, 320 px) has one larger copy, <name>-640w.webp.
+  if (sizes && file.startsWith('/clay/cutout/') && file.endsWith('.webp')) {
+    return `${versioned(file)} 320w, ${versioned(`${file.slice(0, -'.webp'.length)}-640w.webp`)} 640w`;
+  }
   if (!sizes || !widths.length || !file.startsWith('/screenshots/') || !file.endsWith('.webp')) return undefined;
   const stem = file.slice(0, -'.webp'.length);
   return [...widths.map((w) => `${versioned(`${stem}-${w}w.webp`)} ${w}w`), `${versioned(file)} ${img.width}w`].join(', ');

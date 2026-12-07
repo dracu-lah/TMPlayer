@@ -7,7 +7,7 @@
 // `wave` draws the wave that leads into the band first: a tonal band opens with the wave and a
 // plain one with the flipped wave, so the colours meet along the curve. `body` wraps the content
 // in the revealed section body. The sub line takes the `sub` string or a "sub" slot, and a "head"
-// slot adds lines under it.
+// slot adds lines under it. `art` puts a clay cut-out at the end of the head (SectionHead).
 import Icon from './Icon.astro';
 import SectionHead from './SectionHead.astro';
 
@@ -19,8 +19,9 @@ interface Props {
   tonal?: boolean;
   wave?: boolean;
   body?: boolean;
+  art?: string;
 }
-const { id, title, sub, tonal = false, wave = false, body = false } = Astro.props;
+const { id, title, sub, tonal = false, wave = false, body = false, art } = Astro.props;
 const labelledby = Astro.props.labelledby ?? `${id}-h`;
 const subHtml = Astro.slots.has('sub') ? await Astro.slots.render('sub') : '';
 ---
@@ -28,7 +29,7 @@ const subHtml = Astro.slots.has('sub') ? await Astro.slots.render('sub') : '';
 <section class:list={['band', { 'band-tonal': tonal }]} id={id} aria-labelledby={labelledby}>
   <div class="wrap">
     {title !== undefined && (
-      <SectionHead id={labelledby} title={title} sub={sub}>
+      <SectionHead id={labelledby} title={title} sub={sub} art={art}>
         {subHtml && <Fragment slot="sub" set:html={subHtml} />}
         <slot name="head" />
       </SectionHead>

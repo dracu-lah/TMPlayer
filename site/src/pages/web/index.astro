@@ -18,6 +18,7 @@ import Footer from '../../components/Footer.astro';
 import ToTop from '../../components/ToTop.astro';
 import Icon from '../../components/Icon.astro';
 import PageHead from '../../components/PageHead.astro';
+import ClayCut from '../../components/ClayCut.astro';
 import JsonLd from '../../components/JsonLd.astro';
 import { breadcrumb } from '../../components/breadcrumb';
 import Band from '../../components/Band.astro';
@@ -89,6 +90,8 @@ const webAppLd = {
       <a href="#fit">Will it play yours</a>
       <a href="#questions">Questions</a>
     </nav>
+    {/* Decoration from 1080 px only (PageHead's aside), lazy so a phone never fetches it. */}
+    <Fragment slot="aside"><ClayCut name="web" size={280} frame="head-art" /></Fragment>
   </PageHead>
 
   <Band wave tonal id="does" title="What it does" sub="The same account and the same chats as TMPlayer on a TV, a phone or a computer, in a browser tab.">

@@ -6,6 +6,7 @@ import Header from '../../components/Header.astro';
 import Footer from '../../components/Footer.astro';
 import ToTop from '../../components/ToTop.astro';
 import PageHead from '../../components/PageHead.astro';
+import ClayCut from '../../components/ClayCut.astro';
 import JsonLd from '../../components/JsonLd.astro';
 import { breadcrumb } from '../../components/breadcrumb';
 import Band from '../../components/Band.astro';
@@ -44,6 +45,8 @@ const itemList = {
     <Fragment slot="actions">
       <Action filled href="/download/">{text(ENGLISH, 'home.download_tmplayer')}</Action>
     </Fragment>
+    {/* Decoration from 1080 px only (PageHead's aside), lazy so a phone never fetches it. */}
+    <Fragment slot="aside"><ClayCut name="error" size={280} frame="head-art" /></Fragment>
   </PageHead>
 
   <Band wave tonal id="guides" title="Pick the problem">

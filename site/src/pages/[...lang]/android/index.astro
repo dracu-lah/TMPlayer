@@ -10,6 +10,7 @@ import ToTop from '../../../components/ToTop.astro';
 import T from '../../../components/T.astro';
 import Icon from '../../../components/Icon.astro';
 import PageHead from '../../../components/PageHead.astro';
+import ClayCut from '../../../components/ClayCut.astro';
 import JsonLd from '../../../components/JsonLd.astro';
 import { breadcrumb } from '../../../components/breadcrumb';
 import { appLd } from '../../../lib/app-ld';
@@ -66,6 +67,8 @@ const features = [
       <a class="btn btn-filled" href={l('/download/#android')}> <Icon name="download-btn" /> {t('android.download')}</a>
       <a class="btn btn-outline" href={l('/install/#android')}>{t('features.how_to_install')} <Icon name="arrow-right-sm" /></a>
     </Fragment>
+    {/* Decoration from 1080 px only (PageHead's aside), lazy so a phone never fetches it. */}
+    <Fragment slot="aside"><ClayCut name="phone" size={280} frame="head-art" /></Fragment>
   </PageHead>
 
   <Band wave tonal labelledby="phone-h" title={t('android.what_it_does')} sub={t('android.what_it_does_sub')}>

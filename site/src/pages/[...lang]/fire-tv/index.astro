@@ -10,6 +10,7 @@ import ToTop from '../../../components/ToTop.astro';
 import T from '../../../components/T.astro';
 import Icon from '../../../components/Icon.astro';
 import PageHead from '../../../components/PageHead.astro';
+import ClayCut from '../../../components/ClayCut.astro';
 import JsonLd from '../../../components/JsonLd.astro';
 import { breadcrumb } from '../../../components/breadcrumb';
 import { appLd } from '../../../lib/app-ld';
@@ -49,6 +50,8 @@ const l = (href: string) => link(lang, href);
       <a class="btn btn-filled" href={l('/download/#android-tv')}> <Icon name="download-btn" /> {t('fire_tv.download_for_fire_tv')}</a>
       <a class="btn btn-outline" href={l('/guides/telegram-videos-on-fire-tv/')}>{t('common.step_by_step_guide')} <Icon name="arrow-right-sm" /></a>
     </Fragment>
+    {/* Decoration from 1080 px only (PageHead's aside), lazy so a phone never fetches it. */}
+    <Fragment slot="aside"><ClayCut name="fire-tv" size={280} frame="head-art" /></Fragment>
   </PageHead>
 
     <Band wave tonal id="fit" labelledby="fit-h" title={t('android_tv.will_it_run_on_yours')} sub={t('fire_tv.tmplayer_needs_android_8_0')}>

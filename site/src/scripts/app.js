@@ -2081,3 +2081,22 @@ var tmT = (function () {
     opener = null;
   });
 })();
+
+/* The clay cut-outs' idle (ClayCut.astro, styles.css clay-float and clay-settle) runs only while
+   the picture is on screen: a box gets clay-live when it comes into view and loses it when it
+   leaves, so a picture below the fold has not finished its motion before anyone sees it and none
+   keeps animating out of sight. Reduced motion is handled in the stylesheet. */
+(function () {
+  'use strict';
+
+  var boxes = document.querySelectorAll('.clay-cut');
+  if (!boxes.length) { return; }
+  if (typeof IntersectionObserver !== 'function') {
+    Array.prototype.forEach.call(boxes, function (box) { box.classList.add('clay-live'); });
+    return;
+  }
+  var watch = new IntersectionObserver(function (entries) {
+    entries.forEach(function (entry) { entry.target.classList.toggle('clay-live', entry.isIntersecting); });
+  });
+  Array.prototype.forEach.call(boxes, function (box) { watch.observe(box); });
+})();

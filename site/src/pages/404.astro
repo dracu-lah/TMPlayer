@@ -4,6 +4,7 @@
 import Base from '../layouts/Base.astro';
 import HeaderPlain from '../components/plain/HeaderPlain.astro';
 import FooterPlain from '../components/plain/FooterPlain.astro';
+import ClayCut from '../components/ClayCut.astro';
 import { ENGLISH } from '../i18n/langs';
 
 Astro.locals.lang = ENGLISH;
@@ -14,6 +15,7 @@ Astro.locals.lang = ENGLISH;
 
 <main id="main" class="policy-page notfound">
   <div class="wrap policy-wrap">
+    <ClayCut name="error" size={140} frame="notfound-art" lazy={false} />
     <p class="eyebrow notfound-code">404</p>
     <h1>Page not found</h1>
     <p class="policy-lede">This address does not lead anywhere on tmplayer.org. The page may have moved, or the link may have a typo.</p>
