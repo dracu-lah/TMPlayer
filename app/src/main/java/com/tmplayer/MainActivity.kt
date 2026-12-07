@@ -8,6 +8,7 @@ import android.content.Intent
 import android.os.Bundle
 import androidx.fragment.app.FragmentActivity
 import androidx.activity.enableEdgeToEdge
+import androidx.core.splashscreen.SplashScreen.Companion.installSplashScreen
 import androidx.activity.compose.BackHandler
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.activity.compose.LocalActivity
@@ -360,6 +361,10 @@ class MainActivity : FragmentActivity() {
         // stick and half the phones this runs on are older, so this makes the two the same
         // everywhere. Every screen already handles its own insets.
         enableEdgeToEdge()
+        // The launch splash, before super.onCreate (the library swaps the theme back to
+        // Theme.TMPlayer there). Nothing holds it: it leaves on the first frame of the app, never on
+        // TDLib or the network, so what the viewer waits on is drawn behind it (HomeCache's rows).
+        installSplashScreen()
         super.onCreate(savedInstanceState)
         if (Updates.viaStore) com.tmplayer.data.Store.updates.attach(storeUpdateLauncher)
         // The Supporter purchase sheet opens over this activity (the Play build only). Held weakly
@@ -1119,6 +1124,8 @@ private fun Root() {
                     cached = true,
                     // Home's refetches wait while a video plays (see HomeViewModel's busy).
                     busy = { com.tmplayer.data.WatchCache.anyPlaying() },
+                    // Home drawn from the disk before Telegram is ready asks for nothing until it is (EarlyHome).
+                    signedIn = { com.tmplayer.data.EarlyHome.signedIn(Td.auth.value) },
                 ) as T
         },
     )
@@ -1214,6 +1221,9 @@ private fun Root() {
                 chatsViewModel.reset()
                 // Another account's starred chats must not stay on Home behind a sign out.
                 homeViewModel.refresh()
+                // Telegram asks to sign in: the session is gone (signed out here, or ended from the
+                // Devices list), so the last Home on the disk is not drawn on the next start (EarlyHome).
+                App.backgroundScope.launch { val _ = runCatching { com.tmplayer.data.HomeCache.clear() } }
                 // Nor on the TV home screen, where the app's channels show them. The cards go and
                 // the channels stay: an empty channel is not shown, and a new one would need the
                 // viewer to add it again in the launcher's own settings.
@@ -1859,10 +1869,27 @@ private fun Root() {
             kotlinx.coroutines.delay(com.tmplayer.ui.browse.HomeFirstPaint.HOLD_MAX_MS)
             homeHoldOver = true
         }
-        val holdForHome = reached && !setupPending && !gateUp && !(appLock?.onOpen == true && !appUnlocked) && !homeHoldOver && !com.tmplayer.ui.browse.HomeFirstPaint.ready
+        // Home from the disk before Telegram is ready (UX2, EarlyHome): on a start where the last
+        // run's rows are on the disk, the shell is drawn at once, under a loader that lifts, instead
+        // of a spinner until TDLib has opened its database. The first frame stays the light one (the
+        // loader's ground) so the system splash leaves on it; Home's heavy first frame follows.
+        // rememberEarlyHome also holds a press on a card for Telegram (HomeWarmup) and drops it when
+        // the sign in leaves it behind; setup, the chats gate and safe mode keep the plain start.
+        val earlyHome = com.tmplayer.ui.browse.rememberEarlyHome(
+            auth = shownAuth,
+            appLocked = appLock?.let { it.onOpen && !appUnlocked } ?: true,
+            blocked = com.tmplayer.data.SafeMode.active || setupPending || gateUp,
+        )
+        var earlyShown by remember { mutableStateOf(false) }
+        LaunchedEffect(earlyHome) { if (earlyHome) earlyShown = true }
+        val holdForHome = reached && !earlyShown && !setupPending && !gateUp && !(appLock?.onOpen == true && !appUnlocked) && !homeHoldOver && !com.tmplayer.ui.browse.HomeFirstPaint.ready
         com.tmplayer.ui.components.BrandLoaderHandOff(
-            label = com.tmplayer.ui.auth.loaderLabel(shownAuth, LocalStrings.current)
-                ?: if (holdForHome) LocalStrings.current.loginGettingReady else null,
+            label = if (earlyHome) {
+                null
+            } else {
+                com.tmplayer.ui.auth.loaderLabel(shownAuth, LocalStrings.current)
+                    ?: if (holdForHome) LocalStrings.current.loginGettingReady else null
+            },
             modifier = Modifier.zIndex(1f),
         ) {
             // What it is doing now, and past the long wait, why it may be stuck with Retry, a
@@ -1874,7 +1901,22 @@ private fun Root() {
                 sendLogs = { com.tmplayer.ui.settings.SendLogsButton(Modifier.padding(top = 8.dp)) },
             )
         }
-        if (shownAuth !is AuthState.Ready) {
+        // "Updating", a thin line along the top, while the rows on screen are the last run's and
+        // Telegram has not answered for one yet: no spinner, no words (a screen reader says it).
+        // The stall line takes over when Telegram is slow (Home's own "slow to answer" with Retry).
+        val homeLive by homeViewModel.live.collectAsStateWithLifecycle()
+        val homeStalledNow by homeViewModel.stalled.collectAsStateWithLifecycle()
+        if ((earlyHome || (earlyShown && reached)) && !homeLive && !homeStalledNow) {
+            com.tmplayer.ui.browse.HomeUpdatingLine(
+                label = LocalStrings.current.homeUpdating,
+                modifier = Modifier
+                    .align(Alignment.TopCenter)
+                    .zIndex(2f)
+                    .windowInsetsPadding(WindowInsets.statusBars)
+                    .padding(top = if (FormFactor.isTv(context)) com.tmplayer.ui.theme.Tv.SafeV else 0.dp),
+            )
+        }
+        if (shownAuth !is AuthState.Ready && !earlyHome) {
             // Signing out drops straight back to the login screen, so forget where we were.
             LaunchedEffect(Unit) {
                 screen = Screen.Chats

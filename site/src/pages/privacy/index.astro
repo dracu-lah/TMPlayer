@@ -33,7 +33,7 @@ Astro.locals.lang = ENGLISH;
     </PolicySection>
 
     <PolicySection title="What stays on your device">
-      <p>Telegram's TDLib keeps your signed-in session, cached chat information, thumbnails and the parts of videos you have watched. TMPlayer keeps your settings, favourites, Continue watching positions, the videos you download, and an update package while it is being installed. None of it leaves the device except as this page describes.</p>
+      <p>Telegram's TDLib keeps your signed-in session, cached chat information, thumbnails and the parts of videos you have watched. TMPlayer keeps your settings, favourites, Continue watching positions, the last rows shown on Home (titles and picture references, drawn at start while Telegram opens), the videos you download, and an update package while it is being installed. None of it leaves the device except as this page describes.</p>
       <ul>
         <li><strong>Android phones and Android TV:</strong> everything, downloads included, is in TMPlayer's private app storage. Other apps cannot read it, and uninstalling TMPlayer removes all of it.</li>
         <li><strong>Windows:</strong> the session and settings are in <code>%LOCALAPPDATA%\TMPlayer</code>, the watch cache in <code>%LOCALAPPDATA%\TMPlayer\Cache</code>, and downloads in <code>Downloads\TMPlayer</code>.</li>
@@ -78,7 +78,7 @@ Astro.locals.lang = ENGLISH;
     <PolicySection title="The web player and TVs (Samsung and LG beta)">
       <p>The web player at <strong>web.tmplayer.org</strong> runs in your browser and talks to Telegram directly from it, with your own account; there is no TMPlayer account. The site is hosted by <a href="https://www.cloudflare.com/privacypolicy/" rel="noopener">Cloudflare</a> (Cloudflare Pages), which keeps ordinary connection logs.</p>
       <ul>
-        <li><strong>Kept in your browser:</strong> your Telegram session, settings, favourites and Continue watching places (IndexedDB), thumbnails and poster pictures (the browser's Cache API), and a few choices such as the theme and layout (local storage). None of it is sent to TMPlayer. Sign out in the web player clears it, as does clearing the site's data in your browser.</li>
+        <li><strong>Kept in your browser:</strong> your Telegram session, settings, favourites, Continue watching places and the last rows shown on Home (IndexedDB), thumbnails and poster pictures (the browser's Cache API), and a few choices such as the theme and layout (local storage). None of it is sent to TMPlayer. Sign out in the web player clears it, as does clearing the site's data in your browser.</li>
         <li><strong>Posters and details:</strong> asked through TMPlayer's own helper on web.tmplayer.org, which asks TMDB with TMPlayer's key. A lookup sends the video's cleaned-up title, and the year, season and episode read from its name, never the file or your account. The helper and Cloudflare may cache the answer.</li>
         <li><strong>MSone Malayalam subtitles:</strong> as described above, through subs.tmplayer.org.</li>
         <li><strong>Trailers:</strong> play in YouTube's own embedded player, loaded only after you open a trailer, as described under Services below. The web player's pages hold nothing from Google before that.</li>

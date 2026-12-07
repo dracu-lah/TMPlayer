@@ -1386,6 +1386,14 @@ html[data-pull] { overscroll-behavior-y: contain; }
 :root[data-form="desktop"] { --brand-mark: 32px; --brand-mark-radius: 8px; --brand-name: 22px; --brand-line: 28px; --brand-gap: 12px; }
 .home-title { position: relative; z-index: 2; display: flex; align-items: center; gap: var(--brand-gap); min-height: 40px; margin: 0 0 12px; font-size: var(--brand-name); line-height: var(--brand-line); font-weight: 600; }
 /* The head holds the title and, off a TV, the way into Choose chats at the end (it must not wrap at 320 px). */
+/* "Updating": a 2px line under the heading while the rows are the last visit's; it sweeps, and holds still under Reduce motion. */
+.home-updating { position: relative; height: 2px; margin: 0 0 8px; overflow: hidden; border-radius: 1px; background: var(--line); }
+.home-updating::after { content: ""; position: absolute; inset: 0 auto 0 0; width: 30%; background: var(--accent); animation: home-updating 1.2s ease-in-out infinite; }
+@keyframes home-updating { from { transform: translateX(-100%); } to { transform: translateX(340%); } }
+@media (prefers-reduced-motion: reduce) {
+  html:not([data-motion="full"]) .home-updating::after { animation: none; width: 100%; opacity: .5; }
+}
+html[data-motion="reduce"] .home-updating::after { animation: none; width: 100%; opacity: .5; }
 .home-head { display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; }
 .home-head .home-title { min-width: 0; }
 .home-mark { width: var(--brand-mark); height: var(--brand-mark); border-radius: var(--brand-mark-radius); flex: none; }

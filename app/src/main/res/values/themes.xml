@@ -7,6 +7,19 @@
     </style>
 
     <!--
+      The launch splash (androidx.core.splashscreen, Android 6 to 17 alike): the app's mark, still,
+      centred on the window colour, so the first thing drawn is the same on a light phone, a dark
+      phone and a television, and nothing moves or flashes between it and the app. MainActivity
+      calls installSplashScreen() and never holds it: it goes away on the app's first frame, the
+      way the platform's own splash does. After it the activity runs on Theme.TMPlayer.
+    -->
+    <style name="Theme.TMPlayer.Starting" parent="Theme.SplashScreen">
+        <item name="windowSplashScreenBackground">@color/window_background</item>
+        <item name="windowSplashScreenAnimatedIcon">@drawable/splash_icon</item>
+        <item name="postSplashScreenTheme">@style/Theme.TMPlayer</item>
+    </style>
+
+    <!--
       The phone's player: a plain full-screen dark window. The television overrides this with
       leanback's own theme in res/values-television, which is where the transport row reads its
       styling from. Running a phone on Theme.Leanback gave it the 10-foot control metrics and a

@@ -213,6 +213,16 @@ fun DesktopShell(
                 // "Ask when the app opens" (CP57): the pad in place of the window's content
                 // until the PIN is given. Closing the window is the way out.
                 val askOnOpen = signedIn && appLock?.onOpen == true && !appUnlocked
+                // Home from the disk before Telegram is ready (UX2, EarlyHome): the shell is drawn at once
+                // under a loader that lifts, instead of the sign in screen's wait until the session is open.
+                val setupFirst by state.settings.setupPending.collectAsState(initial = true)
+                val earlyHome = com.tmplayer.ui.browse.rememberEarlyHome(
+                    auth = shownAuth,
+                    appLocked = appLock?.let { it.onOpen && !appUnlocked } ?: true,
+                    blocked = setupFirst,
+                )
+                var earlyShown by remember { mutableStateOf(false) }
+                LaunchedEffect(earlyHome) { if (earlyHome) earlyShown = true }
                 if (askOnOpen) {
                     Box(Modifier.fillMaxSize().windowDrag()) {
                         PinPad(
@@ -227,7 +237,7 @@ fun DesktopShell(
                             onCancel = null,
                         )
                     }
-                } else if (signedIn) {
+                } else if (signedIn || earlyHome) {
                     // The setup after sign in sits over Browse (SetupOverlay), so the chat list
                     // loads under it and is where it was when the setup ends.
                     Browse(state, player)
@@ -261,9 +271,11 @@ fun DesktopShell(
                     kotlinx.coroutines.delay(com.tmplayer.ui.browse.HomeFirstPaint.HOLD_MAX_MS)
                     homeHoldOver = true
                 }
-                val holdForHome = signedIn && !askOnOpen && !homeHoldOver && !com.tmplayer.ui.browse.HomeFirstPaint.ready
+                val holdForHome = signedIn && !earlyShown && !askOnOpen && !homeHoldOver && !com.tmplayer.ui.browse.HomeFirstPaint.ready
                 BrandLoaderHandOff(
-                    label = if (auth == AuthState.Connecting || auth == AuthState.ChooseMethod) {
+                    label = if (earlyHome) {
+                        null
+                    } else if (auth == AuthState.Connecting || auth == AuthState.ChooseMethod) {
                         LocalStrings.current.signinConnecting
                     } else if (holdForHome) {
                         LocalStrings.current.loginGettingReady

@@ -1,10 +1,12 @@
-import { createEffect, createMemo, createResource, createSignal, For, Index, lazy, Match, on, onCleanup, onMount, Show, Switch } from 'solid-js'
+import { createEffect, createMemo, createResource, createRoot, createSignal, For, Index, lazy, Match, on, onCleanup, onMount, Show, Switch } from 'solid-js'
 import { A } from '@solidjs/router'
 import { ArrowLeft01Icon, ArrowRight01Icon, UserAdd01Icon } from '@hugeicons/core-free-icons'
 import { api, call, errorText, onWorkerRestart } from '../tg/rpc'
 import { online, onBackOnline } from '../net'
 import { t } from '../i18n'
-import { addedIds, addedMode, addedView, namedLists, progress, rememberHomeChats, resumes, settings, starredIds, watchedTick } from '../store'
+import { addedIds, addedMode, addedView, kvRead, kvWrite, namedLists, progress, rememberHomeChats, resumes, settings, starredIds, watchedTick } from '../store'
+import { me } from '../session'
+import { pageOf, SNAPSHOT_KEY, snapshotOf } from './homeSnapshot'
 import { copiesTick } from '../copies'
 import { arrangeOrder, parseOrder } from '../ui/homeOrder'
 import { forgetGone } from '../goneVideos'
@@ -30,6 +32,28 @@ const Hero = lazy(() => import('./Hero').then((m) => ({ default: m.Hero })))
 
 /** Home as last drawn, so coming back to it paints at once while it is asked for again. */
 const [last, setLast] = createSignal<HomePage | null>(null)
+/** The rows on screen are the last visit's, read from this browser's storage, until Telegram answers (UX2 stale while revalidate). */
+const [fromDisk, setFromDisk] = createSignal(false)
+// Signed out: the rows in memory are the account's, so none stays for the next one (the stored copy goes with clearAll).
+createRoot(() =>
+    createEffect(() => {
+        if (me() === null) {
+            setLast(null)
+            setFromDisk(false)
+        }
+    }),
+)
+
+/** The good load is written a moment after it lands, once, off the page's way (IndexedDB is async); a newer one replaces the wait. */
+const SAVE_DELAY_MS = 1500
+let saveTimer: ReturnType<typeof setTimeout> | undefined
+function keepSnapshot(page: HomePage) {
+    clearTimeout(saveTimer)
+    saveTimer = setTimeout(() => {
+        const text = snapshotOf(page)
+        if (text) kvWrite(SNAPSHOT_KEY, text)
+    }, SAVE_DELAY_MS)
+}
 
 /**
  * Home as the app fills it: Continue watching, Recently added across Home's chats, then a row
@@ -41,7 +65,22 @@ export function Home() {
     const [busy, setBusy] = createSignal(false)
     // When the rows on screen last came from Telegram, for "Showing what was here at ..." after a failed load.
     const [keptAt, setKeptAt] = createSignal<number | null>(null)
+    // Before Telegram has answered, the last visit's rows (a Home visited this session is already in memory).
+    onMount(() => {
+        if (last()) return
+        void kvRead<string>(SNAPSHOT_KEY)
+            .then((raw) => {
+                if (last()) return
+                const kept = pageOf(raw, { minBytes: settings().sizeMin, maxBytes: settings().sizeMax })
+                if (!kept) return
+                setLast(kept)
+                setFromDisk(true)
+            })
+            .catch(() => {})
+    })
     const apply = (page: HomePage) => {
+        setFromDisk(false)
+        if (page.settled && page.rows.length) keepSnapshot(page)
         setLast(page)
         setKeptAt(Date.now())
         setError(null)
@@ -127,6 +166,12 @@ export function Home() {
                 <RefreshButton busy={refresh.busy()} onRefresh={refresh.ask} />
             </div>
             <WorkStatusLine status={headStatus()} onRetry={refresh.ask} />
+            {/* The rows are the last visit's: a thin line says they are being updated (no spinner, no words drawn; a reader hears it). */}
+            <Show when={fromDisk() && busy() && !error()}>
+                <div class="home-updating" role="status">
+                    <span class="visually-hidden">{t('home.updating')}</span>
+                </div>
+            </Show>
             <PullToRefresh onRefresh={refresh.ask} />
             <Show when={settings().carousel}>
                 <Show when={form() === 'tv'} fallback={<Hero rows={page()?.rows} />}>

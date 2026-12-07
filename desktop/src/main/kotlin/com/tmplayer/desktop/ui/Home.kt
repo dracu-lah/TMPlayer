@@ -138,7 +138,12 @@ internal object HomeLayoutMemory {
 @Composable
 fun HomePage(state: ShellState, chats: ChatListViewModel) {
     val model = rememberViewModel(Unit) {
-        HomeViewModel(sizeLimits = { state.settings.minSizeBytes.first() to state.settings.maxSizeBytes.first() }, cached = true)
+        HomeViewModel(
+            sizeLimits = { state.settings.minSizeBytes.first() to state.settings.maxSizeBytes.first() },
+            cached = true,
+            // Nothing is asked of Telegram before the session is ready (Home drawn from the disk, UX2).
+            signedIn = { com.tmplayer.data.EarlyHome.signedIn(com.tmplayer.data.Td.auth.value) },
+        )
     }
     // Up to date while Home is open: when its rows are a minute old, then every few minutes, in
     // place, the cards staying where they are.
@@ -237,6 +242,12 @@ fun HomePage(state: ShellState, chats: ChatListViewModel) {
         onRetry = refreshHome,
         modifier = Modifier.align(Alignment.BottomCenter).padding(bottom = 24.dp),
     )
+    // The rows are the last run's and Telegram has not answered yet: a thin line, no spinner (UX2).
+    val live by model.live.collectAsState()
+    val cards by model.loaded.collectAsState()
+    if (!live && !stalled && cards.isNotEmpty()) {
+        com.tmplayer.ui.browse.HomeUpdatingLine(label = strings.homeUpdating, modifier = Modifier.align(Alignment.TopCenter))
+    }
     }
 }
 

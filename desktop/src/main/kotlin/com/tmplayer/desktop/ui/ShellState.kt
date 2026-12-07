@@ -351,6 +351,11 @@ class ShellState(
 
     /** Opens a pane afresh, from a poster on a page: any panes open before are let go. */
     fun openDetail(request: DetailRequest) {
+        // Home drawn from the disk before Telegram is ready (UX2): the press waits for it.
+        if (com.tmplayer.ui.browse.HomeWarmup.waiting) {
+            com.tmplayer.ui.browse.HomeWarmup.hold(request.item.title) { openDetail(request) }
+            return
+        }
         details.open(request)
         detailUnderPlayer = false
     }
@@ -457,6 +462,11 @@ class ShellState(
      *   off, if anywhere.
      */
     fun openPlayer(item: MediaItem, startFromBeginning: Boolean) {
+        // Home drawn from the disk before Telegram is ready (UX2): the press waits for it.
+        if (com.tmplayer.ui.browse.HomeWarmup.waiting) {
+            com.tmplayer.ui.browse.HomeWarmup.hold(item.title) { openPlayer(item, startFromBeginning) }
+            return
+        }
         // Known gone from Telegram this session (HX21): said in the window, and its kept entries
         // go ([com.tmplayer.data.GoneVideos.follow]), unless a download of it still plays.
         val gone = com.tmplayer.data.GoneVideos.reasonFor(item.chatId, item.messageId)
