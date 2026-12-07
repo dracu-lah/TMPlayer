@@ -33,6 +33,7 @@ import com.tmplayer.data.SettingsStore
 import com.tmplayer.data.UpdateScheduler
 import com.tmplayer.data.WatchedStore
 import com.tmplayer.desktop.DesktopPrefs
+import com.tmplayer.desktop.assumeShots
 import com.tmplayer.desktop.DesktopWatchCache
 import com.tmplayer.ui.browse.BrowseSection
 import com.tmplayer.ui.browse.BrowseTab
@@ -132,6 +133,7 @@ class FocusAndSizesShotsTest {
 
     @Test
     fun pagesAtWindowSizes() {
+        assumeShots()
         val chats = listOf(
             chat(2, "Film Club", ChatKind.Channel, 12, 0xFFE5484D.toInt()),
             chat(4, "Weekend series", ChatKind.Group, 3, 0xFFF5A524.toInt()),

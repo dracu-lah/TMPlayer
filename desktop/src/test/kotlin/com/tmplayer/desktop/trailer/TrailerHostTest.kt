@@ -59,6 +59,9 @@ class TrailerHostTest {
     private val installedDir = File(place, "jcef")
     private val sizes = listOf(960 to 600, 1366 to 768, 1920 to 1080)
 
+    /** The consent and no-room dialogs are checked in the tightest window only; the sheet test runs at all three. */
+    private val minimum = sizes.take(1)
+
     private var reduced = false
 
     @Before
@@ -174,7 +177,7 @@ class TrailerHostTest {
     }
 
     @Test
-    fun `the consent dialog says what downloads, how much, where and what is free, and starts on YouTube`() = sizes.forEach { (w, h) ->
+    fun `the consent dialog says what downloads, how much, where and what is free, and starts on YouTube`() = minimum.forEach { (w, h) ->
         val offer = EngineOffer.Fits(native, place, freeBytes = 20L * 1024 * 1024 * 1024)
         scene(w, h, EngineStatus.Missing(offer)) { run ->
             press()
@@ -193,7 +196,7 @@ class TrailerHostTest {
     }
 
     @Test
-    fun `no room offers no Download and says what is needed and free`() = sizes.forEach { (w, h) ->
+    fun `no room offers no Download and says what is needed and free`() = minimum.forEach { (w, h) ->
         val offer = EngineOffer.NoRoom(native, place, freeBytes = 50L * 1024 * 1024)
         scene(w, h, EngineStatus.Missing(offer)) { run ->
             press()

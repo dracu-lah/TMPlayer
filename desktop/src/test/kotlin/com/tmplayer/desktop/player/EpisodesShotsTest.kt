@@ -19,6 +19,7 @@ import com.tmplayer.ui.browse.SeriesWatch
 import com.tmplayer.ui.player.EpisodesActions
 import com.tmplayer.ui.player.EpisodesState
 import org.jetbrains.skia.EncodedImageFormat
+import com.tmplayer.desktop.assumeShots
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -77,6 +78,7 @@ class EpisodesShotsTest {
 
     @Test
     fun shots() {
+        assumeShots()
         shot("bar") { bar() }
         shot("sheet") { sheet(state(items[3])) }
         shot("sheet-season-2") { sheet(state(items[7])) }

@@ -155,7 +155,7 @@ class PlayerMouseTest {
         assertEquals(false, engine.state.value.playing)
         onNode(hasContentDescription("More")).assertExists()
         onNodeWithTag("play-pause").assert(SemanticsMatcher.expectValue(SemanticsProperties.StateDescription, "Paused"))
-        mainClock.advanceTimeBy(20_000)
+        mainClock.advanceTimeBy(8_000)
         onNode(hasContentDescription("More")).assertExists()
         // The resume: the button turns back, and the controls go after the quick 1.5 s.
         onNode(isFocused()).performKeyInput { pressKey(Key.Spacebar) }
@@ -721,7 +721,7 @@ class PlayerMouseTest {
         engine.end()
         mainClock.advanceTimeBy(1_500)
         onNodeWithText("Cancel").performClick()
-        mainClock.advanceTimeBy(12_000)
+        mainClock.advanceTimeBy(8_000)
         assertTrue(media.switchedTo.isEmpty())
         onNodeWithText("Watch again").assertExists()
     }

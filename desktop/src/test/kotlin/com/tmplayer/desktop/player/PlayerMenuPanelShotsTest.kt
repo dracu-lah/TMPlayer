@@ -17,6 +17,7 @@ import com.tmplayer.player.Stereo3d
 import com.tmplayer.player.VideoScale
 import org.jetbrains.skia.EncodedImageFormat
 import org.jetbrains.skia.Image as SkImage
+import com.tmplayer.desktop.assumeShots
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.io.File
@@ -45,6 +46,7 @@ class PlayerMenuPanelShotsTest {
 
     @Test
     fun shots() {
+        assumeShots()
         for ((name, frame) in listOf("dark" to Color(0xFF203040), "light" to Color(0xFFF2F2EE))) {
             shot("main-$name") { overlay(frame, MenuAt(MenuPage.Main, MenuAt.Anchor.Overflow)) }
             shot("shape-$name") { overlay(frame, MenuAt(MenuPage.Shape, MenuAt.Anchor.Overflow)) }

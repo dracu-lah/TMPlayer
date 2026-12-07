@@ -30,6 +30,7 @@ import com.tmplayer.ui.lock.PinPurpose
 import com.tmplayer.ui.theme.TmMaterialTheme
 import com.tmplayer.ui.theme.Tone
 import org.jetbrains.skia.EncodedImageFormat
+import com.tmplayer.desktop.assumeShots
 import org.junit.After
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -60,6 +61,7 @@ class BrandLockupRenderTest {
 
     @Test
     fun shots() {
+        assumeShots()
         for (dark in listOf(false, true)) {
             val theme = if (dark) "dark" else "light"
             for (rtl in listOf(false, true)) {

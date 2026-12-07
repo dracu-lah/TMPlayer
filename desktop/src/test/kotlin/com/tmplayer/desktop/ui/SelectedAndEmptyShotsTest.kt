@@ -39,6 +39,7 @@ import com.tmplayer.ui.icons.TmIcons
 import com.tmplayer.ui.theme.TmMaterialTheme
 import com.tmplayer.ui.theme.Tone
 import org.jetbrains.skia.EncodedImageFormat
+import com.tmplayer.desktop.assumeShots
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.io.File
@@ -213,6 +214,7 @@ class SelectedAndEmptyShotsTest {
     /** The empty pages: half way through arriving, and at rest. */
     @Test
     fun emptyStatesDrawTheirPicture() {
+        assumeShots()
         val pages: List<Pair<String, @Composable () -> Unit>> = listOf(
             "no-videos" to { StateBox(UiState.Empty("No playable videos in this chat.")) {} },
             "no-match" to { StateBox(UiState.Empty("Nothing in this chat matches “lecture”.", icon = TmIcons.SearchRemove)) {} },

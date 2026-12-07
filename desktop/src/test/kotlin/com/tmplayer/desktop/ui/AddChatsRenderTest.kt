@@ -33,6 +33,7 @@ import com.tmplayer.ui.theme.TmSchemes
 import org.jetbrains.skia.Bitmap
 import org.jetbrains.skia.EncodedImageFormat
 import org.jetbrains.skia.Image
+import com.tmplayer.desktop.assumeShots
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -226,6 +227,7 @@ class AddChatsRenderTest {
 
     @Test
     fun `the folder chips are drawn in both themes`() {
+        assumeShots()
         for (dark in listOf(true, false)) {
             val model = AddChatsViewModel()
             model.folder(7)

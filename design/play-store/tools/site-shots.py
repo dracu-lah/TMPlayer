@@ -3,7 +3,7 @@
 
     python3 -I design/play-store/tools/capture.py --apk app/build/outputs/apk/promo/app-promo.apk tv phone
     python3 -I design/play-store/tools/capture.py --theme light --only home,chats,chat,search tv phone
-    TMPLAYER_PROMO=$PWD/build/promo-desktop ./gradlew :desktop:cleanTest :desktop:test --tests '*PromoShots*' -PdesktopVersion=<x.y.z>
+    TMPLAYER_PROMO=$PWD/build/promo-desktop ./gradlew :desktop:cleanTest :desktop:test --tests '*PromoShots*' -Pshots=true -PdesktopVersion=<x.y.z>
     python3 -I design/play-store/tools/site-shots.py      # then: python3 scripts/site-shot-variants.py <names>
 
 Crops and converts the raw PNGs in build/ (outside git) to the WebP the site names, quality 88 as

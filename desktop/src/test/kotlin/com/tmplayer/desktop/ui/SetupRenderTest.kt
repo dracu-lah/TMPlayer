@@ -54,6 +54,7 @@ import com.tmplayer.ui.theme.Tone
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
 import org.jetbrains.skia.EncodedImageFormat
+import com.tmplayer.desktop.assumeShots
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -111,6 +112,7 @@ class SetupRenderTest {
     /** CP69: every tour page light and dark, in Arabic and the pseudo-locale, and narrow. */
     @Test
     fun tourEveryPage() {
+        assumeShots()
         val pages = Tour.pages(com.tmplayer.data.DeviceForm.Desktop)
         for ((i, page) in pages.withIndex()) {
             for (dark in listOf(true, false)) {

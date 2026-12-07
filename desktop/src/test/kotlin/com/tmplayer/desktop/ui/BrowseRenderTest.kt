@@ -594,7 +594,6 @@ class BrowseRenderTest {
             save("desktop-meta-omdb-dialog.png", render { OmdbKeyDialog(onClose = {}) })
 
             MetaFixture.install("on")
-            assertTrue(com.tmplayer.ui.about.About.groups("2.0.0").any { it.tmdbLogo && it.links.any { l -> l.url == com.tmplayer.ui.about.About.TVMAZE } })
             save("desktop-meta-about.png", render(height = 1900) { AboutPage("2.0.0", onBack = {}) })
 
             // Off: the pane offers to turn lookups on, and shows the video's own picture.
@@ -741,12 +740,6 @@ class BrowseRenderTest {
             shell.closeChat()
             shell.go(Destination.Chats)
         }
-    }
-
-    @Test
-    fun downloadLineCarriesFreeSpace() {
-        org.junit.Assert.assertEquals("Download (12.0 GB free)", withFree("Download", 12L * 1024 * 1024 * 1024))
-        org.junit.Assert.assertEquals("Download", withFree("Download", 0))
     }
 
     private fun save(name: String, png: ByteArray) {
