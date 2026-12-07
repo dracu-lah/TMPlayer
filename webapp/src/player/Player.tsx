@@ -10,7 +10,7 @@ import { codecName, keyFrames, nativeEngine, pictureForLibav, playableSound, pro
 import { LIBAV_FORMATS, LibavEngine } from './libav'
 import { MoviEngine, moviSupported } from './movi'
 import { storyboardFrames, type Frames } from './storyboard'
-import { appleTouch, FrameGrabber, PICTURES_SHOWN } from './seekpreview'
+import { OwnFrames } from './ownframes'
 import { Chrome, variant } from './Chrome'
 import { OpeningLoader } from './loader'
 import { copyDetails, formatLine, type FormatFacts } from './formatline'
@@ -103,8 +103,19 @@ export function Player(props: {
     const [opening, setOpening] = createSignal<number | null>(0)
     const advance = (stage: number) => setOpening((s) => (s === null ? null : Math.max(s, stage)))
     const [frames, setFrames] = createSignal<Frames | null>(null)
-    /** The video's own frames for the seek bar's card, for a natively played file (see [FrameGrabber]). */
-    const [grabber, setGrabber] = createSignal<FrameGrabber | null>(null)
+    const [framesComing, setFramesComing] = createSignal(false)
+    /**
+     * The frames the player draws of what it shows, for the seek bar's card (ownframes.ts): made once the
+     * element is up, with Preview pictures on and not on the TV layout. They outlive a change of copy
+     * (the same moments of the same video) and go when the player does.
+     */
+    let own: OwnFrames | null = null
+    const [ownTick, setOwnTick] = createSignal(0)
+    const ring = () => (ownTick(), own?.ring ?? null)
+    onMount(() => {
+        if (settings().previewPictures && form() !== 'tv') own = new OwnFrames(video, () => setOwnTick((n) => n + 1))
+    })
+    onCleanup(() => own?.destroy())
     const [chapters, setChapters] = createSignal<Chapter[]>([])
     /** How much of the file has arrived (0 to 1); null once all of it has. */
     const [loaded, setLoaded] = createSignal<number | null>(null)
@@ -170,14 +181,8 @@ export function Player(props: {
         return e
     }
 
-    /** The seek bar's own frames end with the source they read. */
-    const dropGrabber = () => {
-        grabber()?.destroy()
-        setGrabber(null)
-    }
     const playVideo = () => void video.play().catch(() => {})
     const unload = () => {
-        dropGrabber()
         engine?.destroy()
         engine = null
         probed?.input.dispose()
@@ -301,9 +306,6 @@ export function Player(props: {
                 // Says which route fed the player, so a tester's screenshot tells R4 (bridge) from R3 (worker).
                 const how = bridged ? 'Played by the TV player through the TMPlayer service' : form() === 'tv' ? 'Played by the TV player through the Service Worker' : 'Played by the browser'
                 engine = nativeEngine(video, url, at, how)
-                // A second element on the same stream for the seek bar's frames; not on an iPhone or
-                // iPad (Safari's memory and range limits) nor on the TV layout.
-                if (PICTURES_SHOWN && !appleTouch && form() !== 'tv') setGrabber(new FrameGrabber(url))
             } else if (soundForLibav(p) && !(await playableSound(p.audios)) && (await soundByLibav(f, p, at, play, gen, rate))) {
                 return
             } else engine = await remux(p, at)
@@ -419,7 +421,6 @@ export function Player(props: {
             throw err
         })
         if (gen !== generation) return e.destroy()
-        dropGrabber()
         engine = e
         setAudios(e.sounds)
         setAudio(e.sounds[0] ?? null)
@@ -466,7 +467,6 @@ export function Player(props: {
             noteTvNative(reached)
             if (!reached) console.warn('[player] the TV player did not go through the stream worker')
         }
-        dropGrabber()
         engine.destroy()
         engine = null
         try {
@@ -535,17 +535,21 @@ export function Player(props: {
         }
     }
 
-    // Telegram's storyboard for the seek bar's preview card, fetched once the picture is up.
+    // Telegram's storyboard for the seek bar's preview card, its two small files read once the picture is up
+    // (the only thing ever fetched for a preview picture); not with Preview pictures off.
     let storyboardAsked = false
     const addStoryboard = async () => {
-        if (!PICTURES_SHOWN || storyboardAsked || !item.storyboard) return
+        if (!settings().previewPictures || storyboardAsked || !item.storyboard) return
         storyboardAsked = true
+        setFramesComing(true)
         try {
             const f = await storyboardFrames(item.storyboard)
             if (closed) return URL.revokeObjectURL(f.url)
             setFrames(f)
         } catch (e) {
             console.warn('[player] storyboard', e)
+        } finally {
+            setFramesComing(false)
         }
     }
 
@@ -864,7 +868,8 @@ export function Player(props: {
                             loadSubtitleFile: () => subtitleInput.click(),
                             addSubtitle,
                             frames,
-                            grabber,
+                            ring,
+                            framesComing,
                             resumedAt,
                             startOver: () => {
                                 video.currentTime = 0

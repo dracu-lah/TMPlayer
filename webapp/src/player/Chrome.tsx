@@ -17,7 +17,7 @@ import { MsoneSheet } from './msone-sheet'
 import { SubmakerJobLine, SubmakerSheet } from './submaker-sheet'
 import { submakerBase, submakerSet } from '../submakerBase'
 import * as subpick from './subpick-use'
-import { openingSpeed, rememberSpeed } from '../store'
+import { openingSpeed, rememberSpeed, settings } from '../store'
 import { msoneOn } from '../msoneFlag'
 import { AUTOPLAY_LIMIT, BOOSTS, noteInput, pressLoop, repeats, repeatState, SeekUndo, SLEEP_CHOICES, speedScopes, TURNS, watching, wrapLoop, type Loop } from './extras'
 import {
@@ -775,8 +775,9 @@ export function Chrome(props: { ctl: Ctl; children?: JSX.Element }) {
                         duration={duration}
                         buffered={buffered}
                         frames={c.frames}
-                        grabber={() => (tv() ? null : c.grabber())}
-                        item={c.item}
+                        ring={() => (tv() ? null : c.ring())}
+                        framesComing={c.framesComing}
+                        pictures={() => settings().previewPictures}
                         peek={peek}
                         tv={tv()}
                         dragTime={dragTime}

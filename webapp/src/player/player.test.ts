@@ -5,7 +5,7 @@ import { readFileSync } from 'node:fs'
 import { test } from 'node:test'
 import { chapterAt, chapterMarks, chapterNext, chapterPrevious, readChapters, skipSegments } from './chapters.ts'
 import { fineRate, pressLoop, repeats, repeatState, SeekUndo, wrapLoop } from './extras.ts'
-import { cardLeft, cardSize, frameSlot, parseStoryboardMap } from './seekpreview.ts'
+import { cardLeft, cardSize, parseStoryboardMap } from './seekpreview.ts'
 import type { TgFile } from '../stream/reader'
 
 const media = (name: string) => new Uint8Array(readFileSync(new URL(`../../e2e/media/${name}`, import.meta.url)))
@@ -101,16 +101,6 @@ test('the seek card is 16:9 at its standard size and stays inside the bar', () =
     assert.equal(cardLeft(0, 160, 300, 16), -16)
     // A card wider than the bar sits centred over it.
     assert.equal(cardLeft(50, 240, 100), -70)
-})
-
-test('frames are grabbed at the middle of a slot, a second apart on a short video', () => {
-    assert.equal(frameSlot(3600, 0), 5)
-    assert.equal(frameSlot(3600, 1234), 1235)
-    assert.equal(frameSlot(30, 7.4), 7.5)
-    // Unknown or zero length: ten second slots; never past the end.
-    assert.equal(frameSlot(0, 12), 15)
-    assert.equal(frameSlot(NaN, -4), 5)
-    assert.ok(frameSlot(2, 1.9) <= 2)
 })
 
 test('a storyboard map is read in either shape, garbage skipped', () => {

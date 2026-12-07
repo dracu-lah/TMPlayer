@@ -2,12 +2,10 @@
 import { SEEK_SHORT } from '../playerKeys'
 import { createEffect, createMemo, createSignal, For, on, onCleanup, Show } from 'solid-js'
 import { t } from '../../i18n'
-import { frameAt, type Frames } from '../storyboard'
-import { cardLeft, cardSize, frameSlot, GIVE_UP_MS, PICTURES_SHOWN, type FrameGrabber } from '../seekpreview'
-import { coverBackground } from '../../screens/cover'
-import { loadThumb } from '../../screens/thumbs'
+import type { Frames } from '../storyboard'
+import { cardLeft, cardSize, GIVE_UP_MS } from '../seekpreview'
+import { faceOf, nearHint, pickFrame, type FrameRing } from '../previewFrames'
 import { fineRate } from '../extras'
-import type { VideoItem } from '../../tg/types'
 import { clock } from './parts'
 
 /**
@@ -21,8 +19,12 @@ export function SeekBar(props: {
     duration: () => number
     buffered: () => number
     frames: () => Frames | null
-    grabber: () => FrameGrabber | null
-    item: VideoItem
+    /** The player's own frames of what it showed (ownframes.ts); null on the TV layout or with the switch off. */
+    ring: () => FrameRing | null
+    /** Telegram's storyboard is on its way: the card shimmers a moment before it shows the time alone. */
+    framesComing: () => boolean
+    /** Preview pictures (Settings); off, the card is the time alone. */
+    pictures: () => boolean
     /** The TV's place after an arrow press, for the card; null otherwise. */
     peek: () => number | null
     tv: boolean
@@ -147,8 +149,9 @@ export function SeekBar(props: {
                         barWidth={() => barWidth() || bar.clientWidth}
                         duration={props.duration}
                         frames={props.frames}
-                        grabber={props.grabber}
-                        item={props.item}
+                        ring={props.ring}
+                        framesComing={props.framesComing}
+                        pictures={props.pictures}
                         phone={props.phone}
                         tv={props.tv}
                         chapter={() => props.chapterAt(k().time)}
@@ -161,12 +164,12 @@ export function SeekBar(props: {
 }
 
 /**
- * The seek bar's card (StoryboardPreview's SeekPreview): always shown while scrubbing, 16:9 at a
- * standard size, with the time in a chip at its foot. Telegram's storyboard tile where the video
- * has one, else the video's own frame from [FrameGrabber]; the skeleton shimmers until a picture
- * for the moment is in, the last one stays up while the next is grabbed, and where nothing has
- * answered within [GIVE_UP_MS] it shows the video's thumbnail dimmed (or the title's cover) with
- * the time large, so it never shimmers for ever.
+ * The seek bar's card (StoryboardPreview's SeekPreview, TP2): 16:9 at a standard size with the time
+ * in a chip at its foot, showing only a real frame of the video ([pickFrame]): Telegram's storyboard
+ * tile, or a frame the player drew of what it showed ([FrameRing]). A frame of another moment, the
+ * nearest one, is dimmed with its own time in a hint ("≈ 0:41"); with no frame at all the chip shows
+ * the time alone, never the video's thumbnail standing in for the moment. While the storyboard is on
+ * its way the card shimmers, for [GIVE_UP_MS] at most.
  */
 function PreviewCard(props: {
     time: () => number
@@ -174,8 +177,9 @@ function PreviewCard(props: {
     barWidth: () => number
     duration: () => number
     frames: () => Frames | null
-    grabber: () => FrameGrabber | null
-    item: VideoItem
+    ring: () => FrameRing | null
+    framesComing: () => boolean
+    pictures: () => boolean
     phone: boolean
     tv: boolean
     chapter: () => string | null
@@ -190,22 +194,19 @@ function PreviewCard(props: {
         return cardSize(props.phone, w)
     })
     const left = () => cardLeft(props.x(), size().width, props.barWidth(), props.phone ? 16 : 0)
-    // A grab ending (picture or none) makes the card look again.
-    const [tick, setTick] = createSignal(0)
-    createEffect(() => {
-        const g = props.grabber()
-        if (!g) return
-        const stop = g.listen(() => setTick((n) => n + 1))
-        onCleanup(stop)
-    })
-    const slot = createMemo(() => frameSlot(props.duration(), props.time()))
-    const tile = createMemo(() => {
+    const pick = createMemo(() => {
+        if (!props.pictures()) return null
         const f = props.frames()
-        if (!f) return null
+        return pickFrame(props.time() * 1000, props.duration() * 1000, f ? f.frames : null, props.ring())
+    })
+    const face = () => faceOf(pick())
+    const tile = createMemo(() => {
+        const p = pick()
+        const f = props.frames()
+        if (!p || p.source !== 'tile' || !f) return null
         const { width, height } = size()
         // Letterboxed: the tile's own shape inside the 16:9 card.
         const scale = Math.min(width / f.width, height / f.height)
-        const p = frameAt(f, props.time())
         return {
             width: `${Math.round(f.width * scale)}px`,
             height: `${Math.round(f.height * scale)}px`,
@@ -214,71 +215,31 @@ function PreviewCard(props: {
             'background-position': `${-p.x * scale}px ${-p.y * scale}px`,
         }
     })
-    const grabbed = createMemo(() => {
-        tick()
-        return props.grabber()?.frame(slot()) ?? null
-    })
-    const declined = createMemo(() => {
-        tick()
-        return props.grabber()?.declined(slot()) ?? false
-    })
-    // Asked once per slot, and not where the storyboard answers; the grabber throttles and keeps only the newest wish.
-    createEffect(
-        on(slot, (s) => {
-            const g = props.grabber()
-            if (g && !tile()) g.want(s)
-        }),
-    )
-    const [last, setLast] = createSignal<string | null>(null)
-    createEffect(() => {
-        const u = grabbed()
-        if (u) setLast(u)
-    })
+    const own = () => {
+        const p = pick()
+        return p && p.source === 'own' ? p.url : null
+    }
+    // The storyboard still coming: a shimmer for a moment, then the time alone.
     const [late, setLate] = createSignal(false)
     createEffect(
-        on(slot, () => {
+        on(props.framesComing, (coming) => {
             setLate(false)
+            if (!coming) return
             const id = window.setTimeout(() => setLate(true), GIVE_UP_MS)
             onCleanup(() => clearTimeout(id))
         }),
     )
-    const gaveUp = () => !tile() && !grabbed() && (late() || declined())
-    const picture = () => (tile() ? null : (grabbed() ?? (gaveUp() ? null : last())))
-    const [thumb, setThumb] = createSignal<string | null>(null)
-    let thumbAsked = false
-    createEffect(() => {
-        if (!gaveUp() || thumbAsked || !props.item.thumb) return
-        thumbAsked = true
-        loadThumb(props.item.thumb).then(setThumb, () => {})
-    })
+    const waiting = () => props.pictures() && face() === 'time' && props.framesComing() && !late()
     return (
-        <div class="pc-preview" style={{ left: `${left()}px`, width: `${size().width}px` }} aria-hidden="true">
-            <Show when={PICTURES_SHOWN} fallback={<span class="pc-chip">{clock(props.time())}</span>}>
-            <div class="pc-card" style={{ width: `${size().width}px`, height: `${size().height}px` }}>
-                <Show
-                    when={tile()}
-                    fallback={
-                        <Show
-                            when={picture()}
-                            fallback={
-                                <Show when={gaveUp()} fallback={<div class="pc-card-wait" />}>
-                                    <div class="pc-card-fallback" style={{ background: coverBackground(props.item.title) }}>
-                                        <Show when={thumb()}>{(u) => <img class="pc-card-thumb" src={u()} alt="" />}</Show>
-                                        <span class="pc-card-time">{clock(props.time())}</span>
-                                    </div>
-                                </Show>
-                            }
-                        >
-                            {(u) => <img class="pc-card-pic" src={u()} alt="" />}
-                        </Show>
-                    }
-                >
-                    {(style) => <div class="pc-card-tile" style={style()} />}
-                </Show>
-                <Show when={tile() || picture() || !gaveUp()}>
+        <div class="pc-preview" style={{ left: `${left()}px`, width: `${size().width}px` }} aria-hidden="true" data-face={waiting() ? 'wait' : face()}>
+            <Show when={face() !== 'time' || waiting()} fallback={<span class="pc-chip">{clock(props.time())}</span>}>
+                <div class="pc-card" classList={{ near: face() === 'nearest' }} style={{ width: `${size().width}px`, height: `${size().height}px` }}>
+                    <Show when={tile()} fallback={<Show when={own()} fallback={<div class="pc-card-wait" />}>{(u) => <img class="pc-card-pic" src={u()} alt="" />}</Show>}>
+                        {(style) => <div class="pc-card-tile" style={style()} />}
+                    </Show>
+                    <Show when={face() === 'nearest' && pick()}>{(p) => <span class="pc-near">{nearHint(p(), clock)}</span>}</Show>
                     <span class="pc-chip">{clock(props.time())}</span>
-                </Show>
-            </div>
+                </div>
             </Show>
             <Show when={props.chapter()}>{(name) => <span class="pc-chapter">{name()}</span>}</Show>
             <Show when={props.slow() < 1}>

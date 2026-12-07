@@ -1,6 +1,6 @@
 
 import { type Frames } from '../storyboard'
-import { type FrameGrabber } from '../seekpreview'
+import { type FrameRing } from '../previewFrames'
 import { type Chapter } from '../chapters'
 import type { SoundTrack } from '../engines'
 import type { VideoCopy, VideoItem, WatchInfo } from '../../tg/types'
@@ -42,8 +42,10 @@ export interface Ctl {
     /** Lays a subtitle file over the video and shows it; throws when the file cannot be read. */
     addSubtitle: (file: File, as?: { label: string; language: string }, replacing?: TextTrack | null) => Promise<void>
     frames: () => Frames | null
-    /** The video's own frames for the seek bar's card, for a natively played file; null otherwise. */
-    grabber: () => FrameGrabber | null
+    /** The frames the player drew of what it showed, for the seek bar's card (ownframes.ts); null on the TV layout or with Preview pictures off. */
+    ring: () => FrameRing | null
+    /** Telegram's storyboard is being read. */
+    framesComing: () => boolean
     /** Where the video was resumed from, for the Start over offer; null when it starts at the beginning. */
     resumedAt: () => number | null
     startOver: () => void
