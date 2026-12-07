@@ -144,6 +144,7 @@ tasks.withType<Test>().configureEach {
             "ThemeAuditRenderTest",
             "DownloadsRenderTest",
             "TileRenderTest",
+            "BrowseRenderTest",
         ).forEach { exclude("**/$it.class") }
     }
     // On CI only, a failed test runs again (twice at most) before the run is red: a frame that came
