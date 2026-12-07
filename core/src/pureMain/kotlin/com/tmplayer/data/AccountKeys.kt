@@ -62,7 +62,7 @@ object AccountKeys {
         "support_snooze_step", "support_armed_at", "support_supporter_since", "support_downloads", "support_places",
         "support_clock",
         "new_video_alerts", "sponsor_reminders", "notify_downloads", "notify_episodes", "notify_low_storage",
-        "notify_pieces", "notify_update", "low_storage_alert", "update_alerted_version", "screen_orientation",
+        "notify_pieces", "notify_update", "low_storage_alert", "update_alerted_version", "screen_orientation", "screen_orientation_reset_2026_12",
         "player_tap_plays_pauses", "double_tap_ms", "hold_speed", "controls_timeout_ms", "gesture_seek",
         "gesture_brightness", "remember_brightness", "player_brightness", "gesture_volume", "player_haptics", "show_remaining_time", "subtitle_size",
         "subtitle_box", "subtitle_position", "subtitle_box_level", "subtitle_colour", "subtitle_size_percent",
