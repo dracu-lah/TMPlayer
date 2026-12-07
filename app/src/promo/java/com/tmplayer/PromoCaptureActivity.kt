@@ -85,6 +85,9 @@ import com.tmplayer.ui.settings.LanguageNoticeCard
 import com.tmplayer.ui.settings.WhatsNewDialog
 import com.tmplayer.ui.settings.FeedbackDialog
 import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.WindowInsetsSides
+import androidx.compose.foundation.layout.displayCutout
+import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.ui.Alignment
@@ -257,6 +260,8 @@ class PromoCaptureActivity : ComponentActivity() {
         // can be captured with something in it. See [promoDownloads].
         if (intent.getBooleanExtra("downloads_demo", false)) promoDownloads()
         PromoShowOverride.key = intent.getStringExtra("show")?.lowercase() ?: "harbour lines"
+        // The store pictures carry no "New" wording (design/play-store/README.md).
+        PromoNewBadge.off = intent.getBooleanExtra("no_new", false)
         // `--es variant search` with `--es query "..."`: what the chat's search found for it.
         PromoSearch.query = intent.getStringExtra("query") ?: PromoSearch.query
         val start = intent.getStringExtra("screen") ?: "chats"
@@ -309,7 +314,16 @@ class PromoCaptureActivity : ComponentActivity() {
                             if (tv) {
                                 TvMediaScreen(variant)
                             } else {
-                                PhoneMediaScreen(variant, onBack = { screen = "chats" })
+                                // With the bars hidden the cutout's inset stays: the floating title
+                                // clears it but the grid only clears the (gone) status bar, so the
+                                // first row slid under the title. The app never hides the bars here;
+                                // clearing the cutout draws the grid as a phone with its bar does.
+                                val cutout = if (barsHidden) {
+                                    Modifier.windowInsetsPadding(WindowInsets.displayCutout.only(WindowInsetsSides.Top))
+                                } else {
+                                    Modifier
+                                }
+                                Box(cutout) { PhoneMediaScreen(variant, onBack = { screen = "chats" }) }
                             }
                         }
                         "chats-first" -> PromoChatsScreen(
@@ -619,8 +633,8 @@ private fun promoVideoSearch(): VideoSearchSource {
     return remember {
         val orbit = PromoMeta.library.quietOrbit
         val reposts = listOf(
-            orbit.copy(chatId = PromoCatalog.FAMILY, messageId = 7_001, fileId = 7_001, fileName = "Quiet.Orbit.2024.1080p.WEB-DL.mkv", sizeBytes = orbit.sizeBytes / 3, date = orbit.date - 400, onDevice = false),
-            orbit.copy(chatId = PromoCatalog.CLIPS, messageId = 7_002, fileId = 7_002, fileName = "Quiet.Orbit.2024.720p.mkv", sizeBytes = orbit.sizeBytes / 6, date = orbit.date - 900, onDevice = false),
+            orbit.copy(chatId = PromoCatalog.FAMILY, messageId = 7_001, fileId = 7_001, fileName = "The Quiet Orbit (2024) 1080p.mkv", sizeBytes = orbit.sizeBytes / 3, date = orbit.date - 400, onDevice = false),
+            orbit.copy(chatId = PromoCatalog.CLIPS, messageId = 7_002, fileId = 7_002, fileName = "The Quiet Orbit (2024) 720p.mkv", sizeBytes = orbit.sizeBytes / 6, date = orbit.date - 900, onDevice = false),
         ).map { it.copy(title = it.fileName) }
         val pool = PromoMeta.library.all + reposts
         val chats = PromoCatalog.chats.associateBy { it.id }
@@ -885,7 +899,9 @@ private fun PromoShelfGrid(
                         com.tmplayer.ui.browse.SeriesCard(
                             series = shelf.series,
                             progress = remember(shelf.series) { watch.progress(shelf.series) },
-                            fresh = remember(shelf.series) { watch.newEpisodes(shelf.series) > 0 || shelf.series.key in PROMO_FRESH_SHOWS },
+                            fresh = remember(shelf.series) {
+                                !PromoNewBadge.off && (watch.newEpisodes(shelf.series) > 0 || shelf.series.key in PROMO_FRESH_SHOWS)
+                            },
                             onClick = { openSeries = shelf.series },
                             dense = touch,
                             poster = true,
@@ -914,10 +930,16 @@ private fun PromoShelfGrid(
 /** The shows with episodes the demo viewer has not seen yet, for the "New" badge (see [PromoCatalog.Library.newEpisodes]). */
 private val PROMO_FRESH_SHOWS = setOf("harbour lines", "skybound academy")
 
+/** `--ez no_new true`: no "New" badge on any show tile, for the store pictures. */
+private object PromoNewBadge {
+    @Volatile
+    var off = false
+}
+
 /**
- * The demo's three shows together, named the ways real uploads are: a scene release (Harbour
- * Lines), the fansub dash form (Skybound Academy) and a documentary posted in 4K (Wild Coasts),
- * with the films after them.
+ * The demo's three shows together, named in three plain ways: an episode code (Harbour Lines), an
+ * episode after a dash (Skybound Academy) and a documentary posted in 4K (Wild Coasts), with the
+ * films after them.
  */
 private fun promoSeriesMedia(): List<MediaItem> = PromoMeta.library.let { it.anime + it.nature + it.cinema }
 

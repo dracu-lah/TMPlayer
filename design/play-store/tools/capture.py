@@ -140,8 +140,9 @@ def demo_mode(serial: str, on: bool) -> None:
 
 def shoot(serial: str, form: str, name: str, activity: str, extras: list[str], out: Path, size: tuple[int, int], theme: str = "dark") -> None:
     adb(serial, "shell", "am", "force-stop", PACKAGE)
-    adb(serial, "shell", "am", "start", "-W", "-n", activity, "--ez", "nobars", "true", "--es", "theme", theme,
-        *FORMS[form][2], *extras)
+    # `no_new`: the store art carries no "New" wording, so the show tiles' "New" badge is left off.
+    adb(serial, "shell", "am", "start", "-W", "-n", activity, "--ez", "nobars", "true", "--ez", "no_new", "true",
+        "--es", "theme", theme, *FORMS[form][2], *extras)
     time.sleep(9.0)
     data = adb(serial, "exec-out", "screencap", "-p", binary=True)
     if data[:8] != b"\x89PNG\r\n\x1a\n":

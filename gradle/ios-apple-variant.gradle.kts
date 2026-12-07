@@ -146,33 +146,21 @@ val appleVariant: Map<String, Map<String, List<Replacement>>> = mapOf(
     // app/src/promo: its pictures come from the app bundle, where the Xcode project copies them,
     // instead of Android's resources.
     "iosPromo" to mapOf(
-        // Its demo files are named as release groups name theirs: the iOS screenshots never show a
-        // name that reads like piracy, so each is made plain (PromoNames in :ios) where it is made,
-        // and found again by its plain name. Kotlin/Native has no String.format, so the episode
-        // numbers are padded by hand.
+        // Kotlin/Native has no String.format, so the episode numbers are padded by hand.
         "com/tmplayer/promo/PromoCatalog.kt" to listOf(
-            "\"Harbour.Lines.S01E%02d.1080p.WEB-DL.DDP5.1.x264.mkv\".format(it.number)" becomes
-                "\"Harbour.Lines.S01E\${it.number.toString().padStart(2, '0')}.1080p.WEB-DL.DDP5.1.x264.mkv\"",
-            "\"[Kumo] Skybound Academy - %02d (1080p).mkv\".format(it.number)" becomes
-                "\"[Kumo] Skybound Academy - \${it.number.toString().padStart(2, '0')} (1080p).mkv\"",
-            "\"Wild.Coasts.S01E%02d.2160p.WEB-DL.HEVC.mkv\".format(it.number)" becomes
-                "\"Wild.Coasts.S01E\${it.number.toString().padStart(2, '0')}.2160p.WEB-DL.HEVC.mkv\"",
+            "\"Harbour Lines S01E%02d 1080p.mkv\".format(it.number)" becomes
+                "\"Harbour Lines S01E\${it.number.toString().padStart(2, '0')} 1080p.mkv\"",
+            "\"Skybound Academy - %02d 1080p.mkv\".format(it.number)" becomes
+                "\"Skybound Academy - \${it.number.toString().padStart(2, '0')} 1080p.mkv\"",
+            "\"Wild Coasts S01E%02d 2160p.mkv\".format(it.number)" becomes
+                "\"Wild Coasts S01E\${it.number.toString().padStart(2, '0')} 2160p.mkv\"",
             "\"\$COURSE - Lesson %02d - %s.mp4\".format(l.number, l.name)" becomes
                 "\"\$COURSE - Lesson \${l.number.toString().padStart(2, '0')} - \${l.name}.mp4\"",
-            "title = copy.fileName," becomes "title = com.tmplayer.ios.PromoNames.clean(copy.fileName),",
-            "fileName = copy.fileName," becomes "fileName = com.tmplayer.ios.PromoNames.clean(copy.fileName),",
-            "val name = show.fileName(e)" becomes "val name = com.tmplayer.ios.PromoNames.clean(show.fileName(e))",
-            "private fun named(part: String) = all.first { part in it.fileName }" becomes
-                "private fun named(part: String) = all.first { com.tmplayer.ios.PromoNames.clean(part) in it.fileName }",
             "\"air_date\":\"\${s.year}-02-%02d\"" becomes
                 "\"air_date\":\"\${s.year}-02-\${(e.number * 7 - 6).toString().padStart(2, '0')}\"",
             "\"\"\".format(e.number * 7 - 6)" becomes "\"\"\"",
             // String.toByteArray is the JVM's; Kotlin's own is encodeToByteArray (UTF-8 as well).
             "body.toByteArray())" becomes "body.encodeToByteArray())",
-        ),
-        "com/tmplayer/PromoCaptureActivity.kt" to listOf(
-            "fileName = \"Quiet.Orbit.2024.1080p.WEB-DL.mkv\"" becomes "fileName = \"The Quiet Orbit (2024) 1080p.mkv\"",
-            "fileName = \"Quiet.Orbit.2024.720p.mkv\"" becomes "fileName = \"The Quiet Orbit (2024) 720p.mkv\"",
         ),
         "com/tmplayer/PromoMeta.kt" to listOf(
             "                    val id = res.getIdentifier(name, \"drawable\", context.packageName)\n" +
