@@ -128,6 +128,7 @@ class DownloadFinisher(
         // the size a message advertises can be an estimate.
         record(request.item().copy(sizeBytes = target.length()), request, target.absolutePath)
         runCatching { SupportReminder.downloadFinished() }
+        DownloadsLanded.note()
         // Played before it was downloaded: the cache's record of it would have the next play
         // delete a file that is no longer the cache's.
         runCatching { settings.forgetCachedVideo(request.chatId, request.messageId) }
@@ -231,6 +232,7 @@ class DownloadFinisher(
         }
         record(request.item().copy(sizeBytes = size), request, uri)
         runCatching { SupportReminder.downloadFinished() }
+        DownloadsLanded.note()
         runCatching { settings.forgetCachedVideo(request.chatId, request.messageId) }
         // Only for the profile whose file it is (HX88).
         if (runCatching { OwnedSessions.ensure() }.isSuccess) runCatching { td.deleteFile(fileId) }

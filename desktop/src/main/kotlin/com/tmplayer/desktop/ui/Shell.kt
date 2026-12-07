@@ -693,6 +693,36 @@ private fun Browse(state: ShellState, player: PlayerContent) {
         if (SupportReminder.enabled && !setupPending && !gateUp) {
             SupportAskHost(state)
         }
+        // The storage popups (StorageNudge): popups only, once after an update for an install that never chose
+        // Save space, and "Make room" when the copies pass the drive's limit. Never over the player, the lock,
+        // the kids lock, the setup, the tour, the first run's step or another window.
+        run {
+            val lockNow by state.settings.appLock.collectAsState(initial = null)
+            val unlockedNow by com.tmplayer.data.AppLockSession.unlocked.collectAsState()
+            val kidsChats by state.settings.kidsAllowedChats.collectAsState(initial = emptySet<Long>())
+            val lowStorageAsking by LowStorageQuestion.pending.collectAsState()
+            val quiet = com.tmplayer.data.StorageNudge.mayAsk(
+                com.tmplayer.data.StorageNudge.Surroundings(
+                    notSettled = setupPending || gateUp || tour == com.tmplayer.data.SettingsStore.TourState.Pending,
+                    playing = state.playerUp,
+                    locked = lockNow?.let { it.onOpen && !unlockedNow } ?: true,
+                    kidsLock = kidsChats != null,
+                    firstRunSteps = supportStep,
+                    anotherWindow = state.updatePopup || state.supportUp || lowStorageAsking != null || state.paletteOpen ||
+                        state.shortcutsOpen || state.nowPlaying != null,
+                    offPage = state.destination != Destination.Home && state.destination != Destination.Chats,
+                ),
+            )
+            val landed by com.tmplayer.data.DownloadsLanded.count.collectAsState()
+            com.tmplayer.ui.components.StorageNudgeHost(
+                settings = state.settings,
+                quiet = quiet,
+                refresh = landed,
+                now = { System.currentTimeMillis() },
+                measure = { runCatching { measureStorage(state).chart() }.getOrNull() },
+                onOpenReview = { openFreeUp(state) },
+            )
+        }
 
         ConnectionBanner(connection, Modifier.align(Alignment.TopCenter).padding(top = 12.dp), onOpenDownloads = { state.go(Destination.Downloads) })
         com.tmplayer.ui.components.GlobalStatusPill(
