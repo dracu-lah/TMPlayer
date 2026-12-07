@@ -38,8 +38,8 @@ run in the same pass.
 | "Step 1 of 6" broken on 320 dp at twice the font | tour (invariant) | the step line wraps by word (`FlowRow`) | f8d5857 |
 | A choice's sentence stopped at "never" with no ellipsis | settings-setupchoices-393x873-f1.3 | no line limit | f8d5857 |
 | Numbered discs cut their digit | login-qr-393x873-f2.0, tour pages | the disc grows with the digit | f8d5857, 0063b76 |
-| Bar count badge grew into a disc over its icon at twice the font | history-continue-393x873-f2.0, design/phone-bar | capped as the captions are | 6ac446c, 20f6e6b |
-| Carousel words ran into the app's name (landscape) and under Play (320 dp, 2.0) | home-carousel-873x393, home-carousel-320x640 | overview, then facts give way; hero pill capped at 1.3x | 6ac446c |
+| Bar count badge grew into a disc over its icon at twice the font | history-continue-393x873-f2.0 (pictures removed 2026-12-07: a real DVD cover in the list), design/phone-bar | capped as the captions are | 6ac446c, 20f6e6b |
+| Carousel words ran into the app's name (landscape) and under Play (320 dp, 2.0) | home-carousel-873x393, home-carousel-320x640 (pictures removed 2026-12-07: their hero was a film still that is not a credited demo photo) | overview, then facts give way; hero pill capped at 1.3x | 6ac446c |
 | Detail page round captions "Watch/ed", "Downl/oad" at twice the font | detail-video-393x873-f2.0 | caption capped at 1.3x, fit with margin | 6ac446c |
 | Chat grid: "Harbou/r" in three columns at twice the font | chat-videos-393x873-f2.0 | two columns from 1.6x | 6ac446c |
 
