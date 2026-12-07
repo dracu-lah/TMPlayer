@@ -386,9 +386,10 @@ class PlayerGesturesTest {
         drag(900f, 900f)
         assertEquals(max, systemNow())
         assertTrue("a tap does not touch the boost", boosts.isEmpty())
-        // A whole drag down from the top reaches silence with the boost off.
+        // A whole drag down from the top reaches silence with the boost off. The picture's full height
+        // is the whole range since HX106 (GestureTuning.LEVEL_FULL_TRAVEL), so the drag spans all of it.
         levelsPlayerGesturesVolumeBoost.clear()
-        drag(100f, 1000f)
+        drag(0f, height.toFloat())
         assertEquals(0, systemNow())
         assertEquals(0f, levelsPlayerGesturesVolumeBoost.last().second, 0.001f)
         assertEquals(100, boost)

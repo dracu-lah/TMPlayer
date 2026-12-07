@@ -76,7 +76,9 @@ Found while pinning the table (WP-69):
   corner never takes focus by itself. Right or Down walks onto its Sponsor button, then OK opens the
   sponsor dialog; Left or Up walks back to Watch again. Back puts the card away, counted as Remind me
   (a 10 s Undo line takes the remote), and the next Back leaves (`PlayerSponsorRule.key`,
-  `PlayerSponsorTest`).
+  `PlayerSponsorTest`). While the shared end screen (HX107, below) is up, the card is not offered on
+  a television: its rows need Right and Down (2026-12-07 integration of the 3 Dec batch; a place
+  for the card inside the end screen is the owner's call).
 - **Engine chip (T9).** Row up: the chip in the top right corner ("HW", "SW", "VLC", "SYS") is
   reached with Up from the play disc (two Ups from the scrub bar; while a skip pill is up the bar's
   Up is the pill's, as above), Down goes back to the disc, OK opens the engine sheet, and Back from the sheet lands on
