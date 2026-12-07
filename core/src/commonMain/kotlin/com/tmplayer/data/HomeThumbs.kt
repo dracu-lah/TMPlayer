@@ -117,8 +117,8 @@ object HomeThumbs {
         val base = dir ?: return
         if (!validKey(key)) return
         val file = File(folderOf(base, stamp.folder), fileName(key))
-        val size = runCatching { file.length() }.getOrDefault(0L)
-        if (runCatching { file.delete() }.getOrDefault(false)) synchronized(this) { if (total >= 0) total -= size }
+        val size = file.length()
+        if (file.delete()) synchronized(this) { if (total >= 0) total -= size }
     }
 
     /** What every profile's kept pictures take on the disk, for Storage's Pictures. */
@@ -177,15 +177,14 @@ object HomeThumbs {
     private fun trim(base: File) {
         val all = runCatching { pictures(base) }.getOrDefault(emptyList())
         // Read once: a file touched while this sorts would break the sort's contract.
-        val dated = all.map { it to runCatching { it.lastModified() }.getOrDefault(0L) }
-            .sortedBy { it.second }
-        var left = dated.sumOf { (file, _) -> runCatching { file.length() }.getOrDefault(0L) }
+        val dated = all.map { it to it.lastModified() }.sortedBy { it.second }
+        var left = dated.sumOf { (file, _) -> file.length() }
         val goal = capBytes * TRIM_TO_PERCENT / 100
         for ((file, _) in dated) {
             if (left <= goal) break
             // A temporary file left by a write cut short goes too.
-            val size = runCatching { file.length() }.getOrDefault(0L)
-            if (runCatching { file.delete() }.getOrDefault(false)) left -= size
+            val size = file.length()
+            if (file.delete()) left -= size
         }
         synchronized(this) { total = left }
     }
