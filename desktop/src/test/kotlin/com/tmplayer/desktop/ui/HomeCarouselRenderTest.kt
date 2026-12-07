@@ -32,6 +32,7 @@ import com.tmplayer.data.ShelfEntry
 import com.tmplayer.data.UpdateScheduler
 import com.tmplayer.data.WatchedStore
 import com.tmplayer.desktop.DesktopPrefs
+import com.tmplayer.desktop.assumeShots
 import com.tmplayer.desktop.DesktopWatchCache
 import com.tmplayer.online.MetaQuery
 import com.tmplayer.online.MetaResult
@@ -188,6 +189,7 @@ class HomeCarouselRenderTest {
 
     @Test
     fun homeAtFourSizes() = kotlinx.coroutines.runBlocking {
+        assumeShots()
         val online = MetaFixture.install("on")
         val (chats, rows) = library(online)
         shell.go(Destination.Home)
