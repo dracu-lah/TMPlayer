@@ -27,6 +27,21 @@ import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
+import androidx.compose.runtime.remember
+import kotlinx.coroutines.awaitCancellation
+import kotlinx.coroutines.flow.flow
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.TimeUnit
+import android.content.Context
+import androidx.test.core.app.ApplicationProvider
+import com.tmplayer.data.AccountStamp
+import com.tmplayer.data.OfflineDownloads
+import com.tmplayer.data.Profile
+import com.tmplayer.data.SwitchPause
+import kotlinx.coroutines.runBlocking
+import org.junit.Assert.assertNull
+import android.view.WindowManager
+import org.robolectric.Robolectric
 
 /**
  * The security review of 2026-11-24 (SEC-01, SEC-02, SEC-04, SEC-07, SEC-11): a PIN given counts
@@ -192,5 +207,141 @@ class ProfileFlowSecurityTest {
     private companion object {
         const val HOME = "The shell of the open profile"
         const val LOGS = "Send logs probe"
+    }
+
+    // Moved from ProfileFlowMadeInCompositionTest: same tests, same assertions.
+    /**
+     * Add account on the Mi TV and the phone (user, 2026-11-25): the press closed the account sheet and
+     * drew nothing. The process's [ProfileFlow] is first asked for inside the first composition (a
+     * `remember` in MainActivity), so its state was made in that composition's snapshot. The app lock
+     * is read on the app's scope a few milliseconds later, before that composition is applied, and the
+     * answer was lost when it was: the flow never knew the lock, so Add account waited on an unread
+     * lock, fail closed and drawn nothing, for the life of the process.
+     */
+
+    @Before
+    fun profileFlowMadeInCompositionSetUp() {
+        ProfileUnlock.lock()
+    }
+
+    @After
+    fun profileFlowMadeInCompositionTearDown() {
+        kit?.close()
+        ProfileUnlock.lock()
+    }
+
+    /** The shell as MainActivity makes it, the lock's answer in before the first composition is applied; then Add account. */
+    private fun pressAddOnAFlowMadeInComposition(): Pair<ProfileKit, ProfileFlow> {
+        val k = ProfileKit("Asha Rao").also { kit = it }
+        val read = CountDownLatch(1)
+        // As on Android: nothing known at once, the store's first answer a moment later.
+        k.platform.readable = false
+        k.platform.lockFlow = flow {
+            emit(AppLockSettings())
+            read.countDown()
+            awaitCancellation()
+        }
+        var made: ProfileFlow? = null
+        rule.setContent {
+            val flow = remember {
+                k.flow().also { assertTrue("the store answered", read.await(5, TimeUnit.SECONDS)) }
+            }
+            made = flow
+            ProfilesGate(flow, signInStep = false) { Text("Home") }
+        }
+        rule.waitForIdle()
+        val flow = made!!
+        assertTrue("the app lock is known", flow.appLockKnown)
+        assertFalse("no PIN set, so Add asks none", flow.appLockPin)
+        rule.runOnIdle { flow.add() }
+        return k to flow
+    }
+
+    private fun waitForTheNewProfile(k: ProfileKit, flow: ProfileFlow) {
+        rule.waitUntil(15_000) { k.book.list.value.profiles.size == 2 && !flow.adding }
+        assertEquals("never left waiting on a lock it read", ProfileFlow.Stage.Picker, flow.stage)
+        assertEquals("the new profile is the open one", k.book.list.value.profiles.last().id, k.book.list.value.activeId)
+    }
+
+    @Test
+    @Config(sdk = [35], qualifiers = "w960dp-h540dp-land-television-night-xhdpi")
+    fun `TV, the app lock read while the composition that made the flow runs is known, and Add account opens the new profile`() {
+        val (k, flow) = pressAddOnAFlowMadeInComposition()
+        waitForTheNewProfile(k, flow)
+    }
+
+    @Test
+    @Config(qualifiers = "w411dp-h891dp-port-xxhdpi")
+    fun `phone, the app lock read while the composition that made the flow runs is known, and Add account opens the new profile`() {
+        val (k, flow) = pressAddOnAFlowMadeInComposition()
+        waitForTheNewProfile(k, flow)
+    }
+
+    // Moved from PausedForSwitchTest: same tests, same assertions.
+    /**
+     * The downloads a switch paused (HX88), in memory only: a Cancel of that switch puts them back
+     * while the same profile and rows are open; nothing resumes by itself after a switch, a sign out
+     * or a restart, and what earlier builds kept on the device to resume is cleared, never read. The
+     * rules themselves are tested in core (SwitchPause, DownloadQueueModelTest).
+     */
+
+    private val context: Context = ApplicationProvider.getApplicationContext()
+
+    private val four = SwitchPause.Paused(4, -100L, 40L)
+
+    @Test
+    fun `the copy earlier builds kept is cleared and never resumed`() {
+        val old = context.getSharedPreferences("profile_switch_paused", Context.MODE_PRIVATE)
+        old.edit().putString("paused_", "4,-100,40").commit()
+        PausedForSwitch.clearOldCopy(context)
+        assertTrue(old.all.isEmpty())
+    }
+
+    @Test
+    fun `wiping another profile keeps the open one's paused downloads`() = runBlocking {
+        val platform = AndroidProfilePlatform(context)
+        platform.held = SwitchPause.Held(AccountStamp(1L, null), OfflineDownloads.rowsGeneration, listOf(four))
+        platform.wipe(Profile("pbbbbb", "pbbbbb"), last = false, deleteDownloads = false)
+        assertNotNull("not the profile being wiped", platform.held)
+        platform.wipe(Profile("main", null), last = true, deleteDownloads = false)
+        assertNull("a sign out discards what its wait paused", platform.held)
+    }
+
+    @Test
+    fun `the cache folder of each profile comes from its own folder name`() {
+        val base = object : com.tmplayer.platform.Paths {
+            override val databaseDir = java.io.File("/data/app/tdlib")
+            override val filesDir = java.io.File("/data/app/tdlib-files")
+            override val downloadsDir = java.io.File("/data/app/downloads")
+            override fun disk() = com.tmplayer.data.DiskInfo.EMPTY
+        }
+        assertEquals(java.io.File("/data/app/tdlib-files"), com.tmplayer.data.WatchCache.rootOf(base, AccountStamp(1L, null)))
+        assertEquals(java.io.File("/data/app/tdlib-files-pbbbbb"), com.tmplayer.data.WatchCache.rootOf(base, AccountStamp(2L, "pbbbbb")))
+    }
+
+    // Moved from SecureWindowTest: same tests, same assertions.
+    /**
+     * A PIN profile stays out of the recents screen (HX88): below Android 13 through FLAG_SECURE, on and
+     * off with the profile's PIN; and the app lock is never read on the main thread at the first frame.
+     */
+
+    @Test
+    @Config(sdk = [28])
+    fun `below Android 13 the window is secure only while the open profile has a PIN`() {
+        val activity = Robolectric.buildActivity(ComponentActivity::class.java).setup().get()
+        fun secure() = activity.window.attributes.flags and WindowManager.LayoutParams.FLAG_SECURE
+        assertEquals(0, secure())
+        SecureWindow.apply(activity, secure = true, sdk = 28)
+        assertEquals(WindowManager.LayoutParams.FLAG_SECURE, secure())
+        SecureWindow.apply(activity, secure = false, sdk = 28)
+        assertEquals("off again, so screenshots and casting work for a profile with no PIN", 0, secure())
+    }
+
+    @Test
+    @Config(sdk = [28])
+    fun `the app lock is not read on the main thread when the flow is made`() {
+        // Fail closed instead: unknown until the store's flow answers on its own thread.
+        val context = androidx.test.core.app.ApplicationProvider.getApplicationContext<android.content.Context>()
+        assertNull(AndroidProfilePlatform(context).appLockNow())
     }
 }

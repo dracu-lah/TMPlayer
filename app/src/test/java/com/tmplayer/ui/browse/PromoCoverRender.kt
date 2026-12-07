@@ -33,7 +33,7 @@ import java.io.File
  * (WP: adverts on covers). The advert is solid red and one video's own picture solid blue, so
  * the pixels say which was drawn: with the advert found (PromoCoverBook) no red is on screen, the
  * generated covers stand in and the blue one stays; with nothing found the red is drawn, which
- * keeps the check honest. Run by [PromoCoverPhoneRenderTest], [PromoCoverPhoneLandRenderTest] and
+ * keeps the check honest. Run by [PromoCoverPhoneRenderTest] and
  * [PromoCoverTvRenderTest], one class each: the build forks a process per class, and after the
  * first test of a process Compose's frame clock under Robolectric stops delivering frames, so the
  * previews were never decoded for the second case.

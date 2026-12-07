@@ -10,4 +10,7 @@ The Android app, phone and TV: activities, ExoPlayer, `TdDataSource`, services.
   per context are in docs/agents/tv-keys.md (read before binding a key).
 - Tests: `./gradlew :app:testDebugUnitTest` (Robolectric, JDK 21). It is slow (a JVM per class, about
   an hour on CI). A Compose test that asserts right after an async write must `waitUntil` the end state.
+- `-Pshots=true` adds the picture generators (`*Shots` and `*RenderTest` classes that only write review,
+  site or store pictures) to the run; a normal run excludes them (list in `app/build.gradle.kts`). Add a new
+  generator there, not to the default set.
 - Build, credentials and test devices: docs/BUILDING.md.

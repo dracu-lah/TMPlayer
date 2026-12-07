@@ -407,6 +407,27 @@ seconds are per CI run (chromium, webkit and, where listed, webkit-iphone) and e
 
 381 classes or files, 2464 tests, 2448 s now, verdicts save about 915 s (37 percent). CONVERT 3, DELETE 1, GATE 19, KEEP 258, MERGE 100.
 
+**W1 result (2026-12-07, `:app:testDebugUnitTest`, JUnit XML seconds, own run each):**
+
+| | Classes | Tests | Seconds | Wall |
+| --- | ---: | ---: | ---: | ---: |
+| Before | 421 | 2,540 | 2,790.6 | 52 min 19 s |
+| After | 344 | 2,409 | 1,726.6 | 32 min 29 s |
+
+- 38 percent fewer test seconds in the XML, 38 percent less wall time. 131 fewer tests: 112 are the 37 picture
+  generator classes now behind `-Pshots=true` (all 19 audit GATE rows, W2's four included), 20 are trimmed or
+  deleted (PromoCoverPhoneLandRenderTest, the TvSearch 1080 twin, five TvPageFixesTest twins, four
+  AboutTvFocusRenderTest looks, three FeaturedCarouselRenderTest, two CoverSizeRenderTest, four TvPagesRender540Test
+  pages), and one test was added (the search page parts, moved out of SearchUxShots into PhoneSearchTest). Every
+  merged test still runs and passes.
+- `-Pshots=true` includes the generators (list in `app/build.gradle.kts`). W2's PlayerMoreRenderTest has one assert
+  W2 still has to move to PlayerMoreGroupsFocusTest.
+- Merged (about 37 classes into their sibling, none over 25 tests or 60 s): see the `Test prune` commits.
+  Not merged: TvAccentFocusRenderTest (into TvFocusRenderTest) and TvOneIndicatorRenderTest (into
+  TvFocusSettingsRenderTest), because the moved `createAndroidComposeRule` opens a second activity in the ring
+  read tests and 12 of them failed; HomeSnapshotOnTvTest (Home fix classes are off limits). Not trimmed:
+  EpisodeVersionsPickerTest and SupporterSettingsTest (protected, no user word for trims).
+
 | Class or file | Tests | s | Cat | Prot | Verdict | Target or covering test | Saves s | Reason |
 | --- | ---: | ---: | --- | --- | --- | --- | ---: | --- |
 | PhoneAuditShots | 6 | 272.5 | c | no | GATE | - | 272 | Six window renders of every screen, zero asserts; invariants are asserted in PhoneInvariantsTest. Move behind -Pshots=true. |

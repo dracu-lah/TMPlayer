@@ -17,6 +17,19 @@ import org.robolectric.Robolectric
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
+import android.util.TypedValue
+import androidx.compose.ui.graphics.toArgb
+import com.tmplayer.ui.theme.TmSchemes
+import org.junit.Assert.assertFalse
+import java.io.File
+import com.tmplayer.data.BillingCode
+import com.tmplayer.data.NoStoreBilling
+import com.tmplayer.data.PlayBillingPort
+import com.tmplayer.data.PurchaseKind
+import com.tmplayer.data.Store
+import com.tmplayer.data.createStoreBilling
+import org.junit.Assert.assertSame
+import org.junit.Assume.assumeFalse
 
 /**
  * Crashes Sentry saw that the merged manifest and the foreground services must keep ending.
@@ -61,5 +74,162 @@ class ManifestCrashGuardsTest {
             assertEquals(ServiceInfo.FOREGROUND_SERVICE_TYPE_DATA_SYNC, info.foregroundServiceType)
         }
         assertNotNull(context.packageManager.getServiceInfo(ComponentName(context.packageName, "com.tmplayer.data.DownloadService"), 0))
+    }
+
+    // Moved from SplashResourcesTest: same tests, same assertions.
+    /**
+     * The launch splash (androidx.core.splashscreen): a still mark on the window colour that leaves on
+     * the app's first frame, the same colour as the first Compose frame so nothing flashes between the
+     * two, light, dark and on a television (UX2, 2026-12-06).
+     */
+
+    private val res = File("src/main/res")
+
+    private fun windowColour(folder: String): Int {
+        val text = File(res, "$folder/colors.xml").readText()
+        val hex = Regex("""name="window_background">#([0-9A-Fa-f]{6})<""").find(text)!!.groupValues[1]
+        return (0xFF000000 or hex.toLong(16)).toInt()
+    }
+
+    @Test
+    @Config(sdk = [34])
+    fun `the launcher activity starts on the splash theme and no other activity does`() {
+        val info = context.packageManager.getActivityInfo(ComponentName(context, MainActivity::class.java), 0)
+        assertEquals(R.style.Theme_TMPlayer_Starting, info.theme)
+        val manifest = File("src/main/AndroidManifest.xml").readText()
+        assertEquals("only MainActivity", 1, Regex("Theme\\.TMPlayer\\.Starting").findAll(manifest).count())
+    }
+
+    @Test
+    @Config(sdk = [34])
+    fun `the splash theme is the window colour, the still mark, and hands over to the app theme`() {
+        val theme = context.resources.newTheme()
+        theme.applyStyle(R.style.Theme_TMPlayer_Starting, true)
+        val value = TypedValue()
+        assertTrue(theme.resolveAttribute(androidx.core.splashscreen.R.attr.windowSplashScreenBackground, value, true))
+        assertEquals(context.getColor(R.color.window_background), value.data)
+        assertTrue(theme.resolveAttribute(androidx.core.splashscreen.R.attr.windowSplashScreenAnimatedIcon, value, true))
+        assertEquals(R.drawable.splash_icon, value.resourceId)
+        assertTrue(theme.resolveAttribute(androidx.core.splashscreen.R.attr.postSplashScreenTheme, value, true))
+        assertEquals(R.style.Theme_TMPlayer, value.resourceId)
+    }
+
+    @Test
+    @Config(sdk = [34])
+    fun `the window colour is the first frame's own ground, light dark and television`() {
+        // The loader's ground and the screens' background (TmSchemes) are the colour the window had.
+        assertEquals(TmSchemes.Light.background.toArgb(), windowColour("values"))
+        assertEquals(TmSchemes.Dark.background.toArgb(), windowColour("values-night"))
+        // A television is dark whatever it reports about night mode.
+        assertEquals(TmSchemes.Dark.background.toArgb(), windowColour("values-television"))
+    }
+
+    @Test
+    @Config(sdk = [34])
+    fun `the splash mark is the launcher's foreground inside the 192 dp circle, still`() {
+        val icon = File(res, "drawable/splash_icon.xml").readText()
+        val foreground = File(res, "drawable/ic_launcher_foreground.xml").readText()
+        val marks = Regex("""android:pathData="([^"]+)"""").findAll(foreground).map { it.groupValues[1] }.toList()
+        assertTrue(marks.isNotEmpty())
+        marks.forEach { assertTrue("the launcher's path is in the splash mark: $it", icon.contains(it)) }
+        // 288 dp canvas on a 108 unit viewport: the disc of radius 36 units is 192 dp across, the
+        // circle Android 12 cuts a splash icon to, so 12 and later and 6 to 11 draw the same disc.
+        assertTrue(icon.contains("""android:width="288dp""""))
+        assertTrue(icon.contains("""android:viewportWidth="108""""))
+        assertTrue(icon.contains("A36,36 0 1 1 54,90"))
+        // No animation: a still vector, no animated-vector or objectAnimator anywhere.
+        assertFalse(icon.contains("animated-vector"))
+        assertFalse(icon.contains("objectAnimator"))
+    }
+
+    @Test
+    @Config(sdk = [34])
+    fun `the activity installs the splash before super onCreate and never holds it`() {
+        val source = File("src/main/java/com/tmplayer/MainActivity.kt").readText()
+        val install = source.indexOf("installSplashScreen()")
+        val create = source.indexOf("super.onCreate(savedInstanceState)")
+        assertTrue(install in 1 until create)
+        // Waiting on TDLib or the network would be a fake wait: the splash goes on the first frame.
+        assertFalse(source.contains("setKeepOnScreenCondition"))
+        // The in-app loader has no splash of its own to repeat the mark: it stays a bare ground.
+        assertFalse(File("../ui/src/shared/kotlin/com/tmplayer/ui/components/BrandLoader.kt").readText().contains("splash_icon"))
+    }
+
+    // Moved from StoreBillingFlavorTest: same tests, same assertions.
+    /**
+     * The open source builds (GitHub, F-Droid, preview) sell nothing (T10b): no BILLING permission and
+     * no Play Billing activity in the merged manifest, the stand-in that offers nothing, and no
+     * Supporter row. Run without -PtmPlay, which is every build but Google Play's. Also Play's codes
+     * read in our names, from the adapter the Play build ships (compiled into every build's tests).
+     */
+
+    @Test
+    @Config(sdk = [34])
+    fun `a build without Play declares no billing permission and no billing activity`() {
+        assumeFalse("the Google Play build carries billing on purpose", BuildConfig.STORE_UPDATES)
+        val info = context.packageManager.getPackageInfo(
+            context.packageName,
+            PackageManager.GET_PERMISSIONS or PackageManager.GET_ACTIVITIES,
+        )
+        val permissions = info.requestedPermissions.orEmpty().toList()
+        assertFalse(permissions.toString(), permissions.any { it == "com.android.vending.BILLING" })
+        val activities = info.activities.orEmpty().map { it.name }
+        assertTrue(activities.toString(), activities.none { it.startsWith("com.android.billingclient") })
+    }
+
+    @Test
+    @Config(sdk = [34])
+    fun `a build without Play gets the stand-in, which offers nothing`() {
+        assumeFalse(BuildConfig.STORE_UPDATES)
+        assertSame(NoStoreBilling, createStoreBilling(context))
+        assertFalse(Store.billing.active)
+        assertFalse(Store.billing.state.value.offered)
+        // Pressing anything on it does nothing and never throws.
+        Store.billing.buy()
+        Store.billing.retry()
+        Store.billing.onResume()
+        assertFalse(com.tmplayer.data.Entitlements.supporter)
+    }
+
+    @Test
+    @Config(sdk = [34])
+    fun `Play's answer codes and purchase states read in our names, an unknown one as an error`() {
+        assertEquals(BillingCode.Ok, PlayBillingPort.codeOf(0))
+        assertEquals(BillingCode.UserCanceled, PlayBillingPort.codeOf(1))
+        assertEquals(BillingCode.ServiceUnavailable, PlayBillingPort.codeOf(2))
+        assertEquals(BillingCode.BillingUnavailable, PlayBillingPort.codeOf(3))
+        assertEquals(BillingCode.ItemUnavailable, PlayBillingPort.codeOf(4))
+        assertEquals(BillingCode.DeveloperError, PlayBillingPort.codeOf(5))
+        assertEquals(BillingCode.Error, PlayBillingPort.codeOf(6))
+        assertEquals(BillingCode.ItemAlreadyOwned, PlayBillingPort.codeOf(7))
+        assertEquals(BillingCode.ItemNotOwned, PlayBillingPort.codeOf(8))
+        assertEquals(BillingCode.NetworkError, PlayBillingPort.codeOf(12))
+        assertEquals(BillingCode.ServiceDisconnected, PlayBillingPort.codeOf(-1))
+        assertEquals(BillingCode.FeatureNotSupported, PlayBillingPort.codeOf(-2))
+        assertEquals(BillingCode.ServiceTimeout, PlayBillingPort.codeOf(-3))
+        assertEquals(BillingCode.Error, PlayBillingPort.codeOf(9_999))
+        assertEquals(PurchaseKind.Purchased, PlayBillingPort.kindOf(1))
+        assertEquals(PurchaseKind.Pending, PlayBillingPort.kindOf(2))
+        assertEquals(PurchaseKind.Unspecified, PlayBillingPort.kindOf(0))
+        assertEquals(PurchaseKind.Unspecified, PlayBillingPort.kindOf(77))
+    }
+
+    @Test
+    @Config(sdk = [34])
+    fun `a purchase Play reports becomes ours, pending included`() {
+        val paid = com.android.billingclient.api.Purchase(
+            """{"productIds":["supporter"],"purchaseState":0,"purchaseToken":"tok","acknowledged":false}""",
+            "",
+        )
+        val store = PlayBillingPort.toStore(paid)
+        assertEquals(listOf("supporter"), store.products)
+        assertEquals(PurchaseKind.Purchased, store.kind)
+        assertEquals("tok", store.token)
+        assertFalse(store.acknowledged)
+        val waiting = com.android.billingclient.api.Purchase(
+            """{"productIds":["supporter"],"purchaseState":4,"purchaseToken":"tok2","acknowledged":false}""",
+            "",
+        )
+        assertEquals(PurchaseKind.Pending, PlayBillingPort.toStore(waiting).kind)
     }
 }

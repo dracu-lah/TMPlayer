@@ -44,7 +44,7 @@ import java.io.File
  * The television's search with results, composed as BrowseScreen hosts it (under the top bar,
  * the end margin) and walked with the remote's down key: every poster the remote lands on stands
  * wholly between the top bar and the details strip, where the row used to stand cut in half by
- * the strip. At 1080p and 720p (both 960 by 540 dp), a 720p stick at 1:1, and right to left.
+ * the strip. At 720p (960 by 540 dp, and the same at 1080p), a 720p stick at 1:1, and right to left.
  * Drawn to PNGs under `build/device-test/review/` too.
  */
 /** The details strip under the TV list, in dp. */
@@ -228,24 +228,6 @@ class TvSearchTelevisionRtlRenderTest : TvSearchWalk() {
     @Test
     @Config(sdk = [35], qualifiers = "ar-ldrtl-w960dp-h540dp-land-television-night-xhdpi")
     fun televisionRtl() = run("tv-search-rtl.png")
-}
-
-/**
- * One more screen of the TV Search walk ([TvSearchWalk]), in a class of its own so it runs in a fresh process: a
- * second remote walk in the same process found the frames no longer coming and never reached the
- * posters (the same render test frame stall CP101 describes).
- */
-@RunWith(RobolectricTestRunner::class)
-@GraphicsMode(GraphicsMode.Mode.NATIVE)
-class TvSearchTelevision1080RenderTest : TvSearchWalk() {
-
-    /** A state write left on the looper must not silence Compose for the next test (HX92). */
-    @get:Rule
-    val drain = DrainMainLooperRule()
-
-    @Test
-    @Config(sdk = [35], qualifiers = "w960dp-h540dp-land-television-night-xhdpi")
-    fun television1080() = run("tv-search-1080.png")
 }
 
 /** The TV Search walk at 720p, and the rule for how far a poster scrolls in. */

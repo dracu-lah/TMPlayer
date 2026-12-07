@@ -424,6 +424,33 @@ android {
                 // takes minutes, so it runs only with -Ptvux=true: once in every batch gate, never in
                 // the pre-push hook. Only its TvUx classes: the rest of com.tmplayer.tvux runs as usual.
                 if (providers.gradleProperty("tvux").orNull != "true") it.exclude("com/tmplayer/tvux/TvUx*")
+                // Picture generators (review, site and store pictures; they write files and assert at
+                // most that a file exists) run only with -Pshots=true: the nightly and the batch gate
+                // before a release, never the pre-push hook or a pull request. Test prune, 2026-12-07.
+                if (providers.gradleProperty("shots").orNull != "true") {
+                    listOf(
+                        "com/tmplayer/ui/audit/PhoneAudit*",
+                        "com/tmplayer/ui/browse/SearchReview*Shots*",
+                        "com/tmplayer/ui/onboarding/Onboarding*Shots*",
+                        "com/tmplayer/ui/settings/SupportCardsRenderTest*",
+                        "com/tmplayer/ui/settings/AppearanceRenderTest*",
+                        "com/tmplayer/ui/browse/TileGridRenderTest*",
+                        "com/tmplayer/ui/downloads/StorageChartRenderTest*",
+                        "com/tmplayer/ui/settings/CoffeeDialogRenderTest*",
+                        "com/tmplayer/ui/browse/TvFocusPicturesTest*",
+                        "com/tmplayer/ui/connect/ConnectHelpRenderTest*",
+                        "com/tmplayer/ui/settings/SyncChannelRenderTest*",
+                        "com/tmplayer/ui/settings/DownloadLocationRenderTest*",
+                        "com/tmplayer/ui/settings/DevicesRenderTest*",
+                        "com/tmplayer/ui/browse/MoreVideosRenderTest*",
+                        "com/tmplayer/ui/browse/SearchUx*Shots*",
+                        "com/tmplayer/ui/components/FastScrollerRenderDarkTest*",
+                        "com/tmplayer/ui/components/FastScrollerRenderLightTest*",
+                        "com/tmplayer/player/PlayerMoreRenderTest*",
+                        "com/tmplayer/ui/components/BrandLoaderRenderTest*",
+                        "com/tmplayer/ui/components/EmptyAndFillRenderTest*",
+                    ).forEach { pattern -> it.exclude(pattern) }
+                }
                 // Exit value 134 (SIGABRT) from a test JVM is not a shutdown fault: it is the native
                 // graphics library aborting when several threads decode their first picture at once
                 // (core dump in `coredumpctl`, no hs_err file). NativeJniWarmUp (src/test) prevents it;

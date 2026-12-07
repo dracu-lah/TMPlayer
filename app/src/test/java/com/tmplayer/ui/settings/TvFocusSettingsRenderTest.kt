@@ -120,6 +120,9 @@ class TvFocusSettingsRenderTest {
             settings.setHighContrastFocus(high)
         }
         repeat(10) { Thread.sleep(100); idle(200) }
+        // Moved from AppearanceRenderTest: the accent swatches are named for a screen reader.
+        val described = descriptionsOf(activity)
+        assertTrue("the swatches are named for a screen reader", described.containsAll(listOf("Telegram blue", "Monochrome")))
         windowForRemote(activity)
         for (n in 1..2) {
             activity.dispatchKeyEvent(android.view.KeyEvent(android.view.KeyEvent.ACTION_DOWN, android.view.KeyEvent.KEYCODE_DPAD_DOWN))
@@ -142,6 +145,19 @@ class TvFocusSettingsRenderTest {
     private fun walk(node: androidx.compose.ui.semantics.SemanticsNode, out: MutableList<androidx.compose.ui.semantics.SemanticsNode>) {
         out += node
         node.children.forEach { walk(it, out) }
+    }
+
+    /** Every content description on the page, from the semantics of the activity's compositions. */
+    private fun descriptionsOf(activity: ComponentActivity): List<String> {
+        val roots = mutableListOf<androidx.compose.ui.platform.ViewRootForTest>()
+        fun find(v: android.view.View) {
+            if (v is androidx.compose.ui.platform.ViewRootForTest) roots += v
+            if (v is android.view.ViewGroup) for (i in 0 until v.childCount) find(v.getChildAt(i))
+        }
+        find(activity.window.decorView)
+        val all = mutableListOf<androidx.compose.ui.semantics.SemanticsNode>()
+        roots.forEach { walk(it.semanticsOwner.unmergedRootSemanticsNode, all) }
+        return all.mapNotNull { it.config.getOrNull(androidx.compose.ui.semantics.SemanticsProperties.ContentDescription) }.flatten()
     }
 
     private fun rowsOf(activity: ComponentActivity): List<androidx.compose.ui.semantics.SemanticsNode> {
