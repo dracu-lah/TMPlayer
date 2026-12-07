@@ -10,7 +10,7 @@ docs/agents/screenshots.md). English captions only; localised sets come later.
 | Play Console slot | File | Size | Notes |
 | --- | --- | --- | --- |
 | App icon | `icon-512.png` | 512 x 512, 32 bit PNG | The launcher mark on its own surface, square: Play rounds the corners |
-| Feature graphic | `feature-graphic.png` (or `feature-graphic-tv.png`) | 1024 x 500, 24 bit PNG, no alpha | Pick one; nothing important near the edges |
+| Feature graphic | `feature-graphic-tv.png` (chosen by the user, 2026-12-07; `feature-graphic.png` is the unused alternative) | 1024 x 500, 24 bit PNG, no alpha | Nothing important near the edges |
 | Phone screenshots 1 to 8 | `phone/01-home.png` ... `phone/08-private.png` | 1080 x 1920 (9:16) | Upload in number order: the first three show most |
 | 7 inch tablet screenshots | `tablet-7/01-home.png` ... `04-subtitles.png` | 1920 x 1080 (16:9) | |
 | 10 inch tablet screenshots | `tablet-10/01-home.png` ... `04-subtitles.png` | 2560 x 1440 (16:9) | Same design, larger |
