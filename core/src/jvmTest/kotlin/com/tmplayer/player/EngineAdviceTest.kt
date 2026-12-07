@@ -54,6 +54,11 @@ class EngineAdviceTest {
     }
 
     @Test
+    fun `the desktop recommends mpv, which it plays with`() {
+        assertEquals(EngineAdvice(PlayerEngine.Mpv, EngineAdviceReason.DesktopMpv), EngineAdvisor.forDesktop())
+    }
+
+    @Test
     fun `every reason has a distinct key`() {
         assertEquals(EngineAdviceReason.entries.size, EngineAdviceReason.entries.map { it.key }.toSet().size)
     }

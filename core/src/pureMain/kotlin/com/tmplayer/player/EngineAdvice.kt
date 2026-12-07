@@ -24,6 +24,9 @@ enum class EngineAdviceReason(val key: String) {
 
     /** VLC stopped unexpectedly on this device before: ExoPlayer is the safe pick. */
     VlcCrashed("vlc_crashed"),
+
+    /** A computer: mpv is the engine TMPlayer plays with there. */
+    DesktopMpv("desktop_mpv"),
 }
 
 /** The engine Automatic would pick for this device, and why. */
@@ -52,4 +55,10 @@ object EngineAdvisor {
         }
         return EngineAdvice(decision.engine, reason)
     }
+
+    /**
+     * The desktop's recommendation: it plays through libmpv, with no [EngineSelector] decision to
+     * make (the selector chooses between Android's engines), so the answer is mpv.
+     */
+    fun forDesktop(): EngineAdvice = EngineAdvice(PlayerEngine.Mpv, EngineAdviceReason.DesktopMpv)
 }
