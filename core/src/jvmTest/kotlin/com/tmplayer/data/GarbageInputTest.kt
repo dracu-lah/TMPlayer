@@ -2,10 +2,14 @@ package com.tmplayer.data
 
 import com.tmplayer.cast.AudioTrack
 import com.tmplayer.cast.ByteRange
+import com.tmplayer.cast.CastCursor
+import com.tmplayer.cast.CastReader
+import com.tmplayer.cast.CastSource
 import com.tmplayer.cast.Codecs
 import com.tmplayer.cast.Container
 import com.tmplayer.cast.Ffmpeg
 import com.tmplayer.cast.FfmpegProgress
+import com.tmplayer.cast.Matroska
 import com.tmplayer.cast.MediaProbe
 import com.tmplayer.cast.Mp4Probe
 import com.tmplayer.cast.VideoTrack
@@ -849,6 +853,34 @@ class GarbageInputTest {
                 MkvClusters.timecodeScale(data)
             }
             survive("Mp4Probe.parseMoov", shown) { Mp4Probe.parseMoov(data) }
+            survive("Matroska.header and Frames", shown) {
+                // A broken file is an IOException by design; anything else (a negative array size,
+                // an OutOfMemoryError, an index out of bounds) is a failure.
+                val magic = byteArrayOf(0x1A, 0x45, 0xDF.toByte(), 0xA3.toByte())
+                for (file in listOf(data, magic + data)) {
+                    val source = object : CastSource {
+                        override val length = file.size.toLong()
+                        override fun open(position: Long): CastReader = object : CastReader {
+                            var at = position.toInt()
+                            override fun read(buffer: ByteArray, offset: Int, length: Int): Int {
+                                if (at >= file.size) return -1
+                                val n = minOf(length, file.size - at)
+                                file.copyInto(buffer, offset, at, at + n)
+                                at += n
+                                return n
+                            }
+                            override fun close() = Unit
+                        }
+                    }
+                    try {
+                        val c = CastCursor(source)
+                        val h = Matroska.header(c)
+                        val frames = Matroska.Frames(c, h, h.firstCluster, h.tracks.map { it.number }.toSet())
+                        for (i in 0 until 1000) frames.next() ?: break
+                    } catch (_: java.io.IOException) {
+                    }
+                }
+            }
             survive("JpegSize.read", shown) { JpegSize.read(data) }
             survive("FeedbackShots.check", shown) {
                 FeedbackShots.check(data)

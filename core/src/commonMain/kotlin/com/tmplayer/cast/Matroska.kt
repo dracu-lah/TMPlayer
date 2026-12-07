@@ -159,22 +159,44 @@ internal object Matroska {
         return Element(id, size, c.position)
     }
 
+    /** The most bytes one element's body is read into memory for: a codec private or a block. */
+    const val MAX_PAYLOAD = 32 * 1024 * 1024
+
+    /** The most a string element (a codec id, a language, a name) is read for. */
+    const val MAX_STRING = 1024 * 1024
+
+    /** The most a zlib-compressed frame inflates to. */
+    const val MAX_INFLATED = 32 * 1024 * 1024
+
+    /**
+     * The body of [e], read whole once its size is sane: a negative or unknown size, or one past
+     * [max], is a broken file, and one past the file's end is a cut one. A crafted size near 2 GB
+     * was allocated as it stood and crashed the app on cast (2026-12-07, audit L3).
+     */
+    fun payload(c: CastCursor, e: Element, max: Int = MAX_PAYLOAD): ByteArray {
+        if (e.size < 0 || e.size > max) throw IOException("Bad element size ${e.size} at ${e.dataStart}")
+        if (e.size > c.length - c.position) throw EOFException("Element past the end at ${e.dataStart}")
+        return c.readBytes(e.size.toInt())
+    }
+
     fun uint(c: CastCursor, e: Element): Long {
+        if (e.size < 0) throw IOException("Bad element size ${e.size} at ${e.dataStart}")
         var v = 0L
-        for (b in c.readBytes(e.size.toInt().coerceAtMost(8))) v = (v shl 8) or (b.toLong() and 0xFF)
+        for (b in c.readBytes(e.size.coerceAtMost(8L).toInt())) v = (v shl 8) or (b.toLong() and 0xFF)
         return v
     }
 
     fun float(c: CastCursor, e: Element): Double {
-        val b = c.readBytes(e.size.toInt())
-        return when (b.size) {
-            4 -> ByteBuffer.wrap(b).float.toDouble()
-            8 -> ByteBuffer.wrap(b).double
-            else -> 0.0
+        if (e.size != 4L && e.size != 8L) {
+            if (e.size < 0) throw IOException("Bad element size ${e.size} at ${e.dataStart}")
+            c.seek(e.end)
+            return 0.0
         }
+        val b = c.readBytes(e.size.toInt())
+        return if (b.size == 4) ByteBuffer.wrap(b).float.toDouble() else ByteBuffer.wrap(b).double
     }
 
-    fun string(c: CastCursor, e: Element): String = String(c.readBytes(e.size.toInt()), Charsets.UTF_8).trimEnd('\u0000')
+    fun string(c: CastCursor, e: Element): String = String(payload(c, e, MAX_STRING), Charsets.UTF_8).trimEnd('\u0000')
 
     /** The head: EBML header, then the Segment's children up to the first Cluster. */
     fun header(c: CastCursor): MkvHeader {
@@ -319,7 +341,7 @@ internal object Matroska {
                 TRACK_NUMBER -> number = uint(c, e).toInt()
                 TRACK_TYPE -> type = uint(c, e).toInt()
                 CODEC_ID -> codecId = string(c, e)
-                CODEC_PRIVATE -> codecPrivate = c.readBytes(e.size.toInt())
+                CODEC_PRIVATE -> codecPrivate = payload(c, e)
                 LANGUAGE -> language = string(c, e)
                 LANGUAGE_BCP47 -> bcp47 = string(c, e)
                 NAME -> name = string(c, e)
@@ -367,7 +389,7 @@ internal object Matroska {
                             val k = element(c) ?: break
                             when (k.id) {
                                 CONTENT_COMP_ALGO -> algo = uint(c, k)
-                                CONTENT_COMP_SETTINGS -> settings = c.readBytes(k.size.toInt())
+                                CONTENT_COMP_SETTINGS -> settings = payload(c, k)
                                 else -> c.seek(k.end)
                             }
                         }
@@ -595,6 +617,8 @@ internal object Matroska {
          * for the sound alone does not copy the picture's frames.
          */
         private fun wantedBlock(e: Element): ByteArray? {
+            if (e.size > MAX_PAYLOAD) throw IOException("Block too large: ${e.size} at ${e.dataStart}")
+            if (e.size > c.length - e.dataStart) throw EOFException("Block past the end at ${e.dataStart}")
             val size = e.size.toInt()
             if (size < 4) {
                 c.seek(e.end)
@@ -622,7 +646,16 @@ internal object Matroska {
             return head + c.readBytes(size - head.size)
         }
 
+        /** [block], with a lacing table that points outside the block turned into an IOException. */
         private fun block(b: ByteArray, simple: Boolean, duration: Long, reference: Boolean) {
+            try {
+                laced(b, simple, duration, reference)
+            } catch (e: IndexOutOfBoundsException) {
+                throw IOException("Bad block", e)
+            }
+        }
+
+        private fun laced(b: ByteArray, simple: Boolean, duration: Long, reference: Boolean) {
             var p = 0
             // Track number, an EBML vint with its marker dropped.
             val first = b[p].toInt() and 0xFF
@@ -690,7 +723,7 @@ internal object Matroska {
                 else -> 0L
             }
             for ((i, size) in sizes.withIndex()) {
-                if (size < 0 || p + size > b.size) throw IOException("Bad lacing")
+                if (size < 0 || size > b.size - p) throw IOException("Bad lacing")
                 var data = b.copyOfRange(p, p + size)
                 p += size
                 if (t.zlib) data = inflate(data)
@@ -707,18 +740,27 @@ internal object Matroska {
             return v to len
         }
 
+        /** [data] inflated, at most [MAX_INFLATED] bytes: a frame that inflates past it is a bomb. */
         private fun inflate(data: ByteArray): ByteArray {
             val inflater = Inflater()
-            inflater.setInput(data)
-            val out = ByteArrayOutputStream(data.size * 3)
-            val buf = ByteArray(16 * 1024)
-            while (!inflater.finished()) {
-                val n = inflater.inflate(buf)
-                if (n == 0 && (inflater.needsInput() || inflater.needsDictionary())) break
-                out.write(buf, 0, n)
+            try {
+                inflater.setInput(data)
+                val out = ByteArrayOutputStream(minOf(data.size.toLong() * 3, MAX_INFLATED.toLong()).toInt())
+                val buf = ByteArray(16 * 1024)
+                while (!inflater.finished()) {
+                    val n = try {
+                        inflater.inflate(buf)
+                    } catch (e: java.util.zip.DataFormatException) {
+                        throw IOException("Bad zlib frame", e)
+                    }
+                    if (n == 0 && (inflater.needsInput() || inflater.needsDictionary())) break
+                    if (out.size() + n > MAX_INFLATED) throw IOException("Frame inflates past $MAX_INFLATED bytes")
+                    out.write(buf, 0, n)
+                }
+                return out.toByteArray()
+            } finally {
+                inflater.end()
             }
-            inflater.end()
-            return out.toByteArray()
         }
     }
 }
