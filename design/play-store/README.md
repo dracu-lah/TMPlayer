@@ -61,7 +61,7 @@ Re-check the Console's own preview before upload.
 | 3 | Tap, and it plays. | The player | The transport row (violet) |
 | 4 | Resume where you stopped. | Home | Continue watching (coral) |
 | 5 | Download for later. | Downloads | One download card (amber) |
-| 6 | Subtitles and sound, your way. | The subtitle sheet | Its track list and timing (white) |
+| 6 | Subtitles, your way. | The subtitle sheet | Its track list and timing (white) |
 | 7 | Made for every screen. | A drawn TV, tablet and phone, each with its own real capture | none |
 | 8 | Your chats stay yours. | Privacy and lock | The App lock group: PIN and allowed chats (green) |
 

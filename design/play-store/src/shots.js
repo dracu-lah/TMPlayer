@@ -53,7 +53,7 @@ window.SHOTS = [
      {"type": "glow", "shot": "phone/downloads.png", "src": [42, 1044, 996, 306], "x": 50, "y": 1342, "w": 980, "glow": "amber", "radius": 30, "z": 2}
    ]},
   {"id": "phone-06", "size": [1080, 1920], "out": "phone/06-subtitles.png", "strip": ["green", "blue"],
-   "caption": {"text": "Subtitles and sound,\nyour way.", "y": 118, "size": 86, "pad": 30},
+   "caption": {"text": "Subtitles,\nyour way.", "y": 118, "size": 86, "pad": 30},
    "items": [
      {"type": "phone", "shot": "phone/picker.png", "x": 90, "y": 470, "w": 900},
      {"type": "glow", "shot": "phone/picker.png", "src": [0, 316, 1080, 776], "x": 40, "y": 760, "w": 1000, "glow": "white", "z": 2}
