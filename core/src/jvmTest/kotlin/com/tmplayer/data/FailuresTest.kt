@@ -38,6 +38,27 @@ class FailuresTest {
     }
 
     @Test
+    fun `the exact TDLib text from the logs logs no unmapped warning, garbage still does (T2)`() {
+        val warned = mutableListOf<String>()
+        val before = com.tmplayer.platform.Logger.sink
+        com.tmplayer.platform.Logger.sink = object : com.tmplayer.platform.LogSink {
+            override fun i(tag: String, message: String) = Unit
+            override fun w(tag: String, message: String, error: Throwable?) { warned += message }
+        }
+        try {
+            assertEquals(com.tmplayer.i18n.L.errorsFileOutsideCache, Failures.humanise("File is not inside the cache"))
+            assertTrue(warned.toString(), warned.isEmpty())
+            assertEquals(Failures.DEFAULT, Failures.humanise("inside the cach\u0000e ~~ 400"))
+            assertEquals(1, warned.size)
+            assertTrue(Failures.isOutsideCache("NOT INSIDE THE CACHE"))
+            assertFalse(Failures.isOutsideCache("\u0000� inside"))
+            assertFalse(Failures.isOutsideCache(""))
+        } finally {
+            com.tmplayer.platform.Logger.sink = before
+        }
+    }
+
+    @Test
     fun `a private channel is distinguished from a deleted one`() {
         assertTrue(Failures.humanise("CHANNEL_PRIVATE").contains("not in this channel"))
     }
