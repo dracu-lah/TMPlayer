@@ -588,8 +588,8 @@ object GlobalSearch {
     fun titleOf(group: ResultGroup): String = group.show?.takeIf { group.isShow } ?: SeriesShelf.tileTitle(group.asItem())
 
     /**
-     * The recommended copy first (HX38), in this order: on this device; not a cam, a telesync or a
-     * pre-DVD rip ([QualityRead.lowGrade]); one this device plays smoothly ([tooSlow], the
+     * The recommended copy first (HX38), in this order: on this device; not a low quality copy (a screen recording or an early cut)
+     * ([QualityRead.lowGrade]); one this device plays smoothly ([tooSlow], the
      * decode judge); the copy whose name carries the viewer's preferred audio [language]
      * (EG-F5: "Hindi" in the name of a Hindi copy; a copy that names no language ranks between
      * one that names it and one that names only others, since it may well be in it); the best

@@ -59,7 +59,7 @@ import org.robolectric.annotation.GraphicsMode
 
 /**
  * The Home carousel's lead page for a video being watched that has no picture at all (no Telegram
- * thumbnail, no online match: "Kuruthi 2021" on the Mi TV, PL-1 follow up). It is a hero on its
+ * thumbnail, no online match: "Harbour Lights 2021" on the Mi TV, PL-1 follow up). It is a hero on its
  * generated cover with the name, the time left, Resume and Details, on the television and on a
  * phone upright and on its side, and on the television the start focus lands on its Resume.
  */
@@ -86,8 +86,8 @@ class ResumeHeroNoArtTest {
 
     /** A 2 h 02 min file with nothing to draw: no thumbnail file, no inline preview. */
     private val kuruthi = MediaItem(
-        chatId = 7, messageId = 41, fileId = 41, title = "Kuruthi.2021.1080p.mkv", sizeBytes = 2_400_000_000,
-        durationSec = 7_320, mimeType = "video/x-matroska", thumbnailFileId = 0, miniThumbnail = null, date = 900, fileName = "Kuruthi.2021.1080p.mkv",
+        chatId = 7, messageId = 41, fileId = 41, title = "Harbour.Lights.2021.1080p.mkv", sizeBytes = 2_400_000_000,
+        durationSec = 7_320, mimeType = "video/x-matroska", thumbnailFileId = 0, miniThumbnail = null, date = 900, fileName = "Harbour.Lights.2021.1080p.mkv",
     )
 
     private val watch = SeriesWatch(
@@ -169,7 +169,7 @@ class ResumeHeroNoArtTest {
         showTv()
         rule.onNodeWithText("Resume").assertExists()
         rule.onNodeWithText("Details").assertExists()
-        awaitText("Kuruthi")
+        awaitText("Harbour Lights")
         // The time left stands in the facts line, in place of the length.
         awaitText("1h 56m left")
         assertTrue(rule.onAllNodes(hasText("Play")).fetchSemanticsNodes().isEmpty())
@@ -228,7 +228,7 @@ class ResumeHeroNoArtTest {
     fun `on a phone upright the lead page shows its name, the time left and Resume`() {
         showPhone()
         rule.onNodeWithText("Resume").assertExists()
-        awaitText("Kuruthi")
+        awaitText("Harbour Lights")
         awaitText("1h 56m left")
         rule.onNodeWithText("Resume").performClick()
         rule.waitForIdle()
@@ -240,7 +240,7 @@ class ResumeHeroNoArtTest {
     fun `on a phone on its side the lead page shows its name, the time left and Resume`() {
         showPhone()
         rule.onNodeWithText("Resume").assertExists()
-        awaitText("Kuruthi")
+        awaitText("Harbour Lights")
         awaitText("1h 56m left")
     }
 

@@ -7,7 +7,7 @@ Easy to start:
 - One question after sign in: which chats hold your videos. Everything else is chosen for your device and can be changed later in Settings.
 
 On a phone:
-- Stream without downloading first, or download a whole season. The Downloads tab shows what is running, paused or saved, and Free up space gives room back without touching Telegram.
+- Stream without downloading first, or download several videos at once. The Downloads tab shows what is running, paused or saved, and Free up space gives room back without touching Telegram.
 - While streaming, choose Save space (keeps only the part you are watching, for phones that are always full) or Keep video (keeps the whole file, so going back is instant).
 - Offline, Home puts what is on your phone first and says what needs the internet.
 - Picture in picture, background audio, gestures for seeking, volume and brightness, and a screen lock for small hands.
@@ -19,7 +19,7 @@ Video player for Android TV:
 - Runs on Android TV and Google TV boxes, Chromecast with Google TV, NVIDIA Shield, Mi Box, projectors and Fire TV.
 
 Series and anime:
-- Series pages put every season and episode in order, with season packs and episode ranges understood, and a button to resume the episode you were on.
+- Series pages put every season and episode in order, with a button to resume the episode you were on.
 - Anime gets its own episode titles and pictures, even when the files count episodes straight through.
 - Skip intro, recap and credits buttons use the chapters inside the file, then community timing databases, then your own mark. Choose per kind: ask, skip by itself, or off.
 
@@ -30,7 +30,7 @@ Playing well:
 - Night mode for sound keeps dialogue clear and loud scenes quiet; volume boost for quiet files.
 - A sleep timer, A-B repeat, bookmarks, a speed remembered for each show, and Save to a folder with the free space shown.
 - Light, Dark and Pure black themes for OLED screens, and 22 languages.
-- Videos posted in pieces play as one video; archives that cannot be played are listed with the reason.
+- Videos posted in parts play as one video.
 
 Keep my place on all my devices:
 - Optional, off until you say yes. Where you stopped, what you watched, Watch later, favourites, bookmarks and the titles you fixed are kept in one small file in your own Saved Messages, so your phone, TV and computer agree. There is no TMPlayer server in between.

@@ -74,7 +74,6 @@ Status: draft. Submit at <https://alternativeto.net> (log in, "Add new applicati
   subtitle-support, ad-free, open-source, lightweight, remote-control. Do not pick
   "no registration required": it needs a Telegram account.
 - **Alternative to** (add TMPlayer as an alternative on each page):
-  - Kodi: the TV media centre people try first for this
   - VLC Media Player: the general player people otherwise download Telegram files into
   - Telegram Desktop: plays Telegram videos on Windows, macOS and Linux
   - Tevegram: proprietary Telegram client for Android TV, premium tier

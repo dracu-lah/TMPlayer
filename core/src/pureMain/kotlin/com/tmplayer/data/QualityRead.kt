@@ -43,7 +43,7 @@ object QualityRead {
     }
 
     /**
-     * A copy nobody means to watch where a better one exists: a cam, a telesync or a pre-DVD rip.
+     * A copy nobody means to watch where a better one exists: a low quality copy (a screen recording or an early cut).
      * Read from the name only; a copy that names none of these is not low grade.
      */
     fun lowGrade(item: MediaItem): Boolean {
