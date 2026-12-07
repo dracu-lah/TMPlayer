@@ -167,6 +167,7 @@ fun addTvMessage(s: Strings, outcome: ManualAddress.Outcome): String = when (out
     is ManualAddress.Outcome.Found -> ""
     is ManualAddress.Outcome.Silent -> s.castAddErrorSilent(address = outcome.address)
     is ManualAddress.Outcome.Broken -> s.castAddBroken(address = outcome.address)
+    is ManualAddress.Outcome.Blocked -> s.castAddErrorBlocked(address = outcome.address)
     is ManualAddress.Outcome.Invalid -> when (outcome.problem) {
         ManualAddress.Problem.NotLocal -> s.castAddErrorPublic
         ManualAddress.Problem.Hostname, ManualAddress.Problem.Ipv6 -> s.castAddErrorName

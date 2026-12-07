@@ -117,6 +117,9 @@ object ManualAddress {
 
         /** Something answered, and it is not a renderer TMPlayer can cast to (or its description is broken). */
         data class Broken(val address: String) : Outcome
+
+        /** This device would not let the connection out ([DlnaDiscovery.Fetch.Blocked]): the TV was never asked. */
+        data class Blocked(val address: String) : Outcome
     }
 
     /**
@@ -143,7 +146,7 @@ object ManualAddress {
             describe(target, locations.toList(), timeoutMs, fetch)
         } catch (e: Exception) {
             Logger.w("ManualAddress", "Resolve failed", e)
-            Outcome.Silent(target.display)
+            if (LanHttp.isBlocked(e)) Outcome.Blocked(target.display) else Outcome.Silent(target.display)
         }
     }
 
@@ -200,17 +203,25 @@ object ManualAddress {
                 }
             }
             val done = pool.invokeAll(tasks, (timeoutMs * 3L).coerceAtMost(15_000), TimeUnit.MILLISECONDS)
-            var answered = false
-            for (future in done) {
-                val attempt = runCatching { future.get() }.getOrNull() ?: continue
-                if (attempt.description != null) {
-                    return Outcome.Found(DlnaDevice(attempt.description, target.host, attempt.location, manual = true))
-                }
-                if (attempt.result !is DlnaDiscovery.Fetch.Failed) answered = true
+            val results = done.mapNotNull { future -> runCatching { future.get() }.getOrNull() }
+            for (attempt in results) {
+                val description = attempt.description ?: continue
+                return Outcome.Found(DlnaDevice(description, target.host, attempt.location, manual = true))
             }
-            return if (answered) Outcome.Broken(target.display) else Outcome.Silent(target.display)
+            return outcomeOf(target.display, results.map { it.result })
         } finally {
             pool.shutdownNow()
         }
+    }
+
+    /**
+     * What the answers to the description addresses come to when none was a renderer: [Outcome.Broken]
+     * when anything answered at all, [Outcome.Blocked] when this device stopped a fetch and nothing
+     * answered, else [Outcome.Silent].
+     */
+    fun outcomeOf(address: String, results: List<DlnaDiscovery.Fetch>): Outcome = when {
+        results.any { it !is DlnaDiscovery.Fetch.Failed && it !is DlnaDiscovery.Fetch.Blocked } -> Outcome.Broken(address)
+        results.any { it is DlnaDiscovery.Fetch.Blocked } -> Outcome.Blocked(address)
+        else -> Outcome.Silent(address)
     }
 }
