@@ -23,8 +23,9 @@ function form(layout: 'phone' | 'desktop', width: number, height: number) {
 }
 // The flows that must hold in every form (session 22).
 const FORM_SPECS = /(modal-history|floating-chrome-align|account-menu|about-version|library|profiles|extras|subpicks|service-badge|pages|detail|detail-rows|a11y|titlelogo|hero|choose-chats|sync|ux-audit|confirm|filter|feedback|search-topics|fix-video|language|links|settings-find)\.spec\.ts/
-// What an iPhone in Safari runs: the player and its neighbours, plus every flow that must hold in every form.
-const IPHONE_SPECS = /(modal-history|player|autoplay|posters|app|library|pages|extras|detail|a11y|titlelogo|choose-chats|sync|ux-audit|confirm|feedback|search-topics|fix-video|links)\.spec\.ts/
+// What an iPhone in Safari runs: the player and its neighbours, plus every flow that must hold in every form. Not here: the specs that
+// skip every test outside Chromium (a11y, extras, sync, titlelogo, ux-audit), which would list and run nothing.
+const IPHONE_SPECS = /(modal-history|player|autoplay|posters|app|library|pages|detail|choose-chats|confirm|feedback|search-topics|fix-video|links)\.spec\.ts/
 
 export default defineConfig({
     testDir: 'e2e',
