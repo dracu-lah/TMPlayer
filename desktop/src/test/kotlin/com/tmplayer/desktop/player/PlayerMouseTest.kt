@@ -449,9 +449,9 @@ class PlayerMouseTest {
 
     @Test
     fun `still watching stops playback after the idle time, and keep watching opens it again`() = runComposeUiTest {
-        open(idleLimitMs = 5_000L)
+        open(idleLimitMs = 10_000L)
         mainClock.autoAdvance = false
-        mainClock.advanceTimeBy(9_000)
+        mainClock.advanceTimeBy(16_000)
         onNodeWithText("Still watching?").assertExists()
         assertEquals(1, engine.count("stop"))
         assertEquals(false, engine.state.value.playing)

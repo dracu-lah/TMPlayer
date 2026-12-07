@@ -793,6 +793,16 @@ seconds are per CI run (chromium, webkit and, where listed, webkit-iphone) and e
 
 ### desktop (Compose Desktop)
 
+**W3 result (2026-12-07).** Before: 1128 tests, 1491.9 s of test time (25 min 46 s wall). After: 1088 tests
+(42 gated classes' tests out of the default run, +3 plain tests that took over their real asserts, -1
+television test), 695.2 s of test time (11 min 44 s wall), 25 skipped (20 gated single tests, 5 as before).
+`-Pshots=true` runs the gated pictures again (class list in `desktop/build.gradle.kts`, single tests call
+`assumeShots()`). Not done: `DetailTwoColumnTest` keyboard test already loops two widths (900, 1920), not four.
+`PlayerMouseTest`: the still watching test keeps its 10 s limit and 16 s advance (a 5 s limit with a 9 s
+advance failed in the full run); the other two shorter advances are in, but the clock advances are not
+where its time goes (196 s before, 184 s to 200 s after, noise), so its 40 s was not reached.
+`ScreenInvariantsTest` 267 s to 145 s (one sweep, proved by breaking all three rules in a scratch edit).
+
 213 classes or files, 1128 tests, 1693 s now, verdicts save about 719 s (42 percent). GATE 10, KEEP 203.
 
 | Class or file | Tests | s | Cat | Prot | Verdict | Target or covering test | Saves s | Reason |
