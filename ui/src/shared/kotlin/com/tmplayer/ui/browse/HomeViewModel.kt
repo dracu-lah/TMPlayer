@@ -122,30 +122,71 @@ interface HomeSource {
 /** How Home reads one chat for its row: a page or a few, shared by Telegram's source and the synthetic account in the tests. */
 object HomeReads {
     /**
-     * Per search, three searches a chat: room for a row of ten after the size limits and a show
-     * folding several episodes into one tile, and a fraction of a full grid page.
+     * Per search, three searches a chat. One large read rather than several small ones, as the web
+     * app reads (2026-12-08, SP1): 20 a search took two to four rounds one after the other on a
+     * chat Telegram answers short, each round a wait on the same flood bucket as the other rows.
      */
-    const val CHAT_PAGE = 20
+    const val CHAT_PAGE = 50
 
     /** The most pages Home reads of one chat for its rows. */
-    const val HOME_PAGES = 4
+    const val HOME_PAGES = 2
+
+    /**
+     * What counts as a row's worth: room for a row of ten after the size limits and a show folding
+     * several episodes into one tile. Reading stops once this many have come.
+     */
+    const val ROW_ENOUGH = 20
 
     /**
      * Telegram's first answer is often short of the page asked for (Saved Messages gave 8 of 20
-     * with more to come), so the next pages are read until a row's worth has come, the chat runs
-     * out, or [HOME_PAGES] were read: a show a few uploads down was missing.
+     * with more to come), so a second page is read when a row's worth has not come and the chat has
+     * more: a show a few uploads down was missing. [pages] and [enough] are the tests' to vary.
      */
-    suspend fun read(chatId: Long, page: suspend (MediaCursors) -> MediaPage): Pair<List<MediaItem>, FeedLane> {
+    suspend fun read(
+        chatId: Long,
+        pages: Int = HOME_PAGES,
+        enough: Int = ROW_ENOUGH,
+        page: suspend (MediaCursors) -> MediaPage,
+    ): Pair<List<MediaItem>, FeedLane> {
         val items = ArrayList<MediaItem>()
         var lane = FeedLane(chatId)
-        repeat(HOME_PAGES) {
+        repeat(pages) {
             val next = page(lane.cursors)
+            pagesRead++
             items += next.items
             lane = FeedMerge.advance(listOf(lane), chatId, next).single()
-            if (lane.done || items.size >= CHAT_PAGE) return items to lane
+            if (lane.done || items.size >= enough) return items to lane
         }
         return items to lane
     }
+
+    /**
+     * [lane] wound back to the oldest video of [window], the part of a read Home keeps
+     * ([HomeViewModel.ROW_KEEP]), so a See all page reads on from there and skips nothing. Each
+     * search that read past it, or ran out, is asked again from it, as [com.tmplayer.data.PageHorizon]
+     * does for a page: what lies beyond was read and dropped. [lane] as it was for an empty window.
+     */
+    fun windBack(lane: FeedLane, window: List<MediaItem>): FeedLane {
+        if (window.isEmpty()) return lane
+        val line = window.minOf { it.messageId }
+        fun back(next: Long, done: Boolean): Pair<Long, Boolean> =
+            // 0 and not done: a search not asked yet, which starts from the newest anyway.
+            if (next == 0L && !done) next to false else if (done || next < line) line to false else next to false
+        val c = lane.cursors
+        val (video, videoDone) = back(c.video, c.videoDone)
+        val (document, documentDone) = back(c.document, c.documentDone)
+        val (animation, animationDone) = back(c.animation, c.animationDone)
+        val cursors = c.copy(
+            video = video, document = document, animation = animation,
+            videoDone = videoDone, documentDone = documentDone, animationDone = animationDone,
+        )
+        return lane.copy(cursors = cursors, oldest = window.minOf { it.date }, done = false)
+    }
+
+    /** Pages read by [read] in this process, for the tm-perf line of a Home load (two threads may miss one; it is a count to read, not to act on). */
+    @Volatile
+    var pagesRead: Int = 0
+        private set
 }
 
 /** The signed in account, through TDLib. */
@@ -806,10 +847,14 @@ class HomeViewModel(
             // it is asked again (HomeFetches); it shows as empty only once it failed for good ([giveUp]).
             return HomeFetches.Outcome.of(failure)
         }
-        val ended = lane?.done == true
-        // Where the read stopped, for a See all page to read on from.
-        if (lane == null) reads.remove(chatId) else reads[chatId] = lane
-        val kept = carryReads(withinLimits(items).take(ROW_KEEP).let { it + piecesBeyond(it) }, _loaded.value[chatId].orEmpty() + _recent.value.orEmpty())
+        val within = withinLimits(items)
+        val window = within.take(ROW_KEEP)
+        // Where the read stopped, for a See all page to read on from: back at the oldest video kept
+        // when a large read (HomeReads.CHAT_PAGE) brought more than the row keeps.
+        val readTo = if (lane != null && window.size < within.size) HomeReads.windBack(lane, window) else lane
+        val ended = readTo?.done == true
+        if (readTo == null) reads.remove(chatId) else reads[chatId] = readTo
+        val kept = carryReads(window.let { it + piecesBeyond(it) }, _loaded.value[chatId].orEmpty() + _recent.value.orEmpty())
         _partial.update { if (ended && kept.size == items.size) it - chatId else it + chatId }
         // Unchanged rows are not written again, so nothing recomposes for an answer that is the same.
         _loaded.update { if (it[chatId] == kept) it else it + (chatId to kept) }
