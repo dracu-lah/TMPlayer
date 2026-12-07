@@ -56,6 +56,15 @@ data class NetworkFacts(
     /** Whether going from [before] to this is a different network, which TDLib must be told about. */
     fun isSwitchFrom(before: NetworkFacts): Boolean =
         hasNetwork && internet && (id != before.id || kind != before.kind || vpn != before.vpn || !before.hasNetwork || !before.internet)
+
+    /**
+     * Whether going from [before] to this is worth asking the metadata that could not be had for
+     * again ([com.tmplayer.online.OnlineMetadata.networkChanged]): another network, the network
+     * back, or this one newly validated (a portal signed in to). Not the first reading at start
+     * ([before] not [known]), when nothing has been asked yet.
+     */
+    fun reopensFrom(before: NetworkFacts): Boolean =
+        before.known && hasNetwork && internet && (isSwitchFrom(before) || (validated && !before.validated))
 }
 
 /** What the connecting screen says it is doing, one line, kept current. */

@@ -5,6 +5,7 @@ import android.net.ConnectivityManager
 import android.net.Network
 import android.net.NetworkCapabilities
 import android.net.NetworkRequest
+import com.tmplayer.online.OnlineMetadata
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -45,6 +46,8 @@ object NetworkMonitor : Connectivity {
         synchronized(this) {
             if (started) return
             started = true
+            // This monitor tells the metadata of each new network, so Telegram reconnecting need not.
+            OnlineMetadata.platformWatchesNetwork = true
 
             val manager = context.applicationContext
                 .getSystemService(Context.CONNECTIVITY_SERVICE) as ConnectivityManager
@@ -105,9 +108,17 @@ object NetworkMonitor : Connectivity {
         capabilities != null &&
             !capabilities.hasCapability(NetworkCapabilities.NET_CAPABILITY_NOT_METERED)
 
+    /** The last reading, for telling the posters' lookups about a new network ([NetworkFacts.reopensFrom]). */
+    @Volatile
+    private var last = NetworkFacts()
+
     private fun publish(facts: NetworkFacts) {
         _status.value = facts.status
         Td.onNetworkChanged(facts)
+        val before = last
+        last = facts
+        // Posters and ratings a blocked or dropped network could not fetch are asked for again (2026-12-07).
+        if (facts.reopensFrom(before)) OnlineMetadata.current?.networkChanged()
     }
 
     private fun factsOf(network: Network?, capabilities: NetworkCapabilities?): NetworkFacts {

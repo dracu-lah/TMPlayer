@@ -63,6 +63,35 @@ class OnlineMetadata(
 ) {
     /** Every call goes through [health]: counted, logged once a minute per host, skipped while its breaker is open. */
     private val net: HttpTransport = WatchedTransport(http, health)
+
+    /**
+     * Moves on when an unknown answer is worth asking for again ([MetaEpoch]): [networkChanged], and
+     * a host whose breaker had opened answering again. The tiles on screen with no answer wait on it.
+     */
+    val epoch = MetaEpoch()
+
+    init {
+        health.onRecovered = { epoch.bump() }
+    }
+
+    /**
+     * Another network, or the same one back (Android's NetworkMonitor; Telegram reconnecting on the
+     * desktop and iOS, [telegramReconnected]): every host gets a fresh chance and the tiles on screen
+     * with no answer ask again. Cached answers are not asked for.
+     */
+    fun networkChanged() {
+        health.networkChanged()
+        epoch.bump()
+    }
+
+    /**
+     * Telegram's connection came back after being down. Where the platform tells [networkChanged]
+     * itself ([platformWatchesNetwork], Android), that is enough; elsewhere this stands in for it.
+     */
+    fun telegramReconnected() {
+        if (!platformWatchesNetwork) networkChanged()
+    }
+
     private val userAgent = "TMPlayer/$appVersion (+https://tmplayer.org)"
     private val tmdb = TmdbApi(net, RateLimiter(TmdbApi.GAP_MS, now, sleep), userAgent)
     private val tvmaze = TvMazeApi(net, RateLimiter(TvMazeApi.GAP_MS, now, sleep), userAgent)
@@ -1757,6 +1786,10 @@ class OnlineMetadata(
         /** Set once at start by the app. Null in a context that never set it up, such as a test. */
         @Volatile
         var current: OnlineMetadata? = null
+
+        /** Set by a platform that calls [networkChanged] on each network change itself (Android's NetworkMonitor). */
+        @Volatile
+        var platformWatchesNetwork: Boolean = false
 
         const val ENGLISH = "en-US"
         const val REFUSED_RETRY_MS = 24L * 60 * 60 * 1000

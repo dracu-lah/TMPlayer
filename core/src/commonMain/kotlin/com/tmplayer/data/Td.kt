@@ -216,6 +216,10 @@ object Td {
     private val _link = MutableStateFlow(TelegramLink.Starting)
     val link: StateFlow<TelegramLink> = _link.asStateFlow()
 
+    /** Whether the line has been up in this run, so coming up again is a reconnect and not the first connect. */
+    @Volatile
+    private var linkWasUp = false
+
     /** What the platform last said about its network ([onNetworkChanged]); unknown on a desktop. */
     private val _network = MutableStateFlow(NetworkFacts())
     val network: StateFlow<NetworkFacts> = _network.asStateFlow()
@@ -787,6 +791,10 @@ object Td {
                     // for it to finish would hold the chat list back on a large account.
                     val now = TelegramLink.of(update.state)
                     if (now != _link.value) Logger.i(TAG, "connection: $now")
+                    // Back after being down: where nothing else watches the network (the desktop,
+                    // iOS), the posters that could not be fetched are asked for again (2026-12-07).
+                    if (now.isUp && !_link.value.isUp && linkWasUp) com.tmplayer.online.OnlineMetadata.current?.telegramReconnected()
+                    if (now.isUp) linkWasUp = true
                     _link.value = now
                     _connected.value = now.isUp
                     // A line is the end of any wait: what was found out about it is history.
