@@ -15,5 +15,5 @@ purpose: `site/public/og.png` (link preview crawlers cannot be relied on to deco
 takes PNG or JPEG only, the feature graphic and TV banner with no alpha; kept at the size the
 renderer wrote, see its README.md) and `iosApp/screenshots/` (the iPhone and iPad pictures of the
 AltStore and SideStore source: they read PNG or JPEG only, never WebP, and are kept at the size the
-generator wrote, no compression or downscale; see "Pictures for the source" in
-[docs/IOS.md](../IOS.md)).
+generator wrote, no compression or downscale; drawn by `design/ios-art/tools/render.py`, see
+"Pictures for the source" in [docs/IOS.md](../IOS.md)).
