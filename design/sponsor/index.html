@@ -1,0 +1,43 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Sponsor parts</title>
+<style>
+  :root { --bg: #f4f6f8; --text: #1b1f23; --muted: #5b6570; --edge: #d5dbe1; }
+  @media (prefers-color-scheme: dark) { :root { --bg: #111417; --text: #e6e9ec; --muted: #9aa4ae; --edge: #2a3036; } }
+  body { margin: 0; padding: 16px; background: var(--bg); color: var(--text); font: 15px/1.5 system-ui, sans-serif; }
+  h1 { font-size: 22px; margin: 0 0 4px; }
+  h2 { font-size: 17px; margin: 28px 0 8px; }
+  p { color: var(--muted); margin: 0 0 12px; max-width: 70ch; }
+  .row { display: flex; flex-wrap: wrap; gap: 12px; align-items: flex-start; }
+  figure { margin: 0; border: 1px solid var(--edge); border-radius: 12px; overflow: hidden; max-width: 100%; }
+  figure img { display: block; max-width: 100%; height: auto; }
+  figure.phone img { width: 240px; }
+  figure.wide img { width: 520px; }
+  figcaption { font-size: 13px; color: var(--muted); padding: 6px 10px; }
+</style>
+</head>
+<body>
+<h1>Sponsor parts (S2)</h1>
+<p>Rendered by <code>ui/src/jvmTest/.../about/SponsorGalleryShots.kt</code> with
+<code>WRITE_SHOTS=1 CLAY_DIR=&lt;cutout folder&gt;</code>. Clay pictures are the transparent cut-outs, drawn still here (the app floats them).</p>
+<script>
+  const pages = [["upi", "UPI build in India"], ["coffee", "Outside India"], ["play", "Google Play (store prices, Remind me at step 2)"], ["thanks", "Thank-you and medal"], ["cards", "Home card, quiet row, player end card"]];
+  const forms = [["phone-dark", "phone"], ["phone-light", "phone"], ["phone-font2", "phone"], ["phone-rtl", "phone"], ["tablet", "wide"], ["tv-1080p", "wide"], ["desktop-1280", "wide"]];
+  for (const [page, title] of pages) {
+    const h = document.createElement("h2"); h.textContent = title; document.body.append(h);
+    const row = document.createElement("div"); row.className = "row";
+    for (const [form, kind] of forms) {
+      if (page === "coffee" && form === "tv-1080p") continue;
+      const f = document.createElement("figure"); f.className = kind;
+      const img = document.createElement("img"); img.src = `${page}-${form}.webp`; img.alt = `${title}, ${form}`; img.loading = "lazy";
+      const c = document.createElement("figcaption"); c.textContent = form;
+      f.append(img, c); row.append(f);
+    }
+    document.body.append(row);
+  }
+</script>
+</body>
+</html>
