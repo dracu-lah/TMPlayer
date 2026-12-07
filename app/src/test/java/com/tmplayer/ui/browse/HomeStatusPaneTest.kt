@@ -87,7 +87,8 @@ class HomeStatusPaneTest {
     private var retried = 0
     private var refreshed = 0
 
-    private var link = kotlinx.coroutines.flow.MutableStateFlow(true)
+    /** Whether the device has no network at all ([HomeWait.noNetwork]). */
+    private var offline = kotlinx.coroutines.flow.MutableStateFlow(false)
 
     private fun show(touch: Boolean, shown: List<HomeRow>, ready: Boolean = true) {
         FormFactor.override(!touch)
@@ -115,7 +116,7 @@ class HomeStatusPaneTest {
                         stalled = stalled,
                         onRetryRows = { retried++ },
                         onRefresh = { refreshed++ },
-                        linkUp = link,
+                        noNetwork = offline,
                     )
                 }
             }
@@ -154,7 +155,7 @@ class HomeStatusPaneTest {
                         rows = shown, watch = SeriesWatch(point = { null }, finished = { false }), art = emptyMap(),
                         chatTitle = { "Clips" }, start = 16.dp, end = 16.dp, bottom = 0.dp, onRowShown = {}, onArtWanted = {},
                         onResume = {}, onPlay = { _, _ -> }, onHoldMedia = { _, _ -> }, onSeeContinue = {}, onOpenChat = {},
-                        carouselOn = false, rowsReady = ready, linkUp = link,
+                        carouselOn = false, rowsReady = ready, noNetwork = offline,
                     )
                 }
             }
@@ -180,9 +181,64 @@ class HomeStatusPaneTest {
     }
 
     @Test
-    fun `with no line an empty Home gives way to the first run card after ten seconds`() {
+    @Config(sdk = [35], qualifiers = "w960dp-h540dp-land-television-night-xhdpi")
+    fun `on a television a slow Telegram keeps the placeholders with Still loading and Retry, never the empty card`() {
+        // Mi TV, 2026-12-07: TDLib still connecting at 19 s, the first rows at 35 s, and "Nothing
+        // to show from your chosen chats yet" from 19 s on. The device is on its network and TDLib
+        // is still connecting (not connected yet), which is Telegram being slow, not no network.
+        val line = kotlinx.coroutines.flow.MutableStateFlow(com.tmplayer.data.TelegramLink.Connecting)
+        val network = kotlinx.coroutines.flow.MutableStateFlow(com.tmplayer.data.NetworkFacts(known = true))
+        val noNetwork = kotlinx.coroutines.flow.combine(network, line, HomeWait::noNetwork)
         rule.mainClock.autoAdvance = false
-        link.value = false
+        var shown by mutableStateOf<List<HomeRow>>(emptyList())
+        var ready by mutableStateOf(false)
+        FormFactor.override(true)
+        Motion.reduced = true
+        focusWindow()
+        rule.setContent {
+            TMPlayerTheme {
+                Box(Modifier.fillMaxSize().background(Tone.background)) {
+                    HomePane(
+                        rows = shown, watch = SeriesWatch(point = { null }, finished = { false }), art = emptyMap(),
+                        chatTitle = { "Clips" }, start = 48.dp, end = 48.dp, bottom = 0.dp, onRowShown = {}, onArtWanted = {},
+                        onResume = {}, onPlay = { _, _ -> }, onHoldMedia = { _, _ -> }, onSeeContinue = {}, onOpenChat = {},
+                        carouselOn = false, rowsReady = ready, onRefresh = { refreshed++ }, noNetwork = noNetwork,
+                    )
+                }
+            }
+        }
+        // Every 5 s up to 35 s: placeholders and, from 3 s on, "Still loading" with Retry.
+        repeat(7) {
+            rule.mainClock.advanceTimeBy(5_000)
+            rule.waitForIdle()
+            rule.onAllNodesWithText(L.homeNothingPickedTitle, useUnmergedTree = true).assertCountEquals(0)
+            rule.onAllNodesWithText(L.homeFirstTitle, useUnmergedTree = true).assertCountEquals(0)
+            rule.onAllNodesWithText(L.commonStillLoading, useUnmergedTree = true).assertCountEquals(1)
+        }
+        // Retry is there for the remote, and asks Home again.
+        val retry = rule.onNode(hasText(L.commonRetry) and hasClickAction())
+        retry.requestFocus()
+        rule.waitForIdle()
+        retry.assertIsFocused()
+        retry.performKeyInput { pressKey(Key.DirectionCenter) }
+        rule.waitForIdle()
+        assertEquals(1, refreshed)
+        // The line comes up at 30 s and the rows land at 35 s: they show, and no card ever did.
+        line.value = com.tmplayer.data.TelegramLink.Updating
+        shown = rows
+        ready = true
+        rule.waitForIdle()
+        rule.mainClock.advanceTimeBy(1_000)
+        rule.waitForIdle()
+        rule.onAllNodesWithText(L.commonStillLoading, useUnmergedTree = true).assertCountEquals(0)
+        rule.onAllNodesWithText(L.homeNothingPickedTitle, useUnmergedTree = true).assertCountEquals(0)
+        rule.onAllNodesWithText("Remote Clip", substring = true, useUnmergedTree = true).fetchSemanticsNodes().let { assertTrue(it.isNotEmpty()) }
+    }
+
+    @Test
+    fun `with no network an empty Home gives way to the first run card after ten seconds`() {
+        rule.mainClock.autoAdvance = false
+        offline.value = true
         show(touch = true, shown = emptyList(), ready = false)
         rule.mainClock.advanceTimeBy(9_000)
         rule.waitForIdle()

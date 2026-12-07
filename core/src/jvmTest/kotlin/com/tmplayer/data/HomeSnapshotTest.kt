@@ -225,6 +225,30 @@ class HomeSnapshotTest {
         assertEquals(12, back.loaded.getValue(30L).size)
     }
 
+    @Test
+    fun `an empty row is not written, so the next start waits for Telegram's answer instead of saying nothing to show`() {
+        // Chat 2 failed for good last run and was shown empty; Recently added too.
+        val s = snapshot(chats = 2, perChat = 3).let { it.copy(loaded = it.loaded + (2L to emptyList()), recent = emptyList(), partial = setOf(2L)) }
+        val capped = HomeCacheRules.capped(s)
+        assertEquals(setOf(1L), capped.loaded.keys)
+        assertNull(capped.recent)
+        assertFalse("a row that is not kept is not marked as having more", 2L in capped.partial)
+        HomeCache.save(s)
+        HomeCache.clearMemoryForTest()
+        assertEquals(setOf(1L), HomeCache.load()?.loaded?.keys)
+        assertNull(HomeCache.load()?.recent)
+    }
+
+    @Test
+    fun `a Home of empty rows alone leaves the last good copy on the disk`() {
+        HomeCache.save(snapshot(chats = 2, perChat = 3))
+        val good = base.readText()
+        HomeCache.save(HomeCache.Snapshot(mapOf(1L to emptyList(), 2L to emptyList()), emptyList(), emptySet(), emptyMap(), 9L, listOf(chat(1), chat(2))))
+        assertEquals(good, base.readText())
+        HomeCache.clearMemoryForTest()
+        assertEquals(setOf(1L, 2L), HomeCache.load()?.loaded?.keys)
+    }
+
     // ---- the viewer's rules over cached rows ---------------------------------------------------
 
     @Test

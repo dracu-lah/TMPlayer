@@ -103,7 +103,8 @@ object HomeCache {
     }
 
     /**
-     * Writes [whole] over the last one of its own profile. Skipped when nothing changed, and
+     * Writes [whole] over the last one of its own profile. Skipped when nothing changed or nothing
+     * is left to draw once [HomeCacheRules.capped] has dropped the empty rows, and
      * dropped when its profile is no longer the open one: checked under the lock the write holds,
      * and the file is the snapshot's profile's, never the one open at the moment of writing.
      */
@@ -112,6 +113,8 @@ object HomeCache {
         // Only what the first screen needs ([HomeCacheRules.capped]): a big account reads and
         // writes as little as a small one.
         val snapshot = HomeCacheRules.capped(whole)
+        // Nothing worth drawing (only rows still unanswered): the last good copy stays.
+        if (snapshot.isEmpty) return
         val before = memory
         if (before != null && before.stamp == snapshot.stamp && before.loaded == snapshot.loaded && before.recent == snapshot.recent &&
             before.partial == snapshot.partial && before.art == snapshot.art && before.chats == snapshot.chats
