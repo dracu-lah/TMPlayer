@@ -6,13 +6,11 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
-import org.junit.runner.RunWith
-import org.robolectric.RobolectricTestRunner
-import org.robolectric.annotation.Config
 
-/** The sign out's state between the press and the end, after the security review of 2026-11-24. */
-@RunWith(RobolectricTestRunner::class)
-@Config(sdk = [35])
+/**
+ * The sign out's state between the press and the end, after the security review of 2026-11-24. Plain JVM:
+ * [SignOutState] uses no Android type, so no Robolectric start is paid.
+ */
 class SignOutStateTest {
 
     private fun saved(state: SignOutState): String = with(SignOutState.Saver) { SaverScope { true }.save(state) }!!
