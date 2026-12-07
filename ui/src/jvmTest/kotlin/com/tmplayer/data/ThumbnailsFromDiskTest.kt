@@ -60,6 +60,24 @@ class ThumbnailsFromDiskTest {
     }
 
     @Test
+    fun `a protected video's picture is neither drawn from the disk nor kept there`() = runBlocking {
+        val item = MediaItem(
+            chatId = 1, messageId = 2, fileId = 3, title = "a", sizeBytes = 1, durationSec = 1, mimeType = "video/mp4",
+            thumbnailFileId = 0, miniThumbnail = null, date = 5, pictureKey = "AQADprotected", canBeSaved = false,
+        )
+        // A copy a version before the fix kept: the item's key is empty, so it is not looked up.
+        HomeThumbs.keep("AQADprotected", png("p.png", 64))
+        assertEquals("", item.thumbnailKey)
+        assertNull(Thumbnails.full(item.thumbnailFileId, item.thumbnailKey, keep = true))
+        assertNull(Thumbnails.peekFull(item.thumbnailFileId, item.thumbnailKey))
+        // With no id and no key the call never reaches the disk cache, so nothing is added to it.
+        assertEquals(1, File(dir, "home-thumbs").listFiles().orEmpty().size)
+        // The same picture on a savable item is still drawn: behaviour for savable videos is unchanged.
+        val savable = item.copy(canBeSaved = true)
+        assertNotNull(Thumbnails.full(savable.thumbnailFileId, savable.thumbnailKey))
+    }
+
+    @Test
     fun `a kept file that is not a picture is dropped`() = runBlocking {
         val garbage = File(dir, "garbage.bin").apply { writeBytes(ByteArray(600) { (it * 31).toByte() }) }
         HomeThumbs.keep("AQADgarbage", garbage)

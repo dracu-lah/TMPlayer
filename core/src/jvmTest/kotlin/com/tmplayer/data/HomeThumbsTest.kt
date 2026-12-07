@@ -142,7 +142,7 @@ class HomeThumbsTest {
     fun `the stable id survives the Home cache written by another run, the file ids do not`() {
         val item = MediaItem(
             chatId = 1, messageId = 2, fileId = 3, title = "a", sizeBytes = 1, durationSec = 1, mimeType = "video/mp4",
-            thumbnailFileId = 44, miniThumbnail = null, date = 5, thumbnailKey = "AQADFAADr8YxGw",
+            thumbnailFileId = 44, miniThumbnail = null, date = 5, pictureKey = "AQADFAADr8YxGw",
         )
         val json = HomeCache.itemJson(item)
         val later = HomeCache.itemOf(json, keepIds = false)!!

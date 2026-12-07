@@ -93,7 +93,7 @@ object MediaMapper {
         if (post == null) return base
         return base.copy(
             thumbnailFileId = cover?.photo?.id ?: base.thumbnailFileId,
-            thumbnailKey = if (cover != null) stableKey(cover.photo) else base.thumbnailKey,
+            pictureKey = if (cover != null) stableKey(cover.photo) else base.pictureKey,
             miniThumbnail = post.cover?.minithumbnail?.data ?: base.miniThumbnail,
             qualities = TelegramQualities.fromTdlib(post.alternativeVideos.orEmpty().toList(), video.height, size),
             startSec = post.startTimestamp.coerceAtLeast(0),
@@ -138,7 +138,7 @@ object MediaMapper {
         durationSec = video.duration,
         mimeType = video.mimeType.orEmpty(),
         thumbnailFileId = video.thumbnail?.file?.id ?: 0,
-        thumbnailKey = stableKey(video.thumbnail?.file),
+        pictureKey = stableKey(video.thumbnail?.file),
         miniThumbnail = video.minithumbnail?.data,
         date = message.date,
         onDevice = onDevice(video.video),
@@ -161,7 +161,12 @@ object MediaMapper {
             ?: return null
         return when (ContentProtection.verdict(message.canBeSaved, chatProtected, selfDestructs = false)) {
             ContentProtection.Verdict.Full -> item
-            else -> item.copy(canBeSaved = false)
+            else -> {
+                // Its picture must not stay on the disk either (an earlier version, or a chat that
+                // turned protection on since, may have kept one): MediaItem.thumbnailKey is empty now.
+                if (item.pictureKey.isNotEmpty()) HomeThumbs.forget(item.pictureKey)
+                item.copy(canBeSaved = false)
+            }
         }
     }
 
@@ -191,7 +196,7 @@ object MediaMapper {
                 durationSec = 0,
                 mimeType = document.mimeType.orEmpty(),
                 thumbnailFileId = document.thumbnail?.file?.id ?: 0,
-                thumbnailKey = stableKey(document.thumbnail?.file),
+                pictureKey = stableKey(document.thumbnail?.file),
                 miniThumbnail = document.minithumbnail?.data,
                 date = message.date,
                 onDevice = onDevice(document.document),
@@ -212,7 +217,7 @@ object MediaMapper {
                 durationSec = animation.duration,
                 mimeType = animation.mimeType.orEmpty(),
                 thumbnailFileId = animation.thumbnail?.file?.id ?: 0,
-                thumbnailKey = stableKey(animation.thumbnail?.file),
+                pictureKey = stableKey(animation.thumbnail?.file),
                 miniThumbnail = animation.minithumbnail?.data,
                 date = message.date,
                 onDevice = onDevice(animation.animation),
@@ -243,7 +248,7 @@ object MediaMapper {
             durationSec = note.duration,
             mimeType = "video/mp4",
             thumbnailFileId = note.thumbnail?.file?.id ?: 0,
-            thumbnailKey = stableKey(note.thumbnail?.file),
+            pictureKey = stableKey(note.thumbnail?.file),
             miniThumbnail = note.minithumbnail?.data,
             date = message.date,
             onDevice = onDevice(note.video),
