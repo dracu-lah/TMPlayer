@@ -428,6 +428,36 @@ seconds are per CI run (chromium, webkit and, where listed, webkit-iphone) and e
   read tests and 12 of them failed; HomeSnapshotOnTvTest (Home fix classes are off limits). Not trimmed:
   EpisodeVersionsPickerTest and SupporterSettingsTest (protected, no user word for trims).
 
+**W2 result (2026-12-07, after W1, `:app:testDebugUnitTest`, JUnit XML seconds, own run each):**
+
+| | Classes | Tests | Seconds |
+| --- | ---: | ---: | ---: |
+| Before (W1 state) | 344 | 2,409 | 1,868.2 |
+| After | 293 | 2,406 | about 1,487 |
+
+- 21 percent fewer test seconds (W1 measured the same state at 1,726.6 s on a quieter machine, so 14 to 21 percent
+  depending on the baseline); wall time of the run 38 min 5 s (with compile) to 27 min 46 s (compile cached).
+  51 classes merged into a sibling (none over 25 tests or 60 s), 3 tests gone: two light runs of
+  EdgeBackdropRenderTest and android8CarriesThreeActions (PipActionsTest). No test lost otherwise: every moved test
+  still runs and passes. The after numbers are the full run plus the PageKeysTest and TvReachTest classes, which were
+  run again after TvReachTest's merge was undone (the full run had them merged: 2 failures).
+- Done by W1 already: the four W2 GATE rows (FastScrollerRenderTest, BrandLoaderRenderTest, EmptyAndFillRenderTest and
+  PlayerMoreRenderTest are in the `-Pshots=true` exclude list). PlayerMoreRenderTest's last real assert (shut, no full
+  width ComposeView left visible) moved to PlayerMoreGroupsFocusTest.
+- Trimmed: DlnaCastSupportTest (the lost TV test injects a fiftieth of the poll sleep, rule unchanged),
+  EdgeBackdropRenderTest (television and wide window light; the audit's third light run, phone on its side, has no dark
+  twin, so it stays as the one light run), PipActionsTest (android8CarriesThreeActions). FfmpegFormatsTest is now a plain
+  JVM test.
+- Not done, with why: TabletPlayerControlsTest (off limits, tablet rotate); LoudnessChainTest (plain JVM fails with
+  UnhandledAudioFormatException, Media3's channel mixing needs Android classes: stays Robolectric); PlaybackServiceTest and
+  ExternalStreamServiceTest (their sdk 34 and 33 is the rule under test, a second sandbox either way); AfterUpdateTest
+  (PlayStoreUpdatesTest would hold 27 tests); merges undone because the sibling's setup or window clashes: DownloadRelocationTreeTest
+  (two @Before methods make the same fake provider folder), WidgetArtTest (both @Before set the same globals),
+  ListPickerActionsTest (an earlier Compose window stops the focus walk's frames, CP101), TvReachTest (own activity
+  beside the class's ComposeTestRule, the second activity problem).
+- SizeLimitRowsSettingsTest failed once in the full run (the "Reset is gone" assert at line 257) and passed alone: a
+  timing flake of that class, not of any change here.
+
 | Class or file | Tests | s | Cat | Prot | Verdict | Target or covering test | Saves s | Reason |
 | --- | ---: | ---: | --- | --- | --- | --- | ---: | --- |
 | PhoneAuditShots | 6 | 272.5 | c | no | GATE | - | 272 | Six window renders of every screen, zero asserts; invariants are asserted in PhoneInvariantsTest. Move behind -Pshots=true. |

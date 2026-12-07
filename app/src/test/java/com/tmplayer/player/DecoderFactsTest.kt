@@ -2,7 +2,16 @@ package com.tmplayer.player
 
 import android.media.MediaCodecInfo
 import android.media.MediaFormat
+import androidx.media3.common.C
+import androidx.media3.common.Format
+import androidx.media3.common.MimeTypes
+import androidx.media3.common.PlaybackException
+import androidx.media3.common.util.StuckPlayerException
 import androidx.media3.common.util.UnstableApi
+import androidx.media3.decoder.DecoderException
+import androidx.media3.exoplayer.ExoPlaybackException
+import androidx.media3.exoplayer.mediacodec.MediaCodecDecoderException
+import androidx.media3.exoplayer.mediacodec.MediaCodecRenderer
 import com.tmplayer.data.LogBundle
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -176,5 +185,78 @@ class DecoderFactsTest {
         } finally {
             file.delete()
         }
+    }
+
+    // From DecoderErrorFactTest.
+    // TMP-8H4B: a decoder hop records the failed decoder's own words, in a key the trace accepts.
+
+    private val chip = androidx.media3.exoplayer.mediacodec.MediaCodecInfo.newInstance(
+        "OMX.realtek.video.decoder", MimeTypes.VIDEO_H264, MimeTypes.VIDEO_H264, null, false, true, false, false, false,
+    )
+
+    private val h264 = Format.Builder().setSampleMimeType(MimeTypes.VIDEO_H264).setWidth(1920).setHeight(1080).build()
+
+    private fun asPlayerSaw(cause: Exception, code: Int) =
+        ExoPlaybackException.createForRenderer(cause, "MediaCodecVideoRenderer", 0, h264, C.FORMAT_HANDLED, false, code)
+
+    @Test
+    fun `a codec that failed while decoding is named`() {
+        val error = asPlayerSaw(MediaCodecDecoderException(IllegalStateException("codec"), chip), PlaybackException.ERROR_CODE_DECODING_FAILED)
+        val fact = SessionFacts.decoderError(error)["dec.error"]
+        assertTrue(fact, fact!!.startsWith("OMX.realtek.video.decoder code 0"))
+        assertTrue(TraceFacts.clean(SessionFacts.decoderError(error)).containsKey("dec.error"))
+    }
+
+    @Test
+    fun `a codec that would not start says so`() {
+        val init = MediaCodecRenderer.DecoderInitializationException(h264, IllegalStateException("no memory"), false, chip)
+        val fact = SessionFacts.decoderError(asPlayerSaw(init, PlaybackException.ERROR_CODE_DECODER_INIT_FAILED))["dec.error"]
+        assertEquals("OMX.realtek.video.decoder init IllegalStateException", fact)
+    }
+
+    @Test
+    fun `the app's own decoder keeps its message, and anything else records nothing`() {
+        val ffmpeg = asPlayerSaw(DecoderException("Failed to decode, error: -11"), PlaybackException.ERROR_CODE_DECODING_FAILED)
+        assertEquals("DecoderException Failed to decode, error: -11", SessionFacts.decoderError(ffmpeg)["dec.error"])
+        val network = ExoPlaybackException.createForSource(java.io.IOException("cut"), PlaybackException.ERROR_CODE_IO_NETWORK_CONNECTION_FAILED)
+        assertTrue(SessionFacts.decoderError(network).isEmpty())
+        assertTrue(SessionFacts.decoderError(null).isEmpty())
+    }
+
+    // From EngineStuckFailureTest.
+    // TMP-8H4B: a player Media3 found playing with no progress is the render path's failure, so the
+    // engine choice tries or offers the other engine; every other stuck kind keeps its code's verdict.
+
+    /** As ExoPlayerImpl reports it: unexpected, with Media3's timeout code. */
+    private fun stuck(type: Int, timeoutMs: Int) =
+        ExoPlaybackException.createForUnexpected(StuckPlayerException(type, timeoutMs), PlaybackException.ERROR_CODE_TIMEOUT)
+
+    @Test
+    fun `playing with no progress counts as the decoder's failure`() {
+        val error = stuck(StuckPlayerException.STUCK_PLAYING_NO_PROGRESS, 10_000)
+        assertTrue(EngineFailures.isStuckPlaying(error))
+        assertEquals(EngineFailure.Decoder, EngineFailures.of(error))
+        // Wrapped once more, as a recovery that rethrows it would.
+        assertTrue(EngineFailures.isStuckPlaying(RuntimeException(error)))
+    }
+
+    @Test
+    fun `the other stuck kinds and plain errors keep their code's verdict`() {
+        for (type in listOf(
+            StuckPlayerException.STUCK_BUFFERING_NOT_LOADING,
+            StuckPlayerException.STUCK_BUFFERING_NO_PROGRESS,
+            StuckPlayerException.STUCK_PLAYING_NOT_ENDING,
+            StuckPlayerException.STUCK_SUPPRESSED,
+        )) {
+            val error = stuck(type, 4_000)
+            assertFalse("type $type", EngineFailures.isStuckPlaying(error))
+            assertEquals("type $type", EngineFailure.Other, EngineFailures.of(error))
+        }
+        val network = ExoPlaybackException.createForSource(
+            java.io.IOException("Telegram did not respond in time"),
+            PlaybackException.ERROR_CODE_IO_NETWORK_CONNECTION_FAILED,
+        )
+        assertEquals(EngineFailure.Source, EngineFailures.of(network))
+        assertFalse(EngineFailures.isStuckPlaying(null))
     }
 }

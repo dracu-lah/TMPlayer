@@ -74,7 +74,7 @@ Found while pinning the table (WP-69):
 - **Engine chip (T9).** Row up: the chip in the top right corner ("HW", "SW", "VLC", "SYS") is
   reached with Up from the play disc (two Ups from the scrub bar; while a skip pill is up the bar's
   Up is the pill's, as above), Down goes back to the disc, OK opens the engine sheet, and Back from the sheet lands on
-  the chip again (`EngineChipTest`, `EngineSheetFocusTest`). Up from the disc is the chip's even while "Back to" or a
+  the chip again (`EngineSheetFocusTest`). Up from the disc is the chip's even while "Back to" or a
   subtitle offer stands, which take Up everywhere else (`PlayerControls.upReachesEngineChip`, Mi TV 2026-12-06). The lag offer ("Choppy? Try software
   decoder") takes the remote like any offer: OK takes it, Back puts it away.
 - **Panels.** Only the More panel closes on Menu (where the quirk says so); the track pickers hand

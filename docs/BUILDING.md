@@ -308,7 +308,7 @@ above 23, nextlib 0.16.0 (the FFmpeg patch needs a rebase) and mediamp 0.5.2 (it
   need minSdk 24 (`./gradlew :app:dependencies` shows no `org.jetbrains.compose` artifact). The
   1.13 fixes stay in, as they work on both: 1.13 made
   `onFocusedBoundsChanged` a no-op, and `keepTopInSight` hears the focused row through
-  bring-into-view instead (tested on both, `KeepTopInSightTest` and `IntentModifiersTest`).
+  bring-into-view instead (tested on both, `PageKeysTest` and `IntentModifiersTest`).
   1.13 also sends a pointer move at the same place when the content under a resting pointer
   changes, so the desktop player only counts a move to a new place as the viewer's, and a plain
   JVM test that makes an `ImageBitmap` without a scene opens a throwaway `ImageComposeScene` first.

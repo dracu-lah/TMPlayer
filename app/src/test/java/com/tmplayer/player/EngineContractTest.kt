@@ -1,9 +1,15 @@
 package com.tmplayer.player
 
+import android.graphics.Bitmap
+import android.graphics.Color
+import android.graphics.drawable.ColorDrawable
 import android.os.Looper
+import android.view.View
 import androidx.media3.common.C
+import androidx.media3.common.FlagSet
 import androidx.media3.common.Format
 import androidx.media3.common.MediaItem
+import androidx.media3.common.MediaMetadata
 import androidx.media3.common.MimeTypes
 import androidx.media3.common.PlaybackParameters
 import androidx.media3.common.Player
@@ -12,17 +18,25 @@ import androidx.media3.common.TrackGroup
 import androidx.media3.common.TrackSelectionParameters
 import androidx.media3.common.Tracks
 import androidx.media3.common.util.UnstableApi
+import androidx.media3.ui.PlayerView
+import androidx.test.core.app.ApplicationProvider
 import com.google.common.util.concurrent.Futures
 import com.google.common.util.concurrent.ListenableFuture
 import com.tmplayer.data.PlayerEngine
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotEquals
+import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertSame
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.Shadows.shadowOf
+import org.robolectric.annotation.Config
+import org.robolectric.shadows.ShadowMediaPlayer
+import org.robolectric.shadows.util.DataSource
 
 /**
  * One contract for both engines (PR2): every test runs against [ExoEngine] and [BackendEngine] alike.
@@ -34,6 +48,7 @@ import org.robolectric.Shadows.shadowOf
  * runs on the JVM: real decoding, the surface, libVLC's own event timing, HDR, passthrough, and
  * memory and CPU on a television. Those are the device checks listed in the PR notes.
  */
+@OptIn(UnstableApi::class)
 @RunWith(RobolectricTestRunner::class)
 class EngineContractTest {
 
@@ -305,6 +320,171 @@ class EngineContractTest {
         assertEquals("4:3", BackendEngine.aspectText(4.0 / 3.0))
         assertEquals("47:20", BackendEngine.aspectText(2.35))
         assertEquals("1:1", BackendEngine.aspectText(1.0))
+    }
+
+    // From VlcSurfaceTest.
+    // The video's thumbnail over a video playing in VLC (user report, 2026-12-07).
+    //
+    // [BackendPlayer] lists no picture track, so a bare PlayerView takes every VLC video for a sound file:
+    // once the soundtracks are listed it closes its black shutter over the picture and draws the
+    // session's artwork, which is the video's own thumbnail, on top. ExoPlayer lists its picture
+    // track and keeps PlayerView's defaults.
+
+    private fun idleVlcSurface() = shadowOf(Looper.getMainLooper()).idle()
+
+    /** The item as the activity hands it to an engine: the session's thumbnail in its metadata. */
+    private fun itemWithThumbnail(): MediaItem {
+        val bitmap = Bitmap.createBitmap(32, 18, Bitmap.Config.ARGB_8888).apply { eraseColor(Color.RED) }
+        val bytes = java.io.ByteArrayOutputStream().use { out ->
+            bitmap.compress(Bitmap.CompressFormat.PNG, 100, out)
+            out.toByteArray()
+        }
+        val metadata = MediaMetadata.Builder()
+            .setTitle("video")
+            .setMediaType(MediaMetadata.MEDIA_TYPE_VIDEO)
+            .setArtworkData(bytes, MediaMetadata.PICTURE_TYPE_FRONT_COVER)
+            .build()
+        return MediaItem.Builder().setMediaMetadata(metadata).build()
+    }
+
+    private fun surfaceFor(engine: Engine): PlayerView {
+        val view = PlayerView(ApplicationProvider.getApplicationContext())
+        view.drawFor(engine.player)
+        view.player = engine.player
+        return view
+    }
+
+    private val PlayerView.artwork: View get() = findViewById(androidx.media3.ui.R.id.exo_artwork)
+    private val PlayerView.shutter: View get() = findViewById(androidx.media3.ui.R.id.exo_shutter)
+
+    @Test
+    fun `no thumbnail and no shutter over VLC's picture, after a switch and after its tracks change`() {
+        val backend = FakeVlcBackend(tracksAtOpen = false)
+        val vlc = BackendEngine(backend)
+        vlc.mediaItem = itemWithThumbnail()
+        val view = surfaceFor(vlc)
+        vlc.play()
+        // At the place the engine before it reached, as the in-player switch and the fallback do.
+        vlc.prepare(EngineSource.File("/downloads/video.mkv"), 42_000L)
+        idleVlcSurface()
+        backend.listTracks()
+        idleVlcSurface()
+        assertTrue("VLC lists its soundtracks", !vlc.player.currentTracks.isEmpty)
+        assertNotEquals("the thumbnail is not drawn over VLC's picture", View.VISIBLE, view.artwork.visibility)
+        val shutter = view.shutter
+        assertTrue(
+            "a closed shutter does not hide VLC's picture",
+            shutter.visibility != View.VISIBLE || (shutter.background as? ColorDrawable)?.color == Color.TRANSPARENT,
+        )
+        // The session's artwork arriving later (the full thumbnail, a hidden profile's icon).
+        vlc.mediaItem = itemWithThumbnail()
+        vlc.metadataChanged()
+        idleVlcSurface()
+        assertNotEquals("nor once the metadata changes", View.VISIBLE, view.artwork.visibility)
+        vlc.release()
+    }
+
+    @Test
+    fun `ExoPlayer keeps PlayerView's own artwork and shutter`() {
+        val exo = ExoEngine(FakeMedia3Player())
+        val view = surfaceFor(exo)
+        assertEquals(PlayerView.ARTWORK_DISPLAY_MODE_FIT, view.artworkDisplayMode)
+        assertEquals(Color.BLACK, (view.shutter.background as? ColorDrawable)?.color)
+        exo.release()
+    }
+
+    // From StateChangeOnlyPlayerTest.
+    // HX74: the session hears state changes only, not each chunk's "is loading" flip.
+
+    private fun events(vararg flags: Int): Player.Events {
+        val set = FlagSet.Builder()
+        flags.forEach { set.add(it) }
+        return Player.Events(set.build())
+    }
+
+    @Test
+    fun loadingAloneIsDropped() {
+        assertNull(StateChangeOnlyPlayer.withoutNoise(events(Player.EVENT_IS_LOADING_CHANGED)))
+    }
+
+    @Test
+    fun loadingNextToAStateChangeKeepsTheStateChange() {
+        val kept = StateChangeOnlyPlayer.withoutNoise(
+            events(Player.EVENT_IS_LOADING_CHANGED, Player.EVENT_PLAYBACK_STATE_CHANGED),
+        )
+        assertNotNull(kept)
+        assertEquals(1, kept!!.size())
+        assertEquals(Player.EVENT_PLAYBACK_STATE_CHANGED, kept.get(0))
+    }
+
+    @Test
+    fun stateChangesPassUntouched() {
+        val e = events(Player.EVENT_IS_PLAYING_CHANGED, Player.EVENT_POSITION_DISCONTINUITY, Player.EVENT_PLAYBACK_PARAMETERS_CHANGED)
+        assertSame(e, StateChangeOnlyPlayer.withoutNoise(e))
+    }
+
+    // From SystemBackendTest.
+    // The system player engine (T9) over Robolectric's MediaPlayer: it opens at the place asked, plays,
+    // seeks, pauses, and a source the platform cannot open ends as a decoding failure on the player
+    // (the status sheet then offers HW), never a crash. Real decoding is a device check.
+
+    private fun idleSystemBackend() = shadowOf(Looper.getMainLooper()).idle()
+
+    private fun engine(): BackendEngine =
+        BackendEngine(SystemBackend(ApplicationProvider.getApplicationContext()), kind = PlayerEngine.System, decoderName = "MediaPlayer")
+
+    @Test
+    fun `opens at the place asked, plays, seeks and pauses`() {
+        val path = "/downloads/system-video.mp4"
+        ShadowMediaPlayer.addMediaInfo(DataSource.toDataSource(path), ShadowMediaPlayer.MediaInfo(120_000, 0))
+        val engine = engine()
+        engine.play()
+        engine.prepare(EngineSource.File(path), 30_000L)
+        idleSystemBackend()
+        assertEquals(Player.STATE_READY, engine.player.playbackState)
+        assertTrue(engine.isPlaying)
+        assertEquals(120_000L, engine.durationMs)
+        assertTrue("started near 30 s: ${engine.positionMs}", engine.positionMs >= 30_000L)
+        engine.seekTo(60_000L)
+        idleSystemBackend()
+        assertTrue("moved to 60 s: ${engine.positionMs}", engine.positionMs >= 60_000L)
+        engine.speed = 1.5f
+        assertEquals(1.5f, engine.speed, 0.001f)
+        engine.pause()
+        idleSystemBackend()
+        assertFalse(engine.isPlaying)
+        engine.release()
+        engine.release()
+    }
+
+    @Test
+    fun `a source the platform cannot open is a decoding failure, not a crash`() {
+        val engine = engine()
+        engine.play()
+        engine.prepare(EngineSource.Stream("http://127.0.0.1:1/nothing-registered"), 0L)
+        idleSystemBackend()
+        val error = engine.player.playerError
+        assertNotNull(error)
+        assertEquals(androidx.media3.common.PlaybackException.ERROR_CODE_DECODING_FAILED, error!!.errorCode)
+        assertFalse(engine.isPlaying)
+        engine.release()
+    }
+
+    @Test
+    fun `calls before the video is open are kept, never thrown`() {
+        val backend = SystemBackend(ApplicationProvider.getApplicationContext())
+        backend.seekTo(5_000L)
+        backend.pause()
+        backend.rate = 2f
+        backend.volumePercent = 250
+        assertEquals(100, backend.volumePercent)
+        assertEquals(-1L, backend.timeMs)
+        assertEquals(0L, backend.lengthMs)
+        assertTrue(backend.tracks().isEmpty())
+        assertFalse(backend.setSpuTrack(1))
+        backend.attach(null)
+        backend.setVideoTrackEnabled(false)
+        backend.release()
     }
 }
 

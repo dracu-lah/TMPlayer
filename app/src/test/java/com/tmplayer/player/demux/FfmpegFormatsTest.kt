@@ -7,9 +7,6 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
-import org.junit.runner.RunWith
-import org.robolectric.RobolectricTestRunner
-import org.robolectric.annotation.Config
 import java.nio.ByteBuffer
 import kotlin.random.Random
 
@@ -19,8 +16,6 @@ import kotlin.random.Random
  * with any characters, indexes out of order. Nothing may throw, and every value stays in range.
  */
 @UnstableApi
-@RunWith(RobolectricTestRunner::class)
-@Config(sdk = [35])
 class FfmpegFormatsTest {
 
     private fun stream(type: Int, decoder: String?, codec: String?, extra: ByteArray? = null) =

@@ -1,5 +1,6 @@
 package com.tmplayer.ui.components
 
+import android.os.Looper
 import androidx.activity.ComponentActivity
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
@@ -24,13 +25,17 @@ import com.tmplayer.ui.theme.Motion
 import com.tmplayer.ui.theme.TMPlayerTheme
 import org.junit.After
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
+import org.robolectric.RuntimeEnvironment
+import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
+import org.robolectric.shadows.ShadowToast
 
 /**
  * Where a toast stands on the phone (upright and on its side) and the television (960 x 540 and
@@ -144,4 +149,20 @@ class ToastPositionTest {
     @Test
     @Config(sdk = [35], qualifiers = "w1920dp-h1080dp-land-television-night-xhdpi")
     fun `television 1920 by 1080, 16 sp or more, over the bar and inside the margin`() = tvChecks(1080f)
+
+    // From ToastThreadTest.
+    // A message asked for off the main thread (a coroutine that resumed on the settings store's
+    // writer, as Forget all in the remembered languages did on CI, 2026-11-17) is shown, not a crash.
+
+    @Test
+    fun `a message from a background thread is shown on the main thread`() {
+        val context = RuntimeEnvironment.getApplication()
+        var failure: Throwable? = null
+        val worker = Thread { runCatching { showMessage(context, "Every series will start afresh") }.onFailure { failure = it } }
+        worker.start()
+        worker.join()
+        assertNull("no crash off the main thread", failure)
+        shadowOf(Looper.getMainLooper()).idle()
+        assertEquals("Every series will start afresh", ShadowToast.getTextOfLatestToast())
+    }
 }
