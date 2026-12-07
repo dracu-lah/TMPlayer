@@ -538,6 +538,8 @@ class MainActivity : FragmentActivity() {
         if (Updates.viaStore) com.tmplayer.data.Store.updates.onResume()
         // A Supporter payment may have gone through, or been refunded, while the app was away.
         com.tmplayer.data.Store.billing.onResume()
+        // Back from the player, whose sponsor sheet may have held Play's sheet (S3b): this one again.
+        com.tmplayer.data.Store.billing.attach(this)
         // Back from the player (or never left): no press of Play is still on its way.
         com.tmplayer.ui.components.PlayPress.end()
         lifecycleScope.launch {
