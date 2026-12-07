@@ -91,7 +91,6 @@ import androidx.compose.material3.SliderDefaults
 import androidx.compose.material3.SliderState
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.Button
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -165,6 +164,7 @@ import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.input.key.key
 import androidx.compose.ui.input.key.type
 import com.tmplayer.ui.components.tipFadeIn
+import com.tmplayer.ui.components.PressButton
 
 /** What a menu entry asks for, beyond the plain [PlayerAction]s. */
 /**
@@ -2117,7 +2117,7 @@ internal fun BoxScope.StatusSheet(
                         // the one that makes room, focused so Enter takes it.
                         if (phase.noRoom && onFreeUpSpace != null) {
                             val free = remember { FocusRequester() }
-                            Button(onClick = onFreeUpSpace, modifier = Modifier.focusRequester(free)) { Text(s.downloadsFreeUpSpace) }
+                            PressButton(onClick = onFreeUpSpace, modifier = Modifier.focusRequester(free)) { Text(s.downloadsFreeUpSpace) }
                             Spacer(Modifier.width(8.dp))
                             LaunchedEffect(phase) { val _ = runCatching { free.requestFocus() } }
                         }
@@ -2173,7 +2173,7 @@ internal fun BoxScope.StatusSheet(
                     Spacer(Modifier.height(12.dp))
                     val keep = remember { FocusRequester() }
                     Row {
-                        Button(onClick = onKeepWatching, modifier = Modifier.focusRequester(keep)) { Text(s.playerKeepWatching) }
+                        PressButton(onClick = onKeepWatching, modifier = Modifier.focusRequester(keep)) { Text(s.playerKeepWatching) }
                         Spacer(Modifier.width(8.dp))
                         TextButton(onClick = onBack) { Text(s.commonBack) }
                     }

@@ -14,9 +14,7 @@ import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
-import androidx.compose.material3.Button
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -50,6 +48,8 @@ import com.tmplayer.ui.icons.TmIcons
 import com.tmplayer.ui.player.PlayerLoader
 import com.tmplayer.ui.player.rememberLoaderContent
 import kotlinx.coroutines.delay
+import com.tmplayer.ui.components.PressButton
+import com.tmplayer.ui.components.PressOutlinedButton
 
 /**
  * The desktop's pre-roll: the shared [PlayerLoader] over the whole window while [phase] is
@@ -352,12 +352,12 @@ private fun BoxScope.StalledPanel(
                 Text(s.playerStalledDownloadHint, color = Color.White.copy(alpha = 0.65f), textAlign = TextAlign.Center)
             }
             Row(Modifier.padding(top = 8.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                Button(onClick = onRetry, modifier = Modifier.focusRequester(focus)) { Text(s.commonTryAgain) }
+                PressButton(onClick = onRetry, modifier = Modifier.focusRequester(focus)) { Text(s.commonTryAgain) }
                 if (slow && lighter != null) {
-                    OutlinedButton(onClick = lighter.second) { Text(lighter.first, color = Color.White) }
+                    PressOutlinedButton(onClick = lighter.second) { Text(lighter.first, color = Color.White) }
                 }
                 if (onDownloadFirst != null) {
-                    OutlinedButton(onClick = onDownloadFirst) { Text(s.playerDownloadFirst, color = Color.White) }
+                    PressOutlinedButton(onClick = onDownloadFirst) { Text(s.playerDownloadFirst, color = Color.White) }
                 }
                 TextButton(onClick = onBack) { Text(s.playerGoBack, color = Color.White) }
             }

@@ -9,6 +9,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.collectAsState
 import com.tmplayer.ui.components.TmAlertDialog
+import com.tmplayer.ui.components.PressIconButton
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -18,7 +19,6 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -126,17 +126,17 @@ private fun OrderedLanguageRows(order: List<String>, change: (List<String>) -> U
         Setting(name, "${s.tracksLanguageOrder}: ${at + 1} / ${order.size}", icon = TmIcons.Language) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 com.tmplayer.ui.components.IconTip(s.tracksMoveUp) {
-                    IconButton(onClick = { change(LanguageOrder.move(order, code, -1)) }, enabled = at > 0) {
+                    PressIconButton(onClick = { change(LanguageOrder.move(order, code, -1)) }, enabled = at > 0) {
                         Icon(TmIcons.ChevronUp, contentDescription = "${s.tracksMoveUp}: $name", modifier = Modifier.size(20.dp))
                     }
                 }
                 com.tmplayer.ui.components.IconTip(s.tracksMoveDown) {
-                    IconButton(onClick = { change(LanguageOrder.move(order, code, 1)) }, enabled = at < order.size - 1) {
+                    PressIconButton(onClick = { change(LanguageOrder.move(order, code, 1)) }, enabled = at < order.size - 1) {
                         Icon(TmIcons.ChevronDown, contentDescription = "${s.tracksMoveDown}: $name", modifier = Modifier.size(20.dp))
                     }
                 }
                 com.tmplayer.ui.components.IconTip(s.commonRemove) {
-                    IconButton(onClick = { change(LanguageOrder.remove(order, code)) }) {
+                    PressIconButton(onClick = { change(LanguageOrder.remove(order, code)) }) {
                         Icon(TmIcons.Close, contentDescription = "${s.commonRemove}: $name", modifier = Modifier.size(20.dp))
                     }
                 }

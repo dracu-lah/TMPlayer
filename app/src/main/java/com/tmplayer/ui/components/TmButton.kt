@@ -99,7 +99,7 @@ fun TmButton(
     val scheme = TouchMaterialTheme.colorScheme
     val play = rememberHaptics()
     val pressed = remember(onClick, haptic, play) { { if (haptic != null) play(haptic); onClick() } }
-    TouchButton(
+    PressButton(
         onClick = pressed,
         modifier = modifier,
         enabled = enabled && !loading,
@@ -243,7 +243,7 @@ fun TmSecondaryButton(
     // The tonal button is Material's answer to exactly this question: the same shape and weight as
     // the filled one beside it, in a container quiet enough that the eye still knows which of the
     // two is the one being offered.
-    TouchTonalButton(
+    PressTonalButton(
         onClick = onClick,
         modifier = modifier,
         enabled = enabled && !loading,

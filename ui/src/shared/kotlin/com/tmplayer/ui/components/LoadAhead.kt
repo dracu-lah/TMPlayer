@@ -7,7 +7,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.grid.LazyGridState
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -121,7 +120,7 @@ fun PageFoot(
                 // Spoken as it appears: a next page that failed is otherwise silent to a screen reader.
                 modifier = Modifier.weight(1f, fill = false).liveMessage(),
             )
-            OutlinedButton(onClick = onRetry) { Text(LocalStrings.current.commonTryAgain) }
+            PressOutlinedButton(onClick = onRetry) { Text(LocalStrings.current.commonTryAgain) }
         }
         loading -> skeleton()
     }

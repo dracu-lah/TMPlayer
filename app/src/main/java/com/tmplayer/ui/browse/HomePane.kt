@@ -103,6 +103,7 @@ import com.tmplayer.ui.components.TmSecondaryButton
 import com.tmplayer.ui.components.WithinMargins
 import com.tmplayer.ui.components.edgeFade
 import com.tmplayer.ui.components.isTouch
+import com.tmplayer.ui.components.PressIconButton
 import com.tmplayer.ui.i18n.LocalStrings
 import com.tmplayer.ui.icons.TmIcons
 import com.tmplayer.ui.online.LocalOnlineArt
@@ -1191,7 +1192,7 @@ private fun RowSeeAll(
             verticalAlignment = Alignment.CenterVertically,
         ) {
             if (touch) {
-                androidx.compose.material3.IconButton(onClick = onClose) {
+                PressIconButton(onClick = onClose) {
                     androidx.compose.material3.Icon(TmIcons.ArrowBack, contentDescription = s.commonBack, tint = Tone.text)
                 }
                 M3Text(

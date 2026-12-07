@@ -7,9 +7,7 @@ import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
-import androidx.compose.material3.Button
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
@@ -42,6 +40,8 @@ import androidx.compose.ui.window.WindowExceptionHandlerFactory
 import androidx.compose.ui.window.WindowState
 import com.tmplayer.desktop.DesktopCrashReports
 import com.tmplayer.ui.components.EmptyArt
+import com.tmplayer.ui.components.PressButton
+import com.tmplayer.ui.components.PressOutlinedButton
 import com.tmplayer.ui.i18n.LocalStrings
 import com.tmplayer.ui.icons.TmIcons
 import com.tmplayer.ui.theme.Tone
@@ -273,8 +273,8 @@ fun WindowFailureCard(onTryAgain: () -> Unit, onSettings: () -> Unit) {
             Text(s.errorsScreenFailed, color = Tone.muted, textAlign = TextAlign.Center)
             // Wraps under a long translation or a large interface size rather than running off.
             FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                Button(onClick = onTryAgain, modifier = Modifier.focusRequester(first)) { Text(s.commonTryAgain) }
-                OutlinedButton(onClick = onSettings) { Text(s.navSettings) }
+                PressButton(onClick = onTryAgain, modifier = Modifier.focusRequester(first)) { Text(s.commonTryAgain) }
+                PressOutlinedButton(onClick = onSettings) { Text(s.navSettings) }
             }
             SendLogsActions()
         }

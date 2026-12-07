@@ -14,7 +14,6 @@ import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.ListItem
 import androidx.compose.material3.ListItemDefaults
 import androidx.compose.material3.OutlinedTextField
@@ -41,6 +40,7 @@ import androidx.tv.material3.Text
 import com.tmplayer.ui.components.dpadLeavesField
 import com.tmplayer.ui.components.isTouch
 import com.tmplayer.ui.components.liveMessage
+import com.tmplayer.ui.components.PressIconButton
 import com.tmplayer.ui.i18n.LocalStrings
 import com.tmplayer.ui.icons.TmIcons
 import com.tmplayer.ui.theme.Corner
@@ -179,7 +179,7 @@ internal fun PaneError(error: String, modifier: Modifier = Modifier) {
 @Composable
 fun BackArrow(onBack: () -> Unit, description: String = LocalStrings.current.commonBack) {
     com.tmplayer.ui.components.IconTip(description, side = com.tmplayer.ui.components.TipSide.Below) {
-        IconButton(onClick = onBack, modifier = Modifier.size(BACK_TARGET)) {
+        PressIconButton(onClick = onBack, modifier = Modifier.size(BACK_TARGET)) {
             Icon(
                 TmIcons.ArrowBack,
                 contentDescription = description,

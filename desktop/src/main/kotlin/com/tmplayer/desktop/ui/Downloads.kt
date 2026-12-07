@@ -62,7 +62,6 @@ import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Icon
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -103,6 +102,7 @@ import com.tmplayer.player.StreamStats
 import com.tmplayer.ui.components.ScrollToTop
 import com.tmplayer.ui.components.FastScroller
 import com.tmplayer.ui.components.rememberToast
+import com.tmplayer.ui.components.PressOutlinedButton
 import com.tmplayer.ui.i18n.LocalStrings
 import com.tmplayer.ui.icons.TmIcons
 import com.tmplayer.ui.nav.BackHandler
@@ -275,12 +275,12 @@ fun DownloadsPage(state: ShellState, downloadsDir: File = DesktopPaths.profileDo
                 if (picked.isNotEmpty()) {
                     TextButton(onClick = { selection.clear() }) { Text(s.commonClearSelection) }
                     TextButton(onClick = selectAll, enabled = picked.size < history.size) { Text(s.downloadsSelectAll) }
-                    OutlinedButton(onClick = { saveToFolder(pickedRecords) }) {
+                    PressOutlinedButton(onClick = { saveToFolder(pickedRecords) }) {
                         Icon(TmIcons.Folder, contentDescription = null, modifier = Modifier.size(18.dp))
                         Spacer(Modifier.width(8.dp))
                         Text(s.downloadsSaveToFolder)
                     }
-                    OutlinedButton(onClick = { confirm = history.filter { it.key in picked } }) {
+                    PressOutlinedButton(onClick = { confirm = history.filter { it.key in picked } }) {
                         Text(s.downloadsDeleteSelected(picked.size), color = Tone.danger)
                     }
                 }
@@ -921,10 +921,10 @@ private fun Empty(
             // The way on from an empty list: the chats, where every video has its Download.
             if (actionLabel != null && onAction != null) {
                 Spacer(Modifier.width(16.dp))
-                androidx.compose.material3.OutlinedButton(onClick = onAction) { Text(actionLabel) }
+                PressOutlinedButton(onClick = onAction) { Text(actionLabel) }
                 if (secondLabel != null && onSecondAction != null) {
                     Spacer(Modifier.width(8.dp))
-                    androidx.compose.material3.OutlinedButton(onClick = onSecondAction) { Text(secondLabel) }
+                    PressOutlinedButton(onClick = onSecondAction) { Text(secondLabel) }
                 }
             }
         }

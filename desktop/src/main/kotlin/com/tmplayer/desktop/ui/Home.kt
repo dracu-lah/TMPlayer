@@ -35,7 +35,6 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -100,6 +99,7 @@ import com.tmplayer.ui.components.FastScroller
 import com.tmplayer.ui.components.UiState
 import com.tmplayer.ui.components.WithinMargins
 import com.tmplayer.ui.components.edgeFade
+import com.tmplayer.ui.components.PressIconButton
 import com.tmplayer.ui.i18n.LocalStrings
 import com.tmplayer.ui.icons.TmIcons
 import com.tmplayer.ui.nav.BackHandler
@@ -588,7 +588,7 @@ private fun RowPage(
                 // As About's back arrow: the keyboard's ring, and Esc named, which this page's Back also takes.
                 val interactions = remember { MutableInteractionSource() }
                 BarTooltip(s.commonBack, "Esc", below = true) {
-                    IconButton(onClick = onBack, interactionSource = interactions, modifier = Modifier.keyboardRing(interactions, CircleShape)) {
+                    PressIconButton(onClick = onBack, interactionSource = interactions, modifier = Modifier.keyboardRing(interactions, CircleShape)) {
                         Icon(TmIcons.ArrowBack, contentDescription = s.commonBack)
                     }
                 }

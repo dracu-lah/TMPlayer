@@ -28,7 +28,6 @@ import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -97,6 +96,8 @@ import com.tmplayer.ui.components.JumpTarget
 import com.tmplayer.ui.components.LocalBottomChrome
 import com.tmplayer.ui.components.TmAlertDialog
 import com.tmplayer.ui.components.rememberToast
+import com.tmplayer.ui.components.PressButton
+import com.tmplayer.ui.components.PressIconButton
 import com.tmplayer.ui.i18n.LocalStrings
 import com.tmplayer.ui.icons.TmIcons
 import com.tmplayer.ui.lock.AppLockWords
@@ -459,7 +460,7 @@ fun SettingsPage(
                                 leading = {
                                     val interactions = remember { MutableInteractionSource() }
                                     BarTooltip(about.backLabel(), "Esc", below = true) {
-                                        IconButton(
+                                        PressIconButton(
                                             onClick = aboutBack,
                                             interactionSource = interactions,
                                             modifier = Modifier.focusRequester(backFocus).keyboardRing(interactions, CircleShape),
@@ -477,7 +478,7 @@ fun SettingsPage(
                                 leading = {
                                     val interactions = remember { MutableInteractionSource() }
                                     BarTooltip(s().aboutBackToSettings, "Esc", below = true) {
-                                        IconButton(
+                                        PressIconButton(
                                             onClick = closePage,
                                             interactionSource = interactions,
                                             modifier = Modifier.focusRequester(backFocus).keyboardRing(interactions, CircleShape),
@@ -905,7 +906,7 @@ private fun AccountHeader(account: com.tmplayer.data.Account) {
 @Composable
 internal fun SignOutButton(label: String, onClick: () -> Unit) {
     val interactions = remember { MutableInteractionSource() }
-    androidx.compose.material3.Button(
+    PressButton(
         onClick = onClick,
         interactionSource = interactions,
         modifier = Modifier.seekable(label).fillMaxWidth().padding(top = 20.dp).height(48.dp).keyboardRing(interactions, CircleShape),

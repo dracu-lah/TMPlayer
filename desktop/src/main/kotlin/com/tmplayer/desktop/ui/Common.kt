@@ -19,7 +19,6 @@ import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -73,6 +72,7 @@ import com.tmplayer.ui.components.liveMessage
 import com.tmplayer.ui.components.rememberSkeletonLabelDue
 import com.tmplayer.ui.components.StateAction
 import com.tmplayer.ui.components.UiState
+import com.tmplayer.ui.components.PressOutlinedButton
 import androidx.compose.material3.SuggestionChip
 import kotlinx.coroutines.delay
 import com.tmplayer.ui.i18n.LocalStrings
@@ -147,7 +147,7 @@ fun <T> StateBox(
             EmptyArt(state.picture, modifier = Modifier.padding(bottom = 4.dp))
             Text(state.message, color = Tone.muted, textAlign = TextAlign.Center)
             val action = state.action
-            if (action != null && onAction != null) OutlinedButton(onClick = { onAction(action) }) {
+            if (action != null && onAction != null) PressOutlinedButton(onClick = { onAction(action) }) {
                 action.buttonIcon?.let {
                     Icon(it, contentDescription = null, modifier = Modifier.size(18.dp))
                     Spacer(Modifier.width(8.dp))
@@ -158,7 +158,7 @@ fun <T> StateBox(
         is UiState.Error -> Centred {
             EmptyArt(TmIcons.Warning, tone = Tone.danger, modifier = Modifier.padding(bottom = 4.dp))
             Text(state.message, textAlign = TextAlign.Center)
-            if (onRetry != null) OutlinedButton(onClick = onRetry) { Text(s.commonTryAgain) }
+            if (onRetry != null) PressOutlinedButton(onClick = onRetry) { Text(s.commonTryAgain) }
             // The logs, for when trying again is not enough: saved and shown, never sent.
             SendLogsActions()
         }
@@ -187,7 +187,7 @@ internal fun SlowAnswerLine(key: Any, onRetry: () -> Unit, afterMs: Long = SlowA
     if (!slow) return
     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
         Text(SlowAnswer.MESSAGE)
-        OutlinedButton(onClick = onRetry) { Text(SlowAnswer.RETRY) }
+        PressOutlinedButton(onClick = onRetry) { Text(SlowAnswer.RETRY) }
     }
 }
 
@@ -233,7 +233,7 @@ fun EmptyNote(
     Centred {
         EmptyArt(icon, modifier = Modifier.padding(bottom = 4.dp))
         Text(text, color = Tone.muted, textAlign = TextAlign.Center)
-        if (actionLabel != null && onAction != null) OutlinedButton(onClick = onAction) { Text(actionLabel) }
+        if (actionLabel != null && onAction != null) PressOutlinedButton(onClick = onAction) { Text(actionLabel) }
     }
 }
 

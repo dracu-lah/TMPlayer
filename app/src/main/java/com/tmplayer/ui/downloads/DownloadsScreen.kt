@@ -85,12 +85,9 @@ import androidx.compose.material3.CardDefaults
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
@@ -161,6 +158,9 @@ import com.tmplayer.ui.components.TvConfirm
 import com.tmplayer.ui.components.isTouch
 import com.tmplayer.ui.components.rememberActionToast
 import com.tmplayer.ui.components.rememberToast
+import com.tmplayer.ui.components.PressTonalButton
+import com.tmplayer.ui.components.PressOutlinedButton
+import com.tmplayer.ui.components.PressIconButton
 import com.tmplayer.ui.i18n.LocalStrings
 import com.tmplayer.ui.icons.TmIcons
 import com.tmplayer.ui.nav.BackHandler
@@ -1352,7 +1352,7 @@ fun DownloadsScreen(
                             if (picking) L.downloadsLeaveSelection else L.commonBack,
                             side = com.tmplayer.ui.components.TipSide.Below,
                         ) {
-                            IconButton(
+                            PressIconButton(
                                 onClick = { if (picking) leavePicking() else onBack() },
                                 interactionSource = backFocus,
                                 modifier = Modifier.tvFocusRing(backFocus, CircleShape),
@@ -1859,7 +1859,7 @@ private fun androidx.compose.foundation.layout.RowScope.PrimaryAction(
         return
     }
     val interactions = remember { MutableInteractionSource() }
-    FilledTonalButton(
+    PressTonalButton(
         onClick = onClick,
         interactionSource = interactions,
         modifier = Modifier.weight(1f).tvFocusRing(interactions, CircleShape),
@@ -1904,7 +1904,7 @@ private fun androidx.compose.foundation.layout.RowScope.SecondaryAction(
     }
     val colour = if (danger) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.primary
     val interactions = remember { MutableInteractionSource() }
-    OutlinedButton(
+    PressOutlinedButton(
         onClick = onClick,
         interactionSource = interactions,
         modifier = Modifier.weight(1f).tvFocusRing(interactions, CircleShape),
@@ -1936,7 +1936,7 @@ private fun IconOnlyAction(
     }
     val colour = if (danger) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.primary
     val interactions = remember { MutableInteractionSource() }
-    OutlinedButton(
+    PressOutlinedButton(
         onClick = onClick,
         interactionSource = interactions,
         modifier = Modifier.size(48.dp).tvFocusRing(interactions, CircleShape),
@@ -2077,7 +2077,7 @@ internal fun DownloadCard(
             if (tapToPlay) {
                 Box {
                     com.tmplayer.ui.components.IconTip(s.commonMoreOptions) {
-                        IconButton(onClick = { menuOpen = true }) {
+                        PressIconButton(onClick = { menuOpen = true }) {
                             Icon(TmIcons.MoreVert, contentDescription = s.commonMoreOptions, tint = MaterialTheme.colorScheme.onSurfaceVariant)
                         }
                     }

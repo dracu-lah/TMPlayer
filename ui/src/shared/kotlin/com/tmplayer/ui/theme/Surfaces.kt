@@ -56,7 +56,7 @@ object Floating {
  * and the ring remains.
  *
  * These are the phone's and the desktop's widths. What a screen draws is [FocusStyle] (read from
- * [LocalFocusStyle] by [focusRing], [focusEdge], [focusDrawn] and [focusScale]): these two values on a
+ * [LocalFocusStyle] by [focusRing], [focusEdge] and [focusDrawn]): these two values on a
  * phone, a thicker ring on the television, and thicker still with its High contrast focus switch.
  */
 object Focus {

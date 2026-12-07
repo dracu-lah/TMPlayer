@@ -8,7 +8,6 @@ import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.material3.Icon as M3Icon
-import androidx.compose.material3.IconButton
 import com.tmplayer.ui.icons.TmIcons
 import com.tmplayer.ui.theme.FloatingTone
 import androidx.compose.foundation.clickable
@@ -213,7 +212,7 @@ private fun FullScreenChoiceSheet(
                 if (note != null) Text(note, style = MaterialTheme.typography.bodyMedium, color = Tone.muted)
             }
             com.tmplayer.ui.components.IconTip(close, side = com.tmplayer.ui.components.TipSide.Below) {
-                IconButton(onClick = onClose) {
+                PressIconButton(onClick = onClose) {
                     M3Icon(TmIcons.Close, contentDescription = close, tint = Tone.text)
                 }
             }

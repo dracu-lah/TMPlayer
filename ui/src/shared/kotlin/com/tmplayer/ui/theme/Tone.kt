@@ -180,7 +180,7 @@ object Tone {
             M3.colorScheme.surfaceContainerHighest
 
     /**
-     * The tonal layer laid over a thing under a finger or a click ([pressFeedback]): the text
+     * The tonal layer laid over a thing under a finger or a click: the text
      * colour at Material's pressed state-layer opacity, so it darkens a light card and lightens a
      * dark one by the same step.
      */

@@ -89,6 +89,7 @@ import com.tmplayer.ui.components.TmSecondaryButton
 import com.tmplayer.ui.components.dpadLeavesField
 import com.tmplayer.ui.components.isTouch
 import com.tmplayer.ui.components.paneAction
+import com.tmplayer.ui.components.PressIconButton
 import com.tmplayer.ui.icons.TmIcons
 import com.tmplayer.ui.theme.Corner
 import com.tmplayer.ui.theme.Tone
@@ -1092,7 +1093,7 @@ private fun PasswordPane(
         keyboardType = KeyboardType.Password,
         masked = !shown,
         trailing = {
-            androidx.compose.material3.IconButton(onClick = { shown = !shown }) {
+            PressIconButton(onClick = { shown = !shown }) {
                 androidx.compose.material3.Icon(if (shown) TmIcons.VisibilityOff else TmIcons.Visibility, contentDescription = reveal)
             }
         },
@@ -1192,7 +1193,7 @@ private fun PasswordRecoveryPane(state: AuthState.PasswordRecovery, error: Strin
         keyboardType = KeyboardType.Password,
         masked = !shown,
         trailing = {
-            androidx.compose.material3.IconButton(onClick = { shown = !shown }) {
+            PressIconButton(onClick = { shown = !shown }) {
                 androidx.compose.material3.Icon(if (shown) TmIcons.VisibilityOff else TmIcons.Visibility, contentDescription = reveal)
             }
         },

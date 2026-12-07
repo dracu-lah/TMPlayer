@@ -133,24 +133,4 @@ class MotionRulesTest {
         assertFalse(moving.last())
         assertEquals(1_600, SHIMMER_SWEEP_MS)
     }
-
-    @Test
-    fun anEntranceIsClosedFromTheStartWhereMotionIsOff() {
-        Motion.reduced = true
-        var open: Boolean? = null
-        compose.setContent { MaterialTheme { open = rememberEnterOnce().open } }
-        compose.waitForIdle()
-        assertEquals(false, open)
-    }
-
-    @Test
-    fun anEntranceClosesAfterTheCeiling() {
-        compose.mainClock.autoAdvance = false
-        var once: EnterOnce? = null
-        compose.setContent { MaterialTheme { once = rememberEnterOnce() } }
-        compose.mainClock.advanceTimeByFrame()
-        assertEquals(true, once?.open)
-        compose.mainClock.advanceTimeBy(Motion.MaxMs.toLong() + 50)
-        assertEquals(false, once?.open)
-    }
 }

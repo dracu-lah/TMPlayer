@@ -17,7 +17,6 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -42,6 +41,7 @@ import androidx.compose.ui.unit.sp
 import com.tmplayer.data.Bookmark
 import com.tmplayer.data.BookmarkStore
 import com.tmplayer.ui.components.TmAlertDialog
+import com.tmplayer.ui.components.PressIconButton
 import com.tmplayer.ui.i18n.LocalStrings
 import com.tmplayer.ui.icons.TmIcons
 
@@ -125,12 +125,12 @@ internal fun BookmarkLine(mark: Bookmark, onJump: () -> Unit, onEdit: () -> Unit
             }
         }
         com.tmplayer.ui.components.IconTip(if (mark.note.isBlank()) s.playerBookmarkAddNote else s.playerBookmarkEditNote) {
-            IconButton(onClick = onEdit) {
+            PressIconButton(onClick = onEdit) {
                 Icon(TmIcons.Edit, contentDescription = if (mark.note.isBlank()) s.playerBookmarkAddNote else s.playerBookmarkEditNote, modifier = Modifier.size(18.dp))
             }
         }
         com.tmplayer.ui.components.IconTip(s.playerBookmarkDelete) {
-            IconButton(onClick = onDelete) {
+            PressIconButton(onClick = onDelete) {
                 Icon(TmIcons.Delete, contentDescription = s.playerBookmarkDelete, modifier = Modifier.size(18.dp))
             }
         }

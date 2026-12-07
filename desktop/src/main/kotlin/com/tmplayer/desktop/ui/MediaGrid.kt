@@ -68,9 +68,7 @@ import androidx.compose.material3.CircularProgressIndicator
 import com.tmplayer.ui.components.TmDropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.selected
@@ -168,6 +166,8 @@ import com.tmplayer.ui.theme.Motion
 import com.tmplayer.ui.theme.Scrims
 import com.tmplayer.ui.theme.rememberReducedMotion
 import com.tmplayer.ui.components.PosterArt
+import com.tmplayer.ui.components.PressOutlinedButton
+import com.tmplayer.ui.components.PressIconButton
 import androidx.compose.material3.Button
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.verticalScroll
@@ -498,12 +498,12 @@ fun MediaGridPage(state: ShellState, chat: ChatSummary) {
                                         color = Tone.muted,
                                     )
                                     if (filterPaused) {
-                                        OutlinedButton(onClick = { filterPaused = false }) { Text(s.gridFilterAgain) }
+                                        PressOutlinedButton(onClick = { filterPaused = false }) { Text(s.gridFilterAgain) }
                                     } else {
-                                        if (hidden > 0) OutlinedButton(onClick = { filterPaused = true }) { Text(s.gridFilterShowThem) }
-                                        if (keepLooking) OutlinedButton(onClick = { autoPages = 0; model.loadMore() }) { Text(s.commonKeepLooking) }
+                                        if (hidden > 0) PressOutlinedButton(onClick = { filterPaused = true }) { Text(s.gridFilterShowThem) }
+                                        if (keepLooking) PressOutlinedButton(onClick = { autoPages = 0; model.loadMore() }) { Text(s.commonKeepLooking) }
                                     }
-                                    OutlinedButton(onClick = clearFilter) { Text(s.gridFilterClear) }
+                                    PressOutlinedButton(onClick = clearFilter) { Text(s.gridFilterClear) }
                                 }
                             }
                             if (sortedLoaded) {
@@ -543,7 +543,7 @@ fun MediaGridPage(state: ShellState, chat: ChatSummary) {
                                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.Center, verticalAlignment = Alignment.CenterVertically) {
                                     Text(s.gridMoreFailed, color = Tone.muted)
                                     Spacer(Modifier.width(12.dp))
-                                    OutlinedButton(onClick = model::retryMore) { Text(s.commonTryAgain) }
+                                    PressOutlinedButton(onClick = model::retryMore) { Text(s.commonTryAgain) }
                                 }
                             }
                             // A search that read only the newest part of the chat says so, with Keep looking.
@@ -553,7 +553,7 @@ fun MediaGridPage(state: ShellState, chat: ChatSummary) {
                                     Text(note, color = Tone.muted)
                                     if (content.canSearchDeeper) {
                                         Spacer(Modifier.width(12.dp))
-                                        OutlinedButton(onClick = model::searchDeeper) { Text(s.commonKeepLooking) }
+                                        PressOutlinedButton(onClick = model::searchDeeper) { Text(s.commonKeepLooking) }
                                     }
                                 }
                             }
@@ -674,7 +674,7 @@ internal fun SmallHiddenFooter(count: Int, exact: Boolean, onShow: () -> Unit) {
     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.Center, verticalAlignment = Alignment.CenterVertically) {
         Text(if (exact) s.gridSmallHidden(count) else s.gridSmallHiddenSome, color = Tone.muted)
         Spacer(Modifier.width(12.dp))
-        OutlinedButton(onClick = onShow) { Text(s.gridFilterShowThem) }
+        PressOutlinedButton(onClick = onShow) { Text(s.gridFilterShowThem) }
     }
 }
 
@@ -886,8 +886,8 @@ fun ContinuePage(state: ShellState, tabs: @Composable () -> Unit = {}) {
             HistoryTab.Continue.blurb,
             actions = {
                 if (!records.isNullOrEmpty()) {
-                    if (!selection.active) OutlinedButton(onClick = { selection.start() }) { Text(s.browseSelect) }
-                    OutlinedButton(onClick = clearAll) { Text(s.browseClearHistory) }
+                    if (!selection.active) PressOutlinedButton(onClick = { selection.start() }) { Text(s.browseSelect) }
+                    PressOutlinedButton(onClick = clearAll) { Text(s.browseClearHistory) }
                 }
             },
         )
@@ -1434,7 +1434,7 @@ internal fun Poster(
                 }
                 Box(Modifier.align(Alignment.TopEnd)) {
                     BarTooltip(s.commonMore, null) {
-                        IconButton(onClick = { openMenu() }) {
+                        PressIconButton(onClick = { openMenu() }) {
                             Icon(TmIcons.MoreVert, contentDescription = s.commonMore, tint = Color.White)
                         }
                     }
@@ -1672,7 +1672,7 @@ private fun SponsoredCard(ad: SponsoredItem, model: MediaListViewModel) {
                 Text(ad.text, style = MaterialTheme.typography.bodyMedium, maxLines = 2, overflow = TextOverflow.Ellipsis)
             }
             if (ad.sponsorUrl.isNotBlank()) {
-                OutlinedButton(onClick = {
+                PressOutlinedButton(onClick = {
                     model.clickSponsored(ad, media = false, onSuccess = {
                         OpenExternal.browse(ad.sponsorUrl)
                     }, onFailure = toast)

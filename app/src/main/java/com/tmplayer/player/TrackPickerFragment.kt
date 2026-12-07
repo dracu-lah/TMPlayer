@@ -30,7 +30,6 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.material3.Icon as M3Icon
 import androidx.compose.material3.MaterialTheme as M3Theme
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.SegmentedButton
 import androidx.compose.material3.SegmentedButtonDefaults
 import androidx.compose.material3.SingleChoiceSegmentedButtonRow
@@ -93,6 +92,7 @@ import com.tmplayer.ui.components.ChoiceSheet
 import com.tmplayer.ui.components.FocusOnOpen
 import com.tmplayer.ui.components.LocalChoiceWide
 import com.tmplayer.ui.components.isTouch
+import com.tmplayer.ui.components.PressOutlinedButton
 import com.tmplayer.ui.icons.TmIcons
 import com.tmplayer.ui.theme.Corner
 import com.tmplayer.ui.theme.TMPlayerTheme
@@ -859,7 +859,7 @@ class TrackPickerFragment : Fragment() {
                 // At least 48 dp rather than exactly, and the word a step smaller when it has to be:
                 // at a large font it was cut in half (R8).
                 val earlier = rememberHoldSource { nudge(-PlayerActivity.LONG_DELAY_STEPS) }
-                OutlinedButton(onClick = { if (!earlier.consumeHold()) nudge(-1) }, interactionSource = earlier.source, modifier = Modifier.weight(1f).heightIn(min = 48.dp), contentPadding = STEP_PADDING) {
+                PressOutlinedButton(onClick = { if (!earlier.consumeHold()) nudge(-1) }, interactionSource = earlier.source, modifier = Modifier.weight(1f).heightIn(min = 48.dp), contentPadding = STEP_PADDING) {
                     M3Icon(TmIcons.ChevronLeft, contentDescription = null)
                     Spacer(Modifier.width(4.dp))
                     FitText(L.tracksEarlier, M3Theme.typography.labelLarge)
@@ -875,7 +875,7 @@ class TrackPickerFragment : Fragment() {
                     }
                 }
                 val later = rememberHoldSource { nudge(PlayerActivity.LONG_DELAY_STEPS) }
-                OutlinedButton(onClick = { if (!later.consumeHold()) nudge(1) }, interactionSource = later.source, modifier = Modifier.weight(1f).heightIn(min = 48.dp), contentPadding = STEP_PADDING) {
+                PressOutlinedButton(onClick = { if (!later.consumeHold()) nudge(1) }, interactionSource = later.source, modifier = Modifier.weight(1f).heightIn(min = 48.dp), contentPadding = STEP_PADDING) {
                     FitText(L.tracksLater, M3Theme.typography.labelLarge)
                     Spacer(Modifier.width(4.dp))
                     M3Icon(TmIcons.ChevronRight, contentDescription = null)

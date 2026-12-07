@@ -14,7 +14,6 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -51,6 +50,7 @@ import androidx.compose.ui.window.DialogProperties
 import com.tmplayer.data.StorageRelocationPlan
 import com.tmplayer.online.TrailerRules
 import com.tmplayer.ui.components.TmAlertDialog
+import com.tmplayer.ui.components.PressIconButton
 import com.tmplayer.ui.i18n.LocalStrings
 import com.tmplayer.ui.icons.TmIcons
 import com.tmplayer.ui.theme.Floating
@@ -208,7 +208,7 @@ internal fun TrailerSheet(trailers: DesktopTrailers, video: @Composable (Trailer
                 Row(Modifier.fillMaxWidth().padding(start = 20.dp, end = 8.dp, top = 6.dp, bottom = 6.dp), verticalAlignment = Alignment.CenterVertically) {
                     Text(s.trailerTitle, style = MaterialTheme.typography.titleMedium, color = Tone.text, modifier = Modifier.weight(1f))
                     com.tmplayer.ui.components.IconTip(s.trailerClose, side = com.tmplayer.ui.components.TipSide.Below) {
-                        IconButton(onClick = trailers::close) { Icon(TmIcons.Close, contentDescription = s.trailerClose, tint = Tone.text) }
+                        PressIconButton(onClick = trailers::close) { Icon(TmIcons.Close, contentDescription = s.trailerClose, tint = Tone.text) }
                     }
                 }
                 Box(Modifier.fillMaxWidth().aspectRatio(16f / 9f).background(Color.Black), contentAlignment = Alignment.Center) {

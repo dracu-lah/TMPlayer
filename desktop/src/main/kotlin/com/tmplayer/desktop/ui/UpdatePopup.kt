@@ -6,7 +6,6 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
-import androidx.compose.material3.Button
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -35,6 +34,7 @@ import com.tmplayer.platform.Background
 import com.tmplayer.player.StreamStats
 import com.tmplayer.ui.components.UpdateCard
 import com.tmplayer.ui.components.UpdateCardProgress
+import com.tmplayer.ui.components.PressButton
 import com.tmplayer.ui.i18n.LocalStrings
 import com.tmplayer.ui.theme.Tone
 import com.tmplayer.ui.theme.floatingSurface
@@ -170,7 +170,7 @@ fun UpdatePopup(
                         Spacer(Modifier.weight(1f))
                         TextButton(onClick = onClose) { Text(s.updateLaterShort) }
                         Spacer(Modifier.width(8.dp))
-                        Button(onClick = onRestart) { Text(s.updateRestartNow) }
+                        PressButton(onClick = onRestart) { Text(s.updateRestartNow) }
                     }
                     // The download goes on with the popup closed; the item reopens it.
                     busy -> {
@@ -183,11 +183,11 @@ fun UpdatePopup(
                         TextButton(onClick = onLater) { Text(UpdateWords.LATER) }
                         Spacer(Modifier.width(8.dp))
                         if (canUpdate) {
-                            Button(onClick = onUpdate) {
+                            PressButton(onClick = onUpdate) {
                                 Text(if (progress is UpdateProgress.Failed) UpdateWords.TRY_AGAIN else UpdateWords.UPDATE_NOW)
                             }
                         } else {
-                            Button(onClick = onOpenPage) { Text(UpdateWords.OPEN_RELEASE_PAGE) }
+                            PressButton(onClick = onOpenPage) { Text(UpdateWords.OPEN_RELEASE_PAGE) }
                         }
                     }
                 }

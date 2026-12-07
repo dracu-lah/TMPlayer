@@ -4,7 +4,6 @@ import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.padding
-import androidx.compose.material3.Button
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -37,6 +36,7 @@ import com.tmplayer.ui.i18n.LocalStrings
 import com.tmplayer.ui.theme.Tone
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.launch
+import com.tmplayer.ui.components.PressButton
 
 /**
  * History's removals on the desktop (Remove from history, Clear history, Remove from Watch later),
@@ -113,7 +113,7 @@ internal fun HistorySelectionBar(
                 Text(if (all) s.browseSelectNone else s.browseSelectAll)
             }
             TextButton(onClick = { selection.clear() }) { Text(s.commonDone) }
-            Button(onClick = onRemove, enabled = count > 0) { Text(s.browseRemoveCount(count)) }
+            PressButton(onClick = onRemove, enabled = count > 0) { Text(s.browseRemoveCount(count)) }
         }
     }
 }

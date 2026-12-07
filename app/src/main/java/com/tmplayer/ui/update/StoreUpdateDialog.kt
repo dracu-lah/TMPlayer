@@ -11,7 +11,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.systemBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
-import androidx.compose.material3.Button
 import androidx.compose.material3.Text as M3Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -51,6 +50,7 @@ import com.tmplayer.ui.components.UpdateCard
 import com.tmplayer.ui.components.UpdateCardProgress
 import com.tmplayer.ui.components.isTouch
 import com.tmplayer.ui.components.paneAction
+import com.tmplayer.ui.components.PressButton
 import com.tmplayer.ui.theme.Tone
 import com.tmplayer.ui.theme.floatingSurface
 import kotlinx.coroutines.launch
@@ -279,7 +279,7 @@ internal fun TouchStoreUpdateDialog(model: StoreDialogModel, act: (StoreAction) 
         ) {
             Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
                 model.primary?.let { primary ->
-                    Button(
+                    PressButton(
                         onClick = { act(primary) },
                         enabled = !model.checking,
                         modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp),

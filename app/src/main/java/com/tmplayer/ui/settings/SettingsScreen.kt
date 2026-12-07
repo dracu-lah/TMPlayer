@@ -63,7 +63,6 @@ import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon as M3Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.ListItem
 import androidx.compose.material3.ListItemDefaults
 import androidx.compose.material3.MaterialTheme as M3Theme
@@ -199,6 +198,8 @@ import com.tmplayer.ui.onboarding.SetupChoicesList
 import com.tmplayer.ui.onboarding.SetupPlace
 import com.tmplayer.ui.onboarding.SetupStep
 import com.tmplayer.ui.components.rememberToast
+import com.tmplayer.ui.components.PressIconButton
+import com.tmplayer.ui.components.PressButton
 import com.tmplayer.ui.i18n.LocalStrings
 import com.tmplayer.ui.i18n.languageRowDetail
 import com.tmplayer.ui.theme.Corner
@@ -3139,7 +3140,7 @@ fun SettingsScreen(
                                     verticalAlignment = Alignment.CenterVertically,
                                 ) {
                                     com.tmplayer.ui.components.IconTip(s.aboutBackToSettings, side = com.tmplayer.ui.components.TipSide.Below) {
-                                        IconButton(onClick = { closePage() }) {
+                                        PressIconButton(onClick = { closePage() }) {
                                             M3Icon(TmIcons.ArrowBack, contentDescription = s.aboutBackToSettings)
                                         }
                                     }
@@ -3806,12 +3807,12 @@ internal fun StepperRow(
             trailingContent = {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     com.tmplayer.ui.components.IconTip(s.settingsStepDown) {
-                        IconButton(onClick = { step(); onStep(-1) }, enabled = canDecrease) {
+                        PressIconButton(onClick = { step(); onStep(-1) }, enabled = canDecrease) {
                             M3Icon(TmIcons.ChevronDown, contentDescription = s.settingsStepDown)
                         }
                     }
                     com.tmplayer.ui.components.IconTip(s.settingsStepUp) {
-                        IconButton(onClick = { step(); onStep(1) }, enabled = canIncrease) {
+                        PressIconButton(onClick = { step(); onStep(1) }, enabled = canIncrease) {
                             M3Icon(TmIcons.ChevronUp, contentDescription = s.settingsStepUp)
                         }
                     }
@@ -3986,7 +3987,7 @@ private fun SignOutButton(label: String, onClick: () -> Unit) {
         return
     }
     Box(Modifier.seekable(label).fillMaxWidth().padding(top = 12.dp, bottom = 12.dp)) {
-        androidx.compose.material3.Button(
+        PressButton(
             onClick = onClick,
             modifier = Modifier.fillMaxWidth().height(48.dp),
             colors = androidx.compose.material3.ButtonDefaults.buttonColors(

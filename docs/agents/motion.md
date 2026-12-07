@@ -1,7 +1,7 @@
 # Motion, skeletons and layout tokens
 
 The single copy of the rules for how TMPlayer moves, waits and lines up (UX polish run, 2026-12-06).
-Code: `ui/src/shared/kotlin/com/tmplayer/ui/theme/` (`Motion.kt`, `MotionModifiers.kt`, `Tokens.kt`,
+Code: `ui/src/shared/kotlin/com/tmplayer/ui/theme/` (`Motion.kt`, `Tokens.kt`,
 `Tone.kt`, `Palette.kt`), `ui/.../components/Skeleton.kt` and `SkeletonShapes.kt`; the web app has the
 same figures as CSS custom properties at the top of `webapp/src/styles.css`. Pictures of the skeletons
 per form factor: `design/ux-system/index.html`.
@@ -31,16 +31,21 @@ per form factor: `design/ux-system/index.html`.
 - **Television.** Minimal: focus scale and ring, page fades only when allowed, a still shimmer always
   (`Motion.television`). No hover or touch-only motion.
 
-## Modifiers (`MotionModifiers.kt`)
+## Press and entrance (`ui/.../components/Micro.kt`, `PressButtons.kt`)
 
-| Modifier | What | Where |
+One system, no second copy (MI5, 2026-12-08: the three unused helpers `pressFeedback`, `enterFade` and
+the `focusScale` modifier were deleted; the television's focus scale is the `focusScale` property of
+`FocusStyle`).
+
+| What | Feel | Where |
 | --- | --- | --- |
-| `pressFeedback(interactionSource, shape, overlay)` | scale `Motion.PressScale` 0.97 over 100 ms and a tonal layer (`Tone.pressOverlay`, 10 %) | phone, tablet, desktop; no-op on a TV. Pass `overlay = false` where the clickable already draws a ripple |
-| `rememberEnterOnce(key)` + `enterFade(once, index)` | fade in and rise 8 dp over 200 ms, staggered 25 ms per item, only the first 5 stagger | only on a screen's first composition (the `EnterOnce` closes after 300 ms); never on scroll, paging or return; remembered across rotation |
-| `focusScale(focused, shape, ring, fill)` | grows to the device's `focusScale` (TV `FocusStyle.TvScale` 1.04, desktop 1.05) over 100 ms with the existing ring (`focusRingColor()` / `focusDrawn`) | TV and keyboard focus; the scale stays 1 when motion is not allowed, the ring stays |
+| `Modifier.pressScale(interactions, depth)` | sinks to `depth` over `Motion.Fast` 100 ms, comes back on `Micro.release()` (critically damped, no bounce); the ripple stays | pills (filled, tonal, outlined buttons) `Micro.PillPressScale` 0.97, round icon buttons `Micro.PressScale` 0.92. Phone, tablet, desktop; nothing on a TV (`LocalFocusStyle.tv`) and nothing when `rememberMotionAllowed()` is false |
+| `PressButton`, `PressTonalButton`, `PressOutlinedButton`, `PressIconButton` | Material's own button with `pressScale` on its interaction source; same parameters as Material's | every native button: `TmButton`, `TmSecondaryButton`, the desktop's dialogs, rows and icon buttons. Use these, never a bare Material `Button`, `OutlinedButton`, `FilledTonalButton` or `IconButton` |
+| `Modifier.riseIn(index, enabled)` | a block fades in and rises 12 dp over 200 ms, 40 ms per index (most 6) | a page's blocks on first composition; nothing with less motion or on a TV |
+| `Modifier.jumpTarget(target)` (`JumpTarget.kt`) | the row a Settings search or an "Also in" link landed on wears a 2 dp accent ring for 1.5 s (`FoundRing`), the last 200 ms fading; with Reduce motion it stays full and goes at once. The web's `.set-found` | phone, tablet, desktop; none on a TV, whose focus ring already marks the row |
 
-All three read their animated value in the layer or draw phase, so a frame of motion composes
-nothing (HX76).
+Only a graphics layer scales, so a button's layout and every screenshot of it stay as Material draws them.
+The web press (`.btn:active`) is the same 0.97 over 100 ms with no bounce.
 
 ## Loading: cache first, skeleton second, words third
 

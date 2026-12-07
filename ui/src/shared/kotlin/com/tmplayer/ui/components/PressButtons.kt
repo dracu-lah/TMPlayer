@@ -1,0 +1,139 @@
+package com.tmplayer.ui.components
+
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.RowScope
+import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonColors
+import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.ButtonElevation
+import androidx.compose.material3.FilledTonalButton
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.IconButtonColors
+import androidx.compose.material3.IconButtonDefaults
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Shape
+
+/*
+ * The native buttons with the one press feel (MI5, owner 2026-12-08): Material's own filled, tonal
+ * and outlined button sink to [Micro.PillPressScale] (0.97) over 100 ms and a round icon button to
+ * [Micro.PressScale] (0.92), with no bounce and the ripple kept. The scale is [pressScale], so it is
+ * off on a television and where motion is not allowed, and it is a graphics layer only: the button's
+ * layout, and so every screenshot of it, is the same as Material's.
+ *
+ * Same parameters and defaults as Material's, so a call site changes its name and nothing more.
+ * Pass [interactionSource] where the caller reads it too (a keyboard ring); it is made here
+ * otherwise.
+ */
+
+/** [Button] that sinks under a press. */
+@Composable
+fun PressButton(
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+    enabled: Boolean = true,
+    shape: Shape = ButtonDefaults.shape,
+    colors: ButtonColors = ButtonDefaults.buttonColors(),
+    elevation: ButtonElevation? = ButtonDefaults.buttonElevation(),
+    border: BorderStroke? = null,
+    contentPadding: PaddingValues = ButtonDefaults.ContentPadding,
+    interactionSource: MutableInteractionSource? = null,
+    content: @Composable RowScope.() -> Unit,
+) {
+    val source = interactionSource ?: remember { MutableInteractionSource() }
+    Button(
+        onClick = onClick,
+        modifier = modifier.pressScale(source, Micro.PillPressScale),
+        enabled = enabled,
+        shape = shape,
+        colors = colors,
+        elevation = elevation,
+        border = border,
+        contentPadding = contentPadding,
+        interactionSource = source,
+        content = content,
+    )
+}
+
+/** [FilledTonalButton] that sinks under a press. */
+@Composable
+fun PressTonalButton(
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+    enabled: Boolean = true,
+    shape: Shape = ButtonDefaults.filledTonalShape,
+    colors: ButtonColors = ButtonDefaults.filledTonalButtonColors(),
+    elevation: ButtonElevation? = ButtonDefaults.filledTonalButtonElevation(),
+    border: BorderStroke? = null,
+    contentPadding: PaddingValues = ButtonDefaults.ContentPadding,
+    interactionSource: MutableInteractionSource? = null,
+    content: @Composable RowScope.() -> Unit,
+) {
+    val source = interactionSource ?: remember { MutableInteractionSource() }
+    FilledTonalButton(
+        onClick = onClick,
+        modifier = modifier.pressScale(source, Micro.PillPressScale),
+        enabled = enabled,
+        shape = shape,
+        colors = colors,
+        elevation = elevation,
+        border = border,
+        contentPadding = contentPadding,
+        interactionSource = source,
+        content = content,
+    )
+}
+
+/** [OutlinedButton] that sinks under a press. */
+@Composable
+fun PressOutlinedButton(
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+    enabled: Boolean = true,
+    shape: Shape = ButtonDefaults.outlinedShape,
+    colors: ButtonColors = ButtonDefaults.outlinedButtonColors(),
+    elevation: ButtonElevation? = null,
+    border: BorderStroke? = ButtonDefaults.outlinedButtonBorder(enabled),
+    contentPadding: PaddingValues = ButtonDefaults.ContentPadding,
+    interactionSource: MutableInteractionSource? = null,
+    content: @Composable RowScope.() -> Unit,
+) {
+    val source = interactionSource ?: remember { MutableInteractionSource() }
+    OutlinedButton(
+        onClick = onClick,
+        modifier = modifier.pressScale(source, Micro.PillPressScale),
+        enabled = enabled,
+        shape = shape,
+        colors = colors,
+        elevation = elevation,
+        border = border,
+        contentPadding = contentPadding,
+        interactionSource = source,
+        content = content,
+    )
+}
+
+/** [IconButton] that sinks under a press, deeper than a pill ([Micro.PressScale]). */
+@Composable
+fun PressIconButton(
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+    enabled: Boolean = true,
+    colors: IconButtonColors = IconButtonDefaults.iconButtonColors(),
+    interactionSource: MutableInteractionSource? = null,
+    content: @Composable () -> Unit,
+) {
+    val source = interactionSource ?: remember { MutableInteractionSource() }
+    IconButton(
+        onClick = onClick,
+        modifier = modifier.pressScale(source, Micro.PressScale),
+        enabled = enabled,
+        colors = colors,
+        interactionSource = source,
+        content = content,
+    )
+}

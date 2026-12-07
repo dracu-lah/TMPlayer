@@ -13,9 +13,7 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -30,6 +28,8 @@ import com.tmplayer.desktop.os.OpenExternal
 import com.tmplayer.i18n.L
 import com.tmplayer.ui.about.About
 import com.tmplayer.ui.components.liveMessage
+import com.tmplayer.ui.components.PressOutlinedButton
+import com.tmplayer.ui.components.PressIconButton
 import androidx.compose.ui.platform.testTag
 import com.tmplayer.ui.i18n.LocalStrings
 import com.tmplayer.ui.icons.TmIcons
@@ -63,7 +63,7 @@ internal fun SubPageTitle(title: String, backLabel: String, onBack: () -> Unit) 
     ) {
         val interactions = remember { MutableInteractionSource() }
         BarTooltip(backLabel, "Esc", below = true) {
-            IconButton(
+            PressIconButton(
                 onClick = onBack,
                 interactionSource = interactions,
                 modifier = Modifier.keyboardRing(interactions, CircleShape),
@@ -163,7 +163,7 @@ private fun Links(version: String, supporter: Boolean, onRead: () -> Unit) {
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     CoffeeButton(onClick = { OpenExternal.browse(About.COFFEE) })
-                    OutlinedButton(onClick = { OpenExternal.browse(About.SPONSORS) }) { Text(s.supportSponsorGithub) }
+                    PressOutlinedButton(onClick = { OpenExternal.browse(About.SPONSORS) }) { Text(s.supportSponsorGithub) }
                 }
             }
             // The notices lead the first group: they are read here, not in a browser.

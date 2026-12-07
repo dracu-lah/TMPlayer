@@ -99,6 +99,7 @@ import com.tmplayer.ui.components.LocalBottomChrome
 import com.tmplayer.ui.components.toastFloor
 import com.tmplayer.ui.components.captionStyle
 import com.tmplayer.ui.components.pressScale
+import com.tmplayer.ui.components.PressIconButton
 import com.tmplayer.ui.i18n.LocalStrings
 import com.tmplayer.ui.icons.TmIcons
 import com.tmplayer.ui.nav.BackHandler
@@ -607,7 +608,7 @@ internal fun TipIconButton(
     tint: Color = Color.Unspecified,
 ) {
     BarTooltip(label, shortcut, below = true) {
-        androidx.compose.material3.IconButton(onClick = onClick, enabled = enabled) {
+        PressIconButton(onClick = onClick, enabled = enabled) {
             Icon(icon, contentDescription = label, tint = if (tint == Color.Unspecified) androidx.compose.material3.LocalContentColor.current else tint)
         }
     }
