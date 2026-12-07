@@ -1,11 +1,11 @@
 import { createResource, createSignal, onMount, Show } from 'solid-js'
-import { TranslateIcon } from '@hugeicons/core-free-icons'
+import { Image02Icon, TranslateIcon } from '@hugeicons/core-free-icons'
 import { settings, setSetting } from '../../store'
 import { api } from '../../tg/rpc'
 import { t } from '../../i18n'
 import { stateLine } from '../../msoneFlag'
 import { health, knownHealth, type Health } from '../../player/msone'
-import { ActionRow, Choices, TvPanel } from '../../ui/SettingsParts'
+import { ActionRow, Choices, ToggleRow, TvPanel, TvSwitch } from '../../ui/SettingsParts'
 import { removeSubmaker, setSubmakerBase, submakerSet } from '../../submakerBase'
 import { showToast } from '../../ui/Toast'
 import { rowDomId } from '../SettingsFind'
@@ -16,7 +16,32 @@ export function Playback() {
             <div class="set-card set-blocks">
                 <Rewind />
             </div>
+            <div class="set-card">
+                <ToggleRow
+                    id="preview_pictures"
+                    icon={Image02Icon}
+                    title={t('settings.trickplay')}
+                    subtitle={settings().previewPictures ? t('settings.trickplay_on') : t('settings.trickplay_off')}
+                    on={settings().previewPictures}
+                    onChange={(on) => setSetting('previewPictures', on)}
+                />
+            </div>
         </>
+    )
+}
+
+/** Preview pictures on the TV layout: Telegram's storyboard only there, so its line says so. */
+export function TvPreviewPictures() {
+    return (
+        <TvSwitch
+            id="preview-pictures"
+            row="preview_pictures"
+            title={t('settings.trickplay')}
+            on={settings().previewPictures}
+            onText={t('settings.trickplay_low_memory')}
+            offText={t('settings.trickplay_off')}
+            onPick={(on) => setSetting('previewPictures', on)}
+        />
     )
 }
 

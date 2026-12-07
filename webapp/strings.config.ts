@@ -680,6 +680,11 @@ export const PAGE_STRINGS = [
     'settings.signed_in_as',
     'settings.signing_out',
     'settings.theme',
+    // Preview pictures (the apps' Trickplay switch): its row on the Playback page and the TV's.
+    'settings.trickplay',
+    'settings.trickplay_low_memory',
+    'settings.trickplay_off',
+    'settings.trickplay_on',
     'sleep.hours_minutes',
     'sleep.minutes_left',
     'subtitles.bars_note',

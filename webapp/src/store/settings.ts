@@ -46,6 +46,8 @@ export interface Settings {
     videoLayout: 'posters' | 'details'
     /** The order of Home's rows (the apps' HomeOrder): row keys, comma separated; empty is Home's own order. */
     homeOrder: string
+    /** Preview pictures (the apps' Trickplay switch, owner 2026-12-08), on by default: frames over the seek bar and a tile's storyboard on hover or focus. Off, the bar shows the time alone and no storyboard is read. */
+    previewPictures: boolean
 }
 
 const MB = 1024 * 1024
@@ -71,6 +73,7 @@ export const DEFAULTS: Settings = {
     groupVersions: true,
     videoLayout: 'posters',
     homeOrder: '',
+    previewPictures: true,
 }
 
 const THEME_KEY = 'tmplayer-theme'

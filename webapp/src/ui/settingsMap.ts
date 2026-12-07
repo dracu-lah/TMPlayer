@@ -79,6 +79,8 @@ const defs: MapRow[] = [
     { id: 'sign_out', page: null, core: true, title: 'settings.sign_out' },
 
     { id: 'resume_rewind', page: 'playback', core: true, title: 'settings.resume_rewind' },
+    // The apps' Trickplay switch has no SettingsMap row, so the web's own word match finds it.
+    { id: 'preview_pictures', page: 'playback', core: false, title: 'settings.trickplay', details: ['settings.trickplay_on', 'settings.trickplay_off'] },
 
     { id: 'subtitle_style', page: 'subtitles', core: true, title: 'settings.subtitle_style' },
     { id: 'msone', page: 'subtitles', core: true, title: 'msone.title', shown: (c) => c.msone },

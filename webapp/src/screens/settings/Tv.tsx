@@ -15,7 +15,7 @@ import { AboutNews, rowDomId } from '../SettingsFind'
 import { HOME_SWITCHES, HomeOrder } from './Home'
 import { SizeLimitsTv } from './SizeLimits'
 import { LanguageBlock } from './Language'
-import { Rewind, TvMsone } from './Playback'
+import { Rewind, TvMsone, TvPreviewPictures } from './Playback'
 import { SignOut } from './SignOut'
 import { VersionFooter } from '../../ui/VersionFooter'
 import { ProfileMenuButton, RemoveAllButton } from '../../ui/Profiles'
@@ -149,6 +149,7 @@ export function TvSettings() {
                         <TvPanel title="" id="rewind-panel">
                             <Rewind />
                         </TvPanel>
+                        <TvPreviewPictures />
                     </Match>
                     <Match when={page() === 'subtitles'}>
                         <Show when={msoneOn()} fallback={<p class="muted small">{t('settings.subtitle_style')}</p>}>

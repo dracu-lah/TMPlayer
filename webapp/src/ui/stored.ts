@@ -38,6 +38,8 @@ const SETTINGS = {
     videoLayout: z.enum(['posters', 'details']),
     // The order of Home's rows (HomeOrder.kt) is text; anything else, or an absurd length, is no order.
     homeOrder: z.string().check(z.maxLength(100_000)),
+    // Preview pictures over the seek bar and on tiles (the apps' Trickplay switch, on by default).
+    previewPictures: z.boolean(),
 }
 type SettingsFields = { [K in keyof typeof SETTINGS]: z.infer<(typeof SETTINGS)[K]> }
 
