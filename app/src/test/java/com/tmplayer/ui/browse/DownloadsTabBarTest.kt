@@ -44,6 +44,13 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
 import java.io.File
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.material3.Text
+import androidx.compose.ui.test.getUnclippedBoundsInRoot
+import androidx.compose.ui.unit.dp
+import com.tmplayer.ui.connect.OfflineBanner
+import com.tmplayer.ui.theme.Motion
 
 /**
  * Downloads as a place of its own on the phone (R2): the floating bar's four places (Home, Chats,
@@ -287,5 +294,117 @@ class DownloadsTabBarTest {
         // Search stands between them as a button, not a place, so Downloads is the fourth slot.
         assertEquals(3, barHighlightIndex(TouchDestination.Downloads))
         assertNull(barHighlightIndex(null))
+    }
+
+    // Moved from OfflineBannerBarTest: same tests, same assertions.
+    /**
+     * The offline banner and the floating tab bar (R4, Raju 9.1): the banner stands above the bar and
+     * never over it, so a tap on Chats while it shows still reaches Chats, at the normal font size and
+     * at 2.0, and the banner's own buttons work.
+     */
+
+    @After
+    fun offlineBannerBarTearDown() {
+        FormFactor.override(false)
+        Motion.reduced = false
+    }
+
+    private var chats = 0
+
+    private var searched = 0
+
+    private var retried = 0
+
+    private var downloads = 0
+
+    private val offlineBannerBarNav = TouchNav(
+        account = null, favoriteCount = 0, downloadCount = 0, updateVersion = null,
+        onHome = {}, onChats = { chats++ }, onSearch = { searched++ }, onSettings = {}, onFavourites = {},
+        onDownloads = { downloads++ }, onHistory = {}, onUpdate = {},
+
+    )
+
+    private fun offlineBannerBarShow(fontScale: Float, bannerUp: Boolean = true) {
+        FormFactor.override(false)
+        Motion.reduced = true
+        val chrome = TouchChrome()
+        rule.setContent {
+            val base = LocalDensity.current
+            CompositionLocalProvider(LocalDensity provides Density(base.density, fontScale)) {
+                TMPlayerTheme {
+                    Box(Modifier.fillMaxSize().background(Tone.background)) {
+                        TouchNavHost(
+                            offlineBannerBarNav, chrome, "home",
+                            bannerShown = bannerUp,
+                            banner = { OfflineBanner(onOpenDownloads = { downloads++ }) },
+                        ) {
+                            CompositionLocalProvider(LocalTouchPageKey provides "home") {
+                                TouchPage(TouchPageSpec(current = TouchDestination.Home))
+                                LazyColumn(Modifier.fillMaxSize()) { items(40) { Text("Row $it", Modifier.padding(16.dp)) } }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        rule.waitForIdle()
+    }
+
+    @Test
+    @Config(sdk = [35], qualifiers = "w411dp-h891dp-port-night-xhdpi")
+    fun `a tap on Chats reaches Chats while the offline banner shows`() {
+        offlineBannerBarShow(1f)
+        rule.onNodeWithText(L.stateOffline).assertIsDisplayed()
+        rule.onNodeWithText(L.browseTabChats).assertIsDisplayed().performClick()
+        assertEquals(1, chats)
+        // The bar's other buttons answer too: Search is not under the banner either.
+        rule.onNodeWithText(L.commonSearch).performClick()
+        assertEquals(1, searched)
+    }
+
+    @Test
+    @Config(sdk = [35], qualifiers = "w411dp-h891dp-port-night-xhdpi")
+    fun `the banner stands above the bar, not over it`() {
+        offlineBannerBarShow(1f)
+        val banner = rule.onNodeWithText(L.commonRetry).getUnclippedBoundsInRoot()
+        val chatsButton = rule.onNodeWithText(L.browseTabChats).getUnclippedBoundsInRoot()
+        assertTrue("Try again ends above the bar's captions: $banner vs $chatsButton", banner.bottom <= chatsButton.top)
+    }
+
+    @Test
+    @Config(sdk = [35], qualifiers = "w411dp-h891dp-port-night-xhdpi")
+    fun `the banner's buttons work`() {
+        offlineBannerBarShow(1f)
+        // "Downloads" is on the banner and, since R2, on the bar as a place: the banner's stands above.
+        val words = rule.onAllNodesWithText(L.downloadsTitle)
+        assertEquals(2, words.fetchSemanticsNodes().size)
+        val banners = (0..1).minBy { words[it].fetchSemanticsNode().boundsInRoot.top }
+        words[banners].performClick()
+        assertEquals(1, downloads)
+        // The bar's own button asks for the page too, and is not the banner's.
+        words[1 - banners].performClick()
+        assertEquals(2, downloads)
+        rule.onNodeWithText(L.commonRetry).assertIsDisplayed()
+    }
+
+    @Test
+    @Config(sdk = [35], qualifiers = "w411dp-h891dp-port-night-xhdpi")
+    fun `at 2 point 0 font the banner still stands above a tappable bar`() {
+        offlineBannerBarShow(2f)
+        rule.onNodeWithText(L.stateOffline).assertIsDisplayed()
+        val banner = rule.onNodeWithText(L.commonRetry).getUnclippedBoundsInRoot()
+        val chatsButton = rule.onNodeWithContentDescription(L.browseTabChats).getUnclippedBoundsInRoot()
+        assertTrue("$banner vs $chatsButton", banner.bottom <= chatsButton.top)
+        rule.onNodeWithContentDescription(L.browseTabChats).performClick()
+        assertEquals(1, chats)
+    }
+
+    @Test
+    @Config(sdk = [35], qualifiers = "w411dp-h891dp-port-night-xhdpi")
+    fun `without the banner nothing is reserved for it`() {
+        offlineBannerBarShow(1f, bannerUp = false)
+        rule.onNodeWithText(L.stateOffline).assertDoesNotExist()
+        rule.onNodeWithText(L.browseTabChats).performClick()
+        assertEquals(1, chats)
     }
 }
