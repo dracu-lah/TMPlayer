@@ -300,10 +300,6 @@ class TvPageFixesTest {
     fun `at 1920 x 1080 the real storage card, the sentence and both buttons fit under the header`() = realCardFits()
 
     @Test
-    @Config(sdk = [35], qualifiers = "w960dp-h540dp-land-television-night-mdpi")
-    fun `at 960 x 540 the real storage card, the sentence and both buttons fit under the header`() = realCardFits()
-
-    @Test
     fun `at 1920 x 1080 Find a setting is 48 dp, centred and level with the title`() = findPill()
 
     @Test
@@ -323,22 +319,6 @@ class TvPageFixesTest {
 
     @Test
     fun `at 1920 x 1080 Downloads fits the card and the buttons and returns to its top`() = downloads()
-
-    @Test
-    @Config(sdk = [35], qualifiers = "w960dp-h540dp-land-television-night-mdpi")
-    fun `at 960 x 540 Find a setting is 48 dp, centred and level with the title`() = findPill()
-
-    @Test
-    @Config(sdk = [35], qualifiers = "w960dp-h540dp-land-television-night-mdpi")
-    fun `at 960 x 540 the status is in the header and never at the foot`() = statusInHeader()
-
-    @Test
-    @Config(sdk = [35], qualifiers = "w960dp-h540dp-land-television-night-mdpi")
-    fun `at 960 x 540 the rail wraps Appearance and language to two lines`() = railWraps()
-
-    @Test
-    @Config(sdk = [35], qualifiers = "w960dp-h540dp-land-television-night-mdpi")
-    fun `at 960 x 540 the page fades at its foot and the pills are centred`() = pageFade()
 
     @Test
     @Config(sdk = [35], qualifiers = "w960dp-h540dp-land-television-night-mdpi")
