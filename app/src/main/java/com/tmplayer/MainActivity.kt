@@ -175,6 +175,7 @@ import com.tmplayer.ui.settings.SupportDialog
 import com.tmplayer.ui.theme.TMPlayerTheme
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.first
 import androidx.compose.runtime.snapshotFlow
@@ -661,10 +662,12 @@ class MainActivity : FragmentActivity() {
             intent.removeExtra(com.tmplayer.data.BackgroundChecks.EXTRA_OPEN_CHAT)
         }
         val asked = intent?.getStringExtra(EXTRA_OPEN) ?: return
-        // The sponsor reminder: the Buy Me a Coffee window, once the shell is free for it.
+        // The sponsor reminder: the Buy Me a Coffee window, once the shell is free for it. Any app
+        // can send this extra, so a build without the notification (Play) opens nothing; the
+        // kids lock and a PIN profile are checked again when the window would open.
         if (asked == com.tmplayer.data.BackgroundChecks.OPEN_SUPPORT) {
             intent.removeExtra(EXTRA_OPEN)
-            SupportReminder.requestOpen()
+            if (SupportReminder.mayOpenFromIntent()) SupportReminder.requestOpen()
             return
         }
         requestedScreen.value = asked
@@ -1386,6 +1389,13 @@ private fun Root() {
             // The notification was pressed: the window the viewer asked for, counted as an ask.
             delay(SUPPORT_CARD_DELAY_MS / 4)
             if (!SupportReminder.takeOpenRequest()) return@LaunchedEffect
+            // No payment screen under the kids lock or on a PIN profile; unknown counts as locked.
+            val gates = com.tmplayer.data.SponsorGates(
+                kidsLock = runCatching { com.tmplayer.data.ChatGate.awaitReady() != null }.getOrDefault(true),
+                pinProfile = runCatching { com.tmplayer.data.ProfileUnlock.activeHasPin().first() }.getOrDefault(true),
+            )
+            ensureActive()
+            if (!SupportReminder.mayOpenFromIntent(gates)) return@LaunchedEffect
             val now = System.currentTimeMillis()
             supportCounters = runCatching { settings.supportCountersNow() }.getOrNull() ?: SupportReminder.Counters()
             val _ = runCatching { settings.recordSupportAsk(now) }

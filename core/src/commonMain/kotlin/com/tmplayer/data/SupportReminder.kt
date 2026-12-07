@@ -260,6 +260,20 @@ object SupportReminder {
      */
     private val openRequest = MutableStateFlow(false)
 
+    /**
+     * Whether an intent naming the window (the notification's press, or the same extra from any
+     * other app: the activity is exported) may open it. Only where the notification itself may
+     * exist ([asking], [links] and [notify] all on, so never in the Play build), and never under
+     * the kids lock or on a PIN protected profile, the shared rule's first line
+     * ([SponsorPrompt.shouldAsk]). Audit L1, 2026-12-07.
+     */
+    fun mayOpenFromIntent(
+        gates: SponsorGates = SponsorGates(),
+        asking: Boolean = this.asking,
+        links: Boolean = this.links,
+        notify: Boolean = this.notify,
+    ): Boolean = asking && links && notify && !gates.kidsLock && !gates.pinProfile
+
     val openRequested: StateFlow<Boolean> get() = openRequest
 
     fun requestOpen() {

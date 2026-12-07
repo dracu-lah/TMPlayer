@@ -60,6 +60,23 @@ class SupportReminderTest {
     )
 
     @Test
+    @Suppress("DEPRECATION")
+    fun `an intent naming the window opens it only where the notification may exist and no lock is on`() {
+        // Audit L1: MainActivity is exported, so any app can send the extra.
+        assertTrue(SupportReminder.mayOpenFromIntent())
+        // The Play build turns all three off (App reads BuildConfig.SUPPORT_LINKS).
+        SupportReminder.enabled = false
+        assertFalse(SupportReminder.mayOpenFromIntent())
+        SupportReminder.enabled = true
+        // Each gate alone is enough to say no.
+        assertFalse(SupportReminder.mayOpenFromIntent(links = false))
+        assertFalse(SupportReminder.mayOpenFromIntent(notify = false))
+        assertFalse(SupportReminder.mayOpenFromIntent(asking = false))
+        assertFalse(SupportReminder.mayOpenFromIntent(SponsorGates(kidsLock = true)))
+        assertFalse(SupportReminder.mayOpenFromIntent(SponsorGates(pinProfile = true)))
+    }
+
+    @Test
     fun `the first window waits for five finished videos or three days of use`() {
         // Five videos on the second day: real use.
         assertTrue(SupportReminder.due(counters(days = 1, watches = 5), start))
