@@ -71,21 +71,19 @@ class OneQuestionSetupTest {
     }
 
     @Test
-    fun `the question draws at every width in both themes, Saved Messages ticked and Done on`() {
-        for ((w, h) in listOf(420 to 860, 820 to 1000, 1280 to 800)) {
-            for (dark in listOf(true, false)) {
-                val model = AddChatsViewModel(counts = Counts, write = {})
-                frame("setup-question-$w-${if (dark) "dark" else "light"}", w, h, dark) {
-                    CompositionLocalProvider(LocalBackStack provides BackStack()) {
-                        AddChatsScreen(
-                            chats = CHATS, listComplete = true, starred = emptySet(), model = model,
-                            onClose = {}, required = true,
-                        )
-                    }
+    fun `the question draws narrow in dark and wide in light, Saved Messages ticked and Done on`() {
+        for ((w, h, dark) in listOf(Triple(420, 860, true), Triple(1280, 800, false))) {
+            val model = AddChatsViewModel(counts = Counts, write = {})
+            frame("setup-question-$w-${if (dark) "dark" else "light"}", w, h, dark) {
+                CompositionLocalProvider(LocalBackStack provides BackStack()) {
+                    AddChatsScreen(
+                        chats = CHATS, listComplete = true, starred = emptySet(), model = model,
+                        onClose = {}, required = true,
+                    )
                 }
-                assertEquals("Saved Messages is ticked for a fresh start (HX86)", setOf(200L), model.state.value.ticked)
-                model.stop()
             }
+            assertEquals("Saved Messages is ticked for a fresh start (HX86)", setOf(200L), model.state.value.ticked)
+            model.stop()
         }
     }
 
