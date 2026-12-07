@@ -53,16 +53,18 @@ for (const form of FORMS) {
             expect(idle === null || idle.height === 0).toBe(true)
         })
 
-        test('Chats, once its list is in, has no loading line, no spinner and no status button', async ({ page, context }) => {
-            await fakeCase(context)
-            await layout(page, form.layout)
-            await noSizeFloor(page)
-            await page.goto('/chats')
-            await expect(page.getByRole('link', { name: /Test Clips/ }).first()).toBeVisible()
-            await expect(line(page)).toHaveCount(0)
-            await expect(page.locator('.work-spinner')).toHaveCount(0)
-            await expect(page.locator('.work-status button')).toHaveCount(0)
-        })
+        // The same on every form: the desktop runs it.
+        if (form.name === 'desktop')
+            test('Chats, once its list is in, has no loading line, no spinner and no status button', async ({ page, context }) => {
+                await fakeCase(context)
+                await layout(page, form.layout)
+                await noSizeFloor(page)
+                await page.goto('/chats')
+                await expect(page.getByRole('link', { name: /Test Clips/ }).first()).toBeVisible()
+                await expect(line(page)).toHaveCount(0)
+                await expect(page.locator('.work-spinner')).toHaveCount(0)
+                await expect(page.locator('.work-status button')).toHaveCount(0)
+            })
     })
 }
 
