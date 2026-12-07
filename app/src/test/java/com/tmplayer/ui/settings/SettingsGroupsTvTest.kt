@@ -142,8 +142,12 @@ class SettingsGroupsTvTest {
         rule.mainClock.advanceTimeBy(500)
         rule.waitForIdle()
         row("Preferred audio language").assertIsFocused()
-        // Then on down into the sound; WP-24 put Volume boost and Night mode between Downmix and Even out volume.
-        walk("Preferred audio language", "Remembered languages", "Downmix to stereo", "Volume boost", "Night mode", "Even out volume")
+        // Then on down into the sound; WP-24 put Volume boost and Night mode between Downmix and Even out volume,
+        // and the warning switch above 100% follows Volume boost.
+        walk(
+            "Preferred audio language", "Remembered languages", "Downmix to stereo", "Volume boost",
+            "Warn when volume goes above 100%", "Night mode", "Even out volume",
+        )
     }
 
     @Test

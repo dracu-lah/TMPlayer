@@ -218,12 +218,12 @@ class SettingsRowsTvFocusTest {
     }
 
     @Test
-    fun `Forget it leaves the remote on Remember searches under it`() {
+    fun `Forget it leaves the remote on Hide small clips under it`() {
         seedLibrary(favourites = false, history = false, lastChat = true)
         show(SettingsPage.Library)
         focus("Forget it")
         press("Forget it", Key.Enter)
-        waitFocused("Remember searches")
+        waitFocused("Hide small clips")
         rule.waitUntil(5_000) { runBlocking { settings.lastChatId.first() } == 0L }
         assertEquals(0, rule.onAllNodesWithText("Forget it").fetchSemanticsNodes().size)
     }
