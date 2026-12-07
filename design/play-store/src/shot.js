@@ -1,48 +1,39 @@
 // Draws one store image from shots.js: shot.html?id=<id>.
 //
-// A shot is a tonal backdrop (TONES), an optional caption and a list of items drawn in order:
-// phone, tablet and tv (a thin flat outline around a capture, the phone and tablet with a drawn
-// status bar reading 9:30), card (a cropped part of a capture, lifted), bare (a whole capture as a
-// rounded screen with no outline), icon, text and mark (the logo and the name). Positions are in
-// base units: the canvas width over the layout's base width (1080 phone, 1920 tablet, 1024 feature
-// graphic, 1280 banner), so the 7 and 10 inch tablets are one design at two sizes. Captures are
-// never recoloured: the tone only colours what is around them.
+// The system (after the Google TV phone set, see design/store-references/ANALYSIS.md): a near black
+// ground, a thin strip in two or four of the app's accent tones along the top edge with a faint haze
+// under it, a large centred white caption in regular weight, a plain vector device lower in the
+// frame and cropped at the bottom, and one section of the real screen lifted out of it as a larger
+// card with a glow outline in one accent tone, so the eye lands on that section.
+//
+// Items, drawn in order: phone, tablet and tv (a capture inside a drawn device, phone and tablet with
+// a status bar reading 9:30), glow (a cropped part of a capture, lifted, with a glow outline), tile
+// (a cropped part of a capture, rounded, for the first shot's wall), bare (a whole capture with no
+// device), mark (the logo and the name) and text. Positions are in base units: the canvas width over
+// the layout's base width (1080 phone, 1920 tablet, 1024 feature graphic, 1280 banner), so the 7 and
+// 10 inch tablets are one design at two sizes. Captures are never recoloured.
 (function () {
   const id = new URLSearchParams(location.search).get("id");
   const spec = window.SHOTS.find((s) => s.id === id);
   const canvas = document.getElementById("canvas");
   if (!spec) { canvas.textContent = "unknown id " + id; return; }
   const [W, H] = spec.size;
-  // Base width: the phone canvas, the 7 inch tablet (the 10 inch is the same design larger), the
-  // feature graphic, the banner, the icon.
   const base = { 1080: 1080, 1024: 1024, 1280: 1280, 512: 512 }[W] || 1920;
   const u = W / base;
   const px = (n) => n * u + "px";
-  Object.assign(canvas.style, { width: W + "px", height: H + "px" });
+  Object.assign(canvas.style, { width: W + "px", height: H + "px", background: "#050507" });
 
-  // Material 3 container tones from ui/.../theme/Palette.kt (the app's accent families), lightened
-  // or deepened for a backdrop. ink is the caption, key the phrase in the primary tone, frame the
-  // device outline.
+  // The dark theme primaries of the app's accent families (ui/.../theme/Palette.kt): the default
+  // blue, Violet, Orange (coral), Emerald and Amber. The strip uses the first four.
   const TONES = {
-    "blue": { bg: "#DDF2FB", ink: "#001F28", key: "#00677F", sub: "#40484C", frame: "#2B3134", light: true },
-    "teal-wash": { bg: "linear-gradient(165deg, #C4EAE3 0%, #D9F1EE 48%, #C0E8FF 100%)", ink: "#00201C", key: "#006B5F", sub: "#42655F", frame: "#1F2B29", light: true },
-    "violet-dark": { bg: "#1F1830", ink: "#EBDCFF", key: "#D6BAFF", sub: "#CDC2DB", frame: "#4C4358", light: false },
-    "amber": { bg: "#FFEFD3", ink: "#251A00", key: "#7A5900", sub: "#57492F", frame: "#2E2718", light: true },
-    "coral": { bg: "#FFE3D6", ink: "#2E1500", key: "#994710", sub: "#72594C", frame: "#33261F", light: true },
-    "navy-dark": { bg: "#0C1F2A", ink: "#E3F4FC", key: "#79D0F5", sub: "#AEB5BB", frame: "#3A4E59", light: false },
-    "grey": { bg: "#E7ECF0", ink: "#171C1F", key: "#00677F", sub: "#40484C", frame: "#2B3134", light: true },
-    "primary-dark": { bg: "#004D64", ink: "#E3F4FC", key: "#79D0F5", sub: "#D4F1FF", frame: "#3D7E94", light: false },
-    "green": { bg: "#DCF3E7", ink: "#002114", key: "#006C49", sub: "#496457", frame: "#1F2B25", light: true },
-    "violet": { bg: "#F0E7FF", ink: "#17065F", key: "#6C4BAD", sub: "#645A70", frame: "#2A2335", light: true },
-    "teal-dark": { bg: "#0E2724", ink: "#C4EAE3", key: "#59DBC8", sub: "#A8CEC7", frame: "#2B4D47", light: false },
-    "blue-deep": { bg: "#C4E8F8", ink: "#001F28", key: "#00677F", sub: "#40484C", frame: "#22292C", light: true },
-    "none": { bg: "#000", ink: "#fff", key: "#fff", sub: "#fff", frame: "#000", light: false },
+    blue: "#79D0F5", violet: "#D6BAFF", coral: "#FFB68D", green: "#65DCA8", amber: "#F0BF5E", white: "#F2F4F5",
   };
-  const tone = TONES[spec.tone || "none"];
-  canvas.style.background = tone.bg;
-  const lift = tone.light
-    ? `0 ${px(14)} ${px(44)} rgba(16, 28, 36, 0.20), 0 ${px(2)} ${px(8)} rgba(16, 28, 36, 0.12)`
-    : `0 ${px(18)} ${px(60)} rgba(0, 0, 0, 0.55), 0 0 0 ${px(1.5)} rgba(255, 255, 255, 0.10)`;
+  const STRIP = ["blue", "violet", "coral", "green"];
+  const INK = "#F2F4F5";
+  const rgba = (hex, a) => {
+    const n = parseInt(hex.slice(1), 16);
+    return `rgba(${n >> 16}, ${(n >> 8) & 255}, ${n & 255}, ${a})`;
+  };
 
   const el = (tag, cls, parent, style) => {
     const node = document.createElement(tag);
@@ -53,14 +44,18 @@
   };
   const img = (src, cls, parent, style) => { const i = el("img", cls, parent, style); i.src = src; return i; };
 
-  // "All your videos. [One home.]": the bracketed phrase takes the key tone.
-  const rich = (node, text) => {
-    for (const part of text.split(/(\[[^\]]+\])/)) {
-      if (!part) continue;
-      if (part.startsWith("[")) el("span", null, node, { color: tone.key }).textContent = part.slice(1, -1);
-      else node.appendChild(document.createTextNode(part));
-    }
-  };
+  // The strip along the top edge, and the same colours as a haze fading out below it.
+  if (spec.strip) {
+    const names = spec.strip === "all" ? STRIP : spec.strip;
+    const grad = `linear-gradient(90deg, ${names.map((n) => TONES[n]).join(", ")})`;
+    const haze = spec.haze != null ? spec.haze : 0.22;
+    el("div", "layer", canvas, {
+      left: "0", top: "0", width: "100%", height: H * 0.12 + "px", background: grad, opacity: String(haze),
+      maskImage: "linear-gradient(180deg, #000 0%, rgba(0,0,0,0.35) 35%, transparent 100%)",
+      webkitMaskImage: "linear-gradient(180deg, #000 0%, rgba(0,0,0,0.35) 35%, transparent 100%)",
+    });
+    el("div", "layer", canvas, { left: "0", top: "0", width: "100%", height: Math.max(4, Math.round(H * 0.0055)) + "px", background: grad, zIndex: "6" });
+  }
 
   // A generic Android status bar: 9:30, wifi, signal and a full battery. No carrier, no alarm,
   // no notification icon.
@@ -100,97 +95,105 @@
     "tablet-7-wide": [1920, 1080], "tablet-10-wide": [2560, 1440], "tv": [1920, 1080],
   };
   const SHOTS_DIR = "../../../build/shots/";
-  const captureSize = (path) => FORMS[path.slice(SHOTS_DIR.length).split("/")[0]];
   for (const it of spec.items || []) {
     if (it.shot && !it.shot.startsWith("../")) it.shot = SHOTS_DIR + it.shot;
-    if (it.shot) it.capture = captureSize(it.shot);
+    if (it.shot) it.capture = FORMS[it.shot.slice(SHOTS_DIR.length).split("/")[0]];
   }
 
   const place = (node, it, extra) => {
     Object.assign(node.style, { left: px(it.x), top: px(it.y), width: px(it.w), zIndex: String(it.z || 1) }, extra || {});
-    if (it.rotate) node.style.transform = `rotate(${it.rotate}deg)`;
-    if (it.blur) node.style.filter = `blur(${px(it.blur)})`;
-    if (it.opacity != null) node.style.opacity = String(it.opacity);
     return node;
   };
 
-  // A thin flat outline around a capture, rounded like the device; no shadow, as Google draws it.
-  // Phones and tablets get the status bar; the TV shows the capture edge to edge.
+  // A plain vector device: a thin grey rim, a black bezel and the screen, rounded like the device.
+  // No brand, no shadow. The phone gets a punch-hole camera and a side key, the TV a low foot.
   const device = (it, kind) => {
     const [cw, ch] = it.capture;
-    const ratio = { phone: 0.021, tablet: 0.0105, tv: 0.009 }[kind];
-    const border = it.w * ratio;
-    const sw = it.w - 2 * border;
+    const rim = it.w * { phone: 0.009, tablet: 0.005, tv: 0.004 }[kind];
+    const bezel = it.w * { phone: 0.025, tablet: 0.018, tv: 0.007 }[kind];
+    const sw = it.w - 2 * (rim + bezel);
     const statusH = kind === "phone" ? sw * 0.062 : kind === "tablet" ? sw * 0.026 : 0;
-    const shotH = sw * (ch / cw);
-    const height = border * 2 + statusH + shotH;
-    const radius = { phone: it.w * 0.115, tablet: it.w * 0.03, tv: it.w * 0.008 }[kind];
+    const height = 2 * (rim + bezel) + statusH + sw * (ch / cw);
+    const radius = { phone: it.w * 0.115, tablet: it.w * 0.034, tv: it.w * 0.01 }[kind];
+    const z = String(it.z || 1);
+    if (kind === "phone") {
+      el("div", null, canvas, { position: "absolute", left: px(it.x + it.w - rim * 0.4), top: px(it.y + it.w * 0.42), width: px(rim * 1.6), height: px(it.w * 0.15), borderRadius: px(rim), background: "#3A3C41", zIndex: z });
+    }
     const d = place(el("div", "device"), it, {
-      height: px(height), borderWidth: px(border), borderColor: tone.frame, borderRadius: px(radius),
-      boxShadow: it.shadow ? lift : "none",
+      height: px(height), padding: px(rim), borderRadius: px(radius),
+      background: "linear-gradient(155deg, #4A4C51 0%, #242528 30%, #18191B 70%, #2F3134 100%)",
     });
-    const screen = el("div", "screen", d, { borderRadius: px(Math.max(radius - border, 0)) });
+    const bez = el("div", "bezel", d, { padding: px(bezel), borderRadius: px(radius - rim) });
+    const screen = el("div", "screen", bez, { borderRadius: px(Math.max(radius - rim - bezel, 0)) });
     if (statusH) {
       const strip = el("div", "status", screen, { height: px(statusH) });
       strip.innerHTML = STATUS(sw * u, statusH * u, kind === "tablet");
       if (kind === "phone") {
-        const dot = statusH * 0.4;
-        el("div", null, strip, { position: "absolute", left: px(sw / 2 - dot / 2), top: px(statusH / 2 - dot / 2 + statusH * 0.04), width: px(dot), height: px(dot), borderRadius: "50%", background: "#000" });
+        const dot = statusH * 0.42;
+        el("div", null, strip, { position: "absolute", left: px(sw / 2 - dot / 2), top: px(statusH / 2 - dot / 2 + statusH * 0.04), width: px(dot), height: px(dot), borderRadius: "50%", background: "#000", boxShadow: `0 0 0 ${px(dot * 0.12)} #1B1C1F` });
       }
-      const image = img(it.shot, "app", screen);
-      topColour(image, strip);
+      topColour(img(it.shot, "app", screen), strip);
     } else {
       img(it.shot, "app", screen);
     }
     if (kind === "tv") {
-      // A low foot under the panel, the only hint that it is a television.
-      el("div", null, canvas, { position: "absolute", left: px(it.x + it.w * 0.39), top: px(it.y + height - 1), width: px(it.w * 0.22), height: px(it.w * 0.018), background: tone.frame, borderRadius: `0 0 ${px(it.w * 0.006)} ${px(it.w * 0.006)}`, zIndex: String(it.z || 1) });
+      el("div", null, canvas, { position: "absolute", left: px(it.x + it.w * 0.36), top: px(it.y + height), width: px(it.w * 0.28), height: px(it.w * 0.014), background: "linear-gradient(180deg, #2C2E32, #1D1E21)", borderRadius: `0 0 ${px(it.w * 0.006)} ${px(it.w * 0.006)}`, zIndex: z });
     }
     return d;
   };
 
-  // A part of a capture, [sx, sy, sw, sh] in capture pixels, drawn it.w wide and lifted.
-  const card = (it) => {
+  // A part of a capture, [sx, sy, sw, sh] in capture pixels, drawn it.w wide. padb adds that many
+  // capture pixels of the card's own fill under the crop, for a section that ends right above a bar.
+  const crop = (it, extra) => {
     const [cw, ch] = it.capture;
     const [sx, sy, sw, sh] = it.src || [0, 0, cw, ch];
     const k = it.w / sw;
-    const c = place(el("div", "card"), it, {
-      height: px(sh * k), borderRadius: px(it.radius != null ? it.radius : 28), boxShadow: it.flat ? "none" : lift,
-    });
+    const c = place(el("div", "card"), it, { height: px((sh + (it.padb || 0)) * k), borderRadius: px(it.radius != null ? it.radius : 28), ...extra });
     img(it.shot, null, c, { width: px(cw * k), height: px(ch * k), left: px(-sx * k), top: px(-sy * k) });
+    if (it.padb) el("div", null, c, { position: "absolute", left: "0", right: "0", bottom: "0", top: px(sh * k), background: "inherit" });
     return c;
+  };
+
+  // The lifted section: a solid outline of 3 to 4 px in the accent tone just outside the crop, so it
+  // never covers the section, a soft glow in the same tone and a deep shadow that lifts it off the
+  // device.
+  const glow = (it) => {
+    const col = TONES[it.glow || "blue"];
+    const line = it.line != null ? it.line : W > 2000 ? 4 : 3.5;
+    return crop(it, {
+      boxShadow: [
+        `0 0 0 ${line}px ${col}`,
+        `0 0 ${px(18)} ${line}px ${rgba(col, 0.7)}`,
+        `0 0 ${px(64)} ${px(10)} ${rgba(col, 0.3)}`,
+        `0 ${px(26)} ${px(70)} rgba(0, 0, 0, 0.85)`,
+      ].join(", "),
+      background: "#0C0E10",
+    });
   };
 
   if (spec.caption) {
     const c = spec.caption;
-    const box = el("div", "cap", canvas, {
-      left: px(c.x != null ? c.x : 0), top: px(c.y), width: px(c.w != null ? c.w : base), textAlign: c.align || "center",
-      padding: c.x != null ? "0" : `0 ${px(70)}`,
-    });
-    rich(el("h1", null, box, { fontSize: px(c.size), color: tone.ink }), c.text);
-    if (c.sub) el("p", null, box, { fontSize: px(c.size * 0.5), color: tone.sub, marginTop: px(c.size * 0.32) }).textContent = c.sub;
+    const box = el("div", "cap", canvas, { left: "0", top: px(c.y), width: "100%", textAlign: "center", padding: `0 ${px(c.pad != null ? c.pad : 60)}` });
+    el("h1", null, box, { fontSize: px(c.size), color: INK }).textContent = c.text;
   }
 
   for (const it of spec.items || []) {
     if (it.type === "phone" || it.type === "tablet" || it.type === "tv") device(it, it.type);
-    else if (it.type === "card") card(it);
-    else if (it.type === "bare") card({ ...it, flat: !it.shadow });
-    else if (it.type === "icon") place(img(it.src, "layer"), it, { height: px(it.w), borderRadius: px(it.w * 0.22) });
+    else if (it.type === "glow") glow(it);
+    else if (it.type === "tile") crop(it, { boxShadow: `0 ${px(14)} ${px(40)} rgba(0, 0, 0, 0.7)` });
+    else if (it.type === "bare") crop(it);
     else if (it.type === "text") {
-      const t = place(el("div", "layer"), it, { fontSize: px(it.size), whiteSpace: "pre-line", fontWeight: String(it.weight || 500), lineHeight: String(it.lh || 1.12), letterSpacing: "-0.02em", color: tone[it.color || "ink"], textAlign: it.align || "left" });
-      rich(t, it.text);
+      place(el("div", "layer"), it, { fontSize: px(it.size), whiteSpace: "pre-line", fontWeight: String(it.weight || 400), lineHeight: String(it.lh || 1.2), letterSpacing: "-0.01em", color: INK, textAlign: it.align || "left" }).textContent = it.text;
     } else if (it.type === "mark") {
-      const m = place(el("div", "layer"), it, { display: "flex", alignItems: "center", gap: px(it.size * 0.36) });
-      img("../../../site/public/logo.svg", null, m, { width: px(it.size * 1.3), height: px(it.size * 1.3) });
-      const name = el("div", null, m, { fontSize: px(it.size), fontWeight: "600", letterSpacing: "-0.02em", color: tone.ink });
-      name.textContent = "TMPlayer";
+      const m = place(el("div", "layer"), it, { display: "flex", alignItems: "center", justifyContent: it.align === "center" ? "center" : "flex-start", gap: px(it.size * 0.4) });
+      img("../../../site/public/logo.svg", null, m, { width: px(it.size * 1.4), height: px(it.size * 1.4) });
+      el("div", null, m, { fontSize: px(it.size), fontWeight: "500", letterSpacing: "-0.02em", color: INK }).textContent = "TMPlayer";
     } else if (it.type === "banner") {
       // The TV banner as drawn on 2026-12-05 (kept): its backdrop, the mark and the name.
       img(it.bg, "layer", canvas, { inset: "0", width: "100%", height: "100%", objectFit: "cover" });
       const box = el("div", "layer", canvas, { inset: "0", display: "flex", alignItems: "center", justifyContent: "center", gap: px(40) });
       img("../../../site/public/logo.svg", null, box, { width: px(220), height: px(220) });
-      const name = el("div", null, box, { fontSize: px(150), fontWeight: "600", letterSpacing: "-0.03em", color: "#fff" });
-      name.textContent = "TMPlayer";
+      el("div", null, box, { fontSize: px(150), fontWeight: "600", letterSpacing: "-0.03em", color: "#fff" }).textContent = "TMPlayer";
     } else if (it.type === "app-icon") {
       // The plain mark, square: Play rounds the corners itself.
       const box = el("div", "layer", canvas, { inset: "0", background: "#1E1E28" });
