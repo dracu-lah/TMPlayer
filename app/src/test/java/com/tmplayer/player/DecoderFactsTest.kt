@@ -187,7 +187,7 @@ class DecoderFactsTest {
         }
     }
 
-    // Merged in from DecoderErrorFactTest (tests moved unchanged).
+    // From DecoderErrorFactTest.
     // TMP-8H4B: a decoder hop records the failed decoder's own words, in a key the trace accepts.
 
     private val chip = androidx.media3.exoplayer.mediacodec.MediaCodecInfo.newInstance(
@@ -223,7 +223,7 @@ class DecoderFactsTest {
         assertTrue(SessionFacts.decoderError(null).isEmpty())
     }
 
-    // Merged in from EngineStuckFailureTest (tests moved unchanged).
+    // From EngineStuckFailureTest.
     // TMP-8H4B: a player Media3 found playing with no progress is the render path's failure, so the
     // engine choice tries or offers the other engine; every other stuck kind keeps its code's verdict.
 

@@ -162,7 +162,7 @@ class ServiceBadgeRenderTest {
         rule.onAllNodes(androidx.compose.ui.test.hasContentDescription("TMDB")).assertCountEquals(0)
     }
 
-    // Merged in from FormatBadgeRenderTest (tests moved unchanged).
+    // From FormatBadgeRenderTest.
     // Format badges (T8), composed for real on the phone upright, at a 2.0 font and on the
     // television: the details row's whole set of pills wraps and stays on the screen, a pill is text
     // and not a control (no press, no focus stop), nothing is drawn for no facts, and a poster tile

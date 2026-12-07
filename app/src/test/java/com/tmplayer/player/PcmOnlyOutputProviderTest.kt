@@ -277,7 +277,7 @@ class PcmOnlyOutputProviderTest {
         assertEquals(hopped.shortClass(), com.tmplayer.data.StutterReport.policyOf(hopped.shortClass()))
     }
 
-    // Merged in from RendererOrderTest (tests moved unchanged).
+    // From RendererOrderTest.
     // The renderer order the automatic software fallback stands on (C1): the device's decoder first and
     // the FFmpeg extension's right behind it, so a format the device has no decoder for, refuses or
     // fails to start with is taken by the extension with no setting ([DecoderSwitch] turns the failed
@@ -339,7 +339,7 @@ class PcmOnlyOutputProviderTest {
         }
     }
 
-    // Merged in from AudioPolicyTest (tests moved unchanged).
+    // From AudioPolicyTest.
     // A Dolby Digital Plus 5.1 soundtrack, as it goes to a receiver untouched. */
     // @UnstableApi
     // internal val EAC3: Format = Format.Builder().setSampleMimeType(MimeTypes.AUDIO_E_AC3).setChannelCount(6).setSampleRate(48_000).build()

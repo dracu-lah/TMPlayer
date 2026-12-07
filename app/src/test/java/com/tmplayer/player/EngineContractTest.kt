@@ -322,7 +322,7 @@ class EngineContractTest {
         assertEquals("1:1", BackendEngine.aspectText(1.0))
     }
 
-    // Merged in from VlcSurfaceTest (tests moved unchanged).
+    // From VlcSurfaceTest.
     // The video's thumbnail over a video playing in VLC (user report, 2026-12-07).
     //
     // [BackendPlayer] lists no picture track, so a bare PlayerView takes every VLC video for a sound file:
@@ -393,7 +393,7 @@ class EngineContractTest {
         exo.release()
     }
 
-    // Merged in from StateChangeOnlyPlayerTest (tests moved unchanged).
+    // From StateChangeOnlyPlayerTest.
     // HX74: the session hears state changes only, not each chunk's "is loading" flip.
 
     private fun events(vararg flags: Int): Player.Events {
@@ -423,7 +423,7 @@ class EngineContractTest {
         assertSame(e, StateChangeOnlyPlayer.withoutNoise(e))
     }
 
-    // Merged in from SystemBackendTest (tests moved unchanged).
+    // From SystemBackendTest.
     // The system player engine (T9) over Robolectric's MediaPlayer: it opens at the place asked, plays,
     // seeks, pauses, and a source the platform cannot open ends as a decoding failure on the player
     // (the status sheet then offers HW), never a crash. Real decoding is a device check.

@@ -180,7 +180,7 @@ class ContinueWidgetFollowerTest {
         assertTrue(ContinueWidgetFollower.widgetIds(context).isEmpty())
     }
 
-    // Merged in from ContinueWidgetViewsTest (tests moved unchanged).
+    // From ContinueWidgetViewsTest.
     // What each tile looks like and what a tap does, with the widget's own layouts inflated the way a
     // launcher does it ([android.widget.RemoteViews.apply]).
 
@@ -288,7 +288,7 @@ class ContinueWidgetFollowerTest {
         }
     }
 
-    // Merged in from WidgetAvailabilityTest (tests moved unchanged).
+    // From WidgetAvailabilityTest.
     // The widget receiver is on a phone or tablet and off on a television, set once and never twice.
 
     private val receiver = ComponentName(context, ContinueWidgetProvider::class.java)

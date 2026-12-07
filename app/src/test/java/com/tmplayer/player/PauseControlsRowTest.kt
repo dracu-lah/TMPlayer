@@ -396,7 +396,7 @@ class PauseControlsRowTest {
         assertEquals("nothing scans on a phone", View.GONE, phone.previewCard.visibility)
     }
 
-    // Merged in from SeekChromeRenderTest (tests moved unchanged).
+    // From SeekChromeRenderTest.
     // The row with a chaptered file's cuts in the bar and the chapter named after the time, an A-B
     // repeat's amber marks beside them, and the "Back to" chip in its corner, on a phone held sideways
     // and on a television. Drawn to `build/device-test/review/seek-*.png` for a look.
@@ -502,7 +502,7 @@ class PauseControlsRowTest {
         render("seek-foldable-land.png", tv = false)
     }
 
-    // Merged in from PauseRowTest (tests moved unchanged).
+    // From PauseRowTest.
     // PB-01 (WP-19): Play/Pause under the More panel or a track picker on a television keeps the
     // remote on the panel. The real row is drawn beside a focusable stand in for the panel, and the
     // player's pause and resume go through [PauseRow] as the activity sends them.

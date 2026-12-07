@@ -402,7 +402,7 @@ class FfmpegExtractorTest {
         }
     }
 
-    // Merged in from CuelessMatroskaSeekTest (tests moved unchanged).
+    // From CuelessMatroskaSeekTest.
     // Media3's own Matroska extractor, wrapped by [CuelessMatroskaSeek], reading MKVs ffmpeg wrote:
     // one without Cues gets a seek map that seeks, and a seek lands on a keyframe near the time
     // asked for with the sound beside it; one with Cues keeps Media3's own seek map. The files are
@@ -636,7 +636,7 @@ class FfmpegExtractorTest {
         const val SECONDS = 120
     }
 
-    // Merged in from ContainerCoverageTest (tests moved unchanged).
+    // From ContainerCoverageTest.
     // Which files reach [FfmpegExtractor]: the ones none of Media3's own extractors sniffs. An MPEG-2
     // program stream (VOB) stays with Media3's PsExtractor, which reads its MPEG-2 picture and AC-3
     // sound and seeks; ASF/WMV, RealMedia, an MPEG-1 system stream and an Ogg with Theora are sniffed by

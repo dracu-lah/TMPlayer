@@ -146,7 +146,7 @@ class PlayerControlsReaderTimeoutTest {
         }
     }
 
-    // Merged in from PlayerControlsHiddenTapTest (tests moved unchanged).
+    // From PlayerControlsHiddenTapTest.
     // T5: the row waits 5 s, and a tap on the hidden place of a safe button brings the row back and
     // presses it, while seek, play, lock, rotate and leave buttons only raise the row. The clock is
     // Robolectric's looper, so the timing is exact.
@@ -294,7 +294,7 @@ class PlayerControlsReaderTimeoutTest {
         assertEquals(0, shown.counts.subtitles)
     }
 
-    // Merged in from PlayerControlsTalkBackTest (tests moved unchanged).
+    // From PlayerControlsTalkBackTest.
     // WP-17: what TalkBack reads on the player's row. The television's time readout is a named button
     // with the figures as its state, and a stall is spoken once, after half a second, on every form
     // factor.
@@ -378,7 +378,7 @@ class PlayerControlsReaderTimeoutTest {
         assertEquals(L.playerPlaying, ViewCompat.getStateDescription(disc))
     }
 
-    // Merged in from PlayerControlsHapticTest (tests moved unchanged).
+    // From PlayerControlsHapticTest.
     // WP-35: a press on the row, the seek buttons and play ticks once on a phone and never on a television.
 
     private fun open(tv: Boolean, ticks: MutableList<View>): FrameLayout {
@@ -426,7 +426,7 @@ class PlayerControlsReaderTimeoutTest {
         assertEquals(0, ticks.size)
     }
 
-    // Merged in from PlayerControlsTickTest (tests moved unchanged).
+    // From PlayerControlsTickTest.
     // TMPLAYER-ANDROID-4Z and -55: the main thread of a Mi Box 4 was caught in the row's half second
     // tick. A tick whose readouts did not change sets no text, so it asks the row for no layout pass,
     // and the TV's clock is formatted once a minute, not twice a second.
@@ -503,7 +503,7 @@ class PlayerControlsReaderTimeoutTest {
         assertTrue("the readout follows the position", time[0] > timeSets)
     }
 
-    // Merged in from IconNamesTest (tests moved unchanged).
+    // From IconNamesTest.
     // The names of the player row's icons (user, 2026-12-06: "add meaning to icons"): every image button of
     // the controls has a spoken name from the catalog, a long press tip on a phone, the focus tip on a
     // television, and the Subtitles button says its state. The sources are scanned for the rest by

@@ -104,7 +104,7 @@ class PipActionsTest {
         }
     }
 
-    // Merged in from PictureInPictureRulesTest (tests moved unchanged).
+    // From PictureInPictureRulesTest.
     // HX9: the setting's default and storage, and when leaving the app enters picture in picture.
 
     private fun hint(sdk: Int, on: Boolean, tv: Boolean = false, playing: Boolean = true, casting: Boolean = false, sheet: Boolean = false) =

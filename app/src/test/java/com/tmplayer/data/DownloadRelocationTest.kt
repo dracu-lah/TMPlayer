@@ -240,7 +240,7 @@ class DownloadRelocationTest {
         assertNull(DownloadRelocation.waitingFor(context, settings))
     }
 
-    // Merged in from DownloadTreeTest (tests moved unchanged).
+    // From DownloadTreeTest.
     // "Other folder" (HX57): a folder picked through the system picker takes a download whole, is
     // read back as a [LocalVideo], and reads as missing (never a crash) once its grant is gone. The
     // provider is [FakeTreeProvider], a plain folder served the way the device's own storage is.

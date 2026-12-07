@@ -277,7 +277,7 @@ class DecoderChoiceTest {
         assertEquals(CodecLevel.Fit.NONE, fitOn(eightBit, vivo))
     }
 
-    // Merged in from DecoderGateTest (tests moved unchanged).
+    // From DecoderGateTest.
     // "Try the other decoder" against Media3's real track selection (PB2-01): two video renderers and
     // two sound renderers that both take the format, as the device's decoder and FFmpeg's do, in the
     // order the player builds them. The switch must move the track's selection to the other renderer,
@@ -400,7 +400,7 @@ class DecoderChoiceTest {
         assertFalse("a player without gated renderers is not switched", DecoderSwitch.apply(built, DecoderSwitch.Plan(C.TRACK_TYPE_VIDEO, toFfmpeg = true)))
     }
 
-    // Merged in from DecoderPolicyTest (tests moved unchanged).
+    // From DecoderPolicyTest.
     // The decoder policy (RL5): a decoder name the ladder left out is never offered to Media3 again,
     // the sound's decoders are never touched, the queueing mode follows the path and the device list,
     // and decoder fallback stays on in every policy.

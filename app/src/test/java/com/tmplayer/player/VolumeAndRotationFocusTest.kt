@@ -226,7 +226,7 @@ class VolumeAndRotationFocusTest {
         assertEquals(listOf(180, 0), picked)
     }
 
-    // Merged in from ExternalChooserSheetTest (tests moved unchanged).
+    // From ExternalChooserSheetTest.
     // The chooser (PR4) as a viewer meets it: TMPlayer and the apps found, the first app picked, a
     // line selects without leaving, and Always or Just once answers with the pick. Under a remote the
     // lines and both buttons are drawn in reading order (the focus order itself is a device check). Long names and two apps sharing a name stay readable.
@@ -332,7 +332,7 @@ class VolumeAndRotationFocusTest {
         // focus to (as for the storage location list): a device check, listed in the report.
     }
 
-    // Merged in from BrightnessPageTest (tests moved unchanged).
+    // From BrightnessPageTest.
     // WP-27: Brightness is a line of More beside Player volume, and its page steps by ten and follows the system on request.
 
     @Test

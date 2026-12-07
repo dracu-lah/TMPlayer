@@ -194,7 +194,7 @@ class CastPickerFocusTest {
         const val OPENER = "Open the picker"
     }
 
-    // Merged in from CastPickerRenderTest (tests moved unchanged).
+    // From CastPickerRenderTest.
     // The Cast picker with a Google Cast TV and a DLNA one in the same list, and with no network to
     // find a TV on, drawn to `build/device-test/review/cast-picker-*.png` for a look. A phone upright
     // and sideways; a television has no casting.
@@ -286,7 +286,7 @@ class CastPickerFocusTest {
         assertNull(deviceDetail(CastDeviceInfo("x", "TV", ""), "DLNA"))
     }
 
-    // Merged in from CastButtonFocusTest (tests moved unchanged).
+    // From CastButtonFocusTest.
     // FQ8: the player's Cast button that goes while it holds the focus hands it to its neighbour.
 
     private fun row(): Triple<ComponentActivity, View, View> {

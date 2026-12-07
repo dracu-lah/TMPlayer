@@ -138,7 +138,7 @@ class JoinedDataSourceTest {
         source().open(DataSpec(windowed(200, 100)))
     }
 
-    // Merged in from AheadFirstLoadControlTest (tests moved unchanged).
+    // From AheadFirstLoadControlTest.
     // The byte target against the time ahead, with Media3's own [DefaultLoadControl] behind it, set
     // as the player sets it: a size target that wins over time, one second to start, four to resume.
 

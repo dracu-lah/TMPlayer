@@ -150,7 +150,7 @@ class ToastPositionTest {
     @Config(sdk = [35], qualifiers = "w1920dp-h1080dp-land-television-night-xhdpi")
     fun `television 1920 by 1080, 16 sp or more, over the bar and inside the margin`() = tvChecks(1080f)
 
-    // Merged in from ToastThreadTest (tests moved unchanged).
+    // From ToastThreadTest.
     // A message asked for off the main thread (a coroutine that resumed on the settings store's
     // writer, as Forget all in the remembered languages did on CI, 2026-11-17) is shown, not a crash.
 

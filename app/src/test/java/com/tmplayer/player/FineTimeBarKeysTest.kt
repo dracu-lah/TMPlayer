@@ -174,7 +174,7 @@ class FineTimeBarKeysTest {
         fun step(repeat: Int): Long = com.tmplayer.data.RemoteQuirks.holdStepMs(repeat, PlayerRemoteKeys.TV_JUMP_MS, 120 * 60_000L)
     }
 
-    // Merged in from SeekBarTalkBackTest (tests moved unchanged).
+    // From SeekBarTalkBackTest.
     // WP-17: what TalkBack reads on the seek bar. Media3's own node says "12:03" with no word for what
     // it is; the app's says "Seek bar" with "12:03 of 1:42:10" as its state, and the scroll actions
     // travel 10 s ([Skip.BUTTON_MS]) while the keys keep their stride.

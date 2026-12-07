@@ -313,7 +313,7 @@ class PageKeysTest {
         rule.onNodeWithTag("p0").assertIsFocused()
     }
 
-    // Merged in from KeepTopInSightTest (tests moved unchanged).
+    // From KeepTopInSightTest.
     // keepTopInSight on Android's Compose: focus on a first row that fits brings the list back to its
     // top, so the heading above it is not left cut. The desktop's IntentModifiersTest checks the same on
     // Compose Multiplatform; the modifier hears the focused row through bring-into-view on both, since
@@ -367,7 +367,7 @@ class PageKeysTest {
         assertEquals(0, state.firstVisibleItemScrollOffset)
     }
 
-    // Merged in from TvReachTest (tests moved unchanged).
+    // From TvReachTest.
     // HX22: on a TV, the connection banner floats over the page without taking the remote, and the
     // remote still reaches it: Up from the bar goes into it, OK presses Retry, Down and Back put the
     // remote back on the bar's item, and when the banner goes away while it has the remote, the

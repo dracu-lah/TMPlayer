@@ -317,7 +317,7 @@ class SkipPillTvTest {
         engine.release()
     }
 
-    // Merged in from SkipKeysDispatchTest (tests moved unchanged).
+    // From SkipKeysDispatchTest.
     // WP-19, source level (the 11,000 line activity cannot start under Robolectric): which keys the skip
     // pill takes on a television, and what the row's focus chain does with it.
     //

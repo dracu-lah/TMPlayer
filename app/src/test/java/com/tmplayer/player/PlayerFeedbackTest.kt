@@ -112,7 +112,7 @@ class PlayerFeedbackTest {
         return null
     }
 
-    // Merged in from SeekPreviewCardTest (tests moved unchanged).
+    // From SeekPreviewCardTest.
     // The scrub card over the bar (HX3): the picture with its time under it, or the time alone, at
     // both ends of the bar and in the middle, on a phone upright and sideways and on a television. It
     // must stay whole on the screen and clear of the times (phone) or the title (television). Drawn to
@@ -243,7 +243,7 @@ class PlayerFeedbackTest {
     @Config(sdk = [35], qualifiers = "w960dp-h540dp-land-night-xhdpi")
     fun televisionPicturesOff() = suite("tv-off", tv = true, null, R.id.controls_title)
 
-    // Merged in from PlaybackStatsOverlayTest (tests moved unchanged).
+    // From PlaybackStatsOverlayTest.
     // The playback stats readout (PR5): never takes focus or a press, costs nothing off, goes away clean.
 
     private val context: Context = ApplicationProvider.getApplicationContext()
@@ -291,7 +291,7 @@ class PlayerFeedbackTest {
         overlay.release()
     }
 
-    // Merged in from SubtitleOfferChipTest (tests moved unchanged).
+    // From SubtitleOfferChipTest.
     // The "subtitles found for you" offer (U5) on the phone and the television.
 
     private class Built(val root: FrameLayout, val controls: View, val chip: SubtitleOfferChip, val taps: IntArray)
@@ -345,7 +345,7 @@ class PlayerFeedbackTest {
         }
     }
 
-    // Merged in from ChipSidesRtlTest (tests moved unchanged).
+    // From ChipSidesRtlTest.
     // The end side chips (Next up, Skip intro) stand clear of the screen's edge both ways round: right
     // to left the end is the left, where a bare right margin left them flush against the edge (R8).
     // The inset split names the side each edge is on.

@@ -179,7 +179,7 @@ class ProfileNotificationsTest {
         assertTrue(ProfileNotifications.neutral(context, posted).extras.containsKey(ProfileNotifications.PROFILE_EXTRA))
     }
 
-    // Merged in from LauncherShortcutsTest (tests moved unchanged).
+    // From LauncherShortcutsTest.
     // WP-42: the launcher's shortcuts open their screens, the last chat is published only while the
     // profile is not hidden, and nothing is published below Android 7.1.
 

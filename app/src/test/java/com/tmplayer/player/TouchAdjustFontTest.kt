@@ -126,7 +126,7 @@ class TouchAdjustFontTest {
         assertWordsFit()
     }
 
-    // Merged in from SpeedSheetFontTest (tests moved unchanged).
+    // From SpeedSheetFontTest.
     // The phone's speed page at twice the system font on the narrowest phone (R8): every speed tile
     // and the fine control's figure keep the speed on one line, whole, where four tiles a row left
     // "0.75x" broken across two lines and cut. Drawn to `build/device-test/review/r8-speed-2x.png`.

@@ -49,7 +49,7 @@ for a 4K picture on a weak device (`SoftwareDecode.unwatchable`). "Prefer softwa
 extension's video renderer first (`EXTENSION_RENDERER_MODE_PREFER`); sound keeps the device first
 whatever the setting says. Where neither side can decode the track the player ends in its
 unsupported-picture status sheet, with Try the other decoder and Open in another app. The order is
-pinned by `RendererOrderTest`; a format reaching the extension on a real device is a device check.
+pinned by `PcmOnlyOutputProviderTest`; a format reaching the extension on a real device is a device check.
 Media3 has MIME types for only some old codecs, so a source that reads the others (the
 container reader below) names the decoder in the MIME type, `video/x-ffmpeg-<decoder>` or
 `audio/x-ffmpeg-<decoder>`, with the container's extra data in the format's initialization data

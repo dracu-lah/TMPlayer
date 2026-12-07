@@ -46,7 +46,7 @@ class SeekFigureView @JvmOverloads constructor(context: Context, attrs: Attribut
  * centred at (12, 13), with the arrowhead standing in the ring's top, its flat edge at x = 12 from y = 1 to
  * y = 11. Digits centred on the ring's centre run into that arrowhead, so the figure is centred a little
  * lower, at (12, 14.2), and is at most 9 units wide and 5.2 high: inside the inner edge (12 wide) with
- * room at the sides, and under the arrowhead's tip (y = 11), a unit clear of it. The test that draws it (SkipGlyphRenderTest) measures
+ * room at the sides, and under the arrowhead's tip (y = 11), a unit clear of it. The test that draws it (ControlLabelsTest) measures
  * the pixels against these.
  */
 object SkipGlyph {

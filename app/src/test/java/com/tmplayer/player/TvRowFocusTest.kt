@@ -239,7 +239,7 @@ class TvRowFocusTest {
         }
     }
 
-    // Merged in from PlayerSafeAreaRenderTest (tests moved unchanged).
+    // From PlayerSafeAreaRenderTest.
     // WP-05: on a television every control of the player stands inside the 5 percent title safe area,
     // 48 dp from the sides and 27 dp from the top and bottom: the row, the title and bar, the clock,
     // the corner chips, the next-up card, the skip pill and the "Back to" chip. Drawn at 960 x 540 dp
@@ -448,7 +448,7 @@ class TvRowFocusTest {
         assertEquals(110, (NextUpCard.bottomPx(s.root) / d).toInt())
     }
 
-    // Merged in from SpeedButtonTest (tests moved unchanged).
+    // From SpeedButtonTest.
     // The speed button: the figure on its face, a tap that swaps, a long press that opens the list.
 
     private var lists = 0

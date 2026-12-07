@@ -146,7 +146,7 @@ class PlayerGesturesTest {
         const val STEP_MS = 16L
     }
 
-    // Merged in from PlayerGesturesVolumeBoostTest (tests moved unchanged).
+    // From PlayerGesturesVolumeBoostTest.
     // The right edge volume drag past the device's maximum (2026-12-06, like MX Player): the device's
     // steps first, then Volume boost 100 to 200 per cent on the same finger, and back down through the
     // boost before the device is lowered. The activity's side is played by the fields below.

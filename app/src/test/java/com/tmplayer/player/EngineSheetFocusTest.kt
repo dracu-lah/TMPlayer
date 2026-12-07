@@ -210,7 +210,7 @@ class EngineSheetFocusTest {
         rule.onNodeWithText(L.playerEngineSwRow).assertIsFocused()
     }
 
-    // Merged in from EngineChipTest (tests moved unchanged).
+    // From EngineChipTest.
     // The engine chip (T9) on each form factor: in the phone's top bar beside More, in the television's
     // top right corner reached with Up from the play disc (two presses from the scrub bar, never in
     // the skip pill's place) and left with Down, hidden for a cast. Then the engine sheet drawn on a

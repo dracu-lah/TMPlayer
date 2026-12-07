@@ -68,7 +68,7 @@ class SubtitleLookOpacityTest {
         assertFalse(PlayerMenuEntry.ZoomOut in PlayerMenu.tvEntries(pictureInPicture = false))
     }
 
-    // Merged in from SubtitleCueFitTest (tests moved unchanged).
+    // From SubtitleCueFitTest.
     // Issue 32: Size and Position in Settings did nothing to an SSA or ASS track, whose cues carry the
     // style's own size and SsaParser's bottom line, which SubtitleView draws as given.
 
@@ -125,7 +125,7 @@ class SubtitleLookOpacityTest {
         assertSame(sized, SubtitleCueFit.fit(sized, SubtitleStyle(), 1f))
     }
 
-    // Merged in from DelayedTextRendererTest (tests moved unchanged).
+    // From DelayedTextRendererTest.
     // PB2-11: a subtitle track running behind the picture still holds its last lines when the picture
     // and the sound end. Media3 waits for every renderer, so the video ended up to the delay later over
     // a black picture. With the picture and the sound ended, the delayed text counts as ended too.

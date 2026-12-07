@@ -134,7 +134,7 @@ class ExternalSubtitleFileTest {
         assertNull(ExternalSubtitleFile.forVideo(context, SubtitleMemory.keyOf(5L, 5L), null))
     }
 
-    // Merged in from DocumentPickerAvailableTest (tests moved unchanged).
+    // From DocumentPickerAvailableTest.
     // WP-81: the television's "Load a subtitle file" line is offered only where a document picker answers.
 
     private val contextDocumentPickerAvailable: Context get() = ApplicationProvider.getApplicationContext()

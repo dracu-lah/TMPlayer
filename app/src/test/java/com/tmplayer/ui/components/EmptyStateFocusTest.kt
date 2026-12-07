@@ -163,7 +163,7 @@ class EmptyStateFocusTest {
         rule.onNodeWithText(StateAction.SearchAllChats.label).assertIsNotFocused()
     }
 
-    // Merged in from StateScaffoldWordsTest (tests moved unchanged).
+    // From StateScaffoldWordsTest.
     // Every wait has words (WP-92) on a television at 960 x 540 dp: a skeleton draws no label for the
     // first second and one line from then on, below its first row and with no focus of its own;
     // a screen reader finds the skeleton as one indeterminate progress bar saying what loads; the
@@ -282,7 +282,7 @@ class EmptyStateFocusTest {
         assertFalse("moves when motion is on", first.contentEquals(second))
     }
 
-    // Merged in from OfflineHomeTest (tests moved unchanged).
+    // From OfflineHomeTest.
     // Offline Home (PL-13, R4): the offline card leads to Downloads where Downloads is a place to go,
     // has Try again, and cards in Downloads say Downloaded.
 

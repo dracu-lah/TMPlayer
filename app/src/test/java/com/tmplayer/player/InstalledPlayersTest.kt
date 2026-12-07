@@ -107,7 +107,7 @@ class InstalledPlayersTest {
         assertEquals("T", intent.getStringExtra("title"))
     }
 
-    // Merged in from ExternalStreamsTest (tests moved unchanged).
+    // From ExternalStreamsTest.
     // The stream handed to another app (PR4): one session on 127.0.0.1, a new video replacing the old,
     // the address dead once it is closed, and nothing to serve being an error the caller turns into
     // "play in TMPlayer".

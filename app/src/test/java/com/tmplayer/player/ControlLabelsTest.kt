@@ -295,7 +295,7 @@ class ControlLabelsTest {
         val fit: String get() = VideoScale.Fit.label
     }
 
-    // Merged in from SkipGlyphRenderTest (tests moved unchanged).
+    // From SkipGlyphRenderTest.
     // The back and forward buttons beside play (user, 2026-12-06: "the 10s forward and backward icons look
     // broken"). Measured from the pixels, not guessed, on a phone at 360 and 393 dp, a tablet and a
     // television at 720p and 1080p, at the system font and 1.3 times it, mirrored and not, for every

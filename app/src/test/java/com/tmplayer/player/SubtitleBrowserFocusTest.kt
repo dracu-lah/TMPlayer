@@ -473,7 +473,7 @@ class SubtitleBrowserFocusTest {
         rule.onNodeWithText(named("folder0002")).assertIsFocused()
     }
 
-    // Merged in from SubtitleBrowserRenderTest (tests moved unchanged).
+    // From SubtitleBrowserRenderTest.
     // The subtitle file browser drawn on a 1080p television at 1.3 times the system font, in English,
     // German (long words) and Arabic (right to left, with Arabic file names): the volumes and a folder
     // of files, to `build/device-test/review/browser-*.png` for a look, and checked for the parts a
