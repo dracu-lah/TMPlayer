@@ -668,7 +668,7 @@ object HomeRows {
     }
 
     /** A title that is only an episode's code ("S01E02", "1x03", "E5"): it names no show. */
-    private val BARE_CODE = Regex("""(?i)(s\d{1,2}\s*e\d{1,3}|\d{1,2}x\d{1,3}|e\d{1,3}|ep(isode)?\.?\s*\d{1,3})""")
+    private val BARE_CODE = Regex("""(s\d{1,2}\s*e\d{1,3}|\d{1,2}x\d{1,3}|e\d{1,3}|ep(isode)?\.?\s*\d{1,3})""", RegexOption.IGNORE_CASE)
 
     /**
      * Continue watching as one card per show (HX109): the episodes of one show, from any chat, fold
