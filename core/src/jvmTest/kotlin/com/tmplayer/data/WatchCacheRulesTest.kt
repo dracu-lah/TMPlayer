@@ -62,6 +62,25 @@ class WatchCacheRulesTest {
         Thread.sleep(2)
     }
 
+    @Test
+    fun `clearing the watch cache takes the seek bar's own frames with it`() = runBlocking {
+        val frames = Files.createTempDirectory("tm-preview").toFile()
+        PreviewStore.dir = frames
+        PreviewStore.resetForTest()
+        try {
+            val key = PreviewStore.videoKey(7, 1, 100)!!
+            PreviewStore.keep(key, 0, ByteArray(500) { 1 })
+            assertEquals(setOf(0L), PreviewStore.slots(key))
+            play(1)
+            cache.clearAll()
+            assertTrue(PreviewStore.slots(key).isEmpty())
+        } finally {
+            PreviewStore.dir = null
+            PreviewStore.resetForTest()
+            frames.deleteRecursively()
+        }
+    }
+
     // ---- one video ---------------------------------------------------------------------------
 
     @Test

@@ -271,6 +271,8 @@ class App : Application() {
         // the cache folder, so the system's cache clear takes them too (HomeThumbs, SP1).
         com.tmplayer.data.HomeThumbs.dir = cacheDir
         com.tmplayer.data.HomeThumbs.capBytes = if (com.tmplayer.ui.theme.Motion.television) com.tmplayer.data.HomeThumbs.CAP_BYTES_TV else com.tmplayer.data.HomeThumbs.CAP_BYTES
+        // The seek bar's own storyboard frames, kept while videos play (TP1): the cache folder too.
+        com.tmplayer.data.PreviewStore.dir = cacheDir
         // The lists from before a destructive sync answer, kept 30 days (HX96 review).
         com.tmplayer.data.SyncAnswerBackup.file = java.io.File(filesDir, "sync/before-answer.json")
         if (!safe) backgroundScope.launch { val _ = runCatching { com.tmplayer.data.HomeCache.preload() } }
