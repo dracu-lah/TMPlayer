@@ -1221,12 +1221,17 @@ object Td {
     }
 
     private suspend fun onReady(td: TdlClient) {
-        // Cheap wins on a 1 GB stick: no animated stickers or presence chatter we never render.
+        // TdStartOptions says why each is set; every one stays on this device.
         val _ = runCatching {
-            td.setOption("ignore_inline_thumbnails", OptionValueBoolean(false))
-            td.setOption("disable_animated_emoji", OptionValueBoolean(true))
-            td.setOption("ignore_background_updates", OptionValueBoolean(true))
-            td.setOption("message_unload_delay", OptionValueInteger(300))
+            for ((name, value) in TdStartOptions.ON_READY) {
+                val option = when (value) {
+                    is Boolean -> OptionValueBoolean(value)
+                    is Int -> OptionValueInteger(value.toLong())
+                    else -> continue
+                }
+                val result = td.setOption(name, option)
+                if (result is TdlResult.Failure) Logger.w(TAG, "setOption $name failed: ${result.message}")
+            }
         }
     }
 

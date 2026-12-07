@@ -547,7 +547,8 @@ Audit of 2026-11-17, made on Linux by reading the sources; the floor itself is u
 - **TDLib no longer holds the floor (2026-12-05).** tdl-coroutines 15.0.0 shipped TDLib built for
   iOS 26.4, which is why `project.yml` set the floor there: linking it into an app for an older iOS
   only trades the linker's warning for crashes on those devices. 17.0.0 (`gradle/libs.versions.toml`,
-  `tdl`; upstream's #164 set iOS 15 as the minimum from 16.0.0) ships it built for iOS 15.0: read on
+  `tdl`; upstream's #164 set iOS 15 as the minimum from 16.0.0; 18.0.0 keeps
+  `TDL_IOS_DEPLOYMENT_TARGET` 15.0 and now bundles zlib for Apple, its #188) ships it built for iOS 15.0: read on
   Linux from the `LC_BUILD_VERSION` of every object in `libtdcore.a` inside its cinterop klib (390 of
   390 say 15.0; 15.0.0's said 26.4). The floor stays 26.4 until a Mac runs steps 1, 3 and 4 below
   (step 2 only needs `vtool -show-build` on the linked framework to confirm the 15.0).
@@ -630,8 +631,8 @@ Also from the port, for every platform: the browser's three-letter language code
 
 Found while bringing the port over; fixed ones are listed under the next heading.
 
-- **iOS 26.4 or later only.** tdl-coroutines 15.0.0 shipped TDLib built for iOS 26.4; 17.0.0's is
-  built for iOS 15.0, so the floor can come down once a Mac run confirms it ("Steps, in order").
+- **iOS 26.4 or later only.** tdl-coroutines 15.0.0 shipped TDLib built for iOS 26.4; 17.0.0's and
+  18.0.0's are built for iOS 15.0, so the floor can come down once a Mac run confirms it ("Steps, in order").
 - **CI covers the Kotlin compile, not the link.** A change to `app/` or `core/` that uses an API no
   stand-in has fails `apple-ci.yml`'s Linux job before merge. Linking the framework, the Xcode
   build and the Swift tests run only when the repository variable `APPLE_MAC_CI` is `true`, and a Mac

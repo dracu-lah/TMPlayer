@@ -249,15 +249,15 @@ purpose, each with its reason beside it in `gradle/libs.versions.toml`: media3 1
 stable; 1.12 needs minSdk 24), the Compose BOM and the other AndroidX pins that would raise minSdk
 above 23, nextlib 0.16.0 (the FFmpeg patch needs a rebase) and mediamp 0.5.2 (its source archive).
 
-- **Kotlin must be 2.4.x or newer.** `dev.g000sha256:tdl-coroutines` 17 is built against
-  `kotlin-stdlib` 2.4.21 and ships Kotlin 2.4 metadata; an older compiler rejects it outright. It
-  also brings `kotlinx-serialization-json` 1.12.0; the catalog pins 1.13.0 (never 1.12.0's
-  JsonException wrapping, which 1.13.0 rolled back).
+- **Kotlin must be 2.3.x or newer.** `dev.g000sha256:tdl-coroutines` 18 is built against
+  `kotlin-stdlib` 2.3.21 (17 needed 2.4.21; 18 went back down for macOS 11, its #191); an older
+  compiler rejects it outright. It brings `kotlinx-serialization-json` 1.11.0; the catalog pins
+  1.13.0 (never 1.12.0's JsonException wrapping, which 1.13.0 rolled back).
 - **Kotlin 2.5's unused return value checker** is on by default and warns where a value from a
   function the standard library marks as must-use is dropped, `runCatching { }` above all. A
   deliberate drop is written `val _ = runCatching { ... }` (a branch without braces gets them:
   `if (x) { val _ = runCatching { ... } }`), so a new warning of that kind is a real dropped value.
-- **tdl-coroutines 15.0.0 killed TDLib's receiver (HX34); 17.0.0 fixes the root cause.** The
+- **tdl-coroutines 15.0.0 killed TDLib's receiver (HX34); 17.0.0 fixed the root cause.** The
   wrapper decodes each update from TDLib's JSON on its own receive loop (`TdlEngine`, a private
   scope with a plain `Job` and no exception handler), and in 15.0.0 a field it required but TDLib
   left out threw `NoSuchElementException: Key background is missing in the map` (or
@@ -265,12 +265,16 @@ above 23, nextlib 0.16.0 (the FFmpeg patch needs a rebase) and mediamp 0.5.2 (it
   scope and goes to the thread's uncaught handler, so the app died. 17.0.0 (2026-10-27, TDLib
   1.8.69, used since 2026-12-05) makes the gift's background nullable (its #162), and 16.0.0 fixed
   updates after an authorization close (every update flow of a client now hears its Closed, #157)
-  and the receiver start (#158). The loop still has no handler, so the guard stays:
+  and the receiver start (#158). 18.0.0 (2026-11-17, TDLib 1.8.70, used since 2026-12-07) fixes
+  JSON null handling (#185); its receive loop and scope (`TdlEngine`, `TdlServiceLocator`, a plain
+  `Job()`) still have no handler, so the guard stays:
   `core/.../platform/TdUpdateFailure.kt`, asked first by the uncaught handlers in `CrashReports`
   and `SafeMode`, drops that one error off the main thread up to 5 times a run so Settings and Send
   logs stay reachable; TDLib is then silent until the process ends. A tdl-coroutines bump also
   means a new TDLib commit for `scripts/build-tdlib-linux.sh` and its pin in
-  `natives/linux-2-35/PINS.txt`. 18.0.0 (TDLib 1.8.70, 2026-11-17) exists and is not used yet.
+  `natives/linux-2-35/PINS.txt`. The TDLib API delta of each bump is in the plan that made it
+  (1.8.69 to 1.8.70: communities, widgets, speech recognition in files, story music; nothing
+  TMPlayer reads changed shape).
 - **AGP 9, because the libraries now require it.** `androidx.core` 1.19, Compose 1.12 (the BOM
   from 2026.09.00 on) and the rest of that generation declare `minAndroidGradlePluginVersion`
   9.1.0 in their AAR metadata, so staying on AGP 8 would freeze every AndroidX dependency.

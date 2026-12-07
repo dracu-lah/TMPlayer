@@ -53,7 +53,7 @@ SHA-256 sums. Releases up to 1.27.x shipped NextLib's own AAR from Maven Central
 
 ### TDLib with OpenSSL 1.1.1w
 
-tdl-coroutines' Android artifact (see "Shared") bundles TDLib 1.8.69 native libraries
+tdl-coroutines' Android artifact (see "Shared") bundles TDLib 1.8.70 native libraries
 (`libtdjsonjava.so`), which link OpenSSL 1.1.1w statically.
 
 - OpenSSL 1.1.1w: OpenSSL License and the original SSLeay License (dual licence):
@@ -210,7 +210,7 @@ linked as "mediamp macOS source" from the release notes.
 
 ### TDLib on the desktop
 
-tdl-coroutines' JVM artifact (see "Shared") bundles TDLib 1.8.69 for Windows, Linux and macOS. On Windows
+tdl-coroutines' JVM artifact (see "Shared") bundles TDLib 1.8.70 for Windows, Linux and macOS. On Windows
 it ships OpenSSL 3.6.5 (`libcrypto-3-x64.dll`, `libssl-3-x64.dll`, Apache-2.0) and zlib (`z.dll`,
 Zlib) beside it; on Linux `libtdjsonjava.so` links the system's OpenSSL 3 (`libssl.so.3`, `libcrypto.so.3`, Apache-2.0) and zlib dynamically, and the bundled mpv runtime carries its own `libcrypto.so.3` (OpenSSL 3.0.13, Apache-2.0). On macOS
 it links OpenSSL 3.1.5 (Apache-2.0) statically, and the macOS build still carries `libcrypto.3.dylib` and `libssl.3.dylib`
@@ -363,14 +363,14 @@ the app's own source, with what it takes to build and sign it, is this repositor
 
 ## Shared
 
-### tdl-coroutines 17.0.0 and TDLib 1.8.69
+### tdl-coroutines 18.0.0 and TDLib 1.8.70
 
 - Author: Georgii Ippolitov and contributors
 - Licence: Apache License 2.0
-- Source: <https://github.com/g000sha256/tdl-coroutines/tree/17.0.0>
-- Exact commit: `c9ca40d5b943889bbf41cbabc03d7e3cc071c023`
-- TDLib 1.8.69: Boost Software License 1.0:
-  <https://github.com/tdlib/td/tree/0e88653dcbf4e44c73cb655a05b58cd749a91169>
+- Source: <https://github.com/g000sha256/tdl-coroutines/tree/18.0.0>
+- Exact commit: `f05b53609447a902247201d6929aa2251d4fdadc`
+- TDLib 1.8.70: Boost Software License 1.0:
+  <https://github.com/tdlib/td/tree/23383aef218a3123f02b744bfa91bde21056a814>
 
 The exact tdl-coroutines and TDLib source revisions are linked here for reproducibility. Both are
 under permissive licences. The OpenSSL each platform links is listed in its own section above.
