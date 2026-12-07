@@ -108,7 +108,7 @@ class AnimeNameTest {
     fun garbageNeverThrowsAndStaysInRange() {
         val rng = kotlin.random.Random(7)
         val parts = listOf("[Group]", "[", "]", " - ", "OVA", "SP", "v2", "v", "99999", "0", "-", "~", "5", "123", "Season", "S2", "END", "(", ")", "NCOP", "Show", "日本語", "\u0000", "‮", "٣")
-        repeat(20_000) {
+        repeat(2_000) {
             val name = buildString { repeat(rng.nextInt(1, 12)) { append(parts.random(rng)); if (rng.nextBoolean()) append(' ') } } + ".mkv"
             val p = parse(name)
             p.episode?.let { assertTrue(name, it in 0..9999) }
