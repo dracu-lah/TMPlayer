@@ -5,6 +5,7 @@
 
 Serves the repository root on 127.0.0.1 (Chromium will not load web fonts into a file:// page),
 opens src/shot.html?id=<id> at the image's exact size, and checks the PNG it wrote is that size.
+Entries marked "keep" in shots.js (the icon and the TV banner) are drawn only when named.
 TV screenshots are not drawn here: they are the unaltered 1920x1080 captures, only their unused alpha
 channel dropped losslessly
 (see COPIES). Play's feature graphic and TV banner take no alpha, so those two are flattened to
@@ -31,7 +32,9 @@ NO_ALPHA = {"feature-graphic", "feature-graphic-tv", "tv-banner"}
 COPIES = [
     ("home", "tv/01-home.png"),
     ("chat", "tv/02-chat.png"),
-    ("series", "tv/03-series.png"),
+    # Not "series": its page credits the metadata source with that service's logo, and the art
+    # shows no other brand's mark. The next-up card says the same thing: episodes play in order.
+    ("nextup", "tv/03-next.png"),
     ("player", "tv/04-player.png"),
     ("picker", "tv/05-subtitles.png"),
     ("search", "tv/06-search.png"),
@@ -67,7 +70,7 @@ def main() -> int:
     try:
         with tempfile.TemporaryDirectory() as profile:
             for spec in shots():
-                if wanted and spec["id"] not in wanted:
+                if (wanted and spec["id"] not in wanted) or (not wanted and spec.get("keep")):
                     continue
                 w, h = spec["size"]
                 out = HERE / spec["out"]

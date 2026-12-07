@@ -12,27 +12,21 @@
   @font-face { font-family: Poppins; font-weight: 400; src: url(../../../site/public/fonts/poppins-400.woff2) format("woff2"); }
   @font-face { font-family: Poppins; font-weight: 500; src: url(../../../site/public/fonts/poppins-500.woff2) format("woff2"); }
   @font-face { font-family: Poppins; font-weight: 600; src: url(../../../site/public/fonts/poppins-600.woff2) format("woff2"); }
-  @font-face { font-family: Poppins; font-weight: 700; src: url(../../../site/public/fonts/poppins-700.woff2) format("woff2"); }
-  :root { --ink: #08080c; --text: #ffffff; --soft: rgba(255, 255, 255, 0.88); --bezel: #0c0c10; --rim: rgba(255, 255, 255, 0.16); }
   * { box-sizing: border-box; margin: 0; padding: 0; }
-  html, body { width: 100%; height: 100%; overflow: hidden; background: var(--ink); color: var(--text); }
+  html, body { width: 100%; height: 100%; overflow: hidden; background: #000; }
   body { font-family: Poppins, sans-serif; -webkit-font-smoothing: antialiased; }
   #canvas { position: relative; overflow: hidden; }
-  .bg { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
-  .shade { position: absolute; inset: 0; }
-  .cap { position: absolute; left: 0; right: 0; text-align: center; padding: 0 calc(var(--u) * 70px); z-index: 3; }
-  .cap h1 { font-weight: 600; letter-spacing: -0.025em; line-height: 1.06; text-wrap: balance; }
-  .cap p { color: var(--soft); font-weight: 400; line-height: 1.32; text-wrap: balance; margin-top: calc(var(--u) * 26px); }
-  .device { position: absolute; background: var(--bezel); box-shadow: 0 0 0 calc(var(--u) * 3px) var(--rim), 0 calc(var(--u) * 40px) calc(var(--u) * 120px) rgba(0, 0, 0, 0.55); z-index: 2; }
-  .screen { position: relative; overflow: hidden; width: 100%; height: 100%; background: #000; }
-  .screen img.app { display: block; width: 100%; }
-  .status { position: relative; z-index: 1; display: flex; align-items: center; justify-content: space-between; padding: 0 7%; }
-  .screen img.app { position: relative; z-index: 0; }
-  .status svg { display: block; height: 100%; }
-  .card { position: absolute; overflow: hidden; z-index: 2; box-shadow: 0 0 0 calc(var(--u) * 3px) var(--rim); }
-  .card img { display: block; width: 100%; height: 100%; object-fit: cover; }
-  .mark { display: flex; align-items: center; }
-  .note { position: absolute; left: 0; right: 0; text-align: center; color: rgba(255, 255, 255, 0.55); z-index: 3; }
+  .layer { position: absolute; }
+  .cap { position: absolute; z-index: 5; }
+  .cap h1 { font-weight: 500; letter-spacing: -0.02em; line-height: 1.14; text-wrap: balance; }
+  .cap p { font-weight: 400; line-height: 1.36; text-wrap: balance; }
+  .device { position: absolute; border-style: solid; background: #000; overflow: hidden; }
+  .device .screen { position: relative; overflow: hidden; width: 100%; height: 100%; }
+  .device img.app, .bare img.app { display: block; width: 100%; }
+  .status { position: relative; }
+  .status svg { position: absolute; inset: 0; width: 100%; height: 100%; }
+  .card, .bare { position: absolute; overflow: hidden; }
+  .card img { position: absolute; display: block; max-width: none; }
 </style>
 </head>
 <body>
