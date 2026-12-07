@@ -349,6 +349,10 @@ class HomeViewModel(
 
     private val chatsAsked = HashSet<Long>()
 
+    /** True when this Home was drawn from last session's saved copy ([HomeCache]), for the tm-perf lines. */
+    var restored: Boolean = false
+        private set
+
     /** The rows [rememberHomeRows] built last, drawn again at once when Home comes back. */
     var lastRows: List<HomeRow> = emptyList()
         internal set
@@ -620,6 +624,7 @@ class HomeViewModel(
             _own.value = snapshot.chats
             freshWallAt = snapshot.savedAt
             snapshot.art.values.forEach(RecordItems::keep)
+            restored = true
             com.tmplayer.data.PerfLog.mark("home rows from cache (${snapshot.loaded.size} chats)", com.tmplayer.data.PerfLog.processStart)
             // Written moments ago (the desktop builds Home again on every visit): good as it is.
             // Otherwise each row is asked again as Home asks for it ([fill]), within its budget.
@@ -1512,7 +1517,14 @@ fun rememberHomeRows(
             val inputs = listOf(continueWatching, watchLater, home, favourites, standIns, recentIn, partial, fresh, corrections, recentMinStarred, autoFill, chatsPending, layout, recentFrom, noneChosen, lists, answered)
             if (value.isNotEmpty() && homeMemo.same(homeMemo.built, inputs)) return
             if (value.isNotEmpty()) delay(HomeViewModel.ROWS_SETTLE_MS)
+            // Whether the rows come from last session's saved Home rather than this run's answers:
+            // the rebuild the built-rows snapshot (Q2) would save, measured before it is built.
+            val fromSaved = model.restored && !model.live.value
+            val asked = System.nanoTime()
+            var began = asked
             val built = withContext(buildOn) { atScreenPriority(first) {
+                began = System.nanoTime()
+                HomeBuildLog.started(first, fromSaved, loaded, recent)
                 fun buildWith(loaded: Map<Long, List<MediaItem>>, recent: List<MediaItem>?) = HomeRows.build(
                     continueWatching, home, loaded, recent, partial = partial, watchLater = watchLater, fresh = fresh,
                     recentMinStarred = recentMinStarred, starred = favourites, autoFill = autoFill,
@@ -1521,6 +1533,7 @@ fun rememberHomeRows(
                 )
                 HomeRows.buildStalled(stalled, answered) { stand -> if (stand) buildWith(standIns, recentIn) else buildWith(loaded, recent) }
             } }
+            HomeBuildLog.ended(first, fromSaved, built, asked, began)
             homeMemo.built = inputs
             model.lastRows = built
             value = built
@@ -1553,7 +1566,55 @@ fun rememberHomeRows(
         }
     }
     PrefetchHomeArt(rows, model)
+    // For a device pass: the first frame drawn with rows in it, once a process.
+    val hasRows = rows.isNotEmpty()
+    LaunchedEffect(hasRows) {
+        if (!hasRows || HomeBuildLog.drawn) return@LaunchedEffect
+        androidx.compose.runtime.withFrameNanos { }
+        HomeBuildLog.drawn(rows, model.restored && !model.live.value)
+    }
     return rows
+}
+
+/**
+ * The tm-perf lines of Home's row builds (`adb logcat -s tm-perf`, the desktop's standard error):
+ * when each build began and how long it took, the first of a process always and the next few, and
+ * the first frame drawn with rows. "from saved Home" marks a build over last session's snapshot
+ * rather than this run's answers: the rebuild a snapshot of built rows would save (owner, 2026-12-08:
+ * only worth building if it takes over 500 ms on the Mi TV).
+ */
+private object HomeBuildLog {
+    /** Builds logged after the first, so a long session does not fill the log. */
+    private const val MORE_BUILDS = 6
+
+    @Volatile private var logged = 0
+
+    @Volatile var drawn = false
+        private set
+
+    private fun source(fromSaved: Boolean) = if (fromSaved) "from saved Home" else "from this run's answers"
+
+    fun started(first: Boolean, fromSaved: Boolean, loaded: Map<Long, List<MediaItem>>, recent: List<MediaItem>?) {
+        if (!first && logged > MORE_BUILDS) return
+        val items = loaded.values.sumOf { it.size } + (recent?.size ?: 0)
+        com.tmplayer.data.PerfLog.note("home rows build started (${if (first) "first" else "again"}, ${source(fromSaved)}, ${loaded.size} chats, $items videos)")
+    }
+
+    fun ended(first: Boolean, fromSaved: Boolean, built: List<HomeRow>, asked: Long, began: Long) {
+        if (!first && logged > MORE_BUILDS) return
+        logged++
+        val now = System.nanoTime()
+        com.tmplayer.data.PerfLog.note(
+            "home rows build took ${(now - began) / 1_000_000} ms (${if (first) "first" else "again"}, ${source(fromSaved)}, " +
+                "${built.size} rows, ${(began - asked) / 1_000_000} ms waiting for the build thread)",
+        )
+    }
+
+    fun drawn(rows: List<HomeRow>, fromSaved: Boolean) {
+        if (drawn) return
+        drawn = true
+        com.tmplayer.data.PerfLog.note("home rows first drawn (${rows.size} rows, ${rows.count { it.hasContent() }} with videos, ${source(fromSaved)})")
+    }
 }
 
 /**
