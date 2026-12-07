@@ -67,6 +67,19 @@ class TitleReportTest {
     }
 
     @Test
+    fun `scrub reads only a head of a very long text, so a long run costs milliseconds`() {
+        val started = System.nanoTime()
+        val run = TitleReport.scrub("a".repeat(100_000))
+        val slow = TitleReport.scrub("x@" + "a.".repeat(50_000))
+        val millis = (System.nanoTime() - started) / 1_000_000
+        assertEquals(TitleReport.MAX_SCRUB, run.length)
+        assertTrue(millis < 5_000, "scrub of two 100,000 character texts took $millis ms")
+        assertTrue(slow.length <= TitleReport.MAX_SCRUB)
+        // Inside the head a number is still scrubbed; the head is far longer than any name.
+        assertEquals("Night Train", TitleReport.scrub("Night Train +91 98765 43210"))
+    }
+
+    @Test
     fun `a huge name is cut to the cap and never through a pair`() {
         val huge = report("a".repeat(100_000) + ".mkv", "b".repeat(100_000))
         assertEquals(TitleReport.MAX_NAME, huge.fileName.length)

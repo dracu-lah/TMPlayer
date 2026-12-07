@@ -16,6 +16,7 @@ export const STATE = 'state'
 export const COPY = 'copy|'
 /** A store that does not answer (some private windows) is given up on rather than waited for. */
 const STORE_MS = 2000
+let storeMs = STORE_MS
 /** A wipe is given longer: it matters more than a pick does. */
 const WIPE_MS = 10_000
 const LOCK = 'tmplayer-subpicks'
@@ -44,6 +45,11 @@ export function setPickStore(next: KeepStore) {
     current = next
     generation++
     queue = Promise.resolve()
+}
+
+/** For the tests: how long a store gets before it is given up on (a hanging store then costs milliseconds, not seconds). */
+export function setPickTimeout(ms: number = STORE_MS) {
+    storeMs = ms
 }
 
 /** Runs `fn` whenever the picks are wiped: what the player holds in memory (a restored file) goes too. */
@@ -83,7 +89,7 @@ function exclusiveFor<T>(ms: number, job: (live: () => boolean) => Promise<T>, f
  * before another tab's, so a read, change and write is never torn. `job` checks `live()` before every
  * write; a store that fails or hangs gives `fallback`.
  */
-export const exclusive = <T>(job: (live: () => boolean) => Promise<T>, fallback: T) => exclusiveFor(STORE_MS, job, fallback)
+export const exclusive = <T>(job: (live: () => boolean) => Promise<T>, fallback: T) => exclusiveFor(storeMs, job, fallback)
 
 /**
  * Every pick and every copy kept with them (sign out, a session that ended, MSone stopping for good).

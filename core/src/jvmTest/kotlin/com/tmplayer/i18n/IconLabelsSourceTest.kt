@@ -34,17 +34,22 @@ class IconLabelsSourceTest {
     private val kotlinRoots = listOf("ui/src", "app/src/main", "desktop/src/main")
     private val skipped = listOf("/build/", "/jvmTest/", "/commonTest/", "/test/", "/androidTest/", "/synthetic/", "/iosStandIns/", "/iosMain/")
 
-    private fun kotlinSources(): List<File> = kotlinRoots.flatMap { dir ->
+    // The source tree is walked and read once for the whole class (a companion cache, because JUnit
+    // makes one instance per test), not again by every test.
+    private fun kotlinSources(): List<File> = scanned.kotlinFiles ?: kotlinRoots.flatMap { dir ->
         File(root, dir).walkTopDown()
             .filter { it.isFile && it.extension == "kt" }
             .filter { f -> skipped.none { f.invariantSeparatorsPath.contains(it) } }
             .toList()
-    }
+    }.also { scanned.kotlinFiles = it }
 
-    private fun layouts(): List<File> = File(root, "app/src").walkTopDown()
+    private fun layouts(): List<File> = scanned.layoutFiles ?: File(root, "app/src").walkTopDown()
         .filter { it.isFile && it.extension == "xml" && it.invariantSeparatorsPath.contains("/res/layout") }
         .filter { f -> skipped.none { f.invariantSeparatorsPath.contains(it) } }
         .toList()
+        .also { scanned.layoutFiles = it }
+
+    private fun textOf(file: File): String = scanned.texts.getOrPut(file) { file.readText() }
 
     private fun rel(file: File) = file.relativeTo(root).invariantSeparatorsPath
 
@@ -255,7 +260,11 @@ class IconLabelsSourceTest {
         )
     }
 
-    private val compose by lazy { kotlinSources().flatMap { composeFindings(rel(it), it.readText()) } }
+    private val compose: List<Finding>
+        get() = scanned.compose ?: kotlinSources().flatMap { composeFindings(rel(it), textOf(it)) }.also { scanned.compose = it }
+
+    private val xml: List<Finding>
+        get() = scanned.xml ?: layouts().flatMap { xmlFindings(rel(it), textOf(it)) }.also { scanned.xml = it }
 
     @Test
     fun theScannerFindsWhatItShould() {
@@ -291,7 +300,7 @@ class IconLabelsSourceTest {
     fun theSourcesAreFound() {
         assertTrue("the Kotlin sources are found from ${File(".").absoluteFile}", kotlinSources().size > 200)
         assertTrue("the layouts are found", layouts().any { it.name == "player_controls.xml" })
-        assertTrue("some icons are there to look at", compose.isNotEmpty() || kotlinSources().any { it.readText().contains("IconTip(") })
+        assertTrue("some icons are there to look at", compose.isNotEmpty() || kotlinSources().any { textOf(it).contains("IconTip(") })
     }
 
     @Test
@@ -305,7 +314,7 @@ class IconLabelsSourceTest {
 
     @Test
     fun everyImageInTheLayoutsIsNamedOrMarkedDecorative() {
-        check("xml-name", layouts().flatMap { xmlFindings(rel(it), it.readText()) })
+        check("xml-name", xml)
     }
 
     /**
@@ -315,7 +324,7 @@ class IconLabelsSourceTest {
      */
     @Test
     fun everyImageButtonOfThePlayerRowIsNamedFromTheCatalogInCode() {
-        val layout = layouts().first { it.name == "player_controls.xml" }.readText()
+        val layout = textOf(layouts().first { it.name == "player_controls.xml" })
         val code = File(root, "app/src/main/java/com/tmplayer/player/PlayerControls.kt").readText()
         val ids = Regex("""<ImageButton\b[^>]*?android:id="@\+id/(\w+)"""", RegexOption.DOT_MATCHES_ALL).findAll(layout).map { it.groupValues[1] }.toList()
         assertTrue("the row has its image buttons (${ids.size})", ids.size >= 15)
@@ -326,10 +335,22 @@ class IconLabelsSourceTest {
     @Test
     fun theAllowlistHasNoStaleLinesAndAReasonOnEveryLine() {
         val allow = allowed()
-        val all = (compose + layouts().flatMap { xmlFindings(rel(it), it.readText()) }).map { it.key }.toSet()
+        val all = (compose + xml).map { it.key }.toSet()
         for ((key, why) in allow) {
             assertTrue("a reason after ' # ' for: $key", why.isNotBlank())
             assertTrue("this allowlist line matches nothing any more, remove it: $key", key in all)
         }
+    }
+
+    private class Scanned {
+        var kotlinFiles: List<File>? = null
+        var layoutFiles: List<File>? = null
+        var compose: List<Finding>? = null
+        var xml: List<Finding>? = null
+        val texts = HashMap<File, String>()
+    }
+
+    private companion object {
+        val scanned = Scanned()
     }
 }

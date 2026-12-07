@@ -470,6 +470,11 @@ export const KEEP_BYTES = 20 * 1024 * 1024
 const KEEP_SEARCHES = 100
 /** A store that does not answer (some private windows) is given up on rather than waited for. */
 const STORE_MS = 2000
+let storeMs = STORE_MS
+/** For the tests: how long a store gets before it is given up on (a hanging store then costs milliseconds, not seconds). */
+export function setKeepTimeout(ms: number = STORE_MS) {
+    storeMs = ms
+}
 const INDEX = 'index'
 
 function idbStore(): KeepStore {
@@ -505,7 +510,7 @@ let queue: Promise<unknown> = Promise.resolve()
 async function guarded<T>(p: () => Promise<T>, fallback: T): Promise<T> {
     let timer: ReturnType<typeof setTimeout> | undefined
     try {
-        return await Promise.race([p(), new Promise<T>((resolve) => (timer = setTimeout(() => resolve(fallback), STORE_MS)))])
+        return await Promise.race([p(), new Promise<T>((resolve) => (timer = setTimeout(() => resolve(fallback), storeMs)))])
     } catch {
         return fallback
     } finally {

@@ -122,7 +122,7 @@ object MediaName {
         if (fromName.isEpisode) return fromName
         val line = caption?.lineSequence()?.map { it.trim() }?.firstOrNull { it.isNotEmpty() }
             ?: return fromName
-        val fromCaption = read(line, maxYear).parsed
+        val fromCaption = read(bounded(line), maxYear).parsed
         if (!fromCaption.isEpisode) return fromName
         val nameTitle = fromName.title.takeIf { fileName.isNotBlank() }.orEmpty()
         return fromCaption.copy(
@@ -258,7 +258,7 @@ object MediaName {
         if (fileName.isBlank()) return null
         val tidy = clean(spaced(stripDecoration(stripExtension(fileName))))
         val parsed = parse(fileName, caption, maxYear)
-        val release = parsed.year != null || parsed.isEpisode || EpisodeCopies.markers(fileName).isNotEmpty() ||
+        val release = parsed.year != null || parsed.isEpisode || EpisodeCopies.markers(bounded(fileName)).isNotEmpty() ||
             endsInTags(tidy) || parsed.part != null || parsed.extra != null || SHORT_LANGUAGE.containsMatchIn(tidy) ||
             (HARD_TAGS.find(tidy)?.range?.first ?: 0) > 0 ||
             (CAST_BRACKET.find(tidy)?.range?.first ?: 0) > 0
@@ -637,6 +637,25 @@ object MediaName {
     }
 
     private const val MAX_CODE_DEPTH = 4
+
+    /**
+     * The most of a name (a file name, or the first line of a caption) that is read: the first
+     * [MAX_NAME_CHARS] characters. Reading cost grows with the length (about 1 s for a name of
+     * 100,000 characters), so a hostile name (a caption pasted whole, a name built to be slow) could
+     * hold a chat's whole listing up. No real name comes near it: file systems stop a file name at
+     * 255 characters, release names with every tag run about 100 to 200, and the title, year and
+     * episode all stand at the front. Whatever lies past the cut is ignored, not an error, and a
+     * name this long or shorter is read exactly as written. The same bound [languageHints] puts on a
+     * chat's title.
+     */
+    const val MAX_NAME_CHARS = 300
+
+    /** [text] cut to its first [MAX_NAME_CHARS] characters, never in the middle of a surrogate pair. */
+    private fun bounded(text: String): String {
+        if (text.length <= MAX_NAME_CHARS) return text
+        val end = if (text[MAX_NAME_CHARS - 1].isHighSurrogate()) MAX_NAME_CHARS - 1 else MAX_NAME_CHARS
+        return text.substring(0, end)
+    }
     private const val MAX_RANGE_STEPS = 60
     private const val RANGE_WINDOW = 40
     private const val MAX_EPISODE = 999
@@ -952,7 +971,8 @@ object MediaName {
         return text
     }
 
-    private fun stripExtension(whole: String): String {
+    private fun stripExtension(name: String): String {
+        val whole = bounded(name)
         // A byte piece's suffix first ("Name.mkv.001", "Name.part007"): the name is its base's,
         // and a "part007" left in would read as a piece of a film cut into parts, or as a lesson.
         // Only a name that is surely a piece: "Name.part001.mkv" may be a whole file, "Part 1" of

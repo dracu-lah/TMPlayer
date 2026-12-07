@@ -1023,6 +1023,13 @@ where its time goes (196 s before, 184 s to 200 s after, noise), so its 40 s was
 
 ### core jvm
 
+**W4 result (2026-12-07).** Before: 4,293 tests, 325.7 s of test time (:core:jvmTest and :ui:jvmTest together 5 min 45 s wall). After: 4,300 tests (+6 in `MediaNameCapTest`, +1 in `TitleReportTest`), 126.6 s (-61 percent; 2 min 9 s wall for both modules). Seconds, before to after: `GarbageInputTest` 150.1 to 14.9, `EpisodeFormatsTest` 12.0 to 0.07, `ScaleCpuTest` 18.6 to 13.5 (9.2 in the narrow run; the full runs were on a busy machine, load 5 to 7), `DownloadQueueModelTest` 30.2 to 7.7, `TelegramWritesPolicyTest` 16.6 to 4.1, `IconLabelsSourceTest` 5.8 to 1.0, `AnimeNameTest` 2.1 to 0.2. The three protected tests were not edited.
+- `MediaName` reads at most `MediaName.MAX_NAME_CHARS` = 300 characters (a file name is 255 at most on every file system, release names run 100 to 200; the same bound `languageHints` already had). That alone fixed `EpisodeFormatsTest` and half of `ScaleCpuTest`.
+- Correction to the audit: `MediaName.parse` was NOT the 163 s of `GarbageInputTest.textParsersNeverThrow`. A per-parser timing of that test showed 140 s in `TitleReport.scrub(text)`, which the test calls on the whole 100,000 character text (the e-mail pattern is not linear on a long run); `MediaName.parse` was 0.2 s there with the cap. `scrub` now reads only a head of `MAX_SCRUB` (four times `MAX_NAME`, 1,020) characters, which is what `TitleReport.of` already cut to, so a report is unchanged. This is a second production change beyond the user's word on `MediaName.parse`; its commit is separate and can be dropped (the garbage test is then 150 s again).
+- `DownloadQueueModelTest` runs 200 sequences by default; `QUEUE_MODEL_RUNS=2000` (or `-DqueueModel.runs=2000`) runs all 2,000. No workflow sets it yet: wiring it to the nightly is CI config, left to the user.
+- Pitest is not configured in the build, so the mutation run on `MediaName` (AnimeNameTest at 2,000 names) was skipped; `AnimeNameTest` itself runs 2,000 random names now.
+- Node (W4 items 4 and 6): `subpicks.test.ts` and `msone.test.ts` shorten the store limit through `setPickTimeout` and `setKeepTimeout` (test hooks, default unchanged at 2 s); the two files run in 1.9 s together.
+
 416 classes or files, 4295 tests, 356 s now, verdicts save about 59 s (17 percent). KEEP 416.
 
 | Class or file | Tests | s | Cat | Prot | Verdict | Target or covering test | Saves s | Reason |
@@ -1459,6 +1466,8 @@ where its time goes (196 s before, 184 s to 200 s after, noise), so its 40 s was
 | QueryCacheTest | 9 | 0.0 | a | no | KEEP | - | 0 | plain JVM logic, 0.0 s for 9 tests; nothing to gain in seconds |
 
 ### ui (jvmTest)
+
+**W4 result (2026-12-07).** No `ui` change (nothing to cut, 574 tests before and after). 12.1 s before, 19.8 s after on a busier machine: noise, no ui test or source file changed.
 
 96 classes or files, 574 tests, 9 s now, verdicts save about 0 s (0 percent). KEEP 96.
 
