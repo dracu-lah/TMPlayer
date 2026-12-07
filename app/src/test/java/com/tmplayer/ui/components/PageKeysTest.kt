@@ -294,7 +294,7 @@ class PageKeysTest {
         rule.onNodeWithTag("p0").assertIsFocused()
     }
 
-    // Merged in from KeepTopInSightTest (tests moved unchanged).
+    // From KeepTopInSightTest.
     // keepTopInSight on Android's Compose: focus on a first row that fits brings the list back to its
     // top, so the heading above it is not left cut. The desktop's IntentModifiersTest checks the same on
     // Compose Multiplatform; the modifier hears the focused row through bring-into-view on both, since
