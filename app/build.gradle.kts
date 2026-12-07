@@ -424,6 +424,14 @@ android {
                 // takes minutes, so it runs only with -Ptvux=true: once in every batch gate, never in
                 // the pre-push hook. Only its TvUx classes: the rest of com.tmplayer.tvux runs as usual.
                 if (providers.gradleProperty("tvux").orNull != "true") it.exclude("com/tmplayer/tvux/TvUx*")
+                // Picture generators (review, site and store pictures; they write files and assert at
+                // most that a file exists) run only with -Pshots=true: the nightly and the batch gate
+                // before a release, never the pre-push hook or a pull request. Test prune, 2026-12-07.
+                if (providers.gradleProperty("shots").orNull != "true") {
+                    listOf(
+                        "com/tmplayer/ui/audit/PhoneAudit*",
+                    ).forEach { pattern -> it.exclude(pattern) }
+                }
                 // Exit value 134 (SIGABRT) from a test JVM is not a shutdown fault: it is the native
                 // graphics library aborting when several threads decode their first picture at once
                 // (core dump in `coredumpctl`, no hs_err file). NativeJniWarmUp (src/test) prevents it;
