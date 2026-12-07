@@ -52,9 +52,11 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.input.key.KeyEventType
 import androidx.compose.ui.input.key.key
+import androidx.compose.ui.input.key.onKeyEvent
 import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.input.key.type
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.Role
@@ -169,6 +171,7 @@ internal fun TvSettingsPane(
     BackHandler(enabled = !railHasFocus) { onBackInPane() }
 
     val scope = rememberCoroutineScope()
+    val focusManager = LocalFocusManager.current
     val jumping = remember { BooleanArray(1) }
     val ltr = LocalLayoutDirection.current == LayoutDirection.Ltr
     // The arrows in screen terms: the rail is on the leading side, so towards the pane is Right in
@@ -264,13 +267,16 @@ internal fun TvSettingsPane(
                     .weight(1f)
                     .fillMaxHeight()
                     .testTag(SETTINGS_PANE_TAG)
-                    // Up from the page's first row: the header's Find a setting (WP-09).
-                    .onPreviewKeyEvent { event ->
-                        if (onFind != null && event.key == Key.DirectionUp && breadcrumb.onFirstRow) {
-                            if (event.type == KeyEventType.KeyDown) { val _ = runCatching { findFocus.requestFocus() } }
-                            return@onPreviewKeyEvent true
+                    // Up with nowhere above it in the page: the header's Find a setting (WP-09). Asked
+                    // after the rows (a row that takes Up keeps it) and after the page itself: a button
+                    // above the first row, Free up space over Storage location, is reached first (Mi TV,
+                    // 2026-12-07: Up from Storage location skipped it and went to Find a setting).
+                    .onKeyEvent { event ->
+                        if (onFind == null || event.key != Key.DirectionUp) return@onKeyEvent false
+                        if (event.type == KeyEventType.KeyDown && !focusManager.moveFocus(FocusDirection.Up)) {
+                            val _ = runCatching { findFocus.requestFocus() }
                         }
-                        false
+                        true
                     }
                     // Page and Channel keys: section to section (WP-75).
                     .onPreviewKeyEvent { event ->
@@ -611,12 +617,7 @@ internal class SettingsBreadcrumb {
         if (rows[row] === requester) rows.remove(row)
     }
 
-    /** The remote is on the page's first row: Up from it goes to the header's Find a setting (WP-09). */
-    var onFirstRow: Boolean = false
-        private set
-
-    internal fun rowFocused(row: Int, sectionStart: Int, nextSection: Int, previousSection: Int, first: Boolean = false) {
-        onFirstRow = first
+    internal fun rowFocused(row: Int, sectionStart: Int, nextSection: Int, previousSection: Int) {
         at = row
         this.sectionStart = sectionStart
         this.nextSection = nextSection

@@ -822,8 +822,12 @@ fun SettingsScreen(
     val seek = remember { SettingsSeek() }
     // The remote onto the row it was on last in [target], when there is one and the page is not
     // being opened onto a row of its own (a search hit, a jump from Setup choices).
+    //
+    // Not on Downloads and data while Free up space can be pressed: the remote lands on it on every
+    // visit, as on the first (Mi TV, 2026-12-07: a later visit landed on Storage location, the row
+    // used last). Free up space is no row of the page, so the memory could only ever hold a row under it.
     val enterRemembered: suspend (SettingsPage) -> Boolean = { target ->
-        val row = rowMemory.get(target)
+        val row = rowMemory.get(target).takeUnless { target == SettingsPage.Storage && storageFreeUpOn(splitRead, disk, split) }
         row != null && seek.titles.isEmpty() && jumpTo == null && breadcrumb.jumpTo(row)
     }
     val needs = SettingsNeeds(
@@ -2102,13 +2106,13 @@ fun SettingsScreen(
                 // which opens its review over the Downloads page. The rows that cleared one part
                 // each (Recently played, Clear cache, pictures, Clear all) are groups in that review.
                 val measured = splitRead && disk.totalBytes > 0
-                val nothingToFree = split.downloadBytes + split.cachedBytes + split.pictureBytes + split.unfinishedBytes <= 0
+                val nothingToFree = split.nothingToFree
                 // On a television the remote lands on Free up space, or, when there is nothing to
                 // free and the button is off, on Storage location, the next row and always there. It
                 // used to be Remove after watching, six rows down: a lazy list has not composed that
                 // row, so the focus request failed and Right from the rail did nothing once the
                 // storage had been cleared (user, 2026-12-07).
-                val landOnFreeUp = measured && !nothingToFree
+                val landOnFreeUp = storageFreeUpOn(splitRead, disk, split)
                 settingsNote {
                     StorageCard(
                         split = split,
@@ -4724,3 +4728,11 @@ private const val SIZE_REPEAT_MS = 600L
 
 /** How long Undo stands in for Back to the defaults. */
 private const val APPEARANCE_UNDO_MS = 10_000L
+
+/** Nothing on the device that Free up space could take: its button is off. */
+private val StorageSplit.nothingToFree: Boolean
+    get() = downloadBytes + cachedBytes + pictureBytes + unfinishedBytes <= 0
+
+/** Free up space can be pressed: the storage is measured and there is something to free. */
+private fun storageFreeUpOn(splitRead: Boolean, disk: DiskInfo, split: StorageSplit): Boolean =
+    splitRead && disk.totalBytes > 0 && !split.nothingToFree

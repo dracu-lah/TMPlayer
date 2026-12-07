@@ -281,6 +281,66 @@ class SettingsPaneTvFocusTest {
         assertTrue("the remote is in the pane, on Storage location, not left on the rail: ${focusedText()}", focusedText().contains("Storage location"))
     }
 
+    /**
+     * Something to free: a video in the watch cache that no record names (a stray, counted as cached) and a disk the
+     * measurement can read, so Free up space is on.
+     */
+    private fun somethingToFree() {
+        val context = RuntimeEnvironment.getApplication()
+        val videos = java.io.File(com.tmplayer.data.AndroidPaths.cacheDir(context), "videos").apply { mkdirs() }
+        java.io.File(videos, "stray.mp4").writeBytes(ByteArray(256 * 1024) { 1 })
+        org.robolectric.shadows.ShadowStatFs.registerStats(context.filesDir, 1_000_000, 500_000, 500_000)
+    }
+
+    @Test
+    fun `Downloads and data with something to free, Right lands on Free up space on every visit, Up and Down walk it and Storage location in order`() {
+        // Mi TV, 2026-12-07: on later visits Right landed on Storage location (the row used last) and Up from Storage
+        // location skipped the enabled Free up space and went to Find a setting.
+        somethingToFree()
+        show()
+        rail(SettingsPage.Playback).press(Key.DirectionDown)
+        settle()
+        rail(SettingsPage.Subtitles).press(Key.DirectionDown)
+        settle(1_500)
+        rail(SettingsPage.Storage).assertIsFocused()
+        rail(SettingsPage.Storage).press(Key.DirectionRight)
+        settle()
+        assertTrue("the first visit lands on Free up space: ${focusedText()}", focusedText().contains("Free up space"))
+        // Down to Storage location, the row used last, then out to the rail and in again.
+        rule.onNode(isFocused()).press(Key.DirectionDown)
+        settle()
+        assertTrue("Down from Free up space is Storage location: ${focusedText()}", focusedText().contains("Storage location"))
+        rule.onNode(isFocused()).press(Key.DirectionLeft)
+        settle()
+        rail(SettingsPage.Storage).assertIsFocused()
+        rail(SettingsPage.Storage).press(Key.DirectionRight)
+        settle()
+        assertTrue("a later visit lands on Free up space too: ${focusedText()}", focusedText().contains("Free up space"))
+        // Out to another page and back: the same.
+        rule.onNode(isFocused()).press(Key.DirectionLeft)
+        settle()
+        rail(SettingsPage.Storage).press(Key.DirectionDown)
+        settle()
+        rail(SettingsPage.Appearance).press(Key.DirectionUp)
+        settle()
+        rail(SettingsPage.Storage).press(Key.DirectionRight)
+        settle()
+        assertTrue("back from another page, Free up space again: ${focusedText()}", focusedText().contains("Free up space"))
+        // Up from Storage location is Free up space, and only Up from there is Find a setting.
+        rule.onNode(isFocused()).press(Key.DirectionDown)
+        settle()
+        assertTrue(focusedText().contains("Storage location"))
+        rule.onNode(isFocused()).press(Key.DirectionUp)
+        settle()
+        assertTrue("Up from Storage location is Free up space: ${focusedText()}", focusedText().contains("Free up space"))
+        rule.onNode(isFocused()).press(Key.DirectionUp)
+        settle()
+        rule.onNodeWithTag(FIND_BUTTON_TAG).assertIsFocused()
+        rule.onNodeWithTag(FIND_BUTTON_TAG).press(Key.DirectionDown)
+        settle()
+        assertTrue("Down from Find a setting is Free up space: ${focusedText()}", focusedText().contains("Free up space"))
+    }
+
     @Test
     fun `Page Down jumps to the first row of the next section, Page Up back, and the hint waits for a Page key (WP-75)`() {
         show()
