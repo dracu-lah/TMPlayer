@@ -18,6 +18,7 @@ import Device from '../../../components/Device.astro';
 import DeviceShot from '../../../components/DeviceShot.astro';
 import { SHOT_DL_TV, SHOT_DL_PHONE } from '../../../components/shot-sizes';
 import Platform from '../../../components/download/Platform.astro';
+import SupportSlim from '../../../components/support/SupportSlim.astro';
 import ClayCut from '../../../components/ClayCut.astro';
 import AbiRow from '../../../components/download/AbiRow.astro';
 import NextSteps from '../../../components/download/NextSteps.astro';
@@ -359,6 +360,9 @@ const IOS_GUIDE = 'https://github.com/dracu-lah/TMPlayer/blob/main/docs/IOS.md';
           <p>{t('download.web_note')}</p>
           <p class="web-app-go"><a class="btn btn-outline" href="https://web.tmplayer.org/" rel="noopener">{t('download.web_open')}</a></p>
         </section>
+
+        {/* The slim support card, after the devices and before the technical part. */}
+        <SupportSlim />
 
         {/* The technical part, folded: checksums, the release notes and the older releases. */}
         <details class="code-fold dl-files">
