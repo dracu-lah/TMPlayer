@@ -75,11 +75,18 @@ the real thing's size at phone, TV (every cover size) and desktop, fonts 1, 1.3 
 
 ## Web (`webapp/src/styles.css`)
 
-`--dur-fast` / `--dur-normal` / `--dur-slow` (100 / 200 / 300 ms), `--ease-standard`,
-`--ease-decelerate`, `--press-scale`, `--focus-scale`, `--rise`, `--stagger`, `--sweep`, the radii
-(`--r-*`, `--r-poster`), `--space-1`... `--space-12`, `--gutter-compact/medium/expanded`, `--tv-safe-x/y`,
-`--icon-*`. Under `prefers-reduced-motion: reduce` (unless Settings says Full) or
-`html[data-motion="reduce"]` the durations become 0 and `.skeleton` stops sweeping. Classes:
-`.skeleton` (the same 1.6 s sweep), `.press` (scale on `:active`), `.enter-fade` with `--i` for the
-stagger. Logical properties only (`margin-inline`, `padding-block`, `inset-inline-start`) so RTL
-mirrors. The site (tmplayer.org) keeps its own rule: no hover or press motion there.
+Motion is Material 3's tokens (2026-12-08, MI7): `--dur-fast` / `--dur-150` / `--dur-normal` / `--dur-250` /
+`--dur-slow` (100 / 150 / 200 / 250 / 300 ms), `--ease-standard` (also `--ease`), `--ease-decelerate`
+(arriving, M3 standard-decelerate), `--ease-accelerate` (leaving), the `--ease-emphasized-*` pair for a
+big move, `--focus-scale`, `--sweep`, the state layers `--hover-pct` 8 % and `--press-pct` 10 % (and the
+layers `--hover-layer`, `--press-layer`), the radii (`--r-*`, `--r-poster`), `--space-1`...
+`--space-12`, `--gutter-compact/medium/expanded`, `--tv-safe-x/y`, `--icon-*`. A transition or
+animation names its duration from these (or a literal on the same scale) and its curve from `--ease*`:
+never a keyword (`ease`, `ease-out`), never an overshoot. Looping spinners and sweeps stay `linear`.
+`motionTokens.test.ts` fails on a keyword easing or an off-scale duration. Under
+`prefers-reduced-motion: reduce` (unless Settings says Full) or `html[data-motion="reduce"]` the
+durations become 0 and `.skeleton` stops sweeping. The bar highlight slides 300 ms on the standard
+curve. The home carousel has no arrow buttons on any form (HX65). Logical properties only
+(`margin-inline`, `padding-block`, `inset-inline-start`) so RTL mirrors. The site (tmplayer.org) keeps its
+own rule: no hover or press motion there. The native toast fades (`ToastLayout`, 160 / 120 ms) still
+differ from the web's 150 / 100 ms: change them together when the native side is touched.

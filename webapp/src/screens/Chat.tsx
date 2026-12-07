@@ -9,6 +9,7 @@ import { chatPref, progress as readProgress, setChatPref, settings, setSizeLimit
 import { copiesTick } from '../copies'
 import { form } from '../form'
 import { Icon } from '../ui/Icon'
+import { EmptyState } from '../ui/EmptyState'
 import { OptionsButton } from '../ui/CardMenu'
 import { PageBar } from '../ui/PageBar'
 import { notePool } from '../ui/PosterPicker'
@@ -277,11 +278,17 @@ export function Chat() {
         // Every loaded video screened out by the filters has its own empty state, with Clear filter.
         if (state() === 'hides-all') return null
         // Words: Telegram's search of the chat said nothing yet; Keep looking reads its pages on.
-        if (view().query) return busy() ? t('browse.searching') : topic() ? t('grid.topic_no_match', { topic: topicLabel(), query: view().query }) : t('browse.no_match', { query: view().query })
+        if (view().query) return busy() ? t('browse.searching') : null
         if (!p.done) return null
         // Videos left out by the floor are said by the end row, with the way to show them.
         if (p.hiddenBySize) return null
         return topic() ? t('grid.topic_empty', { topic: topicLabel() }) : t('browse.no_playable_videos')
+    }
+    /** The words found nothing in this chat (or topic): the empty state, with Clear search. */
+    const noMatch = () => {
+        const p = page()
+        if (!p || p.tiles.length || state() === 'hides-all' || !view().query || busy()) return null
+        return topic() ? t('grid.topic_no_match', { topic: topicLabel(), query: view().query }) : t('browse.no_match', { query: view().query })
     }
     const topicLabel = () => page()?.topic?.name?.trim() || t('grid.topic_untitled')
     const allTopics = () => setSearch({ topic: undefined }, { replace: true })
@@ -300,6 +307,15 @@ export function Chat() {
         }, 200)
     }
     createEffect(on(() => search.q, (q) => !typing && setText(q ?? ''), { defer: true }))
+    // Clear search (the empty state's): the words go, the bar stays open with the cursor in it.
+    let searchInput: HTMLInputElement | undefined
+    const clearQuery = () => {
+        clearTimeout(debounce)
+        typing = false
+        setText('')
+        setSearch({ q: undefined }, { replace: true })
+        searchInput?.focus()
+    }
     const closeSearch = () => {
         setSearching(false)
         setText('')
@@ -456,7 +472,7 @@ export function Chat() {
                         value={text()}
                         onInput={(e) => onType(e.currentTarget.value)}
                         onKeyDown={(e) => e.key === 'Escape' && closeSearch()}
-                        ref={(el) => queueMicrotask(() => !search.q && el.focus())}
+                        ref={(el) => ((searchInput = el), queueMicrotask(() => !search.q && el.focus()))}
                     />
                 </label>
             </Show>
@@ -527,6 +543,11 @@ export function Chat() {
             {/* Every order but Newest sorts what has loaded so far, while older pages remain: said once (the apps' note). */}
             <Show when={settings().sort !== 'Newest' && !view().query && page() && !page()!.done && page()!.loaded > 0}>
                 <p class="muted small">{t('grid.sort_loaded_note', { count: page()!.loaded })}</p>
+            </Show>
+            <Show when={noMatch()}>
+                <EmptyState icon={Search01Icon} title={noMatch()!}>
+                    <button class="primary" type="button" onClick={clearQuery}>{t('browse.clear_search')}</button>
+                </EmptyState>
             </Show>
             <Show when={empty()}>
                 <p class="muted">{empty()}</p>

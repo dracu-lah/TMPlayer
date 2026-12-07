@@ -3,7 +3,7 @@
 // honest page says so and points at the app, which can. Nothing here asks Telegram anything.
 import { Download04Icon } from '@hugeicons/core-free-icons'
 import { t } from '../i18n'
-import { Icon } from '../ui/Icon'
+import { EmptyState } from '../ui/EmptyState'
 import { SponsorQuiet } from './SponsorCards'
 
 /** Where the apps are, as the player's "needs the app" card links them. */
@@ -15,16 +15,11 @@ export function Downloads() {
             <header class="library-head">
                 <h1 class="page-title">{t('nav.downloads')}</h1>
             </header>
-            <div class="empty-state" data-downloads-card>
-                <span class="empty-disc">
-                    <Icon icon={Download04Icon} size={28} />
-                </span>
-                <h2 class="downloads-card-title">{t('web.downloads_title')}</h2>
-                <p>{t('web.downloads_body')}</p>
+            <EmptyState icon={Download04Icon} heading titleClass="downloads-card-title" title={t('web.downloads_title')} detail={t('web.downloads_body')} data-downloads-card>
                 <a class="button primary" href={APP_URL} target="_blank" rel="noopener">
                     {t('web.app_get')}
                 </a>
-            </div>
+            </EmptyState>
             <SponsorQuiet />
         </>
     )

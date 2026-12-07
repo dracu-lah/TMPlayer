@@ -153,7 +153,7 @@ test('clearing the words stops the asking and takes the topics away', async ({ p
     await page.goto('/search')
     await field(page).fill('lessons')
     await expect.poll(async () => countCalls(await workerCalls(page), 'getForumTopics')).toBeGreaterThan(0)
-    await page.getByRole('button', { name: 'Clear search' }).click()
+    await page.locator('.search-clear').click()
     await page.waitForTimeout(2500)
     await expect(page.locator('.topic-hits')).toHaveCount(0)
 })

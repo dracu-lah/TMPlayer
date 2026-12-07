@@ -122,29 +122,24 @@ test('the carousel has its facts and overview, dots on a desktop (no arrow butto
     await expect(words.locator('.hero-facts')).toContainText('Drama, Mystery')
     await expect(words.locator('.hero-overview')).toContainText('A harbour town keeps its notes.')
     const desktop = (await page.evaluate(() => document.documentElement.dataset.form)) === 'desktop'
-    const next = hero.getByRole('button', { name: 'Scroll on' })
+    // No arrow buttons on any form (HX65, D1, and the 2026-12-08 answer): the dots, keys, drag and swipe turn the pages.
+    await hero.hover()
+    await expect(hero.getByRole('button', { name: 'Scroll on' })).toHaveCount(0)
+    await expect(hero.getByRole('button', { name: 'Scroll back' })).toHaveCount(0)
     let start = 0
     if (desktop) {
-        // HX65 (D1): no arrow buttons on the desktop at all, not even on hover; the dots turn the pages.
-        await hero.hover()
-        await expect(next).toHaveCount(0)
-        await expect(hero.getByRole('button', { name: 'Scroll back' })).toHaveCount(0)
         await dots.nth(1).click()
         await expect(dots.nth(1)).toHaveAttribute('aria-selected', 'true')
         await page.mouse.move(5, 5)
         start = 1
-    } else {
-        // The phone keeps its arrows: hidden until a touch or the keyboard brings them.
-        await expect(next).toBeHidden()
     }
-    // The carousel takes the keyboard: Tab reaches it (not its arrows), the arrow keys turn the page.
+    // The carousel takes the keyboard: Tab reaches it the arrow keys turn the page.
     await hero.focus()
     await expect(hero).toBeFocused()
     await page.keyboard.press('ArrowRight')
     await expect(dots.nth(start + 1)).toHaveAttribute('aria-selected', 'true')
     await page.keyboard.press('ArrowLeft')
     await expect(dots.nth(start)).toHaveAttribute('aria-selected', 'true')
-    if (!desktop) expect(await next.getAttribute('tabindex')).toBe('-1')
     await page.keyboard.press('Enter')
     await expect(page).toHaveURL(/\/video\//)
 })

@@ -12,13 +12,14 @@
 import { onGlobal } from '../ui/globalInput'
 import { createEffect, createMemo, createResource, createSignal, For, onCleanup, onMount, Show, untrack } from 'solid-js'
 import { useBeforeLeave, useNavigate, useSearchParams } from '@solidjs/router'
-import { Search01Icon, StarIcon } from '@hugeicons/core-free-icons'
+import { Search01Icon, StarIcon, UserAdd01Icon } from '@hugeicons/core-free-icons'
 import { call } from '../tg/rpc'
 import { t } from '../i18n'
 import { addedChats, addedMode, setAddedChats, setStarred, starredIds, type AddedChat } from '../store'
 import { back } from '../session'
 import { form } from '../form'
 import { Icon } from '../ui/Icon'
+import { EmptyState } from '../ui/EmptyState'
 import { PageBar } from '../ui/PageBar'
 import { VirtualGrid, type GridLayout } from '../ui/VirtualGrid'
 import { adding, afterAllOff, allTicked, changed, clearVisible, counted, freshTicks, headStart, needsConfirm, pickRows, refine, RECOMMEND_BY_MS, savedId, scanOrder, SCOPES, selectAll, visibleIds, type Band, type PickRow, type Scope, type Suggestion } from '../ui/picking'
@@ -134,6 +135,13 @@ export function AddChats() {
     }
 
     const [text, setText] = createSignal('')
+    // Clear search (the empty state's): the words go, the cursor goes back in the box.
+    let field: HTMLInputElement | undefined
+    const clearQuery = () => {
+        touched = true
+        setText('')
+        field?.focus()
+    }
     const [scope, setScope] = createSignal<Scope>('all')
     // The Recommended band: taken within seconds from the head start, ranked again as the rest of the
     // account is counted until the viewer touches the list, then only added to (core's ChatSuggestions.refine).
@@ -430,7 +438,7 @@ export function AddChats() {
             <label class="search-field">
                 <Icon icon={Search01Icon} size={20} />
                 {/* The TV's remote starts here, the field read only until OK; on the switch above instead while All chats is on, as in the apps (every row is disabled then). */}
-                <input type="search" placeholder={t('chats.search')} aria-label={t('chats.search')} value={text()} onInput={(e) => { touched = true; setText(e.currentTarget.value) }} data-tv-first={allChats() ? undefined : ''} />
+                <input type="search" placeholder={t('chats.search')} aria-label={t('chats.search')} value={text()} ref={field} onInput={(e) => { touched = true; setText(e.currentTarget.value) }} data-tv-first={allChats() ? undefined : ''} />
             </label>
             <div class="picker-actions">
                 <div class="picker-scopes" role="group" aria-label={t('picker.choose_chats')}>
@@ -470,7 +478,14 @@ export function AddChats() {
                 <p class="muted picker-note">{t('picker.forward_hint')}</p>
             </Show>
             <Show when={(loaded() || failed()) && !rows().length}>
-                <p class="muted">{text().trim() ? t('chats.no_match', { query: text().trim() }) : t('picker.empty')}</p>
+                <Show
+                    when={text().trim()}
+                    fallback={<EmptyState icon={UserAdd01Icon} title={t('picker.empty')} />}
+                >
+                    <EmptyState icon={Search01Icon} title={t('chats.no_match', { query: text().trim() })}>
+                        <button class="primary" type="button" onClick={clearQuery}>{t('browse.clear_search')}</button>
+                    </EmptyState>
+                </Show>
             </Show>
             <VirtualGrid items={items()} layout={() => ROW_LAYOUT} rowClass="chats" label={t('picker.choose_chats')}>
                 {(item) =>

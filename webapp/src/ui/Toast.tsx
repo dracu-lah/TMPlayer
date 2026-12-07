@@ -26,11 +26,11 @@ interface Toast {
 }
 
 const [toast, setToast] = createSignal<Toast | null>(null)
-/** It is fading out (120 ms) before it goes; a new message ends that at once. */
+/** It is fading out (100 ms, the CSS's --dur-fast) before it goes; a new message ends that at once. */
 const [leaving, setLeaving] = createSignal(false)
 let timer = 0
 let leave = 0
-const LEAVE_MS = 120
+const LEAVE_MS = 100
 
 export function showToast(next: Toast) {
     clearTimeout(leave)

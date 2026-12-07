@@ -1,0 +1,131 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Web empty states, before and after</title>
+<style>
+:root { color-scheme: light dark; --bg: #f7f9fa; --fg: #14191c; --muted: #566066; --line: #c9d1d6; --card: #ffffff; }
+@media (prefers-color-scheme: dark) { :root { --bg: #0e1113; --fg: #e8edf0; --muted: #98a3a9; --line: #2f383d; --card: #151a1d; } }
+* { box-sizing: border-box; }
+body { margin: 0; padding: 24px 16px 64px; background: var(--bg); color: var(--fg); font: 16px/24px system-ui, sans-serif; }
+main { max-width: 1280px; margin: 0 auto; }
+h1 { font-size: 28px; line-height: 36px; font-weight: 400; margin: 0 0 8px; }
+h2 { font-size: 22px; line-height: 28px; font-weight: 400; margin: 48px 0 4px; }
+h3 { font-size: 16px; line-height: 24px; font-weight: 500; margin: 24px 0 8px; }
+p { margin: 0 0 8px; color: var(--muted); }
+code, pre { font: 13px/20px ui-monospace, monospace; }
+pre { padding: 12px; border: 1px solid var(--line); border-radius: 8px; background: var(--card); overflow-x: auto; color: var(--fg); }
+.row { display: grid; gap: 12px; margin-bottom: 12px; }
+.row.phone { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+.row.pair { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+figure { margin: 0; padding: 8px; border: 1px solid var(--line); border-radius: 12px; background: var(--card); }
+figcaption { font-size: 12px; line-height: 16px; color: var(--muted); margin-bottom: 6px; }
+img { display: block; width: 100%; height: auto; border-radius: 6px; }
+@media (max-width: 720px) { .row.phone { grid-template-columns: repeat(2, minmax(0, 1fr)); } .row.pair { grid-template-columns: 1fr; } }
+</style>
+</head>
+<body>
+<main>
+<h1>Web empty states, before and after</h1>
+<p>WE1 (2026-12-08): the no-match answers of Search, Chats, a chat and Add chats are one shared EmptyState (an icon on a disc, a line, a detail, the ways on), the same disc style as Library. Before is the app without it (plain muted lines and links); after is the new component. Pictures come from the web app's Playwright harness over its fake Telegram (the real account is never touched), in Chromium at each layout's size.</p>
+<p>Regenerate the after set: <code>cd webapp &amp;&amp; WRITE_SHOTS=1 pnpm exec playwright test empty-states --project=chromium</code>. A single page by hand, with the dev server up (<code>pnpm dev</code>, port 8091):</p>
+<pre>chromium-browser --headless=new --disable-gpu --no-sandbox --hide-scrollbars --window-size=390,844 --screenshot=out.png --virtual-time-budget=6000 http://127.0.0.1:8091/search</pre>
+<p>Signed-in screens need an account, so the pictures use the harness's fixture account (Dana Test, chat Test Clips).</p>
+<h2>Search, nothing found</h2>
+<p>Title, the hint, the added-chats note, and three ways on: Clear search, Add more chats, Search my other chats (while on offer). Inside the live region.</p>
+<h3>Phone, 390 wide</h3>
+<div class="row phone">
+<figure><figcaption>before, light</figcaption><img loading="lazy" src="before-search-phone-390-light.png" alt="Search, nothing found, Phone, 390 wide, before, light"></figure>
+<figure><figcaption>after, light</figcaption><img loading="lazy" src="after-search-phone-390-light.png" alt="Search, nothing found, Phone, 390 wide, after, light"></figure>
+<figure><figcaption>before, dark</figcaption><img loading="lazy" src="before-search-phone-390-dark.png" alt="Search, nothing found, Phone, 390 wide, before, dark"></figure>
+<figure><figcaption>after, dark</figcaption><img loading="lazy" src="after-search-phone-390-dark.png" alt="Search, nothing found, Phone, 390 wide, after, dark"></figure>
+</div>
+<h3>Desktop, 1280 wide</h3>
+<div class="row pair">
+<figure><figcaption>before, light</figcaption><img loading="lazy" src="before-search-desktop-1280-light.png" alt="Search, nothing found, Desktop, 1280 wide, before, light"></figure>
+<figure><figcaption>after, light</figcaption><img loading="lazy" src="after-search-desktop-1280-light.png" alt="Search, nothing found, Desktop, 1280 wide, after, light"></figure>
+</div>
+<div class="row pair">
+<figure><figcaption>before, dark</figcaption><img loading="lazy" src="before-search-desktop-1280-dark.png" alt="Search, nothing found, Desktop, 1280 wide, before, dark"></figure>
+<figure><figcaption>after, dark</figcaption><img loading="lazy" src="after-search-desktop-1280-dark.png" alt="Search, nothing found, Desktop, 1280 wide, after, dark"></figure>
+</div>
+<h3>TV layout, 1920 wide (dark only: a TV is dark)</h3>
+<div class="row pair">
+<figure><figcaption>before, dark</figcaption><img loading="lazy" src="before-search-tv-1920-dark.png" alt="Search, nothing found, TV layout, 1920 wide (dark only: a TV is dark), before, dark"></figure>
+<figure><figcaption>after, dark</figcaption><img loading="lazy" src="after-search-tv-1920-dark.png" alt="Search, nothing found, TV layout, 1920 wide (dark only: a TV is dark), after, dark"></figure>
+</div>
+<h2>Chats, filter finds no chat</h2>
+<p>The same disc with Clear search.</p>
+<h3>Phone, 390 wide</h3>
+<div class="row phone">
+<figure><figcaption>before, light</figcaption><img loading="lazy" src="before-chats-phone-390-light.png" alt="Chats, filter finds no chat, Phone, 390 wide, before, light"></figure>
+<figure><figcaption>after, light</figcaption><img loading="lazy" src="after-chats-phone-390-light.png" alt="Chats, filter finds no chat, Phone, 390 wide, after, light"></figure>
+<figure><figcaption>before, dark</figcaption><img loading="lazy" src="before-chats-phone-390-dark.png" alt="Chats, filter finds no chat, Phone, 390 wide, before, dark"></figure>
+<figure><figcaption>after, dark</figcaption><img loading="lazy" src="after-chats-phone-390-dark.png" alt="Chats, filter finds no chat, Phone, 390 wide, after, dark"></figure>
+</div>
+<h3>Desktop, 1280 wide</h3>
+<div class="row pair">
+<figure><figcaption>before, light</figcaption><img loading="lazy" src="before-chats-desktop-1280-light.png" alt="Chats, filter finds no chat, Desktop, 1280 wide, before, light"></figure>
+<figure><figcaption>after, light</figcaption><img loading="lazy" src="after-chats-desktop-1280-light.png" alt="Chats, filter finds no chat, Desktop, 1280 wide, after, light"></figure>
+</div>
+<div class="row pair">
+<figure><figcaption>before, dark</figcaption><img loading="lazy" src="before-chats-desktop-1280-dark.png" alt="Chats, filter finds no chat, Desktop, 1280 wide, before, dark"></figure>
+<figure><figcaption>after, dark</figcaption><img loading="lazy" src="after-chats-desktop-1280-dark.png" alt="Chats, filter finds no chat, Desktop, 1280 wide, after, dark"></figure>
+</div>
+<h3>TV layout, 1920 wide (dark only: a TV is dark)</h3>
+<div class="row pair">
+<figure><figcaption>before, dark</figcaption><img loading="lazy" src="before-chats-tv-1920-dark.png" alt="Chats, filter finds no chat, TV layout, 1920 wide (dark only: a TV is dark), before, dark"></figure>
+<figure><figcaption>after, dark</figcaption><img loading="lazy" src="after-chats-tv-1920-dark.png" alt="Chats, filter finds no chat, TV layout, 1920 wide (dark only: a TV is dark), after, dark"></figure>
+</div>
+<h2>A chat, the words find nothing</h2>
+<p>The same disc with Clear search; the bar stays open with the cursor in it.</p>
+<h3>Phone, 390 wide</h3>
+<div class="row phone">
+<figure><figcaption>before, light</figcaption><img loading="lazy" src="before-chat-phone-390-light.png" alt="A chat, the words find nothing, Phone, 390 wide, before, light"></figure>
+<figure><figcaption>after, light</figcaption><img loading="lazy" src="after-chat-phone-390-light.png" alt="A chat, the words find nothing, Phone, 390 wide, after, light"></figure>
+<figure><figcaption>before, dark</figcaption><img loading="lazy" src="before-chat-phone-390-dark.png" alt="A chat, the words find nothing, Phone, 390 wide, before, dark"></figure>
+<figure><figcaption>after, dark</figcaption><img loading="lazy" src="after-chat-phone-390-dark.png" alt="A chat, the words find nothing, Phone, 390 wide, after, dark"></figure>
+</div>
+<h3>Desktop, 1280 wide</h3>
+<div class="row pair">
+<figure><figcaption>before, light</figcaption><img loading="lazy" src="before-chat-desktop-1280-light.png" alt="A chat, the words find nothing, Desktop, 1280 wide, before, light"></figure>
+<figure><figcaption>after, light</figcaption><img loading="lazy" src="after-chat-desktop-1280-light.png" alt="A chat, the words find nothing, Desktop, 1280 wide, after, light"></figure>
+</div>
+<div class="row pair">
+<figure><figcaption>before, dark</figcaption><img loading="lazy" src="before-chat-desktop-1280-dark.png" alt="A chat, the words find nothing, Desktop, 1280 wide, before, dark"></figure>
+<figure><figcaption>after, dark</figcaption><img loading="lazy" src="after-chat-desktop-1280-dark.png" alt="A chat, the words find nothing, Desktop, 1280 wide, after, dark"></figure>
+</div>
+<h3>TV layout, 1920 wide (dark only: a TV is dark)</h3>
+<div class="row pair">
+<figure><figcaption>before, dark</figcaption><img loading="lazy" src="before-chat-tv-1920-dark.png" alt="A chat, the words find nothing, TV layout, 1920 wide (dark only: a TV is dark), before, dark"></figure>
+<figure><figcaption>after, dark</figcaption><img loading="lazy" src="after-chat-tv-1920-dark.png" alt="A chat, the words find nothing, TV layout, 1920 wide (dark only: a TV is dark), after, dark"></figure>
+</div>
+<h2>Add chats, no chat matches</h2>
+<p>The same disc with Clear search.</p>
+<h3>Phone, 390 wide</h3>
+<div class="row phone">
+<figure><figcaption>before, light</figcaption><img loading="lazy" src="before-addchats-phone-390-light.png" alt="Add chats, no chat matches, Phone, 390 wide, before, light"></figure>
+<figure><figcaption>after, light</figcaption><img loading="lazy" src="after-addchats-phone-390-light.png" alt="Add chats, no chat matches, Phone, 390 wide, after, light"></figure>
+<figure><figcaption>before, dark</figcaption><img loading="lazy" src="before-addchats-phone-390-dark.png" alt="Add chats, no chat matches, Phone, 390 wide, before, dark"></figure>
+<figure><figcaption>after, dark</figcaption><img loading="lazy" src="after-addchats-phone-390-dark.png" alt="Add chats, no chat matches, Phone, 390 wide, after, dark"></figure>
+</div>
+<h3>Desktop, 1280 wide</h3>
+<div class="row pair">
+<figure><figcaption>before, light</figcaption><img loading="lazy" src="before-addchats-desktop-1280-light.png" alt="Add chats, no chat matches, Desktop, 1280 wide, before, light"></figure>
+<figure><figcaption>after, light</figcaption><img loading="lazy" src="after-addchats-desktop-1280-light.png" alt="Add chats, no chat matches, Desktop, 1280 wide, after, light"></figure>
+</div>
+<div class="row pair">
+<figure><figcaption>before, dark</figcaption><img loading="lazy" src="before-addchats-desktop-1280-dark.png" alt="Add chats, no chat matches, Desktop, 1280 wide, before, dark"></figure>
+<figure><figcaption>after, dark</figcaption><img loading="lazy" src="after-addchats-desktop-1280-dark.png" alt="Add chats, no chat matches, Desktop, 1280 wide, after, dark"></figure>
+</div>
+<h3>TV layout, 1920 wide (dark only: a TV is dark)</h3>
+<div class="row pair">
+<figure><figcaption>before, dark</figcaption><img loading="lazy" src="before-addchats-tv-1920-dark.png" alt="Add chats, no chat matches, TV layout, 1920 wide (dark only: a TV is dark), before, dark"></figure>
+<figure><figcaption>after, dark</figcaption><img loading="lazy" src="after-addchats-tv-1920-dark.png" alt="Add chats, no chat matches, TV layout, 1920 wide (dark only: a TV is dark), after, dark"></figure>
+</div>
+<h2>What it follows</h2>
+<p>Material 3 as a rulebook for the lines (title 16/24 medium, detail 14/20), the state layers (hover 8 %, press 10 %) and the motion tokens; TMPlayer keeps its borders, its accent and the mark. Not a pure M3 look.</p>
+</main>
+</body>
+</html>
