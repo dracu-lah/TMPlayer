@@ -74,6 +74,10 @@ object MediaText {
             else -> return false
         }
         val stem = base.dropLast(4)
+        // An album or a soundtrack in a ZIP ("..._Original_Motion_Picture_Soundtrack_AMAZON_UHD.zip") reads like a
+        // release by its source and quality words and has no video in it. A release name that carries a real
+        // resolution or a video extension is kept even when it has one of these words.
+        if (isAudioPack(stem)) return false
         val release = stem.substringAfterLast('.', "").lowercase() in VIDEO_EXTENSIONS ||
             qualityTags(stem).isNotEmpty() || EpisodeCopies.markers(stem).isNotEmpty()
         if (!release) return false
@@ -101,6 +105,20 @@ object MediaText {
         val line = captionOf(caption).lineSequence().firstOrNull { it.isNotBlank() }?.trim() ?: return fileName
         if (line.length > MediaName.MAX_NAME_CHARS || !line.endsWith(suffix, ignoreCase = true)) return fileName
         return if (looksLikeVideoArchive(line, Long.MAX_VALUE)) line else fileName
+    }
+
+    /** Words that make an archive name an album, not a video: the whole word between separators, `_` and `.` included. */
+    private val AUDIO_WORDS = setOf(
+        "soundtrack", "ost", "album", "albums", "discography", "songs", "flac", "mp3", "wav", "alac", "dsd",
+        "lossless", "kbps", "playlist",
+    )
+
+    /** An archive name that is an album: an audio word, and nothing that says video (a resolution in pixels, a video extension). UHD alone does not: albums carry it too. */
+    private fun isAudioPack(stem: String): Boolean {
+        val words = stem.lowercase().split(Regex("[^a-z0-9]+")).filter { it.isNotEmpty() }
+        if (words.none { it in AUDIO_WORDS }) return false
+        if (words.any { it in VIDEO_EXTENSIONS }) return false
+        return !Regex("""\b(2160p|1080p|720p|480p)\b""", RegexOption.IGNORE_CASE).containsMatchIn(stem)
     }
 
     private val ARCHIVE_SUFFIX = Regex("""\.(zip|rar)(\.\d{1,4})?$""", RegexOption.IGNORE_CASE)

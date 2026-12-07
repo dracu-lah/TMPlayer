@@ -366,6 +366,18 @@ class PartsAndArchivesTest {
         assertEquals(released, MediaText.archiveName(hashed, "$released\nSent by a friend"))
     }
 
+    // A lossless songs chat (2026-12-07): an album ZIP whose name carries source and quality words was
+    // listed as a video tile and said "no video" when opened.
+    @Test
+    fun anAlbumZipIsNotAVideoInABox() {
+        assertFalse(MediaText.looksLikeVideoArchive("Kadhal_Kottai_Original_Motion_Picture_Soundtrack_AMAZON_UHD.zip", 184 * MB))
+        assertFalse(MediaText.looksLikeVideoArchive("Some.Artist.Discography.FLAC.UHD.zip", 900 * MB))
+        assertFalse(MediaText.looksLikeVideoArchive("Greatest Hits Album 24bit UHD.zip.001", 900 * MB))
+        // A release that names a real resolution or a video extension stays a video, whatever else it says.
+        assertTrue(MediaText.looksLikeVideoArchive("Concert.Songs.Live.2026.1080p.WEB-DL.zip", 900 * MB))
+        assertTrue(MediaText.looksLikeVideoArchive("Soundtrack.Making.Of.mkv.zip", 900 * MB))
+    }
+
     @Test
     fun pieceNamesGroupAsOneVideoOnceNamedFromTheCaption() {
         val names = (1..3).map { n ->
