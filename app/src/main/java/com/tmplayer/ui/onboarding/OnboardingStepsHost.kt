@@ -80,12 +80,21 @@ fun OnboardingStepsHost(
     val android = BackgroundChecks.postsNotices
     // The player step is for a device with an engine to choose, that has not been told which: the
     // stored choice is read first (null), so a step never flashes for a viewer who already picked.
+    // A phone's and a tablet's sponsor page (S3a); a television (null) keeps its page with the code.
+    val sponsor = com.tmplayer.ui.sponsor.LocalSponsor.current
     val engineStored by settings.engineChoice.collectAsStateWithLifecycle(initialValue = null)
     val engineWanted = android && vlcOffered && state.engineOffered && state.outcomes[OnboardingSteps.Step.Engine] == null
     if (engineWanted && engineStored == null) return true
     val inputs = OnboardingSteps.Inputs(
         notificationsOff = android && Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU && !tv && !canNotify,
-        supportOffered = android && SupportReminder.enabled,
+        // The sponsor page waits for the kids lock and the profile's PIN to be read, and is left out
+        // under either, or where nothing can be offered (Play before the store priced a step). The
+        // television's page links out, so not in the Play build.
+        supportOffered = android && if (sponsor != null) {
+            !sponsor.gatesRead || sponsor.available
+        } else {
+            com.tmplayer.BuildConfig.SUPPORT_LINKS && SupportReminder.enabled
+        },
         engineChoice = android && vlcOffered && engineStored == EngineChoice.Automatic,
     )
     val step = OnboardingSteps.next(state, inputs) ?: return false
@@ -135,7 +144,13 @@ fun OnboardingStepsHost(
                 position = position,
             )
         }
-        OnboardingSteps.Step.Support -> {
+        OnboardingSteps.Step.Support -> if (sponsor != null) {
+            // Nothing for the frame before the gates are read, so a locked profile never sees it.
+            if (!sponsor.gatesRead) return true
+            com.tmplayer.ui.sponsor.SponsorSetupPage(sponsor) { outcome ->
+                scope.launch { val _ = runCatching { settings.markOnboardingStep(step, outcome) } }
+            }
+        } else {
             // A phone with no browser, like a television, shows the page as a code instead.
             var noBrowser by rememberSaveable { mutableStateOf(false) }
             SupportStepScreen(
