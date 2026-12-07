@@ -27,6 +27,7 @@ import com.tmplayer.ui.auth.QrCode
 import com.tmplayer.ui.theme.TmMaterialTheme
 import com.tmplayer.ui.theme.Tone
 import org.jetbrains.skia.EncodedImageFormat
+import com.tmplayer.desktop.assumeShots
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -75,6 +76,7 @@ class SupportRenderTest {
 
     @Test
     fun settingsRowAndCodes() {
+        assumeShots()
         save("support-settings.png", render(dark = true, height = 3200) { SettingsPage(shell, "2.0.0") })
         save("support-codes.png", render(dark = true) { SupportPopup(onClose = {}) })
         save("support-codes-light.png", render(dark = false) { SupportPopup(onClose = {}) })
@@ -82,12 +84,14 @@ class SupportRenderTest {
 
     @Test
     fun aboutRow() {
+        assumeShots()
         save("support-about.png", render(dark = true, height = 1400) { AboutPage("2.0.0", onBack = {}) })
         save("support-about-thanks.png", render(dark = true, height = 1400) { AboutPage("2.0.0", supporter = true, onBack = {}) })
     }
 
     @Test
     fun coffeeWindow() {
+        assumeShots()
         val chats = listOf(
             ChatSummary(id = 1, title = "Saved Messages", miniThumbnail = null, photoFileId = 0, kind = ChatKind.Saved),
             ChatSummary(id = 2, title = "Video Club", miniThumbnail = null, photoFileId = 0, kind = ChatKind.Channel, unreadCount = 12),
