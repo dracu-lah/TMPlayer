@@ -501,4 +501,132 @@ class PauseControlsRowTest {
     fun foldableSideways() {
         render("seek-foldable-land.png", tv = false)
     }
+
+    // Merged in from PauseRowTest (tests moved unchanged).
+    // PB-01 (WP-19): Play/Pause under the More panel or a track picker on a television keeps the
+    // remote on the panel. The real row is drawn beside a focusable stand in for the panel, and the
+    // player's pause and resume go through [PauseRow] as the activity sends them.
+
+    private var playingPauseRow = true
+    private var panelOpen = false
+    private var said = 0
+
+    private val playerPauseRow = Proxy.newProxyInstance(Player::class.java.classLoader, arrayOf(Player::class.java)) { _, method, _ ->
+        when (method.name) {
+            "isPlaying", "getPlayWhenReady" -> playingPauseRow
+            else -> when (method.returnType) {
+                java.lang.Boolean.TYPE -> false
+                Integer.TYPE -> 0
+                java.lang.Long.TYPE -> 0L
+                java.lang.Float.TYPE -> 0f
+                else -> null
+            }
+        }
+    } as Player
+
+    private class Rig(val controls: PlayerControls, val pauseRow: PauseRow, val panel: View, val disc: View)
+
+    private fun rig(): Rig {
+        val activity = Robolectric.buildActivity(FragmentActivity::class.java).setup().get()
+        val root = FrameLayout(activity).apply { id = R.id.player_root }
+        LayoutInflater.from(activity).inflate(R.layout.player_controls, root, true)
+        // The More panel or a picker: a focusable view of its own in the same window.
+        val panel = View(activity).apply {
+            isFocusable = true
+            isFocusableInTouchMode = true
+        }
+        root.addView(panel, FrameLayout.LayoutParams(200, 200))
+        activity.setContentView(root)
+        val controls = PlayerControls(
+            root = root,
+            isTv = true,
+            playerPauseRow = { playerPauseRow },
+            onVisibility = {},
+            onTogglePlay = { playingPauseRow = !playingPauseRow },
+            onPickSubtitles = {},
+            onPickAudio = {},
+            onPickSpeed = {},
+            onCycleOrientation = {},
+            onPlayEpisode = {},
+            onCycleShape = {},
+        )
+        val pauseRow = PauseRow(
+            controls = { controls },
+            controlsUp = { controls.visible },
+            blocked = { false },
+            stillWatching = { false },
+            underPanel = { panelOpen },
+            pausedNow = { !playingPauseRow },
+            sayPaused = { said++ },
+        )
+        return Rig(controls, pauseRow, panel, root.findViewById(R.id.center_play_pause))
+    }
+
+    /** What the activity does for Play/Pause under a panel: the row is asked first, then the playerPauseRow pauses and reports it. */
+    private fun Rig.playPauseKey() {
+        if (playingPauseRow) pauseRow.raiseForPause()
+        playingPauseRow = !playingPauseRow
+        pauseRow.changed(playWhenReady = playingPauseRow, endOfItem = false)
+    }
+
+    @Test
+    fun `a pause under the panel with the row down keeps the remote on the panel, and the row comes up once it closes`() {
+        val rig = rig()
+        panelOpen = true
+        assertTrue(rig.panel.requestFocus())
+        rig.playPauseKey()
+        assertFalse(playingPauseRow)
+        assertTrue("the panel keeps the remote", rig.panel.isFocused)
+        assertFalse("the row stays down under the panel", rig.controls.visible)
+        assertFalse(rig.disc.isFocused)
+        assertEquals("the pause is said over the picture", 1, said)
+        assertTrue(rig.pauseRow.owed)
+        // The panel closes: the row comes up for the pause, its disc holding the remote.
+        panelOpen = false
+        rig.pauseRow.pay()
+        assertFalse(rig.pauseRow.owed)
+        assertTrue(rig.controls.visible)
+        assertTrue(rig.disc.isFocused)
+    }
+
+    @Test
+    fun `a resume under the panel with the row down leaves the focus on the panel and owes nothing`() {
+        val rig = rig()
+        panelOpen = true
+        assertTrue(rig.panel.requestFocus())
+        rig.playPauseKey()
+        rig.playPauseKey()
+        assertTrue(playingPauseRow)
+        assertTrue(rig.panel.isFocused)
+        assertFalse(rig.controls.visible)
+        assertFalse(rig.pauseRow.owed)
+        panelOpen = false
+        rig.pauseRow.pay()
+        assertFalse("nothing to raise for a video playingPauseRow again", rig.controls.visible)
+    }
+
+    @Test
+    fun `a pause from a headset under the panel, with the row up behind it, does not take the focus either`() {
+        val rig = rig()
+        rig.controls.show()
+        panelOpen = true
+        assertTrue(rig.panel.requestFocus())
+        playingPauseRow = false
+        rig.pauseRow.changed(playWhenReady = false, endOfItem = false)
+        assertTrue(rig.panel.isFocused)
+        assertFalse(rig.disc.isFocused)
+        assertTrue(rig.pauseRow.owed)
+    }
+
+    @Test
+    fun `with no panel the pause still brings the row up with the disc focused, and the resume lets it go`() {
+        val rig = rig()
+        rig.playPauseKey()
+        assertTrue(rig.controls.visible)
+        assertTrue(rig.disc.isFocused)
+        assertFalse(rig.pauseRow.owed)
+        rig.playPauseKey()
+        assertTrue(playingPauseRow)
+        assertTrue(rig.disc.isFocused)
+    }
 }
