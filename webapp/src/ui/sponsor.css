@@ -1,0 +1,66 @@
+/* The sponsor sheet, Home's card and the quiet rows (ui/SponsorSheet.tsx, screens/SponsorCards.tsx).
+   The sheet is the page's .confirm window on a desktop and a bottom sheet on a phone. The pay button
+   and the exit beside it are the same size: declining is never harder than accepting. */
+.confirm.sponsor-sheet { width: min(480px, calc(100vw - 32px)); max-height: calc(100dvh - 32px); overflow-y: auto; overscroll-behavior: contain; }
+.confirm.sponsor-sheet[open] { gap: 0; }
+.sponsor-state { display: flex; flex-direction: column; align-items: center; gap: 12px; text-align: center; }
+.sponsor-title { margin: 0; font-size: 1.5rem; line-height: 2rem; font-weight: 500; overflow-wrap: anywhere; }
+.sponsor-title:focus { outline: none; }
+.sponsor-body, .sponsor-note, .sponsor-since, .sponsor-said { margin: 0; overflow-wrap: anywhere; }
+.sponsor-body { font-size: 0.9375rem; line-height: 1.375rem; color: var(--fg); }
+.sponsor-body a, .sponsor-coffee-alt { color: var(--accent); }
+.sponsor-note, .sponsor-said { font-size: 0.8125rem; line-height: 1.125rem; color: var(--muted); }
+.sponsor-said:empty { display: none; }
+.sponsor-since { font-size: 0.875rem; font-weight: 500; color: var(--accent); }
+.sponsor-art { display: block; width: 112px; height: 112px; object-fit: contain; animation: sponsor-float 3s ease-in-out infinite; }
+@keyframes sponsor-float { 0%, 100% { transform: translateY(0); } 50% { transform: translateY(-5px); } }
+
+.sponsor-amount { display: flex; flex-direction: column; gap: 8px; width: 100%; margin-top: 4px; text-align: start; }
+.sponsor-amount-head { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 12px; }
+.sponsor-amount-label { font-size: 0.875rem; font-weight: 500; color: var(--muted); }
+.sponsor-value { font-size: 1.25rem; font-weight: 600; font-variant-numeric: tabular-nums; }
+.sponsor-tag { font-size: 0.75rem; font-weight: 600; color: var(--on-accent-container); background: var(--accent-container); border-radius: 999px; padding: 2px 10px; }
+.sponsor-range { width: 100%; min-height: 40px; accent-color: var(--accent); margin: 0; }
+.sponsor-notches { position: relative; height: 32px; }
+/* Each label sits under its notch: the range's thumb is 16 px wide, so its centre runs from 8 px in to 8 px short of the end. */
+.sponsor-notches button { position: absolute; top: 0; left: calc(8px + var(--at) * (100% - 16px)); transform: translateX(-50%); min-height: 32px; padding: 0 6px; border: 0; border-radius: var(--r-s); background: none; color: var(--muted); font: inherit; font-size: 0.75rem; font-variant-numeric: tabular-nums; cursor: pointer; white-space: nowrap; }
+.sponsor-notches button.is-on { color: var(--fg); font-weight: 600; background: var(--surface-high); }
+
+.sponsor-actions { display: flex; gap: 12px; width: 100%; margin-top: 8px; }
+.sponsor-actions > * { flex: 1 1 0; min-width: 0; }
+.sponsor-actions-one > * { flex: 0 1 220px; margin-inline: auto; }
+.sponsor-actions .sponsor-pay, .sponsor-actions .sponsor-exit { min-height: 48px; padding-inline: 8px; font-size: 0.875rem; text-align: center; justify-content: center; white-space: normal; }
+a.button.primary.sponsor-pay { display: inline-flex; align-items: center; }
+.sponsor-actions .sponsor-exit { height: auto; }
+.sponsor-coffee-alt { padding: 8px; text-decoration: none; font-size: 0.9375rem; }
+.sponsor-coffee-alt:hover { text-decoration: underline; }
+.sponsor-never { font-size: 0.875rem; color: var(--muted); min-height: 44px; }
+
+/* Home's card and the quiet rows. */
+.sponsor-card { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 4px 16px; align-items: center; max-width: 720px; margin: 24px 0 8px; padding: 16px 20px; border: 1px solid var(--line); border-radius: var(--r-l); background: var(--surface); }
+.sponsor-card .sponsor-art { width: 64px; height: 64px; grid-row: span 2; }
+.sponsor-card h2 { margin: 0; font-size: 1.125rem; line-height: 1.5rem; font-weight: 500; }
+.sponsor-card p { margin: 0; font-size: 0.875rem; line-height: 1.25rem; color: var(--muted); overflow-wrap: anywhere; }
+.sponsor-card-actions { grid-column: 1 / -1; display: flex; gap: 12px; margin-top: 8px; }
+.sponsor-card-actions > * { flex: 1 1 0; min-width: 0; min-height: 44px; }
+@media (min-width: 600px) {
+  .sponsor-card-actions { grid-column: 2; }
+  .sponsor-card-actions > * { flex: 0 0 auto; padding-inline: 24px; }
+}
+.sponsor-quiet { display: flex; flex-wrap: wrap; align-items: center; gap: 0 8px; margin: 16px 0 0; font-size: 0.875rem; line-height: 1.25rem; color: var(--muted); }
+.sponsor-quiet span { overflow-wrap: anywhere; }
+.sponsor-quiet button.link { padding: 0 4px; min-height: 44px; font-size: inherit; }
+
+/* A phone: the sheet rises from the foot, full width. */
+@media (max-width: 599px) {
+  .confirm.sponsor-sheet { width: 100%; max-width: none; margin: auto 0 0; border-radius: var(--r-xl) var(--r-xl) 0 0; border-inline: 0; border-bottom: 0; padding-bottom: calc(24px + env(safe-area-inset-bottom)); max-height: 92dvh; }
+  .sponsor-sheet::backdrop { background: rgb(0 0 0 / .5); }
+}
+@media (max-width: 359px) {
+  .sponsor-actions { flex-direction: column; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  html:not([data-motion="full"]) .sponsor-art { animation: none; }
+}
+html[data-motion="reduce"] .sponsor-art { animation: none; }

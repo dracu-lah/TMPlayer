@@ -71,6 +71,12 @@ Found while pinning the table (WP-69):
   lands on it (its line reads "Up, then OK to skip" until the remote is there), OK skips, Down goes
   back to the bar. A Previous episode button stands left of Next on the row while the chat has an
   earlier episode.
+- **Sponsor card at the end (S3b).** Once the last video has ended (nothing playing next by itself,
+  no queue), the end screen's Watch again keeps the remote and OK; the sponsor card in the bottom end
+  corner never takes focus by itself. Right or Down walks onto its Sponsor button, then OK opens the
+  sponsor dialog; Left or Up walks back to Watch again. Back puts the card away, counted as Remind me
+  (a 10 s Undo line takes the remote), and the next Back leaves (`PlayerSponsorRule.key`,
+  `PlayerSponsorTest`).
 - **Engine chip (T9).** Row up: the chip in the top right corner ("HW", "SW", "VLC", "SYS") is
   reached with Up from the play disc (two Ups from the scrub bar; while a skip pill is up the bar's
   Up is the pill's, as above), Down goes back to the disc, OK opens the engine sheet, and Back from the sheet lands on

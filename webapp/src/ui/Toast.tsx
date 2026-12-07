@@ -21,6 +21,8 @@ interface Toast {
     action?: { label: string; run: () => void }
     /** What the message is: a done thing (success), a plain note (info, the default), a limit or a refusal (warning) or a failure (error). */
     kind?: ToastKind
+    /** How long it stays, in milliseconds (default 8 s); the sponsor Undo stays 10 s. */
+    ms?: number
 }
 
 const [toast, setToast] = createSignal<Toast | null>(null)
@@ -42,7 +44,8 @@ function restart() {
     const t = toast()
     if (!t) return
     const tv = document.documentElement.dataset.form === 'tv'
-    timer = window.setTimeout(hide, toastDurationMs(t.text, !!t.action, t.kind ?? 'info', tv))
+    // A length the caller asked for (the sponsor's 10 s Undo) wins; else the shared rule (HX117).
+    timer = window.setTimeout(hide, t.ms ?? toastDurationMs(t.text, !!t.action, t.kind ?? 'info', tv))
 }
 
 /** Fades out, then goes. */

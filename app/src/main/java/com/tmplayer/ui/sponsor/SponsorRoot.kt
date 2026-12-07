@@ -27,10 +27,12 @@ import com.tmplayer.BuildConfig
 import com.tmplayer.R
 import com.tmplayer.data.ChatGate
 import com.tmplayer.data.DeviceCountry
+import com.tmplayer.data.DeviceForm
 import com.tmplayer.data.Entitlements
 import com.tmplayer.data.FormFactor
 import com.tmplayer.data.ProfileUnlock
 import com.tmplayer.data.SettingsStore
+import com.tmplayer.data.SponsorDecline
 import com.tmplayer.data.SponsorPlace
 import com.tmplayer.data.SponsorPrompt
 import com.tmplayer.data.Store
@@ -40,14 +42,17 @@ import com.tmplayer.data.SupporterStatus
 import com.tmplayer.data.SupporterUi
 import com.tmplayer.ui.about.About
 import com.tmplayer.ui.about.SponsorCopy
+import com.tmplayer.ui.about.SponsorDialog
 import com.tmplayer.ui.about.SponsorNotch
 import com.tmplayer.ui.about.SponsorSheet
 import com.tmplayer.ui.about.SponsorThanks
+import com.tmplayer.ui.about.SponsorThanksDialog
 import com.tmplayer.ui.about.SponsorWays
 import com.tmplayer.ui.components.PhoneSheet
 import com.tmplayer.ui.components.SupporterPill
 import com.tmplayer.ui.components.rememberActionToast
 import com.tmplayer.ui.i18n.LocalStrings
+import com.tmplayer.ui.settings.findActivity
 import com.tmplayer.ui.settings.problemWords
 import com.tmplayer.ui.update.openLink
 
@@ -76,7 +81,8 @@ object SponsorLinks {
 /**
  * The sponsor flow around the shell on a phone and a tablet: makes the [SponsorHost], hands it to
  * the screens through [LocalSponsor], and draws over them the sheet, the thank-you and the old
- * support window (only when no UPI app answered). A television gets none of it here (its own task).
+ * support window (only when no UPI app answered). A television gets none of it here (its own task);
+ * the player's card has its own host ([com.tmplayer.player.PlayerSponsor]).
  */
 @Composable
 fun SponsorRoot(content: @Composable () -> Unit) {
@@ -89,31 +95,50 @@ fun SponsorRoot(content: @Composable () -> Unit) {
     val s = LocalStrings.current
     val settings = remember(context) { SettingsStore(context.applicationContext) }
     val host = remember(settings) { SponsorHost(settings, App.backgroundScope) }
+    val undoToast = rememberActionToast()
+    WireSponsor(host) { decline ->
+        undoToast(SponsorCopy.decline(s, decline), s.supportDeclineUndo) { host.undo(decline) }
+    }
+    CompositionLocalProvider(LocalSponsor provides host) { content() }
+    SponsorLayer(host)
+}
+
+/**
+ * Feeds [host] what the screen knows: how this build pays here (Play's prices, UPI in India, Buy Me
+ * a Coffee elsewhere), the kids lock and the profile's PIN (locked until read, never failing open),
+ * and [onDeclined], which says the warm line with Undo after a decline. The shell's host and the
+ * player's ([com.tmplayer.player.PlayerSponsor], S3b) are wired the same way.
+ */
+@Composable
+internal fun WireSponsor(host: SponsorHost, onDeclined: (SponsorDecline) -> Unit) {
+    val context = LocalContext.current
+    val s = LocalStrings.current
     val india = remember(context) { DeviceCountry.supportOrder(context).first == SupportRegion.Method.Upi }
     val ui by Store.billing.state.collectAsStateWithLifecycle()
     val way = remember(ui.steps, india, s) { SponsorWays.of(SupportReminder.links, india, ui.steps, s) }
     val lock by ChatGate.allowed.collectAsStateWithLifecycle()
     // Null until the profile answered: nothing that pays shows before it is known (never fails open).
     val pin by remember { ProfileUnlock.activeHasPin() }.collectAsStateWithLifecycle(initialValue = null)
-    val undoToast = rememberActionToast()
     SideEffect {
         host.way = way
         host.kidsLock = lock != null
         host.pinProfile = pin ?: true
         host.gatesRead = pin != null
-        host.onDeclined = { decline ->
-            undoToast(SponsorCopy.decline(s, decline), s.supportDeclineUndo) { host.undo(decline) }
-        }
+        host.onDeclined = onDeclined
     }
-    CompositionLocalProvider(LocalSponsor provides host) { content() }
-    SponsorLayer(host, ui)
 }
 
+/**
+ * The sheet, the thank-you and the old support window of [host], each in a window of its own: a
+ * bottom sheet on a touch screen, a dialog the remote walks on a television ([tv]: the player's
+ * card on a TV, S3b).
+ */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-private fun SponsorLayer(host: SponsorHost, ui: SupporterUi) {
+internal fun SponsorLayer(host: SponsorHost, tv: Boolean = false) {
     val context = LocalContext.current
     val s = LocalStrings.current
+    val ui by Store.billing.state.collectAsStateWithLifecycle()
     val lifecycle = LocalLifecycleOwner.current.lifecycle
     DisposableEffect(lifecycle, host) {
         val observer = LifecycleEventObserver { _, event -> if (event == Lifecycle.Event.ON_RESUME) host.resumed() }
@@ -129,20 +154,41 @@ private fun SponsorLayer(host: SponsorHost, ui: SupporterUi) {
     val way = host.way
     if (ask != null && way != null && host.available) {
         val putOff = { if (ask.asking) host.remindLater(ask.place) else host.dismiss() }
-        PhoneSheet(onDismissRequest = putOff) {
-            SponsorSheet(
+        val onSponsor = { notch: SponsorNotch -> sponsor(context, host, ask.place, notch) }
+        val onCoffee = { coffee(context, host, ask.place) }
+        val onRemind = if (ask.asking) ({ host.remindLater(ask.place) }) else null
+        val onNever = if (ask.asking) ({ host.never(ask.place) }) else null
+        if (tv) {
+            SponsorDialog(
                 way = way,
-                onSponsor = { notch -> sponsor(context, host, ask.place, notch) },
-                onCoffee = { coffee(context, host, ask.place) },
-                onRemind = if (ask.asking) ({ host.remindLater(ask.place) }) else null,
-                onNever = if (ask.asking) ({ host.never(ask.place) }) else null,
+                onSponsor = onSponsor,
+                onCoffee = onCoffee,
+                onRemind = onRemind,
+                onNever = onNever,
                 onClose = putOff,
-                modifier = Modifier.verticalScroll(rememberScrollState()).padding(start = 20.dp, end = 20.dp, bottom = 24.dp),
+                onDismiss = putOff,
                 snoozeStep = counters.snoozeStep,
                 busy = ui.busy,
                 note = playNote(ui, s),
                 art = painterResource(R.drawable.clay_sponsor),
+                form = DeviceForm.Tv,
             )
+        } else {
+            PhoneSheet(onDismissRequest = putOff) {
+                SponsorSheet(
+                    way = way,
+                    onSponsor = onSponsor,
+                    onCoffee = onCoffee,
+                    onRemind = onRemind,
+                    onNever = onNever,
+                    onClose = putOff,
+                    modifier = Modifier.verticalScroll(rememberScrollState()).padding(start = 20.dp, end = 20.dp, bottom = 24.dp),
+                    snoozeStep = counters.snoozeStep,
+                    busy = ui.busy,
+                    note = playNote(ui, s),
+                    art = painterResource(R.drawable.clay_sponsor),
+                )
+            }
         }
     }
 
@@ -154,8 +200,8 @@ private fun SponsorLayer(host: SponsorHost, ui: SupporterUi) {
             // The gift Play confirmed is consumed only now that its thanks was seen.
             if (ui.thanks || ui.thanksToken != null) Store.billing.thanked()
         }
-        PhoneSheet(onDismissRequest = done) {
-            SponsorThanks(
+        if (tv) {
+            SponsorThanksDialog(
                 start = thanks,
                 since = SponsorCopy.since(s, since),
                 onSupported = host::supported,
@@ -163,10 +209,25 @@ private fun SponsorLayer(host: SponsorHost, ui: SupporterUi) {
                 onShare = { share(context) },
                 onWrite = { openLink(context, SponsorLinks.WRITE) },
                 onDone = done,
-                modifier = Modifier.verticalScroll(rememberScrollState()).padding(start = 20.dp, end = 20.dp, bottom = 24.dp),
                 art = painterResource(R.drawable.clay_thanks),
                 medalArt = painterResource(R.drawable.clay_medal),
+                form = DeviceForm.Tv,
             )
+        } else {
+            PhoneSheet(onDismissRequest = done) {
+                SponsorThanks(
+                    start = thanks,
+                    since = SponsorCopy.since(s, since),
+                    onSupported = host::supported,
+                    onNotThisTime = {},
+                    onShare = { share(context) },
+                    onWrite = { openLink(context, SponsorLinks.WRITE) },
+                    onDone = done,
+                    modifier = Modifier.verticalScroll(rememberScrollState()).padding(start = 20.dp, end = 20.dp, bottom = 24.dp),
+                    art = painterResource(R.drawable.clay_thanks),
+                    medalArt = painterResource(R.drawable.clay_medal),
+                )
+            }
         }
     }
 
@@ -186,6 +247,8 @@ internal fun sponsor(context: Context, host: SponsorHost, place: SponsorPlace, n
     host.tapped(place)
     val product = notch.productId
     if (product != null) {
+        // Play's sheet opens over the activity this sheet stands on: the shell's, or the player's.
+        context.findActivity()?.let { Store.billing.attach(it) }
         Store.billing.buy(product)
         return
     }

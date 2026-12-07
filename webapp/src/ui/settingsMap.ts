@@ -50,6 +50,8 @@ export interface RowContext {
     installable: boolean
     /** The browser can say how much the site holds, so Storage draws its sizes and Clear cache. */
     storageEstimate: boolean
+    /** A PIN protected profile: no payment screen, so the support rows are left out (sponsor flow, 2026-12-07). */
+    noPayments?: boolean
 }
 
 export interface MapRow {
@@ -120,7 +122,8 @@ const defs: MapRow[] = [
 
     { id: 'notices', page: 'about', core: false, title: 'about.notices_title', details: ['about.notices_detail'] },
     { id: 'legal', page: 'about', core: false, title: 'login.legal' },
-    { id: 'chip_in', page: 'about', core: false, title: 'support.buy_coffee', details: ['support.pay_upi'] },
+    { id: 'sponsor', page: 'about', core: false, title: 'support.sheet_title', details: ['support.sheet_one_time', 'support.sheet_body'], shown: (c) => !c.noPayments && c.form !== 'tv' },
+    { id: 'chip_in', page: 'about', core: false, title: 'support.buy_coffee', details: ['support.pay_upi'], shown: (c) => !c.noPayments },
 ]
 
 /**
