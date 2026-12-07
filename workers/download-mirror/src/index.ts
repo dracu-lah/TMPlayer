@@ -62,7 +62,7 @@ async function stats(env: Env): Promise<Response> {
 // hits. The page draws the build's figure first and raises it to this one when it arrives (never
 // lowers it). GitHub is asked at most once per TOTAL_TTL per edge location, so the 60 unauthenticated
 // calls an hour are not used up; when GitHub fails, the answer is a 503 and the page keeps what it has.
-const APP_FILE = /^tmplayer(?!.*-source\.)(?:[-_.].*)?\.(apk|msi|dmg|appimage|deb|rpm|flatpak|zip|tar\.xz|tar\.gz)$/i
+const APP_FILE = /^tmplayer(?!.*-(?:source|dsyms)\.)(?:[-_.].*)?\.(apk|msi|dmg|ipa|appimage|deb|rpm|flatpak|zip|tar\.xz|tar\.gz)$/i
 const TOTAL_TTL = 900
 
 async function githubDownloads(): Promise<number | null> {

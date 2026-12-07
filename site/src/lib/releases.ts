@@ -42,6 +42,9 @@ function compareKeys(a: number[], b: number[]): number {
 
 /** Newest first by version, then by date, so a patch to an old line sits with its line. */
 export const releases: Release[] = (data as Raw[])
+  // An apple-v release (the iPhone and iPad app alone) is never a changelog entry; release-data.py
+  // skips it already, this keeps an older releases.json from showing one.
+  .filter((r) => !/^apple-v/i.test(r.version))
   .map((r) => {
     const date = new Date(r.published);
     const iso = date.toISOString().replace(/\.\d{3}Z$/, 'Z');
