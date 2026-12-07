@@ -26,6 +26,13 @@ object HomeWait {
     const val NO_NETWORK_MS = 10_000L
 
     /**
+     * How long Home's placeholders wait before "Still loading" and Retry when last session's saved
+     * Home was read: the rows are being built from it, which took up to 7 s on a 1 GB TV (TV pass 2,
+     * 2026-12-08), and Retry there only asked Telegram again for rows already in hand.
+     */
+    const val SAVED_STALL_MS = 15_000L
+
+    /**
      * Whether there is no network at all: the device says so ([NetworkStatus.Offline]), or TDLib is
      * waiting for one. Starting, connecting (however long it takes) and updating are not this.
      */
