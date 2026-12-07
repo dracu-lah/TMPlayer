@@ -2953,28 +2953,16 @@ class PlayerActivity : FragmentActivity(), TrackPickerHost {
         }
     }
 
-    /**
-     * How many bytes the player may hold ahead. The size cap is the one that bites on a stream
-     * with a high rate: 20 MB is about four seconds of a 40 Mbps remux, far short of the 50 s
-     * [BUFFER_MAX_MS] asks for, so a dip in the line stalls the picture on any device that could
-     * have held more. The figure goes by Android's own say on memory: the low-RAM flag (the 1 GB
-     * sticks) and the heap the app is given, where the buffer lives.
-     */
+    /** How many bytes the player may hold ahead: [com.tmplayer.data.MemoryBudget.playerBufferBytes] for this device. */
     private fun targetBufferBytes(): Int {
         val manager = getSystemService(Context.ACTIVITY_SERVICE) as? android.app.ActivityManager
-            ?: return LOW_RAM_BUFFER_BYTES
-        val heapMb = manager.memoryClass
-        return when {
-            manager.isLowRamDevice || heapMb < LOW_HEAP_MB -> LOW_RAM_BUFFER_BYTES
-            // A 32-bit process on about 2 GB, whatever heap it is given (TMP-8H4B): the device's
-            // memory, not the heap, is what ran out.
-            com.tmplayer.data.LowEndProbe.isMemoryTight(this) -> LOW_RAM_BUFFER_BYTES
-            // A TV stick or box reports a roomy heap but has 1 to 2 GB in all, shared with the
-            // decoder and the picture: 1.27.1's 20 MB played there, the 64 MB that followed lagged.
-            FormFactor.isTv(this) && heapMb < LARGE_HEAP_MB -> LOW_RAM_BUFFER_BYTES
-            heapMb >= LARGE_HEAP_MB -> LARGE_BUFFER_BYTES
-            else -> MID_BUFFER_BYTES
-        }
+            ?: return com.tmplayer.data.MemoryBudget.PLAYER_BUFFER_LOW
+        return com.tmplayer.data.MemoryBudget.playerBufferBytes(
+            lowRamDevice = manager.isLowRamDevice,
+            memoryClassMb = manager.memoryClass,
+            tight = com.tmplayer.data.LowEndProbe.isMemoryTight(this),
+            tv = FormFactor.isTv(this),
+        )
     }
 
     /**
@@ -5462,7 +5450,7 @@ class PlayerActivity : FragmentActivity(), TrackPickerHost {
         // high rate file left a few seconds ahead, or none, and the picture stalled with the line
         // fine. There the back buffer is cut to a few seconds: a longer jump back reads the bytes
         // off the disk, where the stream already put them.
-        val backBufferMs = if (bufferBytes <= LOW_RAM_BUFFER_BYTES) LOW_RAM_BACK_BUFFER_MS else BACK_BUFFER_MS
+        val backBufferMs = if (bufferBytes <= com.tmplayer.data.MemoryBudget.PLAYER_BUFFER_LOW) LOW_RAM_BACK_BUFFER_MS else BACK_BUFFER_MS
         val loadControl = DefaultLoadControl.Builder()
             .setBufferDurationsMs(BUFFER_MIN_MS, BUFFER_MAX_MS, BUFFER_PLAYBACK_MS, BUFFER_REBUFFER_MS)
             // The same figures again for what Media3 calls local playback. Since 1.9.0 a file://
@@ -5492,7 +5480,7 @@ class PlayerActivity : FragmentActivity(), TrackPickerHost {
             loadControl,
             playbackUs = BUFFER_PLAYBACK_MS * 1000L,
             rebufferUs = BUFFER_REBUFFER_MS * 1000L,
-            ceilingBytes = AheadFirstLoadControl.ceilingFor(bufferBytes, lowMemory = bufferBytes <= LOW_RAM_BUFFER_BYTES),
+            ceilingBytes = com.tmplayer.data.MemoryBudget.playerBufferCeiling(bufferBytes, Runtime.getRuntime().maxMemory()),
         )
 
         val plan = trackPlan
@@ -12712,16 +12700,8 @@ class PlayerActivity : FragmentActivity(), TrackPickerHost {
 
         /** After a stall, more than the start asks, so a struggling line does not stall again at once. */
         private const val BUFFER_REBUFFER_MS = 4_000
-        /** The buffer on a low-RAM device: a 1 GB stick. */
-        private const val LOW_RAM_BUFFER_BYTES = 20 * 1024 * 1024
-
-        /** The buffer elsewhere, by the app's heap: about 13 s of a 40 Mbps remux, and twice that. */
-        private const val MID_BUFFER_BYTES = 64 * 1024 * 1024
-        private const val LARGE_BUFFER_BYTES = 128 * 1024 * 1024
-
-        /** The heap, in MB, under which a device counts as low on memory for the buffer. */
+        /** The heap, in MB, under which a device counts as low on memory for VLC's cache. */
         private const val LOW_HEAP_MB = 192
-        private const val LARGE_HEAP_MB = 384
 
         /** See the note on the sink in [buildPlayer]: about two seconds of AC-3 bitstream. */
         private const val PASSTHROUGH_BUFFER_US = 500_000
@@ -12741,7 +12721,7 @@ class PlayerActivity : FragmentActivity(), TrackPickerHost {
         /** Enough for the back-seek a thumb makes when it missed a line of dialogue. */
         private const val BACK_BUFFER_MS = 10_000
 
-        /** The back buffer under [LOW_RAM_BUFFER_BYTES]: see [buildPlayer]. */
+        /** The back buffer on [com.tmplayer.data.MemoryBudget.PLAYER_BUFFER_LOW] or less: see [buildPlayer]. */
         private const val LOW_RAM_BACK_BUFFER_MS = 3_000
 
         /** NextLib's own figures for its FFmpeg video renderer, kept when only the thread count changes. */
