@@ -376,7 +376,7 @@ fun FreeUpReviewPanel(
  * a few times. Nothing on a touch screen.
  */
 @Composable
-private fun FocusWhenUp(requester: FocusRequester, key: Any) {
+internal fun FocusWhenUp(requester: FocusRequester, key: Any) {
     if (isTouch()) return
     LaunchedEffect(key) {
         repeat(6) {
