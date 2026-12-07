@@ -1,0 +1,234 @@
+package com.tmplayer.ui.sponsor
+
+import com.tmplayer.data.SettingsStore
+import com.tmplayer.data.SponsorDecline
+import com.tmplayer.data.SponsorPlace
+import com.tmplayer.data.SupportReminder
+import com.tmplayer.ui.about.SponsorThanksStep
+import com.tmplayer.ui.about.SponsorWay
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.joinAll
+import kotlinx.coroutines.runBlocking
+import org.junit.After
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Before
+import org.junit.Rule
+import org.junit.Test
+import org.junit.rules.TemporaryFolder
+import java.io.File
+
+/**
+ * The phone's sponsor host (S3a) over a real settings store: the gates, the shared clock through
+ * `SupportReminder.claim`, the Remind me ladder, Don't ask again with Undo, cards, the payment
+ * return and the store's thanks. Plain JVM: the host touches no Android class.
+ */
+class SponsorHostTest {
+
+    @get:Rule
+    val folder = TemporaryFolder()
+
+    private val job = SupervisorJob()
+    private lateinit var store: SettingsStore
+    private lateinit var host: SponsorHost
+    private val declines = mutableListOf<SponsorDecline>()
+    private var clock = NOW
+
+    @Before
+    fun setUp() {
+        SupportReminder.resetSession()
+        SupportReminder.asking = true
+        SupportReminder.links = true
+        SupportReminder.notify = true
+        SupportReminder.forcedRung = 0
+        store = SettingsStore(SettingsStore.openDataStore(File(folder.root, "prefs/${SettingsStore.FILE_NAME}")))
+        host = SponsorHost(store, CoroutineScope(job + Dispatchers.Default)) { clock }
+        host.onDeclined = { synchronized(declines) { declines += it } }
+    }
+
+    @After
+    fun tearDown() {
+        SupportReminder.resetSession()
+    }
+
+    /** The gates read and open, and a way to pay. */
+    private fun open() {
+        host.kidsLock = false
+        host.pinProfile = false
+        host.gatesRead = true
+        host.way = SponsorWay.Coffee
+    }
+
+    /** Ten days of use and a video watched to the end: every place's threshold but the download's. */
+    private fun realUse() = runBlocking {
+        store.noteSupportFirstSeen(NOW - 10 * DAY)
+        store.noteSupportCompleted("1_1", NOW - DAY)
+    }
+
+    private fun settle() = runBlocking { job.children.toList().joinAll() }
+
+    private fun counters() = runBlocking { store.supportCountersNow() }
+
+    @Test
+    fun nothingPaysBeforeTheGatesAreRead() {
+        host.way = SponsorWay.Coffee
+        assertFalse(host.available)
+        host.openFromSettings()
+        assertNull(host.ask)
+    }
+
+    @Test
+    fun theKidsLockAndAPinProfileShowNoPaymentScreenAnywhere() {
+        open()
+        realUse()
+        host.kidsLock = true
+        host.openFromSettings()
+        assertNull(host.ask)
+        assertFalse(runBlocking { host.prompt(SponsorPlace.FinishedVideo) })
+        assertFalse(runBlocking { host.claimCard(SponsorPlace.Home) })
+        host.kidsLock = false
+        host.pinProfile = true
+        host.openFromSettings()
+        assertNull(host.ask)
+        assertFalse(runBlocking { host.claimSetup() })
+    }
+
+    @Test
+    fun noWayToPayMeansNoAsk() {
+        open()
+        host.way = null
+        host.openFromSettings()
+        assertNull(host.ask)
+    }
+
+    @Test
+    fun settingsOpensTheSheetWithCloseAndLeavesTheClockAlone() {
+        open()
+        realUse()
+        host.openFromSettings()
+        assertEquals(SponsorAsk(SponsorPlace.Settings, asking = false), host.ask)
+        host.dismiss()
+        assertNull(host.ask)
+        assertEquals(0L, counters().snoozedUntil)
+        // The real ask is still free to come.
+        assertTrue(runBlocking { host.prompt(SponsorPlace.FinishedVideo) })
+    }
+
+    @Test
+    fun aPromptWaitsForRealUseAndAsksOncePerRun() {
+        open()
+        assertFalse(runBlocking { host.prompt(SponsorPlace.FinishedVideo) })
+        realUse()
+        assertTrue(runBlocking { host.prompt(SponsorPlace.FinishedVideo) })
+        assertEquals(SponsorAsk(SponsorPlace.FinishedVideo, asking = true), host.ask)
+        host.dismiss()
+        // One ask per run, whatever the place.
+        assertFalse(runBlocking { host.claimCard(SponsorPlace.Home) })
+    }
+
+    @Test
+    fun remindMeClimbsTheLadderAndSaysSoWithUndo() {
+        open()
+        realUse()
+        assertTrue(runBlocking { host.prompt(SponsorPlace.FinishedVideo) })
+        host.remindLater(SponsorPlace.FinishedVideo)
+        settle()
+        assertNull(host.ask)
+        assertEquals(7, declines.single().days)
+        assertEquals(1, counters().snoozeStep)
+        assertTrue(counters().snoozedUntil >= NOW + 7 * DAY)
+        host.undo(declines.single())
+        settle()
+        assertEquals(0, counters().snoozeStep)
+    }
+
+    @Test
+    fun dontAskAgainSilencesEveryPlaceButSettings() {
+        open()
+        realUse()
+        assertTrue(runBlocking { host.claimCard(SponsorPlace.Home) })
+        host.never(SponsorPlace.Home)
+        settle()
+        assertFalse(SponsorPlace.Home in host.cards)
+        assertTrue(counters().neverAgain)
+        SupportReminder.resetSession()
+        clock = NOW + 60 * DAY
+        assertFalse(runBlocking { host.prompt(SponsorPlace.FinishedVideo) })
+        assertFalse(runBlocking { host.claimCard(SponsorPlace.Empty) })
+        host.openFromSettings()
+        assertEquals(SponsorPlace.Settings, host.ask?.place)
+    }
+
+    @Test
+    fun aCardIsLetInOnceAndItsPressOpensTheAskingSheet() {
+        open()
+        realUse()
+        assertTrue(runBlocking { host.claimCard(SponsorPlace.Home) })
+        // Asked again in the same run (the screen came back): still shown, not a second ask.
+        assertTrue(runBlocking { host.claimCard(SponsorPlace.Home) })
+        assertEquals(1, counters().places[SponsorPlace.Home]?.shown)
+        host.open(SponsorPlace.Home)
+        settle()
+        assertFalse(SponsorPlace.Home in host.cards)
+        assertEquals(SponsorAsk(SponsorPlace.Home, asking = true), host.ask)
+        assertEquals(1, counters().places[SponsorPlace.Home]?.tapped)
+    }
+
+    @Test
+    fun theFirstRunPageOnlyMovesTheFirstAskToDayThree() {
+        open()
+        runBlocking { store.noteSupportFirstSeen(NOW) }
+        assertTrue(runBlocking { host.claimSetup() })
+        val after = counters()
+        assertEquals(0L, after.snoozedUntil)
+        assertTrue(after.armedAt >= NOW + 2 * DAY)
+        // It is not this run's ask either.
+        assertFalse(SupportReminder.sessionShown)
+    }
+
+    @Test
+    fun aLinkOutAsksHowItWentOnTheNextReturnOnly() {
+        open()
+        host.openFromSettings()
+        host.resumed()
+        assertNull(host.thanks)
+        host.linkedOut()
+        assertNull(host.ask)
+        host.resumed()
+        assertEquals(SponsorThanksStep.Return, host.thanks)
+        host.thanksDone()
+        host.resumed()
+        assertNull(host.thanks)
+    }
+
+    @Test
+    fun yesISupportedKeepsTheHonourBadgeWithItsDate() {
+        open()
+        host.linkedOut()
+        host.resumed()
+        host.supported()
+        settle()
+        assertTrue(counters().supporter)
+        assertEquals(NOW, counters().supporterSince)
+    }
+
+    @Test
+    fun theStoresThanksGoesStraightToTheThanksAndKeepsTheBadge() {
+        open()
+        host.openFromSettings()
+        host.storeThanks()
+        settle()
+        assertNull(host.ask)
+        assertEquals(SponsorThanksStep.Thanks, host.thanks)
+        assertTrue(counters().supporter)
+    }
+
+    private companion object {
+        const val DAY = 24L * 60 * 60 * 1000
+        const val NOW = 1_780_000_000_000L
+    }
+}

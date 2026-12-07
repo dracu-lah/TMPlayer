@@ -1,0 +1,216 @@
+package com.tmplayer.ui.sponsor
+
+import androidx.compose.runtime.Stable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateListOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.staticCompositionLocalOf
+import com.tmplayer.data.SettingsStore
+import com.tmplayer.data.SponsorDecline
+import com.tmplayer.data.SponsorGates
+import com.tmplayer.data.SponsorPlace
+import com.tmplayer.data.SponsorPrompt
+import com.tmplayer.data.SupportReminder
+import com.tmplayer.ui.about.SponsorThanksStep
+import com.tmplayer.ui.about.SponsorWay
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.launch
+
+/**
+ * The phone's and the tablet's sponsor flow (S3a): which ask is up, the cards that were let in, the
+ * thank-you, and the answers written through the shared rule ([SponsorPrompt], one 7 day clock for
+ * every place). Null on a television (its own task) and wherever the shell is not drawn.
+ */
+val LocalSponsor = staticCompositionLocalOf<SponsorHost?> { null }
+
+/** The sheet that is up: where it came from, and whether it is an ask (Remind me and Don't ask again) or the Settings row's (Close). */
+data class SponsorAsk(val place: SponsorPlace, val asking: Boolean)
+
+/**
+ * The state behind every sponsor surface on a phone and a tablet. One instance per open profile,
+ * made by [SponsorRoot]; the screens reach it through [LocalSponsor].
+ *
+ * - **Asks** ([prompt]) and **cards** ([claimCard]) go through `SupportReminder.claim`, one store edit
+ *   that checks the rules again, so two places can never both pass. A card or quiet row counts as the
+ *   ask once it is let in; pressing it opens the sheet without asking the clock again ([open]).
+ * - **Settings and About** ([openFromSettings]) open the sheet with one Close and never touch the clock.
+ * - **Declines** ([remindLater], [never]): the ladder of 7, 14 and 30 days, then silence, or Don't
+ *   ask again; the warm line with Undo is posted by [onDeclined] for [SponsorPrompt.UNDO_MS].
+ *   Back, a swipe and a card's X count as Remind me.
+ * - **Safety:** the kids lock or a PIN on the profile ([kidsLock], [pinProfile]) mean no payment
+ *   screen anywhere, Settings included. Both start as true, so nothing shows before they are read.
+ * - **Payment return:** after a UPI app or the Buy Me a Coffee page opened ([linkedOut]) the next
+ *   return to the app shows "Did it go through?" ([resumed]); Play's own confirmation goes straight
+ *   to the thanks ([storeThanks]).
+ */
+@Stable
+class SponsorHost(
+    private val settings: SettingsStore,
+    private val scope: CoroutineScope,
+    private val now: () -> Long = { System.currentTimeMillis() },
+) {
+    /** The sheet that is up, or null. */
+    var ask by mutableStateOf<SponsorAsk?>(null)
+        private set
+
+    /** The thank-you page that is up, or null. */
+    var thanks by mutableStateOf<SponsorThanksStep?>(null)
+        private set
+
+    /** No UPI app answered: the old support window, with its code and the UPI ID to copy. */
+    var noUpiApp by mutableStateOf(false)
+
+    /** The cards and quiet rows let in this run and not yet answered, drawn while listed. */
+    val cards = mutableStateListOf<SponsorPlace>()
+
+    /** How this build pays here, or null when nothing can be offered (Play before prices). Set by [SponsorRoot]. */
+    var way by mutableStateOf<SponsorWay?>(null)
+
+    /** The kids lock is in force. Set by [SponsorRoot]; true until read. */
+    var kidsLock by mutableStateOf(true)
+
+    /** The open profile has a PIN. Set by [SponsorRoot]; true until read. */
+    var pinProfile by mutableStateOf(true)
+
+    /** Whether [kidsLock] and [pinProfile] were read yet; the first run's page waits for it. */
+    var gatesRead by mutableStateOf(false)
+
+    /** Posts the warm line with Undo after a decline. Set by [SponsorRoot]. */
+    var onDeclined: (SponsorDecline) -> Unit = {}
+
+    private var returning = false
+
+    /** Whether a payment screen may be shown at all: asking is on, nothing blocks it, and there is a way to pay. */
+    val available: Boolean
+        get() = SupportReminder.asking && !kidsLock && !pinProfile && way != null
+
+    /** What the screen knows that the stored state cannot. */
+    fun gates(): SponsorGates = SponsorGates(kidsLock = kidsLock, pinProfile = pinProfile)
+
+    /** The Settings row and About: the sheet with one Close, no clock. */
+    fun openFromSettings() {
+        if (!available) return
+        ask = SponsorAsk(SponsorPlace.Settings, asking = false)
+    }
+
+    /** A card or a quiet row was pressed: the sheet with both exits. Counted as tapped, not as a second ask. */
+    fun open(place: SponsorPlace) {
+        if (!available) return
+        cards.remove(place)
+        write { settings.noteSponsorTapped(place) }
+        ask = SponsorAsk(place, asking = true)
+    }
+
+    /**
+     * The sheet asks by itself at [place] (a finished video, an update), if the shared rule lets it:
+     * claimed in one store edit, so it counts as asked even if the app closes under it.
+     */
+    suspend fun prompt(place: SponsorPlace): Boolean {
+        if (!available || ask != null || thanks != null) return false
+        if (!claim(place)) return false
+        ask = SponsorAsk(place, asking = true)
+        return true
+    }
+
+    /** Lets in [place]'s card or quiet row if the shared rule allows it; true while it may show. */
+    suspend fun claimCard(place: SponsorPlace): Boolean {
+        if (!available) return false
+        if (place in cards) return true
+        if (!claim(place)) return false
+        cards.add(place)
+        return true
+    }
+
+    /** A one line ask (the download's toast, place 6) if the shared rule allows it; claimed like the sheet. */
+    suspend fun claimLine(place: SponsorPlace): Boolean = available && claim(place)
+
+    /**
+     * The first run's page (place 1): never the shared clock, it only moves the first ask to day 3
+     * of use. True when the page may show.
+     */
+    suspend fun claimSetup(): Boolean = available && claim(SponsorPlace.Setup)
+
+    private suspend fun claim(place: SponsorPlace): Boolean = try {
+        SupportReminder.claim(settings, now(), place, gates())
+    } catch (cancelled: CancellationException) {
+        throw cancelled
+    } catch (_: Throwable) {
+        false
+    }
+
+    /** Remind me (or Back, a swipe, the card's X): the next step of the 7, 14, 30 day ladder for every place. */
+    fun remindLater(place: SponsorPlace) {
+        close(place)
+        write { onDeclined(settings.sponsorRemindLater(now(), place)) }
+    }
+
+    /** Don't ask again: no place asks any more; the Settings row and About stay. */
+    fun never(place: SponsorPlace) {
+        close(place)
+        write { onDeclined(settings.sponsorDontAskAgain()) }
+    }
+
+    /** Undo on the warm line: the state before the decline, keeping a badge earned meanwhile. */
+    fun undo(decline: SponsorDecline) {
+        write { settings.undoSponsorDecline(decline) }
+    }
+
+    /** Sponsor or Buy Me a Coffee was pressed at [place]. */
+    fun tapped(place: SponsorPlace) {
+        if (place != SponsorPlace.Settings) write { settings.noteSponsorTapped(place) }
+    }
+
+    /** Close on the Settings sheet, or any sheet once its work is done. */
+    fun dismiss() {
+        ask = null
+    }
+
+    private fun close(place: SponsorPlace) {
+        if (ask?.place == place) ask = null
+        cards.remove(place)
+    }
+
+    /** A UPI app or the Buy Me a Coffee page opened: the sheet goes, and the return asks how it went. */
+    fun linkedOut() {
+        ask = null
+        returning = true
+    }
+
+    /** The app came back to the front. */
+    fun resumed() {
+        if (!returning) return
+        returning = false
+        if (!kidsLock && !pinProfile) thanks = SponsorThanksStep.Return
+    }
+
+    /** Google Play confirmed a gift: the thanks at once (the store said so, no need to ask). */
+    fun storeThanks() {
+        ask = null
+        if (thanks == null) thanks = SponsorThanksStep.Thanks
+        write { settings.markSupporter(now()) }
+    }
+
+    /** "Yes, I supported": the honour badge, kept on this device with its date. */
+    fun supported() {
+        write { settings.markSupporter(now()) }
+    }
+
+    /** Done, Back or Not this time's Done on the thank-you. */
+    fun thanksDone() {
+        thanks = null
+    }
+
+    private fun write(block: suspend () -> Unit) {
+        scope.launch {
+            try {
+                block()
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (_: Throwable) {
+                // A store that cannot be written keeps the last state: at worst the ask comes back.
+            }
+        }
+    }
+}

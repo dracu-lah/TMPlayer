@@ -88,7 +88,7 @@ fun supporterRowModel(ui: SupporterUi, s: Strings): SupporterRowModel {
     return SupporterRowModel(s.supporterTitle, subtitle, if (ui.busy) s.supporterChecking else null, action, supporter = false)
 }
 
-private fun problemWords(problem: BillingProblem, s: Strings): String = when (problem) {
+internal fun problemWords(problem: BillingProblem, s: Strings): String = when (problem) {
     BillingProblem.Network -> s.supporterErrorNetwork
     BillingProblem.Service -> s.supporterErrorService
     BillingProblem.Developer -> s.supporterErrorDeveloper
