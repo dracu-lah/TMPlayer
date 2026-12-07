@@ -272,15 +272,15 @@ object SkeletonTimeouts {
 }
 
 /**
- * True once a skeleton for [key] has been up for [SkeletonTimeouts.STILL_LOADING_AFTER_MS]: the
+ * True once a skeleton for [key] has been up for [afterMs] ([SkeletonTimeouts.STILL_LOADING_AFTER_MS]): the
  * screen then draws [StillLoadingLine] in its place. A new [key] (a retry, another chat) starts
  * the wait again. One delayed effect; nothing runs after it.
  */
 @Composable
-fun rememberSkeletonStalled(key: Any?): Boolean {
+fun rememberSkeletonStalled(key: Any?, afterMs: Long = SkeletonTimeouts.STILL_LOADING_AFTER_MS): Boolean {
     var stalled by remember(key) { mutableStateOf(false) }
-    LaunchedEffect(key) {
-        delay(SkeletonTimeouts.STILL_LOADING_AFTER_MS)
+    LaunchedEffect(key, afterMs) {
+        delay(afterMs)
         stalled = true
     }
     return stalled

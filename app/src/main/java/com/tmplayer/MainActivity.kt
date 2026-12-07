@@ -2533,6 +2533,7 @@ private fun Root() {
                     },
                     homeRows = homeRows.value,
                     homeRowsReady = homeViewModel.loadState(homeRows.value).ready,
+                    homeFromSaved = homeViewModel.restored,
                     homeLayout = homeLayout ?: com.tmplayer.data.HomeLayout(),
                     onOpenHomeSettings = {
                         openSettings()

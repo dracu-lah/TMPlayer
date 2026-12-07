@@ -175,6 +175,11 @@ internal fun HomePane(
     onOpenHomeSettings: () -> Unit = {},
     /** False while the rows have not been built from an answer yet ([HomeViewModel.rowsSettled]). */
     rowsReady: Boolean = true,
+    /**
+     * True when last session's saved Home was read ([HomeViewModel.restored]): the placeholders are
+     * only the rows being built from it, so "Still loading" waits [HomeWait.SAVED_STALL_MS] (TV pass 2).
+     */
+    fromSaved: Boolean = false,
     /** What the first-run state says and where its button goes: Saved Messages, or a folder. */
     /** Opens the first-run state's target. */
     onOpenSection: (BrowseSection) -> Unit = {},
@@ -291,7 +296,13 @@ internal fun HomePane(
             Column(Modifier.fillMaxSize().padding(top = under)) {
                 tvHeader?.invoke(false)
                 if (touch) PhoneHomeBrand(Modifier.padding(start = start, top = BRAND_TOP), onArt = false)
-                HomeRowsWaiting(start = start, touch = touch, label = s.homeLoadingRows, onRetry = onRefresh)
+                HomeRowsWaiting(
+                    start = start,
+                    touch = touch,
+                    label = s.homeLoadingRows,
+                    onRetry = onRefresh,
+                    stallAfterMs = if (fromSaved) HomeWait.SAVED_STALL_MS else com.tmplayer.ui.components.SkeletonTimeouts.STILL_LOADING_AFTER_MS,
+                )
             }
             return
         }
@@ -1469,10 +1480,17 @@ private fun PlaceholderRow(start: Dp, poster: Boolean = false) {
  * focusable: the remote stays where it is (the top bar) until the rows come.
  */
 @Composable
-internal fun HomeRowsWaiting(start: Dp, touch: Boolean, label: String, onRetry: (() -> Unit)? = null) {
+internal fun HomeRowsWaiting(
+    start: Dp,
+    touch: Boolean,
+    label: String,
+    onRetry: (() -> Unit)? = null,
+    stallAfterMs: Long = com.tmplayer.ui.components.SkeletonTimeouts.STILL_LOADING_AFTER_MS,
+) {
     val due = com.tmplayer.ui.components.rememberSkeletonLabelDue(label)
     // With no snapshot to draw, after 3 s the wait is plain words with Retry, never an endless shimmer (UX2).
-    val stalled = com.tmplayer.ui.components.rememberSkeletonStalled(label)
+    // With one, the rows being built from it are not a stall: [stallAfterMs] is longer then.
+    val stalled = com.tmplayer.ui.components.rememberSkeletonStalled(label, stallAfterMs)
     Column(
         Modifier
             .fillMaxWidth()
