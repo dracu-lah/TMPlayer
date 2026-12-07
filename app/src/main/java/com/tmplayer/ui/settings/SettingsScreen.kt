@@ -2104,7 +2104,10 @@ fun SettingsScreen(
                 val measured = splitRead && disk.totalBytes > 0
                 val nothingToFree = split.downloadBytes + split.cachedBytes + split.pictureBytes + split.unfinishedBytes <= 0
                 // On a television the remote lands on Free up space, or, when there is nothing to
-                // free and the button is off, on the first switch under it.
+                // free and the button is off, on Storage location, the next row and always there. It
+                // used to be Remove after watching, six rows down: a lazy list has not composed that
+                // row, so the focus request failed and Right from the rail did nothing once the
+                // storage had been cleared (user, 2026-12-07).
                 val landOnFreeUp = measured && !nothingToFree
                 settingsNote {
                     StorageCard(
@@ -2120,7 +2123,12 @@ fun SettingsScreen(
                 // device has mounted, from a plain list rather than a folder picker, which a
                 // television's remote can reach too. Left out entirely when there is nothing but
                 // internal storage to choose between.
-                item { DownloadLocationRow(onMoved = { scope.launch { refresh() } }) }
+                item {
+                    DownloadLocationRow(
+                        onMoved = { scope.launch { refresh() } },
+                        modifier = if (landOnFreeUp) Modifier else Modifier.focusRequester(landing),
+                    )
+                }
                 // "On mobile data": Ask first, Never or Allow, in place of the twin switches Wi-Fi only and
                 // Save mobile data (R2). A phone's row only: a television is on the wall and a stick is
                 // behind it, plugged into a network that is Wi-Fi or a cable and never a data allowance.
@@ -2168,7 +2176,6 @@ fun SettingsScreen(
                         subtitle = s.downloadsRemoveAfterWatchingBody,
                         icon = TmIcons.Delete,
                         checked = removeAfterWatching,
-                        modifier = if (landOnFreeUp) Modifier else Modifier.focusRequester(landing),
                         onToggle = {
                             if (removeAfterWatching) {
                                 scope.launch { settings.setRemoveAfterWatching(false) }
