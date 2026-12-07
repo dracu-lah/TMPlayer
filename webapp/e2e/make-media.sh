@@ -55,3 +55,7 @@ split -b 40000 -d -a 3 --numeric-suffixes=1 zipped.zip zipped.zip.
 split -b 50000 -d -a 3 --numeric-suffixes=1 h264-aac.mkv raw.mkv.
 mv deflated.zip deflated.zip.001
 rm zipped.zip
+# Telegram's storyboard for Native Clip (the `storyboard` flag): two 160 x 90 tiles, at 0 s and 1 s, so its
+# map covers only the first 2 s of the 4 s clip and a later moment shows the nearest tile with its hint.
+ffmpeg $q -i h264-aac.mp4 -vf "fps=1,scale=160:90,tile=2x1" -frames:v 1 $out storyboard.jpg
+printf 'file=storyboard.jpg\nframe_width=160\nframe_height=90\n0,0,0\n1,160,0\n' >storyboard.map

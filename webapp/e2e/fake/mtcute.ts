@@ -187,6 +187,24 @@ function msg(chat: Peer, name: string, o: Opts = {}) {
     n++
     return Object.assign(build(n, chat, name, o, new Date(Date.UTC(2026, 9, 1) + n * 3600_000), `thumb${n}`, `file${n}`), { topic: o.topic ?? 0 })
 }
+/**
+ * `storyboard`: Telegram's storyboard for a video posted as a video (e2e/media/storyboard.jpg and .map, two
+ * tiles covering the first 2 s): the sprite and map as its alt documents. The id carries the file it reads,
+ * since the page asks for an alt document by its id (tg/media.ts docRef).
+ */
+function storyboardDocs(message: number) {
+    const doc = (file: string, mimeType: string) => ({
+        _: 'document',
+        mimeType,
+        id: { file, toString: () => `sb${message}-${file}` },
+        accessHash: 0,
+        fileReference: new Uint8Array(),
+        dcId: 2,
+        size: sizes[file],
+        attributes: [],
+    })
+    return [doc('storyboard.jpg', 'application/x-tgstoryboard'), doc('storyboard.map', 'application/x-tgstoryboardmap')]
+}
 /** One message as the app reads it; `thumbId` and `fileId` are Telegram's unique ids, one per message. */
 function build(id: number, chat: Peer, name: string, o: Opts, date: Date, thumbId: string, fileId: string) {
     const size = o.file ? sizes[o.file] : (o.size ?? 0)
@@ -218,7 +236,7 @@ function build(id: number, chat: Peer, name: string, o: Opts, date: Date, thumbI
         raw: {
             _: 'message',
             noforwards: false,
-            media: { _: 'messageMediaDocument', ttlSeconds: o.ttl, altDocuments: [] },
+            media: { _: 'messageMediaDocument', ttlSeconds: o.ttl, altDocuments: flags.has('storyboard') && o.video && o.file === 'h264-aac.mp4' ? storyboardDocs(id) : [] },
             restrictionReason: o.withheld ? [{ platform: 'all', reason: 'test', text: 'withheld' }] : undefined,
         },
         isVideo: !!o.video,
@@ -518,10 +536,11 @@ export class TelegramClient {
         if (!p) throw rpcError('PEER_ID_INVALID')
         return p
     }
-    async call(q: { _: string; location?: { file: string | null }; offset?: number; limit?: number; option?: Uint8Array }) {
+    async call(q: { _: string; location?: { file?: string | null; id?: { file?: string } }; offset?: number; limit?: number; option?: Uint8Array }) {
         calls.push(q._)
         if (q._ === 'upload.getFile') {
-            const file = q.location?.file
+            // A message's own file names it; an alt document (the storyboard) carries it in its id.
+            const file = q.location?.file ?? q.location?.id?.file
             if (!file) throw rpcError('FILE_REFERENCE_INVALID')
             const now = await live()
             // A read that Telegram never answers while the flag is on (up to 90 s), then served as usual.
