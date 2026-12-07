@@ -3292,6 +3292,8 @@ class PlayerActivity : FragmentActivity(), TrackPickerHost {
         // straight off onCues. Leaving Media3's own subtitle view up renders every line twice,
         // slightly offset.
         view.subtitleView?.visibility = View.GONE
+        // No thumbnail or shutter over libVLC's picture, which lists no picture track.
+        view.drawFor(exo)
         view.player = exo
         findViewById<FrameLayout>(R.id.playback_container).addView(view)
         touchSurface = view
