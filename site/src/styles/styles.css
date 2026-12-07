@@ -555,6 +555,53 @@ summary {
   text-decoration: none;
 }
 
+/* The More menu: a native <details> so it works without scripting. A card under the pill from 1081px
+   (where the pages sit in the bar), the rows run on inside the folded menu card under that. */
+.nav-more { position: relative; margin: 0; }
+.nav-more > summary {
+  display: inline-flex;
+  text-transform: none;
+  letter-spacing: normal;
+  line-height: inherit;
+  align-items: center;
+  gap: 6px;
+  padding: 10px 16px;
+  border-radius: var(--shape-full);
+  color: var(--on-surface-variant);
+  font-size: 1.02rem;
+  font-weight: 500;
+  white-space: nowrap;
+  cursor: pointer;
+  list-style: none;
+  transition: background-color 0.2s var(--ease-standard), color 0.2s var(--ease-standard);
+}
+.nav-more > summary::-webkit-details-marker { display: none; }
+.nav-more > summary:hover, .nav-more[open] > summary { color: var(--on-surface); background: var(--surface-container); }
+.nav-more > summary .faq-chevron { color: currentColor; width: 16px; height: 16px; transition: transform 0.2s var(--ease-standard); }
+.nav-more[open] > summary .faq-chevron { transform: rotate(180deg); }
+.nav-more > summary:focus-visible { outline: 2px solid var(--primary); outline-offset: 2px; }
+.nav-more-panel {
+  position: absolute;
+  inset-block-start: calc(100% + 8px);
+  inset-inline-end: 0;
+  z-index: 30;
+  display: grid;
+  gap: 2px;
+  min-width: 220px;
+  padding: 8px;
+  border: 1px solid var(--outline-variant);
+  border-radius: var(--shape-l);
+  background: var(--surface);
+  box-shadow: none;
+}
+.nav-more-panel a { display: flex; align-items: center; gap: 10px; border-radius: var(--shape-m, 12px); }
+.nav-more-panel .nav-ico { display: inline-grid; place-items: center; width: 20px; height: 20px; }
+.nav-more-panel .nav-ico svg { width: 20px; height: 20px; }
+@media (max-width: 1080px) {
+  .nav-more > summary { width: 100%; }
+  .nav-more-panel { position: static; min-width: 0; padding: 0 0 0 12px; border: 0; background: transparent; }
+}
+
 /* ---------- The Download button ----------
 
    A filled pill at the start of the controls, the same height as the round buttons beside it so
@@ -4182,80 +4229,78 @@ body:has(.hstage) .bg-blob { animation: none; }
   .trust-panel { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); align-items: center; }
 }
 
-/* ---------- Set up in three steps: a timeline ----------
+/* ---------- Set up in three steps: three cards ----------
 
-   A numbered dot per step on one line that draws itself once as the steps come in: down the
-   start edge on a phone, across the top from 1080 px. */
+   One card per step, all the same height: its picture on a flat colour (a toy clay picture or the
+   QR sign-in screen), the step's number on the picture, then the words, with the action pinned to
+   the foot so the three links line up. One column under 900 px, three from there. */
 .htimeline {
-  counter-reset: tl;
   list-style: none;
   margin: 0;
   padding: 0;
-  position: relative;
   display: grid;
-  gap: 32px;
+  gap: 20px;
 }
-.htimeline::before {
-  content: "";
-  position: absolute;
-  inset-inline-start: 21px;
-  top: 22px;
-  bottom: 22px;
-  width: 2px;
-  border-radius: 2px;
-  background: linear-gradient(var(--primary), color-mix(in srgb, var(--primary) 20%, transparent));
-  transform-origin: 50% 0;
+.htimeline > li { display: flex; min-width: 0; }
+/* The whole card is one link (Download, Install, the sign-in step), and it scales down a little under
+   the pointer (user, 2026-12-07). It uses the scale property, not transform, so the reveal-in
+   animation on the item does not fight it. */
+.hstep-card {
+  display: flex;
+  flex-direction: column;
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  border: 1px solid var(--outline-variant);
+  border-radius: var(--shape-l);
+  background: var(--surface-container-low);
+  color: inherit;
+  text-decoration: none;
+  transition: scale 0.2s var(--ease-standard), border-color 0.2s var(--ease-standard);
 }
-.htimeline > li { counter-increment: tl; position: relative; padding-inline-start: 64px; min-width: 0; }
-.htimeline > li::before {
-  content: counter(tl);
+.hstep-card:hover { scale: 0.98; border-color: var(--primary); text-decoration: none; }
+.hstep-card:active { scale: 0.96; }
+.hstep-card:focus-visible { outline: 2px solid var(--primary); outline-offset: 3px; }
+@media (prefers-reduced-motion: reduce) { .hstep-card { transition: none; } .hstep-card:hover, .hstep-card:active { scale: 1; } }
+.hstep-media {
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  overflow: hidden;
+  height: 220px;
+  background: var(--hstep-bg, var(--surface-container));
+}
+.hstep-media picture { display: block; width: 100%; height: 100%; }
+.hstep-media img { display: block; width: 100%; height: 100%; object-fit: contain; }
+.hstep-media > img { width: auto; max-width: 100%; }
+.hstep-n {
   position: absolute;
-  inset-inline-start: 0;
-  top: 0;
+  inset-block-start: 14px;
+  inset-inline-start: 14px;
   display: grid;
   place-items: center;
-  width: 44px;
-  height: 44px;
+  width: 36px;
+  height: 36px;
   border-radius: var(--shape-full);
   background: var(--primary);
   color: var(--on-primary);
   font-weight: 600;
-  box-shadow: 0 0 0 6px var(--surface);
 }
-.htimeline h3 { margin: 0 0 6px; padding-top: 9px; font-size: 1.18rem; }
+.hstep-body { display: flex; flex-direction: column; flex: 1; padding: 20px 22px 22px; }
+.htimeline h3 { margin: 0 0 6px; font-size: 1.18rem; }
 .htimeline p { margin: 0 0 0.8rem; color: var(--on-surface-variant); max-width: 46ch; }
-.htimeline .step-shot { margin-top: 8px; }
-.tl-codes { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; }
-.tl-code {
-  font-family: var(--mono);
-  font-size: 0.95rem;
-  padding: 6px 12px;
-  border-radius: var(--shape-s);
-  background: var(--surface-container-high);
-  border: 1px solid var(--outline-variant);
-  color: var(--on-surface);
-  user-select: all;
+@media (min-width: 900px) {
+  .htimeline { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 24px; }
 }
+/* Toy clay pictures (design/clay): a flat-colour square, decorative, 120 px in a step. */
+.clay-art { display: block; width: 120px; height: 120px; margin-top: 8px; overflow: hidden; border-radius: var(--shape-l); }
+.clay-art img { display: block; width: 100%; height: 100%; object-fit: cover; }
+.clay-section .clay-art-end { float: inline-end; width: 128px; height: 128px; margin: 0 0 12px 20px; }
+[dir="rtl"] .clay-section .clay-art-end { margin: 0 20px 12px 0; }
+@media (max-width: 520px) { .clay-section .clay-art-end { width: 88px; height: 88px; margin-inline-start: 14px; } }
 .setup .steps-cta { margin-top: var(--space-head); }
 .setup .steps-cta .btn { gap: 10px; }
-.htimeline.reveal-wait::before { transform: scaleY(0); }
-.htimeline.reveal-wait.is-in::before { transform: none; transition: transform 0.8s cubic-bezier(0.16, 1, 0.3, 1) 0.1s; }
-@media (min-width: 1080px) {
-  .htimeline { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 40px; }
-  .htimeline::before {
-    top: 21px;
-    bottom: auto;
-    inset-inline: 22px calc((100% - 80px) / 3 - 22px);
-    width: auto;
-    height: 2px;
-    background: linear-gradient(90deg, var(--primary), color-mix(in srgb, var(--primary) 20%, transparent));
-    transform-origin: 0 50%;
-  }
-  [dir="rtl"] .htimeline::before { transform-origin: 100% 50%; }
-  .htimeline > li { padding-inline-start: 0; padding-top: 64px; }
-  .htimeline h3 { padding-top: 0; }
-  .htimeline.reveal-wait::before { transform: scaleX(0); }
-}
 
 /* ---------- Before you install ---------- */
 
@@ -4363,7 +4408,6 @@ body:has(.hstage) .bg-blob { animation: none; }
   .hstage-tv, .fan-slot { animation: none !important; }
   .hstage-tilt { transform: none !important; transition: none; }
   .hbento.reveal-wait > .hcell { opacity: 1; transform: none; }
-  .htimeline.reveal-wait::before { transform: none; }
 }
 
 /* ==== end Home page sections ==== */
@@ -4397,7 +4441,7 @@ body:has(.hstage) .bg-blob { animation: none; }
   .header-inner > .nav-links { margin: 0; }
   .header-inner > .nav { justify-self: end; }
   .nav-links { position: relative; }
-  .nav-links > a { position: relative; z-index: 1; }
+  .nav-links > a, .nav-links > .nav-more { position: relative; z-index: 1; }
   .nav-pill {
     display: block;
     position: absolute;
@@ -4412,6 +4456,7 @@ body:has(.hstage) .bg-blob { animation: none; }
   }
   .nav-pill.is-on { opacity: 1; }
   .nav-links.has-pill > a:hover { background: transparent; }
+  .nav-links.has-pill > .nav-more > summary:hover, .nav-links.has-pill > .nav-more:not([open]) > summary:hover { background: transparent; }
   .nav-links.has-pill > a[aria-current="page"] { background: var(--surface-container); }
 }
 

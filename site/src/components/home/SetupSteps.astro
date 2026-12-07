@@ -1,11 +1,10 @@
 ---
-// Setup, as a short timeline: three columns joined by a line from 1080 px, a column with the line
-// running down under that. The TV step carries the address to type, since typing it is the whole
-// of that step, and the last one keeps the QR sign-in screen.
+// Setup, as three equal cards (a column under 900 px): a toy clay picture on a flat colour (decorative,
+// so its alt is empty: the words say the same), the step's number on it, then the words. The TV step
+// names the address to type in its sentence, since typing it is the whole of that step.
 import Icon from '../Icon.astro';
 import Shot from '../Shot.astro';
 import SectionHead from '../SectionHead.astro';
-import { SHOT_STEP } from '../shot-sizes';
 import { text } from '../../i18n/t';
 import { l as link } from '../../i18n/links';
 
@@ -18,20 +17,40 @@ const l = (href: string) => link(lang, href);
     <SectionHead id="start-h" title={t('home.set_up_in_three_steps')} sub={t('home.you_do_it_once_then')} />
     <ol class="htimeline" data-reveal>
       <li>
-        <h3>{t('home.get_the_file')}</h3>
-        <p>{t('home.get_the_file_all')}</p>
-        <p><a class="inline-link" href={l('/download/')}>{t('home.go_to_the_download_page')} <Icon name="arrow-right-sm" /></a></p>
+        <a class="hstep-card" href={l('/download/')}>
+          <div class="hstep-media" style="--hstep-bg: #0F8A4E">
+            <Shot src="/clay/downloads.webp" alt="" width="320" height="320" />
+            <span class="hstep-n" aria-hidden="true">1</span>
+          </div>
+          <div class="hstep-body">
+            <h3>{t('home.get_the_file')}</h3>
+            <p>{t('home.get_the_file_all')}</p>
+          </div>
+        </a>
       </li>
       <li>
-        <h3>{t('home.install_it')}</h3>
-        <p>{t('home.install_it_each')}</p>
-        <p class="tl-codes"><code class="tl-code">tmplayer.org/apk</code></p>
-        <p><a class="inline-link" href={l('/install/')}>{t('home.read_the_install_steps')} <Icon name="arrow-right-sm" /></a></p>
+        <a class="hstep-card" href={l('/install/')}>
+          <div class="hstep-media" style="--hstep-bg: #FF7917">
+            <Shot src="/clay/tv-remote.webp" alt="" width="320" height="320" />
+            <span class="hstep-n" aria-hidden="true">2</span>
+          </div>
+          <div class="hstep-body">
+            <h3>{t('home.install_it')}</h3>
+            <p>{t('home.install_it_each')}</p>
+          </div>
+        </a>
       </li>
       <li>
-        <h3>{t('home.scan_the_qr_code')}</h3>
-        <p>{t('home.step_sign_in')}</p>
-        <Shot src="/screenshots/tv-sign-in.webp" light="/screenshots/tv-sign-in-light.webp" alt={t('home.sign_in_qr_alt')} width="960" height="480" sizes={SHOT_STEP} frame="step-shot" />
+        <a class="hstep-card" href={l('/install/#step-4')}>
+          <div class="hstep-media" style="--hstep-bg: #7B50FF">
+            <Shot src="/clay/scan.webp" alt="" width="320" height="320" />
+            <span class="hstep-n" aria-hidden="true">3</span>
+          </div>
+          <div class="hstep-body">
+            <h3>{t('home.scan_the_qr_code')}</h3>
+            <p>{t('home.step_sign_in')}</p>
+          </div>
+        </a>
       </li>
     </ol>
     <p class="steps-cta" data-reveal><a class="btn btn-filled" href={l('/download/')}><Icon name="download-sm" /> {t('home.download_tmplayer')}</a></p>
