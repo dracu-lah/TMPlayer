@@ -41,6 +41,8 @@ class EntitlementsTest {
             SupporterRecord(owned = true, confirmedAtMs = 1_800_000_000_000L),
             SupporterRecord(owned = false, pending = true, confirmedAtMs = 5),
             SupporterRecord(owned = false, pending = false, confirmedAtMs = 0),
+            SupporterRecord(gave = true, pending = true, confirmedAtMs = 9, sinceMs = 3),
+            SupporterRecord(owned = true, gave = true, confirmedAtMs = 9, sinceMs = 1_800_000_000_000L),
         )) {
             assertEquals(record, SupporterRecord.decode(record.encode()))
         }
@@ -59,6 +61,9 @@ class EntitlementsTest {
         assertEquals(SupporterRecord(owned = true, confirmedAtMs = 7), SupporterRecord.decode("v=1\r\nowned = 1\r\nconfirmed=7\r\nnext=feature\r\n"))
         // Owned and pending at once is owned.
         assertEquals(SupporterRecord(owned = true, pending = false, confirmedAtMs = 7), SupporterRecord.decode("v=1\nowned=1\npending=1\nconfirmed=7"))
+        // A record from before the sponsor steps has no gift and no date; a broken one reads as none of either.
+        assertEquals(SupporterRecord(owned = true, confirmedAtMs = 7), SupporterRecord.decode("v=1\nowned=1\nconfirmed=7\ngave=maybe\nsince=-4"))
+        assertEquals(SupporterRecord(confirmedAtMs = 7, gave = true), SupporterRecord.decode("v=1\nowned=0\nconfirmed=7\ngave=1\nsince=x"))
     }
 
     @Test
@@ -74,6 +79,10 @@ class EntitlementsTest {
         assertEquals(SupporterStatus.Pending, SupporterCache.status(SupporterRecord(pending = true, confirmedAtMs = confirmed), confirmed + day))
         assertEquals(SupporterStatus.None, SupporterCache.status(SupporterRecord(confirmedAtMs = confirmed), confirmed))
         assertEquals(SupporterStatus.None, SupporterCache.status(null, confirmed))
+        // A sponsor step is an honour record the store cannot confirm once consumed: no time limit.
+        val gave = SupporterRecord(gave = true, confirmedAtMs = confirmed)
+        assertEquals(SupporterStatus.Supporter, SupporterCache.status(gave, confirmed + 400 * day))
+        assertEquals(SupporterStatus.Supporter, SupporterCache.status(gave, confirmed - 400 * day))
     }
 
     @Test
