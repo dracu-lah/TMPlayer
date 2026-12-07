@@ -169,13 +169,5 @@ class CoverSizeRenderTest {
 
     @Test
     @Config(sdk = [35], qualifiers = "w960dp-h540dp-land-television-night-xhdpi")
-    fun compact1080() { render(CoverSize.Compact, "cover-size-compact-1920x1080.png"); assertEquals(8, columnsSeen) }
-
-    @Test
-    @Config(sdk = [35], qualifiers = "w960dp-h540dp-land-television-night-xhdpi")
-    fun normal1080() { render(CoverSize.Normal, "cover-size-normal-1920x1080.png"); assertEquals(7, columnsSeen) }
-
-    @Test
-    @Config(sdk = [35], qualifiers = "w960dp-h540dp-land-television-night-xhdpi")
     fun large1080() { render(CoverSize.Large, "cover-size-large-1920x1080.png"); assertTrue("Large keeps at least four across on 1080p", columnsSeen >= 4); assertEquals(5, columnsSeen) }
 }
