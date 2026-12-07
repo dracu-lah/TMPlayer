@@ -71,7 +71,7 @@ Fire TV):
 Do not use "Telegram" as a standalone keyword that suggests an official app; "telegram videos" says
 what it plays.
 
-**Category:** Video (Movies and TV, or the console's "Video Players" subcategory if offered)
+**Category:** Video, in the console's "Video Players" subcategory if offered, never "Movies and TV"
 **(unverified: exact category names appear only in the console).**
 
 ## Contact and policy

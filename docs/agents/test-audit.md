@@ -377,7 +377,7 @@ module's suite once at the end of the block, not per item. Order is by seconds s
 | 18 | rem-text.spec.ts | TRIM | trim: rem root check and label size at 320 px; src/screens/remSizing.test.ts covers the CSS; sideways scroll tests stay. | 22 |
 | 19 | settings-order.spec.ts | MERGE | settings-find.spec.ts | 22 |
 | 20 | about-version.spec.ts | TRIM | version display, protected. trim: account menu compact version and Settings foot version (nav-sheet.spec.ts asserts both). | 22 |
-| 21 | pages.spec.ts | TRIM | trim: film posted three times (detail.spec.ts: a video posted three times covers it); first move its ArrowDown and End listbox asserts there. | 16 |
+| 21 | pages.spec.ts | TRIM | trim: video posted three times (detail.spec.ts: a video posted three times covers it); first move its ArrowDown and End listbox asserts there. | 16 |
 | 22 | app.spec.ts | TRIM | trim: thousands of chats stay a short list (scale.spec.ts: Chats lists the first chats within 3 s covers 3,000 chats). | 16 |
 | 23 | detail.spec.ts | TRIM | trim: Watched pressed and reloaded, fold into the Watch later pressed test (same flow); copies line remote walk stays. | 16 |
 | 24 | fix-video.spec.ts | TRIM | trim: rename holds for every copy of a grouped video (src/tg/rename.test.ts covers copies and one tile). | 16 |
@@ -1827,7 +1827,7 @@ where its time goes (196 s before, 184 s to 200 s after, noise), so its 40 s was
 | feedback.spec.ts | 24 | 390.0 | d | no | KEEP | - | 32 | trim: offline keeps the draft (feedback.spec.ts: no connection keeps it for later), no pictures is one request (same file, Send files it once). |
 | extras.spec.ts | 20 | 324.0 | b | no | KEEP | - | 0 | distinct player extras; chromium only. ask: page.clock for the 6.5 s, 3.5 s and 1.2 s real waits saves about 10 s est. |
 | player.spec.ts | 20 | 324.0 | b | no | KEEP | - | 0 | every format plays, in 3 projects; decode path is the Safari risk, unique. |
-| pages.spec.ts | 18 | 291.0 | b | no | KEEP | - | 16 | trim: film posted three times (detail.spec.ts: a video posted three times covers it); first move its ArrowDown and End listbox asserts there. |
+| pages.spec.ts | 18 | 291.0 | b | no | KEEP | - | 16 | trim: video posted three times (detail.spec.ts: a video posted three times covers it); first move its ArrowDown and End listbox asserts there. |
 | app.spec.ts | 17 | 276.0 | b | no | KEEP | - | 16 | trim: thousands of chats stay a short list (scale.spec.ts: Chats lists the first chats within 3 s covers 3,000 chats). |
 | profiles.spec.ts | 25 | 270.0 | d | no | KEEP | - | 0 | HX88 PIN and lock guards, each a distinct rule; PIN timing is engine free, so webkit run is the saving (PROJECT:webkit). |
 | canvas.spec.ts | 23 | 248.0 | b | no | KEEP | - | 0 | real media on the libav canvas engine, unique; made for TV Chromium so webkit run is the saving (PROJECT:webkit). |
