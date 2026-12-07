@@ -3,7 +3,7 @@
 # scripts/build-tdlib-linux.sh, not by hand.
 #
 # The steps are the ones tdl-coroutines' own "Build JVM Linux x64" job runs (its
-# .github/workflows/build-td.yml at tag 17.0.0): TDLib with TD_ENABLE_JNI, installed, then
+# .github/workflows/build-td.yml at tag 18.0.0, the same job as at 17.0.0): TDLib with TD_ENABLE_JNI, installed, then
 # example/java with TD_JSON_JAVA. Two things differ, both on purpose:
 #   - the C++ runtime (libstdc++, libgcc) is linked in statically and its symbols are kept
 #     private, so the library needs no GLIBCXX_ from the system at all;

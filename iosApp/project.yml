@@ -4,7 +4,7 @@
 name: TMPlayer
 options:
   # tdl-coroutines 15.0.0 shipped TDLib built for iOS 26.4 and later; linking it into an app for an
-  # older iOS only trades the linker's warning for crashes on those devices. 17.0.0's TDLib is
+  # older iOS only trades the linker's warning for crashes on those devices. 17.0.0's and 18.0.0's TDLib is
   # built for iOS 15.0, so this can come down once a Mac trial confirms it (docs/IOS.md, open
   # questions).
   deploymentTarget:

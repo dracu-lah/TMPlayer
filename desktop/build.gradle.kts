@@ -650,7 +650,7 @@ compose.desktop {
             // The DMG (a preview, Apple Silicon, from 1.26.0) is not made by jpackage: the release
             // job signs the app image ad hoc and packs it with hdiutil (.github/actions/desktop-macos),
             // so this only shapes the app bundle. macOS 26 is the floor because the TDLib in
-            // tdl-coroutines 15.0.0 was built for it (17.0.0's asks for macOS 12 and the mpv
+            // tdl-coroutines 15.0.0 was built for it (18.0.0's asks for macOS 11 and the mpv
             // runtime's libraries for 15, so it can come down after a Mac check), and the floor in
             // Info.plist makes an older Mac say so instead of failing at sign in.
             macOS {

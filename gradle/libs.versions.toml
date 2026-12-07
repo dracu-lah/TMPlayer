@@ -6,7 +6,8 @@
 # back to if a newer AGP or Gradle misbehaves; 9.5.3 on Gradle 9.9.3 builds and tests cleanly here
 # (2026-12-05).
 agp = "9.5.3"
-# tdl-coroutines 17.0.0 is built against kotlin-stdlib 2.4.21, so the compiler has to be at least 2.4.
+# tdl-coroutines 18.0.0 is built against kotlin-stdlib 2.3.21 (17.0.0 needed 2.4.21; 18.0.0 went back
+# down for macOS 11), so the compiler has to be at least 2.3.
 # The Kotlin Gradle plugin still comes from here: AGP 9 builds :app with it, and :core, :ui and
 # :desktop apply the multiplatform and jvm plugins at this version. 2.5.0 (2026-12-05) lists Gradle
 # up to 9.8.1 and AGP up to 9.4.1 as fully supported.
@@ -21,7 +22,7 @@ composeBom = "2026.09.00"
 tvMaterial = "1.1.0"
 lifecycle = "2.11.1"
 coroutines = "1.11.0"
-tdl = "17.0.0"
+tdl = "18.0.0"
 zxing = "3.5.4"
 # 1.8.0 was the release that began surfacing transient AudioTrack underruns as visible
 # freeze-then-resume buffering; 1.9.1 added the 100 ms grace period that debounces them, which is
@@ -104,7 +105,7 @@ slf4j = "2.0.20"
 # Casting to a Chromecast or Google TV from the phone (CP73): Google's Cast framework and the
 # MediaRouter it finds receivers with. The regular APK only; an F-Droid build has neither
 # (app/build.gradle.kts, fdroidBuild).
-# JSON for the shared core's documents. At least the version tdl-coroutines 17.0.0 brings in (1.12.0),
+# JSON for the shared core's documents. At least the version tdl-coroutines 18.0.0 brings in (1.11.0),
 # and the same on every target. 1.13.0 (2026-12-05) rolls back 1.12.0's wrapping of serializer
 # exceptions in JsonException.
 kotlinxSerialization = "1.13.0"

@@ -12,6 +12,9 @@
 # Columns: SHA-256, the file under that folder, the jar it goes into (its name up to the version)
 # and the entry it replaces there. A recipe change (natives/, the two scripts) or a tdl-coroutines
 # or mediamp bump means new hashes here. desktop/build.gradle.kts reads this file.
+# STALE since 2026-12-07: the line below is TDLib 1.8.69's library (tdl-coroutines 17.0.0). The
+# bump to 18.0.0 (TDLib 1.8.70) needs scripts/build-tdlib-linux.sh run once on Linux and its new
+# hash here; until then the release's Linux natives step fails on purpose with a hash mismatch.
 11d0959c7c0f39faede4a9c638db45f3403d4825f40adbbea89621eca2d62aa8  tdlib/libtdjsonjava.so  tdl-coroutines-jvm  linux/x64/libtdjsonjava.so
 a27852b473e559b1061b45c71153a14820bbc08a55c3157ae981a715213b7ab6  mpv/libass.so.9  mediamp-mpv-runtime-linux-x64  libass.so.9
 e231c2b046e9e62418082cb2939869ac48b1966c18b1df1effb1f33fe39d5665  mpv/libcrypto.so.3  mediamp-mpv-runtime-linux-x64  libcrypto.so.3
