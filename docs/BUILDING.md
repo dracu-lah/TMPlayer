@@ -342,7 +342,7 @@ above 23, nextlib 0.16.0 (the FFmpeg patch needs a rebase) and mediamp 0.5.2 (it
   declared `enableOnBackInvokedCallback="true"` all along, and Back goes through the
   `OnBackPressedDispatcher`); orientation, resizability and aspect ratio restrictions are ignored
   from a smallest width of 600 dp (the player is `fullUser` and the activities are resizable, so
-  only a tablet set to the TV layout, which asks for sensor landscape, now rotates freely);
+  only a tablet set to the TV layout, which asks for sensor landscape, now rotates freely; the player's rotate button is hidden only there and from Android 16, `ScreenOrientation.honoured`);
   `scheduleAtFixedRate` replays one missed run, not all (unused); the Safer Intents matching is
   opt-in (`intentMatchingFlags`, not set); the local network permission is implicit up to 36 (below).
   `targetSdk` 37 is the next step (see the local network note).

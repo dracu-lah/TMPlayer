@@ -797,7 +797,7 @@ class PlayerControls(
 
     /**
      * Whether the screen orientation button shows (WP-37). Not on a television, and not where Android
-     * ignores what an app asks for (a tablet, a window shared with another app): a button that says
+     * ignores what an app asks for (a large screen on Android 16 and up, a window shared with another app): a button that says
      * "Landscape" and turns nothing is worse than none.
      */
     fun setRotateAvailable(available: Boolean) {

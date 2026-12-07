@@ -4694,13 +4694,14 @@ class PlayerActivity : FragmentActivity(), TrackPickerHost {
     }
 
     /**
-     * Whether Android does what the rotate button asks (WP-37): not on a tablet, an unfolded
-     * foldable or in a window shared with another app ([ScreenOrientation.honoured]).
+     * Whether Android does what the rotate button asks (WP-37): not in a window shared with another
+     * app, and not on a large screen (tablet, unfolded foldable) from Android 16 ([ScreenOrientation.honoured]).
      */
     private fun orientationHonoured(): Boolean = ScreenOrientation.honoured(
         tv = FormFactor.isTv(this),
         smallestWidthDp = resources.configuration.smallestScreenWidthDp,
         multiWindow = android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.N && isInMultiWindowMode,
+        sdk = android.os.Build.VERSION.SDK_INT,
     )
 
     /** The viewer's choice where it is honoured, otherwise the device's own way ([ScreenOrientation.Follow]). */
