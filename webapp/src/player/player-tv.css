@@ -13,7 +13,7 @@
 .player[data-variant="tv"] { --u: var(--dp, 1.33px); --bar-played: #2aabee; --on-focus: #0e0f13; }
 
 /* Idle: a hidden layer is not drawn and takes no focus. */
-.pc[data-variant="tv"]:not(.shown) .pc-layer { visibility: hidden; transition: opacity 200ms cubic-bezier(.2, 0, 0, 1), visibility 0s 200ms; }
+.pc[data-variant="tv"]:not(.shown) .pc-layer { visibility: hidden; transition: opacity 200ms var(--ease), visibility 0s 200ms; }
 .pc[data-variant="tv"] .pc-top, .pc[data-variant="tv"] .pc-times, .pc[data-variant="tv"] .pc-step { display: none; }
 .pc[data-variant="tv"] .pc-picture { cursor: default; }
 .pc[data-variant="tv"]:not(.shown) .pc-picture { cursor: none; }
@@ -29,7 +29,7 @@
 
 /* The one play disc in the middle: 72 dp, the tonal seat, white under the remote. */
 .pc[data-variant="tv"] .pc-center { gap: 0; }
-.pc[data-variant="tv"] .pc-btn { width: calc(var(--u) * 48); height: calc(var(--u) * 48); transition: background-color 120ms, color 120ms; }
+.pc[data-variant="tv"] .pc-btn { width: calc(var(--u) * 48); height: calc(var(--u) * 48); transition: background-color var(--dur-fast) var(--ease), color var(--dur-fast) var(--ease); }
 .pc[data-variant="tv"] .pc-btn svg { width: calc(var(--u) * 24); height: calc(var(--u) * 24); }
 .pc[data-variant="tv"] .pc-btn.pc-play { width: calc(var(--u) * 72) !important; height: calc(var(--u) * 72) !important; margin: 0; }
 .pc[data-variant="tv"] .pc-btn.pc-play svg { width: calc(var(--u) * 40); height: calc(var(--u) * 40); }
@@ -53,8 +53,8 @@
 
 /* The bar: 26 dp to land on, 10 dp under the name; 4 dp track, 12 dp thumb, both a step bigger under the remote. */
 .pc[data-variant="tv"] .pc-bar { height: calc(var(--u) * 26); margin-top: calc(var(--u) * 10); }
-.pc[data-variant="tv"] .pc-track { height: calc(var(--u) * 4); transition: height 120ms; }
-.pc[data-variant="tv"] .pc-thumb { width: calc(var(--u) * 12); height: calc(var(--u) * 12); margin-left: calc(var(--u) * -6); transition: width 120ms, height 120ms, margin 120ms; }
+.pc[data-variant="tv"] .pc-track { height: calc(var(--u) * 4); transition: height var(--dur-fast) var(--ease); }
+.pc[data-variant="tv"] .pc-thumb { width: calc(var(--u) * 12); height: calc(var(--u) * 12); margin-left: calc(var(--u) * -6); transition: width var(--dur-fast) var(--ease), height var(--dur-fast) var(--ease), margin var(--dur-fast) var(--ease); }
 .pc[data-variant="tv"] .pc-bar:focus .pc-track { height: calc(var(--u) * 6); outline: none; }
 .pc[data-variant="tv"] .pc-bar:focus .pc-thumb { width: calc(var(--u) * 20); height: calc(var(--u) * 20); margin-left: calc(var(--u) * -10); box-shadow: 0 0 0 calc(var(--u) * 3) #fff; }
 .pc[data-variant="tv"] .pc-preview { bottom: calc(100% + var(--u) * 12); }
@@ -66,7 +66,7 @@
 .pc[data-variant="tv"] .pc-pill { height: auto; gap: calc(var(--u) * 4); padding: calc(var(--u) * 4); box-shadow: inset 0 0 0 calc(var(--u) * 1) rgba(255, 255, 255, .16); }
 .pc[data-variant="tv"] .pc-chip-button {
   height: calc(var(--u) * 48); margin-left: calc(var(--u) * 8); padding: 0 calc(var(--u) * 16) 0 calc(var(--u) * 12); gap: calc(var(--u) * 8);
-  font-size: calc(var(--u) * 15); line-height: calc(var(--u) * 20); box-shadow: inset 0 0 0 calc(var(--u) * 1) rgba(255, 255, 255, .16); transition: background-color 120ms, color 120ms;
+  font-size: calc(var(--u) * 15); line-height: calc(var(--u) * 20); box-shadow: inset 0 0 0 calc(var(--u) * 1) rgba(255, 255, 255, .16); transition: background-color var(--dur-fast) var(--ease), color var(--dur-fast) var(--ease);
 }
 .pc[data-variant="tv"] .pc-chip-button:hover { background: rgba(0, 0, 0, .50); }
 .pc[data-variant="tv"] .pc-chip-button:active { transform: none; }

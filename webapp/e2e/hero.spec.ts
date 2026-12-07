@@ -1,5 +1,5 @@
 // Home's carousel and brand on the desktop and the phone (HX65, HX60, HX55; decision D1): no arrow
-// buttons on the desktop (pages turn by key, dot, drag and swipe), the phone keeps its arrows, the
+// buttons on the desktop (pages turn by key, dot, drag and swipe), nor on the phone (2026-12-08), the
 // brand is sized from one token set (32 px mark and 22 px name on the desktop, as BrandSize.Desktop),
 // and the words, score, Play and Details stay inside the frame from 1280x800 to 3840x2160 and at a
 // browser zoom of 150 and 200. Pictures go to $TMPLAYER_SHOTS when it is set.
@@ -141,16 +141,15 @@ test('a right to left page turns the other way by key and keeps its dots', async
     await expect(hero.locator('.hero-arrow')).toHaveCount(0)
 })
 
-test('the phone keeps its arrows beside the dots', async ({ page, context }) => {
+test('the phone has no arrow buttons either: the dots, keys, swipe and drag turn the pages', async ({ page, context }) => {
     test.skip(!test.info().project.name.startsWith('phone'), 'the phone form')
     await fakeCase(context, 'big')
     const hero = await openHome(page)
     expect(await formOf(page)).toBe('phone')
-    await expect(hero.locator('.hero-arrow')).toHaveCount(2)
-    await expect(hero.getByRole('button', { name: 'Scroll on' })).toBeHidden()
+    await expect(hero.locator('.hero-arrow')).toHaveCount(0)
     await hero.focus()
-    await expect(hero.getByRole('button', { name: 'Scroll on' })).toBeVisible()
-    await hero.getByRole('button', { name: 'Scroll on' }).click()
+    await expect(hero.getByRole('button', { name: /^Scroll (on|back)$/ })).toHaveCount(0)
+    await hero.locator('.hero-dots button').nth(1).click()
     await expect(hero.locator('.hero-dots button').nth(1)).toHaveAttribute('aria-selected', 'true')
     await shot(page, 'phone')
 })

@@ -4,7 +4,7 @@
 .topic-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; }
 .topic-row {
   display: flex; flex-direction: column; justify-content: center; gap: 2px; min-height: 48px; padding: 8px 12px; margin: 0 -12px;
-  border-radius: var(--r-m); color: inherit; text-decoration: none; transition: background var(--fast);
+  border-radius: var(--r-m); color: inherit; text-decoration: none; transition: background var(--fast) var(--ease);
 }
 .topic-row:hover { background: var(--surface); }
 .topic-row:active { background: var(--surface-high); }

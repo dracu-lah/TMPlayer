@@ -54,5 +54,5 @@ html[data-form=tv] .episode-list .episode.gap .episode-code { font-size: calc(va
 html[data-form=tv] .episode-list .episode.gap:focus-visible { outline: calc(var(--dp) * 3) solid var(--accent); outline-offset: calc(var(--dp) * 2); }
 
 @media (prefers-reduced-motion: no-preference) {
-  .episode-list .episode.gap .episode-still, .episode-list .episode.gap .episode-text { transition: opacity .15s; }
+  .episode-list .episode.gap .episode-still, .episode-list .episode.gap .episode-text { transition: opacity .15s var(--ease); }
 }

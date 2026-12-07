@@ -49,7 +49,7 @@ html[data-form=tv] .offline-line { bottom: var(--tv-safe-v); }
 .tv-bar {
   position: fixed; z-index: 5; top: 0; left: 0; right: 0; height: var(--tv-bar-h);
   padding: var(--tv-safe-v) var(--tv-end) 0 var(--tv-safe-h);
-  background: var(--bg); transition: background-color var(--fast);
+  background: var(--bg); transition: background-color var(--fast) var(--ease);
 }
 .tv-bar.over-art { background: transparent; }
 .tv-bar-row { display: flex; align-items: center; gap: calc(var(--dp) * 18); height: calc(var(--dp) * 48); }
@@ -59,7 +59,7 @@ html[data-form=tv] .offline-line { bottom: var(--tv-safe-v); }
   padding: 0 calc(var(--dp) * 14); border-radius: 999px; white-space: nowrap;
   font-size: calc(var(--dp) * 14); line-height: calc(var(--dp) * 20); font-weight: 500;
   color: var(--muted); text-decoration: none;
-  transition: transform var(--fast) var(--ease), background-color var(--fast), color var(--fast);
+  transition: transform var(--fast) var(--ease), background-color var(--fast) var(--ease), color var(--fast) var(--ease);
 }
 .tv-tab .icon { width: calc(var(--dp) * 20); height: calc(var(--dp) * 20); }
 .tv-tab[aria-current] { color: var(--fg); font-weight: 600; }
@@ -68,7 +68,7 @@ html[data-tv-keys] .tv-tab:focus { outline: none; background: var(--focus-fill);
 .tv-choose {
   flex: none; width: calc(var(--dp) * 40); height: calc(var(--dp) * 40); border-radius: 50%;
   display: grid; place-items: center; color: var(--muted); text-decoration: none;
-  transition: transform var(--fast) var(--ease), background-color var(--fast), color var(--fast);
+  transition: transform var(--fast) var(--ease), background-color var(--fast) var(--ease), color var(--fast) var(--ease);
 }
 .tv-choose .icon { width: calc(var(--dp) * 20); height: calc(var(--dp) * 20); }
 html[data-tv-keys] .tv-choose:focus { outline: none; background: var(--focus-fill); color: var(--on-focus-fill); transform: scale(var(--focus-scale)); }
@@ -78,7 +78,7 @@ html[data-theme=light][data-tv-keys] .tv-choose:focus { box-shadow: 0 0 0 calc(v
 .tv-picture {
   flex: none; width: calc(var(--dp) * 40); height: calc(var(--dp) * 40); border-radius: 50%;
   display: grid; place-items: center; background: var(--surface-high); color: var(--fg); text-decoration: none;
-  font-size: calc(var(--dp) * 16); font-weight: 600; transition: transform var(--fast) var(--ease), box-shadow var(--fast);
+  font-size: calc(var(--dp) * 16); font-weight: 600; transition: transform var(--fast) var(--ease), box-shadow var(--fast) var(--ease);
 }
 /* The picture and its menu share one box that adds none of its own: the bar's gap still spaces them. */
 .tv-account { display: contents; }
@@ -137,7 +137,7 @@ html[data-tv-keys] .tv-picture:focus {
   padding: 0 calc(var(--dp) * 14); border: 0; border-radius: 999px; white-space: nowrap;
   font: inherit; font-size: calc(var(--dp) * 14); line-height: calc(var(--dp) * 20); font-weight: 500;
   background: none; color: var(--muted); cursor: pointer;
-  transition: transform var(--fast) var(--ease), background-color var(--fast), color var(--fast);
+  transition: transform var(--fast) var(--ease), background-color var(--fast) var(--ease), color var(--fast) var(--ease);
 }
 .tv-fullscreen .icon { width: calc(var(--dp) * 20); height: calc(var(--dp) * 20); }
 html[data-tv-keys] .tv-fullscreen:focus { outline: none; background: var(--focus-fill); color: var(--on-focus-fill); font-weight: 600; transform: scale(var(--focus-scale)); }
@@ -165,7 +165,7 @@ html[data-form=tv] .page .page-title.home-title { position: absolute; width: 1px
   mask-composite: intersect;
 }
 .tv-hero-art.cover { opacity: .6; }
-.tv-hero-art img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; object-position: center top; animation: fade 200ms ease-out; }
+.tv-hero-art img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; object-position: center top; animation: fade 200ms var(--ease-decelerate); }
 .tv-hero-text {
   position: absolute; left: calc(var(--tv-safe-h) + var(--dp) * 10); bottom: calc(var(--dp) * (24 + 52 + 14)); width: 60%;
   display: flex; flex-direction: column; gap: calc(var(--dp) * 8);
@@ -185,7 +185,7 @@ html[data-form=tv] .page .page-title.home-title { position: absolute; width: 1px
  * ceiling; scrolled away under the rows, or on an engine with no observer, it stands still.
  */
 .tv-hero-title .title-logo-skeleton { border-radius: calc(var(--dp) * 8); animation: none; }
-.tv-hero.in-sight .tv-hero-title .title-logo-skeleton { animation: waiting 1.2s ease-in-out infinite alternate; }
+.tv-hero.in-sight .tv-hero-title .title-logo-skeleton { animation: waiting 1.2s var(--ease) infinite alternate; }
 @media (prefers-reduced-motion: reduce) { .tv-hero.in-sight .tv-hero-title .title-logo-skeleton { animation: none; } }
 /* A near black logo would sink into the dark page: a soft light edge lifts it. The light theme draws it as it is. */
 html[data-form=tv]:not([data-theme=light]) .tv-hero-title .title-logo.dark {
@@ -202,7 +202,7 @@ html[data-form=tv]:not([data-theme=light]) .tv-hero-title .title-logo.dark {
    the fill swaps to the focus fill: no scale and no ring (2026-11-01), so it shows with reduced motion too (HX42). */
 .tv-hero-play, .tv-hero-pill {
   display: inline-flex; align-items: center; justify-content: center; border-radius: 999px; text-decoration: none; white-space: nowrap;
-  transition: background-color var(--fast), color var(--fast);
+  transition: background-color var(--fast) var(--ease), color var(--fast) var(--ease);
 }
 .tv-hero-play {
   min-width: calc(var(--dp) * 160); height: calc(var(--dp) * 52); padding: 0 calc(var(--dp) * 28); gap: calc(var(--dp) * 8);
@@ -218,7 +218,7 @@ html[data-form=tv]:not([data-theme=light]) .tv-hero-title .title-logo.dark {
 html[data-tv-keys] .tv-hero-play:focus, html[data-tv-keys] .tv-hero-pill:focus { outline: none; background: var(--focus-fill); color: var(--on-focus-fill); }
 /* Which page is up, at the end, on the buttons' middle line: a row as tall as Play, its marks centred in it. */
 .tv-hero-dots { position: absolute; right: var(--tv-end); bottom: calc(var(--dp) * 24); height: calc(var(--dp) * 52); display: flex; align-items: center; gap: calc(var(--dp) * 6); }
-.tv-hero-dots span { width: calc(var(--dp) * 6); height: calc(var(--dp) * 6); border-radius: 999px; background: color-mix(in srgb, var(--fg) 35%, transparent); transition: width var(--fast); }
+.tv-hero-dots span { width: calc(var(--dp) * 6); height: calc(var(--dp) * 6); border-radius: 999px; background: color-mix(in srgb, var(--fg) 35%, transparent); transition: width var(--fast) var(--ease); }
 .tv-hero-dots span.on { width: calc(var(--dp) * 18); background: var(--fg); }
 /*
  * While Recently added is asked for: the page's own shapes where they will stand, so nothing jumps
@@ -369,7 +369,7 @@ html[data-form=tv] .tv-crumb { margin: 0; font-size: calc(var(--dp) * 14); line-
 html[data-form=tv] .tv-rail { position: sticky; top: calc(var(--dp) * 64); align-self: start; display: grid; gap: calc(var(--dp) * 2); }
 html[data-form=tv] .tv-rail-item {
   min-height: calc(var(--dp) * 40); padding: 0 calc(var(--dp) * 16); border: 0; border-radius: calc(var(--dp) * 20); background: none; color: var(--fg);
-  font: inherit; font-size: calc(var(--dp) * 16); line-height: calc(var(--dp) * 24); text-align: start; transition: background-color var(--fast), color var(--fast);
+  font: inherit; font-size: calc(var(--dp) * 16); line-height: calc(var(--dp) * 24); text-align: start; transition: background-color var(--fast) var(--ease), color var(--fast) var(--ease);
 }
 /* The page the pane shows stays marked while the remote is in the pane, so Left comes back to a place it can see. */
 html[data-form=tv] .tv-rail-item[aria-current=page] { background: var(--surface-high); font-weight: 600; }
@@ -378,7 +378,7 @@ html[data-form=tv] .tv-pane { display: grid; gap: calc(var(--dp) * 12); align-co
 html[data-form=tv] .panel { padding: calc(var(--dp) * 16) calc(var(--dp) * 20); gap: calc(var(--dp) * 10); border-radius: calc(var(--dp) * 16); }
 html[data-form=tv] .panel-title { font-size: calc(var(--dp) * 16); line-height: calc(var(--dp) * 24); }
 html[data-form=tv] .segmented { padding: calc(var(--dp) * 4); gap: calc(var(--dp) * 4); }
-html[data-form=tv] .segmented label { min-height: calc(var(--dp) * 40); font-size: calc(var(--dp) * 14); transition: background-color var(--fast), color var(--fast), transform var(--fast) var(--ease); }
+html[data-form=tv] .segmented label { min-height: calc(var(--dp) * 40); font-size: calc(var(--dp) * 14); transition: background-color var(--fast) var(--ease), color var(--fast) var(--ease), transform var(--fast) var(--ease); }
 html[data-form=tv] .segmented label:has(input:focus-visible) { outline: none; }
 html[data-form=tv][data-tv-keys] .segmented label:has(input:focus) { background: var(--focus-fill); color: var(--on-focus-fill); transform: scale(var(--focus-scale)); }
 html[data-form=tv][data-tv-keys] .segmented input:focus { outline: none; }
@@ -512,7 +512,7 @@ html[data-form=tv] .detail-synopsis { font-size: calc(var(--dp) * 15); line-heig
 /* Play as Home's (tv-hero-play): the text colour as its fill; the remote swaps it to the focus fill, no scale, no ring. */
 html[data-form=tv] .detail-play {
   min-width: calc(var(--dp) * 160); height: calc(var(--dp) * 52); padding: 0 calc(var(--dp) * 28); gap: calc(var(--dp) * 8);
-  font-size: calc(var(--dp) * 16); line-height: calc(var(--dp) * 24); transition: background-color var(--fast), color var(--fast);
+  font-size: calc(var(--dp) * 16); line-height: calc(var(--dp) * 24); transition: background-color var(--fast) var(--ease), color var(--fast) var(--ease);
 }
 html[data-form=tv] .detail-play .icon { width: calc(var(--dp) * 26); height: calc(var(--dp) * 26); }
 html[data-form=tv][data-tv-keys] .detail-play:focus { outline: none; background: var(--focus-fill); color: var(--on-focus-fill); }

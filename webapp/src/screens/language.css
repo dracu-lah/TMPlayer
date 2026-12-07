@@ -6,7 +6,7 @@
 .lang-option {
   display: flex; align-items: center; gap: 8px; min-height: 44px; padding: 8px 12px; border-radius: var(--r-m);
   border: 1px solid var(--line); background: none; color: var(--fg); font: inherit; text-align: start; cursor: pointer;
-  transition: background var(--fast), border-color var(--fast);
+  transition: background var(--fast) var(--ease), border-color var(--fast) var(--ease);
 }
 .lang-option > span { min-width: 0; overflow-wrap: anywhere; }
 .lang-option .lang-sub { display: block; font-size: 0.75rem; line-height: 1rem; color: var(--muted); }
@@ -20,7 +20,7 @@
 .lang-state { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 12px; margin: 0; }
 
 html[data-form=tv] .lang-list { grid-template-columns: repeat(4, 1fr); gap: calc(var(--dp) * 8); }
-html[data-form=tv] .lang-option { min-height: calc(var(--dp) * 44); padding: calc(var(--dp) * 8) calc(var(--dp) * 12); font-size: calc(var(--dp) * 14); transition: background-color var(--fast), color var(--fast), transform var(--fast) var(--ease); }
+html[data-form=tv] .lang-option { min-height: calc(var(--dp) * 44); padding: calc(var(--dp) * 8) calc(var(--dp) * 12); font-size: calc(var(--dp) * 14); transition: background-color var(--fast) var(--ease), color var(--fast) var(--ease), transform var(--fast) var(--ease); }
 html[data-form=tv] .lang-option .lang-sub { font-size: calc(var(--dp) * 14); line-height: calc(var(--dp) * 18); }
 html[data-form=tv][data-tv-keys] .lang-option:focus { outline: none; background: var(--focus-fill); color: var(--on-focus-fill); border-color: var(--focus-fill); transform: scale(var(--focus-scale)); }
 html[data-form=tv][data-tv-keys] .lang-option:focus .lang-sub { color: inherit; }

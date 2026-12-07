@@ -1,10 +1,9 @@
 import { reducedMotion } from '../ui/motion'
 import { createEffect, createSignal, For, on, onCleanup, onMount, Show } from 'solid-js'
 import { A, useNavigate } from '@solidjs/router'
-import { ArrowLeft01Icon, ArrowRight01Icon, InformationCircleIcon, PauseIcon, PlayIcon } from '@hugeicons/core-free-icons'
+import { InformationCircleIcon, PauseIcon, PlayIcon } from '@hugeicons/core-free-icons'
 import { t } from '../i18n'
 import { Icon } from '../ui/Icon'
-import { form } from '../form'
 import { answer, askOf, loadBackdropLightFirst, loadExtras, loadLogo, type Answer, type Extras } from './posters'
 import { settings } from '../store'
 import { TitleLogo } from '../ui/TitleLogo'
@@ -23,8 +22,8 @@ const IDLE_MS = 60_000
 /** A touchpad's sideways travel that turns the page, and the quiet that ends one gesture. */
 const WHEEL_TURN_PX = 60
 const WHEEL_QUIET_MS = 220
-/** How long the arrows stay up after a touch: a touch screen has no hover to show them with. */
-const TOUCH_ARROWS_MS = 4_000
+/** How long the carousel stays still after a touch (a touch screen has no hover to say the viewer is there). */
+const TOUCH_STILL_MS = 4_000
 /** How long a page's words and picture stay under the next as it cross-fades in (the CSS's 400 ms and a little more). */
 const FADE_MS = 520
 
@@ -37,9 +36,8 @@ const [stopped, setStopped] = createSignal(false)
  * Home's carousel on a phone and a desktop (FeaturedCarousel): the newest five in Recently added,
  * one picture across the top of Home with the name (its logo where TMDB has one), a line of facts,
  * the overview, Play (or Resume) as the bright pill with Details beside it, and the page dots. One
- * picture cross-fades under the pages and the words cross-fade in place. On a phone the dots have
- * an arrow either side, shown while the keyboard is in the carousel and for a while after a touch.
- * The desktop has no arrows (HX65, decision D1, as the desktop app): its pages turn by the clickable
+ * picture cross-fades under the pages and the words cross-fade in place. There are no arrow buttons
+ * on any form (HX65, decision D1, as the desktop app, and the owner's 2026-12-08 answer): pages turn by the clickable
  * dots, Left and Right, a drag, a swipe and a touchpad's sideways scroll. Tab reaches the carousel
  * (a ring round it), Left and Right turn the page, Enter opens its details and Space plays it. A
  * drag, a swipe and a touchpad's sideways scroll turn one page a gesture. It moves on by itself only while the tab is in sight, the pointer and the
@@ -75,7 +73,7 @@ export function Hero(props: { rows: HomeRow[] | undefined }) {
     const [over, setOver] = createSignal(false)
     const [within, setWithin] = createSignal(false)
     const [held, setHeld] = createSignal(false)
-    const [touchShown, setTouchShown] = createSignal(false)
+    const [touchStill, setTouchStill] = createSignal(false)
     const [lastTouch, setLastTouch] = createSignal(performance.now())
     const [awake, setAwake] = createSignal(true)
     const touched = () => {
@@ -99,9 +97,7 @@ export function Hero(props: { rows: HomeRow[] | undefined }) {
     motion.addEventListener?.('change', onMotion)
     onCleanup(() => motion.removeEventListener?.('change', onMotion))
     const still = () => (reduced(), reducedMotion())
-    // The desktop turns pages by its dots, keys, drag and swipe, with no arrow buttons (D1); the phone keeps them.
-    const arrows = () => form() !== 'desktop'
-    const paused = () => over() || within() || held() || touchShown()
+    const paused = () => over() || within() || held() || touchStill()
     createEffect(() => {
         const n = picks()?.length ?? 0
         if (n < 2 || still() || stopped() || paused() || !seen() || !awake()) return
@@ -112,13 +108,12 @@ export function Hero(props: { rows: HomeRow[] | undefined }) {
         }, ADVANCE_MS)
         onCleanup(() => clearTimeout(timer))
     })
-    // A touch shows the arrows for a while.
+    // A touch holds the carousel still for a while.
     let touchTimer = 0
-    const touchArrows = () => {
-        if (!arrows()) return
-        setTouchShown(true)
+    const touchHold = () => {
+        setTouchStill(true)
         clearTimeout(touchTimer)
-        touchTimer = window.setTimeout(() => setTouchShown(false), TOUCH_ARROWS_MS)
+        touchTimer = window.setTimeout(() => setTouchStill(false), TOUCH_STILL_MS)
     }
     onCleanup(() => clearTimeout(touchTimer))
 
@@ -194,7 +189,7 @@ export function Hero(props: { rows: HomeRow[] | undefined }) {
         startX = e.clientX
         startY = e.clientY
         setHeld(true)
-        if (e.pointerType === 'touch') touchArrows()
+        if (e.pointerType === 'touch') touchHold()
     }
     const up = (e: PointerEvent) => {
         setHeld(false)
@@ -236,7 +231,6 @@ export function Hero(props: { rows: HomeRow[] | undefined }) {
                 tabindex="0"
                 aria-roledescription="carousel"
                 aria-label={t('home.row_recent')}
-                data-arrows={arrows() && (over() || within() || touchShown()) && (picks()?.length ?? 0) > 1 ? '' : undefined}
                 onPointerEnter={(e) => e.pointerType === 'mouse' && setOver(true)}
                 onPointerLeave={(e) => {
                     setOver(false)
@@ -270,13 +264,6 @@ export function Hero(props: { rows: HomeRow[] | undefined }) {
                     </For>
                     <Show when={(picks()?.length ?? 0) > 1}>
                         <div class="hero-nav">
-                            <Show when={arrows()}>
-                                <span class="hero-arrow-slot">
-                                    <button type="button" class="round-button hero-arrow" tabindex="-1" aria-label={t('home.row_scroll_back')} title={t('home.row_scroll_back')} onClick={() => go(index() - 1)}>
-                                        <Icon icon={ArrowLeft01Icon} size={22} />
-                                    </button>
-                                </span>
-                            </Show>
                             <button
                                 type="button"
                                 class="hero-pause"
@@ -301,13 +288,6 @@ export function Hero(props: { rows: HomeRow[] | undefined }) {
                                     )}
                                 </For>
                             </div>
-                            <Show when={arrows()}>
-                                <span class="hero-arrow-slot">
-                                    <button type="button" class="round-button hero-arrow" tabindex="-1" aria-label={t('home.row_scroll_on')} title={t('home.row_scroll_on')} onClick={() => go(index() + 1)}>
-                                        <Icon icon={ArrowRight01Icon} size={22} />
-                                    </button>
-                                </span>
-                            </Show>
                         </div>
                     </Show>
                 </Show>

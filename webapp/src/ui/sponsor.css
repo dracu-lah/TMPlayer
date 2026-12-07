@@ -12,7 +12,7 @@
 .sponsor-note, .sponsor-said { font-size: 0.8125rem; line-height: 1.125rem; color: var(--muted); }
 .sponsor-said:empty { display: none; }
 .sponsor-since { font-size: 0.875rem; font-weight: 500; color: var(--accent); }
-.sponsor-art { display: block; width: 112px; height: 112px; object-fit: contain; animation: sponsor-float 3s ease-in-out infinite; }
+.sponsor-art { display: block; width: 112px; height: 112px; object-fit: contain; animation: sponsor-float 3s var(--ease) infinite; }
 @keyframes sponsor-float { 0%, 100% { transform: translateY(0); } 50% { transform: translateY(-5px); } }
 
 .sponsor-amount { display: flex; flex-direction: column; gap: 8px; width: 100%; margin-top: 4px; text-align: start; }

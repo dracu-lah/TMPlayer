@@ -30,7 +30,7 @@
 /* The phone's bar is the brand blue (R.color.accent); the desktop's is the theme's primary. */
 .player[data-variant="phone"] { --bar-played: #2aabee; }
 .player:fullscreen { width: 100vw; height: 100vh; max-height: none; border-radius: 0; aspect-ratio: auto; }
-.player video { width: 100%; height: 100%; display: block; object-fit: contain; transition: filter 120ms linear; }
+.player video { width: 100%; height: 100%; display: block; object-fit: contain; transition: filter var(--dur-fast) linear; }
 /* movi's picture (player/movi.ts) over the element it stands in for; the element keeps its box. */
 .player .movi-canvas { position: absolute !important; inset: 0 !important; width: 100% !important; height: 100% !important; display: block; pointer-events: none; }
 .player video.movi-active { opacity: 0; }
@@ -48,12 +48,12 @@
 .pc[data-variant="phone"] .pc-picture { cursor: default; }
 
 /* The furniture: fades in over 250 ms, out over 200 ms; the edges slide 10 px on a phone. */
-.pc-layer { position: absolute; inset: 0; pointer-events: none; opacity: 0; transition: opacity 200ms cubic-bezier(.2, 0, 0, 1); }
+.pc-layer { position: absolute; inset: 0; pointer-events: none; opacity: 0; transition: opacity 200ms var(--ease); }
 .pc.shown .pc-layer { opacity: 1; transition-duration: 250ms; }
 .pc.shown .pc-top, .pc.shown .pc-center, .pc.shown .pc-bottom { pointer-events: auto; }
 .pc-top, .pc-center, .pc-bottom { pointer-events: none; }
-.pc[data-variant="phone"] .pc-top { transform: translateY(-10px); transition: transform 200ms cubic-bezier(.2, 0, 0, 1); }
-.pc[data-variant="phone"] .pc-bottom > * { transform: translateY(10px); transition: transform 200ms cubic-bezier(.2, 0, 0, 1); }
+.pc[data-variant="phone"] .pc-top { transform: translateY(-10px); transition: transform 200ms var(--ease); }
+.pc[data-variant="phone"] .pc-bottom > * { transform: translateY(10px); transition: transform 200ms var(--ease); }
 .pc[data-variant="phone"].shown .pc-top, .pc[data-variant="phone"].shown .pc-bottom > * { transform: none; transition-duration: 250ms; }
 .pc-tint { position: absolute; inset: 0; background: rgba(0, 0, 0, .25); }
 .pc[data-variant="desktop"] .pc-tint { background: rgba(0, 0, 0, .30); }
@@ -66,12 +66,12 @@
 .pc-btn {
   width: 48px; height: 48px; flex: none; display: grid; place-items: center; padding: 0; margin: 0;
   border: 0; border-radius: 50%; background: transparent; color: #fff; cursor: pointer; position: relative;
-  transition: background-color 150ms, transform 150ms; -webkit-tap-highlight-color: transparent;
+  transition: background-color 150ms var(--ease), transform 150ms var(--ease); -webkit-tap-highlight-color: transparent;
 }
 .pc[data-variant="desktop"] .pc-btn { width: 40px; height: 40px; }
-.pc-btn:hover { background-color: rgba(255, 255, 255, .20); }
+.pc-btn:hover { background-color: color-mix(in srgb, #fff var(--hover-pct), transparent); }
 .pc[data-variant="phone"] .pc-btn:hover { background-color: transparent; }
-.pc-btn:active { transform: scale(.92); background-color: rgba(255, 255, 255, .20); }
+.pc-btn:active { transform: scale(.92); background-color: color-mix(in srgb, #fff var(--press-pct), transparent); }
 .pc-btn:focus-visible, .pc-chip-button:focus-visible, .pc-total:focus-visible { outline: 2px solid #fff; outline-offset: -2px; }
 /* button.tonal (styles.css) is a text pill with side padding: out of a round icon button it pushes the glyph off centre. */
 .pc-btn.tonal { background-color: var(--tonal-button); padding: 0; min-height: 0; }
@@ -82,7 +82,7 @@
 .pc [data-tip]::after {
   content: attr(data-tip); position: absolute; left: 50%; bottom: calc(100% + 8px); transform: translateX(-50%);
   white-space: nowrap; padding: 4px 8px; border-radius: 6px; background: rgba(32, 32, 34, .90); color: #fff;
-  font-size: 0.75rem; line-height: 1rem; font-weight: 400; pointer-events: none; opacity: 0; transition: opacity 120ms; z-index: 3;
+  font-size: 0.75rem; line-height: 1rem; font-weight: 400; pointer-events: none; opacity: 0; transition: opacity var(--dur-fast) var(--ease); z-index: 3;
 }
 .pc [data-tip][data-tip-below]::after { bottom: auto; top: calc(100% + 8px); }
 @media (hover: hover) and (pointer: fine) {
@@ -119,7 +119,7 @@
 .pc-caption:empty { visibility: hidden; }
 .pc-play { width: 72px !important; height: 72px !important; margin: 0 16px; }
 .pc[data-variant="desktop"] .pc-play { margin: 0; }
-.pc-play-glyph { display: grid; animation: glyph-in 180ms cubic-bezier(.2, 0, 0, 1); }
+.pc-play-glyph { display: grid; animation: glyph-in var(--dur-normal) var(--ease); }
 @keyframes glyph-in { from { transform: scale(.6); opacity: 0; } }
 .pc-spinner { width: 40px; height: 40px; border-radius: 50%; border: 3px solid rgba(255,255,255,.25); border-top-color: #fff; animation: spin 800ms linear infinite; }
 .pc[data-variant="phone"] .pc-spinner { width: 60px; height: 60px; border-width: 4px; }
@@ -136,17 +136,17 @@
 /* Under a finger the time reads 18 px tall: the press area grows upward to 44 px, clear of the seek bar below. */
 .pc[data-variant="phone"] .pc-total { position: relative; }
 .pc[data-variant="phone"] .pc-total::after { content: ""; position: absolute; inset: -26px -8px 0 -8px; }
-.pc[data-variant="desktop"] .pc-total:hover { background: rgba(255,255,255,.12); }
+.pc[data-variant="desktop"] .pc-total:hover { background: color-mix(in srgb, #fff var(--hover-pct), transparent); }
 
 /* The bar: 4 px, the played run and the thumb in the accent; 48 px to touch on a phone, 28 on the desktop. */
 .pc-bar { position: relative; height: 48px; display: flex; align-items: center; cursor: pointer; touch-action: none; outline: none; direction: ltr; }
 .pc[data-variant="desktop"] .pc-bar { height: 28px; }
-.pc-track { position: absolute; left: 0; right: 0; height: 4px; border-radius: 999px; background: var(--bar-rest); overflow: hidden; transition: height 150ms cubic-bezier(.2, 0, 0, 1); }
+.pc-track { position: absolute; left: 0; right: 0; height: 4px; border-radius: 999px; background: var(--bar-rest); overflow: hidden; transition: height 150ms var(--ease); }
 .pc[data-variant="desktop"] .pc-bar.thick .pc-track { height: 8px; }
 .pc-buffered, .pc-played { position: absolute; left: 0; top: 0; bottom: 0; border-radius: inherit; }
 .pc-buffered { background: color-mix(in srgb, var(--bar-played) 35%, transparent); }
 .pc-played { background: var(--bar-played); }
-.pc-thumb { position: absolute; width: 12px; height: 12px; margin-left: -6px; border-radius: 50%; background: var(--bar-played); transition: width 120ms, height 120ms, margin 120ms; pointer-events: none; }
+.pc-thumb { position: absolute; width: 12px; height: 12px; margin-left: -6px; border-radius: 50%; background: var(--bar-played); transition: width var(--dur-fast) var(--ease), height var(--dur-fast) var(--ease), margin var(--dur-fast) var(--ease); pointer-events: none; }
 .pc[data-variant="phone"] .pc-bar.thick .pc-thumb { width: 18px; height: 18px; margin-left: -9px; }
 .pc[data-variant="desktop"] .pc-bar.thick .pc-thumb { width: 16px; height: 16px; margin-left: -8px; }
 /* No ring round the bar on focus: a square outline over a round bar read as a glitch. The TV marks focus on the thumb (player-tv.css). */
@@ -161,9 +161,9 @@
 .pc-card { position: relative; flex: none; display: flex; align-items: center; justify-content: center; overflow: hidden; border-radius: 8px; background: #000; }
 .pc[data-variant="phone"] .pc-card { border-radius: 10px; }
 .pc-card::after { content: ""; position: absolute; inset: 0; border-radius: inherit; box-shadow: inset 0 0 0 1px rgba(255, 255, 255, .28); pointer-events: none; }
-.pc-card-tile { flex: none; background-repeat: no-repeat; animation: pc-card-in 150ms ease-out; }
-.pc-card-pic { width: 100%; height: 100%; object-fit: contain; animation: pc-card-in 150ms ease-out; }
-.pc-card-wait { position: absolute; inset: 0; background: var(--surface-high, #2a2d33); animation: waiting 1.2s ease-in-out infinite alternate; }
+.pc-card-tile { flex: none; background-repeat: no-repeat; animation: pc-card-in 150ms var(--ease-decelerate); }
+.pc-card-pic { width: 100%; height: 100%; object-fit: contain; animation: pc-card-in 150ms var(--ease-decelerate); }
+.pc-card-wait { position: absolute; inset: 0; background: var(--surface-high, #2a2d33); animation: waiting 1.2s var(--ease) infinite alternate; }
 .pc-card-fallback { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; }
 .pc-card-thumb { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; opacity: .4; }
 .pc-card-time { position: relative; color: #fff; font-size: 1.75rem; line-height: 2rem; font-weight: 600; font-variant-numeric: tabular-nums; text-shadow: 0 0 6px rgba(0, 0, 0, .6); }
@@ -192,12 +192,12 @@
 .pc[data-variant="desktop"] .pc-chip-button { height: 44px; font-size: 0.875rem; }
 .pc[data-variant="desktop"] .pc-chip-button:hover { background: rgba(40, 40, 44, .70); }
 .pc-speed-text { width: auto !important; min-width: 48px; height: 40px; padding: 0 10px; border-radius: 999px; font: inherit; font-size: 0.875rem; font-weight: 500; }
-.pc-btn.shape .icon { transition: transform 220ms cubic-bezier(.2, 0, 0, 1); }
+.pc-btn.shape .icon { transition: transform var(--dur-normal) var(--ease); }
 
 /* The desktop's volume: the slider slides out beside the speaker on hover. */
 .pc-volume { display: flex; align-items: center; }
 .pc-volume input {
-  width: 0; opacity: 0; margin: 0; transition: width 150ms cubic-bezier(.2, 0, 0, 1), opacity 150ms, margin 150ms;
+  width: 0; opacity: 0; margin: 0; transition: width 150ms var(--ease), opacity 150ms var(--ease), margin 150ms var(--ease);
   -webkit-appearance: none; appearance: none; background: transparent; height: 40px; cursor: pointer;
 }
 .pc-volume:hover input, .pc-volume:focus-within input { width: 110px; opacity: 1; margin: 0 4px 0 12px; }
@@ -211,13 +211,13 @@
 .pc-note {
   position: absolute; top: 50%; left: 50%; transform: translate(-50%, -50%); z-index: 2; pointer-events: none;
   padding: 10px 20px; border-radius: 22px; background: var(--chip); color: #fff; font-size: 0.9375rem; line-height: 1.25rem; font-weight: 700;
-  white-space: nowrap; animation: note-in 120ms ease-out;
+  white-space: nowrap; animation: note-in var(--dur-fast) var(--ease-decelerate);
 }
 .pc-note.left { left: 40px; transform: translateY(-50%); }
 .pc-note.right { left: auto; right: 40px; transform: translateY(-50%); }
 .pc-note.hold { top: 84px; transform: translateX(-50%); }
 /* Yellow exactly above 100 per cent, crossfaded over 150 ms; none under Reduce motion. */
-.pc-above, .pc-entry-trail.pc-above, .pc-entry-text.pc-above { color: var(--vol-yellow); transition: color 150ms; }
+.pc-above, .pc-entry-trail.pc-above, .pc-entry-text.pc-above { color: var(--vol-yellow); transition: color 150ms var(--ease); }
 @media (prefers-reduced-motion: reduce) {
   html:not([data-motion="full"]) .pc-above, html:not([data-motion="full"]) .pc-entry-trail.pc-above, html:not([data-motion="full"]) .pc-entry-text.pc-above { transition: none; }
 }
@@ -226,7 +226,7 @@ html[data-motion="reduce"] .pc-above, html[data-motion="reduce"] .pc-entry-trail
 .pc-volwarn {
   position: absolute; z-index: 2; top: calc(50% + 40px); inset-inline: 16px; margin-inline: auto; width: fit-content; max-width: min(360px, calc(100% - 32px));
   display: flex; align-items: center; gap: 8px; padding: 8px 14px; border-radius: 22px; background: var(--chip); color: #fff;
-  font-size: 0.875rem; line-height: 1.25rem; font-weight: 700; pointer-events: none; animation: note-in 120ms ease-out;
+  font-size: 0.875rem; line-height: 1.25rem; font-weight: 700; pointer-events: none; animation: note-in var(--dur-fast) var(--ease-decelerate);
 }
 .pc-volwarn[hidden] { display: none; }
 .pc-volwarn svg { flex: none; color: var(--vol-yellow); }
@@ -248,14 +248,14 @@ html[data-motion="reduce"] .pc-volwarn { animation: none; }
 .pc-moon { position: absolute; top: -30%; height: 160%; width: 170%; border-radius: 50%; background: rgba(255, 255, 255, .10); }
 .pc-ripple.left .pc-moon { right: 0; }
 .pc-ripple.right .pc-moon { left: 0; }
-.pc-wave { position: absolute; width: 20px; height: 20px; margin: -10px 0 0 -10px; border-radius: 50%; background: rgba(255, 255, 255, .20); animation: wave 650ms ease-out forwards; }
+.pc-wave { position: absolute; width: 20px; height: 20px; margin: -10px 0 0 -10px; border-radius: 50%; background: rgba(255, 255, 255, .20); animation: wave 600ms var(--ease-decelerate) forwards; }
 @keyframes wave { to { transform: scale(18); opacity: 0; } }
 .pc-plate {
   position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%); display: flex; flex-direction: column; align-items: center; gap: 10px;
   padding: 14px 16px 10px; border-radius: 24px; background: rgba(0, 0, 0, .40); font-size: 0.875rem; line-height: 1.125rem; white-space: nowrap;
 }
 .pc-chevrons { display: flex; gap: 5px; }
-.pc-chevrons i { width: 0; height: 0; border-top: 5px solid transparent; border-bottom: 5px solid transparent; border-left: 9px solid #fff; opacity: .33; animation: chevron 750ms linear infinite; }
+.pc-chevrons i { width: 0; height: 0; border-top: 5px solid transparent; border-bottom: 5px solid transparent; border-left: 9px solid #fff; opacity: .33; animation: chevron 700ms linear infinite; }
 .pc-ripple.left .pc-chevrons { flex-direction: row-reverse; }
 .pc-ripple.left .pc-chevrons i { border-left: 0; border-right: 9px solid #fff; }
 .pc-chevrons i:nth-child(2) { animation-delay: 250ms; }
@@ -307,7 +307,7 @@ html[data-motion="reduce"] .pc-volwarn { animation: none; }
 .pc-menu {
   position: absolute; z-index: 4; min-width: 240px; max-width: min(420px, calc(100% - 16px)); max-height: calc(100% - 24px); overflow-y: auto;
   padding: 8px 0; border-radius: 4px; background: var(--menu); border: 1px solid var(--line); box-shadow: 0 6px 20px rgba(0,0,0,.45);
-  animation: menu-in 150ms cubic-bezier(.2, 0, 0, 1);
+  animation: menu-in 150ms var(--ease);
 }
 @keyframes menu-in { from { opacity: 0; transform: scale(.96); } }
 .pc-menu hr { border: 0; border-top: 1px solid var(--line); margin: 8px 0; }
@@ -329,7 +329,7 @@ html[data-motion="reduce"] .pc-volwarn { animation: none; }
   box-shadow: 0 0 24px rgba(0,0,0,.4); --panel-from: 100%;
 }
 .pc-panel:dir(rtl) { --panel-from: -100%; }
-.pc-panel.opening { animation: panel-in 150ms cubic-bezier(.2, 0, 0, 1); }
+.pc-panel.opening { animation: panel-in 150ms var(--ease); }
 @keyframes panel-in { from { transform: translateX(var(--panel-from)); } }
 @media (prefers-reduced-motion: reduce) {
   html:not([data-motion="full"]) .pc-panel.opening { animation: none; }
@@ -351,7 +351,7 @@ html[data-motion="reduce"] .pc-panel.opening { animation: none; }
 .pc-panel-body hr { border: 0; border-top: 1px solid var(--line); margin: 8px 0; }
 
 /* The phone's pickers (ChoiceSheet): the whole screen under 600 px, a 28 px dialog in the middle above it. */
-.pc-sheet-scrim { position: absolute; inset: 0; z-index: 4; display: grid; place-items: center; background: rgba(0,0,0,.6); animation: note-in 150ms ease-out; }
+.pc-sheet-scrim { position: absolute; inset: 0; z-index: 4; display: grid; place-items: center; background: rgba(0,0,0,.6); animation: note-in 150ms var(--ease-decelerate); }
 .pc-sheet {
   display: flex; flex-direction: column; width: min(560px, calc(100% - 32px)); max-height: calc(100% - 48px);
   background: var(--dialog); color: var(--fg); border-radius: 28px; overflow: hidden;
@@ -371,7 +371,7 @@ html[data-motion="reduce"] .pc-panel.opening { animation: none; }
   width: 100%; min-height: 56px; display: flex; align-items: center; gap: 16px; padding: 2px 24px; border: 0; background: none;
   color: var(--fg); font: inherit; font-size: 1rem; line-height: 1.5rem; text-align: start; cursor: pointer; border-radius: 12px;
 }
-.pc-choice:hover, .pc-choice:focus-visible { background: rgba(255,255,255,.06); outline: none; }
+.pc-choice:hover, .pc-choice:focus-visible { background: rgba(255,255,255,.08); outline: none; }
 .pc-choice:disabled { opacity: .5; cursor: default; }
 .pc-radio { width: 20px; height: 20px; margin: 2px; flex: none; border-radius: 50%; border: 2px solid var(--muted); display: grid; place-items: center; }
 .pc-choice[aria-checked="true"] .pc-radio { border-color: var(--accent); }
@@ -387,7 +387,7 @@ html[data-motion="reduce"] .pc-panel.opening { animation: none; }
 .pc-tiles.wide { grid-template-columns: repeat(7, 1fr); }
 .pc-tile {
   min-height: 110px; border: 0; border-radius: 12px; background: #2e3235; color: var(--fg); font: inherit; font-size: 1.375rem; line-height: 1.75rem; cursor: pointer;
-  transition: background-color 150ms, transform 150ms;
+  transition: background-color 150ms var(--ease), transform 150ms var(--ease);
 }
 .pc-tiles.wide .pc-tile { min-height: 72px; }
 .pc-tile:active { transform: scale(.96); }
@@ -403,7 +403,7 @@ html[data-motion="reduce"] .pc-panel.opening { animation: none; }
 
 /* The episode list (EpisodesPanel): a panel at the end about a third of the width (the phone upright: a bottom sheet of 82 percent), 16:9 pictures, short words. */
 .pc-sheet-scrim.episodes { place-items: stretch end; background: rgba(0,0,0,.6); }
-.pc-sheet.pc-episodes { width: clamp(340px, 32%, 520px); height: 100%; max-height: none; border-radius: 28px 0 0 28px; animation: episodes-in 200ms cubic-bezier(.2, 0, 0, 1); }
+.pc-sheet.pc-episodes { width: clamp(340px, 32%, 520px); height: 100%; max-height: none; border-radius: 28px 0 0 28px; animation: episodes-in 200ms var(--ease); }
 @keyframes episodes-in { from { transform: translateX(100%); } }
 .pc-sheet.pc-episodes:dir(rtl) { border-radius: 0 28px 28px 0; }
 @media (prefers-reduced-motion: reduce) {
@@ -436,7 +436,7 @@ html[data-motion="reduce"] .pc-sheet.pc-episodes { animation: none; }
   width: 100%; display: flex; align-items: center; gap: 12px; padding: 8px; border: 2px solid transparent;
   border-radius: 12px; background: rgba(255,255,255,.05); color: var(--fg); font: inherit; text-align: start; cursor: pointer;
 }
-.pc-episode:hover { background: rgba(255,255,255,.09); }
+.pc-episode:hover { background: rgba(255,255,255,.08); }
 .pc-episode.playing { border-color: var(--accent); background: var(--accent-container); cursor: default; }
 .pc-episode .episode-still { width: 40%; max-width: 200px; min-width: 104px; }
 .pc-episode-text { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 3px; }
@@ -453,7 +453,7 @@ html[data-motion="reduce"] .pc-sheet.pc-episodes { animation: none; }
 .pc-details p { margin: 4px 8px 0 0; color: rgba(255,255,255,.85); overflow-wrap: anywhere; }
 .pc-details-actions { display: flex; flex-wrap: wrap; gap: 8px; margin: 12px 8px 0 0; }
 .pc-details-btn { min-height: 40px; padding: 0 16px; border: 1px solid rgba(255,255,255,.28); border-radius: 999px; background: transparent; color: #fff; font: inherit; cursor: pointer; }
-.pc-details-btn:hover { background: rgba(255,255,255,.1); }
+.pc-details-btn:hover { background: rgba(255,255,255,.08); }
 .pc-details-btn:focus-visible { outline: 2px solid #fff; outline-offset: 2px; }
 .pc-details .pc-details-hint { color: var(--muted); font-size: 0.75rem; line-height: 1rem; }
 .pc-details .pc-details-note:empty { display: none; }
@@ -464,9 +464,9 @@ html[data-motion="reduce"] .pc-sheet.pc-episodes { animation: none; }
 .pc-unlock {
   position: absolute; left: 50%; bottom: calc(72px + env(safe-area-inset-bottom)); transform: translateX(-50%);
   display: inline-flex; align-items: center; gap: 8px; padding: 16px 24px; border: 0; border-radius: 22px; background: var(--chip);
-  color: #fff; font: inherit; font-size: 0.9375rem; line-height: 1.25rem; cursor: pointer; opacity: 0; transition: opacity 300ms; white-space: nowrap;
+  color: #fff; font: inherit; font-size: 0.9375rem; line-height: 1.25rem; cursor: pointer; opacity: 0; transition: opacity 300ms var(--ease); white-space: nowrap;
 }
-.pc-unlock.shown { opacity: 1; transition-duration: 120ms; }
+.pc-unlock.shown { opacity: 1; transition-duration: var(--dur-fast); }
 
 /* The status sheet: what went wrong, on black, with the ways on. */
 .pc-status { position: absolute; inset: 0; z-index: 6; display: grid; place-items: center; background: #0c0e10; overflow-y: auto; padding: 24px max(16px, env(safe-area-inset-right)) 24px max(16px, env(safe-area-inset-left)); }
@@ -513,7 +513,7 @@ html[data-motion="reduce"] .pc-sheet.pc-episodes { animation: none; }
 .pc-chipline.loop b { font-weight: 600; color: var(--accent); }
 .pc-corner {
   position: absolute; z-index: 2; bottom: calc(110px + env(safe-area-inset-bottom)); display: flex; flex-direction: column; align-items: center; min-height: 44px; padding: 10px 22px;
-  border: 0; border-radius: 22px; background: var(--chip); color: #fff; font: inherit; font-size: 0.9375rem; line-height: 1.25rem; cursor: pointer; animation: note-in 150ms ease-out;
+  border: 0; border-radius: 22px; background: var(--chip); color: #fff; font: inherit; font-size: 0.9375rem; line-height: 1.25rem; cursor: pointer; animation: note-in 150ms var(--ease-decelerate);
 }
 .pc-corner small { font-size: 0.8125rem; line-height: 1rem; color: var(--accent); }
 .pc-corner:active { transform: scale(.96); }
@@ -534,7 +534,7 @@ html[data-motion="reduce"] .pc-sheet.pc-episodes { animation: none; }
 .pc-bookmarks { list-style: none; margin: 0; padding: 0; }
 .pc-bookmarks li { display: flex; align-items: center; gap: 4px; padding: 0 12px 0 0; }
 .pc-bookmark { flex: 1; min-width: 0; min-height: 56px; display: flex; align-items: baseline; gap: 16px; padding: 8px 24px; border: 0; background: none; color: var(--fg); font: inherit; font-size: 1rem; line-height: 1.5rem; text-align: start; cursor: pointer; border-radius: 12px; }
-.pc-bookmark:hover, .pc-bookmark:focus-visible { background: rgba(255,255,255,.06); outline: none; }
+.pc-bookmark:hover, .pc-bookmark:focus-visible { background: rgba(255,255,255,.08); outline: none; }
 .pc-bookmark strong { font-variant-numeric: tabular-nums; color: var(--accent); font-weight: 500; }
 .pc-bookmark span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--muted); }
 .pc-round.small { width: 44px; height: 44px; background: none; flex: none; }
@@ -557,8 +557,8 @@ html[data-motion="reduce"] .pc-sheet.pc-episodes { animation: none; }
 .pc-key-row { display: flex; justify-content: space-between; gap: 12px; padding: 3px 0; font-size: 0.875rem; line-height: 1.25rem; }
 .pc-key-row kbd { font: inherit; color: rgba(255,255,255,.7); text-align: end; }
 .pc-switch { justify-content: flex-start; }
-.pc-sw { width: 34px; height: 20px; flex: none; border-radius: 10px; background: #3a4a52; position: relative; transition: background-color 150ms; }
-.pc-sw::after { content: ""; position: absolute; top: 3px; left: 3px; width: 14px; height: 14px; border-radius: 50%; background: #fff; transition: transform 150ms; }
+.pc-sw { width: 34px; height: 20px; flex: none; border-radius: 10px; background: #3a4a52; position: relative; transition: background-color 150ms var(--ease); }
+.pc-sw::after { content: ""; position: absolute; top: 3px; left: 3px; width: 14px; height: 14px; border-radius: 50%; background: #fff; transition: transform 150ms var(--ease); }
 .pc-switch[aria-checked="true"] .pc-sw { background: var(--accent); }
 .pc-switch[aria-checked="true"] .pc-sw::after { transform: translateX(14px); background: var(--on-accent); }
 
@@ -586,7 +586,7 @@ html[data-motion="reduce"] .pc[data-variant="phone"] .pc-top, html[data-motion="
   width: 100%; min-height: 56px; display: flex; flex-direction: column; align-items: flex-start; justify-content: center; gap: 2px; padding: 8px 24px;
   border: 0; border-radius: 12px; background: none; color: var(--fg); font: inherit; text-align: start; cursor: pointer;
 }
-.pc-msone-pick:hover, .pc-msone-pick:focus-visible { background: rgba(255,255,255,.06); outline: none; }
+.pc-msone-pick:hover, .pc-msone-pick:focus-visible { background: rgba(255,255,255,.08); outline: none; }
 .pc-msone-pick:active { transform: scale(.99); }
 .pc-msone-name { font-size: 1rem; line-height: 1.5rem; overflow-wrap: anywhere; }
 .pc-msone-facts { font-size: 0.8125rem; line-height: 1.125rem; color: var(--accent); }
@@ -596,9 +596,9 @@ html[data-motion="reduce"] .pc[data-variant="phone"] .pc-top, html[data-motion="
 .pc-msone-links a:hover, .pc-msone-links a:focus-visible { text-decoration: underline; outline: none; }
 
 /* The opening loader (loader.tsx), the apps' PlayerLoader: picture, scrims, words at the foot. */
-.pc-loader { position: absolute; inset: 0; z-index: 5; overflow: hidden; color: #fff; background: linear-gradient(135deg, #23272a, #0c0e10 55%, #08090a); animation: pc-card-in 300ms ease-out; }
+.pc-loader { position: absolute; inset: 0; z-index: 5; overflow: hidden; color: #fff; background: linear-gradient(135deg, #23272a, #0c0e10 55%, #08090a); animation: pc-card-in 300ms var(--ease-decelerate); }
 .pc-loader:not(.pictured)::before { content: ''; position: absolute; inset: 0; background: radial-gradient(circle at 0 0, rgba(121, 208, 245, .1), transparent 70%); }
-.pc-loader-art { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; transform-origin: 65% 40%; animation: pc-loader-fade 600ms ease-out, pc-loader-drift 12s linear forwards; }
+.pc-loader-art { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; transform-origin: 65% 40%; animation: pc-loader-fade 600ms var(--ease-decelerate), pc-loader-drift 12s linear forwards; }
 @keyframes pc-loader-fade { from { opacity: 0; } }
 @keyframes pc-loader-drift { from { transform: scale(1); } to { transform: scale(1.06); } }
 .pc-loader-scrim { position: absolute; inset: 0; pointer-events: none; }
@@ -611,31 +611,31 @@ html[data-motion="reduce"] .pc[data-variant="phone"] .pc-top, html[data-motion="
 .pc-loader-back {
   position: absolute; z-index: 1; top: max(12px, env(safe-area-inset-top)); left: max(12px, env(safe-area-inset-left));
   width: 48px; height: 48px; display: grid; place-items: center; border: 0; border-radius: 50%; background: transparent; color: #fff; cursor: pointer;
-  -webkit-tap-highlight-color: transparent; transition: background-color 150ms, transform 150ms;
+  -webkit-tap-highlight-color: transparent; transition: background-color 150ms var(--ease), transform 150ms var(--ease);
 }
-.pc-loader-back:hover, .pc-loader-back:focus-visible { background: rgba(255,255,255,.12); outline: none; }
+.pc-loader-back:hover, .pc-loader-back:focus-visible { background: color-mix(in srgb, #fff var(--hover-pct), transparent); outline: none; }
 .pc-loader-back:active { transform: scale(.92); }
 .pc-loader-words {
   position: absolute; left: 0; right: 0; bottom: 0; display: flex; flex-direction: column; align-items: flex-start; font-size: clamp(14px, 3.2vh, 24px);
   padding: 0 max(clamp(16px, 3vw, 32px), env(safe-area-inset-right)) max(clamp(16px, 3vw, 32px), env(safe-area-inset-bottom)) max(clamp(16px, 3vw, 32px), env(safe-area-inset-left));
 }
 .pc-loader-block { display: flex; align-items: flex-end; gap: clamp(16px, 3vw, 32px); max-width: 100%; }
-.pc-loader-poster { flex: none; height: min(34vh, 300px); aspect-ratio: 2 / 3; object-fit: cover; border-radius: 12px; animation: pc-loader-fade 600ms ease-out; }
+.pc-loader-poster { flex: none; height: min(34vh, 300px); aspect-ratio: 2 / 3; object-fit: cover; border-radius: 12px; animation: pc-loader-fade 600ms var(--ease-decelerate); }
 .pc-loader-text { min-width: 0; width: min(60vw, 34em); font-size: clamp(14px, 3.2vh, 24px); }
 .pc-loader-title {
   margin: 0; font-size: clamp(24px, 6.8vh, 72px); line-height: 1.18; font-weight: 600;
   display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; overflow-wrap: anywhere;
 }
 .pc-loader-title.logo { display: block; }
-.pc-loader-logo { display: block; max-width: 80%; max-height: 2.4lh; object-fit: contain; object-position: left bottom; animation: pc-loader-fade 600ms ease-out; }
+.pc-loader-logo { display: block; max-width: 80%; max-height: 2.4lh; object-fit: contain; object-position: left bottom; animation: pc-loader-fade 600ms var(--ease-decelerate); }
 .pc-loader-scores { margin: .5em 0 0; display: flex; align-items: center; gap: 6px; font-size: max(12px, .9em); line-height: 1.4; font-weight: 600; }
 .pc-loader-line { margin: .5em 0 0; font-size: 1.12em; line-height: 1.35; color: rgba(255,255,255,.72); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .pc-loader-overview {
   margin: .8em 0 0; line-height: 1.45; color: rgba(255,255,255,.72);
-  display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; animation: pc-loader-fade 600ms ease-out;
+  display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; animation: pc-loader-fade 600ms var(--ease-decelerate);
 }
 .pc-loader-progress { position: relative; align-self: stretch; max-width: min(100%, calc(min(34vh, 300px) * 2 / 3 + clamp(16px, 3vw, 32px) + min(60vw, 34em))); height: 4px; margin-top: 1.6em; border-radius: 2px; background: rgba(255,255,255,.16); overflow: hidden; }
-.pc-loader-progress span { position: absolute; inset: 0; border-radius: inherit; background: var(--accent, #79d0f5); transform-origin: left; transition: transform 400ms cubic-bezier(.2, 0, 0, 1); }
+.pc-loader-progress span { position: absolute; inset: 0; border-radius: inherit; background: var(--accent, #79d0f5); transform-origin: left; transition: transform 400ms var(--ease); }
 .pc-loader-status { margin: 10px 0 0; font-size: max(12px, .9em); line-height: 1.4; font-weight: 500; color: rgba(255,255,255,.72); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 /* Upright: the picture takes the top, the words stack under the poster, full width. */
 @media (orientation: portrait) {
@@ -653,10 +653,10 @@ html[data-motion="reduce"] .pc[data-variant="phone"] .pc-top, html[data-motion="
 .player[data-variant="tv"] .pc-loader-words { padding: 0 48px 27px; }
 .player[data-variant="tv"] .pc-loader-back { display: none; }
 @media (prefers-reduced-motion: reduce) {
-  html:not([data-motion="full"]) .pc-loader-art { animation: pc-loader-fade 600ms ease-out; }
+  html:not([data-motion="full"]) .pc-loader-art { animation: pc-loader-fade 600ms var(--ease-decelerate); }
 }
 /* The same, when Reduce motion is On in Settings (WP-60). */
-html[data-motion="reduce"] .pc-loader-art { animation: pc-loader-fade 600ms ease-out; }
+html[data-motion="reduce"] .pc-loader-art { animation: pc-loader-fade 600ms var(--ease-decelerate); }
 
 /* SubMaker: the line over the picture while a translation runs, and the notes in its picker. It sits under the notice's place and stays out of the seek bar's way. */
 .pc-submaker-job {

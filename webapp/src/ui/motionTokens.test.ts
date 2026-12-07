@@ -2,7 +2,7 @@
 // Palette.kt's Corner, Skeleton.kt's sweep), and reduced motion zeroes them. Both sides are read from
 // their files, so a change on one side alone fails here (docs/agents/motion.md is the rule book).
 import assert from 'node:assert/strict'
-import { readFileSync } from 'node:fs'
+import { readdirSync, readFileSync } from 'node:fs'
 import { test } from 'node:test'
 
 const css = readFileSync(new URL('../styles.css', import.meta.url), 'utf8')
@@ -38,12 +38,60 @@ test('the durations are the Kotlin ones and none is over 300 ms', () => {
     assert.equal(t['--dur-normal'], `${kotlinInt(motionKt, 'Normal')}ms`)
     assert.equal(t['--dur-slow'], `${kotlinInt(motionKt, 'Slow')}ms`)
     assert.equal(t['--fast'], t['--dur-fast'])
-    for (const k of ['--dur-fast', '--dur-normal', '--dur-slow']) assert.ok(parseInt(t[k]!, 10) <= 300, k)
-    assert.equal(t['--stagger'], `${kotlinInt(motionKt, 'StaggerStepMs')}ms`)
+    for (const k of ['--dur-fast', '--dur-150', '--dur-normal', '--dur-250', '--dur-slow']) assert.ok(parseInt(t[k]!, 10) <= 300, k)
+    assert.equal(t['--dur-150'], '150ms')
+    assert.equal(t['--dur-250'], '250ms')
     assert.equal(t['--sweep'], `${kotlinInt(skeletonKt, 'SHIMMER_SWEEP_MS') / 1000}s`)
-    assert.equal(t['--press-scale'], '.97')
     assert.equal(t['--focus-scale'], '1.05')
-    assert.equal(t['--rise'], '8px')
+})
+
+test('the easings are Material 3 standard curves and the state layers are its 8 % and 10 %', () => {
+    const t = root()
+    assert.equal(t['--ease-standard'], 'cubic-bezier(.2, 0, 0, 1)')
+    assert.equal(t['--ease'], t['--ease-standard'])
+    assert.equal(t['--ease-decelerate'], 'cubic-bezier(0, 0, 0, 1)')
+    assert.equal(t['--ease-accelerate'], 'cubic-bezier(.3, 0, 1, 1)')
+    assert.equal(t['--hover-pct'], '8%')
+    assert.equal(t['--press-pct'], '10%')
+})
+
+/** Every stylesheet of the page, comments stripped. */
+function sheets(): Map<string, string> {
+    const out = new Map<string, string>()
+    const walk = (dir: URL) => {
+        for (const e of readdirSync(dir, { withFileTypes: true })) {
+            if (e.isDirectory()) walk(new URL(`${e.name}/`, dir))
+            else if (e.name.endsWith('.css')) out.set(e.name, readFileSync(new URL(e.name, dir), 'utf8').replace(/\/\*[\s\S]*?\*\//g, ''))
+        }
+    }
+    walk(new URL('../', import.meta.url))
+    return out
+}
+
+test('no stylesheet uses a keyword easing, an overshoot curve or a duration off the Material 3 tokens', () => {
+    const offTokens = new Set([120, 160, 180, 220, 240, 280, 320, 360, 650, 750])
+    for (const [name, text] of sheets()) {
+        for (const m of text.matchAll(/(?:^|[;{\s])(?:transition|animation)(?:-timing-function)?\s*:\s*([^;}]+)/g)) {
+            const value = m[1]!
+            assert.doesNotMatch(value, /(^|[\s,])(ease|ease-in|ease-out|ease-in-out)(?=[\s,]|$)/, `${name}: ${value}`)
+            assert.doesNotMatch(value, /cubic-bezier\(\s*\.?\d*\.?\d*\s*,\s*\.?\d*\.?\d*\s*,\s*\.?\d*\.?\d*\s*,\s*1\.[1-9]/, `${name}: overshoot ${value}`)
+            // The first time of each part is its duration; the second is a delay, which has no token.
+            for (const part of value.split(/,(?![^(]*\))/)) {
+                const d = part.match(/(?<![\w.-])(\d*\.?\d+)(ms|s)\b/)
+                if (!d) continue
+                const v = Math.round(Number(d[1]) * (d[2] === 's' ? 1000 : 1))
+                assert.ok(!offTokens.has(v), `${name}: ${d[0]} is off the Material 3 durations (${value})`)
+            }
+        }
+    }
+})
+
+test('the dead press and enter-fade helpers are gone', () => {
+    for (const [name, text] of sheets()) assert.doesNotMatch(text, /\.press\b|\.enter-fade|--press-scale|--rise\b|--stagger/, name)
+})
+
+test('the navigation bar highlight slides 300 ms on the standard curve, with no overshoot', () => {
+    assert.match(css, /\.nav-highlight \{[^}]*transition: transform var\(--dur-slow\) var\(--ease\)/)
 })
 
 test('the radii, spacing, gutters and icons are the Kotlin ones', () => {
@@ -70,7 +118,7 @@ test('the radii, spacing, gutters and icons are the Kotlin ones', () => {
 test('reduced motion, from the system or from Settings, zeroes the motion and stills the skeleton', () => {
     const tail = css.slice(css.indexOf('.skeleton {'))
     const media = tail.slice(tail.indexOf('@media (prefers-reduced-motion: reduce)'))
-    for (const k of ['--dur-fast: 0ms', '--dur-normal: 0ms', '--dur-slow: 0ms', '--press-scale: 1', '--rise: 0px']) {
+    for (const k of ['--dur-fast: 0ms', '--dur-150: 0ms', '--dur-normal: 0ms', '--dur-250: 0ms', '--dur-slow: 0ms', '--focus-scale: 1']) {
         assert.ok(media.includes(k), `system: ${k}`)
         assert.ok(tail.includes(`html[data-motion="reduce"] { --dur-fast: 0ms`), 'settings')
     }
