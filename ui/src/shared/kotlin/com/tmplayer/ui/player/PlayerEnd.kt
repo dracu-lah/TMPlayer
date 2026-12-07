@@ -285,14 +285,17 @@ private fun EndButton(label: String, onClick: () -> Unit, primary: Boolean, modi
     val interactions = remember { MutableInteractionSource() }
     val focused by interactions.collectIsFocusVisibleAsState()
     val shape = RoundedCornerShape(Corner.Medium)
+    // On a television the focus fill alone marks the button the remote is on: Replay at rest is drawn
+    // as Back is, since its accent fill there read as a second focused button (Mi TV, 2026-12-07).
+    val accented = primary && !tv
     val fill = when {
         focused -> Tone.focusFill
-        primary -> Tone.accent
+        accented -> Tone.accent
         else -> Color.White.copy(alpha = 0.12f)
     }
     val ink = when {
         focused -> Tone.onFocusFill
-        primary -> Tone.onAccent
+        accented -> Tone.onAccent
         else -> Color.White
     }
     Box(
@@ -301,7 +304,7 @@ private fun EndButton(label: String, onClick: () -> Unit, primary: Boolean, modi
             .clip(shape)
             .background(fill)
             .focusRingOnTv(focused, shape)
-            .then(if (!focused && !primary) Modifier.border(1.dp, Color.White.copy(alpha = 0.24f), shape) else Modifier)
+            .then(if (!focused && !accented) Modifier.border(1.dp, Color.White.copy(alpha = 0.24f), shape) else Modifier)
             .clickable(
                 interactionSource = interactions,
                 indication = if (tv) null else androidx.compose.foundation.LocalIndication.current,

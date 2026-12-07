@@ -93,8 +93,7 @@ class PlayerEndHost(
                 actions = shownActions,
                 // A television's remote and a keyboard have no touch to start from: Replay takes the focus.
                 focusReplay = tv,
-                // Near opaque: the status sheet's own words under it must not show through.
-                scrim = Color(0xF20E0E12),
+                scrim = END_SCRIM,
                 insets = insets,
             )
         }
@@ -147,6 +146,12 @@ class PlayerEndHost(
     }
 
     companion object {
+        /**
+         * Opaque: the status sheet stays under the screen, and at 95 per cent its file name and its
+         * "Watch again" button still showed through as a ghost on a television (Mi TV, 2026-12-07).
+         */
+        internal val END_SCRIM = Color(0xFF0E0E12)
+
         /** The rows from what the app already holds (the caches in memory), under the viewer's lock and size limits. */
         suspend fun rowsFromMemory(settings: SettingsStore, watched: WatchedStore, item: MediaItem): EndScreenRows.Rows =
             EndScreenData.rows(
