@@ -13,6 +13,7 @@ import { ChooseChatsButton } from '../ui/ChooseChatsButton'
 import { tvDp, VirtualGrid, type GridLayout } from '../ui/VirtualGrid'
 import { form } from '../form'
 import { ChatPicture } from './ChatPicture'
+import { SponsorQuiet } from './SponsorCards'
 import type { ChatItem, ChatsEvent } from '../tg/types'
 
 /** The app's list rows: one column on a phone, as many 320 px columns as fit from 840. */
@@ -103,6 +104,7 @@ export function Chats() {
                 </div>
             </div>
             <WorkStatusLine status={mergeStatus(refresh.status(), loadingStatus())} onRetry={refresh.ask} />
+            <SponsorQuiet />
             <PullToRefresh onRefresh={refresh.ask} />
             <label class="search-field">
                 <Icon icon={Search01Icon} size={20} />

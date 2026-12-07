@@ -4,6 +4,7 @@
 import { Download04Icon } from '@hugeicons/core-free-icons'
 import { t } from '../i18n'
 import { Icon } from '../ui/Icon'
+import { SponsorQuiet } from './SponsorCards'
 
 /** Where the apps are, as the player's "needs the app" card links them. */
 const APP_URL = 'https://tmplayer.org/#download'
@@ -24,6 +25,7 @@ export function Downloads() {
                     {t('web.app_get')}
                 </a>
             </div>
+            <SponsorQuiet />
         </>
     )
 }

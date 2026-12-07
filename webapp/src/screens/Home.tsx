@@ -17,6 +17,7 @@ import { WorkStatusLine } from '../ui/WorkStatus'
 import { keptFailure, rowsFailure } from '../ui/loadStates'
 import { idle, mergeStatus, type WorkStatus } from '../ui/workStatus'
 import { KeepPlaceCard } from './KeepPlaceCard'
+import { SponsorHomeCard } from './SponsorCards'
 import { SafariClearsCard } from './SafariClearsCard'
 import { AskGate } from './cardAsk'
 import { createDwell } from '../ui/dwell'
@@ -237,6 +238,10 @@ export function Home() {
                             </Match>
                             <Match when={true}>
                                 <Row row={row()} index={index()} selfId={page()?.selfId ?? null} />
+                                {/* Sponsor card (2026-12-07): under the first row, once the page has settled; the shared clock decides. */}
+                                <Show when={index() === 0}>
+                                    <SponsorHomeCard eligible={!!page()?.settled && !firstRun() && !allOff()} />
+                                </Show>
                             </Match>
                         </Switch>
                     )

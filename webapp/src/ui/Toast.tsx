@@ -19,6 +19,8 @@ interface Toast {
     action?: { label: string; run: () => void }
     /** What the message is: a done thing (success), a plain note (info, the default), a limit or a refusal (warning) or a failure (error). */
     kind?: ToastKind
+    /** How long it stays, in milliseconds (default 8 s); the sponsor Undo stays 10 s. */
+    ms?: number
 }
 
 const [toast, setToast] = createSignal<Toast | null>(null)
@@ -39,7 +41,7 @@ export function showToast(next: Toast) {
 
 function restart() {
     clearTimeout(timer)
-    timer = window.setTimeout(hide, SHOWN_MS)
+    timer = window.setTimeout(hide, toast()?.ms ?? SHOWN_MS)
 }
 
 /** Fades out, then goes. */
