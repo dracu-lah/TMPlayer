@@ -56,8 +56,9 @@ export default defineConfig({
         { name: 'desktop-1280', testMatch: FORM_SPECS, use: form('desktop', 1280, 800) },
     ],
     // Tests tagged @slow count real time (rest timers, flings) and fail on a loaded machine, so
-    // they are an opt-in run: E2E_FULL=1 pnpm e2e (or pnpm e2e:full). See docs/CI.md.
-    grepInvert: process.env.E2E_FULL ? undefined : /@slow/,
+    // they are an opt-in run: E2E_FULL=1 pnpm e2e (or pnpm e2e:full). Tests tagged @nightly (the screen sweep, about 10 minutes)
+    // run only in the nightly set: E2E_NIGHTLY=1 pnpm e2e:nightly (or pnpm e2e:full, which runs everything). See docs/CI.md.
+    grepInvert: process.env.E2E_FULL ? undefined : process.env.E2E_NIGHTLY ? /@slow/ : /@slow|@nightly/,
     webServer: {
         // One Node process serves every test for half an hour: give it room, and a bounded start.
         command: 'NODE_OPTIONS=--max-old-space-size=4096 pnpm exec vite --config e2e/vite.e2e.ts',
