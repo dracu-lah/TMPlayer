@@ -178,10 +178,36 @@ object MediaText {
      * A release name such as `1917.2019.1080p.mkv` carries words or tags and is never one.
      */
     fun isGenericName(fileName: String): Boolean {
-        val base = fileName.trim().substringBeforeLast('.').trim().lowercase()
+        val shown = fileName.trim().substringBeforeLast('.').trim()
+        val base = shown.lowercase()
         if (base.isEmpty()) return true
+        // A story saved from Instagram is named by its media id: "AQN" or "AQO" and sixty random characters.
+        if (INSTAGRAM_ID.matches(shown) || (shown.length >= 16 && looksLikeAnId(shown))) return true
         return GENERIC_NAMES.any { it.matches(base) }
     }
+
+    /**
+     * One word that is a random id and no word of any language: [MIN_ID_LENGTH] or more letters, digits
+     * and "+", with both a digit and a letter, and the kind of character (capital, small, digit,
+     * sign) changing at least every second character ("Kbojw2D5PqBTOgAZ", a YouTube id, a post's id).
+     * "WhatsAppVideo2024" and "Lantara2025" change far less often and are not ids.
+     */
+    fun looksLikeAnId(word: String): Boolean {
+        if (word.length < MIN_ID_LENGTH || !word.all { it.isLetterOrDigit() || it == '+' }) return false
+        if (word.none { it.isDigit() } || word.none { it.isLetter() }) return false
+        fun kind(char: Char) = when {
+            char.isDigit() -> 0
+            char.isUpperCase() -> 1
+            char.isLetter() -> 2
+            else -> 3
+        }
+        // A hash: sixteen or more hexadecimal digits, which change case and kind too seldom to show.
+        if (word.length >= 16 && word.all { it.isDigit() || it.lowercaseChar() in 'a'..'f' }) return true
+        val changes = word.zipWithNext().count { (a, b) -> kind(a) != kind(b) }
+        return changes * 2 >= word.length
+    }
+
+    private const val MIN_ID_LENGTH = 11
 
     /**
      * The first line of the caption that is not the title already, for a second line under it.
@@ -297,6 +323,8 @@ object MediaText {
     }
 
     private const val TITLE_MAX = 120
+
+    private val INSTAGRAM_ID = Regex("""AQ[MNOP][A-Za-z0-9_-]{40,}""")
 
     private val GENERIC_NAMES = listOf(
         // Camera rolls, Telegram's own saves and screen recorders: a prefix, then the date and time.

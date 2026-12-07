@@ -2,6 +2,7 @@ package com.tmplayer.online
 
 import com.tmplayer.platform.stripCombiningMarks
 import com.tmplayer.data.MediaName
+import com.tmplayer.data.MediaText
 import com.tmplayer.json.JSONObject
 
 /** Where a poster and an overview came from. Each one is credited where its words appear. */
@@ -96,9 +97,17 @@ data class MetaQuery(
         /** A title with a word in it, or a number standing for a film with its year ("1917 (2019)"). */
         private fun meaningful(title: String, year: Int?): Boolean {
             val words = MetaMatch.normalise(title).split(' ').filter { it.isNotEmpty() }
+            // A post's id ("AQN4kJ2x...") or a caption cut into a title is no film: asking TMDB about it
+            // costs a call and can come back with some other video's poster.
+            if (title.split(' ').any { looksLikeAnId(it) } || (year == null && words.size >= SENTENCE_WORDS)) return false
             if (words.any { WORDY.containsMatchIn(it) && it !in TAG_WORDS }) return true
             return year != null && words.size == 1 && words[0].all { it.isDigit() }
         }
+
+        /** Ten words and no year: a sentence somebody wrote under a video, not a title. */
+        private const val SENTENCE_WORDS = 10
+
+        private fun looksLikeAnId(word: String) = MediaText.looksLikeAnId(word)
 
         private val SXXEXX = Regex("""\bS\d{1,2}\s?E\d{1,4}\b|\b\d{1,2}x\d{2,3}\b""", RegexOption.IGNORE_CASE)
 
