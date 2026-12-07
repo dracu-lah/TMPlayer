@@ -430,8 +430,8 @@ android {
                 if (providers.gradleProperty("shots").orNull != "true") {
                     listOf(
                         "com/tmplayer/ui/audit/PhoneAudit*",
-                        "com/tmplayer/ui/browse/SearchReview*Shots",
-                        "com/tmplayer/ui/onboarding/Onboarding*Shots",
+                        "com/tmplayer/ui/browse/SearchReview*Shots*",
+                        "com/tmplayer/ui/onboarding/Onboarding*Shots*",
                         "com/tmplayer/ui/settings/SupportCardsRenderTest*",
                         "com/tmplayer/ui/settings/AppearanceRenderTest*",
                         "com/tmplayer/ui/browse/TileGridRenderTest*",
@@ -443,7 +443,7 @@ android {
                         "com/tmplayer/ui/settings/DownloadLocationRenderTest*",
                         "com/tmplayer/ui/settings/DevicesRenderTest*",
                         "com/tmplayer/ui/browse/MoreVideosRenderTest*",
-                        "com/tmplayer/ui/browse/SearchUx*Shots",
+                        "com/tmplayer/ui/browse/SearchUx*Shots*",
                         "com/tmplayer/ui/components/FastScrollerRenderDarkTest*",
                         "com/tmplayer/ui/components/FastScrollerRenderLightTest*",
                         "com/tmplayer/player/PlayerMoreRenderTest*",
