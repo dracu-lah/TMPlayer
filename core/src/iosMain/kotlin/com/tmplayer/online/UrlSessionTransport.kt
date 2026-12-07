@@ -55,7 +55,7 @@ object UrlSessionTransport : HttpTransport {
         request.body?.let { urlRequest.HTTPBody = it.encodeToByteArray().toNSData() }
         // URLSession has no connect timeout of its own, only this wait for the next bytes: a
         // metadata request's shorter wait (SourceHealth) goes here.
-        if (request.connectTimeoutMs > 0) urlRequest.timeoutInterval = request.connectTimeoutMs / 1000.0
+        if (request.connectTimeoutMs > 0) urlRequest.setTimeoutInterval(request.connectTimeoutMs / 1000.0)
         return suspendCancellableCoroutine { continuation ->
             val task = session.dataTaskWithRequest(urlRequest) { data, response, error ->
                 val http = response as? NSHTTPURLResponse
