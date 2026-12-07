@@ -40,6 +40,67 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.RuntimeEnvironment
 import org.robolectric.annotation.Config
 
+/** A Dolby Digital Plus 5.1 soundtrack, as it goes to a receiver untouched. */
+@UnstableApi
+internal val EAC3: Format = Format.Builder().setSampleMimeType(MimeTypes.AUDIO_E_AC3).setChannelCount(6).setSampleRate(48_000).build()
+
+/** Plain PCM, what any decoder hands the output. */
+@UnstableApi
+internal val PCM: Format = Format.Builder().setSampleMimeType(MimeTypes.AUDIO_RAW).setPcmEncoding(C.ENCODING_PCM_16BIT)
+    .setChannelCount(2).setSampleRate(48_000).build()
+
+/**
+ * A fake sound output whose AudioTrack never starts: it takes [configure][AudioSink.configure],
+ * then the first buffer throws [AudioSink.InitializationException] for the format it was configured
+ * with, the way Media3's sink does when the device refuses the output. Every other call answers
+ * the type's default.
+ */
+@UnstableApi
+internal fun refusingSink(): AudioSink {
+    var configured: Format? = null
+    return Proxy.newProxyInstance(AudioSink::class.java.classLoader, arrayOf(AudioSink::class.java)) { _, method, args ->
+        when (method.name) {
+            "configure" -> {
+                configured = args?.firstOrNull() as? Format
+                null
+            }
+            "handleBuffer" -> throw AudioSink.InitializationException(
+                AudioTrack.STATE_UNINITIALIZED, 48_000, 0, 0, 0, configured ?: PCM, false, null,
+            )
+            "supportsFormat" -> true
+            "getFormatSupport" -> AudioSink.SINK_FORMAT_SUPPORTED_DIRECTLY
+            else -> when (method.returnType) {
+                java.lang.Boolean.TYPE -> false
+                java.lang.Integer.TYPE -> 0
+                java.lang.Long.TYPE -> 0L
+                java.lang.Float.TYPE -> 0f
+                else -> null
+            }
+        }
+    } as AudioSink
+}
+
+/**
+ * Plays [format] into the refusing sink and returns the player error that comes of it, built the
+ * way Media3's audio renderer builds it from the sink's exception.
+ */
+@UnstableApi
+internal fun refusedOutput(format: Format): ExoPlaybackException {
+    val sink = refusingSink()
+    sink.configure(format, 0, null)
+    val refused = try {
+        sink.handleBuffer(ByteBuffer.allocate(16), 0, 1)
+        null
+    } catch (e: AudioSink.InitializationException) {
+        e
+    }
+    requireNotNull(refused) { "the fake sink always refuses" }
+    return ExoPlaybackException.createForRenderer(
+        refused, "MediaCodecAudioRenderer", 1, refused.format, C.FORMAT_HANDLED, refused.isRecoverable,
+        PlaybackException.ERROR_CODE_AUDIO_TRACK_INIT_FAILED,
+    )
+}
+
 /**
  * Audio passthrough off (A2): the output says no to Dolby and DTS and yes to PCM, through Media3's
  * own sink, so its renderer picks a decoder instead of passing the bitstream through. The fake

@@ -438,7 +438,7 @@ class PauseControlsRowTest {
         val controls = PlayerControls(
             root = root,
             isTv = tv,
-            playerSeekChrome = { playerSeekChrome },
+            player = { playerSeekChrome },
             onVisibility = {},
             onTogglePlay = {},
             onPickSubtitles = {},
@@ -540,7 +540,7 @@ class PauseControlsRowTest {
         val controls = PlayerControls(
             root = root,
             isTv = true,
-            playerPauseRow = { playerPauseRow },
+            player = { playerPauseRow },
             onVisibility = {},
             onTogglePlay = { playingPauseRow = !playingPauseRow },
             onPickSubtitles = {},

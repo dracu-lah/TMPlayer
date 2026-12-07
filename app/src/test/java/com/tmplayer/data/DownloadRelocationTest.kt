@@ -439,7 +439,7 @@ class DownloadRelocationTest {
         val latch = CountDownLatch(1)
         var outcome: DownloadRelocation.Outcome? = null
         DownloadRelocation.start(
-            contextDownloadRelocationTree = contextDownloadRelocationTree, settings = settings, destination = destination, label = label,
+            context = contextDownloadRelocationTree, settings = settings, destination = destination, label = label,
             onOutcome = { outcome = it; latch.countDown() },
             onCancelled = { latch.countDown() },
         )
@@ -591,7 +591,7 @@ class DownloadRelocationTest {
                 DownloadTree.putFile(contextDownloadRelocationTree, treeDownloadRelocationTree, source, name, onProgress).toString()
         }
 
-        val outcome = DownloadFinisher(settings, { File(folder.root, "unused") }, td, { td.paths[it] }, { false }, treeDownloadRelocationTree = { target })
+        val outcome = DownloadFinisher(settings, { File(folder.root, "unused") }, td, { td.paths[it] }, { false }, tree = { target })
             .finish(request)
 
         val uri = (outcome as DownloadFinisher.Outcome.MovedToTree).uri
@@ -618,7 +618,7 @@ class DownloadRelocationTest {
             override suspend fun put(source: File, name: String, onProgress: (Long, Long) -> Unit): String = error("not reached")
         }
 
-        val outcome = DownloadFinisher(settings, { File(folder.root, "unused") }, td, { td.paths[it] }, { false }, treeDownloadRelocationTree = { target })
+        val outcome = DownloadFinisher(settings, { File(folder.root, "unused") }, td, { td.paths[it] }, { false }, tree = { target })
             .finish(request)
 
         assertTrue(outcome is DownloadFinisher.Outcome.Failed)

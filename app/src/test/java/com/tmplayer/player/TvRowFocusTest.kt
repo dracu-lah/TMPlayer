@@ -279,7 +279,7 @@ class TvRowFocusTest {
         val root = activity.findViewById<FrameLayout>(R.id.player_root)
         LayoutInflater.from(activity).inflate(R.layout.player_controls, root, true)
         val controls = PlayerControls(
-            root = root, isTv = tv, playerPlayerSafeArea = { playerPlayerSafeArea }, onVisibility = {}, onTogglePlay = {}, onPickSubtitles = {},
+            root = root, isTv = tv, player = { playerPlayerSafeArea }, onVisibility = {}, onTogglePlay = {}, onPickSubtitles = {},
             onPickAudio = {}, onPickSpeed = {}, onCycleOrientation = {}, onPlayEpisode = {}, onSeekButton = {}, showLabels = true,
         )
         controls.show()

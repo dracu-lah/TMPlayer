@@ -471,7 +471,7 @@ class PlayerControlsReaderTimeoutTest {
         val controls = PlayerControls(
             root = root,
             isTv = true,
-            playerPlayerControlsTick = { playerPlayerControlsTick },
+            player = { playerPlayerControlsTick },
             onVisibility = {},
             onTogglePlay = {},
             onPickSubtitles = {},
@@ -530,7 +530,7 @@ class PlayerControlsReaderTimeoutTest {
         LayoutInflater.from(activity).inflate(R.layout.player_controls, root, true)
         activity.setContentView(root)
         val controls = PlayerControls(
-            root = root, isTv = tv, playerIconNames = { playerIconNames }, onVisibility = {}, onTogglePlay = {}, onPickSubtitles = {},
+            root = root, isTv = tv, player = { playerIconNames }, onVisibility = {}, onTogglePlay = {}, onPickSubtitles = {},
             onPickAudio = {}, onPickSpeed = {}, onCycleOrientation = {}, onPlayEpisode = {}, onSeekButton = {},
         )
         controls.show()

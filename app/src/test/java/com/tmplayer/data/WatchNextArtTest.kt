@@ -11,6 +11,7 @@ import android.media.tv.TvContract
 import android.net.Uri
 import androidx.test.core.app.ApplicationProvider
 import com.tmplayer.data.MediaItem
+import com.tmplayer.widget.WidgetArt
 import com.tmplayer.data.TvArt
 import com.tmplayer.data.WatchNext
 import com.tmplayer.data.WatchNextPublisher
