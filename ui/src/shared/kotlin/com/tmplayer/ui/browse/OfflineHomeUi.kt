@@ -1,10 +1,6 @@
 package com.tmplayer.ui.browse
 
-import androidx.compose.foundation.background
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxScope
-import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.padding
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
@@ -16,7 +12,6 @@ import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.runtime.staticCompositionLocalOf
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
@@ -30,10 +25,6 @@ import com.tmplayer.data.ResumeRecord
 import com.tmplayer.data.Td
 import com.tmplayer.data.WatchLaterRecord
 import com.tmplayer.data.runCatchingCancellable
-import com.tmplayer.ui.components.TileBadge
-import com.tmplayer.ui.components.TileBadgeInset
-import com.tmplayer.ui.i18n.LocalStrings
-import com.tmplayer.ui.theme.Tone
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
@@ -106,19 +97,16 @@ fun OfflineHome.gateLater(open: (WatchLaterRecord) -> Unit, details: (MediaItem,
     }
 
 /**
- * Over a tile's art when it cannot play with no line: the picture dimmed and "Needs internet" in
- * the top start corner, where "Downloaded" would be. The tile stays focusable and pressable; its
- * press opens the page.
+ * Kept for the callers, draws nothing (user, 2026-12-07: a "Needs internet" badge and a dimmed tile
+ * made no sense, a Wi-Fi that drops for a moment greyed the whole Home). A video that cannot play
+ * with no line looks like any other; its press opens its page, which says why not, and a screen
+ * reader still hears the state ([needsInternetSemantics]).
  */
 @Composable
-fun BoxScope.NeedsInternetCover() {
-    val s = LocalStrings.current
-    Box(Modifier.fillMaxSize().background(Tone.background.copy(alpha = DIM_ALPHA)))
-    TileBadge(s.homeNeedsInternet, Modifier.align(Alignment.TopStart).padding(TileBadgeInset))
-}
+@Suppress("UnusedReceiverParameter")
+fun BoxScope.NeedsInternetCover() = Unit
 
 /** The same for a screen reader, which has no picture to see dimmed. */
 fun Modifier.needsInternetSemantics(on: Boolean, label: String): Modifier =
     if (on) semantics { stateDescription = label } else this
 
-private const val DIM_ALPHA = 0.62f

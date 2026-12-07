@@ -18,6 +18,7 @@ import androidx.compose.ui.test.requestFocus
 import androidx.compose.ui.test.isFocused
 import androidx.compose.ui.test.isRoot
 import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onAllNodesWithText
@@ -160,8 +161,9 @@ class OfflineHomePaneTest {
     fun `offline the phone leads with On this phone and greys the rest`() {
         show(touch = true, offline = offline)
         rule.onNodeWithText(L.homeRowOnPhone).assertIsDisplayed()
-        // Distant Lights and the chat's clip cannot play, so they say so; the other two do not.
-        rule.onAllNodesWithText(L.homeNeedsInternet).assertCountEquals(2)
+        // Distant Lights and the chat's clip cannot play: no badge is drawn (user, 2026-12-07), a screen reader still hears it.
+        rule.onAllNodesWithText(L.homeNeedsInternet).assertCountEquals(0)
+        rule.onAllNodes(SemanticsMatcher.expectValue(SemanticsProperties.StateDescription, L.homeNeedsInternet)).assertCountEquals(2)
         rule.onNodeWithText(L.gridBadgeDownloaded).assertIsDisplayed()
     }
 
@@ -176,7 +178,7 @@ class OfflineHomePaneTest {
         shell.value = offline
         settle()
         rule.onNodeWithText("Harbour Notes", substring = true).assertIsDisplayed()
-        rule.onAllNodesWithText(L.homeNeedsInternet).assertCountEquals(2)
+        rule.onAllNodes(SemanticsMatcher.expectValue(SemanticsProperties.StateDescription, L.homeNeedsInternet)).assertCountEquals(2)
         rule.onNodeWithText(L.gridBadgeDownloaded).assertIsDisplayed()
     }
 

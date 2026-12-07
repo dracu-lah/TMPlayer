@@ -82,7 +82,7 @@ class OfflineHomeTest {
             }
         }
         onNodeWithText(L.homeRowOnPhone).assertExists()
-        onAllNodesWithText(L.homeNeedsInternet).assertCountEquals(1)
+        onAllNodesWithText(L.homeNeedsInternet).assertCountEquals(0)
         val card = hasClickAction() and hasAnyDescendant(hasText("Distant Lights", substring = true))
         // Space plays a card: on a greyed one it opens the page, and a click does the same.
         onAllNodes(card, useUnmergedTree = true).onFirst().requestFocus()
