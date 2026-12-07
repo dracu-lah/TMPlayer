@@ -128,9 +128,10 @@ class PromoPlayerActivity : FragmentActivity(), TrackPickerHost {
             onEpisodes = { openPromoEpisodes() },
         )
         // The TV's wall clock reads the device's time, so a capture would carry whatever minute it
-        // was taken; this pins the controls' clock to the same 9:41 the shots' status bars show.
+        // was taken; this pins the controls' clock to 9:30, the time the Play shots' status bars
+        // show (Android's marketing time).
         findViewById<android.widget.TextView>(R.id.controls_clock)?.let { clock ->
-            val pinned = "9:41"
+            val pinned = "9:30"
             clock.text = pinned
             clock.addTextChangedListener(object : android.text.TextWatcher {
                 override fun beforeTextChanged(s: CharSequence?, start: Int, count: Int, after: Int) = Unit

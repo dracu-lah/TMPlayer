@@ -38,6 +38,11 @@ FORMS = {
     "tablet-7": ((1920, 1200), 320, LAND),
     "tablet-10": ((2560, 1600), 320, LAND),
     "tv": ((1920, 1080), 320, ["--ez", "tv", "true"]),
+    # The tablets' bare full-bleed shot is 16:9 like Play's tablet slot, so it needs no crop. The 7
+    # inch one is at 280 dpi: at 320 the panel is 540 dp tall and the subtitle picker fills the screen
+    # instead of opening as a sheet over the player.
+    "tablet-7-wide": ((1920, 1080), 280, LAND),
+    "tablet-10-wide": ((2560, 1440), 320, LAND),
 }
 
 # (name, activity, extras) per form factor.
@@ -72,6 +77,7 @@ SHOTS = {
         ("player", PLAYER, ["--ez", "playing", "true"]),
         ("loader", PLAYER, ["--ez", "loader", "true"]),
         ("picker", PLAYER, ["--ez", "subtitles", "true", "--es", "picker", "subtitles"]),
+        ("episodes", PLAYER, ["--ez", "episodes", "true"]),
         ("downloads", CAPTURE, ["--es", "screen", "downloads", "--ez", "downloads_demo", "true"]),
     ],
     "tablet-10": [
@@ -82,7 +88,14 @@ SHOTS = {
         ("player", PLAYER, ["--ez", "playing", "true"]),
         ("loader", PLAYER, ["--ez", "loader", "true"]),
         ("picker", PLAYER, ["--ez", "subtitles", "true", "--es", "picker", "subtitles"]),
+        ("episodes", PLAYER, ["--ez", "episodes", "true"]),
         ("downloads", CAPTURE, ["--es", "screen", "downloads", "--ez", "downloads_demo", "true"]),
+    ],
+    "tablet-7-wide": [
+        ("picker", PLAYER, ["--ez", "subtitles", "true", "--es", "picker", "subtitles"]),
+    ],
+    "tablet-10-wide": [
+        ("picker", PLAYER, ["--ez", "subtitles", "true", "--es", "picker", "subtitles"]),
     ],
     "tv": [
         ("home", CAPTURE, ["--es", "screen", "home", *META]),
@@ -101,7 +114,7 @@ SHOTS = {
 }
 
 DEMO = [
-    ["clock", "-e", "hhmm", "0941"],
+    ["clock", "-e", "hhmm", "0930"],
     ["battery", "-e", "level", "100", "-e", "plugged", "false"],
     ["network", "-e", "wifi", "show", "-e", "level", "4", "-e", "fully", "true"],
     ["network", "-e", "mobile", "show", "-e", "datatype", "none", "-e", "level", "4"],
