@@ -169,6 +169,13 @@ internal object Matroska {
     const val MAX_INFLATED = 32 * 1024 * 1024
 
     /**
+     * The most the frames waiting to be read (one block's, laced) add up to once inflated and
+     * their stripped headers put back: a block of many small zlib frames, each just under
+     * [MAX_INFLATED], would otherwise hold gigabytes.
+     */
+    const val MAX_BLOCK_BYTES = 64 * 1024 * 1024
+
+    /**
      * The body of [e], read whole once its size is sane: a negative or unknown size, or one past
      * [max], is a broken file, and one past the file's end is a cut one. A crafted size near 2 GB
      * was allocated as it stood and crashed the app on cast (2026-12-07, audit L3).
@@ -722,12 +729,16 @@ internal object Matroska {
                 total > 0 -> total / sizes.size
                 else -> 0L
             }
+            // What the frames waiting in pending add up to, this block's included.
+            var held = pending.sumOf { it.data.size.toLong() }
             for ((i, size) in sizes.withIndex()) {
                 if (size < 0 || size > b.size - p) throw IOException("Bad lacing")
                 var data = b.copyOfRange(p, p + size)
                 p += size
-                if (t.zlib) data = inflate(data)
+                if (t.zlib) data = inflate(data, minOf(MAX_INFLATED.toLong(), MAX_BLOCK_BYTES - held).toInt())
                 t.strippedHeader?.let { data = it + data }
+                held += data.size
+                if (held > MAX_BLOCK_BYTES) throw IOException("Block holds past $MAX_BLOCK_BYTES bytes")
                 pending += MkvFrame(t.number, time + each * i, if (sizes.size == 1 && total > 0) total else each, keyframe && i == 0 || (keyframe && t.type == 2), data)
             }
         }
@@ -740,12 +751,16 @@ internal object Matroska {
             return v to len
         }
 
-        /** [data] inflated, at most [MAX_INFLATED] bytes: a frame that inflates past it is a bomb. */
-        private fun inflate(data: ByteArray): ByteArray {
+        /**
+         * [data] inflated, at most [limit] bytes (no more than [MAX_INFLATED], and what is left of
+         * the block's [MAX_BLOCK_BYTES]): a frame that inflates past it is a bomb.
+         */
+        private fun inflate(data: ByteArray, limit: Int): ByteArray {
+            if (limit <= 0) throw IOException("Block holds past $MAX_BLOCK_BYTES bytes")
             val inflater = Inflater()
             try {
                 inflater.setInput(data)
-                val out = ByteArrayOutputStream(minOf(data.size.toLong() * 3, MAX_INFLATED.toLong()).toInt())
+                val out = ByteArrayOutputStream(minOf(data.size.toLong() * 3, limit.toLong()).toInt())
                 val buf = ByteArray(16 * 1024)
                 while (!inflater.finished()) {
                     val n = try {
@@ -754,7 +769,7 @@ internal object Matroska {
                         throw IOException("Bad zlib frame", e)
                     }
                     if (n == 0 && (inflater.needsInput() || inflater.needsDictionary())) break
-                    if (out.size() + n > MAX_INFLATED) throw IOException("Frame inflates past $MAX_INFLATED bytes")
+                    if (out.size() + n > limit) throw IOException("Frame inflates past $limit bytes")
                     out.write(buf, 0, n)
                 }
                 return out.toByteArray()
