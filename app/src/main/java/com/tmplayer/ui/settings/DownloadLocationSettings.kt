@@ -13,6 +13,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
@@ -62,7 +63,7 @@ import java.io.File
  * internal storage.
  */
 @Composable
-internal fun DownloadLocationRow(onMoved: () -> Unit) {
+internal fun DownloadLocationRow(onMoved: () -> Unit, modifier: Modifier = Modifier) {
     val context = LocalContext.current
     val settings = remember { SettingsStore(context) }
     val s = LocalStrings.current
@@ -116,6 +117,7 @@ internal fun DownloadLocationRow(onMoved: () -> Unit) {
     val reachable = if (onTree) treeState?.usable ?: true else downloadRoot.isBlank() || AndroidStorage.chosenIsReachable()
 
     ActionRow(
+        modifier = modifier,
         title = s.storageLocation,
         subtitle = when {
             moving != null -> s.storageMovingProgress(

@@ -265,6 +265,23 @@ class SettingsPaneTvFocusTest {
     }
 
     @Test
+    fun `Right from Downloads and data lands on Storage location when there is nothing to free (cleared all data)`() {
+        // Nothing measured and nothing to free is the state after the storage was cleared: the page has no Free up space
+        // button, and the remote used to be sent to Remove after watching, a row the lazy list had not composed, so the
+        // request failed and Right did nothing (user, 2026-12-07).
+        show()
+        rail(SettingsPage.Playback).press(Key.DirectionDown)
+        settle()
+        rail(SettingsPage.Subtitles).press(Key.DirectionDown)
+        settle()
+        rail(SettingsPage.Storage).assertIsFocused()
+        rail(SettingsPage.Storage).press(Key.DirectionRight)
+        settle()
+        rail(SettingsPage.Storage).assertIsNotFocused()
+        assertTrue("the remote is in the pane, on Storage location, not left on the rail: ${focusedText()}", focusedText().contains("Storage location"))
+    }
+
+    @Test
     fun `Page Down jumps to the first row of the next section, Page Up back, and the hint waits for a Page key (WP-75)`() {
         show()
         val hint = "Page or Channel keys jump between sections"
