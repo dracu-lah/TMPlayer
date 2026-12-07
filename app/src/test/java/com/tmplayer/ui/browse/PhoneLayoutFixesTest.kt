@@ -74,6 +74,12 @@ import org.robolectric.RuntimeEnvironment
 import org.robolectric.Shadows.shadowOf
 import kotlinx.coroutines.runBlocking
 import java.io.File
+import androidx.compose.ui.test.onAllNodesWithContentDescription
+import androidx.compose.ui.test.onAllNodesWithText
+import com.tmplayer.i18n.L
+import com.tmplayer.ui.components.pageBackScale
+import org.junit.Assert.assertNotSame
+import org.junit.Assert.assertSame
 
 /**
  * Two phone layout bugs from the real phone (user, 2026-11-25): on its side Home's "TMPlayer" sat
@@ -524,5 +530,58 @@ class PhoneLayoutFixesTest {
 
     private companion object {
         const val BAR = "floating-bar"
+    }
+
+    // Moved from PhonePolishTest: same tests, same assertions.
+    /**
+     * /** WP-44: Select all says how many it takes, the bar caption is 12 sp capped at 1.3, the page shrinks under a back gesture. */
+     */
+
+    @After
+    fun phonePolishTearDown() {
+        FormFactor.override(false)
+    }
+
+    private fun selectAllNodes(label: String): Int =
+        rule.onAllNodesWithText(label).fetchSemanticsNodes().size +
+            rule.onAllNodesWithContentDescription(label).fetchSemanticsNodes().size
+
+    @Test
+    @Config(sdk = [35], qualifiers = "w360dp-h640dp-port-night-xhdpi")
+    fun selectAllSaysHowManyAreShown() {
+        FormFactor.override(false)
+        rule.setContent {
+            TMPlayerTheme { SelectionBar(count = 2, onDownload = null, onSelectAll = {}, onCancel = {}, edge = 0.dp, shown = 300) }
+        }
+        rule.waitForIdle()
+        assertTrue(selectAllNodes(L.gridSelectAllShown(300)) > 0)
+        assertEquals("the plain words are not drawn beside it", 0, selectAllNodes(L.gridSelectAll))
+    }
+
+    @Test
+    @Config(sdk = [35], qualifiers = "w360dp-h640dp-port-night-xhdpi")
+    fun withoutACountItKeepsThePlainWords() {
+        FormFactor.override(false)
+        rule.setContent {
+            TMPlayerTheme { SelectionBar(count = 2, onDownload = null, onSelectAll = {}, onCancel = {}, edge = 0.dp) }
+        }
+        rule.waitForIdle()
+        assertTrue(selectAllNodes(L.gridSelectAll) > 0)
+    }
+
+    @Test
+    @Config(sdk = [35], qualifiers = "w360dp-h640dp-port-night-xhdpi")
+    fun theBarCaptionIsTwelveAndCappedAtOnePointThree() {
+        assertEquals(12, BAR_CAPTION_SP)
+        assertEquals(1.3f, BAR_CAPTION_MAX_SCALE, 0f)
+    }
+
+    @Test
+    @Config(sdk = [35], qualifiers = "w360dp-h640dp-port-night-xhdpi")
+    fun thePageShrinksWithTheGestureUnlessMotionIsReduced() {
+        val plain = Modifier
+        assertSame("at rest nothing is added", plain, plain.pageBackScale(0f, reduced = false))
+        assertSame("reduced motion keeps the page put", plain, plain.pageBackScale(0.8f, reduced = true))
+        assertNotSame(plain, plain.pageBackScale(0.5f, reduced = false))
     }
 }
