@@ -16,6 +16,7 @@ import com.tmplayer.ui.player.CastRemote
 import com.tmplayer.ui.player.CastRemoteActions
 import com.tmplayer.ui.player.CastRemoteState
 import com.tmplayer.ui.theme.TmMaterialTheme
+import com.tmplayer.desktop.assumeShots
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.io.File
@@ -120,6 +121,7 @@ class CastRemoteRenderTest {
 
     @Test
     fun `the cast remote draws on every form in both themes`() {
+        assumeShots()
         val out = File("build/cast-shots").apply { mkdirs() }
         for (form in forms) for (dark in listOf(false, true)) for ((label, state) in listOf("playing" to playing, "buffering" to buffering, "failed" to trouble, "converting" to converting, "converting-slow" to convertingSlow)) {
             val w = (form.widthDp * form.density).toInt()
