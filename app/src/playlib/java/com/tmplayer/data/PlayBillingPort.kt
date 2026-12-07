@@ -7,12 +7,14 @@ import com.android.billingclient.api.BillingClient
 import com.android.billingclient.api.BillingClientStateListener
 import com.android.billingclient.api.BillingFlowParams
 import com.android.billingclient.api.BillingResult
+import com.android.billingclient.api.ConsumeParams
 import com.android.billingclient.api.PendingPurchasesParams
 import com.android.billingclient.api.ProductDetails
 import com.android.billingclient.api.Purchase
 import com.android.billingclient.api.QueryProductDetailsParams
 import com.android.billingclient.api.QueryPurchasesParams
 import com.android.billingclient.api.acknowledgePurchase
+import com.android.billingclient.api.consumePurchase
 import com.android.billingclient.api.queryProductDetails
 import com.android.billingclient.api.queryPurchasesAsync
 import kotlinx.coroutines.CompletableDeferred
@@ -23,6 +25,8 @@ import java.lang.ref.WeakReference
  * Google Play Billing behind [BillingPort], in the Play build only (and in the unit tests of every
  * build, like [PlayStoreUpdates]). One client for the process, with Play's own reconnection on and
  * pending payments allowed for one-time products, so a cash or bank payment waits as "pending".
+ * The sponsor steps are consumable in-app products and the legacy `supporter` a non-consumable
+ * one; both are INAPP to Play, which only [SupporterBilling] tells apart (it consumes the steps).
  *
  * A device without the Play Store answers [BillingCode.BillingUnavailable] on connect, and the
  * Supporter row is never drawn there. Nothing here throws to its caller.
@@ -83,21 +87,23 @@ class PlayBillingPort(context: Context) : BillingPort {
         }.onFailure { pending.complete(BillingCode.Error) }
     }
 
-    override suspend fun product(id: String): ProductAnswer {
+    override suspend fun products(ids: List<String>): ProductsAnswer {
+        if (ids.isEmpty()) return ProductsAnswer(BillingCode.Ok, emptyMap())
         val params = QueryProductDetailsParams.newBuilder()
             .setProductList(
-                listOf(
+                ids.map {
                     QueryProductDetailsParams.Product.newBuilder()
-                        .setProductId(id)
+                        .setProductId(it)
                         .setProductType(BillingClient.ProductType.INAPP)
-                        .build(),
-                ),
+                        .build()
+                },
             )
             .build()
         val result = client.queryProductDetails(params)
-        val found = result.productDetailsList.orEmpty().firstOrNull { it.productId == id }
-        if (found != null) synchronized(details) { details[id] = found }
-        return ProductAnswer(code(result.billingResult), found?.let(::priceOf))
+        // Only what was asked for; Play leaves out an id it does not offer.
+        val found = result.productDetailsList.orEmpty().filter { it.productId in ids }
+        synchronized(details) { found.forEach { details[it.productId] = it } }
+        return ProductsAnswer(code(result.billingResult), found.associate { it.productId to priceOf(it) })
     }
 
     override suspend fun purchases(): PurchasesAnswer {
@@ -109,6 +115,11 @@ class PlayBillingPort(context: Context) : BillingPort {
     override suspend fun acknowledge(token: String): BillingCode {
         val params = AcknowledgePurchaseParams.newBuilder().setPurchaseToken(token).build()
         return code(client.acknowledgePurchase(params))
+    }
+
+    override suspend fun consume(token: String): BillingCode {
+        val params = ConsumeParams.newBuilder().setPurchaseToken(token).build()
+        return code(client.consumePurchase(params).billingResult)
     }
 
     override fun launch(id: String): BillingCode {

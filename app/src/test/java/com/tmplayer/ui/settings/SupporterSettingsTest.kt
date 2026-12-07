@@ -85,12 +85,13 @@ class SupporterSettingsTest {
         val calls = mutableListOf<String>()
         override fun start() { calls += "start" }
         override fun onResume() { calls += "resume" }
-        override fun buy() { calls += "buy" }
+        override fun buy(productId: String) { calls += "buy" }
         override fun retry() { calls += "retry" }
         override fun thanked() {
             calls += "thanked"
             state.value = state.value.copy(thanks = false)
         }
+        override fun consumeAfterThanks(token: String) { calls += "consume" }
         override fun attach(activity: Activity?) = Unit
     }
 
