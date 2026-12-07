@@ -40,6 +40,8 @@ import com.tmplayer.data.Profile
 import com.tmplayer.data.SwitchPause
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertNull
+import android.view.WindowManager
+import org.robolectric.Robolectric
 
 /**
  * The security review of 2026-11-24 (SEC-01, SEC-02, SEC-04, SEC-07, SEC-11): a PIN given counts
@@ -315,5 +317,31 @@ class ProfileFlowSecurityTest {
         }
         assertEquals(java.io.File("/data/app/tdlib-files"), com.tmplayer.data.WatchCache.rootOf(base, AccountStamp(1L, null)))
         assertEquals(java.io.File("/data/app/tdlib-files-pbbbbb"), com.tmplayer.data.WatchCache.rootOf(base, AccountStamp(2L, "pbbbbb")))
+    }
+
+    // Moved from SecureWindowTest: same tests, same assertions.
+    /**
+     * A PIN profile stays out of the recents screen (HX88): below Android 13 through FLAG_SECURE, on and
+     * off with the profile's PIN; and the app lock is never read on the main thread at the first frame.
+     */
+
+    @Test
+    @Config(sdk = [28])
+    fun `below Android 13 the window is secure only while the open profile has a PIN`() {
+        val activity = Robolectric.buildActivity(ComponentActivity::class.java).setup().get()
+        fun secure() = activity.window.attributes.flags and WindowManager.LayoutParams.FLAG_SECURE
+        assertEquals(0, secure())
+        SecureWindow.apply(activity, secure = true, sdk = 28)
+        assertEquals(WindowManager.LayoutParams.FLAG_SECURE, secure())
+        SecureWindow.apply(activity, secure = false, sdk = 28)
+        assertEquals("off again, so screenshots and casting work for a profile with no PIN", 0, secure())
+    }
+
+    @Test
+    @Config(sdk = [28])
+    fun `the app lock is not read on the main thread when the flow is made`() {
+        // Fail closed instead: unknown until the store's flow answers on its own thread.
+        val context = androidx.test.core.app.ApplicationProvider.getApplicationContext<android.content.Context>()
+        assertNull(AndroidProfilePlatform(context).appLockNow())
     }
 }
