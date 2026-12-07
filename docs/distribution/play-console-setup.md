@@ -79,7 +79,7 @@ Monetize with Play, Products, One-time products, Create one-time product:
 | Tax and compliance | Digital content, not a subscription; leave "this is a donation" unticked unless the console's category list has an exact fit (check) |
 | Purchase option | One "Buy" option, non-consumable (the app never consumes it), not limited in quantity |
 | Base price | Set it in your own currency, for example the INR price below, and let Play convert the rest |
-| India price | Override India to a round local price (for example ₹89 or ₹99; pick what you want; Play shows the allowed range) |
+| India price | Override India to ₹199 (owner, 2026-12-07; Play shows the allowed range, and ₹199 is inside it for a one-time product) |
 | Other countries | Review Play's converted prices once; round the large markets if you like |
 
 Then **Activate** the purchase option and the product. A product that is not active is answered as
