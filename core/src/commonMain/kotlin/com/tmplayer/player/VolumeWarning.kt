@@ -66,11 +66,12 @@ object VolumeWarning {
 
     /**
      * The haptic tick at the crossing: a phone only (a television, a desktop and a web page have no
-     * motor to play it on), when the warning is on, the app's own haptics are on and motion is not
-     * reduced. The system's touch feedback switch is asked by the platform when it plays.
+     * motor to play it on), when the warning is on and the app's own haptics are on. Reduce motion
+     * does not mute it: that setting is about the screen, and the system's touch feedback switch
+     * (asked by the platform when it plays) and "Vibrate on tap" are the gates.
      */
-    fun hapticAllowed(phone: Boolean, warningOn: Boolean, appHaptics: Boolean, reduceMotion: Boolean): Boolean =
-        phone && warningOn && appHaptics && !reduceMotion
+    fun hapticAllowed(phone: Boolean, warningOn: Boolean, appHaptics: Boolean): Boolean =
+        phone && warningOn && appHaptics
 
     /** What the rule decided for one new level. */
     data class Decision(val show: Boolean, val holdMs: Long, val haptic: Boolean) {

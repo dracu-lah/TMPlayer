@@ -664,7 +664,7 @@ fun MediaGridScreen(
         if (chosen.isEmpty()) return
         leaveSelection()
         scope.launch {
-            queueDownloads(context, settings, chosen) { chatTitle }?.let(onOfflineAction)
+            queueDownloads(context, settings, chosen, byPress = true) { chatTitle }?.let(onOfflineAction)
         }
     }
 
@@ -1178,7 +1178,7 @@ fun MediaGridScreen(
                         onDismiss = { openSeries.open(null) },
                         onLongClick = { heldMenuOf = it },
                         onDownload = { request ->
-                            scope.launch { queueSeason(context, settings, request) { chatTitle }?.let(onOfflineAction) }
+                            scope.launch { queueSeason(context, settings, request, byPress = true) { chatTitle }?.let(onOfflineAction) }
                         },
                         chatTitle = chatTitle,
                         // The search across every chat lives with the chat list: back there, where it opens.

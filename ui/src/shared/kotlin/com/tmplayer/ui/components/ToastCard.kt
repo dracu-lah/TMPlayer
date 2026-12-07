@@ -355,10 +355,31 @@ internal fun pulse(p: Float): Float = 1f + 0.18f * sin(p * PI).toFloat()
  * every screen already passes around, and with a [ToastKind] it also says what the message is
  * (`toast(said, ToastKind.Success)`), which picks the card's colour and icon.
  */
-class Toaster(private val post: (String, ToastKind) -> Unit) : (String) -> Unit {
+class Toaster(
+    private val post: (String, ToastKind) -> Unit,
+    /** The same, for a message a press caused: the platform also buzzes ([pressHaptic]). Null where nothing buzzes. */
+    private val postByPress: ((String, ToastKind) -> Unit)? = null,
+) : (String) -> Unit {
     override fun invoke(message: String) = post(message, ToastKind.Info)
 
-    operator fun invoke(message: String, kind: ToastKind) = post(message, kind)
+    /**
+     * [byPress] is true only at a call site where the viewer's own press caused the message (copied,
+     * saved, failed): the hand then feels the result too, Confirm for a good one and Reject for a
+     * failed one. A message nobody pressed for (a download finished, an update) never passes it, so
+     * it never buzzes.
+     */
+    operator fun invoke(message: String, kind: ToastKind, byPress: Boolean = false) =
+        if (byPress && postByPress != null) postByPress.invoke(message, kind) else post(message, kind)
+}
+
+/**
+ * The buzz for a message the viewer's press caused: a failure or a warning is a Reject, anything
+ * else (saved, copied, a plain "Added") a Confirm. The platform plays it only through the same gates
+ * as every haptic: phone and tablet, "Vibrate on tap" on, the system's touch feedback on.
+ */
+fun ToastKind.pressHaptic(): Haptic = when (this) {
+    ToastKind.Error, ToastKind.Warning -> Haptic.Reject
+    ToastKind.Success, ToastKind.Info -> Haptic.Confirm
 }
 
 /** [Toaster] with an action (Undo): the plain three argument call, or one that also names the [ToastKind]. */

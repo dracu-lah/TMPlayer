@@ -38,12 +38,13 @@ fun ClearButton(
 ) {
     val interactions = remember { MutableInteractionSource() }
     val focused by interactions.collectIsFocusedAsState()
+    val tick = rememberHaptics()
     Box(
         modifier
             .size(target)
             .pressScale(interactions)
             .clip(CircleShape)
-            .clickable(interactionSource = interactions, indication = null, role = Role.Button, onClickLabel = label, onClick = onClick),
+            .clickable(interactionSource = interactions, indication = null, role = Role.Button, onClickLabel = label, onClick = { tick(Haptic.Tick); onClick() }),
         contentAlignment = Alignment.Center,
     ) {
         Box(

@@ -57,13 +57,30 @@ import kotlin.math.max
 @Composable
 fun rememberToast(): Toaster {
     val context = LocalContext.current
-    return remember(context) { Toaster { message: String, kind: ToastKind -> showMessage(context, message, kind) } }
+    return remember(context) {
+        Toaster(
+            post = { message: String, kind: ToastKind -> showMessage(context, message, kind) },
+            postByPress = { message: String, kind: ToastKind -> showMessage(context, message, kind, byPress = true) },
+        )
+    }
 }
 
-/** [rememberToast] for code outside composition: in the card while a host is showing, else the system's toast. */
-fun showMessage(context: Context, message: String, kind: ToastKind = ToastKind.Info) {
-    if (TopMessages.hosts > 0 && TopMessages.flow.tryEmit(TopMessage(message, kind = kind))) return
+/**
+ * [rememberToast] for code outside composition: in the card while a host is showing, else the system's toast.
+ * [byPress]: the viewer's own press caused this message, so the card also buzzes ([pressHaptic]) when
+ * it shows. False (the default) for anything that arrives by itself; it never buzzes.
+ */
+fun showMessage(context: Context, message: String, kind: ToastKind = ToastKind.Info, byPress: Boolean = false) {
+    if (TopMessages.hosts > 0 && TopMessages.flow.tryEmit(TopMessage(message, kind = kind, byPress = byPress))) return
     systemToast(context, message)
+}
+
+/**
+ * A buzz for a press whose result is not a message (a download started): played by the host, so it
+ * has the same gates as every haptic. Dropped when no host is showing.
+ */
+fun pressHaptic(haptic: Haptic) {
+    TopMessages.buzz.tryEmit(haptic)
 }
 
 /**
@@ -103,10 +120,14 @@ internal class TopMessage(
     val action: String? = null,
     val onAction: (() -> Unit)? = null,
     val kind: ToastKind = ToastKind.Info,
+    val byPress: Boolean = false,
 )
 
 private object TopMessages {
     val flow = MutableSharedFlow<TopMessage>(extraBufferCapacity = 8)
+
+    /** Haptics asked for from code with no view of its own; the host plays them. */
+    val buzz = MutableSharedFlow<Haptic>(extraBufferCapacity = 8)
 
     @Volatile
     var hosts = 0
@@ -135,12 +156,19 @@ fun BoxScope.TopMessageHost(
         TopMessages.hosts++
         onDispose { TopMessages.hosts-- }
     }
+    val play = rememberHaptics()
+    val suppressedNow by androidx.compose.runtime.rememberUpdatedState(suppressed)
     LaunchedEffect(Unit) {
         TopMessages.flow.collect { message ->
             shown = message
             last = message
             serial++
+            // The hand feels what the press led to, as the card shows it; not under a PIN or the picker.
+            if (message.byPress && !suppressedNow) play(message.kind.pressHaptic())
         }
+    }
+    LaunchedEffect(Unit) {
+        TopMessages.buzz.collect { haptic -> if (!suppressedNow) play(haptic) }
     }
     LaunchedEffect(serial) {
         val message = shown ?: return@LaunchedEffect

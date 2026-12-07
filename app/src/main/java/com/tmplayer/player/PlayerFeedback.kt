@@ -499,8 +499,7 @@ class PlayerFeedback(private val root: FrameLayout, insertBelow: View?) {
         val decision = warningRule.observe(percent, clock(), volumeWarningEnabled, volumeBoostApplied(), volumeWarningFirstTime())
         if (!decision.show) return
         showVolumeWarning(L.playerVolumeBoostWarning, decision.holdMs, side)
-        val reduced = Motion.reduced || !systemAnimatorsEnabled(context)
-        if (VolumeWarning.hapticAllowed(!com.tmplayer.data.FormFactor.isTv(context), volumeWarningEnabled, hapticsEnabled, reduced)) {
+        if (VolumeWarning.hapticAllowed(!com.tmplayer.data.FormFactor.isTv(context), volumeWarningEnabled, hapticsEnabled)) {
             root.haptic(Haptic.Tick, hapticsEnabled)
         }
         onVolumeWarningShown()

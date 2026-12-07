@@ -1,5 +1,7 @@
 package com.tmplayer.ui.downloads
 
+import com.tmplayer.ui.components.Haptic
+import com.tmplayer.ui.components.rememberHaptics
 import com.tmplayer.ui.components.ToastKind
 import com.tmplayer.ui.components.dropStaleArrowRepeats
 import com.tmplayer.ui.components.keepTopInSight
@@ -253,6 +255,7 @@ fun DownloadsScreen(
     val scope = rememberCoroutineScope()
     val settings = remember { SettingsStore(context) }
     val toast = rememberToast()
+    val play = rememberHaptics()
     // The kids lock (CP57) leaves out the chats it does not allow here too: a download from one
     // of them would otherwise be a way round it.
     val allowedChats by com.tmplayer.data.ChatGate.allowed.collectAsStateWithLifecycle()
@@ -434,7 +437,7 @@ fun DownloadsScreen(
     }
     val openDownloadsFolder: (() -> Unit)? = downloadsFolder?.let { tree ->
         {
-            if (!com.tmplayer.data.OpenDownloadsFolder.open(context, tree)) toast(L.downloadsOpenFolderFailed, ToastKind.Error)
+            if (!com.tmplayer.data.OpenDownloadsFolder.open(context, tree)) toast(L.downloadsOpenFolderFailed, ToastKind.Error, byPress = true)
         }
     }
     var explainingNoFolder by remember { mutableStateOf(false) }
@@ -625,7 +628,7 @@ fun DownloadsScreen(
                 return@launch
             }
             runCatching { context.startActivity(intent) }
-                .onFailure { toast(L.downloadsNoShareApp, ToastKind.Error) }
+                .onFailure { toast(L.downloadsNoShareApp, ToastKind.Error, byPress = true) }
             leavePicking()
         }
     }
@@ -805,7 +808,7 @@ fun DownloadsScreen(
 
     fun delete(row: DownloadRow, done: () -> Unit = {}) {
         scope.launch {
-            if (!removeOne(row)) toast(L.downloadsDeleteFailed(file = row.title), ToastKind.Error)
+            if (!removeOne(row)) toast(L.downloadsDeleteFailed(file = row.title), ToastKind.Error, byPress = true)
             refresh(history)
             done()
         }
@@ -826,7 +829,7 @@ fun DownloadsScreen(
                         toast(ContentProtection.NOT_SAVABLE)
                         return@launch
                     }
-                    com.tmplayer.ui.browse.queueDownloads(context, settings, listOf(lookup.item)) { row.chatTitle }?.let(toast)
+                    com.tmplayer.ui.browse.queueDownloads(context, settings, listOf(lookup.item), byPress = true) { row.chatTitle }?.let(toast)
                 }
                 is com.tmplayer.data.MessageLookup.Gone -> toast(com.tmplayer.data.GoneVideos.openMessage(lookup.reason))
                 com.tmplayer.data.MessageLookup.Unreachable -> toast(L.errorsOffline)
@@ -935,7 +938,7 @@ fun DownloadsScreen(
     fun deleteMany(these: List<DownloadRow>) {
         scope.launch {
             val stuck = these.filterNot { removeOne(it) }
-            stuck.firstOrNull()?.let { toast(L.downloadsDeleteFailed(file = it.title), ToastKind.Error) }
+            stuck.firstOrNull()?.let { toast(L.downloadsDeleteFailed(file = it.title), ToastKind.Error, byPress = true) }
             leavePicking()
             refresh(history)
         }
@@ -1089,6 +1092,7 @@ fun DownloadsScreen(
                             null
                         },
                         onBulk = {
+                            play(Haptic.Tap)
                             if (active.any { it.busy }) {
                                 OfflineDownloads.pauseAll(context)
                             } else {
@@ -1108,8 +1112,8 @@ fun DownloadsScreen(
                         // per row: the progress ticker rebuilds this list once a second
                         // for as long as anything is downloading.
                         place = queuePlaces[progress.fileId] ?: -1,
-                        onPause = { OfflineDownloads.pause(context, progress.fileId) },
-                        onResume = { OfflineDownloads.resume(context, progress.fileId) },
+                        onPause = { play(Haptic.Tap); OfflineDownloads.pause(context, progress.fileId) },
+                        onResume = { play(Haptic.Tap); OfflineDownloads.resume(context, progress.fileId) },
                         // The row goes with the remote on it: on to the next one, as after a delete.
                         onCancel = { cancelRow(progress) },
                         onFreeUp = { freeingUp = true },
@@ -1199,6 +1203,7 @@ fun DownloadsScreen(
                         null
                     },
                     onBulk = {
+                        play(Haptic.Tap)
                         if (active.any { it.busy }) OfflineDownloads.pauseAll(context) else OfflineDownloads.resumeAll(context)
                     },
                 )
@@ -1207,8 +1212,8 @@ fun DownloadsScreen(
                 ActiveDownloadCard(
                     progress = progress,
                     place = queuePlaces[progress.fileId] ?: -1,
-                    onPause = { OfflineDownloads.pause(context, progress.fileId) },
-                    onResume = { OfflineDownloads.resume(context, progress.fileId) },
+                    onPause = { play(Haptic.Tap); OfflineDownloads.pause(context, progress.fileId) },
+                    onResume = { play(Haptic.Tap); OfflineDownloads.resume(context, progress.fileId) },
                     // The row goes with the remote on it: on to the next one, as after a delete.
                     onCancel = { cancelRow(progress) },
                     onFreeUp = { freeingUp = true },

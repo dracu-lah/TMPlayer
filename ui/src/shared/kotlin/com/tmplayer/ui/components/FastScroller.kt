@@ -310,6 +310,7 @@ private fun BoxScope.FastScroller(
                                 } finally {
                                     held = false
                                     dragTop = null
+                                    haptics(Haptic.GestureEnd)
                                 }
                             }
                         },

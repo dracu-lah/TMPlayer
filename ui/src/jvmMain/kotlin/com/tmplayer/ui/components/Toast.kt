@@ -57,13 +57,13 @@ val LocalToastHost = staticCompositionLocalOf<SnackbarHostState?> { null }
 fun rememberToast(): Toaster {
     val host = LocalToastHost.current
     return remember(host) {
-        Toaster { message: String, kind: ToastKind ->
+        Toaster(post = { message: String, kind: ToastKind ->
             if (host == null) {
                 Logger.i("Toast", message)
             } else {
                 shelf(host).post(toastKey(message, null), Notice(message, null, null, kind))
             }
-        }
+        })
     }
 }
 

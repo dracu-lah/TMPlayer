@@ -756,7 +756,7 @@ internal fun BrowseScreen(
                                 },
                                 onDownloadSeason = { request ->
                                     panelScope.launch {
-                                        queueSeason(panelContext, SettingsStore(panelContext), request) { titles[it.chatId].orEmpty() }?.let(onMessage)
+                                        queueSeason(panelContext, SettingsStore(panelContext), request, byPress = true) { titles[it.chatId].orEmpty() }?.let(onMessage)
                                     }
                                 },
                                 // The heading stands on the carousel's picture, as the phone's
@@ -961,7 +961,7 @@ internal fun BrowseScreen(
                 onSetWatched = { onSetMediaWatched(item, title, it) },
                 onDownload = {
                     panelScope.launch {
-                        queueDownloads(panelContext, SettingsStore(panelContext), listOf(item)) { title }?.let(onMessage)
+                        queueDownloads(panelContext, SettingsStore(panelContext), listOf(item), byPress = true) { title }?.let(onMessage)
                     }
                 },
                 onOpenChat = chatsNow.firstOrNull { it.id == item.chatId }?.let { chat -> { onOpenChat(chat) } },
@@ -982,7 +982,7 @@ internal fun BrowseScreen(
                 onSetWatched = { onSetMediaWatched(item, title, it) },
                 onDownload = {
                     panelScope.launch {
-                        queueDownloads(panelContext, SettingsStore(panelContext), listOf(item)) { title }?.let(onMessage)
+                        queueDownloads(panelContext, SettingsStore(panelContext), listOf(item), byPress = true) { title }?.let(onMessage)
                     }
                 },
                 onOpenChat = chatsNow.firstOrNull { it.id == item.chatId }?.let { chat -> { onOpenChat(chat) } },
@@ -1425,7 +1425,7 @@ internal fun BrowseScreen(
             onDismiss = { laterShow = null },
             onLongClick = { held = it to title },
             onDownload = { request ->
-                panelScope.launch { queueSeason(panelContext, SettingsStore(panelContext), request) { title }?.let(onMessage) }
+                panelScope.launch { queueSeason(panelContext, SettingsStore(panelContext), request, byPress = true) { title }?.let(onMessage) }
             },
             chatTitle = title,
             onOpenChat = chatsNow.firstOrNull { it.id == series.cover.chatId }?.let { chat -> { laterShow = null; onOpenChat(chat) } },

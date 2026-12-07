@@ -86,7 +86,9 @@ import com.tmplayer.i18n.L
 import com.tmplayer.ui.components.DrawnLetter
 import com.tmplayer.ui.components.NameArt
 import com.tmplayer.ui.components.NameArtTile
+import com.tmplayer.ui.components.Haptic
 import com.tmplayer.ui.components.deviceForm
+import com.tmplayer.ui.components.rememberHaptics
 import com.tmplayer.ui.components.liveMessage
 import com.tmplayer.ui.i18n.LocalStrings
 import com.tmplayer.ui.icons.TmIcons
@@ -275,6 +277,7 @@ private fun ProfileTileView(
     val name = ProfileWords.name(tile)
     val line = ProfileWords.status(tile)
     val interactions = remember { MutableInteractionSource() }
+    val play = rememberHaptics()
     val focused by interactions.collectIsFocusVisibleAsState()
     val description = listOfNotNull(name, line, if (tile.locked) s.profilesLocked else null, if (tile.active) s.profilesCurrent else null)
         .joinToString(", ")
@@ -289,7 +292,8 @@ private fun ProfileTileView(
                 role = Role.Button,
                 onLongClickLabel = s.profilesOptions(name = name),
                 onLongClick = onOptions,
-                onClick = onOpen,
+                // A light tap for picking a profile; the long press has Compose's own.
+                onClick = { play(Haptic.Tap); onOpen() },
             )
             .semantics(mergeDescendants = true) { contentDescription = description },
         horizontalAlignment = Alignment.CenterHorizontally,

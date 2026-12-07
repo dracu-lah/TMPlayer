@@ -67,6 +67,13 @@ fun TmButton(
     loading: Boolean = false,
     /** What the button says while [loading]: "Sending code…" in place of "Send me a code". */
     busyLabel: String? = null,
+    /**
+     * The buzz this press plays on a phone or tablet (never on a television or the desktop, and
+     * never with "Vibrate on tap" off): a light tap, or a confirm for a [destructive] press, which
+     * is the answer to a "Remove it?" question. Pass null where a parent already buzzes for the
+     * same press (a row that toggles, a sheet that opens with its own feedback).
+     */
+    haptic: Haptic? = if (destructive) Haptic.Confirm else Haptic.Tap,
     content: @Composable RowScope.() -> Unit,
 ) {
     if (FormFactor.isTv(LocalContext.current)) {
@@ -90,8 +97,10 @@ fun TmButton(
     // it agrees with a light theme or a wallpaper palette and already meets the minimum touch
     // target.
     val scheme = TouchMaterialTheme.colorScheme
+    val play = rememberHaptics()
+    val pressed = remember(onClick, haptic, play) { { if (haptic != null) play(haptic); onClick() } }
     TouchButton(
-        onClick = onClick,
+        onClick = pressed,
         modifier = modifier,
         enabled = enabled && !loading,
         colors = when {
