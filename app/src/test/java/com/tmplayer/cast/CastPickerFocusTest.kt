@@ -3,6 +3,8 @@ package com.tmplayer.cast
 import android.graphics.Bitmap
 import android.graphics.Canvas
 import android.os.Looper
+import android.view.View
+import android.widget.LinearLayout
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.compose.foundation.background
@@ -282,5 +284,38 @@ class CastPickerFocusTest {
         assertEquals("Samsung UE55 · DLNA", deviceDetail(rows[1], "DLNA"))
         assertEquals("DLNA", deviceDetail(rows[2], "DLNA"))
         assertNull(deviceDetail(CastDeviceInfo("x", "TV", ""), "DLNA"))
+    }
+
+    // Merged in from CastButtonFocusTest (tests moved unchanged).
+    // FQ8: the player's Cast button that goes while it holds the focus hands it to its neighbour.
+
+    private fun row(): Triple<ComponentActivity, View, View> {
+        val activity = Robolectric.buildActivity(ComponentActivity::class.java).setup().get()
+        val cast = View(activity).apply { isFocusable = true; isFocusableInTouchMode = true }
+        val more = View(activity).apply { isFocusable = true; isFocusableInTouchMode = true }
+        val layout = LinearLayout(activity).apply {
+            addView(cast, 48, 48)
+            addView(more, 48, 48)
+        }
+        activity.setContentView(layout)
+        return Triple(activity, cast, more)
+    }
+
+    @Test
+    fun `a focused button that goes hands the focus to its neighbour`() {
+        val (_, cast, more) = row()
+        assertTrue(cast.requestFocus())
+        showCastButton(cast, shown = false, neighbour = more)
+        assertEquals(View.GONE, cast.visibility)
+        assertTrue(more.isFocused)
+    }
+
+    @Test
+    fun `the button goes and comes back`() {
+        val (_, cast, more) = row()
+        showCastButton(cast, shown = false, neighbour = more)
+        assertEquals(View.GONE, cast.visibility)
+        showCastButton(cast, shown = true, neighbour = more)
+        assertEquals(View.VISIBLE, cast.visibility)
     }
 }
