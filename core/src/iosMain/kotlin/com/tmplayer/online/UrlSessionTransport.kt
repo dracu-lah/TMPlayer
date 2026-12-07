@@ -53,12 +53,15 @@ object UrlSessionTransport : HttpTransport {
         urlRequest.HTTPMethod = request.method
         request.headers.forEach { (name, value) -> urlRequest.setValue(value, forHTTPHeaderField = name) }
         request.body?.let { urlRequest.HTTPBody = it.encodeToByteArray().toNSData() }
+        // URLSession has no connect timeout of its own, only this wait for the next bytes: a
+        // metadata request's shorter wait (SourceHealth) goes here.
+        if (request.connectTimeoutMs > 0) urlRequest.setTimeoutInterval(request.connectTimeoutMs / 1000.0)
         return suspendCancellableCoroutine { continuation ->
             val task = session.dataTaskWithRequest(urlRequest) { data, response, error ->
                 val http = response as? NSHTTPURLResponse
                 when {
                     error != null || http == null ->
-                        continuation.resumeWithException(IOException(error?.localizedDescription ?: "No answer"))
+                        continuation.resumeWithException(failure(error?.domain, error?.code ?: 0L))
                     (data?.length ?: 0u) > MAX_BYTES.toULong() ->
                         continuation.resumeWithException(IOException("Answer larger than $MAX_BYTES bytes"))
                     else -> {
@@ -72,6 +75,25 @@ object UrlSessionTransport : HttpTransport {
             continuation.invokeOnCancellation { task.cancel() }
             task.resume()
         }
+    }
+
+    /**
+     * URLSession's error, sorted as the JVM transport sorts the JDK's (SourceHealth). URLSession
+     * does not say whether a timeout came while connecting or while waiting for the answer; a
+     * metadata answer is small, so a whole wait with no bytes is taken as the connection's.
+     */
+    private fun failure(domain: String?, code: Long): NetworkFailure {
+        val kind = if (domain != "NSURLErrorDomain") NetworkFailure.Kind.Other else when (code) {
+            -1003L, -1006L -> NetworkFailure.Kind.Dns
+            -1004L -> NetworkFailure.Kind.Refused
+            -1005L -> NetworkFailure.Kind.Reset
+            -1001L -> NetworkFailure.Kind.ConnectTimeout
+            -1009L, -1018L, -1020L -> NetworkFailure.Kind.Offline
+            in -1206L..-1200L -> NetworkFailure.Kind.Tls
+            else -> NetworkFailure.Kind.Other
+        }
+        val connecting = kind != NetworkFailure.Kind.Other && kind != NetworkFailure.Kind.Offline
+        return NetworkFailure(kind, connecting, "NSURLError $code")
     }
 }
 

@@ -9,7 +9,11 @@ import com.tmplayer.platform.formEncode
 sealed interface MetaReply<out T> {
     data class Ok<T>(val value: T) : MetaReply<T>
 
-    /** 401 or 403: the key was refused. Only TMDB has a key to refuse. */
+    /**
+     * The key was refused, in the provider's own words: TMDB's JSON error ([isTmdbRefusal]), OMDb's
+     * `"Error"` ([OmdbApi.read]). A bare 401 or 403 is not one: a network that blocks the site
+     * answers with its own page, and that must never turn a working key off (2026-12-07).
+     */
     data object Refused : MetaReply<Nothing>
 
     /** 429: wait [retryAfterMs] before asking this provider again. */
@@ -72,10 +76,25 @@ private fun yearOf(date: String?): Int? = date?.take(4)?.toIntOrNull()?.takeIf {
 private inline fun <T> sort(response: HttpResponse, defaultWaitMs: Long, read: (JSONObject) -> T): MetaReply<T> =
     when (response.code) {
         in 200..299 -> runCatching { MetaReply.Ok(read(JSONObject(response.text))) }.getOrElse { MetaReply.Failed(response.code) }
-        401, 403 -> MetaReply.Refused
+        401, 403 -> if (isTmdbRefusal(response)) MetaReply.Refused else MetaReply.Failed(response.code)
         429 -> MetaReply.Throttled(retryAfter(response) ?: defaultWaitMs)
         else -> MetaReply.Failed(response.code)
     }
+
+/**
+ * Whether [response] is TMDB itself turning the key down: a 401 or 403 whose body is TMDB's JSON
+ * error with `success:false` and `status_code` 7 (invalid key), 10 (suspended key) or 3 (no
+ * permission). A carrier's or an office filter's block page (HTML, an empty body, cut-off JSON,
+ * any other JSON) is not, so it is a [MetaReply.Failed] and nothing is stored.
+ */
+internal fun isTmdbRefusal(response: HttpResponse): Boolean {
+    if (response.code != 401 && response.code != 403) return false
+    val json = runCatching { JSONObject(response.text) }.getOrNull() ?: return false
+    if (!json.has("success") || json.optBoolean("success", true)) return false
+    return json.optInt("status_code", -1) in TMDB_REFUSAL_CODES
+}
+
+private val TMDB_REFUSAL_CODES = setOf(3, 7, 10)
 
 /** Retry-After in seconds, or AniList's X-RateLimit-Reset as an epoch second. */
 private fun retryAfter(response: HttpResponse): Long? {

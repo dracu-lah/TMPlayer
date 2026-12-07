@@ -50,7 +50,7 @@ internal object MetaFixture {
             IMAGES.entries.firstOrNull { url.endsWith("/" + it.key) }?.let {
                 return HttpResponse(200, body = File(pictures, it.value).readBytes())
             }
-            if (refuse && "themoviedb" in url) return HttpResponse(401, body = "{}".toByteArray())
+            if (refuse && "themoviedb" in url) return HttpResponse(401, body = """{"status_code":7,"status_message":"Invalid API key","success":false}""".toByteArray())
             if ("api.tvmaze.com" in url) return HttpResponse(404, body = "{}".toByteArray())
             // OMDb's scores for the two titles, made up: a fresh tomato for Bunny, a rotten splat for Harbour Lights.
             if ("omdbapi.com" in url) {

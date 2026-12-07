@@ -77,7 +77,7 @@ class WhereToWatchTest {
         assertEquals(WhereToWatch.Unavailable, metadata().whereToWatch(film))
         http.answer = { HttpResponse(429, headers = mapOf("Retry-After" to "5"), body = ByteArray(0)) }
         assertEquals(WhereToWatch.Unavailable, metadata().whereToWatch(film))
-        http.answer = { HttpResponse(401, body = ByteArray(0)) }
+        http.answer = { HttpResponse(401, body = """{"status_code":7,"status_message":"Invalid API key","success":false}""".toByteArray()) }
         assertEquals(WhereToWatch.NoKey, metadata().whereToWatch(film))
     }
 

@@ -48,7 +48,7 @@ class OnlineMetadata(
     val store: MetaSettingsStore,
     val cache: MetaCacheStore,
     appVersion: String,
-    private val http: HttpTransport = defaultTransport,
+    http: HttpTransport = defaultTransport,
     private val now: () -> Long = { nowMillis() },
     private val sleep: suspend (Long) -> Unit = { delay(it) },
     private val language: () -> String = { Translator.messages.tag },
@@ -58,15 +58,48 @@ class OnlineMetadata(
     private val omdbKey: String = "",
     /** The build's anime-skip.com client id; blank (the default until the user registers one) asks that site nothing. */
     animeSkipClientId: String = SkipSources.ANIME_SKIP_CLIENT_ID,
+    /** How each provider's hosts are doing, shared by the API calls and the pictures ([SourceHealth]). */
+    val health: SourceHealth = SourceHealth(now),
 ) {
+    /** Every call goes through [health]: counted, logged once a minute per host, skipped while its breaker is open. */
+    private val net: HttpTransport = WatchedTransport(http, health)
+
+    /**
+     * Moves on when an unknown answer is worth asking for again ([MetaEpoch]): [networkChanged], and
+     * a host whose breaker had opened answering again. The tiles on screen with no answer wait on it.
+     */
+    val epoch = MetaEpoch()
+
+    init {
+        health.onRecovered = { epoch.bump() }
+    }
+
+    /**
+     * Another network, or the same one back (Android's NetworkMonitor; Telegram reconnecting on the
+     * desktop and iOS, [telegramReconnected]): every host gets a fresh chance and the tiles on screen
+     * with no answer ask again. Cached answers are not asked for.
+     */
+    fun networkChanged() {
+        health.networkChanged()
+        epoch.bump()
+    }
+
+    /**
+     * Telegram's connection came back after being down. Where the platform tells [networkChanged]
+     * itself ([platformWatchesNetwork], Android), that is enough; elsewhere this stands in for it.
+     */
+    fun telegramReconnected() {
+        if (!platformWatchesNetwork) networkChanged()
+    }
+
     private val userAgent = "TMPlayer/$appVersion (+https://tmplayer.org)"
-    private val tmdb = TmdbApi(http, RateLimiter(TmdbApi.GAP_MS, now, sleep), userAgent)
-    private val tvmaze = TvMazeApi(http, RateLimiter(TvMazeApi.GAP_MS, now, sleep), userAgent)
-    private val anilist = AniListApi(http, RateLimiter(AniListApi.GAP_MS, now, sleep), userAgent)
-    private val kitsu = KitsuApi(http, RateLimiter(KitsuApi.GAP_MS, now, sleep), userAgent)
-    private val jikan = JikanApi(http, RateLimiter(JikanApi.GAP_MS, now, sleep), userAgent)
-    private val omdb = OmdbApi(http, RateLimiter(OmdbApi.GAP_MS, now, sleep), userAgent)
-    private val wikidata = WikidataApi(http, RateLimiter(WikidataApi.GAP_MS, now, sleep), userAgent)
+    private val tmdb = TmdbApi(net, RateLimiter(TmdbApi.GAP_MS, now, sleep), userAgent)
+    private val tvmaze = TvMazeApi(net, RateLimiter(TvMazeApi.GAP_MS, now, sleep), userAgent)
+    private val anilist = AniListApi(net, RateLimiter(AniListApi.GAP_MS, now, sleep), userAgent)
+    private val kitsu = KitsuApi(net, RateLimiter(KitsuApi.GAP_MS, now, sleep), userAgent)
+    private val jikan = JikanApi(net, RateLimiter(JikanApi.GAP_MS, now, sleep), userAgent)
+    private val omdb = OmdbApi(net, RateLimiter(OmdbApi.GAP_MS, now, sleep), userAgent)
+    private val wikidata = WikidataApi(net, RateLimiter(WikidataApi.GAP_MS, now, sleep), userAgent)
     /**
      * Pictures fetched side by side. They come from the providers' image CDNs, which carry no
      * request limit of their own, so they are not queued behind one another as the API calls are:
@@ -75,13 +108,13 @@ class OnlineMetadata(
      */
     private val imageGate = kotlinx.coroutines.sync.Semaphore(IMAGE_PARALLEL)
     private val skipApi = SkipTimesApi(
-        http,
+        net,
         RateLimiter(SkipTimesApi.INTRO_GAP_MS, now, sleep),
         RateLimiter(SkipTimesApi.ANISKIP_GAP_MS, now, sleep),
         userAgent,
     )
-    private val animeSkip = AnimeSkipApi(http, RateLimiter(AnimeSkipApi.GAP_MS, now, sleep), userAgent, animeSkipClientId, now)
-    private val idMap = IdMapApi(http, RateLimiter(IdMapApi.GAP_MS, now, sleep), userAgent)
+    private val animeSkip = AnimeSkipApi(net, RateLimiter(AnimeSkipApi.GAP_MS, now, sleep), userAgent, animeSkipClientId, now)
+    private val idMap = IdMapApi(net, RateLimiter(IdMapApi.GAP_MS, now, sleep), userAgent)
     private val idMaps = LruMap<String, AnimeIds>(64)
     private var animeSkipPausedUntil = 0L
     private var idMapPausedUntil = 0L
@@ -1626,12 +1659,14 @@ class OnlineMetadata(
             cache.image(url)?.let { return@withLock it }
             val response = imageGate.withPermit {
                 try {
-                    http.send(HttpRequest("GET", url, mapOf("User-Agent" to userAgent)))
+                    net.send(HttpRequest("GET", url, mapOf("User-Agent" to userAgent)))
                 } catch (e: IOException) {
                     null
                 }
             } ?: return@withLock null
             if (response.code !in 200..299 || response.body.isEmpty()) return@withLock null
+            // A portal's or a filter's page in place of the picture: not a picture, never kept.
+            if (response.header("content-type")?.contains("text/html", ignoreCase = true) == true) return@withLock null
             cache.putImage(url, response.body)
         }
     }
@@ -1648,7 +1683,7 @@ class OnlineMetadata(
         warmLogos()
         if (!store.now.enabled) return
         listOf("https://api.themoviedb.org/3/", "https://image.tmdb.org/t/p/w92/").forEach { url ->
-            val _ = runCatching { http.send(HttpRequest("HEAD", url, mapOf("User-Agent" to userAgent))) }
+            val _ = runCatching { net.send(HttpRequest("HEAD", url, mapOf("User-Agent" to userAgent))) }
         }
     }
 
@@ -1751,6 +1786,10 @@ class OnlineMetadata(
         /** Set once at start by the app. Null in a context that never set it up, such as a test. */
         @Volatile
         var current: OnlineMetadata? = null
+
+        /** Set by a platform that calls [networkChanged] on each network change itself (Android's NetworkMonitor). */
+        @Volatile
+        var platformWatchesNetwork: Boolean = false
 
         const val ENGLISH = "en-US"
         const val REFUSED_RETRY_MS = 24L * 60 * 60 * 1000

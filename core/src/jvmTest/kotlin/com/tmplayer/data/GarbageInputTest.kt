@@ -1371,4 +1371,46 @@ class GarbageInputTest {
         }
         assertNoFailures()
     }
+
+    /**
+     * A network that blocks TMDB or OMDb answers with its own page (Jio, an office filter, a captive
+     * portal): never a refused key, which would turn a working key off for a day or for good. Only
+     * the provider's own JSON refuses (2026-12-07).
+     */
+    @Test
+    fun aBlockPageIsNeverARefusedKey() = runBlocking {
+        val blockPage = "<html><head><title>Blocked</title></head><body>This site is blocked as per DoT.</body></html>"
+        val notRefusals = listOf(
+            HttpResponse(403, mapOf("Content-Type" to "text/html"), blockPage.encodeToByteArray()),
+            HttpResponse(401, body = blockPage.encodeToByteArray()),
+            HttpResponse(403, body = ByteArray(0)),
+            HttpResponse(401, body = """{"status_code":7,"status_mess""".encodeToByteArray()),
+            HttpResponse(403, body = "{}".encodeToByteArray()),
+            HttpResponse(403, body = """{"error":"forbidden"}""".encodeToByteArray()),
+            HttpResponse(401, body = """{"status_code":7,"success":true}""".encodeToByteArray()),
+            HttpResponse(401, body = """{"status_code":34,"success":false}""".encodeToByteArray()),
+            HttpResponse(401, body = """{"status_code":"seven","success":false}""".encodeToByteArray()),
+            HttpResponse(403, body = """["status_code",7]""".encodeToByteArray()),
+            HttpResponse(403, body = byteArrayOf(-1, -2, -3, 0)),
+            HttpResponse(200, mapOf("Content-Type" to "text/html"), blockPage.encodeToByteArray()),
+        )
+        val limiter = RateLimiter(0, { 0L }, {})
+        for (response in notRefusals) {
+            val http = HttpTransport { response }
+            val tmdb = TmdbApi(http, limiter, "t")
+            for (reply in listOf(tmdb.searchMovie("k", "q", null, "en"), tmdb.movie("k", "1", "en"), tmdb.watchProviders("k", true, "1", "GB"))) {
+                assertEquals(com.tmplayer.online.MetaReply.Failed(response.code), reply, "TMDB, ${response.code} ${response.text.take(40)}")
+            }
+            val omdb = OmdbApi(http, limiter, "t").scores("k", "tt1")
+            assertEquals(com.tmplayer.online.MetaReply.Failed(response.code), omdb, "OMDb, ${response.code} ${response.text.take(40)}")
+        }
+        // TMDB's own words still refuse: an invalid key (7), a suspended one (10), no permission (3).
+        for ((code, status) in listOf(401 to 7, 401 to 10, 403 to 3)) {
+            val http = HttpTransport { HttpResponse(code, body = """{"status_code":$status,"status_message":"x","success":false}""".encodeToByteArray()) }
+            assertEquals(com.tmplayer.online.MetaReply.Refused, TmdbApi(http, limiter, "t").searchMovie("k", "q", null, "en"), "TMDB $code/$status")
+        }
+        // OMDb's own words refuse its key, whatever the status.
+        val omdbRefusal = HttpTransport { HttpResponse(401, body = """{"Response":"False","Error":"Invalid API key!"}""".encodeToByteArray()) }
+        assertEquals(com.tmplayer.online.MetaReply.Refused, OmdbApi(omdbRefusal, limiter, "t").scores("k", "tt1"))
+    }
 }

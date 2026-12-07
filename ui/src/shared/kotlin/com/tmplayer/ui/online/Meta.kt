@@ -180,12 +180,23 @@ private fun rememberLookup(
     val known = (peeked as? MetaResult.Found)?.info
     val found by produceState(MetaState(known, peeked != null), query, language.tag, settings.ownKey) {
         value = MetaState(known, peeked != null)
-        if (known == null) {
-            val answer = withContext(Dispatchers.IO) { runCatching { online.lookup(query) }.getOrNull() }
-            value = MetaState((answer as? MetaResult.Found)?.info, true)
-        }
+        if (known == null) askUntilKnown(online, query) { value = it }
     }
     return found
+}
+
+/**
+ * Asks for [query] and, while the answer is unknown (a blocked or dropped network, a host skipped by
+ * its breaker), asks again on each [OnlineMetadata.epoch]: a new network, or the host answering
+ * again (2026-12-07). Only as long as the tile that asks is on screen; an answer, "nothing matched"
+ * included, ends it.
+ */
+internal suspend fun askUntilKnown(online: OnlineMetadata, query: MetaQuery, answer: (MetaState<MetaInfo>) -> Unit) {
+    online.epoch.untilKnown(
+        ask = { withContext(Dispatchers.IO) { runCatching { online.lookup(query) }.getOrNull() } },
+        unknown = { it == null || it == MetaResult.Unavailable },
+        answer = { answer(MetaState((it as? MetaResult.Found)?.info, true)) },
+    )
 }
 
 /**
@@ -326,6 +337,7 @@ fun MetaPicture(
         // poster back through the loader each time its tile was composed.
         if (have != null && have.width >= Thumbnails.lighter(wanted)) return@LaunchedEffect
         val started = System.nanoTime()
+        var seen = online.epoch.value.value
         coroutineScope {
             val early = if (have == null && tiny == null && tinyUrl != null) {
                 launch {
@@ -349,6 +361,13 @@ fun MetaPicture(
                 if (have == null) PicturePerf.note(if (tiny != null) "poster sharp after small" else "poster sharp", started)
             }
             if (sharp == null && bitmap == null) onFailed?.invoke()
+        }
+        // A picture that could not be had is asked for again on each new network or when its host
+        // answers again ([OnlineMetadata.epoch]), while this picture is on screen (2026-12-07).
+        while (bitmap == null) {
+            online.epoch.after(seen)
+            seen = online.epoch.value.value
+            Thumbnails.sharp(url, wanted, maxWidth) { online.image(it) }?.let { bitmap = it }
         }
     }
     // The small copy fades in over what stands under it (the video's own picture) rather than
