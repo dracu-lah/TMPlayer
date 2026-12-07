@@ -290,7 +290,7 @@ class OnlineMetadataTest {
 
     @Test
     fun aRefusedKeyTurnsTmdbOffButShowsStillComeFromTvMaze() = runBlocking {
-        http.on("themoviedb", code = 401) { """{"status_code":7,"status_message":"Invalid API key"}""" }
+        http.on("themoviedb", code = 401) { """{"status_code":7,"status_message":"Invalid API key: You must be granted a valid key.","success":false}""" }
         http.on("singlesearch/shows") { """{"id":9,"name":"Harbour Notes","premiered":"2021-01-01","summary":"By the sea."}""" }
         val online = metadata()
         assertEquals(MetaResult.Unavailable, online.lookup(query("Big.Buck.Bunny.2008.mkv")))
@@ -308,6 +308,20 @@ class OnlineMetadataTest {
         // The build's key is tried again after a day.
         online.setOwnKey("")
         assertEquals(TmdbState.AppKey, online.tmdbState())
+    }
+
+    @Test
+    fun aBlockPagesForbiddenIsNotARefusedKeyAndNothingIsKept() = runBlocking {
+        // A carrier's block page (Jio, 2026-12-07): a 403 in HTML, then the network lets TMDB through.
+        http.on("themoviedb", code = 403) { "<html><body>Blocked by your network</body></html>" }
+        val online = metadata()
+        assertEquals(MetaResult.Unavailable, online.lookup(query("Big.Buck.Bunny.2008.mkv")))
+        assertEquals(TmdbState.AppKey, online.tmdbState())
+        assertEquals("", online.store.now.refusedKey)
+        assertEquals(0L, online.cacheBytes())
+        http.rules.clear()
+        http.on("search/movie") { bunnySearch }
+        assertTrue(online.lookup(query("Big.Buck.Bunny.2008.mkv")) is MetaResult.Found)
     }
 
     @Test

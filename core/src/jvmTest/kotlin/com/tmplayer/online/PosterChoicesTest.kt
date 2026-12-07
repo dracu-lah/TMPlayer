@@ -159,7 +159,7 @@ class PosterChoicesTest {
 
     @Test
     fun aRefusedKeyIsItsOwnMessage() = runBlocking {
-        http.on("themoviedb", code = 401)
+        http.on("themoviedb", code = 401, body = """{"status_code":7,"status_message":"Invalid API key","success":false}""")
         val online = metadata()
         assertEquals(PosterChoices.NoKey, online.candidates(query("Big.Buck.Bunny.2008.mkv")))
     }
