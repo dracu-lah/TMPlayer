@@ -20,6 +20,7 @@ import FaqTeaser from '../../components/home/FaqTeaser.astro';
 import JsonLd from '../../components/JsonLd.astro';
 import StarBand from '../../components/StarBand.astro';
 import GiveBand from '../../components/GiveBand.astro';
+import SupportSlim from '../../components/support/SupportSlim.astro';
 import { langPaths } from '../../i18n/paths';
 import { format, text } from '../../i18n/t';
 import { DOWNLOADS, LANGUAGES, LATEST, PLATFORMS, compact } from '../../lib/stats';
@@ -221,6 +222,10 @@ const ld2 = {
     </div>
     </div>
   </section>
+
+  <!-- The slim support card (the app's Home card), under the hero and never over it: shown only
+       while the support ladder allows an ask, decided before the first paint (SupportSlim). -->
+  <div class="wrap"><SupportSlim /></div>
 
   <!--
     Below the hero the page answers, in order, what someone about to sideload an app checks: does

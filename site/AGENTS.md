@@ -99,7 +99,30 @@ numbered HTML markers matched by a numbered list.
   or pointing at a support link (never for a runner that does not touch the page, nor with
   Save-Data), and stays a real link for a middle click or without scripting (user, 2026-10-20).
   `vercel.json`'s Permissions-Policy lets that frame use `payment`.
+- The support sheet (`components/support/`, 2026-12-07) is the apps' sponsor sheet on the site:
+  `SupportSheet` (amount slider 0, 49, 99, 199, 499 with 99 preselected and Pay by UPI in India,
+  Buy Me a Coffee only elsewhere, "Did it go through?", the thank-you) is the /support/ page's
+  first card and the body of `SupportDialog`; `SupportSlim` is the slim card on Home, the download
+  page and the changelog; the footer has a "Keep TMPlayer going" link. The notches and the 7, 14,
+  30 day ladder live in `src/lib/support.ts`, kept in step by hand with core's `SponsorPrompt`, and
+  the words (`sponsor.*` in `i18n/en.json`) with core's `support` strings.
+- The dialog opens only from a reader's press: a download (the file goes ahead first, nothing is
+  prevented) or a slim card's Sponsor. Skip is as large as the pay button and has the focus; Esc,
+  the backdrop and Skip close it. Once per visitor per ladder step (app.js, `tm-support` in
+  localStorage), never on a timer, never without scripting or for a crawler. No countdown, nothing
+  disabled, no fake urgency: declining never makes a download harder.
 - It stays an offer: no popup that opens by itself, no nag, nothing locked.
+
+## Content Security Policy (report only)
+
+`vercel.json` sends `Content-Security-Policy-Report-Only` on every route (2026-12-07): scripts
+from the site itself plus the two inline scripts by hash (Base.astro's head script, the download
+page's tab chooser), styles from the site and inline (`'unsafe-inline'`, styles only), fetches to
+GitHub's API and the download mirror, the Buy Me a Coffee frame. It blocks nothing yet; a violation
+shows in the browser console. Editing either inline script changes its hash: after
+`pnpm -C site build`, `python3 scripts/site-csp-hashes.py` prints the hashes and `--check` fails
+when vercel.json lacks one. A new third-party fetch, frame or image host goes into the policy too.
+Enforce it (rename the header) only after a release cycle with no reports.
 
 ## Home page pill and stats
 

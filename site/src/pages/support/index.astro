@@ -7,9 +7,8 @@ import JsonLd from '../../components/JsonLd.astro';
 import { breadcrumb } from '../../components/breadcrumb';
 import HeaderPlain from '../../components/plain/HeaderPlain.astro';
 import FooterPlain from '../../components/plain/FooterPlain.astro';
-import Shot from '../../components/Shot.astro';
-import CoffeeButton from '../../components/CoffeeButton.astro';
-import UpiButton from '../../components/UpiButton.astro';
+import ClayCut from '../../components/ClayCut.astro';
+import SupportSheet from '../../components/support/SupportSheet.astro';
 import { SPONSORS_URL } from '../../lib/support';
 import { text } from '../../i18n/t';
 import ShareLinks from '../../components/support/ShareLinks.astro';
@@ -31,20 +30,26 @@ Astro.locals.lang = ENGLISH;
     <h1>Support <span class="support-mark icon-play" aria-hidden="true"><Icon name="hand-heart" /></span> TMPlayer</h1>
     <p class="policy-lede">TMPlayer is free and open source: no ads of its own, no paid tier, no account of ours. Everything here is voluntary and unlocks nothing.</p>
 
-    <section id="chip-in" class="clay-section">
-      <Shot src="/clay/sponsor.webp" alt="" width="320" height="320" frame="clay-art clay-art-end" />
-      <h2>Chip in</h2>
-      <p>If TMPlayer saves you some bother, a coffee or a monthly sponsorship pays for the time that goes into it. Any amount counts, and the smallest one is not a small thing.</p>
-      <div class="support-coffee support-coffee-start">
-        <CoffeeButton label="Buy me a coffee" large />
-        <UpiButton label="Pay by UPI (India)" large />
-        <a class="support-alt" href={SPONSORS_URL} rel="noopener"><Icon name="heart-btn" /> {text(ENGLISH, 'home.sponsor_on_github')}</a>
-      </div>
-      <p class="upi-aside">Buy Me a Coffee takes cards and PayPal. Pay by UPI opens GPay, PhonePe, Paytm or any other UPI app on a phone, and shows the QR and the UPI ID on a computer.</p>
+    {/* The sheet the apps show (SupportSheet): the amount slider and Pay by UPI in India, Buy Me
+        a Coffee elsewhere, "Did it go through?" and the thank-you. Without scripting it is the
+        two pay buttons. */}
+    <section id="chip-in" class="sup-page-card" aria-labelledby="sup-sheet-p-ask-h">
+      <SupportSheet mode="page" id="sup-sheet-p" />
+      <p class="upi-aside">Buy Me a Coffee takes cards and PayPal. Pay by UPI opens GPay, PhonePe, Paytm or any other UPI app on a phone, and shows the QR and the UPI ID on a computer. Monthly instead? <a href={SPONSORS_URL} rel="noopener">{text(ENGLISH, 'home.sponsor_on_github')}</a>.</p>
+    </section>
+
+    <section id="where">
+      <h2>Where support goes</h2>
+      <ul>
+        <li>Developer time</li>
+        <li>Test devices: phones, tablets and TVs</li>
+        <li>Hosting for the site and the web app</li>
+        <li>The tmplayer.org domain</li>
+      </ul>
     </section>
 
     <section id="supporter" class="clay-section">
-      <Shot src="/clay/medal.webp" alt="" width="320" height="320" frame="clay-art clay-art-end" />
+      <ClayCut name="medal" size={128} motion="settle" frame="clay-art-end" />
       <h2>Supporter, on Google Play</h2>
       <p>The Google Play build of the Android app has one optional, one-time purchase called Supporter. It says thank you and nothing more: a thank-you screen and a small badge on your profile and in About, with nothing else changed. Every feature stays free for everyone, and Telegram's sponsored messages are still shown to Supporters, as Telegram's terms require.</p>
       <p>Google Play takes the payment. The GitHub, F-Droid and test builds, the desktop apps and the web player have no purchase at all. What the app keeps, and what it asks Google Play, is in the <a href="/privacy/">privacy policy</a>.</p>
@@ -73,7 +78,7 @@ Astro.locals.lang = ENGLISH;
 
     <section>
       <h2>Already supporting?</h2>
-      <p>Thank you. Nothing more to do here: the app will not ask again once you tell it, in Settings or on the card that asks.</p>
+      <p>Thank you. Nothing more to do here: the app will not ask again once you tell it, in Settings or on the card that asks, and this site stops asking once you press "I already support TMPlayer" above.</p>
     </section>
   </div>
 </main>

@@ -27,6 +27,8 @@ const SHOW_MUSIC_LINK = true;
           <a class="footer-icon" href="https://t.me/tmplayer_chat/1376" rel="noopener" aria-label={t('home.telegram_channel')} title={t('home.telegram_channel')}><Icon name="telegram-btn" /></a>
           <a class="footer-icon" href="mailto:hello@tmplayer.org" aria-label="hello@tmplayer.org" title="hello@tmplayer.org"><Icon name="mail-btn" /></a>
         </div>
+        {/* The support sheet, one press from every page's foot (W3, 2026-12-07), beside the profiles. */}
+        <a class="footer-support" href={l(lang, '/support/')}><Icon name="hand-heart" /> {t('sponsor.title')}</a>
       </div>
 
       <nav class="footer-cols" aria-label={t('common.footer')}>

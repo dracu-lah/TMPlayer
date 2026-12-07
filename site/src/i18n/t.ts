@@ -41,7 +41,11 @@ export function catalog(lang: Lang): Flat {
  * them, so they do not count towards a language's share, and adding one cannot unpublish a
  * language. scripts/site-i18n-check.py keeps the same list.
  */
-const ENGLISH_ONLY = ['vs.'];
+// sponsor.* (the support sheet, 2026-12-07) is English first, not English only: 38 new strings at
+// once would take every language under PUBLISH_THRESHOLD and unpublish it. A translated page shows
+// them in English until the owner's next translation pass; drop 'sponsor.' here and in the check
+// script once the catalogs carry them.
+const ENGLISH_ONLY = ['vs.', 'sponsor.'];
 
 /** Whether a key counts towards a catalog's share: not a build.* string, not an English-only page's. */
 export const countsForCoverage = (k: string) => !k.startsWith('build.') && !ENGLISH_ONLY.some((p) => k.startsWith(p));

@@ -4,6 +4,7 @@ import Shell from '../../components/changelog/Shell.astro';
 import PageHead from '../../components/PageHead.astro';
 import StarBand from '../../components/StarBand.astro';
 import GiveBand from '../../components/GiveBand.astro';
+import SupportSlim from '../../components/support/SupportSlim.astro';
 import Icon from '../../components/Icon.astro';
 import JsonLd from '../../components/JsonLd.astro';
 import { breadcrumb } from '../../components/breadcrumb';
@@ -51,6 +52,8 @@ const oldest = releases.length ? releases[releases.length - 1].version : 'the fi
 {releases.length === 0 && <p class="muted">No releases yet.</p>}
 {releases.map((r, i) => (<>
         {/* The star partway down the list, after the second release; the offer closes the page. */}
+        {/* The slim support card after the newest release, read by people who just got it. */}
+        {i === 1 && <SupportSlim />}
         {i === 2 && <StarBand inset title="Star it if it helped" lede="Every release here was made in spare time. A star keeps that going." />}
         <article class="changelog-entry" id={`v${r.version}`} aria-labelledby={`v${r.version}-h`}>
           <header class="changelog-entry-head">
