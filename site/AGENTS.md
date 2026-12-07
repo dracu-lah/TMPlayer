@@ -113,6 +113,17 @@ numbered HTML markers matched by a numbered list.
   disabled, no fake urgency: declining never makes a download harder.
 - It stays an offer: no popup that opens by itself, no nag, nothing locked.
 
+## Content Security Policy (report only)
+
+`vercel.json` sends `Content-Security-Policy-Report-Only` on every route (2026-12-07): scripts
+from the site itself plus the two inline scripts by hash (Base.astro's head script, the download
+page's tab chooser), styles from the site and inline (`'unsafe-inline'`, styles only), fetches to
+GitHub's API and the download mirror, the Buy Me a Coffee frame. It blocks nothing yet; a violation
+shows in the browser console. Editing either inline script changes its hash: after
+`pnpm -C site build`, `python3 scripts/site-csp-hashes.py` prints the hashes and `--check` fails
+when vercel.json lacks one. A new third-party fetch, frame or image host goes into the policy too.
+Enforce it (rename the header) only after a release cycle with no reports.
+
 ## Home page pill and stats
 
 The "New in X" pill above the headline links the latest release page; the stats row shows
