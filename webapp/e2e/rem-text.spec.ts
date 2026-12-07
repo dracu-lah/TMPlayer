@@ -3,6 +3,7 @@
 import { expect, test, type Page } from '@playwright/test'
 import { noSizeFloor, openClips } from './helpers'
 
+// The root size and the label size do not change with the width (src/screens/remSizing.test.ts holds the CSS): 390 runs them, both widths run the sideways scroll.
 const WIDTHS = [390, 320]
 
 for (const width of WIDTHS) {
@@ -31,13 +32,14 @@ for (const width of WIDTHS) {
             }
         }
 
-        test('the rem root really is 200 percent here, and the page text follows it', async ({ page }) => {
-            await bigText(page)
-            await page.goto('/chats')
-            await expect(page.locator('.nav-cells')).toBeVisible()
-            expect(await page.evaluate(() => getComputedStyle(document.documentElement).fontSize)).toBe('32px')
-            expect(await page.evaluate(() => getComputedStyle(document.body).fontSize)).toBe('28px')
-        })
+        if (width === 390)
+            test('the rem root really is 200 percent here, and the page text follows it', async ({ page }) => {
+                await bigText(page)
+                await page.goto('/chats')
+                await expect(page.locator('.nav-cells')).toBeVisible()
+                expect(await page.evaluate(() => getComputedStyle(document.documentElement).fontSize)).toBe('32px')
+                expect(await page.evaluate(() => getComputedStyle(document.body).fontSize)).toBe('28px')
+            })
 
         test('Chats, a chat and Settings: no sideways scroll, the bar inside the screen', async ({ page }) => {
             await bigText(page)
@@ -55,12 +57,13 @@ for (const width of WIDTHS) {
             await barInside(page)
         })
 
-        test('the bar label stays a readable size and is not the 200 percent size', async ({ page }) => {
-            await bigText(page)
-            await page.goto('/chats')
-            const px = await page.locator('.nav-label').first().evaluate((el) => parseFloat(getComputedStyle(el).fontSize))
-            expect(px).toBeGreaterThanOrEqual(12)
-            expect(px).toBeLessThanOrEqual(15)
-        })
+        if (width === 390)
+            test('the bar label stays a readable size and is not the 200 percent size', async ({ page }) => {
+                await bigText(page)
+                await page.goto('/chats')
+                const px = await page.locator('.nav-label').first().evaluate((el) => parseFloat(getComputedStyle(el).fontSize))
+                expect(px).toBeGreaterThanOrEqual(12)
+                expect(px).toBeLessThanOrEqual(15)
+            })
     })
 }
