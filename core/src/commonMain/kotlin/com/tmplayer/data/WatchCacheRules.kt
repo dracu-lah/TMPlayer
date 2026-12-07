@@ -335,6 +335,8 @@ class WatchCacheRules(
             if ((record.chatId to record.messageId) in keptMessages) continue
             freed += deleteAndForget(record, fileId)
         }
+        // The seek bar's own storyboard frames of the videos played go with them (TP1).
+        val _ = runCatching { PreviewStore.clear(owner.folder) }
         freed + sweep()
     }
 

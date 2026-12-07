@@ -6,6 +6,7 @@ import android.graphics.Rect
 import android.os.Build
 import android.util.LruCache
 import com.tmplayer.data.JpegSize
+import com.tmplayer.data.PreviewFrames
 import com.tmplayer.data.StoryboardFiles
 import com.tmplayer.data.StoryboardMap
 import com.tmplayer.data.StoryboardMaps
@@ -70,9 +71,10 @@ class StoryboardThumbnails(
     private fun Deferred<Pair<String?, String?>>.getCompletedOrNull(): Pair<String?, String?>? =
         runCatching { getCompleted() }.getOrNull()
 
-    override fun request(positionMs: Long, onFrame: (Bitmap?) -> Unit) {
+    override fun request(positionMs: Long, onFrame: (ScrubFrame?) -> Unit) {
         // The player answers only on its own thread, so its length is read here, before the worker.
         val totalMs = durationMs()
+        val at = PreviewFrames.clamp(positionMs, totalMs)
         // Asked again where the last try did not arrive (offline, or slow): a new scrub is a
         // new chance. Never more than one fetch at a time.
         val files = fetchFiles()
@@ -80,19 +82,25 @@ class StoryboardThumbnails(
         job = scope.launch {
             // Waiting on the fetch here does not cancel it when the next move cancels this job.
             val paths = files.await()
-            val frame = withContext(worker) { tileFor(positionMs, totalMs, paths) }
+            val frame = withContext(worker) { tileFor(at, totalMs, paths) }
             onFrame(frame)
         }
     }
 
-    private suspend fun tileFor(positionMs: Long, totalMs: Long, paths: Pair<String?, String?>): Bitmap? {
+    /**
+     * The tile of [positionMs], or the nearest one where the map does not reach it (a map shorter
+     * than the video, a moment before its first tile), marked so the card dims it.
+     */
+    private suspend fun tileFor(positionMs: Long, totalMs: Long, paths: Pair<String?, String?>): ScrubFrame? {
         val (reader, tiles) = open(totalMs, paths) ?: return null
         val tile = tiles.tileAt(positionMs) ?: return null
+        val exact = tiles.covers(positionMs)
         val index = tiles.tiles.indexOf(tile)
-        cache.get(index)?.let { return it }
+        cache.get(index)?.let { return ScrubFrame(it, tile.atMs, exact) }
         val rect = Rect(tile.x, tile.y, tile.x + tile.width, tile.y + tile.height)
         if (rect.right > reader.width || rect.bottom > reader.height) return null
-        return runCatching { reader.decodeRegion(rect, null) }.getOrNull()?.also { cache.put(index, it) }
+        val picture = runCatching { reader.decodeRegion(rect, null) }.getOrNull()?.also { cache.put(index, it) } ?: return null
+        return ScrubFrame(picture, tile.atMs, exact)
     }
 
     private suspend fun open(totalMs: Long, paths: Pair<String?, String?>): Pair<BitmapRegionDecoder, StoryboardMap>? = loading.withLock {
@@ -120,7 +128,8 @@ class StoryboardThumbnails(
         val size = runCatching { JpegSize.read(File(image).readBytes()) }.getOrNull() ?: (opened.width to opened.height)
         val text = mapPath?.let { runCatching { File(it).readText() }.getOrNull() }.orEmpty()
         // Telegram's map is an undocumented sidecar: one it cannot read means no frames (HX10).
-        val parsed = runCatching { StoryboardMaps.parse(text, files.tileWidth, files.tileHeight, size.first, size.second, totalMs) }
+        // Only the tiles inside the sprite: a map from the wrong grid or a sprite cut short (TP1).
+        val parsed = runCatching { StoryboardMaps.parse(text, files.tileWidth, files.tileHeight, size.first, size.second, totalMs).fit(size.first, size.second) }
             .getOrElse { StoryboardMap(emptyList()) }
         if (parsed.isEmpty) {
             opened.recycle()
@@ -151,18 +160,33 @@ class StoryboardThumbnails(
 }
 
 /**
- * Two sources of scrub pictures, the first asked first and the second only where the first has
- * nothing: the storyboard's tile (a small region of a sprite already here), else a frame read from
- * the part of the video already on the disk.
+ * Two sources of scrub pictures, the first asked first and the second only where the first has no
+ * frame of the moment: the storyboard's tile (a small region of a sprite already here), else a
+ * frame read from the part of the video already on the disk or our own storyboard. Where neither
+ * has the moment, the nearer of their nearest frames ([PreviewFrames.better]).
  */
 class LayeredThumbnails(private val first: ScrubThumbnails, private val second: ScrubThumbnails) : ScrubThumbnails {
     private var asked = 0L
 
-    override fun request(positionMs: Long, onFrame: (Bitmap?) -> Unit) {
+    override fun request(positionMs: Long, onFrame: (ScrubFrame?) -> Unit) {
         val ticket = ++asked
         first.request(positionMs) { frame ->
             if (ticket != asked) return@request
-            if (frame != null) onFrame(frame) else second.request(positionMs) { tile -> if (ticket == asked) onFrame(tile) }
+            if (frame?.exact == true) {
+                onFrame(frame)
+                return@request
+            }
+            second.request(positionMs) { other ->
+                if (ticket != asked) return@request
+                onFrame(choose(positionMs, frame, other))
+            }
+        }
+    }
+
+    internal companion object {
+        fun choose(positionMs: Long, first: ScrubFrame?, second: ScrubFrame?): ScrubFrame? {
+            val pick = PreviewFrames.better(positionMs, first?.held, second?.held) ?: return null
+            return if (first != null && first.held == pick) first else second
         }
     }
 

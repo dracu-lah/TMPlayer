@@ -142,14 +142,24 @@ class PlayerFeedbackTest {
     }
 
     private val pictures = object : ScrubThumbnails {
-        override fun request(positionMs: Long, onFrame: (Bitmap?) -> Unit) = onFrame(frame)
+        override fun request(positionMs: Long, onFrame: (ScrubFrame?) -> Unit) = onFrame(ScrubFrame(frame, positionMs, exact = true))
+        override fun release() {}
+    }
+
+    /** Only a frame from 1:00 in, as our own storyboard holds after a minute of playing (TP1). */
+    private val nearest = object : ScrubThumbnails {
+        override fun request(positionMs: Long, onFrame: (ScrubFrame?) -> Unit) =
+            onFrame(ScrubFrame(frame, 60_000, exact = com.tmplayer.data.PreviewFrames.pick(positionMs, listOf(60_000L))?.exact == true))
         override fun release() {}
     }
 
     private val none = object : ScrubThumbnails {
-        override fun request(positionMs: Long, onFrame: (Bitmap?) -> Unit) = onFrame(null)
+        override fun request(positionMs: Long, onFrame: (ScrubFrame?) -> Unit) = onFrame(null)
         override fun release() {}
     }
+
+    private var lastFace: com.tmplayer.data.PreviewFace? = null
+    private var lastHint: String? = null
 
     private fun render(out: String, tv: Boolean, at: Long, source: ScrubThumbnails?): Pair<View, View> {
         val activity = Robolectric.buildActivity(FragmentActivity::class.java).setup().get()
@@ -181,6 +191,8 @@ class PlayerFeedbackTest {
         idle()
         controls.preview(at)
         idle()
+        lastFace = controls.previewFace
+        lastHint = controls.previewHint
         val decor = activity.window.decorView
         val bitmap = Bitmap.createBitmap(decor.width, decor.height, Bitmap.Config.ARGB_8888)
         decor.draw(Canvas(bitmap))
@@ -209,6 +221,18 @@ class PlayerFeedbackTest {
         for ((label, at) in listOf("start" to 0L, "mid" to 1_300_000L, "end" to 2_630_000L)) {
             val (root, card) = render("seek-card-$prefix-$label.png", tv, at, source)
             check(root, card, root.findViewById(clearId))
+            // Never a poster: a real frame, the nearest one dimmed with its hint, or the time alone (TP1).
+            val face = lastFace
+            when (source) {
+                pictures -> assertEquals(com.tmplayer.data.PreviewFace.Exact, face)
+                nearest -> {
+                    // 1:00 is the nearest frame to the start, the middle and the end; none of them its own.
+                    assertEquals(com.tmplayer.data.PreviewFace.Nearest, face)
+                    assertTrue("hint $lastHint", lastHint?.startsWith("≈ ") == true && lastHint?.endsWith("1:00") == true)
+                }
+                else -> assertEquals(com.tmplayer.data.PreviewFace.TimeOnly, face)
+            }
+            if (face != com.tmplayer.data.PreviewFace.Nearest) assertNull(lastHint)
         }
     }
 
@@ -222,11 +246,22 @@ class PlayerFeedbackTest {
     @Config(sdk = [35], qualifiers = "w891dp-h411dp-land-night-xhdpi")
     fun phoneSideways() = suite("phone-land", tv = false, pictures, R.id.controls_times)
 
-    /** No picture for the moment: the still fallback with the time across it, never nothing. */
+    /** No real frame at all: the time alone on a plain cover, never a poster, never nothing. */
     @Test
     @GraphicsMode(GraphicsMode.Mode.NATIVE)
     @Config(sdk = [35], qualifiers = "w411dp-h891dp-port-night-xxhdpi")
-    fun phoneFallback() = suite("phone-fallback", tv = false, none, R.id.controls_times)
+    fun phoneTimeOnly() = suite("phone-time", tv = false, none, R.id.controls_times)
+
+    /** No frame of the moment: the nearest real one, dimmed, with its time in a small hint (TP1). */
+    @Test
+    @GraphicsMode(GraphicsMode.Mode.NATIVE)
+    @Config(sdk = [35], qualifiers = "w411dp-h891dp-port-night-xxhdpi")
+    fun phoneNearest() = suite("phone-nearest", tv = false, nearest, R.id.controls_times)
+
+    @Test
+    @GraphicsMode(GraphicsMode.Mode.NATIVE)
+    @Config(sdk = [35], qualifiers = "w960dp-h540dp-land-night-xhdpi")
+    fun televisionNearest() = suite("tv-nearest", tv = true, nearest, R.id.controls_title)
 
     @Test
     @GraphicsMode(GraphicsMode.Mode.NATIVE)

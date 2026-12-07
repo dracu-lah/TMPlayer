@@ -768,6 +768,8 @@ object Td {
                     // fromCache is TDLib tidying its own storage, not anything the chat did.
                     if (update.isPermanent && !update.fromCache && update.messageIds.isNotEmpty()) {
                         _videoChanges.tryEmit(VideoChange.Removed(update.chatId, update.messageIds.toSet()))
+                        // The seek bar's own frames of a deleted video go with it (TP1).
+                        val _ = runCatching { PreviewStore.forgetMessages(update.chatId, update.messageIds.toList()) }
                     }
                 }
             }

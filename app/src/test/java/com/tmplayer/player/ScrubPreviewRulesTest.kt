@@ -29,6 +29,12 @@ class ScrubPreviewRulesTest {
     }
 
     @Test
+    fun aNearestFrameIsDimmedAndSaysItsMoment() {
+        assertEquals("≈ 12:10", ScrubPreviewRules.nearHint("12:10"))
+        assertTrue(ScrubPreviewRules.NEAR_ALPHA in 0.3f..0.7f)
+    }
+
+    @Test
     fun fractionAlongTheBar() {
         assertEquals(0.5f, ScrubPreviewRules.fraction(1_000, 0), 0f)
         assertEquals(0.5f, ScrubPreviewRules.fraction(1_000, -5), 0f)

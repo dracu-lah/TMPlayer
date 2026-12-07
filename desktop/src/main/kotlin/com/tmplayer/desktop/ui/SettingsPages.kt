@@ -244,6 +244,13 @@ internal fun PlaybackRows(state: ShellState, jumps: Map<SetupStep, JumpTarget>) 
     Toggle(s.settingsKeepRepeat, if (keepRepeat) s.settingsKeepRepeatOn else s.settingsKeepRepeatOff, keepRepeat, icon = TmIcons.Repeat) {
         scope.launch { settings.setKeepRepeat(it) }
     }
+    // Preview pictures (TP1): real frames over the seek bar, the same switch as the phone's and the TV's.
+    if (com.tmplayer.data.Trickplay.PICTURES_SHOWN) {
+        val previews by settings.trickplay.collectAsState(initial = true)
+        Toggle(s.settingsTrickplay, if (previews) s.settingsTrickplayOn else s.settingsTrickplayOff, previews, icon = TmIcons.Frames) {
+            scope.launch { settings.setTrickplay(it) }
+        }
+    }
     Toggle(
         s.settingsDetailFirst,
         if (detailFirst) s.settingsDetailFirstClickOn else s.settingsDetailFirstClickOff,

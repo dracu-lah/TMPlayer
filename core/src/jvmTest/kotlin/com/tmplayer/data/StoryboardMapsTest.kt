@@ -85,4 +85,66 @@ class StoryboardMapsTest {
         assertEquals(200_000L, LineSpeed.recent(nowMs = 3_000))
         LineSpeed.forget()
     }
+
+    // ---- garbage sprites (TP1) ---------------------------------------------------------------
+
+    private val vtt = (0 until 4).joinToString("\n\n", prefix = "WEBVTT\n\n") { i ->
+        "00:00:%02d.000 --> 00:00:%02d.000\nsprite.jpg#xywh=%d,%d,160,90".format(i * 10, i * 10 + 10, (i % 2) * 160, (i / 2) * 90)
+    }
+
+    @Test
+    fun `a sprite of no size keeps no tile`() {
+        val map = StoryboardMaps.parse(vtt, 160, 90, 320, 180, 40_000)
+        assertEquals(4, map.tiles.size)
+        assertTrue(map.fit(0, 0).isEmpty)
+        assertTrue(map.fit(0, 180).isEmpty)
+        assertTrue(map.fit(-1, -1).isEmpty)
+        // The grid fallback over a sprite of no size has nothing to cut either.
+        assertTrue(StoryboardMaps.parse("", 160, 90, 0, 0, 40_000).isEmpty)
+        assertTrue(StoryboardMaps.parse("", 0, 0, 320, 180, 40_000).fit(320, 180).isEmpty)
+    }
+
+    @Test
+    fun `a map from the wrong grid keeps only the tiles inside the sprite`() {
+        val map = StoryboardMaps.parse(vtt, 160, 90, 320, 180, 40_000)
+        // A sprite half as tall as the map says: the second row is outside it.
+        val fitted = map.fit(320, 90)
+        assertEquals(listOf(0L, 10_000L), fitted.tiles.map { it.atMs })
+        assertTrue(map.fit(320, 180) === map)
+        // Tiles of no size, below zero, or overflowing an Int past the edge are dropped.
+        val odd = StoryboardMap(
+            listOf(
+                StoryboardTile(0, 0, 0, 0, 90), StoryboardTile(1, -10, 0, 160, 90),
+                StoryboardTile(2, Int.MAX_VALUE, 0, 160, 90), StoryboardTile(-5, 0, 0, 160, 90), StoryboardTile(3, 0, 0, 160, 90),
+            ),
+        ).fit(320, 180)
+        assertEquals(listOf(3L), odd.tiles.map { it.atMs })
+    }
+
+    @Test
+    fun `a sprite file cut short gives no size, so no tile`() {
+        val head = byteArrayOf(0xFF.toByte(), 0xD8.toByte(), 0xFF.toByte(), 0xE0.toByte(), 0, 16)
+        assertNull(JpegSize.read(head))
+        assertNull(JpegSize.read(ByteArray(0)))
+        assertNull(JpegSize.read(byteArrayOf(0xFF.toByte(), 0xD8.toByte())))
+        val map = StoryboardMaps.parse(vtt, 160, 90, 320, 180, 40_000)
+        val size = JpegSize.read(head) ?: (0 to 0)
+        assertTrue(map.fit(size.first, size.second).isEmpty)
+    }
+
+    @Test
+    fun `a tile covers up to the next one, the last for one step, and before the first is only the nearest`() {
+        val map = StoryboardMaps.parse(vtt, 160, 90, 320, 180, 40_000)
+        assertTrue(map.covers(0))
+        assertTrue(map.covers(9_999))
+        assertTrue(map.covers(39_999))
+        assertTrue(!map.covers(40_000))
+        assertTrue(!map.covers(3_600_000))
+        assertEquals(30_000L, map.tileAt(3_600_000)?.atMs)
+        val late = StoryboardMap(listOf(StoryboardTile(5_000, 0, 0, 160, 90), StoryboardTile(10_000, 160, 0, 160, 90)))
+        assertTrue(!late.covers(0))
+        assertEquals(5_000L, late.tileAt(0)?.atMs)
+        assertTrue(!StoryboardMap(emptyList()).covers(0))
+        assertTrue(StoryboardMap(listOf(StoryboardTile(0, 0, 0, 1, 1))).covers(9_999))
+    }
 }

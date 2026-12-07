@@ -186,6 +186,8 @@ fun main(args: Array<String>) {
         com.tmplayer.data.HomeCache.file = java.io.File(DesktopPaths.dataDir, "home-cache.json")
         // Home's thumbnails by Telegram's stable id, drawn sharp on a cold start's first frame (HomeThumbs, SP1).
         com.tmplayer.data.HomeThumbs.dir = DesktopPaths.cacheDir
+        // The seek bar's own storyboard frames, kept while videos play (TP1).
+        com.tmplayer.data.PreviewStore.dir = DesktopPaths.cacheDir
         // The lists from before a destructive sync answer, kept 30 days (HX96 review).
         com.tmplayer.data.SyncAnswerBackup.file = java.io.File(DesktopPaths.dataDir, "sync-before-answer.json")
         Background.scope.launch { val _ = runCatching { com.tmplayer.data.HomeCache.preload() } }

@@ -35,6 +35,39 @@ class StoryboardMap(val tiles: List<StoryboardTile>) {
     }
 
     val isEmpty: Boolean get() = tiles.isEmpty()
+
+    /**
+     * Whether the tile [tileAt] gives is the picture of [positionMs] itself rather than the nearest
+     * one: a tile stands for the time up to the next tile's start, and the last one for one step
+     * (the gap before it) past its own. A moment before the first tile, or past that last step (a
+     * map shorter than the video), only has the nearest tile.
+     */
+    fun covers(positionMs: Long): Boolean {
+        if (tiles.isEmpty() || positionMs < tiles[0].atMs) return false
+        val last = tiles[tiles.size - 1]
+        if (positionMs < last.atMs) return true
+        val step = if (tiles.size >= 2) last.atMs - tiles[tiles.size - 2].atMs else LONE_TILE_MS
+        return positionMs - last.atMs < step.coerceAtLeast(1)
+    }
+
+    /**
+     * The tiles that are wholly inside a sprite [imageWidth] by [imageHeight]: a map from the wrong
+     * grid, or a sprite cut short or of no size, would otherwise cut pictures from outside it. No
+     * tile survives a sprite of no size.
+     */
+    fun fit(imageWidth: Int, imageHeight: Int): StoryboardMap {
+        if (imageWidth <= 0 || imageHeight <= 0) return StoryboardMap(emptyList())
+        val kept = tiles.filter { tile ->
+            tile.width > 0 && tile.height > 0 && tile.x >= 0 && tile.y >= 0 && tile.atMs >= 0 &&
+                tile.x.toLong() + tile.width <= imageWidth && tile.y.toLong() + tile.height <= imageHeight
+        }
+        return if (kept.size == tiles.size) this else StoryboardMap(kept)
+    }
+
+    private companion object {
+        /** What one tile alone stands for. */
+        const val LONE_TILE_MS = 10_000L
+    }
 }
 
 /**

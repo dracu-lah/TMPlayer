@@ -185,6 +185,7 @@ object HomeCache {
             runCatching { file?.let { Accounts.scopedFile(it, stamp) }?.delete() }
         }
         HomeThumbs.clear(stamp.folder)
+        val _ = runCatching { PreviewStore.clear(stamp.folder) }
     }
 
     // ---- the format ---------------------------------------------------------------------------

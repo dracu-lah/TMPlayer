@@ -591,7 +591,12 @@ class GarbageInputTest {
             for ((w, h, iw, ih, d) in listOf(listOf(160, 90, 1600, 900, 600_000L), listOf(0, 0, 0, 0, 0L), listOf(-1, -1, -1, -1, -1L))) {
                 survive("StoryboardMaps.parse($w,$h,$iw,$ih,$d)", text) {
                     val map = StoryboardMaps.parse(text, w.toInt(), h.toInt(), iw.toInt(), ih.toInt(), d.toLong())
-                    for (at in listOf(-1L, 0L, 1L, 59_999L, 600_000L, Long.MAX_VALUE)) map.tileAt(at)
+                    val fitted = map.fit(iw.toInt(), ih.toInt())
+                    for (at in listOf(-1L, 0L, 1L, 59_999L, 600_000L, Long.MAX_VALUE)) {
+                        map.tileAt(at)
+                        fitted.tileAt(at)
+                        fitted.covers(at)
+                    }
                 }
             }
             survive("Backups.decode", text) { Backups.decode(text) }

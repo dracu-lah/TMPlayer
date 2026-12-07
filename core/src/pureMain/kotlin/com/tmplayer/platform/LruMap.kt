@@ -27,6 +27,7 @@ class LruMap<K, V>(private val capacity: Int, private val onEvict: (V) -> Unit =
     fun remove(key: K): V? = lock.locked { map.remove(key) }
     fun clear() = lock.locked { map.clear() }
     val values: Collection<V> get() = lock.locked { map.values.toList() }
+    val keys: Set<K> get() = lock.locked { map.keys.toSet() }
     val size: Int get() = lock.locked { map.size }
 
     /** Runs [block] holding the map's lock, for a read and a write that must not be split. */

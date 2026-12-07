@@ -94,6 +94,8 @@ import com.tmplayer.data.HintIds
 import com.tmplayer.data.FormFactor
 import com.tmplayer.data.DeviceQuirks
 import com.tmplayer.data.RemoteQuirks
+import com.tmplayer.data.PreviewFrames
+import com.tmplayer.data.PreviewStore
 import com.tmplayer.data.Trickplay
 import com.tmplayer.data.WatchNext
 import com.tmplayer.data.WatchNextPublisher
@@ -653,13 +655,6 @@ class PlayerActivity : FragmentActivity(), TrackPickerHost {
 
     /** Telegram's seek thumbnails for this video, once read. See [StoryboardThumbnails]. */
     private var storyboardFrames: StoryboardThumbnails? = null
-
-    /** The video's own thumbnail, for the scrub card's fallback where no picture of the moment comes. */
-    private var scrubArt: android.graphics.Bitmap? = null
-        set(value) {
-            field = value
-            controls?.previewArt = value.takeIf { Trickplay.PICTURES_SHOWN }
-        }
 
     /** Why a lighter copy was picked by the player itself, said once it plays; null for none. */
     private var qualityPickedWhy: com.tmplayer.data.TelegramQualities.Why? = null
@@ -2356,7 +2351,6 @@ class PlayerActivity : FragmentActivity(), TrackPickerHost {
                 }
             },
         )
-        controls?.previewArt = scrubArt.takeIf { Trickplay.PICTURES_SHOWN }
         // The text answers (and the resume offer) on both devices; the touch feedback around them
         // only ever fires from the phone's gestures.
         feedback = PlayerFeedback(findViewById(R.id.player_root), findViewById(R.id.overlay_container)).also { fb ->
@@ -2823,6 +2817,12 @@ class PlayerActivity : FragmentActivity(), TrackPickerHost {
             itemScope.launch {
                 Td.awaitAuthorizedSession()
                 savable = Td.maySave(chatId, messageId)
+                // Protected since its frames were kept (a chat can turn it on later): they go (TP1).
+                if (savable == false) {
+                    val chat = chatId
+                    val message = messageId
+                    withContext(Dispatchers.IO) { val _ = runCatching { PreviewStore.forgetMessages(chat, listOf(message)) } }
+                }
             }
         }
 
@@ -6117,7 +6117,6 @@ class PlayerActivity : FragmentActivity(), TrackPickerHost {
         endTranslations()
         // The scrub card's pictures were of the last video.
         trickplay?.forget()
-        scrubArt = null
         artworkShown = false
         itemJob.cancel()
         itemJob = Job(lifecycleScope.coroutineContext[Job])
@@ -8904,10 +8903,11 @@ class PlayerActivity : FragmentActivity(), TrackPickerHost {
     }
 
     /**
-     * Frames read from the video for the scrub card: on unless the viewer turned them off, and
-     * only on a phone with the memory to decode a second picture beside the film. A television
-     * decodes nothing beside the film, whatever its memory (a 1 GB stick must not spend its CPU
-     * on it): its card has the storyboard and the still fallback.
+     * Frames read from the video for the scrub card, and our own storyboard of them (TP1): on
+     * unless the viewer turned Preview pictures off, and only on a phone or tablet with the memory
+     * to decode a second picture beside the video ([PreviewFrames.decodes]). A television decodes
+     * nothing beside the video, whatever its memory (a 1 GB stick must not spend its CPU on it):
+     * its card has Telegram's storyboard, else the time alone.
      */
     private fun startTrickplay() {
         lifecycleScope.launch {
@@ -8915,7 +8915,7 @@ class PlayerActivity : FragmentActivity(), TrackPickerHost {
             controls?.previewsOff = !on
             if (!on) stopTrickplaySpans()
         }
-        if (!Trickplay.PICTURES_SHOWN || FormFactor.isTv(this) || !DeviceQuirks.trickplayMemory(this)) {
+        if (!Trickplay.PICTURES_SHOWN || !PreviewFrames.decodes(on = true, tv = FormFactor.isTv(this), memoryAllows = DeviceQuirks.trickplayMemory(this))) {
             stopTrickplaySpans()
             return
         }
@@ -8930,9 +8930,36 @@ class PlayerActivity : FragmentActivity(), TrackPickerHost {
                 sizeBytes = { downloadedVideo?.length() ?: fileSizeBytes },
                 durationMs = { playing?.duration?.takeIf { it > 0 } ?: durationSec * 1_000L },
                 context = this@PlayerActivity,
+                // Our own storyboard on the disk, per video: only once Telegram says the video may be
+                // saved (a protected one, or one not checked yet, keeps its frames in memory), and
+                // not for a video joined from pieces.
+                videoKey = { PreviewStore.keyIfSavable(savable, joinedSource != null, chatId, messageId, downloadedVideo?.length() ?: fileSizeBytes) },
             )
             trickplay = frames
             showScrubPictures()
+            buildOwnStoryboard(frames)
+        }
+    }
+
+    /**
+     * Our own storyboard (TP1): while the video plays and no scrub is under way, one more frame
+     * every [PreviewFrames.BUILD_EVERY_MS] from the part already downloaded, about one every ten
+     * seconds of it ([TrickplayFrames.build]). Never a byte fetched for it, and it stops with the
+     * activity's start and with the setting.
+     */
+    private fun buildOwnStoryboard(frames: TrickplayFrames) {
+        lifecycleScope.launch {
+            repeatOnLifecycle(Lifecycle.State.STARTED) {
+                while (true) {
+                    kotlinx.coroutines.delay(PreviewFrames.BUILD_EVERY_MS)
+                    if (trickplay !== frames || controls?.previewsOff != false) continue
+                    val player = playing ?: continue
+                    if (!player.isPlaying || controls?.isScrubbing == true) continue
+                    val duration = player.duration.takeIf { it > 0 } ?: durationSec * 1_000L
+                    if (!PreviewFrames.buildableLength(duration)) continue
+                    frames.build(player.currentPosition)
+                }
+            }
         }
     }
 
@@ -11305,7 +11332,6 @@ class PlayerActivity : FragmentActivity(), TrackPickerHost {
         if (mini != null) {
             statusArt?.setImageBitmap(mini)
             statusPoster?.setImageBitmap(mini)
-            scrubArt = mini
             revealArtwork()
         }
 
@@ -11320,7 +11346,6 @@ class PlayerActivity : FragmentActivity(), TrackPickerHost {
             }
             val full = frame.asAndroidBitmap()
             statusPoster?.setImageBitmap(full)
-            scrubArt = full
             // Where there was a minithumbnail the backdrop keeps it: stretching a real thumbnail
             // across 1080p is a soft, ugly photograph, while stretching a forty-pixel one is a
             // blur. Where there was not, a soft backdrop still beats a flat sheet.

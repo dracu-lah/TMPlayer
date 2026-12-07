@@ -1,14 +1,12 @@
 package com.tmplayer.player
 
 import android.animation.ValueAnimator
-import android.graphics.Bitmap
 import android.graphics.Canvas
 import android.graphics.Color
 import android.graphics.ColorFilter
 import android.graphics.LinearGradient
 import android.graphics.Paint
 import android.graphics.PixelFormat
-import android.graphics.PorterDuff
 import android.graphics.Shader
 import android.graphics.drawable.Drawable
 import android.graphics.drawable.GradientDrawable
@@ -33,6 +31,15 @@ internal object ScrubPreviewRules {
 
     /** The least jump that drops the picture on screen for the shimmer, whatever the length. */
     const val FAR_MIN_MS = 90_000L
+
+    /**
+     * How much of a nearest frame shows through the black over it (TP1): dimmed enough to read as
+     * "not this moment" beside a frame of the moment, light enough to say where the video is.
+     */
+    const val NEAR_ALPHA = 0.5f
+
+    /** The hint over a nearest frame: the moment the picture is of, after an "about" sign. */
+    fun nearHint(frameClock: String): String = "\u2248 $frameClock"
 
     /**
      * Whether the picture for [shownMs] is too far from [wantedMs] to stand in for it while the
@@ -66,19 +73,21 @@ internal object ScrubPreviewRules {
 }
 
 /**
- * The card over the scrub bar (HX3, CP80): a fixed 16:9 box, about 176 by 99 dp on a phone and
- * 256 by 144 on a television, with the scrub time in a chip at its foot.
+ * The card over the scrub bar (HX3, CP80, TP1): a fixed 16:9 box, about 176 by 99 dp on a phone
+ * and 256 by 144 on a television, with the scrub time in a chip at its foot.
  *
- * Three faces, in the order a scrub meets them:
+ * Its faces, in the order a scrub meets them:
  * - a skeleton, the app's placeholder block, while the sources look for a picture (its sweep runs
  *   on a phone only, and stands still under Reduce motion and on a television, as
  *   `rememberShimmer` does);
- * - the frame, fitted inside the box with black round it when its shape is not 16:9, faded in;
- *   moving on keeps it until the next one is in, unless the scrub jumped far
+ * - the frame of the moment, fitted inside the box with black round it when its shape is not
+ *   16:9, faded in; moving on keeps it until the next one is in, unless the scrub jumped far
  *   ([ScrubPreviewRules.farJump]);
- * - after [ScrubPreviewRules.WAIT_MS] with nothing, or a source saying there is nothing: the
- *   video's own thumbnail dimmed (or a plain cover when it has none) with the time large across
- *   it. Never a shimmer that goes on forever.
+ * - the nearest real frame where none is of the moment: dimmed ([ScrubPreviewRules.NEAR_ALPHA])
+ *   with a small hint at its top saying the moment it is of;
+ * - after [ScrubPreviewRules.WAIT_MS] with nothing, or the sources having no real frame at all:
+ *   the time large on a plain cover. Never Telegram's poster or any other still standing in for
+ *   the moment (the bug of 2026-10-28), and never a shimmer that goes on forever.
  *
  * Nothing here is focusable, so a remote's focus stays on the bar, and nothing runs while the card
  * is down: the sweep and the wait are stopped with it.
@@ -86,10 +95,12 @@ internal object ScrubPreviewRules {
 internal class ScrubPreviewCard(
     parent: ViewGroup,
     private val isTv: Boolean,
+    /** The time a moment is written as, for the hint over a nearest frame. */
+    private val clock: (Long) -> String,
     /** True where motion is to stand still: the app's Reduce motion, or the system's animations off. */
     private val lessMotion: () -> Boolean,
 ) {
-    private enum class Face { Skeleton, Frame, Fallback }
+    private enum class Face { Skeleton, Frame, Nearest, TimeOnly }
 
     private val density = parent.resources.displayMetrics.density
     private fun px(dp: Float) = (dp * density).toInt()
@@ -100,16 +111,13 @@ internal class ScrubPreviewCard(
 
     private val shimmer = ShimmerDrawable(corner)
 
-    /** The cover drawn where the video has no thumbnail of its own. */
-    private val cover = GradientDrawable(
-        GradientDrawable.Orientation.TL_BR,
-        intArrayOf(blend(ContextCompat.getColor(parent.context, R.color.accent), 0.35f), Color.rgb(0x12, 0x12, 0x16)),
-    )
-
-    private val fallbackArt = ImageView(parent.context).apply {
-        scaleType = ImageView.ScaleType.CENTER_CROP
+    /** The plain cover under the time alone: no picture at all rather than one of another moment. */
+    private val cover = View(parent.context).apply {
+        background = GradientDrawable(
+            GradientDrawable.Orientation.TL_BR,
+            intArrayOf(blend(ContextCompat.getColor(parent.context, R.color.accent), 0.35f), Color.rgb(0x12, 0x12, 0x16)),
+        )
         importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
-        background = cover
         visibility = View.GONE
     }
 
@@ -133,6 +141,17 @@ internal class ScrubPreviewCard(
         // Fitted, not cropped: an upright or square frame shows whole, with black round it.
         scaleType = ImageView.ScaleType.FIT_CENTER
         setBackgroundColor(Color.BLACK)
+        importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
+        visibility = View.GONE
+    }
+
+    /** The hint over a nearest frame: "about" and the moment the picture is of. */
+    private val hint = TextView(parent.context).apply {
+        background = ContextCompat.getDrawable(context, R.drawable.bg_player_chip)
+        setPadding(px(7f), px(1f), px(7f), px(1f))
+        setTextColor(Color.argb(0xE6, 0xFF, 0xFF, 0xFF))
+        textSize = if (isTv) 13f else 11f
+        maxLines = 1
         importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
         visibility = View.GONE
     }
@@ -168,10 +187,18 @@ internal class ScrubPreviewCard(
         clipToOutline = true
         outlineProvider = android.view.ViewOutlineProvider.BACKGROUND
         val fill = { FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT) }
-        addView(fallbackArt, fill())
+        addView(cover, fill())
         addView(fallbackTime, fill())
         addView(skeleton, fill())
         addView(frame, fill())
+        addView(
+            hint,
+            FrameLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply {
+                gravity = Gravity.TOP or Gravity.START
+                topMargin = px(6f)
+                marginStart = px(6f)
+            },
+        )
         addView(
             chip,
             FrameLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply {
@@ -191,15 +218,6 @@ internal class ScrubPreviewCard(
         })
     }
 
-    /** The video's own thumbnail, for the fallback; null draws the plain cover. */
-    var art: Bitmap? = null
-        set(value) {
-            field = value
-            fallbackArt.setImageBitmap(value)
-            // Dimmed, so the time across it reads on a white sky as well as a dark room.
-            if (value != null) fallbackArt.setColorFilter(Color.argb(0x8C, 0, 0, 0), PorterDuff.Mode.SRC_ATOP) else fallbackArt.clearColorFilter()
-        }
-
     private var face: Face? = null
 
     /** The position the frame on screen is of, or -1 with none. */
@@ -208,37 +226,45 @@ internal class ScrubPreviewCard(
     /** The newest position asked for: a late answer for an older one is dropped. */
     private var wanted = -1L
 
-    private val giveUp = Runnable { if (face == Face.Skeleton) toFallback() }
+    private val giveUp = Runnable { if (face == Face.Skeleton) toTimeOnly() }
 
     val isShown: Boolean get() = view.visibility == View.VISIBLE
 
     /**
      * Shows the card for [positionMs] and asks [source] for its picture; [live] says whether the
      * scrub is still on when an answer lands. A null [source] (no storyboard, no frames on this
-     * device) goes straight to the fallback: there is nothing to wait for.
+     * device, pictures off) goes straight to the time alone: there is nothing to wait for.
      */
     fun show(positionMs: Long, durationMs: Long, label: String, source: ScrubThumbnails?, live: () -> Boolean) {
         wanted = positionMs
         chip.text = label
         fallbackTime.text = label
         view.visibility = View.VISIBLE
+        val showing = face == Face.Frame || face == Face.Nearest
         when {
-            source == null -> toFallback()
+            source == null -> toTimeOnly()
             face == null -> toSkeleton()
-            face == Face.Frame && ScrubPreviewRules.farJump(shownAt, positionMs, durationMs) -> toSkeleton()
+            showing && ScrubPreviewRules.farJump(shownAt, positionMs, durationMs) -> toSkeleton()
         }
         source ?: return
         source.request(positionMs) { picture ->
             if (wanted != positionMs || !live() || !isShown) return@request
-            when {
-                picture != null -> toFrame(picture, positionMs)
-                // Nothing for this position. The picture on screen stays while it is close enough
-                // to say where this is; otherwise the fallback says it plainly.
-                face == Face.Frame && !ScrubPreviewRules.farJump(shownAt, positionMs, durationMs) -> Unit
-                else -> toFallback()
-            }
+            // No real frame anywhere: the time alone, never a picture of another moment as this one.
+            if (picture == null) toTimeOnly() else toFrame(picture)
         }
     }
+
+    /** What the card shows now, for the tests. */
+    internal val faceShown: com.tmplayer.data.PreviewFace?
+        get() = when (face) {
+            Face.Frame -> com.tmplayer.data.PreviewFace.Exact
+            Face.Nearest -> com.tmplayer.data.PreviewFace.Nearest
+            Face.TimeOnly -> com.tmplayer.data.PreviewFace.TimeOnly
+            Face.Skeleton, null -> null
+        }
+
+    /** The hint's text over a nearest frame, for the tests; null while it is not up. */
+    internal val hintShown: String? get() = hint.text?.toString()?.takeIf { hint.visibility == View.VISIBLE }
 
     /** Takes the card down and lets go of its picture; the next scrub starts from the skeleton. */
     fun hide() {
@@ -248,6 +274,7 @@ internal class ScrubPreviewCard(
         frame.animate().cancel()
         frame.setImageDrawable(null)
         frame.visibility = View.GONE
+        hint.visibility = View.GONE
         face = null
         shownAt = -1L
         wanted = -1L
@@ -259,7 +286,8 @@ internal class ScrubPreviewCard(
         frame.animate().cancel()
         frame.setImageDrawable(null)
         frame.visibility = View.GONE
-        fallbackArt.visibility = View.GONE
+        hint.visibility = View.GONE
+        cover.visibility = View.GONE
         fallbackTime.visibility = View.GONE
         skeleton.visibility = View.VISIBLE
         chip.visibility = View.VISIBLE
@@ -268,46 +296,58 @@ internal class ScrubPreviewCard(
         view.postDelayed(giveUp, ScrubPreviewRules.WAIT_MS)
     }
 
-    private fun toFallback() {
+    private fun toTimeOnly() {
         view.removeCallbacks(giveUp)
         shimmer.stop()
-        face = Face.Fallback
+        face = Face.TimeOnly
         shownAt = -1L
         frame.animate().cancel()
         frame.setImageDrawable(null)
         frame.visibility = View.GONE
+        hint.visibility = View.GONE
         skeleton.visibility = View.GONE
-        fallbackArt.visibility = View.VISIBLE
+        cover.visibility = View.VISIBLE
         fallbackTime.visibility = View.VISIBLE
         // The time is already large in the middle.
         chip.visibility = View.GONE
     }
 
-    private fun toFrame(picture: Bitmap, positionMs: Long) {
+    /**
+     * A real frame: of the moment at full strength, or the nearest one dimmed over black with the
+     * hint saying the moment it is of.
+     */
+    private fun toFrame(picture: ScrubFrame) {
         view.removeCallbacks(giveUp)
-        val fresh = face != Face.Frame
-        face = Face.Frame
-        shownAt = positionMs
-        frame.setImageBitmap(picture)
+        val fresh = face != Face.Frame && face != Face.Nearest
+        face = if (picture.exact) Face.Frame else Face.Nearest
+        shownAt = picture.atMs
+        val target = if (picture.exact) 1f else ScrubPreviewRules.NEAR_ALPHA
+        frame.setImageBitmap(picture.picture)
         frame.visibility = View.VISIBLE
         chip.visibility = View.VISIBLE
         fallbackTime.visibility = View.GONE
-        if (fresh && !lessMotion()) {
-            frame.animate().cancel()
-            frame.alpha = 0f
-            frame.animate().alpha(1f).setDuration(FADE_MS).withEndAction { afterFrameIn() }.start()
+        cover.visibility = View.GONE
+        if (picture.exact) {
+            hint.visibility = View.GONE
         } else {
-            frame.alpha = 1f
+            hint.text = ScrubPreviewRules.nearHint(clock(picture.atMs))
+            hint.visibility = View.VISIBLE
+        }
+        frame.animate().cancel()
+        if (fresh && !lessMotion()) {
+            frame.alpha = 0f
+            frame.animate().alpha(target).setDuration(FADE_MS).withEndAction { afterFrameIn() }.start()
+        } else {
+            frame.alpha = target
             afterFrameIn()
         }
     }
 
-    /** Once the frame covers the box, what is under it stops drawing. */
+    /** Once the frame covers the box, what is under it stops drawing (the box's black shows through a dimmed one). */
     private fun afterFrameIn() {
-        if (face != Face.Frame) return
+        if (face != Face.Frame && face != Face.Nearest) return
         shimmer.stop()
         skeleton.visibility = View.GONE
-        fallbackArt.visibility = View.GONE
     }
 
     private companion object {
