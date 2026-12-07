@@ -8,6 +8,7 @@ import { addedIds, addedMode, addedView, clearSearches, forgetSearch, noteSearch
 import { locked } from '../accounts'
 import { showToast } from '../ui/Toast'
 import { Icon } from '../ui/Icon'
+import { EmptyState } from '../ui/EmptyState'
 import { back, entryState } from '../session'
 import { dropsAddressSearch, keepsSearch, loadType } from '../ui/searchLifetime'
 import { SearchTopics } from './SearchTopics'
@@ -143,6 +144,10 @@ export function Search() {
     // Back or Forward to other words puts them in the box, unless the box is being typed in.
     createEffect(on(() => params.q, (q) => !typing && setText(q ?? ''), { defer: true }))
     const found = () => (params.q?.trim() && !results.error ? results.latest : undefined)
+    /** The answer has come, nothing matched and every chat answered: the empty state, not Try again (that is for chats that did not answer in time). */
+    const noMatch = () => !!found() && !results.loading && !found()!.tiles.length && !found()!.slowChats
+    /** Searching only the added chats, and the viewer has not yet asked for the other chats this once. */
+    const offerOthers = () => !!found() && !results.loading && !!found()!.addedOnly && !everyChat()
     return (
         <>
             <h1 class="page-title">{t('common.search')}</h1>
@@ -199,13 +204,15 @@ export function Search() {
                     <p class="muted">{t('search.slow_chats', { count: found()!.slowChats ?? 0 })}</p>
                     <button class="link" type="button" onClick={refetch}>{t('common.try_again')}</button>
                 </Show>
-                <Show when={found() && !results.loading && !found()!.tiles.length && !found()!.slowChats}>
-                    <p class="muted">{t('search.none', { query: params.q!.trim() })}</p>
-                    {/* "or search your other chats this once" only while that is still on offer, never after it ran. */}
-                    <Show when={found()!.addedOnly && !everyChat()}>
-                        <p class="muted">{t('search.none_added')}</p>
-                    </Show>
-                    <A class="link" href="/added-chats">{t('picker.add_more')}</A>
+                <Show when={noMatch()}>
+                    <EmptyState icon={Search01Icon} title={t('search.none', { query: params.q!.trim() })} detail={offerOthers() ? [t('search.none_detail'), t('search.none_added')] : t('search.none_detail')}>
+                        <button class="primary" type="button" onClick={clear}>{t('browse.clear_search')}</button>
+                        <A class="outline-button" href="/added-chats">{t('picker.add_more')}</A>
+                        {/* "or search your other chats this once" only while that is still on offer, never after it ran. */}
+                        <Show when={offerOthers()}>
+                            <button class="outline-button" type="button" onClick={() => setEveryChatFor(params.q!.trim())}>{t('search.other_chats')}</button>
+                        </Show>
+                    </EmptyState>
                 </Show>
             </div>
             <SearchTopics words={params.q} everyChat={everyChat()} />
@@ -218,7 +225,7 @@ export function Search() {
             <VideoList cards={found()?.tiles.map((tile) => tileCard(tile, true)) ?? []} label={t('common.search')} />
             {/* The ways to search further come after the results, so Down from the field reaches the first video on a
                 remote and nothing that can take the focus stands between them (tv.spec, Search). */}
-            <Show when={found() && !results.loading && found()!.addedOnly && !everyChat()}>
+            <Show when={offerOthers() && !noMatch()}>
                 <button class="link" type="button" onClick={() => setEveryChatFor(params.q!.trim())}>{t('search.other_chats')}</button>
             </Show>
             <Show when={found() && !results.loading && !found()!.addedOnly && found()!.tiles.length}>

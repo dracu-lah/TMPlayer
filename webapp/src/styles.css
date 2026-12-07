@@ -1377,10 +1377,16 @@ html[data-pull] { overscroll-behavior-y: contain; }
 .history-day-title { margin: 0 0 12px; font-size: 0.875rem; line-height: 1.25rem; font-weight: 600; color: var(--muted); }
 .history-day-title:empty { display: none; }
 .favourites-list { list-style: none; padding: 0; }
-.empty-state { display: flex; flex-direction: column; align-items: center; gap: 16px; padding: 64px 16px; text-align: center; color: var(--muted); }
-.empty-state p { max-width: 420px; font-size: 0.875rem; line-height: 1.25rem; }
-.downloads-card-title { font-size: 1.25rem; line-height: 1.75rem; font-weight: 500; color: var(--fg); }
-.empty-disc { width: 64px; height: 64px; border-radius: 50%; display: grid; place-items: center; background: var(--surface-high); color: var(--accent); }
+.empty-state { display: flex; flex-direction: column; align-items: center; gap: 8px; padding-block: 48px; padding-inline: 16px; text-align: center; color: var(--muted); }
+/* The disc: a 64 px round of the raised tone with the icon in the accent (M3 title and body roles for the lines). */
+.empty-disc { inline-size: 64px; block-size: 64px; margin-block-end: 8px; border-radius: 50%; display: grid; place-items: center; background: var(--surface-high); color: var(--accent); }
+.empty-disc .icon { inline-size: 44%; block-size: 44%; }
+.empty-title { max-inline-size: 420px; margin: 0; font-size: 1rem; line-height: 1.5rem; font-weight: 500; color: var(--fg); overflow-wrap: anywhere; }
+.empty-detail { max-inline-size: 420px; margin: 0; font-size: 0.875rem; line-height: 1.25rem; }
+/* The ways on wrap in one centred row; each is a button or link of the page's own kind. */
+.empty-actions { display: flex; flex-wrap: wrap; justify-content: center; align-items: center; gap: 8px 12px; margin-block-start: 16px; }
+.empty-actions .link { padding-block: 0; min-block-size: 36px; display: inline-flex; align-items: center; }
+.downloads-card-title { font-size: 1.25rem; line-height: 1.75rem; }
 /* A link or a button alike: as a <button> it would keep the browser's grey fill and system font. */
 .outline-button { display: inline-flex; align-items: center; justify-content: center; gap: 8px; height: 36px; padding: 0 16px; border: 1px solid var(--field-line); border-radius: 999px; background: none; color: var(--fg); text-decoration: none; font: inherit; font-size: 0.8125rem; font-weight: 500; cursor: pointer; }
 .outline-button:hover { background: var(--surface); }

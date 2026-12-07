@@ -6,6 +6,7 @@ import { onBackOnline } from '../net'
 import { t } from '../i18n'
 import { addedGate, addedShows, setStarred, starredIds } from '../store'
 import { Icon } from '../ui/Icon'
+import { EmptyState } from '../ui/EmptyState'
 import { PullToRefresh, RefreshButton, useAskedRefresh } from '../ui/AskedRefresh'
 import { WorkStatusLine } from '../ui/WorkStatus'
 import { idle, mergeStatus, type WorkStatus } from '../ui/workStatus'
@@ -89,6 +90,15 @@ export function Chats() {
         }, 200)
     }
     createEffect(on(() => params.q, (q) => !typing && setText(q ?? ''), { defer: true }))
+    // Clear search (the empty state's): the box and the address's words at once, the cursor back in the box.
+    let field: HTMLInputElement | undefined
+    const clearQuery = () => {
+        clearTimeout(debounce)
+        typing = false
+        setText('')
+        setParams({ q: undefined }, { replace: true })
+        field?.focus()
+    }
     // The first read of the list is a status line too (LS-27), merged with the asked refresh's: one region, Failed first.
     const loadingStatus = (): WorkStatus => (chats.loading && !list().length ? { kind: 'loading', what: t('browse.loading_chats') } : idle)
     return (
@@ -108,7 +118,7 @@ export function Chats() {
             <PullToRefresh onRefresh={refresh.ask} />
             <label class="search-field">
                 <Icon icon={Search01Icon} size={20} />
-                <input type="search" placeholder={t('chats.search')} aria-label={t('chats.search')} value={text()} onInput={(e) => onType(e.currentTarget.value)} />
+                <input ref={field} type="search" placeholder={t('chats.search')} aria-label={t('chats.search')} value={text()} onInput={(e) => onType(e.currentTarget.value)} />
             </label>
             <Show when={chats.error}>
                 <div class="notice error-notice">
@@ -131,7 +141,9 @@ export function Chats() {
                 </Show>
             </Show>
             <Show when={query() && ranked() && !shown().length}>
-                <p class="muted">{t('chats.no_match', { query: query() })}</p>
+                <EmptyState icon={Search01Icon} title={t('chats.no_match', { query: query() })}>
+                    <button class="primary" type="button" onClick={clearQuery}>{t('browse.clear_search')}</button>
+                </EmptyState>
             </Show>
             <VirtualGrid items={shown()} layout={chatLayout} rowClass="chats" label={t('nav.chats')}>
                 {(c) => <ChatRow chat={c} />}

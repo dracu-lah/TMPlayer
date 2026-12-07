@@ -8,6 +8,7 @@ import { api, call, errorText } from '../tg/rpc'
 import { formatDate, t } from '../i18n'
 import { laterIds, laterKey, laterList, resumes, starredIds, watchedIds, watchedList, watchedTick } from '../store'
 import { Icon, type IconData } from '../ui/Icon'
+import { EmptyState } from '../ui/EmptyState'
 import { useObservedCovers } from './promo'
 import { Card, ContinueCard, useLeft, useProgress, videoCard } from './VideoList'
 import { ChatRow } from './Chats'
@@ -37,7 +38,7 @@ export function Favourites() {
                     <p class="muted">{t('browse.loading_chats')}</p>
                 </Match>
                 <Match when={!starredIds().size || (chats() && !starred().length)}>
-                    <Empty icon={StarIcon} text={t('browse.empty_favourites_touch')} />
+                    <EmptyState icon={StarIcon} title={t('browse.empty_favourites_touch')} />
                 </Match>
                 <Match when={chats()}>
                     <ul class="chats favourites-list">
@@ -266,9 +267,9 @@ export function HistoryPage() {
                     <p class="muted">{t('common.loading')}</p>
                 </Match>
                 <Match when={!days().length}>
-                    <Empty icon={meta().icon} text={meta().empty()}>
+                    <EmptyState icon={meta().icon} title={meta().empty()}>
                         <A class="outline-button" href="/chats">{t('browse.go_to_chats')}</A>
-                    </Empty>
+                    </EmptyState>
                 </Match>
                 <Match when={days().length}>
                     <For each={days()}>
@@ -372,15 +373,3 @@ function PageHead(props: { title: string; blurb: string; note?: string }) {
     )
 }
 
-/** A list with nothing in it: its icon on a disc, a line, and the way on. */
-function Empty(props: { icon: IconData; text: string; children?: JSX.Element }) {
-    return (
-        <div class="empty-state">
-            <span class="empty-disc">
-                <Icon icon={props.icon} size={28} />
-            </span>
-            <p>{props.text}</p>
-            <Show when={props.children}>{props.children}</Show>
-        </div>
-    )
-}

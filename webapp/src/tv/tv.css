@@ -532,6 +532,12 @@ html[data-form=tv] .card-format { font-size: calc(var(--dp) * 14); line-height: 
 html[data-form=tv] .keep-place-text h2 { font-size: calc(var(--dp) * 20); line-height: calc(var(--dp) * 26); }
 html[data-form=tv] .keep-place-text p { font-size: calc(var(--dp) * 14); line-height: calc(var(--dp) * 20); }
 html[data-form=tv] .history-tab { font-size: calc(var(--dp) * 14); line-height: calc(var(--dp) * 20); }
-html[data-form=tv] .empty-state p { max-width: calc(var(--dp) * 420); font-size: calc(var(--dp) * 16); line-height: calc(var(--dp) * 24); }
-html[data-form=tv] .downloads-card-title { font-size: calc(var(--dp) * 20); line-height: calc(var(--dp) * 28); }
-html[data-form=tv] .empty-state .button { font-size: calc(var(--dp) * 16); }
+html[data-form=tv] .empty-state { gap: calc(var(--dp) * 8); padding-block: calc(var(--dp) * 32); }
+html[data-form=tv] .empty-disc { inline-size: calc(var(--dp) * 72); block-size: calc(var(--dp) * 72); margin-block-end: calc(var(--dp) * 8); }
+html[data-form=tv] .empty-title { max-inline-size: calc(var(--dp) * 480); font-size: calc(var(--dp) * 20); line-height: calc(var(--dp) * 28); }
+html[data-form=tv] .empty-detail { max-inline-size: calc(var(--dp) * 480); font-size: calc(var(--dp) * 16); line-height: calc(var(--dp) * 24); }
+html[data-form=tv] .empty-actions { gap: calc(var(--dp) * 12) calc(var(--dp) * 16); margin-block-start: calc(var(--dp) * 16); }
+html[data-form=tv] .empty-actions .link { margin-inline-start: 0; align-self: auto; }
+html[data-form=tv] .empty-actions .button { font-size: calc(var(--dp) * 16); }
+/* The remote's place on an outline button is the fill (the primary one is already the accent, and grows). */
+html[data-form=tv][data-tv-keys] .empty-actions .outline-button:focus { outline: none; background: var(--focus-fill); color: var(--on-focus-fill); border-color: transparent; }

@@ -566,6 +566,7 @@ export const PAGE_STRINGS = [
     'search.field_hint',
     'search.none',
     'search.none_added',
+    'search.none_detail',
     'search.other_chats',
     'search.progress',
     'search.slow_chats',

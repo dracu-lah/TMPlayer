@@ -6,6 +6,7 @@
 // `password` (signed out, the QR code is taken at once and the account asks its two-step password),
 // `huge` (a very large account for e2e/scale.spec.ts, described below the dialogs),
 // `forums` (three forum chats with topics, for e2e/search-topics.spec.ts, described below the dialogs),
+// `strictsearch` (a chat's own search keeps only the videos whose file name has the words, so a search in the added chats can find nothing: e2e/empty-states.spec.ts),
 // `versions` (episode 1 of Test Shows in 1080p and 720p, for e2e/episode-versions.spec.ts),
 // `hinted` (Test Shows is named for a language: "Test Shows Malayalam", for the chat language hints of e2e/posters.spec.ts).
 // Read live, so a test can change them while the page runs (the cookie is read again): `stall` (a
@@ -590,7 +591,11 @@ export class TelegramClient {
             const next = from + p.limit < places.length ? from + p.limit : undefined
             return Object.assign(places.slice(from, from + p.limit).map((k) => hugeMsg(chat, k)), { total: places.length, next })
         }
-        const all = (messages.get(p.chatId) ?? []).filter((m) => m.isVideo === wantVideo && (!p.threadId || m.topic === p.threadId)).sort((a, b) => b.id - a.id)
+        // `strictsearch`: a chat's own search keeps only the videos whose file name has the words (as Telegram's does), so a search can find nothing in the added chats.
+        const words = flags.has('strictsearch') ? (p.query ?? '').toLowerCase() : ''
+        const all = (messages.get(p.chatId) ?? [])
+            .filter((m) => m.isVideo === wantVideo && (!p.threadId || m.topic === p.threadId) && (!words || m.media.fileName.toLowerCase().includes(words)))
+            .sort((a, b) => b.id - a.id)
         const from = p.offset ?? 0
         const page = Object.assign(all.slice(from, from + p.limit), { total: all.length, next: from + p.limit < all.length ? from + p.limit : undefined })
         return page
