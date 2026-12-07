@@ -126,13 +126,43 @@ class TabletPlayerControlsTest {
         assertEquals(View.GONE, slot.visibility)
     }
 
+    /** The whole table: a television and a shared window never; a large screen only from Android 16. */
     @Test
-    fun honouredOnlyOnAPhoneOutsideMultiWindow() {
-        assertTrue(ScreenOrientation.honoured(tv = false, smallestWidthDp = 411, multiWindow = false))
-        assertFalse(ScreenOrientation.honoured(tv = false, smallestWidthDp = 411, multiWindow = true))
-        assertFalse(ScreenOrientation.honoured(tv = false, smallestWidthDp = 600, multiWindow = false))
-        assertFalse(ScreenOrientation.honoured(tv = false, smallestWidthDp = 841, multiWindow = false))
-        assertFalse(ScreenOrientation.honoured(tv = true, smallestWidthDp = 360, multiWindow = false))
+    fun honouredTruthTable() {
+        for (sdk in listOf(33, 35, 36, 37)) {
+            for (sw in listOf(411, 599, 600, 800)) {
+                val large = sw >= 600
+                val expected = !(large && sdk >= 36)
+                assertEquals("sw$sw sdk$sdk", expected, ScreenOrientation.honoured(tv = false, smallestWidthDp = sw, multiWindow = false, sdk = sdk))
+                assertFalse("multi sw$sw sdk$sdk", ScreenOrientation.honoured(tv = false, smallestWidthDp = sw, multiWindow = true, sdk = sdk))
+                assertFalse("tv sw$sw sdk$sdk", ScreenOrientation.honoured(tv = true, smallestWidthDp = sw, multiWindow = false, sdk = sdk))
+            }
+        }
+    }
+
+    private fun rotateShown(smallestWidthDp: Int, sdk: Int): Boolean {
+        val s = open()
+        val slot = s.root.findViewById<View>(R.id.control_rotate).parent as View
+        s.controls.setRotateAvailable(ScreenOrientation.honoured(tv = false, smallestWidthDp = smallestWidthDp, multiWindow = false, sdk = sdk))
+        return slot.visibility == View.VISIBLE
+    }
+
+    @Test
+    @Config(sdk = [35], qualifiers = "w1280dp-h800dp-land-night-xhdpi")
+    fun theRotateButtonShowsOnATabletBeforeAndroid16() {
+        assertTrue(rotateShown(smallestWidthDp = 800, sdk = android.os.Build.VERSION.SDK_INT))
+    }
+
+    @Test
+    @Config(sdk = [36], qualifiers = "w1280dp-h800dp-land-night-xhdpi")
+    fun theRotateButtonHidesOnATabletFromAndroid16() {
+        assertFalse(rotateShown(smallestWidthDp = 800, sdk = android.os.Build.VERSION.SDK_INT))
+    }
+
+    @Test
+    @Config(sdk = [35, 36], qualifiers = "w411dp-h891dp-port-night-xhdpi")
+    fun theRotateButtonShowsOnAPhoneAtEveryLevel() {
+        assertTrue(rotateShown(smallestWidthDp = 411, sdk = android.os.Build.VERSION.SDK_INT))
     }
 
     @Test

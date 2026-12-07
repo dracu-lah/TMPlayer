@@ -48,16 +48,21 @@ enum class ScreenOrientation(val requested: Int) {
         val DEFAULT = Landscape
 
         /**
-         * Whether Android does what an app asks for here (WP-37). Not on a television; not on a
-         * tablet or an unfolded foldable (smallest width 600 dp and up: Android 12L ignores the
-         * request in a window shared with another app, and Android 16 on any large screen for an
-         * app that targets it); not in a window shared with another app. Where it is not honoured
-         * the rotate button is hidden and the player follows the device ([Follow]).
+         * Whether Android does what an app asks for here (WP-37). Not on a television; not in a
+         * window shared with another app (that covers Android 12L, which ignores the request there
+         * on a large screen); not on a large screen (smallest width 600 dp and up, a tablet or an
+         * unfolded foldable) from Android 16 ([ANDROID_16_SDK]) for an app that targets it, which
+         * this one does. On Android 13 to 15 a tablet in a full window honours it, so the button
+         * stays. Where it is not honoured the rotate button is hidden and the player follows the
+         * device ([Follow]).
          */
-        fun honoured(tv: Boolean, smallestWidthDp: Int, multiWindow: Boolean): Boolean =
-            !tv && !multiWindow && smallestWidthDp < LARGE_SCREEN_DP
+        fun honoured(tv: Boolean, smallestWidthDp: Int, multiWindow: Boolean, sdk: Int): Boolean =
+            !tv && !multiWindow && !(smallestWidthDp >= LARGE_SCREEN_DP && sdk >= ANDROID_16_SDK)
 
         /** Smallest width from which Android treats a screen as a large one. */
         const val LARGE_SCREEN_DP = 600
+
+        /** Android 16 (API 36), the first release that ignores an app's orientation request on a large screen. */
+        const val ANDROID_16_SDK = 36
     }
 }
