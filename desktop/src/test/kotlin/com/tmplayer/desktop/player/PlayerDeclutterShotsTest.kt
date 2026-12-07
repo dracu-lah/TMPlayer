@@ -11,6 +11,7 @@ import androidx.compose.ui.unit.Density
 import androidx.compose.ui.use
 import com.tmplayer.data.MediaItem
 import org.jetbrains.skia.EncodedImageFormat
+import com.tmplayer.desktop.assumeShots
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
@@ -56,6 +57,7 @@ class PlayerDeclutterShotsTest {
 
     @Test
     fun shots() {
+        assumeShots()
         shot("bar") { overlay(null) }
         shot("menu-main") { overlay(MenuAt(MenuPage.Main, MenuAt.Anchor.Overflow)) }
         shot("menu-options") { overlay(MenuAt(MenuPage.Options, MenuAt.Anchor.Overflow)) }
