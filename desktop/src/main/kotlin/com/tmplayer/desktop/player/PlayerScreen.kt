@@ -1910,9 +1910,28 @@ private class PlayerSession(
         add("TDLib" to (tdlibVersion ?: if (item.chatId != 0L) s.playerDetailsUnknown else s.playerDetailsNotUsed))
     }
 
+    /**
+     * The nudge at [com.tmplayer.data.OpeningStall.NUDGE_MS]: the connections reopened and this
+     * file's stalled download dropped, so the stream's next wait asks TDLib afresh (the phone's
+     * since 2026-11-07; the desktop passed no file, and a dead "active" download held it for good).
+     */
+    fun nudgeStream() = com.tmplayer.data.Td.nudgeForStream(current.playingFileId)
+
+    /**
+     * The connections reopened and the stalled download dropped, and only then [then]: opened
+     * first, the stream would take the dead download for a running one and never ask for the bytes.
+     */
+    private fun reopenThen(then: () -> Unit) {
+        val fileId = current.playingFileId
+        scope.launch {
+            val _ = runCatching { com.tmplayer.data.Td.retryConnecting() }
+            val _ = runCatching { com.tmplayer.data.Td.dropStalledDownload(fileId) }
+            then()
+        }
+    }
+
     fun retryOpening() {
-        scope.launch { val _ = runCatching { com.tmplayer.data.Td.retryConnecting() } }
-        attempt++
+        reopenThen { attempt++ }
         refocus()
     }
 
@@ -1935,9 +1954,10 @@ private class PlayerSession(
     }
 
     fun retryStall() {
-        // The connections reopened and the stream asked for again from where it stands.
-        scope.launch { val _ = runCatching { com.tmplayer.data.Td.retryConnecting() } }
-        engine.seekToExact(liveStatus.value.positionMs)
+        // The connections reopened, the stalled download dropped, and the stream asked for again
+        // from where it stands.
+        val at = liveStatus.value.positionMs
+        reopenThen { engine.seekToExact(at) }
         refocus()
     }
 
@@ -2222,6 +2242,7 @@ private class PlayerSession(
             startMs = openingStartMs,
             // What the opening measures: mpv's reads, whether it has opened, its cache ahead.
             signals = { p.openingSignals() },
+            onNudge = { p.nudgeStream() },
         )
 
         // A stall while playing that runs on says why, with the opening's three ways on.
@@ -2238,6 +2259,7 @@ private class PlayerSession(
             },
             onBack = onBack,
             lighter = lighterAction,
+            onNudge = { p.nudgeStream() },
         )
 
         StatusSheet(

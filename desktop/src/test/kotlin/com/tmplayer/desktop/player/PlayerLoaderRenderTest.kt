@@ -105,6 +105,7 @@ class PlayerLoaderRenderTest {
                             onRetry = {},
                             onDownloadFirst = {},
                             stalledOverride = true,
+                            onNudge = {},
                         )
                     }
                 }
