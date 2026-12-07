@@ -25,6 +25,11 @@ import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
+import android.content.Intent
+import android.content.pm.ActivityInfo
+import android.content.pm.ResolveInfo
+import androidx.compose.ui.test.performClick
+import org.robolectric.Shadows.shadowOf
 
 /**
  * The Storage location row on a television (HX57), by remote alone: the row takes the remote, OK
@@ -83,5 +88,45 @@ class DownloadLocationFocusTest {
 
         // The row kept the remote under the list, so the press that closes it lands back on the row.
         rule.onNode(hasText("Storage location") and hasClickAction()).assertIsFocused()
+    }
+
+    // Moved from DownloadLocationPhoneTest: same tests, same assertions.
+    /**
+     * The Storage location list on a phone (HX57): "Other folder" is offered where the system's folder
+     * picker exists, with its detail line, and left out where it does not.
+     */
+
+    private fun open() {
+        FormFactor.override(false)
+        rule.setContent {
+            TmMaterialTheme(dark = true) { Column(androidx.compose.ui.Modifier.fillMaxSize()) { DownloadLocationRow(onMoved = {}) } }
+        }
+        rule.onNodeWithText("Storage location").performClick()
+        rule.waitForIdle()
+    }
+
+    @Test
+    @Config(sdk = [35], qualifiers = "w411dp-h891dp-port-night-xhdpi")
+    fun `other folder is offered when the system has a folder picker`() {
+        val picker = Intent(Intent.ACTION_OPEN_DOCUMENT_TREE)
+        shadowOf(rule.activity.packageManager).addResolveInfoForIntent(
+            picker,
+            ResolveInfo().apply { activityInfo = ActivityInfo().apply { packageName = "com.android.documentsui"; name = "Picker" } },
+        )
+
+        open()
+
+        rule.onAllNodesWithText("Other folder").assertCountEquals(1)
+        rule.onAllNodesWithText("Pick or create a folder, such as Download/TMPlayer").assertCountEquals(1)
+        rule.onAllNodesWithText("Internal storage").assertCountEquals(2)
+    }
+
+    @Test
+    @Config(sdk = [35], qualifiers = "w411dp-h891dp-port-night-xhdpi")
+    fun `other folder is left out when nothing can pick a folder`() {
+        open()
+
+        rule.onAllNodesWithText("Other folder").assertCountEquals(0)
+        rule.onAllNodesWithText("Internal storage").assertCountEquals(2)
     }
 }
