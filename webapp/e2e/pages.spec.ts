@@ -181,8 +181,9 @@ test.describe('Continue watching', () => {
             await expect(card).toBeVisible()
             await expect(card.locator('.tile-badge')).toHaveText('18m left')
             await expect(card.locator('.pill-progress')).toBeVisible()
-            // The name is the apps' continueCardTitle: the episode, then the show.
-            await expect(card.locator('.continue-name')).toHaveText('S1 E1  ·  Harbour Notes'.replace(/ {2}/g, ' '))
+            // An episode is a card for its show (HX109): the show's name under it, "S1 E1" first on the facts line.
+            await expect(card.locator('.continue-name')).toHaveText('Harbour Notes')
+            await expect(card.locator('.card-facts')).toContainText(/^S1 E1/)
             const art = await card.locator('.continue-art').boundingBox()
             expect(Math.round((art!.width / art!.height) * 100)).toBe(178)
             // It plays at once.
