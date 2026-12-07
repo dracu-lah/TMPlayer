@@ -384,6 +384,7 @@
     "add_broken": "Something answered at {address}, but it isn't a TV TMPlayer can cast to. Check the address, or paste the TV's description link.",
     "add_confirm": "Add TV",
     "add_entry": "Add a TV by its address",
+    "add_error_blocked": "This device didn't let TMPlayer connect to {address}. Allow TMPlayer access to devices on your local network, or turn off a firewall app that blocks it, then try again.",
     "add_error_invalid": "That isn't an address. Type the TV's IP address, like 192.168.1.20, or its description link.",
     "add_error_name": "Use the TV's IP address, like 192.168.1.20, not a name.",
     "add_error_public": "That address isn't on your home network. TMPlayer only talks to TVs on this network.",

@@ -2,10 +2,7 @@ package com.tmplayer.cast.dlna
 
 import com.tmplayer.platform.Logger
 import org.w3c.dom.Element
-import java.io.ByteArrayOutputStream
 import java.io.IOException
-import java.net.HttpURLConnection
-import java.net.URL
 
 /** What one SOAP call came to. */
 sealed interface SoapResult {
@@ -87,9 +84,9 @@ fun interface SoapTransport {
 }
 
 /**
- * The HTTP side of [Soap]: a POST with short timeouts to a control URL, no redirects (a TV that
- * answers a redirect is sending the call somewhere TMPlayer did not choose), and a body cap on
- * what is read back. Never throws: every failure is a [SoapResult.Failed].
+ * The HTTP side of [Soap]: a POST over [LanHttp] (a LAN address only) with short timeouts to a
+ * control URL, no redirects (a TV that answers a redirect is sending the call somewhere TMPlayer
+ * did not choose), and a body cap on what is read back. Never throws: every failure is a [SoapResult.Failed].
  */
 class SoapClient(
     private val timeoutMs: Int = 5_000,
@@ -106,60 +103,41 @@ class SoapClient(
         } catch (e: IllegalArgumentException) {
             return SoapResult.Failed(e.message ?: "bad call")
         }
-        var connection: HttpURLConnection? = null
         return try {
-            connection = (URL(service.controlUrl).openConnection() as HttpURLConnection).apply {
-                requestMethod = "POST"
-                connectTimeout = timeoutMs
-                readTimeout = timeoutMs
-                instanceFollowRedirects = false
-                useCaches = false
-                doOutput = true
-                setFixedLengthStreamingMode(payload.size)
-                setRequestProperty("Content-Type", "text/xml; charset=\"utf-8\"")
-                setRequestProperty("SOAPAction", Soap.actionHeader(service.type, action))
-                setRequestProperty("User-Agent", Ssdp.USER_AGENT)
-                setRequestProperty("Connection", "close")
-            }
-            connection.outputStream.use { it.write(payload) }
-            val status = connection.responseCode
-            val stream = if (status in 200..299) connection.inputStream else connection.errorStream
-            val body = stream?.use { readCapped(it, connection.contentType) }
+            val answer = LanHttp.exchange(
+                url = service.controlUrl,
+                method = "POST",
+                headers = listOf(
+                    "Content-Type" to "text/xml; charset=\"utf-8\"",
+                    "SOAPAction" to Soap.actionHeader(service.type, action),
+                    "User-Agent" to Ssdp.USER_AGENT,
+                    "Connection" to "close",
+                ),
+                body = payload,
+                timeoutMs = timeoutMs,
+                maxBody = Xml.SOAP_MAX,
+            )
+            val body = Xml.decode(answer.body, answer.header("Content-Type"))
             val _ = trace?.let { hear ->
-                val headers = connection.headerFields.entries.filter { it.key != null }.joinToString("\n") { "${it.key}: ${it.value.joinToString(", ")}" }
-                runCatching { hear(service.controlUrl, request(service, action, payload), status, "${connection.getHeaderField(0)}\n$headers\n\n${body.orEmpty()}") }
+                val headers = answer.headers.joinToString("\n") { "${it.first}: ${it.second}" }
+                runCatching { hear(service.controlUrl, request(service, action, payload), answer.status, "${answer.statusLine}\n$headers\n\n$body") }
             }
-            Soap.parse(status, body)
-        } catch (e: TooBig) {
+            Soap.parse(answer.status, body)
+        } catch (e: LanHttp.TooBig) {
             SoapResult.Failed("The answer was too large")
         } catch (e: IOException) {
-            Logger.i(TAG, "$action failed: ${e.message}")
+            Logger.i(TAG, "$action failed: ${e.javaClass.simpleName}: ${e.message}")
             val _ = trace?.let { hear -> runCatching { hear(service.controlUrl, request(service, action, payload), -1, "No answer: ${e.message}") } }
             SoapResult.Failed(e.message ?: "No answer")
         } catch (e: Exception) {
+            Logger.i(TAG, "$action failed: ${e.javaClass.simpleName}: ${e.message}")
             SoapResult.Failed(e.message ?: "Bad call")
-        } finally {
-            connection?.disconnect()
         }
     }
 
     private fun request(service: DlnaService, action: String, payload: ByteArray): String =
         "POST ${service.controlUrl} HTTP/1.1\nContent-Type: text/xml; charset=\"utf-8\"\nSOAPAction: ${Soap.actionHeader(service.type, action)}\n" +
             "User-Agent: ${Ssdp.USER_AGENT}\nConnection: close\nContent-Length: ${payload.size}\n\n${String(payload, Charsets.UTF_8)}"
-
-    private class TooBig : IOException()
-
-    private fun readCapped(input: java.io.InputStream, contentType: String?): String {
-        val out = ByteArrayOutputStream()
-        val buffer = ByteArray(8 * 1024)
-        while (true) {
-            val n = input.read(buffer)
-            if (n < 0) break
-            out.write(buffer, 0, n)
-            if (out.size() > Xml.SOAP_MAX) throw TooBig()
-        }
-        return Xml.decode(out.toByteArray(), contentType)
-    }
 
     private companion object {
         const val TAG = "DlnaSoap"

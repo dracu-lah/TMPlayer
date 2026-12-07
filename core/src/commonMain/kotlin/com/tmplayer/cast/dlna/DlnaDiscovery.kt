@@ -3,10 +3,8 @@ package com.tmplayer.cast.dlna
 import com.tmplayer.cast.CastServer
 import com.tmplayer.cast.LanAddress
 import com.tmplayer.platform.Logger
-import java.io.ByteArrayOutputStream
 import java.net.DatagramPacket
 import java.net.DatagramSocket
-import java.net.HttpURLConnection
 import java.net.Inet4Address
 import java.net.InetAddress
 import java.net.InetSocketAddress
@@ -86,6 +84,12 @@ class DlnaDiscovery(
 
         /** Nothing: refused, timed out, cut, or not HTTP at all. */
         data object Failed : Fetch
+
+        /**
+         * This device would not let the connection out: the cleartext policy, a missing local network
+         * permission, a firewall app. The TV was never reached, so "nothing answered" would mislead.
+         */
+        data object Blocked : Fetch
 
         /** More than [Xml.DESCRIPTION_MAX]. */
         data object TooBig : Fetch
@@ -372,36 +376,31 @@ class DlnaDiscovery(
         /** The description at [location] as text, or null for any failure; capped at [Xml.DESCRIPTION_MAX]. */
         fun fetchDescription(location: String, timeoutMs: Int): String? = (fetch(location, timeoutMs) as? Fetch.Text)?.text
 
-        /** One GET, never following a redirect (it could lead off the LAN), capped at [Xml.DESCRIPTION_MAX]. Never throws. */
-        fun fetch(location: String, timeoutMs: Int): Fetch {
-            var connection: HttpURLConnection? = null
-            return try {
-                connection = (URL(location).openConnection() as HttpURLConnection).apply {
-                    connectTimeout = timeoutMs
-                    readTimeout = timeoutMs
-                    instanceFollowRedirects = false
-                    useCaches = false
-                    setRequestProperty("User-Agent", Ssdp.USER_AGENT)
-                    setRequestProperty("Connection", "close")
-                }
-                val code = connection.responseCode
-                if (code != 200) return Fetch.Status(code)
-                val out = ByteArrayOutputStream()
-                val buffer = ByteArray(8 * 1024)
-                connection.inputStream.use { input ->
-                    while (true) {
-                        val n = input.read(buffer)
-                        if (n < 0) break
-                        out.write(buffer, 0, n)
-                        if (out.size() > Xml.DESCRIPTION_MAX) return Fetch.TooBig
-                    }
-                }
-                Fetch.Text(Xml.decode(out.toByteArray(), connection.contentType))
-            } catch (e: Exception) {
-                Fetch.Failed
-            } finally {
-                connection?.disconnect()
-            }
+        /**
+         * One GET over [LanHttp] (a LAN address only, never following a redirect: it could lead off
+         * the LAN), capped at [Xml.DESCRIPTION_MAX]. Never throws.
+         */
+        fun fetch(location: String, timeoutMs: Int): Fetch = try {
+            val answer = LanHttp.exchange(
+                url = location,
+                method = "GET",
+                headers = listOf("User-Agent" to Ssdp.USER_AGENT, "Connection" to "close"),
+                body = null,
+                timeoutMs = timeoutMs,
+                maxBody = Xml.DESCRIPTION_MAX,
+            )
+            if (answer.status != 200) Fetch.Status(answer.status) else Fetch.Text(Xml.decode(answer.body, answer.header("Content-Type")))
+        } catch (e: LanHttp.TooBig) {
+            Fetch.TooBig
+        } catch (e: Exception) {
+            failed(e)
+        }
+
+        /** [e] as a [Fetch]: [Fetch.Blocked] when the device refused it ([LanHttp.isBlocked]), else [Fetch.Failed]. Logged either way. */
+        fun failed(e: Throwable): Fetch {
+            val blocked = LanHttp.isBlocked(e)
+            Logger.i(TAG, "Description fetch ${if (blocked) "blocked" else "failed"}: ${e.javaClass.simpleName}: ${e.message?.take(160)}")
+            return if (blocked) Fetch.Blocked else Fetch.Failed
         }
     }
 }

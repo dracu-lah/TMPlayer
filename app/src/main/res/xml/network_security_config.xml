@@ -1,0 +1,20 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  Plain http is refused for every client that asks Android (HttpURLConnection, OkHttp, Media3's
+  http source), on every version that reads this file (7 and later), so a stray http link (an update
+  asset, a subtitle site) is never fetched in clear (security audit L9).
+
+  Two exceptions, both on the device itself: 127.0.0.1 and localhost, where the loopback stream
+  (LoopbackStream) and a SubMaker the viewer runs on the same device answer.
+
+  Casting to a TV over DLNA does not go through this policy: a TV is on a private address the policy
+  cannot name (no ranges), so its description and SOAP calls use LanHttp, a socket client of its own
+  that sends only to an http link whose host is an IPv4 address on the local network.
+-->
+<network-security-config>
+    <base-config cleartextTrafficPermitted="false" />
+    <domain-config cleartextTrafficPermitted="true">
+        <domain includeSubdomains="false">127.0.0.1</domain>
+        <domain includeSubdomains="false">localhost</domain>
+    </domain-config>
+</network-security-config>

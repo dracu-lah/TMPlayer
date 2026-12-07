@@ -144,6 +144,9 @@ object UpdateFeed {
         return answer.body
     }
 
+    /** An asset link this updater fetches: https, with a host. */
+    internal fun isHttps(url: String): Boolean = url.startsWith("https://", ignoreCase = true) && url.length > "https://".length
+
     /** `latest.json`, schema 1. Null when it is not that. */
     fun parseFeed(json: String): Release? = runCatching {
         val root = JSONObject(json)
@@ -154,7 +157,9 @@ object UpdateFeed {
             val list = root.optJSONObject("assets") ?: return@buildMap
             for (key in list.keys()) {
                 val asset = list.optJSONObject(key) ?: continue
-                val url = asset.optString("url").takeIf { it.isNotBlank() } ?: continue
+                // https only: an http asset would come down in clear on an Android 6 TV, which reads no
+                // network security config (security audit L9). The signer check still guards the APK.
+                val url = asset.optString("url").takeIf { isHttps(it) } ?: continue
                 put(
                     key,
                     ReleaseAsset(
@@ -210,7 +215,7 @@ object UpdateFeed {
             val list = root.optJSONArray("assets") ?: return@buildMap
             for (i in 0 until list.length()) {
                 val asset = list.optJSONObject(i) ?: continue
-                val url = asset.optString("browser_download_url").takeIf { it.isNotBlank() } ?: continue
+                val url = asset.optString("browser_download_url").takeIf { isHttps(it) } ?: continue
                 // "starter" while it is still being uploaded; older answers leave the field out.
                 if (asset.optString("state", "uploaded") != "uploaded") continue
                 val name = asset.optString("name").ifBlank { url.substringAfterLast('/') }

@@ -58,6 +58,21 @@ class UpdateFeedTest {
     }
 
     @Test
+    fun `an asset that is not https is left out (security audit L9)`() {
+        val plain = feed.replace("https://x/TMPlayer-1.20.0-universal.apk", "http://x/TMPlayer-1.20.0-universal.apk")
+        val release = UpdateFeed.parseFeed(plain)!!
+        assertNull(release.assets["android-universal"])
+        assertTrue(release.assets.containsKey("android-armeabi-v7a"))
+        val github = """{"tag_name":"v2.0.1","assets":[
+            {"name":"tmplayer_2.0.1_amd64.deb","browser_download_url":"http://github.com/d/r/releases/download/v2.0.1/tmplayer_2.0.1_amd64.deb"},
+            {"name":"TMPlayer-2.0.1-windows-x64.msi","browser_download_url":"ftp://x/TMPlayer-2.0.1-windows-x64.msi"},
+            {"name":"SHA256SUMS-2.0.1.txt","browser_download_url":"https://"}]}"""
+        val r = UpdateFeed.parseGitHub(github)!!
+        assertTrue(r.assets.isEmpty())
+        assertNull(r.checksumsUrl)
+    }
+
+    @Test
     fun `a feed of another schema or with no version is not read`() {
         assertNull(UpdateFeed.parseFeed(feed.replace("\"schema\": 1", "\"schema\": 2")))
         assertNull(UpdateFeed.parseFeed("""{"schema":1,"assets":{}}"""))
