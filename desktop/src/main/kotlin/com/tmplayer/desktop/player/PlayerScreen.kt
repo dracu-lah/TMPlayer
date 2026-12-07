@@ -647,7 +647,6 @@ private class PlayerSession(
     lateinit var qualities: List<com.tmplayer.data.TelegramQuality>
     var storyboard: DesktopStoryboard? = null
     var frameSource: FrameSource? = null
-    lateinit var seekCover: SeekCover
     lateinit var downloadedState: androidx.compose.runtime.State<Float?>
     val downloaded get() = downloadedState.value
     lateinit var savableState: androidx.compose.runtime.State<Boolean>
@@ -2079,7 +2078,6 @@ private class PlayerSession(
             LocalChatSubtitles provides chatHits,
             LocalStoryboard provides storyboard,
             LocalFrameSource provides frameSource,
-            LocalSeekCover provides seekCover,
         ) { PlayerOverlay(
             visible = showControls,
             status = status,
@@ -2548,16 +2546,59 @@ private fun PlayerSession.Gather() {
     LaunchedEffect(storyboard) { runCatching { storyboard?.warm() }.onFailure { if (it is kotlinx.coroutines.CancellationException) throw it } }
     // The video's own frames for the hover where the storyboard has none: a second decoder over
     // what is on the disk (see [PlaybackEngine.previewFrame]).
+    // Whether Telegram says this video may be saved: until it has, and for a protected chat or
+    // message, our own storyboard keeps its frames in memory only (TP1).
+    val maySave by androidx.compose.runtime.produceState<Boolean?>(null, current.item.chatId, current.item.messageId) {
+        value = if (!current.item.canBeSaved || !hasMessage(current.item) || !current.fromTelegram) {
+            false
+        } else {
+            try {
+                com.tmplayer.data.Td.awaitAuthorizedSession()
+                com.tmplayer.data.Td.maySave(current.item.chatId, current.item.messageId)
+            } catch (e: kotlinx.coroutines.CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                false
+            }
+        }
+        // Protected since its frames were kept (a chat can turn it on later): they go.
+        if (value == false && hasMessage(current.item)) {
+            kotlinx.coroutines.withContext(Dispatchers.IO) {
+                val _ = runCatching { com.tmplayer.data.PreviewStore.forgetMessages(current.item.chatId, listOf(current.item.messageId)) }
+            }
+        }
+    }
+    val maySaveNow by rememberUpdatedState(maySave)
     frameSource = remember(current.item.id, scrubPictures) {
         if (!scrubPictures) {
             null
         } else {
-            FrameSource(durationMs = { engine.state.value.durationMs.takeIf { it > 0 } ?: current.item.durationSec * 1000L }) { at ->
+            FrameSource(
+                durationMs = { engine.state.value.durationMs.takeIf { it > 0 } ?: current.item.durationSec * 1000L },
+                // Our own storyboard on the disk, per video (TP1): not for a video joined from pieces.
+                videoKey = { com.tmplayer.data.PreviewStore.keyIfSavable(maySaveNow, current.item.isJoined, current.item.chatId, current.item.messageId, current.item.sizeBytes) },
+            ) { at ->
                 engine.previewFrame(at, FRAME_WIDTH_PX, FRAME_HEIGHT_PX)
             }
         }
     }
-    seekCover = remember(current.item.id) { SeekCover(current.item.thumbnailFileId, current.item.miniThumbnail) }
+    // Our own storyboard (TP1): while the video plays, one more frame every few seconds from what
+    // the demuxer already holds, about one every ten seconds of it. Never a byte fetched for it.
+    LaunchedEffect(frameSource) {
+        val frames = frameSource ?: return@LaunchedEffect
+        while (true) {
+            delay(com.tmplayer.data.PreviewFrames.BUILD_EVERY_MS)
+            val now = engine.state.value
+            if (!now.playing || now.buffering || now.seekPending || now.durationMs <= 0) continue
+            try {
+                frames.build(now.positionMs, now.bufferedMs)
+            } catch (e: kotlinx.coroutines.CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                com.tmplayer.platform.Logger.w("SeekFrames", "Own storyboard frame not made: ${e.message}")
+            }
+        }
+    }
     // The files are looked for the first time the menu opens on Subtitles or the main page that leads there.
     val subtitleMenuOpen = menu?.page == MenuPage.Subtitles || menu?.page == MenuPage.Main
     LaunchedEffect(subtitleMenuOpen, current.item.chatId, current.item.messageId) {

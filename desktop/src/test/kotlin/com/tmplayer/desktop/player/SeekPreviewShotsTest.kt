@@ -26,9 +26,10 @@ import org.junit.Test
 import java.io.File
 
 /**
- * The timebar's hover (HX3) drawn at both edges of the bar, narrow and wide, over a dark and a
- * light picture, with the video's own frame, with nothing to show but the time, and with the
- * scrub pictures off. The frames land in build/seek-preview-shots for a look.
+ * The timebar's hover (HX3, TP1) drawn at both edges of the bar, narrow and wide, over a dark and
+ * a light picture, with the video's own frame, with only the nearest real frame (dimmed, with its
+ * hint), with nothing real to show but the time, and with the scrub pictures off. Never a poster.
+ * The frames land in build/seek-preview-shots for a look.
  */
 @OptIn(ExperimentalComposeUiApi::class)
 class SeekPreviewShotsTest {
@@ -60,7 +61,7 @@ class SeekPreviewShotsTest {
         frames: FrameSource? = null,
         board: DesktopStoryboard? = null,
         settleMs: Long = 300,
-    ) {
+    ): Pair<ByteArray, IntArray> {
         var before = ByteArray(0)
         val png = ImageComposeScene(width, 540, Density(1f)) {
             PlayerTheme {
@@ -125,6 +126,61 @@ class SeekPreviewShotsTest {
         assertTrue("$name: card cut at the left, ${box!![0]}", box[0] >= 24 - 2)
         assertTrue("$name: card cut at the right, ${box[2]} of $width", box[2] <= width - 24 + 2)
         File("build/seek-preview-shots").apply { mkdirs() }.resolve("$name.png").writeBytes(png)
+        return png to box
+    }
+
+    /** The mean brightness, 0 to 255, of [box] (left, top, right, bottom) in [png]. */
+    private fun brightness(png: ByteArray, box: IntArray): Double {
+        val bitmap = Bitmap.makeFromImage(org.jetbrains.skia.Image.makeFromEncoded(png))
+        val pixels = bitmap.peekPixels()!!
+        var sum = 0.0
+        var count = 0
+        for (y in box[1]..box[3]) for (x in box[0]..box[2]) {
+            val c = pixels.getColor(x, y)
+            sum += ((c shr 16 and 0xFF) + (c shr 8 and 0xFF) + (c and 0xFF)) / 3.0
+            count++
+        }
+        bitmap.close()
+        return if (count == 0) 0.0 else sum / count
+    }
+
+    /**
+     * No frame of the moment, only our own storyboard's frame from 1:00 on the disk: the card
+     * shows that frame dimmed with its hint, never the poster, and darker than the moment's own.
+     */
+    @Test
+    fun nearestShots() {
+        val dir = java.nio.file.Files.createTempDirectory("tm-seek-near").toFile()
+        com.tmplayer.data.PreviewStore.dir = dir
+        com.tmplayer.data.PreviewStore.resetForTest()
+        try {
+            val key = com.tmplayer.data.PreviewStore.videoKey(1, 4, 734_003_200)!!
+            val jpeg = org.jetbrains.skia.Image.makeFromBitmap(
+                Bitmap().apply {
+                    allocPixels(ImageInfo.makeN32(320, 180, ColorAlphaType.PREMUL))
+                    Canvas(this).apply {
+                        drawPaint(Paint().apply { color = 0xFF2E6F95.toInt() })
+                        drawLine(0f, 180f, 320f, 0f, Paint().apply { color = 0xFFF2D16B.toInt(); strokeWidth = 14f })
+                    }
+                },
+            ).encodeToData(EncodedImageFormat.JPEG, 90)!!.bytes
+            com.tmplayer.data.PreviewStore.keep(key, 60_000, jpeg)
+            val dark = Color(0xFF14181D)
+            for ((w, label) in listOf(480 to "narrow", 1280 to "wide")) {
+                for ((edge, f) in listOf("left" to 0.0f, "mid" to 0.5f, "right" to 1.0f)) {
+                    val near = FrameSource(durationMs = { 2_634_000L }, videoKey = { key }) { null }
+                    val (png, box) = shot("nearest-$label-$edge-dark", w, f, dark, near, settleMs = 600)
+                    val exact = shot("frame-$label-$edge-dark-ref", w, f, dark, FrameSource { frame() }).first
+                    val dim = brightness(png, box)
+                    val full = brightness(exact, box)
+                    assertTrue("nearest-$label-$edge: dimmed ($dim) against the moment's own ($full)", dim < full * 0.85)
+                }
+            }
+        } finally {
+            com.tmplayer.data.PreviewStore.dir = null
+            com.tmplayer.data.PreviewStore.resetForTest()
+            dir.deleteRecursively()
+        }
     }
 
     /** The box (left, top, right, bottom) of the pixels that differ between two frames above row [rows]. */
@@ -160,7 +216,7 @@ class SeekPreviewShotsTest {
         for ((w, label) in listOf(480 to "narrow", 1280 to "wide")) {
             for ((edge, f) in listOf("left" to 0.0f, "right" to 1.0f)) {
                 shot("frame-$label-$edge-dark", w, f, dark, FrameSource { frame() })
-                shot("fallback-$label-$edge-dark", w, f, dark, FrameSource { null }, settleMs = 1_800)
+                shot("time-card-$label-$edge-dark", w, f, dark, FrameSource { null }, settleMs = 1_800)
                 shot("time-only-$label-$edge-dark", w, f, dark, null)
             }
         }

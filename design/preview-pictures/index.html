@@ -1,0 +1,59 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Preview pictures</title>
+<style>
+  :root { color-scheme: dark; }
+  body { font: 15px/1.5 system-ui, sans-serif; margin: 24px 16px; background: #101114; color: #e8e8ea; }
+  h1 { font-size: 22px; } h2 { font-size: 17px; margin-top: 32px; }
+  p, li { max-width: 72ch; color: #b7b8bd; }
+  .row { display: flex; flex-wrap: wrap; gap: 12px; align-items: flex-start; }
+  figure { margin: 0; border: 1px solid #2a2c33; border-radius: 12px; overflow: hidden; background: #000; max-width: 100%; }
+  figcaption { padding: 6px 10px; font-size: 13px; color: #b7b8bd; }
+  img { display: block; max-width: 100%; height: auto; }
+  .phone img { width: 220px; }
+  .tv img, .desktop img { width: 480px; }
+</style>
+</head>
+<body>
+<h1>Preview pictures on the seek bar (TP1, 2026-12-08)</h1>
+<p>The card over the seek bar shows only real frames of the video, in this order: Telegram's storyboard tile for the moment, a frame decoded from the bytes already downloaded or cached (phone, tablet, desktop; never a television, never a device short of memory), and our own storyboard built while the video plays (one frame about every 10 s of the downloaded part, kept in memory and in a 20 MB disk cache per profile).</p>
+<ul>
+  <li><b>Frame of the moment:</b> the picture at full strength with the time in a chip at its foot.</li>
+  <li><b>Nearest frame:</b> no frame is of the moment, so the nearest real one shows at half strength with a small hint of its own time ("&#8776; 1:00").</li>
+  <li><b>Time only:</b> no real frame at all: the time large on a plain cover. Telegram's poster is never shown on the card.</li>
+</ul>
+<p>Stand-in frames: a blue field with a yellow diagonal. The shots come from <code>PlayerFeedbackTest</code> (Android, Robolectric) and <code>SeekPreviewShotsTest</code> (desktop).</p>
+
+<h2>Phone (411 x 891 dp)</h2>
+<div class="row phone">
+  <figure><img src="phone-frame.png" alt="Phone: frame of the moment"><figcaption>Frame of the moment</figcaption></figure>
+  <figure><img src="phone-nearest.png" alt="Phone: nearest frame dimmed with hint"><figcaption>Nearest frame, dimmed, hint</figcaption></figure>
+  <figure><img src="phone-time-only.png" alt="Phone: time only"><figcaption>Time only</figcaption></figure>
+</div>
+<div class="row phone" style="margin-top:12px">
+  <figure><img src="phone-nearest-start.png" alt="Phone: nearest frame at the very start"><figcaption>Nearest, very start</figcaption></figure>
+  <figure><img src="phone-nearest-end.png" alt="Phone: nearest frame at the very end"><figcaption>Nearest, very end</figcaption></figure>
+</div>
+
+<h2>Television (960 x 540 dp)</h2>
+<div class="row tv">
+  <figure><img src="tv-frame.png" alt="TV: storyboard tile of the moment"><figcaption>Storyboard tile of the moment</figcaption></figure>
+  <figure><img src="tv-nearest.png" alt="TV: nearest tile dimmed with hint"><figcaption>Nearest tile, dimmed, hint</figcaption></figure>
+  <figure><img src="tv-time-only.png" alt="TV: time only"><figcaption>Time only</figcaption></figure>
+</div>
+
+<h2>Desktop (1280 wide)</h2>
+<div class="row desktop">
+  <figure><img src="desktop-frame.png" alt="Desktop: frame of the moment"><figcaption>Frame of the moment</figcaption></figure>
+  <figure><img src="desktop-nearest.png" alt="Desktop: nearest frame dimmed with hint"><figcaption>Nearest frame, dimmed, hint</figcaption></figure>
+  <figure><img src="desktop-time-only.png" alt="Desktop: time only"><figcaption>Time only</figcaption></figure>
+</div>
+<div class="row desktop" style="margin-top:12px">
+  <figure><img src="desktop-nearest-narrow-left.png" alt="Desktop narrow: nearest at the left end"><figcaption>Nearest, narrow window, left end</figcaption></figure>
+  <figure><img src="desktop-board.png" alt="Desktop: storyboard tile"><figcaption>Storyboard tile</figcaption></figure>
+</div>
+</body>
+</html>
