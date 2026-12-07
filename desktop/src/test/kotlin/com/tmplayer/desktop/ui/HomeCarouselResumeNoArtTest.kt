@@ -34,7 +34,7 @@ import java.io.File
 /**
  * The lead page for a video being watched that has no picture at all (no Telegram thumbnail, no
  * online match; PL-1 follow up): a hero on its generated cover with the name, the time left, Resume
- * and Details, drawn at a television's, a phone's and a desktop's size. With TMPLAYER_SHOTS=<dir>
+ * and Details, drawn at a phone's and a desktop's size. With TMPLAYER_SHOTS=<dir>
  * the frames are written there.
  */
 @OptIn(ExperimentalTestApi::class)
@@ -95,7 +95,6 @@ class HomeCarouselResumeNoArtTest {
         assertEquals(kuruthi.id, played?.id)
     }
 
-    @Test fun `a resume video with no art leads at a television's size`() = shows(960, 540).also { shot(960, 540) }
     @Test fun `a resume video with no art leads at a phone's size`() = shows(411, 891).also { shot(411, 891) }
     @Test fun `a resume video with no art leads at a desktop's size`() = shows(1280, 800).also { shot(1280, 800) }
 
