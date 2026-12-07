@@ -1,5 +1,12 @@
 allowBuilds:
   esbuild: true
+# undici below 8.12.2 has advisories (TLS validation bypass among them); astro > unifont pulls it in
+# to fetch fonts at build time. Drop this once astro's own range reaches 8.12.2 (security audit
+# 2026-12-07). pnpm 12 reads overrides here only, not from package.json. fast-uri below 3.1.9 comes
+# with @astrojs/check (dev only, the language server); the same major, so the pin is safe.
+overrides:
+  undici: '>=8.12.2'
+  fast-uri: '>=3.1.9 <4'
 # Held on purpose (2026-12-05), revisit when the reason is gone:
 # - typescript 6.0.3: 7.0.2 is `latest` but the native compiler has no programmatic API until 7.1, and
 #   @astrojs/check 0.9.12 (language server) peers typescript ^5.0.0 || ^6.0.0.
