@@ -185,11 +185,18 @@ internal fun TvSearchScreen(
     val titleRetryFocus = remember { FocusRequester() }
     var titleRetrying by remember { mutableStateOf(false) }
     val titlesNow = state.titleHits
+    val grid = com.tmplayer.ui.components.rememberAheadGridState()
     LaunchedEffect(state.titleLookup, titlesNow.isEmpty()) {
         if (!titleRetrying || state.titleLookup == TitleLookup.Looking) return@LaunchedEffect
         titleRetrying = false
         withFrameNanos { }
         val first = titlesNow.firstOrNull()?.title?.onlineKey?.let { titleFocus[it] }
+        // The field may be scrolled out of the list (the first row of cards kept in sight while
+        // the remote was on the keys), where it cannot take the remote: the list goes to its top first.
+        if (first == null && state.titleLookup != TitleLookup.Unavailable && grid.firstVisibleItemIndex > 0) {
+            grid.scrollToItem(0)
+            withFrameNanos { }
+        }
         val landed = runCatching {
             when {
                 state.titleLookup == TitleLookup.Unavailable -> titleRetryFocus.requestFocus()
@@ -226,7 +233,6 @@ internal fun TvSearchScreen(
     val offer = rememberLinkOffer(text)
     val briefs = remember(state.chats, chats) { state.chats + chats.associate { it.id to ChatBrief.of(it) } }
     var focusedGroup by remember { mutableStateOf<ResultGroup?>(null) }
-    val grid = com.tmplayer.ui.components.rememberAheadGridState()
     // The results a Page or Channel key can land on (WP-12), by their lazy item key.
     val pageTiles = com.tmplayer.ui.components.rememberPageTiles()
     // Back from a result's page the remote lands on the poster it was opened from, as in a chat's
@@ -254,9 +260,10 @@ internal fun TvSearchScreen(
     val full: LazyGridItemSpanScope.() -> GridItemSpan = { GridItemSpan(maxLineSpan) }
     // The states every result tile reads, collected once for the page rather than per tile.
     val tileShared = com.tmplayer.ui.components.rememberTileShared()
-    // Whether the remote is somewhere in the list (the field, a pill, a poster) rather than on the
-    // keyboard beside it: the list only scrolls by itself while the remote is not in it.
-    var remoteInList by remember { mutableStateOf(false) }
+    // Whether the remote is on the keyboard beside the list: the list only scrolls by itself then.
+    // Not "out of the list": a pill that goes (Look up titles again answered) leaves the remote on
+    // nothing for a frame, and scrolling then took the field it was handed to out of the list.
+    var remoteOnKeys by remember { mutableStateOf(false) }
     // The rows over the posters (titles, the chats being read, the count) come in after the first
     // cards: on a television they pushed the cards under the details strip for seconds, and the
     // cards looked gone (Mi TV, 2026-12-07). The first row of posters stays in sight instead.
@@ -265,7 +272,7 @@ internal fun TvSearchScreen(
         grid = grid,
         cards = if (text.isBlank()) 0 else shown.size,
         tail = cardTail,
-        enabled = !remoteInList && !pageOpen,
+        enabled = remoteOnKeys && !pageOpen,
     )
     androidx.compose.runtime.CompositionLocalProvider(com.tmplayer.ui.components.LocalTileShared provides tileShared) {
     Row(Modifier.fillMaxSize().padding(start = TV_START, bottom = Tv.SafeV)) {
@@ -276,7 +283,7 @@ internal fun TvSearchScreen(
             text = text,
             onText = onText,
             onSearch = { onSubmit(text) },
-            modifier = Modifier.width(KEYBOARD_WIDTH).padding(top = 4.dp),
+            modifier = Modifier.width(KEYBOARD_WIDTH).padding(top = 4.dp).onFocusChanged { remoteOnKeys = it.hasFocus },
             firstKey = firstKey,
             // Another script or voice typing: the system keyboard, as OK on the field opens it.
             onSystemKeyboard = { keyboardRequests++ },
@@ -288,7 +295,6 @@ internal fun TvSearchScreen(
                 state = grid,
                 modifier = Modifier.weight(1f).fillMaxWidth().keepTopInSight(grid).dropStaleArrowRepeats()
                     .pageKeys(grid, pageTiles)
-                    .onFocusChanged { remoteInList = it.hasFocus }
                     .testTag("search-results"),
                 // Under the top bar, which names the page and carries the clock, the field leads.
                 contentPadding = PaddingValues(end = Tv.SafeH, top = 4.dp, bottom = CARD_CLEARANCE),

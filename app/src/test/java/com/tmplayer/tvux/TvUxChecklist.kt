@@ -297,6 +297,13 @@ class TvUxChecklist(
         return b.width > 0.5f && b.height > 0.5f && !n.config.contains(SemanticsProperties.InvisibleToUser)
     }
 
+    /**
+     * Whether the node and every node over it are placed. A lazy list keeps some items it scrolled
+     * away composed but unplaced, at the bounds they last had, which TalkBack skips.
+     */
+    private fun placed(n: SemanticsNode): Boolean =
+        generateSequence(n.layoutInfo) { it.parentInfo }.all { it.isPlaced }
+
     /** Cut by a parent or the screen's edge: a peek of the next item, which the size rules skip. */
     fun clipped(n: SemanticsNode): Boolean {
         val b = n.boundsInRoot
@@ -426,12 +433,14 @@ class TvUxChecklist(
      * labelCentre: in every button, pill, chip or tab (a focusable with a role, at most [maxDp] tall) the words sit on
      * the control's own middle line, within [tolPx] pixels (TV, 2026-11-25: Find a setting drew its label 7 px above
      * the middle of a 96 px pill). The words are the unmerged text nodes inside the control, taken as one block.
+     * Only placed nodes: the TV search's field and tabs, scrolled off the top, kept their old bounds over the
+     * row now there and read as its words (2026-12-07).
      */
     fun labelsCentred(tolPx: Float = 2f, maxDp: Float = 72f) {
-        val texts = nodes(merged = false).filter { shown(it) && it.config.contains(SemanticsProperties.Text) }
+        val texts = nodes(merged = false).filter { shown(it) && placed(it) && it.config.contains(SemanticsProperties.Text) }
         val seen = mutableSetOf<String>()
         for (n in focusables()) {
-            if (clipped(n)) continue
+            if (clipped(n) || !placed(n)) continue
             val role = n.config.getOrNull(SemanticsProperties.Role) ?: continue
             if (role != Role.Button && role != Role.Tab && role != Role.RadioButton) continue
             val box = n.boundsInRoot
