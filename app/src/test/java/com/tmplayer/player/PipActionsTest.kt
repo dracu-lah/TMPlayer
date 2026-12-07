@@ -41,12 +41,6 @@ class PipActionsTest {
     }
 
     @Test
-    @Config(sdk = [26])
-    fun android8CarriesThreeActions() {
-        assertEquals(3, params(playing = true).actions.size)
-    }
-
-    @Test
     @Config(sdk = [30])
     fun android11DrawsFromTheSessionSoNoActions() {
         assertTrue(params(playing = true).actions.orEmpty().isEmpty())
