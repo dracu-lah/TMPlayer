@@ -189,8 +189,10 @@ fun SupportAskHost(state: ShellState) {
     val playing = state.playerUp
     val onGoodPage = state.destination == Destination.Home || state.destination == Destination.Chats ||
         state.destination == Destination.Downloads
-    LaunchedEffect(moment, openRequested, playing, onGoodPage, state.updatePopup, asking) {
-        if (playing || !onGoodPage || state.updatePopup || asking) return@LaunchedEffect
+    LaunchedEffect(asking) { state.supportUp = asking }
+    val storagePopupUp = com.tmplayer.ui.components.StorageNudgeSession.up
+    LaunchedEffect(moment, openRequested, playing, onGoodPage, state.updatePopup, asking, storagePopupUp) {
+        if (playing || !onGoodPage || state.updatePopup || asking || storagePopupUp) return@LaunchedEffect
         if (openRequested) {
             // Its notification was pressed: the window the viewer asked for, counted as an ask.
             delay(CARD_DELAY_MS / 4)

@@ -1387,7 +1387,8 @@ private fun Root() {
     // Anything else up: the update, the language notice, the crash question, What's new, the
     // support page's own codes. The window waits for all of them.
     val sponsorUp = sponsor != null && (sponsor.ask != null || sponsor.thanks != null)
-    val otherWindowUp = showUpdate || languageNotice.language != null || crashAsking || whatsNew.showing || sponsorUp
+    val otherWindowUp = showUpdate || languageNotice.language != null || crashAsking || whatsNew.showing || sponsorUp ||
+        com.tmplayer.ui.components.StorageNudgeSession.up
     LaunchedEffect(supportMoment, supportOpenRequested, supportScreen, inShell, otherWindowUp, supportRung) {
         if (!inShell || !supportScreen || otherWindowUp || supportRung != 0) {
             return@LaunchedEffect
@@ -2998,6 +2999,41 @@ private fun Root() {
                 onDismiss = { roomPrompt = null },
             )
         }
+
+        // The storage popups (StorageNudge): "Save space on this device?" once after an update for an install that
+        // never chose, and "Make room" when the copies pass the device's limit. Popups only. Composed here, after the
+        // lock, the setup, the chats question and the first run steps have returned, so none of them is ever under it;
+        // [storageQuiet] adds the player (another activity: not resumed), the kids lock, and every other window or sheet.
+        // The support window waits for it through StorageNudgeSession.up, and it waits for the support window.
+        val kidsChats by settings.kidsAllowedChats.collectAsStateWithLifecycle(initialValue = emptySet<Long>())
+        val storageQuiet = com.tmplayer.data.StorageNudge.mayAsk(
+            com.tmplayer.data.StorageNudge.Surroundings(
+                notSettled = !inShell || tourState == SettingsStore.TourState.Pending || SettingsStore.tipsDue(tourState),
+                locked = appLock?.let { it.onOpen && !appUnlocked } ?: true,
+                kidsLock = kidsChats != null,
+                anotherWindow = showUpdate || languageNotice.language != null || pickingLanguage || crashPending ||
+                    whatsNew.showing || supportRung != 0 || supporting != null || roomPrompt != null ||
+                    lowStorageAsk != null || newVideoOffer || changelogQr,
+                offPage = screen !is Screen.Chats,
+            ),
+        )
+        val downloadsLanded by com.tmplayer.data.DownloadsLanded.count.collectAsStateWithLifecycle()
+        com.tmplayer.ui.components.StorageNudgeHost(
+            settings = settings,
+            quiet = storageQuiet,
+            refresh = downloadsLanded,
+            now = { System.currentTimeMillis() },
+            measure = {
+                runCatching { com.tmplayer.data.StorageSplit.measure(context).chart(com.tmplayer.data.DiskSpace.read(context)) }.getOrNull()
+            },
+            onOpenReview = {
+                // The same review "Not enough space" opens, with the copies ticked and the downloads kept.
+                if (screen !is Screen.Downloads) downloadsCameFrom = screen
+                downloadsFreeUp += 1
+                downloadsAskedForRoom = false
+                screen = Screen.Downloads
+            },
+        )
 
         if (showUpdate) {
             UpdateDialog(onDismiss = { showUpdate = false; Updates.dismiss() })

@@ -60,6 +60,8 @@ class BackupCoverageTest {
         "online_meta_notice_dismissed", "player_hint_seen", "tv_browse_hint_seen", "setup", "tour",
         // The notifications and support steps after the first run: this device's, never carried (OnboardingSteps).
         "onboarding_steps", "engine_step_seen",
+        // The storage popups' asks and snoozes (StorageNudge): this device's disk, asked again on another.
+        "storage_nudge",
         "hide_default_groups", "external_hint_seen",
         // The one-time hint registry (WP-68): hints are per device, so a restore neither silences nor repeats them.
         "hints_seen",

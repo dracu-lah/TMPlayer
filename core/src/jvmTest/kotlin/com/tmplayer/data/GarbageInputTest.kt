@@ -634,6 +634,11 @@ class GarbageInputTest {
             survive("WebVtt.parseVtt", text) { WebVtt.parseVtt(text) }
             survive("KeyValueCodec.decode", text) { KeyValueCodec.decode(text) }
             survive("HomeCache.decode", text) { HomeCache.decode(text) }
+            survive("StorageNudge.decode", text) {
+                val read = StorageNudge.decode(text)
+                StorageNudge.migrationDue(true, read, 1L)
+                StorageNudge.sizeDue(5L, 1L, read, 1L)
+            }
             survive("ChatGridDisk.decode", text) { ChatGridDisk.decode(text) }
             survive("ChatSnapshot.decode", text) { ChatSnapshot.decode(text) }
             // HX88: the profile list, whole, as one profile entry, and with a PIN line that is garbage.

@@ -265,6 +265,9 @@ class ShellState(
     /** Whether the update popup is open: the side bar item, Settings or the once per version rule. */
     var updatePopup by mutableStateOf(false)
 
+    /** The Buy Me a Coffee window is up, so the storage popup waits for it (SupportAskHost sets it). */
+    var supportUp by mutableStateOf(false)
+
     /** The window's back dispatcher, fed by Esc, Backspace, Alt+Left, Cmd+[ and the mouse. */
     val backStack = BackStack()
 

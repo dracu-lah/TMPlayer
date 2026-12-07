@@ -181,7 +181,7 @@ private fun playFromNotice(state: ShellState, item: MediaItem, chatTitle: String
     }
 }
 
-private fun openFreeUp(state: ShellState) {
+internal fun openFreeUp(state: ShellState) {
     DesktopTransferNotifier.raise()
     java.awt.EventQueue.invokeLater {
         state.go(Destination.Downloads)

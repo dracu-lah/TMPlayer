@@ -132,6 +132,7 @@ class DownloadFinisher(
         val landedAt = System.currentTimeMillis()
         val _ = runCatching { SupportReminder.downloadFinished(landedAt) }
         SponsorMoments.downloadFinished(landedAt)
+        DownloadsLanded.note()
         // Played before it was downloaded: the cache's record of it would have the next play
         // delete a file that is no longer the cache's.
         val _ = runCatching { settings.forgetCachedVideo(request.chatId, request.messageId) }
@@ -239,6 +240,7 @@ class DownloadFinisher(
         val landedAt = System.currentTimeMillis()
         val _ = runCatching { SupportReminder.downloadFinished(landedAt) }
         SponsorMoments.downloadFinished(landedAt)
+        DownloadsLanded.note()
         val _ = runCatching { settings.forgetCachedVideo(request.chatId, request.messageId) }
         // Only for the profile whose file it is (HX88).
         if (runCatching { OwnedSessions.ensure() }.isSuccess) { val _ = runCatching { td.deleteFile(fileId) } }
