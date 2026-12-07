@@ -1,5 +1,6 @@
 package com.tmplayer.player
 
+import android.graphics.Color
 import android.os.Looper
 import android.view.SurfaceView
 import androidx.annotation.OptIn
@@ -16,6 +17,7 @@ import androidx.media3.common.TrackSelectionParameters
 import androidx.media3.common.Tracks
 import androidx.media3.common.VideoSize
 import androidx.media3.common.util.UnstableApi
+import androidx.media3.ui.PlayerView
 import com.google.common.util.concurrent.Futures
 import com.google.common.util.concurrent.ListenableFuture
 import com.tmplayer.data.PlayerEngine
@@ -517,4 +519,20 @@ internal class BackendPlayer(private val engine: BackendEngine, looper: Looper) 
             )
             .build()
     }
+}
+
+/**
+ * [PlayerView] set up for the engine behind [player], before the player is attached.
+ *
+ * [BackendPlayer] (libVLC and the system's player) lists no picture track, so PlayerView takes every such video for a sound file: each
+ * change of the track list closed its black shutter over the picture and drew the session's
+ * artwork, the video's own thumbnail, on top of it (user report, 2026-12-07). VLC draws its own
+ * picture, so for them the artwork is off and the shutter clear. ExoPlayer lists its picture track
+ * and keeps PlayerView's defaults.
+ */
+@OptIn(UnstableApi::class)
+internal fun PlayerView.drawFor(player: Player) {
+    if (player !is BackendPlayer) return
+    artworkDisplayMode = PlayerView.ARTWORK_DISPLAY_MODE_OFF
+    setShutterBackgroundColor(Color.TRANSPARENT)
 }

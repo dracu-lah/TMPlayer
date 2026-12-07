@@ -1393,6 +1393,7 @@ html[data-pull] { overscroll-behavior-y: contain; }
 @media (prefers-reduced-motion: reduce) {
   html:not([data-motion="full"]) .home-updating::after { animation: none; width: 100%; opacity: .5; }
 }
+/* The same, when Reduce motion is On in Settings (WP-60). */
 html[data-motion="reduce"] .home-updating::after { animation: none; width: 100%; opacity: .5; }
 .home-head { display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; }
 .home-head .home-title { min-width: 0; }

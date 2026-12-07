@@ -40,7 +40,7 @@ test('a flood wait is never cut short and an absurd one is held to a day', () =>
 })
 
 test('after a run the status carries the next try, by kind, and the count', () => {
-    const run = (kind: Timing['kind'], before?: Timing, flood = 0) => after(before, { kind, at: T0 }, flood, 1)
+    const run = (kind: Timing['kind'], before?: Timing, flood = 0) => after<Timing>(before, { kind, at: T0 }, flood, 1)
     assert.equal(run('failed').retryAt, T0 + MIN)
     const third = run('failed', { kind: 'failed', at: 1, failures: 2 })
     assert.equal(third.failures, 3)
