@@ -46,6 +46,10 @@ def message(version: str, notes: str) -> str:
         f'📝 <a href="{release}">Full release notes</a>'
     )
     parts.append("Installed copies offer each update.")
+    parts.append(
+        'TMPlayer plays the videos already in your own Telegram chats. Unofficial, not affiliated with Telegram. '
+        '<a href="https://tmplayer.org/legal/">tmplayer.org/legal</a>'
+    )
     parts.append(f'💛 TMPlayer is free for everyone. <a href="{html.escape(SUPPORT)}">Ways to support it</a>, if you like. It is voluntary.')
     return "\n\n".join(parts)
 
