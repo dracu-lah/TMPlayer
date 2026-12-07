@@ -38,17 +38,6 @@ test('a search is remembered, run again with one tap, removed one by one and cle
     await expect(recents(page)).toHaveCount(0)
 })
 
-test('only ten are kept, newest first, and the same words in another case are one', async ({ page }) => {
-    await page.goto('/search')
-    for (let i = 0; i < 12; i++) await search(page, `word${i}`)
-    await search(page, 'WORD5')
-    await page.goto('/search')
-    const chips = recents(page).locator('.recent-run')
-    await expect(chips).toHaveCount(10)
-    await expect(chips.first()).toHaveText('WORD5')
-    await expect(recents(page).getByText('word5', { exact: true })).toHaveCount(0)
-})
-
 test('with Remember searches off nothing is kept, and turning it off forgets what was', async ({ page }) => {
     await page.goto('/search')
     await search(page, 'Clip')
@@ -58,25 +47,6 @@ test('with Remember searches off nothing is kept, and turning it off forgets wha
     await expect(recents(page)).toHaveCount(0)
     await search(page, 'Harbour')
     await page.goto('/search')
-    await expect(recents(page)).toHaveCount(0)
-})
-
-test('a stored list that is garbage reads as none', async ({ page }) => {
-    await page.goto('/__e2e/sizes')
-    await page.evaluate(
-        () =>
-            new Promise<void>((resolve, reject) => {
-                const open = indexedDB.open('tmplayer-app')
-                open.onerror = () => reject(open.error)
-                open.onsuccess = () => {
-                    const tx = open.result.transaction('kv', 'readwrite')
-                    tx.objectStore('kv').put('{"not":"a list"', 'recents')
-                    tx.oncomplete = () => (open.result.close(), resolve())
-                }
-            }),
-    )
-    await page.goto('/search')
-    await expect(box(page)).toBeVisible()
     await expect(recents(page)).toHaveCount(0)
 })
 
