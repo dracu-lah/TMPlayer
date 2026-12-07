@@ -530,7 +530,8 @@ fun SettingsScreen(
     // A tablet's or unfolded foldable's window (840 dp and wider) shows the category list and the
     // open page side by side (WP-76); a phone, and a television (its own rail), do not.
     val twoPane = !remoteHere && androidx.compose.ui.platform.LocalConfiguration.current.screenWidthDp >= TWO_PANE_MIN_DP
-    val rememberSearchesRow = remember { FocusRequester() }
+    // Hide small clips, the first row under Forget it since the size limits came back (TV).
+    val hideSmallClipsRow = remember { FocusRequester() }
     val chooseChatsRow = remember { FocusRequester() }
     // Largest video shown: where the remote goes when Reset size limits, under it, goes (TV).
     val sizeMaxRow = remember { FocusRequester() }
@@ -1852,8 +1853,8 @@ fun SettingsScreen(
                             // press reads as having been lost.
                             onClick = {
                                 scope.launch {
-                                    // The remote moves to Remember searches under it before the row goes.
-                                    if (remoteHere) handOnFrom("forget_last_chat", listOf(rememberSearchesRow, chooseChatsRow), emptyList())
+                                    // The remote moves to Hide small clips under it before the row goes.
+                                    if (remoteHere) handOnFrom("forget_last_chat", listOf(hideSmallClipsRow), emptyList())
                                     settings.forgetLastChat()
                                     toast(s.settingsForgotLastChat, ToastKind.Success)
                                 }
@@ -1873,6 +1874,7 @@ fun SettingsScreen(
                     val hiding = com.tmplayer.data.SizeFilter.hidesSmallClips(minSizeBytes)
                     ToggleRow(
                         title = s.settingsHideSmallClips,
+                        modifier = Modifier.focusRequester(hideSmallClipsRow),
                         subtitle = if (hiding) s.settingsHideSmallClipsOn else s.settingsHideSmallClipsOff,
                         icon = TmIcons.FilterHorizontal,
                         checked = hiding,
@@ -1958,7 +1960,6 @@ fun SettingsScreen(
                     // Off forgets the searches already kept, which is what switching it off is for.
                     ToggleRow(
                         title = s.settingsRememberSearches,
-                        modifier = Modifier.focusRequester(rememberSearchesRow),
                         subtitle = if (rememberSearches) s.settingsRememberSearchesOn else s.settingsRememberSearchesOff,
                         icon = TmIcons.Search,
                         checked = rememberSearches,
