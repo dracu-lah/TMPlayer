@@ -76,22 +76,21 @@ class SupportRegionTest {
         val now = 1_800_000_000_000L
         val used = SupportReminder.Counters(firstSeenAt = now - 20 * day, completedWatches = 9)
         // Due the same way for a viewer in India and one elsewhere: the cadence has no region in it.
-        assertTrue(SupportReminder.nudgeDue(used, now, switchOn = true))
-        // Thirty days between, and the switch and "Don't show again" are honoured.
-        assertFalse(SupportReminder.nudgeDue(used.copy(nudgedAt = now - 29 * day), now, switchOn = true))
-        assertTrue(SupportReminder.nudgeDue(used.copy(nudgedAt = now - 31 * day), now, switchOn = true))
-        assertFalse(SupportReminder.nudgeDue(used, now, switchOn = false))
-        assertFalse(SupportReminder.nudgeDue(used.copy(neverAgain = true), now, switchOn = true))
-        assertFalse(SupportReminder.nudgeDue(used, now, switchOn = true, enabled = false))
-        // A window shown yesterday holds the notification back for a week.
-        assertFalse(SupportReminder.nudgeDue(used.copy(askedAt = now - day), now, switchOn = true))
+        assertTrue(SupportReminder.nudgeDue(used, now, switchOn = true, localHour = 12))
+        // One ask under the shared clock: a week after any ask, and the switch and "Don't ask again" are honoured.
+        assertFalse(SupportReminder.nudgeDue(used.copy(snoozedUntil = now + 1), now, switchOn = true, localHour = 12))
+        assertTrue(SupportReminder.nudgeDue(used.copy(snoozedUntil = now), now, switchOn = true, localHour = 12))
+        assertFalse(SupportReminder.nudgeDue(used, now, switchOn = false, localHour = 12))
+        assertFalse(SupportReminder.nudgeDue(used.copy(neverAgain = true), now, switchOn = true, localHour = 12))
+        assertFalse(SupportReminder.nudgeDue(used, now, switchOn = true, asking = false, localHour = 12))
+        assertFalse(SupportReminder.nudgeDue(used, now, switchOn = true, notify = false, localHour = 12))
         // Claimed once, so a second check the same hour sends nothing.
         val store = SettingsStore(
             SettingsStore.openDataStore(Files.createTempDirectory("tm-region").resolve(SettingsStore.FILE_NAME).toFile()),
         )
         store.noteSupportFirstSeen(now - 20 * day)
         repeat(9) { store.noteSupportCompleted("v$it", now - (9 - it) * 2 * day) }
-        assertNotNull(SupportReminder.claimNudgeRung(store, now))
-        assertNull(SupportReminder.claimNudgeRung(store, now + 60_000))
+        assertNotNull(SupportReminder.claimNudgeRung(store, now, localHour = 12))
+        assertNull(SupportReminder.claimNudgeRung(store, now + 60_000, localHour = 12))
     }
 }

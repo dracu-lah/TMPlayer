@@ -595,6 +595,11 @@ class GarbageInputTest {
             }
             survive("PieceAlerts.decode", text) { PieceAlerts.decode(text) }
             survive("SupportReminder.decodeRecent", text) { SupportReminder.decodeRecent(text) }
+            survive("SponsorPrompt.decodePlaces", text) {
+                val places = SponsorPrompt.decodePlaces(text)
+                check(places.values.all { it.shown >= 0 && it.tapped >= 0 && it.reminded >= 0 })
+                SponsorPrompt.encodePlaces(places)
+            }
             survive("BookmarkCodec.decode", text) { BookmarkCodec.decode(1, 2, text) }
             survive("QualityHabit.decode", text) { QualityHabit.decode(text) }
             survive("KeepNextShows.decode", text) { check(KeepNextShows.decode(text).size <= KeepNextShows.MAX_SHOWS) }

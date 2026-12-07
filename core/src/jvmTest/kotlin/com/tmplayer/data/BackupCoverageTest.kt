@@ -65,6 +65,11 @@ class BackupCoverageTest {
         "support_asked", "support_first_seen", "support_never", "support_recent", "support_snoozed_until",
         "support_supporter", "support_watches", "support_watch_ms", "support_asked_at", "support_windows",
         "support_nudged_at",
+        // The sponsor flow's shared clock (2026-12-07): the "Remind me" step, the setup's day 3, when
+        // the badge was earned, finished downloads, how often each place was shown, and the clock's
+        // version. All this device's, like the counters above.
+        "support_snooze_step", "support_armed_at", "support_supporter_since", "support_downloads",
+        "support_places", "support_clock",
         // Which video each starred chat had at the last new videos check, and whether the offer
         // after a star was made: this account on this device, started afresh on another.
         "new_video_seen", "new_video_offered",
