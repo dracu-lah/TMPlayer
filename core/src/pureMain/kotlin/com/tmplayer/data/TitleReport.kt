@@ -86,13 +86,19 @@ class TitleReport private constructor(
          * the receiving side, so what arrives is scrubbed whatever sent it. Doing it twice changes
          * nothing more.
          *
+         * Only the first [MAX_SCRUB] characters are read, because the e-mail pattern is not linear
+         * on a long run: 100,000 characters of "a" took about a second a pass in the garbage
+         * test, over 140 s for the whole of it. [of] already cuts to that head (the cap is four times
+         * [MAX_NAME]), so a report is unchanged; a longer text given to [scrub] directly loses what
+         * lies past the head, which no name or title is long enough to reach.
+         *
          * A phone number is ten digits or more with the usual separators between them, or a "+"
          * and eight or more; a year and a resolution ("2024 1080p") are not one. A username that
          * holds a title ("@CC_Night_Train") goes whole: the viewer's own title says what it was.
          */
         fun scrub(text: String): String {
             if (text.isEmpty()) return text
-            var out = text.replace(EMAIL, " ").replace(TELEGRAM_LINK, " ")
+            var out = headOf(text, MAX_SCRUB).replace(EMAIL, " ").replace(TELEGRAM_LINK, " ")
             out = out.replace(PHONE_CANDIDATE) { if (digitsIn(it.value.replace(DATE, "")) >= minDigits(it.value)) " " else it.value }
             out = out.replace(USERNAME, "@user")
             return out.replace(SPACES, " ").trim()
@@ -146,6 +152,9 @@ class TitleReport private constructor(
             text.trim().lowercase().replace(SPACES, " ")
 
         private const val HEAD_FACTOR = 4
+
+        /** The most of a text [scrub] reads: four times the longest cap, as [of] heads each of its texts. */
+        const val MAX_SCRUB = MAX_NAME * HEAD_FACTOR
 
         /** The first [max] characters of [text], never ending on half a surrogate pair. */
         private fun headOf(text: String, max: Int): String {
