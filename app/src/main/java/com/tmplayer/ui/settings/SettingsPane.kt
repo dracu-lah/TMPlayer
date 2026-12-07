@@ -64,7 +64,6 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.LayoutDirection
-import com.tmplayer.ui.components.softVerticalEdges
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import kotlinx.coroutines.launch
@@ -307,15 +306,8 @@ internal fun TvSettingsPane(
             ) {
                 Box(Modifier.fillMaxWidth().weight(1f)) {
                     androidx.compose.runtime.CompositionLocalProvider(LocalSettingsDetail provides detail) {
-                        // The last 24 dp of the page melt into the ground: a heading never ends half cut at the strip.
-                        PaneFade(
-                            paneKey,
-                            Modifier.fillMaxSize().softVerticalEdges(
-                                ground = Tone.background,
-                                atTop = { breadcrumb.state?.canScrollBackward == true },
-                                atBottom = { breadcrumb.state?.canScrollForward == true },
-                            ),
-                        ) { pane() }
+                        // No dark fade at the foot or head (user, 2026-12-07: it hid rows): rows are drawn whole to the strip.
+                        PaneFade(paneKey, Modifier.fillMaxSize()) { pane() }
                     }
                     if (hints != null) PageKeysHint(hints, visible = !railHasFocus, Modifier.align(Alignment.BottomCenter))
                 }

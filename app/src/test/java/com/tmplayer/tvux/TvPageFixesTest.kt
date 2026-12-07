@@ -193,7 +193,7 @@ class TvPageFixesTest {
     private fun pageFade() {
         val ux = settings(SettingsPage.Library)
         picture("settings-page")
-        // The list reaches the strip, and the 24 dp above it melt into the ground (the bottom row is not drawn hard against it).
+        // The list reaches the strip, with no dark fade over its foot.
         val pane = bounds("settings-pane")
         val list = rule.onAllNodes(hasAnyAncestor(hasTestTag("settings-pane")) and androidx.compose.ui.test.SemanticsMatcher.keyIsDefined(SemanticsActions.ScrollToIndex)).fetchSemanticsNodes().first().boundsInRoot
         assertTrue("the list reaches down to the strip", list.bottom >= pane.bottom - 80f * density)
