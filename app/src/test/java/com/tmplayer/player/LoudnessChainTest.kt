@@ -19,8 +19,6 @@ import kotlin.math.sqrt
  * volume. The levels are RMS in dBFS of what the AudioTrack would be handed, which is what the
  * "the film is quieter than everything else" complaint is about.
  */
-@org.junit.runner.RunWith(org.robolectric.RobolectricTestRunner::class)
-@org.robolectric.annotation.Config(sdk = [35])
 class LoudnessChainTest {
 
     private val rate = 48_000
