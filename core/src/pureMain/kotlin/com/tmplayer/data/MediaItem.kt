@@ -119,13 +119,24 @@ data class MediaItem(
      */
     val hasCover: Boolean = false,
     /**
+     * Telegram's stable id of the picture [thumbnailFileId] names, as the mapper read it. Never read
+     * it for drawing or keeping: [thumbnailKey] is the one to use, empty for a protected video.
+     */
+    internal val pictureKey: String = "",
+) {
+    /**
      * Telegram's stable id of the picture [thumbnailFileId] names (`file.remote.uniqueId`), or empty
      * where there is none. Unlike the file id it names the same picture after a restart and in any
      * profile, so Home's thumbnails kept on the disk under it ([HomeThumbs]) are drawn sharp on a
      * cold start's first frame, before Telegram answers. Changed together with [thumbnailFileId].
+     *
+     * Empty whenever [canBeSaved] is false (Telegram's protected content, 2026-12-08): the picture
+     * of a video that may not be saved is never written to the disk cache nor looked up there.
+     * Decided here, on read, so no mapper, cache load or `copy(...)` can hand a protected video a key.
      */
-    val thumbnailKey: String = "",
-) {
+    val thumbnailKey: String
+        get() = if (canBeSaved) pictureKey else ""
+
     /**
      * Which byte piece of a cut video this file is, read off its name ([SplitPieces.pieceOf]), or
      * null for a file that is not one.
@@ -410,7 +421,7 @@ data class MediaItem(
             durationSec == other.durationSec &&
             mimeType == other.mimeType &&
             thumbnailFileId == other.thumbnailFileId &&
-            thumbnailKey == other.thumbnailKey &&
+            pictureKey == other.pictureKey &&
             date == other.date &&
             fileName == other.fileName &&
             onDevice == other.onDevice &&
@@ -446,7 +457,7 @@ data class MediaItem(
         result = 31 * result + durationSec
         result = 31 * result + mimeType.hashCode()
         result = 31 * result + thumbnailFileId
-        result = 31 * result + thumbnailKey.hashCode()
+        result = 31 * result + pictureKey.hashCode()
         result = 31 * result + date
         result = 31 * result + fileName.hashCode()
         result = 31 * result + onDevice.hashCode()

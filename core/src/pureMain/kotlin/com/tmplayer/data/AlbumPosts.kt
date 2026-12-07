@@ -134,7 +134,7 @@ object AlbumPosts {
             if (!item.hasCover && item.albumPhotoFileId == 0 && photo.fileId != 0 && !MediaText.isRound(item)) {
                 next = next.copy(
                     thumbnailFileId = photo.fileId,
-                    thumbnailKey = photo.key,
+                    pictureKey = photo.key,
                     miniThumbnail = photo.mini ?: item.miniThumbnail,
                     albumPhotoFileId = photo.fileId,
                 )

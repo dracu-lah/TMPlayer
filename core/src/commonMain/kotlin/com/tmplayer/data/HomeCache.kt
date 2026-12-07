@@ -329,8 +329,12 @@ object HomeCache {
             hasCover = json.optBoolean("cov"),
             // Stable across restarts and profiles, unlike the ids above: kept whoever wrote it, and
             // only ever used as a name once it reads as one ([HomeThumbs.validKey]).
-            thumbnailKey = json.optString("tk").takeIf(HomeThumbs::validKey).orEmpty(),
-        )
+            pictureKey = json.optString("tk").takeIf(HomeThumbs::validKey).orEmpty(),
+        ).also {
+            // A row saved before protected content was kept off the disk: [MediaItem.thumbnailKey]
+            // reads empty for it, and a copy a past version kept is removed.
+            if (!it.canBeSaved && it.pictureKey.isNotEmpty()) HomeThumbs.forget(it.pictureKey)
+        }
     }.getOrNull()
 
     private fun objects(list: JSONArray?): List<JSONObject> =
