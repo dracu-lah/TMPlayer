@@ -197,12 +197,11 @@ class VolumeWarningTest {
     // ---- the haptic -------------------------------------------------------------------------
 
     @Test
-    fun `the tick is for a phone with the warning on, haptics on and motion not reduced`() {
-        assertTrue(VolumeWarning.hapticAllowed(phone = true, warningOn = true, appHaptics = true, reduceMotion = false))
-        assertFalse(VolumeWarning.hapticAllowed(phone = false, warningOn = true, appHaptics = true, reduceMotion = false))
-        assertFalse(VolumeWarning.hapticAllowed(phone = true, warningOn = false, appHaptics = true, reduceMotion = false))
-        assertFalse(VolumeWarning.hapticAllowed(phone = true, warningOn = true, appHaptics = false, reduceMotion = false))
-        assertFalse(VolumeWarning.hapticAllowed(phone = true, warningOn = true, appHaptics = true, reduceMotion = true))
+    fun `the tick is for a phone with the warning on and haptics on, whatever Reduce motion says`() {
+        assertTrue(VolumeWarning.hapticAllowed(phone = true, warningOn = true, appHaptics = true))
+        assertFalse(VolumeWarning.hapticAllowed(phone = false, warningOn = true, appHaptics = true))
+        assertFalse(VolumeWarning.hapticAllowed(phone = true, warningOn = false, appHaptics = true))
+        assertFalse(VolumeWarning.hapticAllowed(phone = true, warningOn = true, appHaptics = false))
     }
 
     // ---- the setting ------------------------------------------------------------------------

@@ -46,7 +46,12 @@ fun IconTip(
 
 /** Taptic Engine feedback for each kind of moment the shared screens mark. */
 @Composable
-fun rememberHaptics(): (Haptic) -> Unit = IosHaptics
+fun rememberHaptics(): (Haptic) -> Unit = IosGatedHaptics
+
+/** [IosHaptics] behind "Vibrate on tap" ([Micro.haptics]), read at each call so the setting is live. */
+private val IosGatedHaptics: (Haptic) -> Unit = { haptic ->
+    if (Haptics.allowed(Micro.haptics, television = false, hasVibrator = true)) IosHaptics(haptic)
+}
 
 /**
  * [rememberHaptics] for a screen built of Views (the player), as on Android: plays [event] when
