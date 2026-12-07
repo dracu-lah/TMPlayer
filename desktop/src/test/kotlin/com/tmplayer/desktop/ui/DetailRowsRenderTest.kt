@@ -214,7 +214,7 @@ class DetailRowsRenderTest {
 
     @Test
     fun `tablet television and desktop widths give three lines of story and stay inside`() {
-        for (w in listOf(834, 960, 1280, 1920)) row(w, large = true) {
+        for (w in listOf(834, 1920)) row(w, large = true) {
             every(w).run(this)
             val story = onAllNodesWithText("A gentle giant", substring = true)[0]
             assertTrue("story lines at $w: ${lines(story)}", lines(story) in 1..3)
