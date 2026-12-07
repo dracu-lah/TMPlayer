@@ -1,10 +1,12 @@
 ---
 // The question a stranger's APK raises before any other: what it does with your account. Four
 // plain answers on the start side and the proof on the end side: the TV's Chats screen, which
-// lists chats and never a message. The FAQ has the long version.
+// lists chats and never a message. The FAQ has the long version. The clay chat bubbles over the
+// screen's lower corner are decoration (ClayCut); the screenshot stays the proof.
 import Icon from '../Icon.astro';
 import Device from '../Device.astro';
 import Shot from '../Shot.astro';
+import ClayCut from '../ClayCut.astro';
 import { SHOT_HOME_TRUST } from '../shot-sizes';
 import { text } from '../../i18n/t';
 import { l as link } from '../../i18n/links';
@@ -42,6 +44,7 @@ const points = [
         <Device kind="tv">
           <Shot src="/screenshots/tv-chats.webp" light="/screenshots/tv-chats-light.webp" alt={t('home.tv_chats_alt')} width="1920" height="1080" sizes={SHOT_HOME_TRUST} />
         </Device>
+        <ClayCut name="chats" size={128} frame="trust-art" />
       </div>
     </div>
   </div>

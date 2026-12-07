@@ -181,13 +181,13 @@
   },
   {
     "path": "/download/",
-    "lastmod": "2026-10-29",
+    "lastmod": "2026-12-07",
     "changefreq": "weekly",
     "priority": "0.9"
   },
   {
     "path": "/install/",
-    "lastmod": "2026-11-19",
+    "lastmod": "2026-12-07",
     "changefreq": "monthly",
     "priority": "0.8",
     "images": [
@@ -199,7 +199,7 @@
   },
   {
     "path": "/android-tv/",
-    "lastmod": "2026-11-11",
+    "lastmod": "2026-12-07",
     "changefreq": "monthly",
     "priority": "0.8",
     "images": [
@@ -243,7 +243,7 @@
   },
   {
     "path": "/android/",
-    "lastmod": "2026-11-19",
+    "lastmod": "2026-12-07",
     "changefreq": "monthly",
     "priority": "0.8",
     "images": [
@@ -275,7 +275,7 @@
   },
   {
     "path": "/desktop/",
-    "lastmod": "2026-11-19",
+    "lastmod": "2026-12-07",
     "changefreq": "monthly",
     "priority": "0.8",
     "images": [
@@ -295,7 +295,7 @@
   },
   {
     "path": "/faq/",
-    "lastmod": "2026-11-19",
+    "lastmod": "2026-12-07",
     "changefreq": "monthly",
     "priority": "0.7"
   },
@@ -331,7 +331,7 @@
   },
   {
     "path": "/troubleshooting/",
-    "lastmod": "2026-11-16",
+    "lastmod": "2026-12-07",
     "changefreq": "monthly",
     "priority": "0.6"
   },
@@ -385,7 +385,7 @@
   },
   {
     "path": "/fire-tv/",
-    "lastmod": "2026-11-11",
+    "lastmod": "2026-12-07",
     "changefreq": "monthly",
     "priority": "0.8"
   },
@@ -397,7 +397,7 @@
   },
   {
     "path": "/web/",
-    "lastmod": "2026-10-30",
+    "lastmod": "2026-12-07",
     "changefreq": "monthly",
     "priority": "0.8"
   },

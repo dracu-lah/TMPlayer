@@ -10,6 +10,7 @@ import ToTop from '../../../components/ToTop.astro';
 import T from '../../../components/T.astro';
 import Icon from '../../../components/Icon.astro';
 import PageHead from '../../../components/PageHead.astro';
+import ClayCut from '../../../components/ClayCut.astro';
 import JsonLd from '../../../components/JsonLd.astro';
 import { breadcrumb } from '../../../components/breadcrumb';
 import { appLd } from '../../../lib/app-ld';
@@ -66,6 +67,8 @@ const desktopPlayer = [
       <a href="#linux">Linux</a>
       <a href="#keys">{t('features.jump_keyboard_shortcuts')}</a>
     </nav>
+    {/* Decoration from 1080 px only (PageHead's aside), lazy so a phone never fetches it. */}
+    <Fragment slot="aside"><ClayCut name="desktop" size={280} frame="head-art" /></Fragment>
   </PageHead>
 
   <Band wave tonal labelledby="app-h" title={t('desktop.the_app_on_a_computer')} sub={t('features.the_same_account_library_and')}>
@@ -99,18 +102,18 @@ const desktopPlayer = [
 
   <Band wave labelledby="get-h" title={t('desktop.install_it')}>
     <div class="card-grid card-grid-3" data-reveal>
-      <Panel id="windows" title="Windows">
+      <Panel id="windows" title="Windows" art="windows">
         <p>{t('install.windows_10_or_11_64')}</p>
         <pre class="code"><code>irm https://tmplayer.org/install.ps1 | iex</code></pre>
         <p>{t('desktop.win_body')}</p>
         <p><a class="inline-link" href={l('/install/#windows')} aria-label={`${t('desktop.every_step')}: Windows`}>{t('desktop.every_step')}</a></p>
       </Panel>
-      <Panel id="macos" title="macOS">
+      <Panel id="macos" title="macOS" art="mac">
         <p>{t('desktop.mac_body')}</p>
         <p><T k="download.mac_dmg_note"><em slot="em1">{t('download.mac_dmg_note__em1')}</em><em slot="em2">{t('download.mac_dmg_note__em2')}</em><em slot="em3">{t('download.mac_dmg_note__em3')}</em><em slot="em4">{t('download.mac_dmg_note__em4')}</em></T></p>
         <p><a class="inline-link" href={l('/install/#macos')} aria-label={`${t('desktop.every_step')}: macOS`}>{t('desktop.every_step')}</a></p>
       </Panel>
-      <Panel id="linux" title="Linux">
+      <Panel id="linux" title="Linux" art="linux">
         <p>{t('download.x86_64_with_glibc_2')}</p>
         <p><T k="desktop.linux_body"><code slot="code1">makepkg -si</code></T></p>
         <p><a class="inline-link" href={l('/install/#linux')} aria-label={`${t('desktop.every_step')}: Linux`}>{t('desktop.every_step')}</a></p>
@@ -152,7 +155,7 @@ const desktopPlayer = [
         <li>{t('desktop.yes_linux')}</li>
       </Panel>
       <Panel kind="no" title={t('android_tv.no')}>
-        <li>{t('desktop.no_iphone')}</li>
+        <li><T k="desktop.iphone_own_app"><a href={l('/download/#ios')} slot="a1">{t('desktop.iphone_own_app__a1')}</a></T></li>
         <li>{t('desktop.no_intel')}</li>
         <li>{t('desktop.no_arm_linux')}</li>
       </Panel>

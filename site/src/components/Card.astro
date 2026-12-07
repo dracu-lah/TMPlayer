@@ -1,18 +1,23 @@
 ---
 // A card: a heading and one paragraph, the paragraph as `body` or in the slot. On top it can carry
 // a screenshot (`shot`, with its light twin where there is one, cropped to 2:1 by
-// scripts/annotate-shot.py) or a large icon in the screenshot's place (`shotIcon`), so the headings
-// of a row line up whichever kind each card is.
+// scripts/annotate-shot.py), a large icon in the screenshot's place (`shotIcon`) or a clay cut-out
+// on the same tile (`clay`, a name in public/clay/cutout/), so the headings of a row line up
+// whichever kind each card is.
 import Icon from './Icon.astro';
+import ClayCut from './ClayCut.astro';
 import Shot, { type ShotProps } from './Shot.astro';
 import { SHOT_CARD } from './shot-sizes';
 
-interface Props { title: string; body?: string; shot?: ShotProps; shotIcon?: string }
-const { title, body, shot, shotIcon } = Astro.props;
+interface Props { title: string; body?: string; shot?: ShotProps; shotIcon?: string; clay?: string }
+const { title, body, shot, shotIcon, clay } = Astro.props;
 ---
 <div class="card">
   {shot && <Shot sizes={SHOT_CARD} {...shot} frame="card-shot" />}
-  {shotIcon && (
+  {clay && (
+    <span class="card-shot card-shot-clay"><ClayCut name={clay} size={150} /></span>
+  )}
+  {shotIcon && !clay && (
     <span class="card-shot card-shot-icon" aria-hidden="true">
       <Icon name={shotIcon} />
     </span>

@@ -10,6 +10,7 @@ import ToTop from '../../../components/ToTop.astro';
 import T from '../../../components/T.astro';
 import Icon from '../../../components/Icon.astro';
 import PageHead from '../../../components/PageHead.astro';
+import ClayCut from '../../../components/ClayCut.astro';
 import JsonLd from '../../../components/JsonLd.astro';
 import { breadcrumb } from '../../../components/breadcrumb';
 import { appLd } from '../../../lib/app-ld';
@@ -45,8 +46,8 @@ const features = [
   { title: 'android_tv.a_rail_not_a_menu', body: 'android_tv.every_category_down_the_left', shot: shot('tv-rail', 'android_tv.rail_shot_alt') },
   { title: 'android_tv.sign_in_without_typing', body: 'android_tv.scan_a_qr_code_with', shot: shot('tv-sign-in', 'android_tv.sign_in_shot_alt') },
   { title: 'android_tv.voice_search_from_the_remote', body: 'android_tv.typos_and_missing_accents_still', shot: shot('tv-search', 'android_tv.search_shot_alt') },
-  { title: 'android_tv.runs_on_a_1_gb', body: 'android_tv.built_on_a_mi_tv', icon: 'chip-large' },
-  { title: 'android_tv.light_on_storage', body: 'android_tv.only_the_video_playing_is', icon: 'sd-card-large' },
+  { title: 'android_tv.runs_on_a_1_gb', body: 'android_tv.built_on_a_mi_tv', icon: 'chip-large', clay: 'fire-tv' },
+  { title: 'android_tv.light_on_storage', body: 'android_tv.only_the_video_playing_is', icon: 'sd-card-large', clay: 'downloads' },
   { title: 'android_tv.next_episode_on_its_own', body: 'android_tv.plays_the_next_episode_after', shot: { ...shot('tv-next-episode', 'android_tv.next_episode_shot_alt', false), width: 840, height: 420 } },
   { title: 'android_tv.home_rows_title', body: 'android_tv.home_rows_body' },
   { title: 'android_tv.heavy_title', body: 'android_tv.heavy_body' },
@@ -72,11 +73,13 @@ const features = [
       <a class="btn btn-filled" href={l('/download/#android-tv')}> <Icon name="download-btn" /> {t('android_tv.download_for_android_tv')}</a>
       <a class="btn btn-outline" href={l('/guides/telegram-videos-on-android-tv/')}>{t('common.step_by_step_guide')} <Icon name="arrow-right-sm" /></a>
     </Fragment>
+    {/* Decoration from 1080 px only (PageHead's aside), lazy so a phone never fetches it. */}
+    <Fragment slot="aside"><ClayCut name="tv" size={280} frame="head-art" /></Fragment>
   </PageHead>
 
     <Band wave tonal labelledby="tv-h" title={t('android_tv.what_changes_on_a_television')} sub={t('android_tv.same_account_same_apk_only')}>
     <Cards>
-      {features.map((f) => <Card title={t(f.title)} body={t(f.body)} shot={f.shot} shotIcon={f.icon} />)}
+      {features.map((f) => <Card title={t(f.title)} body={t(f.body)} shot={f.shot} shotIcon={f.icon} clay={f.clay} />)}
     </Cards>
   </Band>
 

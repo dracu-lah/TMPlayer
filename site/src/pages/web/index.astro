@@ -1,6 +1,7 @@
 ---
-// /web/: the web app at web.tmplayer.org (a beta), for the iPhone and iPad searches, which have no
-// native app to land on, and for anyone who wants nothing installed. English only, with its words
+// /web/: the web app at web.tmplayer.org (a beta), for the iPhone and iPad searches (the native
+// app is sideloaded only, from /download/#ios, since 2026-12-07), and for anyone who wants nothing
+// installed. English only, with its words
 // written here as the policy pages do: a localized copy would need every catalog translated first.
 //
 // Facts only, each checked against webapp/: MP4 plays as it is; MKV and WebM are repacked to MP4 in
@@ -17,6 +18,7 @@ import Footer from '../../components/Footer.astro';
 import ToTop from '../../components/ToTop.astro';
 import Icon from '../../components/Icon.astro';
 import PageHead from '../../components/PageHead.astro';
+import ClayCut from '../../components/ClayCut.astro';
 import JsonLd from '../../components/JsonLd.astro';
 import { breadcrumb } from '../../components/breadcrumb';
 import Band from '../../components/Band.astro';
@@ -35,7 +37,7 @@ const APP = 'https://web.tmplayer.org/';
 // The questions on the page, in the same order, as plain text for the FAQPage JSON-LD.
 const faq: [string, string][] = [
   ['Is there a TMPlayer app for iPhone or iPad?',
-    'Not in the App Store. On an iPhone or iPad, open web.tmplayer.org in Safari: it is TMPlayer\'s web app, a beta, and it plays the videos in your own Telegram chats in the browser. Add it to the Home Screen and it opens like an app, full screen and with its own icon.'],
+    'Yes, outside the App Store: TMPlayer for iPhone and iPad runs on iOS or iPadOS 26.4 or newer and is installed by sideloading, with Sideloadly, AltStore or SideStore, from tmplayer.org/download/#ios. With nothing to install, open web.tmplayer.org in Safari: it is TMPlayer\'s web app, a beta, and it plays the videos in your own Telegram chats in the browser. Add it to the Home Screen and it opens like an app, full screen and with its own icon.'],
   ['Can I play MKV videos from Telegram on an iPhone?',
     'Yes, on iOS 17.1 or newer. Safari cannot open an MKV file itself, so the web app repacks the video into MP4 as it loads, without converting the picture, and sound Safari cannot play, such as AC3 or DTS, is converted. MP4 videos play on older iPhones too. A video whose picture the browser cannot decode at all shows a message that says so.'],
   ['Is it safe to sign in to Telegram in the web app?',
@@ -75,7 +77,7 @@ const webAppLd = {
 
 <main id="main">
 
-  <PageHead lede="There is no TMPlayer app in the App Store. Its web app, a beta at web.tmplayer.org, signs in to your own Telegram account and plays the videos already in your chats right in the browser. On an iPhone or iPad, add it to the Home Screen and it opens like an app." updated="/web/">
+  <PageHead lede="TMPlayer is not in the App Store: its iPhone and iPad app is sideloaded. Its web app, a beta at web.tmplayer.org, signs in to your own Telegram account and plays the videos already in your chats right in the browser. On an iPhone or iPad, add it to the Home Screen and it opens like an app." updated="/web/">
     <Fragment slot="crumbs"><a href="/">Home</a><span aria-hidden="true">/</span>Web</Fragment>
     <Fragment slot="title">Telegram videos on an <em>iPhone, an iPad</em> or any browser</Fragment>
     <Fragment slot="actions">
@@ -88,6 +90,8 @@ const webAppLd = {
       <a href="#fit">Will it play yours</a>
       <a href="#questions">Questions</a>
     </nav>
+    {/* Decoration from 1080 px only (PageHead's aside), lazy so a phone never fetches it. */}
+    <Fragment slot="aside"><ClayCut name="web" size={280} frame="head-art" /></Fragment>
   </PageHead>
 
   <Band wave tonal id="does" title="What it does" sub="The same account and the same chats as TMPlayer on a TV, a phone or a computer, in a browser tab.">

@@ -51,7 +51,10 @@ ROOT = Path(__file__).resolve().parent.parent
 OUT = ROOT / "site" / "src" / "data" / "releases.json"
 
 # The files a person installs, as opposed to checksums, notices and source archives.
-APP_FILE = re.compile(r"^tmplayer(?!.*-source\.)(?:[-_.].*)?\.(apk|msi|dmg|appimage|deb|rpm|flatpak|zip|tar\.xz|tar\.gz)$", re.I)
+# The app files a person installs, the iPhone and iPad IPA included, never the source archives or
+# the IPA's debug symbols (TMPlayer-ios-<ver>-dSYMs.zip). The same files as APP_FILE in
+# site/src/lib/stats.ts and workers/download-mirror/src/index.ts.
+APP_FILE = re.compile(r"^tmplayer(?!.*-(?:source|dsyms)\.)(?:[-_.].*)?\.(apk|msi|dmg|ipa|appimage|deb|rpm|flatpak|zip|tar\.xz|tar\.gz)$", re.I)
 
 # Lines git adds to a message that are not part of what the release says.
 TRAILER = re.compile(r"^(Co-Authored-By|Claude-Session|Signed-off-by|Change-Id):", re.I)
@@ -145,6 +148,10 @@ def collect(raw: list) -> list:
         if r.get("draft") or r.get("prerelease") or not r.get("published_at"):
             continue
         tag = r["tag_name"]
+        # The iPhone and iPad app ships on its own apple-v<version> release (apple-release.yml):
+        # the changelog and the feed follow the v<version> releases, which carry the notes.
+        if tag.lower().startswith("apple-v"):
+            continue
         notes = clean_notes(tag_message(tag)) or clean_notes(body_prose(r.get("body") or ""))
         releases.append({
             "version": tag[1:] if tag.startswith("v") else tag,

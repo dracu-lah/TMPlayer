@@ -2209,7 +2209,9 @@ kbd {
    groups 16 to 32 px apart rather than a policy page's long-form spacing. */
 .notfound { padding: clamp(40px, 7vw, 72px) 0 clamp(48px, 7vw, 80px); text-align: center; }
 .notfound .policy-wrap { max-width: 640px; }
-.notfound-code { font-size: 1.25rem; padding: 12px 28px; letter-spacing: 0.16em; margin-bottom: 20px; }
+.notfound-code { font-size: 1rem; padding: 8px 20px; letter-spacing: 0.16em; margin-bottom: 16px; }
+.notfound-art { margin: 0 auto 12px; }
+@media (max-width: 520px) { .notfound .notfound-art { width: 112px; height: 112px; } }
 .notfound .policy-wrap > h1 { margin-bottom: 12px; font-size: clamp(2.4rem, 7vw, 4rem); }
 .notfound .policy-lede { margin: 0 auto; max-width: 46ch; text-wrap: balance; }
 .notfound .page-actions { justify-content: center; margin: 28px 0 32px; }
@@ -4293,6 +4295,40 @@ body:has(.hstage) .bg-blob { animation: none; }
 @media (min-width: 900px) {
   .htimeline { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 24px; }
 }
+/* Toy clay cut-outs (ClayCut.astro): a transparent picture straight on the page or a card, in a
+   square box sized by --clay-size, so nothing shifts while it loads. One gentle idle each, from the
+   motion notes in design/clay/PROMPTS.md: clay-float bobs 6 px over 3.6 s, clay-settle lands once
+   (0.92 to 1.04 to 1). Both wait, paused, until app.js marks the box clay-live (in view), pause
+   again off screen, and stop entirely under reduced motion. Only transform moves, never layout. */
+.clay-cut { display: block; flex: none; width: var(--clay-size); height: var(--clay-size); }
+.clay-cut img { display: block; width: 100%; height: 100%; object-fit: contain; }
+@keyframes clay-float { 0%, 100% { transform: translateY(0); } 50% { transform: translateY(-6px); } }
+@keyframes clay-settle { 0% { transform: scale(0.92); } 60% { transform: scale(1.04); } 100% { transform: scale(1); } }
+.clay-float img { animation: clay-float 3.6s ease-in-out infinite; }
+.clay-settle img { animation: clay-settle 0.42s var(--ease-emphasised) both; }
+/* With scripting off nothing marks a box live, so the pause applies only where app.js runs. */
+.js .clay-cut:not(.clay-live) img { animation-play-state: paused; }
+@media (prefers-reduced-motion: reduce) {
+  .clay-float img, .clay-settle img { animation: none; }
+}
+
+/* Where the cut-outs sit. */
+.platform-art.clay-cut { width: 64px; height: 64px; }
+@media (max-width: 520px) { .platform-art.clay-cut { width: 52px; height: 52px; } }
+.card-shot-clay { display: grid; place-items: center; }
+.card-shot-clay .clay-cut { width: 60%; height: auto; aspect-ratio: 1; max-width: 150px; }
+.section-head-art { display: flex; align-items: center; gap: 20px; }
+.section-head-art .section-title { flex: 1 1 auto; }
+.section-art.clay-cut { width: 96px; height: 96px; }
+@media (max-width: 640px) { .section-art.clay-cut { width: 64px; height: 64px; } }
+.panel-art-head { display: flex; align-items: center; gap: 12px; margin-bottom: 12px; }
+.panel-prose .panel-art-head h3 { margin: 0; }
+.head-art.clay-cut { width: min(280px, 100%); height: auto; aspect-ratio: 1; margin: 0 auto; }
+@media (min-width: 1080px) { .page-head-aside:has(> .head-art) { padding-top: clamp(24px, 3vw, 48px); } }
+.trust-shot { position: relative; }
+.trust-art.clay-cut { position: absolute; inset-inline-start: -28px; bottom: -36px; width: 128px; height: 128px; pointer-events: none; }
+@media (max-width: 640px) { .trust-art.clay-cut { width: 88px; height: 88px; inset-inline-start: -8px; bottom: -28px; } }
+
 /* Toy clay pictures (design/clay): a flat-colour square, decorative, 120 px in a step. */
 .clay-art { display: block; width: 120px; height: 120px; margin-top: 8px; overflow: hidden; border-radius: var(--shape-l); }
 .clay-art img { display: block; width: 100%; height: 100%; object-fit: cover; }
@@ -4638,11 +4674,14 @@ body:has(.hstage) .bg-blob { animation: none; }
 .dl-tabs a:hover { text-decoration: none; border-color: var(--outline); }
 .dl-tabs a:focus-visible { outline: 2px solid var(--primary); outline-offset: 2px; }
 .dl-tab-name { white-space: nowrap; }
+/* The one long name may take two lines; the tabs keep one height (the grid's rows stretch them). */
+.dl-tabs a[data-tab="ios"] .dl-tab-name { white-space: normal; text-wrap: balance; }
 html[data-dl-tab="android-tv"] .dl-tabs a[data-tab="android-tv"],
 html[data-dl-tab="android"] .dl-tabs a[data-tab="android"],
 html[data-dl-tab="windows"] .dl-tabs a[data-tab="windows"],
 html[data-dl-tab="macos"] .dl-tabs a[data-tab="macos"],
-html[data-dl-tab="linux"] .dl-tabs a[data-tab="linux"] {
+html[data-dl-tab="linux"] .dl-tabs a[data-tab="linux"],
+html[data-dl-tab="ios"] .dl-tabs a[data-tab="ios"] {
   border-color: var(--primary);
   box-shadow: 0 0 0 1px var(--primary);
   background: var(--primary-container);
@@ -4655,8 +4694,12 @@ html[data-dl-tab="android-tv"] .platforms > #lg-tv,
 html[data-dl-tab="android"] .platforms > #android,
 html[data-dl-tab="windows"] .platforms > #windows,
 html[data-dl-tab="macos"] .platforms > #macos,
-html[data-dl-tab="linux"] .platforms > #linux { display: block; }
+html[data-dl-tab="linux"] .platforms > #linux,
+html[data-dl-tab="ios"] .platforms > #ios { display: block; }
 html[data-dl-tab] .platforms { margin-top: 0; }
+/* The release strip names the Android, TV and desktop release (v*); the iPhone and iPad card has its
+   own apple-v release and file, so the strip would name the wrong version there. */
+html[data-dl-tab="ios"] .release-strip { display: none; }
 /* A quick cross-fade when the reader changes tab; app.js sets dl-tabs-live after the first
    choice, so the card drawn with the page does not fade in. */
 @keyframes dl-tab-in { from { opacity: 0; } to { opacity: 1; } }
@@ -4664,8 +4707,10 @@ html.dl-tabs-live[data-dl-tab] .platforms > .platform { animation: dl-tab-in 0.2
 @media (max-width: 640px) {
   .dl-tabs { grid-auto-flow: row; grid-template-columns: repeat(6, minmax(0, 1fr)); grid-auto-rows: 1fr; gap: 8px; }
   .dl-tabs a { grid-column: span 2; min-height: 76px; font-size: 0.92rem; }
-  .dl-tabs a[data-tab="android-tv"] { grid-column: span 3; }
-  .dl-tabs a[data-tab="android"] { grid-column: span 3; }
+  /* Six tabs, three to a row. Without a DMG in the release the Mac tab is hidden, and the first
+     two take half a row each so neither row has a gap. */
+  .dl-tabs:has(a[data-tab="macos"][hidden]) a[data-tab="android-tv"],
+  .dl-tabs:has(a[data-tab="macos"][hidden]) a[data-tab="android"] { grid-column: span 3; }
 }
 
 /* The numbered lines of a device's card: three short steps in plain words. */
@@ -4920,7 +4965,7 @@ html.dl-tabs-live[data-dl-tab] .platforms > .platform { animation: dl-tab-in 0.2
 
 .install-pick { margin-top: clamp(24px, 3vw, 32px); }
 .install-pick-h { margin: 0 0 12px; font-size: 0.9rem; color: var(--on-surface-variant); }
-.install-pick-row { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); grid-auto-rows: 1fr; gap: 10px; }
+.install-pick-row { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); grid-auto-rows: 1fr; gap: 10px; }
 .install-pick-row a {
   position: relative;
   display: flex;
@@ -4946,8 +4991,10 @@ html.dl-tabs-live[data-dl-tab] .platforms > .platform { animation: dl-tab-in 0.2
 .install-pick-row a.is-yours { border-color: var(--primary); box-shadow: 0 0 0 1px var(--primary); background: var(--primary-container); color: var(--on-primary-container); }
 .install-pick-more { display: inline-block; margin-top: 14px; font-size: 0.9rem; }
 @media (max-width: 640px) {
-  .install-pick-row { grid-template-columns: repeat(3, minmax(0, 1fr)); }
-  .install-pick-row a { min-height: 84px; }
+  /* Seven tiles: three on the first row, four under them (a 12 column grid). */
+  .install-pick-row { grid-template-columns: repeat(12, minmax(0, 1fr)); }
+  .install-pick-row a { min-height: 84px; grid-column: span 3; }
+  .install-pick-row a:nth-child(-n+3) { grid-column: span 4; }
 }
 
 .step-time {

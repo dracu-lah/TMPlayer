@@ -5,8 +5,10 @@
 // heading and a list of the same marks. `icon`, `tone` and `list` set the same three parts one by
 // one (the features page heads its ticked lists with a play or a search icon). `compact` writes the
 // heading as the guides do, with no space around the icon and the words in their own span.
-// Without a list it is a prose panel, its paragraphs in the slot; `wide` spans the whole band.
+// Without a list it is a prose panel, its paragraphs in the slot; `wide` spans the whole band, and
+// `art` (a clay cut-out name, public/clay/cutout/) heads it with that picture beside the heading.
 import Icon from './Icon.astro';
+import ClayCut from './ClayCut.astro';
 
 interface Props {
   title: string;
@@ -17,8 +19,9 @@ interface Props {
   compact?: boolean;
   wide?: boolean;
   id?: string;
+  art?: string;
 }
-const { title, kind, compact = false, wide = false, id } = Astro.props;
+const { title, kind, compact = false, wide = false, id, art } = Astro.props;
 const yes = kind === 'yes';
 const icon = Astro.props.icon ?? (kind && (yes ? 'tick-panel' : 'cross-panel'));
 const tone = Astro.props.tone ?? kind;
@@ -39,7 +42,9 @@ const list = Astro.props.list ?? (kind && (yes ? 'ticks' : 'crosses'));
   </div>
 ) : (
   <div class:list={['panel', 'panel-prose', { 'panel-wide': wide }]} id={id}>
-    <h3>{title}</h3>
+    {art ? (
+      <div class="panel-art-head"><ClayCut name={art} size={56} motion="settle" /><h3>{title}</h3></div>
+    ) : <h3>{title}</h3>}
     <slot />
   </div>
 )}
