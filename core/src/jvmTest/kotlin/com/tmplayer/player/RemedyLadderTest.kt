@@ -1,5 +1,6 @@
 package com.tmplayer.player
 
+import com.tmplayer.data.DecodeJudge
 import com.tmplayer.data.DecodeJudge.Verdict
 import com.tmplayer.data.DeviceFacts
 import com.tmplayer.data.PlayerEngine
@@ -37,6 +38,29 @@ class RemedyLadderTest {
         softwareVerdict = Verdict.SOFTWARE_FITS,
         audioSoftwareTakes = true,
         passthrough = true,
+    )
+
+    /**
+     * TMP-8H4B: a TCL G07 (rtd2851a, Android 11, a 32-bit process on 2 GB) and an H.264 8-bit
+     * 1080p30 MKV. The codec list has the chip's OMX.realtek.video.decoder, then Google's two
+     * software decoders; the chip claims the picture, so the old verdict says HARDWARE.
+     */
+    private val tcl = LadderFacts(
+        sdk = 30,
+        decoderName = "OMX.realtek.video.decoder",
+        otherDecoder = true,
+        softwareTakes = true,
+        softwareVerdict = Verdict.HARDWARE,
+        audioSoftwareTakes = true,
+        passthrough = true,
+        memoryTight = true,
+        // Even at a generous 2 GHz four 32-bit cores get through about 38 of the 62 million pixels a second.
+        softwareOnlyVerdict = DecodeJudge.judge(
+            DecodeJudge.Picture(DecodeJudge.MIME_AVC, 8, 1920, 1080, 30f),
+            hardware = false,
+            cpu = DecodeJudge.Cpu(cores = 4, maxGhz = 2f, is64Bit = false),
+        ),
+        hardwareDecoders = setOf("OMX.realtek.video.decoder"),
     )
 
     private fun describe(action: RemedyAction): String = when (action) {
@@ -147,6 +171,23 @@ class RemedyLadderTest {
         Row("viewer picked the decoder: no decoder hop", listOf(DecoderError), listOf("hop:OtherEngine"), rich.copy(decoderPicked = true)),
         Row("never switch by itself: offer, then sheet", listOf(DecoderError, DecoderError), listOf("offer:ExcludeDecoder", "sheet"),
             rich.copy(autoSwitch = false)),
+        // TMP-8H4B, class rtd2851a/30/avc:8:1080:30/6400/mkv/eac3: no software hop at 1080p while VLC is there.
+        Row("tight 32-bit TV, chip fails: VLC, then the sheet, never software", listOf(DecoderError, DecoderError),
+            listOf("hop:OtherEngine", "sheet"), tcl),
+        Row("tight 32-bit TV, chip fails, no VLC: software is still the fallback", listOf(DecoderError),
+            listOf("hop:Software"), tcl, vlc = false),
+        Row("tight 32-bit TV, viewer picked ExoPlayer: software is still the fallback", listOf(DecoderError),
+            listOf("hop:Software"), tcl, choice = EngineChoice.ExoPlayer),
+        Row("tight 32-bit TV, frozen: reload, then VLC", listOf(Frozen, Frozen),
+            listOf("hop:Reload", "hop:OtherEngine"), tcl),
+        Row("tight 32-bit TV, no first frame: async, then VLC, never Google's software decoder", listOf(NoFirstFrame, Frozen),
+            listOf("hop:FlipAsync", "hop:OtherEngine"), tcl),
+        Row("tight 32-bit TV, Media3 fell back to Google's decoder and it failed: VLC, not another exclusion", listOf(DecoderError),
+            listOf("hop:OtherEngine"), tcl.copy(decoderName = "c2.android.avc.decoder")),
+        Row("tight 32-bit TV with a second chip decoder: that one first", listOf(DecoderError),
+            listOf("hop:ExcludeDecoder"), tcl.copy(hardwareDecoders = setOf("OMX.realtek.video.decoder", "OMX.realtek.video.decoder.lowlatency"))),
+        Row("tight 32-bit TV, a 720p picture software keeps up with: as before", listOf(DecoderError),
+            listOf("hop:ExcludeDecoder"), tcl.copy(softwareOnlyVerdict = Verdict.SOFTWARE_FITS)),
     )
 
     @Test
@@ -156,6 +197,48 @@ class RemedyLadderTest {
             if (got == row.expected) null else "${row.name}: expected ${row.expected}, got $got"
         }
         assertTrue(wrong.isEmpty(), wrong.joinToString("\n"))
+    }
+
+    @Test
+    fun tclClassJudgedTooSlowInSoftware() {
+        assertEquals(Verdict.SOFTWARE_TOO_SLOW, tcl.softwareOnlyVerdict)
+        assertTrue(tcl.softwareLast)
+    }
+
+    /**
+     * Only a tight device with a picture too heavy for software changes: a roomy device (a 4 GB
+     * 64-bit phone or box), or a tight one with a light picture, walks every row as before.
+     */
+    @Test
+    fun otherDevicesWalkTheTableAsBefore() {
+        val chips = setOf("OMX.vendor.hevc")
+        for (row in table.filter { !it.facts.memoryTight }) {
+            val before = run(row)
+            val roomy = row.facts.copy(memoryTight = false, softwareOnlyVerdict = Verdict.SOFTWARE_TOO_SLOW, hardwareDecoders = chips)
+            val light = row.facts.copy(memoryTight = true, softwareOnlyVerdict = Verdict.SOFTWARE_FITS, hardwareDecoders = chips)
+            assertEquals(before, run(row.copy(facts = roomy)), "roomy device: ${row.name}")
+            assertEquals(before, run(row.copy(facts = light)), "light picture: ${row.name}")
+        }
+        val learned = RemedyPlan(exclude = setOf("OMX.vendor.hevc"))
+        val roomy = rich.copy(memoryTight = false, softwareOnlyVerdict = Verdict.SOFTWARE_TOO_SLOW, hardwareDecoders = chips)
+        assertEquals(setOf("OMX.vendor.hevc"), RemedyLadder(input(), exo, learned, roomy).path.excluded)
+    }
+
+    /** A learned exclusion of the only chip decoder would start the video on Google's software decoder: the chip is tried again. */
+    @Test
+    fun aTightDeviceKeepsItsOnlyChipDecoderAtTheStart() {
+        val ladder = RemedyLadder(input(), exo, RemedyPlan(exclude = setOf("OMX.realtek.video.decoder")), tcl)
+        assertTrue(ladder.path.excluded.isEmpty())
+        assertTrue(ladder.taken.isEmpty())
+        assertIs<RemedyAction.Hop>(ladder.onEvidence(DecoderError, tcl, 0)).also { assertEquals(Remedy.OtherEngine, it.remedy) }
+
+        val twoChips = tcl.copy(hardwareDecoders = setOf("OMX.realtek.video.decoder", "OMX.realtek.video.decoder.lowlatency"))
+        val other = RemedyLadder(input(), exo, RemedyPlan(exclude = setOf("OMX.realtek.video.decoder")), twoChips)
+        assertEquals(setOf("OMX.realtek.video.decoder"), other.path.excluded)
+
+        // A class that played a minute in software before still starts there.
+        val learned = RemedyLadder(input(), exo, RemedyPlan(start = setOf(Remedy.Software)), tcl)
+        assertTrue(learned.path.software)
     }
 
     @Test
@@ -250,6 +333,9 @@ class RemedyLadderTest {
                 audioSoftwareTakes = random.nextBoolean(),
                 passthrough = random.nextBoolean(),
                 autoSwitch = random.nextInt(5) != 0,
+                memoryTight = random.nextBoolean(),
+                softwareOnlyVerdict = Verdict.entries[random.nextInt(Verdict.entries.size)],
+                hardwareDecoders = listOf(emptySet(), setOf("OMX.a"), setOf("OMX.a", "OMX.b"))[random.nextInt(3)],
             )
             val ladder = RemedyLadder(engineInput, exo, plan, facts())
             val seen = mutableSetOf(ladder.path)

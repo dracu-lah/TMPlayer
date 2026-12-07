@@ -256,13 +256,4 @@ class JoinedDataSourceTest {
         assertFalse(AheadFirstLoadControl.isStuckAtCeiling(failure(java.io.IOException("Telegram did not respond in time"))))
         assertFalse(AheadFirstLoadControl.isStuckAtCeiling(null))
     }
-
-    @Test
-    fun `the ceiling is twice the target on a low memory device, else three fifths of the heap`() {
-        val mb = 1024L * 1024
-        assertEquals(40 * mb, AheadFirstLoadControl.ceilingFor((20 * mb).toInt(), lowMemory = true, maxHeapBytes = 192 * mb))
-        assertEquals(256 * mb / 5 * 3, AheadFirstLoadControl.ceilingFor((64 * mb).toInt(), lowMemory = false, maxHeapBytes = 256 * mb))
-        // A heap too small for three fifths to reach the target keeps the target.
-        assertEquals(64 * mb, AheadFirstLoadControl.ceilingFor((64 * mb).toInt(), lowMemory = false, maxHeapBytes = 96 * mb))
-    }
 }

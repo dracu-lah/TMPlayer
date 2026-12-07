@@ -50,6 +50,8 @@ object RemedyFacts {
      * [excluded] the names already left out, the rest the viewer's settings. [passthrough] is
      * whether the player was built able to pass a bitstream through (Settings allows it and no
      * hop turned it off); the runner narrows it to a refused bitstream when the sound fails.
+     * [memoryTight] is [com.tmplayer.data.LowEndProbe.isMemoryTight]; only then are the software
+     * only verdict and the chip's decoders read, so every other device asks nothing new.
      */
     fun ladder(
         exo: ExoPlayer?,
@@ -59,6 +61,7 @@ object RemedyFacts {
         tunneling: Boolean,
         tunnelingPicked: Boolean,
         passthrough: Boolean = false,
+        memoryTight: Boolean = false,
     ): LadderFacts {
         val video = exo?.let { selected(it, C.TRACK_TYPE_VIDEO) }
         val audio = exo?.let { selected(it, C.TRACK_TYPE_AUDIO) }
@@ -78,6 +81,10 @@ object RemedyFacts {
             audioSoftwareTakes = AudioPolicy.softwareTakes(audio?.sampleMimeType),
             passthrough = passthrough,
             autoSwitch = true,
+            memoryTight = memoryTight,
+            softwareOnlyVerdict = video?.takeIf { memoryTight }
+                ?.let { runCatching { DeviceDecode.softwareVerdictOf(it) }.getOrNull() } ?: DecodeJudge.Verdict.UNKNOWN,
+            hardwareDecoders = if (memoryTight && mime != null) hardwareDecoders(mime) else emptySet(),
         )
     }
 
@@ -120,6 +127,10 @@ object RemedyFacts {
         val gone = (excluded + current).map { it.lowercase() }.toSet()
         MediaCodecUtil.getDecoderInfos(mime, false, false).any { it.name.lowercase() !in gone }
     }.getOrDefault(false)
+
+    private fun hardwareDecoders(mime: String): Set<String> = runCatching {
+        MediaCodecUtil.getDecoderInfos(mime, false, false).filter { it.hardwareAccelerated }.map { it.name }.toSet()
+    }.getOrDefault(emptySet())
 
     private fun ffmpegTakes(mime: String): Boolean =
         runCatching { FfmpegLibrary.isAvailable() && FfmpegLibrary.supportsFormat(mime) }.getOrDefault(false)

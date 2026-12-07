@@ -88,14 +88,6 @@ class AheadFirstLoadControl(
 
     companion object {
         /**
-         * How far past its byte target the player may load to reach the time it needs: twice the
-         * target on a low memory device, where a big buffer is what gets the app killed, else three
-         * fifths of the heap, never under the target itself.
-         */
-        fun ceilingFor(targetBytes: Int, lowMemory: Boolean, maxHeapBytes: Long = Runtime.getRuntime().maxMemory()): Long =
-            if (lowMemory) 2L * targetBytes else maxOf(targetBytes.toLong(), maxHeapBytes / 5 * 3)
-
-        /**
          * Whether a failure is Media3 giving up on a player that waited with nothing to play and
          * would not load more: with this control in place, one that reached its ceiling.
          */

@@ -68,6 +68,37 @@ class MemoryBudgetTest {
     }
 
     @Test
+    fun `the player buffer is smallest on a tight device with a small heap, and as before everywhere else`() {
+        val mb = 1024 * 1024
+        fun bytes(lowRam: Boolean = false, heap: Int, tight: Boolean = false, tv: Boolean = false) =
+            MemoryBudget.playerBufferBytes(lowRam, heap, tight, tv) / mb
+        // TMP-8H4B's TCL G07 (32-bit on 2 GB, a 192 MB heap) and the Mi TV stick (1 GB, 160 MB).
+        assertEquals(16, bytes(heap = 192, tight = true, tv = true))
+        assertEquals(16, bytes(lowRam = true, heap = 160, tight = true, tv = true))
+        // Unchanged: a 4 GB 64-bit phone and box, a roomy phone, a low RAM flag or small heap that is not tight,
+        // a tight device with a bigger heap, an unknown heap.
+        assertEquals(64, bytes(heap = 256))
+        assertEquals(20, bytes(heap = 256, tv = true))
+        assertEquals(128, bytes(heap = 512))
+        assertEquals(128, bytes(heap = 512, tv = true))
+        assertEquals(20, bytes(lowRam = true, heap = 256))
+        assertEquals(20, bytes(heap = 128))
+        assertEquals(20, bytes(heap = 512, tight = true))
+        assertEquals(20, bytes(heap = 0, tight = true))
+        assertEquals(20, bytes(heap = 0))
+    }
+
+    @Test
+    fun `the ceiling is half again on the smallest buffer, twice on the low one, else three fifths of the heap`() {
+        val mb = 1024L * 1024
+        assertEquals(24 * mb, MemoryBudget.playerBufferCeiling(MemoryBudget.PLAYER_BUFFER_SMALLEST, maxHeapBytes = 192 * mb))
+        assertEquals(40 * mb, MemoryBudget.playerBufferCeiling(MemoryBudget.PLAYER_BUFFER_LOW, maxHeapBytes = 192 * mb))
+        assertEquals(256 * mb / 5 * 3, MemoryBudget.playerBufferCeiling(MemoryBudget.PLAYER_BUFFER_MID, maxHeapBytes = 256 * mb))
+        // A heap too small for three fifths to reach the target keeps the target.
+        assertEquals(64 * mb, MemoryBudget.playerBufferCeiling(MemoryBudget.PLAYER_BUFFER_MID, maxHeapBytes = 96 * mb))
+    }
+
+    @Test
     fun `a long listing left behind keeps its first videos and reads on from the oldest kept`() {
         val long = grid(20_000)
         val kept = long.trimmedTo(240)
