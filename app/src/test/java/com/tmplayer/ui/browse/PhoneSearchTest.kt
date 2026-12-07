@@ -242,6 +242,7 @@ class PhoneSearchTest {
                     ResultGroup("video:1", listOf(video(1, "Harbour.2020.1080p.mkv"), video(11, "Harbour.2020.720p.mkv", 3))),
                     ResultGroup("video:3", listOf(video(3, "Night Harbour 2021 1080p.mkv", 2))),
                     ResultGroup("video:4", listOf(video(4, "Harbour at Dawn 2019 2160p.mkv", 2))),
+                    ResultGroup("video:5", listOf(video(5, "Harbour Notes 2018 720p.mkv", 3))),
                 ),
                 chats = chats.associate { it.id to ChatBrief.of(it) },
                 endReached = true,
