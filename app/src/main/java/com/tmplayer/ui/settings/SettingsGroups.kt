@@ -51,7 +51,7 @@ internal fun LazyListScope.settingsGroups(build: LazyListScope.() -> Unit) {
     collected.forEachIndexed { index, entry ->
         if (entry.section != null) section = entry.section
         if (entry.breaks) {
-            item(entry.key, entry.contentType, entry.content)
+            item(entry.key, entry.contentType) { OutsidePaneSpec { entry.content(this) } }
             return@forEachIndexed
         }
         val under = section
@@ -64,7 +64,7 @@ internal fun LazyListScope.settingsGroups(build: LazyListScope.() -> Unit) {
         )
         // A key of its own for a row with none: the pane finds the row again by it (WP-75).
         item(entry.key ?: settingsRowKey(index), entry.contentType) {
-            CompositionLocalProvider(LocalGroupPlace provides place) {
+            CompositionLocalProvider(LocalGroupPlace provides place) { OutsidePaneSpec {
                 if (isTouch()) {
                     Box(
                         Modifier
@@ -94,7 +94,7 @@ internal fun LazyListScope.settingsGroups(build: LazyListScope.() -> Unit) {
                             Modifier.focusRequester(requester).onFocusChanged {
                                 if (it.hasFocus) {
                                     crumb.section = title
-                                    crumb.rowFocused(index, sectionStart, nextSection, previousSection, first = index == starts.first())
+                                    crumb.rowFocused(index, sectionStart, nextSection, previousSection)
                                 }
                             },
                             propagateMinConstraints = true,
@@ -103,7 +103,7 @@ internal fun LazyListScope.settingsGroups(build: LazyListScope.() -> Unit) {
                         }
                     }
                 }
-            }
+            } }
         }
     }
 }

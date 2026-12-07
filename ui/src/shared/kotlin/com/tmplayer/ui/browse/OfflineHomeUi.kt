@@ -37,8 +37,8 @@ import kotlinx.coroutines.withContext
 val LocalOfflineHome = staticCompositionLocalOf { OfflineHome.Online }
 
 /**
- * [raw] (true while the line is down) held for [OfflineSettle.HOLD_MS] each way, so a flaky link
- * never flashes the cards grey and back. Starts from [raw], so an app opened offline says so at once.
+ * [raw] (true while the line is down) held for [OfflineSettle.DOWN_HOLD_MS] going down and
+ * [OfflineSettle.UP_HOLD_MS] coming back, so a flaky link never flashes the cards grey and back. Starts from [raw], so an app opened offline says so at once.
  */
 @Composable
 fun rememberSettledOffline(raw: Boolean): Boolean {

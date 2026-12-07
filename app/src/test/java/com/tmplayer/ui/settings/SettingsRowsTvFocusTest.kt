@@ -139,6 +139,12 @@ class SettingsRowsTvFocusTest {
         }
     }
 
+    /**
+     * A row's own height, whole: a row the pane shows only partly (the pane leaves an item cut by its foot out until the
+     * remote brings it in) is still measured whole, not as the part on screen.
+     */
+    private fun height(title: String): Float = rule.onNode(row(title)).fetchSemanticsNode().size.height.toFloat()
+
     private fun focus(title: String) {
         reveal(row(title))
         rule.onNode(row(title)).requestFocus()
@@ -246,10 +252,10 @@ class SettingsRowsTvFocusTest {
     fun `Right changes a safe stepper, OK cycles it, and its height does not change under the remote`() {
         show(SettingsPage.Appearance)
         reveal(row("Typeface"))
-        val atRest = rule.onNode(row("Typeface")).getBoundsInRoot().let { it.bottom - it.top }
+        val atRest = height("Typeface")
         focus("Typeface")
-        val focusedHeight = rule.onNode(row("Typeface")).getBoundsInRoot().let { it.bottom - it.top }
-        assertEquals("the row keeps its height under the remote", atRest.value, focusedHeight.value, 0.5f)
+        val focusedHeight = height("Typeface")
+        assertEquals("the row keeps its height under the remote", atRest, focusedHeight, 0.5f)
 
         assertEquals(AppTypeface.System, runBlocking { settings.typeface.first() })
         press("Typeface", Key.DirectionRight)
@@ -320,10 +326,10 @@ class SettingsRowsTvFocusTest {
     fun `Cover size steps with Right and Left, OK goes round, and it is one focus stop that keeps its height (user, 2026-12-06)`() {
         show(SettingsPage.Appearance)
         reveal(row("Cover size"))
-        val atRest = rule.onNode(row("Cover size")).getBoundsInRoot().let { it.bottom - it.top }
+        val atRest = height("Cover size")
         focus("Cover size")
-        val focusedHeight = rule.onNode(row("Cover size")).getBoundsInRoot().let { it.bottom - it.top }
-        assertEquals("the row keeps its height under the remote", atRest.value, focusedHeight.value, 0.5f)
+        val focusedHeight = height("Cover size")
+        assertEquals("the row keeps its height under the remote", atRest, focusedHeight, 0.5f)
 
         assertEquals(com.tmplayer.data.CoverSize.Normal, cover())
         press("Cover size", Key.DirectionRight)

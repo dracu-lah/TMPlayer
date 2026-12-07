@@ -13,6 +13,9 @@ import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.SemanticsNodeInteraction
 import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.captureToImage
+import androidx.compose.ui.test.onRoot
+import androidx.compose.ui.graphics.asAndroidBitmap
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onFirst
 import androidx.compose.ui.test.performClick
@@ -279,6 +282,169 @@ class SettingsPaneTvFocusTest {
         settle()
         rail(SettingsPage.Storage).assertIsNotFocused()
         assertTrue("the remote is in the pane, on Storage location, not left on the rail: ${focusedText()}", focusedText().contains("Storage location"))
+    }
+
+    /**
+     * Something to free: a video in the watch cache that no record names (a stray, counted as cached) and a disk the
+     * measurement can read, so Free up space is on.
+     */
+    private fun somethingToFree() {
+        val context = RuntimeEnvironment.getApplication()
+        val videos = java.io.File(com.tmplayer.data.AndroidPaths.cacheDir(context), "videos").apply { mkdirs() }
+        java.io.File(videos, "stray.mp4").writeBytes(ByteArray(256 * 1024) { 1 })
+        org.robolectric.shadows.ShadowStatFs.registerStats(context.filesDir, 1_000_000, 500_000, 500_000)
+    }
+
+    @Test
+    fun `Downloads and data with something to free, Right lands on Free up space on every visit, Up and Down walk it and Storage location in order`() {
+        // Mi TV, 2026-12-07: on later visits Right landed on Storage location (the row used last) and Up from Storage
+        // location skipped the enabled Free up space and went to Find a setting.
+        somethingToFree()
+        show()
+        rail(SettingsPage.Playback).press(Key.DirectionDown)
+        settle()
+        rail(SettingsPage.Subtitles).press(Key.DirectionDown)
+        settle(1_500)
+        rail(SettingsPage.Storage).assertIsFocused()
+        rail(SettingsPage.Storage).press(Key.DirectionRight)
+        settle()
+        assertTrue("the first visit lands on Free up space: ${focusedText()}", focusedText().contains("Free up space"))
+        // Down to Storage location, the row used last, then out to the rail and in again.
+        rule.onNode(isFocused()).press(Key.DirectionDown)
+        settle()
+        assertTrue("Down from Free up space is Storage location: ${focusedText()}", focusedText().contains("Storage location"))
+        rule.onNode(isFocused()).press(Key.DirectionLeft)
+        settle()
+        rail(SettingsPage.Storage).assertIsFocused()
+        rail(SettingsPage.Storage).press(Key.DirectionRight)
+        settle()
+        assertTrue("a later visit lands on Free up space too: ${focusedText()}", focusedText().contains("Free up space"))
+        // Out to another page and back: the same.
+        rule.onNode(isFocused()).press(Key.DirectionLeft)
+        settle()
+        rail(SettingsPage.Storage).press(Key.DirectionDown)
+        settle()
+        rail(SettingsPage.Appearance).press(Key.DirectionUp)
+        settle()
+        rail(SettingsPage.Storage).press(Key.DirectionRight)
+        settle()
+        assertTrue("back from another page, Free up space again: ${focusedText()}", focusedText().contains("Free up space"))
+        // Up from Storage location is Free up space, and only Up from there is Find a setting.
+        rule.onNode(isFocused()).press(Key.DirectionDown)
+        settle()
+        assertTrue(focusedText().contains("Storage location"))
+        rule.onNode(isFocused()).press(Key.DirectionUp)
+        settle()
+        assertTrue("Up from Storage location is Free up space: ${focusedText()}", focusedText().contains("Free up space"))
+        rule.onNode(isFocused()).press(Key.DirectionUp)
+        settle()
+        rule.onNodeWithTag(FIND_BUTTON_TAG).assertIsFocused()
+        rule.onNodeWithTag(FIND_BUTTON_TAG).press(Key.DirectionDown)
+        settle()
+        assertTrue("Down from Find a setting is Free up space: ${focusedText()}", focusedText().contains("Free up space"))
+    }
+
+    /** The pane's list: the node under the pane that scrolls. */
+    private fun paneList(): androidx.compose.ui.geometry.Rect = rule.onAllNodes(
+        hasAnyAncestor(hasTestTag(SETTINGS_PANE_TAG)) and androidx.compose.ui.test.SemanticsMatcher.keyIsDefined(androidx.compose.ui.semantics.SemanticsActions.ScrollToIndex),
+    ).fetchSemanticsNodes().first().boundsInRoot
+
+    /**
+     * Whether the line of pixels [y] across the list is the ground only (nothing drawn there), compared with the gap
+     * between the rail and the pane at the same height.
+     */
+    private fun bare(image: android.graphics.Bitmap, list: androidx.compose.ui.geometry.Rect, y: Int): Boolean {
+        val ground = image.getPixel((list.left - 8 * rule.density.density).toInt(), y)
+        fun near(a: Int, b: Int) = kotlin.math.abs(a - b) <= 6
+        for (x in (list.left + 2).toInt() until (list.right - 2).toInt()) {
+            val p = image.getPixel(x, y)
+            if (!near(android.graphics.Color.red(p), android.graphics.Color.red(ground)) ||
+                !near(android.graphics.Color.green(p), android.graphics.Color.green(ground)) ||
+                !near(android.graphics.Color.blue(p), android.graphics.Color.blue(ground))
+            ) return false
+        }
+        return true
+    }
+
+    private fun walkPage(page: SettingsPage, fromPlayback: Int) {
+        show()
+        repeat(kotlin.math.abs(fromPlayback)) {
+            rule.onNode(isFocused()).press(if (fromPlayback > 0) Key.DirectionDown else Key.DirectionUp)
+            settle()
+        }
+        rail(page).assertIsFocused()
+        rail(page).press(Key.DirectionRight)
+        settle()
+        val density = rule.density.density
+        val foot = PANE_FOOT_ROOM.value * density
+        var cut = 0
+        var last = ""
+        var steps = 0
+        while (steps++ < 40) {
+            val list = paneList()
+            val focused = rule.onNode(isFocused()).fetchSemanticsNode().boundsInRoot
+            assertTrue("$page step $steps: the focused row is whole under the header ($focused in $list)", focused.top >= list.top - 1f)
+            assertTrue(
+                "$page step $steps: the focused row keeps ${PANE_FOOT_ROOM} above the strip ($focused in $list)",
+                focused.bottom <= list.bottom - foot + 1f,
+            )
+            // Anything the edges cut through is not drawn: the lines just inside the list's top and foot are bare.
+            val crossing = rule.onAllNodes(hasAnyAncestor(hasTestTag(SETTINGS_PANE_TAG))).fetchSemanticsNodes()
+                .any { it.boundsInRoot.top < list.bottom - 3f && it.boundsInRoot.bottom > list.bottom - 2f && it.boundsInRoot.height < list.height }
+            if (crossing) cut++
+            val image = rule.onRoot().captureToImage().asAndroidBitmap()
+            assertTrue("$page step $steps: nothing drawn cut at the strip", bare(image, list, (list.bottom - 1f).toInt()))
+            assertTrue("$page step $steps: nothing drawn cut under the header", bare(image, list, (list.top + 1f).toInt()))
+            val now = focusedText() + focused.toString()
+            if (now == last) break
+            last = now
+            rule.onNode(isFocused()).press(Key.DirectionDown)
+            settle()
+        }
+        assertTrue("$page: the walk met an item the strip cuts, so the drawing was checked", cut > 0)
+    }
+
+    @Test
+    fun `Home and library walked to the end draws no row or heading cut at the strip, and the focused row keeps room above it`() {
+        // Mi TV, 2026-12-07, once the dark fade at the foot was gone: "OK picks a row up" cut at the strip.
+        walkPage(SettingsPage.Library, fromPlayback = 4)
+    }
+
+    @Test
+    fun `Privacy and lock draws no heading cut at the strip`() {
+        // Mi TV: "PRIVACY" cut through its letters at the strip on the first view after Right, "Hide the controls after"
+        // on Playback.
+        walkPage(SettingsPage.Privacy, fromPlayback = 5)
+    }
+
+    @Test
+    fun `About's privacy paragraph takes the remote and is brought whole into view`() {
+        // Mi TV: the paragraph was cut at the strip and the remote could not reach the rest.
+        show()
+        repeat(7) {
+            rule.onNode(isFocused()).press(Key.DirectionDown)
+            settle()
+        }
+        rail(SettingsPage.About).assertIsFocused()
+        rail(SettingsPage.About).press(Key.DirectionRight)
+        settle()
+        val note = com.tmplayer.i18n.L.settingsPrivacyNote
+        var presses = 0
+        while (!focusedText().contains(note.take(30))) {
+            check(presses++ < 12) { "the paragraph never took the remote: ${focusedText()}" }
+            rule.onNode(isFocused()).press(Key.DirectionDown)
+            settle()
+        }
+        val list = paneList()
+        val focused = rule.onNode(isFocused()).fetchSemanticsNode().boundsInRoot
+        assertTrue("the paragraph is whole in the pane ($focused in $list)", focused.top >= list.top - 1f && focused.bottom <= list.bottom + 1f)
+        // Down from the last thing on the page stays on it; Up goes back to the row above.
+        rule.onNode(isFocused()).press(Key.DirectionDown)
+        settle()
+        assertTrue(focusedText().contains(note.take(30)))
+        rule.onNode(isFocused()).press(Key.DirectionUp)
+        settle()
+        assertTrue("Up leaves the paragraph: ${focusedText()}", !focusedText().contains(note.take(30)))
     }
 
     @Test

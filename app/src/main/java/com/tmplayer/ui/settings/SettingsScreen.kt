@@ -822,8 +822,12 @@ fun SettingsScreen(
     val seek = remember { SettingsSeek() }
     // The remote onto the row it was on last in [target], when there is one and the page is not
     // being opened onto a row of its own (a search hit, a jump from Setup choices).
+    //
+    // Not on Downloads and data while Free up space can be pressed: the remote lands on it on every
+    // visit, as on the first (Mi TV, 2026-12-07: a later visit landed on Storage location, the row
+    // used last). Free up space is no row of the page, so the memory could only ever hold a row under it.
     val enterRemembered: suspend (SettingsPage) -> Boolean = { target ->
-        val row = rowMemory.get(target)
+        val row = rowMemory.get(target).takeUnless { target == SettingsPage.Storage && storageFreeUpOn(splitRead, disk, split) }
         row != null && seek.titles.isEmpty() && jumpTo == null && breadcrumb.jumpTo(row)
     }
     val needs = SettingsNeeds(
@@ -958,7 +962,7 @@ fun SettingsScreen(
     // The page the right hand pane shows: the one open, or Playback before a category is chosen.
     val paneOpen = (page ?: SettingsPage.Playback).railItem
     // [page] the page to draw (null: the category list), [paneWidth] the room it has when it shares the screen.
-    val list: @Composable (page: SettingsPage?, paneWidth: Dp?) -> Unit = { page, paneWidth -> androidx.compose.runtime.CompositionLocalProvider(LocalSettingsSeek provides seek) {
+    val list: @Composable (page: SettingsPage?, paneWidth: Dp?) -> Unit = { page, paneWidth -> androidx.compose.runtime.CompositionLocalProvider(LocalSettingsSeek provides seek) { PaneBringIntoView(enabled = !touch) {
     // The category list keeps one state for as long as Settings is open, so coming back from
     // a page finds it scrolled where it was left. Each page starts at its own top.
     val shownState = if (page == null) listState else pageState
@@ -969,7 +973,9 @@ fun SettingsScreen(
         modifier = Modifier
             .fillMaxSize()
             // The heading at the top takes no focus: back on the first row, it comes back whole.
-            .keepTopInSight(shownState, enabled = !touch)
+            .keepTopInSight(shownState, enabled = !touch, footRoom = PANE_FOOT_ROOM)
+            // A television draws whole items only: nothing cut through its letters at the strip or the header.
+            .then(if (touch) Modifier else Modifier.wholeItemsOnly(shownState))
             .dropStaleArrowRepeats()
             .then(
                 if (touch) {
@@ -989,7 +995,8 @@ fun SettingsScreen(
             // gesture bar at the bottom.
             // A television's pane starts under its pinned header, which says where the remote is.
             top = 4.dp,
-            bottom = if (touch) maxOf(insets.calculateBottomPadding(), LocalBottomChrome.current) + 32.dp else 16.dp,
+            // A television's last row keeps the same room above the strip as any focused row.
+            bottom = if (touch) maxOf(insets.calculateBottomPadding(), LocalBottomChrome.current) + 32.dp else PANE_FOOT_ROOM,
         ),
         // The gap between two rows of a phone's preference list is a divider's worth of nothing,
         // not a card margin.
@@ -2102,13 +2109,13 @@ fun SettingsScreen(
                 // which opens its review over the Downloads page. The rows that cleared one part
                 // each (Recently played, Clear cache, pictures, Clear all) are groups in that review.
                 val measured = splitRead && disk.totalBytes > 0
-                val nothingToFree = split.downloadBytes + split.cachedBytes + split.pictureBytes + split.unfinishedBytes <= 0
+                val nothingToFree = split.nothingToFree
                 // On a television the remote lands on Free up space, or, when there is nothing to
                 // free and the button is off, on Storage location, the next row and always there. It
                 // used to be Remove after watching, six rows down: a lazy list has not composed that
                 // row, so the focus request failed and Right from the rail did nothing once the
                 // storage had been cleared (user, 2026-12-07).
-                val landOnFreeUp = measured && !nothingToFree
+                val landOnFreeUp = storageFreeUpOn(splitRead, disk, split)
                 settingsNote {
                     StorageCard(
                         split = split,
@@ -2836,19 +2843,18 @@ fun SettingsScreen(
                     )
                 }
 
-                item {
-                    Column(
-                        Modifier.padding(
-                            top = 20.dp,
-                            start = if (touch) 16.dp else 0.dp,
-                            end = if (touch) 16.dp else 0.dp,
-                        ),
-                    ) {
-                        Text(
-                            s.settingsPrivacyNote,
-                            style = MaterialTheme.typography.bodyMedium,
-                            color = Tone.muted,
-                        )
+                item(key = ABOUT_PRIVACY_KEY) {
+                    if (touch) {
+                        Column(Modifier.padding(top = 20.dp, start = 16.dp, end = 16.dp)) {
+                            Text(
+                                s.settingsPrivacyNote,
+                                style = MaterialTheme.typography.bodyMedium,
+                                color = Tone.muted,
+                            )
+                        }
+                    } else {
+                        // A remote has no wheel: the paragraph takes the remote, so the rest of it can be read.
+                        TvReadableNote(s.settingsPrivacyNote, key = ABOUT_PRIVACY_KEY, modifier = Modifier.padding(top = 8.dp))
                     }
                 }
             }
@@ -3027,7 +3033,7 @@ fun SettingsScreen(
             }
         } }
     }
-    } }
+    } } }
 
     val flow = pinFlow
     if (flow != null) {
@@ -4724,3 +4730,11 @@ private const val SIZE_REPEAT_MS = 600L
 
 /** How long Undo stands in for Back to the defaults. */
 private const val APPEARANCE_UNDO_MS = 10_000L
+
+/** Nothing on the device that Free up space could take: its button is off. */
+private val StorageSplit.nothingToFree: Boolean
+    get() = downloadBytes + cachedBytes + pictureBytes + unfinishedBytes <= 0
+
+/** Free up space can be pressed: the storage is measured and there is something to free. */
+private fun storageFreeUpOn(splitRead: Boolean, disk: DiskInfo, split: StorageSplit): Boolean =
+    splitRead && disk.totalBytes > 0 && !split.nothingToFree

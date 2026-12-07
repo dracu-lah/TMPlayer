@@ -2,9 +2,16 @@ package com.tmplayer.ui.settings
 
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.AnimationSpec
+import androidx.compose.animation.core.snap
 import androidx.compose.animation.core.tween
+import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.focusGroup
+import androidx.compose.foundation.focusable
+import androidx.compose.foundation.gestures.BringIntoViewSpec
+import androidx.compose.foundation.gestures.LocalBringIntoViewSpec
+import androidx.compose.foundation.gestures.scrollBy
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsFocusedAsState
 import androidx.compose.foundation.layout.Arrangement
@@ -20,12 +27,14 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyListItemInfo
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.rememberCoroutineScope
@@ -39,6 +48,8 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.graphics.drawscope.clipRect
 import androidx.compose.ui.focus.FocusDirection
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusProperties
@@ -52,9 +63,12 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.input.key.KeyEventType
 import androidx.compose.ui.input.key.key
+import androidx.compose.ui.input.key.onKeyEvent
 import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.input.key.type
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.Role
@@ -86,6 +100,7 @@ import com.tmplayer.ui.theme.FocusRecipe
 import com.tmplayer.ui.theme.Motion
 import com.tmplayer.ui.theme.Tone
 import com.tmplayer.ui.theme.Tv
+import com.tmplayer.ui.theme.focusEdge
 import com.tmplayer.ui.theme.focusRingOnTv
 
 /**
@@ -169,6 +184,7 @@ internal fun TvSettingsPane(
     BackHandler(enabled = !railHasFocus) { onBackInPane() }
 
     val scope = rememberCoroutineScope()
+    val focusManager = LocalFocusManager.current
     val jumping = remember { BooleanArray(1) }
     val ltr = LocalLayoutDirection.current == LayoutDirection.Ltr
     // The arrows in screen terms: the rail is on the leading side, so towards the pane is Right in
@@ -264,13 +280,16 @@ internal fun TvSettingsPane(
                     .weight(1f)
                     .fillMaxHeight()
                     .testTag(SETTINGS_PANE_TAG)
-                    // Up from the page's first row: the header's Find a setting (WP-09).
-                    .onPreviewKeyEvent { event ->
-                        if (onFind != null && event.key == Key.DirectionUp && breadcrumb.onFirstRow) {
-                            if (event.type == KeyEventType.KeyDown) { val _ = runCatching { findFocus.requestFocus() } }
-                            return@onPreviewKeyEvent true
+                    // Up with nowhere above it in the page: the header's Find a setting (WP-09). Asked
+                    // after the rows (a row that takes Up keeps it) and after the page itself: a button
+                    // above the first row, Free up space over Storage location, is reached first (Mi TV,
+                    // 2026-12-07: Up from Storage location skipped it and went to Find a setting).
+                    .onKeyEvent { event ->
+                        if (onFind == null || event.key != Key.DirectionUp) return@onKeyEvent false
+                        if (event.type == KeyEventType.KeyDown && !focusManager.moveFocus(FocusDirection.Up)) {
+                            val _ = runCatching { findFocus.requestFocus() }
                         }
-                        false
+                        true
                     }
                     // Page and Channel keys: section to section (WP-75).
                     .onPreviewKeyEvent { event ->
@@ -611,12 +630,7 @@ internal class SettingsBreadcrumb {
         if (rows[row] === requester) rows.remove(row)
     }
 
-    /** The remote is on the page's first row: Up from it goes to the header's Find a setting (WP-09). */
-    var onFirstRow: Boolean = false
-        private set
-
-    internal fun rowFocused(row: Int, sectionStart: Int, nextSection: Int, previousSection: Int, first: Boolean = false) {
-        onFirstRow = first
+    internal fun rowFocused(row: Int, sectionStart: Int, nextSection: Int, previousSection: Int) {
         at = row
         this.sectionStart = sectionStart
         this.nextSection = nextSection
@@ -736,6 +750,139 @@ private fun PageKeysHint(settings: SettingsStore, visible: Boolean, modifier: Mo
     if (LocalHintSlot.current == null) ProvideHintSlot(hint) else hint()
 }
 
+/**
+ * Where the remote's row stands in the television's pane (Mi TV, 2026-12-07, once the dark fade at
+ * its foot was taken away): never closer than [PANE_FOOT_ROOM] to the strip and, scrolled, never
+ * higher than [PANE_HEAD_ROOM] under the header, so the heading over a section's first row shows
+ * whole. A row already there stays put (as everywhere on a television, [com.tmplayer.ui.components.stillWhenVisible]);
+ * one that is not goes three tenths of the way down, the television's own place for it, at once:
+ * a glide is a dozen frames on a 1 GB stick. Put round the pane's list only; its items get
+ * [outer] back ([LocalPaneItemSpec]), so a picker or a dialog a row opens keeps its own rule.
+ */
+@OptIn(ExperimentalFoundationApi::class)
+@Composable
+internal fun PaneBringIntoView(enabled: Boolean, content: @Composable () -> Unit) {
+    if (!enabled) return content()
+    val outer = LocalBringIntoViewSpec.current
+    val density = LocalDensity.current
+    val spec = remember(density) {
+        val head = with(density) { PANE_HEAD_ROOM.toPx() }
+        val foot = with(density) { PANE_FOOT_ROOM.toPx() }
+        object : BringIntoViewSpec {
+            @Deprecated("Matches the interface; the jump is the point.")
+            override val scrollAnimationSpec: AnimationSpec<Float> = snap()
+
+            override fun calculateScrollDistance(offset: Float, size: Float, containerSize: Float): Float =
+                paneScrollDistance(offset, size, containerSize, head, foot)
+        }
+    }
+    CompositionLocalProvider(LocalBringIntoViewSpec provides spec, LocalPaneItemSpec provides outer, content = content)
+}
+
+/** The rule of [PaneBringIntoView], apart from composition so a test can ask it. */
+internal fun paneScrollDistance(offset: Float, size: Float, containerSize: Float, headPx: Float, footPx: Float): Float {
+    val lead = headPx.coerceAtMost(containerSize / 3f)
+    val trail = containerSize - footPx.coerceAtMost(containerSize / 3f)
+    if (offset >= lead && offset + size <= trail) return 0f
+    val target = when {
+        size <= trail - lead -> (containerSize * PANE_PIVOT).coerceIn(lead, trail - size)
+        // Taller than the room between the two: whole, as high as the head room allows.
+        size <= containerSize -> minOf(lead, containerSize - size)
+        // Taller than the pane: its top at the top.
+        else -> 0f
+    }
+    return offset - target
+}
+
+/** The bring-into-view rule the pane's items give back to what they hold (see [PaneBringIntoView]); null outside the pane. */
+internal val LocalPaneItemSpec = staticCompositionLocalOf<BringIntoViewSpec?> { null }
+
+/** [content] with the rule from outside the pane's list again, inside one of its items. */
+@OptIn(ExperimentalFoundationApi::class)
+@Composable
+internal fun OutsidePaneSpec(content: @Composable () -> Unit) {
+    val outer = LocalPaneItemSpec.current ?: return content()
+    CompositionLocalProvider(LocalBringIntoViewSpec provides outer, LocalPaneItemSpec provides null, content = content)
+}
+
+/**
+ * The television's pane draws whole items only (Mi TV, 2026-12-07): a heading or a row the edge of
+ * the list would cut through its letters ("PRIVACY" at the strip, "Audio passthrough" under the
+ * header) is left out until the remote brings it in, rather than drawn cut or under a dark fade.
+ * Read in the draw phase, so scrolling redraws and composes nothing.
+ */
+internal fun Modifier.wholeItemsOnly(state: LazyListState): Modifier = drawWithContent {
+    val info = state.layoutInfo
+    val band = wholeItemsBand(info.visibleItemsInfo, info.viewportStartOffset, info.viewportEndOffset)
+    val top = (band shr 32).toInt().toFloat()
+    val bottom = (band and 0xFFFFFFFFL).toInt().toFloat()
+    if (top <= 0f && bottom >= size.height) {
+        drawContent()
+    } else {
+        clipRect(0f, top, size.width, bottom) { this@drawWithContent.drawContent() }
+    }
+}
+
+/**
+ * The band of the list that [wholeItemsOnly] draws, in the list's own pixels from its top, packed as
+ * top in the high 32 bits and bottom in the low: from the foot of an item cut by the top edge to the
+ * top of one cut by the bottom edge. An item taller than the list is drawn as it is, and so is
+ * everything while no item is whole.
+ */
+internal fun wholeItemsBand(items: List<LazyListItemInfo>, viewportStart: Int, viewportEnd: Int): Long {
+    val height = viewportEnd - viewportStart
+    var top = viewportStart
+    var bottom = viewportEnd
+    if (items.any { it.offset >= viewportStart && it.offset + it.size <= viewportEnd }) {
+        items.firstOrNull { it.offset >= viewportStart && it.offset < viewportEnd && it.offset + it.size > viewportEnd && it.size <= height }
+            ?.let { bottom = it.offset }
+        items.lastOrNull { it.offset < viewportStart && it.offset + it.size > viewportStart && it.offset + it.size <= viewportEnd && it.size <= height }
+            ?.let { top = it.offset + it.size }
+    }
+    return ((top - viewportStart).toLong() shl 32) or ((bottom - viewportStart).toLong() and 0xFFFFFFFFL)
+}
+
+/**
+ * A paragraph of a television Settings page that the remote can reach (About's privacy note, Mi TV
+ * 2026-12-07: it was cut at the strip, and no row after it could take the remote, so the rest could
+ * not be read). It takes focus like a row, with the accent edge, and is brought whole into view; one
+ * taller than the pane moves a little more than half a screen with each Down and Up until its end
+ * shows, and only then lets the remote go. [key] is its item's key in the page.
+ */
+@Composable
+internal fun TvReadableNote(text: String, key: Any, modifier: Modifier = Modifier) {
+    val interactions = remember { MutableInteractionSource() }
+    val focused by interactions.collectIsFocusedAsState()
+    val list = LocalSettingsBreadcrumb.current?.state
+    val scope = rememberCoroutineScope()
+    val shape = RoundedCornerShape(Corner.Large)
+    Text(
+        text,
+        style = MaterialTheme.typography.bodyMedium,
+        color = if (focused) Tone.text else Tone.muted,
+        modifier = modifier
+            .fillMaxWidth()
+            .detailOnFocus("")
+            .onPreviewKeyEvent { event ->
+                val state = list ?: return@onPreviewKeyEvent false
+                if (event.type != KeyEventType.KeyDown) return@onPreviewKeyEvent false
+                val info = state.layoutInfo
+                val item = info.visibleItemsInfo.firstOrNull { it.key == key } ?: return@onPreviewKeyEvent false
+                val step = (info.viewportEndOffset - info.viewportStartOffset) * NOTE_STEP
+                val more = when (event.key) {
+                    Key.DirectionDown -> item.offset + item.size > info.viewportEndOffset - info.afterContentPadding
+                    Key.DirectionUp -> item.offset < info.viewportStartOffset
+                    else -> false
+                }
+                if (more) scope.launch { val _ = runCatching { state.scrollBy(if (event.key == Key.DirectionDown) step else -step) } }
+                more
+            }
+            .focusEdge(focused, shape)
+            .focusable(interactionSource = interactions)
+            .padding(12.dp),
+    )
+}
+
 /** Provided by the television's pane: [settingsGroups] rows report their section to it. Null elsewhere. */
 internal val LocalSettingsBreadcrumb = staticCompositionLocalOf<SettingsBreadcrumb?> { null }
 
@@ -774,6 +921,21 @@ internal const val SETTLE_MS = 150L
 private const val FADE_MS = 120
 
 internal val HEADER_HEIGHT = 48.dp
+
+/** The room the pane keeps between the focused row and the strip, and under the last row. */
+internal val PANE_FOOT_ROOM = 24.dp
+
+/** The room the pane keeps over the focused row once scrolled: a section's heading and the gap under it. */
+internal val PANE_HEAD_ROOM = 56.dp
+
+/** Where a row brought into the pane stands: three tenths of the way down, the television's place. */
+private const val PANE_PIVOT = 0.3f
+
+/** How far a Down or Up moves a paragraph taller than the pane: a little more than half of it. */
+private const val NOTE_STEP = 0.6f
+
+/** The item key of About's privacy paragraph. */
+internal const val ABOUT_PRIVACY_KEY = "about-privacy"
 
 /** The detail strip's height: two lines of body text and its padding (WP-74). */
 internal val DETAIL_HEIGHT = 68.dp

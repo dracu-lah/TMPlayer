@@ -24,7 +24,10 @@ import com.tmplayer.online.OmdbState
 import com.tmplayer.online.OnlineMetadata
 import com.tmplayer.online.TmdbState
 import com.tmplayer.ui.auth.PaneField
+import com.tmplayer.ui.components.LocalConfirmField
 import com.tmplayer.ui.components.TvConfirm
+import com.tmplayer.ui.components.confirmFieldActions
+import com.tmplayer.ui.components.confirmFieldKeys
 import com.tmplayer.ui.components.rememberToast
 import com.tmplayer.ui.i18n.LocalStrings
 import com.tmplayer.ui.icons.TmIcons
@@ -223,12 +226,17 @@ fun MetadataKeyDialog(onClose: () -> Unit) {
             onClose()
         },
         extra = {
+            val prompt = LocalConfirmField.current
             PaneField(
                 value = key,
-                onValueChange = { key = it },
+                onValueChange = {
+                    key = it
+                    prompt?.typed()
+                },
                 placeholder = s.metadataKey,
-                modifier = Modifier.fillMaxWidth().focusRequester(field),
+                modifier = Modifier.fillMaxWidth().focusRequester(field).confirmFieldKeys(),
                 keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Ascii, imeAction = ImeAction.Done, autoCorrectEnabled = false),
+                keyboardActions = confirmFieldActions(),
             )
         },
     )
@@ -255,12 +263,17 @@ fun OmdbKeyDialog(onClose: () -> Unit) {
             onClose()
         },
         extra = {
+            val prompt = LocalConfirmField.current
             PaneField(
                 value = key,
-                onValueChange = { key = it },
+                onValueChange = {
+                    key = it
+                    prompt?.typed()
+                },
                 placeholder = s.metadataOmdbKey,
-                modifier = Modifier.fillMaxWidth().focusRequester(field),
+                modifier = Modifier.fillMaxWidth().focusRequester(field).confirmFieldKeys(),
                 keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Ascii, imeAction = ImeAction.Done, autoCorrectEnabled = false),
+                keyboardActions = confirmFieldActions(),
             )
         },
     )
