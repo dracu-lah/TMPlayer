@@ -102,7 +102,7 @@ test.describe('on a phone', () => {
         await results(page).first().click()
         await expect.poll(() => focusedId(page)).toBe('row-sign_out')
         await expect(page).toHaveURL(/\/settings$/)
-        // And the other words people search for (they were in settings-order.spec.ts, with Sign out): back up, language, a synced row.
+        // And the other words people search for: back up, language, a synced row.
         for (const [query, name] of [['back up', /Back up/], ['language', /Language/], ['sync', /Sync across my devices/]] as const) {
             await box(page).fill(query)
             await expect(results(page).filter({ hasText: name }).first()).toBeVisible()
@@ -120,7 +120,7 @@ test.describe('on a phone', () => {
         await page.goto('/settings/appearance#resume_sync')
         await expect(page).toHaveURL(/\/settings\/account#resume_sync$/)
         await expect.poll(() => focusedId(page)).toBe('row-resume_sync')
-        // The old Privacy and lock address lands on Account with Sync across my devices (it was in settings-order.spec.ts).
+        // The old Privacy and lock address lands on Account with Sync across my devices.
         await page.goto('/settings/privacy')
         await expect(page).toHaveURL(/\/settings\/account$/)
         await expect(page.getByRole('switch', { name: /Sync across my devices/ })).toBeVisible()

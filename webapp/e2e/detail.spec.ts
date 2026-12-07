@@ -274,9 +274,9 @@ test('a video posted three times: the card badges and opens the recommended copy
     } else {
         await expect(page.getByText(/May stutter/)).toHaveCount(0)
     }
-    // The summary names the page's copy in full (it was in pages.spec.ts).
+    // The summary names the page's copy in full.
     if (best.height === '1080p') await expect(summary).toContainText('1080p · H.264 · Blu-ray')
-    // R9: the list is a list box, so the arrows walk it (a TV has its remote's own walk; it was in pages.spec.ts).
+    // R9: the list is a list box, so the arrows walk it (a TV has its remote's own walk).
     if (!(await page.evaluate(() => document.documentElement.dataset.form === 'tv'))) {
         await options.nth(0).focus()
         await page.keyboard.press('ArrowDown')

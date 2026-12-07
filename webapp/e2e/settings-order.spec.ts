@@ -1,6 +1,6 @@
 // WP-78: Settings lists its pages in the apps' order and by their names (Account, Playback, Subtitles and
 // audio, Downloads and data, Appearance and language, Home and library, Help, About); an old address
-// lands on the page that took the rows (the old Privacy address and the search words are in settings-find.spec.ts); a row that moved says "Moved to" at its old place for a release.
+// lands on the page that took the rows; a row that moved says "Moved to" at its old place for a release.
 import { expect, test, type Page } from '@playwright/test'
 
 const names = (page: Page) => page.locator('.set-list .set-card > a.set-row .set-title').allInnerTexts()

@@ -165,7 +165,7 @@ test.describe('the banner and the offline line, apart', () => {
         await page.clock.runFor(40_000)
         await expect(page.locator('.offline-line')).toBeVisible()
         await expect(banner(page)).toHaveCount(0)
-        // And no "Connecting…" status line beside the offline line (work-status.spec.ts had this test).
+        // And no "Connecting…" status line beside the offline line.
         await expect(page.locator('.work-status.pill .work-status-line')).toHaveCount(0)
         await context.setOffline(false)
     })
