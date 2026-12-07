@@ -50,11 +50,13 @@ class HomeScaleTest {
     @Before fun setUp() = Dispatchers.setMain(dispatcher)
 
     @After fun tearDown() {
-        Dispatchers.resetMain()
         HomeCache.file = null
         // Process wide: the added chats and the gate must not outlive the test that set them (HX27).
+        // Reset while Main is still the test's: a view model left by an earlier class collects
+        // them on Main, and with no Main set its resume throws a DispatchException here.
         AddedChats.set(AddedChoice())
         ChatGate.set(null)
+        Dispatchers.resetMain()
     }
 
     private fun report(line: String) = println("HX8| $line")
