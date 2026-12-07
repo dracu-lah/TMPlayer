@@ -615,13 +615,9 @@ class PlayerActivity : FragmentActivity(), TrackPickerHost {
     private var downloadsHeldForTheCard: List<Int> = emptyList()
 
     /**
-     * Which way up the picture is held, and whether the viewer has said so themselves.
-     *
-     * The flag keeps the two orientation rules from fighting: a portrait video may turn the window
-     * on its own, but only until somebody presses the button, after which the choice is theirs.
+     * Which way up the picture is held: sideways unless the rotate button said otherwise.
      */
     private var orientation = lastOrientation
-    private var orientationChosen = false
 
     /** The video surface, on every device. Null until playback starts. */
     private var touchSurface: PlayerView? = null
@@ -4729,10 +4725,7 @@ class PlayerActivity : FragmentActivity(), TrackPickerHost {
     /** The button: the next state along, applied and said out loud. */
     private fun cycleOrientation() {
         orientation = orientation.next()
-        orientationChosen = true
-        // Only an explicit press is worth carrying to the next episode, and to the next launch.
-        // A tall clip turning the window on its own is about that one video, not about how this
-        // viewer watches things.
+        // A press is carried to the next episode and to the next launch.
         lastOrientation = orientation
         lifecycleScope.launch { val _ = runCatching { settings.setScreenOrientation(orientation.name) } }
         applyOrientation()
@@ -6176,7 +6169,6 @@ class PlayerActivity : FragmentActivity(), TrackPickerHost {
             videoHeight = size.height
             // The size libVLC reports is the one it has; ExoPlayer's input format said it already.
             if (sideEngine != null) crashNote.format("", size.width, size.height)
-            followVideoOrientation()
             // After PlayerView's own listener has set the frame to the video's aspect: a fixed
             // shape goes back on, the subtitles find the picture, and a decoder switched to
             // FFmpeg takes the shape out of the pipeline.
@@ -8932,30 +8924,6 @@ class PlayerActivity : FragmentActivity(), TrackPickerHost {
             rebufferText.text = L.playerLoadingRate(rate)
         }
         updateDownloadChip()
-    }
-
-    /**
-     * Turns the window to suit the video, once the decoder has said what shape it is.
-     *
-     * A clip shot on a phone would otherwise play as a narrow strip between two black fields with
-     * the phone held sideways. A television reports a single orientation and ignores every request
-     * made here, so this is touch only.
-     *
-     * It has one vote and the viewer has the other, and the viewer's wins: once the rotation button
-     * has been pressed, a tall video arriving later does not get to undo that. A wide video is left
-     * entirely alone, since the player already opened sideways for it.
-     */
-    private fun followVideoOrientation() {
-        if (FormFactor.isTv(this)) return
-        if (orientationChosen) return
-        if (videoWidth <= 0 || videoHeight <= 0) return
-        if (videoWidth >= videoHeight) return
-        // Not locked to portrait: a tall video is still watchable sideways, and somebody
-        // lying down should be allowed to decide that for themselves.
-        orientation = ScreenOrientation.Follow
-        applyOrientation()
-        renderOrientationButton()
-        layOutSheetForThisScreen()
     }
 
     /**

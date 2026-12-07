@@ -43,7 +43,8 @@ enum class ScreenOrientation(val requested: Int) {
          *
          * Landscape rather than [Follow], so the window is already the right way round before the
          * decoder reports a picture and playback does not begin by throwing the screen around.
-         * A portrait clip still turns, but that is the rare case.
+         * Always sideways (user, 2026-12-07): a tall clip no longer turns the window by itself,
+         * the rotate button does that, and the loader turns with the player from its first frame.
          */
         val DEFAULT = Landscape
 

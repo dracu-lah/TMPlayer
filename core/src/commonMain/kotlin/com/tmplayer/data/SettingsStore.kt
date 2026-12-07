@@ -302,6 +302,7 @@ private val DOWNLOADS_MIGRATED = booleanPreferencesKey("downloads_migrated")
 /** Set on every sign in, wiped by Sign out with the rest ([SettingsStore.wasSignedIn], HX23). */
 private val SIGNED_IN = booleanPreferencesKey("signed_in")
 private val SCREEN_ORIENTATION = stringPreferencesKey("screen_orientation")
+private val SCREEN_ORIENTATION_RESET = booleanPreferencesKey("screen_orientation_reset_2026_12")
 
 // The phone player's touch settings. See [TouchPrefs].
 private val TAP_PLAYS_PAUSES = booleanPreferencesKey("player_tap_plays_pauses")
@@ -2244,7 +2245,18 @@ class SettingsStore(private val prefs: DataStore<Preferences>) : AllowedChatsSou
      * Kept beside the scale: both describe how this viewer likes to watch rather than the video in
      * front of them. Read as a plain name so the player owns its meaning and this file stays a store.
      */
-    suspend fun screenOrientationNow(): String? = prefs.data.first()[SCREEN_ORIENTATION]
+    suspend fun screenOrientationNow(): String? {
+        val data = prefs.data.first()
+        if (data[SCREEN_ORIENTATION_RESET] == true) return data[SCREEN_ORIENTATION]
+        // Once (2026-12-07, user): movies and shows open sideways for everybody, so a choice saved
+        // before this (Portrait, or Follow left behind by the button) is dropped, and only a press
+        // of the rotate button from now on is remembered.
+        prefs.edit {
+            it.remove(SCREEN_ORIENTATION)
+            it[SCREEN_ORIENTATION_RESET] = true
+        }
+        return null
+    }
 
     suspend fun setScreenOrientation(name: String) {
         prefs.edit { it[SCREEN_ORIENTATION] = name }
