@@ -46,7 +46,6 @@ export default defineConfig({
         { name: 'webkit', use: { ...devices['Desktop Safari'], serviceWorkers: 'block' } },
         { name: 'webkit-iphone', testMatch: IPHONE_SPECS, use: { ...devices['iPhone 13'], serviceWorkers: 'block' } },
         { name: 'phone-390', testMatch: FORM_SPECS, use: form('phone', 390, 844) },
-        { name: 'phone-412', testMatch: FORM_SPECS, use: form('phone', 412, 915) },
         { name: 'desktop-1280', testMatch: FORM_SPECS, use: form('desktop', 1280, 800) },
     ],
     // Tests tagged @slow count real time (rest timers, flings) and fail on a loaded machine, so

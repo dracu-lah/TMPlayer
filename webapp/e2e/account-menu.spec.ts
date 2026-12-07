@@ -1,5 +1,5 @@
 // WP-103: the account's picture on the bar and its menu, at the phone's and the desktop's widths
-// (FORM_SPECS runs it at 390, 412 and 1280 px). The button is named "Account, <name>" and says it
+// (FORM_SPECS runs it at 390 and 1280 px). The button is named "Account, <name>" and says it
 // opens a menu; it draws the profile's saved photo, else the letter, else the person glyph, never a
 // blank disc. The menu names whose account it is, offers Add account, Settings, the lists and Sign
 // out (which asks first), and is walked with the arrows; Escape gives the keyboard back to the picture.
