@@ -55,7 +55,6 @@ import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
@@ -118,6 +117,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import com.tmplayer.ui.components.SlowAnswerNotice
+import com.tmplayer.ui.components.PressIconButton
 
 /**
  * The phone's search across every chat (CP73): a page of its own over the browser, its field
@@ -439,7 +439,7 @@ private fun SearchField(
                     com.tmplayer.ui.components.ClearButton(s.browseClearSearch, onClick = onClear)
                 }
                 FieldEnd.Voice -> com.tmplayer.ui.components.IconTip(s.browseSearchByVoice) {
-                    IconButton(onClick = { onVoice?.invoke() }) {
+                    PressIconButton(onClick = { onVoice?.invoke() }) {
                         Icon(TmIcons.Mic, contentDescription = s.browseSearchByVoice, tint = Tone.muted)
                     }
                 }
@@ -523,12 +523,12 @@ private fun androidx.compose.foundation.lazy.LazyListScope.emptySearch(
                 Spacer(Modifier.width(16.dp))
                 Text(entry, style = MaterialTheme.typography.bodyLarge, color = Tone.text, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
                 com.tmplayer.ui.components.IconTip(s.searchFillIn(entry)) {
-                    IconButton(onClick = { onFill(entry) }) {
+                    PressIconButton(onClick = { onFill(entry) }) {
                         Icon(TmIcons.ArrowUpLeft, contentDescription = s.searchFillIn(entry), tint = Tone.muted, modifier = Modifier.size(20.dp))
                     }
                 }
                 com.tmplayer.ui.components.IconTip(s.searchRemoveRecent(entry)) {
-                    IconButton(onClick = { onRemove(entry) }) {
+                    PressIconButton(onClick = { onRemove(entry) }) {
                         Icon(TmIcons.Close, contentDescription = s.searchRemoveRecent(entry), tint = Tone.muted, modifier = Modifier.size(18.dp))
                     }
                 }

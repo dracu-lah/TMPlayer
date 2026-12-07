@@ -487,7 +487,23 @@ class PlayerFeedback(private val root: FrameLayout, insertBelow: View?) {
     }
 
     /** A volume drag begins at [level] (0 to 2): where it starts is not a crossing of 100. */
-    fun volumeLevelStart(level: Float) = warningRule.sync(VolumeWarning.percentOfLevel(level).toFloat())
+    fun volumeLevelStart(level: Float) {
+        warningBuzzed = false
+        warningRule.sync(VolumeWarning.percentOfLevel(level).toFloat())
+    }
+
+    /** The warning line's own tick played during this drag: the boost's entry does not buzz on top of it. */
+    private var warningBuzzed = false
+
+    /**
+     * A brightness or volume drag reached a stop (MI4): one light tick, the same on a phone and a
+     * tablet, nothing on a television, nothing with "Vibrate on tap" off. The boost's entry is the
+     * warning line's tick where that played, and its own tick where the warning is off or resting.
+     */
+    fun levelEdge(edge: LevelEdge) {
+        if (edge == LevelEdge.BoostEntry && warningBuzzed) return
+        root.haptic(Haptic.Tick, hapticsEnabled)
+    }
 
     /**
      * The volume is at [level] (0 to 2; 1.5 is 150 per cent), by a drag, a key or the Volume boost
@@ -501,6 +517,7 @@ class PlayerFeedback(private val root: FrameLayout, insertBelow: View?) {
         showVolumeWarning(L.playerVolumeBoostWarning, decision.holdMs, side)
         if (VolumeWarning.hapticAllowed(!com.tmplayer.data.FormFactor.isTv(context), volumeWarningEnabled, hapticsEnabled)) {
             root.haptic(Haptic.Tick, hapticsEnabled)
+            warningBuzzed = true
         }
         onVolumeWarningShown()
     }
@@ -549,12 +566,28 @@ class PlayerFeedback(private val root: FrameLayout, insertBelow: View?) {
 
     // ---- sideways scrub ----------------------------------------------------------------------
 
-    fun scrub(deltaMs: Long, targetMs: Long, durationMs: Long, rate: Float = 1f) = scrub.show(deltaMs, targetMs, durationMs, rate)
+    /** A sideways swipe is travelling: its first step is felt as the drag taking hold, its end as the finger letting go. */
+    private var swipeScrubbing = false
 
-    fun scrubEnded() = scrub.hideSoon()
+    fun scrub(deltaMs: Long, targetMs: Long, durationMs: Long, rate: Float = 1f) {
+        if (!swipeScrubbing) {
+            swipeScrubbing = true
+            root.haptic(Haptic.GestureStart, hapticsEnabled)
+        }
+        scrub.show(deltaMs, targetMs, durationMs, rate)
+    }
+
+    fun scrubEnded() {
+        if (swipeScrubbing) {
+            swipeScrubbing = false
+            root.haptic(Haptic.GestureEnd, hapticsEnabled)
+        }
+        scrub.hideSoon()
+    }
 
     /** Drops everything at once, for picture in picture and the lock. */
     fun clear() {
+        swipeScrubbing = false
         waiting = false
         spinner.removeCallbacks(showSpinner)
         note.removeCallbacks(hideNote)

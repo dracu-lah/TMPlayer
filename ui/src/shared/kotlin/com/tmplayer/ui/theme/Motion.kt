@@ -59,15 +59,12 @@ object Motion {
      * How much a tile grows when the remote or the keyboard lands on it, on the television and
      * the desktop. More than the 1.02 a phone app would use, because the tiles here are smaller
      * in dp and the sofa is further away. [Tv.FocusClearance] is sized to leave room for it on a
-     * 208 dp tile. The television reads [FocusStyle.TvScale] through [focusScale].
+     * 208 dp tile. The television reads [FocusStyle.TvScale] through [focusScale] (the property).
      */
     const val FocusScale = 1.05f
 
     /** How far a tile sinks under a finger. */
     const val PressScale = 0.97f
-
-    /** How far an item rises as it fades in ([enterFade]), in dp. */
-    const val EnterRiseDp = 8f
 
     /** The step between two items of a staggered entrance. */
     const val StaggerStepMs = 25
@@ -88,9 +85,9 @@ object Motion {
     /**
      * The "Reduce motion" setting (CP68), set by the app from the stored choice: every tween made
      * by [standard] (pictures fading in, panels opening) lands at once, and the loading shimmer
-     * stands still. Focus and press scaling stay on the older call sites, since they are how a
-     * remote shows where it is; the modifiers of the polish run ([pressFeedback], [focusScale])
-     * read [allowed] and keep only the ring.
+     * stands still. Focus scaling stays on the older call sites, since it is how a remote shows
+     * where it is; the press ([com.tmplayer.ui.components.pressScale]) reads [allowed] and keeps
+     * only the ripple.
      *
      * Snapshot state, so a screen already open reads the switch again when it changes: as a plain
      * field, the carousel, the page transitions and the tiles on screen kept moving until

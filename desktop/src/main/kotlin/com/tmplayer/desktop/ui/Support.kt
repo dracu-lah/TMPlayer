@@ -38,7 +38,7 @@ import com.tmplayer.ui.icons.TmIcons
 import com.tmplayer.ui.theme.Corner
 import com.tmplayer.ui.theme.floatingSurface
 import com.tmplayer.ui.components.TmAlertDialog
-import androidx.compose.material3.Button
+import com.tmplayer.ui.components.PressButton
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -145,7 +145,7 @@ fun CoffeeDialog(
 /** Buy Me a Coffee's own button: their yellow, their near-black words and their cup ([BmcBrand]). */
 @Composable
 fun CoffeeButton(onClick: () -> Unit, modifier: Modifier = Modifier) {
-    Button(
+    PressButton(
         onClick = onClick,
         modifier = modifier.heightIn(min = 48.dp),
         shape = RoundedCornerShape(Corner.Medium),

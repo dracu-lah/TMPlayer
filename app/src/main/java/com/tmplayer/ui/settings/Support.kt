@@ -33,6 +33,7 @@ import com.tmplayer.ui.theme.Corner
 import com.tmplayer.ui.update.openLink
 import com.tmplayer.ui.update.readableUrl
 import kotlinx.coroutines.launch
+import com.tmplayer.ui.components.PressButton
 
 /**
  * What the shared support window does on Android: the browser (a television has none, so it
@@ -120,7 +121,7 @@ fun CoffeeDialog(
 @Composable
 fun CoffeeButton(onClick: () -> Unit, modifier: Modifier = Modifier) {
     val s = LocalStrings.current
-    androidx.compose.material3.Button(
+    PressButton(
         onClick = onClick,
         modifier = modifier.heightIn(min = 56.dp),
         shape = RoundedCornerShape(Corner.Medium),

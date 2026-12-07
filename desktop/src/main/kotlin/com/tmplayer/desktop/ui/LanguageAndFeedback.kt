@@ -16,10 +16,8 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.Button
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -56,6 +54,8 @@ import com.tmplayer.platform.Background
 import com.tmplayer.ui.auth.QrCode
 import com.tmplayer.ui.components.FeedbackHost
 import com.tmplayer.ui.components.TmAlertDialog
+import com.tmplayer.ui.components.PressButton
+import com.tmplayer.ui.components.PressOutlinedButton
 import com.tmplayer.ui.i18n.LocalStrings
 import com.tmplayer.ui.i18n.rememberLanguageNotice
 import com.tmplayer.ui.i18n.rememberWhatsNew
@@ -211,8 +211,8 @@ fun FeedbackPopup(onClose: () -> Unit, kind: FeedbackReport.Kind = FeedbackRepor
             Row(Modifier.widthIn(max = 640.dp), horizontalArrangement = Arrangement.spacedBy(20.dp)) {
                 Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                     Text(if (feature) s.feedbackFeatureBodyDesktop else s.feedbackBodyDesktop, style = MaterialTheme.typography.bodyMedium)
-                    Button(onClick = { OpenExternal.browse(issue); onClose() }) { Text(s.feedbackOpenGithub) }
-                    OutlinedButton(onClick = { OpenExternal.mail(Feedback.mailto(facts, feature)); onClose() }) { Text(s.feedbackEmail) }
+                    PressButton(onClick = { OpenExternal.browse(issue); onClose() }) { Text(s.feedbackOpenGithub) }
+                    PressOutlinedButton(onClick = { OpenExternal.mail(Feedback.mailto(facts, feature)); onClose() }) { Text(s.feedbackEmail) }
                     Text(s.feedbackEmailDetail(Feedback.EMAIL), style = MaterialTheme.typography.bodySmall, color = Tone.muted)
                 }
                 Box(
@@ -245,7 +245,7 @@ fun LanguageNoticeCard(language: String, onKeep: () -> Unit, onChange: () -> Uni
         Text(s.languageNowInBody, style = MaterialTheme.typography.bodyMedium, color = Tone.muted)
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(4.dp, Alignment.End)) {
             TextButton(onClick = onChange) { Text(s.commonChange) }
-            Button(onClick = onKeep) { Text(s.languageKeep) }
+            PressButton(onClick = onKeep) { Text(s.languageKeep) }
         }
     }
 }
@@ -268,7 +268,7 @@ fun UpdateFailedCard(version: String, onOpen: () -> Unit, onDismiss: () -> Unit,
         Text(s.updateDidNotInstall(version), style = MaterialTheme.typography.bodyMedium, color = Tone.muted)
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(4.dp, Alignment.End)) {
             TextButton(onClick = onDismiss) { Text(s.commonDismiss) }
-            Button(onClick = onOpen) { Text(s.commonOpen) }
+            PressButton(onClick = onOpen) { Text(s.commonOpen) }
         }
     }
 }

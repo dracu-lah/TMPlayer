@@ -195,6 +195,8 @@ import com.tmplayer.ui.online.LocalOnlineArt
 import com.tmplayer.ui.online.OnlineArt
 import androidx.compose.runtime.CompositionLocalProvider
 import com.tmplayer.ui.components.CoverArt
+import com.tmplayer.ui.components.PressIconButton
+import com.tmplayer.ui.components.PressButton
 import androidx.compose.ui.draw.alpha
 import androidx.compose.foundation.layout.offset
 import androidx.compose.ui.graphics.graphicsLayer
@@ -1908,7 +1910,7 @@ internal fun HistorySelectionBar(
             verticalAlignment = Alignment.CenterVertically,
         ) {
             com.tmplayer.ui.components.IconTip(s.commonDone, side = com.tmplayer.ui.components.TipSide.Below) {
-                IconButton(onClick = onDone) { M3Icon(TmIcons.Close, contentDescription = s.commonDone) }
+                PressIconButton(onClick = onDone) { M3Icon(TmIcons.Close, contentDescription = s.commonDone) }
             }
             M3Text(
                 label,
@@ -1922,17 +1924,17 @@ internal fun HistorySelectionBar(
                 // what the viewer needs to see: the two actions shrink to icons with their names.
                 val toggleLabel = if (all) s.browseSelectNone else s.browseSelectAll
                 com.tmplayer.ui.components.IconTip(toggleLabel, side = com.tmplayer.ui.components.TipSide.Below) {
-                    IconButton(onClick = if (all) onSelectNone else onSelectAll) { M3Icon(TmIcons.Check, contentDescription = toggleLabel) }
+                    PressIconButton(onClick = if (all) onSelectNone else onSelectAll) { M3Icon(TmIcons.Check, contentDescription = toggleLabel) }
                 }
                 com.tmplayer.ui.components.IconTip(removeLabel, side = com.tmplayer.ui.components.TipSide.Below) {
-                    IconButton(onClick = onRemove, enabled = count > 0) { M3Icon(TmIcons.Delete, contentDescription = removeLabel) }
+                    PressIconButton(onClick = onRemove, enabled = count > 0) { M3Icon(TmIcons.Delete, contentDescription = removeLabel) }
                 }
                 return
             }
             androidx.compose.material3.TextButton(onClick = if (all) onSelectNone else onSelectAll) {
                 M3Text(if (all) s.browseSelectNone else s.browseSelectAll, maxLines = 1)
             }
-            androidx.compose.material3.Button(
+            PressButton(
                 onClick = onRemove,
                 enabled = count > 0,
                 contentPadding = PaddingValues(horizontal = 14.dp, vertical = 8.dp),

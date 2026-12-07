@@ -61,12 +61,9 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardOptions
-import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.Icon as M3Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme as M3MaterialTheme
 import androidx.compose.material3.OutlinedCard
@@ -243,6 +240,9 @@ import com.tmplayer.ui.components.rememberCover
 import com.tmplayer.ui.theme.Motion
 import com.tmplayer.ui.theme.rememberReducedMotion
 import com.tmplayer.ui.components.PosterArt
+import com.tmplayer.ui.components.PressButton
+import com.tmplayer.ui.components.PressTonalButton
+import com.tmplayer.ui.components.PressIconButton
 import com.tmplayer.data.MediaName
 import androidx.compose.ui.text.font.FontWeight
 
@@ -1924,7 +1924,7 @@ private fun MediaSearchField(
                 }
             } else if (onVoiceSearch != null) {
                 com.tmplayer.ui.components.IconTip(s.browseSearchByVoice) {
-                    IconButton(onClick = onVoiceSearch) {
+                    PressIconButton(onClick = onVoiceSearch) {
                         M3Icon(TmIcons.Mic, contentDescription = s.browseSearchByVoice)
                     }
                 }
@@ -2216,7 +2216,7 @@ internal fun SelectionBar(
             TextButton(onClick = onSelectAll) { M3Text(selectAllLabel, maxLines = 1) }
             // Words, not a bare arrow: this is the one control on the bar that acts on the
             // ticked videos, and a corner glyph would say nothing about what it starts.
-            if (onDownload != null) Button(
+            if (onDownload != null) PressButton(
                 onClick = onDownload,
                 enabled = count > 0,
                 contentPadding = PaddingValues(horizontal = 16.dp, vertical = 8.dp),
@@ -2407,7 +2407,7 @@ private fun SponsoredCard(
 private fun SponsoredButton(label: String, primary: Boolean, onClick: () -> Unit) {
     if (isTouch()) {
         if (primary) {
-            FilledTonalButton(onClick = onClick) { M3Text(label, maxLines = 1) }
+            PressTonalButton(onClick = onClick) { M3Text(label, maxLines = 1) }
         } else {
             TextButton(onClick = onClick) { M3Text(label, maxLines = 1) }
         }

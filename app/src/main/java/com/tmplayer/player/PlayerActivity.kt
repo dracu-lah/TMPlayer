@@ -3896,6 +3896,7 @@ class PlayerActivity : FragmentActivity(), TrackPickerHost {
                 onBoostSettled = ::settledBoost,
                 onBoostBlocked = ::sayBoostBlocked,
                 onVolumeBegin = { level -> feedback?.volumeLevelStart(level) },
+                onLevelEdge = { edge -> feedback?.levelEdge(edge) },
             ).also { it.prefs = touchPrefs }
         }
 

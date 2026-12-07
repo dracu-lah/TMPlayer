@@ -13,7 +13,6 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.HorizontalDivider
@@ -43,6 +42,7 @@ import com.tmplayer.desktop.cast.DesktopCast
 import com.tmplayer.desktop.cast.ReceiverKind
 import com.tmplayer.ui.components.AddTvDialog
 import com.tmplayer.ui.components.TmDropdownMenu
+import com.tmplayer.ui.components.PressButton
 import com.tmplayer.ui.i18n.LocalStrings
 import com.tmplayer.ui.icons.TmIcons
 import com.tmplayer.ui.theme.Tone
@@ -259,8 +259,8 @@ internal fun BoxScope.CastingPanel(
         if (!trouble) com.tmplayer.ui.player.CastConvertingCard(converting, onCancel = cast::cancelTranscode)
         if (trouble) {
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                if (lost) Button(onClick = { DesktopCast.reconnect() }) { Text(s.castReconnect) }
-                else Button(onClick = { cast.retry() }) { Text(s.commonTryAgain) }
+                if (lost) PressButton(onClick = { DesktopCast.reconnect() }) { Text(s.castReconnect) }
+                else PressButton(onClick = { cast.retry() }) { Text(s.commonTryAgain) }
                 TextButton(onClick = onPlayHere) { Text(s.castPlayHere) }
             }
         }

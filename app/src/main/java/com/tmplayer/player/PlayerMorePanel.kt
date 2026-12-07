@@ -46,7 +46,6 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon as M3Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
@@ -101,6 +100,7 @@ import com.tmplayer.ui.components.TvChoiceRow
 import com.tmplayer.ui.components.isTouch
 import com.tmplayer.ui.components.keepScrollInSheet
 import com.tmplayer.ui.components.rememberLessMotion
+import com.tmplayer.ui.components.PressIconButton
 import com.tmplayer.ui.i18n.LocalStrings
 import com.tmplayer.ui.icons.TmIcons
 import com.tmplayer.ui.theme.Corner
@@ -872,7 +872,7 @@ class PlayerMorePanel(
     @Composable
     private fun CloseButton(label: String) {
         com.tmplayer.ui.components.IconTip(label, side = com.tmplayer.ui.components.TipSide.Below) {
-            IconButton(onClick = ::close) { M3Icon(TmIcons.Close, contentDescription = label, tint = Tone.text) }
+            PressIconButton(onClick = ::close) { M3Icon(TmIcons.Close, contentDescription = label, tint = Tone.text) }
         }
     }
 
@@ -903,7 +903,7 @@ class PlayerMorePanel(
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     com.tmplayer.ui.components.IconTip(s.commonBack, side = com.tmplayer.ui.components.TipSide.Below) {
-                        IconButton(onClick = choice.onBack, modifier = backModifier) {
+                        PressIconButton(onClick = choice.onBack, modifier = backModifier) {
                             M3Icon(TmIcons.ArrowBack, contentDescription = s.commonBack, tint = Tone.text)
                         }
                     }

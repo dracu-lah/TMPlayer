@@ -36,7 +36,6 @@ import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
@@ -52,6 +51,7 @@ import com.tmplayer.data.WatchPoint
 import com.tmplayer.ui.browse.SeriesWatch
 import com.tmplayer.ui.components.FloatingWindow
 import com.tmplayer.ui.components.isTouch
+import com.tmplayer.ui.components.PressIconButton
 import com.tmplayer.ui.i18n.LocalStrings
 import com.tmplayer.ui.icons.TmIcons
 import com.tmplayer.ui.player.EpisodesActions
@@ -206,7 +206,7 @@ class PlayerEpisodes(
     @Composable
     private fun CloseButton() {
         com.tmplayer.ui.components.IconTip(LocalStrings.current.commonClose, side = com.tmplayer.ui.components.TipSide.Below) {
-            IconButton(onClick = ::close) {
+            PressIconButton(onClick = ::close) {
                 Icon(TmIcons.Close, contentDescription = LocalStrings.current.commonClose, tint = Tone.text)
             }
         }

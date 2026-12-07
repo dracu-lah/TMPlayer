@@ -8,7 +8,6 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.material3.Icon
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -30,6 +29,7 @@ import com.tmplayer.desktop.os.UserDirs
 import com.tmplayer.i18n.L
 import com.tmplayer.platform.Logger
 import com.tmplayer.ui.components.rememberToast
+import com.tmplayer.ui.components.PressOutlinedButton
 import com.tmplayer.ui.i18n.LocalStrings
 import com.tmplayer.ui.icons.TmIcons
 import kotlinx.coroutines.Dispatchers
@@ -105,7 +105,7 @@ fun SendLogsActions(modifier: Modifier = Modifier) {
         horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally),
         verticalArrangement = Arrangement.spacedBy(8.dp),
     ) {
-        OutlinedButton(
+        PressOutlinedButton(
             enabled = !busy,
             onClick = {
                 busy = true

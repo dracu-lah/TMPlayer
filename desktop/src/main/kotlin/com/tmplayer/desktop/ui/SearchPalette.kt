@@ -27,7 +27,6 @@ import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -99,6 +98,7 @@ import com.tmplayer.ui.browse.openResult
 import com.tmplayer.ui.browse.searchStatus
 import com.tmplayer.ui.browse.searchCountLine
 import com.tmplayer.ui.components.rememberToast
+import com.tmplayer.ui.components.PressIconButton
 import com.tmplayer.ui.i18n.LocalStrings
 import com.tmplayer.ui.icons.TmIcons
 import com.tmplayer.ui.nav.BackHandler
@@ -711,7 +711,7 @@ private fun PaletteLine(
         is PaletteRow.Recent -> SimpleLine(TmIcons.History, row.query, selected, pickable) {
             if (onRemove != null) {
                 BarTooltip(s.searchRemoveRecent(row.query), null) {
-                    IconButton(onClick = onRemove, modifier = Modifier.size(32.dp)) {
+                    PressIconButton(onClick = onRemove, modifier = Modifier.size(32.dp)) {
                         Icon(TmIcons.Close, contentDescription = s.searchRemoveRecent(row.query), modifier = Modifier.size(16.dp))
                     }
                 }

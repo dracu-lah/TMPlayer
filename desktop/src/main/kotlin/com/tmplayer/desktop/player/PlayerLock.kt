@@ -14,7 +14,6 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.LinearProgressIndicator
@@ -36,6 +35,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.tmplayer.ui.i18n.LocalStrings
 import com.tmplayer.ui.icons.TmIcons
+import com.tmplayer.ui.components.PressButton
 
 /**
  * The desktop player's Lock the screen, the phone's lock for a mouse, a touchpad, a touch screen
@@ -104,7 +104,7 @@ internal fun BoxScope.LockShield(
                 horizontalAlignment = Alignment.CenterHorizontally,
                 verticalArrangement = Arrangement.spacedBy(8.dp),
             ) {
-                Button(
+                PressButton(
                     onClick = onUnlock,
                     // The keyboard is the lock's, not the button's: Space or Enter on a focused
                     // button would be a one-press way out.

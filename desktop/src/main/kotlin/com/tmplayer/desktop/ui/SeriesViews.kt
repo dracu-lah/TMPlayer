@@ -23,7 +23,6 @@ import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
@@ -68,6 +67,7 @@ import com.tmplayer.ui.browse.rememberShowActions
 import com.tmplayer.ui.browse.seriesProgressLine
 import com.tmplayer.ui.browse.seriesSummary
 import com.tmplayer.ui.components.rememberToast
+import com.tmplayer.ui.components.PressOutlinedButton
 import com.tmplayer.ui.i18n.LocalStrings
 import com.tmplayer.ui.icons.TmIcons
 import com.tmplayer.ui.nav.BackHandler
@@ -336,7 +336,7 @@ internal fun SeasonDropdown(
     // No seasons, nothing to pick from: the button is left out rather than crash on a show with none.
     val current = seasons.firstOrNull { it.number == selected } ?: seasons.firstOrNull() ?: return
     Box {
-        OutlinedButton(onClick = { open = true }) {
+        PressOutlinedButton(onClick = { open = true }) {
             Text(
                 seasonName(current.number, s) + (seasonLine(current, guide, s)?.let { "  ·  $it" } ?: ""),
                 style = MaterialTheme.typography.labelLarge,

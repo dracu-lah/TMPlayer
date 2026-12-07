@@ -17,7 +17,6 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
@@ -49,6 +48,7 @@ import com.tmplayer.ui.components.PhonePad
 import com.tmplayer.ui.components.TmSecondaryButton
 import com.tmplayer.ui.components.TvConfirm
 import com.tmplayer.ui.components.isTouch
+import com.tmplayer.ui.components.PressIconButton
 import com.tmplayer.ui.i18n.LocalStrings
 import com.tmplayer.ui.icons.TmIcons
 import com.tmplayer.ui.theme.Corner
@@ -135,7 +135,7 @@ internal fun FirstVideoTip(nothingPlayed: Boolean, start: Dp, end: Dp) {
         )
         if (touch) {
             com.tmplayer.ui.components.IconTip(s.commonDismiss) {
-                IconButton(onClick = { scope.launch { val _ = runCatching { settings.setFirstVideoTipDismissed() } } }) {
+                PressIconButton(onClick = { scope.launch { val _ = runCatching { settings.setFirstVideoTipDismissed() } } }) {
                     Icon(TmIcons.Close, contentDescription = s.commonDismiss, tint = Tone.muted)
                 }
             }

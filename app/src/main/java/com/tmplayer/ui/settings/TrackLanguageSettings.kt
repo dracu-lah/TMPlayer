@@ -5,7 +5,6 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.Icon as M3Icon
 import androidx.compose.material3.Text as M3Text
 import androidx.compose.runtime.Composable
@@ -38,6 +37,7 @@ import com.tmplayer.ui.components.FocusOnOpen
 import com.tmplayer.ui.components.TvChoiceRow
 import com.tmplayer.ui.components.TvConfirm
 import com.tmplayer.ui.components.isTouch
+import com.tmplayer.ui.components.PressIconButton
 import com.tmplayer.ui.i18n.LocalStrings
 import com.tmplayer.ui.icons.TmIcons
 import com.tmplayer.ui.theme.Tone
@@ -234,17 +234,17 @@ private fun OrderedLanguageLine(
     Row(modifier.fillMaxWidth().heightIn(min = 56.dp).padding(start = 24.dp, end = 12.dp), verticalAlignment = Alignment.CenterVertically) {
         M3Text(name, color = Tone.text, modifier = Modifier.weight(1f))
         com.tmplayer.ui.components.IconTip(s.tracksMoveUp) {
-            IconButton(onClick = { onMove(-1) }, enabled = index > 0) {
+            PressIconButton(onClick = { onMove(-1) }, enabled = index > 0) {
                 M3Icon(TmIcons.ChevronUp, contentDescription = "${s.tracksMoveUp}: $name", modifier = Modifier.size(22.dp))
             }
         }
         com.tmplayer.ui.components.IconTip(s.tracksMoveDown) {
-            IconButton(onClick = { onMove(1) }, enabled = index < count - 1) {
+            PressIconButton(onClick = { onMove(1) }, enabled = index < count - 1) {
                 M3Icon(TmIcons.ChevronDown, contentDescription = "${s.tracksMoveDown}: $name", modifier = Modifier.size(22.dp))
             }
         }
         com.tmplayer.ui.components.IconTip(s.commonRemove) {
-            IconButton(onClick = onRemove) {
+            PressIconButton(onClick = onRemove) {
                 M3Icon(TmIcons.Close, contentDescription = "${s.commonRemove}: $name", modifier = Modifier.size(22.dp))
             }
         }

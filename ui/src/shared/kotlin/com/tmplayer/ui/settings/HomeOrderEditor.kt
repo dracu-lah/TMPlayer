@@ -20,7 +20,6 @@ import androidx.compose.foundation.relocation.BringIntoViewRequester
 import androidx.compose.foundation.relocation.bringIntoViewRequester
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -59,6 +58,7 @@ import com.tmplayer.ui.i18n.LocalStrings
 import com.tmplayer.ui.icons.TmIcons
 import com.tmplayer.ui.theme.Corner
 import com.tmplayer.ui.theme.Tone
+import com.tmplayer.ui.components.PressIconButton
 
 /**
  * One row of Home as Settings lists it: [key] is the [HomeOrder] key, [title] what the row is
@@ -269,7 +269,7 @@ fun HomeOrderEditor(
                         val first = index == 0
                         val last = index == order.lastIndex
                         com.tmplayer.ui.components.IconTip(s.settingsHomeOrderUp) {
-                            IconButton(
+                            PressIconButton(
                                 onClick = { put(HomeOrder.move(order, rowKey, -1)) },
                                 enabled = !first,
                                 modifier = Modifier.size(48.dp).alpha(if (first) 0.35f else 1f),
@@ -278,7 +278,7 @@ fun HomeOrderEditor(
                             }
                         }
                         com.tmplayer.ui.components.IconTip(s.settingsHomeOrderDown) {
-                            IconButton(
+                            PressIconButton(
                                 onClick = { put(HomeOrder.move(order, rowKey, 1)) },
                                 enabled = !last,
                                 modifier = Modifier.size(48.dp).alpha(if (last) 0.35f else 1f),

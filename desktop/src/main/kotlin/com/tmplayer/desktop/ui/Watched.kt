@@ -17,7 +17,6 @@ import androidx.compose.foundation.lazy.grid.itemsIndexed
 import androidx.compose.foundation.lazy.grid.rememberLazyGridState
 import androidx.compose.foundation.rememberScrollbarAdapter
 import androidx.compose.material3.DropdownMenuItem
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -48,6 +47,7 @@ import com.tmplayer.ui.browse.BrowseTab
 import com.tmplayer.ui.components.ScrollToTop
 import com.tmplayer.ui.components.FastScroller
 import com.tmplayer.ui.components.rememberToast
+import com.tmplayer.ui.components.PressOutlinedButton
 import com.tmplayer.ui.i18n.LocalStrings
 import com.tmplayer.ui.theme.Tone
 import kotlinx.coroutines.CoroutineScope
@@ -136,10 +136,10 @@ fun WatchedPage(state: ShellState, tabs: @Composable () -> Unit = {}) {
             HistoryTab.Watched.blurb,
             actions = {
                 // The named lists (HX43), beside History's own lists.
-                OutlinedButton(onClick = { state.openLists() }) { Text(s.listsOpen) }
+                PressOutlinedButton(onClick = { state.openLists() }) { Text(s.listsOpen) }
                 if (!records.isNullOrEmpty()) {
-                    if (!selection.active) OutlinedButton(onClick = { selection.start() }) { Text(s.browseSelect) }
-                    OutlinedButton(onClick = clearAll) { Text(s.browseClearHistory) }
+                    if (!selection.active) PressOutlinedButton(onClick = { selection.start() }) { Text(s.browseSelect) }
+                    PressOutlinedButton(onClick = clearAll) { Text(s.browseClearHistory) }
                 }
             },
         )
@@ -287,10 +287,10 @@ fun WatchLaterPage(state: ShellState, tabs: @Composable () -> Unit = {}) {
             HistoryTab.WatchLater.blurb,
             actions = {
                 // The named lists (HX43), beside History's own lists.
-                OutlinedButton(onClick = { state.openLists() }) { Text(s.listsOpen) }
+                PressOutlinedButton(onClick = { state.openLists() }) { Text(s.listsOpen) }
                 if (!records.isNullOrEmpty()) {
-                    if (!selection.active) OutlinedButton(onClick = { selection.start() }) { Text(s.browseSelect) }
-                    OutlinedButton(onClick = clearAll) { Text(s.browseClearWatchLater) }
+                    if (!selection.active) PressOutlinedButton(onClick = { selection.start() }) { Text(s.browseSelect) }
+                    PressOutlinedButton(onClick = clearAll) { Text(s.browseClearWatchLater) }
                 }
             },
         )

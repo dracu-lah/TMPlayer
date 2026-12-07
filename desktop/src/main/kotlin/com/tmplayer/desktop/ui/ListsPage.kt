@@ -10,7 +10,6 @@ import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
@@ -25,6 +24,7 @@ import com.tmplayer.ui.browse.ListPageScaffold
 import com.tmplayer.ui.i18n.LocalStrings
 import com.tmplayer.ui.icons.TmIcons
 import com.tmplayer.ui.nav.BackHandler
+import com.tmplayer.ui.components.PressIconButton
 
 /**
  * The viewer's named lists (HX43) on the desktop, over Home: the shared page ([ListPageScaffold])
@@ -63,7 +63,7 @@ internal fun ListsPage(
         modifier = Modifier.fillMaxSize().padding(top = 8.dp).testTag(DESKTOP_LIST_PAGE_TAG),
         top = {
             BarTooltip(s.commonBack, null, below = true) {
-                IconButton(onClick = onBack, modifier = Modifier.padding(start = side)) { Icon(TmIcons.ArrowBack, contentDescription = s.commonBack) }
+                PressIconButton(onClick = onBack, modifier = Modifier.padding(start = side)) { Icon(TmIcons.ArrowBack, contentDescription = s.commonBack) }
             }
         },
     ) { list, cards, actions ->

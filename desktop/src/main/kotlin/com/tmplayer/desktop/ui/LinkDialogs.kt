@@ -12,11 +12,9 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -53,6 +51,8 @@ import com.tmplayer.ui.browse.LinkRequests
 import com.tmplayer.ui.browse.LinkStep
 import com.tmplayer.ui.browse.PagedVideos
 import com.tmplayer.ui.components.rememberToast
+import com.tmplayer.ui.components.PressButton
+import com.tmplayer.ui.components.PressOutlinedButton
 import com.tmplayer.ui.i18n.LocalStrings
 import com.tmplayer.ui.icons.TmIcons
 import com.tmplayer.ui.theme.Tone
@@ -153,7 +153,7 @@ internal fun LinkStepCard(step: LinkStep, flow: LinkFlow) {
                 Text(if (info.joinByRequest) s.linkRequestNote else s.linkNotMember, style = MaterialTheme.typography.bodySmall, color = Tone.muted)
                 Row(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
                     OpenInTelegramButton(onOpen = flow::openInTelegram, modifier = Modifier.focusRequester(joinFocus))
-                    OutlinedButton(onClick = flow::look) { Text(s.linkLookFirst) }
+                    PressOutlinedButton(onClick = flow::look) { Text(s.linkLookFirst) }
                     TextButton(onClick = flow::dismiss) { Text(s.commonClose) }
                 }
                 LaunchedEffect(Unit) { val _ = runCatching { joinFocus.requestFocus() } }
@@ -166,7 +166,7 @@ internal fun LinkStepCard(step: LinkStep, flow: LinkFlow) {
 @Composable
 internal fun OpenInTelegramButton(onOpen: () -> Unit, modifier: Modifier = Modifier) {
     val s = LocalStrings.current
-    Button(onClick = onOpen, modifier = modifier.pointerHoverIcon(PointerIcon.Hand)) {
+    PressButton(onClick = onOpen, modifier = modifier.pointerHoverIcon(PointerIcon.Hand)) {
         Icon(TmIcons.OpenExternal, contentDescription = null, modifier = Modifier.size(18.dp))
         Spacer(Modifier.width(8.dp))
         Text(s.linkOpenInTelegram)
@@ -225,7 +225,7 @@ internal fun MoreVideosDialog(
                     shown.loading -> CircularProgressIndicator(Modifier.padding(16.dp).size(24.dp))
                     shown.failure != null && !shown.done -> Row(verticalAlignment = Alignment.CenterVertically) {
                         Text(shown.failure.orEmpty(), color = Tone.muted, modifier = Modifier.weight(1f))
-                        OutlinedButton(onClick = list::loadMore) { Text(s.commonTryAgain) }
+                        PressOutlinedButton(onClick = list::loadMore) { Text(s.commonTryAgain) }
                     }
                     shown.failure != null -> Text(shown.failure.orEmpty(), color = Tone.muted, modifier = Modifier.padding(vertical = 8.dp))
                     !shown.done -> TextButton(onClick = list::loadMore, modifier = Modifier.loadWhenShown(list::loadMore)) { Text(if (round) s.gridAudioMore else s.detailCommentsMore) }

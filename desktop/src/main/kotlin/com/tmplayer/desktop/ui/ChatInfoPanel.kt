@@ -11,7 +11,6 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -32,6 +31,7 @@ import com.tmplayer.data.ChatSummary
 import com.tmplayer.desktop.os.OpenExternal
 import com.tmplayer.i18n.L
 import com.tmplayer.ui.components.rememberToast
+import com.tmplayer.ui.components.PressOutlinedButton
 import com.tmplayer.ui.i18n.LocalStrings
 import com.tmplayer.ui.theme.Tone
 import java.awt.Toolkit
@@ -72,7 +72,7 @@ internal fun ChatInfoPanel(chat: ChatSummary, onDismiss: () -> Unit) {
             // Could not be loaded: said, with Try again, so a failure does not pass for a wait.
             if (load.failed) {
                 Text(s.chatsInfoFailed, style = MaterialTheme.typography.bodyMedium, color = Tone.muted, textAlign = TextAlign.Center)
-                OutlinedButton(onClick = load.retry) { Text(s.commonTryAgain) }
+                PressOutlinedButton(onClick = load.retry) { Text(s.commonTryAgain) }
             }
             shown?.username?.let { username ->
                 Text(
@@ -93,7 +93,7 @@ internal fun ChatInfoPanel(chat: ChatSummary, onDismiss: () -> Unit) {
             }
             shown?.link?.let { link ->
                 Row(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
-                    OutlinedButton(onClick = { copy(link, L.commonLinkCopied) }) { Text(s.commonCopyLink) }
+                    PressOutlinedButton(onClick = { copy(link, L.commonLinkCopied) }) { Text(s.commonCopyLink) }
                     TextButton(onClick = { OpenExternal.browse(link) }) { Text(link.removePrefix("https://")) }
                 }
             }

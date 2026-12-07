@@ -145,6 +145,12 @@ class PlayerControls(
      */
     internal var onTick: (View) -> Unit = { it.haptic(Haptic.Tick, haptics) }
 
+    /**
+     * The bar's scrub takes hold ([Haptic.GestureStart]) and lets go ([Haptic.GestureEnd]), phone only
+     * and gated like [onTick]. A seam so a test can count them.
+     */
+    internal var onGesture: (View, Haptic) -> Unit = { view, event -> view.haptic(event, haptics) }
+
     /** Whether the words under the icons show: the first few openings of the player. */
     var labelsShown = false
         private set
@@ -446,6 +452,7 @@ class PlayerControls(
         timeBar.addListener(object : TimeBar.OnScrubListener {
             override fun onScrubStart(bar: TimeBar, position: Long) {
                 scrubbing = true
+                if (!isTv) onGesture(timeBar, Haptic.GestureStart)
                 container.removeCallbacks(hide)
                 renderClock(position)
                 preview(position)
@@ -458,6 +465,7 @@ class PlayerControls(
 
             override fun onScrubStop(bar: TimeBar, position: Long, canceled: Boolean) {
                 scrubbing = false
+                if (!isTv) onGesture(timeBar, Haptic.GestureEnd)
                 hidePreview()
                 if (!canceled) player()?.seekTo(position)
                 poke()

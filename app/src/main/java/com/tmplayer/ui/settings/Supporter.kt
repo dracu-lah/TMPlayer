@@ -10,7 +10,6 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.Button
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text as M3Text
 import androidx.compose.runtime.Composable
@@ -34,6 +33,7 @@ import com.tmplayer.ui.components.PhonePad
 import com.tmplayer.ui.components.SupporterPill
 import com.tmplayer.ui.components.TmButton
 import com.tmplayer.ui.components.isTouch
+import com.tmplayer.ui.components.PressButton
 import com.tmplayer.ui.i18n.LocalStrings
 import com.tmplayer.ui.theme.Tone
 import com.tmplayer.ui.theme.floatingSurface
@@ -116,7 +116,7 @@ fun SupporterThanks(onClose: () -> Unit) {
                     .widthIn(max = 560.dp)
                     .floatingSurface(),
             ) {
-                Button(onClick = onClose, modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)) { M3Text(s.commonClose) }
+                PressButton(onClick = onClose, modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)) { M3Text(s.commonClose) }
             }
         }
         return

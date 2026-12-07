@@ -15,7 +15,6 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
@@ -47,6 +46,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import com.tmplayer.ui.components.PressIconButton
 
 /** A TV that was added by its address and is remembered: [key] is its link, what [AddTvDialog]'s `onRemove` is given. */
 data class SavedTv(val key: String, val name: String, val address: String)
@@ -127,7 +127,7 @@ fun AddTvDialog(
                             }
                             val label = s.castAddRemove(tv.name.ifBlank { tv.address })
                             IconTip(label) {
-                                IconButton(onClick = { onRemove(tv.key) }, modifier = Modifier.semantics { contentDescription = label }) {
+                                PressIconButton(onClick = { onRemove(tv.key) }, modifier = Modifier.semantics { contentDescription = label }) {
                                     Icon(TmIcons.Close, contentDescription = null, modifier = Modifier.size(18.dp))
                                 }
                             }

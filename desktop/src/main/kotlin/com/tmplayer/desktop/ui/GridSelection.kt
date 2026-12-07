@@ -5,7 +5,6 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.widthIn
-import androidx.compose.material3.Button
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -42,6 +41,7 @@ import com.tmplayer.data.Td
 import com.tmplayer.desktop.DesktopPaths
 import com.tmplayer.i18n.L
 import com.tmplayer.ui.components.rememberToast
+import com.tmplayer.ui.components.PressButton
 import com.tmplayer.ui.i18n.LocalStrings
 import com.tmplayer.ui.theme.Tone
 import kotlinx.coroutines.launch
@@ -189,7 +189,7 @@ internal fun SelectionBar(
             Text(s.browseSelectedCount(count), style = MaterialTheme.typography.titleSmall)
             TextButton(onClick = { selection.selectAll(items.filter { it.canBeSaved }.map { it.id }) }) { Text(s.browseSelectAll) }
             TextButton(onClick = { selection.clear() }) { Text(s.commonClear) }
-            Button(onClick = {
+            PressButton(onClick = {
                 val chosen = items.filter { selection.isSelected(it.id) }
                 selection.clear()
                 scope.launch {

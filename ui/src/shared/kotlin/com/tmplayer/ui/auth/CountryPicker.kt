@@ -19,7 +19,6 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.ListItem
 import androidx.compose.material3.ListItemDefaults
 import androidx.compose.material3.MaterialTheme
@@ -47,6 +46,7 @@ import com.tmplayer.data.from
 import androidx.compose.ui.platform.testTag
 import com.tmplayer.ui.components.dpadLeavesFieldOnTv
 import com.tmplayer.ui.components.isTouch
+import com.tmplayer.ui.components.PressIconButton
 import com.tmplayer.ui.theme.Tone
 
 /**
@@ -90,7 +90,7 @@ fun CountryPicker(
                 title = { Text(s.loginChooseCountry) },
                 navigationIcon = {
                     com.tmplayer.ui.components.IconTip(s.loginCloseCountryList, side = com.tmplayer.ui.components.TipSide.Below) {
-                        IconButton(onClick = onDismiss) {
+                        PressIconButton(onClick = onDismiss) {
                             Icon(
                                 TmIcons.ArrowBack,
                                 contentDescription = s.loginCloseCountryList,

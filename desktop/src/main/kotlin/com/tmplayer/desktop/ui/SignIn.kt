@@ -25,12 +25,9 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -92,6 +89,9 @@ import com.tmplayer.ui.auth.rememberPhonePattern
 import com.tmplayer.ui.auth.rememberSignInCountries
 import com.tmplayer.ui.i18n.LocalStrings
 import com.tmplayer.ui.components.AppLogo
+import com.tmplayer.ui.components.PressButton
+import com.tmplayer.ui.components.PressOutlinedButton
+import com.tmplayer.ui.components.PressIconButton
 import com.tmplayer.ui.icons.TmIcons
 import com.tmplayer.ui.theme.Corner
 import com.tmplayer.ui.theme.Tone
@@ -381,7 +381,7 @@ private fun PhonePane(wrong: Boolean, initial: String?, onBack: (() -> Unit)?) {
     val submit = { if (ready) scope.send(request) { Td.submitPhoneNumber(entry.full) } }
     Heading(s.signinPhoneTitle, s.signinPhoneBody)
     // The country row. A code no country has says so here rather than showing somebody else's flag.
-    OutlinedButton(
+    PressOutlinedButton(
         onClick = { picking = true },
         enabled = !detecting,
         shape = RoundedCornerShape(Corner.Medium),
@@ -447,7 +447,7 @@ private fun PhonePane(wrong: Boolean, initial: String?, onBack: (() -> Unit)?) {
             )
         }
     }
-    Button(onClick = { submit() }, enabled = !request.busy && ready, modifier = Modifier.fillMaxWidth()) {
+    PressButton(onClick = { submit() }, enabled = !request.busy && ready, modifier = Modifier.fillMaxWidth()) {
         Text(if (request.busy) s.signinSending else s.signinNext)
     }
     if (onBack != null) {
@@ -511,7 +511,7 @@ private fun CodePane(state: AuthState.Code, onChangeNumber: () -> Unit) {
         keyboardActions = KeyboardActions(onDone = { submit() }),
         modifier = Modifier.fillMaxWidth().focusRequester(focus),
     )
-    Button(onClick = { submit() }, enabled = !request.busy && code.isNotBlank() && code != submitted, modifier = Modifier.fillMaxWidth()) {
+    PressButton(onClick = { submit() }, enabled = !request.busy && code.isNotBlank() && code != submitted, modifier = Modifier.fillMaxWidth()) {
         Text(if (request.busy) s.signinChecking else s.signinSignIn)
     }
     @OptIn(ExperimentalLayoutApi::class)
@@ -563,7 +563,7 @@ private fun PasswordField(
         trailingIcon = {
             val what = if (shown) s.loginHidePassword else s.loginShowPassword
             com.tmplayer.ui.components.IconTip(what) {
-                IconButton(onClick = { shown = !shown }) {
+                PressIconButton(onClick = { shown = !shown }) {
                     Icon(if (shown) TmIcons.VisibilityOff else TmIcons.Visibility, contentDescription = what)
                 }
             }
@@ -589,7 +589,7 @@ private fun PasswordPane(state: AuthState.Password) {
         // No password and no recovery email: TMPlayer never resets an account, so this points
         // to Telegram's own app and help page.
         Heading(s.loginNoRecoveryTitle, s.loginNoRecoveryHelp)
-        Button(onClick = { forgot = false }, modifier = Modifier.fillMaxWidth()) {
+        PressButton(onClick = { forgot = false }, modifier = Modifier.fillMaxWidth()) {
             Text(s.loginBackToPassword)
         }
         return
@@ -608,7 +608,7 @@ private fun PasswordPane(state: AuthState.Password) {
         onDone = { submit() },
         modifier = Modifier.focusRequester(focus),
     )
-    Button(onClick = { submit() }, enabled = !request.busy && password.isNotEmpty(), modifier = Modifier.fillMaxWidth()) {
+    PressButton(onClick = { submit() }, enabled = !request.busy && password.isNotEmpty(), modifier = Modifier.fillMaxWidth()) {
         Text(if (request.busy) s.signinChecking else s.signinSignIn)
     }
     @OptIn(ExperimentalLayoutApi::class)
@@ -651,7 +651,7 @@ private fun PasswordRecoveryPane(state: AuthState.PasswordRecovery) {
             keyboardActions = KeyboardActions(onDone = { submit() }),
             modifier = Modifier.fillMaxWidth().focusRequester(focus),
         )
-        Button(onClick = { submit() }, enabled = !request.busy && code.isNotBlank(), modifier = Modifier.fillMaxWidth()) {
+        PressButton(onClick = { submit() }, enabled = !request.busy && code.isNotBlank(), modifier = Modifier.fillMaxWidth()) {
             Text(if (request.busy) s.signinChecking else s.signinSignIn)
         }
         back()
@@ -680,7 +680,7 @@ private fun PasswordRecoveryPane(state: AuthState.PasswordRecovery) {
             modifier = Modifier.fillMaxWidth(),
         )
     }
-    Button(onClick = { submit() }, enabled = !request.busy, modifier = Modifier.fillMaxWidth()) {
+    PressButton(onClick = { submit() }, enabled = !request.busy, modifier = Modifier.fillMaxWidth()) {
         Text(if (request.busy) s.signinChecking else if (password.isEmpty()) s.loginRecoveryTurnOff else s.loginRecoverySave)
     }
     back()
@@ -710,7 +710,7 @@ private fun EmailAddressPane(state: AuthState.EmailAddress) {
         keyboardActions = KeyboardActions(onDone = { submit() }),
         modifier = Modifier.fillMaxWidth().focusRequester(focus),
     )
-    Button(onClick = { submit() }, enabled = !request.busy && ready, modifier = Modifier.fillMaxWidth()) {
+    PressButton(onClick = { submit() }, enabled = !request.busy && ready, modifier = Modifier.fillMaxWidth()) {
         Text(if (request.busy) s.signinSending else s.loginEmailSend)
     }
     TextButton(onClick = { scope.launch { Td.restartSignIn() } }) { Text(s.signinStartOver) }
@@ -757,7 +757,7 @@ private fun EmailCodePane(state: AuthState.EmailCode) {
         keyboardActions = KeyboardActions(onDone = { submit() }),
         modifier = Modifier.fillMaxWidth().focusRequester(focus),
     )
-    Button(onClick = { submit() }, enabled = !request.busy && code.isNotBlank() && code != submitted, modifier = Modifier.fillMaxWidth()) {
+    PressButton(onClick = { submit() }, enabled = !request.busy && code.isNotBlank() && code != submitted, modifier = Modifier.fillMaxWidth()) {
         Text(if (request.busy) s.signinChecking else s.signinSignIn)
     }
     @OptIn(ExperimentalLayoutApi::class)
@@ -789,7 +789,7 @@ private fun FailedPane(state: AuthState.Failed) {
     }
     val left = rememberCountdown(state.waitSeconds, state)
     Heading(s.signinFailed, state.message)
-    Button(onClick = { scope.launch { Td.restartSignIn() } }, enabled = left <= 0) {
+    PressButton(onClick = { scope.launch { Td.restartSignIn() } }, enabled = left <= 0) {
         Text(if (left > 0) s.loginTryAgainIn(SignInWords.clock(left)) else s.commonTryAgain)
     }
     SendLogsActions()

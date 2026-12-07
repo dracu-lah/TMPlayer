@@ -116,6 +116,11 @@ class PlayerGestures(
     private val onBoostBlocked: () -> Unit = {},
     /** A volume drag begins at this level (0 to 2): where it starts from is not a crossing of 100 per cent. */
     private val onVolumeBegin: (level: Float) -> Unit = {},
+    /**
+     * A brightness or volume drag reached a stop: the floor, the ceiling or (volume) the boost's
+     * entry. Once per stop per drag ([LevelEdges]), so a finger held at one stays quiet (MI4).
+     */
+    private val onLevelEdge: (LevelEdge) -> Unit = {},
 ) {
 
     /** The viewer's settings for all of this; replaced when they are read off disk. */
@@ -150,6 +155,9 @@ class PlayerGestures(
 
     /** Where the brightness drag under the finger has got to, 0 to 1; negative between drags. */
     private var finalBrightness = -1f
+
+    /** Which stops this drag has already told about. */
+    private val levelEdges = LevelEdges()
 
     /** True between the hold arming and the finger lifting: the hold-to-speed-up gesture. */
     private var holding = false
@@ -556,11 +564,13 @@ class PlayerGestures(
                 if (!prefs.brightnessGesture) return false
                 dragKind = DRAG_BRIGHTNESS
                 dragFrom = currentBrightness()
+                levelEdges.reset()
             }
             TapZone.Right -> {
                 if (!prefs.volumeGesture) return false
                 dragKind = DRAG_VOLUME
                 dragFrom = currentVolume()
+                levelEdges.reset()
                 onVolumeBegin(VolumeSwipe.spotAt(dragFrom, boostAllowed()).level)
             }
             TapZone.Centre -> return false
@@ -607,6 +617,7 @@ class PlayerGestures(
         finalBrightness = level
         window.attributes = window.attributes.also { it.screenBrightness = level }
         onLevel(true, level, true)
+        levelEdges.observe(value, top = 1f, floorAt = MIN_BRIGHTNESS)?.let(onLevelEdge)
     }
 
     /** Where the volume drag starts on [VolumeSwipe]'s scale: the device's fraction, or the boost zone above it. */
@@ -630,7 +641,14 @@ class PlayerGestures(
         if (allowed && spot.boostPercent != boostPercent()) onBoost(spot.boostPercent)
         // A drag meant for the boost zone (a clear way past the top) with nowhere to go.
         if (!allowed && position > 1f + BLOCKED_TRAVEL) onBoostBlocked()
-        onLevel(false, VolumeSwipe.Spot(steps / max.toFloat(), if (allowed) spot.boostPercent else VolumeSwipe.BOOST_OFF).level, false)
+        val level = VolumeSwipe.Spot(steps / max.toFloat(), if (allowed) spot.boostPercent else VolumeSwipe.BOOST_OFF).level
+        onLevel(false, level, false)
+        // After the level, so the warning line's own tick (which plays as the level passes 100) is known when the boost entry is weighed.
+        levelEdges.observe(
+            level,
+            top = if (allowed) VolumeSwipe.BOOST_MAX / 100f else 1f,
+            boostFrom = if (allowed) 1f else null,
+        )?.let(onLevelEdge)
     }
 
     companion object {

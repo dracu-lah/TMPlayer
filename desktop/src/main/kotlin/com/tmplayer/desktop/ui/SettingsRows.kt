@@ -24,9 +24,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.SegmentedButton
 import androidx.compose.material3.SegmentedButtonDefaults
 import androidx.compose.material3.SingleChoiceSegmentedButtonRow
@@ -74,6 +72,8 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.zIndex
 import com.tmplayer.ui.components.SettingIconChip
 import com.tmplayer.ui.components.SettingsSectionLabel
+import com.tmplayer.ui.components.PressOutlinedButton
+import com.tmplayer.ui.components.PressIconButton
 import com.tmplayer.ui.i18n.LocalStrings
 import com.tmplayer.ui.icons.TmIcons
 import com.tmplayer.ui.theme.Corner
@@ -392,7 +392,7 @@ internal fun Stepper(
 private fun RingIconButton(icon: ImageVector, description: String, enabled: Boolean, onClick: () -> Unit) {
     val interactions = remember { MutableInteractionSource() }
     BarTooltip(description, null) {
-        IconButton(
+        PressIconButton(
             onClick = onClick,
             enabled = enabled,
             interactionSource = interactions,
@@ -406,7 +406,7 @@ private fun RingIconButton(icon: ImageVector, description: String, enabled: Bool
 internal fun RowButton(label: String, enabled: Boolean = true, color: Color = Color.Unspecified, onClick: () -> Unit) {
     val interactions = remember { MutableInteractionSource() }
     val shape = ButtonDefaults.outlinedShape
-    OutlinedButton(
+    PressOutlinedButton(
         onClick = onClick,
         enabled = enabled,
         interactionSource = interactions,
