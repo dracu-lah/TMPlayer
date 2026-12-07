@@ -1,6 +1,5 @@
 package com.tmplayer.online
 
-import com.tmplayer.platform.Logger
 import kotlinx.coroutines.CancellationException
 import org.json.JSONObject
 import java.net.URLEncoder
@@ -32,32 +31,6 @@ sealed interface Reply<out T> {
         /** The provider answered and said no to the request itself, so the network is fine. */
         val refusedRequest: Boolean get() = code in 400..499
     }
-}
-
-/**
- * The one log line for a provider call that did not come back Ok: the method, where it went
- * (scheme, host and path only, since SubDL carries its key in the query) and why. Never the key,
- * the account token or the password, none of which reach this function. Tagged `TMPlayer` so a
- * `logcat -s TMPlayer` on a viewer's device shows it.
- */
-internal object ProviderLog {
-    const val TAG = "TMPlayer"
-
-    private val WHITESPACE = Regex("\\s+")
-
-    fun failed(provider: String, method: String, url: String, why: String, error: Throwable? = null) {
-        Logger.w(TAG, "$provider $method ${where(url)} failed: $why", error)
-    }
-
-    fun status(provider: String, method: String, url: String, response: HttpResponse) {
-        val said = response.text.take(200).replace(WHITESPACE, " ").trim()
-        failed(provider, method, url, "HTTP ${response.code}" + if (said.isEmpty()) "" else ": $said")
-    }
-
-    /** The address without its query string. */
-    fun where(url: String): String = url.substringBefore('?').substringBefore('#')
-
-    fun describe(e: Throwable): String = e.javaClass.simpleName + (e.message?.let { ": $it" } ?: "")
 }
 
 /**

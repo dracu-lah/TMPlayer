@@ -6,6 +6,7 @@ import java.io.ByteArrayOutputStream
 import java.io.IOException
 import java.io.InputStream
 import java.net.HttpURLConnection
+import java.net.InetAddress
 import java.net.URI
 
 /** [HttpTransport] over the JDK's own connection, which both Android and the desktop have. */
@@ -26,14 +27,19 @@ object UrlConnectionTransport : HttpTransport {
         }
         try {
             connection.requestMethod = request.method
-            connection.connectTimeout = 15_000
+            connection.connectTimeout = request.connectTimeoutMs.takeIf { it > 0 } ?: DEFAULT_CONNECT_MS
             connection.readTimeout = 20_000
             connection.instanceFollowRedirects = true
             request.headers.forEach { (name, value) -> connection.setRequestProperty(name, value) }
-            if (request.body != null) {
-                connection.doOutput = true
-                connection.outputStream.use { it.write(request.body.toByteArray()) }
+            if (request.body != null) connection.doOutput = true
+            // Connecting on its own, so a failure here (DNS, the connection, the secure handshake)
+            // is told apart from a slow answer: only the first counts against the host (SourceHealth).
+            try {
+                connection.connect()
+            } catch (e: IOException) {
+                throw connectFailure(e, connection.url.host)
             }
+            if (request.body != null) connection.outputStream.use { it.write(request.body.toByteArray()) }
             val code = connection.responseCode
             val stream = if (code >= 400) connection.errorStream else connection.inputStream
             val body = stream?.use { read(it) } ?: ByteArray(0)
@@ -47,9 +53,41 @@ object UrlConnectionTransport : HttpTransport {
             // handshakes: disconnecting after every answer cost one to three hundred milliseconds a
             // picture, which is most of a Home row's wait on a phone's connection.
             connection.disconnect()
-            throw e
+            throw if (e is NetworkFailure) e else answerFailure(e)
         }
     }
+
+    /** The JDK's own wait for a connection, where a request sets none. */
+    private const val DEFAULT_CONNECT_MS = 15_000
+
+    /**
+     * A failure while connecting, sorted. A name that resolved only to a loopback or all-zero
+     * address is a DNS block's usual answer, said as such; the JDK keeps the lookup, so asking
+     * again costs nothing.
+     */
+    private fun connectFailure(e: IOException, host: String?): NetworkFailure {
+        val (sorted, _) = NetworkFailure.sort(e)
+        val said = e.message.orEmpty().lowercase()
+        val kind = when {
+            sorted != NetworkFailure.Kind.Dns && host != null && resolvesNowhere(host) -> NetworkFailure.Kind.BogusAddress
+            "network is unreachable" in said || "enetunreach" in said -> NetworkFailure.Kind.Offline
+            // A timeout in connect() is the connection's, whatever its message says.
+            sorted == NetworkFailure.Kind.ReadTimeout -> NetworkFailure.Kind.ConnectTimeout
+            else -> sorted
+        }
+        return NetworkFailure(kind, connecting = true, e.javaClass.simpleName).apply { initCause(e) }
+    }
+
+    /** A failure after the connection was made: a slow or dropped answer, never the host's fault. */
+    private fun answerFailure(e: IOException): NetworkFailure {
+        val (kind, _) = NetworkFailure.sort(e)
+        return NetworkFailure(kind, connecting = false, e.javaClass.simpleName).apply { initCause(e) }
+    }
+
+    private fun resolvesNowhere(host: String): Boolean = runCatching {
+        val all = InetAddress.getAllByName(host)
+        all.isNotEmpty() && all.all { it.isLoopbackAddress || it.isAnyLocalAddress }
+    }.getOrDefault(false)
 
     init {
         // Room for the posters fetched side by side ([OnlineMetadata.IMAGE_PARALLEL]) to keep
