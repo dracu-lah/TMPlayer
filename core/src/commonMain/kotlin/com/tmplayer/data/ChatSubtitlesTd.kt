@@ -311,7 +311,14 @@ class TdChatSubtitleCalls(private val td: TdlClient) : ChatSubtitleCalls {
             if (done is TdlResult.Failure) return@withContext failed(chatId, doc, done.code, done.message)
         }
         when (val part = td.readFilePart(doc.fileId, 0, 0)) {
-            is TdlResult.Failure -> failed(chatId, doc, part.code, part.message)
+            is TdlResult.Failure ->
+                if (Failures.isOutsideCache(part.message)) {
+                    // A subtitle this device sent itself: TDLib will not read it, the copy on the disk is fine.
+                    OutsideCacheRead.fromDisk(td, doc.fileId, maxBytes)?.let { ChatSubtitleFetch.Bytes(it) }
+                        ?: failed(chatId, doc, part.code, part.message)
+                } else {
+                    failed(chatId, doc, part.code, part.message)
+                }
             is TdlResult.Success -> part.result.data.let { if (it.size > maxBytes) ChatSubtitleFetch.TooBig else ChatSubtitleFetch.Bytes(it) }
         }
     }
