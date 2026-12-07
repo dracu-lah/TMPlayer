@@ -55,6 +55,16 @@ import com.tmplayer.ui.components.VERSION_MARK_TAG
 import java.io.File
 import org.junit.Assert.assertFalse
 import org.junit.Before
+import androidx.activity.compose.BackHandler
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.saveable.rememberSaveableStateHolder
+import androidx.compose.ui.test.assertIsFocused
+import androidx.compose.ui.test.hasClickAction
+import androidx.compose.ui.test.onNodeWithContentDescription
+import androidx.compose.ui.test.requestFocus
+import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.performTextInput
 
 /**
  * Settings on a tablet (WP-76): from 840 dp the category list (280 dp, its search box over it) and
@@ -347,5 +357,150 @@ class SettingsTwoPaneTest {
         rule.waitForIdle()
         assertEquals("the page closed, Settings did not", 0, backs)
         rule.onNodeWithTag(SETTINGS_TITLE_TAG, useUnmergedTree = true).assertExists()
+    }
+
+    // Moved from SettingsSearchLeaveTest: same tests, same assertions.
+    /**
+     * UX rule 3: Settings' search words are per visit. They are kept while a page opened from a result
+     * is up (Back returns to the results) and through a turn of the screen, and gone once the viewer has
+     * left Settings and comes back. The host here keeps screens' saved state the way the phone's
+     * MainActivity does, which is what used to hand the old words back.
+     */
+
+    /** A state write left on the looper must not silence Compose for the next test (HX92). */
+    @get:Rule
+    val settingsSearchLeaveDrain = DrainMainLooperRule()
+
+    @After
+    fun settingsSearchLeaveTearDown() {
+        FormFactor.override(false)
+    }
+
+    private var shown by mutableStateOf("settings")
+
+    private var page by mutableStateOf<SettingsPage?>(null)
+
+    private var left = 0
+
+    private fun host(restoration: StateRestorationTester? = null) {
+        FormFactor.override(false)
+        val set: (@Composable () -> Unit) -> Unit = { restoration?.setContent(it) ?: rule.setContent(it) }
+        set {
+            TMPlayerTheme {
+                Box(Modifier.fillMaxSize().background(Tone.background)) {
+                    // The app's own handler, composed first as MainActivity's leaveSettings is.
+                    BackHandler { left++ }
+                    val holder = rememberSaveableStateHolder()
+                    holder.SaveableStateProvider(shown) {
+                        if (shown == "settings") {
+                            SettingsScreen(
+                                chats = emptyList(),
+                                onLoggedOut = {},
+                                initialPage = page,
+                                onPageChange = { page = it },
+                                accountFolders = emptyList(),
+                            )
+                        } else {
+                            Text("elsewhere")
+                        }
+                    }
+                }
+            }
+        }
+        rule.waitForIdle()
+    }
+
+    private fun row(title: String) = rule.onNode(hasText(title) and hasClickAction())
+
+    /** The words in the box, or "" while it shows its hint. */
+    private fun typed(): String = rule.onNodeWithTag(SEARCH_TAG).fetchSemanticsNode().config
+        .getOrNull(SemanticsProperties.EditableText)?.text.orEmpty()
+
+    private fun settle() {
+        rule.waitForIdle()
+        rule.mainClock.advanceTimeBy(500)
+        rule.waitForIdle()
+    }
+
+    @Test
+    @Config(sdk = [35], qualifiers = "w411dp-h891dp-port-night-xhdpi")
+    fun `leaving Settings and returning finds the box empty`() {
+        host()
+        rule.onNodeWithTag(SEARCH_TAG).performTextInput("audio lang")
+        rule.waitForIdle()
+        shown = "elsewhere"
+        settle()
+        rule.onNodeWithText("elsewhere").assertExists()
+        shown = "settings"
+        settle()
+        assertEquals("", typed())
+        rule.onNodeWithText("Playback").assertExists()
+    }
+
+    @Test
+    @Config(sdk = [35], qualifiers = "w411dp-h891dp-port-night-xhdpi")
+    fun `a page opened from a result keeps the words for Back, and leaving from the list clears them`() {
+        host()
+        rule.onNodeWithTag(SEARCH_TAG).performTextInput("audio lang")
+        rule.waitForIdle()
+        row("Preferred audio language").performClick()
+        settle()
+        assertEquals(SettingsPage.Subtitles, page)
+        // Away to About (a screen of its own) and back with the page: still the results' words.
+        shown = "elsewhere"
+        settle()
+        shown = "settings"
+        settle()
+        rule.activity.onBackPressedDispatcher.onBackPressed()
+        settle()
+        assertEquals("audio lang", typed())
+        row("Preferred audio language").assertExists()
+        // Now the list, with words in the box: leaving clears them.
+        page = null
+        shown = "elsewhere"
+        settle()
+        shown = "settings"
+        settle()
+        assertEquals("", typed())
+    }
+
+    @Test
+    @Config(sdk = [35], qualifiers = "w411dp-h891dp-port-night-xhdpi")
+    fun `turning the screen keeps the words`() {
+        val restoration = StateRestorationTester(rule)
+        host(restoration)
+        rule.onNodeWithTag(SEARCH_TAG).performTextInput("audio lang")
+        rule.waitForIdle()
+        restoration.emulateSavedInstanceStateRestore()
+        settle()
+        assertEquals("audio lang", typed())
+    }
+
+    @Test
+    @Config(sdk = [35], qualifiers = "w411dp-h891dp-port-night-xhdpi")
+    fun `Back clears the words first and only then leaves`() {
+        host()
+        rule.onNodeWithTag(SEARCH_TAG).performTextInput("audio lang")
+        rule.waitForIdle()
+        rule.activity.onBackPressedDispatcher.onBackPressed()
+        settle()
+        assertEquals("", typed())
+        assertEquals(0, left)
+        rule.activity.onBackPressedDispatcher.onBackPressed()
+        settle()
+        assertEquals(1, left)
+    }
+
+    @Test
+    @Config(sdk = [35], qualifiers = "w411dp-h891dp-port-night-xhdpi")
+    fun `the clear control empties the box and the focus stays in it`() {
+        host()
+        rule.onNodeWithTag(SEARCH_TAG).performTextInput("audio lang")
+        rule.onNodeWithTag(SEARCH_TAG).requestFocus()
+        rule.waitForIdle()
+        rule.onNodeWithContentDescription("Clear the search").performClick()
+        settle()
+        assertEquals("", typed())
+        rule.onNodeWithTag(SEARCH_TAG).assertIsFocused()
     }
 }
