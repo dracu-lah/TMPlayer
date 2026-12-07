@@ -104,12 +104,13 @@ class WebRulesTest {
 
     @Test
     fun `the header's count and length are of the videos inside the size limits`() {
+        // Kind "video": a document's own duration is not trusted (toItem reads 0 for it).
         val videos = screen(
             arrayOf(
-                raw(1, "A.mkv", size = 10 * mb, duration = 600.0),
-                raw(2, "B.mkv", duration = 3600.0),
-                raw(3, "C.mkv", duration = 0.0),
-                raw(4, "D.mkv", duration = 90.0),
+                raw(1, "A.mkv", size = 10 * mb, kind = "video", duration = 600.0),
+                raw(2, "B.mkv", kind = "video", duration = 3600.0),
+                raw(3, "C.mkv", kind = "video", duration = 0.0),
+                raw(4, "D.mkv", kind = "video", duration = 90.0),
             ),
         ).videos
         val none = emptyArray<String>()

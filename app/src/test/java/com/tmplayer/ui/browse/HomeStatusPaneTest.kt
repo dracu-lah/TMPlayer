@@ -160,12 +160,14 @@ class HomeStatusPaneTest {
             }
         }
         // Placeholder rows only, at every step of a 30 s wait: no first-run or nothing-picked card.
+        // After 3 s the words turn into "Still loading" with Retry (docs/agents/motion.md, UX2), never an endless shimmer.
         repeat(6) {
             rule.mainClock.advanceTimeBy(5_000)
             rule.waitForIdle()
             rule.onAllNodesWithText(L.homeNothingPickedTitle, useUnmergedTree = true).assertCountEquals(0)
             rule.onAllNodesWithText(L.homeFirstTitle, useUnmergedTree = true).assertCountEquals(0)
-            rule.onAllNodesWithText(L.homeLoadingRows, useUnmergedTree = true).assertCountEquals(1)
+            rule.onAllNodesWithText(L.homeLoadingRows, useUnmergedTree = true).assertCountEquals(0)
+            rule.onAllNodesWithText(L.commonStillLoading, useUnmergedTree = true).assertCountEquals(1)
         }
         // The rows land: they show, still no card.
         shown = rows
