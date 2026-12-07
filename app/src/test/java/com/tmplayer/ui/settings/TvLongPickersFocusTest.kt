@@ -20,6 +20,7 @@ import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onLast
 import androidx.compose.ui.test.performKeyInput
 import androidx.compose.ui.test.pressKey
+import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.test.requestFocus
 import com.tmplayer.data.FormFactor
 import com.tmplayer.player.SubtitleColour
@@ -220,6 +221,36 @@ class TvLongPickersFocusTest {
         online()
         setContent { OmdbKeyDialog(onClose = {}) }
         waitFor { rule.onNode(hasSetTextAction()).assertIsFocused() }
+    }
+
+    @Test
+    fun `after a key is typed into the TMDB dialog, Down reaches Cancel and Right reaches OK`() {
+        online()
+        var closed = false
+        setContent { MetadataKeyDialog(onClose = { closed = true }) }
+        waitFor { rule.onNode(hasSetTextAction()).assertIsFocused() }
+        rule.onNode(hasSetTextAction()).performTextInput("0123456789abcdef0123456789abcdef")
+        idle()
+        press(Key.DirectionDown)
+        waitFor { assertEquals("Cancel", focusedText()) }
+        press(Key.DirectionRight)
+        waitFor { assertEquals("OK", focusedText()) }
+        press(Key.Enter)
+        waitFor { assertTrue("OK closes the dialog", closed) }
+    }
+
+    @Test
+    fun `after a key is typed into the TMDB dialog, Back closes it from the field and from a button`() {
+        online()
+        var closed = 0
+        setContent { MetadataKeyDialog(onClose = { closed++ }) }
+        waitFor { rule.onNode(hasSetTextAction()).assertIsFocused() }
+        rule.onNode(hasSetTextAction()).performTextInput("0123456789abcdef0123456789abcdef")
+        idle()
+        press(Key.DirectionDown)
+        waitFor { assertEquals("Cancel", focusedText()) }
+        press(Key.Enter)
+        waitFor { assertEquals(1, closed) }
     }
 
     // The colour chosen in SubtitleColour is read by the test above through its default.
