@@ -156,6 +156,16 @@ Found while pinning the table (WP-69):
   player was opened from (`leaveByBack`), and the content scrolls to the focused card. Pinned by
   `PlayerEndHostTest` (TV) and the desktop `PlayerEndScreenTest`.
 
+- **Settings pane, arrows (Mi TV 2026-12-07).** Up that no row takes and that finds nothing above it in
+  the page goes to the header's Find a setting, so a button over the first row (Free up space over Storage
+  location) is reached first. About's privacy paragraph takes the remote like a row; while it runs past
+  the pane, Down and Up move it a little more than half a screen before focus may leave
+  (`TvReadableNote`). The pane draws whole items only and keeps the focused row 24 dp above the strip.
+  Pinned by `SettingsPaneTvFocusTest`.
+- **Key prompts (TMDB, OMDb).** On the field OK opens the keyboard when it is let go, never on its press
+  (the keyboard took the press's release as a key); the keyboard's Done, or Enter, puts the remote on OK;
+  with the keyboard down the arrows leave the field (`confirmFieldKeys`, `TvKeyDialogTest`).
+
 ## Who may claim a key today
 
 The test lists, per key, the source files that bind it. A file not on the list that starts binding

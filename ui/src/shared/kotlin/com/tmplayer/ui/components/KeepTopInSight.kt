@@ -11,9 +11,12 @@ import androidx.compose.ui.layout.LayoutCoordinates
 import androidx.compose.ui.node.GlobalPositionAwareModifierNode
 import androidx.compose.ui.node.ModifierNodeElement
 import androidx.compose.ui.node.requireLayoutCoordinates
+import androidx.compose.ui.node.requireDensity
 import androidx.compose.ui.platform.InspectorInfo
 import androidx.compose.ui.relocation.BringIntoViewModifierNode
 import androidx.compose.ui.relocation.bringIntoView
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.dp
 import com.tmplayer.ui.theme.Motion
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.first
@@ -30,10 +33,12 @@ import kotlinx.coroutines.launch
  * there does ([stillWhenVisible]).
  *
  * Put it on every remote-driven lazy list whose first item is not focusable. [enabled] is false
- * where a pointer or a finger scrolls the list, which never moves focus this way.
+ * where a pointer or a finger scrolls the list, which never moves focus this way. [footRoom] is
+ * the room the list keeps under the focused row (the television's Settings pane, above its strip):
+ * the top comes back only while the row and that room both fit on the first screen.
  */
-fun Modifier.keepTopInSight(state: LazyListState, enabled: Boolean = true): Modifier =
-    if (!enabled) this else keepTopInSight(TopLink(state))
+fun Modifier.keepTopInSight(state: LazyListState, enabled: Boolean = true, footRoom: Dp = 0.dp): Modifier =
+    if (!enabled) this else keepTopInSight(TopLink(state, footRoom))
 
 /** [keepTopInSight] for a grid. */
 fun Modifier.keepTopInSight(state: LazyGridState, enabled: Boolean = true): Modifier =
@@ -49,10 +54,10 @@ fun Modifier.keepTopInSight(state: LazyGridState, enabled: Boolean = true): Modi
 private fun Modifier.keepTopInSight(link: TopLink): Modifier = this then KeepTopElement(link)
 
 /** Names the list's state; equal for the same state. */
-private class TopLink(val state: Any) {
-    override fun equals(other: Any?): Boolean = other is TopLink && other.state === state
+private class TopLink(val state: Any, val footRoom: Dp = 0.dp) {
+    override fun equals(other: Any?): Boolean = other is TopLink && other.state === state && other.footRoom == footRoom
 
-    override fun hashCode(): Int = state.hashCode()
+    override fun hashCode(): Int = state.hashCode() * 31 + footRoom.hashCode()
 }
 
 private class KeepTopElement(private val link: TopLink) : ModifierNodeElement<KeepTopNode>() {
@@ -122,7 +127,8 @@ private class KeepTopNode(private var link: TopLink) :
         // Where the focused row's foot would be with the list at its top.
         val top = list.localPositionOf(from, focused.topLeft).y
         val foot = top + focused.height + offset
-        if (foot <= list.size.height) job = coroutineScope.launch { scrollToTop() }
+        val room = with(requireDensity()) { link.footRoom.toPx() }
+        if (foot + room <= list.size.height) job = coroutineScope.launch { scrollToTop() }
     }
 
     private fun scrolling(): Boolean = when (val state = link.state) {

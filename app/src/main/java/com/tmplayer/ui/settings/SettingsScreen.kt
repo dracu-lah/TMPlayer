@@ -962,7 +962,7 @@ fun SettingsScreen(
     // The page the right hand pane shows: the one open, or Playback before a category is chosen.
     val paneOpen = (page ?: SettingsPage.Playback).railItem
     // [page] the page to draw (null: the category list), [paneWidth] the room it has when it shares the screen.
-    val list: @Composable (page: SettingsPage?, paneWidth: Dp?) -> Unit = { page, paneWidth -> androidx.compose.runtime.CompositionLocalProvider(LocalSettingsSeek provides seek) {
+    val list: @Composable (page: SettingsPage?, paneWidth: Dp?) -> Unit = { page, paneWidth -> androidx.compose.runtime.CompositionLocalProvider(LocalSettingsSeek provides seek) { PaneBringIntoView(enabled = !touch) {
     // The category list keeps one state for as long as Settings is open, so coming back from
     // a page finds it scrolled where it was left. Each page starts at its own top.
     val shownState = if (page == null) listState else pageState
@@ -973,7 +973,9 @@ fun SettingsScreen(
         modifier = Modifier
             .fillMaxSize()
             // The heading at the top takes no focus: back on the first row, it comes back whole.
-            .keepTopInSight(shownState, enabled = !touch)
+            .keepTopInSight(shownState, enabled = !touch, footRoom = PANE_FOOT_ROOM)
+            // A television draws whole items only: nothing cut through its letters at the strip or the header.
+            .then(if (touch) Modifier else Modifier.wholeItemsOnly(shownState))
             .dropStaleArrowRepeats()
             .then(
                 if (touch) {
@@ -993,7 +995,8 @@ fun SettingsScreen(
             // gesture bar at the bottom.
             // A television's pane starts under its pinned header, which says where the remote is.
             top = 4.dp,
-            bottom = if (touch) maxOf(insets.calculateBottomPadding(), LocalBottomChrome.current) + 32.dp else 16.dp,
+            // A television's last row keeps the same room above the strip as any focused row.
+            bottom = if (touch) maxOf(insets.calculateBottomPadding(), LocalBottomChrome.current) + 32.dp else PANE_FOOT_ROOM,
         ),
         // The gap between two rows of a phone's preference list is a divider's worth of nothing,
         // not a card margin.
@@ -2840,19 +2843,18 @@ fun SettingsScreen(
                     )
                 }
 
-                item {
-                    Column(
-                        Modifier.padding(
-                            top = 20.dp,
-                            start = if (touch) 16.dp else 0.dp,
-                            end = if (touch) 16.dp else 0.dp,
-                        ),
-                    ) {
-                        Text(
-                            s.settingsPrivacyNote,
-                            style = MaterialTheme.typography.bodyMedium,
-                            color = Tone.muted,
-                        )
+                item(key = ABOUT_PRIVACY_KEY) {
+                    if (touch) {
+                        Column(Modifier.padding(top = 20.dp, start = 16.dp, end = 16.dp)) {
+                            Text(
+                                s.settingsPrivacyNote,
+                                style = MaterialTheme.typography.bodyMedium,
+                                color = Tone.muted,
+                            )
+                        }
+                    } else {
+                        // A remote has no wheel: the paragraph takes the remote, so the rest of it can be read.
+                        TvReadableNote(s.settingsPrivacyNote, key = ABOUT_PRIVACY_KEY, modifier = Modifier.padding(top = 8.dp))
                     }
                 }
             }
@@ -3031,7 +3033,7 @@ fun SettingsScreen(
             }
         } }
     }
-    } }
+    } } }
 
     val flow = pinFlow
     if (flow != null) {
