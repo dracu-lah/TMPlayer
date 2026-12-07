@@ -1298,7 +1298,8 @@ object Td {
         if (_auth.value !is AuthState.Connecting) {
             // On a sign in screen with no line: the client is fine, its sockets are not. Telling
             // it the network again reopens every connection at once instead of after its backoff.
-            Logger.i(TAG, "no line to Telegram; reopening connections")
+            // A stalled video's nudge comes here too, often on a line that is up: the log says which.
+            Logger.i(TAG, OpeningStall.reopenLine(_link.value))
             tellNetworkType(td, force = true)
             return
         }
@@ -1312,8 +1313,25 @@ object Td {
      * on over the new connections by itself.
      */
     fun nudgeForStream(fileId: Int = 0) {
-        Logger.i(TAG, "a video's bytes stopped; reopening connections")
+        Logger.i(TAG, "a video's bytes stopped${if (fileId > 0) " (file $fileId)" else ""}; reopening connections")
         scope.launch {
+            // What TDLib says of the file first, so the log tells a dead download from a slow line.
+            if (fileId > 0) {
+                runCatching { current?.getFile(fileId) }.getOrNull()?.valueOrNull?.let { f ->
+                    Logger.i(
+                        TAG,
+                        OpeningStall.downloadStateLine(
+                            fileId = fileId,
+                            active = f.local.isDownloadingActive,
+                            completed = f.local.isDownloadingCompleted,
+                            offset = f.local.downloadOffset,
+                            prefix = f.local.downloadedPrefixSize,
+                            downloaded = f.local.downloadedSize,
+                            size = if (f.size > 0) f.size else f.expectedSize,
+                        ),
+                    )
+                }
+            }
             val _ = runCatching { retryConnecting() }
             val _ = runCatching { dropStalledDownload(fileId) }
         }

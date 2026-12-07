@@ -45,4 +45,25 @@ class OpeningStallTest {
         assertEquals(OpeningStall.Reason.Slow, OpeningStall.reason(TelegramLink.Updating))
         assertEquals(OpeningStall.Reason.Slow, OpeningStall.reason(TelegramLink.Ready))
     }
+
+    @Test
+    fun `a reopen on a line that is up never logs no line`() {
+        // A Windows log (2026-12-03) said "no line to Telegram" with the line Ready throughout.
+        for (link in listOf(TelegramLink.Updating, TelegramLink.Ready)) {
+            val line = OpeningStall.reopenLine(link)
+            assertFalse(line, line.contains("no line"))
+            assertTrue(line, line.contains(link.name))
+        }
+        for (link in listOf(TelegramLink.Starting, TelegramLink.WaitingForNetwork, TelegramLink.ConnectingToProxy, TelegramLink.Connecting)) {
+            assertTrue(OpeningStall.reopenLine(link).startsWith("no line to Telegram"))
+        }
+    }
+
+    @Test
+    fun `the nudge's file line tells an active download from one not running`() {
+        val dead = OpeningStall.downloadStateLine(2941, active = true, completed = false, offset = 0, prefix = 0, downloaded = 0, size = 700L * 1024 * 1024)
+        assertEquals("file 2941: TDLib's download active, from byte 0 with 0 KB there, 0 KB of 716800 KB on the disk", dead)
+        assertTrue(OpeningStall.downloadStateLine(1, active = false, completed = false, offset = 5, prefix = 2048, downloaded = 4096, size = 0).contains("not running"))
+        assertTrue(OpeningStall.downloadStateLine(1, active = true, completed = true, offset = 0, prefix = 1, downloaded = 1, size = 1).contains("complete"))
+    }
 }
