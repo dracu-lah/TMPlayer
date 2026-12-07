@@ -343,7 +343,7 @@ class PromoShots {
         runBlocking { settings.updateTouchPrefs { it.copy(controlsTimeoutMs = 0L) } }
     }) {
         val frame = remember { SkImage.makeFromEncoded(demo("promo_harbour_lines_backdrop")).toComposeImageBitmap() }
-        val episode = remember { library.all.first { "Harbour.Lines.S01E03" in it.fileName } }
+        val episode = remember { library.all.first { "Harbour Lines S01E03" in it.fileName } }
         Box(Modifier.fillMaxSize()) {
             Image(frame, contentDescription = null, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize())
             PlayerScreen(
@@ -504,7 +504,7 @@ class PromoShots {
         val folder = dir.resolve("Downloads").apply { mkdirs() }
         both("tour-downloads", settleMs = 6_000, before = {
             runBlocking {
-                listOf("Saltwater.Lanterns.2023.1080p", "Harbour.Lines.S01E04", "Skybound Academy - 04", "Lesson 04")
+                listOf("Saltwater Lanterns (2023) 1080p", "Harbour Lines S01E04", "Skybound Academy - 04", "Lesson 04")
                     .mapNotNull { part -> library.all.firstOrNull { part in it.fileName } }
                     .forEachIndexed { index, item ->
                         val file = folder.resolve(item.fileName)

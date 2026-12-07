@@ -27,11 +27,11 @@
     "blue": { bg: "#DDF2FB", ink: "#001F28", key: "#00677F", sub: "#40484C", frame: "#2B3134", light: true },
     "teal-wash": { bg: "linear-gradient(165deg, #C4EAE3 0%, #D9F1EE 48%, #C0E8FF 100%)", ink: "#00201C", key: "#006B5F", sub: "#42655F", frame: "#1F2B29", light: true },
     "violet-dark": { bg: "#1F1830", ink: "#EBDCFF", key: "#D6BAFF", sub: "#CDC2DB", frame: "#4C4358", light: false },
-    "amber": { bg: "#FFEFD3", ink: "#251A00", key: "#7A5900", sub: "#6A5D48", frame: "#2E2718", light: true },
+    "amber": { bg: "#FFEFD3", ink: "#251A00", key: "#7A5900", sub: "#57492F", frame: "#2E2718", light: true },
     "coral": { bg: "#FFE3D6", ink: "#2E1500", key: "#994710", sub: "#72594C", frame: "#33261F", light: true },
     "navy-dark": { bg: "#0C1F2A", ink: "#E3F4FC", key: "#79D0F5", sub: "#AEB5BB", frame: "#3A4E59", light: false },
     "grey": { bg: "#E7ECF0", ink: "#171C1F", key: "#00677F", sub: "#40484C", frame: "#2B3134", light: true },
-    "primary-dark": { bg: "#004D64", ink: "#E3F4FC", key: "#79D0F5", sub: "#BEE9FF", frame: "#3D7E94", light: false },
+    "primary-dark": { bg: "#004D64", ink: "#E3F4FC", key: "#79D0F5", sub: "#D4F1FF", frame: "#3D7E94", light: false },
     "green": { bg: "#DCF3E7", ink: "#002114", key: "#006C49", sub: "#496457", frame: "#1F2B25", light: true },
     "violet": { bg: "#F0E7FF", ink: "#17065F", key: "#6C4BAD", sub: "#645A70", frame: "#2A2335", light: true },
     "teal-dark": { bg: "#0E2724", ink: "#C4EAE3", key: "#59DBC8", sub: "#A8CEC7", frame: "#2B4D47", light: false },
@@ -168,7 +168,7 @@
       padding: c.x != null ? "0" : `0 ${px(70)}`,
     });
     rich(el("h1", null, box, { fontSize: px(c.size), color: tone.ink }), c.text);
-    if (c.sub) el("p", null, box, { fontSize: px(c.size * 0.42), color: tone.sub, marginTop: px(c.size * 0.32) }).textContent = c.sub;
+    if (c.sub) el("p", null, box, { fontSize: px(c.size * 0.5), color: tone.sub, marginTop: px(c.size * 0.32) }).textContent = c.sub;
   }
 
   for (const it of spec.items || []) {

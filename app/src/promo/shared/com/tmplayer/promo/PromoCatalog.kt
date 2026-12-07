@@ -17,8 +17,9 @@ import java.net.URLDecoder
  * pictures are Unsplash photos chosen for each title's mood (credited in docs/promo-art/CREDITS.md),
  * which scripts/promo-art.py cuts into the posters, backdrops and episode thumbnails. Some titles have no art
  * on purpose: the app's generated cover stands in, as it does for a real file without a picture. The chats, file
- * names, sizes and versions are made up the way real Telegram channels post them: a scene
- * release, a fansub group's dash form, a course numbered by lesson, a clip named by hand.
+ * names, sizes and versions are made up, and the names are plain, as a person names their own videos: a
+ * title with its year, a show's episode code, an episode after a dash, a course numbered by lesson, a
+ * clip named by hand. No group tag, source or codec word, so no store picture reads like a release.
  *
  * Pictures are asked for by resource name ("promo_quiet_orbit_poster"); each fixture answers from
  * `app/src/promo/res/drawable-nodpi/`.
@@ -88,33 +89,33 @@ object PromoCatalog {
         Film(
             "quiet_orbit", "The Quiet Orbit", 2024, 9101, listOf("Ilse Marrow"), 7_560, listOf("Science Fiction", "Drama"), "",
             "Alone on a research station at the end of its mission, a botanist keeps a small greenhouse alive and starts to hear from a crew that should not exist.",
-            listOf(uhd("The.Quiet.Orbit.2024.2160p.WEB-DL.DDP5.1.HEVC.mkv", 6_980), hd("The.Quiet.Orbit.2024.1080p.WEB-DL.DDP5.1.x264.mkv", 2_460)),
+            listOf(uhd("The Quiet Orbit (2024) 2160p.mkv", 6_980), hd("The Quiet Orbit (2024) 1080p.mkv", 2_460)),
         ),
         Film(
             "saltwater_lanterns", "Saltwater Lanterns", 2023, 9102, listOf("Anjali Varma"), 7_080, listOf("Drama", "Family"), "",
             "On the night of the lantern festival, two estranged sisters share one canoe across the backwaters and one long conversation they have put off for years.",
-            listOf(hd("Saltwater.Lanterns.2023.1080p.WEB-DL.x264.mkv", 2_140), sd("Saltwater.Lanterns.2023.720p.WEB-DL.x264.mkv", 1_090)),
+            listOf(hd("Saltwater Lanterns (2023) 1080p.mkv", 2_140), sd("Saltwater Lanterns (2023) 720p.mkv", 1_090)),
         ),
         Film(
             "monsoon_express", "Monsoon Express", 2022, 9103, listOf("Rohan Kale"), 8_460, listOf("Thriller", "Action"), "",
             "A night train is cut off by a landslide in the middle of the monsoon, and a ticket inspector has until dawn to find out who on board is not who they claim.",
-            listOf(hd("Monsoon.Express.2022.1080p.BluRay.x264.mkv", 2_610)),
+            listOf(hd("Monsoon Express (2022) 1080p.mkv", 2_610)),
         ),
         Film(
             "paper_kingdoms", "Paper Kingdoms", 2021, 9104, listOf("Mei Takara", "Owen Hale"), 5_640, listOf("Animation", "Family", "Adventure"), "",
             "A girl who folds paper animals finds a way into a city made entirely of origami, where a small paper fox needs her help before the rain arrives.",
-            listOf(hd("Paper.Kingdoms.2021.1080p.BluRay.x264.mkv", 1_720)),
+            listOf(hd("Paper Kingdoms (2021) 1080p.mkv", 1_720)),
         ),
         Film(
             "kestrel_point", "Last Light at Kestrel Point", 2020, 9105, listOf("Fiona Gale"), 6_540, listOf("Mystery", "Drama"), "",
             "When the keeper of a remote lighthouse goes missing in the fog, his daughter returns to the headland and finds the logbook stops three nights early.",
-            listOf(hd("Last.Light.at.Kestrel.Point.2020.1080p.BluRay.x264.mkv", 1_980)),
+            listOf(hd("Last Light at Kestrel Point (2020) 1080p.mkv", 1_980)),
             art = false,
         ),
         Film(
             "neon_tiffin", "Neon Tiffin", 2024, 9106, listOf("Kabir Sethi"), 6_720, listOf("Comedy"), "",
             "A delivery rider mixes up two tiffin orders on the busiest night of the year, and spends the rest of it putting right a chain of lunches across the city.",
-            listOf(sd("Neon.Tiffin.2024.720p.WEBRip.x264.mp4", 1_160)),
+            listOf(sd("Neon Tiffin (2024) 720p.mp4", 1_160)),
             art = false,
         ),
     )
@@ -182,7 +183,7 @@ object PromoCatalog {
             Episode(3, "Rough Water", 2_940, 1_460, "Captain Hale takes the old boat out against orders, and Nadia goes with him."),
             Episode(4, "Market Day", 2_820, 1_400, "The whole town turns up at the fish market, and so do the new owners."),
         ),
-        fileName = { "Harbour.Lines.S01E%02d.1080p.WEB-DL.DDP5.1.x264.mkv".format(it.number) },
+        fileName = { "Harbour Lines S01E%02d 1080p.mkv".format(it.number) },
     )
 
     val skybound = Show(
@@ -195,7 +196,7 @@ object PromoCatalog {
             Episode(3, "The Floating Library", 1_440, 351, ""),
             Episode(4, "Sunset on the Edge", 1_440, 344, ""),
         ),
-        fileName = { "[Kumo] Skybound Academy - %02d (1080p).mkv".format(it.number) },
+        fileName = { "Skybound Academy - %02d 1080p.mkv".format(it.number) },
     )
 
     val wildCoasts = Show(
@@ -207,7 +208,7 @@ object PromoCatalog {
             Episode(2, "Mangroves", 3_120, 2_790, "At low tide the mangroves become a nursery for half the coast."),
             Episode(3, "Warm Water", 3_240, 2_910, "Dolphins and turtles follow the currents along a tropical shore."),
         ),
-        fileName = { "Wild.Coasts.S01E%02d.2160p.WEB-DL.HEVC.mkv".format(it.number) },
+        fileName = { "Wild Coasts S01E%02d 2160p.mkv".format(it.number) },
         art = false,
     )
 
@@ -240,7 +241,7 @@ object PromoCatalog {
     // ----------------------------------------------------------------------------------------
     // The course and the clips.
 
-    const val COURSE = "Python from Zero"
+    const val COURSE = "Coding from Zero"
 
     class Lesson(val number: Int, val name: String, val durationSec: Int, val sizeMb: Long)
 
@@ -335,9 +336,9 @@ object PromoCatalog {
 
         private fun named(part: String) = all.first { part in it.fileName }
 
-        val quietOrbit = named("Quiet.Orbit.2024.2160p")
-        private val harbour3 = named("Harbour.Lines.S01E03")
-        private val harbour4 = named("Harbour.Lines.S01E04")
+        val quietOrbit = named("Quiet Orbit (2024) 2160p")
+        private val harbour3 = named("Harbour Lines S01E03")
+        private val harbour4 = named("Harbour Lines S01E04")
         private val sky2 = named("Skybound Academy - 02")
         private val sky3 = named("Skybound Academy - 03")
         private val sky4 = named("Skybound Academy - 04")
@@ -346,7 +347,7 @@ object PromoCatalog {
 
         /** Watched to the end: the episodes and lessons before the ones in progress. */
         val finished: Set<String> = listOf(
-            named("Harbour.Lines.S01E01"), named("Harbour.Lines.S01E02"), named("Skybound Academy - 01"),
+            named("Harbour Lines S01E01"), named("Harbour Lines S01E02"), named("Skybound Academy - 01"),
             named("Lesson 01"), named("Lesson 02"), named("Welcome and setup"),
         ).mapTo(HashSet()) { it.id }
 
@@ -371,7 +372,7 @@ object PromoCatalog {
         }
 
         val watchLater: List<com.tmplayer.data.WatchLaterRecord> = listOf(
-            named("Monsoon.Express"), named("Wild.Coasts.S01E01"), named("Paper.Kingdoms"), named("Kestrel.Point"),
+            named("Monsoon Express"), named("Wild Coasts S01E01"), named("Paper Kingdoms"), named("Kestrel Point"),
         ).mapIndexed { index, item ->
             com.tmplayer.data.WatchLaterRecord(
                 chatId = item.chatId, messageId = item.messageId, fileId = item.fileId, title = item.title,

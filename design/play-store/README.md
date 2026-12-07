@@ -72,8 +72,10 @@ shots; no badges, ratings, laurels, prices or "Free", "Best", "#1", "Top", "New"
   `tools/capture.py` sets each form factor with `wm size` and `wm density` (phone 1080x2400 at
   420, 7 inch 1920x1200 at 320, 10 inch 2560x1600 at 320, the bare 16:9 tablet shots at 1920x1080
   at 280 and 2560x1440 at 320, TV 1920x1080 at 320 with the TV layout forced), hides the system
-  bars inside the app (`--ez nobars true`) and writes PNGs to `build/shots/` (outside git). The
-  promo player pins its clock to 9:30. No real phone, TV or account.
+  bars inside the app (`--ez nobars true`), leaves the show tiles' "New" badge off (`--ez no_new
+  true`, promo build only) and writes PNGs to `build/shots/` (outside git). The demo library's file
+  names are plain (title and year, episode code, resolution), with no group tag, source or codec
+  word. The promo player pins its clock to 9:30. No real phone, TV or account.
 - **Device outlines and status bar:** drawn in `src/shot.js`: a thin flat outline with no shadow
   (about 2 per cent of a phone's width, as Google's own sets), a punch-hole camera, and a status bar
   reading 9:30 with wifi, signal and a full battery; no carrier, notification or alarm.

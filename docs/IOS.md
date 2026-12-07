@@ -595,7 +595,7 @@ into TMPlayer's current code by hand.
 | 14 | Its README, privacy page and issue template | issue template adapted as `.github/ISSUE_TEMPLATE/apple_bug_report.yml`; the rest is TMPlayer's own |
 | 15 | Lists stopped short above the home indicator | variant: `AboutScreen.kt`, `SettingsScreen.kt`, `PhoneBrowse.kt`, `BrowseScreen.kt`; `ios/src/iosMain/.../ios/HomeIndicator.kt` |
 | 15 | A downloaded video waited for the sign in | `Td.awaitAnySession` (shared), variant: `PlayerActivity.kt` (iOS only) |
-| 15 | Promo names made plain for screenshots | variant `iosPromo`; `ios/src/iosMain/.../ios/PromoNames.kt`, `PromoPictures.kt` |
+| 15 | Promo names made plain for screenshots | the shared demo library (`app/src/promo/shared/.../PromoCatalog.kt`) now names its files plainly on every platform (2026-12-07), so `PromoNames.kt` is gone; variant `iosPromo` keeps `PromoPictures.kt` |
 
 Also from the port, for every platform: the browser's three-letter language codes moved to
 `core/src/pureMain/.../i18n/ThreeLetterCodes.kt`, shared with iOS.

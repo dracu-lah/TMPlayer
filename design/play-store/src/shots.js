@@ -22,11 +22,11 @@ window.SHOTS = [
      {"type": "bare", "shot": "phone/player.png", "x": 100, "y": 330, "w": 929, "radius": 64}
    ]},
   {"id": "phone-04", "size": [1080, 1920], "out": "phone/04-resume.png", "tone": "amber",
-   "caption": {"text": "Resume where [you stopped.]", "x": 80, "y": 120, "w": 640, "size": 76, "align": "left",
+   "caption": {"text": "Resume where [you stopped.]", "x": 80, "y": 100, "w": 640, "size": 76, "align": "left",
                "sub": "With sync on, on your TV and computer too."},
    "items": [
-     {"type": "phone", "shot": "phone/detail.png", "x": 440, "y": 400, "w": 800},
-     {"type": "card", "shot": "phone/detail.png", "src": [30, 1320, 1050, 540], "x": 90, "y": 1347, "w": 1040, "radius": 36, "z": 2}
+     {"type": "phone", "shot": "phone/detail.png", "x": 440, "y": 440, "w": 800},
+     {"type": "card", "shot": "phone/detail.png", "src": [30, 1320, 1050, 540], "x": 90, "y": 1370, "w": 1040, "radius": 36, "z": 2}
    ]},
   {"id": "phone-05", "size": [1080, 1920], "out": "phone/05-downloads.png", "tone": "coral",
    "caption": {"text": "Download [for later.]", "y": 120, "size": 76},
@@ -52,7 +52,7 @@ window.SHOTS = [
    "items": [
      {"type": "icon", "src": "../../../site/public/logo.svg", "x": 80, "y": 130, "w": 180},
      {"type": "text", "text": "Your chats\nstay\n[yours.]", "x": 80, "y": 860, "w": 700, "size": 124, "lh": 1.08},
-     {"type": "text", "text": "A PIN and a kids lock. It never sends, forwards, joins or marks anything read.", "x": 80, "y": 1290, "w": 500, "size": 36, "weight": 400, "lh": 1.4, "color": "sub"},
+     {"type": "text", "text": "A PIN and a kids lock. It never sends, forwards, joins or marks anything read.", "x": 80, "y": 1290, "w": 580, "size": 40, "weight": 400, "lh": 1.4, "color": "sub"},
      {"type": "phone", "shot": "phone/settings-privacy.png", "x": 630, "y": 1420, "w": 560}
    ]},
 
