@@ -105,6 +105,9 @@ fun AboutScreen(onBack: () -> Unit) {
     var coffee by remember { mutableStateOf(false) }
     val supporter by remember { com.tmplayer.data.SettingsStore(context).supportCounters }
         .collectAsState(initial = com.tmplayer.data.SupportReminder.Counters())
+    // A phone's and a tablet's sponsor sheet and medal (S3a); null on a television.
+    val sponsor = com.tmplayer.ui.sponsor.LocalSponsor.current
+    val supporterUi by com.tmplayer.data.Store.billing.state.collectAsState()
     val first = remember { FocusRequester() }
     // The rows that open a dialog, which the remote goes back to when it closes (WP-15).
     val coffeeRow = remember { FocusRequester() }
@@ -134,6 +137,32 @@ fun AboutScreen(onBack: () -> Unit) {
             verticalArrangement = Arrangement.spacedBy(if (touch) 0.dp else 10.dp),
         ) {
             item { Masthead() }
+            if (sponsor != null) {
+                // The medal for whoever gave (an honour badge, or Play's confirmed gift): one for
+                // everyone, "Supporter since" its month, no tiers. Then the sponsor sheet's row.
+                val gave = supporter.supporter || supporterUi.status == com.tmplayer.data.SupporterStatus.Supporter
+                if (gave) {
+                    item(key = "sponsor-medal") {
+                        val sinceMs = maxOf(supporter.supporterSince, supporterUi.sinceMs)
+                        com.tmplayer.ui.components.SupporterMedal(
+                            since = com.tmplayer.ui.about.SponsorCopy.since(s, sinceMs),
+                            modifier = Modifier.fillMaxWidth().padding(vertical = 8.dp),
+                            art = androidx.compose.ui.res.painterResource(com.tmplayer.R.drawable.clay_medal),
+                            size = 88.dp,
+                        )
+                    }
+                }
+                if (sponsor.available) {
+                    item(key = "sponsor") {
+                        ActionRow(
+                            title = if (gave) About.SUPPORT_THANKS_TITLE else About.SUPPORT_TITLE,
+                            subtitle = s.supportPlaceCard,
+                            icon = TmIcons.Favorite,
+                            onClick = sponsor::openFromSettings,
+                        )
+                    }
+                }
+            }
 
             About.groups(Updates.installedVersion, supporter = supporter.supporter).forEachIndexed { index, group ->
                 item { SectionTitle(group.title) }
@@ -173,7 +202,8 @@ fun AboutScreen(onBack: () -> Unit) {
                 // every way to help. A phone has BMC's own yellow button; a television has the same
                 // row as the others, with the cup on a yellow tile (nothing on a remote grows, WP-03).
                 if (group.support) {
-                    item {
+                    // On a phone the sponsor sheet above carries Buy Me a Coffee.
+                    if (sponsor == null) item {
                         if (touch) {
                             CoffeeButton(
                                 onClick = { open(About.Link(s.supportBuyCoffee, "", About.COFFEE)) },

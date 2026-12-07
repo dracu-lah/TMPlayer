@@ -171,7 +171,6 @@ import com.tmplayer.ui.i18n.rememberLanguageNotice
 import com.tmplayer.ui.i18n.rememberWhatsNew
 import com.tmplayer.data.WhatsNew
 import com.tmplayer.data.AppLocales
-import com.tmplayer.ui.settings.SupportDialog
 import com.tmplayer.ui.theme.TMPlayerTheme
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
@@ -441,7 +440,7 @@ class MainActivity : FragmentActivity() {
                             // nothing of one profile is drawn over the PIN pad or the next profile.
                             if (holding) StartupCrashQuestion() else ProfilesRoot {
                                 com.tmplayer.ui.trailer.TrailerPlayerRoot {
-                                    com.tmplayer.ui.browse.OfflineDownloadsHost { Root() }
+                                    com.tmplayer.ui.browse.OfflineDownloadsHost { com.tmplayer.ui.sponsor.SponsorRoot { Root() } }
                                 }
                             }
                             // Once per safe start, over the shell, after any crash question is answered.
@@ -1002,7 +1001,8 @@ private fun Root() {
         }
     }
     var supportCounters by remember { mutableStateOf(SupportReminder.Counters()) }
-    var supporting by remember { mutableStateOf<String?>(null) }
+    // The phone's and tablet's sponsor flow (S3a); null on a television, which keeps its window.
+    val sponsor = com.tmplayer.ui.sponsor.LocalSponsor.current
     LaunchedEffect(Unit) { val _ = runCatching { settings.noteSupportFirstSeen(System.currentTimeMillis()) } }
     // Finished videos are counted here, in the process, so a watch counts even while a screen is
     // being rebuilt behind the player.
@@ -1380,11 +1380,30 @@ private fun Root() {
     val crashAsking = CrashReports.pending.collectAsStateWithLifecycle().value != null
     // Anything else up: the update, the language notice, the crash question, What's new, the
     // support page's own codes. The window waits for all of them.
-    val otherWindowUp = showUpdate || languageNotice.language != null || crashAsking || whatsNew.showing || supporting != null
+    val sponsorUp = sponsor != null && (sponsor.ask != null || sponsor.thanks != null)
+    val otherWindowUp = showUpdate || languageNotice.language != null || crashAsking || whatsNew.showing || sponsorUp
     LaunchedEffect(supportMoment, supportOpenRequested, supportScreen, inShell, otherWindowUp, supportRung) {
         if (!inShell || !supportScreen || otherWindowUp || supportRung != 0) {
             return@LaunchedEffect
         }
+        if (sponsor != null) {
+            // A phone or a tablet: the sponsor sheet. The notification was already counted as the
+            // ask when it was sent; pressing it opens the sheet with both exits.
+            if (supportOpenRequested) {
+                delay(SUPPORT_CARD_DELAY_MS / 4)
+                if (SupportReminder.takeOpenRequest()) sponsor.open(com.tmplayer.data.SponsorPlace.Notification)
+                return@LaunchedEffect
+            }
+            if (supportMoment == 0L) return@LaunchedEffect
+            delay(SUPPORT_CARD_DELAY_MS)
+            // A download's moment is its own one line (SponsorMoments), not this sheet.
+            val fromDownload = supportMoment == com.tmplayer.data.SponsorMoments.downloadAt.value
+            if (!SupportReminder.takeMoment(System.currentTimeMillis()) || fromDownload) return@LaunchedEffect
+            val _ = sponsor.prompt(com.tmplayer.data.SponsorPlace.FinishedVideo)
+            return@LaunchedEffect
+        }
+        // A television's window links out, so not in the Play build (SupportReminder.enabled).
+        if (!BuildConfig.SUPPORT_LINKS || !SupportReminder.enabled) return@LaunchedEffect
         if (supportOpenRequested) {
             // The notification was pressed: the window the viewer asked for, counted as an ask.
             delay(SUPPORT_CARD_DELAY_MS / 4)
@@ -1422,6 +1441,27 @@ private fun Root() {
             supportCounters = counters
             supportRung = 1
         }
+    }
+    // A phone's one line after the third finished download (place 6): "Download finished. Keep
+    // TMPlayer going?" with Sponsor, on whatever screen of the shell is up when it lands (never
+    // over the player, which is another activity). Claimed under the shared clock like any ask.
+    val downloadMoment by com.tmplayer.data.SponsorMoments.downloadAt.collectAsStateWithLifecycle()
+    val sponsorLine = com.tmplayer.ui.components.rememberActionToast()
+    LaunchedEffect(downloadMoment, inShell, sponsor) {
+        if (sponsor == null || downloadMoment == 0L || !inShell) return@LaunchedEffect
+        if (System.currentTimeMillis() - downloadMoment > SupportReminder.MOMENT_LIFETIME_MS) return@LaunchedEffect
+        if (!com.tmplayer.data.SponsorMoments.take(downloadMoment)) return@LaunchedEffect
+        if (sponsor.claimLine(com.tmplayer.data.SponsorPlace.Download)) {
+            sponsorLine(s.supportPlaceDownload, s.supportSponsorButton) { sponsor.open(com.tmplayer.data.SponsorPlace.Download) }
+        }
+    }
+    // The sheet after an update (place 8): the GitHub and F-Droid builds, whose updates are their
+    // own moment; Play's come from the store. After What's new and any update window, on the shell.
+    LaunchedEffect(whatsNew.updated, whatsNew.showing, inShell, otherWindowUp, sponsor) {
+        if (sponsor == null || !whatsNew.updated || !inShell || otherWindowUp || !SupportReminder.links) return@LaunchedEffect
+        delay(SUPPORT_CARD_DELAY_MS)
+        whatsNew.updated = false
+        val _ = sponsor.prompt(com.tmplayer.data.SponsorPlace.Update)
     }
     // Saveable, not just remembered. Playing a video puts a second activity in front of this one
     // and a 1 GB stick will kill what is behind it, so this composable is routinely rebuilt on the
@@ -3009,7 +3049,7 @@ private fun Root() {
                 },
             )
         }
-        if (supportRung > 0 && noticeLanguage == null && (screen is Screen.Chats || screen is Screen.Downloads) && !showUpdate) {
+        if (BuildConfig.SUPPORT_LINKS && supportRung > 0 && noticeLanguage == null && (screen is Screen.Chats || screen is Screen.Downloads) && !showUpdate) {
             CoffeeDialog(
                 counters = supportCounters,
                 asking = true,
@@ -3020,7 +3060,6 @@ private fun Root() {
                 },
             )
         }
-        supporting?.let { SupportDialog(onClose = { supporting = null }) }
 
         // The phone's notice stands in the floating bar's host, above the bar (TouchNavHost's banner).
         // Elsewhere the pills keep the foot of the screen and Offline is the card at the top (R4).

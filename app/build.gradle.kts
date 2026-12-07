@@ -53,8 +53,10 @@ val fdroidBuild: Boolean = (findProperty("tmFdroid") as String?)?.trim()?.toBool
 //     ./gradlew :app:bundleRelease -PtmPlay=true
 //
 // Play does not allow donation links or payment prompts that bypass its billing
-// (docs/distribution/play.md), so that build has no support window, no Settings row, no About group
-// and no reminder: BuildConfig.SUPPORT_LINKS is false, which App reads into SupportReminder.enabled.
+// (docs/distribution/play.md), so that build has no UPI, no Buy Me a Coffee, no support page link,
+// no About support group and no reminder notification: BuildConfig.SUPPORT_LINKS is false, which App
+// reads into SupportReminder.links and .notify. It still asks (SupportReminder.asking): its sponsor
+// sheet sells Play's own sponsor steps through Play Billing.
 // Every other build keeps them (F-Droid and Amazon allow voluntary links that unlock nothing).
 //
 // Play also bans an app updating itself any other way than through Play, and
@@ -205,7 +207,7 @@ android {
             ?: ""
         buildConfigField("String", "OMDB_API_KEY", "\"$omdbKey\"")
 
-        // Donation links and the support window, all behind one switch (SupportReminder.enabled).
+        // Donation links, the support window and the reminder notification (SupportReminder.links, .notify).
         // The Google Play build (-PtmPlay=true, see playBuild above) sets this to false: Play does
         // not allow donation links that bypass its billing.
         buildConfigField("boolean", "SUPPORT_LINKS", "${!playBuild}")

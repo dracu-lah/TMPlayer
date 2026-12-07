@@ -1177,6 +1177,8 @@ fun DownloadsScreen(
                     )
                 }
             }
+            // The sponsor flow's quiet line under the empty page (place 7), a phone's and a tablet's only.
+            item(key = "sponsor-quiet") { com.tmplayer.ui.sponsor.SponsorQuietRow(Modifier.padding(horizontal = 16.dp)) }
         }
     }
     val pageBody: LazyListScope.() -> Unit = {
@@ -1255,6 +1257,8 @@ fun DownloadsScreen(
                     )
                 }
             }
+            // The sponsor flow's quiet line under the empty page (place 7), a phone's and a tablet's only.
+            item(key = "sponsor-quiet") { com.tmplayer.ui.sponsor.SponsorQuietRow(Modifier.padding(horizontal = 16.dp)) }
         }
     }
     val body = if (onePage) pageBody else tabBody

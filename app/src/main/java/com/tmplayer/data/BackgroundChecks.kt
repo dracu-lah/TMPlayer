@@ -114,7 +114,7 @@ class BackgroundChecks : JobService() {
                     settings.noticeOnNow(Notice.NewEpisodes) ||
                     settings.noticeOnNow(Notice.MissingPieces)
                 )
-            val sponsor = SupportReminder.enabled && settings.sponsorRemindersNow() &&
+            val sponsor = SupportReminder.asking && SupportReminder.notify && settings.sponsorRemindersNow() &&
                 !settings.supportCountersNow().finished
             val daily = !tv && (sponsor || settings.noticeOnNow(Notice.LowStorage))
             val updates = !tv && Updates.enabled &&

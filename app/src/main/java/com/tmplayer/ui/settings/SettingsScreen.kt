@@ -546,6 +546,8 @@ fun SettingsScreen(
     // A link a TV cannot open, shown as a QR code instead: the address and what it is.
     var qrLink by remember { mutableStateOf<Pair<String, String>?>(null) }
     var supporting by remember { mutableStateOf(false) }
+    // A phone's and a tablet's sponsor sheet (S3a); null on a television, which keeps its window.
+    val sponsor = com.tmplayer.ui.sponsor.LocalSponsor.current
     // The Support row, which the remote goes back to when its dialog closes (WP-15).
     val supportRow = remember { FocusRequester() }
     val supportCounters by settings.supportCounters.collectAsState(initial = SupportReminder.Counters())
@@ -2067,7 +2069,7 @@ fun SettingsScreen(
                     add(Triple(Notice.NewVideos, s.settingsNewVideos, s.settingsNewVideosDetail))
                     add(Triple(Notice.MissingPieces, s.settingsAlertPieces, s.settingsAlertPiecesDetail))
                     if (Updates.enabled) add(Triple(Notice.UpdateReady, s.settingsAlertUpdate, s.settingsAlertUpdateDetail))
-                    if (SupportReminder.enabled && !supportCounters.finished) {
+                    if (SupportReminder.asking && SupportReminder.notify && !supportCounters.finished) {
                         add(Triple(Notice.Support, s.settingsSponsorReminders, s.settingsSponsorRemindersDetail))
                     }
                 }
@@ -2725,7 +2727,25 @@ fun SettingsScreen(
                     )
                 }
 
-                if (SupportReminder.enabled) {
+                if (sponsor != null) {
+                    // The sponsor sheet, the same on every build (Play sells its own steps there):
+                    // left out under the kids lock or a PIN on the profile, and while nothing can be
+                    // offered. Its words name no way to pay, so the Play build shows them too.
+                    if (sponsor.available) {
+                        item(key = "sponsor") {
+                            ActionRow(
+                                title = if (supportCounters.supporter || supporterUi.status == com.tmplayer.data.SupporterStatus.Supporter) {
+                                    About.SUPPORT_THANKS_TITLE
+                                } else {
+                                    About.SUPPORT_TITLE
+                                },
+                                subtitle = s.supportPlaceCard,
+                                icon = TmIcons.Favorite,
+                                onClick = sponsor::openFromSettings,
+                            )
+                        }
+                    }
+                } else if (com.tmplayer.BuildConfig.SUPPORT_LINKS && SupportReminder.enabled) {
                     item {
                         ActionRow(
                             title = if (supportCounters.supporter) About.SUPPORT_THANKS_TITLE else About.SUPPORT_TITLE,
@@ -2741,7 +2761,7 @@ fun SettingsScreen(
 
                 // Supporter (T10b): one row, pressed when wanted, never a popup or a nag. Drawn once
                 // Google Play answered, so a TV without Play never shows it.
-                if (billing.active && supporterUi.offered) {
+                if (sponsor == null && billing.active && supporterUi.offered) {
                     item(key = "supporter") {
                         val model = supporterRowModel(supporterUi, s)
                         ActionRow(
@@ -3212,7 +3232,7 @@ fun SettingsScreen(
     qrLink?.let { (url, what) -> LinkQrDialog(url = url, what = what, onClose = { qrLink = null }) }
     if (supporting) SupportDialog(onClose = { supporting = false; if (!touch) scope.launch { supportRow.settle() } })
     // The thank-you: once after a purchase made here went through, or from the row.
-    if (supporterThanks || supporterUi.thanks) {
+    if (sponsor == null && (supporterThanks || supporterUi.thanks)) {
         SupporterThanks(onClose = {
             supporterThanks = false
             billing.thanked()

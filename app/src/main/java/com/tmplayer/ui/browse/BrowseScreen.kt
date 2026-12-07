@@ -2756,6 +2756,11 @@ internal fun ChatSection(
             ) {
                 if (starring) {
                     item(key = "star-mode", contentType = "star-mode") { StarModeBar(onStarDone, Modifier.padding(horizontal = insets.start)) }
+                } else if (rowsAreFullBleed) {
+                    // The sponsor flow's quiet line at the top of Chats (place 7): a phone's and a tablet's only.
+                    item(key = "sponsor-quiet", contentType = "sponsor-quiet") {
+                        com.tmplayer.ui.sponsor.SponsorQuietRow(Modifier.padding(horizontal = 8.dp, vertical = 4.dp))
+                    }
                 }
                 if (recent.isNotEmpty()) {
                     item(key = "recent-strip") { strip() }

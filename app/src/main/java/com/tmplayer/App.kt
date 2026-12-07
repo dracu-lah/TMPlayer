@@ -94,7 +94,12 @@ class App : Application() {
         // Play is asked in the background.
         com.tmplayer.data.Store.billing = com.tmplayer.data.createStoreBilling(this)
         com.tmplayer.data.Store.billing.start()
-        SupportReminder.enabled = BuildConfig.SUPPORT_LINKS
+        // The sponsor flow's three gates (S1): every build may ask (Play through its own billing);
+        // only the GitHub and F-Droid builds link out (UPI, Buy Me a Coffee) or post the reminder
+        // notification, whose Play policy is not verified.
+        SupportReminder.asking = true
+        SupportReminder.links = BuildConfig.SUPPORT_LINKS
+        SupportReminder.notify = BuildConfig.SUPPORT_LINKS
         // The UI language: the Settings choice, else the system's list, else English. Before the
         // promo return, so the screenshot fixture speaks whatever the emulator is set to. Only a
         // debug build may pick the en-XA pseudo-locale.
