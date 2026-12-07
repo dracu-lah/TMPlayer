@@ -19,66 +19,56 @@
       "screenshots": {
         "iphone": [
           {
-            "imageURL": "https://raw.githubusercontent.com/dracu-lah/TMPlayer/main/iosApp/screenshots/iphone/01-home.png",
+            "imageURL": "https://raw.githubusercontent.com/dracu-lah/TMPlayer/main/iosApp/screenshots/iphone/01-hook.png",
             "width": 1320,
             "height": 2868
           },
           {
-            "imageURL": "https://raw.githubusercontent.com/dracu-lah/TMPlayer/main/iosApp/screenshots/iphone/02-chat.png",
+            "imageURL": "https://raw.githubusercontent.com/dracu-lah/TMPlayer/main/iosApp/screenshots/iphone/02-library.png",
             "width": 1320,
             "height": 2868
           },
           {
-            "imageURL": "https://raw.githubusercontent.com/dracu-lah/TMPlayer/main/iosApp/screenshots/iphone/03-video.png",
+            "imageURL": "https://raw.githubusercontent.com/dracu-lah/TMPlayer/main/iosApp/screenshots/iphone/03-plays.png",
             "width": 1320,
             "height": 2868
           },
           {
-            "imageURL": "https://raw.githubusercontent.com/dracu-lah/TMPlayer/main/iosApp/screenshots/iphone/04-player.png",
+            "imageURL": "https://raw.githubusercontent.com/dracu-lah/TMPlayer/main/iosApp/screenshots/iphone/04-home.png",
             "width": 1320,
             "height": 2868
           },
           {
-            "imageURL": "https://raw.githubusercontent.com/dracu-lah/TMPlayer/main/iosApp/screenshots/iphone/05-downloads.png",
+            "imageURL": "https://raw.githubusercontent.com/dracu-lah/TMPlayer/main/iosApp/screenshots/iphone/05-subtitles.png",
             "width": 1320,
             "height": 2868
           },
           {
-            "imageURL": "https://raw.githubusercontent.com/dracu-lah/TMPlayer/main/iosApp/screenshots/iphone/06-settings.png",
+            "imageURL": "https://raw.githubusercontent.com/dracu-lah/TMPlayer/main/iosApp/screenshots/iphone/06-screens.png",
             "width": 1320,
             "height": 2868
           }
         ],
         "ipad": [
           {
-            "imageURL": "https://raw.githubusercontent.com/dracu-lah/TMPlayer/main/iosApp/screenshots/ipad/01-home.png",
-            "width": 2064,
-            "height": 2752
+            "imageURL": "https://raw.githubusercontent.com/dracu-lah/TMPlayer/main/iosApp/screenshots/ipad/01-hook.png",
+            "width": 2752,
+            "height": 2064
           },
           {
-            "imageURL": "https://raw.githubusercontent.com/dracu-lah/TMPlayer/main/iosApp/screenshots/ipad/02-chat.png",
-            "width": 2064,
-            "height": 2752
+            "imageURL": "https://raw.githubusercontent.com/dracu-lah/TMPlayer/main/iosApp/screenshots/ipad/02-home.png",
+            "width": 2752,
+            "height": 2064
           },
           {
-            "imageURL": "https://raw.githubusercontent.com/dracu-lah/TMPlayer/main/iosApp/screenshots/ipad/03-video.png",
-            "width": 2064,
-            "height": 2752
+            "imageURL": "https://raw.githubusercontent.com/dracu-lah/TMPlayer/main/iosApp/screenshots/ipad/03-series.png",
+            "width": 2752,
+            "height": 2064
           },
           {
             "imageURL": "https://raw.githubusercontent.com/dracu-lah/TMPlayer/main/iosApp/screenshots/ipad/04-player.png",
-            "width": 2064,
-            "height": 2752
-          },
-          {
-            "imageURL": "https://raw.githubusercontent.com/dracu-lah/TMPlayer/main/iosApp/screenshots/ipad/05-downloads.png",
-            "width": 2064,
-            "height": 2752
-          },
-          {
-            "imageURL": "https://raw.githubusercontent.com/dracu-lah/TMPlayer/main/iosApp/screenshots/ipad/06-settings.png",
-            "width": 2064,
-            "height": 2752
+            "width": 2752,
+            "height": 2064
           }
         ]
       },

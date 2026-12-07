@@ -1,0 +1,80 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>iPhone and iPad art</title>
+<style>
+  :root { --bg: #f2f2f2; --surface: #ffffff; --text: #1d1d1f; --muted: #6e6e73; --line: #dcdce1; --key: #1b64da; --field: #f7f7f9; }
+  @media (prefers-color-scheme: dark) { :root { --bg: #0d0d10; --surface: #17171b; --text: #eeeef3; --muted: #a1a1a6; --line: #2a2a31; --key: #79d0f5; --field: #111115; } }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--text); font: 15px/1.5 system-ui, sans-serif; }
+  main { max-width: 1400px; margin: 0 auto; padding: 24px 16px 64px; }
+  h1 { font-size: 26px; margin: 0 0 4px; }
+  h2 { font-size: 19px; margin: 40px 0 4px; }
+  p { color: var(--muted); margin: 0 0 12px; max-width: 78ch; }
+  .grid { display: grid; gap: 14px; grid-template-columns: repeat(auto-fill, minmax(var(--min, 200px), 1fr)); }
+  .wide { --min: 420px; }
+  figure { margin: 0; background: var(--surface); border: 1px solid var(--line); border-radius: 10px; overflow: hidden; }
+  figure img { display: block; width: 100%; height: auto; background: #000; }
+  figcaption { padding: 8px 10px; font-size: 13px; color: var(--muted); }
+  figcaption b { color: var(--text); font-weight: 600; }
+  section { background: var(--surface); border: 1px solid var(--line); border-radius: 10px; padding: 12px 16px; margin: 14px 0; }
+  section h3 { margin: 0 0 6px; font-size: 16px; }
+  textarea { width: 100%; background: var(--field); color: var(--text); border: 1px solid var(--line); border-radius: 8px; padding: 8px; font: 13px/1.45 ui-monospace, monospace; resize: vertical; }
+  button { margin-top: 8px; padding: 8px 14px; border-radius: 8px; border: 0; background: var(--key); color: #fff; font-weight: 600; cursor: pointer; }
+  @media (prefers-color-scheme: dark) { button { color: #04202a; } }
+  a { color: inherit; }
+  code { font-size: 13px; }
+</style>
+</head>
+<body>
+<main>
+  <h1>TMPlayer iPhone and iPad art</h1>
+  <p>Apple's style, drawn 2026-12-07 (design/ios-art): flat F2F2F2, black or brand blue grounds, a vector iPhone or iPad Pro, a bold and a regular caption line, real promo build captures. These files are what the AltStore and SideStore source lists, in this order; the first three show in search. Click a picture for the full size PNG. The review is in review.md.</p>
+
+  <h2>iPhone 6.9 inch (6), 1320 x 2868</h2>
+  <div class="grid">
+    <figure><a href="../../iosApp/screenshots/iphone/01-hook.png"><img src="../../iosApp/screenshots/iphone/01-hook.png" alt="Hook: the player on a drawn phone on its side, caption Every video, ready to play." loading="lazy"></a><figcaption><b>01-hook</b> black fallback until the photo is in out/</figcaption></figure>
+    <figure><a href="../../iosApp/screenshots/iphone/02-library.png"><img src="../../iosApp/screenshots/iphone/02-library.png" alt="Every chat, a library: a chat's video grid in a drawn iPhone on light grey" loading="lazy"></a><figcaption><b>02-library</b> F2F2F2, soft shadow</figcaption></figure>
+    <figure><a href="../../iosApp/screenshots/iphone/03-plays.png"><img src="../../iosApp/screenshots/iphone/03-plays.png" alt="Tap, and it plays: the player in a drawn iPhone on black" loading="lazy"></a><figcaption><b>03-plays</b> black, no shadow</figcaption></figure>
+    <figure><a href="../../iosApp/screenshots/iphone/04-home.png"><img src="../../iosApp/screenshots/iphone/04-home.png" alt="Home full bleed, no caption" loading="lazy"></a><figcaption><b>04-home</b> bare, full bleed</figcaption></figure>
+    <figure><a href="../../iosApp/screenshots/iphone/05-subtitles.png"><img src="../../iosApp/screenshots/iphone/05-subtitles.png" alt="Subtitles, your way: the subtitle picker in a drawn iPhone on brand blue" loading="lazy"></a><figcaption><b>05-subtitles</b> brand blue, left caption, bleed</figcaption></figure>
+    <figure><a href="../../iosApp/screenshots/iphone/06-screens.png"><img src="../../iosApp/screenshots/iphone/06-screens.png" alt="Phone. Tablet. TV. Computer.: four drawn device glyphs" loading="lazy"></a><figcaption><b>06-screens</b> F2F2F2, device wall</figcaption></figure>
+  </div>
+
+  <h2>iPad 13 inch (4), 2752 x 2064 landscape</h2>
+  <div class="grid wide">
+    <figure><a href="../../iosApp/screenshots/ipad/01-hook.png"><img src="../../iosApp/screenshots/ipad/01-hook.png" alt="Hook: Home with the sidebar in a drawn iPad Pro, caption Every video, ready to play." loading="lazy"></a><figcaption><b>01-hook</b> black fallback until the photo is in out/</figcaption></figure>
+    <figure><a href="../../iosApp/screenshots/ipad/02-home.png"><img src="../../iosApp/screenshots/ipad/02-home.png" alt="All your videos. One home.: Home's rows with the sidebar in a drawn iPad Pro on light grey" loading="lazy"></a><figcaption><b>02-home</b> F2F2F2, soft shadow</figcaption></figure>
+    <figure><a href="../../iosApp/screenshots/ipad/03-series.png"><img src="../../iosApp/screenshots/ipad/03-series.png" alt="Every season, in order: a series page in a drawn iPad Pro on black" loading="lazy"></a><figcaption><b>03-series</b> black</figcaption></figure>
+    <figure><a href="../../iosApp/screenshots/ipad/04-player.png"><img src="../../iosApp/screenshots/ipad/04-player.png" alt="The player full bleed, no caption" loading="lazy"></a><figcaption><b>04-player</b> bare, full bleed</figcaption></figure>
+  </div>
+
+  <h2>The two Gemini photos (owner)</h2>
+  <p>1. Paste a prompt in Gemini, largest size. 2. Save the PNG, full size, as <code>design/ios-art/out/hook-iphone.png</code> or <code>hook-ipad.png</code>. 3. Run <code>python3 -I design/ios-art/tools/render.py iphone-01 ipad-01</code>: the hook switches to the photo and our capture is laid onto its green screen. Art direction: ART-DIRECTION.md; the same prompts: PROMPTS.md.</p>
+  <section><h3>1. iPhone hook (portrait 9:16)</h3>
+    <textarea readonly rows="12">Use case: the opening picture of a video player app's store listing. A black and white photo of a hand holding a phone sideways to watch a video; the app's own screen is composited onto the phone's screen afterwards, and a white caption is set on the bottom of the frame afterwards.
+Asset type: one photograph, PNG, no transparency.
+Subject: one adult hand (only the hand and part of the forearm, no face, no body) holding a plain modern smartphone sideways in landscape, as if watching a video, thumb and fingers holding the two short ends. The screen faces the camera almost straight on (less than 10 degrees of tilt). The phone is a generic slab with thin, even black bezels and rounded corners and a small black pill-shaped camera cutout near the left short edge of the screen; no logo, no visible camera bump, no buttons on the front. The whole screen is one flat, evenly lit, pure chroma green #00FF00 with no reflection, glare, gradient, picture, icons or text; a fingertip may overlap the screen edge a little, the four screen corners stay visible.
+Style: black and white documentary photograph, natural and quiet, shallow depth of field, fine film grain, soft contrast. Everything is greyscale except the phone screen, which stays pure #00FF00 green.
+Composition: portrait 9:16, the largest size available (2160 x 3840 ideal, at least 1536 x 2730). The phone is about 70 percent of the image width, its screen a rounded rectangle about 2.17 times as wide as it is tall, the screen's centre at 40 percent of the height. Keep the hand and the phone inside the central 76 percent of the width (the outer 12 percent on each side is cropped). The bottom 25 percent of the frame is calm, dark and empty (an out-of-focus lap or room) for a caption.
+Lighting: soft window light from the upper left, gentle falloff, no hard shadows; the green screen is flat and not lit by the room.
+Background: an out-of-focus living room in the evening, dark greys, nothing recognisable, no television showing a picture, no posters, no text.
+Constraints: no text, no letters, no numbers, no logos, no brand marks, no maker's design details, no watermark, no face, no real person, no jewellery with marks, no extra devices, no green anywhere except the screen, sharp screen edges.</textarea>
+    <button onclick="navigator.clipboard.writeText(this.previousElementSibling.value);this.textContent='Copied'">Copy prompt</button>
+  </section>
+  <section><h3>2. iPad hook (landscape 4:3)</h3>
+    <textarea readonly rows="12">Use case: the opening picture of a video player app's tablet store listing. A black and white photo of hands holding a tablet in landscape on a lap; the app's own screen is composited onto the tablet's screen afterwards, and a white caption is set on the bottom of the frame afterwards.
+Asset type: one photograph, PNG, no transparency.
+Subject: two adult hands (only hands and part of the forearms, no face, no body) holding a plain modern tablet in landscape, resting it on a lap, the screen facing the camera almost straight on (less than 10 degrees of tilt). The tablet is a generic slab with thin, even black bezels, softly rounded corners and a small dark camera dot centred in the top long bezel; no logo, no keyboard, no pencil, no case. The whole screen is one flat, evenly lit, pure chroma green #00FF00 with no reflection, glare, gradient, picture, icons or text; a thumb may overlap the screen edge a little, the four screen corners stay visible.
+Style: black and white documentary photograph, natural and quiet, shallow depth of field, fine film grain, soft contrast. Everything is greyscale except the tablet screen, which stays pure #00FF00 green.
+Composition: landscape 4:3, the largest size available (2752 x 2064 ideal, at least 2048 x 1536). The tablet is about 66 percent of the image width, its screen a rounded rectangle 4:3 (1.33 times as wide as tall), the screen's centre at 42 percent of the height. Keep the hands and the tablet inside the central 86 percent of the width and away from the top edge. The bottom 20 percent of the frame is calm, dark and empty (out-of-focus knees and blanket) for a caption.
+Lighting: soft window light from the upper left, gentle falloff, no hard shadows; the green screen is flat and not lit by the room.
+Background: an out-of-focus sofa and living room in the evening, dark greys, nothing recognisable, no television showing a picture, no posters, no text.
+Constraints: no text, no letters, no numbers, no logos, no brand marks, no maker's design details, no watermark, no face, no real person, no jewellery with marks, no extra devices, no green anywhere except the screen, sharp screen edges.</textarea>
+    <button onclick="navigator.clipboard.writeText(this.previousElementSibling.value);this.textContent='Copied'">Copy prompt</button>
+  </section>
+</main>
+</body>
+</html>

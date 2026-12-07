@@ -1,0 +1,1 @@
+Drop the two Gemini photos here, full size PNG: hook-iphone.png and hook-ipad.png (prompts in ../PROMPTS.md). Then run python3 -I design/ios-art/tools/render.py iphone-01 ipad-01.

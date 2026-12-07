@@ -1,0 +1,35 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>iOS store art</title>
+<!--
+  One page draws every iPhone and iPad picture: tools/render.py opens it as shot.html?id=<id> at the
+  picture's exact size in Chromium headless and saves the screenshot. The pictures and captions are
+  in shots.js, the drawing in shot.js. Served from the repository root, so the site's Poppins loads.
+-->
+<style>
+  @font-face { font-family: Poppins; font-weight: 400; src: url(../../../site/public/fonts/poppins-400.woff2) format("woff2"); }
+  @font-face { font-family: Poppins; font-weight: 500; src: url(../../../site/public/fonts/poppins-500.woff2) format("woff2"); }
+  @font-face { font-family: Poppins; font-weight: 600; src: url(../../../site/public/fonts/poppins-600.woff2) format("woff2"); }
+  @font-face { font-family: Poppins; font-weight: 700; src: url(../../../site/public/fonts/poppins-700.woff2) format("woff2"); }
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  html, body { width: 100%; height: 100%; overflow: hidden; background: #000; }
+  body { font-family: Poppins, sans-serif; -webkit-font-smoothing: antialiased; }
+  #canvas { position: relative; overflow: hidden; }
+  .abs { position: absolute; }
+  .cap { position: absolute; z-index: 10; }
+  .cap p { letter-spacing: -0.015em; line-height: 1.22; text-wrap: balance; }
+  .cap .bold { font-weight: 700; }
+  .cap .regular { font-weight: 400; }
+  .screen { position: absolute; overflow: hidden; background: #000; }
+  .screen img.app { position: absolute; left: 0; display: block; width: 100%; }
+  .screen svg { position: absolute; left: 0; width: 100%; }
+</style>
+</head>
+<body>
+<div id="canvas"></div>
+<script src="shots.js"></script>
+<script src="shot.js"></script>
+</body>
+</html>

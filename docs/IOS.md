@@ -450,21 +450,47 @@ commit. `check --published` on a copy of the file is the last step before a hand
 
 ### Pictures for the source
 
-`iosApp/screenshots/iphone/` (1320x2868, the 6.9 inch iPhone) and `iosApp/screenshots/ipad/`
-(2064x2752, the 13 inch iPad) hold six pictures each, `01-home.png` to `06-settings.png`: Home, a
-chat's video grid, a video's page, the player, Downloads and Settings, dark. **They are Compose
-renders at iOS sizes, not simulator captures.** TMPlayer's screens are shared Compose, so
-`scripts/ios-store-pictures.py` draws the real ones from the Android promo build (`app/src/promo`,
-the demo library only: invented videos, no account) on an emulator whose display is set to the
-iPhone's or iPad's size and density, with the system bars hidden. Fonts, the keyboard and the iOS
-chrome are Android's, so a Mac capture (`-promo`, "Building and running") should replace them when one
-is available. They are PNG, never recompressed (AltStore reads PNG and JPEG only;
-[docs/agents/screenshots.md](agents/screenshots.md)). To redo them:
+`iosApp/screenshots/iphone/` holds six pictures at 1320x2868 (the 6.9 inch iPhone class) and
+`iosApp/screenshots/ipad/` four at 2752x2064 (the 13 inch iPad class, landscape); App Store Connect
+takes both sizes, and the source carries each picture's width and height. They are **styled store
+pictures in Apple's own manner** (2026-12-07, the plan in `design/store-references/ANALYSIS.md`):
+a flat F2F2F2, black or brand blue ground, a caption of a bold and a regular line, and a vector
+iPhone (Dynamic Island, 9:41) or landscape iPad Pro drawn around a real capture; one bare full-bleed
+screen per device. The order is the file names, `01-hook` first (only the first three show in
+search):
+
+| | iPhone | iPad |
+| --- | --- | --- |
+| 01 | `01-hook`: photo hook, "Every video, ready to play." | `01-hook`: photo hook, the same caption |
+| 02 | `02-library`: "Every chat, a library." F2F2F2 | `02-home`: "All your videos. One home." F2F2F2 |
+| 03 | `03-plays`: "Tap, and it plays." black | `03-series`: "Every season, in order." black |
+| 04 | `04-home`: bare Home | `04-player`: bare player |
+| 05 | `05-subtitles`: brand blue, left caption | |
+| 06 | `06-screens`: "Phone. Tablet. TV. Computer." | |
+
+**The hook waits for a photo.** Each `01-hook` is one black and white photo of a hand holding the
+device, made by the owner in Gemini from `design/ios-art/PROMPTS.md` and saved as
+`design/ios-art/out/hook-iphone.png` and `hook-ipad.png`. The renderer keys out the photo's chroma
+green screen and lays our capture onto it; until the file exists the hook draws a black fallback
+(the drawn device on black under the same caption).
+
+**The captures are Compose renders at iOS sizes, not simulator captures.** TMPlayer's screens are
+shared Compose, so `scripts/ios-store-pictures.py` takes the real ones from the Android promo build
+(`app/src/promo`, the demo library only: invented videos, no account, the "New" badge off) on an
+emulator whose display is set to the iPhone's or iPad's size and density, with the system bars
+hidden, into `build/ios-shots/`. `design/ios-art/tools/render.py` then draws each picture with
+Chromium (`design/ios-art/src/shots.js` lists them). Fonts and the in-app chrome are Android's, so a
+Mac capture (`-promo`, "Building and running") should replace the raw captures when one is available.
+They are PNG at the size drawn, never recompressed, alpha dropped losslessly (AltStore reads PNG and
+JPEG only, App Store Connect takes no alpha; [docs/agents/screenshots.md](agents/screenshots.md)).
+Review gallery: `design/ios-art/index.html`; the honest review: `design/ios-art/review.md`. To redo
+them:
 
 ```sh
 ./gradlew :app:assemblePromo -PpromoShots
 emulator -avd tmplayer_promo -port 5558 -no-window -no-audio -gpu host -no-snapshot-load  # in the background
 python3 -I scripts/ios-store-pictures.py --serial emulator-5558 --apk app/build/outputs/apk/promo/app-promo.apk
+python3 -I design/ios-art/tools/render.py            # or: render.py iphone-01 ipad-01 after a new photo
 python3 -I iosApp/release/altstore_source.py screenshots --repo dracu-lah/TMPlayer
 ```
 
@@ -733,7 +759,8 @@ Skipped in the import (2026-11-17): none of this can be done or checked on Linux
   - `altstore://source?url=` and `sidestore://source?url=` opening the right app from a web page.
   - iPhone and iPad pictures in `iosApp/screenshots/iphone` and `/ipad`: they are Compose renders at
     iOS sizes, not seen on an iPhone or iPad. Check that AltStore and SideStore load them from their
-    raw addresses once on `main` (the sizes in the source), and replace them with simulator captures.
+    raw addresses once on `main` (the sizes in the source), that the landscape iPad pictures show
+    well there, and replace the raw captures with simulator captures.
   - Installing the IPA with Sideloadly and LiveContainer (the app's sound with the screen locked and
     TDLib's storage under LiveContainer).
   - The lower-iOS trial (`min_ios`) and everything in "Lowering the minimum iOS", which needs a TDLib
