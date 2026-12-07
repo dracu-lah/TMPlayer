@@ -161,67 +161,71 @@ class ScreenInvariantsTest {
         assertTrue(problems.distinct().joinToString("\n"), problems.isEmpty())
     }
 
-    @Test
-    fun `no text is hard clipped on any screen`() {
-        val problems = mutableListOf<String>()
-        for (screen in screens()) for ((w, h, fs) in cases) {
-            inWindow(screen, w, h, fs) { root, window ->
-                for (node in root.walk()) {
-                    if (!visible(node, window)) continue
-                    for (layout in node.layouts()) {
-                        val why = if (layout.layoutInput.overflow == TextOverflow.Clip) layout.cutWhy() else null
-                        if (why != null) {
-                            problems += "${screen.name} ${w}x$h x$fs: \"${layout.layoutInput.text.text.take(40)}\" is clipped ($why)"
-                        }
-                    }
-                }
-            }
-        }
-        assertTrue(problems.distinct().joinToString("\n"), problems.isEmpty())
+    /** What the one sweep found, a line per problem, for each of the three invariants. */
+    private class Sweep {
+        val clipped = mutableListOf<String>()
+        val ellipsised = mutableListOf<String>()
+        val offCentre = mutableListOf<String>()
     }
 
-    @Test
-    fun `no short label is cut with an ellipsis`() {
-        val problems = mutableListOf<String>()
+    /**
+     * Draws every screen at every size once and checks all three invariants on that one composition:
+     * a composition per screen and size costs seconds, and each of the three tests used to draw them
+     * all again. The three tests below read their own list of what this found.
+     */
+    private fun sweep(): Sweep = Sweep().also { found ->
         for (screen in screens()) for ((w, h, fs) in cases) {
             inWindow(screen, w, h, fs) { root, window ->
                 for (node in root.walk()) {
                     if (!visible(node, window)) continue
                     for (layout in node.layouts()) {
                         val text = layout.layoutInput.text.text
-                        if (layout.ellipsised() && text.length <= 26) {
-                            problems += "${screen.name} ${w}x$h x$fs: \"$text\" is cut"
-                        }
+                        val why = if (layout.layoutInput.overflow == TextOverflow.Clip) layout.cutWhy() else null
+                        if (why != null) found.clipped += "${screen.name} ${w}x$h x$fs: \"${text.take(40)}\" is clipped ($why)"
+                        if (layout.ellipsised() && text.length <= 26) found.ellipsised += "${screen.name} ${w}x$h x$fs: \"$text\" is cut"
                     }
+                    offTheMiddle(node)?.let { found.offCentre += "${screen.name} ${w}x$h x$fs: $it" }
                 }
             }
         }
+    }
+
+    /** How far a button's or tab's single line of words is off the middle of it, as a line for the failure message; null when it is centred. */
+    private fun offTheMiddle(node: SemanticsNode): String? {
+        if (!node.config.contains(SemanticsActions.OnClick)) return null
+        val role = node.config.getOrNull(SemanticsProperties.Role)?.toString()
+        if (role != "Button" && role != "Tab") return null
+        val texts = node.walk().filter { it !== node && it.layouts().isNotEmpty() }.toList()
+        // One line of words and nothing else tall beside it: a row with an icon is centred on its line too.
+        val only = texts.singleOrNull() ?: return null
+        val box = node.boundsInRoot
+        val words = only.boundsInRoot
+        val line = only.layouts().firstOrNull()?.getLineBottom(0)?.let { it - only.layouts()[0].getLineTop(0) } ?: return null
+        // Words that stand outside the button (a caption under a round icon button) are laid out by the design.
+        if (words.top >= box.bottom || words.bottom <= box.top) return null
+        if (words.height > line * 1.5f || box.height > 120f) return null
+        val dy = abs((box.top + box.bottom) / 2 - (words.top + words.bottom) / 2)
+        return if (dy > 2f) "\"${only.words().take(30)}\" is $dy px off the middle of its button" else null
+    }
+
+    /** The sweep, made by whichever of the three tests runs first (a test instance lives for one test, so it is kept here). */
+    private fun sweepOnce(): Sweep = swept ?: sweep().also { swept = it }
+
+    @Test
+    fun `no text is hard clipped on any screen`() {
+        val problems = sweepOnce().clipped
+        assertTrue(problems.distinct().joinToString("\n"), problems.isEmpty())
+    }
+
+    @Test
+    fun `no short label is cut with an ellipsis`() {
+        val problems = sweepOnce().ellipsised
         assertTrue(problems.distinct().joinToString("\n"), problems.isEmpty())
     }
 
     @Test
     fun `a label sits in the middle of its button`() {
-        val problems = mutableListOf<String>()
-        for (screen in screens()) for ((w, h, fs) in cases) {
-            inWindow(screen, w, h, fs) { root, window ->
-                for (node in root.walk()) {
-                    if (!visible(node, window) || !node.config.contains(SemanticsActions.OnClick)) continue
-                    val role = node.config.getOrNull(SemanticsProperties.Role)?.toString()
-                    if (role != "Button" && role != "Tab") continue
-                    val texts = node.walk().filter { it !== node && it.layouts().isNotEmpty() }.toList()
-                    // One line of words and nothing else tall beside it: a row with an icon is centred on its line too.
-                    val only = texts.singleOrNull() ?: continue
-                    val box = node.boundsInRoot
-                    val words = only.boundsInRoot
-                    val line = only.layouts().firstOrNull()?.getLineBottom(0)?.let { it - only.layouts()[0].getLineTop(0) } ?: continue
-                    // Words that stand outside the button (a caption under a round icon button) are laid out by the design.
-                    if (words.top >= box.bottom || words.bottom <= box.top) continue
-                    if (words.height > line * 1.5f || box.height > 120f) continue
-                    val dy = abs((box.top + box.bottom) / 2 - (words.top + words.bottom) / 2)
-                    if (dy > 2f) problems += "${screen.name} ${w}x$h x$fs: \"${only.words().take(30)}\" is $dy px off the middle of its button"
-                }
-            }
-        }
+        val problems = sweepOnce().offCentre
         assertTrue(problems.distinct().joinToString("\n"), problems.isEmpty())
     }
 
@@ -267,5 +271,9 @@ class ScreenInvariantsTest {
             }
         }
         assertTrue(problems.distinct().joinToString("\n"), problems.isEmpty())
+    }
+
+    private companion object {
+        var swept: Sweep? = null
     }
 }
