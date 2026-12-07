@@ -97,4 +97,96 @@ class SeekWaitTest {
         assertEquals(SeekWait.STALL_MS, SeekWait.stallMs(seek, seek))
         assertEquals(OpeningStall.STALL_MS, SeekWait.stallMs(0, seek))
     }
+
+    // The watch's loop in miniature: seeks and samples told to an ArrivalClock, the verdict asked of SeekWait.
+    private class Wait(var now: Long = 100_000L, val local: Boolean = false) {
+        val arrival = ArrivalClock().also { it.begin(now) }
+        var lastSeek = 0L
+        fun seek() {
+            lastSeek = now
+            arrival.seeked(now)
+        }
+        fun tick(ms: Long, buffered: Long = -1L, read: Long = -1L) {
+            now += ms
+            if (arrival.sampleBuffered(buffered)) arrival.arrived(now)
+            if (arrival.sampleRead(read)) arrival.arrived(now)
+        }
+        fun stalled() = SeekWait.stalled(local, arrival.lastProgressAtMs, lastSeek, now)
+        fun nudge() = SeekWait.nudgeDue(local, arrival.lastProgressAtMs, lastSeek, now)
+    }
+
+    @Test
+    fun `ten forward jumps in two seconds keep waiting, and the sheet only comes STALL_MS after the last one`() {
+        val w = Wait()
+        repeat(10) {
+            w.seek()
+            w.tick(200)
+            assertFalse(w.stalled(), "jump $it")
+        }
+        w.tick(SeekWait.STALL_MS - 201 - 200)
+        assertFalse(w.stalled())
+        w.tick(400)
+        assertTrue(w.stalled())
+    }
+
+    @Test
+    fun `a held ramp of jumps every 100 ms for a minute never stalls`() {
+        val w = Wait()
+        repeat(600) {
+            w.seek()
+            w.tick(100)
+            assertFalse(w.stalled(), "step $it")
+        }
+        assertFalse(w.nudge())
+    }
+
+    @Test
+    fun `a jump then a back jump counts the bytes of the new place, though its buffered position is lower`() {
+        val w = Wait()
+        w.tick(1_000, buffered = 600_000)
+        w.seek() // forward, far: the buffered position moves to the new place
+        w.tick(1_000, buffered = 900_000)
+        w.seek() // back, near the start: lower than before
+        w.tick(20_000, buffered = 10_000)
+        w.tick(5_000, buffered = 12_000) // bytes keep coming at the new place
+        w.tick(20_000, buffered = 14_000)
+        assertFalse(w.stalled(), "the back jump's bytes are progress")
+    }
+
+    @Test
+    fun `a jump to the end and a seek while paused wait the same as any seek`() {
+        val w = Wait()
+        w.seek()
+        w.tick(SeekWait.STALL_MS - 1)
+        assertFalse(w.stalled())
+        w.tick(1)
+        assertTrue(w.stalled())
+    }
+
+    @Test
+    fun `a file that is all here never stalls however many jumps`() {
+        val w = Wait(local = true)
+        repeat(50) {
+            w.seek()
+            w.tick(1_000)
+        }
+        w.tick(10 * SeekWait.STALL_MS)
+        assertFalse(w.stalled())
+        assertFalse(w.nudge())
+    }
+
+    @Test
+    fun `the first look at a place is not progress, a later one that moved is`() {
+        val c = ArrivalClock()
+        c.begin(1)
+        assertFalse(c.sampleBuffered(0))
+        assertFalse(c.sampleBuffered(0))
+        assertTrue(c.sampleBuffered(5))
+        c.seeked(2)
+        assertFalse(c.sampleBuffered(3))
+        assertTrue(c.sampleBuffered(4))
+        assertFalse(c.sampleRead(100))
+        assertTrue(c.sampleRead(200))
+        assertFalse(c.sampleRead(150))
+    }
 }
