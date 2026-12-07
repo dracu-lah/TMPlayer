@@ -1,6 +1,7 @@
 package com.tmplayer.player
 
 import android.os.Looper
+import android.view.View
 import android.widget.FrameLayout
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.semantics.SemanticsProperties
@@ -20,6 +21,7 @@ import com.tmplayer.data.FormFactor
 import com.tmplayer.i18n.L
 import com.tmplayer.ui.DrainMainLooperRule
 import org.junit.After
+import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -69,11 +71,13 @@ class PlayerMoreGroupsFocusTest {
         ReflectionHelpers.callInstanceMethod<Any>(root, "windowFocusChanged", ReflectionHelpers.ClassParameter.from(Boolean::class.javaPrimitiveType, true))
     }
 
+    private lateinit var root: FrameLayout
+
     private fun open(): PlayerMorePanel {
         FormFactor.override(true)
         val activity = Robolectric.buildActivity(FragmentActivity::class.java).setup().get()
         activity.setTheme(R.style.Theme_TMPlayer_Player)
-        val root = android.view.LayoutInflater.from(activity).inflate(R.layout.activity_player, null) as FrameLayout
+        root = android.view.LayoutInflater.from(activity).inflate(R.layout.activity_player, null) as FrameLayout
         val panel = PlayerMorePanel(activity, root, PlayerMoreRenderTest.FakeHost(true, true))
         panel.open()
         activity.setContentView(root)
@@ -129,5 +133,7 @@ class PlayerMoreGroupsFocusTest {
         idle()
         rule.onNodeWithText(L.playerRemoteKeys).assertIsFocused()
         panel.closeNow()
+        // Shut, nothing of it is laid out over the player (moved from PlayerMoreRenderTest, HX16).
+        assertTrue((0 until root.childCount).map { root.getChildAt(it) }.none { it is androidx.compose.ui.platform.ComposeView && it.visibility == View.VISIBLE && it.width == root.width })
     }
 }
