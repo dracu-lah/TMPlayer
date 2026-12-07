@@ -545,6 +545,24 @@ class AddChatsRenderTest {
         val Silent = object : ChatCountCalls {
             override suspend fun videoCount(chatId: Long, localOnly: Boolean): CountAnswer = awaitCancellation()
         }
+
+        /** Android's smallest comfortable touch target. */
+        const val MIN_TARGET_DP = 48
+
+        fun auditChat(id: Long, title: String, kind: ChatKind = ChatKind.Channel, folders: List<Int> = emptyList()) =
+            ChatSummary(id, title, miniThumbnail = null, photoFileId = 0, kind = kind, folderIds = folders)
+
+        val FOLDERS = listOf(
+            ChatFolderSummary(7, "Films", icon = "Custom"),
+            ChatFolderSummary(8, "Family", icon = "Custom"),
+        )
+
+        val AUDIT_CHATS: List<ChatSummary> = listOf(auditChat(100, "Saved Messages", ChatKind.Saved)) +
+            listOf(
+                auditChat(101, "Harbour Notes", folders = listOf(7)),
+                auditChat(102, "Lantern Club", ChatKind.Group, folders = listOf(8)),
+                auditChat(104, "Mira", ChatKind.Direct, folders = listOf(8)),
+            ) + (1..60).map { auditChat(1_000L + it, "Chat number $it") }
     }
 
     // Moved from AddChatsAuditTest: same tests, same assertions.
@@ -598,7 +616,7 @@ class AddChatsRenderTest {
             CompositionLocalProvider(LocalDensity provides Density(base.density, fontScale)) {
                 TmMaterialTheme(dark = true) {
                     AddChatsScreen(
-                        chats = CHATS,
+                        chats = AUDIT_CHATS,
                         listComplete = true,
                         starred = emptySet(),
                         model = model,
@@ -700,25 +718,6 @@ class AddChatsRenderTest {
         node.config.getOrNull(SemanticsProperties.Text).orEmpty().map { it.text } +
             listOfNotNull(node.config.getOrNull(SemanticsProperties.ContentDescription)?.firstOrNull())
 
-    private companion object {
-        /** Android's smallest comfortable touch target. */
-        const val MIN_TARGET_DP = 48
-
-        fun chat(id: Long, title: String, kind: ChatKind = ChatKind.Channel, folders: List<Int> = emptyList()) =
-            ChatSummary(id, title, miniThumbnail = null, photoFileId = 0, kind = kind, folderIds = folders)
-
-        val FOLDERS = listOf(
-            ChatFolderSummary(7, "Films", icon = "Custom"),
-            ChatFolderSummary(8, "Family", icon = "Custom"),
-        )
-
-        val CHATS: List<ChatSummary> = listOf(chat(100, "Saved Messages", ChatKind.Saved)) +
-            listOf(
-                chat(101, "Harbour Notes", folders = listOf(7)),
-                chat(102, "Lantern Club", ChatKind.Group, folders = listOf(8)),
-                chat(104, "Mira", ChatKind.Direct, folders = listOf(8)),
-            ) + (1..60).map { chat(1_000L + it, "Chat number $it") }
-    }
 
     // Moved from AddChatsClearTest: same tests, same assertions.
     /**

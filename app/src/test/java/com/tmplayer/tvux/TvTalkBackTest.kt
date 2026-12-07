@@ -47,6 +47,7 @@ import org.robolectric.annotation.GraphicsMode
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.hasContentDescription
+import com.tmplayer.ui.browse.TileCaption
 
 /**
  * TalkBack and voice on the television (WP-90): the bar is read before the page, each Home row's

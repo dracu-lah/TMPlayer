@@ -57,6 +57,7 @@ import com.tmplayer.ui.theme.LocalDarkTheme
 import com.tmplayer.ui.theme.LocalFocusStyle
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
+import com.tmplayer.ui.lock.ProfileButton
 
 /**
  * The television's focus as it is drawn (T8, EG-F22), in light, dark and Pure black, with and

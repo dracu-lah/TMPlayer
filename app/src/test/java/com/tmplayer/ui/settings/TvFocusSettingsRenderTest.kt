@@ -60,6 +60,10 @@ import androidx.tv.material3.Text as TvText
 import com.tmplayer.data.Profile
 import com.tmplayer.ui.components.TmButton
 import kotlin.math.abs
+import com.tmplayer.ui.browse.TouchNav
+import com.tmplayer.ui.browse.TvTopBar
+import com.tmplayer.ui.browse.TvBarTab
+import com.tmplayer.ui.browse.VideoTile
 
 /**
  * The television's Appearance page with the remote on a row, in Light, Dark and Pure black, with and
