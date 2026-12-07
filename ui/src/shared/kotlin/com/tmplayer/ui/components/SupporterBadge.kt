@@ -1,7 +1,10 @@
 package com.tmplayer.ui.components
 
+import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
@@ -15,9 +18,13 @@ import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.painter.Painter
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.tmplayer.data.Entitlements
 import com.tmplayer.data.SupporterStatus
@@ -61,5 +68,38 @@ fun SupporterPill(modifier: Modifier = Modifier) {
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
         )
+    }
+}
+
+/**
+ * The supporter medal (place 10): one medal for everyone who gave, whatever the amount or the date
+ * (no tiers), the clay medal settling in once and floating, and under it "Supporter since 7 Dec
+ * 2026" ([since], from `SponsorCopy.since`), or "Supporter" for a badge older than its date.
+ * A screen reader hears "Supporter medal" and the caption. [art] null draws a heart in an accent
+ * ring, the medal's stand-in until the clay picture is added.
+ */
+@Composable
+fun SupporterMedal(
+    since: String?,
+    modifier: Modifier = Modifier,
+    art: Painter? = null,
+    size: Dp = 96.dp,
+) {
+    val s = LocalStrings.current
+    val caption = since ?: s.supporterBadge
+    Column(
+        modifier.semantics(mergeDescendants = true) { contentDescription = "${s.supportMedalLabel}. $caption" },
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        ClayArt(art, size = size, motion = ClayMotion.SettleThenFloat) {
+            Box(
+                Modifier.size(size * 0.72f).clip(CircleShape).background(Tone.accent.copy(alpha = 0.14f)).border(2.dp, Tone.accent, CircleShape),
+                contentAlignment = Alignment.Center,
+            ) {
+                Icon(TmIcons.Favorite, contentDescription = null, tint = Tone.accent, modifier = Modifier.size(size * 0.34f))
+            }
+        }
+        Text(caption, style = MaterialTheme.typography.titleSmall, color = Tone.text, textAlign = TextAlign.Center)
     }
 }
