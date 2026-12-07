@@ -294,7 +294,7 @@ class EmptyStateFocusTest {
     )
 
     @Test
-    @Config(qualifiers = "")
+    @Config(qualifiers = "w320dp-h470dp-normal-notlong-notround-port-notnight-mdpi-finger-keyssoft-nokeys-navhidden-nonav")
     fun `the offline card says so and opens Downloads on a touch screen`() {
         FormFactor.override(false)
         Motion.reduced = true
@@ -309,7 +309,7 @@ class EmptyStateFocusTest {
     }
 
     @Test
-    @Config(qualifiers = "")
+    @Config(qualifiers = "w320dp-h470dp-normal-notlong-notround-port-notnight-mdpi-finger-keyssoft-nokeys-navhidden-nonav")
     fun `the offline card on a television has Try again and no Downloads button`() {
         FormFactor.override(true)
         Motion.reduced = true
@@ -321,7 +321,7 @@ class EmptyStateFocusTest {
     }
 
     @Test
-    @Config(qualifiers = "")
+    @Config(qualifiers = "w320dp-h470dp-normal-notlong-notround-port-notnight-mdpi-finger-keyssoft-nokeys-navhidden-nonav")
     fun `a continue card in Downloads says Downloaded`() {
         Motion.reduced = true
         rule.setContent {
@@ -335,7 +335,7 @@ class EmptyStateFocusTest {
     }
 
     @Test
-    @Config(qualifiers = "")
+    @Config(qualifiers = "w320dp-h470dp-normal-notlong-notround-port-notnight-mdpi-finger-keyssoft-nokeys-navhidden-nonav")
     fun `a continue card not in Downloads, or online, has no badge`() {
         Motion.reduced = true
         val other = record.copy(messageId = 8)

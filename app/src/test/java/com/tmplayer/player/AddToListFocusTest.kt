@@ -224,7 +224,7 @@ class AddToListFocusTest {
     }
 
     @Test
-    @Config(qualifiers = "")
+    @Config(qualifiers = "w320dp-h470dp-normal-notlong-notround-port-notnight-mdpi-finger-keyssoft-nokeys-navhidden-nonav")
     fun `a press adds the video and says so, and a press on the ticked list takes it out`() {
         val made = runBlocking { listsListPickerActions.create("Weekend") }!!
         val record = video()
@@ -240,7 +240,7 @@ class AddToListFocusTest {
     }
 
     @Test
-    @Config(qualifiers = "")
+    @Config(qualifiers = "w320dp-h470dp-normal-notlong-notround-port-notnight-mdpi-finger-keyssoft-nokeys-navhidden-nonav")
     fun `a name another list has makes a second list holding the video`() {
         runBlocking { listsListPickerActions.create("Weekend") }
         actions().create("Weekend", known = 1)
@@ -251,7 +251,7 @@ class AddToListFocusTest {
     }
 
     @Test
-    @Config(qualifiers = "")
+    @Config(qualifiers = "w320dp-h470dp-normal-notlong-notround-port-notnight-mdpi-finger-keyssoft-nokeys-navhidden-nonav")
     fun `the hundredth list is made and the next press says there is no room`() {
         runBlocking { repeat(NamedListRules.MAX_LISTS) { listsListPickerActions.create("List $it") } }
         assertEquals(NamedListRules.MAX_LISTS, visible().size)
@@ -262,7 +262,7 @@ class AddToListFocusTest {
     }
 
     @Test
-    @Config(qualifiers = "")
+    @Config(qualifiers = "w320dp-h470dp-normal-notlong-notround-port-notnight-mdpi-finger-keyssoft-nokeys-navhidden-nonav")
     fun `an empty name makes nothing and says to give the list a name`() {
         actions().create("   ", known = 0)
         until("told") { saidListPickerActions.contains(L.messages.listsNameEmpty) }
@@ -270,7 +270,7 @@ class AddToListFocusTest {
     }
 
     @Test
-    @Config(qualifiers = "")
+    @Config(qualifiers = "w320dp-h470dp-normal-notlong-notround-port-notnight-mdpi-finger-keyssoft-nokeys-navhidden-nonav")
     fun `two quick toggles before the screen catches up add and then remove, never add twice`() {
         runBlocking { listsListPickerActions.create("Weekend") }
         val record = video()

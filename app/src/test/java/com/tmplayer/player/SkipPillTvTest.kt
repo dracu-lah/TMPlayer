@@ -333,7 +333,7 @@ class SkipPillTvTest {
     private val activity get() = source("src/main/java/com/tmplayer/player/PlayerActivity.kt")
 
     @Test
-    @Config(qualifiers = "")
+    @Config(qualifiers = "w320dp-h470dp-normal-notlong-notround-port-notnight-mdpi-finger-keyssoft-nokeys-navhidden-nonav")
     fun `with the row down OK skips and Up raises the row without skipping`() {
         val dispatch = activity.substringAfter("override fun dispatchKeyEvent(event: KeyEvent): Boolean {").substringBefore("/** A key while the screen is locked")
         val skip = dispatch.substringAfter("if (skipHasTheRemote() &&\n            (event.keyCode == KeyEvent.KEYCODE_DPAD_CENTER").substringBefore("// A stretch set to skip by itself counts down")
@@ -353,7 +353,7 @@ class SkipPillTvTest {
     }
 
     @Test
-    @Config(qualifiers = "")
+    @Config(qualifiers = "w320dp-h470dp-normal-notlong-notround-port-notnight-mdpi-finger-keyssoft-nokeys-navhidden-nonav")
     fun `with the row up the pill is in the focus chain above the bar, only while a skip is offered`() {
         val reach = activity.substringAfter("private fun reachSkipPill() {").substringBefore("\n    }\n")
         assertTrue("controlsUp && pill.isShown && offeredSkip != null" in reach)
@@ -367,7 +367,7 @@ class SkipPillTvTest {
     }
 
     @Test
-    @Config(qualifiers = "")
+    @Config(qualifiers = "w320dp-h470dp-normal-notlong-notround-port-notnight-mdpi-finger-keyssoft-nokeys-navhidden-nonav")
     fun `the pill's words name the way to it, a phone's pill is unchanged`() {
         val pill = source("src/main/java/com/tmplayer/player/SkipPill.kt")
         val hint = pill.substringAfter("private fun renderHint() {").substringBefore("\n    }\n")
@@ -403,7 +403,7 @@ class SkipPillTvTest {
     }
 
     @Test
-    @Config(qualifiers = "")
+    @Config(qualifiers = "w320dp-h470dp-normal-notlong-notround-port-notnight-mdpi-finger-keyssoft-nokeys-navhidden-nonav")
     fun `a tap on OK over the bare picture pauses once, on its release, and never hands over`() {
         val remote = Remote()
         remote.press(heldMs = 120, overPicture = true)
@@ -412,7 +412,7 @@ class SkipPillTvTest {
     }
 
     @Test
-    @Config(qualifiers = "")
+    @Config(qualifiers = "w320dp-h470dp-normal-notlong-notround-port-notnight-mdpi-finger-keyssoft-nokeys-navhidden-nonav")
     fun `OK held 2 s over the bare picture hands over once and does not also pause`() {
         val remote = Remote()
         remote.press(heldMs = 2_000, overPicture = true)
@@ -421,7 +421,7 @@ class SkipPillTvTest {
     }
 
     @Test
-    @Config(qualifiers = "")
+    @Config(qualifiers = "w320dp-h470dp-normal-notlong-notround-port-notnight-mdpi-finger-keyssoft-nokeys-navhidden-nonav")
     fun `OK held 1 s pauses on release like a tap, the handover needs 1_5 s`() {
         val remote = Remote()
         remote.press(heldMs = 1_000, overPicture = true)
@@ -430,7 +430,7 @@ class SkipPillTvTest {
     }
 
     @Test
-    @Config(qualifiers = "")
+    @Config(qualifiers = "w320dp-h470dp-normal-notlong-notround-port-notnight-mdpi-finger-keyssoft-nokeys-navhidden-nonav")
     fun `OK held with the row up never hands over and never pauses by itself`() {
         val remote = Remote()
         remote.press(heldMs = 4_000, overPicture = false)
@@ -439,7 +439,7 @@ class SkipPillTvTest {
     }
 
     @Test
-    @Config(qualifiers = "")
+    @Config(qualifiers = "w320dp-h470dp-normal-notlong-notround-port-notnight-mdpi-finger-keyssoft-nokeys-navhidden-nonav")
     fun `a cancelled OK over the picture pauses nothing`() {
         val remote = Remote()
         remote.press(heldMs = 100, overPicture = true, canceled = true)
@@ -447,7 +447,7 @@ class SkipPillTvTest {
     }
 
     @Test
-    @Config(qualifiers = "")
+    @Config(qualifiers = "w320dp-h470dp-normal-notlong-notround-port-notnight-mdpi-finger-keyssoft-nokeys-navhidden-nonav")
     fun `a short CC press is judged on its release, a held CC only opens the picker and never toggles`() {
         val cc = PlayerRemoteKeys.CaptionsKeyPress()
         // A tap: nothing on the way down, the release is the toggle.
