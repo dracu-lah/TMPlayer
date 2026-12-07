@@ -189,19 +189,20 @@ private fun SupportQuietRow(label: String, onClick: () -> Unit, modifier: Modifi
 }
 
 /**
- * A button of the support window. [primary] is the accent fill, [quiet] has no fill at rest; the
- * default is the step above the dialog. Under the remote or the keyboard it takes the focus fill
- * and ring every control takes; a press sinks it. 48 dp tall on a phone or a computer, 56 on a
- * television.
+ * A button of the support window and the sponsor sheet. [primary] is the accent fill, [quiet] has
+ * no fill at rest; the default is the step above the dialog. Under the remote or the keyboard it
+ * takes the focus fill and ring every control takes; a press sinks it. 48 dp tall on a phone or a
+ * computer, 56 on a television. While not [enabled] (the store is busy) it is dimmed and does nothing.
  */
 @Composable
-private fun SupportButton(
+internal fun SupportButton(
     label: String,
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
     primary: Boolean = false,
     quiet: Boolean = false,
     icon: ImageVector? = null,
+    enabled: Boolean = true,
 ) {
     val interactions = remember { MutableInteractionSource() }
     val focused by interactions.collectIsFocusVisibleAsState()
@@ -223,12 +224,13 @@ private fun SupportButton(
         modifier
             .heightIn(min = if (isTouch()) 48.dp else 56.dp)
             .pressScale(interactions)
+            .graphicsLayer { alpha = if (enabled) 1f else DISABLED_ALPHA }
             .clip(shape)
             .background(fill)
             .focusRing(focused, shape, rest = rest)
             .hoverable(interactions)
             .pointerHoverIcon(PointerIcon.Hand)
-            .clickable(interactionSource = interactions, indication = null, role = Role.Button, onClick = onClick)
+            .clickable(interactionSource = interactions, indication = null, enabled = enabled, role = Role.Button, onClick = onClick)
             .padding(horizontal = 16.dp, vertical = 8.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally),
@@ -518,4 +520,5 @@ internal fun QrPlate(link: String, description: String, plate: Dp) {
 
 private val CARD_HEIGHT = 72.dp
 private const val CARD_LIFT = 1.02f
+private const val DISABLED_ALPHA = 0.5f
 private const val QR_PIXELS = 520
