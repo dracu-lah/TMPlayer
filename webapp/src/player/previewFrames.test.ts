@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { better, clampMs, faceOf, fitTiles, FrameRing, jpegSize, nearHint, pickFrame, pickHeld, tileFor } from './previewFrames.ts'
+import { readFileSync } from 'node:fs'
+import { better, clampMs, coverTile, cycleTiles, faceOf, fitTiles, FrameRing, jpegSize, LONE_TILE_MS, MAX_TILES, nearHint, pickFrame, pickHeld, Shelf, stillTile, tileFor } from './previewFrames.ts'
 
 test('pickHeld: the slot that holds the moment is exact, else the nearest, earlier wins a tie', () => {
     assert.deepEqual(pickHeld(4000, [0, 3000, 9000]), { atMs: 3000, exact: true })
@@ -83,4 +84,121 @@ test('jpegSize reads a header and refuses garbage', () => {
     assert.deepEqual(jpegSize(jpg), { width: 160, height: 90 })
     const garbage = [new Uint8Array(), Uint8Array.from([1, 2, 3, 4, 5]), Uint8Array.from([0xff, 0xd8, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0]), null as unknown as Uint8Array]
     for (const bad of garbage) assert.equal(jpegSize(bad), null)
+})
+
+test('the storyboard numbers match the apps (StoryboardMaps.kt)', () => {
+    const kotlin = readFileSync(new URL('../../../core/src/pureMain/kotlin/com/tmplayer/data/StoryboardMaps.kt', import.meta.url), 'utf8')
+    const number = (name: string) => Number(kotlin.match(new RegExp(`const val ${name} = ([0-9_]+)`))?.[1].replaceAll('_', ''))
+    assert.equal(number('LONE_TILE_MS'), LONE_TILE_MS)
+    assert.equal(number('MAX_TILES'), MAX_TILES)
+})
+
+const sheet = (n: number) => Array.from({ length: n }, (_, i) => ({ t: i * 10, x: (i % 10) * 160, y: Math.floor(i / 10) * 90 }))
+
+test('cycleTiles spreads up to eight tiles over the video in time order; stillTile is the middle', () => {
+    const tiles = sheet(80)
+    const picked = cycleTiles(tiles)
+    assert.equal(picked.length, 8)
+    assert.deepEqual(
+        picked.map((t) => t.t),
+        [50, 150, 250, 350, 450, 550, 650, 750],
+    )
+    assert.deepEqual(cycleTiles(sheet(3)).map((t) => t.t), [0, 10, 20])
+    assert.deepEqual(cycleTiles(sheet(1)), sheet(1))
+    assert.equal(stillTile(tiles)?.t, 400)
+    for (const bad of [[], null, undefined, 'x', 5] as unknown as ReturnType<typeof sheet>[]) {
+        assert.deepEqual(cycleTiles(bad), [])
+        assert.equal(stillTile(bad), null)
+    }
+    for (const count of [0, -1, NaN, '3' as unknown as number]) assert.deepEqual(cycleTiles(tiles, count), [])
+})
+
+test('coverTile fills a 2:3 card from a 16:9 tile, cut round its middle', () => {
+    // A 160 by 90 tile at (160, 90) into a 200 by 300 card: scaled by 300 / 90.
+    const s = 300 / 90
+    const placed = coverTile({ t: 0, x: 160, y: 90 }, 160, 90, 1600, 900, 200, 300)
+    assert.ok(placed)
+    assert.deepEqual(placed.size, [1600 * s, 900 * s])
+    assert.ok(Math.abs(placed.at[0] - ((200 - 160 * s) / 2 - 160 * s)) < 1e-9)
+    assert.ok(Math.abs(placed.at[1] - -90 * s) < 1e-9)
+    for (const bad of [0, -1, NaN, Infinity, '5' as unknown as number]) {
+        assert.equal(coverTile({ t: 0, x: 0, y: 0 }, bad, 90, 1600, 900, 200, 300), null)
+        assert.equal(coverTile({ t: 0, x: 0, y: 0 }, 160, 90, 1600, 900, bad, 300), null)
+    }
+    assert.equal(coverTile(null as unknown as { t: number; x: number; y: number }, 160, 90, 1600, 900, 200, 300), null)
+})
+
+const tick = () => new Promise((done) => setTimeout(done, 0))
+
+test('the shelf reads one storyboard at a time, only for the latest wish, and keeps six', async () => {
+    const reads: string[] = []
+    const released: string[] = []
+    const pending = new Map<string, (v: string) => void>()
+    const shelf = new Shelf<string, string>(
+        (key) => {
+            reads.push(key)
+            return new Promise((done) => pending.set(key, done))
+        },
+        (v) => released.push(v),
+    )
+    const got: string[] = []
+    shelf.want('a', 'a', (v) => got.push(v))
+    // While a is read, b then c ask: b's wish is replaced, so b is never read.
+    shelf.want('b', 'b', (v) => got.push(v))
+    const stopC = shelf.want('c', 'c', (v) => got.push(v))
+    assert.deepEqual(reads, ['a'])
+    pending.get('a')!('A')
+    await tick()
+    // a's card moved on, so nothing is shown for it, but it is kept; c is read next.
+    assert.equal(got.length, 0)
+    assert.deepEqual(reads, ['a', 'c'])
+    stopC()
+    pending.get('c')!('C')
+    await tick()
+    assert.equal(got.length, 0)
+    assert.equal(shelf.size, 2)
+    // A kept one answers at once, with no read.
+    shelf.want('a', 'a', (v) => got.push(v))
+    assert.deepEqual(got, ['A'])
+    assert.deepEqual(reads, ['a', 'c'])
+    // Past six the least recently used goes: c, since a was just used.
+    for (const k of ['d', 'e', 'f', 'g', 'h']) {
+        shelf.want(k, k, (v) => got.push(v))
+        pending.get(k)!(k.toUpperCase())
+        await tick()
+    }
+    assert.equal(shelf.size, 6)
+    assert.deepEqual(released, ['C'])
+    shelf.clear()
+    assert.equal(shelf.size, 0)
+    assert.equal(released.length, 7)
+})
+
+test('garbage: a storyboard that fails to read, or throws, is not asked again and the shelf goes on', async () => {
+    let reads = 0
+    const warn = console.warn
+    console.warn = () => {}
+    try {
+        const shelf = new Shelf<string, string>(
+            (key) => {
+                reads++
+                if (key === 'throws') throw new Error('bad')
+                return key === 'bad' ? Promise.reject(new Error('cut short')) : Promise.resolve(key)
+            },
+            () => {},
+        )
+        shelf.want('bad', 'bad', () => assert.fail('no answer for a failed read'))
+        await tick()
+        shelf.want('bad', 'bad', () => assert.fail('no answer for a failed read'))
+        shelf.want('throws', 'throws', () => assert.fail('no answer for a failed read'))
+        await tick()
+        assert.equal(shelf.busy, false)
+        const got: string[] = []
+        shelf.want('good', 'good', (v) => got.push(v))
+        await tick()
+        assert.deepEqual(got, ['good'])
+        assert.equal(reads, 3)
+    } finally {
+        console.warn = warn
+    }
 })

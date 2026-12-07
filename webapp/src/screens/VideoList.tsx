@@ -19,7 +19,8 @@ import { stableCards } from './stableCards'
 export { stableCards }
 import { cardMenu, rememberCard } from '../ui/CardMenu'
 import { placeSponsored, SponsoredCard } from './Sponsored'
-import type { SponsoredItem, Tile, VideoItem } from '../tg/types'
+import type { SponsoredItem, Storyboard, Tile, VideoItem } from '../tg/types'
+import { TilePreview } from './TilePreview'
 import type { PosterAsk } from '../rules'
 import { dot } from '../ui/dot'
 import { continueWords } from './continueWords'
@@ -72,7 +73,7 @@ const cardPath = (v: VideoItem, direct?: boolean) => (direct ? watchPath(v) : de
  * a pointer over the card shows Play in the middle, which plays at once past the video's page
  * (the desktop app's poster hover).
  */
-function CardArt(props: { own?: { chatId: number; messageId: number }; thumb: string | null; cover?: string | null; title: string; poster: PosterAsk | null; tile?: string; badge?: string | null; progress?: number; onPlay?: (e: MouseEvent) => void; bare?: boolean; onLooked?: () => void }) {
+function CardArt(props: { own?: { chatId: number; messageId: number }; storyboard?: Storyboard | null; thumb: string | null; cover?: string | null; title: string; poster: PosterAsk | null; tile?: string; badge?: string | null; progress?: number; onPlay?: (e: MouseEvent) => void; bare?: boolean; onLooked?: () => void }) {
     let el!: HTMLDivElement
     const [src, setSrc] = createSignal<string | null>(null)
     const [picture, setPicture] = createSignal<string | null>(null)
@@ -127,6 +128,8 @@ function CardArt(props: { own?: { chatId: number; messageId: number }; thumb: st
             <Show when={picture()}>
                 <img class="card-poster" src={picture()!} alt="" decoding="async" width="300" height="450" />
             </Show>
+            {/* Telegram's storyboard stepped through on a card pointed at or focused a moment (TP3), under the card's marks. */}
+            <TilePreview storyboard={props.storyboard} art={() => el} />
             {/* The resolution pill (FormatBadge on a poster tile): 720p and up, only when known; text, not a control. */}
             <Show when={props.tile && !props.bare}>
                 <span class="card-format">{props.tile}</span>
@@ -261,7 +264,7 @@ export function Card(props: { card: CardData; progress?: number; replace?: boole
     }
     return (
         <A class="card" {...cardLink(props.card.item, props.direct, props.replace, props.history, props.card.versions, props.card.show ? null : props.card.title)}>
-            <CardArt own={props.card.item} thumb={props.card.item.thumb} cover={props.card.item.cover} title={props.card.title} poster={askOf(props.card.item)} tile={props.card.item.tile} badge={props.card.badge} progress={props.progress} onPlay={play} />
+            <CardArt own={props.card.item} storyboard={props.card.item.storyboard} thumb={props.card.item.thumb} cover={props.card.item.cover} title={props.card.title} poster={askOf(props.card.item)} tile={props.card.item.tile} badge={props.card.badge} progress={props.progress} onPlay={play} />
             {/* Under the card, as the apps write it (two lines kept, so the facts line up along a row). */}
             <div class="card-name">{props.card.title}</div>
             <div class="card-facts">{props.card.facts}</div>
@@ -329,7 +332,7 @@ export function DetailCard(props: { card: CardData; progress?: number; replace?:
         <div class="drow" ref={el}>
             <A class="card drow-body" aria-label={spoken()} {...cardLink(item(), props.direct, props.replace, props.history, props.card.versions, props.card.show ? null : props.card.title)}>
                 <div class="drow-art">
-                    <CardArt own={item()} thumb={item().thumb} cover={item().cover} title={props.card.title} poster={askOf(item())} badge={null} progress={props.progress} bare onLooked={() => setLooked(looked() + 1)} />
+                    <CardArt own={item()} storyboard={item().storyboard} thumb={item().thumb} cover={item().cover} title={props.card.title} poster={askOf(item())} badge={null} progress={props.progress} bare onLooked={() => setLooked(looked() + 1)} />
                 </div>
                 <div class="drow-text" aria-hidden="true">
                     <div class="drow-title">{title()}</div>

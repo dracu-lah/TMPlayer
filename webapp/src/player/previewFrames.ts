@@ -1,6 +1,7 @@
 // What the seek bar's card and a tile's preview may show for a moment (TP2 and TP3, owner 2026-12-08):
-// a TypeScript mirror of core's PreviewFrames.kt and StoryboardMap (previewFramesRules.test.ts reads
-// the Kotlin files and fails when a number drifts), so the web card picks like the apps' cards.
+// a TypeScript mirror of core's PreviewFrames.kt and StoryboardMap (previewFrames.test.ts reads
+// StoryboardMaps.kt and fails when a storyboard number drifts), so the web card picks like the apps'
+// cards. The own frames' step is the web's own: they live in memory only, a few KB each.
 //
 // Only real frames of the video: Telegram's storyboard tile, or one of the frames the player drew from
 // its own playing element ([FrameRing]). Never the poster or any single still standing in for the
@@ -258,4 +259,148 @@ export function pickFrame(positionMs: number, durationMs: number, tiles: readonl
 /** The hint under a nearest frame: "≈ m:ss", the moment the frame really is of. `clock` writes the time. */
 export function nearHint(held: Held, clock: (seconds: number) => string): string {
     return `≈ ${clock(Math.max(0, held.atMs) / 1000)}`
+}
+
+// A tile's preview (TP3): Telegram's storyboard stepped through on a card the pointer rests on or the
+// remote's focus stays on. Only the storyboard's two files are read, one card at a time.
+
+/** How many storyboard frames a card steps through, and how long each shows (ms). */
+export const TILE_FRAMES = 8
+export const TILE_STEP_MS = 800
+/** How long the mouse rests on a card, or the focus stays on it, before its preview starts (ms). */
+export const HOVER_DWELL_MS = 500
+export const FOCUS_DWELL_MS = 1_000
+/** Storyboards kept read for cards, the least recently shown going first. */
+export const SHELF_MAX = 6
+
+/** Up to `count` tiles evenly spread over the video, each from the middle of its share, in time order. */
+export function cycleTiles<T extends Tile>(tiles: readonly T[], count: number = TILE_FRAMES): T[] {
+    if (!Array.isArray(tiles) || !tiles.length || typeof count !== 'number' || !(count >= 1)) return []
+    const n = Math.min(Math.floor(count), tiles.length)
+    const out: T[] = []
+    for (let i = 0; i < n; i++) out.push(tiles[Math.floor(((i + 0.5) * tiles.length) / n)])
+    return out
+}
+
+/** The one tile shown where motion is reduced: the middle of the video. */
+export function stillTile<T extends Tile>(tiles: readonly T[]): T | null {
+    return Array.isArray(tiles) && tiles.length ? tiles[Math.floor(tiles.length / 2)] : null
+}
+
+/** Where a tile of a sprite sits as a CSS background that covers a box, cut to the box's shape round its middle. */
+export interface Placed {
+    size: [number, number]
+    at: [number, number]
+}
+
+/** The background size and position that show `tile` (`width` by `height` in the sprite) covering a `boxWidth` by `boxHeight` box; null for sizes of nothing. */
+export function coverTile(tile: Tile, width: number, height: number, spriteWidth: number, spriteHeight: number, boxWidth: number, boxHeight: number): Placed | null {
+    const sizes = [width, height, spriteWidth, spriteHeight, boxWidth, boxHeight]
+    if (!tile || !sizes.every((n) => typeof n === 'number' && Number.isFinite(n) && n > 0)) return null
+    const scale = Math.max(boxWidth / width, boxHeight / height)
+    return {
+        size: [spriteWidth * scale, spriteHeight * scale],
+        at: [(boxWidth - width * scale) / 2 - tile.x * scale, (boxHeight - height * scale) / 2 - tile.y * scale],
+    }
+}
+
+/**
+ * The storyboards read for cards: kept by key, at most `max`, the least recently used given back by
+ * `release`. One read at a time, and only for the card that wants one now: a card asking replaces the
+ * last one's wish, so cards passed over are never read. A storyboard that could not be read is not
+ * asked again (the last 100 remembered). `load` reads one; it is the only thing that fetches.
+ */
+export class Shelf<A, T> {
+    private kept = new Map<string, T>()
+    private failed = new Set<string>()
+    private loading: string | null = null
+    private wish: { key: string; arg: A; done: (value: T) => void } | null = null
+
+    private readonly load: (arg: A) => Promise<T>
+    private readonly release: (value: T) => void
+    private readonly max: number
+
+    constructor(load: (arg: A) => Promise<T>, release: (value: T) => void, max = SHELF_MAX) {
+        this.load = load
+        this.release = release
+        this.max = Math.max(1, max)
+    }
+
+    get size() {
+        return this.kept.size
+    }
+    /** Whether a read is under way. */
+    get busy() {
+        return this.loading !== null
+    }
+
+    /** Asks for `key`: `done` gets it at once when kept, else once read, unless another wish came first. Returns the way to take the wish back. */
+    want(key: string, arg: A, done: (value: T) => void): () => void {
+        const have = this.kept.get(key)
+        if (have !== undefined) {
+            this.kept.delete(key)
+            this.kept.set(key, have)
+            done(have)
+            return () => {}
+        }
+        if (this.failed.has(key)) return () => {}
+        const wish = { key, arg, done }
+        this.wish = wish
+        this.pump()
+        return () => {
+            if (this.wish === wish) this.wish = null
+        }
+    }
+
+    private pump() {
+        const wish = this.wish
+        if (this.loading !== null || !wish || this.kept.has(wish.key) || this.failed.has(wish.key)) return
+        const key = wish.key
+        this.loading = key
+        let read: Promise<T>
+        try {
+            read = this.load(wish.arg)
+        } catch (e) {
+            read = Promise.reject(e)
+        }
+        read.then(
+            (value) => {
+                this.keep(key, value)
+                const now = this.wish
+                if (now && now.key === key) {
+                    this.wish = null
+                    now.done(value)
+                }
+            },
+            (e) => {
+                console.warn('[preview] storyboard', e)
+                if (this.failed.size >= 100) this.failed.clear()
+                this.failed.add(key)
+                if (this.wish?.key === key) this.wish = null
+            },
+        ).finally(() => {
+            this.loading = null
+            this.pump()
+        })
+    }
+
+    private keep(key: string, value: T) {
+        const old = this.kept.get(key)
+        if (old !== undefined) this.release(old)
+        this.kept.delete(key)
+        this.kept.set(key, value)
+        while (this.kept.size > this.max) {
+            const [oldest, gone] = this.kept.entries().next().value as [string, T]
+            this.kept.delete(oldest)
+            this.release(gone)
+        }
+    }
+
+    /** Every storyboard given back (signing out). */
+    clear() {
+        for (const v of this.kept.values()) this.release(v)
+        this.kept.clear()
+        this.failed.clear()
+        this.wish = null
+    }
 }
