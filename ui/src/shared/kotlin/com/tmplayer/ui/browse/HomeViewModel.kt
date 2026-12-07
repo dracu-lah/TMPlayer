@@ -675,6 +675,7 @@ class HomeViewModel(
             if (whole && chats.isNotEmpty() && chats != _own.value) _own.value = chats
         }
         ids.take(EAGER_CHATS).forEach(::request)
+        openExtrasIfRowsIn()
     }
 
     /**
@@ -834,8 +835,88 @@ class HomeViewModel(
         }
     }
 
+    /**
+     * Whether the extras each landed row used to start at once (following the chat's new posts,
+     * prefetching its grid) may run. Held until Home's first rows ([EAGER_CHATS]) have answered,
+     * or [EXTRAS_WAIT_MS] after the first read began (SP1, 2026-12-08): they share Telegram's
+     * search flood bucket and a TV stick's cores with the rows still on their way, and the web,
+     * which reads only rows, drew its rows sooner. Once open, it stays open for this Home.
+     */
+    private var extrasOpen = false
+    private var extrasWait: Job? = null
+
+    /** Chats whose row read answered this run, for [openExtrasIfRowsIn]. */
+    private val answeredRun = HashSet<Long>()
+
+    /** The chats waiting to be followed and to have their grid prefetched, in the order their rows came. */
+    private val heldFollows = LinkedHashSet<Long>()
+    private val heldPrefetches = LinkedHashSet<Long>()
+
+    /** When this Home's first row read began, on [clock], and [HomeReads.pagesRead] then: for the tm-perf line. */
+    private var firstReadAt = -1L
+    private var pagesAtFirstRead = 0
+
+    /** Follows [chatId] now, or once [extrasOpen]. */
+    private fun followWhenRowsIn(chatId: Long) {
+        if (extrasOpen) follow(chatId) else heldFollows += chatId
+    }
+
+    /** Prefetches [chatId]'s grid now, or once [extrasOpen]. */
+    private fun prefetchWhenRowsIn(chatId: Long) {
+        if (extrasOpen) prefetch(chatId) else heldPrefetches += chatId
+    }
+
+    /**
+     * A chat shown on Home is one likely opened next: the first few have their grid's first page
+     * fetched behind, at low priority, so opening one draws it at once. Not while Home is stalled,
+     * when Telegram is slow enough already.
+     */
+    private fun prefetch(chatId: Long) {
+        if (stalled.value) return
+        if (prefetched.size < (if (com.tmplayer.ui.theme.Motion.television) PREFETCH_CHATS_TV else PREFETCH_CHATS) && prefetched.add(chatId)) {
+            com.tmplayer.data.PageQueries.prefetchChat(chatId)
+        }
+    }
+
+    /** Starts the [EXTRAS_WAIT_MS] clock at this Home's first row read. */
+    private fun noteReadStarted() {
+        if (firstReadAt >= 0) return
+        firstReadAt = clock()
+        pagesAtFirstRead = HomeReads.pagesRead
+        if (extrasOpen) return
+        extrasWait = viewModelScope.launch {
+            delay(EXTRAS_WAIT_MS)
+            openExtras(waited = true)
+        }
+    }
+
+    /** Opens the extras once each of Home's first rows has answered, this run or from a fresh cache. */
+    private fun openExtrasIfRowsIn() {
+        if (extrasOpen || !filled) return
+        val eager = order.take(EAGER_CHATS)
+        if (eager.isEmpty()) return
+        if (eager.all { it in answeredRun || fetches.settled("chat:$it") }) openExtras(waited = false)
+    }
+
+    private fun openExtras(waited: Boolean) {
+        if (extrasOpen) return
+        extrasOpen = true
+        extrasWait?.cancel()
+        extrasWait = null
+        val eager = order.take(EAGER_CHATS)
+        // For a device pass (`adb logcat -s tm-perf`): when Home's first rows were all in, and what that took.
+        com.tmplayer.data.PerfLog.note(
+            "home eager rows ${if (waited) "not all in after ${EXTRAS_WAIT_MS / 1_000} s" else "all in"} " +
+                "(${eager.count { it in answeredRun }} of ${eager.size} read, ${if (firstReadAt >= 0) clock() - firstReadAt else 0} ms after the first read, " +
+                "${HomeReads.pagesRead - pagesAtFirstRead} pages; then ${heldFollows.size} follows, ${heldPrefetches.size} prefetches)",
+        )
+        heldFollows.toList().also { heldFollows.clear() }.forEach(::follow)
+        heldPrefetches.toList().also { heldPrefetches.clear() }.forEach(::prefetch)
+    }
+
     private suspend fun fetchChat(chatId: Long): HomeFetches.Outcome {
-        follow(chatId)
+        noteReadStarted()
+        followWhenRowsIn(chatId)
         val (items, lane) = try {
             kotlinx.coroutines.withTimeoutOrNull(ROW_TIMEOUT_MS) { source.chatMediaRead(chatId) }
                 ?: throw java.io.IOException("Home row timed out")
@@ -861,12 +942,9 @@ class HomeViewModel(
         // Adverts on the covers of this chat's row, found off the main thread for the tiles to read.
         kotlinx.coroutines.withContext(work) { runCatching { com.tmplayer.ui.components.PromoCoverBook.observe(kept) } }
         noteFresh()
-        // A chat shown on Home is one likely opened next: the first few have their grid's first
-        // page fetched behind, at low priority, so opening one draws it at once. Not while Home
-        // is stalled, when Telegram is slow enough already.
-        if (source === TdHomeSource && items.isNotEmpty() && !stalled.value && prefetched.size < (if (com.tmplayer.ui.theme.Motion.television) PREFETCH_CHATS_TV else PREFETCH_CHATS) && prefetched.add(chatId)) {
-            com.tmplayer.data.PageQueries.prefetchChat(chatId)
-        }
+        if (source === TdHomeSource && items.isNotEmpty() && chatId !in prefetched) prefetchWhenRowsIn(chatId)
+        answeredRun += chatId
+        openExtrasIfRowsIn()
         return HomeFetches.Outcome.Done
     }
 
@@ -1189,6 +1267,13 @@ class HomeViewModel(
 
         /** How long a search for the rest of a set of pieces is remembered. */
         const val PIECES_TTL_MS = 10 * 60 * 1000L
+
+        /**
+         * The longest a landed row's extras (following its chat, prefetching its grid) wait for
+         * Home's first rows, from the first read: a row stuck on a slow chat holds nothing back for
+         * long.
+         */
+        const val EXTRAS_WAIT_MS = 10_000L
 
         /** Videos kept per row: a row shows ten, and See all reads on from Telegram. */
         const val ROW_KEEP = 60
