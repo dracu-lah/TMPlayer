@@ -14,6 +14,7 @@ import androidx.compose.ui.test.assertIsFocused
 import androidx.compose.ui.test.assertIsNotSelected
 import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
+import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performKeyInput
@@ -24,6 +25,7 @@ import com.tmplayer.i18n.L
 import com.tmplayer.ui.DrainMainLooperRule
 import com.tmplayer.ui.components.ChoiceLine
 import com.tmplayer.ui.components.ChoiceList
+import com.tmplayer.ui.theme.TMPlayerTheme
 import com.tmplayer.ui.theme.TmMaterialTheme
 import org.junit.After
 import org.junit.Assert.assertEquals
@@ -328,5 +330,32 @@ class VolumeAndRotationFocusTest {
         rule.onNodeWithText("Just once").assertIsDisplayed()
         // The remote's own focus order lives in the dialog window, which Robolectric does not give
         // focus to (as for the storage location list): a device check, listed in the report.
+    }
+
+    // Merged in from BrightnessPageTest (tests moved unchanged).
+    // WP-27: Brightness is a line of More beside Player volume, and its page steps by ten and follows the system on request.
+
+    @Test
+    @Config(qualifiers = "w360dp-h640dp-port-night-xhdpi")
+    fun theLineEndsThePictureGroupJustAbovePlayerVolumeAndIsAPhonesOnly() {
+        val phone = PlayerMenu.phoneEntries(pictureInPicture = false, openInAnotherApp = false, saveToDownloads = false, markWatched = false, playerVolume = true, brightness = true)
+        assertEquals(phone.indexOf(PhoneMenuEntry.Brightness) + 1, phone.indexOf(PhoneMenuEntry.PlayerVolume))
+        assertTrue(PhoneMenuEntry.Brightness !in PlayerMenu.phoneEntries(pictureInPicture = false, openInAnotherApp = false, saveToDownloads = false, markWatched = false, playerVolume = true))
+        assertTrue(PlayerMenuEntry.entries.none { it.name == "Brightness" })
+    }
+
+    @Test
+    @Config(qualifiers = "w360dp-h640dp-port-night-xhdpi")
+    fun theSheetStepsAndFollowsTheSystem() {
+        FormFactor.override(false)
+        val levels = mutableListOf<Int>()
+        rule.setContent {
+            TMPlayerTheme { BrightnessSheet(current = 50, onChange = { levels += it }, onDismiss = {}, onClose = {}) }
+        }
+        rule.waitForIdle()
+        rule.onNodeWithContentDescription(L.playerBrightnessBrighter).performClick()
+        rule.onNodeWithContentDescription(L.playerBrightnessDimmer).performClick()
+        rule.onNodeWithText(L.playerBrightnessSystem).performClick()
+        assertEquals(listOf(60, 40, TouchPrefs.BRIGHTNESS_SYSTEM), levels)
     }
 }
