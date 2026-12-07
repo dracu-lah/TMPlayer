@@ -11,9 +11,9 @@ import java.nio.file.Files
 import kotlin.random.Random
 
 /**
- * The download queue across profiles and databases (HX88), as a seeded model test: thousands of
- * random sequences of what a viewer and Telegram can do (enqueue, pause, persists, a persist that
- * lands after a switch, switches, failed and cancelled switches, cancels, sign outs, an ended
+ * The download queue across profiles and databases (HX88), as a seeded model test: random
+ * sequences (200 by default, 2,000 with QUEUE_MODEL_RUNS) of what a viewer and Telegram can do
+ * (enqueue, pause, persists, a persist that lands after a switch, switches, failed and cancelled switches, cancels, sign outs, an ended
  * session, Sign in again, a restore from backup, Remove all accounts, a restart, an upgrade from
  * before markers) run on the real rows ([OfflineDownloads]), stamps ([DownloadStamps]), markers
  * ([DatabaseMarker]), scoped store ([AccountScopedDataStore]) and switch pause ([SwitchPause]).
@@ -476,7 +476,11 @@ class DownloadQueueModelTest {
 
     @Test
     fun `random sequences keep every download in its own profile's database`() {
-        val runs = System.getProperty("queueModel.runs")?.toIntOrNull() ?: 2_000
+        // 200 sequences by default, a tenth of the full set: QUEUE_MODEL_RUNS=2000 (or
+        // -DqueueModel.runs=2000) runs all of them, for the nightly and before a change to the queue.
+        val runs = System.getProperty("queueModel.runs")?.toIntOrNull()
+            ?: System.getenv("QUEUE_MODEL_RUNS")?.toIntOrNull()
+            ?: 200
         val first = System.getProperty("queueModel.seed")?.toLongOrNull() ?: 20261121L
         for (n in 0 until runs) {
             val seed = first + n
