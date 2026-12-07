@@ -60,6 +60,7 @@ SHOTS = {
         ("settings-privacy", CAPTURE, ["--es", "screen", "settings", "--es", "page", "privacy"]),
         ("settings-subtitles", CAPTURE, ["--es", "screen", "settings", "--es", "page", "subtitles"]),
         ("player", PLAYER, ["--ez", "playing", "true"]),
+        ("picker", PLAYER, ["--ez", "subtitles", "true", "--es", "picker", "subtitles"]),
     ],
     "phone-land": [
         ("player", PLAYER, ["--ez", "playing", "true"]),

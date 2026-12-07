@@ -44,7 +44,7 @@ COPIES = [
 
 def shots() -> list[dict]:
     text = (HERE / "src" / "shots.js").read_text()
-    body = text[text.index("[") : text.rindex("]") + 1]
+    body = text[text.index("[", text.index("window.SHOTS")) : text.rindex("]") + 1]
     # shots.js is plain JSON inside `window.SHOTS = ...;` apart from comments and trailing commas.
     body = re.sub(r"^\s*//.*$", "", body, flags=re.M)
     body = re.sub(r",(\s*[\]}])", r"\1", body)
