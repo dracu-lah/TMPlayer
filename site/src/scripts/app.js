@@ -1619,6 +1619,21 @@ var tmT = (function () {
 })();
 
 
+/* Region, as core SupportRegion decides it: India by the time zone or a language tagged -IN, nothing
+   asked of any server. Shared by the floating card and the support sheet (?sup-region=in|world forces it
+   for a test). */
+function tmIsIndia() {
+  var forced = /[?&]sup-region=(in|world)\b/.exec(location.search);
+  if (forced) { return forced[1] === 'in'; }
+  try {
+    var tz = Intl.DateTimeFormat().resolvedOptions().timeZone || '';
+    if (/^Asia\/(Kolkata|Calcutta)$/.test(tz)) { return true; }
+  } catch (e) { /* no Intl: the languages decide */ }
+  var langs = navigator.languages && navigator.languages.length ? navigator.languages : [navigator.language || ''];
+  for (var i = 0; i < langs.length; i++) { if (/-IN$/i.test(String(langs[i]))) { return true; } }
+  return false;
+}
+
 /* The Buy Me a Coffee card (src/components/CoffeeCard.astro), a link straight to the page. It comes in
    shortly after the page has loaded, so it is never part of the first paint, and then stays on screen
    (user, 2026-10-20: shown always, no longer stepping aside for the footer or the page's own offer);
@@ -1629,6 +1644,12 @@ var tmT = (function () {
 
   var card = document.getElementById('bmc-float');
   if (!card) { return; }
+  // Outside India there is no UPI: one button, Buy Me a Coffee, like the support sheet.
+  if (!tmIsIndia()) {
+    var upi = card.querySelector('[data-upi]');
+    if (upi) { upi.hidden = true; }
+    card.classList.add('is-single');
+  }
   var reduced = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
   var gone = false;
 
@@ -1640,6 +1661,19 @@ var tmT = (function () {
       requestAnimationFrame(function () { card.classList.add('is-on'); });
     });
   }
+
+  // Steps away while the footer or the page's own support offer is on screen, so it never covers
+  // them (the CSS has always had .is-away for this; nothing set it).
+  function awayFrom() {
+    if (typeof IntersectionObserver !== 'function') { return; }
+    var seen = new Set();
+    var io = new IntersectionObserver(function (entries) {
+      entries.forEach(function (e) { if (e.isIntersecting) { seen.add(e.target); } else { seen.delete(e.target); } });
+      card.classList.toggle('is-away', seen.size > 0);
+    });
+    document.querySelectorAll('footer, [data-sup-sheet], [data-sup-slim]').forEach(function (el) { io.observe(el); });
+  }
+  awayFrom();
 
   function whenLoaded() {
     // Not the window's load event: on a slow page it comes only after the images, and the card
@@ -2114,19 +2148,8 @@ var tmT = (function () {
   function never() { var s = read(); s.never = true; write(s); }
   function gave() { var s = read(); s.gave = true; s.never = false; if (!s.since) { s.since = Date.now(); } write(s); }
 
-  /* ---- Region, as core SupportRegion decides it: nothing asked of any server ---- */
-  function india() {
-    var forced = /[?&]sup-region=(in|world)\b/.exec(location.search);
-    if (forced) { return forced[1] === 'in'; }
-    try {
-      var tz = Intl.DateTimeFormat().resolvedOptions().timeZone || '';
-      if (/^Asia\/(Kolkata|Calcutta)$/.test(tz)) { return true; }
-    } catch (e) { /* no Intl: the languages decide */ }
-    var langs = navigator.languages && navigator.languages.length ? navigator.languages : [navigator.language || ''];
-    for (var i = 0; i < langs.length; i++) { if (/-IN$/i.test(String(langs[i]))) { return true; } }
-    return false;
-  }
-  var region = india() ? 'in' : 'world';
+  /* ---- Region: tmIsIndia(), defined once above the floating card ---- */
+  var region = tmIsIndia() ? 'in' : 'world';
 
   function fill(template, vars) {
     return String(template || '').replace(/\{(\w+)\}/g, function (all, k) {

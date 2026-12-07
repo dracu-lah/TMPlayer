@@ -2269,12 +2269,14 @@ kbd {
   gap: 8px;
   min-height: 40px;
   margin-top: 12px;
-  padding: 0 16px;
+  padding: 8px 14px;
   border: 1px solid var(--outline-variant);
-  border-radius: var(--shape-full);
+  border-radius: 20px;
   color: var(--on-surface);
-  font-size: 0.92rem;
+  font-size: 0.88rem;
   font-weight: 500;
+  line-height: 1.25;
+  max-width: 100%;
 }
 .footer-support:hover { background: var(--surface-container); color: var(--on-surface); text-decoration: none; }
 .footer-support svg { flex: none; width: 18px; height: 18px; color: var(--quaternary); }
@@ -3840,6 +3842,8 @@ button.btn { font: inherit; font-weight: 600; font-size: 0.98rem; cursor: pointe
 .bmc-float-close svg { width: 16px; height: 16px; }
 .bmc-float-close:hover { background: var(--surface-container-high); color: var(--on-surface); }
 .bmc-float-actions { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+.bmc-float.is-single .bmc-float-actions { grid-template-columns: 1fr; }
+.bmc-float [data-upi][hidden] { display: none; }
 .bmc-float-actions .btn {
   min-height: 44px;
   padding: 8px 10px;
