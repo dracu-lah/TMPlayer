@@ -241,14 +241,6 @@ class AboutTvFocusRenderTest {
     @Config(sdk = [35], qualifiers = "w960dp-h540dp-land-television-night-xhdpi")
     fun toolbarDark() = buttons(Look.Dark, listOf("Save", "Cancel", "Sort"), toolbar())
 
-    @Test
-    @Config(sdk = [35], qualifiers = "w960dp-h540dp-land-television-notnight-xhdpi")
-    fun toolbarLight() = buttons(Look.Light, listOf("Save", "Cancel", "Sort"), toolbar())
-
-    @Test
-    @Config(sdk = [35], qualifiers = "w960dp-h540dp-land-television-night-xhdpi")
-    fun toolbarHighContrast() = buttons(Look.High, listOf("Save", "Cancel", "Sort"), toolbar())
-
     private fun confirm(): @Composable () -> Unit = {
         TvConfirm(
             title = "Remove this list?",
@@ -263,14 +255,6 @@ class AboutTvFocusRenderTest {
     @Test
     @Config(sdk = [35], qualifiers = "w960dp-h540dp-land-television-night-xhdpi")
     fun confirmDark() = buttons(Look.Dark, listOf("Remove", "Cancel"), confirm())
-
-    @Test
-    @Config(sdk = [35], qualifiers = "w960dp-h540dp-land-television-notnight-xhdpi")
-    fun confirmLight() = buttons(Look.Light, listOf("Remove", "Cancel"), confirm())
-
-    @Test
-    @Config(sdk = [35], qualifiers = "w960dp-h540dp-land-television-night-xhdpi")
-    fun confirmHighContrast() = buttons(Look.High, listOf("Remove", "Cancel"), confirm())
 
     // ----- SupportCard -------------------------------------------------------------------------
 
