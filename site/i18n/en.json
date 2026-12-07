@@ -539,7 +539,7 @@
     "tv_subtitle_browser__strong1": "Loads a subtitle file from the TV.",
     "new_home": "{strong1} A carousel with title logos, ratings and an overview, then Continue watching, Recently added and a row for each starred chat. Pick the rows, open See all, or remove a video from history.",
     "new_home__strong1": "Opens on a Home made from your chats.",
-    "search_all_chats": "{strong1} One result per video, with filters, and a person, group or channel found by @username.",
+    "search_all_chats": "{strong1} One result per video, with filters.",
     "search_all_chats__strong1": "Searches every chat at once.",
     "search_only_mine": "{strong1} Search only my chats leaves out online titles and Where to watch, and Hide small clips leaves videos under 50 MB out of chats and Home. Both are switches in Settings, off by default.",
     "search_only_mine__strong1": "Keeps lists to your own videos.",
