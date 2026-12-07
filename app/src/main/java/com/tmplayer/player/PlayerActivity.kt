@@ -3478,8 +3478,8 @@ class PlayerActivity : FragmentActivity(), TrackPickerHost {
 
     /** The engine's name for the viewer, in a toast or TalkBack. */
     private fun engineName(pick: EnginePick): String = when (pick) {
-        EnginePick.Hardware -> L.playerEngineHw
-        EnginePick.Software -> L.playerEngineSw
+        EnginePick.Hardware -> L.playerEngineHwName
+        EnginePick.Software -> L.playerEngineSwName
         EnginePick.Vlc -> L.playerEngineVlcLine
         EnginePick.Mpv -> L.playerEngineMpv
         EnginePick.System -> L.playerEngineSystem

@@ -201,7 +201,7 @@
             android:tint="@color/player_control_icon"
             android:visibility="gone" />
 
-        <!-- The engine chip (T9): what decodes the picture ("HW", "SW", "VLC", "MPV", "SYS"), MX
+        <!-- The engine chip (T9): what plays and decodes the picture ("EXO HW", "EXO SW", "VLC", "MPV", "SYS"), MX
              Player's place for it; a tap opens the engine sheet. Shown by the activity. -->
         <TextView
             android:id="@+id/control_engine"

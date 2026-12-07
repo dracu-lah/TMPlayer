@@ -17,7 +17,16 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.tmplayer.data.ChatGate
 import com.tmplayer.data.SettingsStore
+import com.tmplayer.data.FormatFacts
+import com.tmplayer.data.LowEndProbe
+import com.tmplayer.data.PlayerEngine
+import com.tmplayer.player.EngineAdvice
+import com.tmplayer.player.EngineAdvisor
 import com.tmplayer.player.EngineAvailability
+import com.tmplayer.player.EngineCrashWatch
+import com.tmplayer.player.EngineDevice
+import com.tmplayer.player.EngineHistory
+import com.tmplayer.player.EngineInput
 import com.tmplayer.player.EngineChoice
 import com.tmplayer.player.EngineOptions
 import com.tmplayer.player.ExternalPlay
@@ -267,24 +276,35 @@ internal fun DefaultPlayerSheet(
     }
 }
 
-/** Player engine: Automatic, ExoPlayer, and VLC where it is offered ([EngineAvailability]). */
+/**
+ * Player engine: Automatic, ExoPlayer, and VLC where it is offered ([EngineAvailability]). The row
+ * says which engine is recommended for this device and why (what Automatic would pick, the same
+ * decision the player makes), and the sheet marks that engine with the badge the first run's step uses.
+ */
 @Composable
 private fun EngineRow(settings: SettingsStore) {
     val s = LocalStrings.current
+    val context = LocalContext.current
     val scope = rememberCoroutineScope()
     val stored by settings.engineChoice.collectAsStateWithLifecycle(initialValue = EngineChoice.Automatic)
     var open by rememberSaveable { mutableStateOf(false) }
     val vlc = EngineAvailability.vlcOffered
+    val advice by produceState(initialValue = recommend(context, vlc, EngineHistory.None), vlc) {
+        val history = runCatching { settings.engineHistoryNow() }.getOrDefault(EngineHistory.None)
+        value = recommend(context, vlc, history)
+    }
+    val recommended = s.settingsEngineRecommendedShort(engine = s.adviceEngineName(advice.engine))
     ActionRow(
         title = s.settingsEngine,
-        subtitle = if (EngineOptions.storedButUnavailable(stored, vlc)) s.settingsEngineVlcUnavailable else s.engineLabel(stored),
+        subtitle = if (EngineOptions.storedButUnavailable(stored, vlc)) s.settingsEngineVlcUnavailable else "${s.engineLabel(stored)}. $recommended",
         icon = TmIcons.Play,
         onClick = { open = true },
     )
     if (open) {
         val focus = remember { FocusRequester() }
         val offered = EngineOptions.offered(vlc)
-        ChoiceSheet(title = s.settingsEngine, onDismiss = { open = false }, onClose = { open = false }) {
+        val badge = listOf(FormatFacts.Tag(FormatFacts.Kind.Codec, s.settingsEngineRecommended))
+        ChoiceSheet(title = s.settingsEngine, note = s.adviceLine(advice), onDismiss = { open = false }, onClose = { open = false }) {
             ChoiceList {
                 offered.forEach { engine ->
                     val selected = engine == stored
@@ -292,6 +312,7 @@ private fun EngineRow(settings: SettingsStore) {
                         title = s.engineLabel(engine),
                         detail = s.engineDetail(engine),
                         selected = selected,
+                        tags = if (engine.engine == advice.engine) badge else emptyList(),
                         modifier = if (selected || (engine == EngineChoice.Automatic && stored !in offered)) Modifier.focusRequester(focus) else Modifier,
                     ) {
                         scope.launch { settings.setEngineChoice(engine) }
@@ -303,6 +324,27 @@ private fun EngineRow(settings: SettingsStore) {
         }
     }
 }
+
+/** What Automatic would pick on this device now ([EngineAdvisor]): the one decision the player makes too. */
+private fun recommend(context: android.content.Context, vlcAvailable: Boolean, history: EngineHistory): EngineAdvice =
+    EngineAdvisor.recommend(
+        EngineInput(
+            choice = EngineChoice.Automatic,
+            device = EngineDevice.facts(),
+            history = history,
+            vlcAvailable = vlcAvailable,
+            vlcCrashes = EngineCrashWatch.crashes(context).count,
+        ),
+        light = LowEndProbe.isLowEnd(context),
+    )
+
+/** The engine a choice names, for the badge; Automatic names none. */
+private val EngineChoice.engine: PlayerEngine?
+    get() = when (this) {
+        EngineChoice.ExoPlayer -> PlayerEngine.ExoPlayer
+        EngineChoice.Vlc -> PlayerEngine.Vlc
+        EngineChoice.Automatic -> null
+    }
 
 private fun com.tmplayer.i18n.Strings.engineLabel(engine: EngineChoice): String = when (engine) {
     EngineChoice.Automatic -> settingsEngineAutomatic

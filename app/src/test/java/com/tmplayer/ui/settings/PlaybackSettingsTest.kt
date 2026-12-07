@@ -246,8 +246,12 @@ class PlaybackSettingsTest {
         show(touch = true)
         rule.onNodeWithText("Player engine").performClick()
         rule.waitForIdle()
-        // The row's own second line says Automatic too, so two nodes: the row and the sheet's line.
-        rule.onAllNodesWithText("Automatic").assertCountEquals(2)
+        // The row's own second line says Automatic and the recommended engine, so only the sheet's line is plain "Automatic".
+        rule.onAllNodesWithText("Automatic").assertCountEquals(1)
+        rule.onNodeWithText("Automatic. Recommended: ExoPlayer").assertExists()
+        // The sheet says what is recommended for this device and why, and marks that engine once.
+        rule.onNodeWithText("Recommended for this device: ExoPlayer. VLC is not available here, so ExoPlayer plays everything.").assertIsDisplayed()
+        rule.onAllNodesWithText(L.settingsEngineRecommended).assertCountEquals(1)
         rule.onNodeWithText("ExoPlayer").assertIsDisplayed()
         rule.onNodeWithText("VLC").assertDoesNotExist()
         rule.onNodeWithText("ExoPlayer").performClick()

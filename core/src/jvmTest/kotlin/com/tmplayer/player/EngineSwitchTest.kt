@@ -31,8 +31,9 @@ class EngineSwitchTest {
         assertEquals(EnginePick.Hardware, EnginePick.of(PlayerEngine.ExoPlayer, software = false))
         assertEquals(EnginePick.Software, EnginePick.of(PlayerEngine.ExoPlayer, software = true))
         assertEquals(EnginePick.Vlc, EnginePick.of(PlayerEngine.Vlc, software = true))
-        assertEquals("SW", EngineDecision(PlayerEngine.ExoPlayer, EngineReason.VideoPick, DecoderHint.Software).pick.chip)
-        assertEquals("HW", EngineDecision(PlayerEngine.ExoPlayer, EngineReason.Default).pick.chip)
+        assertEquals("EXO SW", EngineDecision(PlayerEngine.ExoPlayer, EngineReason.VideoPick, DecoderHint.Software).pick.chip)
+        assertEquals("EXO HW", EngineDecision(PlayerEngine.ExoPlayer, EngineReason.Default).pick.chip)
+        assertEquals("VLC", EngineDecision(PlayerEngine.Vlc, EngineReason.Default).pick.chip)
         assertEquals("MPV", EngineDecision(PlayerEngine.Mpv, EngineReason.VideoPick).pick.chip)
     }
 
