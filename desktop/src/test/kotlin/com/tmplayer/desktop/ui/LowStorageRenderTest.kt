@@ -44,6 +44,7 @@ import kotlinx.coroutines.GlobalScope
 import kotlinx.coroutines.async
 import kotlinx.coroutines.runBlocking
 import org.jetbrains.skia.EncodedImageFormat
+import com.tmplayer.desktop.assumeShots
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
@@ -185,6 +186,7 @@ class LowStorageRenderTest {
 
     @Test
     fun shots() {
+        assumeShots()
         for (keep in listOf(false, true)) {
             val name = if (keep) "keep" else "play"
             pending(keep) {
