@@ -102,6 +102,11 @@ test.describe('on a phone', () => {
         await results(page).first().click()
         await expect.poll(() => focusedId(page)).toBe('row-sign_out')
         await expect(page).toHaveURL(/\/settings$/)
+        // And the other words people search for (they were in settings-order.spec.ts, with Sign out): back up, language, a synced row.
+        for (const [query, name] of [['back up', /Back up/], ['language', /Language/], ['sync', /Sync across my devices/]] as const) {
+            await box(page).fill(query)
+            await expect(results(page).filter({ hasText: name }).first()).toBeVisible()
+        }
     })
 
     test('old page addresses land on Home and library, and an address can name a row on any page', async ({ page }) => {
@@ -115,6 +120,10 @@ test.describe('on a phone', () => {
         await page.goto('/settings/appearance#resume_sync')
         await expect(page).toHaveURL(/\/settings\/account#resume_sync$/)
         await expect.poll(() => focusedId(page)).toBe('row-resume_sync')
+        // The old Privacy and lock address lands on Account with Sync across my devices (it was in settings-order.spec.ts).
+        await page.goto('/settings/privacy')
+        await expect(page).toHaveURL(/\/settings\/account$/)
+        await expect(page.getByRole('switch', { name: /Sync across my devices/ })).toBeVisible()
         // An anchor that names nothing, or a hostile one, is ignored.
         await page.goto('/settings/storage#nope%ZZ')
         await expect(page.getByRole('heading', { name: 'Downloads and data', exact: true }).first()).toBeVisible()

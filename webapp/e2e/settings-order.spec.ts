@@ -1,6 +1,6 @@
 // WP-78: Settings lists its pages in the apps' order and by their names (Account, Playback, Subtitles and
 // audio, Downloads and data, Appearance and language, Home and library, Help, About); an old address
-// lands on the page that took the rows; a row that moved says "Moved to" at its old place for a release.
+// lands on the page that took the rows (the old Privacy address and the search words are in settings-find.spec.ts); a row that moved says "Moved to" at its old place for a release.
 import { expect, test, type Page } from '@playwright/test'
 
 const names = (page: Page) => page.locator('.set-list .set-card > a.set-row .set-title').allInnerTexts()
@@ -15,12 +15,6 @@ test('Language is the first thing on Appearance and language', async ({ page }) 
     await page.goto('/settings/appearance')
     const first = page.locator('.set-page .set-block-title, .set-bar ~ * .set-block-title').first()
     await expect(first).toHaveText(/Language/)
-})
-
-test('the old Privacy and lock address lands on Account with Sync across my devices', async ({ page }) => {
-    await page.goto('/settings/privacy')
-    await expect(page).toHaveURL(/\/settings\/account$/)
-    await expect(page.getByRole('switch', { name: /Sync across my devices/ })).toBeVisible()
 })
 
 test('Playback says where online subtitles went, and a press goes there', async ({ page }) => {
@@ -38,13 +32,4 @@ test('About says where What is new and the reports went, and Help holds them', a
     await page.goto('/settings/help')
     await expect(page.getByRole('link', { name: /What.s new|Changelog/ }).or(page.getByRole('button', { name: /What.s new|Report a problem/ })).first()).toBeVisible()
     await expect(page.locator('.moved-rows')).toHaveCount(0)
-})
-
-test('search still finds Sign out, Backup and Language, and a moved row by its words', async ({ page }) => {
-    await page.goto('/settings')
-    const box = page.getByRole('searchbox', { name: 'Search settings' })
-    for (const [query, name] of [['sign out', /Sign out/], ['back up', /Back up/], ['language', /Language/], ['sync', /Sync across my devices/]] as const) {
-        await box.fill(query)
-        await expect(page.locator('.set-results .set-row').filter({ hasText: name }).first()).toBeVisible()
-    }
 })
