@@ -259,6 +259,10 @@ class GarbageInputTest {
             survive("SupporterRecord v1", text) {
                 SupporterRecord.decode("v=1\nowned=$text\nconfirmed=$text")
             }
+            survive("SupporterRecord gave", text) {
+                val record = SupporterRecord.decode("v=1\nowned=0\nconfirmed=1\ngave=$text\nsince=$text")
+                if (record != null) check(record.sinceMs >= 0)
+            }
         }
         assertNoFailures()
     }

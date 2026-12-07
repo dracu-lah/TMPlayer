@@ -160,11 +160,12 @@ play, and the user generated content rules. A removal can also come without a st
   Build it with `-PtmPlay=true`: `BuildConfig.SUPPORT_LINKS` goes false, which removes the support
   window (Buy Me a Coffee and UPI cards), the Settings and About rows and the reminder (D1,
   `design/redesign/support-cards.md`). Amazon and F-Droid keep them: voluntary, unlock nothing.
-- **Don't sell anything but the one Supporter thank-you, and never let it hide Telegram's
+- **Don't sell anything but the Supporter thank-you, and never let it hide Telegram's
   sponsored messages** (T10b, 2026-12-05). Telegram's API terms 3.3: an app showing channels "may
   not interfere" with sponsored messages; the sponsored messages page says apps that do not show
-  them get disconnected. The Supporter product (`supporter`, one-time, Play Billing in the Play
-  build only) gives a thank-you and a badge, nothing else. The console steps, the Data safety
+  them get disconnected. The sponsor steps (`supporter_49` to `supporter_499`, consumable) and
+  the grandfathered `supporter` (Play Billing in the Play build only) give a thank-you and a
+  badge, nothing else. The console steps, the Data safety
   answers and the checklist are in [play-console-setup.md](play-console-setup.md).
 - **Don't submit without reviewer access.** The demo mode is found from the first screen and the
   steps are in "App access". Test it on a fresh install.

@@ -361,7 +361,7 @@ above 23, nextlib 0.16.0 (the FFmpeg patch needs a rebase) and mediamp 0.5.2 (it
   or `bundletool dump manifest --bundle app-release.aab`: the Play one has no
   `REQUEST_INSTALL_PACKAGES`, `targetSdkVersion` 36, and `com.android.vending.BILLING`; the
   GitHub or F-Droid APK has no `com.google.android.play` or `com.android.billingclient` class and
-  no BILLING permission (`StoreBillingFlavorTest` holds the manifest side). `scripts/check-16kb.sh app/build/outputs/bundle/release/app-release.aab`
+  no BILLING permission (`ManifestCrashGuardsTest` holds the manifest and source side). `scripts/check-16kb.sh app/build/outputs/bundle/release/app-release.aab`
   covers the native libraries of the bundle. The Play tests need no flag: `PlayStoreUpdatesTest`
   runs the real class against `FakeAppUpdateManager` in a normal `:app:testDebugUnitTest`.
 - **Local network permission (DLNA casting).** Verified 2026-11-15 against the Android developer

@@ -30,6 +30,18 @@ import com.tmplayer.data.Store
 import com.tmplayer.data.createStoreBilling
 import org.junit.Assert.assertSame
 import org.junit.Assume.assumeFalse
+import com.tmplayer.data.BillingPort
+import com.tmplayer.data.PortStoreBilling
+import com.tmplayer.data.ProductsAnswer
+import com.tmplayer.data.PurchasesAnswer
+import com.tmplayer.data.StorePurchase
+import com.tmplayer.data.SupporterBilling
+import com.tmplayer.data.SupporterRecord
+import com.tmplayer.data.SupporterRecordStore
+import com.tmplayer.data.SupporterStatus
+import kotlinx.coroutines.test.StandardTestDispatcher
+import kotlinx.coroutines.test.advanceUntilIdle
+import kotlinx.coroutines.test.runTest
 
 /**
  * Crashes Sentry saw that the merged manifest and the foreground services must keep ending.
@@ -231,5 +243,84 @@ class ManifestCrashGuardsTest {
             "",
         )
         assertEquals(PurchaseKind.Pending, PlayBillingPort.toStore(waiting).kind)
+    }
+
+    @Test
+    @Config(sdk = [34])
+    fun `the shipped sources outside Play's own folders name no billing class`() {
+        // src/play and src/playlib are the Play build's; every other build compiles main and noplay.
+        val shipped = listOf(File("src/main/java"), File("src/noplay/java"), File("src/fdroid"))
+            .filter { it.isDirectory }
+            .flatMap { dir -> dir.walk().filter { it.isFile && (it.extension == "kt" || it.extension == "java" || it.extension == "xml") }.toList() }
+        assertTrue("found the sources", shipped.size > 100)
+        val offenders = shipped.filter { file ->
+            val text = file.readText()
+            "com.android.billingclient" in text || "PlayBillingPort(" in text || "vending.BILLING" in text
+        }
+        assertTrue(offenders.toString(), offenders.isEmpty())
+    }
+
+    @Test
+    @Config(sdk = [34])
+    fun `a sponsor step purchase Play reports becomes ours`() {
+        val step = com.android.billingclient.api.Purchase(
+            """{"productIds":["supporter_199"],"purchaseState":0,"purchaseToken":"t199","acknowledged":true}""",
+            "",
+        )
+        val store = PlayBillingPort.toStore(step)
+        assertEquals(listOf("supporter_199"), store.products)
+        assertEquals("t199", store.token)
+        assertTrue(store.acknowledged)
+    }
+
+    /** A store in memory for the Play build's [PortStoreBilling], which every build's tests compile. */
+    private class MemoryPort : BillingPort {
+        val calls = mutableListOf<String>()
+        var heard: ((BillingCode, List<StorePurchase>) -> Unit)? = null
+        override suspend fun connect() = BillingCode.Ok
+        override suspend fun products(ids: List<String>) = ProductsAnswer(BillingCode.Ok, ids.associateWith { "price of $it" })
+        override suspend fun purchases() = PurchasesAnswer(BillingCode.Ok, emptyList())
+        override suspend fun acknowledge(token: String) = BillingCode.Ok.also { calls += "ack:$token" }
+        override suspend fun consume(token: String) = BillingCode.Ok.also { calls += "consume:$token" }
+        override fun launch(id: String) = BillingCode.Ok.also { calls += "launch:$id" }
+        override fun setListener(listener: (BillingCode, List<StorePurchase>) -> Unit) {
+            heard = listener
+        }
+    }
+
+    @Test
+    @Config(sdk = [34])
+    fun `the Play build's billing buys the chosen step, thanks, and consumes after the thank-you`() = runTest {
+        val port = MemoryPort()
+        val records = object : SupporterRecordStore {
+            var record: SupporterRecord? = null
+            override fun read() = record
+            override fun write(record: SupporterRecord) {
+                this.record = record
+            }
+        }
+        val logic = SupporterBilling(port, records, this, now = { 1_800_000_000_000L }, pause = { }, io = StandardTestDispatcher(testScheduler))
+        val billing = PortStoreBilling(logic) { }
+        try {
+            billing.start()
+            advanceUntilIdle()
+            assertEquals(SupporterBilling.STEPS, billing.state.value.steps.map { it.id })
+            assertEquals("price of supporter_99", billing.state.value.price)
+            billing.buy("supporter_199")
+            advanceUntilIdle()
+            assertEquals(listOf("launch:supporter_199"), port.calls)
+            port.heard?.invoke(BillingCode.Ok, listOf(StorePurchase(listOf("supporter_199"), PurchaseKind.Purchased, "t", false)))
+            advanceUntilIdle()
+            assertEquals(SupporterStatus.Supporter, billing.state.value.status)
+            assertEquals("t", billing.state.value.thanksToken)
+            assertFalse("consume:t" in port.calls)
+            billing.consumeAfterThanks("t")
+            advanceUntilIdle()
+            assertEquals(listOf("launch:supporter_199", "ack:t", "consume:t"), port.calls)
+            assertFalse(billing.state.value.thanks)
+            assertTrue(records.record?.gave == true)
+        } finally {
+            com.tmplayer.data.Entitlements.reset()
+        }
     }
 }

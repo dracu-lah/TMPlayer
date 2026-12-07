@@ -5,7 +5,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 
 /**
- * The one-time Supporter thank-you (T10b) as a store sells it. It locks nothing: every feature is
+ * The Supporter sponsor steps (T10b, S5) as a store sells them. It locks nothing: every feature is
  * free in every build, and a Supporter gets a thank-you and a badge ([Entitlements]).
  *
  * Only the Google Play build has a real one ([createStoreBilling] in `src/play`, Google Play
@@ -25,14 +25,20 @@ interface StoreBilling {
     /** The app came back to the front. */
     fun onResume()
 
-    /** "Say thanks": opens the store's own purchase sheet over [attach]'s activity. */
-    fun buy()
+    /**
+     * "Sponsor": opens the store's own purchase sheet for the sponsor step [productId] (one of
+     * [SupporterBilling.STEPS]) over [attach]'s activity.
+     */
+    fun buy(productId: String = SupporterBilling.DEFAULT_STEP)
 
     /** The row was pressed after a failure. */
     fun retry()
 
-    /** The thank-you screen closed. */
+    /** The thank-you screen closed: the purchase it thanked is consumed. */
     fun thanked()
+
+    /** The thank-you for the step purchase [token] ([SupporterUi.thanksToken]) was shown: it is consumed. */
+    fun consumeAfterThanks(token: String)
 
     /** The activity the store's sheet opens over, or null when it goes away. */
     fun attach(activity: Activity?)
@@ -44,9 +50,10 @@ object NoStoreBilling : StoreBilling {
     override val state: StateFlow<SupporterUi> = MutableStateFlow(SupporterUi())
     override fun start() = Unit
     override fun onResume() = Unit
-    override fun buy() = Unit
+    override fun buy(productId: String) = Unit
     override fun retry() = Unit
     override fun thanked() = Unit
+    override fun consumeAfterThanks(token: String) = Unit
     override fun attach(activity: Activity?) = Unit
 }
 
@@ -65,8 +72,8 @@ class PortStoreBilling(
         logic.refresh()
     }
 
-    override fun buy() {
-        logic.buy()
+    override fun buy(productId: String) {
+        logic.buy(productId)
     }
 
     override fun retry() {
@@ -74,5 +81,10 @@ class PortStoreBilling(
     }
 
     override fun thanked() = logic.thanked()
+
+    override fun consumeAfterThanks(token: String) {
+        logic.consumeAfterThanks(token)
+    }
+
     override fun attach(activity: Activity?) = attachTo(activity)
 }
