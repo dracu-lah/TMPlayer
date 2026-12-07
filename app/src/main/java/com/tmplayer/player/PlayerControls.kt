@@ -47,7 +47,7 @@ import com.tmplayer.ui.components.haptic
  * overflow menu, a centre cluster carrying the transport (previous episode, play or pause, next
  * episode), and an elapsed and total line over the bar. The bottom row keeps four buttons:
  * subtitles, audio, speed and rotate, and given the room (held sideways, a tablet) picture shape
- * after speed and the lock at the end ([fitRow]). The jumps are the double tap and the keys; picture
+ * after speed ([fitRow]); the lock sits at the centre of the right edge (HX104). The jumps are the double tap and the keys; picture
  * in picture, and whatever the row has no room for, sit in the overflow. A television shows none
  * of the phone pieces and keeps one row: subtitles, audio, speed, picture shape and More at the end. Play, pause, the jumps
  * and the episode steps are the remote's keys. What a television keeps of the centre is the play
@@ -82,7 +82,7 @@ class PlayerControls(
     private val onCopies: () -> Unit = {},
     /** The row's picture shape button: the next of Fit, Crop and Stretch. */
     private val onCycleShape: () -> Unit = {},
-    /** The phone row's lock, shown while the row has room for it. */
+    /** The phone's lock, on the right edge. */
     private val onLock: () -> Unit = {},
     /**
      * A tap on the phone's speed button: swaps between the last two speeds. Null, or returning
@@ -108,10 +108,8 @@ class PlayerControls(
     private val rotate: ImageButton = root.findViewById(R.id.control_rotate)
     private val shapeButton: ImageButton = root.findViewById(R.id.control_shape)
 
-    private val lockButton: ImageButton = root.findViewById(R.id.control_lock)
-
-    /** The lock in the phone's top bar, beside cast and More: shown while the row has no room for its own. */
-    private val topLockButton: ImageButton = root.findViewById(R.id.control_lock_top)
+    /** The lock, at the centre of the phone's right edge (HX104). Phone only; a television has it in More. */
+    private val lockButton: ImageButton = root.findViewById(R.id.control_lock_edge)
 
     /** The picture shape in the phone's top bar, shown while the row has no room for its own (T5). */
     private val topShapeButton: ImageButton = root.findViewById(R.id.control_shape_top)
@@ -136,7 +134,6 @@ class PlayerControls(
         root.findViewById<View>(R.id.control_speed) to root.findViewById(R.id.label_speed),
         root.findViewById<View>(R.id.control_shape) to root.findViewById(R.id.label_shape),
         root.findViewById<View>(R.id.control_rotate) to root.findViewById(R.id.label_rotate),
-        root.findViewById<View>(R.id.control_lock) to root.findViewById(R.id.label_lock),
     )
 
     /** The viewer's haptics setting (Settings, Playback gestures); the activity sets it with the other touch settings. */
@@ -387,7 +384,6 @@ class PlayerControls(
             holdFocus(shapeButton)
         }
         wire(lockButton) { onLock() }
-        wire(topLockButton) { onLock() }
         wire(topShapeButton) { onCycleShape() }
         if (!isTv) {
             for (button in listOf(shapeButton, topShapeButton)) {
@@ -746,7 +742,7 @@ class PlayerControls(
 
     /**
      * The phone's layout: the transport moves to the middle, the name to the top, and the bottom row
-     * is left with subtitles, audio, speed and rotate, plus picture shape and the lock when wide.
+     * is left with subtitles, audio, speed and rotate, plus picture shape when wide; the lock is on the right edge.
      */
     private fun setUpPhone(root: View) {
         listOf(tint, topBar, center, times).forEach { it.visibility = View.VISIBLE }
@@ -776,8 +772,8 @@ class PlayerControls(
     }
 
     /**
-     * True while the row carries picture shape and the lock. On a television always for picture
-     * shape (the lock stays first in More there, where a held OK undoes it); on a phone only when
+     * True while the row carries picture shape. On a television always (the lock stays first in
+     * More there, where a held OK undoes it); on a phone only when
      * the row is at least [WIDE_ROW_DP] across, which a phone held sideways or a tablet is and a
      * phone held upright is not. The overflow leaves out what the row shows, and offers what it
      * does not.
@@ -787,10 +783,9 @@ class PlayerControls(
 
     /** The shape button that is on screen, the row's or the top bar's: where the page of shapes anchors. */
     fun shapeAnchor(): View = if (topShapeButton.visibility == View.VISIBLE) topShapeButton else shapeButton
-    val lockOnRow: Boolean get() = slotOf(lockButton).visibility == View.VISIBLE
 
-    /** True while the lock sits in the top bar (a phone whose row is too narrow for it). */
-    val lockInTopBar: Boolean get() = topLockButton.visibility == View.VISIBLE
+    /** True while the lock shows on the right edge: on a phone or tablet, never on a television (HX104). */
+    val lockOnEdge: Boolean get() = lockButton.visibility == View.VISIBLE
 
     /** True while the picture shape sits in the top bar (an upright phone, T5). */
     val shapeInTopBar: Boolean get() = topShapeButton.visibility == View.VISIBLE
@@ -812,7 +807,7 @@ class PlayerControls(
     /**
      * Fits the phone's row to the room it has, giving up a little more at each step until what is
      * left fits: everything (only when the row is at least [WIDE_ROW_DP] across), then without
-     * picture shape and the lock, then Episodes as its glyph alone, then the copy as well, then
+     * picture shape, then Episodes as its glyph alone, then the copy as well, then
      * without speed. Words go before buttons. What leaves the row is still in More (the lock,
      * picture shape and speed always are), and a glyph alone keeps its name for TalkBack and a
      * long press. Upright with a series and a second copy, the pills had cut the round buttons
@@ -823,7 +818,7 @@ class PlayerControls(
     private fun fitRow() {
         if (isTv) {
             slotOf(shapeButton).visibility = View.VISIBLE
-            topLockButton.visibility = View.GONE
+            lockButton.visibility = View.GONE
             topShapeButton.visibility = View.GONE
             return
         }
@@ -835,9 +830,9 @@ class PlayerControls(
             giveUp(step)
             if (step == LAST_ROW_STEP || rowNeeds() <= room) break
         }
-        // The lock has one home at a time: the row's, or (when the row had to give it up) the top bar's.
-        topLockButton.visibility = if (slotOf(lockButton).visibility == View.VISIBLE) View.GONE else View.VISIBLE
-        // The same for the shape: one home at a time, the row's or the top bar's.
+        // The lock lives on the right edge whatever the row's width (HX104).
+        lockButton.visibility = View.VISIBLE
+        // The shape has one home at a time: the row's, or (when the row had to give it up) the top bar's.
         topShapeButton.visibility = if (slotOf(shapeButton).visibility == View.VISIBLE) View.GONE else View.VISIBLE
         // Measuring left each part at its natural size: the next pass sizes them for the row.
         row.requestLayout()
@@ -847,7 +842,6 @@ class PlayerControls(
     private fun giveUp(step: Int) {
         val extras = if (step == 0) View.VISIBLE else View.GONE
         slotOf(shapeButton).visibility = extras
-        slotOf(lockButton).visibility = extras
         slotOf(speedButton).visibility = if (step < 4) View.VISIBLE else View.GONE
         pillWords(episodesButton, L.episodesTitle, words = step < 2, spoken = null, alone = L.episodesTitle)
         pillWords(
@@ -995,8 +989,7 @@ class PlayerControls(
             R.id.control_audio to L.playerAudio,
             R.id.control_speed to L.playerPlaybackSpeed,
             R.id.control_rotate to L.playerScreenOrientation,
-            R.id.control_lock to L.playerLockScreen,
-            R.id.control_lock_top to L.playerLockScreen,
+            R.id.control_lock_edge to L.playerLockScreen,
             R.id.control_tv_more to L.commonMore,
             R.id.control_tv_previous_episode to L.playerPreviousEpisode,
             R.id.control_tv_next_episode to L.playerNextEpisode,
@@ -1011,7 +1004,6 @@ class PlayerControls(
             R.id.label_audio to L.playerLabelSound,
             R.id.label_speed to L.playerSpeed,
             R.id.label_rotate to L.playerLabelRotate,
-            R.id.label_lock to L.playerLabelLock,
         )
         for ((id, word) in words) root.findViewById<TextView>(id).text = word
     }

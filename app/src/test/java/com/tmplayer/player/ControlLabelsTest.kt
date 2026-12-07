@@ -153,9 +153,9 @@ class ControlLabelsTest {
 
     @Test
     @Config(sdk = [35], qualifiers = "w891dp-h411dp-land-night-xhdpi")
-    fun `phone held sideways carries the shape and the lock with their words`() {
+    fun `phone held sideways carries the shape with its word`() {
         val shown = render("labels-phone-sideways-1x.png", tv = false, labels = true)
-        assertWordsUnderTheirIcons(shown, phoneRow + listOf(R.id.control_shape to R.id.label_shape, R.id.control_lock to R.id.label_lock))
+        assertWordsUnderTheirIcons(shown, phoneRow + listOf(R.id.control_shape to R.id.label_shape))
         // The word under the shape button is the shape in force.
         assertEquals(VideoScaleLabels.fit, text(shown, R.id.label_shape).text.toString())
         shown.controls.setShape(VideoScale.Crop)
@@ -166,7 +166,7 @@ class ControlLabelsTest {
     @Config(sdk = [35], qualifiers = "w891dp-h411dp-land-night-xhdpi")
     fun `phone held sideways at twice the font`() {
         val shown = render("labels-phone-sideways-2x.png", tv = false, labels = true, fontScale = 2f)
-        assertWordsUnderTheirIcons(shown, phoneRow + listOf(R.id.control_shape to R.id.label_shape, R.id.control_lock to R.id.label_lock))
+        assertWordsUnderTheirIcons(shown, phoneRow + listOf(R.id.control_shape to R.id.label_shape))
     }
 
     @Test
@@ -197,7 +197,7 @@ class ControlLabelsTest {
     @Config(sdk = [35], qualifiers = "w411dp-h891dp-port-night-xhdpi")
     fun `after the third opening the icons are alone again, and the names stay for TalkBack and a long press`() {
         val shown = render("labels-phone-upright-off.png", tv = false, labels = false)
-        for (id in listOf(R.id.label_subtitles, R.id.label_audio, R.id.label_speed, R.id.label_rotate, R.id.label_shape, R.id.label_lock)) {
+        for (id in listOf(R.id.label_subtitles, R.id.label_audio, R.id.label_speed, R.id.label_rotate, R.id.label_shape)) {
             assertEquals(View.GONE, text(shown, id).visibility)
         }
         assertFalse(shown.controls.labelsShown)

@@ -120,6 +120,12 @@ Found while pinning the table (WP-69):
   takes its place, so the first key only brings the row back (PB2-03); with the row up the keys
   are the row's again, so Back puts the row down and the next Back leaves.
 
+- **An episode's hold on a show's page (HX108).** Held OK on an episode card opens its menu (Mark this
+  and earlier as watched, Mark following as watched, each with its episode count); the first line takes
+  the remote, Down reaches the next, and OK on a line asks "Mark N episodes as watched?" before it marks
+  (a remote cannot reach an Undo line). Plain OK still plays; Cancel and Back close. Pinned by
+  `EpisodeMarksMenuTest` (app). A show with nothing to mark (one episode, or all watched) opens nothing.
+
 - **Options without a Menu key (WP-14).** A video tile and a History row keep Menu, Info and a held OK
   for their options (`Holdable.kt`) and OK plays at once. A remote with none of those (Google TV)
   has the "Options for {name}" button in the video grid's header (beside Sort, hidden until a tile
@@ -133,6 +139,14 @@ Found while pinning the table (WP-69):
   (`MediaGridScreen`): it does not scroll a web grid first, since the card menu carries its video.
   Home, search results and list tiles have no tip and no pill: they rely on Menu or a held OK (and
   the details page's row), so a Google TV remote reaches their options from the video's page.
+
+- **The end screen (HX107).** After the last video, or a single one, with no next episode to play
+  by itself, the shared `PlayerEndScreen` (`PlayerEndHost` over the status sheet) takes the keys, no
+  key is bound for it: focus starts on Replay, Left and Right move between Replay and Back and along a
+  row, Down from either goes to the first card of the first row (and to a "Next: episode" button first
+  when Autoplay next is off), Up and Down walk the rows, OK plays or replays, Back leaves to where the
+  player was opened from (`leaveByBack`), and the content scrolls to the focused card. Pinned by
+  `PlayerEndHostTest` (TV) and the desktop `PlayerEndScreenTest`.
 
 ## Who may claim a key today
 

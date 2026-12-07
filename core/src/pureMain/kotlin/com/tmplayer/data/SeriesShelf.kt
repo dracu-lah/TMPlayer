@@ -810,9 +810,13 @@ object SeriesShelf {
                 val (apart, rest) = copies.partition { separate(it.item) }
                 val rows = SameVideo.videosOf(rest.map { it.item to it.name }, dated = true, durationOf).map { it.members } +
                     apart.map { listOf(it.item) }
-                rows.filter { it.isNotEmpty() }.map { members ->
+                val kept = rows.filter { it.isNotEmpty() }
+                kept.map { members ->
                     val sorted = members.sortedWith(compareByDescending<MediaItem> { it.date }.thenBy { it.messageId })
-                    SeriesEpisode(sorted.first(), number.first, number.second, sorted, part = number.third)
+                    // "S01E05 Part 1" and "Part 2" are rows of their own (HX99), in their order, the
+                    // way "E05a" and "E05b" are. A lone file keeps its plain number.
+                    val part = number.third.takeIf { it != 0 || kept.size < 2 } ?: (SameVideo.partMark(sorted.first()) ?: 0)
+                    SeriesEpisode(sorted.first(), number.first, number.second, sorted, part = part)
                 }
             }
             .let { rows -> withMultiEpisodeFiles(rows, files, defaultSeason) }

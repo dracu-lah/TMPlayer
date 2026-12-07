@@ -526,7 +526,7 @@ class PlayerExtrasRenderTest {
     fun rowPhoneSideways() {
         val controls = row(tv = false, name = "extras-row-phone-land.png")
         assertTrue("picture shape on the row", controls.shapeOnRow)
-        assertTrue("the lock on the row", controls.lockOnRow)
+        assertTrue("the lock on the right edge", controls.lockOnEdge)
         assertTrue("the round buttons fit beside the pills", controls.rowFits)
     }
 
@@ -540,8 +540,8 @@ class PlayerExtrasRenderTest {
     @Config(sdk = [35], qualifiers = "w411dp-h891dp-port-night-xhdpi")
     fun rowPhoneUpright() {
         val controls = row(tv = false, name = "extras-row-phone-port.png")
-        // Upright the row has no room: both stay in the overflow, which then offers picture shape.
-        assertTrue(!controls.shapeOnRow && !controls.lockOnRow)
+        // Upright the row has no room for picture shape: it stays in the overflow. The lock keeps its edge.
+        assertTrue(!controls.shapeOnRow && controls.lockOnEdge)
         assertTrue("the round buttons fit beside the pills", controls.rowFits)
     }
 
@@ -565,7 +565,7 @@ class PlayerExtrasRenderTest {
     fun rowTelevisionOnShape() {
         val controls = row(tv = true, name = "extras-row-tv-shape.png", focus = R.id.control_shape, shape = VideoScale.Stretch)
         assertTrue(controls.shapeOnRow)
-        assertTrue("the television keeps its lock in More", !controls.lockOnRow)
+        assertTrue("the television keeps its lock in More", !controls.lockOnEdge)
     }
 
     @Test

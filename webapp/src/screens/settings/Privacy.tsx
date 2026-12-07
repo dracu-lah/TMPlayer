@@ -1,8 +1,8 @@
-import { Show } from 'solid-js'
-import { CloudSyncIcon, Delete02Icon } from '@hugeicons/core-free-icons'
-import { t } from '../../i18n'
+import { onMount, Show } from 'solid-js'
+import { Clock01Icon, CloudSyncIcon, Delete02Icon } from '@hugeicons/core-free-icons'
+import { language, t } from '../../i18n'
 import { askConfirm } from '../../ui/Confirm'
-import { setSyncOn, statusLine, syncHasFile, syncNow, syncOn, syncRunning, syncStatus, turnOffAndDelete } from '../../sync'
+import { backupFresh, refreshBackup, restoreBefore, setSyncOn, statusLine, syncAction, syncBackupAt, syncHasFile, syncNow, syncOn, syncRunning, syncStatus, turnOffAndDelete } from '../../sync'
 import { showToast, type ToastKind } from '../../ui/Toast'
 import { ActionRow, ToggleRow } from '../../ui/SettingsParts'
 
@@ -43,6 +43,13 @@ export function Privacy() {
     const unreadable = () => syncStatus()?.kind === 'unreadable'
     // The last run failed: the same button says Try again beside the line that says why (LS-31).
     const failed = () => !syncRunning() && syncStatus()?.kind === 'failed'
+    // The copy from before a destructive answer (HX96 review): put back through a sync, adding only.
+    onMount(refreshBackup)
+    const backupWhen = () => new Intl.DateTimeFormat(language(), { dateStyle: 'medium', timeStyle: 'short' }).format(syncBackupAt())
+    const restore = () => {
+        say(t('syncplace.conflict_restored'))
+        void restoreBefore()
+    }
     return (
         <>
             <div class="set-card">
@@ -53,12 +60,15 @@ export function Privacy() {
                         <div class="sync-buttons">
                             <Show
                                 when={unreadable()}
-                                fallback={<button type="button" class="outline-button" disabled={syncRunning()} onClick={() => void syncNow()}>{failed() ? t('common.try_again') : t('settings.resume_sync_now')}</button>}
+                                fallback={<button type="button" class="outline-button" disabled={syncRunning()} onClick={() => void syncNow({ manual: true })}>{failed() ? t('common.try_again') : syncAction()}</button>}
                             >
                                 <button type="button" class="outline-button" disabled={syncRunning()} onClick={() => void replaced()}>{t('settings.resume_sync_replace')}</button>
                             </Show>
                         </div>
                     </div>
+                </Show>
+                <Show when={syncOn() && backupFresh(syncBackupAt())}>
+                    <ActionRow row="sync_restore_before" icon={Clock01Icon} title={t('syncplace.conflict_restore')} subtitle={t('syncplace.conflict_restore_detail', { time: backupWhen() })} onClick={() => !syncRunning() && restore()} />
                 </Show>
                 <Show when={syncOn() || syncHasFile()}>
                     <ActionRow row="resume_sync_delete" icon={Delete02Icon} title={t('settings.resume_sync_delete')} subtitle={t('settings.resume_sync_delete_detail')} onClick={() => void erased()} />

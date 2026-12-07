@@ -89,6 +89,23 @@ fun continueCardTitle(item: MediaItem, s: Messages): String {
     return listOfNotNull(words.label, words.title.ifBlank { null }).joinToString("  ·  ")
 }
 
+/** What a Continue watching card writes: [title] under the picture and, for an episode, [line] ("S2 E4") above its facts. */
+class ContinueLines(val title: String, val line: String?)
+
+/**
+ * The words of a Home Continue watching card (HX109): an episode is a card for its show, the show's
+ * name as the title and "S2 E4" as the line (the card stands for the show, whichever episode it is
+ * on); a film, a lesson or any other video keeps [continueCardTitle] and has no line.
+ */
+fun continueLines(item: MediaItem, s: Messages): ContinueLines {
+    val words = ContinueWords.of(item, s)
+    return if (words.isEpisode) ContinueLines(words.title, words.label) else ContinueLines(continueCardTitle(item, s), null)
+}
+
+/** [ContinueLines.line] and the card's facts as one line: "S2 E4  ·  Shows  ·  1080p". */
+fun continueFactsLine(lines: ContinueLines, facts: String): String =
+    listOfNotNull(lines.line, facts.ifBlank { null }).joinToString("  ·  ")
+
 /**
  * The clean name a list row or a hold menu gives a video, the same the rest of the app shows for
  * it ([continueCardTitle]): "Michael" rather than "Michael.2026.480p.AMZN.WEB-DL.DUAL.AAC2.0.H.264-x.mkv",
@@ -112,7 +129,7 @@ fun fileNameLine(item: MediaItem, name: String): String? {
 }
 
 /** What a continue card says of its video: "S1 E3", "Part 4" or nothing, then the name. */
-internal class ContinueWords(val label: String?, val title: String) {
+internal class ContinueWords(val label: String?, val title: String, val isEpisode: Boolean = false) {
     companion object {
         fun of(item: MediaItem, s: Messages): ContinueWords {
             val parsed = SeriesShelf.episodeOf(item)
@@ -122,7 +139,7 @@ internal class ContinueWords(val label: String?, val title: String) {
             if (episode != null) {
                 val name = parsed.title.ifBlank { SeriesShelf.tileTitle(item) }
                 // A file named by its episode alone ("Episode 1") is not given the label twice.
-                return if (name.isBlank() || episode.startsWith(name, ignoreCase = true)) ContinueWords(null, episode) else ContinueWords(episode, name)
+                return if (name.isBlank() || episode.startsWith(name, ignoreCase = true)) ContinueWords(null, episode, isEpisode = true) else ContinueWords(episode, name, isEpisode = true)
             }
             val lesson = LessonSteps.lessonOf(item)
             if (lesson != null) return ContinueWords(lesson.code, readable(lesson.course).ifBlank { SeriesShelf.tileTitle(item) })

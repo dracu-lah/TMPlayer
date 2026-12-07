@@ -1,5 +1,7 @@
 package com.tmplayer.desktop.player
 
+import com.tmplayer.player.HoldRail
+import com.tmplayer.player.TouchPrefs
 import com.tmplayer.ui.browse.copyHeading
 import com.tmplayer.ui.browse.copyDetail
 import com.tmplayer.data.copyQuality
@@ -44,6 +46,7 @@ import androidx.compose.foundation.hoverable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsHoveredAsState
 import androidx.compose.foundation.interaction.collectIsPressedAsState
+import androidx.compose.foundation.layout.absolutePadding
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxScope
@@ -322,8 +325,9 @@ private val BookmarkColor = Color(0xE6FFFFFF)
 /**
  * The picture itself as a click target (B2.3): a single click plays or pauses 300 ms after the
  * button comes up, so a double click (fullscreen) does not flicker the picture first; holding the
- * left button down past [HOLD_MS] plays fast until it is let go ([onHold], the phone's "Hold to
- * speed up"), and is no click; right click opens the More options panel; the mouse's back button
+ * left button down past [HoldRail.ARM_MOUSE_MS] plays fast until it is let go ([onHold], the
+ * phone's "Hold to speed up"), and moving it up or down meanwhile steps the speed rail
+ * ([onHoldSlide]); a hold is no click; right click opens the More options panel; the mouse's back button
  * goes back. While the picture is zoomed ([canPan]) a left drag past the touch slop moves it
  * ([onPan]) and is neither a click nor a hold; a press that stays put still clicks, holds and
  * double clicks as ever.
@@ -337,6 +341,8 @@ internal fun BoxScope.VideoGestures(
     scope: CoroutineScope,
     /** True as a hold starts, false as it ends. */
     onHold: (Boolean) -> Unit = {},
+    /** While a hold is down: how far the pointer is above where the hold began, in dp (the speed rail). */
+    onHoldSlide: (Float) -> Unit = {},
     /** Whether a drag moves the picture now: only while it is zoomed. */
     canPan: () -> Boolean = { false },
     /** A drag's step on the zoomed picture, in pixels. */
@@ -349,6 +355,7 @@ internal fun BoxScope.VideoGestures(
     val right by rememberUpdatedState(onRightClick)
     val back by rememberUpdatedState(onMouseBack)
     val hold by rememberUpdatedState(onHold)
+    val holdSlide by rememberUpdatedState(onHoldSlide)
     var pending by remember { mutableStateOf<Job?>(null) }
     Box(
         Modifier.matchParentSize().testTag("video").pointerInput(Unit) {
@@ -364,12 +371,21 @@ internal fun BoxScope.VideoGestures(
                 var pressedAt = Offset.Zero
                 var lastAt = Offset.Zero
                 var dragging = false
+                // Where the pointer is now, and where it was when the hold began (the rail's zero).
+                var pointerAt = Offset.Zero
+                var holdFrom = Offset.Zero
                 while (true) {
                     val event = awaitPointerEvent()
                     when (event.type) {
                         PointerEventType.Move -> {
-                            if (!down || holding || doubled || !event.buttons.isPrimaryPressed) continue
                             val at = event.changes.firstOrNull()?.position ?: continue
+                            pointerAt = at
+                            if (down && holding && event.buttons.isPrimaryPressed) {
+                                holdSlide((holdFrom.y - at.y) / density)
+                                event.changes.forEach { it.consume() }
+                                continue
+                            }
+                            if (!down || holding || doubled || !event.buttons.isPrimaryPressed) continue
                             if (!dragging) {
                                 if (!panNow() || (at - pressedAt).getDistance() < viewConfiguration.touchSlop) continue
                                 dragging = true
@@ -388,6 +404,7 @@ internal fun BoxScope.VideoGestures(
                                 event.buttons.isPrimaryPressed && !down -> {
                                     down = true
                                     pressedAt = at
+                                    pointerAt = at
                                     dragging = false
                                     val waiting = pending
                                     if (waiting != null && waiting.isActive) {
@@ -397,8 +414,9 @@ internal fun BoxScope.VideoGestures(
                                         double()
                                     } else {
                                         holdTimer = scope.launch {
-                                            delay(HOLD_MS)
+                                            delay(HoldRail.ARM_MOUSE_MS)
                                             holding = true
+                                            holdFrom = pointerAt
                                             hold(true)
                                         }
                                     }
@@ -447,8 +465,6 @@ internal fun doubleClickMs(read: () -> Any? = { java.awt.Toolkit.getDefaultToolk
 private const val DOUBLE_CLICK_MS = 300L
 private val DOUBLE_CLICK_WAIT_MS: Long by lazy { doubleClickMs() }
 
-/** How long the left button stays down before a press is a hold rather than a click. */
-private const val HOLD_MS = 500L
 
 @OptIn(ExperimentalComposeUiApi::class)
 @Composable
@@ -1595,8 +1611,10 @@ internal fun BoxScope.FeedbackLayer(
     chip: String?,
     volumeWarn: VolumeWarnLine? = null,
     onVolumeWarnDone: () -> Unit = {},
+    holdStep: Float? = null,
 ) {
     val s = LocalStrings.current
+    if (holdStep != null) HoldRailColumn(holdStep)
     if (spinner) {
         CircularProgressIndicator(Modifier.align(Alignment.Center).size(48.dp), color = Color.White, strokeWidth = 3.dp)
     }
@@ -1715,6 +1733,37 @@ internal fun BoxScope.VolumeWarningLine(line: VolumeWarnLine, text: String, onDo
         Icon(TmIcons.Warning, null, tint = VolumeYellow, modifier = Modifier.size(18.dp))
         Spacer(Modifier.width(8.dp))
         Text(text, color = Color.White, fontSize = 14.sp, fontWeight = FontWeight.Medium)
+    }
+}
+
+/** The right edge, centred, whichever way the text runs: the phone's and the web's rail are fixed right too. */
+internal val RightCentre = Alignment { size, space, _ ->
+    androidx.compose.ui.unit.IntOffset(space.width - size.width, (space.height - size.height) / 2)
+}
+
+/**
+ * The hold's speed rail at the right of the picture (HX105), as on the phone: fastest at the top,
+ * the step the hold plays at lit and the others dim. Moving the held pointer up or down steps it.
+ * Right in a right-to-left language as well.
+ */
+@Composable
+private fun BoxScope.HoldRailColumn(current: Float) {
+    Column(
+        Modifier.align(RightCentre).absolutePadding(right = 40.dp).clip(RoundedCornerShape(22.dp)).background(PlayerTonal)
+            .padding(horizontal = 6.dp, vertical = 8.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+    ) {
+        HoldRail.SPEEDS.asReversed().forEach { step ->
+            val lit = step == current
+            Box(Modifier.size(width = 52.dp, height = 40.dp), contentAlignment = Alignment.Center) {
+                Text(
+                    TouchPrefs.holdLabel(step),
+                    color = Color.White.copy(alpha = if (lit) 1f else 0.45f),
+                    fontSize = 15.sp,
+                    fontWeight = if (lit) FontWeight.Bold else FontWeight.Normal,
+                )
+            }
+        }
     }
 }
 
@@ -2034,9 +2083,18 @@ internal fun BoxScope.StatusSheet(
     onFreeUpSpace: (() -> Unit)? = null,
     /** What to call the episode a countdown or "Still watching?" offers: see [labelFor]. */
     nextLabel: (MediaItem) -> String = { Episodes().labelFor(it) },
+    /** The screen after the last video (HX107): shown for [Phase.Finished] when given. */
+    end: com.tmplayer.ui.player.PlayerEndState? = null,
+    onPlayOther: (MediaItem) -> Unit = {},
 ) {
     val s = LocalStrings.current
     if (phase == Phase.Playing || phase is Phase.Loading) return
+    if (phase == Phase.Finished && end != null) {
+        Box(Modifier.matchParentSize().swallowClicks()) {
+            com.tmplayer.ui.player.PlayerEndScreen(end, com.tmplayer.ui.player.PlayerEndActions(onWatchAgain, onBack, onPlayOther))
+        }
+        return
+    }
     Box(Modifier.matchParentSize().background(Color(0xCC000000)).swallowClicks(), contentAlignment = Alignment.Center) {
         Column(Modifier.widthIn(max = 520.dp).padding(24.dp), horizontalAlignment = Alignment.CenterHorizontally) {
             Text(title, color = Color.White, fontSize = 22.sp, fontWeight = FontWeight.SemiBold, textAlign = TextAlign.Center, maxLines = 2, overflow = TextOverflow.Ellipsis)

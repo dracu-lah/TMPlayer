@@ -109,10 +109,12 @@ object AccountDirs {
 
     /**
      * Deletes a removed profile's database and files folders, and its downloads folder only when
-     * it is empty: downloads are the viewer's files, deleted only when Sign out was asked to.
+     * it is empty: downloads are the viewer's files, deleted only when Sign out was asked to. The
+     * viewer's own API pair beside the database goes with it (HX112), adopted profile or not.
      */
     fun wipe(paths: Paths) {
         val _ = runCatching { deleteTree(paths.databaseDir) }
+        ApiPairStore.forget(paths.databaseDir)
         val _ = runCatching { deleteTree(paths.filesDir) }
         val _ = runCatching { paths.downloadsDir.takeIf { it.isDirectory && it.list().isNullOrEmpty() }?.delete() }
     }
@@ -120,6 +122,16 @@ object AccountDirs {
     /** True when [paths]' database and files folders hold nothing (or are gone): a wipe that took. */
     fun isEmpty(paths: Paths): Boolean = listOf(paths.databaseDir, paths.filesDir).all { dir ->
         runCatching { !dir.exists() || dir.list().isNullOrEmpty() }.getOrDefault(false)
+    }
+
+    /**
+     * Empties a profile's TDLib database and files folders and makes them again, for a new database
+     * in the same place (HX112's start over). Downloads stay. True when both folders are back.
+     */
+    fun clearTdlib(paths: Paths): Boolean {
+        runCatching { deleteTree(paths.databaseDir) }
+        runCatching { deleteTree(paths.filesDir) }
+        return make(paths)
     }
 
     /** Bytes under [dir], counted without following anything outside it; 0 when unreadable. */

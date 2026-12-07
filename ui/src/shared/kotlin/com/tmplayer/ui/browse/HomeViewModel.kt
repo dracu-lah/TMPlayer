@@ -321,6 +321,30 @@ class HomeViewModel(
     var rowsSettled: Boolean by androidx.compose.runtime.mutableStateOf(false)
         internal set
 
+    /**
+     * What Home may draw for [shown], the rows the page has in hand (HX113). [rowsSettled] flips
+     * in the frame the rows are built, but the shell hands them on a frame later
+     * ([com.tmplayer.ShellHomeRows]), so for a frame or two "settled" met the old, empty rows and
+     * the first run's card flashed over a full Home. [HomeLoad.Loading] holds the skeleton until
+     * the rows the page holds are the ones that were built.
+     */
+    fun loadState(shown: List<HomeRow>): HomeLoad {
+        val state = when {
+            shown.isNotEmpty() -> HomeLoad.Rows
+            !rowsSettled -> HomeLoad.Loading
+            // Rows are built but not handed to the page yet. The skeleton belongs to the very first
+            // load only: a page that already answered Empty keeps the card for the frame it takes
+            // the rows, so a first video added later goes Empty to Rows with no skeleton between.
+            lastRows.isNotEmpty() -> if (answeredEmpty) HomeLoad.Empty else HomeLoad.Loading
+            else -> HomeLoad.Empty
+        }
+        answeredEmpty = state == HomeLoad.Empty
+        return state
+    }
+
+    /** True when the last [loadState] answered [HomeLoad.Empty]: Loading is held back after that. */
+    private var answeredEmpty = false
+
     private val _loaded = MutableStateFlow<Map<Long, List<MediaItem>>>(emptyMap())
 
     /** Each starred chat's videos, once fetched. A chat missing here has not answered yet. */
@@ -1546,3 +1570,19 @@ private const val PREFETCH_PER_ROW = 4
 
 /** Lookups ahead at once, under the tiles' own: TMDB's spacing is shared with them. */
 private const val PREFETCH_PARALLEL = 2
+
+/** Home's first load as the page sees it: the skeleton, rows, or really nothing to show (HX113). */
+enum class HomeLoad {
+    /** Not answered yet, or built but not handed to the page yet: the skeleton stays. */
+    Loading,
+
+    /** Answered with nothing: the first run's card may show. */
+    Empty,
+
+    /** There are rows to draw. */
+    Rows,
+    ;
+
+    /** True once an empty page means "nothing to show" rather than "not here yet". */
+    val ready: Boolean get() = this != Loading
+}

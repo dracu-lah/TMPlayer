@@ -765,9 +765,13 @@ internal fun HomePane(
                                     val item = art[key] ?: remember(record) { record.toMediaItem() }
                                     val chat = record.chatTitle.ifEmpty { chatTitle(record.chatId) }
                                     val strings = LocalStrings.current
+                                    // Parsed once per card, not on each recomposition of the tile.
+                                    val lines = remember(item, strings) { continueLines(item, strings) }
+                                    val facts = telegramFacts(chat, item)
+                                    val factsLine = remember(lines, facts) { continueFactsLine(lines, facts) }
                                     VideoTile(
                                         // The name under the picture, then Telegram's facts; none on the picture.
-                                        title = remember(item, strings) { continueCardTitle(item, strings) },
+                                        title = lines.title,
                                         onClick = { onResume(record) },
                                         // The detail panel, as on every other tile here: it already
                                         // offers Resume, Start over and Mark watched for a video with
@@ -780,7 +784,7 @@ internal fun HomePane(
                                         modifier = Modifier.width(continueWidth(touch))
                                             .then(if (isFirst && record === row.records.first()) Modifier.focusRequester(first) else Modifier)
                                             .then(if (record === continueStandIn) Modifier.focusRequester(continueRefocus) else Modifier),
-                                        meta = { ink -> CaptionLine(telegramFacts(chat, item), ink) },
+                                        meta = { ink -> CaptionLine(factsLine, ink) },
                                     ) {
                                         ContinueCardArt(record, item, Modifier.fillMaxSize())
                                     }

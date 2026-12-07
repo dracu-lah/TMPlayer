@@ -26,6 +26,7 @@ import {
 } from './keep'
 import type { VideoItem } from '../tg/types'
 import { PlaySolid, PauseSolid, CopiesIcon, SPEEDS, SPEED_MIN, SPEED_MAX, HIDE_MS, HIDE_TV_MS, SIDE, WIDE_ROW, NOTE_MS, PEEK_MS, UNLOCK_PILL_MS, MAC, shapeIcon, shapeName, clock, speedLabel } from './chrome/parts'
+import { SPEEDS as RAIL_SPEEDS } from './holdRail'
 import type { Ctl, Sheet } from './chrome/types'
 import { SeekBar } from './chrome/SeekBar'
 import { DetailsSheet, StillSheet } from './chrome/Dialogs'
@@ -42,6 +43,7 @@ import { useSubtitles } from './chrome/useSubtitles'
 import { timed } from '../ui/timed'
 import { aboveLimit } from './volumeWarning'
 import { SeekStepper } from './seekStepper'
+import { EndScreen } from './EndScreen'
 import { FrameClock } from './frameStep'
 import { chatDetail, EpisodesPanel, msoneTarget, SpeedSheet, subtitleLine, VolumeControl } from './chrome/menus'
 
@@ -504,7 +506,8 @@ export function Chrome(props: { ctl: Ctl; children?: JSX.Element }) {
             clearSleep()
             return askStill('sleep_end')
         }
-        if (!next) return
+        // Nothing more to play: the end screen offers what to watch next (HX107).
+        if (!next) return setEndShown(true)
         setNextUp(true)
         if (!(autoplay() || c.playAll?.()) || nextHidden()) return
         if (watching.autoplayed >= AUTOPLAY_LIMIT) return askStill('autoplay')
@@ -522,9 +525,12 @@ export function Chrome(props: { ctl: Ctl; children?: JSX.Element }) {
         }
         flash(on ? t('player.repeat_video_on') : t('player.repeat_off'))
     }
-    // Anything the viewer does with the picture stops the countdown.
+    // Anything the viewer does with the picture stops the countdown, and takes the end screen off.
+    const [endShown, setEndShown] = createSignal(false)
     listen('seeking', stopCount)
     listen('play', stopCount)
+    listen('play', () => setEndShown(false))
+    listen('seeking', () => setEndShown(false))
 
     const { fullscreen, canFullscreen, canTurn, toggle: toggleFullscreen, rotate } = useFullscreen(c, phone, flash)
 
@@ -859,7 +865,15 @@ export function Chrome(props: { ctl: Ctl; children?: JSX.Element }) {
 
             {/* What a gesture or a key puts on the picture while it happens (PlayerFeedback). */}
             <Show when={hold()}>
-                <div class="pc-note hold" role="status">{speedLabel(2)}</div>
+                {(speed) => (
+                    <>
+                        <div class="pc-note hold" role="status">{speedLabel(speed())}</div>
+                        {/* The rail a held finger slides along (HX105): fastest at the top, the step it plays at lit. */}
+                        <div class="pc-rail" aria-hidden="true">
+                            <For each={[...RAIL_SPEEDS].reverse()}>{(step) => <span classList={{ on: step === speed() }}>{speedLabel(step)}</span>}</For>
+                        </div>
+                    </>
+                )}
             </Show>
             <Show when={note()}>{(n) => <div class={`pc-note ${n().side}`} role={n().quiet ? undefined : 'status'} aria-hidden={n().quiet ? 'true' : undefined}>{n().text}</div>}</Show>
             {/* Where a held seek key has got to, said to a screen reader at most every 800 ms (seekStepper.ANNOUNCE_MS). */}
@@ -942,6 +956,19 @@ export function Chrome(props: { ctl: Ctl; children?: JSX.Element }) {
                     <span>{t('player.resuming_from', { time: clock(c.resumedAt()!) })}</span>
                     <button type="button" onClick={() => (c.startOver(), setOffer(false))}>{t('player.start_over')}</button>
                 </div>
+            </Show>
+
+            <Show when={endShown() && !c.blocked()}>
+                <EndScreen
+                    item={c.item}
+                    info={info()}
+                    onReplay={() => {
+                        setEndShown(false)
+                        v.currentTime = 0
+                        v.play().catch(() => {})
+                    }}
+                    onBack={c.close}
+                />
             </Show>
 
             <Show when={nextUp() && !nextHidden() && info()?.next && !c.blocked()}>

@@ -169,6 +169,9 @@ data class OpenPrefs(
     val delays: SyncDelays = SyncDelays(),
     /** The exact tracks a resumed video was playing with, put back over the languages above. */
     val resume: com.tmplayer.data.ResumeState? = null,
+    /** HDR tone mapping and Video range (HX114); Automatic leaves mpv's own. */
+    val toneMapping: com.tmplayer.player.ToneMapChoice = com.tmplayer.player.ToneMapChoice.Auto,
+    val videoRange: com.tmplayer.player.RangeChoice = com.tmplayer.player.RangeChoice.Auto,
 ) {
     companion object {
         /** Hardware where mpv considers it safe, software otherwise; mpv also falls back per stream. */

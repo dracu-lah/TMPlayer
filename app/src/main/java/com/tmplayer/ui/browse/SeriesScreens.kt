@@ -103,6 +103,7 @@ internal fun SeriesMenuOpened(
         chatTitle = chatTitle,
         onMessage = { com.tmplayer.ui.components.showMessage(context, it) },
         onOpenChat = onOpenChat,
+        undoToast = com.tmplayer.ui.components.rememberActionToast().takeIf { isTouch() },
     )
     ShowMenu(whole, watch, actions, onDismiss = onDismiss, onOpen = onOpen)
 }
@@ -161,6 +162,7 @@ internal fun SeriesOpened(
         chatTitle = chatTitle.orEmpty(),
         onMessage = { com.tmplayer.ui.components.showMessage(context, it) },
         onOpenChat = onOpenChat,
+        undoToast = com.tmplayer.ui.components.rememberActionToast().takeIf { isTouch() },
     )
     val onlyMine by remember(settings) { settings.seriesOnlyMine }.collectAsStateWithLifecycle(initialValue = false)
     // Smart downloads (WP-84): on a phone or a tablet, where the runner runs ([KeepNextDownloads]);

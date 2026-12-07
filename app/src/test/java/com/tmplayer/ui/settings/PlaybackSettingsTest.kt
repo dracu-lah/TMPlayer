@@ -32,6 +32,8 @@ import com.tmplayer.player.EngineChoice
 import com.tmplayer.player.ExternalApp
 import com.tmplayer.player.InstalledPlayers
 import com.tmplayer.player.PlayerChoice
+import com.tmplayer.player.RangeChoice
+import com.tmplayer.player.ToneMapChoice
 import com.tmplayer.ui.DrainMainLooperRule
 import com.tmplayer.ui.theme.TmMaterialTheme
 import kotlinx.coroutines.runBlocking
@@ -219,6 +221,47 @@ class PlaybackSettingsTest {
         rule.onNode(row).performKeyInput { pressKey(Key.DirectionDown) }
         rule.waitForIdle()
         rule.onNode(hasText("Playback stats overlay") and hasClickAction()).assertIsFocused()
+    }
+
+    @Test
+    @Config(sdk = [35], qualifiers = "w960dp-h540dp-land-television-night-xhdpi")
+    fun `the picture rows start Automatic, follow the stats under the remote, and Right moves the choice`() {
+        runBlocking { settings.setPictureToneMapping(ToneMapChoice.Auto); settings.setPictureRange(RangeChoice.Auto) }
+        show(touch = false)
+        remoteWindow()
+        rule.onNode(hasText("Advanced") and hasClickAction()).requestFocus()
+        rule.onNode(hasText("Advanced") and hasClickAction()).performKeyInput { pressKey(Key.DirectionCenter) }
+        rule.waitForIdle()
+        rule.onNode(hasScrollAction()).performScrollToNode(hasText(L.settingsPictureRange))
+        // Automatic until chosen: how every build before this one played.
+        assertEquals(ToneMapChoice.Auto, runBlocking { settings.pictureToneMappingNow() })
+        val stats = hasText("Playback stats overlay") and hasClickAction()
+        rule.onNode(stats).requestFocus()
+        rule.onNode(stats).performKeyInput { pressKey(Key.DirectionDown) }
+        rule.waitForIdle()
+        val tone = hasText(L.settingsPictureTone) and hasClickAction()
+        rule.onNode(tone).assertIsFocused()
+        rule.onNode(tone).performKeyInput { pressKey(Key.DirectionRight) }
+        rule.waitForIdle()
+        rule.waitUntil(WRITE_MS) { runBlocking { settings.pictureToneMappingNow() } == ToneMapChoice.On }
+        // The press leaves the remote on the row, and Down reaches the range row under it.
+        rule.onNode(tone).assertIsFocused()
+        rule.onNode(tone).performKeyInput { pressKey(Key.DirectionDown) }
+        rule.waitForIdle()
+        rule.onNode(hasText(L.settingsPictureRange) and hasClickAction()).assertIsFocused()
+        assertEquals(RangeChoice.Auto, runBlocking { settings.pictureRangeNow() })
+    }
+
+    @Test
+    @Config(sdk = [35], qualifiers = "w411dp-h891dp-port-night-xhdpi")
+    fun `a phone has the picture rows too, under Advanced`() {
+        show(touch = true)
+        rule.onNodeWithText(L.settingsPictureTone).assertDoesNotExist()
+        rule.onNodeWithText("Advanced").performClick()
+        rule.waitForIdle()
+        rule.onNode(hasScrollAction()).performScrollToNode(hasText(L.settingsPictureRange))
+        rule.onNodeWithText(L.settingsPictureTone).assertExists()
+        rule.onNodeWithText(L.settingsPictureRange).assertIsDisplayed()
     }
 
     @Test

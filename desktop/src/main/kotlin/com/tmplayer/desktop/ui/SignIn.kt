@@ -778,6 +778,15 @@ private fun EmailCodePane(state: AuthState.EmailCode) {
 private fun FailedPane(state: AuthState.Failed) {
     val s = LocalStrings.current
     val scope = rememberCoroutineScope()
+    // The own API pair's file could not be read (HX112): enter the pair again or start over, never Try again.
+    if (state.apiPair == com.tmplayer.data.ApiPairTrouble.Damaged) {
+        com.tmplayer.ui.connect.ApiPairDamagedPane(
+            onEnterAgain = { com.tmplayer.ui.connect.ApiIdScreenState.open = true },
+            onStartOver = { Td.startOverApiPair() },
+        )
+        SendLogsActions()
+        return
+    }
     val left = rememberCountdown(state.waitSeconds, state)
     Heading(s.signinFailed, state.message)
     Button(onClick = { scope.launch { Td.restartSignIn() } }, enabled = left <= 0) {

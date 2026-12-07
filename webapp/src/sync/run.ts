@@ -8,9 +8,10 @@
 // alone and this device's lists are kept. More than one copy (two devices started at once) is read
 // and merged in, but only the apps put it right: they merge what the web does not read (the named
 // lists) before one message is left.
-import { MAX_READ_BYTES, apply, decode, droppedTotal, emptyDoc, encode, mergeCounting, sameLists, type SyncDoc } from './format.ts'
+import { MAX_READ_BYTES, apply, decode, droppedTotal, emptyDoc, encode, merge, mergeCounting, sameLists, type SyncDoc } from './format.ts'
 import { applyLocal, collect, earlyBase, nextBase, noBase, type Base, type Lists, type Writer } from './local.ts'
 import { floodSeconds, scrub } from './retry.ts'
+import { check, pullOnly, resolve, restored, snapshot, type Answer, type Choice, type Conflict } from './conflict.ts'
 
 /** What a sync keeps between runs. */
 export interface State {
@@ -22,6 +23,8 @@ export interface State {
     /** When a new file was last sent: another is not sent within RESEND_GUARD_MS (Telegram may not have shown it yet). */
     sentAt: number
     base: Base
+    /** The viewer's answer to the question, kept until the sync that applies it goes through (HX96 review). */
+    answer?: Answer | null
 }
 export const freshState = (): State => ({ on: false, account: 0, file: 0, sentAt: 0, base: noBase() })
 
@@ -35,6 +38,8 @@ export type Outcome =
     | { kind: 'waitingForFile' }
     | { kind: 'twoCopies' }
     | { kind: 'done'; received: number; wrote: boolean; dropped: number }
+    /** This browser and the file disagree on the main things: nothing taken in or written, the viewer is asked (HX96). */
+    | { kind: 'choose'; conflict: Conflict }
     /** `where` and `code` (the step and Telegram's own words) are for the log only; `floodWaitS` a flood wait the next try waits out. */
     | { kind: 'failed'; reason: string; where?: string; code?: string; floodWaitS?: number }
 
@@ -58,6 +63,8 @@ export interface Deps {
     appVersion: string
     /** The words the file's caption carries after its tag. */
     caption: string
+    /** This device's name as the file carries it (HX96); '' to leave it out. */
+    device?: string
     state: { get(): Promise<State>; set(patch: Partial<State>): Promise<void> }
     transport: Transport
     lists(): Promise<Lists>
@@ -66,14 +73,29 @@ export interface Deps {
     offline(): boolean
     /** A failure in plain words. */
     humanise(e: unknown): string
+    /**
+     * Where the copy taken before a destructive answer is kept (SyncAnswerBackup, HX96 review): both
+     * sides' main lists, put back by "Restore my lists from before". Absent keeps none.
+     */
+    backup?: { load(): Promise<SyncDoc | null>; save(doc: SyncDoc): Promise<void> }
 }
 
 /** A file sent within this long and not shown yet is waited for, never sent twice (ResumeSync.RESEND_GUARD_MS). */
 export const RESEND_GUARD_MS = 15 * 60 * 1000
 const FILE_TAG = '#TMPlayerSyncFile'
 
-/** [replace] writes this device's lists over a file that could not be read, which only the viewer asks for. */
-export async function runSync(d: Deps, o: { push?: boolean; replace?: boolean } = {}): Promise<Outcome> {
+/** What one run is asked to do. */
+export interface RunOptions {
+    push?: boolean
+    /** Writes this device's lists over a file that could not be read, which only the viewer asks for. */
+    replace?: boolean
+    /** The viewer's answer to the question; absent asks it when it applies. */
+    choice?: Choice
+    /** "Restore my lists from before": the copy taken before a destructive answer, put back. */
+    restore?: SyncDoc
+}
+
+export async function runSync(d: Deps, o: RunOptions = {}): Promise<Outcome> {
     const push = o.push ?? true
     const state = await d.state.get()
     if (!state.on) return { kind: 'off' }
@@ -102,10 +124,46 @@ export async function runSync(d: Deps, o: { push?: boolean; replace?: boolean } 
         }
         if (newest > 0) return { kind: 'tooNew', version: newest }
         if (unreadable && !o.replace) return { kind: 'unreadable' }
+        // The file as read, for telling whether the write below changes it.
+        const read = remote
+        // "Restore my lists from before" (HX96 review): the copy joins the file as if made now.
+        const putBack = o.restore && (o.restore.account === 0 || o.restore.account === d.account) ? o.restore : null
+        if (putBack) remote = merge(remote, restored(putBack, now), now)
 
         const lists = await d.lists()
         const local = collect(lists, state.base, remote, d.account, now, d.appVersion)
-        const { doc: merged, dropped } = mergeCounting(remote, local, now)
+        // While a question waits, what loses nothing still comes in: the newest of the entries both
+        // sides hold and the marks; no removal, no write, the base as it was (HX96 review).
+        const pullWhileAsked = async (): Promise<number> => {
+            const sides = pullOnly(local, remote)
+            const joined = merge(sides.remote, sides.local, now)
+            return (await applyLocal(apply(local, joined), d.writer)).changes
+        }
+        // An answer kept from a try that did not go through stands while the file is the one it
+        // answered; once another device has written it since, the question is asked again.
+        const kept = state.answer ?? null
+        const keptFits = kept && kept.fileAt === Math.max(0, read.updatedAt) ? kept : null
+        if (kept && !keptFits && !o.choice) await d.state.set({ answer: null })
+        const answer = o.choice ?? keptFits?.choice
+        // The main lists differ (HX96): nothing is taken away or written until the viewer says which to keep.
+        if (!answer && !putBack) {
+            const conflict = check(local, remote, state.base)
+            if (conflict) {
+                await pullWhileAsked()
+                return { kind: 'choose', conflict }
+            }
+        }
+        const destructive = answer === 'here' || answer === 'there'
+        // A pull alone never applies an answer that takes entries away: the next full sync does, with its copy first.
+        if (destructive && !push) return { kind: 'done', received: await pullWhileAsked(), wrote: false, dropped: 0 }
+        if (destructive && d.backup) {
+            // Both sides' main lists, kept before anything goes, by the first try of this answer only.
+            const answeredAt = keptFits?.answeredAt ?? now
+            const before = await d.backup.load().catch(() => null)
+            if (!before || before.updatedAt < answeredAt) await d.backup.save(snapshot(local, remote, now)).catch(() => {})
+        }
+        const sides = resolve(answer ?? 'merge', local, remote, now)
+        const { doc: merged, dropped } = mergeCounting(sides.remote, sides.local, now)
         const change = apply(local, merged)
         const applied = await applyLocal(change, d.writer)
         // The named lists the file holds (the apps' and other tabs'), joined into this device's.
@@ -116,9 +174,9 @@ export async function runSync(d: Deps, o: { push?: boolean; replace?: boolean } 
         const received = applied.changes
         if (!push) return { kind: 'done', received, wrote: false, dropped: 0 }
 
-        const encoded = await encode({ ...merged, account: d.account, updatedAt: now, appVersion: d.appVersion })
+        const encoded = await encode({ ...merged, account: d.account, updatedAt: now, appVersion: d.appVersion, ...(d.device ? { device: d.device } : {}) })
         // One copy is the apps' to tidy up; a file that reads and says what it said is not written again.
-        const changed = found.length === 0 || unreadable || !sameLists(remote, encoded.doc)
+        const changed = found.length === 0 || unreadable || !sameLists(read, encoded.doc)
         const caption = `${FILE_TAG}\n${d.caption}`
         let wrote = false
         // The switch may have been turned off (or the file deleted) since this sync began: nothing is written then.
@@ -155,8 +213,8 @@ export async function runSync(d: Deps, o: { push?: boolean; replace?: boolean } 
             await d.state.set({ file: found[0].id })
             wrote = true
         }
-        // What this device held as the file was read, as changed by the file.
-        await d.state.set({ base: nextBase(local, change, applied.resumed, now), account: d.account })
+        // What this device held as the file was read, as changed by the file; the answer kept for a retry has done its work.
+        await d.state.set({ base: nextBase(local, change, applied.resumed, now), account: d.account, ...(kept ? { answer: null } : {}) })
         return { kind: 'done', received, wrote, dropped: droppedTotal(dropped) + droppedTotal(encoded.dropped) }
     } catch (e) {
         if (d.offline()) return { kind: 'noConnection' }
@@ -178,5 +236,16 @@ export function parseState(saved: unknown): State | null {
         file: typeof s.file === 'number' ? s.file : fresh.file,
         sentAt: typeof s.sentAt === 'number' ? s.sentAt : fresh.sentAt,
         base: { resumeKeys: keys(s.base?.resumeKeys), favourites: nums(s.base?.favourites), at: typeof s.base?.at === 'number' ? s.base.at : 0 },
+        answer: parseAnswer(s.answer),
     }
+}
+
+/** A kept answer, or null for anything that is not one this build wrote. */
+export function parseAnswer(v: unknown): Answer | null {
+    if (!v || typeof v !== 'object') return null
+    const a = v as Partial<Answer>
+    if (a.choice !== 'merge' && a.choice !== 'here' && a.choice !== 'there') return null
+    const time = (n: unknown) => typeof n === 'number' && Number.isFinite(n) && n >= 0
+    if (!time(a.fileAt) || !time(a.answeredAt)) return null
+    return { choice: a.choice, fileAt: a.fileAt as number, answeredAt: a.answeredAt as number }
 }

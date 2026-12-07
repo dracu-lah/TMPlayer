@@ -98,9 +98,15 @@ export async function read<T>(key: string): Promise<T | undefined> {
  * device does not bring it back. Written for the viewer's own removals only: `quiet` is for what a
  * sync itself applies.
  */
-const TOMBS = { watched: 'xw', later: 'xl', fix: 'xfix', title: 'xtitle' } as const
-const TOMB = /^(watched|later|fix|title):(-?\d+):(\d+)$/
+// A place (`xr:`) and a star (`xs:`) are noted too (HX96 review): the sync tells their removal from
+// the last sync's base, and the note is when it was made, so it is not forgotten after 90 days of
+// a device being away.
+const TOMBS = { watched: 'xw', later: 'xl', fix: 'xfix', title: 'xtitle', resume: 'xr' } as const
+const TOMB = /^(watched|later|fix|title|resume):(-?\d+):(\d+)$/
+const STAR_TOMB = /^star:(-?\d+)$/
 function tombOf(key: string): string | null {
+    const star = STAR_TOMB.exec(key)
+    if (star) return `xs:${star[1]}`
     const m = TOMB.exec(key)
     return m ? `${TOMBS[m[1] as keyof typeof TOMBS]}:${m[2]}_${tdlibMessageId(Number(m[3]))}` : null
 }

@@ -45,6 +45,12 @@ data class SyncStatus(
         Unreadable("unreadable"),
         TooNew("newer"),
         OtherAccount("account"),
+
+        /**
+         * This device's lists and the file differ on the main things (HX96): nothing was taken in or
+         * written, and the viewer is asked which to keep ([SyncConflict]).
+         */
+        Choose("choose"),
         ;
 
         companion object {
@@ -113,6 +119,7 @@ object SyncWords {
                 if (status.dropped > 0) done + " " + L.settingsResumeSyncDropped(status.dropped) else done
             }
             SyncStatus.Kind.NoConnection -> L.settingsResumeSyncOffline
+            SyncStatus.Kind.Choose -> L.syncplaceConflictPending
             SyncStatus.Kind.WaitingForUnmetered -> L.settingsResumeSyncMetered
             SyncStatus.Kind.WaitingForFile -> L.settingsResumeSyncPending
             SyncStatus.Kind.Failed ->
@@ -135,9 +142,16 @@ object SyncWords {
         return if (at > now) L.settingsResumeSyncRetryAt(L.messages.formatter.dateTime(at)) else L.settingsResumeSyncRetrySoon
     }
 
-    /** "Sync now", or "Replace the sync file" when the file there could not be read. */
-    fun action(status: SyncStatus?): String =
-        if (status?.kind == SyncStatus.Kind.Unreadable) L.settingsResumeSyncReplace else L.settingsResumeSyncNow
+    /**
+     * "Sync now", "Replace the sync file" when the file there could not be read, or "Choose which
+     * lists to keep" while a question waits (HX96 review): the row is the way back to a question put
+     * off, and pressing it asks at once.
+     */
+    fun action(status: SyncStatus?): String = when (status?.kind) {
+        SyncStatus.Kind.Unreadable -> L.settingsResumeSyncReplace
+        SyncStatus.Kind.Choose -> L.syncplaceConflictChoose
+        else -> L.settingsResumeSyncNow
+    }
 }
 
 /**
@@ -147,7 +161,11 @@ object SyncWords {
  * A run that goes through puts the count back to nothing.
  *
  * Runs that did not try ([SyncStatus.Kind.NoConnection], waiting for an unmetered line or for a
- * file) neither add to the count nor clear it: the failures before them still stand.
+ * file) neither add to the count nor clear it: the failures before them still stand. A try made
+ * while the line to Telegram was down is one of those (HX96): [ResumeSync] files it as
+ * [SyncStatus.Kind.NoConnection], never as a failure, so a phone that starts before its network
+ * does cannot run up its own count. A run waiting for the viewer's answer ([SyncStatus.Kind.Choose])
+ * keeps the count too.
  */
 object SyncStreak {
 
@@ -161,7 +179,8 @@ object SyncStreak {
     fun next(previous: SyncStatus?, now: SyncStatus): Int = when (now.kind) {
         SyncStatus.Kind.Failed -> ((previous?.failures ?: 0) + 1).coerceAtMost(COUNT_MAX)
         SyncStatus.Kind.Done -> 0
-        SyncStatus.Kind.NoConnection, SyncStatus.Kind.WaitingForUnmetered, SyncStatus.Kind.WaitingForFile -> previous?.failures ?: 0
+        SyncStatus.Kind.NoConnection, SyncStatus.Kind.WaitingForUnmetered, SyncStatus.Kind.WaitingForFile,
+        SyncStatus.Kind.Choose -> previous?.failures ?: 0
         // A file that needs the viewer is its own line, and its own way out.
         SyncStatus.Kind.Unreadable, SyncStatus.Kind.TooNew, SyncStatus.Kind.OtherAccount -> 0
     }
@@ -256,4 +275,18 @@ object SyncRetry {
     private val LINK = Regex("""\b\w+://\S+""")
     private val NUMBER = Regex("""-?\d{4,}""")
     private val SPACES = Regex("""\s+""")
+}
+
+/**
+ * What the status corner and the television's top bar may say about the sync (HX96): the stored
+ * status is the last run's, possibly from days ago or from before sync was turned off, so it is
+ * shown only once a run of this app's life has ended ([triedHere]) and only while sync is on. The
+ * one exception is "another account": that run turned sync off itself and says so.
+ */
+object SyncBanner {
+    fun shown(status: SyncStatus?, on: Boolean, triedHere: Boolean): SyncStatus? {
+        status ?: return null
+        if (!on) return status.takeIf { it.kind == SyncStatus.Kind.OtherAccount }
+        return status.takeIf { triedHere }
+    }
 }

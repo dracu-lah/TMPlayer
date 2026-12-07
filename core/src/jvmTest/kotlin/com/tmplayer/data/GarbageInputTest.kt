@@ -61,6 +61,7 @@ import com.tmplayer.player.Mp4Chapters
 import com.tmplayer.player.PlaybackTrace
 import com.tmplayer.player.PlaybackTraceRing
 import com.tmplayer.player.StutterVerdict
+import com.tmplayer.player.WebmCue
 import com.tmplayer.player.TimeEntry
 import com.tmplayer.platform.KeptLogLines
 import kotlinx.coroutines.runBlocking
@@ -430,7 +431,21 @@ class GarbageInputTest {
             }
             survive("HomeCache.decode album keys", text) {
                 HomeCache.decode(text)
-                HomeCache.itemOf(org.json.JSONObject("{\"c\":1,\"m\":2,\"f\":3,\"aph\":" + (text.hashCode()) + ",\"cov\":\"x\"}"))
+                HomeCache.itemOf(org.json.JSONObject("{\"c\":1,\"m\":2,\"f\":3,\"aph\":" + (text.hashCode()) + ",\"cov\":\"x\"}"), keepIds = true)
+            }
+            // HX99: the part a name or a caption names, from any text, and two such files weighed as one video.
+            survive("SameVideo.partMark", text) {
+                val named = video(60, 0, text, text)
+                val mark = SameVideo.partMark(named)
+                check(mark == null || mark in 1..20)
+                SameVideo.partMark(video(61, 0, "", "Part 99 of 2\n$text"))
+                SameVideo.group(listOf(named, video(62, 0, "$text Part 2", "Part 1")), emptyMap())
+            }
+            // HX97: the client stamp on a cache, any shape, never throws, and a foreign one drops the picture ids.
+            survive("HomeCache and ChatGridDisk client stamp", text) {
+                val home = HomeCache.decode("{\"v\":1,\"ids\":" + org.json.JSONObject.quote(text) + ",\"chats\":[{\"id\":1,\"items\":[{\"c\":1,\"m\":2,\"f\":3,\"th\":4}]}]}")
+                check(home == null || home.loaded.values.flatten().all { it.thumbnailFileId == 0 || text == FileIdScope.token })
+                ChatGridDisk.decode("{\"v\":1,\"ids\":[" + text.length + "],\"grids\":" + org.json.JSONObject.quote(text) + "}")
             }
         }
         assertNoFailures()
@@ -475,6 +490,16 @@ class GarbageInputTest {
     fun textParsersNeverThrow() {
         for (text in texts) {
             survive("UpdateFeed.parseFeed", text) { UpdateFeed.parseFeed(text) }
+            // The viewer's own API pair (HX112): typed in, read back from its file, and scrubbed out of logs.
+            survive("ApiPairRules", text) {
+                ApiPairRules.check(text, text)
+                ApiPairRules.check(text.take(10), text.repeat(3))
+                ApiPairRules.isHashHalf(text)
+                ApiPairRecord.parse(text)
+                ApiPairRecord.parse("v=1\nwanted_id=$text\nwanted_hash=$text\nbound_id=$text\nbound_hash=$text")
+                ApiSecretScrub.scrub(text)
+                ApiSecretScrub.scrub(text.repeat(50))
+            }
             // The ordered language lists (WP-80): a stored value with garbage entries, absurd length or none at all.
             survive("TrackPreferences.from ordered lists", text) {
                 val prefs = com.tmplayer.player.TrackPreferences.from(text, text + ",en,," + text, text)
@@ -529,6 +554,13 @@ class GarbageInputTest {
             survive("EngineChoice.from", text) { com.tmplayer.player.EngineChoice.from(text) }
             survive("PlayerChoice.parse", text) { com.tmplayer.player.PlayerChoice.parse(text) }
             survive("TunneledMode.from", text) { com.tmplayer.player.TunneledMode.from(text) }
+            // HX114: the stored picture choices, and what an engine says about a video's colour.
+            survive("ToneMapChoice.from", text) { com.tmplayer.player.ToneMapChoice.from(text) }
+            survive("RangeChoice.from", text) { com.tmplayer.player.RangeChoice.from(text) }
+            survive("PictureColour.line", text) {
+                val facts = com.tmplayer.player.PictureColour.Facts(text, text, text, text, text.length)
+                com.tmplayer.player.PictureColour.line(text, facts, com.tmplayer.player.ToneMapChoice.Auto, com.tmplayer.player.RangeChoice.Auto, text, listOf(text to text))
+            }
             survive("ExternalExtras.forApp", text) { com.tmplayer.player.ExternalExtras.forApp(text, text, text.length.toLong() - 5, text) }
             survive("EngineHistory.decode", text) { com.tmplayer.player.EngineHistory.decode(text) }
             survive("EngineMark.decode", text) { com.tmplayer.player.EngineMark.decode(text) }
@@ -643,6 +675,10 @@ class GarbageInputTest {
                     check(it.cause.length <= SyncRetry.CAUSE_MAX)
                 }
                 SyncRetry.scrub(text)
+            }
+            survive("SyncConflict.decode", text) {
+                SyncConflict.decode(text)
+                SyncConflict.decode("{\"here\":$text,\"there\":{\"resume\":$text},\"device\":$text,\"at\":$text}")
             }
             survive("ResumeRecord.decode", text) {
                 ResumeRecord.decode("1_2", text, 0, 0)
@@ -847,6 +883,13 @@ class GarbageInputTest {
             survive("Mp4Chapters.parseChpl", shown) { Mp4Chapters.parseChpl(data) }
             survive("SyncDocuments.decode bytes", shown) { SyncDocuments.decode(data, account = 5); SyncDocuments.decode(byteArrayOf(0x1f, 0x8b.toByte()) + data, 5) }
             survive("MkvChapters.parseElement", shown) { MkvChapters.parseElement(data) }
+            survive("WebmCue.rebuild", shown) {
+                val head = "WEBVTT\n\n00:00:00.000 --> 00:00:01.500\n".encodeToByteArray()
+                for (sample in listOf(data, head + data, head + "id\nline:5\n".encodeToByteArray() + data)) {
+                    val out = WebmCue.rebuild(sample)
+                    check(out.size <= sample.size + 2) { "grew by more than the two separators" }
+                }
+            }
             survive("MkvClusters.find", shown) {
                 MkvClusters.find(data, data.size, atEnd = false)
                 MkvClusters.find(data, data.size, atEnd = true, bytesLeft = data.size / 2L)

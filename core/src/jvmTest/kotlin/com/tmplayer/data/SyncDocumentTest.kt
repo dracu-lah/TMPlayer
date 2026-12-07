@@ -278,8 +278,9 @@ class SyncDocumentTest {
         assertEquals(mapOf(7L to now - day, 8L to now - 2 * day), doc.favourites)
         assertEquals(
             setOf(
-                SyncRemoval(SyncList.Resume, key(9), now),
-                SyncRemoval(SyncList.Favourite, "6", now),
+                // Dated just after the last sync (HX96), not now: a newer place elsewhere stands.
+                SyncRemoval(SyncList.Resume, key(9), now - day + 1),
+                SyncRemoval(SyncList.Favourite, "6", now - day + 1),
                 SyncRemoval(SyncList.Watched, key(3), now - 1),
                 SyncRemoval(SyncList.WatchLater, key(4), now - 2),
             ),

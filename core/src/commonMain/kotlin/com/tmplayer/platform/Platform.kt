@@ -53,4 +53,7 @@ data class Credentials(
     val apiHash: String,
 ) {
     val present: Boolean get() = apiId != 0
+
+    /** Never the hash: a viewer's own one (HX112) is a secret, and the app's is no business of a log. */
+    override fun toString(): String = "Credentials(apiId=$apiId, apiHash=[hidden])"
 }

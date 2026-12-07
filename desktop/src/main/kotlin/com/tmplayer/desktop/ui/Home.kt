@@ -86,7 +86,6 @@ import com.tmplayer.data.WatchLaterRecord
 import com.tmplayer.ui.browse.BrowseSection
 import com.tmplayer.ui.browse.BrowseTab
 import com.tmplayer.ui.browse.ChatListViewModel
-import com.tmplayer.ui.browse.continueCardTitle
 import com.tmplayer.ui.browse.ContinueCardArt
 import com.tmplayer.ui.browse.FirstVideoCard
 import com.tmplayer.ui.browse.HomeViewModel
@@ -208,7 +207,7 @@ fun HomePage(state: ShellState, chats: ChatListViewModel) {
     // Offline (R4): the rows as an offline Home draws them, and the cards' greying.
     com.tmplayer.ui.browse.OfflineHomeScope(rows) { offlineRows ->
     HomeRowsView(
-        rowsReady = model.rowsSettled,
+        rowsReady = model.loadState(rows).ready,
         layout = layout ?: HomeLayout(),
         onOpenHomeSettings = { state.openSettings(SettingsCategory.Library) },
         state = state,
@@ -760,6 +759,9 @@ private fun ContinueCell(
     val chatTitle = record.chatTitle.ifEmpty { titles[record.chatId].orEmpty() }
     val s = LocalStrings.current
     val offlineHome = com.tmplayer.ui.browse.LocalOfflineHome.current
+    // Parsed once per card, not on each recomposition.
+    val lines = remember(item, s) { com.tmplayer.ui.browse.continueLines(item, s) }
+    val factsLine = remember(lines, chatTitle, item) { com.tmplayer.ui.browse.continueFactsLine(lines, telegramFacts(chatTitle, item)) }
     Poster(
         state = state,
         nav = null,
@@ -771,9 +773,9 @@ private fun ContinueCell(
         progress = null,
         art = { OnHome { ContinueCardArt(record, item, Modifier.fillMaxSize()) } },
         // The name under the picture, then Telegram's facts; none on the picture.
-        titleText = androidx.compose.runtime.remember(item, s) { continueCardTitle(item, s) },
-        // Where it came from and what the file is: Telegram's facts.
-        subtitle = telegramFacts(chatTitle, item),
+        titleText = lines.title,
+        // The episode ("S2 E4") first, then where it came from and what the file is: Telegram's facts.
+        subtitle = factsLine,
         onDetails = { refocus ->
             state.openDetail(DetailRequest(item = item, chatTitle = chatTitle, outsideChat = true, onClosed = refocus))
         },

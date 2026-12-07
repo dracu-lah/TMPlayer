@@ -54,8 +54,11 @@ export interface Lists {
     picks: { chatId: number; messageId: number; text: string; at: number }[]
     /** The titles the viewer gave (a rename, with when it was set): the other line of a correction the web writes. */
     titles?: { chatId: number; messageId: number; title: string; at: number }[]
-    /** What the viewer took off, by the apps' key. */
-    tombs: { list: 'watched' | 'later' | 'correction'; key: string; at: number }[]
+    /**
+     * What the viewer took off, by the apps' key. A place's (`resume`) and a star's (`favourite`)
+     * are only the time of a removal told from the base (HX96 review), never a removal by themselves.
+     */
+    tombs: { list: 'watched' | 'later' | 'correction' | 'resume' | 'favourite'; key: string; at: number }[]
     /** The renames the viewer reset (Use the file name), by the apps' key, with when. */
     titleTombs?: { key: string; at: number }[]
     /** The named lists (WP-56): written to the file as the apps write theirs. */
@@ -147,8 +150,13 @@ export function collect(lists: Lists, base: Base, remote: SyncDoc, account: numb
 
     const removed: Removal[] = []
     const held = new Set(doc.resume.map((r) => keyOf(r.chat, r.msg)))
-    for (const key of base.resumeKeys) if (!held.has(key)) removed.push({ list: 'resume', key, at: now })
-    for (const id of base.favourites) if (!starred.has(id)) removed.push({ list: 'favourite', key: String(id), at: now })
+    // A place or a favourite gone since the last sync is dated with the time the viewer removed it
+    // (the store's `xr:` and `xs:` notes), else just after that sync (HX96 review, SyncDocuments.collect).
+    // The web keeps no history cap, so nothing goes by itself and every absence is the viewer's.
+    const noted = new Map<string, number>()
+    for (const t of lists.tombs) if (t.list === 'resume' || t.list === 'favourite') noted.set(`${t.list}|${t.key}`, t.at)
+    for (const key of base.resumeKeys) if (!held.has(key)) removed.push({ list: 'resume', key, at: baseRemovalAt(noted.get(`resume|${key}`), base.at, now) })
+    for (const id of base.favourites) if (!starred.has(id)) removed.push({ list: 'favourite', key: String(id), at: baseRemovalAt(noted.get(`favourite|${id}`), base.at, now) })
 
     // Poster picks and renames are the corrections the web has: each joined to the other lines the file holds for that video.
     const others = new Map(remote.corrections.map((c) => [keyOf(c.chat, c.msg), c] as const))
@@ -179,6 +187,7 @@ export function collect(lists: Lists, base: Base, remote: SyncDoc, account: numb
     }
     const oldest = now - REMOVAL_DAYS * DAY_MS
     for (const t of lists.tombs) {
+        if (t.list === 'resume' || t.list === 'favourite') continue
         if (t.at < oldest || !validKey(t.list, t.key)) continue
         if (t.list !== 'correction') {
             removed.push({ list: t.list, key: t.key, at: t.at })
@@ -206,6 +215,20 @@ export function collect(lists: Lists, base: Base, remote: SyncDoc, account: numb
     // Nothing to say (no list made, none taken off): the file's own lists stay as they are.
     if (named && (named.lists.length || named.lines.length || named.removed.length)) doc.lists = toFile(named)
     return doc
+}
+
+/** A removal told from the base that went unnoted is dated no further back than this many days (SyncDocuments.UNKNOWN_REMOVAL_FLOOR_DAYS). */
+export const UNKNOWN_REMOVAL_FLOOR_DAYS = 30
+
+/**
+ * When a removal told from the base is dated (SyncDocuments.baseRemovalAt): `noted`, the time the
+ * viewer made it, kept between just after the last sync and now; without one, just after the last
+ * sync, never so old the merge forgets it at once.
+ */
+export function baseRemovalAt(noted: number | undefined, baseAt: number, now: number): number {
+    const after = baseAt > 0 && baseAt < now ? baseAt + 1 : now
+    if (typeof noted === 'number' && noted > 0) return Math.min(Math.max(noted, after), now)
+    return Math.max(after, now - UNKNOWN_REMOVAL_FLOOR_DAYS * DAY_MS)
 }
 
 /** What a merged file writes into this device's lists. Every method is quiet (no removal noted) and keeps the times the file gave. */

@@ -454,6 +454,11 @@ class GlobalSearchViewModel(
         cache?.update<Answer>(keyOf(query, filters)) { it?.copy(pages = it.pages + page, cursor = page.cursor) }
     }
 
+    /** A page of another spelling (HX98), kept with the answer for [query] while its cursor stays the words' own. */
+    private fun keepBeside(query: SearchQuery, filters: SearchFilters, page: AllChatsPage) {
+        cache?.update<Answer>(keyOf(query, filters)) { it?.copy(pages = it.pages + page) }
+    }
+
     private val _state = MutableStateFlow(GlobalSearchState())
     val state: StateFlow<GlobalSearchState> = _state.asStateFlow()
 
@@ -1304,6 +1309,28 @@ class GlobalSearchViewModel(
      * Telegram's first answer for [query]. A [fresh] one takes the place of whatever was carried
      * over from the words before ([start]); a revalidation of kept pages merges into them.
      */
+    /**
+     * The first page of each release spelling of [query] ([GlobalSearch.variants]), matched here
+     * against the words (a spelling is looser than they are) and merged, kept beside the answer
+     * without taking its cursor: Load more pages the words as typed. A spelling that fails is not
+     * the search failing; the answer to the words stands.
+     */
+    private suspend fun alsoSpelled(query: SearchQuery, filters: SearchFilters) {
+        for (spelling in GlobalSearch.variants(query.server)) {
+            val spelled = try {
+                fetch(spelling, AllChatsCursor(), filters)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (_: Exception) {
+                continue
+            }
+            val answering = spelled.copy(items = withContext(work) { spelled.items.filter { GlobalSearch.matchesLocally(it, query, onlineNames(it)) } })
+            if (answering.items.isEmpty()) continue
+            keepBeside(query, filters, answering)
+            absorb(answering, keepTo = query)
+        }
+    }
+
     private suspend fun firstAnswer(query: SearchQuery, fresh: Boolean = true, floodRetries: Int = 0) {
         val filters = _state.value.filters
         asked = query.server
@@ -1333,6 +1360,7 @@ class GlobalSearchViewModel(
             val windows = windowed()
             var page = if (windows) fetchWindow(query, AllChatsCursor(), filters) else fetch(serverQuery, AllChatsCursor(), filters)
             pages++
+            val typedFound = page.items.isNotEmpty()
             if (!windows && page.items.isEmpty()) {
                 // Telegram matches whole words, and to it "Harbour_Notes" is one: try the query
                 // spelled as release names spell it, then its longest word alone, all at once
@@ -1355,6 +1383,12 @@ class GlobalSearchViewModel(
                 val n = s.copy(searching = false, endReached = page.cursor.done)
                 n.copy(stillSearching = GlobalSearch.wantsMore(n.shown.size, pages, cursor.done))
             }
+            // The release spellings' first pages, asked even when the words as typed found
+            // something (HX98), once that answer is on screen: a caption that names the title in
+            // plain words finds the small copies posted as videos, while the large files (a 4K
+            // release, the pieces of a split one) are named "Harbour.Notes.2160p.mkv", one word to
+            // Telegram, and were never seen.
+            if (typedFound) alsoSpelled(query, filters)
             // An empty page is not the end: chosen chats are read a window at a time, so the
             // next chats may hold what these did not. Asks on until something is listed or the chats run out.
             while (GlobalSearch.wantsMore(_state.value.shown.size, pages, cursor.done)) {

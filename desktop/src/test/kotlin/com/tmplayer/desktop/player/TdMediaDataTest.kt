@@ -6,6 +6,7 @@ import kotlinx.coroutines.withTimeout
 import org.junit.After
 import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Assert.fail
@@ -109,6 +110,8 @@ class TdMediaDataTest {
         assertTrue("reader should have returned", !reader.isAlive)
         assertTrue("expected IOException, got $failure", failure is IOException)
         assertOneLine(failure!!)
+        // The player letting go is no stall on Telegram's side (HX111).
+        assertFalse(input.gaveUpOnTelegram)
     }
 
     /**
@@ -158,6 +161,120 @@ class TdMediaDataTest {
         } catch (e: IOException) {
             assertOneLine(e)
         }
+    }
+
+    @Test
+    fun `a read waiting on Telegram says where, and Try again asks there without cancelling it`() {
+        val bytes = Scripted(size = 10L * MB)
+        val data = TdMediaData(bytes, "test/scripted.mkv")
+        val input = runBlocking { data.createInput(Job()) } as StreamInput
+        input.seekTo(3L * MB)
+        var result: Any? = null
+        val reader = thread {
+            result = try {
+                input.read(ByteArray(16), 0, 16)
+            } catch (e: Throwable) {
+                e
+            }
+        }
+        val deadline = System.currentTimeMillis() + 5_000
+        while (data.waitingAt() == null && System.currentTimeMillis() < deadline) Thread.sleep(10)
+        assertEquals(3L * MB, data.waitingAt())
+        assertTrue(runBlocking { data.askAgainWhereWaiting() })
+        assertEquals(listOf(3L * MB), bytes.askedAgain)
+        // The read is still the same read, and gets its bytes once they come.
+        assertTrue(reader.isAlive)
+        bytes.arrive()
+        reader.join(5_000)
+        assertEquals(16, result)
+        assertEquals(null, data.waitingAt())
+        // Nothing waits now: Try again reopens instead.
+        assertFalse(runBlocking { data.askAgainWhereWaiting() })
+        data.close()
+    }
+
+    @Test
+    fun `a read that gives up on Telegram still fails, and the media says why`() {
+        val bytes = Scripted(size = 10L * MB, failWith = IOException("Telegram stopped sending file 7 at byte 0"))
+        val data = TdMediaData(bytes, "test/scripted.mkv")
+        val input = runBlocking { data.createInput(Job()) } as StreamInput
+        try {
+            input.read(ByteArray(16), 0, 16)
+            fail("a stall is a failure for mpv")
+        } catch (_: IOException) {
+        }
+        assertTrue(input.gaveUpOnTelegram)
+        assertTrue(data.gaveUpOnTelegram())
+        // Remembered past the close, which mediamp does before the player reads the error.
+        input.close()
+        data.close()
+        assertTrue(data.gaveUpOnTelegram())
+    }
+
+    @Test
+    fun `a refused request keeps its own words and is not taken for a stall`() {
+        val bytes = Scripted(size = 10L * MB, failWith = IOException("File 7 disappeared"))
+        val data = TdMediaData(bytes, "test/scripted.mkv")
+        val input = runBlocking { data.createInput(Job()) } as StreamInput
+        try {
+            input.read(ByteArray(16), 0, 16)
+            fail("expected the failure")
+        } catch (e: IOException) {
+            assertEquals("File 7 disappeared", e.message)
+        }
+        assertFalse(data.gaveUpOnTelegram())
+    }
+
+    @Test
+    fun `garbage failures never count as a stall and never throw`() {
+        assertFalse(StreamInput.isStall(IOException()))
+        assertFalse(StreamInput.isStall(IOException("")))
+        assertFalse(StreamInput.isStall(IOException("\u0000".repeat(10_000))))
+        assertFalse(StreamInput.isStall(IOException("telegram stopped sending")))
+        assertTrue(StreamInput.isStall(IOException("Telegram stopped sending file 1 at byte 2")))
+    }
+
+    @Test
+    fun `an end short of the video after a stall is not the end`() {
+        assertTrue(StarvedEnd.isStarved(gaveUp = true, positionMs = 600_000, durationMs = 3_600_000))
+        // The real end, or near enough, is the end whatever the reads did.
+        assertFalse(StarvedEnd.isStarved(gaveUp = true, positionMs = 3_597_000, durationMs = 3_600_000))
+        // No stall: mpv's end is the end.
+        assertFalse(StarvedEnd.isStarved(gaveUp = false, positionMs = 600_000, durationMs = 3_600_000))
+        // Garbage: unknown duration, negative position, huge values.
+        assertFalse(StarvedEnd.isStarved(gaveUp = true, positionMs = 0, durationMs = 0))
+        assertFalse(StarvedEnd.isStarved(gaveUp = true, positionMs = -5, durationMs = 3_600_000))
+        assertFalse(StarvedEnd.isStarved(gaveUp = true, positionMs = 10, durationMs = Long.MIN_VALUE))
+        assertTrue(StarvedEnd.isStarved(gaveUp = true, positionMs = 0, durationMs = Long.MAX_VALUE))
+    }
+
+    /**
+     * Bytes that never arrive until [arrive], or fail at once with [failWith]: a read that waits
+     * on Telegram, without a file.
+     */
+    private class Scripted(override val size: Long, private val failWith: IOException? = null) : StreamBytes {
+        val askedAgain = java.util.concurrent.CopyOnWriteArrayList<Long>()
+        private val here = kotlinx.coroutines.CompletableDeferred<Unit>()
+
+        fun arrive() {
+            here.complete(Unit)
+        }
+
+        override fun cachedAvailable(position: Long): Long? = if (here.isCompleted) size - position else null
+
+        override suspend fun awaitBytesAt(position: Long): Long {
+            failWith?.let { throw it }
+            here.await()
+            return size - position
+        }
+
+        override fun read(position: Long, buffer: ByteArray, offset: Int, length: Int): Int = length
+
+        override suspend fun askAgain(position: Long) {
+            askedAgain += position
+        }
+
+        override fun close() = Unit
     }
 
     @Test

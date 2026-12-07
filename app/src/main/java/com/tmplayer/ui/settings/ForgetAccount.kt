@@ -21,6 +21,8 @@ suspend fun forgetAccount(context: Context, settings: SettingsStore, watchedStor
     val _ = runCatching { Td.clearMediaCache() }
     // The next sign in is a new database: nothing stored with this one's file ids is resumed on it.
     val _ = runCatching { Td.renewDatabaseMarker() }
+    // The viewer's own API pair goes with the account, unless this sign out is how a new one is taken up (HX112).
+    val _ = runCatching { Td.forgetApiPair(keepPending = true) }
     if (deleteDownloads) {
         withContext(Dispatchers.IO) { runCatching { LocalDownloads.deleteAll(settings) } }
     }
@@ -72,6 +74,8 @@ suspend fun forgetProfile(
     }
     val _ = runCatching { Td.clearMediaCache() }
     val _ = runCatching { Td.renewDatabaseMarker() }
+    // The profile is leaving the list: its own API pair goes now, not at the next sweep (HX112).
+    val _ = runCatching { Td.forgetApiPair(keepPending = false) }
     if (deleteDownloads) {
         withContext(Dispatchers.IO) { runCatching { LocalDownloads.deleteAll(settings) } }
     }

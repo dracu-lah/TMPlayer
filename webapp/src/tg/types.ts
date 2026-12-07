@@ -230,6 +230,8 @@ export interface ChatPage {
     sponsoredBetween: number
     /** The topic the grid is held to (`ChatView.topic`) with its name, when it was found. */
     topic?: { id: number; name: string }
+    /** A search's release spellings (HX98) are still being asked: the page asks again with the 'later' mode to add their cards. */
+    spellingsPending?: boolean
 }
 
 /** A topic found by its name (U14), listed as "Chat > Topic"; a tap opens the chat on that topic. */
@@ -305,6 +307,8 @@ export interface Found {
     addedOnly: boolean
     /** Added chats that did not answer in time and were let go (2026-12-06): said with Try again, never "Nothing found". */
     slowChats?: number
+    /** The release spellings (HX98) are still to be asked: the page asks again with them once this answer is shown. */
+    spellingsPending?: boolean
 }
 
 /**

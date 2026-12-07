@@ -306,18 +306,74 @@ class PlayerFeedback(private val root: FrameLayout, insertBelow: View?) {
 
     // ---- hold --------------------------------------------------------------------------------
 
-    fun holdStarted(speed: Float) {
+    /**
+     * The speed rail at the right of the picture (HX105), fastest at the top: up while a finger is
+     * held on the phone's picture, the step it plays at lit and the others dim. Never on a
+     * television, whose held key has no finger to slide.
+     */
+    private val rail = LinearLayout(context).apply {
+        orientation = LinearLayout.VERTICAL
+        background = ContextCompat.getDrawable(context, R.drawable.bg_player_chip)
+        setPadding(dp(6f), dp(8f), dp(6f), dp(8f))
+        importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS
+        HoldRail.SPEEDS.asReversed().forEach { speed ->
+            addView(
+                TextView(context).apply {
+                    text = TouchPrefs.holdLabel(speed)
+                    gravity = Gravity.CENTER
+                    minWidth = dp(52f)
+                    minHeight = dp(40f)
+                    textSize = 15f
+                    setTextColor(ContextCompat.getColor(context, R.color.text_primary))
+                },
+            )
+        }
+        layoutParams = FrameLayout.LayoutParams(wrap, wrap, Gravity.RIGHT or Gravity.CENTER_VERTICAL)
+            .apply { rightMargin = dp(SIDE_MARGIN_DP) }
+        visibility = View.GONE
+    }
+
+    init {
+        root.addView(rail, root.indexOfChild(hold) + 1)
+    }
+
+    /** [speed] lit on the rail, the other steps dim. */
+    private fun renderRail(speed: Float) {
+        HoldRail.SPEEDS.asReversed().forEachIndexed { at, step ->
+            val label = rail.getChildAt(at) as TextView
+            val lit = step == speed
+            label.alpha = if (lit) 1f else RAIL_DIM
+            label.typeface = if (lit) Typeface.DEFAULT_BOLD else Typeface.DEFAULT
+        }
+    }
+
+    /** A held finger plays fast at [speed]; [withRail] (the phone's finger) puts up the rail it can slide along. */
+    fun holdStarted(speed: Float, withRail: Boolean = false) {
         root.haptic(com.tmplayer.ui.components.Haptic.GestureStart, hapticsEnabled)
         hold.text = "${TouchPrefs.holdLabel(speed)}   ▶▶"
         hold.animate().cancel()
         hold.alpha = 1f
         hold.visibility = View.VISIBLE
+        if (withRail) {
+            renderRail(speed)
+            rail.visibility = View.VISIBLE
+        }
     }
 
+    /** The held finger slid to another step of the rail: a light tick, and the new speed lit. */
+    fun holdSpeed(speed: Float) {
+        root.haptic(com.tmplayer.ui.components.Haptic.Tick, hapticsEnabled)
+        hold.text = "${TouchPrefs.holdLabel(speed)}   ▶▶"
+        renderRail(speed)
+    }
+
+    /** Gone at once, with the speed: a pill fading out after the lift read as the hold lingering. */
     fun holdEnded() {
+        rail.visibility = View.GONE
         if (hold.visibility != View.VISIBLE) return
         root.haptic(com.tmplayer.ui.components.Haptic.GestureEnd, hapticsEnabled)
-        hold.animate().alpha(0f).setDuration(FADE_MS).withEndAction { hold.visibility = View.GONE }.start()
+        hold.animate().cancel()
+        hold.visibility = View.GONE
     }
 
     // ---- zoom --------------------------------------------------------------------------------
@@ -506,7 +562,7 @@ class PlayerFeedback(private val root: FrameLayout, insertBelow: View?) {
         zoomChip.removeCallbacks(hideZoom)
         volumeWarning.removeCallbacks(hideVolumeWarning)
         offer.dismiss()
-        listOf(ripple, hold, zoomChip, note, volumeWarning, level, scrub, spinner).forEach {
+        listOf(ripple, hold, rail, zoomChip, note, volumeWarning, level, scrub, spinner).forEach {
             it.animate().cancel()
             it.visibility = View.GONE
         }
@@ -982,6 +1038,9 @@ class PlayerFeedback(private val root: FrameLayout, insertBelow: View?) {
         const val LINGER_MS = 1_000L
         const val SCRUB_LINGER_MS = 400L
         const val SIDE_MARGIN_DP = 40f
+
+        /** The rail's steps the finger is not on. */
+        const val RAIL_DIM = 0.45f
     }
 }
 

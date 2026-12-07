@@ -392,11 +392,12 @@ class PlayerMouseTest {
     }
 
     /**
-     * The shape page in the panel: a pick applies with the panel left open, a fixed ratio is not
-     * saved for the next player, and Fill is.
+     * The shape page in the panel: a pick applies with the panel left open, and it is held for the
+     * series folder in memory only (HX102), never saved.
      */
     @Test
-    fun `the panel's shape page picks a ratio for this player only`() = runComposeUiTest {
+    fun `the panel's shape page picks a shape and holds it for the series`() = runComposeUiTest {
+        com.tmplayer.player.SeriesShape.process.leave()
         open()
         onNodeWithTag("video").performMouseInput { rightClick(onPicture) }
         onNodeWithText("Picture shape").performClick()
@@ -408,11 +409,12 @@ class PlayerMouseTest {
         onNodeWithText("Fill").performClick()
         waitForIdle()
         assertEquals(com.tmplayer.player.VideoScale.Crop, engine.state.value.scale)
-        waitUntil(timeoutMillis = 2_000) { runBlocking { settings.videoScaleNow() } == "Crop" }
-        onNodeWithText("2.35:1").performClick()
-        waitForIdle()
-        Thread.sleep(200)
-        assertEquals("Crop", runBlocking { settings.videoScaleNow() })
+        // Held for the next episode of this series, and nothing written to the settings.
+        assertEquals(com.tmplayer.player.VideoScale.Crop, com.tmplayer.player.SeriesShape.process.opening(seriesKeyOf(media.item)))
+        assertEquals(null, runBlocking { settings.videoScaleNow() })
+        // Another series opens on Original again.
+        assertEquals(com.tmplayer.player.VideoScale.Fit, com.tmplayer.player.SeriesShape.process.opening("some other show"))
+        com.tmplayer.player.SeriesShape.process.leave()
     }
 
     @Test
@@ -723,7 +725,8 @@ class PlayerMouseTest {
         onNodeWithText("Cancel").performClick()
         mainClock.advanceTimeBy(8_000)
         assertTrue(media.switchedTo.isEmpty())
-        onNodeWithText("Watch again").assertExists()
+        // The finished screen is the shared end screen (HX107): its first button is Replay.
+        onNodeWithText("Replay").assertExists()
     }
 
     @Test
@@ -744,8 +747,8 @@ class PlayerMouseTest {
         assertEquals(1, engine.count("toggle"))
         engine.end()
         waitForIdle()
-        waitUntil(timeoutMillis = 5_000) { onAllNodesWithText("Watch again").fetchSemanticsNodes().isNotEmpty() }
-        onNodeWithText("Watch again").performClick()
+        waitUntil(timeoutMillis = 5_000) { onAllNodesWithText("Replay").fetchSemanticsNodes().isNotEmpty() }
+        onNodeWithText("Replay").performClick()
         waitForIdle()
         press(Key.K)
         assertEquals(2, engine.count("toggle"))
@@ -764,7 +767,7 @@ class PlayerMouseTest {
         assertEquals(1, engine.count("stop"))
         onNodeWithText("Keep watching").performClick()
         waitForIdle()
-        onNodeWithText("Watch again").performClick()
+        onNodeWithText("Replay").performClick()
         waitUntil(timeoutMillis = 5_000) { engine.count("open") == 2 && engine.state.value.opened }
         assertEquals(0L, engine.state.value.positionMs)
     }

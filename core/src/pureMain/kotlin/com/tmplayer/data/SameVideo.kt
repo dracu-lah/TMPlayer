@@ -81,7 +81,8 @@ object SameVideo {
         return group(listOf(a, b), corrections, durationOf).size == 1
     }
 
-    internal val NEWEST_FIRST = compareByDescending<MediaItem> { it.date }.thenBy { it.messageId }
+    // The chat breaks the last tie, so files of several chats (search) never depend on the order they came in.
+    internal val NEWEST_FIRST = compareByDescending<MediaItem> { it.date }.thenBy { it.messageId }.thenBy { it.chatId }
 
     /**
      * What may be one video: a whole file, or the pieces of a split one ([members], in order, the
@@ -123,7 +124,14 @@ object SameVideo {
             }
         }
         val candidates = (wholes.map { Candidate(listOf(it.first), split = false, durationOf) } + sets)
-            .sortedWith(compareByDescending<Candidate> { c -> c.members.maxOf { it.date } }.thenBy { it.lead.messageId })
+            .sortedWith(compareByDescending<Candidate> { c -> c.members.maxOf { it.date } }.thenBy { it.lead.messageId }.thenBy { it.lead.chatId })
+        // Being one video is not transitive: a file with no part mark matches "Part 1" and "Part 2",
+        // which do not match each other. A cluster takes a candidate only when it matches every
+        // member already in it, so no cluster ever holds two files the rules keep apart, and the
+        // candidates are met newest first by a total order (date, message, chat), so the outcome
+        // depends on the files alone, never on the order a caller listed them in. Which part an
+        // unmarked copy joins is decided by that order (the newest one it matches); joining every
+        // file linked by a chain of matches instead would fold the two parts back into one card.
         val clusters = ArrayList<MutableList<Candidate>>()
         for (candidate in candidates) {
             // One piece on its own is not the film, so it is never a copy of the film either.
@@ -144,6 +152,39 @@ object SameVideo {
     /** Whether [item]'s own file name says what it is, rather than only its (possibly borrowed) caption. */
     private fun namedByFile(item: MediaItem): Boolean =
         item.fileName.isNotBlank() && !item.genericFileName
+
+    /**
+     * The part of a whole [item] says it is, from its name or the first line of its caption that
+     * says anything: "Part 2", "Pt.2", "CD2", "Disc 2", "(2 of 3)". Null when neither says one; the
+     * name wins when both do. Only told apart by it: a part number never joins two files.
+     */
+    internal fun partMark(item: MediaItem): Int? {
+        partIn(item.nameForParsing)?.let { return it }
+        val line = item.caption.lineSequence().map { it.trim() }.firstOrNull { it.isNotEmpty() } ?: return null
+        return partIn(line)
+    }
+
+    private fun partIn(text: String): Int? {
+        if (text.isBlank()) return null
+        // Read at most a caption's worth: a pasted wall of text is no file name.
+        val head = text.take(PART_SCAN)
+        PART_WORD.find(head)?.let { match -> match.groupValues[1].toIntOrNull()?.takeIf { it in 1..MAX_PART }?.let { return it } }
+        val of = PART_OF.find(head) ?: return null
+        val number = of.groupValues[1].toIntOrNull() ?: return null
+        val total = of.groupValues[2].toIntOrNull() ?: return null
+        return number.takeIf { total in 2..MAX_PART && it in 1..total }
+    }
+
+    private const val MAX_PART = 20
+    private const val PART_SCAN = 300
+    // Case folded by the option, not an inline (?i): the web app runs these rules as JavaScript.
+    // No "1/2": a date ("3/12") would read as a part.
+    private val PART_WORD = Regex("""(?<![\p{L}\p{N}])(?:part|pt|cd|dis[ck])[\s._-]*0*(\d{1,2})(?!\p{N})""", RegexOption.IGNORE_CASE)
+
+    // "N of M" only in brackets, "(2 of 3)" or "[2 of 3]", or as the whole line: loose in a sentence
+    // it is a rating ("Rated 4 of 5") or a ranking ("Top 5 of 10"), never a part (HX96 review).
+    // "Part 2 of 3" is read by PART_WORD.
+    private val PART_OF = Regex("""(?:[(\[]\s*|^\s*)(\d{1,2})\s+of\s+(\d{1,2})(?:\s*[)\]]|\s*$)""", RegexOption.IGNORE_CASE)
 
     /** Pieces of one cut are about the same size: none more than twice another. Unknown sizes pass. */
     private fun alikeInSize(pieces: List<MediaItem>): Boolean {
@@ -168,6 +209,15 @@ object SameVideo {
             }
         }
         if (!a.split && !b.split && a.lead.fileId != 0 && a.lead.fileId == b.lead.fileId) return true
+        // Two parts of one video are two files to watch, never copies (HX99): "S01E05 Part 1" and
+        // "Part 2", "(1 of 2)" and "(2 of 2)", or one file name under the captions "Part 1" and
+        // "Part 2". Their lengths agree and their names otherwise match, so without this the second
+        // part was folded under the first as a copy and never shown. A set of pieces is weighed as one.
+        if (!a.split && !b.split) {
+            val partA = partMark(a.lead)
+            val partB = partMark(b.lead)
+            if (partA != null && partB != null && partA != partB) return false
+        }
         val x = a.durationSec
         val y = b.durationSec
         if (x > 0 && y > 0) {

@@ -1286,7 +1286,11 @@ private fun Root() {
 
     // The corner's line for catching up, a wait Telegram asked for and a sync that needs the viewer (WP-100). A
     // connection state above wins; one effect, ticking only while a count down needs it; a locked profile sees none.
-    val syncStatus by settings.resumeSyncStatus.collectAsStateWithLifecycle(initialValue = null)
+    val storedSyncStatus by settings.resumeSyncStatus.collectAsStateWithLifecycle(initialValue = null)
+    val syncOn by settings.resumeSync.collectAsStateWithLifecycle(initialValue = false)
+    val syncTried by com.tmplayer.data.ResumeSync.tried.collectAsStateWithLifecycle()
+    // Only what a run of this start found, and only while sync is on (HX96): never last week's stop on a cold start.
+    val syncStatus = com.tmplayer.data.SyncBanner.shown(storedSyncStatus, syncOn, syncTried)
     val hintsSeen by settings.hintsSeen.collectAsStateWithLifecycle(initialValue = emptySet())
     val statusDay = remember { java.text.SimpleDateFormat("yyyyMMdd", java.util.Locale.ROOT).format(java.util.Date()) }
     // Filed as Failed once three runs in a row failed (WP-97, WP-100, T11): that line has Try again and Send logs; it retries by itself meanwhile.
@@ -2061,6 +2065,10 @@ private fun Root() {
                                 com.tmplayer.ui.components.TmSecondaryButton(onClick = openProxies) {
                                     androidx.tv.material3.Text(loginFooterStrings.loginProxySettings)
                                 }
+                                // Beside the proxy (HX112): a network that limits or blocks TMPlayer's own API ID.
+                                com.tmplayer.ui.components.TmSecondaryButton(onClick = { com.tmplayer.ui.connect.ApiIdScreenState.open = true }) {
+                                    androidx.tv.material3.Text(loginFooterStrings.apiidTitle)
+                                }
                                 com.tmplayer.ui.components.TmSecondaryButton(onClick = sendLogs) {
                                     androidx.tv.material3.Text(loginFooterStrings.logsSave)
                                 }
@@ -2116,6 +2124,8 @@ private fun Root() {
                 )
             }
             com.tmplayer.ui.connect.ProxyScreenHost(Modifier.zIndex(3f))
+            // Nobody is signed in here, so a new API ID starts the sign in over at once (HX112).
+            com.tmplayer.ui.connect.ApiIdScreenHost(onSignOut = null, modifier = Modifier.zIndex(3f))
             // The crash question is asked on the sign in screens too: the shell's copy below is
             // never reached from here, and an ANR or native crash before sign in would otherwise
             // wait for a sign in that may never come.
@@ -2520,7 +2530,7 @@ private fun Root() {
                         else pickedTabKey = BrowseSection.encode(section)
                     },
                     homeRows = homeRows.value,
-                    homeRowsReady = homeViewModel.rowsSettled,
+                    homeRowsReady = homeViewModel.loadState(homeRows.value).ready,
                     homeLayout = homeLayout ?: com.tmplayer.data.HomeLayout(),
                     onOpenHomeSettings = {
                         openSettings()
@@ -2818,8 +2828,9 @@ private fun Root() {
                                 syncStatus = syncStatus,
                                 onRetry = { scope.launch { Td.retryConnecting() } },
                                 // The viewer's own run, now: the sync also tries again by itself after its back off (T11).
+                                // A real run at once (HX96): the line stays until it ends, then says what that run found,
+                                // or goes when it went through.
                                 onTryAgainSync = {
-                                    syncHintId?.let { id -> scope.launch { val _ = runCatching { settings.markHintSeen(id) } } }
                                     com.tmplayer.platform.Background.scope.launch { val _ = runCatching { com.tmplayer.data.ResumeSync.sync(settings, manual = true) } }
                                 },
                                 onSendLogs = syncSendLogs,
@@ -2910,6 +2921,12 @@ private fun Root() {
                 onDismiss = { markWatchedAsk = null },
             )
         }
+
+        // Which lists to keep, when this device and the sync file disagree (HX96).
+        com.tmplayer.ui.components.SyncConflictHost(
+            settings = settings,
+            active = auth is AuthState.Ready && !com.tmplayer.data.ProfileUnlock.hiddenNow(),
+        )
 
         lowStorageAsk?.let { (ask, refusal) ->
             // An invitation, so focus starts on "Switch and play": it does what the viewer pressed.
@@ -3123,6 +3140,8 @@ private fun Root() {
             )
         }
         com.tmplayer.ui.connect.ProxyScreenHost()
+        // Signed in: a new API ID waits for a sign out, which is the app's own (HX112).
+        com.tmplayer.ui.connect.ApiIdScreenHost(onSignOut = { signOutState.request() })
     }
 }
 

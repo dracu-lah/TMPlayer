@@ -5,7 +5,8 @@ import { createEffect, createSignal, onCleanup } from 'solid-js'
 import { t } from '../../i18n'
 import { fineRate } from '../extras'
 import { enlarged, panBy, pinch as pinchZoom, settled, wheelSteps, zoomed, type Zoom } from '../zoom'
-import { DOUBLE_MS, FIXED_VOLUME, HOLD_MS, RUN_MS, SIDE, SLOP } from './parts'
+import { ARM_MOUSE_MS, ARM_MS, HoldRailTracker, startIndex } from '../holdRail'
+import { DOUBLE_MS, FIXED_VOLUME, RUN_MS, SIDE, SLOP } from './parts'
 import type { usePicture } from './usePicture'
 import type { Ctl } from './types'
 
@@ -33,7 +34,13 @@ export interface GestureDeps {
 export function useGestures(d: GestureDeps) {
     const { c, pic } = d
     const v = c.video
-    const [hold, setHold] = createSignal(false)
+    /** The speed a held finger or button plays at, a step of the rail (holdRail.ts); null between holds. */
+    const [hold, setHold] = createSignal<number | null>(null)
+    /** The hold's rail, and the height the pointer was at when it armed. */
+    let rail: HoldRailTracker | null = null
+    let railFrom = 0
+    /** The held pointer's latest height, so the rail starts where the finger is when the hold arms. */
+    let lastY = 0
     const [ripple, setRipple] = createSignal<{ side: 'left' | 'right'; total: number; x: number; y: number; n: number } | null>(null)
     const [level, setLevel] = createSignal<{ side: 'left' | 'right'; value: number; brightness: boolean } | null>(null)
     const [scrub, setScrub] = createSignal<{ from: number; to: number; rate?: number } | null>(null)
@@ -139,7 +146,7 @@ export function useGestures(d: GestureDeps) {
             if (touches.size === 2) {
                 clearTimeout(holdTimer)
                 clearTimeout(tapTimer)
-                if (mode === 'hold') (v.playbackRate = heldRate, setHold(false))
+                if (mode === 'hold') (v.playbackRate = heldRate, setHold(null), (rail = null))
                 // A drag of the first finger that had begun (a scrub, a level) ends where it was.
                 if (mode === 'scrub') scrubTimer = window.setTimeout(() => setScrub(null), 400)
                 if (mode === 'level') levelTimer = window.setTimeout(() => setLevel(null), 1000)
@@ -152,16 +159,20 @@ export function useGestures(d: GestureDeps) {
         }
         const p = local(e, true)
         down = { ...p, at: performance.now(), id: e.pointerId, time: v.currentTime, vol: v.volume, bright: brightness() }
+        lastY = p.y
         mode = 'tap'
         clearTimeout(holdTimer)
         if (!v.paused) {
+            // Armed sooner than a phone's long press (HX105); a mouse waits a little longer, a slow click is a click.
             holdTimer = window.setTimeout(() => {
                 if (!down || mode !== 'tap') return
                 mode = 'hold'
                 heldRate = v.playbackRate
-                v.playbackRate = 2
-                setHold(true)
-            }, e.pointerType === 'mouse' ? 500 : HOLD_MS)
+                rail = new HoldRailTracker(startIndex(2))
+                railFrom = lastY
+                v.playbackRate = rail.speed
+                setHold(rail.speed)
+            }, e.pointerType === 'mouse' ? ARM_MOUSE_MS : ARM_MS)
         }
     }
     const onMove = (e: PointerEvent) => {
@@ -181,6 +192,14 @@ export function useGestures(d: GestureDeps) {
             }
             pinch = { dist, ...m }
             return
+        }
+        if (down && e.pointerId === down.id) {
+            lastY = local(e).y
+            // While held, up and down step the speed rail (the app's PlayerGestures), and nothing else.
+            if (mode === 'hold') {
+                if (rail?.move(railFrom - lastY)) (v.playbackRate = rail.speed, setHold(rail.speed))
+                return
+            }
         }
         const mouse = e.pointerType === 'mouse'
         if (!d.phone() && mouse) {
@@ -261,7 +280,8 @@ export function useGestures(d: GestureDeps) {
         }
         if (mode === 'hold') {
             v.playbackRate = heldRate
-            setHold(false)
+            setHold(null)
+            rail = null
             return
         }
         if (mode === 'scrub') {
@@ -311,7 +331,8 @@ export function useGestures(d: GestureDeps) {
         clearTimeout(holdTimer)
         if (mode === 'hold') {
             v.playbackRate = heldRate
-            setHold(false)
+            setHold(null)
+            rail = null
         }
         if (mode === 'pan') pic.showZoomChip(false)
         down = null

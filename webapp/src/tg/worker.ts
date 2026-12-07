@@ -334,7 +334,7 @@ export const api = {
     },
 
     /** A chat's grid as the app arranges it (see library.ts for the modes). */
-    async chat(ctx: Ctx, chatId: number, view: ChatView, mode: 'open' | 'more' | 'refresh' | 'view'): Promise<ChatPage> {
+    async chat(ctx: Ctx, chatId: number, view: ChatView, mode: 'open' | 'more' | 'refresh' | 'view' | 'later'): Promise<ChatPage> {
         // The page left this chat or topic (LS-28): the call ends at once and is not waited for. The chat's own read goes on into its
         // kept state, one at a time per chat, so coming back finds it read; nothing else waits on it.
         ctx.signal.throwIfAborted()
@@ -345,13 +345,13 @@ export const api = {
     },
 
     /** Videos across every chat within the size limits, grouped as a chat's are, newest first. */
-    async search(ctx: Ctx, query: string, view: ListView, everyChat = false): Promise<Found> {
+    async search(ctx: Ctx, query: string, view: ListView, everyChat = false, withSpellings = false): Promise<Found> {
         // The added chats are read one by one: each finished chat is told to the page as a
         // `SearchProgress` event ("Searching your chats: 12 of 40"), and other words typed abort the read.
         return searchAll(tg, query, view, everyChat, {
             signal: ctx.signal,
             onProgress: (read, total) => ctx.emit({ kind: 'searchProgress', read, total }),
-        })
+        }, withSpellings)
     },
 
     /**

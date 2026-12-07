@@ -115,6 +115,30 @@ class WatchedStore(private val store: DataStore<Preferences>) {
     }
 
     /**
+     * [markUnwatched] for many videos in one edit (Undo of a show's or an episode's range of
+     * marks, HX108): one write for 500 episodes, each noted for resume on other devices, the
+     * removals pruned to their cap once after. Known cost: a removal note is written for each video
+     * even for a mark that never synced; pruned to the cap, so 5000 episodes cost nothing lasting.
+     */
+    suspend fun markUnwatchedMany(videos: Collection<Pair<Long, Long>>) {
+        if (videos.isEmpty()) return
+        store.edit { prefs ->
+            for ((chat, message) in videos.toSet()) {
+                if (prefs[keyOf(chat, message)] != null) SyncRemovals.watched(prefs, SettingsStore.progressKey(chat, message))
+                prefs.remove(keyOf(chat, message))
+            }
+            SyncRemovals.prune(prefs)
+        }
+    }
+
+    /** Which of the [ids] ([SettingsStore.progressKey]s) have a mark now, read in one go. */
+    suspend fun markedAmong(ids: Collection<String>): Set<String> {
+        if (ids.isEmpty()) return emptySet()
+        val prefs = store.data.first()
+        return ids.filterTo(HashSet()) { prefs[stringPreferencesKey(PREFIX + it)] != null }
+    }
+
+    /**
      * Marks many videos watched by hand in one edit (a season or a whole show, HX20), each taken
      * off Watch later as [markWatched] does, and every one of [copies] too. One write for a show of
      * 500 episodes rather than 500, the cap applied once after.

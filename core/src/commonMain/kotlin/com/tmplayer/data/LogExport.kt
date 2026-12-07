@@ -136,7 +136,8 @@ class LogScrubber(known: Collection<String> = emptyList()) {
         // could stall Send logs. A log line is never worth more than this; the rest is dropped,
         // which also keeps whatever it held out of the report.
         // The viewer's SubMaker address first, whole, before any cut could leave half of its token behind.
-        val clean = SubMakerSecret.scrub(line)
+        // Then any API hash (HX112), the viewer's own one included, before a cut could halve it.
+        val clean = ApiSecretScrub.scrub(SubMakerSecret.scrub(line))
         var out = if (clean.length > MAX_LINE) clean.substring(0, MAX_LINE) + CUT else clean
         for (name in names) out = name.replace(out, NAME)
         out = EMAIL.replace(out, "[email]")

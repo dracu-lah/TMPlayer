@@ -234,6 +234,13 @@ html[data-motion="reduce"] .pc-above, html[data-motion="reduce"] .pc-entry-trail
   html:not([data-motion="full"]) .pc-volwarn { animation: none; }
 }
 html[data-motion="reduce"] .pc-volwarn { animation: none; }
+/* The held finger's speed rail at the right (PlayerFeedback's rail, HX105): the lit step bold, the others dim. */
+.pc-rail {
+  position: absolute; top: 50%; right: 40px; transform: translateY(-50%); z-index: 2; pointer-events: none;
+  display: flex; flex-direction: column; padding: 8px 6px; border-radius: 22px; background: var(--chip);
+}
+.pc-rail span { min-width: 52px; height: 40px; display: grid; place-items: center; color: #fff; opacity: 0.45; font-size: 0.9375rem; }
+.pc-rail span.on { opacity: 1; font-weight: 700; }
 @keyframes note-in { from { opacity: 0; } }
 .pc-ripple { position: absolute; top: 0; bottom: 0; width: 35%; overflow: hidden; pointer-events: none; z-index: 2; }
 .pc-ripple.left { left: 0; }

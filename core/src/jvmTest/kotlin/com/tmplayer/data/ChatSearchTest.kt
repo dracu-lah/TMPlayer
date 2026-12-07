@@ -248,6 +248,63 @@ class ChatSearchTest {
         assertEquals(listOf("severance"), ChatSearch.spellings("severance"))
     }
 
+    /**
+     * HX98 (2026-12-03): the words as typed found the small captioned copy, so the release
+     * spellings were never asked and the large release-named file deep in the chat (past the
+     * history round) was missing. Telegram here matches each word as a prefix of a word of the name.
+     */
+    @Test
+    fun `a hit for the words as typed still asks the release spellings, so the big release-named file is found`() = runBlocking {
+        val big = "Harbour.Notes.2023.2160p.mkv"
+        val chat = TelegramChat(mapOf(5 to "Harbour Notes 720p.mp4", 3_000 to big))
+        val asked = mutableListOf<String>()
+        val prefixTelegram = object : ChatSearchSource by chat {
+            override suspend fun search(query: String, cursors: MediaCursors, limit: Int): MediaPage {
+                asked += query
+                val words = query.lowercase().split(' ').filter { it.isNotEmpty() }
+                val found = chat.videos.filter { item ->
+                    val have = item.fileName.lowercase().split(' ')
+                    words.all { word -> have.any { it.startsWith(word) } }
+                }.take(limit)
+                return MediaPage(found, cursors.copy(videoDone = true, documentDone = true, animationDone = true), true)
+            }
+        }
+        val answer = ChatSearchRun(prefixTelegram, "harbour notes", emptyList(), chatId).first()
+        assertEquals(ChatSearchHow.Server, answer.how)
+        assertEquals(setOf("Harbour Notes 720p.mp4", big), answer.items.map { it.fileName }.toSet())
+        assertEquals(listOf("harbour notes", "harbour_notes", "harbour.notes"), asked)
+        // A single word has no release spelling, so nothing more is asked.
+        assertEquals(emptyList(), ChatSearch.releaseSpellings("harbour"))
+        assertEquals(emptyList(), ChatSearch.releaseSpellings("  "))
+    }
+
+    /**
+     * HX96 review (2026-12-03): the release spellings' finds were added after the words' ones, so the
+     * large release-named file was always listed last, even when it was the newest. They are ranked
+     * together now, the newest first among equal matches.
+     */
+    @Test
+    fun `a file found by a release spelling is ranked with the words' finds, not after them`() = runBlocking {
+        val big = "Harbour.Notes.2160p.mkv"
+        val chat = TelegramChat(mapOf(2 to big, 5 to "Harbour Notes 720p.mkv"))
+        val prefixTelegram = object : ChatSearchSource by chat {
+            override suspend fun search(query: String, cursors: MediaCursors, limit: Int): MediaPage {
+                val words = query.lowercase().split(' ').filter { it.isNotEmpty() }
+                val found = chat.videos.filter { item ->
+                    val have = item.fileName.lowercase().split(' ')
+                    words.all { word -> have.any { it.startsWith(word) } }
+                }.take(limit)
+                return MediaPage(found, cursors.copy(videoDone = true, documentDone = true, animationDone = true), true)
+            }
+        }
+        val answer = ChatSearchRun(prefixTelegram, "harbour notes", emptyList(), chatId).first()
+        assertEquals(listOf(big, "Harbour Notes 720p.mkv"), answer.items.take(2).map { it.fileName })
+        // Each message once, newest first among equal matches, whichever page brought it.
+        val older = video(9, "Harbour Notes 1080p.mkv")
+        val newer = video(1, "Harbour.Notes.1080p.mkv")
+        assertEquals(listOf(newer.id, older.id), ChatSearch.rankTogether(listOf(older, newer, older), "harbour notes").map { it.id })
+    }
+
     @Test
     fun `merge keeps what is listed and adds the rest once`() {
         val a = video(1, "a.mkv")

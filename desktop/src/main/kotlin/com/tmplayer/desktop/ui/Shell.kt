@@ -294,6 +294,11 @@ fun DesktopShell(
                 }
                 if (com.tmplayer.ui.connect.ProxyScreenState.open) CoverWindowControls()
                 com.tmplayer.ui.connect.ProxyScreenHost()
+                // The viewer's own API ID (HX112): signed in, a new one waits for the app's own sign out.
+                var apiSignOut by remember { mutableStateOf(false) }
+                if (com.tmplayer.ui.connect.ApiIdScreenState.open) CoverWindowControls()
+                com.tmplayer.ui.connect.ApiIdScreenHost(onSignOut = if (signedIn) ({ apiSignOut = true }) else null)
+                if (apiSignOut && signedIn) SignOutDialog(state, onDismiss = { apiSignOut = false })
             }
             }
                 // At the foot, centred ToastLayout.Gap above the floating bar or a chat's bar, by
@@ -508,7 +513,11 @@ private fun Browse(state: ShellState, player: PlayerContent) {
 
     // The corner's line for catching up, a wait Telegram asked for and a sync that needs the viewer (WP-100): a
     // connection state above wins, and a locked profile sees none.
-    val syncStatus by state.settings.resumeSyncStatus.collectAsState(initial = null)
+    val storedSyncStatus by state.settings.resumeSyncStatus.collectAsState(initial = null)
+    val syncOn by state.settings.resumeSync.collectAsState(initial = false)
+    val syncTried by com.tmplayer.data.ResumeSync.tried.collectAsState()
+    // Only what a run of this start found, and only while sync is on (HX96): never last week's stop on a cold start.
+    val syncStatus = com.tmplayer.data.SyncBanner.shown(storedSyncStatus, syncOn, syncTried)
     val hintsSeen by state.settings.hintsSeen.collectAsState(initial = emptySet())
     val statusDay = remember { java.text.SimpleDateFormat("yyyyMMdd", java.util.Locale.ROOT).format(java.util.Date()) }
     // Filed as Failed once three runs in a row failed (WP-97, WP-100, T11): that line has Try again and Send logs; it retries by itself meanwhile.
@@ -631,7 +640,14 @@ private fun Browse(state: ShellState, player: PlayerContent) {
         // Resume across devices, when turned on (ResumeSync): in and out once Telegram is reachable.
         // The desktop has no metered state to read, so Save mobile data never holds it back here.
         LaunchedEffect(Unit) {
-            com.tmplayer.data.ResumeSync.install(state.watched, connectivity = null, television = false, appVersion = com.tmplayer.desktop.BuildInfo.VERSION, bookmarks = state.bookmarks)
+            com.tmplayer.data.ResumeSync.install(
+                state.watched,
+                connectivity = null,
+                television = false,
+                appVersion = com.tmplayer.desktop.BuildInfo.VERSION,
+                bookmarks = state.bookmarks,
+                deviceName = computerName(),
+            )
         }
         LaunchedEffect(telegramConnected) { if (telegramConnected) com.tmplayer.data.ResumeSync.syncSoon(state.settings) }
         var searchSeries by remember { mutableStateOf<com.tmplayer.data.Series?>(null) }
@@ -711,14 +727,23 @@ private fun Browse(state: ShellState, player: PlayerContent) {
         }
 
         ConnectionBanner(connection, Modifier.align(Alignment.TopCenter).statusSlot(), onOpenDownloads = { state.go(Destination.Downloads) })
+        // Which lists to keep, when this computer and the sync file disagree (HX96).
+        val syncConflict by state.settings.syncConflict.collectAsState(initial = null)
+        syncConflict?.takeIf { !com.tmplayer.data.ProfileUnlock.hiddenNow() }?.let { asked ->
+            com.tmplayer.ui.components.SyncConflictDialog(
+                conflict = asked,
+                onChoose = { com.tmplayer.data.ResumeSync.answerConflict(state.settings, it) },
+                onLater = { com.tmplayer.data.ResumeSync.deferConflict(state.settings) },
+            )
+        }
         com.tmplayer.ui.components.GlobalStatusPill(
             line = globalLine,
             syncStatus = syncStatus,
             modifier = Modifier.align(Alignment.TopCenter).statusSlot(),
             onRetry = { browseScope.launch { Td.retryConnecting() } },
             // The viewer's own run, now: the sync also tries again by itself after its back off (T11).
+            // At once (HX96): the line stays until it ends, then says what that run found.
             onTryAgainSync = {
-                syncHintId?.let { id -> browseScope.launch { val _ = runCatching { state.settings.markHintSeen(id) } } }
                 com.tmplayer.platform.Background.scope.launch { val _ = runCatching { com.tmplayer.data.ResumeSync.sync(state.settings, manual = true) } }
             },
             onSendLogs = {
@@ -815,3 +840,14 @@ private fun ChatsGateOverlay(state: ShellState, chats: com.tmplayer.ui.browse.Ch
         )
     }
 }
+
+/**
+ * This computer's name as the sync file carries it (HX96), read without a network lookup: the
+ * name Windows or the shell gives it, else the system's name.
+ */
+internal fun computerName(): String = sequenceOf(
+    { System.getenv("COMPUTERNAME") },
+    { System.getenv("HOSTNAME") },
+    { java.io.File("/etc/hostname").takeIf { it.isFile && it.length() < 256 }?.readText() },
+    { System.getProperty("os.name") },
+).firstNotNullOfOrNull { read -> runCatching { read() }.getOrNull()?.trim()?.takeIf { it.isNotEmpty() } }.orEmpty()

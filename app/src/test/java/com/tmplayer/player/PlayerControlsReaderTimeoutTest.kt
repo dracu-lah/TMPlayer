@@ -263,7 +263,7 @@ class PlayerControlsReaderTimeoutTest {
         val shown = open()
         val places = listOf(
             R.id.center_seek_back, R.id.center_seek_forward, R.id.center_play_pause,
-            R.id.control_rotate, R.id.control_back, R.id.control_lock_top,
+            R.id.control_rotate, R.id.control_back, R.id.control_lock_edge,
         ).associateWith { centreOf(shown, it) }
         shown.controls.hideAnimated()
         idleForPlayerControlsHiddenTap(1_000)
@@ -570,7 +570,7 @@ class PlayerControlsReaderTimeoutTest {
             R.id.control_subtitles to L.tracksSubtitles,
             R.id.control_audio to L.playerAudio,
             R.id.control_rotate to L.playerScreenOrientation,
-            R.id.control_lock to L.playerLockScreen,
+            R.id.control_lock_edge to L.playerLockScreen,
             R.id.center_seek_back to L.playerSkipBackButton(10),
             R.id.center_seek_forward to L.playerSkipForwardButton(10),
         )

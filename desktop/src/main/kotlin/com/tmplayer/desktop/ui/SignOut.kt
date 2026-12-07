@@ -198,6 +198,8 @@ internal suspend fun signOut(
     if (deleteDownloads) downloads.forEach { val _ = runCatching { DownloadIndex.delete(settings, it) } }
     // TDLib's logOut destroys its own files as well, so a large cache is not waited on for long.
     val _ = runCatching { withTimeoutOrNull(CLEAR_CACHE_MS) { Td.clearMediaCache() } }
+    // The viewer's own API pair goes with the account, unless this sign out is how a new one is taken up (HX112).
+    val _ = runCatching { Td.forgetApiPair(keepPending = true) }
     // Consent was the leaving account's to give: reporting stops, and a crash waiting to be asked
     // about goes, as on the phone. clearEverything turns the switch itself off.
     val _ = runCatching { com.tmplayer.desktop.DesktopCrashReports.stop() }

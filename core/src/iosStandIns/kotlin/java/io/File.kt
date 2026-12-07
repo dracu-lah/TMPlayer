@@ -5,6 +5,7 @@ package java.io
 import java.nio.charset.Charset
 import java.nio.charset.Charsets
 import kotlinx.cinterop.alloc
+import kotlinx.cinterop.convert
 import kotlinx.cinterop.memScoped
 import kotlinx.cinterop.ptr
 import kotlinx.cinterop.toKString
@@ -117,6 +118,17 @@ open class File(pathname: String) : Comparable<File> {
     }
 
     fun renameTo(destination: File): Boolean = rename(path, destination.path) == 0
+
+    /** The JDK's permission setters over chmod: [bits] on or off, false when the file is not there or chmod refused. */
+    private fun permission(bits: UInt, on: Boolean): Boolean {
+        val now = mode() ?: return false
+        val next = (if (on) now or bits else now and bits.inv()) and 0xFFFu
+        return platform.posix.chmod(path, next.convert()) == 0
+    }
+
+    fun setReadable(readable: Boolean, ownerOnly: Boolean = true): Boolean = permission(if (ownerOnly) 0x100u else 0x124u, readable) // 0400, 0444
+    fun setWritable(writable: Boolean, ownerOnly: Boolean = true): Boolean = permission(if (ownerOnly) 0x80u else 0x92u, writable) // 0200, 0222
+    fun setExecutable(executable: Boolean, ownerOnly: Boolean = true): Boolean = permission(if (ownerOnly) 0x40u else 0x49u, executable) // 0100, 0111
 
     fun list(): Array<String>? {
         if (!isDirectory) return null

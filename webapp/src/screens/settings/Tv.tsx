@@ -7,7 +7,7 @@ import { t } from '../../i18n'
 import { clearHistoryWithUndo } from '../../clearHistory'
 import { layoutFixed } from '../../form'
 import { msoneOn } from '../../msoneFlag'
-import { setSyncOn, statusLine, syncNow, syncOn, syncRunning, syncStatus } from '../../sync'
+import { backupFresh, restoreBefore, setSyncOn, statusLine, syncAction, syncBackupAt, syncNow, syncOn, syncRunning, syncStatus } from '../../sync'
 import { openFeedback } from '../../ui/FeedbackForm'
 import { TmdbCredit, TvPanel, TvSwitch } from '../../ui/SettingsParts'
 import { rowFor, type PageId } from '../../ui/settingsMap'
@@ -138,7 +138,11 @@ export function TvSettings() {
                         <p class="muted small">{t('syncplace.privacy')}</p>
                         <Show when={syncOn()}>
                             <p class="muted small" role="status">{statusLine()}</p>
-                            <button class="outline-button" style={{ 'align-self': 'start' }} type="button" disabled={syncRunning()} onClick={() => void syncNow()}>{!syncRunning() && syncStatus()?.kind === 'failed' ? t('common.try_again') : t('settings.resume_sync_now')}</button>
+                            <button class="outline-button" style={{ 'align-self': 'start' }} type="button" disabled={syncRunning()} onClick={() => void syncNow({ manual: true })}>{!syncRunning() && syncStatus()?.kind === 'failed' ? t('common.try_again') : syncAction()}</button>
+                            {/* The copy from before a destructive answer, put back through a sync (HX96 review). */}
+                            <Show when={backupFresh(syncBackupAt())}>
+                                <button class="outline-button" style={{ 'align-self': 'start' }} type="button" disabled={syncRunning()} onClick={() => void restoreBefore()}>{t('syncplace.conflict_restore')}</button>
+                            </Show>
                         </Show>
                     </Match>
                     <Match when={page() === 'playback'}>

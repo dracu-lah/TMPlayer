@@ -372,7 +372,8 @@ object HomeRows {
         val continueWatching = if (layout.continueWatching) continueWatching else emptyList()
 
         val distinct = continueWatching.distinctBy { keyOf(it.chatId, it.messageId) }
-        val everyResume = foldCopies(distinct)
+        // One card per show (HX109): the episode watched last stands for the show, in whichever chat.
+        val everyResume = foldSeries(foldCopies(distinct))
         val resume = everyResume.take(LIMIT)
         resume.forEach { seen += keyOf(it.chatId, it.messageId) }
         // A copy folded under the one watched last is in Continue too, through that one.
@@ -641,6 +642,60 @@ object HomeRows {
         return records.mapIndexedNotNull { index, record ->
             val key = keys[index] ?: return@mapIndexedNotNull record
             if (placed.add(key)) latest[key] ?: record else null
+        }
+    }
+
+    /**
+     * Which show [record] is an episode of, in any chat: the show's name as [SeriesShelf.keyOf]
+     * keys it, with the year the file names for it, or null for a film, a lesson or a file that
+     * names no show (an old line whose title alone is a caption's "S02E04" is read cautiously: it
+     * folds with nothing).
+     *
+     * The year rule is the shelf's ([SeriesShelf]): a remake keeps its own year, so "Doctor.Who.1963"
+     * and "Doctor.Who.2005" are two shows, and "Fargo" (no year) and "Fargo 2014" are never folded
+     * either: a year on one side only is no evidence that they are one show, and two cards for one
+     * show cost a tap while one card hiding a second show costs the video. Two episodes with no year
+     * on either side fold by the title alone, as before (in any chat: nothing else tells them apart).
+     */
+    fun seriesKeyOf(record: ResumeRecord): String? = seriesKeyOf(SeriesShelf.episodeOf(record.toMediaItem()))
+
+    private fun seriesKeyOf(parsed: ParsedName): String? {
+        if (parsed.episode == null || parsed.extra != null) return null
+        val title = parsed.title.trim()
+        if (title.isEmpty() || BARE_CODE.matches(title)) return null
+        val name = SeriesShelf.keyOf(title).takeIf { it.isNotBlank() } ?: return null
+        return "$name|${parsed.year ?: ""}"
+    }
+
+    /** A title that is only an episode's code ("S01E02", "1x03", "E5"): it names no show. */
+    private val BARE_CODE = Regex("""(?i)(s\d{1,2}\s*e\d{1,3}|\d{1,2}x\d{1,3}|e\d{1,3}|ep(isode)?\.?\s*\d{1,3})""")
+
+    /**
+     * Continue watching as one card per show (HX109): the episodes of one show, from any chat, fold
+     * into the one watched last, with its own place; where that card stood, the newest of them. A
+     * film, a lesson or a video that names no show stays a card of its own. Applied after
+     * [foldCopies], so the copies of an episode are one before the show is.
+     *
+     * The folded episodes keep their places: finishing the card brings the next one in progress
+     * back, and removing the card ([HistoryEdits]) takes only that episode's place.
+     */
+    fun foldSeries(records: List<ResumeRecord>): List<ResumeRecord> {
+        // One parse per record: the key is read once here, not again in each pass.
+        val keys = arrayOfNulls<String>(records.size)
+        val latest = HashMap<String, ResumeRecord>()
+        records.forEachIndexed { index, record ->
+            val key = seriesKeyOf(record) ?: return@forEachIndexed
+            keys[index] = key
+            val held = latest[key]
+            if (held == null || record.updatedAt > held.updatedAt) latest[key] = record
+        }
+        if (latest.isEmpty()) return records
+        val placed = HashSet<String>()
+        return buildList(records.size) {
+            records.forEachIndexed { index, record ->
+                val key = keys[index]
+                if (key == null) add(record) else if (placed.add(key)) add(latest.getValue(key))
+            }
         }
     }
 

@@ -137,10 +137,15 @@ object Thumbnails {
     suspend fun full(fileId: Int): ImageBitmap? {
         if (fileId <= 0) return null
         // Taken before the wait: a decode that finishes after a switch is kept for its own profile.
-        val key = ThumbnailKeys.file(Accounts.stamp, fileId)
-        cache.get(key)?.let { return it }
+        val stamp = Accounts.stamp
+        cache.get(fileKey(fileId, stamp = stamp))?.let { return it }
 
-        val path = withContext(Dispatchers.IO) { downloadThumbnail(fileId) } ?: return null
+        // The client the id is asked of, and the key under it: a picture downloaded across a
+        // switch is kept for the client that answered, never for the one before (HX97).
+        val session = Td.awaitAuthorizedSession()
+        val key = fileKey(fileId, session.generation, stamp)
+        cache.get(key)?.let { return it }
+        val path = withContext(Dispatchers.IO) { downloadThumbnail(fileId, session) } ?: return null
         // Another tile with the same video (Home's rows and the carousel share many) may have
         // decoded it while this one waited for the file.
         cache.get(key)?.let { return it }
@@ -158,7 +163,16 @@ object Thumbnails {
         if (fileId <= 0) null else withContext(Dispatchers.IO) { runCatching { downloadThumbnail(fileId) }.getOrNull() }
 
     /** A thumbnail already decoded, for the first frame, so a tile scrolled back to does not fade in again. */
-    fun peekFull(fileId: Int): ImageBitmap? = if (fileId <= 0) null else cache.get(ThumbnailKeys.file(Accounts.stamp, fileId))
+    fun peekFull(fileId: Int): ImageBitmap? = if (fileId <= 0) null else cache.get(fileKey(fileId))
+
+    /**
+     * A TDLib picture's key: its file id under the profile ([ThumbnailKeys]) and the client that
+     * gave it (HX97). The same number on the next client (a restart, another profile after a
+     * switch) names another file, and keyed by the number alone a chat's profile picture came back
+     * for a video's card, and the other way round.
+     */
+    internal fun fileKey(fileId: Int, generation: Long = FileIdScope.generation, stamp: AccountStamp = Accounts.stamp): String =
+        ThumbnailKeys.file(stamp, fileId, generation)
 
     /**
      * A soft colour field for behind a hero or a page: the full thumbnail (or, until there is
@@ -304,8 +318,8 @@ object Thumbnails {
         Semaphore(if (com.tmplayer.ui.theme.Motion.television) DOWNLOADS_AT_ONCE_TV else DOWNLOADS_AT_ONCE)
     }
 
-    private suspend fun downloadThumbnail(fileId: Int): String? {
-        val td = Td.awaitAuthorizedSession().client
+    private suspend fun downloadThumbnail(fileId: Int, session: TdSession? = null): String? {
+        val td = (session ?: Td.awaitAuthorizedSession()).client
         val file = td.getFile(fileId).valueOrNull ?: return null
         if (file.local.isDownloadingCompleted && !file.local.path.isNullOrEmpty()) {
             return file.local.path
@@ -507,7 +521,8 @@ internal fun grow(source: ImageBitmap, width: Int): ImageBitmap {
 internal object ThumbnailKeys {
     fun scope(stamp: AccountStamp): String = "${stamp.generation}${stamp.folder?.let { "@$it" }.orEmpty()}"
 
-    fun file(stamp: AccountStamp, fileId: Int): String = "file:${scope(stamp)}:$fileId"
+    /** [client]: the TDLib client the id came from ([FileIdScope.generation], HX97), as a restart hands out other numbers. */
+    fun file(stamp: AccountStamp, fileId: Int, client: Long = FileIdScope.generation): String = "file:${scope(stamp)}:$client:$fileId"
 
-    fun backdrop(stamp: AccountStamp, fileId: Int): String = "backdrop:${scope(stamp)}:$fileId"
+    fun backdrop(stamp: AccountStamp, fileId: Int, client: Long = FileIdScope.generation): String = "backdrop:${scope(stamp)}:$client:$fileId"
 }

@@ -133,7 +133,12 @@ export interface SyncDoc {
     lists?: unknown
     bookmarks: BookmarkRec[]
     corrections: CorrectionRec[]
+    /** The name of the device that wrote the file last (HX96, SyncDocument.device); absent when not known. */
+    device?: string
 }
+
+/** A device name is kept to this (SyncConflicts.NAME_MAX). */
+export const NAME_MAX = 40
 
 export const emptyDoc = (account = 0): SyncDoc => ({ account, updatedAt: 0, appVersion: '', resume: [], watched: [], later: [], favourites: new Map(), removed: [], bookmarks: [], corrections: [] })
 
@@ -187,6 +192,8 @@ export function decodeJson(root: Json): { doc: SyncDoc } | { tooNew: number } | 
     const doc = emptyDoc(int(root.account) ?? 0)
     doc.updatedAt = int(root.updatedAt) ?? 0
     doc.appVersion = str(root.app, 40)
+    const device = str(root.device, NAME_MAX).replace(/\n/g, ' ').trim()
+    if (device) doc.device = device
     for (const j of objs(root.resume, MAX_RESUME * 2)) {
         const chat = int(j.chat)
         const msg = int(j.message)
@@ -303,19 +310,23 @@ const gunzip = (bytes: Uint8Array) => pipe(bytes, new DecompressionStream('gzip'
 
 // ---- merging ----------------------------------------------------------------------------------
 
-/** Every time past `now` plus MAX_SKEW_MS read as `now` (SyncDocuments.clamped). */
+/**
+ * Every time past `now` plus MAX_SKEW_MS read as `now` (SyncDocuments.clamped). An entry at the limit
+ * itself counts as past it (HX96 review): an answer's removal is kept to the limit, and a tie would
+ * let the entry win. A removal at the limit stays.
+ */
 export function clamped(doc: SyncDoc, now: number): SyncDoc {
     const limit = now + MAX_SKEW_MS
-    const t = (at: number) => (at > limit ? now : at)
+    const t = (at: number) => (at >= limit ? now : at)
     return {
         ...doc,
-        resume: doc.resume.map((r) => (r.updatedAt > limit ? { ...r, updatedAt: now } : r)),
-        watched: doc.watched.map((w) => (w.watchedAt > limit ? { ...w, watchedAt: now } : w)),
-        later: doc.later.map((l) => (l.addedAt > limit ? { ...l, addedAt: now } : l)),
+        resume: doc.resume.map((r) => (r.updatedAt >= limit ? { ...r, updatedAt: now } : r)),
+        watched: doc.watched.map((w) => (w.watchedAt >= limit ? { ...w, watchedAt: now } : w)),
+        later: doc.later.map((l) => (l.addedAt >= limit ? { ...l, addedAt: now } : l)),
         favourites: new Map([...doc.favourites].map(([k, v]) => [k, t(v)])),
         removed: doc.removed.map((r) => (r.at > limit ? { ...r, at: now } : r)),
-        bookmarks: doc.bookmarks.map((b) => (b.at > limit ? { ...b, at: now } : b)),
-        corrections: doc.corrections.map((c) => (c.at > limit ? { ...c, at: now } : c)),
+        bookmarks: doc.bookmarks.map((b) => (b.at >= limit ? { ...b, at: now } : b)),
+        corrections: doc.corrections.map((c) => (c.at >= limit ? { ...c, at: now } : c)),
     }
 }
 
@@ -442,6 +453,7 @@ export function mergeCounting(left: SyncDoc, right: SyncDoc, now: number): { doc
         account: Math.max(a.account, b.account),
         updatedAt: newerFile.updatedAt,
         appVersion: newerFile.appVersion,
+        ...(newerFile.device ? { device: newerFile.device } : {}),
         resume,
         watched,
         later,
@@ -626,6 +638,8 @@ export function toJson(doc: SyncDoc): Json {
         account: doc.account,
         updatedAt: doc.updatedAt,
         app: doc.appVersion,
+        // Only when known: a file without it reads the same in every build (SyncDocuments.json).
+        ...(doc.device ? { device: doc.device.slice(0, NAME_MAX) } : {}),
         resume: doc.resume.map((r) => ({ chat: r.chat, message: r.msg, file: r.file, title: r.title, chatTitle: r.chatTitle, size: r.size, durationSec: r.durationSec, positionMs: r.positionMs, durationMs: r.durationMs, updatedAt: r.updatedAt, ...(r.state ? { state: r.state } : {}) })),
         watched: doc.watched.map((w) => ({ chat: w.chat, message: w.msg, file: w.file, title: w.title, chatTitle: w.chatTitle, size: w.size, durationSec: w.durationSec, watchedAt: w.watchedAt, manual: w.manual })),
         watchLater: doc.later.map((l) => ({ chat: l.chat, message: l.msg, file: l.file, title: l.title, fileName: l.fileName, chatTitle: l.chatTitle, size: l.size, durationSec: l.durationSec, mime: l.mime, addedAt: l.addedAt, ...(l.series ? { series: l.series } : {}) })),
@@ -693,6 +707,6 @@ export async function encode(doc: SyncDoc, maxBytes = MAX_BYTES): Promise<Encode
 
 /** The lists of two files alike, whoever wrote them and when. */
 export function sameLists(a: SyncDoc, b: SyncDoc): boolean {
-    const plain = (d: SyncDoc) => JSON.stringify({ ...toJson(d), account: 0, updatedAt: 0, app: '' })
+    const plain = (d: SyncDoc) => JSON.stringify({ ...toJson(d), account: 0, updatedAt: 0, app: '', device: '' })
     return plain(a) === plain(b)
 }

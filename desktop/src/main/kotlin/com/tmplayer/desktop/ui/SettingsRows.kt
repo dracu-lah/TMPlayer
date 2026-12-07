@@ -432,8 +432,8 @@ private const val CLICK_FOCUS_NANOS = 300_000_000L
 /**
  * The settings page's column: the children stacked as a [Column] would, with each run of
  * consecutive [Setting] rows drawn as one grouped card on [Tone.surface] (rounded to
- * [Corner.Large], dividers between the rows inset by [dividerStart] to where their words start,
- * and in daylight a hairline round the outside). A [Group] label gets room above it and sits 8 dp
+ * [Corner.Large], dividers between the rows inset by [dividerStart] (none by default: a line that started at
+ * the words and ran to the edge read as a broken border, user 2026-12-03, HX117), and in daylight a hairline round the outside). A [Group] label gets room above it and sits 8 dp
  * over its card; anything else (a note, the storage card, a progress line) sits 8 dp from its
  * neighbours and ends the card it follows.
  *
@@ -443,7 +443,7 @@ private const val CLICK_FOCUS_NANOS = 300_000_000L
 @Composable
 internal fun SettingsColumn(
     modifier: Modifier = Modifier,
-    dividerStart: Dp = SETTING_INSET,
+    dividerStart: Dp = 0.dp,
     content: @Composable () -> Unit,
 ) {
     val cards = remember { mutableStateOf(emptyList<SettingsCard>()) }

@@ -254,7 +254,10 @@ test('a file the apps wrote keeps everything the web does not edit when the web 
     const clock = { t: 1_800_000_000_000 }
     const a = device(c, clock)
     a.lists.resumes.push(place(11, 120, clock.t - 5))
-    const out = await runSync(a.deps())
+    // A first sync with lists of its own meeting a file with others: asked first, nothing written (HX96).
+    assert.equal((await runSync(a.deps())).kind, 'choose')
+    assert.equal(c.calls.write, 0)
+    const out = await runSync(a.deps(), { choice: 'merge' })
     assert.equal(out.kind, 'done')
     assert.equal((out as { wrote: boolean }).wrote, true)
     const doc = await fileDoc(c)

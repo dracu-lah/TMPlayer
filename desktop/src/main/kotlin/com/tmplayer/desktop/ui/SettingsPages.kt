@@ -40,7 +40,9 @@ import com.tmplayer.desktop.player.DesktopEngine
 import com.tmplayer.desktop.player.DesktopEngineChoice
 import com.tmplayer.online.OnlineMetadata
 import com.tmplayer.player.EngineAdvisor
+import com.tmplayer.player.RangeChoice
 import com.tmplayer.player.SubtitleStyle
+import com.tmplayer.player.ToneMapChoice
 import com.tmplayer.player.TouchPrefs
 import com.tmplayer.player.TrackPreferences
 import com.tmplayer.ui.about.About
@@ -284,6 +286,18 @@ internal fun PlaybackRows(state: ShellState, jumps: Map<SetupStep, JumpTarget>) 
             onDismiss = { addingTv = false },
         )
     }
+    // The picture (HX114, issue #40: "every video too dark"): mpv's tone mapping curve and the
+    // range the decoded picture is read with. Automatic is mpv's own, as every build before; a
+    // change applies from the next video.
+    Group(s.settingsPicture)
+    val tone by settings.pictureToneMapping.collectAsState(initial = ToneMapChoice.Auto)
+    Setting(s.settingsPictureTone, s.settingsPictureToneDetail, icon = TmIcons.Palette) {
+        Segments(ToneMapChoice.entries, tone, { s.toneWord(it) }) { scope.launch { settings.setPictureToneMapping(it) } }
+    }
+    val range by settings.pictureRange.collectAsState(initial = RangeChoice.Auto)
+    Setting(s.settingsPictureRange, s.settingsPictureRangeDetail, icon = TmIcons.Image) {
+        Segments(RangeChoice.entries, range, { s.rangeWord(it) }) { scope.launch { settings.setPictureRange(it) } }
+    }
     // The mouse where the phone has its gestures, then the decoder choice last, under Advanced:
     // a first screen with "Force software decoding" on it read as jargon (Raju pass 2, 11.3).
     Group(s.settingsPageMouse)
@@ -301,6 +315,18 @@ internal fun PlaybackRows(state: ShellState, jumps: Map<SetupStep, JumpTarget>) 
         desktop.softwareDecoding,
         icon = TmIcons.Frames,
     ) { on -> state.extras.prefs.update { it.copy(softwareDecoding = on) } }
+}
+
+private fun com.tmplayer.i18n.Strings.toneWord(choice: ToneMapChoice): String = when (choice) {
+    ToneMapChoice.Auto -> settingsPictureToneAuto
+    ToneMapChoice.On -> settingsPictureToneOn
+    ToneMapChoice.Off -> settingsPictureToneOff
+}
+
+private fun com.tmplayer.i18n.Strings.rangeWord(choice: RangeChoice): String = when (choice) {
+    RangeChoice.Auto -> settingsPictureRangeAuto
+    RangeChoice.Limited -> settingsPictureRangeLimited
+    RangeChoice.Full -> settingsPictureRangeFull
 }
 
 /**
@@ -649,6 +675,7 @@ internal fun AccountRows(state: ShellState) {
     val resumeSyncStatus by settings.resumeSyncStatus.collectAsState(initial = null)
     val resumeSyncAt by settings.resumeSyncAt.collectAsState(initial = 0L)
     val resumeSyncRunning by com.tmplayer.data.ResumeSync.running.collectAsState()
+    val syncBackupAt by com.tmplayer.data.SyncAnswerBackup.savedAt.collectAsState()
     var syncConfirm by remember { mutableStateOf<Confirm?>(null) }
     Toggle(s.syncplaceSwitch, if (resumeSync) s.syncplaceSwitchOn else s.syncplaceSwitchOff, resumeSync, icon = TmIcons.History) { on ->
         if (on) {
@@ -702,6 +729,19 @@ internal fun AccountRows(state: ShellState) {
                 }
             } else {
                 com.tmplayer.platform.Background.scope.launch { com.tmplayer.data.ResumeSync.sync(settings, manual = true) }
+            }
+        }
+        // The lists from before a destructive answer, put back through a sync (HX96 review).
+        if (com.tmplayer.data.SyncAnswerBackup.fresh(syncBackupAt, System.currentTimeMillis())) {
+            Action(
+                s.syncplaceConflictRestore,
+                s.syncplaceConflictRestoreDetail(s.formatter.dateTime(syncBackupAt)),
+                TmIcons.History,
+                end = RowEnd.None,
+                enabled = !resumeSyncRunning,
+            ) {
+                toast(s.syncplaceConflictRestored, ToastKind.Success)
+                com.tmplayer.platform.Background.scope.launch { runCatching { com.tmplayer.data.ResumeSync.restoreBefore(settings) } }
             }
         }
         Action(s.settingsResumeSyncDelete, s.settingsResumeSyncDeleteDetail, TmIcons.Delete, end = RowEnd.None) {
@@ -905,6 +945,17 @@ internal fun TroubleshootingRows(state: ShellState) {
     val proxyOn by com.tmplayer.data.Td.proxyOn.collectAsState()
     Action(s.proxyTitle, if (proxyOn) s.proxyInUse else s.proxySettingsDetailOff, TmIcons.Wifi) {
         com.tmplayer.ui.connect.ProxyScreenState.open = true
+    }
+    // Beside the proxy (HX112): the viewer's own API ID, for a network that limits or blocks TMPlayer's.
+    val pair by com.tmplayer.data.Td.apiPair.collectAsState()
+    val pairLine = when {
+        pair.damaged -> s.apiidDamagedEnter
+        pair.pending -> s.apiidPending
+        pair.inUse != null -> s.apiidInUseOwn(pair.inUse?.id.toString())
+        else -> s.apiidBuiltIn
+    }
+    Action(s.apiidTitle, pairLine, TmIcons.Lock) {
+        com.tmplayer.ui.connect.ApiIdScreenState.open = true
     }
     // The logs to attach to that report (CP59), scrubbed of names and ids before they are written.
     Action(s.logsSave, s.logsSaveDetail, TmIcons.Logs, end = RowEnd.None) {

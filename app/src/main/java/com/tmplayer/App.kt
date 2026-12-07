@@ -267,6 +267,8 @@ class App : Application() {
         // and pictures under the app's cache. Off until the viewer turns it on in Settings.
         // Home as it was last built, read now so its first frame finds it in memory (HomeCache).
         com.tmplayer.data.HomeCache.file = java.io.File(filesDir, "home/home-cache.json")
+        // The lists from before a destructive sync answer, kept 30 days (HX96 review).
+        com.tmplayer.data.SyncAnswerBackup.file = java.io.File(filesDir, "sync/before-answer.json")
         if (!safe) backgroundScope.launch { val _ = runCatching { com.tmplayer.data.HomeCache.preload() } }
         // And the chats opened most recently, so a cold start opens one of them at once (PageQueries).
         com.tmplayer.data.PageQueries.store = com.tmplayer.data.ChatGridDisk(java.io.File(filesDir, "home/chat-grids.json"))
@@ -311,6 +313,15 @@ class App : Application() {
             appVersion = BuildConfig.VERSION_NAME,
             bookmarks = com.tmplayer.data.BookmarkStore(this),
             lowEnd = (getSystemService(android.content.Context.ACTIVITY_SERVICE) as? android.app.ActivityManager)?.isLowRamDevice == true,
+            // The name the viewer gave the device (Android 7.1 and later), else its model: what the
+            // other devices call it when they ask which lists to keep (HX96). Never more than that.
+            deviceName = runCatching {
+                if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.N_MR1) {
+                    android.provider.Settings.Global.getString(contentResolver, android.provider.Settings.Global.DEVICE_NAME)
+                } else {
+                    null
+                }
+            }.getOrNull()?.takeIf { it.isNotBlank() } ?: android.os.Build.MODEL.orEmpty(),
         )
         NetworkMonitor.start(this)
         // TDLib takes a moment to open its database; starting here means the login screen is

@@ -19,7 +19,7 @@ export const COUNT_MAX = 99
 export const CAUSE_MAX = 120
 const FLOOD_MARGIN_MS = 1_000
 
-export type Kind = 'done' | 'noConnection' | 'waitingForFile' | 'twoCopies' | 'failed' | 'unreadable' | 'tooNew' | 'otherAccount'
+export type Kind = 'done' | 'noConnection' | 'waitingForFile' | 'twoCopies' | 'failed' | 'unreadable' | 'tooNew' | 'otherAccount' | 'choose'
 
 /** What a run came to and what happens next: the parts of the status these rules read and write. */
 export interface Timing {
@@ -53,6 +53,8 @@ export function nextCount(previous: number | undefined, kind: Kind): number {
             return Math.min(before + 1, COUNT_MAX)
         case 'noConnection':
         case 'waitingForFile':
+        // A question waiting for the viewer (HX96) neither adds nor clears, as in the apps' SyncStreak.
+        case 'choose':
             return before
         default:
             return 0

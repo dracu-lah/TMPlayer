@@ -68,7 +68,7 @@ class TdSessionPolicyTest {
         "desktop/src/main/kotlin/com/tmplayer/desktop/ui/SignOut.kt" to (1 to "the sign out without profiles (no accounts file opened); with them it goes through AccountSwitcher.signOutProfile"),
         "desktop/src/main/kotlin/com/tmplayer/desktop/ui/StorageSettings.kt" to (2 to "Free up space and the storage figures of the open profile, on its screen"),
 
-        "ui/src/shared/kotlin/com/tmplayer/data/Thumbnails.kt" to (3 to "pictures for the screen on screen, a read"),
+        "ui/src/shared/kotlin/com/tmplayer/data/Thumbnails.kt" to (4 to "pictures for the screen on screen, a read; full() keys its picture by the client it asks (HX97)"),
         "ui/src/shared/kotlin/com/tmplayer/ui/browse/AddChatsViewModel.kt" to (1 to screenRead),
         "ui/src/shared/kotlin/com/tmplayer/ui/browse/BrowseViewModel.kt" to (17 to "the chat browser's reads and the sponsored signals of the screen on screen; its view models are per profile"),
         "ui/src/shared/kotlin/com/tmplayer/ui/browse/ChatInfoLoad.kt" to (1 to screenRead),

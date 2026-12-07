@@ -1020,6 +1020,10 @@ class PlayerActivity : FragmentActivity(), TrackPickerHost {
     /** Settings, Playback, Advanced, Tunneled playback; read as the video opens. */
     private var tunneledMode = com.tmplayer.player.TunneledMode.Auto
 
+    /** Settings, Playback, Advanced, HDR tone mapping and Video range (HX114); read as the video opens. */
+    private var pictureTone = ToneMapChoice.Auto
+    private var pictureRange = RangeChoice.Auto
+
     /**
      * Settings, Playback, Advanced, Audio passthrough (on by default); read as the video opens, so
      * a change applies from the next video. Off builds the player's sound output PCM only (A2).
@@ -1206,6 +1210,31 @@ class PlayerActivity : FragmentActivity(), TrackPickerHost {
         } else {
             fpsEstimator = FrameRateEstimator()
             exo.setVideoFrameMetadataListener(fpsListener)
+        }
+    }
+
+    /**
+     * One line in the log for each video format the decoder gets (HX114): its colour, the screen's
+     * HDR types and what the tone mapping and range choices do, so a "too dark" report's log says
+     * whether the video was HDR on a screen without it, or full range. No file name.
+     */
+    private fun logPicture(format: androidx.media3.common.Format) {
+        runCatching {
+            val display = SessionFacts.display(this)
+            val line = PictureColour.line(
+                engine = "exoplayer",
+                facts = PictureColourCodec.facts(format),
+                tone = pictureTone,
+                range = pictureRange,
+                toneMapping = PictureColour.androidToneMapping(pictureTone, android.os.Build.VERSION.SDK_INT),
+                extra = listOf(
+                    "display-hdr" to PictureColourCodec.displayHdr(display["dsp.hdr"]),
+                    "display-mode" to (display["dsp.mode"] ?: "unknown"),
+                    "tunneled" to tunnelingActive.toString(),
+                    "sdk" to android.os.Build.VERSION.SDK_INT.toString(),
+                ),
+            )
+            com.tmplayer.platform.Logger.i(PictureColour.LOG_TAG, line)
         }
     }
 
@@ -1853,6 +1882,9 @@ class PlayerActivity : FragmentActivity(), TrackPickerHost {
 
     /** The pre-roll over the opening wait. See [PlayerLoaderHost]. */
     private var loaderHost: PlayerLoaderHost? = null
+
+    /** The screen after the last video (HX107): what to watch next, over the status sheet. */
+    private var endHost: PlayerEndHost? = null
     private val speed = SpeedMeter()
 
     /** The loader's line, filled in stages from what the player measures. See [OpeningProgress]. */
@@ -2282,6 +2314,7 @@ class PlayerActivity : FragmentActivity(), TrackPickerHost {
             fallbackTitle = mediaTitle,
             durationSec = durationSec,
         )
+        endHost = PlayerEndHost(findViewById(R.id.player_root), FormFactor.isTv(this), lifecycleScope) { PlayerEndHost.rowsFromMemory(settings, watchedStore, it) }
         rebufferChip = findViewById(R.id.rebuffer_chip)
         rebufferText = findViewById(R.id.rebuffer_text)
         downloadChip = findViewById(R.id.download_chip)
@@ -2798,7 +2831,6 @@ class PlayerActivity : FragmentActivity(), TrackPickerHost {
                 // playing with there, over the series' speed and languages. See [ResumeState].
                 if (hasMessage()) runCatching { settings.resumeRecord(chatId, messageId)?.state }.getOrNull() else null
             }
-            val scaleRead = async { runCatching { VideoScale.rememberedUndistorted(settings.videoScaleNow()) }.getOrDefault(VideoScale.Fit) }
             val tracksRead = async { runCatching { settings.trackChoice(seriesKey) }.getOrDefault(TrackChoice()) }
             val trackPrefsRead = async { runCatching { settings.trackPreferencesNow() }.getOrDefault(TrackPreferences()) }
             val downmixRead = async { runCatching { settings.downmixChoiceNow() }.getOrNull() }
@@ -2812,6 +2844,8 @@ class PlayerActivity : FragmentActivity(), TrackPickerHost {
             val silenceRead = async { runCatching { settings.skipSilenceNow() }.getOrDefault(false) }
             val decoderRead = async { runCatching { settings.videoDecoderNow() }.getOrDefault(com.tmplayer.data.VideoDecoder.Automatic) }
             val tunnelRead = async { runCatching { settings.tunneledModeNow() }.getOrDefault(com.tmplayer.player.TunneledMode.Auto) }
+            val toneRead = async { runCatching { settings.pictureToneMappingNow() }.getOrDefault(ToneMapChoice.Auto) }
+            val rangeRead = async { runCatching { settings.pictureRangeNow() }.getOrDefault(RangeChoice.Auto) }
             val passthroughRead = async { runCatching { settings.audioPassthroughNow() }.getOrDefault(true) }
             val statsRead = async { runCatching { settings.playbackStatsNow() }.getOrDefault(false) }
             val styleRead = async { runCatching { settings.subtitleStyleNow() }.getOrDefault(SubtitleStyle()) }
@@ -2893,9 +2927,9 @@ class PlayerActivity : FragmentActivity(), TrackPickerHost {
             speedSwap.opened(playbackSpeed)
             controls?.showSpeed(playbackSpeed)
             resumeTracks = resumed
-            // A fixed shape (16:9, 4:3...) is about this player's videos: the episode that plays
-            // next in it keeps it, and only a new player goes back to the remembered one.
-            scaleRead.await().let { remembered -> if (!videoScale.fixed) videoScale = remembered }
+            // Original, unless the viewer picked another shape in this series folder: it holds for
+            // each of its episodes, and another series opens on Original again. Memory only (HX102).
+            videoScale = SeriesShape.process.opening(seriesKey)
             // Read before the player is built, because the track selector is configured once and
             // a preference applied after the first frame means the first line of dialogue is in
             // the wrong language.
@@ -2921,6 +2955,8 @@ class PlayerActivity : FragmentActivity(), TrackPickerHost {
             skipSilence = silenceRead.await()
             videoDecoder = decoderRead.await()
             tunneledMode = tunnelRead.await()
+            pictureTone = toneRead.await()
+            pictureRange = rangeRead.await()
             audioPassthrough = AudioPolicy.passthroughAllowed(passthroughRead.await(), FormFactor.isTv(this@PlayerActivity))
             statsOn = statsRead.await()
             subtitleStyle = styleRead.await()
@@ -3836,7 +3872,8 @@ class PlayerActivity : FragmentActivity(), TrackPickerHost {
                 positionMs = { playing?.currentPosition ?: 0L },
                 durationMs = { playing?.duration?.takeIf { it > 0 } ?: 0L },
                 onSeekTo = { at -> if (!refuseSeek()) playing?.seekTo(at) },
-                onHold = ::holdFastForward,
+                onHold = { holding -> holdFastForward(holding, withRail = true) },
+                onHoldSpeed = ::holdAtSpeed,
                 onTapControls = ::toggleControls,
                 onTapAt = { x, y -> !locked && !inPictureInPicture && controls?.actOnHiddenTap(x, y) == true },
                 onTogglePlay = ::togglePlaybackFromPicture,
@@ -3948,7 +3985,11 @@ class PlayerActivity : FragmentActivity(), TrackPickerHost {
      */
     private fun togglePlayback() {
         val exo = playing ?: return
-        val nowPlaying = !exo.isPlaying
+        val nowPlaying = PauseControls.pressResumes(
+            isPlaying = exo.isPlaying,
+            playWhenReady = exo.playWhenReady,
+            buffering = exo.playbackState == Player.STATE_BUFFERING,
+        )
         if (!nowPlaying) raiseRowForPause()
         if (nowPlaying) exo.play() else exo.pause()
     }
@@ -4650,18 +4691,37 @@ class PlayerActivity : FragmentActivity(), TrackPickerHost {
         holdFastForward(false)
     }
 
-    private fun holdFastForward(holding: Boolean) {
+    /**
+     * Ends every hold at once: the held finger ([PlayerGestures.cancel] gives the chosen speed
+     * back and hides the pill and the rail) and the held key. For a window that goes away with the
+     * finger still down (picture in picture, a call, the power key) or a player that is let go:
+     * neither reports the lift, and the video would keep its hold speed.
+     */
+    private fun cancelHolds() {
+        gestures?.cancel()
+        endRemoteHold()
+    }
+
+    private fun holdFastForward(holding: Boolean, withRail: Boolean = false) {
         val exo = playing ?: return
         if (holding) {
-            val speed = touchPrefs.holdSpeed.takeIf { it > 0f } ?: TouchPrefs.HOLD_DEFAULT
+            // The rail's step for the setting (1.5x, 2x or 3x are all on it), so the two agree.
+            val speed = HoldRail.SPEEDS.getOrNull(HoldRail.startIndex(touchPrefs.holdSpeed)) ?: TouchPrefs.HOLD_DEFAULT
             exo.setPlaybackSpeed(speed)
             // The picture is what the viewer is skimming; the row would only be in the way.
             controls?.hideAnimated()
-            feedback?.holdStarted(speed)
+            feedback?.holdStarted(speed, withRail)
         } else {
             exo.setPlaybackSpeed(playbackSpeed)
             feedback?.holdEnded()
         }
+    }
+
+    /** The held finger slid along the rail ([HoldRail]): this speed now, until it lifts. */
+    private fun holdAtSpeed(speed: Float) {
+        val exo = playing ?: return
+        exo.setPlaybackSpeed(speed)
+        feedback?.holdSpeed(speed)
     }
 
     /**
@@ -4909,9 +4969,9 @@ class PlayerActivity : FragmentActivity(), TrackPickerHost {
         showGestureFeedback(scale.label)
         syncShapeChip()
         updatePictureInPictureParams()
-        // What bends the picture (Stretch, the fixed ratios) is never written down: the next video
-        // and the next orientation start on a straight one (T5).
-        if (!scale.distorts) lifecycleScope.launch { val _ = runCatching { settings.setVideoScale(scale.name) } }
+        // Held for this series folder, in memory only (HX102): nothing is written down, so a shape
+        // never comes back days later, and turning upright still takes a bending one off (T5).
+        SeriesShape.process.picked(seriesKey, scale)
     }
 
     /** The "Stretched. Tap to reset" chip follows the shape: up for one that bends the picture, gone for Original and Fill. */
@@ -5246,7 +5306,9 @@ class PlayerActivity : FragmentActivity(), TrackPickerHost {
              */
             override fun getCodecAdapterFactory(): androidx.media3.exoplayer.mediacodec.MediaCodecAdapter.Factory {
                 val stock = super.getCodecAdapterFactory()
-                val inner = if (maskHdr10Plus) Hdr10PlusMaskingCodecAdapterFactory(stock) else stock
+                val masked = if (maskHdr10Plus) Hdr10PlusMaskingCodecAdapterFactory(stock) else stock
+                // HDR tone mapping and Video range (HX114): nothing changes while both are Automatic.
+                val inner = PictureColourCodecAdapterFactory(masked, pictureTone, pictureRange)
                 // The codec's output format (colour standard, transfer, range, crop) for the trace (RL12).
                 return OutputFactsCodecAdapterFactory(inner) { facts -> loopHandler.post { traceRecorder.noteFacts(facts) } }
             }
@@ -5342,13 +5404,27 @@ class PlayerActivity : FragmentActivity(), TrackPickerHost {
                 val output = AudioTrackAudioOutputProvider.Builder(context)
                     .setAudioTrackBufferSizeProvider(if (fireTv) PassthroughBufferCap(audioBuffers) else audioBuffers)
                     .build()
-                return DefaultAudioSink.Builder(context)
+                val trackSpeed = AudioSpeedPath.useAudioTrackParams(
+                    media3Default = enableAudioTrackPlaybackParams,
+                    isTv = FormFactor.isTv(context),
+                    holdSpeed = touchPrefs.holdSpeed,
+                )
+                val sink = DefaultAudioSink.Builder(context)
                     .setEnableFloatOutput(enableFloatOutput)
-                    .setEnableAudioOutputPlaybackParameters(enableAudioTrackPlaybackParams)
+                    // On a phone with the hold on, the speed goes to the AudioTrack itself (HX105).
+                    // Through Media3's own processor a new speed only reached the ear, and the
+                    // picture that follows the sound's clock, once the 1.5 s of sound already in
+                    // the track had played out ([PCM_BUFFER_US]): that was the lag after a held
+                    // finger went down and after it lifted. A bitstream keeps the processor path
+                    // (Media3 decides per output). A television, and a phone with the hold off, are
+                    // left as they were, and a track that refuses the speed puts every later
+                    // player back on the processor ([AudioSpeedPath]).
+                    .setEnableAudioOutputPlaybackParameters(trackSpeed)
                     .setAudioProcessors(processors)
                     // Passthrough off (A2, or Settings): the output takes PCM only.
                     .setAudioOutputProvider(PcmOnlyOutputProvider.of(output, policy.passthroughOff))
                     .build()
+                return if (trackSpeed) SpeedCheckedAudioSink(sink) else sink
             }
 
             /**
@@ -5524,19 +5600,24 @@ class PlayerActivity : FragmentActivity(), TrackPickerHost {
         // an Ogg with Theora) goes to FFmpeg's libavformat last ([FfmpegExtractors]), still read
         // from TDLib's window at the offsets the demuxer asks for.
         //
+        // An MKV's WebVTT track under its WebM name (D_WEBVTT/SUBTITLES, what ffmpeg writes) is
+        // read as Matroska's S_TEXT/WEBVTT, which Media3 knows ([MatroskaWebVtt], HX95).
+        //
         // Wrapped last so a Dolby Vision track this device would not show as Dolby Vision reaches
         // the player as its HEVC base layer, which both decoders take ([DolbyVisionBaseLayer]).
         val extractors = DolbyVisionBaseLayer(
             this,
             CuelessMatroskaSeek(
                 com.tmplayer.player.demux.FfmpegExtractors(
-                    DefaultExtractorsFactory()
-                        .setConstantBitrateSeekingEnabled(true)
-                        .setTsExtractorFlags(
-                            androidx.media3.extractor.ts.DefaultTsPayloadReaderFactory.FLAG_ENABLE_HDMV_DTS_AUDIO_STREAMS or
-                                androidx.media3.extractor.ts.DefaultTsPayloadReaderFactory.FLAG_ALLOW_NON_IDR_KEYFRAMES,
-                        )
-                        .setTsExtractorTimestampSearchBytes(TS_TIMESTAMP_SEARCH_BYTES),
+                    MatroskaWebVtt(
+                        DefaultExtractorsFactory()
+                            .setConstantBitrateSeekingEnabled(true)
+                            .setTsExtractorFlags(
+                                androidx.media3.extractor.ts.DefaultTsPayloadReaderFactory.FLAG_ENABLE_HDMV_DTS_AUDIO_STREAMS or
+                                    androidx.media3.extractor.ts.DefaultTsPayloadReaderFactory.FLAG_ALLOW_NON_IDR_KEYFRAMES,
+                            )
+                            .setTsExtractorTimestampSearchBytes(TS_TIMESTAMP_SEARCH_BYTES),
+                    ),
                 ),
                 durationHintUs = { durationSec.takeIf { it > 0 }?.let { it * 1_000_000L } ?: C.TIME_UNSET },
             ),
@@ -5656,6 +5737,7 @@ class PlayerActivity : FragmentActivity(), TrackPickerHost {
                         watch.interrupted()
                         crashNote.format(format.sampleMimeType, format.width, format.height)
                         watchFrameRate(format)
+                        logPicture(format)
                     }
 
                     override fun onVideoFrameProcessingOffset(
@@ -6638,6 +6720,8 @@ class PlayerActivity : FragmentActivity(), TrackPickerHost {
      * picture and background audio keep the player playing and go nowhere near it.
      */
     private fun letGoOfPlayer() {
+        // While the player is still there to be given its speed back.
+        cancelHolds()
         // A crash after this is not about the video that was playing (S2).
         crashNote.ended()
         stopStats()
@@ -7551,7 +7635,7 @@ class PlayerActivity : FragmentActivity(), TrackPickerHost {
         if (piecesIncomplete) {
             // Only up to a missing piece: said again, and nothing marked or played next.
             piecesNotice?.let { showGestureFeedback(it) }
-            showFinished()
+            showFinished(endScreen = false)
             return
         }
         recordFinished()
@@ -7650,7 +7734,7 @@ class PlayerActivity : FragmentActivity(), TrackPickerHost {
     }
 
     /** The end of the last video there is: the picture stays, with a way to watch it again. */
-    private fun showFinished() {
+    private fun showFinished(endScreen: Boolean = true) {
         openingFilm = false
         keepScreenOn(false)
         statusOverlay.visibility = View.VISIBLE
@@ -7663,18 +7747,35 @@ class PlayerActivity : FragmentActivity(), TrackPickerHost {
         statusTitle.text = mediaTitle.ifBlank { L.playerFinished }
         statusText.text = L.playerTheEnd
         hideFailureActions()
+        val watchAgain = {
+            statusRetry?.apply {
+                text = L.commonTryAgain
+                setOnClickListener { retryPlayback() }
+            }
+            quietly { playing?.seekTo(0) }
+            playing?.playWhenReady = true
+            hideStatus()
+            keepScreenOn(true)
+        }
+        // HX107: the end screen draws over the sheet, so the sheet's button takes no focus under it.
+        val end = if (endScreen) endHost else null
+        if (end != null) {
+            val steps = _episodes.value
+            end.present(
+                item = currentItem(),
+                episode = steps.current != null,
+                next = steps.next,
+                nextLabel = steps.nextTag?.label,
+                onReplay = watchAgain,
+                onBack = ::leaveByBack,
+                onPlay = { picked -> if (picked.chatId == chatId) playEpisode(picked) else playEpisode(picked, "") },
+            )
+        }
         statusRetry?.apply {
             text = L.playerWatchAgain
             visibility = View.VISIBLE
-            setOnClickListener {
-                text = L.commonTryAgain
-                setOnClickListener { retryPlayback() }
-                quietly { playing?.seekTo(0) }
-                playing?.playWhenReady = true
-                hideStatus()
-                keepScreenOn(true)
-            }
-            requestFocus()
+            setOnClickListener { watchAgain() }
+            if (end == null) requestFocus()
         }
         updateDownloadChip()
     }
@@ -9039,6 +9140,7 @@ class PlayerActivity : FragmentActivity(), TrackPickerHost {
         // At thumbnail size there is room for the picture and nothing else. The system draws its
         // own play and pause over the window, fed by the media session (Android 8 to 10: [PipActions]).
         if (isInPictureInPictureMode) {
+            cancelHolds()
             morePanel?.closeNow()
             controls?.hideNow()
             feedback?.clear()
@@ -10945,18 +11047,10 @@ class PlayerActivity : FragmentActivity(), TrackPickerHost {
     }
 
     /**
-     * Subtitles climb clear of the raised row rather than being covered by it, and settle back
-     * once it goes. Only as far as the row actually reaches over them: a picture that stops well
-     * above the row, as on a phone held upright, leaves them where they are. Posted so the first
-     * raise measures a laid-out cluster rather than the zero height it had while gone.
-     *
-     * Never into the centre buttons, though: a phone held sideways has little room between the
-     * bar and the transport, and two lines of large subtitles lifted clear of the bar landed in
-     * the middle of the picture among the buttons. The climb stops two lines' height below the
-     * centre cluster (one on a television, whose centre is the lone play disc), and only where
-     * even the least climb that clears the row does not fit do they stand down while the row is
-     * up. A television keeps its 48 dp off the edge while the row is down, and while it is up sits
-     * the lines just over the row's top line rather than hiding them ([SubtitleLift]).
+     * A television's subtitles climb just clear of the raised row and settle back once it goes
+     * ([SubtitleLift]), never into the centre disc. A phone's do not move: they stay at the bottom
+     * of the picture and the row covers them for the moment (HX103). Posted so the first raise
+     * measures a laid-out cluster rather than the zero height it had while gone.
      */
     private fun liftSubtitles() {
         val cluster = findViewById<View>(R.id.controls_cluster)
@@ -10967,8 +11061,7 @@ class PlayerActivity : FragmentActivity(), TrackPickerHost {
                 pickerOpen = pickerOpen,
                 textBottom = subtitleTextBottom(),
                 rowTop = rowTop(cluster),
-                reach = cluster.height - subtitleGapBelow,
-                room = roomUnderCentre(lines = if (tv) 1 else 2),
+                room = if (tv) roomUnderCentre(lines = 1) else null,
                 gap = (8 * resources.displayMetrics.density).toInt(),
                 tv = tv,
             )
@@ -11262,6 +11355,7 @@ class PlayerActivity : FragmentActivity(), TrackPickerHost {
         !FormFactor.isTv(this) && effectiveOrientation() == ScreenOrientation.Landscape
 
     private fun showStatus(message: String) {
+        endHost?.hide()
         openingFilm = true
         slowStartUp = false
         watchOpening()
@@ -12139,6 +12233,7 @@ class PlayerActivity : FragmentActivity(), TrackPickerHost {
     }
 
     private fun hideStatus() {
+        endHost?.hide()
         slowStartUp = false
         stalledMidPlay = false
         failedRetryable = false
@@ -12217,14 +12312,20 @@ class PlayerActivity : FragmentActivity(), TrackPickerHost {
         }
     }
 
+    override fun onPause() {
+        // Before the window goes: a call, the power key or the picture in picture arrives with the finger down.
+        cancelHolds()
+        super.onPause()
+    }
+
     override fun onStop() {
         super.onStop()
         // The pause mark's timers never run in the background (WP-21), and a scan that was not let go
         // lands nowhere: nothing was sought, so there is nothing to save (WP-79).
         controls?.stopPauseDim()
         cancelScan()
-        // A key that was held when the window went away never reports its release.
-        endRemoteHold()
+        // A key or a finger that was held when the window went away never reports its release.
+        cancelHolds()
         // A SubMaker translation waits while nobody can see it, and carries on when they are back.
         OnlineSubtitles.current?.translations?.setForeground(false)
         // Counted again from the start when the viewer is back ([onStart]).

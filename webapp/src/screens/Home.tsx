@@ -8,6 +8,7 @@ import { addedIds, addedMode, addedView, kvRead, kvWrite, namedLists, progress, 
 import { me } from '../session'
 import { pageOf, SNAPSHOT_KEY, snapshotOf } from './homeSnapshot'
 import { copiesTick } from '../copies'
+import { lastHome, setLastHome } from '../store/homeSeen'
 import { arrangeOrder, parseOrder } from '../ui/homeOrder'
 import { forgetGone } from '../goneVideos'
 import { scrollBehavior } from '../ui/motion'
@@ -31,7 +32,9 @@ const TvHero = lazy(() => import('../tv').then((m) => ({ default: m.TvHero })))
 const Hero = lazy(() => import('./Hero').then((m) => ({ default: m.Hero })))
 
 /** Home as last drawn, so coming back to it paints at once while it is asked for again. */
-const [last, setLast] = createSignal<HomePage | null>(null)
+// Shared with the player's end screen, which offers its Recently added row (HX107).
+const last = lastHome
+const setLast = setLastHome
 /** The rows on screen are the last visit's, read from this browser's storage, until Telegram answers (UX2 stale while revalidate). */
 const [fromDisk, setFromDisk] = createSignal(false)
 // Signed out: the rows in memory are the account's, so none stays for the next one (the stored copy goes with clearAll).
@@ -143,7 +146,7 @@ export function Home() {
         const l = homeLayout()
         return !l.carousel && !l.continueWatching && !l.recentlyAdded && !l.starredRows
     }
-    const listRows = useListRows()
+    const [listRows, listsLoading] = useListRows()
     // Home's rows and the named lists' rows (HX43) in the viewer's order (Settings > Home): a list's row moves like any other.
     const rows = createMemo(() => {
         const all = [...(page()?.rows ?? []), ...listRows()]
@@ -153,7 +156,7 @@ export function Home() {
     // Row keys and rows apart: the list of keys is the same while the rows' answers change under them.
     const rowKeys = createMemo(() => rows().map((r) => r.key))
     const rowByKey = createMemo(() => new Map(rows().map((r) => [r.key, r])))
-    const firstRun = () => !allOff() && page()?.settled && !page()!.rows.length && !listRows().length
+    const firstRun = () => !allOff() && page()?.settled && !page()!.rows.length && !listRows().length && !listsLoading()
     return (
         <>
             {/* The app's Home opens on its mark and name, not on a heading (the page is still called Home). */}
@@ -259,6 +262,8 @@ function homeLayout(): HomeView['layout'] {
 
 /** Lines read for a list's row: its first cards are among them however its shows fold. */
 const LIST_ROW_LINES = 200
+/** How long a list row waits for its cards before Home goes on without it. */
+const LIST_TILES_TIMEOUT_MS = 8000
 const ROW_CARDS = 10
 
 /** A row for each named list put on Home, its first cards grouped by the app's rules in the worker. */
@@ -269,12 +274,19 @@ function useListRows() {
         (lists) =>
             Promise.all(
                 lists.map(async (l): Promise<HomeRow> => {
-                    const tiles = await call('listTiles', [l.lines.map((x) => ({ item: x.item, show: x.show }))]).catch(() => [])
+                    // A call that never answers must not hold the first run's card back: after the timeout the row is simply empty.
+                    const tiles = await Promise.race([
+                        call('listTiles', [l.lines.map((x) => ({ item: x.item, show: x.show }))]).catch(() => []),
+                        new Promise<never[]>((done) => setTimeout(() => done([]), LIST_TILES_TIMEOUT_MS)),
+                    ])
                     return { key: `list-${l.id}`, kind: 'list', listId: l.id, chatId: null, title: l.name, loaded: true, starredOnly: false, tiles: tiles.slice(0, ROW_CARDS), hasMore: true, asRow: true, noneChosen: false }
                 }),
             ),
     )
-    return () => (rows.latest ?? []).filter((r) => r.tiles.length)
+    // Still loading: a Home whose only rows are lists is not empty yet (HX113), so the first run's card waits,
+    // but only for the first answer: a refetch (a list edited) keeps the rows it has, and the card never blinks.
+    const rowsOf = () => (rows.latest ?? []).filter((r) => r.tiles.length)
+    return [rowsOf, () => rows.latest === undefined && !rows.error] as const
 }
 
 function rowTitle(row: HomeRow, selfId: number | null): string {

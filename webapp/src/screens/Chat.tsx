@@ -48,7 +48,7 @@ export function Chat() {
     }
     const [page, setPage] = createSignal<ChatPage | null>(null)
     const [error, setError] = createSignal<unknown>(null)
-    const [busy, setBusy] = createSignal<'open' | 'more' | 'refresh' | 'view' | null>(null)
+    const [busy, setBusy] = createSignal<'open' | 'more' | 'refresh' | 'view' | 'later' | null>(null)
     const [moreFailed, setMoreFailed] = createSignal(false)
     const [refreshWait, setRefreshWait] = createSignal<number | null>(null)
     const [idlePages, setIdlePages] = createSignal(0)
@@ -88,7 +88,7 @@ export function Chat() {
     // One read at a time (LS-28): a new read, another chat or another topic aborts the one running, and the worker is told.
     const latest = createLatest()
     onCleanup(() => latest.cancel())
-    const run = async (mode: 'open' | 'more' | 'refresh' | 'view') => {
+    const run = async (mode: 'open' | 'more' | 'refresh' | 'view' | 'later'): Promise<void> => {
         const read = latest.begin()
         const id = chatId()
         const before = page()?.tiles.length ?? 0
@@ -100,7 +100,9 @@ export function Chat() {
             setPage(next)
             setError(null)
             if (mode === 'more') setIdlePages(next.tiles.length > before ? 0 : idlePages() + 1)
-            else if (mode !== 'view') setIdlePages(0)
+            else if (mode !== 'view' && mode !== 'later') setIdlePages(0)
+            // The search's release spellings (HX98) are still being asked: the cards are shown now, theirs join when they are in.
+            if (next.spellingsPending && mode !== 'later') queueMicrotask(() => read.current() && void run('later'))
         } catch (e) {
             if (!read.current() || isAbort(e)) return
             const err = e as Partial<RpcError>

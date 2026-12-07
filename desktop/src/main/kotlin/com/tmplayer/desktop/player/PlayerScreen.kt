@@ -97,9 +97,11 @@ import com.tmplayer.player.PauseControls
 import com.tmplayer.player.StillWatching
 import com.tmplayer.player.SubtitleStyle
 import com.tmplayer.player.SyncDelays
+import com.tmplayer.player.HoldRail
 import com.tmplayer.player.TouchPrefs
 import com.tmplayer.player.TrackPreferences
 import com.tmplayer.player.TrackRules
+import com.tmplayer.player.SeriesShape
 import com.tmplayer.player.VideoScale
 import com.tmplayer.platform.Logger
 import kotlinx.coroutines.flow.distinctUntilChanged
@@ -327,9 +329,9 @@ private class PlayerUi(
     // The opening's start point and [StreamReads] when it began, for the loader's staged line.
     var openingStartMs by mutableStateOf(0L)
     val openingBytesAt = longArrayOf(0L)
+    // The Telegram stream opened last, for Try again while a read of it waits (HX111).
+    val openedStream = arrayOfNulls<TdMediaData>(1)
     var episodes by mutableStateOf(Episodes())
-    // A fixed picture shape (16:9, 4:3...) picked in this player, which the next video keeps.
-    val heldShape = arrayOfNulls<VideoScale>(1)
     // The media handed on to a Telegram copy before it ever opened, whose leaving saves nothing.
     val neverOpened = arrayOfNulls<PlayerMedia>(1)
     var resumedFrom by mutableStateOf<Long?>(null)
@@ -406,6 +408,8 @@ private class PlayerUi(
     var listPicking by mutableStateOf<com.tmplayer.data.WatchLaterRecord?>(null)
     // The speed to go back to when a hold ends; null while no hold has changed it.
     var speedBeforeHold by mutableStateOf<Float?>(null)
+    // The rail step a hold plays at, shown at the right of the picture while the button is down (HX105).
+    var holdStep by mutableStateOf<Float?>(null)
     // The resume after a pause lets the controls go sooner when they were down before it (PauseControls).
     var quickHide by mutableStateOf(false)
     // Whether Compose's focus is on the picture or inside it, where [PlayerSession.playerKey] hears the keys itself.
@@ -500,8 +504,8 @@ private class PlayerSession(
     var phase by ui::phase
     var openingStartMs by ui::openingStartMs
     val openingBytesAt = ui.openingBytesAt
+    val openedStream = ui.openedStream
     var episodes by ui::episodes
-    val heldShape = ui.heldShape
     val neverOpened = ui.neverOpened
     var resumedFrom by ui::resumedFrom
     var autoplayNext by ui::autoplayNext
@@ -585,6 +589,8 @@ private class PlayerSession(
     var timePrompt by ui::timePrompt
     var listPicking by ui::listPicking
     var speedBeforeHold by ui::speedBeforeHold
+    var holdStep by ui::holdStep
+    private var holdRail: HoldRail.Tracker? = null
     var quickHide by ui::quickHide
     var focusInside by ui::focusInside
     val wheelStepper = ui.wheelStepper
@@ -1111,9 +1117,8 @@ private class PlayerSession(
         resetZoom(say = false)
         engine.setScale(scale)
         showFlash(Flash.Kind.Text, scale.label)
-        // A fixed shape is for this player only; the other three are kept for every video.
-        heldShape[0] = scale.takeIf { it.fixed }
-        if (!scale.fixed) playerScope.launch { val _ = runCatching { settings.setVideoScale(scale.name) } }
+        // Held for every episode of this series folder, in memory only (HX102).
+        SeriesShape.process.picked(seriesKey, scale)
     }
 
     private var lastVolumeStepAt = 0L
@@ -1514,6 +1519,8 @@ private class PlayerSession(
         notePrompt = null
         speedBeforeHold?.let { engine.setSpeed(it) }
         speedBeforeHold = null
+        holdRail = null
+        holdStep = null
         controlsUp = false
         screenLocked = true
         unlockWanted = System.nanoTime()
@@ -1838,17 +1845,34 @@ private class PlayerSession(
         playerScope.launch { val _ = runCatching { settings.updateTouchPrefs { it.copy(showRemaining = value) } } }
     }
 
-    /** A hold on the picture: the phone's "Hold to speed up", and the speed before it back on letting go. */
+    /**
+     * A hold on the picture: the phone's "Hold to speed up", and the speed before it back on letting
+     * go. While the button is down, moving the mouse up or down steps the phone's rail ([HoldRail]).
+     */
     fun hold(on: Boolean) {
         if (on && !ignoreClicks && holdSpeed > 0f && status.playing && speedBeforeHold == null) {
             // Not remembered as the series' speed, as a pick in the speed menu is.
             speedBeforeHold = status.speed
-            engine.setSpeed(holdSpeed)
-            showFlash(Flash.Kind.Text, "${TouchPrefs.holdLabel(holdSpeed)}  \u25B6\u25B6")
+            val rail = HoldRail.Tracker(HoldRail.startIndex(holdSpeed))
+            holdRail = rail
+            holdStep = rail.speed
+            engine.setSpeed(rail.speed)
+            showFlash(Flash.Kind.Text, "${TouchPrefs.holdLabel(rail.speed)}  \u25B6\u25B6")
         } else if (!on) {
             speedBeforeHold?.let { engine.setSpeed(it) }
             speedBeforeHold = null
+            holdRail = null
+            holdStep = null
         }
+    }
+
+    /** The held button's pointer is [travelUpDp] above where the hold began: the rail's step for that. */
+    fun holdSlide(travelUpDp: Float) {
+        val rail = holdRail ?: return
+        if (!rail.move(travelUpDp)) return
+        holdStep = rail.speed
+        engine.setSpeed(rail.speed)
+        showFlash(Flash.Kind.Text, "${TouchPrefs.holdLabel(rail.speed)}  \u25B6\u25B6")
     }
 
     suspend fun onlineTarget(): SubtitleTarget {
@@ -1931,7 +1955,22 @@ private class PlayerSession(
     }
 
     fun retryOpening() {
-        reopenThen { attempt++ }
+        // A read of the video waiting on Telegram is kept, and TDLib asked afresh for the bytes
+        // there: opening the video again cancelled the very reads the retry was for and started the
+        // opening over from nothing (HX111). With no read waiting, the connections are reopened and
+        // the stalled download dropped before the video is opened again (reopenThen).
+        val stream = openedStream[0]?.takeIf { it.waitingAt() != null }
+        if (stream != null) {
+            scope.launch {
+                val _ = runCatching { com.tmplayer.data.Td.retryConnecting() }
+                val asked = runCatching { stream.askAgainWhereWaiting() }
+                    .onFailure { Logger.w("PlayerScreen", "Asking again for a waiting read failed", it) }
+                    .getOrDefault(false)
+                if (!asked) reopenThen { attempt++ }
+            }
+        } else {
+            reopenThen { attempt++ }
+        }
         refocus()
     }
 
@@ -2024,6 +2063,7 @@ private class PlayerSession(
             canPan = { p.zoom.zoomed && p.zoomAllowed() },
             onPan = { delta -> p.zoomFrame()?.let { frame -> p.applyZoom(p.zoom.panBy(delta.x, delta.y, frame), say = false) } },
             onHold = { on -> p.hold(on) },
+            onHoldSlide = { travel -> p.holdSlide(travel) },
         )
     }
 
@@ -2107,6 +2147,7 @@ private class PlayerSession(
             onVolumeWarnDone = { volumeWarn = null },
             spinner = phase == Phase.Playing && status.buffering && !showControls,
             chip = if (phase == Phase.Playing && status.buffering && !showControls) s.playerBuffering else null,
+            holdStep = holdStep,
         )
 
         // A button that goes away as it is clicked takes the keyboard with it, so each of
@@ -2262,6 +2303,23 @@ private class PlayerSession(
             onNudge = { p.nudgeStream() },
         )
 
+        // The screen after the last video (HX107): what to watch next, chosen from what the app holds.
+        val endRows by androidx.compose.runtime.produceState(com.tmplayer.data.EndScreenRows.Rows(), phase == Phase.Finished, item.id) {
+            value = com.tmplayer.data.EndScreenRows.Rows()
+            if (phase != Phase.Finished) return@produceState
+            val kids = runCatching { settings.kidsAllowedChats.first() }.getOrNull()
+            val min = runCatching { settings.minSizeBytes.first() }.getOrDefault(com.tmplayer.data.SizeFilter.DEFAULT_MIN)
+            val max = runCatching { settings.maxSizeBytes.first() }.getOrDefault(com.tmplayer.data.SizeFilter.DEFAULT_MAX)
+            value = com.tmplayer.data.EndScreenData.rows(item, watchedKeys.keys, kids, min, max)
+        }
+        val endState = if (phase == Phase.Finished) {
+            val (endTitle, endShow) = com.tmplayer.ui.player.playerEndTitle(item, s)
+            com.tmplayer.ui.player.PlayerEndState(endTitle, endShow, episode = endShow != null || episodes.current != null, rows = endRows,
+                next = episodes.next, nextLabel = episodes.next?.let { episodes.labelFor(it) })
+        } else {
+            null
+        }
+
         StatusSheet(
             phase = phase,
             title = title,
@@ -2277,6 +2335,11 @@ private class PlayerSession(
             onCancelNext = { p.cancelNext() },
             onKeepWatching = { (p.phase as? Phase.StillWatching)?.let { p.keepWatching(it) } },
             nextLabel = { ui.episodes.labelFor(it) },
+            end = endState,
+            onPlayOther = {
+                p.switchTo(it)
+                p.refocus()
+            },
         )
     }
 
@@ -2681,9 +2744,9 @@ private fun PlayerSession.Opening() {
             speed = runCatching { settings.openingSpeed(resumed?.speed, speedScopes) }
                 .getOrDefault(resumed?.speed ?: PlaybackSpeed.DEFAULT)
                 .coerceIn(SeekMath.MIN_SPEED, SeekMath.MAX_SPEED),
-            // A fixed shape chosen in this player carries to the next episode; a new player starts
-            // from the last of Original, Fill and Stretch (HX16).
-            scale = heldShape[0] ?: runCatching { VideoScale.remembered(settings.videoScaleNow()) }.getOrDefault(VideoScale.Fit),
+            // Original, unless the viewer picked a shape in this series folder: it holds for each of
+            // its episodes, another series opens on Original again (HX102).
+            scale = SeriesShape.process.opening(seriesKey),
             downmix = prefs.now.downmix,
             volume = prefs.now.volume,
             muted = prefs.now.muted,
@@ -2699,6 +2762,8 @@ private fun PlayerSession.Opening() {
             subtitleStyle = ownLook ?: runCatching { settings.subtitleStyleNow() }.getOrDefault(SubtitleStyle()),
             delays = delays,
             resume = resumed,
+            toneMapping = runCatching { settings.pictureToneMappingNow() }.getOrDefault(com.tmplayer.player.ToneMapChoice.Auto),
+            videoRange = runCatching { settings.pictureRangeNow() }.getOrDefault(com.tmplayer.player.RangeChoice.Auto),
         )
         // A slow open (the whole video downloading first) says what it is waiting on; Back on the
         // loading screen cancels it.
@@ -2714,6 +2779,7 @@ private fun PlayerSession.Opening() {
         } finally {
             preparing.cancel()
         }
+        openedStream[0] = data as? TdMediaData
         phase = Phase.Loading(if (start > 0) s.playerResumingFrom(SeekMath.clock(start)) else s.playerOpeningVideo)
         Logger.i("PlayerStart", "open to media ready ${System.currentTimeMillis() - openStartedAt} ms (file ${item.fileId}, resume $start ms)")
         launch {
@@ -2743,7 +2809,15 @@ private fun PlayerSession.Opening() {
         val error = engine.state.value.error
         // On a TV the casting panel says what went wrong, with Play here beside it.
         if (error != null && engine.cast == null) {
-            phase = Phase.Failed(error, format = engine.state.value.failedFormat, details = engine.state.value.failedDetails)
+            // A read that gave up on Telegram reaches mpv as the end of the file, and mpv names a
+            // format it could not read: the bytes never came, and that is what the viewer is told,
+            // with mpv's words kept for the details (HX111).
+            val starved = (data as? TdMediaData)?.gaveUpOnTelegram() == true
+            phase = Phase.Failed(
+                if (starved) s.playerStalledGaveUp else error,
+                format = engine.state.value.failedFormat,
+                details = if (starved) listOf(error, engine.state.value.failedDetails).filter { it.isNotBlank() }.joinToString("\n") else engine.state.value.failedDetails,
+            )
             return@LaunchedEffect
         }
         ignoreSavedPosition = false
@@ -2820,6 +2894,16 @@ private fun PlayerSession.Ending() {
     // The end: the next episode after a countdown, or the last frame with a way to watch again.
     LaunchedEffect(status.ended) {
         if (!status.ended || phase != Phase.Playing) return@LaunchedEffect
+        // Not the end: a read gave up on Telegram and mpv took it for the end of the file. Never
+        // marked watched, its place never cleared, nothing played next: the viewer is told the
+        // bytes stopped, and Try again opens the video where it stopped (HX111).
+        val at = liveStatus.value.positionMs
+        if (StarvedEnd.isStarved(openedStream[0]?.gaveUpOnTelegram() == true, at, status.durationMs)) {
+            Logger.i("PlayerScreen", "Ended at $at of ${status.durationMs} ms after Telegram stopped sending; not the end")
+            reopenAt = at
+            phase = Phase.Failed(s.playerStalledGaveUp)
+            return@LaunchedEffect
+        }
         // Repeat this video: again from the start, not watched,
         // no next-up and no count towards "Still watching?". A sleep timer for the end wins.
         if (com.tmplayer.data.RepeatVideo.replaysAtEnd(current.item, keepRepeat, sleepAtTheEnd)) {

@@ -1,0 +1,23 @@
+/* The screen after the last video (EndScreen.tsx): a card, then rows of cards, over the paused frame. */
+.pc-end {
+  position: absolute; inset: 0; z-index: 6; background: rgba(8, 10, 12, .92); color: #fff;
+  overflow-y: auto; overscroll-behavior: contain; --gutter: 16px;
+  padding: max(12px, env(safe-area-inset-top)) max(16px, env(safe-area-inset-right)) max(12px, env(safe-area-inset-bottom)) max(16px, env(safe-area-inset-left));
+}
+/* Centred while it all fits, from the top (never clipped) once it does not. */
+.pc-end-scroll { min-height: 100%; display: flex; flex-direction: column; justify-content: center; gap: 24px; max-width: 1200px; margin: 0 auto; }
+@media (max-height: 520px) { .pc-end-scroll { gap: 14px; } }
+.pc-end-card { display: flex; flex-direction: column; align-items: center; gap: 10px; max-width: 560px; width: 100%; margin: 0 auto; text-align: center; }
+.pc-end-card h2 { margin: 0; font-size: 1.5rem; line-height: 2rem; font-weight: 600; overflow-wrap: anywhere; display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; }
+.pc-end-show, .pc-end-done { margin: 0; font-size: 1rem; line-height: 1.5rem; color: rgba(255,255,255,.72); overflow-wrap: anywhere; }
+.pc-end-actions { display: flex; gap: 12px; width: 100%; margin-top: 4px; }
+.pc-end-actions button {
+  flex: 1; min-height: 48px; padding: 8px 14px; border-radius: 12px; border: 1px solid rgba(255,255,255,.24); background: rgba(255,255,255,.12);
+  color: #fff; font: inherit; font-size: 0.9375rem; font-weight: 500; cursor: pointer;
+}
+.pc-end-actions button.primary { background: #2aabee; border-color: transparent; color: #0b1a24; }
+.pc-end-actions button:hover { filter: brightness(1.12); }
+.pc-end-actions button:focus-visible, .pc-end .card:focus-visible { outline: 3px solid #fff; outline-offset: 2px; }
+.pc-end-row h3 { margin: 0 0 8px; font-size: 1.125rem; line-height: 1.5rem; font-weight: 600; }
+.pc-end .card-name { color: #fff; }
+.pc-end .card-facts { color: rgba(255,255,255,.72); }

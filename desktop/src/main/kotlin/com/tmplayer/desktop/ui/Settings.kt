@@ -95,7 +95,6 @@ import com.tmplayer.ui.components.SubtitlePreview
 import com.tmplayer.ui.components.SubtitleSliderRow
 import com.tmplayer.ui.components.JumpTarget
 import com.tmplayer.ui.components.LocalBottomChrome
-import com.tmplayer.ui.components.SettingsDividerStart
 import com.tmplayer.ui.components.TmAlertDialog
 import com.tmplayer.ui.components.rememberToast
 import com.tmplayer.ui.i18n.LocalStrings
@@ -594,7 +593,7 @@ private fun CategoryList(
             )
         } else {
             // What the words found, each row with the page it lives on; a click opens the page on it.
-            SettingsColumn(Modifier.padding(top = 4.dp), dividerStart = SettingsDividerStart) {
+            SettingsColumn(Modifier.padding(top = 4.dp)) {
                 hits.forEach { hit ->
                     Setting(hit.title, hit.page, icon = TmIcons.Search, onClick = { onHit(hit.row) }) {
                         RowTail(null, RowEnd.Chevron)
@@ -609,7 +608,7 @@ private fun CategoryList(
         onApplied = { toast(s.deviceApplied, ToastKind.Success) },
         modifier = Modifier.padding(vertical = 8.dp),
     )
-    SettingsColumn(Modifier.padding(top = 4.dp), dividerStart = SettingsDividerStart) {
+    SettingsColumn(Modifier.padding(top = 4.dp)) {
         settingsCategories.forEach { category ->
             val summary = when (category) {
                 SettingsCategory.Accounts -> s.settingsGroupAccountSummary
@@ -688,7 +687,7 @@ internal class SettingsPages(
                 onJump = onJump,
                 modifier = Modifier.padding(vertical = 8.dp),
             )
-            else -> SettingsColumn(Modifier.padding(vertical = 4.dp), dividerStart = SettingsDividerStart) {
+            else -> SettingsColumn(Modifier.padding(vertical = 4.dp)) {
                 // For one release, the rows that left this page say where they went (WP-08, WP-77).
                 MovedToRows(state, category, onMoved)
                 when (category) {

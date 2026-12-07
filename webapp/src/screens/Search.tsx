@@ -35,7 +35,7 @@ export function Search() {
     const [reading, setReading] = createSignal<{ read: number; total: number } | null>(null)
     let asking: AbortController | null = null
     let toldAt = 0
-    const [results, { refetch }] = createResource(
+    const [results, { refetch, mutate }] = createResource(
         () => {
             const q = params.q?.trim()
             // The added chats travel with every ask, even one the gate itself did not change (a watched tick): `addedView()` is cheap.
@@ -49,7 +49,7 @@ export function Search() {
             setReading(null)
             toldAt = 0
             const view = { minBytes: 0, maxBytes: Number.MAX_SAFE_INTEGER, added: addedView(), ...(await progress()) }
-            return call('search', [q, view, wide], {
+            const first = await call('search', [q, view, wide], {
                 signal: ask.signal,
                 onEvent: (e) => {
                     const ev = e as { kind?: string; read?: unknown; total?: unknown }
@@ -63,6 +63,15 @@ export function Search() {
                     setReading({ read: Math.min(read, total), total })
                 },
             })
+            // The release spellings (HX98) once this answer is on screen: the large release-named files join it, and a failure leaves it as it is.
+            if (first.spellingsPending) {
+                // Only while this ask is the newest, so an older ask's answer never lands over a newer one.
+                call('search', [q, view, wide, true], { signal: ask.signal }).then(
+                    (more) => asking === ask && mutate(more),
+                    () => undefined,
+                )
+            }
+            return first
         },
     )
     onCleanup(() => asking?.abort())

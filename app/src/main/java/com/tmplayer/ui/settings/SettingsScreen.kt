@@ -446,6 +446,8 @@ fun SettingsScreen(
     val resumeSyncStatus by settings.resumeSyncStatus.collectAsStateWithLifecycle(initialValue = null)
     val resumeSyncAt by settings.resumeSyncAt.collectAsStateWithLifecycle(initialValue = 0L)
     val resumeSyncRunning by com.tmplayer.data.ResumeSync.running.collectAsStateWithLifecycle()
+    // The copy taken before a "Use this device" or "Use <device>" answer (HX96 review), 0 for none.
+    val syncBackupAt by com.tmplayer.data.SyncAnswerBackup.savedAt.collectAsStateWithLifecycle()
     val syncChannel by settings.syncChannel.collectAsStateWithLifecycle(initialValue = null)
     val syncChannelBlock by settings.syncChannelBlock.collectAsStateWithLifecycle(initialValue = null)
     val mobileData by settings.mobileData.collectAsStateWithLifecycle(initialValue = com.tmplayer.data.MobileData.Ask)
@@ -2412,6 +2414,26 @@ fun SettingsScreen(
                             },
                         )
                     }
+                    // The lists from before a destructive answer, put back through a sync (HX96 review):
+                    // it only adds, so it needs no question; the row goes once it went through.
+                    if (com.tmplayer.data.SyncAnswerBackup.fresh(syncBackupAt, System.currentTimeMillis())) {
+                        item(key = "sync_restore_before") {
+                            ActionRow(
+                                title = s.syncplaceConflictRestore,
+                                subtitle = s.syncplaceConflictRestoreDetail(s.formatter.dateTime(syncBackupAt)),
+                                icon = TmIcons.History,
+                                busy = s.settingsResumeSyncSyncing.takeIf { resumeSyncRunning },
+                                onClick = {
+                                    if (!resumeSyncRunning) {
+                                        toast(s.syncplaceConflictRestored, ToastKind.Success)
+                                        com.tmplayer.platform.Background.scope.launch {
+                                            runCatching { com.tmplayer.data.ResumeSync.restoreBefore(settings) }
+                                        }
+                                    }
+                                },
+                            )
+                        }
+                    }
                     item(key = "sync_delete") {
                         ActionRow(
                             title = s.settingsResumeSyncDelete,
@@ -2562,6 +2584,21 @@ fun SettingsScreen(
                         subtitle = if (proxyOn) s.proxyInUse else s.proxySettingsDetailOff,
                         icon = TmIcons.Wifi,
                         onClick = { com.tmplayer.ui.connect.ProxyScreenState.open = true },
+                    )
+                }
+                // Beside the proxy (HX112): the viewer's own API ID, for a network that limits or blocks TMPlayer's.
+                item {
+                    val pair by com.tmplayer.data.Td.apiPair.collectAsStateWithLifecycle()
+                    ActionRow(
+                        title = s.apiidTitle,
+                        subtitle = when {
+                            pair.damaged -> s.apiidDamagedEnter
+                            pair.pending -> s.apiidPending
+                            pair.inUse != null -> s.apiidInUseOwn(pair.inUse?.id.toString())
+                            else -> s.apiidBuiltIn
+                        },
+                        icon = TmIcons.Lock,
+                        onClick = { com.tmplayer.ui.connect.ApiIdScreenState.open = true },
                     )
                 }
                 // The logs to attach to that report (CP59), scrubbed of names and ids before they are written.

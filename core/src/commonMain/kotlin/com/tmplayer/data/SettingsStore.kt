@@ -62,6 +62,11 @@ private val RESUME_SYNC_AT = longPreferencesKey("resume_sync_at")
 private val RESUME_SYNC_ACCOUNT = longPreferencesKey("resume_sync_account")
 private val RESUME_SYNC_SENT_AT = longPreferencesKey("resume_sync_sent_at")
 private val RESUME_SYNC_STATUS = stringPreferencesKey("resume_sync_status")
+// HX96: the question waiting for the viewer when this device and the sync file disagree ([SyncConflict]).
+private val RESUME_SYNC_CONFLICT = stringPreferencesKey("resume_sync_conflict")
+
+// The viewer's answer to that question, kept until the sync that applies it goes through (HX96 review).
+private val SYNC_CONFLICT_ANSWER = stringPreferencesKey("sync_conflict_answer")
 // HX87, where the sync file and the backups are kept: the private channel the viewer chose (0 is
 // Saved Messages), its title, whose account chose it, why it is not used right now, which chat the
 // remembered file message and the last new file belong to, and where an older copy was left.
@@ -368,6 +373,9 @@ private val LAG_QUIET = stringPreferencesKey("lag_quiet")
 private val FRAME_RATE_MATCHING = booleanPreferencesKey("frame_rate_matching")
 private val SCAN_THEN_JUMP = booleanPreferencesKey("scan_then_jump")
 private val TUNNELED_PLAYBACK = stringPreferencesKey("tunneled_playback")
+// HDR tone mapping and Video range (HX114): this device's screen, so never in a backup.
+private val PICTURE_TONE_MAPPING = stringPreferencesKey("picture_tone_mapping")
+private val PICTURE_RANGE = stringPreferencesKey("picture_range")
 // Dolby and DTS to the television or receiver as they are (A2); off decodes them to plain sound here.
 private val AUDIO_PASSTHROUGH = booleanPreferencesKey("audio_passthrough")
 private val PLAYBACK_STATS = booleanPreferencesKey("playback_stats")
@@ -614,6 +622,9 @@ class SettingsStore(private val prefs: DataStore<Preferences>) : AllowedChatsSou
             val key = chatId.toString()
             nowFavorite = if (current.remove(key)) false else current.add(key)
             prefs[FAVORITES] = current
+            // When it was unstarred, for the sync (HX96 review); starred again, the time is no news.
+            if (!nowFavorite) SyncRemovals.favourite(prefs, chatId) else prefs.remove(longPreferencesKey(SyncDocuments.FAVOURITE_REMOVAL_PREFIX + key))
+            SyncRemovals.prune(prefs)
         }
         return nowFavorite
     }
@@ -723,11 +734,12 @@ class SettingsStore(private val prefs: DataStore<Preferences>) : AllowedChatsSou
      */
     suspend fun clearFavorites(allowed: Set<Long>? = null) {
         prefs.edit { prefs ->
-            if (allowed == null) {
-                prefs.remove(FAVORITES)
-            } else {
-                prefs[FAVORITES] = prefs[FAVORITES].orEmpty().filterTo(HashSet()) { it.toLongOrNull() !in allowed }
-            }
+            val before = prefs[FAVORITES].orEmpty()
+            val after = if (allowed == null) emptySet() else before.filterTo(HashSet()) { it.toLongOrNull() !in allowed }
+            if (allowed == null) prefs.remove(FAVORITES) else prefs[FAVORITES] = after
+            val at = System.currentTimeMillis()
+            for (gone in before - after) gone.toLongOrNull()?.let { SyncRemovals.favourite(prefs, it, at) }
+            SyncRemovals.prune(prefs, at)
         }
     }
 
@@ -1270,6 +1282,8 @@ class SettingsStore(private val prefs: DataStore<Preferences>) : AllowedChatsSou
                 it.remove(RESUME_SYNC_AT)
                 it.remove(RESUME_SYNC_ACCOUNT)
                 it.remove(RESUME_SYNC_STATUS)
+                it.remove(RESUME_SYNC_CONFLICT)
+                it.remove(SYNC_CONFLICT_ANSWER)
                 it.remove(KEEP_PLACE_WROTE_AT)
                 it.remove(SYNC_CHANNEL_BLOCK)
                 it.remove(SYNC_FILE_CHAT)
@@ -1424,6 +1438,48 @@ class SettingsStore(private val prefs: DataStore<Preferences>) : AllowedChatsSou
     }
 
     /**
+     * The status of a run, written only while sync is still on (HX96): a run that ends after the
+     * viewer turned it off must not bring back a line about a sync that is off. [always] is the run
+     * that turned it off itself (another account signed in), which has to say so.
+     */
+    suspend fun setResumeSyncStatusIfOn(status: SyncStatus, always: Boolean = false) {
+        prefs.edit { if (always || it[RESUME_SYNC] == true) it[RESUME_SYNC_STATUS] = status.encode() }
+    }
+
+    /** The question waiting for the viewer when this device and the sync file disagree (HX96); null for none. */
+    val syncConflict: Flow<SyncConflict?> = read { p -> if (p[RESUME_SYNC] == true) SyncConflict.decode(p[RESUME_SYNC_CONFLICT]) else null }
+
+    suspend fun syncConflictNow(): SyncConflict? = SyncConflict.decode(prefs.data.first()[RESUME_SYNC_CONFLICT])
+
+    suspend fun setSyncConflict(conflict: SyncConflict?) {
+        prefs.edit { if (conflict == null) it.remove(RESUME_SYNC_CONFLICT) else it[RESUME_SYNC_CONFLICT] = conflict.encode() }
+    }
+
+    /**
+     * Stores the question only while the sync is on, in the same edit that reads the switch (HX96
+     * review): a run that ends after the viewer turned it off leaves no question behind to come up
+     * when it is turned on again.
+     */
+    suspend fun setSyncConflictIfOn(conflict: SyncConflict) {
+        prefs.edit { if (it[RESUME_SYNC] == true) it[RESUME_SYNC_CONFLICT] = conflict.encode() }
+    }
+
+    /** The viewer's answer not applied yet ([ResumeSync.answerConflict]), or null. */
+    suspend fun syncConflictAnswerNow(): SyncAnswer? = SyncAnswer.decode(prefs.data.first()[SYNC_CONFLICT_ANSWER])
+
+    /** Keeps the answer and takes the question away, in one edit, while the sync is on; null forgets the answer. */
+    suspend fun setSyncConflictAnswer(answer: SyncAnswer?) {
+        prefs.edit {
+            if (answer == null) {
+                it.remove(SYNC_CONFLICT_ANSWER)
+            } else if (it[RESUME_SYNC] == true) {
+                it[SYNC_CONFLICT_ANSWER] = answer.encode()
+                it.remove(RESUME_SYNC_CONFLICT)
+            }
+        }
+    }
+
+    /**
      * A place another device saved, from the sync file ([ResumeSync]), written as this device's own
      * would be when it is newer than whatever is here. [fileId] and [title] are read from the
      * message on this device: TDLib's file ids differ from one device to the next.
@@ -1445,6 +1501,7 @@ class SettingsStore(private val prefs: DataStore<Preferences>) : AllowedChatsSou
                 updatedAt = record.updatedAt,
                 state = record.state,
             )
+            prefs.remove(longPreferencesKey(SyncDocuments.RESUME_REMOVAL_PREFIX + SettingsStore.progressKey(record.chatId, record.messageId)))
             evictOldestHistory(prefs)
             wrote = true
         }
@@ -1473,6 +1530,7 @@ class SettingsStore(private val prefs: DataStore<Preferences>) : AllowedChatsSou
             current.removeAll(remove.map(Long::toString).toSet())
             current.addAll(add.map(Long::toString))
             prefs[FAVORITES] = current
+            for (id in add) prefs.remove(longPreferencesKey(SyncDocuments.FAVOURITE_REMOVAL_PREFIX + id))
         }
     }
 
@@ -2303,10 +2361,11 @@ class SettingsStore(private val prefs: DataStore<Preferences>) : AllowedChatsSou
     }
 
     /**
-     * How the picture was last fitted to the screen.
+     * How the picture was last fitted to the screen, saved before HX102.
      *
-     * Remembered for the same reason the speed is ([openingSpeed]): a viewer whose television overscans, or who
-     * cannot stand black bars, should not have to choose Crop again every episode.
+     * No longer read or written by the players: a picked shape now holds for its series folder in memory only
+     * ([com.tmplayer.player.SeriesShape]) and every video opens on Original. The key stays so an old backup still
+     * restores and the setting is not reported as unknown.
      */
     suspend fun videoScaleNow(): String? = prefs.data.first()[VIDEO_SCALE]
 
@@ -2666,6 +2725,24 @@ class SettingsStore(private val prefs: DataStore<Preferences>) : AllowedChatsSou
 
     suspend fun setTunneledMode(mode: com.tmplayer.player.TunneledMode) {
         prefs.edit { it[TUNNELED_PLAYBACK] = mode.key }
+    }
+
+    /** HDR tone mapping (HX114); Automatic until chosen. Read as a video opens. */
+    val pictureToneMapping: Flow<com.tmplayer.player.ToneMapChoice> = read { com.tmplayer.player.ToneMapChoice.from(it[PICTURE_TONE_MAPPING]) }
+
+    suspend fun pictureToneMappingNow(): com.tmplayer.player.ToneMapChoice = com.tmplayer.player.ToneMapChoice.from(prefs.data.first()[PICTURE_TONE_MAPPING])
+
+    suspend fun setPictureToneMapping(choice: com.tmplayer.player.ToneMapChoice) {
+        prefs.edit { it[PICTURE_TONE_MAPPING] = choice.key }
+    }
+
+    /** Video range (HX114); Automatic until chosen. Read as a video opens. */
+    val pictureRange: Flow<com.tmplayer.player.RangeChoice> = read { com.tmplayer.player.RangeChoice.from(it[PICTURE_RANGE]) }
+
+    suspend fun pictureRangeNow(): com.tmplayer.player.RangeChoice = com.tmplayer.player.RangeChoice.from(prefs.data.first()[PICTURE_RANGE])
+
+    suspend fun setPictureRange(choice: com.tmplayer.player.RangeChoice) {
+        prefs.edit { it[PICTURE_RANGE] = choice.key }
     }
 
     /**
@@ -3932,6 +4009,8 @@ class SettingsStore(private val prefs: DataStore<Preferences>) : AllowedChatsSou
             // In the credits: there is nothing worth resuming.
             if (!ResumeRules.keeps(positionMs, durationMs)) {
                 val played = recordOf(prefs, chatId, messageId, description)?.toMediaItem()
+                // Finished: a removal for the other devices, with its own time (HX96 review).
+                if (prefs[key] != null) SyncRemovals.resume(prefs, progressKey(chatId, messageId))
                 prefs.remove(key)
                 prefs.remove(durationKey(chatId, messageId))
                 prefs.remove(metaKey(chatId, messageId))
@@ -3944,6 +4023,8 @@ class SettingsStore(private val prefs: DataStore<Preferences>) : AllowedChatsSou
                 prefs[key] = positionMs
                 if (durationMs > 0) prefs[durationKey(chatId, messageId)] = durationMs
                 if (description != null) prefs[metaKey(chatId, messageId)] = description
+                // Played again: an earlier removal of it no longer stands, and the cap may let it go quietly.
+                prefs.remove(longPreferencesKey(SyncDocuments.RESUME_REMOVAL_PREFIX + progressKey(chatId, messageId)))
                 evictOldestHistory(prefs)
             }
         }
@@ -4000,6 +4081,10 @@ class SettingsStore(private val prefs: DataStore<Preferences>) : AllowedChatsSou
     private fun String.removePrefixOrNull(prefix: String): String? =
         if (startsWith(prefix)) removePrefix(prefix) else null
 
+    /** A place's own `<chat>_<message>`, not another setting that happens to start with "resume_". */
+    private fun isPlaceKey(ids: String): Boolean =
+        ids.split('_').let { it.size == 2 && it[0].toLongOrNull() != null && it[1].toLongOrNull() != null }
+
     /**
      * Forgets every half-watched video in one pass, emptying Continue watching.
      *
@@ -4013,7 +4098,12 @@ class SettingsStore(private val prefs: DataStore<Preferences>) : AllowedChatsSou
                 name.startsWith("resume_") || name.startsWith("duration_") || name.startsWith("meta_") ||
                     name.startsWith("delay_")
             }
-            for (key in doomed) prefs.remove(key)
+            val at = System.currentTimeMillis()
+            for (key in doomed) {
+                key.name.removePrefixOrNull("resume_")?.takeIf(::isPlaceKey)?.let { SyncRemovals.resume(prefs, it, at) }
+                prefs.remove(key)
+            }
+            SyncRemovals.prune(prefs, at)
         }
     }
 
@@ -4095,10 +4185,12 @@ class SettingsStore(private val prefs: DataStore<Preferences>) : AllowedChatsSou
     suspend fun clearResumePosition(chatId: Long, messageId: Long, item: MediaItem? = null, owner: AccountStamp? = null) = owned(owner) {
         prefs.edit {
             val played = item ?: recordOf(it, chatId, messageId, null)?.toMediaItem()
+            if (it[resumeKey(chatId, messageId)] != null) SyncRemovals.resume(it, progressKey(chatId, messageId))
             it.remove(resumeKey(chatId, messageId))
             it.remove(durationKey(chatId, messageId))
             it.remove(metaKey(chatId, messageId))
             if (played != null) forgetCopies(it, played)
+            SyncRemovals.prune(it)
         }
     }
 
@@ -4109,11 +4201,14 @@ class SettingsStore(private val prefs: DataStore<Preferences>) : AllowedChatsSou
     suspend fun clearResumeCopies(record: ResumeRecord) {
         val copies = HomeRows.copiesOf(record, continueWatching.first())
         prefs.edit {
+            val at = System.currentTimeMillis()
             for (copy in copies) {
+                if (it[resumeKey(copy.chatId, copy.messageId)] != null) SyncRemovals.resume(it, progressKey(copy.chatId, copy.messageId), at)
                 it.remove(resumeKey(copy.chatId, copy.messageId))
                 it.remove(durationKey(copy.chatId, copy.messageId))
                 it.remove(metaKey(copy.chatId, copy.messageId))
             }
+            SyncRemovals.prune(it, at)
         }
     }
 
@@ -4133,10 +4228,13 @@ class SettingsStore(private val prefs: DataStore<Preferences>) : AllowedChatsSou
                 val ids = RESUME_LINES.firstNotNullOfOrNull { key.name.removePrefixOrNull(it) }
                 ids != null && ids in wanted
             }
+            val at = System.currentTimeMillis()
             for ((key, value) in doomed) {
                 taken[key.name] = value
+                key.name.removePrefixOrNull("resume_")?.takeIf(::isPlaceKey)?.let { SyncRemovals.resume(prefs, it, at) }
                 prefs.remove(key)
             }
+            SyncRemovals.prune(prefs, at)
         }
         return taken
     }
@@ -4156,6 +4254,8 @@ class SettingsStore(private val prefs: DataStore<Preferences>) : AllowedChatsSou
                 val now = prefs[stringPreferencesKey("meta_$ids")]?.let(ResumeRecord::updatedAtOf)
                 if (prefs[longPreferencesKey("resume_$ids")] != null && now != null && now > then) continue
                 for ((name, value) in lines) prefs.putRaw(name, value)
+                // Back: its removal no longer stands (HX96 review).
+                prefs.remove(longPreferencesKey(SyncDocuments.RESUME_REMOVAL_PREFIX + ids))
             }
             evictOldestHistory(prefs)
         }

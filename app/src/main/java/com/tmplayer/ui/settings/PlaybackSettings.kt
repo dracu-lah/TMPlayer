@@ -32,6 +32,8 @@ import com.tmplayer.player.EngineOptions
 import com.tmplayer.player.ExternalPlay
 import com.tmplayer.player.InstalledPlayers
 import com.tmplayer.player.PlayerChoice
+import com.tmplayer.player.RangeChoice
+import com.tmplayer.player.ToneMapChoice
 import com.tmplayer.player.TunneledMode
 import com.tmplayer.ui.components.ChoiceLine
 import com.tmplayer.ui.components.ChoiceList
@@ -159,6 +161,60 @@ internal fun LazyListScope.playerRows(
             onToggle = { scope.launch { settings.setPlaybackStats(!on) } },
         )
     }
+    // The picture (HX114, issue #40: "every video too dark"): on a phone and a television alike, as
+    // both play through the same decoder. Automatic is how every build before played. Read as a
+    // video opens, so the next video follows a change. Last in the group, so the rows the remote
+    // already knew keep their order.
+    item {
+        val s = LocalStrings.current
+        val scope = rememberCoroutineScope()
+        val tone by settings.pictureToneMapping.collectAsStateWithLifecycle(initialValue = ToneMapChoice.Auto)
+        val tones = ToneMapChoice.entries
+        StepperRow(
+            title = s.settingsPictureTone,
+            subtitle = s.settingsPictureToneDetail,
+            value = s.toneLabel(tone),
+            icon = TmIcons.Palette,
+            canDecrease = tone != tones.first(),
+            canIncrease = tone != tones.last(),
+            onStep = { direction ->
+                val next = tones[(tones.indexOf(tone) + direction).coerceIn(0, tones.lastIndex)]
+                scope.launch { settings.setPictureToneMapping(next) }
+            },
+            onWrap = { scope.launch { settings.setPictureToneMapping(tones.first()) } },
+        )
+    }
+    item {
+        val s = LocalStrings.current
+        val scope = rememberCoroutineScope()
+        val range by settings.pictureRange.collectAsStateWithLifecycle(initialValue = RangeChoice.Auto)
+        val ranges = RangeChoice.entries
+        StepperRow(
+            title = s.settingsPictureRange,
+            subtitle = s.settingsPictureRangeDetail,
+            value = s.rangeLabel(range),
+            icon = TmIcons.Image,
+            canDecrease = range != ranges.first(),
+            canIncrease = range != ranges.last(),
+            onStep = { direction ->
+                val next = ranges[(ranges.indexOf(range) + direction).coerceIn(0, ranges.lastIndex)]
+                scope.launch { settings.setPictureRange(next) }
+            },
+            onWrap = { scope.launch { settings.setPictureRange(ranges.first()) } },
+        )
+    }
+}
+
+internal fun com.tmplayer.i18n.Strings.toneLabel(choice: ToneMapChoice): String = when (choice) {
+    ToneMapChoice.Auto -> settingsPictureToneAuto
+    ToneMapChoice.On -> settingsPictureToneOn
+    ToneMapChoice.Off -> settingsPictureToneOff
+}
+
+internal fun com.tmplayer.i18n.Strings.rangeLabel(choice: RangeChoice): String = when (choice) {
+    RangeChoice.Auto -> settingsPictureRangeAuto
+    RangeChoice.Limited -> settingsPictureRangeLimited
+    RangeChoice.Full -> settingsPictureRangeFull
 }
 
 private fun com.tmplayer.i18n.Strings.tunneledLabel(mode: TunneledMode): String = when (mode) {

@@ -1000,6 +1000,8 @@ fun SeriesPanel(
     val tv = !isTouch()
     // The marks card, open while the Watched button's choices are up. Kept in one holder: see HX1 below.
     val marking = remember(series.key) { mutableStateOf(false) }
+    // The episode whose hold menu is open (HX108), with the copy its card plays.
+    val episodeHold = remember(series.key) { mutableStateOf<EpisodeHold?>(null) }
     val progress = watch.progress(series)
     val next = progress.next
     val metaState = com.tmplayer.ui.online.rememberMetaState(series.cover, showOnly = true)
@@ -1529,7 +1531,19 @@ fun SeriesPanel(
                                 onPlay(chosen)
                             }
                         },
-                        onLongClick = onLongClick?.let { { it(chosen) } },
+                        // The hold: this episode's own marks (HX108) where the show offers them, else the platform's menu.
+                        onLongClick = if (showActions?.onMark != null || onLongClick != null) {
+                            {
+                                if (hasEpisodeMarks(series, watch, episode, showActions)) {
+                                    episodeHold.value = EpisodeHold(episode, chosen)
+                                } else {
+                                    onLongClick?.invoke(chosen)
+                                }
+                            }
+                        } else {
+                            null
+                        },
+                        holdOk = true,
                         chosen = chosen,
                         modifier = cardModifier,
                         lineModifier = (if (next != null && episode.sameAs(next)) Modifier.focusRequester(upNextFocus) else Modifier)
@@ -1706,6 +1720,14 @@ fun SeriesPanel(
     GapPromptHost(gapPrompt, series.title, onFindElsewhere)
     if (showActions != null && marking.value) {
         ShowMenu(series, watch, showActions, onDismiss = { marking.value = false }, season = shown, marksOnly = true)
+    }
+    val hold = episodeHold.value
+    if (showActions != null && hold != null) {
+        EpisodeMarksMenu(
+            series, watch, hold.episode, showActions,
+            onDismiss = { episodeHold.value = null },
+            onMore = onLongClick?.let { more -> { more(hold.chosen) } },
+        )
     }
 }
 

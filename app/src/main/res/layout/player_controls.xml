@@ -173,20 +173,6 @@
             android:tint="@color/player_control_icon"
             android:visibility="gone" />
 
-        <!-- The lock (WP-37), where a thumb finds it on an upright phone: the row only has room for it
-             when it is wide. Shown by PlayerControls while the row does not carry it. -->
-        <ImageButton
-            android:id="@+id/control_lock_top"
-            android:layout_width="48dp"
-            android:layout_height="48dp"
-            android:background="@drawable/bg_control_button"
-            android:contentDescription="Lock the screen"
-            android:padding="12dp"
-            android:scaleType="fitCenter"
-            android:src="@drawable/ic_lock"
-            android:tint="@color/player_control_icon"
-            android:visibility="gone" />
-
         <!-- Picture shape (T5), where a thumb finds it on an upright phone: the row has no room for it
              there, and the only other way was More. Shown by PlayerControls while the row does not carry it. -->
         <ImageButton
@@ -433,6 +419,23 @@
                 android:visibility="invisible" />
         </LinearLayout>
     </LinearLayout>
+
+    <!-- The lock (WP-37, HX104): the centre of the right edge, where a thumb on a phone held sideways rests,
+         instead of a button in the bottom row. 48dp, the least a finger is given. Phone only: PlayerControls
+         shows it, and a television keeps the lock first in More. Fades in and out with the rest of the controls. -->
+    <ImageButton
+        android:id="@+id/control_lock_edge"
+        android:layout_width="48dp"
+        android:layout_height="48dp"
+        android:layout_gravity="right|center_vertical"
+        android:layout_marginRight="16dp"
+        android:background="@drawable/bg_control_button"
+        android:contentDescription="Lock the screen"
+        android:padding="12dp"
+        android:scaleType="fitCenter"
+        android:src="@drawable/ic_lock"
+        android:tint="@color/player_control_icon"
+        android:visibility="gone" />
 
     <LinearLayout
         android:id="@+id/controls_cluster"
@@ -748,46 +751,6 @@
                             android:maxLines="1"
                             android:paddingBottom="2dp"
                             android:text="Rotate"
-                            android:textColor="#E6FFFFFF"
-                            android:textSize="11sp"
-                            android:visibility="gone" />
-                    </LinearLayout>
-
-                    <!-- Phone only, and only while the row has room: the lock, a press away
-                         rather than first in the overflow. A phone held upright keeps it there. -->
-                    <!-- One slot per labelled button: the round button, and under it its word, shown for the first
-                         sessions only (PlayerControls.setLabelsShown). The slot is what the row shows and hides. -->
-                    <LinearLayout
-                        android:id="@+id/slot_lock"
-                        android:layout_width="wrap_content"
-                        android:layout_height="wrap_content"
-                        android:layout_marginStart="4dp"
-                        android:gravity="center_horizontal"
-                        android:minWidth="@dimen/player_row_button"
-                        android:orientation="vertical"
-                        android:visibility="gone">
-
-                        <ImageButton
-                            android:id="@+id/control_lock"
-                            android:layout_width="@dimen/player_row_button"
-                            android:layout_height="@dimen/player_row_button"
-                            android:background="@drawable/bg_control_button"
-                            android:contentDescription="Lock the screen"
-                            android:padding="12dp"
-                            android:scaleType="fitCenter"
-                            android:src="@drawable/ic_lock"
-                            android:tint="@color/player_control_icon" />
-
-                        <TextView
-                            android:id="@+id/label_lock"
-                            android:layout_width="wrap_content"
-                            android:layout_height="wrap_content"
-                            android:ellipsize="end"
-                            android:fontFamily="sans-serif-medium"
-                            android:importantForAccessibility="no"
-                            android:maxLines="1"
-                            android:paddingBottom="2dp"
-                            android:text="Lock"
                             android:textColor="#E6FFFFFF"
                             android:textSize="11sp"
                             android:visibility="gone" />

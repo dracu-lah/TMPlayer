@@ -23,6 +23,19 @@ internal object SyncRemovals {
         prefs[longPreferencesKey(SyncDocuments.LATER_REMOVAL_PREFIX + id)] = at
     }
 
+    /**
+     * A place taken off Continue watching by the viewer, in the settings store (HX96 review): the
+     * sync tells it from the last sync's base, and this is when it happened. Not for the history cap.
+     */
+    fun resume(prefs: MutablePreferences, key: String, at: Long = System.currentTimeMillis()) {
+        prefs[longPreferencesKey(SyncDocuments.RESUME_REMOVAL_PREFIX + key)] = at
+    }
+
+    /** A chat unstarred by the viewer, in the settings store, as [resume]. */
+    fun favourite(prefs: MutablePreferences, chatId: Long, at: Long = System.currentTimeMillis()) {
+        prefs[longPreferencesKey(SyncDocuments.FAVOURITE_REMOVAL_PREFIX + chatId)] = at
+    }
+
     /** The entry is back (marked again, saved again, an Undo): its removal no longer stands. */
     fun forgetWatched(prefs: MutablePreferences, key: String) {
         prefs.remove(longPreferencesKey(SyncDocuments.WATCHED_REMOVAL_PREFIX + key))
@@ -37,13 +50,18 @@ internal object SyncRemovals {
         val oldest = now - SyncDocuments.REMOVAL_DAYS * 24 * 60 * 60 * 1000L
         val all = prefs.asMap().mapNotNull { (key, value) ->
             val name = key.name
-            if (!name.startsWith(SyncDocuments.WATCHED_REMOVAL_PREFIX) && !name.startsWith(SyncDocuments.LATER_REMOVAL_PREFIX)) {
-                return@mapNotNull null
-            }
+            if (PREFIXES.none { name.startsWith(it) }) return@mapNotNull null
             name to ((value as? Long) ?: Long.MIN_VALUE)
         }
         val doomed = all.filter { it.second < oldest } +
             all.filter { it.second >= oldest }.sortedByDescending { it.second }.drop(SyncDocuments.MAX_REMOVALS)
         for ((name, _) in doomed) prefs.remove(longPreferencesKey(name))
     }
+
+    private val PREFIXES = listOf(
+        SyncDocuments.WATCHED_REMOVAL_PREFIX,
+        SyncDocuments.LATER_REMOVAL_PREFIX,
+        SyncDocuments.RESUME_REMOVAL_PREFIX,
+        SyncDocuments.FAVOURITE_REMOVAL_PREFIX,
+    )
 }

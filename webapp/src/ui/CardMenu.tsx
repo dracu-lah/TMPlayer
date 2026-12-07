@@ -87,12 +87,25 @@ const SLOP = 10
  * that follows a long press is swallowed so the card does not also open.
  */
 export function cardMenu(item: VideoItem, history = false, versions = 1, shown: string | null = item.name) {
+    return holdMenu(() => setTarget({ item, history, versions, shown }))
+}
+
+/** The video's own menu, opened from another menu's More options line (HX108). */
+export function openVideoMenu(item: VideoItem) {
+    setTarget({ item, history: false, versions: 1, shown: item.name })
+}
+
+/**
+ * The hold handlers of cardMenu for any menu: a long press with a finger, a right click and a
+ * remote's held OK (the TV build turns it into a context menu event) call open; the click that
+ * follows a long press is swallowed so the link does not also open.
+ */
+export function holdMenu(open: () => void) {
     let timer = 0
     let x = 0
     let y = 0
     let held = false
     const stop = () => clearTimeout(timer)
-    const open = () => setTarget({ item, history, versions, shown })
     return {
         'on:contextmenu': (e: MouseEvent) => {
             e.preventDefault()

@@ -39,6 +39,11 @@ fun TmAlertDialog(
     icon: (@Composable () -> Unit)? = null,
     title: (@Composable () -> Unit)? = null,
     text: (@Composable () -> Unit)? = null,
+    /**
+     * Under a remote, the buttons leave the first focus alone: [text] holds the answers and puts
+     * the remote on the one it recommends itself (the sync question, HX96).
+     */
+    textTakesFocus: Boolean = false,
 ) {
     // A computer driven by a remote (the desktop's big-screen mode): the dialog takes the remote
     // as it opens, on the button that changes nothing (else the only one), and its arrows walk
@@ -47,7 +52,7 @@ fun TmAlertDialog(
     AlertDialog(
         onDismissRequest = onDismissRequest,
         confirmButton = if (remote) {
-            { DialogRemotePart(onDismissRequest, takeFocus = dismissButton == null, content = confirmButton) }
+            { DialogRemotePart(onDismissRequest, takeFocus = dismissButton == null && !textTakesFocus, content = confirmButton) }
         } else {
             confirmButton
         },
@@ -55,7 +60,7 @@ fun TmAlertDialog(
         // sits exactly on its edge.
         modifier = modifier.border(floatingBorder(), Floating.DialogShape).escapeCloses(onDismissRequest),
         dismissButton = if (remote && dismissButton != null) {
-            { DialogRemotePart(onDismissRequest, takeFocus = true, content = dismissButton) }
+            { DialogRemotePart(onDismissRequest, takeFocus = !textTakesFocus, content = dismissButton) }
         } else {
             dismissButton
         },

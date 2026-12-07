@@ -8,12 +8,15 @@ import com.tmplayer.desktop.os.NativeRefresh
 import com.tmplayer.i18n.L
 import com.tmplayer.platform.Logger
 import com.tmplayer.player.AssMargins
+import com.tmplayer.player.PictureColour
+import com.tmplayer.player.RangeChoice
 import com.tmplayer.player.Stereo3d
 import com.tmplayer.player.SubtitlePick
 import com.tmplayer.player.SubtitlePlan
 import com.tmplayer.player.SubtitleStyle
 import com.tmplayer.player.SubtitleTrackInfo
 import com.tmplayer.player.SyncDelays
+import com.tmplayer.player.ToneMapChoice
 import com.tmplayer.player.TrackLanguages
 import com.tmplayer.player.TrackRules
 import com.tmplayer.player.VideoScale
@@ -267,6 +270,7 @@ class MpvPlaybackEngine(hwdec: String = OpenPrefs.HWDEC_AUTO) : PlaybackEngine {
         }
         // A video opened with 3D on, or the next file at another size, gets its shader here.
         if (stereo.on || stereoApplied != null) applyStereo()
+        if (!pictureLogged) logPicture(h)
         if (tracksDirty || tick % TRACK_POLL_EVERY == 0) {
             tracksDirty = false
             _tracks.value = readTracks(h)
@@ -274,6 +278,55 @@ class MpvPlaybackEngine(hwdec: String = OpenPrefs.HWDEC_AUTO) : PlaybackEngine {
             applyAssMargins(h, _tracks.value)
             val chapters = readChapters(h)
             if (chapters != _state.value.chapters) _state.update { it.copy(chapters = chapters) }
+        }
+    }
+
+    /** The picture choices the open file was given, for [logPicture]. */
+    @Volatile
+    private var picture = ToneMapChoice.Auto to RangeChoice.Auto
+
+    /** True until a file is opened, and again once its line is in the log. */
+    @Volatile
+    private var pictureLogged = true
+
+    /**
+     * Once a file, as soon as mpv knows the picture (HX114): its colour as the file says it, the
+     * range and transfer mpv draws it with, and the tone mapping in force, so a "too dark" report's
+     * log says whether the video was HDR or full range. No file name.
+     */
+    private fun logPicture(h: MPVHandle) {
+        val gamma = h.string("video-params/gamma") ?: return
+        pictureLogged = true
+        runCatching {
+            val (tone, range) = picture
+            // A hardware frame names its surface (d3d11, vaapi) here and its layout (p010) beside it.
+            val pixels = h.string("video-params/hw-pixelformat") ?: h.string("video-params/pixelformat")
+            val depth = pixels?.let { HW_DEPTH.find(it) ?: BIT_DEPTH.find(it) }?.groupValues?.get(1)?.toIntOrNull()
+                ?: if (pixels != null) 8 else 0
+            val matrix = h.string("video-params/colormatrix")
+            val facts = PictureColour.Facts(
+                primaries = h.string("video-params/primaries"),
+                transfer = gamma,
+                matrix = matrix,
+                range = h.string("video-params/colorlevels"),
+                bitDepth = depth,
+                dolbyVision = matrix == "dolbyvision",
+            )
+            val line = PictureColour.line(
+                engine = "mpv",
+                facts = facts,
+                tone = tone,
+                range = range,
+                toneMapping = h.string("tone-mapping") ?: PictureColour.mpvToneMapping(tone),
+                extra = listOf(
+                    "shown-range" to (h.string("video-out-params/colorlevels") ?: "unknown"),
+                    "shown-transfer" to (h.string("video-out-params/gamma") ?: "unknown"),
+                    "peak" to (h.string("video-params/sig-peak") ?: "unknown"),
+                    "compute-peak" to (h.string("hdr-compute-peak") ?: "unknown"),
+                    "hwdec" to (h.string("hwdec-current") ?: "unknown"),
+                ),
+            )
+            Logger.i(PictureColour.LOG_TAG, line)
         }
     }
 
@@ -425,6 +478,14 @@ class MpvPlaybackEngine(hwdec: String = OpenPrefs.HWDEC_AUTO) : PlaybackEngine {
             // A turn is about one file: each opens upright.
             h.setPropertyString("video-rotate", "0")
         }
+        // HDR tone mapping and Video range (HX114), before the file loads; mpv keeps both across
+        // files, so each file sets them, Automatic included. Nothing else here sets `vf`.
+        picture = prefs.toneMapping to prefs.videoRange
+        pictureLogged = false
+        runCatching {
+            h.setPropertyString("tone-mapping", PictureColour.mpvToneMapping(prefs.toneMapping))
+            h.setPropertyString("vf", PictureColour.mpvVideoFilter(prefs.videoRange))
+        }.onFailure { Logger.w(TAG, "Could not set the picture choices", it) }
         applyVolumeBoost(prefs.volumeBoost, prefs.volume)
         // Before the file loads, so the decoder and the downmix start with it.
         applyNightOptions(prefs.nightMode)
@@ -1108,6 +1169,9 @@ class MpvPlaybackEngine(hwdec: String = OpenPrefs.HWDEC_AUTO) : PlaybackEngine {
 
         /** "yuv420p10le" is ten bits, "yuv420p" is eight (no digits). */
         private val BIT_DEPTH = Regex("p(\\d{2})(?:le|be)?$")
+
+        /** p010 and p016, the hardware decoders' 10 and 16 bit layouts. */
+        private val HW_DEPTH = Regex("^p0(\\d{2})$")
         const val SEEK_SETTLE_MS = 600L
 
         /** How often, how long, and after how long an idle mpv counts, for a keyframe seek. */
