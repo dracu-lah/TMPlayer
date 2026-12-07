@@ -51,6 +51,31 @@ class ThemeTokensTest {
     }
 
     @Test
+    fun `the Continue watching foot is one smooth ease with no corner and ends at half black`() {
+        val foot = Scrims.ProgressFootCurve
+        assertTrue(foot.filter { it.first <= 0.45f }.all { it.second == 0f })
+        assertEquals(0.5f, foot.last().second)
+        // Position and darkness only ever grow, in small steps (the shared tile foot went 0 to 0.70 in 15 per cent).
+        assertTrue(foot.zipWithNext().all { (a, b) -> b.first > a.first && b.second >= a.second })
+        assertTrue(foot.zipWithNext().all { (a, b) -> b.second - a.second <= 0.06f })
+        // No corner: the slope between neighbouring samples changes by little each time.
+        val slopes = foot.zipWithNext().map { (a, b) -> (b.second - a.second) / (b.first - a.first) }
+        assertTrue(slopes.zipWithNext().all { (a, b) -> kotlin.math.abs(b - a) <= 0.45f })
+    }
+
+    @Test
+    fun `smoothing keeps every anchor, never overshoots and leaves a flat stretch flat`() {
+        val anchors = listOf(0f to 0f, 0.4f to 0f, 0.7f to 0.3f, 1f to 1f)
+        val smooth = Scrims.smooth(anchors)
+        anchors.forEach { assertTrue("anchor $it kept", it in smooth) }
+        assertTrue(smooth.all { it.second in 0f..1f })
+        assertTrue(smooth.filter { it.first < 0.4f }.all { it.second == 0f })
+        assertTrue(smooth.zipWithNext().all { (a, b) -> b.second >= a.second })
+        // Fewer than three anchors have nothing to join.
+        assertEquals(listOf(0f to 0f, 1f to 1f), Scrims.smooth(listOf(0f to 0f, 1f to 1f)))
+    }
+
+    @Test
     fun `a header over a white picture keeps both its lines at 4,5 to 1`() {
         val top = Scrims.TopCurve
         assertTrue(top.zipWithNext().all { (a, b) -> b.first > a.first && b.second <= a.second })
