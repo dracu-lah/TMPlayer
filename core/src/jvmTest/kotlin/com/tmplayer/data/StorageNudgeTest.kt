@@ -133,6 +133,27 @@ class StorageNudgeTest {
     }
 
     @Test
+    fun `a popup waits for every reason there is`() {
+        val clear = StorageNudge.Surroundings()
+        assertTrue(StorageNudge.mayAsk(clear))
+        for (blocked in listOf(
+            clear.copy(notSettled = true), clear.copy(playing = true), clear.copy(locked = true), clear.copy(kidsLock = true),
+            clear.copy(firstRunSteps = true), clear.copy(anotherWindow = true), clear.copy(offPage = true),
+        )) {
+            assertFalse("$blocked", StorageNudge.mayAsk(blocked))
+        }
+    }
+
+    @Test
+    fun `the ladder says whether it could ask without measuring`() {
+        assertTrue(StorageNudge.sizeMayAsk(State(), t0))
+        val asked = StorageNudge.sizeAsked(State(), t0)
+        assertFalse(StorageNudge.sizeMayAsk(asked, t0 + day))
+        assertTrue(StorageNudge.sizeMayAsk(asked, t0 + 7 * day))
+        assertFalse(StorageNudge.sizeMayAsk(StorageNudge.sizeNever(State()), t0))
+    }
+
+    @Test
     fun `the stored text round trips and garbage reads as the untouched state`() {
         val state = State(Migration.Later, t0 + 7 * day, 2, t0 + 14 * day, true)
         assertEquals(state, StorageNudge.decode(StorageNudge.encode(state)))

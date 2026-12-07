@@ -73,6 +73,30 @@ object StorageNudge {
         listOf(figures.unfinished, figures.recent, figures.unmatched, figures.pictures)
             .fold(0L) { sum, bytes -> saturatedAdd(sum, bytes.coerceAtLeast(0L)) }
 
+    // ---- where a popup may come ----------------------------------------------------------------
+
+    /** What the platform knows about the moment. Every field is a reason to wait. */
+    data class Surroundings(
+        /** Not signed in, not in front of the person, or the setup, the chats question or the quick tour is still to come. */
+        val notSettled: Boolean = false,
+        /** The player is up (the phone's player is another screen, the desktop's a layer). */
+        val playing: Boolean = false,
+        /** The app lock or a profile's PIN is asking, or has not been read yet. */
+        val locked: Boolean = false,
+        /** The kids lock is in force: a child is not asked to change storage. */
+        val kidsLock: Boolean = false,
+        /** The first run's steps (notifications, support) are still to be shown. */
+        val firstRunSteps: Boolean = false,
+        /** Another window or sheet is up: an update, the language card, the crash question, What's new, the support window, a room prompt. */
+        val anotherWindow: Boolean = false,
+        /** Not a list page the person is browsing (a chat, Settings, Downloads and the like). */
+        val offPage: Boolean = false,
+    )
+
+    /** A popup may come only when nothing in [c] says to wait. Never over the player, a lock, the kids lock, the first run or another window. */
+    fun mayAsk(c: Surroundings): Boolean =
+        !c.notSettled && !c.playing && !c.locked && !c.kidsLock && !c.firstRunSteps && !c.anotherWindow && !c.offPage
+
     // ---- the migration popup ------------------------------------------------------------------
 
     /**
@@ -107,16 +131,19 @@ object StorageNudge {
 
     // ---- the size popup ----------------------------------------------------------------------
 
-    /**
-     * Whether the size popup is due: [cacheBytes] is past [limit], it was not turned off, the asks
-     * are not used up and the wait after the last one has passed.
-     */
-    fun sizeDue(cacheBytes: Long, limit: Long, state: State, now: Long): Boolean {
-        if (limit <= 0L || cacheBytes <= limit) return false
+    /** Whether the size ladder could ask at all now: not turned off, asks left, the last wait over. No measuring needed to know. */
+    fun sizeMayAsk(state: State, now: Long): Boolean {
         if (state.sizeNever || state.sizeAsks >= MAX_ASKS) return false
         if (state.sizeAsks <= 0) return true
         return passed(state.sizeUntil, now, LADDER_DAYS.last())
     }
+
+    /**
+     * Whether the size popup is due: [cacheBytes] is past [limit], it was not turned off, the asks
+     * are not used up and the wait after the last one has passed.
+     */
+    fun sizeDue(cacheBytes: Long, limit: Long, state: State, now: Long): Boolean =
+        limit > 0L && cacheBytes > limit && sizeMayAsk(state, now)
 
     /** The size popup was shown at [now], whatever was pressed: the next ask waits its rung. */
     fun sizeAsked(state: State, now: Long): State {
