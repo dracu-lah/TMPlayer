@@ -468,8 +468,8 @@ class PlayerControls(
     // ---- trickplay ---------------------------------------------------------------------------
 
     /**
-     * Where scrub pictures come from: Telegram's storyboard, the video's own frames, both, or
-     * null where there is neither (the card then shows its still fallback). See
+     * Where scrub pictures come from: Telegram's storyboard, the video's own frames and our own
+     * storyboard, both, or null where there is neither (the card then shows the time alone). See
      * [ScrubPreviewCard] for what the card shows while they look.
      */
     var thumbnails: ScrubThumbnails? = null
@@ -481,19 +481,16 @@ class PlayerControls(
      */
     var previewsOff = !com.tmplayer.data.Trickplay.PICTURES_SHOWN
 
-    /** The video's own thumbnail, for the card's fallback; null draws a plain cover. */
-    var previewArt: android.graphics.Bitmap?
-        get() = scrubCard.art
-        set(value) {
-            scrubCard.art = value
-        }
-
-    private val scrubCard = ScrubPreviewCard(root as android.view.ViewGroup, isTv) {
+    private val scrubCard = ScrubPreviewCard(root as android.view.ViewGroup, isTv, { Translator.messages.formatter.clock(it) }) {
         com.tmplayer.ui.theme.Motion.reduced || !com.tmplayer.ui.theme.systemAnimatorsEnabled(container.context)
     }
 
     /** The card over the bar, for the screenshot fixture and its test. */
     internal val previewCard: View get() = scrubCard.view
+
+    /** What the card shows now, and its hint over a nearest frame, for the tests. */
+    internal val previewFace: com.tmplayer.data.PreviewFace? get() = scrubCard.faceShown
+    internal val previewHint: String? get() = scrubCard.hintShown
 
     /** The position the card is up for, or -1 with it down. */
     private var previewAt = -1L

@@ -15,11 +15,13 @@ package com.tmplayer.data
 object Trickplay {
 
     /**
-     * Scrub pictures are hidden on every device for now: what showed was mostly Telegram's own
-     * thumbnail, not the moment under the finger. The time still shows while scrubbing. Set back
-     * to true to bring the card's pictures and their Settings row back.
+     * Scrub pictures are shown again (TP1, owner 2026-12-08), from real frames only: Telegram's
+     * storyboard, frames of the bytes already here, and our own storyboard ([PreviewFrames]). They
+     * were hidden on 2026-10-28 because what showed was mostly Telegram's own thumbnail, not the
+     * moment under the finger; no poster is ever shown on the card now. False hides the card's
+     * pictures and their Settings row again on Android and the desktop (the web app has its own).
      */
-    const val PICTURES_SHOWN = false
+    const val PICTURES_SHOWN = true
 
     /**
      * Devices with less memory than this get no thumbnails. A "1 GB" device reports a little under

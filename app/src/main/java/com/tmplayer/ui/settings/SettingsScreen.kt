@@ -1605,24 +1605,22 @@ fun SettingsScreen(
                         )
                     }
                 }
-                // Thumbnails over the scrub bar, from what is already downloaded. Shown even where the
-                // memory rules them out, switched off and saying why, so a 1 GB stick's owner who read
-                // about the feature finds out it is not for this device rather than looking for it.
-                // Left out while the pictures are hidden everywhere (Trickplay.PICTURES_SHOWN).
+                // Preview pictures (TP1): real frames over the seek bar. On by default everywhere; a
+                // television and a device short of memory read no frames of their own, so theirs come
+                // from Telegram's storyboard only, and the row says so. Left out while the pictures
+                // are hidden everywhere (Trickplay.PICTURES_SHOWN).
                 if (com.tmplayer.data.Trickplay.PICTURES_SHOWN) item {
-                    val on = trickplayOn && trickplayMemory
+                    val decodes = com.tmplayer.data.PreviewFrames.decodes(on = true, tv = remember { com.tmplayer.data.FormFactor.isTv(context) }, memoryAllows = trickplayMemory)
                     ToggleRow(
                         title = s.settingsTrickplay,
                         subtitle = when {
-                            !trickplayMemory -> s.settingsTrickplayLowMemory
-                            on -> s.settingsTrickplayOn
-                            else -> s.settingsTrickplayOff
+                            !trickplayOn -> s.settingsTrickplayOff
+                            !decodes -> s.settingsTrickplayLowMemory
+                            else -> s.settingsTrickplayOn
                         },
                         icon = TmIcons.Frames,
-                        checked = on,
-                        onToggle = {
-                            if (trickplayMemory) scope.launch { settings.setTrickplay(!trickplayOn) }
-                        },
+                        checked = trickplayOn,
+                        onToggle = { scope.launch { settings.setTrickplay(!trickplayOn) } },
                     )
                 }
                 // The one player timing that means the same with a remote as with a thumb.

@@ -401,14 +401,15 @@ class PromoPlayerActivity : FragmentActivity(), TrackPickerHost {
         private val duration = 2_634_000L
         private val spans = listOf(com.tmplayer.data.Trickplay.Span(0, size * 1_520_000 / duration))
 
-        override fun request(positionMs: Long, onFrame: (android.graphics.Bitmap?) -> Unit) {
+        override fun request(positionMs: Long, onFrame: (com.tmplayer.player.ScrubFrame?) -> Unit) {
             if (!com.tmplayer.data.Trickplay.covered(positionMs, duration, size, spans, complete = false)) {
                 onFrame(null)
                 return
             }
-            val slot = (com.tmplayer.data.Trickplay.bucketMs(positionMs) / com.tmplayer.data.Trickplay.STEP_MS).toInt()
+            val at = com.tmplayer.data.Trickplay.bucketMs(positionMs)
+            val slot = (at / com.tmplayer.data.Trickplay.STEP_MS).toInt()
             val bitmap = android.graphics.BitmapFactory.decodeResource(activity.resources, pictures[slot % pictures.size])
-            onFrame(bitmap)
+            onFrame(bitmap?.let { com.tmplayer.player.ScrubFrame(it, at, exact = true) })
         }
 
         override fun release() = Unit

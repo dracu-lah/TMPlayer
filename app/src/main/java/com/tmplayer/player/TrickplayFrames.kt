@@ -1,10 +1,15 @@
 package com.tmplayer.player
 
 import android.graphics.Bitmap
+import android.graphics.BitmapFactory
 import android.media.MediaDataSource
 import android.media.MediaMetadataRetriever
 import android.os.Build
 import android.util.LruCache
+import com.tmplayer.data.AccountStamp
+import com.tmplayer.data.Accounts
+import com.tmplayer.data.PreviewFrames
+import com.tmplayer.data.PreviewStore
 import com.tmplayer.data.Trickplay
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -15,19 +20,29 @@ import kotlinx.coroutines.withContext
 import java.io.File
 import java.io.RandomAccessFile
 
+/**
+ * A real frame of the video for the scrub card: [picture], the moment it shows ([atMs]), and
+ * whether it is the picture of the moment asked for ([exact]) or only the nearest real one there
+ * is, which the card dims and marks ([com.tmplayer.data.PreviewFace.Nearest]). Never a poster.
+ */
+class ScrubFrame(val picture: Bitmap, val atMs: Long, val exact: Boolean) {
+    val held: PreviewFrames.Held get() = PreviewFrames.Held(atMs, exact)
+}
+
 /** Pictures for the scrub bar. See [Trickplay] for which positions get one. */
 interface ScrubThumbnails {
     /**
-     * Asks for the frame at [positionMs]. [onFrame] runs on the main thread, with null when that
-     * part of the video is not on the disk or could not be read.
+     * Asks for the frame at [positionMs]. [onFrame] runs on the main thread, with the frame of the
+     * moment, else the nearest real frame this source has, else null.
      */
-    fun request(positionMs: Long, onFrame: (Bitmap?) -> Unit)
+    fun request(positionMs: Long, onFrame: (ScrubFrame?) -> Unit)
 
     fun release()
 }
 
 /**
- * Frames read with Android's own `MediaMetadataRetriever`, from the file TDLib is writing.
+ * Frames read with Android's own `MediaMetadataRetriever`, from the file TDLib is writing, and our
+ * own storyboard of them (TP1, 2026-12-08).
  *
  * Nothing here reaches the network. The retriever reads the local file, a finished one directly
  * and a partial one through [PartialFile], which answers every byte that is not on the disk with
@@ -35,9 +50,14 @@ interface ScrubThumbnails {
  * extractor sees while it sizes the file up. A container whose index sits at the end (an MP4
  * without "fast start") cannot be opened until that end is here, and simply gets no thumbnails.
  *
+ * Every frame made, for a scrub or by [build] while the video plays (one about every ten seconds
+ * of the downloaded part), is kept: the newest in memory, and all of them on the disk in
+ * [PreviewStore] under the video's key, so a moment whose bytes are gone still has its picture,
+ * and a moment with no picture of its own gets the nearest real one.
+ *
  * One retriever, on one background thread, so a scrub never decodes two frames at once beside the
- * film that is already decoding, and only the newest request is worth finishing. A phone's only:
- * a television decodes nothing beside the film (see `PlayerActivity.startTrickplay`).
+ * video that is already decoding, and only the newest request is worth finishing. Not on a
+ * television, nor on a device short of memory (see `PlayerActivity.startTrickplay`).
  */
 class TrickplayFrames(
     private val scope: CoroutineScope,
@@ -48,6 +68,10 @@ class TrickplayFrames(
     private val durationMs: () -> Long,
     /** Opens a download kept in a picked folder (HX57), whose "path" is a `content://` string. */
     private val context: android.content.Context? = null,
+    /** The video's name in [PreviewStore], null for one kept in memory only. Read on the main thread. */
+    private val videoKey: () -> String? = { null },
+    /** The profile the frames on the disk belong to: the one open when the player started. */
+    private val stamp: AccountStamp = Accounts.stamp,
 ) : ScrubThumbnails {
 
     @OptIn(ExperimentalCoroutinesApi::class)
@@ -55,11 +79,14 @@ class TrickplayFrames(
 
     private val cache = LruCache<Long, Bitmap>(CACHE_FRAMES)
     private var job: Job? = null
+    private var building: Job? = null
 
     // Touched only on [worker].
     private var retriever: MediaMetadataRetriever? = null
     private var openedFor: Pair<String, Boolean>? = null
     private var failedFor: Pair<String, Boolean>? = null
+    private var storedFor: String? = null
+    private val stored = HashSet<Long>()
 
     /**
      * When the file last failed to open, and how much of it was on the disk then. A file being
@@ -70,20 +97,17 @@ class TrickplayFrames(
     private var failedAt = 0L
     private var failedBytes = 0L
 
-    override fun request(positionMs: Long, onFrame: (Bitmap?) -> Unit) {
+    override fun request(positionMs: Long, onFrame: (ScrubFrame?) -> Unit) {
         val duration = durationMs()
+        val at = PreviewFrames.clamp(positionMs, duration)
+        val slot = Trickplay.bucketMs(at)
         val file = path()
         val done = complete()
-        if (file == null || !Trickplay.covered(positionMs, duration, sizeBytes(), spans(), done)) {
-            job?.cancel()
-            // The nearest picture already made, when it is close enough to say where this is.
-            onFrame(nearest(positionMs))
-            return
-        }
-        val slot = Trickplay.bucketMs(positionMs)
+        val key = videoKey()
+        val readable = file != null && Trickplay.covered(at, duration, sizeBytes(), spans(), done)
         cache.get(slot)?.let {
             job?.cancel()
-            onFrame(it)
+            onFrame(ScrubFrame(it, slot, exact = true))
             return
         }
         // The newest position is the only one still on screen when its frame lands.
@@ -93,9 +117,35 @@ class TrickplayFrames(
             // one finished after the finger moved on used to be thrown away, so a drag that never
             // rested made frame after frame and kept none.
             val frame = withContext(worker) {
-                cache.get(slot) ?: frameAt(file, done, slot)?.also { cache.put(slot, it) }
+                syncStored(key)
+                stored(key, slot)?.let { return@withContext ScrubFrame(it, slot, exact = true) }
+                val made = if (readable && file != null) frameAt(file, done, slot)?.also { keep(key, slot, it) } else null
+                made?.let { ScrubFrame(it, slot, exact = true) } ?: nearest(key, at)
             }
-            onFrame(frame ?: nearest(positionMs))
+            onFrame(frame)
+        }
+    }
+
+    /**
+     * One more frame of our own storyboard, while the video plays at [playMs]: the next slot
+     * [PreviewFrames.nextBuildSlot] names, whose bytes are here and which has no frame yet. Skipped
+     * while a scrub's frame or the last build is under way. Main thread.
+     */
+    fun build(playMs: Long) {
+        if (job?.isActive == true || building?.isActive == true) return
+        val duration = durationMs()
+        val file = path() ?: return
+        if (duration <= 0) return
+        val done = complete()
+        val size = sizeBytes()
+        val runs = Trickplay.merge(spans())
+        val key = videoKey()
+        building = scope.launch(worker) {
+            syncStored(key)
+            val have = HashSet<Long>(stored).apply { addAll(cache.snapshot().keys) }
+            val slot = PreviewFrames.nextBuildSlot(playMs, duration, have) { Trickplay.covered(it, duration, size, runs, done) }
+                ?: return@launch
+            frameAt(file, done, slot)?.let { keep(key, slot, it) }
         }
     }
 
@@ -105,11 +155,13 @@ class TrickplayFrames(
      */
     fun forget() {
         job?.cancel()
+        building?.cancel()
         cache.evictAll()
     }
 
     override fun release() {
         job?.cancel()
+        building?.cancel()
         scope.launch(worker) {
             val _ = runCatching { retriever?.release() }
             retriever = null
@@ -117,11 +169,54 @@ class TrickplayFrames(
         cache.evictAll()
     }
 
-    /** The cached picture nearest [positionMs], within [NEAREST_MS], or null. */
-    private fun nearest(positionMs: Long): Bitmap? = cache.snapshot().entries
-        .filter { kotlin.math.abs(it.key - positionMs) <= NEAREST_MS }
-        .minByOrNull { kotlin.math.abs(it.key - positionMs) }
-        ?.value
+    /** The slots kept on the disk for [key], read once a video. Worker only. */
+    private fun syncStored(key: String?) {
+        if (key == storedFor) return
+        storedFor = key
+        stored.clear()
+        if (key != null) stored.addAll(runCatching { PreviewStore.slots(key, stamp) }.getOrDefault(emptySet()))
+    }
+
+    /** The frame of [slot] from memory or the disk; a kept file that does not decode is dropped. Worker only. */
+    private fun stored(key: String?, slot: Long): Bitmap? {
+        cache.get(slot)?.let { return it }
+        if (key == null || slot !in stored) return null
+        val bytes = PreviewStore.read(key, slot, stamp)
+        val picture = bytes?.let { runCatching { BitmapFactory.decodeByteArray(it, 0, it.size) }.getOrNull() }
+        if (picture == null) {
+            stored.remove(slot)
+            PreviewStore.forget(key, slot, stamp)
+            return null
+        }
+        cache.put(slot, picture)
+        return picture
+    }
+
+    /** A frame just made: in memory, and on the disk where the video has a key. Worker only. */
+    private fun keep(key: String?, slot: Long, picture: Bitmap) {
+        cache.put(slot, picture)
+        if (key == null || slot in stored) return
+        val bytes = runCatching {
+            java.io.ByteArrayOutputStream().use { out ->
+                picture.compress(Bitmap.CompressFormat.JPEG, JPEG_QUALITY, out)
+                out.toByteArray()
+            }
+        }.getOrNull() ?: return
+        PreviewStore.keep(key, slot, bytes, stamp)
+        stored.add(slot)
+    }
+
+    /** The real frame nearest [atMs] of those in memory and on the disk, for the card to dim; null for none. Worker only. */
+    private fun nearest(key: String?, atMs: Long): ScrubFrame? {
+        val held = HashSet<Long>(stored).apply { addAll(cache.snapshot().keys) }
+        // A kept frame that turns out not to decode is dropped and the next nearest tried.
+        repeat(NEAREST_TRIES) {
+            val pick = PreviewFrames.pick(atMs, held) ?: return null
+            stored(key, pick.atMs)?.let { return ScrubFrame(it, pick.atMs, pick.exact) }
+            held.remove(pick.atMs)
+        }
+        return null
+    }
 
     private fun onDisk(): Long = spans().sumOf { it.end - it.start }
 
@@ -205,8 +300,11 @@ class TrickplayFrames(
         /** About two minutes of bar at the 10 second step, a few megabytes at this size. */
         const val CACHE_FRAMES = 24
 
-        /** How far from the scrub point a picture already made may stand in for the right one. */
-        const val NEAREST_MS = 45_000L
+        /** Kept frames tried for the nearest before giving up on the disk. */
+        const val NEAREST_TRIES = 4
+
+        /** Our own storyboard's frames on the disk: 320 by 180 at this quality is about 12 KB. */
+        const val JPEG_QUALITY = 80
 
         /** A file that would not open is tried again after this much more of it, or this long. */
         const val RETRY_BYTES = 8L * 1024 * 1024

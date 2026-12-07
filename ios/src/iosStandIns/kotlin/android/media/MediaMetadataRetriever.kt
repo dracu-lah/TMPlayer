@@ -16,10 +16,10 @@ abstract class MediaDataSource : AutoCloseable {
 
 /**
  * Android's frame and metadata reader. Its one reader upstream is `TrickplayFrames`, the scrub
- * pictures, which upstream hides on every device (`Trickplay.PICTURES_SHOWN` false), so nothing
- * on iOS reaches it. Opening a source fails the way Android's does on a file it cannot read
- * (IllegalArgumentException). Should upstream show the pictures again, the reader belongs here:
- * FFmpeg's, in MPVKit already, for any container (docs/IOS.md, layer 3 progress).
+ * pictures of Android's own player (shown again since TP1, 2026-12-08), which iOS does not
+ * compile, so nothing on iOS reaches it. Opening a source fails the way Android's does on a file
+ * it cannot read (IllegalArgumentException). Should iOS want the seek bar's frames, the reader
+ * belongs here: FFmpeg's, in MPVKit already, for any container (docs/IOS.md, layer 3 progress).
  */
 open class MediaMetadataRetriever : AutoCloseable {
     fun setDataSource(path: String) {
