@@ -48,14 +48,42 @@ async function entryBytes(zip: Uint8Array, entry: ZipEntry): Promise<Uint8Array>
     const data = zip.subarray(start, start + entry.compressedSize)
     if (entry.method === 0) return data
     if (entry.method !== 8 || typeof DecompressionStream === 'undefined') throw new ChatSubtitleError('compressed')
+    let out: Uint8Array | null
     try {
-        const stream = new Blob([data as BlobPart]).stream().pipeThrough(new DecompressionStream('deflate-raw'))
-        const out = new Uint8Array(await new Response(stream).arrayBuffer())
-        if (out.length > MAX_BYTES) throw new ChatSubtitleError('too-big')
-        return out
-    } catch (e) {
-        throw e instanceof ChatSubtitleError ? e : new ChatSubtitleError('unreadable')
+        out = await inflateCapped(data, MAX_BYTES)
+    } catch {
+        throw new ChatSubtitleError('unreadable')
     }
+    if (!out) throw new ChatSubtitleError('too-big')
+    return out
+}
+
+/**
+ * Raw deflate [data] inflated, or null once it passes [limit]: read a piece at a time with a
+ * counter and cancelled there, so a small entry whose directory lies about its size is stopped at
+ * the cap instead of being unpacked whole first (audit L2, 2026-12-07).
+ */
+export async function inflateCapped(data: Uint8Array, limit: number): Promise<Uint8Array | null> {
+    const reader = new Blob([data as BlobPart]).stream().pipeThrough(new DecompressionStream('deflate-raw')).getReader()
+    const parts: Uint8Array[] = []
+    let total = 0
+    for (;;) {
+        const { done, value } = await reader.read()
+        if (done) break
+        total += value.length
+        if (total > limit) {
+            await reader.cancel().catch(() => {})
+            return null
+        }
+        parts.push(value)
+    }
+    const out = new Uint8Array(total)
+    let at = 0
+    for (const p of parts) {
+        out.set(p, at)
+        at += p.length
+    }
+    return out
 }
 
 /** The subtitle inside a zip for [episode]: its numbered entry, the only one, or the first when none is numbered. */
