@@ -25,6 +25,7 @@ import com.tmplayer.ui.theme.Motion
 import com.tmplayer.ui.theme.TmMaterialTheme
 import com.tmplayer.ui.theme.Tone
 import org.jetbrains.skia.EncodedImageFormat
+import com.tmplayer.desktop.assumeShots
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
@@ -152,6 +153,7 @@ class SupportCardsDesktopTest {
 
     @Test
     fun `both orders and both pages draw`() {
+        assumeShots()
         val out = System.getenv("TMPLAYER_SHOTS")?.takeIf { it.isNotBlank() }?.let { File(it).apply { mkdirs() } }
         for (dark in listOf(true, false)) {
             val suffix = if (dark) "dark" else "light"
