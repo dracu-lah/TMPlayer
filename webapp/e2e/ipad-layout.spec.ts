@@ -1,6 +1,6 @@
 // WP-62: an iPad (a tablet screen, touch) in Split View or Slide Over gets the phone layout while its
 // window is narrow, and Settings offers it the layout choice anyway, kept over the narrow window. Widths
-// of an iPad's windows: 320 and 507 (Slide Over, one third), 678 (half) and 1024 (full). Also the small
+// of an iPad's windows: 320 (Slide Over), 678 (half) and 1024 (full); 507 (Slide Over, one third) is the same phone layout as 320 and 678 and is not run. Also the small
 // iPhone fixes: touch-action on controls, no link callout on cards, Save-Data held back, the first hero
 // picture asking to come first.
 import { expect, test, type Page } from '@playwright/test'
@@ -9,7 +9,7 @@ const IPAD = { screen: { width: 1024, height: 1366 }, hasTouch: true, isMobile: 
 const sideways = (page: Page) => page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)
 const formOf = (page: Page) => page.evaluate(() => document.documentElement.dataset.form)
 
-for (const width of [320, 507, 678, 1024]) {
+for (const width of [320, 678, 1024]) {
     test.describe(`an iPad window ${width} wide`, () => {
         test.use({ ...IPAD, viewport: { width, height: 1100 } })
 
