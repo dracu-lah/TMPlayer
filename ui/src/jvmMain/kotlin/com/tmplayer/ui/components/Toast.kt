@@ -75,7 +75,7 @@ fun rememberToast(): Toaster {
 fun rememberActionToast(): ActionToaster {
     val host = LocalToastHost.current
     return remember(host) {
-        ActionToaster { message: String, action: String, kind: ToastKind, onAction: () -> Unit ->
+        ActionToaster { message: String, action: String, kind: ToastKind, _: Boolean, onAction: () -> Unit ->
             if (host == null) {
                 Logger.i("Toast", message)
             } else {

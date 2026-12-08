@@ -101,7 +101,7 @@ fun rememberShowActions(
                     kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Main) {
                         when {
                             count == null -> say(s.errorsScreenFailedTitle)
-                            choice.watched && undo != null && undoToast != null -> undoToast(s.seriesMarkedWatched(count), s.browseUndo) {
+                            choice.watched && undo != null && undoToast != null -> undoToast(s.seriesMarkedWatched(count), s.browseUndo, byPress = true) {
                                 scope.launch { runCatching { HistoryEdits.undo(settings, watched, undo) } }
                             }
                             choice.watched -> say(s.seriesMarkedWatched(count))

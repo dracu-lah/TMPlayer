@@ -50,7 +50,7 @@ fun rememberHaptics(): (Haptic) -> Unit = IosGatedHaptics
 
 /** [IosHaptics] behind "Vibrate on tap" ([Micro.haptics]), read at each call so the setting is live. */
 private val IosGatedHaptics: (Haptic) -> Unit = { haptic ->
-    if (Haptics.allowed(Micro.haptics, television = false, hasVibrator = true)) IosHaptics(haptic)
+    if (Haptics.iosAllowed(Micro.haptics)) IosHaptics(haptic)
 }
 
 /**
@@ -59,18 +59,17 @@ private val IosGatedHaptics: (Haptic) -> Unit = { haptic ->
  * when something was played.
  */
 fun android.view.View.haptic(event: Haptic, enabled: Boolean = Micro.haptics): Boolean {
-    if (!Haptics.allowed(enabled, television = false, hasVibrator = true)) return false
+    if (!Haptics.iosAllowed(enabled)) return false
     IosHaptics(event)
     return true
 }
 
 private val IosHaptics: (Haptic) -> Unit = { haptic ->
-    when (haptic) {
-        Haptic.Tap, Haptic.KeyTap, Haptic.GestureStart, Haptic.GestureEnd ->
-            UIImpactFeedbackGenerator(style = UIImpactFeedbackStyle.UIImpactFeedbackStyleLight).impactOccurred()
-        Haptic.LongPress -> UIImpactFeedbackGenerator(style = UIImpactFeedbackStyle.UIImpactFeedbackStyleMedium).impactOccurred()
-        Haptic.Confirm -> UINotificationFeedbackGenerator().notificationOccurred(UINotificationFeedbackType.UINotificationFeedbackTypeSuccess)
-        Haptic.Reject -> UINotificationFeedbackGenerator().notificationOccurred(UINotificationFeedbackType.UINotificationFeedbackTypeError)
-        Haptic.ToggleOn, Haptic.ToggleOff, Haptic.Tick, Haptic.FrequentTick -> UISelectionFeedbackGenerator().selectionChanged()
+    when (Haptics.iosFeel(haptic)) {
+        IosFeel.ImpactLight -> UIImpactFeedbackGenerator(style = UIImpactFeedbackStyle.UIImpactFeedbackStyleLight).impactOccurred()
+        IosFeel.ImpactMedium -> UIImpactFeedbackGenerator(style = UIImpactFeedbackStyle.UIImpactFeedbackStyleMedium).impactOccurred()
+        IosFeel.NotifySuccess -> UINotificationFeedbackGenerator().notificationOccurred(UINotificationFeedbackType.UINotificationFeedbackTypeSuccess)
+        IosFeel.NotifyError -> UINotificationFeedbackGenerator().notificationOccurred(UINotificationFeedbackType.UINotificationFeedbackTypeError)
+        IosFeel.Selection -> UISelectionFeedbackGenerator().selectionChanged()
     }
 }

@@ -991,7 +991,7 @@ fun DownloadsScreen(
             val wasPaused = progress.stage == OfflineDownloads.Stage.Paused
             OfflineDownloads.pause(context, id)
             val token = cancelling.begin(id)
-            undoToast(L.downloadsCancelled, L.browseUndo) {
+            undoToast(L.downloadsCancelled, L.browseUndo, byPress = true) {
                 if (cancelling.undo(id, token) && !wasPaused) OfflineDownloads.resume(context, id)
             }
             // Not the page's scope: that dies with the page or a rotation, and the window must end

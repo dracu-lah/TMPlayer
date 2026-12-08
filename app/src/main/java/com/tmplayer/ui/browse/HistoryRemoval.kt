@@ -27,7 +27,7 @@ import kotlinx.coroutines.withContext
 internal class HistoryRemoval(
     private val context: Context,
     private val touch: Boolean,
-    private val undoToast: (message: String, action: String, onAction: () -> Unit) -> Unit,
+    private val undoToast: com.tmplayer.ui.components.ActionToaster,
 ) {
     private val settings = SettingsStore(context)
     private val watched = WatchedStore(context)
@@ -43,7 +43,7 @@ internal class HistoryRemoval(
             // Nothing was there (the same card twice): nothing to say or undo.
             if (undo.isEmpty || !touch) return@launch
             withContext(Dispatchers.Main) {
-                undoToast(said(undo.count), L.browseUndo) {
+                undoToast(said(undo.count), L.browseUndo, byPress = true) {
                     App.backgroundScope.launch {
                         runCatching { HistoryEdits.undo(settings, watched, undo) }
                             .onFailure { e -> withContext(Dispatchers.Main) { showMessage(context, Failures.humanise(e)) } }

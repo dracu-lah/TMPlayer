@@ -41,6 +41,12 @@ enum class Haptic {
 }
 
 /**
+ * The Taptic Engine generator an iPhone plays a [Haptic] with, named apart from UIKit so the choice
+ * runs in a JVM test (`IosPlatform.kt` maps each to its UIKit generator).
+ */
+enum class IosFeel { ImpactLight, ImpactMedium, NotifySuccess, NotifyError, Selection }
+
+/**
  * How a [Haptic] is played, and whether it is played at all, as plain functions so the decision
  * can be tested away from a device. The platform half (`HapticsAndroid.kt`, `HapticsDesktop.kt`)
  * only asks these and hands the answer to the view.
@@ -122,4 +128,23 @@ object Haptics {
 
     fun allowed(enabled: Boolean, television: Boolean, hasVibrator: Boolean): Boolean =
         enabled && !television && hasVibrator
+
+    /**
+     * The iPhone's generator for [event]: presses and gestures are a light impact, a hold a medium
+     * one, a confirm and a refusal the system's success and error notifications (so a refusal never
+     * feels like a success), and every switch or step the selection tick.
+     */
+    fun iosFeel(event: Haptic): IosFeel = when (event) {
+        Haptic.Tap, Haptic.KeyTap, Haptic.GestureStart, Haptic.GestureEnd -> IosFeel.ImpactLight
+        Haptic.LongPress -> IosFeel.ImpactMedium
+        Haptic.Confirm -> IosFeel.NotifySuccess
+        Haptic.Reject -> IosFeel.NotifyError
+        Haptic.ToggleOn, Haptic.ToggleOff, Haptic.Tick, Haptic.FrequentTick -> IosFeel.Selection
+    }
+
+    /**
+     * Whether an iPhone plays anything: only "Vibrate on tap" decides. Every iPhone has the Taptic
+     * Engine and none is a television; an iPad's UIKit generators answer nothing, harmlessly.
+     */
+    fun iosAllowed(enabled: Boolean): Boolean = allowed(enabled, television = false, hasVibrator = true)
 }

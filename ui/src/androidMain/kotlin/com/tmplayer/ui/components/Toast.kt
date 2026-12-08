@@ -107,8 +107,8 @@ private fun systemToast(context: Context, message: String) {
 fun rememberActionToast(): ActionToaster {
     val context = LocalContext.current
     return remember(context) {
-        ActionToaster { message: String, action: String, kind: ToastKind, onAction: () -> Unit ->
-            if (!(TopMessages.hosts > 0 && TopMessages.flow.tryEmit(TopMessage(message, action, onAction, kind)))) {
+        ActionToaster { message: String, action: String, kind: ToastKind, byPress: Boolean, onAction: () -> Unit ->
+            if (!(TopMessages.hosts > 0 && TopMessages.flow.tryEmit(TopMessage(message, action, onAction, kind, byPress)))) {
                 systemToast(context, message)
             }
         }
