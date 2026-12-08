@@ -19,8 +19,11 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
@@ -28,6 +31,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.tmplayer.R
+import com.tmplayer.data.FormFactor
 import com.tmplayer.data.OnboardingSteps
 import com.tmplayer.data.SponsorPlace
 import com.tmplayer.data.Store
@@ -39,7 +43,7 @@ import com.tmplayer.ui.theme.Tone
 const val SPONSOR_SETUP_TAG = "sponsor-setup"
 
 /**
- * The first run's sponsor page on a phone and a tablet (place 1), after the chats and the player
+ * The first run's sponsor page on a phone, a tablet and a television (place 1), after the chats and the player
  * steps: the same sheet as every other place, as a full page, with the line that says where to find
  * it again. Shown once ([OnboardingSteps.Step.Support] stores how it ended).
  *
@@ -55,6 +59,17 @@ internal fun SponsorSetupPage(host: SponsorHost, onEnd: (OnboardingSteps.Outcome
     val s = LocalStrings.current
     val ui by Store.billing.state.collectAsStateWithLifecycle()
     LaunchedEffect(Unit) { val _ = host.claimSetup() }
+    // A television puts the remote on the slider (Sponsor outside India) once the page is drawn.
+    val tv = remember(context) { FormFactor.isTv(context) }
+    val first = remember { FocusRequester() }
+    if (tv) {
+        LaunchedEffect(Unit) {
+            repeat(3) {
+                withFrameNanos { }
+                if (runCatching { first.requestFocus() }.getOrDefault(false)) return@LaunchedEffect
+            }
+        }
+    }
     val skip = { onEnd(OnboardingSteps.Outcome.Skipped) }
     BackHandler(onBack = skip)
     Box(
@@ -97,6 +112,7 @@ internal fun SponsorSetupPage(host: SponsorHost, onEnd: (OnboardingSteps.Outcome
                 busy = ui.busy,
                 note = playNote(ui, s),
                 art = painterResource(R.drawable.clay_sponsor),
+                firstFocus = first,
             )
             Text(
                 s.supportPlaceSetupNote,

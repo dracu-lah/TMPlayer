@@ -179,7 +179,7 @@ fun SponsorThanksDialog(
     form: DeviceForm = deviceForm(),
 ) {
     BasicAlertDialog(onDismissRequest = onDone, properties = DialogProperties(usePlatformDefaultWidth = false)) {
-        SponsorFrame(form, narrow = true) {
+        SponsorFrame(form, narrow = true, onEscape = onDone) {
             SponsorThanks(start, since, onSupported, onNotThisTime, onShare, onWrite, onDone, art = art, medalArt = medalArt, form = form)
         }
     }

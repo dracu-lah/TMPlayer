@@ -20,17 +20,18 @@
 </style>
 </head>
 <body>
-<h1>Sponsor parts (S2)</h1>
+<h1>Sponsor parts (S2, S4a, S4c, S6)</h1>
 <p>Rendered by <code>ui/src/jvmTest/.../about/SponsorGalleryShots.kt</code> with
-<code>WRITE_SHOTS=1 CLAY_DIR=&lt;cutout folder&gt;</code>. Clay pictures are the transparent cut-outs, drawn still here (the app floats them).</p>
+<code>WRITE_SHOTS=1 CLAY_DIR=&lt;cutout folder&gt;</code>. Clay pictures are the transparent cut-outs, drawn still here (the app floats them); desktop-1280 uses the desktop's own 1x and 2x files (ui/src/jvmMain/resources/clay).</p>
 <script>
-  const pages = [["upi", "UPI build in India"], ["coffee", "Outside India"], ["play", "Google Play (store prices, Remind me at step 2)"], ["thanks", "Thank-you and medal"], ["cards", "Home card, quiet row, player end card"]];
+  const pages = [["upi", "UPI build in India"], ["coffee", "Outside India"], ["play", "Google Play (store prices, Remind me at step 2)"], ["thanks", "Thank-you and medal"], ["cards", "Home card, quiet row, player end card"], ["scan", "TV and computer: the code for a phone after Sponsor (UPI, India)"]];
   const forms = [["phone-dark", "phone"], ["phone-light", "phone"], ["phone-font2", "phone"], ["phone-rtl", "phone"], ["tablet", "wide"], ["tv-1080p", "wide"], ["desktop-1280", "wide"]];
   for (const [page, title] of pages) {
     const h = document.createElement("h2"); h.textContent = title; document.body.append(h);
     const row = document.createElement("div"); row.className = "row";
     for (const [form, kind] of forms) {
       if (page === "coffee" && form === "tv-1080p") continue;
+      if (page === "scan" && form.startsWith("phone")) continue;
       const f = document.createElement("figure"); f.className = kind;
       const img = document.createElement("img"); img.src = `${page}-${form}.webp`; img.alt = `${title}, ${form}`; img.loading = "lazy";
       const c = document.createElement("figcaption"); c.textContent = form;

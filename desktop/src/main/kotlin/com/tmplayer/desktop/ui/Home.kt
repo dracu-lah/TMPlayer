@@ -12,6 +12,7 @@ import androidx.compose.foundation.interaction.collectIsHoveredAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -374,6 +375,19 @@ internal fun HomeRowsView(
     // "Keep my place on all my devices?", asked once at the end of Home (FQ12).
     val toast = com.tmplayer.ui.components.rememberToast()
     val keepPlace = com.tmplayer.ui.browse.rememberKeepPlaceCardState(state.settings, eligible = rows.isNotEmpty() && rowsReady, say = toast)
+    // The slim sponsor card under Continue watching, else under the first row (place 2, S4a): let in
+    // by the shared rule once Home has rows (after 3 days of use, one ask a week at most), it counts
+    // as that week's ask. It waits while "Keep my place" is asked, so a visit never has two questions.
+    // Its X is Remind me; a press opens the sheet.
+    val sponsor = com.tmplayer.ui.sponsor.LocalSponsor.current
+    val homeSettled = rows.isNotEmpty() && rowsReady && !keepPlace.visible
+    if (sponsor != null) {
+        LaunchedEffect(sponsor, homeSettled) {
+            if (homeSettled) { val _ = sponsor.claimCard(com.tmplayer.data.SponsorPlace.Home) }
+        }
+    }
+    val sponsorCard = sponsor != null && sponsor.available && com.tmplayer.data.SponsorPlace.Home in sponsor.cards
+    val sponsorUnder = (shownRows.firstOrNull { it is HomeRow.Continue } ?: shownRows.firstOrNull())?.key
     // The big-screen mode's bar is drawn over Home while its carousel is up: the picture runs up
     // under it and the bar takes the page's ground only once the rows have scrolled up there
     // (the Android TV app's Home: `underBar` and `homeScrolled`).
@@ -535,6 +549,15 @@ internal fun HomeRowsView(
                                 } else {
                                     ShelfStrips(state, side, sizes, row.entries, { titles[it].orEmpty() }) { openSeries = it }
                                 }
+                            }
+                            if (sponsorCard && sponsor != null && row.key == sponsorUnder) {
+                                com.tmplayer.ui.about.SponsorCard(
+                                    text = s.supportPlaceCard,
+                                    onOpen = { sponsor.open(com.tmplayer.data.SponsorPlace.Home) },
+                                    onDismiss = { sponsor.remindLater(com.tmplayer.data.SponsorPlace.Home) },
+                                    modifier = Modifier.padding(start = side, end = side, top = 12.dp).widthIn(max = 720.dp),
+                                    art = com.tmplayer.ui.about.clayPainter(com.tmplayer.ui.about.ClayPicture.Sponsor),
+                                )
                             }
                         }
                     }

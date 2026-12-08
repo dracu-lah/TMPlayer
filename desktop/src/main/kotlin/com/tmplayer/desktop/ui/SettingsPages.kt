@@ -1088,7 +1088,18 @@ internal fun AboutRows(state: ShellState, version: String, onShowAbout: () -> Un
     Action(s.settingsLawfulUse, s.settingsLawfulUseDetail, TmIcons.Gavel, end = RowEnd.External) {
         OpenExternal.browse(About.LEGAL)
     }
-    if (SupportReminder.enabled) {
+    // The sponsor sheet with one Close (S4a), never the shared clock; left out under the kids lock
+    // or a PIN on the profile. The old window where no shell host is drawn (the render tests).
+    val sponsor = com.tmplayer.ui.sponsor.LocalSponsor.current
+    if (sponsor != null) {
+        if (sponsor.available) {
+            Action(
+                if (supportCounters.supporter) About.SUPPORT_THANKS_TITLE else About.SUPPORT_TITLE,
+                s.supportPlaceCard,
+                TmIcons.Favorite,
+            ) { sponsor.openFromSettings() }
+        }
+    } else if (SupportReminder.enabled) {
         Action(
             if (supportCounters.supporter) About.SUPPORT_THANKS_TITLE else About.SUPPORT_TITLE,
             s.settingsSupportDetail,

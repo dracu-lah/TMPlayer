@@ -13,8 +13,12 @@ import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.unit.dp
@@ -44,6 +48,7 @@ import com.tmplayer.ui.about.About
 import com.tmplayer.ui.about.SponsorCopy
 import com.tmplayer.ui.about.SponsorDialog
 import com.tmplayer.ui.about.SponsorNotch
+import com.tmplayer.ui.about.SponsorScanDialog
 import com.tmplayer.ui.about.SponsorSheet
 import com.tmplayer.ui.about.SponsorThanks
 import com.tmplayer.ui.about.SponsorThanksDialog
@@ -79,19 +84,16 @@ object SponsorLinks {
 }
 
 /**
- * The sponsor flow around the shell on a phone and a tablet: makes the [SponsorHost], hands it to
- * the screens through [LocalSponsor], and draws over them the sheet, the thank-you and the old
- * support window (only when no UPI app answered). A television gets none of it here (its own task);
- * the player's card has its own host ([com.tmplayer.player.PlayerSponsor]).
+ * The sponsor flow around the shell: makes the [SponsorHost], hands it to the screens through
+ * [LocalSponsor], and draws over them the sheet, the code to scan, the thank-you and the old support
+ * window (only when no UPI app answered). A phone and a tablet get bottom sheets; a television gets
+ * dialogs the remote walks (S4c), and Sponsor there shows the code for a phone, since a television
+ * has no UPI app. The player's card has its own host ([com.tmplayer.player.PlayerSponsor]).
  */
 @Composable
 fun SponsorRoot(content: @Composable () -> Unit) {
     val context = LocalContext.current
     val tv = remember(context) { FormFactor.isTv(context) }
-    if (tv) {
-        content()
-        return
-    }
     val s = LocalStrings.current
     val settings = remember(context) { SettingsStore(context.applicationContext) }
     val host = remember(settings) { SponsorHost(settings, App.backgroundScope) }
@@ -100,7 +102,32 @@ fun SponsorRoot(content: @Composable () -> Unit) {
         undoToast(SponsorCopy.decline(s, decline), s.supportDeclineUndo, byPress = true) { host.undo(decline) }
     }
     CompositionLocalProvider(LocalSponsor provides host) { content() }
-    SponsorLayer(host)
+    SponsorLayer(host, tv)
+}
+
+/**
+ * The Settings and About row's press on a television: opens the sheet and, once it and everything
+ * after it (the code, the thank-you) has closed, gives the remote back to [row] (WP-15). A touch
+ * screen just opens the sheet.
+ */
+@Composable
+internal fun rememberSponsorRowOpen(host: SponsorHost, row: FocusRequester, tv: Boolean): () -> Unit {
+    var opened by remember(host) { mutableStateOf(false) }
+    val up = host.up
+    LaunchedEffect(up, opened, tv) {
+        if (!tv || !opened || up) return@LaunchedEffect
+        opened = false
+        repeat(3) {
+            withFrameNanos { }
+            if (runCatching { row.requestFocus() }.getOrDefault(false)) return@LaunchedEffect
+        }
+    }
+    return remember(host) {
+        {
+            opened = true
+            host.openFromSettings()
+        }
+    }
 }
 
 /**
@@ -192,6 +219,18 @@ internal fun SponsorLayer(host: SponsorHost, tv: Boolean = false) {
         }
     }
 
+    // A television's code for a phone, in the sheet's place (no UPI app, no browser to rely on).
+    val scan = host.scan
+    if (scan != null && BuildConfig.SUPPORT_LINKS && host.available) {
+        SponsorScanDialog(
+            link = scan.link,
+            label = scan.label,
+            onDone = host::scanDone,
+            onBack = host::scanBack,
+            form = if (tv) DeviceForm.Tv else DeviceForm.Phone,
+        )
+    }
+
     val thanks = host.thanks
     if (thanks != null && !host.kidsLock && !host.pinProfile) {
         val since = maxOf(counters.supporterSince, ui.sinceMs).takeIf { it > 0L } ?: System.currentTimeMillis()
@@ -242,11 +281,14 @@ internal fun SponsorLayer(host: SponsorHost, tv: Boolean = false) {
 internal fun playNote(ui: SupporterUi, s: com.tmplayer.i18n.Strings): String? =
     ui.problem?.let { problemWords(it, s) } ?: s.supporterPending.takeIf { ui.waiting }
 
-/** Sponsor at a paid notch: Play's sheet for its step, else the UPI app with the amount filled in. */
+/**
+ * Sponsor at a paid notch: Play's sheet for its step, else the UPI app with the amount filled in;
+ * on a television, the code of that same link for a phone to scan.
+ */
 internal fun sponsor(context: Context, host: SponsorHost, place: SponsorPlace, notch: SponsorNotch) {
-    host.tapped(place)
     val product = notch.productId
     if (product != null) {
+        host.tapped(place)
         // Play's sheet opens over the activity this sheet stands on: the shell's, or the player's.
         context.findActivity()?.let { Store.billing.attach(it) }
         Store.billing.buy(product)
@@ -254,6 +296,11 @@ internal fun sponsor(context: Context, host: SponsorHost, place: SponsorPlace, n
     }
     if (!BuildConfig.SUPPORT_LINKS) return
     val link = SponsorLinks.upi(SupportReminder.links, notch.amount) ?: return
+    if (FormFactor.isTv(context)) {
+        host.showScan(SponsorScan(link, notch.label, place))
+        return
+    }
+    host.tapped(place)
     val opened = runCatching {
         context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(link)).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
     }.isSuccess
@@ -265,11 +312,18 @@ internal fun sponsor(context: Context, host: SponsorHost, place: SponsorPlace, n
     }
 }
 
-/** Buy Me a Coffee: its page in the browser, where any amount is picked in the viewer's own currency. */
+/**
+ * Buy Me a Coffee: its page in the browser, where any amount is picked in the viewer's own currency;
+ * on a television (no browser to rely on) the page's code for a phone.
+ */
 internal fun coffee(context: Context, host: SponsorHost, place: SponsorPlace) {
-    host.tapped(place)
     if (!BuildConfig.SUPPORT_LINKS) return
     val link = SponsorLinks.coffee(SupportReminder.links) ?: return
+    if (FormFactor.isTv(context)) {
+        host.showScan(SponsorScan(link, null, place))
+        return
+    }
+    host.tapped(place)
     if (openLink(context, link)) {
         host.linkedOut()
     } else {
@@ -303,7 +357,7 @@ fun SupporterMark(modifier: Modifier = Modifier) {
  * The quiet one line (place 7): "TMPlayer is free for everyone and made by one person. Sponsor what
  * feels fair." with Sponsor, on the empty Downloads page and at the top of Chats. No fill, no
  * picture, no X: it is let in under the shared clock like any ask and opens the sheet when pressed.
- * Nothing on a television (no [LocalSponsor]).
+ * On a television it is one more stop for the remote, in the list's order.
  */
 @Composable
 fun SponsorQuietRow(modifier: Modifier = Modifier) {

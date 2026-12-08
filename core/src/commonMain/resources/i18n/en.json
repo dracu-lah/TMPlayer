@@ -4323,6 +4323,7 @@
     "return_title": "Did it go through?",
     "return_yes": "Yes, I supported",
     "scan_coffee": "Scan for Buy Me a Coffee",
+    "scan_title": "Scan with your phone to sponsor {amount}",
     "scan_upi": "Scan with GPay, PhonePe, Paytm or any UPI app",
     "share_detail": "A friend who watches videos from Telegram chats may like it too",
     "share_row": "Share TMPlayer",

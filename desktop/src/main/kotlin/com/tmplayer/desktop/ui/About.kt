@@ -80,9 +80,9 @@ internal fun SubPageTitle(title: String, backLabel: String, onBack: () -> Unit) 
  * read the same offline.
  */
 @Composable
-internal fun AboutContent(view: AboutView, version: String, supporter: Boolean, onRead: () -> Unit) {
+internal fun AboutContent(view: AboutView, version: String, supporter: Boolean, onRead: () -> Unit, supporterSince: Long = 0L) {
     when (view) {
-        AboutView.Links -> Links(version, supporter, onRead)
+        AboutView.Links -> Links(version, supporter, supporterSince, onRead)
         AboutView.Notices -> Notices()
     }
 }
@@ -97,10 +97,11 @@ internal fun AboutPage(version: String, supporter: Boolean = false, onBack: () -
 }
 
 @Composable
-private fun Links(version: String, supporter: Boolean, onRead: () -> Unit) {
+private fun Links(version: String, supporter: Boolean, supporterSince: Long, onRead: () -> Unit) {
     val s = LocalStrings.current
     var supporting by remember { mutableStateOf(false) }
     if (supporting) SupportPopup(onClose = { supporting = false })
+    val sponsor = com.tmplayer.ui.sponsor.LocalSponsor.current
 
     // The mark and the name, then the version and the licence under them, in line with the rows.
     Column(
@@ -140,6 +141,15 @@ private fun Links(version: String, supporter: Boolean, onRead: () -> Unit) {
         Text(About.LICENCE, style = MaterialTheme.typography.bodyMedium, color = Tone.muted)
         Text(About.WARRANTY, style = MaterialTheme.typography.bodySmall, color = Tone.muted)
     }
+    // Whoever gave has the medal here, "Supporter since" its month, one for everyone (place 10).
+    if (supporter && sponsor != null) {
+        com.tmplayer.ui.components.SupporterMedal(
+            since = com.tmplayer.ui.about.SponsorCopy.since(s, supporterSince),
+            modifier = Modifier.padding(start = SETTING_INSET, end = SETTING_INSET, top = 8.dp),
+            art = com.tmplayer.ui.about.clayPainter(com.tmplayer.ui.about.ClayPicture.Medal),
+            size = 96.dp,
+        )
+    }
 
     SettingsColumn(Modifier.padding(vertical = 4.dp)) {
         About.groups(version, supporter = supporter).forEachIndexed { index, group ->
@@ -171,7 +181,17 @@ private fun Links(version: String, supporter: Boolean, onRead: () -> Unit) {
                 Action(s.aboutNoticesTitle, s.aboutNoticesDetail, TmIcons.List, onClick = onRead)
             }
             if (group.support) {
-                Action(s.aboutShowQr, s.aboutShowQrDetail, TmIcons.Favorite) { supporting = true }
+                // The sponsor sheet (S4a, its code for a phone is a press away); the old window
+                // where no shell host is drawn. Nothing that pays under the kids lock or a PIN.
+                if (sponsor == null) {
+                    Action(s.aboutShowQr, s.aboutShowQrDetail, TmIcons.Favorite) { supporting = true }
+                } else if (sponsor.available) {
+                    Action(
+                        if (supporter) About.SUPPORT_THANKS_TITLE else About.SUPPORT_TITLE,
+                        s.supportPlaceCard,
+                        TmIcons.Favorite,
+                    ) { sponsor.openFromSettings() }
+                }
             }
             group.links.forEach { link ->
                 Action(

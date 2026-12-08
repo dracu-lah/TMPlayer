@@ -270,4 +270,8 @@ object SponsorTags {
     const val CARD = "sponsor-card"
     const val END_CARD = "sponsor-end-card"
     const val SHEET = "sponsor-sheet"
+    const val SCAN = "sponsor-scan"
+    const val SCAN_DONE = "sponsor-scan-done"
+    const val SCAN_BACK = "sponsor-scan-back"
+    const val SCAN_COPY = "sponsor-scan-copy"
 }
