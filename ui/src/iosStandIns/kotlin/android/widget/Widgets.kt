@@ -435,6 +435,11 @@ open class TextView(context: Context?, attrs: AttributeSet?, defStyleAttr: Int) 
             requestLayout()
         }
 
+    /** Android's `breakStrategy` and `hyphenationFrequency`: kept for the code that sets them, lines are broken greedily and never hyphenated. */
+    var breakStrategy: Int = android.text.Layout.BREAK_STRATEGY_SIMPLE
+
+    var hyphenationFrequency: Int = android.text.Layout.HYPHENATION_FREQUENCY_NONE
+
     var gravity: Int = Gravity.TOP or Gravity.START
         set(value) {
             field = value

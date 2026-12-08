@@ -185,6 +185,8 @@ val androidScreensForIos = tasks.register<Sync>("androidScreensForIos") {
         include("com/tmplayer/SearchKeyGuard.kt")
         include("com/tmplayer/player/PlayerBookmarkSheets.kt", "com/tmplayer/player/SmootherPick.kt")
         exclude("com/tmplayer/ui/browse/DebugFakeChats.kt")
+        // Loads a debug-only class by name (java.lang.Class); iOS has a no-op of the same name in src/iosMain.
+        exclude("com/tmplayer/NoPosterDebugHook.kt")
         // Screenshots on a report, over Android's Bitmap, EXIF and photo picker; iOS has a kit of the same
         // name in src/iosMain whose picker answers "nothing chosen" until it has its own.
         exclude("com/tmplayer/ui/settings/FeedbackShotKit.kt")

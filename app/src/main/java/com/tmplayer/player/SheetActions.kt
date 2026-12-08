@@ -31,7 +31,7 @@ class SheetActions @JvmOverloads constructor(
     private val gap = (GAP_DP * density).toInt()
 
     /** Above the first button: the words end and the buttons begin. */
-    private val top = (TOP_DP * density).toInt()
+    private val topGap = (TOP_DP * density).toInt()
 
     /** Side by side when true; one under another, each as wide as this view, when false. */
     var inRow: Boolean = false
@@ -98,7 +98,7 @@ class SheetActions @JvmOverloads constructor(
             shown.forEach { it.measure(exactly(rowWidth), if (it is android.widget.Button) exactly(tall) else anyHeight) }
             val lines = lines(shown, maxWidth)
             lines.forEach { line -> width = max(width, lineWidth(line)) }
-            if (lines.isNotEmpty()) height = top + lines.sumOf(::lineHeight) + gap * (lines.size - 1)
+            if (lines.isNotEmpty()) height = topGap + lines.sumOf(::lineHeight) + gap * (lines.size - 1)
         } else {
             // Each as wide as the column; with no width given, as wide as the widest.
             val wide = if (unbounded) {
@@ -135,7 +135,7 @@ class SheetActions @JvmOverloads constructor(
             if (paired) width = wide
             val rows = if (paired) shown.size - 1 else shown.size
             if (shown.isNotEmpty()) {
-                height = top + gap * (rows - 1)
+                height = topGap + gap * (rows - 1)
                 // The paired row is one row tall.
                 val heights = shown.dropLast(if (paired) 1 else 0).map { it.measuredHeight }
                 height += heights.sum()
@@ -149,7 +149,7 @@ class SheetActions @JvmOverloads constructor(
 
     override fun onLayout(changed: Boolean, l: Int, t: Int, r: Int, b: Int) {
         val inner = r - l - paddingLeft - paddingRight
-        var y = paddingTop + top
+        var y = paddingTop + topGap
         val rtl = layoutDirection == View.LAYOUT_DIRECTION_RTL
         if (!inRow) {
             val shown = shown()

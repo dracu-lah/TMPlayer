@@ -104,12 +104,8 @@ class App : Application() {
         // promo return, so the screenshot fixture speaks whatever the emulator is set to. Only a
         // debug build may pick the en-XA pseudo-locale.
         Translator.pseudoEnabled = BuildConfig.DEBUG
-        // The debug tools' words ("No poster only"): the debug and preview (com.tmplayer.test) builds
-        // alone compile `com.tmplayer.dev.NoPosterDebug` (src/dev), found by name, so a release has no
-        // trace of the switch or its English words (R8 keeps the class in preview: proguard-rules.pro).
-        if (BuildConfig.DEBUG || BuildConfig.APPLICATION_ID.endsWith(".test")) {
-            runCatching { Class.forName("com.tmplayer.dev.NoPosterDebug").getMethod("install").invoke(null) }
-        }
+        // The debug tools' words ("No poster only"), found by name in debug and preview builds.
+        NoPosterDebugHook.install()
         // Android 13 and later also keep a per-app language of their own, which AppLocales holds
         // in step with this one in both directions.
         backgroundScope.launch {
