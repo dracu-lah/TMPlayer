@@ -470,18 +470,23 @@ internal class FrameSource(
 
     /**
      * One more frame of our own storyboard while the video plays at [playMs]: the next slot whose
-     * part the demuxer holds (from the playing slot to [bufferedMs]) and which has no frame yet.
-     * Nothing while the hover is up, nothing for a video of no known length, never a byte fetched.
+     * part the demuxer holds (from the playing slot to [bufferedMs]) and which has no frame yet, or
+     * any slot all along a file that is [whole] on this device (a download, a local file, a stream
+     * that has all arrived). True when a frame was made, false when none could be, null while the
+     * hover is up. Never a byte fetched.
      */
-    suspend fun build(playMs: Long, bufferedMs: Long) {
-        if (hovering) return
+    suspend fun build(playMs: Long, bufferedMs: Long, whole: Boolean = false): Boolean? {
+        if (hovering) return null
         val duration = durationMs()
         val have = HashSet<Long>(cache.keys).apply { addAll(storedSlots()) }
+        // A video kept in memory only fills its small cache once, so it does not make the same frames again and again.
+        if (videoKey() == null && have.size >= FRAME_CACHE - 4) return false
         val from = Trickplay.bucketMs(playMs)
-        val slot = PreviewFrames.nextBuildSlot(playMs, duration, have) { it in from..bufferedMs } ?: return
+        val slot = PreviewFrames.nextBuildSlot(playMs, duration, have, whole = whole) { whole || it in from..bufferedMs } ?: return false
         kotlin.coroutines.coroutineContext.ensureActive()
-        val image = grab(slot) ?: return
+        val image = grab(slot) ?: return false
         keep(slot, image)
+        return true
     }
 
     private suspend fun grab(at: Long): ImageBitmap? = try {

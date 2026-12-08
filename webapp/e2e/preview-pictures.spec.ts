@@ -62,6 +62,22 @@ test('the seek card shows the storyboard tile of the moment, and the nearest one
     await expect(preview.locator('.pc-near')).toHaveText('≈ 0:01')
 })
 
+test('a video with no storyboard: the card has the player\'s own first frame, exact near it and dimmed with its time away from it', async ({ page }) => {
+    await start(page, {})
+    await openPaused(page)
+    const preview = page.locator('.pc-preview')
+    // The first frame was kept right after the first decoded frame: a picture, never the time alone.
+    await hoverBar(page, 0.1)
+    await expect(preview).toHaveAttribute('data-face', 'exact')
+    await expect(preview.locator('img.pc-card-pic')).toBeVisible()
+    // 3.6 s: past the first 3 s slot, so the nearest real frame stands in, dimmed, with its own time.
+    await hoverBar(page, 0.9)
+    await expect(preview).toHaveAttribute('data-face', 'nearest')
+    await expect(preview.locator('.pc-card.near img.pc-card-pic')).toBeVisible()
+    await expect(preview.locator('.pc-near')).toHaveText('≈ 0:00')
+    await expect(preview.locator('.pc-chip')).toHaveText('0:03')
+})
+
 test('with Preview pictures off the seek card is the time alone', async ({ page, context }) => {
     await fakeCase(context, 'storyboard')
     await start(page, { previewPictures: false })

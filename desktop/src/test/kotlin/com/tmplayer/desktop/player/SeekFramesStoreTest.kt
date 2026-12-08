@@ -82,4 +82,47 @@ class SeekFramesStoreTest {
         }
         assertNull(FrameSource(videoKey = { key }) { null }.nearest(0))
     }
+
+    // ---- owner 2026-12-08: the nearest real frame from the first second on ----------------------
+
+    @Test
+    fun `the first frame at the very start is the nearest for every place, an empty ring has none`() = runBlocking {
+        val source = FrameSource(durationMs = { 600_000L }, videoKey = { key }) { frame() }
+        // Nothing made yet: the card shows the time alone.
+        assertNull(source.nearest(300_000))
+        // The first look, as soon as the video is open: the playing slot, with only its first moment buffered.
+        assertEquals(true, source.build(0, bufferedMs = 0))
+        val stand = source.nearest(300_000)!!
+        assertFalse(stand.exact)
+        assertEquals(0L, stand.atMs)
+        assertTrue(source.nearest(4_000)!!.exact)
+        // Nothing more to make from that little: told so, for the clock to try again later.
+        assertEquals(false, source.build(0, bufferedMs = 0))
+    }
+
+    @Test
+    fun `a whole file gets frames across its whole length, a streamed one only where the demuxer holds`() = runBlocking {
+        // Streamed: slots past what the demuxer holds get nothing.
+        val streamed = FrameSource(durationMs = { 600_000L }, videoKey = { null }) { frame() }
+        assertEquals(true, streamed.build(0, bufferedMs = 0))
+        assertEquals(false, streamed.build(0, bufferedMs = 0))
+        val whole = FrameSource(durationMs = { 600_000L }, videoKey = { key }) { frame() }
+        for (i in 0 until 100) whole.build(0, bufferedMs = 0, whole = true)
+        // The walk reached the far end of the file, one slot every ten seconds.
+        assertTrue(PreviewStore.slots(key).contains(590_000L))
+        assertEquals(60, PreviewStore.slots(key).size)
+    }
+
+    @Test
+    fun `a video kept in memory only stops making frames once its small cache is nearly full`() = runBlocking {
+        val source = FrameSource(durationMs = { 7_200_000L }, videoKey = { null }) { frame() }
+        var last: Boolean? = true
+        var made = 0
+        while (last == true && made < 200) {
+            last = source.build(0, bufferedMs = Long.MAX_VALUE)
+            if (last == true) made++
+        }
+        assertTrue("made $made", made in 20..32)
+        assertEquals(false, last)
+    }
 }

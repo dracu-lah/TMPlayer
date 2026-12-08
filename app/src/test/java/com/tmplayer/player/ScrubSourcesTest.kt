@@ -142,7 +142,67 @@ class ScrubSourcesTest {
         PreviewStore.keep(key, 40_000, jpeg())
         val source = frames(durationMs = 0)
         assertEquals(40_000L, ask(source, 45_000)!!.atMs)
-        source.build(45_000)
+        assertEquals(false, kotlinx.coroutines.runBlocking { source.build(45_000) })
         assertEquals(setOf(40_000L), PreviewStore.slots(key))
+    }
+
+    // ---- owner 2026-12-08: the nearest real frame, from the first second on ----------------------
+
+    @Test
+    fun `the picture on the screen at the start is the nearest frame for every place, dimmed, and exact inside its own ten seconds`() {
+        val source = frames()
+        // An empty ring: the time alone, the one case with no frame to show.
+        assertNull(ask(source, 300_000))
+        assertTrue(source.wantsScreenFrame(2_000))
+        source.keepScreenFrame(2_000, picture())
+        // One frame: the nearest for a far place (dimmed), the moment's own near it.
+        val far = ask(source, 300_000)!!
+        assertFalse(far.exact)
+        assertEquals(0L, far.atMs)
+        val near = ask(source, 5_000)!!
+        assertTrue(near.exact)
+        assertEquals(0L, near.atMs)
+        // The slot has its frame: the player does not read the screen for it again.
+        assertFalse(source.wantsScreenFrame(9_999))
+        assertTrue(source.wantsScreenFrame(10_000))
+        // Many frames: the closest wins.
+        source.keepScreenFrame(125_000, picture(Color.RED))
+        assertEquals(120_000L, ask(source, 200_000)!!.atMs)
+        assertEquals(0L, ask(source, 40_000)!!.atMs)
+    }
+
+    @Test
+    fun `a video kept in memory only still shows its screen frame as the nearest, and a slot is not read twice`() {
+        val memoryOnly = TrickplayFrames(scope, { null }, { emptyList() }, { false }, { 1_000_000 }, { 600_000 }, videoKey = { null })
+        memoryOnly.keepScreenFrame(0, picture())
+        val stand = ask(memoryOnly, 400_000)!!
+        assertFalse(stand.exact)
+        assertEquals(0L, stand.atMs)
+        // Nothing on the disk for a video that may not be saved.
+        assertTrue(PreviewStore.slots(key).isEmpty())
+        assertFalse(memoryOnly.wantsScreenFrame(3_000))
+    }
+
+    @Test
+    fun `a file that will not decode still gives the nearest frame at once, never the time alone`() {
+        val garbage = File(dir, "part.bin").apply { writeBytes(ByteArray(4_000_000) { 3 }) }
+        val source = TrickplayFrames(
+            scope = scope,
+            path = { garbage.path },
+            spans = { listOf(Trickplay.Span(0, 4_000_000)) },
+            complete = { true },
+            sizeBytes = { 4_000_000 },
+            durationMs = { 600_000 },
+            videoKey = { key },
+        )
+        source.keepScreenFrame(1_000, picture())
+        val answers = java.util.concurrent.CopyOnWriteArrayList<ScrubFrame?>()
+        val done = CountDownLatch(2)
+        source.request(300_000) {
+            answers += it
+            done.countDown()
+        }
+        assertTrue(done.await(10, TimeUnit.SECONDS))
+        assertTrue("every answer is a real frame", answers.all { it != null && !it.exact && it.atMs == 0L })
     }
 }
