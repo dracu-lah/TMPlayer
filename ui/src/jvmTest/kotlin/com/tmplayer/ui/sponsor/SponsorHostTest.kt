@@ -24,7 +24,7 @@ import org.junit.rules.TemporaryFolder
 import java.io.File
 
 /**
- * The phone's sponsor host (S3a) over a real settings store: the gates, the shared clock through
+ * The shell's sponsor host (S3a, S4a, S4c) over a real settings store: the gates, the shared clock through
  * `SupportReminder.claim`, the Remind me ladder, Don't ask again with Undo, cards, the payment
  * return and the store's thanks. Plain JVM: the host touches no Android class.
  */
@@ -239,6 +239,63 @@ class SponsorHostTest {
         assertNull(host.ask)
         assertEquals(SponsorThanksStep.Thanks, host.thanks)
         assertTrue(counters().supporter)
+    }
+
+    @Test
+    fun theCodeTakesTheSheetsPlaceAndBackBringsTheSheetBack() {
+        open()
+        host.open(SponsorPlace.Home)
+        val code = SponsorScan("upi://pay?pa=x&am=99.00&cu=INR", "₹99", SponsorPlace.Home)
+        host.showScan(code)
+        assertNull("the sheet makes way for the code", host.ask)
+        assertEquals(code, host.scan)
+        assertTrue(host.up)
+        host.scanBack()
+        assertNull(host.scan)
+        assertEquals(SponsorAsk(SponsorPlace.Home, asking = true), host.ask)
+        settle()
+        // The card's press and then Sponsor's, each counted at the place.
+        assertEquals(2, counters().places[SponsorPlace.Home]?.tapped)
+    }
+
+    @Test
+    fun doneUnderTheCodeAsksWhetherItWentThrough() {
+        open()
+        host.openFromSettings()
+        host.showScan(SponsorScan("https://buymeacoffee.com/x", null, SponsorPlace.Settings))
+        host.scanDone()
+        assertNull(host.scan)
+        assertNull(host.ask)
+        assertEquals(SponsorThanksStep.Return, host.thanks)
+    }
+
+    @Test
+    fun backOnTheSetupPagesCodeLeavesNothingUp() {
+        open()
+        host.showScan(SponsorScan("upi://pay?pa=x", "₹49", SponsorPlace.Setup))
+        host.scanBack()
+        assertFalse(host.up)
+    }
+
+    @Test
+    fun aLockThatCameOnUnderTheCodeShowsNoSheetOrThanks() {
+        open()
+        host.openFromSettings()
+        host.showScan(SponsorScan("upi://pay?pa=x", "₹99", SponsorPlace.Settings))
+        host.kidsLock = true
+        host.scanBack()
+        assertNull(host.ask)
+        host.showScan(SponsorScan("upi://pay?pa=x", "₹99", SponsorPlace.Settings))
+        host.scanDone()
+        assertNull(host.thanks)
+    }
+
+    @Test
+    fun aPromptWaitsWhileTheCodeIsUp() = runBlocking {
+        open()
+        realUse()
+        host.showScan(SponsorScan("upi://pay?pa=x", "₹99", SponsorPlace.Settings))
+        assertFalse(host.prompt(SponsorPlace.FinishedVideo))
     }
 
     private companion object {

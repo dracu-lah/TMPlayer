@@ -55,6 +55,7 @@ import com.tmplayer.ui.components.ClayHold
 import com.tmplayer.ui.components.ClayMotion
 import com.tmplayer.ui.components.LocalClayHold
 import com.tmplayer.ui.components.deviceForm
+import com.tmplayer.ui.components.escapeCloses
 import com.tmplayer.ui.components.holdClayOnKeys
 import com.tmplayer.ui.i18n.LocalStrings
 import com.tmplayer.ui.icons.TmIcons
@@ -307,7 +308,7 @@ fun SponsorDialog(
 ) {
     val firstFocus = remember { FocusRequester() }
     BasicAlertDialog(onDismissRequest = onDismiss, properties = DialogProperties(usePlatformDefaultWidth = false)) {
-        SponsorFrame(form) {
+        SponsorFrame(form, onEscape = onDismiss) {
             SponsorSheet(
                 way = way,
                 onSponsor = onSponsor,
@@ -338,10 +339,11 @@ fun SponsorDialog(
 /**
  * The floating surface the sponsor dialog and the thank-you page stand on: the dialog's own fill
  * and hairline, at most [SHEET_MAX_TOUCH] wide on a phone and [SHEET_MAX_WIDE] elsewhere,
- * scrolling when the window is short, with the page's [ClayHold] for the picture.
+ * scrolling when the window is short, with the page's [ClayHold] for the picture. A bare Esc
+ * inside it calls [onEscape] (the desktop's dialog layer does not send it to the dismiss request).
  */
 @Composable
-internal fun SponsorFrame(form: DeviceForm, narrow: Boolean = false, content: @Composable () -> Unit) {
+internal fun SponsorFrame(form: DeviceForm, narrow: Boolean = false, onEscape: () -> Unit = {}, content: @Composable () -> Unit) {
     val hold = remember { ClayHold() }
     val max = when {
         form == DeviceForm.Phone -> SHEET_MAX_TOUCH
@@ -349,7 +351,7 @@ internal fun SponsorFrame(form: DeviceForm, narrow: Boolean = false, content: @C
         else -> SHEET_MAX_WIDE
     }
     CompositionLocalProvider(LocalOnFloating provides true, LocalClayHold provides hold) {
-        Box(Modifier.padding(horizontal = 16.dp).widthIn(max = max)) {
+        Box(Modifier.padding(horizontal = 16.dp).widthIn(max = max).escapeCloses(onEscape)) {
             Box(
                 Modifier
                     .fillMaxWidth()

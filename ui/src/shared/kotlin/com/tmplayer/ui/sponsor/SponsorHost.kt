@@ -20,9 +20,9 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.launch
 
 /**
- * The phone's and the tablet's sponsor flow (S3a): which ask is up, the cards that were let in, the
- * thank-you, and the answers written through the shared rule ([SponsorPrompt], one 7 day clock for
- * every place). Null on a television (its own task) and wherever the shell is not drawn.
+ * The sponsor flow of the shell (S3a phone and tablet, S4c television, S4a desktop): which ask is up,
+ * the cards that were let in, the thank-you, and the answers written through the shared rule
+ * ([SponsorPrompt], one 7 day clock for every place). Null wherever the shell is not drawn.
  */
 val LocalSponsor = staticCompositionLocalOf<SponsorHost?> { null }
 
@@ -30,8 +30,17 @@ val LocalSponsor = staticCompositionLocalOf<SponsorHost?> { null }
 data class SponsorAsk(val place: SponsorPlace, val asking: Boolean)
 
 /**
- * The state behind every sponsor surface on a phone and a tablet. One instance per open profile,
- * made by [SponsorRoot]; the screens reach it through [LocalSponsor].
+ * The code a television or a computer shows in place of a payment app (it has none): the [link] it
+ * encodes (the UPI link with the amount filled in, or Buy Me a Coffee's page), the amount's [label]
+ * for the title (null for Buy Me a Coffee, which takes any amount on its page) and the [place] it
+ * was asked from.
+ */
+data class SponsorScan(val link: String, val label: String?, val place: SponsorPlace)
+
+/**
+ * The state behind every sponsor surface of the shell. One instance per open profile, made by the
+ * app's `SponsorRoot` (phone, tablet, television) or the desktop's shell; the screens reach it
+ * through [LocalSponsor].
  *
  * - **Asks** ([prompt]) and **cards** ([claimCard]) go through `SupportReminder.claim`, one store edit
  *   that checks the rules again, so two places can never both pass. A card or quiet row counts as the
@@ -63,22 +72,29 @@ class SponsorHost(
     /** No UPI app answered: the old support window, with its code and the UPI ID to copy. */
     var noUpiApp by mutableStateOf(false)
 
+    /** The code to scan from a phone, on a television and a computer ([showScan]), or null. */
+    var scan by mutableStateOf<SponsorScan?>(null)
+        private set
+
+    // The sheet the code stood in for, so Back on the code comes back to it.
+    private var beforeScan: SponsorAsk? = null
+
     /** The cards and quiet rows let in this run and not yet answered, drawn while listed. */
     val cards = mutableStateListOf<SponsorPlace>()
 
-    /** How this build pays here, or null when nothing can be offered (Play before prices). Set by [SponsorRoot]. */
+    /** How this build pays here, or null when nothing can be offered (Play before prices). Set by the host's wiring (`WireSponsor`, the desktop's `DesktopSponsor`). */
     var way by mutableStateOf<SponsorWay?>(null)
 
-    /** The kids lock is in force. Set by [SponsorRoot]; true until read. */
+    /** The kids lock is in force. Set by the host's wiring (`WireSponsor`, the desktop's `DesktopSponsor`); true until read. */
     var kidsLock by mutableStateOf(true)
 
-    /** The open profile has a PIN. Set by [SponsorRoot]; true until read. */
+    /** The open profile has a PIN. Set by the host's wiring (`WireSponsor`, the desktop's `DesktopSponsor`); true until read. */
     var pinProfile by mutableStateOf(true)
 
     /** Whether [kidsLock] and [pinProfile] were read yet; the first run's page waits for it. */
     var gatesRead by mutableStateOf(false)
 
-    /** Posts the warm line with Undo after a decline. Set by [SponsorRoot]. */
+    /** Posts the warm line with Undo after a decline. Set by the host's wiring (`WireSponsor`, the desktop's `DesktopSponsor`). */
     var onDeclined: (SponsorDecline) -> Unit = {}
 
     private var returning = false
@@ -86,6 +102,10 @@ class SponsorHost(
     /** Whether a payment screen may be shown at all: asking is on, nothing blocks it, and there is a way to pay. */
     val available: Boolean
         get() = SupportReminder.asking && !kidsLock && !pinProfile && way != null
+
+    /** Any of the flow's windows is up: the sheet, the code, the thank-you or the old support window. */
+    val up: Boolean
+        get() = ask != null || scan != null || thanks != null || noUpiApp
 
     /** What the screen knows that the stored state cannot. */
     fun gates(): SponsorGates = SponsorGates(kidsLock = kidsLock, pinProfile = pinProfile)
@@ -109,7 +129,7 @@ class SponsorHost(
      * claimed in one store edit, so it counts as asked even if the app closes under it.
      */
     suspend fun prompt(place: SponsorPlace): Boolean {
-        if (!available || ask != null || thanks != null) return false
+        if (!available || up) return false
         // A storage popup that is up keeps its place: asking now would count an ask nobody saw.
         if (StorageNudgeSession.up) return false
         if (!claim(place)) return false
@@ -163,6 +183,31 @@ class SponsorHost(
     /** Sponsor or Buy Me a Coffee was pressed at [place]. */
     fun tapped(place: SponsorPlace) {
         if (place != SponsorPlace.Settings) write { settings.noteSponsorTapped(place) }
+    }
+
+    /**
+     * Sponsor or Buy Me a Coffee on a screen with no payment app (a television, a computer): the sheet
+     * makes way for [code], to scan with a phone. Counted as a press of Sponsor at its place.
+     */
+    fun showScan(code: SponsorScan) {
+        tapped(code.place)
+        beforeScan = ask
+        ask = null
+        scan = code
+    }
+
+    /** Done under the code: the viewer says whether it went through ("Did it go through?"). */
+    fun scanDone() {
+        scan = null
+        beforeScan = null
+        if (!kidsLock && !pinProfile) thanks = SponsorThanksStep.Return
+    }
+
+    /** Back, Esc or a press outside the code: the sheet it stood in for comes back (nothing, from the setup page). */
+    fun scanBack() {
+        scan = null
+        ask = beforeScan?.takeIf { available }
+        beforeScan = null
     }
 
     /** Close on the Settings sheet, or any sheet once its work is done. */
