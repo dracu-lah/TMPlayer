@@ -1,28 +1,28 @@
-// The sponsor sheet (sponsor plan 2026-12-07): the apps' sheet and the site's, on the web. One native
-// modal <dialog>, three views shown one at a time: the ask (art, words, the amount slider in India,
-// the pay buttons and the two quiet exits), "Did it go through?" (after a pay button was pressed:
-// honour system, nothing is checked) and the thanks (the medal, "Supporter since <month>"). A
-// bottom sheet on a phone, a window from 600 px. Drawn by SponsorLayer when something opens it, as
-// a chunk of its own, so the page that never asks never loads it.
+// The sponsor sheet (sponsor plan 2026-12-08): the apps' one portrait card, on the web. One native
+// modal <dialog>, one view at a time: the ask (art, title, one body line, "Sponsor", "Maybe later"),
+// "How do you want to sponsor?" (the ways: UPI in India, Buy Me a Coffee, GitHub Sponsors), the UPI
+// step (the amount slider lives inside it), "Did it go through?" (after a pay was started: honour
+// system, nothing is checked) and the thanks (the picture, "Thank you", "Done"). A bottom sheet on a
+// phone, a window from 600 px. Drawn by SponsorLayer when something opens it, as a chunk of its own,
+// so the page that never asks never loads it.
 //
-// The rule, as the apps keep it: every place shares one clock; Remind me climbs 7, 14, 30 days, then
-// only Settings remains; Back, Escape and a press outside count as Remind me; "Don't ask again"
-// ends it; each decline says so warmly and offers Undo for 10 seconds. No countdown, no fake
-// urgency, nothing locked, nothing disabled. Focus starts on the exit that is as large as the pay
-// button, so a stray Enter pays nothing. In India: the slider (0, 49, 99, 199, 499 rupees, 99 marked
-// Suggested) and Pay by UPI, with Buy Me a Coffee beneath; elsewhere no slider and no UPI, one
-// button, Sponsor on Buy Me a Coffee, which takes any amount in the payer's own currency.
-import { createMemo, createSignal, onMount, Show, For } from 'solid-js'
+// The rule, as the apps keep it: every place shares one clock; Maybe later climbs 7, 14, 30 days, then
+// only Settings remains; Back, Escape and a press outside count as Maybe later; each decline says so
+// warmly and offers Undo for 10 seconds. No countdown, no fake urgency, nothing locked, nothing
+// disabled. Focus starts on the quiet exit, which is as large as Sponsor, so a stray Enter pays
+// nothing. The amount (0, 49, 99, 199, 499 rupees, 99 marked Suggested) exists only in India, inside
+// the UPI step; Buy Me a Coffee and GitHub Sponsors take any amount on their own page.
+import { createSignal, onMount, Show, For } from 'solid-js'
 import { t } from '../i18n'
-import { announceDecline, closeSponsor, edit, neverAgain, remindMe, sponsorState, type Open } from './sponsor'
+import { announceDecline, closeSponsor, edit, remindMe, sponsorState, type Open } from './sponsor'
 import { ClayArt } from './ClayArt'
 import * as R from './sponsorRules'
 import { openUpi, UPI_LINK } from './UpiDialog'
 
 export const BMC_URL = 'https://buymeacoffee.com/nevil.dev'
-const EMAIL = 'mailto:hello@tmplayer.org'
+export const GITHUB_SPONSORS_URL = 'https://github.com/sponsors/dracu-lah'
 
-type View = 'ask' | 'return' | 'thanks'
+type View = 'ask' | 'ways' | 'upi' | 'return' | 'thanks'
 
 /** India as core's SupportRegion says it, from the browser's own time zone and languages (nothing is sent). `?sup-region=in|world` forces it while developing. */
 function region(): boolean {
@@ -65,28 +65,18 @@ export default function SponsorSheet(props: { open: Open }) {
     const rupees = (n: number) => t('support.slider_rupees', { amount: n })
     const valueText = (n: number) => (n === 0 ? t('support.slider_zero') : t(n === R.DEFAULT_NOTCH ? 'support.slider_value_suggested' : 'support.slider_value', { amount: n }))
     const state = sponsorState
-    // The days the Remind button names now (null once the ladder is done: only Close is left).
-    const days = createMemo(() => (asks ? R.daysAt(state().step) : null))
-    const since = createMemo(() => {
-        const at = state().supporterSince
-        if (!at) return ''
-        try {
-            return t('support.medal_since', { month: new Date(at).toLocaleDateString(undefined, { month: 'long', year: 'numeric' }) })
-        } catch {
-            return ''
-        }
-    })
 
+    /** Moves to another step and puts the focus on its heading (the screen reader reads where it is). */
+    const go = (next: View) => {
+        setView(next)
+        setSaid('')
+        queueMicrotask(() => document.getElementById(`sponsor-${next}-h`)?.focus())
+    }
     const close = () => dialog.close()
     // Escape, a press outside, Remind me and Close all arrive here once the dialog is closed.
     const finished = () => {
         if (asks && !answered && !state().supporter) announceDecline(remindMe(props.open.place))
         closeSponsor()
-    }
-    const never = () => {
-        answered = true
-        announceDecline(neverAgain())
-        close()
     }
     const supported = () => {
         answered = true
@@ -137,83 +127,90 @@ export default function SponsorSheet(props: { open: Open }) {
                     <ClayArt name="sponsor" size={112} />
                     <h2 class="sponsor-title" id="sponsor-ask-h" tabindex="-1" ref={askTitle}>{t('support.sheet_title')}</h2>
                     <p class="sponsor-body">{t('support.sheet_body')}</p>
+                    <div class="sponsor-actions">
+                        <button type="button" class="primary sponsor-pay" onClick={() => go('ways')}>
+                            {t('support.sponsor_button')}
+                        </button>
+                        <button type="button" class="outline-button sponsor-exit" ref={exit} onClick={close}>
+                            {asks ? t('support.maybe_later') : t('support.sheet_close')}
+                        </button>
+                    </div>
+                </div>
+            </Show>
 
-                    <Show when={india}>
-                        <div class="sponsor-amount">
-                            <div class="sponsor-amount-head">
-                                <label class="sponsor-amount-label" for="sponsor-range">{t('support.slider_label')}</label>
-                                <output class="sponsor-value" for="sponsor-range">{notch() === 0 ? t('support.slider_zero') : rupees(notch())}</output>
-                                <Show when={notch() === R.DEFAULT_NOTCH}>
-                                    <span class="sponsor-tag">{t('support.slider_suggested')}</span>
-                                </Show>
-                            </div>
-                            <input
-                                class="sponsor-range"
-                                id="sponsor-range"
-                                type="range"
-                                min="0"
-                                max={R.NOTCHES.length - 1}
-                                step="1"
-                                value={idx()}
-                                aria-valuetext={valueText(notch())}
-                                onInput={(e) => setIdx(Number(e.currentTarget.value))}
-                            />
-                            {/* The labels repeat the value for the eye: a pointer can pick one, the keyboard and a screen reader use the slider. */}
-                            <div class="sponsor-notches" aria-hidden="true">
-                                <For each={R.NOTCHES}>
-                                    {(n, i) => (
-                                        <button type="button" tabindex="-1" style={{ '--at': i() / (R.NOTCHES.length - 1) }} classList={{ 'is-on': i() === idx(), 'is-default': n === R.DEFAULT_NOTCH }} onClick={() => setIdx(i())}>
-                                            {rupees(n)}
-                                        </button>
-                                    )}
-                                </For>
-                            </div>
+            <Show when={view() === 'ways'}>
+                <div class="sponsor-state" data-state="ways">
+                    <h2 class="sponsor-title" id="sponsor-ways-h" tabindex="-1">{t('support.ways_title')}</h2>
+                    <div class="sponsor-ways">
+                        <Show when={india}>
+                            <button type="button" class="sponsor-way" onClick={() => go('upi')}>
+                                <span class="sponsor-way-title">{t('support.pay_upi')}</span>
+                                <span class="sponsor-way-detail">{t('support.upi_detail')}</span>
+                            </button>
+                        </Show>
+                        <a class="sponsor-way" href={BMC_URL} target="_blank" rel="noopener" onClick={toReturn}>
+                            <span class="sponsor-way-title">{t('support.buy_coffee')}</span>
+                            <span class="sponsor-way-detail">{t('support.coffee_detail')}</span>
+                        </a>
+                        <a class="sponsor-way" href={GITHUB_SPONSORS_URL} target="_blank" rel="noopener" onClick={toReturn}>
+                            <span class="sponsor-way-title">{t('support.sponsor_github')}</span>
+                            <span class="sponsor-way-detail">{t('support.github_detail')}</span>
+                        </a>
+                    </div>
+                    <div class="sponsor-actions sponsor-actions-one">
+                        <button type="button" class="outline-button sponsor-exit" onClick={() => go('ask')}>{t('common.back')}</button>
+                    </div>
+                </div>
+            </Show>
+
+            <Show when={view() === 'upi'}>
+                <div class="sponsor-state" data-state="upi">
+                    <h2 class="sponsor-title" id="sponsor-upi-h" tabindex="-1">{t('support.pay_upi')}</h2>
+                    <div class="sponsor-amount">
+                        <div class="sponsor-amount-head">
+                            <label class="sponsor-amount-label" for="sponsor-range">{t('support.slider_label')}</label>
+                            <output class="sponsor-value" for="sponsor-range">{notch() === 0 ? t('support.slider_zero') : rupees(notch())}</output>
+                            <Show when={notch() === R.DEFAULT_NOTCH}>
+                                <span class="sponsor-tag">{t('support.slider_suggested')}</span>
+                            </Show>
                         </div>
-                    </Show>
-
+                        <input
+                            class="sponsor-range"
+                            id="sponsor-range"
+                            type="range"
+                            min="0"
+                            max={R.NOTCHES.length - 1}
+                            step="1"
+                            value={idx()}
+                            aria-valuetext={valueText(notch())}
+                            onInput={(e) => setIdx(Number(e.currentTarget.value))}
+                        />
+                        {/* The labels repeat the value for the eye: a pointer can pick one, the keyboard and a screen reader use the slider. */}
+                        <div class="sponsor-notches" aria-hidden="true">
+                            <For each={R.NOTCHES}>
+                                {(n, i) => (
+                                    <button type="button" tabindex="-1" style={{ '--at': i() / (R.NOTCHES.length - 1) }} classList={{ 'is-on': i() === idx(), 'is-default': n === R.DEFAULT_NOTCH }} onClick={() => setIdx(i())}>
+                                        {rupees(n)}
+                                    </button>
+                                )}
+                            </For>
+                        </div>
+                    </div>
                     <div class="sponsor-actions">
                         <Show
-                            when={india}
+                            when={notch() > 0}
                             fallback={
-                                <a class="button primary sponsor-pay" href={BMC_URL} target="_blank" rel="noopener" onClick={toReturn}>
-                                    {t('support.sponsor_bmc')}
-                                </a>
+                                <button type="button" class="primary sponsor-pay" onClick={close}>
+                                    {t('support.sheet_continue')}
+                                </button>
                             }
                         >
-                            <Show
-                                when={notch() > 0}
-                                fallback={
-                                    <button type="button" class="primary sponsor-pay" onClick={close}>
-                                        {t('support.sheet_continue')}
-                                    </button>
-                                }
-                            >
-                                <button type="button" class="primary sponsor-pay" onClick={payUpi}>
-                                    {t('support.sponsor_amount', { amount: rupees(notch()) })}
-                                </button>
-                            </Show>
-                        </Show>
-                        <Show when={asks && days() !== null} fallback={
-                            <button type="button" class="outline-button sponsor-exit" ref={exit} onClick={close}>
-                                {t('support.sheet_close')}
-                            </button>
-                        }>
-                            <button type="button" class="outline-button sponsor-exit" ref={exit} onClick={close}>
-                                {t('support.remind_days', { days: days() ?? 0 })}
+                            <button type="button" class="primary sponsor-pay" onClick={payUpi}>
+                                {t('support.sponsor_amount', { amount: rupees(notch()) })}
                             </button>
                         </Show>
+                        <button type="button" class="outline-button sponsor-exit" onClick={() => go('ways')}>{t('common.back')}</button>
                     </div>
-                    <Show when={india && notch() > 0}>
-                        <a class="sponsor-coffee-alt" href={BMC_URL} target="_blank" rel="noopener" onClick={toReturn}>
-                            {t('support.buy_coffee')}
-                        </a>
-                    </Show>
-                    <Show when={notch() > 0 || !india}>
-                        <p class="sponsor-note">{india ? t('support.sheet_one_time') : t('support.sponsor_bmc_note')}</p>
-                    </Show>
-                    <Show when={asks}>
-                        <button type="button" class="link sponsor-never" onClick={never}>{t('support.never')}</button>
-                    </Show>
                 </div>
             </Show>
 
@@ -232,13 +229,6 @@ export default function SponsorSheet(props: { open: Open }) {
                 <div class="sponsor-state" data-state="thanks">
                     <ClayArt name="medal" size={112} />
                     <h2 class="sponsor-title" id="sponsor-thanks-h" tabindex="-1">{t('support.thanks_headline')}</h2>
-                    <p class="sponsor-body">
-                        {t('support.thanks_note')} <a href={EMAIL}>{t('support.thanks_write')}</a>
-                    </p>
-                    <Show when={since()}>
-                        <p class="sponsor-since" aria-label={t('support.medal_label')}>{since()}</p>
-                    </Show>
-                    <p class="sponsor-note">{t('support.thanks_free')}</p>
                     <div class="sponsor-actions sponsor-actions-one">
                         <button type="button" class="primary sponsor-pay" onClick={close}>{t('support.thanks_done')}</button>
                     </div>

@@ -1,6 +1,6 @@
-// The sponsor flow on the web (sponsor plan 2026-12-07, S4b): Home's card, the quiet row on Downloads,
-// the sheet (the slider in India, Buy Me a Coffee elsewhere, "Did it go through?", the thanks), the
-// Settings row, and the shared clock under all of them (ui/sponsorRules.ts has the rule's unit tests).
+// The sponsor flow on the web (sponsor plan 2026-12-07, S4b; one portrait card 2026-12-08): Home's card,
+// the quiet row on Downloads, the sheet (Sponsor and Maybe later, "How do you want to sponsor?", the
+// slider inside the UPI step in India, "Did it go through?", the thanks), the Settings row, and the shared clock under all of them (ui/sponsorRules.ts has the rule's unit tests).
 // The state is seeded in localStorage where the page keeps it (tmplayer-support); `?sup-region=in|world`
 // forces the region in a dev build. With SPONSOR_SHOTS=<dir> each state is also saved as a picture.
 import { expect, test, type Page } from '@playwright/test'
@@ -91,19 +91,28 @@ test('Maybe later on the card answers warmly with Undo, and Undo puts the ladder
     expect((await kept(page)).support_snooze_step ?? 0).toBe(0)
 })
 
-test('the sheet in India: the slider starts on 99, moves by keys, and Escape is Remind me with Undo', async ({ page }) => {
+test('the sheet in India: Sponsor opens the ways, UPI holds the slider from 99, and Escape is Maybe later with Undo', async ({ page }) => {
     await seed(page, usedFor(4))
     await page.goto('/?sup-region=in')
     await page.locator('.sponsor-card').getByRole('button', { name: 'Sponsor', exact: true }).click()
     const dialog = sheet(page)
     await expect(dialog).toBeVisible()
+    // The ask is one card: Sponsor and Maybe later, the same size; the quiet exit holds the focus.
+    await expect(dialog.getByRole('button', { name: 'Sponsor', exact: true })).toBeVisible()
+    await expect(dialog.getByRole('button', { name: 'Maybe later' })).toBeFocused()
+    await expect(dialog.getByRole('slider')).toHaveCount(0)
+    await shot(page, 'sheet-india')
+    await dialog.getByRole('button', { name: 'Sponsor', exact: true }).click()
+    await expect(dialog.getByRole('heading', { name: 'How do you want to sponsor?' })).toBeFocused()
+    await expect(dialog.getByRole('link', { name: /Buy me a coffee/ })).toHaveAttribute('href', 'https://buymeacoffee.com/nevil.dev')
+    await expect(dialog.getByRole('link', { name: /Sponsor on GitHub/ })).toHaveAttribute('href', 'https://github.com/sponsors/dracu-lah')
+    await shot(page, 'sheet-ways-india')
+    await dialog.getByRole('button', { name: /Pay by UPI/ }).click()
     const range = dialog.getByRole('slider', { name: 'Your amount' })
     await expect(range).toHaveAttribute('aria-valuetext', '99 rupees, suggested')
     await expect(dialog.getByText('Suggested')).toBeVisible()
     await expect(dialog.getByRole('button', { name: 'Sponsor ₹99' })).toBeVisible()
-    // The exit holds the focus, the same size as the pay button.
-    await expect(dialog.getByRole('button', { name: 'Remind me in 7 days' })).toBeFocused()
-    await shot(page, 'sheet-india')
+    await shot(page, 'sheet-india-upi')
     await range.focus()
     await page.keyboard.press('ArrowRight')
     await expect(dialog.getByRole('button', { name: 'Sponsor ₹199' })).toBeVisible()
@@ -112,6 +121,9 @@ test('the sheet in India: the slider starts on 99, moves by keys, and Escape is 
     await expect(range).toHaveAttribute('aria-valuetext', 'Nothing for now')
     await expect(dialog.getByRole('button', { name: 'Continue' })).toBeVisible()
     await shot(page, 'sheet-india-zero')
+    // Back walks one step back, the amount is not asked anywhere else.
+    await dialog.getByRole('button', { name: 'Back' }).click()
+    await expect(dialog.getByRole('heading', { name: 'How do you want to sponsor?' })).toBeFocused()
     await page.keyboard.press('Escape')
     await expect(dialog).toHaveCount(0)
     await expect(page.getByText(/ask again in 7 days at the earliest/)).toBeVisible()
@@ -126,6 +138,8 @@ test.describe('the pay flow', () => {
         await seed(page, usedFor(4))
         await page.goto('/?sup-region=in')
         await page.locator('.sponsor-card').getByRole('button', { name: 'Sponsor', exact: true }).click()
+        await sheet(page).getByRole('button', { name: 'Sponsor', exact: true }).click()
+        await sheet(page).getByRole('button', { name: /Pay by UPI/ }).click()
         await sheet(page).getByRole('button', { name: 'Sponsor ₹99' }).click()
         const upi = page.locator('dialog.upi-dialog[open]')
         await expect(upi).toBeVisible()
@@ -137,12 +151,15 @@ test.describe('the pay flow', () => {
         // Not this time: back to the ask, nothing lost.
         await sheet(page).getByRole('button', { name: 'Not this time' }).click()
         await expect(sheet(page).getByText('Nothing lost. Thank you for trying.')).toBeVisible()
+        await sheet(page).getByRole('button', { name: 'Sponsor', exact: true }).click()
+        await sheet(page).getByRole('button', { name: /Pay by UPI/ }).click()
         await sheet(page).getByRole('button', { name: 'Sponsor ₹99' }).click()
         await page.locator('dialog.upi-dialog[open]').getByRole('button', { name: 'Close' }).click()
         await sheet(page).getByRole('button', { name: 'Yes, I supported' }).click()
         const thanks = sheet(page).getByRole('heading', { name: 'Thank you' })
         await expect(thanks).toBeFocused()
-        await expect(sheet(page).getByText(/^Supporter since /)).toBeVisible()
+        // The thank you is the picture, the words and Done: nothing else.
+        await expect(sheet(page).locator('.sponsor-state[data-state="thanks"] p')).toHaveCount(0)
         await shot(page, 'sheet-thanks')
         await sheet(page).getByRole('button', { name: 'Done' }).click()
         await expect(sheet(page)).toHaveCount(0)
@@ -155,26 +172,27 @@ test.describe('the pay flow', () => {
     })
     })
 
-test('outside India there is no slider and no UPI: one button, Sponsor on Buy Me a Coffee', async ({ page }) => {
+test('outside India the ways are Buy Me a Coffee and GitHub: no slider, no UPI', async ({ page }) => {
     await seed(page, usedFor(4))
     await page.goto('/?sup-region=world')
     await page.locator('.sponsor-card').getByRole('button', { name: 'Sponsor', exact: true }).click()
     const dialog = sheet(page)
-    await expect(dialog.getByRole('link', { name: 'Sponsor on Buy Me a Coffee' })).toHaveAttribute('href', 'https://buymeacoffee.com/nevil.dev')
+    await dialog.getByRole('button', { name: 'Sponsor', exact: true }).click()
+    await expect(dialog.getByRole('link', { name: /Buy me a coffee/ })).toHaveAttribute('href', 'https://buymeacoffee.com/nevil.dev')
+    await expect(dialog.getByRole('link', { name: /Sponsor on GitHub/ })).toHaveAttribute('href', 'https://github.com/sponsors/dracu-lah')
     await expect(dialog.getByRole('slider')).toHaveCount(0)
     await expect(dialog.getByText(/UPI/)).toHaveCount(0)
-    await expect(dialog.getByText('Pick any amount on the next page')).toBeVisible()
     await shot(page, 'sheet-world')
 })
 
-test("Don't ask again ends every ask for good, and Undo within 10 seconds takes it back", async ({ page }) => {
+test('the sheet has no never-ask-again answer and no price note', async ({ page }) => {
     await seed(page, usedFor(4))
     await page.goto('/')
     await page.locator('.sponsor-card').getByRole('button', { name: 'Sponsor', exact: true }).click()
-    await sheet(page).getByRole('button', { name: "Don't ask again" }).click()
-    await expect(page.getByText('Understood. We will not ask again.')).toBeVisible()
-    expect((await kept(page)).support_never).toBe(true)
-    await page.getByRole('button', { name: 'Undo' }).click()
+    const dialog = sheet(page)
+    await expect(dialog.getByRole('button', { name: "Don't ask again" })).toHaveCount(0)
+    await expect(dialog.getByRole('button', { name: /Remind me/ })).toHaveCount(0)
+    await expect(dialog.getByText('One time. No subscription.')).toHaveCount(0)
     expect((await kept(page)).support_never ?? false).toBe(false)
 })
 
@@ -186,10 +204,9 @@ test('the ladder ends after the 30 day reminder: no card ever returns, Settings 
     await page.goto('/settings/about')
     await page.getByRole('button', { name: /Keep TMPlayer going/ }).click()
     const dialog = sheet(page)
-    // Opened from Settings: only Close, no reminders, no "Don't ask again", and the clock is not touched.
+    // Opened from Settings: only Close, no Maybe later, and the clock is not touched.
     await expect(dialog.getByRole('button', { name: 'Close' })).toBeFocused()
-    await expect(dialog.getByRole('button', { name: /Remind me/ })).toHaveCount(0)
-    await expect(dialog.getByRole('button', { name: "Don't ask again" })).toHaveCount(0)
+    await expect(dialog.getByRole('button', { name: 'Maybe later' })).toHaveCount(0)
     await page.keyboard.press('Escape')
     await expect(dialog).toHaveCount(0)
     expect((await kept(page)).support_snooze_step).toBe(3)
