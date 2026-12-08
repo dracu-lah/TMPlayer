@@ -335,7 +335,7 @@ internal fun DefaultPlayerSheet(
 /**
  * Player engine: Automatic, ExoPlayer, and VLC where it is offered ([EngineAvailability]). The row
  * says which engine is recommended for this device and why (what Automatic would pick, the same
- * decision the player makes), and the sheet marks that engine with the badge the first run's step uses.
+ * decision the player makes), and the sheet marks that engine with a badge.
  */
 @Composable
 private fun EngineRow(settings: SettingsStore) {

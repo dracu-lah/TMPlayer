@@ -7,7 +7,7 @@ import com.tmplayer.player.EngineAdviceReason
 
 /*
  * The words for the recommended engine ([com.tmplayer.player.EngineAdvisor]): one place, so the
- * first run's step, Settings' engine row and the desktop's row say the same thing.
+ * Settings' engine row and the desktop's row say the same thing.
  */
 
 /** The engine's own name, which is the same in every language. */
