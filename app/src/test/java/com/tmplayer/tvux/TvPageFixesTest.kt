@@ -125,6 +125,7 @@ class TvPageFixesTest {
         assertEquals("48 dp high, like the other TV pills", 48f * density, find.height, 1.5f)
         assertEquals("level with the header's title row", header.center.y, find.center.y, 2f)
         assertEquals("level with the breadcrumb", crumb.center.y, find.center.y, 2f)
+        assertEquals("on the trailing edge, level with the page's right edge", header.right, find.right, 1.5f)
         ux.labelsCentred()
         val off = ux.findings.filter { it.rule == "labelCentre" }
         assertTrue("every pill's words are on its middle line: $off", off.isEmpty())
@@ -144,7 +145,7 @@ class TvPageFixesTest {
         val pill = bounds(SETTINGS_STATUS_TAG)
         val find = bounds(FIND_BUTTON_TAG)
         val header = bounds(SETTINGS_HEADER_TAG)
-        assertTrue("right of Find a setting", pill.left >= find.right - 1f)
+        assertTrue("left of Find a setting, which stays last", pill.right <= find.left + 1f)
         assertTrue("not at the foot: pill bottom ${pill.bottom} of ${root.bottom}", pill.bottom <= header.bottom + 2f && said.single().boundsInRoot.bottom < root.height / 2)
         assertEquals("on the title row's middle line", header.center.y, pill.center.y, 2f)
         picture("settings-status-header")

@@ -418,11 +418,7 @@ internal fun SettingsHeader(
             overflow = TextOverflow.Ellipsis,
             modifier = Modifier.weight(1f).testTag(SETTINGS_CRUMB_TAG),
         )
-        if (find != null) {
-            find()
-            Spacer(Modifier.width(16.dp))
-        }
-        // The television's one status, here as in the top bar (Settings has no bar): the same pill, to the right of Find a setting.
+        // The television's one status, here as in the top bar (Settings has no bar): the same pill, to the left of Find a setting.
         val line by com.tmplayer.ui.browse.TvBarSignals.statusLine.collectAsState()
         val sync by com.tmplayer.ui.browse.TvBarSignals.statusSync.collectAsState()
         val work by com.tmplayer.ui.browse.TvBarSignals.statusWork.collectAsState()
@@ -431,9 +427,14 @@ internal fun SettingsHeader(
         Box(Modifier.width(HEADER_END_WIDTH)) {
             com.tmplayer.ui.components.TvStatusPill(
                 input = com.tmplayer.ui.components.TvStatusInput(line, sync, work, connection, standing = standing || syncStays),
-                modifier = Modifier.align(Alignment.CenterStart).testTag(SETTINGS_STATUS_TAG),
+                // With Find a setting present the pill hugs it, so Find stays the header's last item on the trailing edge.
+                modifier = Modifier.align(if (find != null) Alignment.CenterEnd else Alignment.CenterStart).testTag(SETTINGS_STATUS_TAG),
             )
             Box(Modifier.align(Alignment.CenterEnd)) { end() }
+        }
+        if (find != null) {
+            Spacer(Modifier.width(16.dp))
+            find()
         }
     }
 }
