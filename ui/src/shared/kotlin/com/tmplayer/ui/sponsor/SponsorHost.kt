@@ -29,10 +29,37 @@ import kotlinx.coroutines.launch
 val LocalSponsor = staticCompositionLocalOf<SponsorHost?> { null }
 
 /**
+ * Whether [this] ask comes up by itself as a full screen page (owner, 2026-12-08): the first run's card
+ * and the reminder ladder's own asks, the notification's and the one after an update. Not the Settings
+ * and About rows, not a card or a quiet row the person pressed, and not the small prompt after a
+ * finished video, which keep the sheet.
+ */
+val SponsorPlace.fullScreen: Boolean
+    get() = this == SponsorPlace.Setup || this == SponsorPlace.Notification || this == SponsorPlace.Update
+
+/**
  * The sheet that is up: where it came from, whether it is an ask (its quiet answer is Maybe later,
  * which counts as Remind me) or the Settings row's (Close), and which [step] it shows.
+ *
+ * An ask from a [fullScreen] place is the [page]: it starts at [SponsorStep.Amount], has no close and
+ * no Maybe later (Continue at 0, and every Back, are its exit), and keeps the slider's [index] here so
+ * a code to scan, a rotation and a step back all return to the amount that was picked
+ * ([UNPICKED] until the person moves the slider: the gentle second notch).
  */
-data class SponsorAsk(val place: SponsorPlace, val asking: Boolean, val step: SponsorStep = SponsorStep.Intro)
+data class SponsorAsk(
+    val place: SponsorPlace,
+    val asking: Boolean,
+    val step: SponsorStep = if (asking && place.fullScreen) SponsorStep.Amount else SponsorStep.Intro,
+    val index: Int = UNPICKED,
+) {
+    /** The full screen page: no close button, no Maybe later link. */
+    val page: Boolean get() = asking && place.fullScreen
+
+    companion object {
+        /** The slider was not moved yet. */
+        const val UNPICKED = -1
+    }
+}
 
 /**
  * The code a television or a computer shows in place of a payment app (it has none): the [link] it
@@ -254,15 +281,24 @@ class SponsorHost(
         ask = ask?.copy(step = step)
     }
 
+    /** The slider of the full screen page moved to notch [index]; kept so the page comes back at it. */
+    fun pick(index: Int) {
+        ask = ask?.copy(index = index)
+    }
+
     /** Back inside the sheet: one step towards the first. False at the first step, where nothing moved. */
     fun back(): Boolean {
         val current = ask ?: return false
-        val previous = current.step.back() ?: return false
+        val previous = current.step.back(current.page) ?: return false
         ask = current.copy(step = previous)
         return true
     }
 
-    /** Maybe later (an ask: Remind me), Esc, a swipe, or Close on the Settings sheet: the whole sheet goes. */
+    /**
+     * Maybe later (an ask: Remind me), Esc, a swipe, or Close on the Settings sheet: the whole sheet
+     * goes. On the full screen page this is Continue at 0, Back from its first step and Esc: the same
+     * Remind me, so the ladder (day 3, 7, 14, 30) goes on and nobody is ever held on the page.
+     */
     fun putOff() {
         val current = ask ?: return
         if (current.asking) remindLater(current.place) else dismiss()

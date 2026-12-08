@@ -30,13 +30,14 @@ data class SponsorNotch(
  *
  * - [Upi]: the GitHub and F-Droid builds in India. Rupee notches; Sponsor opens a UPI app with the
  *   amount filled in (a code on a TV and a computer); Buy Me a Coffee is the second button.
- * - [Coffee]: the same builds outside India. No slider and no rupee: one button to Buy Me a Coffee,
- *   which takes any amount in the viewer's own currency.
+ * - [Coffee]: the same builds outside India. Dollar notches for the full screen ask only (its pages,
+ *   Buy Me a Coffee and GitHub Sponsors, take any amount in the viewer's own currency, so the amount
+ *   is not carried over); the sheet itself draws no slider here.
  * - [Play]: the Google Play build. The notches are the store's sponsor steps at its own prices;
  *   Sponsor starts Play Billing. No UPI, no Buy Me a Coffee and no link out of the app.
  */
 sealed interface SponsorWay {
-    /** The slider's stops, or empty where there is no slider ([Coffee]). */
+    /** The slider's stops: rupees ([Upi]), dollars ([Coffee]) or the store's prices ([Play]). */
     val notches: List<SponsorNotch>
 
     /** The ways the second step lists, in order: only what this build and region allow (never a link on Play). */
@@ -47,8 +48,8 @@ sealed interface SponsorWay {
         override val choices: List<SponsorChoice> get() = listOf(SponsorChoice.Upi, SponsorChoice.Coffee, SponsorChoice.Github)
     }
 
-    data object Coffee : SponsorWay {
-        override val notches: List<SponsorNotch> get() = emptyList()
+    @Immutable
+    data class Coffee(override val notches: List<SponsorNotch> = emptyList()) : SponsorWay {
         override val choices: List<SponsorChoice> get() = listOf(SponsorChoice.Coffee, SponsorChoice.Github)
     }
 
@@ -68,18 +69,26 @@ enum class SponsorChoice { Upi, Coffee, Github, Play }
  * The step of the sponsor sheet: the [Intro] ("Keep TMPlayer going", Sponsor, Maybe later), the
  * [Ways] list, then one way's own step ([Upi]: rupee notches; [Play]: the store's prices). Back walks
  * one step towards the intro; Esc closes the whole sheet.
+ *
+ * The full screen ask (the first run and the reminder ladder, [SponsorAsk.page]) starts at [Amount]
+ * instead: one slider and one button (Continue at 0, Sponsor at an amount), then the [Ways] list
+ * with the amount already chosen, and each way's own pay action with no second amount to pick.
  */
 enum class SponsorStep {
+    Amount,
     Intro,
     Ways,
     Upi,
     Play,
     ;
 
-    /** The step Back goes to, or null at the [Intro] (Back there is the sheet's own close). */
-    fun back(): SponsorStep? = when (this) {
-        Intro -> null
-        Ways -> Intro
+    /**
+     * The step Back goes to, or null at the first step (Back there is the sheet's own close, or
+     * Continue on the full screen ask). [page] is that ask, whose list goes back to [Amount].
+     */
+    fun back(page: Boolean = false): SponsorStep? = when (this) {
+        Amount, Intro -> null
+        Ways -> if (page) Amount else Intro
         Upi, Play -> Ways
     }
 
@@ -104,7 +113,7 @@ object SponsorWays {
      */
     fun of(links: Boolean, india: Boolean, steps: List<SupporterStep>, s: Messages): SponsorWay? = when {
         links && india -> SponsorWay.Upi(rupees(s))
-        links -> SponsorWay.Coffee
+        links -> SponsorWay.Coffee(dollars(s))
         else -> play(steps, s).takeIf { notches -> notches.any { it.amount > 0 && it.offered } }?.let { SponsorWay.Play(it) }
     }
 
@@ -114,10 +123,19 @@ object SponsorWays {
             amount = amount,
             label = s.supportSliderRupees(amount),
             spoken = when (amount) {
-                0 -> s.supportSliderZero
+                0 -> s.supportSliderZeroSpoken
                 SponsorPrompt.DEFAULT_NOTCH -> s.supportSliderValueSuggested(amount)
                 else -> s.supportSliderValue(amount)
             },
+        )
+    }
+
+    /** The dollar notches of the full screen ask outside India: 0, 1, 3, 5, 10. The pages it opens take any amount in the viewer's own currency. */
+    fun dollars(s: Messages): List<SponsorNotch> = DOLLARS.map { amount ->
+        SponsorNotch(
+            amount = amount,
+            label = s.supportSliderDollars(amount),
+            spoken = if (amount == 0) s.supportSliderZeroSpoken else s.supportSliderValueDollars(amount),
         )
     }
 
@@ -143,10 +161,13 @@ object SponsorWays {
                 offered = price != null,
             )
         }
-        return listOf(SponsorNotch(0, PLAY_ZERO, s.supportSliderZero)) + paid
+        return listOf(SponsorNotch(0, PLAY_ZERO, s.supportSliderZeroSpoken)) + paid
     }
 
     private const val PLAY_ZERO = "0"
+
+    /** The dollar notches, 0 first. */
+    val DOLLARS: List<Int> = listOf(0, 1, 3, 5, 10)
 }
 
 /** Moving along the slider's notches, stepping over the ones not offered. Pure, for the tests. */
@@ -156,6 +177,15 @@ object SponsorSlider {
     fun defaultIndex(notches: List<SponsorNotch>, amount: Int = SponsorPrompt.DEFAULT_NOTCH): Int {
         val wanted = notches.indexOfFirst { it.amount == amount && it.offered }
         if (wanted >= 0) return wanted
+        val paid = notches.indexOfFirst { it.amount > 0 && it.offered }
+        return if (paid >= 0) paid else 0
+    }
+
+    /**
+     * Where the full screen ask starts (owner, 2026-12-08): the second notch, a gentle nudge, never 0.
+     * The first offered paid notch, or 0 where none is offered.
+     */
+    fun gentleIndex(notches: List<SponsorNotch>): Int {
         val paid = notches.indexOfFirst { it.amount > 0 && it.offered }
         return if (paid >= 0) paid else 0
     }

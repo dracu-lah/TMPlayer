@@ -104,6 +104,15 @@ import com.tmplayer.ui.theme.focusRing
  *   the sheet requests it again on every step for a television and a computer. Down and Up walk the
  *   controls; the host owns the step ([SponsorHost.back] is Back's walk).
  *
+ * - **The full screen ask ([page]):** starts at [SponsorStep.Amount]: the picture, the title, one body
+ *   line, the amount slider (it starts on the second notch, never 0) and one primary button, and
+ *   nothing else: no close and no Maybe later. At 0 the button reads "Continue" ([onContinue]); at
+ *   any other notch "Sponsor 49" goes on to pay with the amount already chosen: straight to the one
+ *   way when there is only one, else to the list of ways ([SponsorStep.Ways]), where UPI and Play
+ *   call [onSponsor] with the picked notch (no second amount to pick), and a page way ([onCoffee],
+ *   [onGithub]) opens its own page. Back on the list returns to the slider. [initialIndex] and
+ *   [onPick] keep the slider's value in the host, so a code to scan or a step back finds it again.
+ *
  * [form] is the device's, a parameter so the tests can lay out a television on the desktop.
  */
 @Composable
@@ -123,9 +132,20 @@ fun SponsorSheet(
     art: Painter? = null,
     form: DeviceForm = deviceForm(),
     firstFocus: FocusRequester = remember { FocusRequester() },
+    page: Boolean = false,
+    initialIndex: Int = -1,
+    onPick: (Int) -> Unit = {},
+    compact: Boolean = false,
 ) {
     val notches = way.notches
-    var selected by rememberSaveable(way) { mutableIntStateOf(SponsorSlider.defaultIndex(notches)) }
+    val start = when {
+        initialIndex in notches.indices && notches[initialIndex].offered -> initialIndex
+        page -> SponsorSlider.gentleIndex(notches)
+        else -> SponsorSlider.defaultIndex(notches)
+    }
+    var selected by rememberSaveable(way) { mutableIntStateOf(start) }
+    val picked = notches.getOrNull(selected)
+    val paid = picked != null && picked.amount > 0 && picked.offered
     val tv = form == DeviceForm.Tv
     val focusManager = LocalFocusManager.current
     // The step's first control takes the remote or the keyboard as the step changes (a phone is touched).
@@ -145,11 +165,41 @@ fun SponsorSheet(
         contentAlignment = Alignment.TopCenter,
     ) {
         Column(
-            Modifier.fillMaxWidth().widthIn(max = STEP_MAX),
-            verticalArrangement = Arrangement.spacedBy(12.dp),
+            Modifier.fillMaxWidth().widthIn(max = if (compact) STEP_MAX_COMPACT else STEP_MAX),
+            verticalArrangement = Arrangement.spacedBy(if (compact) 8.dp else 12.dp),
             horizontalAlignment = Alignment.CenterHorizontally,
         ) {
+            // A way chosen on the list, or the only way: a page opens, UPI and Play pay the amount already picked.
+            val choose: (SponsorChoice) -> Unit = { choice ->
+                when (choice) {
+                    SponsorChoice.Coffee -> onCoffee()
+                    SponsorChoice.Github -> onGithub()
+                    SponsorChoice.Upi, SponsorChoice.Play ->
+                        if (page) {
+                            if (paid && picked != null) onSponsor(picked)
+                        } else {
+                            SponsorStep.of(choice)?.let(onStep)
+                        }
+                }
+            }
             when (step) {
+                SponsorStep.Amount -> AskStep(
+                    art = art.takeUnless { compact },
+                    artSize = if (tv) 88.dp else 104.dp,
+                    showArt = !compact,
+                    notches = notches,
+                    selected = selected,
+                    onSelect = { selected = it; onPick(it) },
+                    onSponsor = {
+                        val only = way.choices.singleOrNull()
+                        if (only != null) choose(only) else onStep(SponsorStep.Ways)
+                    },
+                    onContinue = onContinue,
+                    busy = busy,
+                    note = note,
+                    form = form,
+                    firstFocus = firstFocus,
+                )
                 SponsorStep.Intro -> IntroStep(
                     art = art,
                     artSize = if (tv) 136.dp else 112.dp,
@@ -164,14 +214,8 @@ fun SponsorSheet(
                     way = way,
                     art = art,
                     form = form,
-                    onChoose = { choice ->
-                        when (choice) {
-                            SponsorChoice.Coffee -> onCoffee()
-                            SponsorChoice.Github -> onGithub()
-                            SponsorChoice.Upi, SponsorChoice.Play -> SponsorStep.of(choice)?.let(onStep)
-                        }
-                    },
-                    onBack = { onStep(SponsorStep.Intro) },
+                    onChoose = choose,
+                    onBack = { onStep(if (page) SponsorStep.Amount else SponsorStep.Intro) },
                     firstFocus = firstFocus,
                 )
                 SponsorStep.Upi, SponsorStep.Play -> AmountStep(
@@ -245,6 +289,51 @@ private fun ColumnScope.IntroStep(
         full.testTag(if (asking) SponsorTags.REMIND else SponsorTags.CLOSE),
         quiet = true,
     )
+}
+
+/**
+ * The full screen ask's one step: picture, title, one line, the slider and one primary button. The
+ * button is "Continue" at 0 (no payment, [onContinue]) and "Sponsor <amount>" at any other notch
+ * ([onSponsor]). The slider takes the first focus ([firstFocus]); Down walks to the button.
+ */
+@Composable
+private fun ColumnScope.AskStep(
+    art: Painter?,
+    artSize: Dp,
+    showArt: Boolean,
+    notches: List<SponsorNotch>,
+    selected: Int,
+    onSelect: (Int) -> Unit,
+    onSponsor: () -> Unit,
+    onContinue: () -> Unit,
+    busy: Boolean,
+    note: String?,
+    form: DeviceForm,
+    firstFocus: FocusRequester,
+) {
+    val s = LocalStrings.current
+    // A window too short for the picture (a television at 720p, a phone on its side) drops it, so the button shows at once.
+    if (showArt) SponsorArt(art, size = artSize)
+    Text(
+        s.supportSheetTitle,
+        style = MaterialTheme.typography.headlineSmall,
+        color = Tone.text,
+        textAlign = TextAlign.Center,
+        modifier = Modifier.semantics { heading() },
+    )
+    Text(s.supportSheetBody, style = MaterialTheme.typography.bodyMedium, color = Tone.muted, textAlign = TextAlign.Center)
+    SponsorAmountSlider(notches, selected, onSelect, form = form, focus = firstFocus)
+    val notch = notches.getOrNull(selected)
+    val paid = notch != null && notch.amount > 0 && notch.offered
+    SupportButton(
+        SponsorCopy.sponsor(s, notch),
+        { if (paid) onSponsor() else onContinue() },
+        Modifier.fillMaxWidth().testTag(SponsorTags.SPONSOR),
+        primary = true,
+        icon = if (paid) TmIcons.Favorite else null,
+        enabled = !busy || !paid,
+    )
+    if (note != null) NoteLine(note)
 }
 
 @Composable
@@ -486,6 +575,9 @@ internal fun Modifier.arrowsWalkFocus(focusManager: FocusManager): Modifier = on
 
 /** The one portrait card of every step on every device (owner, 2026-12-08): about 400 dp, centred, nothing in a second column. */
 private val STEP_MAX = 400.dp
+
+/** The full screen ask in a short window: wide enough for the body line to fit on one line. */
+private val STEP_MAX_COMPACT = 600.dp
 
 /** The picture on the list and on a way's step: the same one as the first step, smaller so a television's step fits. */
 private val STEP_ART = 80.dp

@@ -295,9 +295,10 @@ internal fun DesktopSponsorLayer(host: SponsorHost, settings: SettingsStore) {
 
     val ask = host.ask
     val way = host.way
-    if (ask != null && way != null && host.available && ask.place == SponsorPlace.Setup) {
-        // The first run's card (owner, 2026-12-08): the whole window, one column. Back walks one step
-        // back and, from the first step, is Maybe later; Esc puts the whole card off.
+    if (ask != null && way != null && host.available && ask.page) {
+        // The first run's card and the reminder ladder's asks (owner, 2026-12-08): the whole window, one
+        // column, no close and no Maybe later. Continue at 0, Back from the first step and Esc put it
+        // off (the ladder goes on); Back from the list of ways returns to the slider.
         SponsorPage(
             way = way,
             step = ask.step,
@@ -320,9 +321,11 @@ internal fun DesktopSponsorLayer(host: SponsorHost, settings: SettingsStore) {
                     host.linkedOut()
                 }
             },
-            onClose = host::putOff,
+            onContinue = host::putOff,
             onBack = host::backOrPutOff,
             onEscape = host::putOff,
+            index = ask.index,
+            onPick = host::pick,
             art = clayPainter(ClayPicture.Sponsor),
             form = DeviceForm.Desktop,
         )

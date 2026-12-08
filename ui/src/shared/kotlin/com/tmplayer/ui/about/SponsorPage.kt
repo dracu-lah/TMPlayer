@@ -2,6 +2,7 @@ package com.tmplayer.ui.about
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
@@ -29,15 +30,19 @@ import com.tmplayer.ui.theme.Tone
 import com.tmplayer.ui.theme.Tv
 
 /**
- * The sponsor card as a page of its own, the whole window: the first run's last step (owner,
- * 2026-12-08, "sponsor screens should be shown on onboarding"). The words, the steps and the way
- * rows are [SponsorSheet]'s, so a way added there shows here; this only gives them the screen
- * (safe area, a scroll when the window is short, one centred column) instead of a sheet or a dialog.
+ * The automatic sponsor ask as a page of its own, the whole window (owner, 2026-12-08): the first
+ * run's last step and the reminder ladder's asks (day 3, 7, 14, 30). One amount slider that starts
+ * on the second notch and one primary button, with NO close button and NO Maybe later link:
+ * "Continue" at 0 ([onContinue], no payment), "Sponsor <amount>" at any other notch, which goes on
+ * to the list of ways and each way's own pay step with the amount already chosen. The words, the
+ * steps and the way rows are [SponsorSheet]'s ([SponsorSheet] with `page = true`); this only gives
+ * them the screen (safe area, a scroll when the window is short, one centred column).
  *
- * The first control takes the remote or the keyboard (Sponsor, the way rows, the slider), as in the
- * sheet. Back (the remote's, the phone's button or swipe) calls [onBack], which the host answers with
- * one step back and, from the first step, Maybe later; Esc calls [onEscape], the whole card put off.
- * The arguments are [SponsorSheet]'s.
+ * The slider takes the remote or the keyboard first, then Down walks to the button. An app never
+ * traps Back (Android and Play review): Back (the remote's, the phone's button or swipe) calls
+ * [onBack], which the host answers with one step back from the list and, from the slider, exactly
+ * Continue; Esc calls [onEscape], also Continue. [index] and [onPick] keep the slider's value in the
+ * host. The other arguments are [SponsorSheet]'s.
  */
 @Composable
 fun SponsorPage(
@@ -46,12 +51,13 @@ fun SponsorPage(
     onStep: (SponsorStep) -> Unit,
     onSponsor: (SponsorNotch) -> Unit,
     onCoffee: () -> Unit,
-    onClose: () -> Unit,
+    onContinue: () -> Unit,
     onBack: () -> Unit,
     modifier: Modifier = Modifier,
     onGithub: () -> Unit = {},
-    onEscape: () -> Unit = onClose,
-    onContinue: () -> Unit = onClose,
+    onEscape: () -> Unit = onContinue,
+    index: Int = -1,
+    onPick: (Int) -> Unit = {},
     busy: Boolean = false,
     note: String? = null,
     art: Painter? = null,
@@ -65,35 +71,47 @@ fun SponsorPage(
         DeviceForm.Phone -> Modifier.windowInsetsPadding(WindowInsets.safeDrawing).padding(horizontal = 20.dp, vertical = 16.dp)
     }
     CompositionLocalProvider(LocalClayHold provides hold) {
-        Box(
-            modifier
-                .fillMaxSize()
-                .background(Tone.background)
-                .escapeCloses(onEscape)
-                .holdClayOnKeys(hold)
-                .then(outer)
-                .verticalScroll(rememberScrollState()),
-            contentAlignment = Alignment.Center,
-        ) {
-            SponsorSheet(
-                modifier = Modifier.widthIn(max = PAGE_COLUMN_MAX),
-                way = way,
-                step = step,
-                onStep = onStep,
-                onSponsor = onSponsor,
-                onCoffee = onCoffee,
-                onClose = onClose,
-                onGithub = onGithub,
-                asking = true,
-                onContinue = onContinue,
-                busy = busy,
-                note = note,
-                art = art,
-                form = form,
-            )
+        BoxWithConstraints(modifier.fillMaxSize()) {
+            // A window too short for the picture (a television at 720p, a phone on its side) is compact.
+            val compact = maxHeight < COMPACT_BELOW
+            Box(
+                Modifier
+                    .fillMaxSize()
+                    .background(Tone.background)
+                    .escapeCloses(onEscape)
+                    .holdClayOnKeys(hold)
+                    .then(outer)
+                    .verticalScroll(rememberScrollState()),
+                contentAlignment = Alignment.Center,
+            ) {
+                SponsorSheet(
+                    modifier = Modifier.widthIn(max = if (compact) COMPACT_COLUMN_MAX else PAGE_COLUMN_MAX),
+                    compact = compact,
+                    way = way,
+                    step = step,
+                    onStep = onStep,
+                    onSponsor = onSponsor,
+                    onCoffee = onCoffee,
+                    onClose = onContinue,
+                    onGithub = onGithub,
+                    asking = true,
+                    onContinue = onContinue,
+                    page = true,
+                    initialIndex = index,
+                    onPick = onPick,
+                    busy = busy,
+                    note = note,
+                    art = art,
+                    form = form,
+                )
+            }
         }
     }
 }
 
 /** The card's column on the page: the dialog's width, so the page and the sheet read alike. */
 private val PAGE_COLUMN_MAX: Dp = 440.dp
+
+/** Below this window height the page drops its picture and widens its column so the button shows without a scroll. */
+private val COMPACT_BELOW: Dp = 480.dp
+private val COMPACT_COLUMN_MAX: Dp = 640.dp

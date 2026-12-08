@@ -180,18 +180,22 @@ internal fun SponsorLayer(host: SponsorHost, tv: Boolean = false) {
         val onSponsor = { notch: SponsorNotch -> sponsor(context, host, ask.place, notch) }
         val onCoffee = { coffee(context, host, ask.place) }
         val onGithub = { github(context, host, ask.place) }
-        if (ask.place == SponsorPlace.Setup) {
-            // The first run's card (owner, 2026-12-08): a page of its own, the whole window, on every
-            // form factor. Back walks one step back and, from the first step, is Maybe later.
+        if (ask.page) {
+            // The first run's card and the reminder ladder's asks (owner, 2026-12-08): a page of its own,
+            // the whole window, on every form factor, with no close and no Maybe later. Continue at 0
+            // and every Back from its first step put it off (the ladder goes on); Back from the list
+            // of ways returns to the slider. The app never traps Back.
             SponsorPage(
                 way = way,
                 step = ask.step,
                 onStep = host::go,
                 onSponsor = onSponsor,
                 onCoffee = onCoffee,
-                onClose = host::putOff,
+                onContinue = host::putOff,
                 onBack = host::backOrPutOff,
                 onGithub = onGithub,
+                index = ask.index,
+                onPick = host::pick,
                 busy = ui.busy,
                 note = playNote(ui, s),
                 art = painterResource(R.drawable.clay_sponsor),
