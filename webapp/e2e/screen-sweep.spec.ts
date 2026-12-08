@@ -171,6 +171,8 @@ async function faults(page: Page, atEnd: boolean): Promise<string[]> {
         const bars = all.filter((el) => {
             const st = getComputedStyle(el)
             if (st.position !== 'fixed' && st.position !== 'sticky') return false
+            // An open dialog or menu (the account sheet) covers the page on purpose: that is a modal, not a bar hiding a control.
+            if (el.matches('dialog, [role=dialog], [role=menu], .you-sheet, .you-menu')) return false
             const r = el.getBoundingClientRect()
             if (r.width < innerWidth * 0.2 || r.height < 24 || st.pointerEvents === 'none') return false
             return r.bottom > innerHeight - 140 || r.top < 140
@@ -190,8 +192,9 @@ async function faults(page: Page, atEnd: boolean): Promise<string[]> {
             const barRect = cover?.getBoundingClientRect()
             const barAtTop = barRect ? barRect.top < innerHeight / 2 : false
             // A bar at the foot hides nothing once the page is at its end; a bar at the top hides nothing once the page is
-            // scrolled (that is what it is for), but at the top of the page nothing may start under it.
-            if (cover && (atEnd ? !barAtTop : barAtTop)) out.push(`UNDER-BAR ${label(el)} under ${label(cover)}`)
+            // scrolled (that is what it is for: the TV's first card takes the remote and scrolls Home's head under the bar), but at
+            // the top of the page nothing may start under it.
+            if (cover && (atEnd ? !barAtTop : barAtTop && scrollY < 4)) out.push(`UNDER-BAR ${label(el)} under ${label(cover)}`)
         }
         // 6. A chosen place's glyph must be drawn: History's went blank (no filled form to hand over to) and Chats drew two
         // dashes (the lines filled, the bubble cut away): the filled form covers most of the outline, or the outline stays.
