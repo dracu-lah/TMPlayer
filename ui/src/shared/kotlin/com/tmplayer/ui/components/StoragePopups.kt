@@ -229,8 +229,10 @@ private fun FloatingPanel(modifier: Modifier, asSheet: Boolean, onClose: () -> U
                 // A computer has no swipe or Back: a small X is the plain dismiss beside Esc and a click outside.
                 if (deviceForm() == DeviceForm.Desktop) {
                     val s = LocalStrings.current
-                    IconButton(onClick = onClose, modifier = Modifier.align(Alignment.TopEnd).padding(4.dp)) {
-                        Icon(TmIcons.Close, contentDescription = s.commonClose, tint = Tone.muted, modifier = Modifier.size(20.dp))
+                    IconTip(s.commonClose, Modifier.align(Alignment.TopEnd).padding(4.dp)) {
+                        IconButton(onClick = onClose) {
+                            Icon(TmIcons.Close, contentDescription = s.commonClose, tint = Tone.muted, modifier = Modifier.size(20.dp))
+                        }
                     }
                 }
             }
