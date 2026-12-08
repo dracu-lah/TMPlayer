@@ -99,12 +99,12 @@ class PreviewFramesTest {
     fun `our own storyboard fills the playing slot first, then outward, only where the bytes are here`() {
         val downloaded = 100_000L..300_000L
         val covered: (Long) -> Boolean = { it in downloaded }
-        assertEquals(150_000L, PreviewFrames.nextBuildSlot(155_000, 600_000, emptySet(), covered))
-        assertEquals(160_000L, PreviewFrames.nextBuildSlot(155_000, 600_000, setOf(150_000L), covered))
-        assertEquals(140_000L, PreviewFrames.nextBuildSlot(155_000, 600_000, setOf(150_000L, 160_000L), covered))
+        assertEquals(150_000L, PreviewFrames.nextBuildSlot(155_000, 600_000, emptySet(), covered = covered))
+        assertEquals(160_000L, PreviewFrames.nextBuildSlot(155_000, 600_000, setOf(150_000L), covered = covered))
+        assertEquals(140_000L, PreviewFrames.nextBuildSlot(155_000, 600_000, setOf(150_000L, 160_000L), covered = covered))
         // Every downloaded slot made: nothing more, never a slot whose bytes are not here.
         val all = (100_000L..300_000L step 10_000L).toSet()
-        assertNull(PreviewFrames.nextBuildSlot(155_000, 600_000, all, covered))
+        assertNull(PreviewFrames.nextBuildSlot(155_000, 600_000, all, covered = covered))
         // One frame about every ten seconds.
         assertEquals(21, all.size)
     }
@@ -161,5 +161,110 @@ class PreviewFramesTest {
         assertTrue(PreviewFrames.mayKeepOnDisk(true))
         assertFalse("protected", PreviewFrames.mayKeepOnDisk(false))
         assertFalse("not checked yet", PreviewFrames.mayKeepOnDisk(null))
+    }
+
+    // ---- owner 2026-12-08: the nearest real frame, whenever there is one ----------------------
+
+    @Test
+    fun `the nearest pick over an empty ring, one frame and many`() {
+        // Empty: no frame, the time alone (the one case the card may show only the time).
+        assertNull(PreviewFrames.pick(40_000, emptyList()))
+        assertEquals(PreviewFace.TimeOnly, PreviewFrames.face(PreviewFrames.pick(40_000, emptyList())))
+        // One frame, however far: it is the nearest, dimmed, wherever the finger is.
+        for (at in listOf(0L, 9_999L, 10_000L, 40_000L, 5_000_000L)) {
+            val one = PreviewFrames.pick(at, listOf(0L))
+            assertEquals("at $at", 0L, one?.atMs)
+            assertEquals("at $at", if (at < 10_000) PreviewFace.Exact else PreviewFace.Nearest, PreviewFrames.face(one))
+        }
+        // Many: the closest wins, an earlier one on a tie, a frame of the moment over all.
+        val many = listOf(0L, 10_000L, 20_000L, 120_000L, 500_000L)
+        assertEquals(PreviewFrames.Held(120_000, exact = false), PreviewFrames.pick(100_000, many))
+        assertEquals(PreviewFrames.Held(20_000, exact = false), PreviewFrames.pick(60_000, many))
+        assertEquals(PreviewFrames.Held(500_000, exact = true), PreviewFrames.pick(505_000, many))
+        // A garbage entry in the held set never wins.
+        assertEquals(PreviewFrames.Held(10_000, exact = true), PreviewFrames.pick(12_000, listOf(-5L, 10_000L)))
+        assertNull(PreviewFrames.pick(12_000, listOf(-5L, -1L)))
+    }
+
+    @Test
+    fun `the card has three states and no other`() {
+        assertEquals(PreviewFace.Exact, PreviewFrames.face(PreviewFrames.Held(0, exact = true)))
+        assertEquals(PreviewFace.Nearest, PreviewFrames.face(PreviewFrames.Held(0, exact = false)))
+        assertEquals(PreviewFace.TimeOnly, PreviewFrames.face(null))
+        // A storyboard with nothing and our own frame: the own one is shown (nearest), not the time alone.
+        val own = PreviewFrames.Held(0, exact = false)
+        assertEquals(own, PreviewFrames.better(50_000, null, own))
+        assertEquals(own, PreviewFrames.better(50_000, own, null))
+    }
+
+    @Test
+    fun `a whole file on this device is walked from end to end, a streamed one only ten minutes either way`() {
+        val duration = 7_200_000L
+        // Nothing near the playing slot is missing: the walk reaches the far end of a whole file.
+        val have = (0L..duration step 10_000L).filter { it in (3_000_000L..4_200_000L) }.toSet()
+        assertNull(PreviewFrames.nextBuildSlot(3_600_000, duration, have, covered = { true }))
+        assertEquals(4_210_000L, PreviewFrames.nextBuildSlot(3_600_000, duration, have, covered = { true }, whole = true))
+        // The far slots are asked in a bounded time and never outside the video.
+        val asked = mutableListOf<Long>()
+        assertNull(PreviewFrames.nextBuildSlot(0, duration, (0L until duration step 10_000L).toSet(), covered = { asked += it; true }, whole = true))
+        assertTrue(asked.isEmpty())
+        assertEquals(0L, PreviewFrames.nextBuildSlot(0, duration, emptySet(), covered = { true }, whole = true))
+        assertEquals(7_190_000L, PreviewFrames.nextBuildSlot(Long.MAX_VALUE, duration, emptySet(), covered = { true }, whole = true))
+        // A garbage length is still refused for a whole file.
+        assertNull(PreviewFrames.nextBuildSlot(0, Long.MAX_VALUE, emptySet(), covered = { true }, whole = true))
+    }
+
+    @Test
+    fun `the first frame is made at once, then every three seconds, a seek lands a frame fast`() {
+        val clock = PreviewBuildClock()
+        // The first frame rendered: due right away.
+        assertTrue(clock.due(0))
+        // A look that made nothing (bytes not here, a file that would not open yet) is repeated every second.
+        clock.tried(0, made = false)
+        assertFalse(clock.due(500))
+        assertTrue(clock.due(PreviewFrames.EARLY_EVERY_MS))
+        clock.tried(1_000, made = true)
+        // Frame made: about every three seconds from then.
+        assertFalse(clock.due(3_999))
+        assertTrue(clock.due(4_000))
+        clock.tried(4_000, made = true)
+        // A seek lands: due at once, and until a frame of the place is made.
+        clock.seeked(5_000)
+        assertTrue(clock.due(5_001))
+        clock.tried(5_001, made = false)
+        assertTrue(clock.due(5_100))
+        clock.tried(5_100, made = true)
+        assertFalse(clock.due(5_200))
+        // A seek whose bytes never arrive stops asking after the window.
+        clock.seeked(10_000)
+        clock.tried(10_000, made = false)
+        assertTrue(clock.due(10_100))
+        clock.tried(10_000 + PreviewFrames.SEEK_WINDOW_MS + 1, made = false)
+        assertFalse(clock.due(10_000 + PreviewFrames.SEEK_WINDOW_MS + 2))
+    }
+
+    @Test
+    fun `the first look after the first video frame renders is due even when an earlier one failed`() {
+        val clock = PreviewBuildClock()
+        clock.tried(0, made = false)
+        assertFalse(clock.due(10))
+        clock.rendered()
+        assertTrue(clock.due(10))
+        assertFalse(clock.hasAny)
+        clock.noteMade()
+        assertTrue(clock.hasAny)
+    }
+
+    @Test
+    fun `a frame is made at the video's shape inside 320 by 180, never larger than the video`() {
+        assertEquals(320 to 180, PreviewFrames.frameSize(1920, 1080))
+        assertEquals(180 to 180, PreviewFrames.frameSize(1080, 1080))
+        assertEquals(180, PreviewFrames.frameSize(1080, 1944)!!.second)
+        assertTrue(PreviewFrames.frameSize(1080, 1944)!!.first in 99..100)
+        assertEquals(160 to 90, PreviewFrames.frameSize(160, 90))
+        assertNull(PreviewFrames.frameSize(0, 1080))
+        assertNull(PreviewFrames.frameSize(1920, -1))
+        val (w, h) = PreviewFrames.frameSize(1, 100_000)!!
+        assertTrue(w >= 1 && h in 1..180)
     }
 }
