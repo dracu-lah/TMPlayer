@@ -25,6 +25,7 @@ enum class NameDiagnosis {
             val letters = title.count { it.isLetter() }
             // Punctuation and symbols are no title.
             if (title.none { it.isLetterOrDigit() }) return NoTitle
+            if (MediaText.isGenericTitleWord(title, name.year)) return NoTitle
             return when {
                 // Nothing but a number and a stray letter ("1080p"): a release word that was taken for the title.
                 title.isEmpty() || (letters <= 1 && title.any { it.isDigit() }) -> NoTitle

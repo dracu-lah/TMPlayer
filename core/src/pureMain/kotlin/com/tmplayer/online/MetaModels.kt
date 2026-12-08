@@ -100,6 +100,8 @@ data class MetaQuery(
             // A post's id ("AQN4kJ2x...") or a caption cut into a title is no film: asking TMDB about it
             // costs a call and can come back with some other video's poster.
             if (title.split(' ').any { looksLikeAnId(it) } || (year == null && words.size >= SENTENCE_WORDS)) return false
+            // "video.mp4": the name a phone or a messenger gave a file, not a film called Video.
+            if (MediaText.isGenericTitleWord(title, year)) return false
             if (words.any { WORDY.containsMatchIn(it) && it !in TAG_WORDS }) return true
             return year != null && words.size == 1 && words[0].all { it.isDigit() }
         }

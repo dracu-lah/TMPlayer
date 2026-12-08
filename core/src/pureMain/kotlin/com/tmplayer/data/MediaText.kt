@@ -210,6 +210,16 @@ object MediaText {
     private const val MIN_ID_LENGTH = 11
 
     /**
+     * Whether [title] is one of the words a phone, a messenger or a downloader names a file by
+     * ("video.mp4", "clip", "recording"): a name of no video, so no poster is asked for it. Only
+     * such a bare word, and only with no year: "Clip (2019)" still names a film.
+     */
+    fun isGenericTitleWord(title: String, year: Int?): Boolean =
+        year == null && title.trim().lowercase() in GENERIC_TITLE_WORDS
+
+    private val GENERIC_TITLE_WORDS = setOf("video", "videos", "vid", "clip", "clips", "file", "files", "recording", "recordings", "download", "downloads", "media")
+
+    /**
      * The first line of the caption that is not the title already, for a second line under it.
      * Null when the caption has nothing more to say.
      */
@@ -327,8 +337,9 @@ object MediaText {
     private val INSTAGRAM_ID = Regex("""AQ[MNOP][A-Za-z0-9_-]{40,}""")
 
     private val GENERIC_NAMES = listOf(
-        // Camera rolls, Telegram's own saves and screen recorders: a prefix, then the date and time.
-        Regex("""(vid|img|mov|pxl|mvimg|video|movie|clip|file|document|telegram|tg|record|recording|screen[ _-]?record(ing)?|screenrecorder|wa)[ _-]*\d[\d _.:-]*(wa\d+)?([ _-]?\(\d+\))?"""),
+        // Camera rolls, Telegram's own saves and screen recorders: a prefix, then the date and time
+        // ("Screen Recording 2024-03-05 at 12.14.50 PM", as macOS and iOS write it).
+        Regex("""(vid|img|mov|pxl|mvimg|video|movie|clip|file|document|telegram|tg|record|recording|screen[ _-]?record(ing)?|screenrecorder|wa)[ _-]*\d[\d _.:-]*([ _]at[ _]\d[\d _.:-]*( ?[ap]m)?)?(wa\d+)?([ _-]?\(\d+\))?"""),
         // "video", "video (2)", "untitled".
         Regex("""(video|vid|movie|clip|file|untitled|new video)([ _-]*\(?\d+\)?)?"""),
         // A number and nothing else, or a date and time and nothing else.

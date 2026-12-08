@@ -54,7 +54,14 @@ object SameVideo {
         corrections: Map<String, VideoCorrection> = VideoCorrections.current,
         durationOf: (MediaItem) -> Int = statedLength,
     ): List<List<MediaItem>> {
-        val keyed = SplitPieces.join(items).map { item -> item to SeriesShelf.candidateKey(item, corrections) }
+        val joined = SplitPieces.join(items)
+        // A name Telegram cut before its year is the video its full-named sibling in the chat is.
+        val cutSiblings = SeriesShelf.cutSiblingKeys(
+            joined,
+            eligible = { corrections[it.id]?.separate != true },
+            keyOf = { SeriesShelf.candidateKey(it, corrections) },
+        )
+        val keyed = joined.map { item -> item to (cutSiblings[item.id] ?: SeriesShelf.candidateKey(item, corrections)) }
         val byKey = keyed.filter { it.second != null }.groupBy({ it.second!! }, { it.first })
         val groupOf = HashMap<String, List<MediaItem>>()
         for ((key, files) in byKey) {

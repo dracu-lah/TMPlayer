@@ -1060,10 +1060,30 @@ object MediaName {
 
     private fun clean(raw: String): String =
         // An unterminated "(" is what is left when the title is cut at a bracketed year.
-        collapsedSpaces(trimmedOutside(raw))
+        collapsedSpaces(withoutCutBracket(trimmedOutside(raw)))
             // A leading star is decoration ("*SAW X"); a leading # can be a real title ("#Alive") and stays.
             .trimStart { it == '*' || it.isWhitespace() }
             .trim()
+
+    /**
+     * [text] without a bracket opened at its very end and never closed, holding at most a cut year:
+     * "Night Lantern (20", "Night Lantern [2", "Night Lantern (". Telegram cuts a file name at 64
+     * characters, and a cut inside "(2019)" leaves exactly this behind, which no title has and which
+     * made a poster search for "Night Lantern (20" find nothing. A bracket with words in it
+     * ("Hum Tum (Bob") or a partner later ("Hum Tum (Bobby)") is left alone.
+     */
+    private fun withoutCutBracket(text: String): String {
+        val open = text.lastIndexOfAny(OPENING)
+        if (open < 0) return text
+        // Only a short run of digits may follow: a cut year, not a word.
+        for (i in open + 1 until text.length) if (!text[i].isDigit() || i - open > CUT_YEAR_DIGITS) return text
+        return text.substring(0, open).trimEnd { it.isWhitespace() || it in TRIM_CHARS }
+    }
+
+    private val OPENING = charArrayOf('(', '[', '{')
+
+    /** The most digits of a year a cut leaves in an open bracket: "(2019" is whole enough to read, "(201" is not. */
+    private const val CUT_YEAR_DIGITS = 4
 
     /**
      * [raw] without the separators and brackets at its ends, except a bracket that has its partner
