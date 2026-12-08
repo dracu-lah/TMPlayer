@@ -99,7 +99,7 @@ filekit = "0.17.1"
 # here needs new pins there: the natives must be the build this API was made with. 152.0.6 never
 # finished starting Chromium on Fedora 43 under sway (2026-11-17); 146.0.10 starts there.
 # docs/BUILDING.md, "In-app trailers", says how to check a newer one.
-jcefmaven = "146.0.10"
+jcefmaven = "152.0.6"
 # dbus-java logs through SLF4J; with no provider every start prints a warning. Nothing to log to.
 slf4j = "2.0.20"
 # Casting to a Chromecast or Google TV from the phone (CP73): Google's Cast framework and the
