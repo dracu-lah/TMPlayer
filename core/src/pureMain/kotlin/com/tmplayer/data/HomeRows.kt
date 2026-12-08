@@ -179,11 +179,12 @@ object HomeRows {
     const val CHOSEN_WAIT = 8
 
     /**
-     * Tiles one chat may put in the Recently added row while other chats have videos too, so a
-     * chat that posted a season at once does not fill the row (HX66). When fewer chats than that
-     * have videos the row is still filled from the newest left over. See all is not capped.
+     * Tiles one chat may put in the Recently added row. Not capped (owner, 2026-12-08): the row is the
+     * newest [LIMIT] across the chosen chats, so it matches what each chat shows (it was 3 per chat
+     * in HX66, which read as old videos between new ones when a chat posted a season at once).
+     * See all is not capped either.
      */
-    const val RECENT_PER_CHAT = 3
+    const val RECENT_PER_CHAT = LIMIT
 
     /** Starred chats it takes for Recently added: one alone already has a row of its own. */
     const val RECENT_MIN_STARRED = 2

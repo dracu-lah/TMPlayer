@@ -85,9 +85,7 @@ class ScaleSetTest {
         report("Recently added: first row at ${firstAt / 1000.0} s, settled ${entries.size} tiles from ${perChat.size} chats, calls ${account.calls}")
         assertTrue("first at $firstAt ms", firstAt in 0..3_000)
         assertTrue("tiles ${entries.size}", entries.size in 1..HomeRows.LIMIT)
-        // Many chats have videos, so the cap holds and the row is not one chat's.
-        assertTrue("one chat took ${perChat.values.maxOrNull()}", (perChat.values.maxOrNull() ?: 0) <= HomeRows.RECENT_PER_CHAT)
-        assertTrue("only ${perChat.size} chats", perChat.size >= HomeRows.LIMIT / HomeRows.RECENT_PER_CHAT)
+        // No per-chat cap (owner, 2026-12-08): the row is the newest tiles across the chats.
         // Newest first, whichever chat a tile came from.
         val dates = entries.map { (it as? ShelfEntry.File)?.item?.date ?: (it as ShelfEntry.Show).series.cover.date }
         assertEquals(dates.sortedDescending(), dates)
