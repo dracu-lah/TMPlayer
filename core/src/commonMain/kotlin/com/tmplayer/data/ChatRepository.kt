@@ -483,16 +483,27 @@ class ChatRepository(private val td: TdlClient) {
      * 1 GB television. Videos sent as files come in through the document search and are screened
      * by name like everywhere else. Each chat's "restrict saving content" is read from TDLib's
      * memory, as [mediaPage] does for one chat.
+     *
+     * [settled] lists only what both searches were read back past ([RecentHorizon]): the order Home
+     * draws chosen chats from. Without it the row that picks Home's own chats keeps every message
+     * either search found, which is all it needs to see which chats are busy.
      */
-    suspend fun recentMedia(limit: Int = RECENT_LIMIT): List<MediaItem> = withContext(Dispatchers.IO) {
+    suspend fun recentMedia(limit: Int = RECENT_LIMIT, settled: Boolean = false): List<MediaItem> = withContext(Dispatchers.IO) {
         coroutineScope {
             val filters = listOf(SearchMessagesFilterVideo(), SearchMessagesFilterDocument())
-            val found = filters.map { filter ->
-                async {
-                    td.searchMessages(ChatListMain(), "", "", limit, filter, null, 0, 0)
-                        .valueOrNull?.messages?.toList().orEmpty()
-                }
-            }.flatMap { it.await() }
+            val answers = filters.map { filter ->
+                async { td.searchMessages(ChatListMain(), "", "", limit, filter, null, 0, 0).valueOrNull }
+            }.map { it.await() }
+            val lists = answers.map { it?.messages?.toList().orEmpty() }
+            // The two answers reach back unevenly (forty videos of a busy account are the last hour,
+            // forty documents last week): with [settled] only what both were read back past is listed
+            // ([RecentHorizon]), so a chat's old documents never stand above its newer videos.
+            val horizon = if (settled) {
+                RecentHorizon.horizon(answers.mapIndexed { i, answer -> RecentHorizon.Answer(lists[i].map { it.date }, answer?.nextOffset?.isNotEmpty() == true) })
+            } else {
+                null
+            }
+            val found = lists.flatten().filter { RecentHorizon.settled(it.date, horizon) }
             // The kids lock (CP57) and the added chats (HX27): Telegram searches the whole account,
             // so the chats the gate leaves out are dropped here, before any of them costs a
             // getChat. Beware that this is a post-filter over ONE global search: a viewer with few
