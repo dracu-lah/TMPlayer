@@ -75,7 +75,7 @@ object LanHttp {
         } else {
             80
         }
-        val octets = IPV4.matchEntire(hostPart)?.groupValues?.drop(1)?.map { it.toInt() } ?: return null
+        val octets = IPV4.matchEntire(hostPart)?.groupValues?.drop(1)?.map { it.toIntOrNull() ?: return null } ?: return null
         if (octets.any { it > 255 }) return null
         val address = runCatching { InetAddress.getByAddress(ByteArray(4) { octets[it].toByte() }) as? Inet4Address }.getOrNull() ?: return null
         if (address.isAnyLocalAddress || address.isMulticastAddress || !CastServer.isLocalNetwork(address)) return null
