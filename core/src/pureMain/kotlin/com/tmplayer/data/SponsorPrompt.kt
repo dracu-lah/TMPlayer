@@ -82,7 +82,7 @@ data class SponsorState(
     val supporter: Boolean = false,
     /** The old three card ladder ran to its end: "we will not ask again". */
     val ladderDone: Boolean = false,
-    /** Set by the setup step: no other place asks before this (day 3 of use). */
+    /** Set at the end of a fresh sign in's first run: no other place asks before this (day 3 of use). */
     val armedAt: Long = 0L,
     /** When the badge was earned, or 0. */
     val supporterSince: Long = 0L,
@@ -124,8 +124,11 @@ object SponsorPrompt {
     /** Between two asks, whatever the place and whatever the answer. */
     const val SHOWN_GAP_DAYS = 7
 
-    /** The setup step only moves the first ask to this day of use. */
+    /** A fresh sign in moves the first ask to this day of use (it was the setup page's job, now the first run's end). */
     const val SETUP_FIRST_ASK_DAY = 3
+
+    /** The first ask of a fresh sign in comes no earlier than this, [SETUP_FIRST_ASK_DAY] days after [now]. */
+    fun firstAskAt(now: Long): Long = plus(now, SETUP_FIRST_ASK_DAY * DAY_MS)
 
     /** How long "Undo" is offered after a decline. */
     const val UNDO_MS = 10_000L
@@ -203,7 +206,7 @@ object SponsorPrompt {
     fun shown(state: SponsorState, place: SponsorPlace, now: Long): SponsorState {
         val counted = state.copy(places = bump(state, place) { it.copy(shown = it.shown + 1) })
         return when (place) {
-            SponsorPlace.Setup -> counted.copy(armedAt = maxOf(counted.armedAt, plus(now, SETUP_FIRST_ASK_DAY * DAY_MS)))
+            SponsorPlace.Setup -> counted.copy(armedAt = maxOf(counted.armedAt, firstAskAt(now)))
             SponsorPlace.Settings, SponsorPlace.Thanks -> counted
             else -> counted.copy(snoozedUntil = maxOf(counted.snoozedUntil, plus(now, SHOWN_GAP_DAYS * DAY_MS)))
         }

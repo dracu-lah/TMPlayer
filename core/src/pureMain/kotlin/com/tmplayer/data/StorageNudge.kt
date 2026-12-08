@@ -85,17 +85,17 @@ object StorageNudge {
         val locked: Boolean = false,
         /** The kids lock is in force: a child is not asked to change storage. */
         val kidsLock: Boolean = false,
-        /** The first run's steps (notifications, support) are still to be shown. */
-        val firstRunSteps: Boolean = false,
+        /** A first use ask (the notification question, the TV home screen question) is up: one prompt per moment. */
+        val firstUseAsk: Boolean = false,
         /** Another window or sheet is up: an update, the language card, the crash question, What's new, the support window, a room prompt. */
         val anotherWindow: Boolean = false,
         /** Not a list page the person is browsing (a chat, Settings, Downloads and the like). */
         val offPage: Boolean = false,
     )
 
-    /** A popup may come only when nothing in [c] says to wait. Never over the player, a lock, the kids lock, the first run or another window. */
+    /** A popup may come only when nothing in [c] says to wait. Never over the player, a lock, the kids lock, a first use ask or another window. */
     fun mayAsk(c: Surroundings): Boolean =
-        !c.notSettled && !c.playing && !c.locked && !c.kidsLock && !c.firstRunSteps && !c.anotherWindow && !c.offPage
+        !c.notSettled && !c.playing && !c.locked && !c.kidsLock && !c.firstUseAsk && !c.anotherWindow && !c.offPage
 
     // ---- the migration popup ------------------------------------------------------------------
 

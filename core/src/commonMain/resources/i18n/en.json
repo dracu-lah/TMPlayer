@@ -2039,6 +2039,7 @@
   },
   "notify": {
     "action_not_now": "Not now",
+    "ask_why": "Allow notifications to get a notice when downloads finish",
     "blocked": "Notifications are off for TMPlayer in the system settings.",
     "blocked_card_line": "Progress shows here only: notifications are off",
     "cache_over_body": "{size} of videos you played is kept on this device. Free up space to give it back.",
@@ -2062,6 +2063,7 @@
     "channel_playback_description": "The video you left playing, with play, pause and seek controls",
     "channel_updates": "Updates",
     "channel_updates_description": "When a new version of TMPlayer is ready, while the app is closed",
+    "denied_route": "Notifications are off. You can turn them on in Settings, Notifications.",
     "download_done_private": "A download finished",
     "download_failed_private": "A download did not finish",
     "downloaded": "Downloaded. It is in Downloads and plays without a connection.",
@@ -2110,7 +2112,12 @@
     "updated_body": "Tap to open it.",
     "updated_title": "TMPlayer updated to {version}",
     "waiting": "{count, plural, one {# waiting} other {# waiting}}",
-    "waiting_to_start": "Waiting to start"
+    "waiting_to_start": "Waiting to start",
+    "watch_next_ask_body": "The videos you are partway through would show on the TV home screen.",
+    "watch_next_ask_detail": "Their titles are visible to anyone in the room. You can turn this off any time in Settings.",
+    "watch_next_ask_no": "Not now",
+    "watch_next_ask_title": "Show Continue watching on the TV home screen?",
+    "watch_next_ask_yes": "Yes"
   },
   "onboarding": {
     "engine_body": "The player decodes your videos. You can change this any time in Settings, Playback.",

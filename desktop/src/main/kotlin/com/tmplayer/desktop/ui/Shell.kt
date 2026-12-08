@@ -699,48 +699,12 @@ private fun Browse(state: ShellState, player: PlayerContent) {
                 )
             }
         }
-        // The first run's support step (the desktop has no notification step: the system handles
-        // those), once after the chats question, with Skip, before Home. Never armed for an update.
-        val onboarding by state.settings.onboardingSteps.collectAsState(initial = com.tmplayer.data.OnboardingSteps.State())
-        // The sponsor page (S4a) waits for the kids lock and the profile's PIN to be read, and is left
-        // out under either.
-        val sponsor = com.tmplayer.ui.sponsor.LocalSponsor.current
-        val supportStep = !setupPending && !gateUp && tour != com.tmplayer.data.SettingsStore.TourState.Pending &&
-            com.tmplayer.data.OnboardingSteps.next(
-                onboarding,
-                com.tmplayer.data.OnboardingSteps.Inputs(
-                    supportOffered = SupportReminder.asking && (sponsor == null || !sponsor.gatesRead || sponsor.available),
-                ),
-            ) == com.tmplayer.data.OnboardingSteps.Step.Support
-        if (supportStep) {
-            val stepScope = rememberCoroutineScope()
-            val mark: (com.tmplayer.data.OnboardingSteps.Outcome) -> Unit = { outcome ->
-                stepScope.launch {
-                    val _ = runCatching { state.settings.markOnboardingStep(com.tmplayer.data.OnboardingSteps.Step.Support, outcome) }
-                }
-            }
-            CoverWindowControls()
-            Surface(Modifier.fillMaxSize().windowDrag(), color = Tone.background) {
-                if (sponsor != null) {
-                    // Nothing until the locks are read; the sheet as a page once they are.
-                    if (sponsor.gatesRead) DesktopSponsorSetup(sponsor, onEnd = mark)
-                } else {
-                    com.tmplayer.ui.onboarding.SupportStepScreen(
-                        onOpenPage = {
-                            com.tmplayer.desktop.os.OpenExternal.browse(com.tmplayer.ui.about.About.supportUrl(com.tmplayer.ui.onboarding.SOURCE))
-                            mark(com.tmplayer.data.OnboardingSteps.Outcome.Opened)
-                        },
-                        onSkip = { mark(com.tmplayer.data.OnboardingSteps.Outcome.Skipped) },
-                    )
-                }
-            }
-        }
         if (SupportReminder.asking && !setupPending && !gateUp) {
             SupportAskHost(state)
         }
         // The storage popups (StorageNudge): popups only, once after an update for an install that never chose
         // Stream, and "Make room" when the copies pass the drive's limit. Never over the player, the lock,
-        // the kids lock, the setup, the tour, the first run's step or another window.
+        // the kids lock, the setup, the tour or another window.
         run {
             val lockNow by state.settings.appLock.collectAsState(initial = null)
             val unlockedNow by com.tmplayer.data.AppLockSession.unlocked.collectAsState()
@@ -754,7 +718,6 @@ private fun Browse(state: ShellState, player: PlayerContent) {
                     playing = state.playerUp,
                     locked = lockNow?.let { it.onOpen && !unlockedNow } ?: true,
                     kidsLock = kidsChats != null,
-                    firstRunSteps = supportStep,
                     anotherWindow = state.updatePopup || state.supportUp || lowStorageAsking != null || state.transientLayerOpen ||
                         state.shortcutsOpen || state.nowPlaying != null ||
                         crashAsking || conflictAsking != null,
@@ -844,7 +807,8 @@ private fun SetupOverlay(
         com.tmplayer.ui.onboarding.SetupFlowEffects(state.settings, flow, replay)
         when (flow) {
             com.tmplayer.data.SetupFlow.Next.Choose -> {
-                val model = rememberViewModel(Unit) { com.tmplayer.ui.browse.newAddChatsViewModel(state.settings) }
+                // The first question ticks the chats with the most videos; a replay from Settings does not.
+                val model = rememberViewModel(Unit) { com.tmplayer.ui.browse.newAddChatsViewModel(state.settings, preTickRecommended = !replay) }
                 com.tmplayer.ui.browse.AddChatsFed(
                     settings = state.settings,
                     chatsViewModel = chats,

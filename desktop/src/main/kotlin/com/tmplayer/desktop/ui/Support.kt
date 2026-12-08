@@ -76,7 +76,6 @@ import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.input.key.type
 import androidx.compose.ui.platform.LocalWindowInfo
 import com.tmplayer.data.ChatGate
-import com.tmplayer.data.OnboardingSteps
 import com.tmplayer.ui.about.SponsorSheet
 import com.tmplayer.ui.theme.Tone
 import com.tmplayer.data.DeviceForm
@@ -349,77 +348,6 @@ internal fun DesktopSponsorLayer(host: SponsorHost, settings: SettingsStore) {
             medalArt = clayPainter(ClayPicture.Medal),
             form = DeviceForm.Desktop,
         )
-    }
-}
-
-/**
- * The first run's sponsor page on the desktop (place 1), after the chats question: the same sheet
- * as every other place, as a page, with the line that says where to find it again. It never takes
- * the shared clock ([SponsorHost.claimSetup] only moves the first ask to day 3 of use). Esc and
- * Continue at nothing end it as skipped; Remind me and Don't ask again mean what they say; Sponsor
- * (the code for a phone) and Buy Me a Coffee (the browser) end it as opened.
- */
-@Composable
-internal fun DesktopSponsorSetup(host: SponsorHost, onEnd: (OnboardingSteps.Outcome) -> Unit) {
-    val way = host.way ?: return
-    val s = LocalStrings.current
-    val first = remember { FocusRequester() }
-    LaunchedEffect(Unit) { val _ = host.claimSetup() }
-    LaunchedEffect(Unit) {
-        withFrameNanos { }
-        withFrameNanos { }
-        val _ = runCatching { first.requestFocus() }
-    }
-    val skip = { onEnd(OnboardingSteps.Outcome.Skipped) }
-    Box(
-        Modifier
-            .fillMaxSize()
-            .onPreviewKeyEvent { event ->
-                (event.type == KeyEventType.KeyDown && event.key == Key.Escape).also { if (it) skip() }
-            },
-        contentAlignment = Alignment.Center,
-    ) {
-        Column(
-            Modifier
-                .widthIn(max = 820.dp)
-                .fillMaxWidth()
-                .verticalScroll(rememberScrollState())
-                .padding(horizontal = 32.dp, vertical = 32.dp),
-            verticalArrangement = Arrangement.spacedBy(16.dp),
-            horizontalAlignment = Alignment.CenterHorizontally,
-        ) {
-            SponsorSheet(
-                way = way,
-                onSponsor = { notch ->
-                    val link = if (SupportReminder.links && notch.amount > 0) SponsorPrompt.upiLink(About.UPI_LINK, notch.amount) else null
-                    if (link != null) {
-                        host.showScan(SponsorScan(link, notch.label, SponsorPlace.Setup))
-                        onEnd(OnboardingSteps.Outcome.Opened)
-                    }
-                },
-                onCoffee = {
-                    if (SupportReminder.links) {
-                        host.tapped(SponsorPlace.Setup)
-                        OpenExternal.browse(About.COFFEE)
-                        host.linkedOut()
-                        onEnd(OnboardingSteps.Outcome.Opened)
-                    }
-                },
-                onRemind = {
-                    host.remindLater(SponsorPlace.Setup)
-                    skip()
-                },
-                onNever = {
-                    host.never(SponsorPlace.Setup)
-                    skip()
-                },
-                onClose = skip,
-                art = clayPainter(ClayPicture.Sponsor),
-                form = DeviceForm.Desktop,
-                firstFocus = first,
-            )
-            Text(s.supportPlaceSetupNote, style = MaterialTheme.typography.bodySmall, color = Tone.muted, textAlign = TextAlign.Center)
-        }
     }
 }
 

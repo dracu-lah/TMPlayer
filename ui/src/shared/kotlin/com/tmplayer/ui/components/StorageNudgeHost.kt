@@ -89,7 +89,7 @@ object StorageNudgeSession {
 
 /**
  * Draws the storage popups where the platform says they may come ([quiet]: nothing else is up, no
- * player, lock or first run step; see [StorageNudge.mayAsk]). It decides once the app has settled,
+ * player, lock or first use question; see [StorageNudge.mayAsk]). It decides once the app has settled,
  * on start and again when [refresh] changes (a download finished), and shows at most one popup per
  * run. A popup that is up while [quiet] turns false goes away without an answer and the next
  * start asks again. [onOpenReview] opens the Free up space review, already ticked as the review

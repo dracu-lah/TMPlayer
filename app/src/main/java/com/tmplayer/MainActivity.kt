@@ -1008,9 +1008,10 @@ private fun Root() {
     LaunchedEffect(Unit) { val _ = runCatching { settings.noteSupportFirstSeen(System.currentTimeMillis()) } }
     // Finished videos are counted here, in the process, so a watch counts even while a screen is
     // being rebuilt behind the player.
-    // The notification permission, asked for once, after the first video watched to the end: the
-    // notifications that are on from the start (new episodes, downloads, low storage, updates, the
-    // support ask) can only reach someone who has allowed them, and launch is the wrong moment.
+    // The notification permission is asked in context, once ([com.tmplayer.data.FirstUseAsks]): at the first
+    // download that starts, or at the first video watched to the end, whichever comes first, with one line
+    // on why. The notifications that are on from the start (new episodes, downloads, low storage, updates,
+    // the support ask) can only reach someone who has allowed them, and launch is the wrong moment.
     // The answer is read (WP-38): the "asked" mark is written when it comes, not before the question,
     // and the downloads' and Settings' asks go through the same launcher ([NotificationAsk]). The
     // registry takes it at composition, ahead of anything that can ask.
@@ -1026,20 +1027,8 @@ private fun Root() {
     LaunchedEffect(Unit) {
         SupportReminder.finished.collect { done ->
             val _ = runCatching { settings.noteSupportCompleted(done.key, done.at) }
-            if (
-                android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.TIRAMISU &&
-                !FormFactor.isTv(context) &&
-                !com.tmplayer.data.BackgroundChecks.canNotify(context)
-            ) {
-                // Once, and only where the system will still show its question: a refusal that
-                // Android treats as final is answered by the card in Settings, not by a silent launch.
-                // A Skip on the first run's notifications step is a no: nothing asks by itself after it.
-                val skippedInSetup = runCatching {
-                    settings.onboardingSteps.first().outcomes[com.tmplayer.data.OnboardingSteps.Step.Notifications] ==
-                        com.tmplayer.data.OnboardingSteps.Outcome.Skipped
-                }.getOrDefault(false)
-                if (!skippedInSetup && !com.tmplayer.data.NotificationAsk.asked(context)) com.tmplayer.data.NotificationAsk.request(context)
-            }
+            // The shell asks the first use questions once it is back on the list ([FirstUseAsks]).
+            com.tmplayer.data.FirstUseAsks.videoFinished(done.at)
         }
     }
 
@@ -1387,8 +1376,50 @@ private fun Root() {
     // Anything else up: the update, the language notice, the crash question, What's new, the
     // support page's own codes. The window waits for all of them.
     val sponsorUp = sponsor?.up == true
+    // A first use question (the notification permission, the TV home screen) is up: it goes first, so
+    // the sponsor prompt and the storage popups wait for it (one prompt per moment).
+    val firstUseUp by com.tmplayer.data.FirstUseAsks.upState.collectAsStateWithLifecycle()
+    val finishedAt by com.tmplayer.data.FirstUseAsks.finished.collectAsStateWithLifecycle()
+    var watchNextAsk by remember { mutableStateOf(false) }
     val otherWindowUp = showUpdate || languageNotice.language != null || crashAsking || whatsNew.showing || sponsorUp ||
-        com.tmplayer.ui.components.StorageNudgeSession.up
+        com.tmplayer.ui.components.StorageNudgeSession.up || firstUseUp
+    // The first finished video, once the shell is back on the list: the notification question (a phone,
+    // a tablet) or the TV home screen question (a television). It takes this moment, so the sponsor
+    // prompt that would have come with it does not (SupportReminder.takeMoment), and it goes before
+    // the sponsor effect below, which waits [SUPPORT_CARD_DELAY_MS].
+    LaunchedEffect(finishedAt, inShell, supportScreen, otherWindowUp) {
+        if (finishedAt == 0L || !inShell || !supportScreen || otherWindowUp) return@LaunchedEffect
+        delay(FIRST_USE_DELAY_MS)
+        if (com.tmplayer.data.FirstUseAsks.finished.value == 0L) return@LaunchedEffect
+        val tv = FormFactor.isTv(context)
+        val facts = com.tmplayer.data.FirstUseAsks.Facts(
+            moment = com.tmplayer.data.FirstUseAsks.Moment.VideoFinished,
+            tv = tv,
+            notificationsAskable = !tv && com.tmplayer.data.NotificationAsk.canAsk(context),
+            notificationsAsked = com.tmplayer.data.NotificationAsk.asked(context),
+            watchNextSupported = tv && com.tmplayer.data.DeviceQuirks.remote(context).watchNextSupported,
+            watchNextAsked = runCatching { settings.watchNextAskedNow() }.getOrDefault(true),
+            watchNextOn = runCatching { settings.watchNextNow() }.getOrDefault(true),
+            // Titles on the TV home screen are not offered under the kids lock or on a PIN profile; unknown counts as locked.
+            restricted = tv && (
+                runCatching { com.tmplayer.data.ChatGate.awaitReady() != null }.getOrDefault(true) ||
+                    runCatching { com.tmplayer.data.ProfileUnlock.activeHasPin().first() }.getOrDefault(true)
+                ),
+        )
+        ensureActive()
+        com.tmplayer.data.FirstUseAsks.finishedHandled()
+        val ask = com.tmplayer.data.FirstUseAsks.due(facts) ?: return@LaunchedEffect
+        // The moment is spoken for: no sponsor prompt rides on it.
+        val _ = SupportReminder.takeMoment(System.currentTimeMillis())
+        when (ask) {
+            com.tmplayer.data.FirstUseAsks.Ask.Notifications ->
+                com.tmplayer.data.NotificationAsk.requestOnce(context, s.notifyAskWhy, s.notifyDeniedRoute)
+            com.tmplayer.data.FirstUseAsks.Ask.WatchNext -> {
+                com.tmplayer.data.FirstUseAsks.watchNextUp(true)
+                watchNextAsk = true
+            }
+        }
+    }
     LaunchedEffect(supportMoment, supportOpenRequested, supportScreen, inShell, otherWindowUp, supportRung) {
         if (!inShell || !supportScreen || otherWindowUp || supportRung != 0) {
             return@LaunchedEffect
@@ -1457,7 +1488,7 @@ private fun Root() {
     val sponsorLine = com.tmplayer.ui.components.rememberActionToast()
     LaunchedEffect(downloadMoment, inShell, sponsor) {
         // Not on a television: a toast's button is no stop the remote reaches in time (place 6 is touch and desktop).
-        if (sponsor == null || downloadMoment == 0L || !inShell || FormFactor.isTv(context)) return@LaunchedEffect
+        if (sponsor == null || downloadMoment == 0L || !inShell || FormFactor.isTv(context) || com.tmplayer.data.FirstUseAsks.up) return@LaunchedEffect
         if (System.currentTimeMillis() - downloadMoment > SupportReminder.MOMENT_LIFETIME_MS) return@LaunchedEffect
         if (!com.tmplayer.data.SponsorMoments.take(downloadMoment)) return@LaunchedEffect
         if (sponsor.claimLine(com.tmplayer.data.SponsorPlace.Download)) {
@@ -2192,6 +2223,7 @@ private fun Root() {
                         onClose = { scope.launch { val _ = runCatching { settings.markSetupDone() } } },
                         required = com.tmplayer.data.SetupFlow.required(setupReplay),
                         onLeave = { activity?.finish() },
+                        preTickRecommended = !setupReplay,
                     )
                 }
                 com.tmplayer.data.SetupFlow.Next.Offline -> com.tmplayer.ui.browse.SetupOffline()
@@ -2216,19 +2248,6 @@ private fun Root() {
                 required = true,
                 onLeave = { activity?.finish() },
             )
-            return@Box
-        }
-
-        // The first run's optional steps, after the chats question and before Home: notifications
-        // (Android 13 or later, a phone or tablet) and supporting TMPlayer. Each has a Skip, each is
-        // shown once, and none is armed for an install that was only updated. After the app lock,
-        // so nothing is drawn while the app is locked.
-        if (com.tmplayer.ui.onboarding.OnboardingStepsHost(
-                settings,
-                lockRead = appLock != null,
-                locked = appLock?.let { it.onOpen && !appUnlocked } ?: true,
-            )
-        ) {
             return@Box
         }
 
@@ -3004,7 +3023,7 @@ private fun Root() {
 
         // The storage popups (StorageNudge): "Stream videos to save space?" once after an update for an install that
         // never chose, and "Make room" when the copies pass the device's limit. Popups only. Composed here, after the
-        // lock, the setup, the chats question and the first run steps have returned, so none of them is ever under it;
+        // lock, the setup and the chats question have returned, so none of them is ever under it;
         // [storageQuiet] adds the player (another activity: not resumed), the kids lock, and every other window or sheet.
         // The support window waits for it through StorageNudgeSession.up, and it waits for the support window.
         val kidsChats by settings.kidsAllowedChats.collectAsStateWithLifecycle(initialValue = emptySet<Long>())
@@ -3013,12 +3032,33 @@ private fun Root() {
                 notSettled = !inShell || tourState == SettingsStore.TourState.Pending || SettingsStore.tipsDue(tourState),
                 locked = appLock?.let { it.onOpen && !appUnlocked } ?: true,
                 kidsLock = kidsChats != null,
+                // A first use question is up or its moment is still to be looked at: it goes first.
+                firstUseAsk = firstUseUp || finishedAt != 0L,
                 anotherWindow = showUpdate || languageNotice.language != null || pickingLanguage || crashPending ||
                     whatsNew.showing || supportRung != 0 || sponsorUp || roomPrompt != null ||
                     lowStorageAsk != null || newVideoOffer || changelogQr,
                 offPage = screen !is Screen.Chats,
             ),
         )
+        if (watchNextAsk) {
+            // A television, after the first finished video, once: Yes turns "Play next" on, Not now leaves it off. Neither is asked again.
+            val answerWatchNext: (Boolean) -> Unit = { yes ->
+                watchNextAsk = false
+                com.tmplayer.data.FirstUseAsks.watchNextUp(false)
+                scope.launch { val _ = runCatching { settings.answerWatchNextAsk(yes) } }
+            }
+            TvConfirm(
+                title = s.notifyWatchNextAskTitle,
+                message = s.notifyWatchNextAskBody,
+                detail = s.notifyWatchNextAskDetail,
+                confirmLabel = s.notifyWatchNextAskYes,
+                cancelLabel = s.notifyWatchNextAskNo,
+                destructive = false,
+                icon = com.tmplayer.ui.icons.TmIcons.History,
+                onConfirm = { answerWatchNext(true) },
+                onDismiss = { answerWatchNext(false) },
+            )
+        }
         val downloadsLanded by com.tmplayer.data.DownloadsLanded.count.collectAsStateWithLifecycle()
         com.tmplayer.ui.components.StorageNudgeHost(
             settings = settings,
@@ -3224,6 +3264,9 @@ private const val CONNECTING_SETTLE_MS = 2_500L
 
 /** How long the chat list is up before the support card may slide in. */
 private const val SUPPORT_CARD_DELAY_MS = 4_000L
+
+/** The first use questions wait this long after the list is back, so they come before the sponsor prompt's delay above. */
+private const val FIRST_USE_DELAY_MS = 1_200L
 
 /** How long the remote rests after coming back to Home before its stale rows are refreshed. */
 private const val RETURN_REFRESH_QUIET_MS = 3_000L
