@@ -1,0 +1,31 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>TV hero words</title>
+<style>
+  body { margin: 0; padding: 24px 16px; background: #0e0e12; color: #e8e8ee; font: 15px/1.5 system-ui, sans-serif; }
+  h1 { font-size: 22px; margin: 0 0 8px; }
+  p { max-width: 70ch; margin: 0 0 8px; color: #b8b8c2; }
+  .grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(360px, 1fr)); gap: 16px; margin-top: 16px; }
+  figure { margin: 0; }
+  figcaption { font-size: 13px; color: #9a9aa5; margin-top: 4px; }
+  img { width: 100%; height: auto; border: 1px solid #2a2a32; border-radius: 8px; display: block; background: #000; }
+</style>
+</head>
+<body>
+<h1>TV hero: words, buttons and the first row on one left edge</h1>
+<p>Rendered by TvHeroWordsTest at the hero's real geometry (top bar plus tvFeaturedHeight, the real Play and Details pills, the pager and a row heading under it).
+The description shows whole lines only and ends in an ellipsis on its last line; with no room, or no text, it is absent with no gap.</p>
+<div class="grid">
+  <figure><img src="tv-hero-1080p.png" alt="1080p"><figcaption>1080p, long description (two lines)</figcaption></figure>
+  <figure><img src="tv-hero-720p.png" alt="720p"><figcaption>720p, long description</figcaption></figure>
+  <figure><img src="tv-hero-short.png" alt="short"><figcaption>Short description (one line, no ellipsis)</figcaption></figure>
+  <figure><img src="tv-hero-none.png" alt="none"><figcaption>No description (no empty gap)</figcaption></figure>
+  <figure><img src="tv-hero-font-1_3.png" alt="font 1.3"><figcaption>Font 1.3</figcaption></figure>
+  <figure><img src="tv-hero-font-2_0.png" alt="font 2.0"><figcaption>Font 2.0 (whole lines dropped, never cut)</figcaption></figure>
+  <figure><img src="tv-hero-rtl.png" alt="RTL"><figcaption>Right to left</figcaption></figure>
+</div>
+</body>
+</html>
