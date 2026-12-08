@@ -14,21 +14,23 @@ import androidx.media3.common.VideoSize
 import androidx.media3.common.text.CueGroup
 import com.tmplayer.data.PlayerEngine
 
-// libVLC as an engine on iOS, in place of upstream's VlcEngine.kt, which is a Media3 SimpleBasePlayer
-// over libVLC's Java binding. iOS has no libVLC: the app's engines are AVPlayer and mpv (docs/IOS.md),
+// The native side engines (libVLC, the system's MediaPlayer, libmpv) as an engine on iOS, in place of
+// upstream's BackendEngine.kt (once VlcEngine.kt), which is a Media3 SimpleBasePlayer over an
+// EngineBackend. iOS has none of them: the app's engines are AVPlayer and mpv (docs/IOS.md),
 // VlcRuntime (the build without libVLC) never gives a backend and EngineAvailability never offers
 // VLC, so PlayerActivity never makes one. The class is here with upstream's names so the activity
 // compiles unchanged; it drives a backend straight through and its [player] is a player that holds no
 // video.
 
-/** libVLC as an [Engine] over a [VlcBackend]: never made on iOS, where no backend exists. */
-class VlcEngine(
-    private val backend: VlcBackend,
+/** A native engine as an [Engine] over an [EngineBackend]: never made on iOS, where no backend exists. */
+class BackendEngine(
+    private val backend: EngineBackend,
+    @Suppress("UNUSED_PARAMETER") looper: android.os.Looper = android.os.Looper.getMainLooper(),
+    override val kind: PlayerEngine = PlayerEngine.Vlc,
+    private val decoderName: String = "libVLC",
     private val onRelease: () -> Unit = {},
     private val onActive: (Boolean) -> Unit = {},
 ) : Engine {
-
-    override val kind: PlayerEngine get() = PlayerEngine.Vlc
 
     override val player: Player = NoVideoPlayer()
 
@@ -97,7 +99,7 @@ class VlcEngine(
         if (!released) backend.setDelays(audioMs * 1000, subtitleMs * 1000)
     }
 
-    override fun stats(): EngineStats = EngineStats(engine = kind, decoder = "libVLC", width = backend.videoWidth, height = backend.videoHeight)
+    override fun stats(): EngineStats = EngineStats(engine = kind, decoder = decoderName, width = backend.videoWidth, height = backend.videoHeight)
 
     override fun release() {
         if (released) return
@@ -109,12 +111,24 @@ class VlcEngine(
         runCatching { onRelease() }
     }
 
+    /** Whether a soundtrack plays and what it has played so far, as upstream's: the backend's own answer. */
+    fun soundSoFar(): Triple<Int, Boolean, PlayedCounts?> {
+        if (released) return Triple(0, false, null)
+        val tracks = runCatching { backend.tracks() }.getOrDefault(emptyList()).count { it.type == EngineTrack.Type.Audio }
+        val selected = runCatching { backend.audioTrack }.getOrDefault(-1) >= 0
+        return Triple(tracks, selected, runCatching { backend.playedCounts() }.getOrNull())
+    }
+
     /** Opens the same source again where it stood. */
     internal fun prepareAgain() = Unit
 
     /** Its item's metadata was written again (the player's private metadata, HX88): Now Playing reads it from the session. */
     fun metadataChanged() = Unit
 }
+
+/** [androidx.media3.ui.PlayerView] set up for the engine behind [player]: the iOS view draws no artwork over the picture already, so nothing to turn off. */
+@Suppress("UnusedReceiverParameter", "UNUSED_PARAMETER")
+internal fun androidx.media3.ui.PlayerView.drawFor(player: Player) = Unit
 
 /** A Media3 player with nothing loaded and nothing to draw: [VlcEngine]'s on iOS. Listeners are kept and never told. */
 private class NoVideoPlayer : Player {
