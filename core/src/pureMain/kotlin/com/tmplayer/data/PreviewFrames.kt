@@ -20,6 +20,9 @@ object PreviewFrames {
     /** How often the player makes one more frame of its own storyboard while it plays. */
     const val BUILD_EVERY_MS = 3_000L
 
+    /** How often the player's loop asks the [PreviewBuildClock] whether a frame is due. */
+    const val BUILD_TICK_MS = 500L
+
     /**
      * How often the player looks again while no frame has been made yet (the first one right after the
      * first video frame renders; a file whose part is not here yet is tried again soon): a card has a
@@ -209,6 +212,9 @@ class PreviewBuildClock {
             seekAt = Long.MIN_VALUE
         }
     }
+
+    /** Whether a seek has landed and no frame of the place it landed at has been made yet. */
+    val seekPending: Boolean get() = seekAt != Long.MIN_VALUE
 
     /** Whether any frame has been made for this video. */
     val hasAny: Boolean get() = madeAny

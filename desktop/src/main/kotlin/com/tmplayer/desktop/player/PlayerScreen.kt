@@ -2581,16 +2581,28 @@ private fun PlayerSession.Gather() {
             }
         }
     }
-    // Our own storyboard (TP1): while the video plays, one more frame every few seconds from what
-    // the demuxer already holds, about one every ten seconds of it. Never a byte fetched for it.
+    // Our own storyboard (TP1, owner 2026-12-08): the first frame once the video is open and showing,
+    // then one every few seconds from what the demuxer already holds (about one every ten seconds of it,
+    // a whole file on this device from end to end), and one where each seek lands, so the hover card
+    // always has a nearest real frame once the video has started. Never a byte fetched for it.
     LaunchedEffect(frameSource) {
         val frames = frameSource ?: return@LaunchedEffect
+        val clock = com.tmplayer.data.PreviewBuildClock()
+        var lastPosition = -1L
         while (true) {
-            delay(com.tmplayer.data.PreviewFrames.BUILD_EVERY_MS)
+            delay(com.tmplayer.data.PreviewFrames.BUILD_TICK_MS)
             val now = engine.state.value
-            if (!now.playing || now.buffering || now.seekPending || now.durationMs <= 0) continue
+            val nowMs = System.currentTimeMillis()
+            // A jump of the position, or a seek that has just ended, is a seek that landed.
+            val jumped = lastPosition >= 0 && kotlin.math.abs(now.positionMs - lastPosition) > SEEK_JUMP_MS
+            lastPosition = now.positionMs
+            if (jumped) clock.seeked(nowMs)
+            if (!now.opened || now.buffering || now.seekPending || now.durationMs <= 0 || !clock.due(nowMs)) continue
+            // A paused video is looked at for its first frame and where a seek landed, not over and over.
+            if (!now.playing && clock.hasAny && !clock.seekPending) continue
             try {
-                frames.build(now.positionMs, now.bufferedMs)
+                val made = frames.build(now.positionMs, now.bufferedMs, whole = !current.fromTelegram || (current.downloaded.value ?: 0f) >= 1f) ?: continue
+                clock.tried(nowMs, made)
             } catch (e: kotlinx.coroutines.CancellationException) {
                 throw e
             } catch (e: Exception) {
@@ -3362,6 +3374,9 @@ private const val POST_READ_MS = 2_500L
 private const val MPV_START_BUFFER_MS = 1_000L
 
 /** The hover frame asked of the preview decoder: the 240 dp card at 2x. */
+/** A position that moves by more than this between two looks (half a second apart) is a seek that landed. */
+private const val SEEK_JUMP_MS = 5_000L
+
 private const val FRAME_WIDTH_PX = 480
 private const val FRAME_HEIGHT_PX = 270
 private const val NEXT_UP_LEAD_MS = 30_000L
