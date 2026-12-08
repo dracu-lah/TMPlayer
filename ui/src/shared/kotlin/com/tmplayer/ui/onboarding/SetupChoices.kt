@@ -231,7 +231,7 @@ private fun StepRow(
 }
 
 /**
- * The step's two answers as one segmented control ([TabSwitch], also Settings' "While streaming"
+ * The step's two answers as one segmented control ([TabSwitch], also Settings' "Playing videos"
  * row on a television): a touch or a click picks the answer under it; on a remote or a keyboard
  * the control is one stop, where Left and Right pick the answer on that side and OK swaps.
  */

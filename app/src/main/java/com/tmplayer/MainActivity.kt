@@ -322,7 +322,7 @@ private data class RoomPrompt(
     val reclaimBytes: Long,
     val shortfallBytes: Long,
     val chatTitle: String,
-    /** While streaming is on Keep video and the video would stream, so the message names Save space. */
+    /** Playing videos is on Download while playing and the video would stream, so the message names Stream. */
     val lowStorageOff: Boolean = false,
 )
 
@@ -1318,7 +1318,7 @@ private fun Root() {
     // One slot for whatever the current login pane got wrong: only one of them is ever on screen.
     var signInError by rememberSaveable { mutableStateOf<String?>(null) }
     var roomPrompt by remember { mutableStateOf<RoomPrompt?>(null) }
-    // "Switch to Save space?", for a video that only fits that way, and the refusal "Not now"
+    // "Switch to Stream?", for a video that only fits that way, and the refusal "Not now"
     // falls back to. A refused download leaves its question in [LowStorageOffers].
     var lowStorageAsk by remember { mutableStateOf<Pair<LowStorageOffers.Ask, RoomPrompt?>?>(null) }
     val offeredLowStorage by LowStorageOffers.pending.collectAsStateWithLifecycle()
@@ -3002,7 +3002,7 @@ private fun Root() {
             )
         }
 
-        // The storage popups (StorageNudge): "Save space on this device?" once after an update for an install that
+        // The storage popups (StorageNudge): "Stream videos to save space?" once after an update for an install that
         // never chose, and "Make room" when the copies pass the device's limit. Popups only. Composed here, after the
         // lock, the setup, the chats question and the first run steps have returned, so none of them is ever under it;
         // [storageQuiet] adds the player (another activity: not resumed), the kids lock, and every other window or sheet.

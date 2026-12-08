@@ -119,7 +119,7 @@ class SetupChoicesTest {
         assertFalse(fine.lighterPictures.first())
         assertFalse(fine.reduceMotion.first())
         assertTrue(fine.trickplay.first())
-        // The streaming mode (Save space) is on for a fresh install either way.
+        // The streaming mode (Stream) is on for a fresh install either way.
         assertTrue(fine.lowStorageModeNow())
     }
 

@@ -21,7 +21,7 @@ import kotlinx.coroutines.launch
 object StorageNudgeFlow {
 
     sealed interface Popup {
-        /** "Save space on this device?" for an install that never chose. */
+        /** "Stream videos to save space?" for an install that never chose. */
         data class Migration(val laterOffered: Boolean) : Popup
 
         /** "Make room on this device?" once the copies pass the limit. */
@@ -51,7 +51,7 @@ object StorageNudgeFlow {
     }
 
     /**
-     * Save space, from either popup: the setting is written, the migration is done, and the answer
+     * Stream, from either popup: the setting is written, the migration is done, and the answer
      * says whether the review is worth opening (not when the copies measure as nothing).
      */
     suspend fun saveSpace(settings: SettingsStore, measure: suspend () -> StorageChart.Figures?): Boolean {
@@ -61,7 +61,7 @@ object StorageNudgeFlow {
         return StorageNudge.cacheBytes(figures) > 0L
     }
 
-    /** Keep video: written as a stored answer, so it is never asked about again. */
+    /** Download while playing: written as a stored answer, so it is never asked about again. */
     suspend fun keepVideo(settings: SettingsStore) {
         settings.setLowStorageMode(false)
         settings.updateStorageNudge { StorageNudge.migrationAnswered(it) }

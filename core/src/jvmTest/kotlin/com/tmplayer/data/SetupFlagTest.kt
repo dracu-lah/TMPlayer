@@ -125,7 +125,7 @@ class SetupFlagTest {
         val settings = store()
         settings.armSetup()
         settings.markSetupDone()
-        assertTrue("streaming mode (Save space) is on for a fresh install", settings.lowStorageModeNow())
+        assertTrue("streaming mode (Stream) is on for a fresh install", settings.lowStorageModeNow())
         assertFalse("crash reports are off until Settings turns them on", settings.crashReportsNow())
         assertFalse(settings.crashReports.first())
         // Nothing in the setup writes the answer: it stays unanswered, so Settings asks once.

@@ -47,7 +47,7 @@ import com.tmplayer.ui.theme.floatingSurface
  * are `StorageNudge` (core); where they may show (never over the player, a lock, the setup or
  * another window) is the host's.
  *
- * - [StorageModePopup]: "Save space on this device?", for an install that never chose.
+ * - [StorageModePopup]: "Stream videos to save space?", for an install that never chose.
  * - [StorageSizePopup]: "Make room on this device?", when what can be cleaned up passes the limit.
  *
  * Back, a tap outside or Escape is the quiet answer ([onLater], [onNotNow]); nothing is ever
@@ -67,7 +67,7 @@ fun StorageModePopup(
 
 /**
  * [cacheBytes] is what Clean up would open for; [freeBytes] is what the device has free (an
- * unknown disk, zero or less, leaves its line out); [switchOffered] is false once Save space is already on.
+ * unknown disk, zero or less, leaves its line out); [switchOffered] is false once Stream is already on.
  */
 @Composable
 fun StorageSizePopup(

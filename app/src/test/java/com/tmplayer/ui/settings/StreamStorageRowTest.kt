@@ -49,8 +49,8 @@ import org.robolectric.annotation.GraphicsMode
 import java.io.File
 
 /**
- * "While streaming: Keep video | Save space" ([StreamStorageRow]) on a phone and a television: the
- * two tabs, the line under the chosen one (which says a kept download is never trimmed), a touch
+ * "Playing videos: Download while playing | Stream" ([StreamStorageRow]) on a phone and a television: the
+ * two tabs, the line under the chosen one (which says how a video is kept, or that downloads are never touched), a touch
  * picking a tab, and on the TV the remote: the pair is one stop, Left and Right pick a side and OK
  * swaps, with the focus ring on it. PNGs under `build/device-test/stream/` for checking by eye.
  */
@@ -157,7 +157,7 @@ class StreamStorageRowTest {
         rule.onNodeWithTag(STREAM_SWITCH_TAG).assertIsFocused()
         shot("stream-tv-save-focused.png")
 
-        // Right again stays on Save space: no second write.
+        // Right again stays on Stream: no second write.
         rule.onNodeWithTag(STREAM_SWITCH_TAG).performKeyInput { pressKey(Key.DirectionRight) }
         rule.waitForIdle()
         assertEquals(listOf(true), picks)

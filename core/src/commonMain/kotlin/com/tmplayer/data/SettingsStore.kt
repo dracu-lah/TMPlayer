@@ -1070,9 +1070,9 @@ class SettingsStore(private val prefs: DataStore<Preferences>) : AllowedChatsSou
     suspend fun lowStorageModeNow(): Boolean = prefs.data.first()[LOW_STORAGE_MODE] ?: false
 
     /**
-     * Whether [lowStorageMode] has never been written: an install updated from before Save space was
-     * the default, whose Keep video is only the missing value. Unlike the flow above this tells
-     * unset from an explicit Keep video, which the migration popup must not ask about ([StorageNudge]).
+     * Whether [lowStorageMode] has never been written: an install updated from before Stream was
+     * the default, whose Download while playing is only the missing value. Unlike the flow above this tells
+     * unset from an explicit Download while playing, which the migration popup must not ask about ([StorageNudge]).
      */
     suspend fun lowStorageModeUnset(): Boolean = prefs.data.first()[LOW_STORAGE_MODE] == null
 

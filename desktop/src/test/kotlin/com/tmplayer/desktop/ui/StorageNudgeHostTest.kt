@@ -28,7 +28,7 @@ import java.nio.file.Files
 
 /**
  * The storage popups' host on the desktop: nothing comes while anything else is up, the migration
- * popup comes once for an install with no stored answer, Save space writes it and opens the review,
+ * popup comes once for an install with no stored answer, Stream writes it and opens the review,
  * and a popup that is up when the window gets busy goes away without an answer.
  */
 @OptIn(ExperimentalTestApi::class)
@@ -71,7 +71,7 @@ class StorageNudgeHostTest {
     }
 
     @Test
-    fun `an install with no stored answer is asked once, and Save space writes it and opens the review`() = runComposeUiTest {
+    fun `an install with no stored answer is asked once, and Stream writes it and opens the review`() = runComposeUiTest {
         var reviews = 0
         setContent {
             TmMaterialTheme(dark = true) {
@@ -97,7 +97,7 @@ class StorageNudgeHostTest {
     }
 
     @Test
-    fun `Keep video is stored as an answer and opens no review`() = runComposeUiTest {
+    fun `Download while playing is stored as an answer and opens no review`() = runComposeUiTest {
         var reviews = 0
         setContent {
             TmMaterialTheme(dark = true) {

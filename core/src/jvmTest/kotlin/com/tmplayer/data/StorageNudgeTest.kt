@@ -173,7 +173,7 @@ class StorageNudgeTest {
     }
 
     @Test
-    fun `the store tells an unset Save space from an explicit Keep video and keeps the popups' memory`() = runBlocking {
+    fun `the store tells an unset Stream from an explicit Download while playing and keeps the popups' memory`() = runBlocking {
         val file = Files.createTempDirectory("tm-nudge").resolve(SettingsStore.FILE_NAME).toFile()
         val store = SettingsStore(SettingsStore.openDataStore(file))
         assertTrue("an updated install has no stored answer", store.lowStorageModeUnset())
@@ -185,7 +185,7 @@ class StorageNudgeTest {
         assertEquals(Migration.Later, store.storageNudgeNow().migration)
         assertEquals(1, store.storageNudgeNow().sizeAsks)
 
-        // Keep video on purpose is a stored false: no longer unset, and still off.
+        // Download while playing on purpose is a stored false: no longer unset, and still off.
         store.setLowStorageMode(false)
         assertFalse(store.lowStorageModeUnset())
         assertFalse(store.lowStorageModeNow())
@@ -196,7 +196,7 @@ class StorageNudgeTest {
     }
 
     @Test
-    fun `a fresh install is given Save space by its first sign in screen so it is never unset`() = runBlocking {
+    fun `a fresh install is given Stream by its first sign in screen so it is never unset`() = runBlocking {
         val file = Files.createTempDirectory("tm-nudge-fresh").resolve(SettingsStore.FILE_NAME).toFile()
         val store = SettingsStore(SettingsStore.openDataStore(file))
         store.armSetup()

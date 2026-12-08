@@ -50,7 +50,7 @@ class StorageNudgeFlowTest {
     }
 
     @Test
-    fun `Save space and Keep video are stored answers and end the migration popup`() = runBlocking {
+    fun `Stream and Download while playing are stored answers and end the migration popup`() = runBlocking {
         val save = store()
         val some = Disk(cache = 2 * gib)
         assertTrue("the review is worth opening", StorageNudgeFlow.saveSpace(save, some.measure))
@@ -64,7 +64,7 @@ class StorageNudgeFlowTest {
         val keep = store()
         StorageNudgeFlow.keepVideo(keep)
         assertFalse(keep.lowStorageModeNow())
-        assertFalse("an explicit Keep video is never asked about again", keep.lowStorageModeUnset())
+        assertFalse("an explicit Download while playing is never asked about again", keep.lowStorageModeUnset())
         assertNull(StorageNudgeFlow.next(keep, t0, Disk(0).measure))
     }
 
@@ -84,7 +84,7 @@ class StorageNudgeFlowTest {
     }
 
     @Test
-    fun `under the limit nothing comes, and Save space leaves the switch out`() = runBlocking {
+    fun `under the limit nothing comes, and Stream leaves the switch out`() = runBlocking {
         val settings = store()
         settings.setLowStorageMode(true)
         // 64 GB: the limit is 6.4 GB.

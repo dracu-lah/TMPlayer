@@ -739,7 +739,7 @@ private fun Browse(state: ShellState, player: PlayerContent) {
             SupportAskHost(state)
         }
         // The storage popups (StorageNudge): popups only, once after an update for an install that never chose
-        // Save space, and "Make room" when the copies pass the drive's limit. Never over the player, the lock,
+        // Stream, and "Make room" when the copies pass the drive's limit. Never over the player, the lock,
         // the kids lock, the setup, the tour, the first run's step or another window.
         run {
             val lockNow by state.settings.appLock.collectAsState(initial = null)

@@ -38,7 +38,7 @@ import java.time.Duration
 
 /**
  * The two storage popups under a television remote: the remote lands on the button that helps
- * (Save space, Clean up), Down walks the answers in order, OK presses, every button is large, and
+ * (Stream, Clean up), Down walks the answers in order, OK presses, every button is large, and
  * Back is the quiet answer (Ask me later, Not now). Nothing changes by itself.
  */
 @OptIn(ExperimentalTestApi::class)
@@ -145,15 +145,15 @@ class StoragePopupTvFocusTest {
     private fun button(text: String) = rule.onNode(hasText(text) and hasClickAction())
 
     @Test
-    fun `the migration popup starts on Save space and Down walks Keep video then Ask me later`() {
+    fun `the migration popup starts on Stream and Down walks Download while playing then Ask me later`() {
         migration()
-        button("Save space").assertIsFocused()
+        button("Stream").assertIsFocused()
         press(Key.DirectionDown)
-        button("Keep video").assertIsFocused()
+        button("Download while playing").assertIsFocused()
         press(Key.DirectionDown)
         button("Ask me later").assertIsFocused()
         press(Key.DirectionUp)
-        button("Keep video").assertIsFocused()
+        button("Download while playing").assertIsFocused()
         assertEquals("nothing is answered by moving", emptyList<String>(), answers)
     }
 
@@ -165,7 +165,7 @@ class StoragePopupTvFocusTest {
     }
 
     @Test
-    fun `OK on Keep video and on Ask me later answer those`() {
+    fun `OK on Download while playing and on Ask me later answer those`() {
         migration()
         press(Key.DirectionDown)
         press(Key.DirectionCenter)
@@ -178,9 +178,9 @@ class StoragePopupTvFocusTest {
     fun `the second ask leaves Ask me later out`() {
         migration(laterOffered = false)
         rule.onAllNodesWithText("Ask me later").assertCountEquals(0)
-        button("Save space").assertIsFocused()
+        button("Stream").assertIsFocused()
         press(Key.DirectionDown)
-        button("Keep video").assertIsFocused()
+        button("Download while playing").assertIsFocused()
     }
 
     @Test
@@ -195,7 +195,7 @@ class StoragePopupTvFocusTest {
         size()
         button("Clean up").assertIsFocused()
         press(Key.DirectionDown)
-        button("Switch to Save space").assertIsFocused()
+        button("Switch to Stream").assertIsFocused()
         press(Key.DirectionDown)
         button("Not now").assertIsFocused()
         press(Key.DirectionDown)
@@ -205,9 +205,9 @@ class StoragePopupTvFocusTest {
     }
 
     @Test
-    fun `Switch to Save space is left out once Save space is on`() {
+    fun `Switch to Stream is left out once Stream is on`() {
         size(switchOffered = false)
-        rule.onAllNodesWithText("Switch to Save space").assertCountEquals(0)
+        rule.onAllNodesWithText("Switch to Stream").assertCountEquals(0)
         press(Key.DirectionDown)
         button("Not now").assertIsFocused()
     }
@@ -222,7 +222,7 @@ class StoragePopupTvFocusTest {
     @Test
     fun `every button is large enough for a remote`() {
         size()
-        for (label in listOf("Clean up", "Switch to Save space", "Not now", "Don't ask again")) {
+        for (label in listOf("Clean up", "Switch to Stream", "Not now", "Don't ask again")) {
             button(label).assertHeightIsAtLeast(56.dp)
         }
     }

@@ -53,7 +53,7 @@ import java.io.File
 import java.nio.file.Files
 
 /**
- * "While streaming: Save space" on the desktop (CP66): the question [LowStorageQuestionHost] asks when a video
+ * "Playing videos: Stream" on the desktop (CP66): the question [LowStorageQuestionHost] asks when a video
  * or a download does not fit, answered both ways, and the two tabs in Settings with the line under them.
  * With TMPLAYER_SHOTS=<dir> the frames (dark, light, Arabic) are written there as PNGs.
  */
@@ -135,16 +135,16 @@ class LowStorageRenderTest {
     }
 
     @Test
-    fun `While streaming is two tabs and the line under them says what the chosen one costs`() = runComposeUiTest {
+    fun `Playing videos is two tabs and the line under them says what the chosen one costs`() = runComposeUiTest {
         setContent { TmMaterialTheme(dark = true) { Box(Modifier.size(1280.dp, 3200.dp)) { SettingsPage(shell, "2.0.0", initialCategory = SettingsCategory.Storage) } } }
         waitForIdle()
         onNodeWithText(L.settingsStreamTitle).performScrollTo().assertExists()
-        // Off is Keep video: fresh settings in this test store start off, as an upgraded install does.
+        // Off is Download while playing: fresh settings in this test store start off, as an upgraded install does.
         onNodeWithText(L.settingsStreamKeepDetail).assertExists()
         onNodeWithText(L.settingsStreamSaveDetail).assertDoesNotExist()
-        // A kept download is never windowed, and the line says so under either tab.
-        assertTrue(L.settingsStreamKeepDetail.contains("never trimmed"))
-        assertTrue(L.settingsStreamSaveDetail.contains("never trimmed"))
+        // A kept download is never windowed: Stream says so, and Download while playing says how to keep a video.
+        assertTrue(L.settingsStreamKeepDetail.contains("Save it to Downloads to keep it"))
+        assertTrue(L.settingsStreamSaveDetail.contains("downloads are never touched"))
         onNode(hasText(L.settingsStreamKeep) and hasClickAction()).assertIsSelected()
         onNode(hasText(L.settingsStreamSave) and hasClickAction()).assertIsNotSelected()
         onNode(hasText(L.settingsStreamSave) and hasClickAction()).performClick()
@@ -153,7 +153,7 @@ class LowStorageRenderTest {
         onNodeWithText(L.settingsStreamSaveDetail).assertExists()
         onNodeWithText(L.settingsStreamKeepDetail).assertDoesNotExist()
         onNode(hasText(L.settingsStreamSave) and hasClickAction()).assertIsSelected()
-        // Back to Keep video with a click, the stored boolean off again.
+        // Back to Download while playing with a click, the stored boolean off again.
         onNode(hasText(L.settingsStreamKeep) and hasClickAction()).performClick()
         waitUntil(timeoutMillis = 5_000) { !runBlocking { settings.lowStorageModeNow() } }
         runBlocking { settings.setLowStorageMode(false) }
@@ -168,7 +168,7 @@ class LowStorageRenderTest {
         val save = onNode(hasText(L.settingsStreamSave) and hasClickAction())
         keep.performScrollTo().requestFocus()
         keep.assertIsFocused()
-        // Right walks to Save space and the focus ring goes with it; Space (the segment's click) picks it.
+        // Right walks to Stream and the focus ring goes with it; Space (the segment's click) picks it.
         keep.performKeyInput { pressKey(Key.DirectionRight) }
         waitForIdle()
         save.assertIsFocused()

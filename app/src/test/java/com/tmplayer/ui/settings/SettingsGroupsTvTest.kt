@@ -152,9 +152,9 @@ class SettingsGroupsTvTest {
 
     @Test
     @Config(sdk = [35], qualifiers = "w960dp-h540dp-land-television-night-xhdpi")
-    fun `Downloads and data reaches While streaming, Download the whole video first and Remove after watching`() {
+    fun `Downloads and data reaches Playing videos, Download the whole video first and Remove after watching`() {
         show(SettingsPage.Storage)
-        // Where to save, then "While streaming" (one stop for both tabs), then the two switches. A
+        // Where to save, then "Playing videos" (one stop for both tabs), then the two switches. A
         // television has no "On mobile data" row (it is never on a data allowance).
         row("Storage location").performScrollTo().requestFocus()
         row("Storage location").assertIsFocused()

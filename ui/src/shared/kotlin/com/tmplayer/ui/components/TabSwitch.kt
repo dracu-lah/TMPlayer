@@ -52,12 +52,12 @@ import com.tmplayer.ui.theme.focusRing
 
 /**
  * A few answers (two or three) as one segmented control: the setup's storage step, Settings'
- * "While streaming" and "On mobile data" rows on a television. A touch or a click picks the answer
+ * "Playing videos" and "On mobile data" rows on a television. A touch or a click picks the answer
  * under it; on a remote or a keyboard the control is one stop, where Left and Right move to the
  * answer on that side (and stop at the ends) and OK goes on to the next, round to the first.
  *
  * [choices] is two or three, in reading order (flipped under right to left). [title] is each one's
- * words and [tag] its test tag. [label] names the control for a screen reader ("While streaming"); without
+ * words and [tag] its test tag. [label] names the control for a screen reader ("Playing videos"); without
  * one the answers' words are read. The focused control is one node: a button that says which answer
  * is chosen, never an unnamed stop (F-08).
  */

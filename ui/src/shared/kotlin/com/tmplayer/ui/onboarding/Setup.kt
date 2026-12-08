@@ -21,7 +21,7 @@ enum class SetupStep {
     /** Posters and overviews looked up online by the cleaned title, or plain tiles. */
     Posters,
 
-    /** While streaming: keep a big video whole, or save space by keeping only a window of it. */
+    /** Playing videos: keep a big video whole, or save space by keeping only a window of it. */
     Storage,
 
     /** Full pictures and motion, or Lighter pictures, Reduce motion and no thumbnails while seeking. */

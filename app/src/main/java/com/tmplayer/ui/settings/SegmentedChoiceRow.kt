@@ -37,8 +37,8 @@ import androidx.tv.material3.MaterialTheme
 import androidx.tv.material3.Text
 
 /**
- * A setting that is one question with a few short answers ("While streaming: Keep video | Save
- * space", "On mobile data: Ask first | Never | Allow"): the answers as tabs with the chosen one's
+ * A setting that is one question with a few short answers ("Playing videos: Download while playing | Stream",
+ * "On mobile data: Ask first | Never | Allow"): the answers as tabs with the chosen one's
  * sentence under them, where it has the whole width. A phone gets Material's segmented buttons, as
  * Theme does; a television gets the setup's [TabSwitch], one stop where Left and Right pick an
  * answer and the focus ring is drawn round the group, since separate segments are a thumb's control.

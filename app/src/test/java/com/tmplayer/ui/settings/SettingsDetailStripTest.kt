@@ -163,7 +163,7 @@ class SettingsDetailStripTest {
 
     @Test
     fun `a row with no sentence of its own empties the strip instead of keeping the last row's`() {
-        // Mi TV, 2026-12-07 and 2026-12-08: While streaming showed Storage location's sentence, Sign out of Telegram
+        // Mi TV, 2026-12-07 and 2026-12-08: Playing videos showed Storage location's sentence, Sign out of Telegram
         // Add account's, and Home's order rows Group versions'.
         plain = setOf(2)
         show()

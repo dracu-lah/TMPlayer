@@ -2149,7 +2149,7 @@ fun SettingsScreen(
                         )
                     }
                 }
-                // "While streaming": Keep video, or Save space, which streams through a rolling window
+                // "Playing videos": Download while playing, or Stream, which streams through a rolling window
                 // of the video for a device with less room than the film. The line under the tabs says
                 // the cost of the chosen one; a download kept on purpose is never windowed.
                 item {

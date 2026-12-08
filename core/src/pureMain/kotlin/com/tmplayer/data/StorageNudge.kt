@@ -4,14 +4,14 @@ package com.tmplayer.data
  * The two storage popups (2026-12-07), as rules only: when each is due, and what it remembers.
  * Popups only: no notification, no toast and no Settings row ask about storage.
  *
- * - **The migration popup.** An install updated from before Save space was the default has no
+ * - **The migration popup.** An install updated from before Stream was the default has no
  *   stored answer for it (the setting was never written). It is asked once after the update:
- *   Save space, Keep video, or Ask me later (once, [LATER_DAYS] days). Nobody changes without a tap,
+ *   Stream, Download while playing, or Ask me later (once, [LATER_DAYS] days). Nobody changes without a tap,
  *   and a stored answer, either way, is never asked about: [unset] says whether any answer exists.
- *   A fresh install is given Save space by its first sign in screen, so it is never unset.
+ *   A fresh install is given Stream by its first sign in screen, so it is never unset.
  * - **The size popup.** When what TMPlayer can clean up (the copies, not the downloads kept on
  *   purpose) passes [limitBytes], the device's own limit: a tenth of its storage, at least 1 GB and
- *   at most 10 GB. Choices: Clean up, Switch to Save space (while still on Keep video), Not now.
+ *   at most 10 GB. Choices: Clean up, Switch to Stream (while still on Download while playing), Not now.
  *   Every ask waits longer than the one before ([LADDER_DAYS]: 7, 14, 30 days), a fourth ask is the
  *   last, and Don't ask again stops it at any rung. Cleaning up below the limit starts the ladder
  *   over for the next time, but never undoes Don't ask again.
@@ -100,7 +100,7 @@ object StorageNudge {
     // ---- the migration popup ------------------------------------------------------------------
 
     /**
-     * Whether the migration popup is due. [unset]: the Save space setting has no stored answer.
+     * Whether the migration popup is due. [unset]: the Stream setting has no stored answer.
      * Never again after an answer, a second ask, or any stored answer; "Ask me later" waits its days.
      */
     fun migrationDue(unset: Boolean, state: State, now: Long): Boolean {
@@ -126,7 +126,7 @@ object StorageNudge {
             state.copy(migration = Migration.Done, laterUntil = 0L)
         }
 
-    /** Save space or Keep video was pressed: the popup is done for good. */
+    /** Stream or Download while playing was pressed: the popup is done for good. */
     fun migrationAnswered(state: State): State = state.copy(migration = Migration.Done, laterUntil = 0L)
 
     // ---- the size popup ----------------------------------------------------------------------

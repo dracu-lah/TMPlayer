@@ -14,7 +14,7 @@ internal const val STREAM_SAVE_TAG = "stream-save"
 internal const val STREAM_SWITCH_TAG = "stream-switch"
 
 /**
- * "While streaming: Keep video | Save space" (the stored `low_storage_mode`, on is Save space), as
+ * "Playing videos: Download while playing | Stream" (the stored `low_storage_mode`, on is Stream), as
  * two tabs with the chosen one's sentence under them (see [SegmentedChoiceRow]).
  */
 @Composable

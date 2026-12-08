@@ -280,10 +280,13 @@ class SettingsMapTest {
             "data" to "mobile_data",
             "wifi" to "mobile_data",
             "internet" to "mobile_data",
-            // The While streaming row, whatever its title says now: the old name and the new words.
+            // The Playing videos row, whatever its title says now: the old name and the new words.
             "low storage" to "low_storage",
             "save space" to "low_storage",
             "streaming" to "low_storage",
+            "playing videos" to "low_storage",
+            "download while playing" to "low_storage",
+            "keep video" to "low_storage",
             "space" to "free_up_space",
         )
         for ((phrase, id) in phrases) {

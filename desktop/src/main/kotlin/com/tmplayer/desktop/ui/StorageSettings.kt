@@ -209,7 +209,7 @@ internal fun StorageGroup(state: ShellState, jumps: Map<com.tmplayer.ui.onboardi
     Toggle(REMOVE_AFTER_WATCHING, REMOVE_AFTER_WATCHING_DETAIL, removeAfterWatching, icon = TmIcons.Delete) { on ->
         if (on) dialog = StorageDialog.RemoveAfterWatching else scope.launch { settings.setRemoveAfterWatching(false) }
     }
-    // "While streaming": Keep video, or Save space, a rolling window of the video on disk for a
+    // "Playing videos": Download while playing, or Stream, a rolling window of the video on disk for a
     // drive with less room than the video. The line under the title says the cost of the chosen
     // tab; a download kept on purpose is never windowed.
     Setting(

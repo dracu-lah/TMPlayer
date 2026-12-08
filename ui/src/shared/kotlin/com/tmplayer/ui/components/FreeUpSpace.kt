@@ -212,7 +212,7 @@ fun freeUpResult(outcome: FreeUpReview.Outcome): String {
     return if (outcome.skipped > 0) freed + ". " + com.tmplayer.i18n.L.downloadsReviewSkipped(count = outcome.skipped) else freed
 }
 
-/** "While streaming: Save space" as the review offers it: [on] once it has been switched on from here. */
+/** "Playing videos: Stream" as the review offers it: [on] once it has been switched on from here. */
 class LowStorageOffer(val windowBytes: Long, val on: Boolean, val onTurnOn: () -> Unit)
 
 /**
@@ -547,7 +547,7 @@ private fun TickLine(
     }
 }
 
-/** Save space at the head of the review, while While streaming is on Keep video and the device is short of room. */
+/** Stream at the head of the review, while Playing videos is on Download while playing and the device is short of room. */
 @Composable
 private fun LowStorageLine(offer: LowStorageOffer, pad: Dp, focus: FocusRequester?) {
     val s = LocalStrings.current
