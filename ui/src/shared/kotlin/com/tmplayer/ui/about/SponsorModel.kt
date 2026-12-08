@@ -3,7 +3,6 @@ package com.tmplayer.ui.about
 import androidx.compose.runtime.Immutable
 import com.tmplayer.data.SponsorDecline
 import com.tmplayer.data.SponsorPrompt
-import com.tmplayer.data.SponsorSnooze
 import com.tmplayer.data.SupporterBilling
 import com.tmplayer.data.SupporterStep
 import com.tmplayer.i18n.Messages
@@ -40,15 +39,58 @@ sealed interface SponsorWay {
     /** The slider's stops, or empty where there is no slider ([Coffee]). */
     val notches: List<SponsorNotch>
 
+    /** The ways the second step lists, in order: only what this build and region allow (never a link on Play). */
+    val choices: List<SponsorChoice>
+
     @Immutable
-    data class Upi(override val notches: List<SponsorNotch>) : SponsorWay
+    data class Upi(override val notches: List<SponsorNotch>) : SponsorWay {
+        override val choices: List<SponsorChoice> get() = listOf(SponsorChoice.Upi, SponsorChoice.Coffee, SponsorChoice.Github)
+    }
 
     data object Coffee : SponsorWay {
         override val notches: List<SponsorNotch> get() = emptyList()
+        override val choices: List<SponsorChoice> get() = listOf(SponsorChoice.Coffee, SponsorChoice.Github)
     }
 
     @Immutable
-    data class Play(override val notches: List<SponsorNotch>) : SponsorWay
+    data class Play(override val notches: List<SponsorNotch>) : SponsorWay {
+        override val choices: List<SponsorChoice> get() = listOf(SponsorChoice.Play)
+    }
+}
+
+/**
+ * One row of the sponsor sheet's second step, "How do you want to sponsor?". [Upi] and [Play] open
+ * a step of their own (the amount); [Coffee] and [Github] open their page (a code on a television).
+ */
+enum class SponsorChoice { Upi, Coffee, Github, Play }
+
+/**
+ * The step of the sponsor sheet: the [Intro] ("Keep TMPlayer going", Sponsor, Maybe later), the
+ * [Ways] list, then one way's own step ([Upi]: rupee notches; [Play]: the store's prices). Back walks
+ * one step towards the intro; Esc closes the whole sheet.
+ */
+enum class SponsorStep {
+    Intro,
+    Ways,
+    Upi,
+    Play,
+    ;
+
+    /** The step Back goes to, or null at the [Intro] (Back there is the sheet's own close). */
+    fun back(): SponsorStep? = when (this) {
+        Intro -> null
+        Ways -> Intro
+        Upi, Play -> Ways
+    }
+
+    companion object {
+        /** The step a [choice] opens, or null for a way that opens a page instead. */
+        fun of(choice: SponsorChoice): SponsorStep? = when (choice) {
+            SponsorChoice.Upi -> Upi
+            SponsorChoice.Play -> Play
+            SponsorChoice.Coffee, SponsorChoice.Github -> null
+        }
+    }
 }
 
 /** Builds the [SponsorWay] and its notches from the build's gates, the region and the store. */
@@ -154,12 +196,6 @@ object SponsorCopy {
     /** The main button: "Sponsor ₹99" (or the store's price), "Continue" at nothing. */
     fun sponsor(s: Messages, notch: SponsorNotch?): String =
         if (notch == null || notch.amount == 0) s.supportSheetContinue else s.supportSponsorAmount(notch.label)
-
-    /**
-     * The Remind me button for the viewer's snooze [step] ("Remind me in 7 days", then 14, then 30),
-     * or null once the ladder is done (no ask comes back, so no Remind me is offered).
-     */
-    fun remind(s: Messages, step: Int): String? = SponsorSnooze.days(step)?.let { s.supportRemindDays(it) }
 
     /**
      * The warm line shown with Undo after a decline: Don't ask again, Remind me with its days, or

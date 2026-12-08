@@ -28,11 +28,13 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.painter.Painter
 import androidx.compose.ui.input.pointer.PointerIcon
 import androidx.compose.ui.input.pointer.pointerHoverIcon
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.LineBreak
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.tmplayer.data.DeviceForm
@@ -74,6 +76,8 @@ fun SponsorCard(
 ) {
     val s = LocalStrings.current
     val tv = form == DeviceForm.Tv
+    // At the largest fonts the picture steps aside and the words get the lines they need: never cut.
+    val big = LocalDensity.current.fontScale >= 1.5f
     val interactions = remember { MutableInteractionSource() }
     val focused by interactions.collectIsFocusVisibleAsState()
     val shape = RoundedCornerShape(if (quiet) Corner.Medium else Corner.Large)
@@ -106,22 +110,35 @@ fun SponsorCard(
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(12.dp),
         ) {
-            if (!quiet) {
+            if (!quiet && !big) {
                 ClayArt(art, size = 44.dp, motion = ClayMotion.Still) {
                     Box(Modifier.size(40.dp).clip(CircleShape).background(Tone.accent.copy(alpha = if (focused) 0f else 0.18f)), contentAlignment = Alignment.Center) {
                         Icon(TmIcons.Favorite, contentDescription = null, tint = if (focused) Tone.onFocusFill else Tone.accent, modifier = Modifier.size(22.dp))
                     }
                 }
             }
-            Text(
-                text,
-                style = if (quiet) MaterialTheme.typography.bodyMedium else MaterialTheme.typography.bodyLarge,
-                color = if (quiet) soft else ink,
-                maxLines = if (quiet) 1 else 2,
-                overflow = TextOverflow.Ellipsis,
-                modifier = Modifier.weight(1f),
-            )
-            Text(s.supportSponsorButton, style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.SemiBold, color = action)
+            val words: @Composable (Modifier) -> Unit = { m ->
+                Text(
+                    text,
+                    // Whole in at most two lines, wrapped in balance so no word is left alone on the second.
+                    style = (if (quiet) MaterialTheme.typography.bodyMedium else MaterialTheme.typography.bodyLarge).copy(lineBreak = LineBreak.Heading),
+                    color = if (quiet) soft else ink,
+                    modifier = m,
+                )
+            }
+            val sponsor: @Composable (Modifier) -> Unit = { m ->
+                Text(s.supportSponsorButton, style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.SemiBold, color = action, modifier = m)
+            }
+            if (big) {
+                // At the largest fonts the action goes under the words, so nothing is cut.
+                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                    words(Modifier)
+                    sponsor(Modifier.align(Alignment.End))
+                }
+            } else {
+                words(Modifier.weight(1f))
+                sponsor(Modifier)
+            }
         }
         if (!quiet && onDismiss != null) DismissX(s.supportSheetClose, onDismiss, tv)
     }
@@ -183,7 +200,7 @@ fun SponsorEndCard(
             }
             Text(
                 s.supportPlacePlayerEnd,
-                style = if (tv) MaterialTheme.typography.titleMedium else MaterialTheme.typography.bodyMedium,
+                style = (if (tv) MaterialTheme.typography.titleMedium else MaterialTheme.typography.bodyMedium).copy(lineBreak = LineBreak.Heading),
                 color = Tone.text,
                 maxLines = 3,
                 overflow = TextOverflow.Ellipsis,

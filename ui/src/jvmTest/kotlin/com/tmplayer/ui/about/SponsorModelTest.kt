@@ -96,16 +96,6 @@ class SponsorModelTest {
     }
 
     @Test
-    fun `Remind me climbs 7, 14, 30 days and then is gone`() {
-        assertEquals(s.supportRemindDays(7), SponsorCopy.remind(s, 0))
-        assertEquals(s.supportRemindDays(14), SponsorCopy.remind(s, 1))
-        assertEquals(s.supportRemindDays(30), SponsorCopy.remind(s, 2))
-        assertNull(SponsorCopy.remind(s, 3))
-        assertNull(SponsorCopy.remind(s, 99))
-        assertEquals(s.supportRemindDays(7), SponsorCopy.remind(s, -4))
-    }
-
-    @Test
     fun `the warm decline line matches what was pressed`() {
         val now = 1_000_000_000L
         val fresh = SponsorState(firstSeenAt = 0L)

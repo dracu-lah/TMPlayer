@@ -50,6 +50,7 @@ import com.tmplayer.ui.about.SponsorDialog
 import com.tmplayer.ui.about.SponsorNotch
 import com.tmplayer.ui.about.SponsorScanDialog
 import com.tmplayer.ui.about.SponsorSheet
+import com.tmplayer.ui.about.SponsorStep
 import com.tmplayer.ui.about.SponsorThanks
 import com.tmplayer.ui.about.SponsorThanksDialog
 import com.tmplayer.ui.about.SponsorWays
@@ -57,6 +58,7 @@ import com.tmplayer.ui.components.PhoneSheet
 import com.tmplayer.ui.components.SupporterPill
 import com.tmplayer.ui.components.rememberActionToast
 import com.tmplayer.ui.i18n.LocalStrings
+import com.tmplayer.ui.nav.BackHandler
 import com.tmplayer.ui.settings.findActivity
 import com.tmplayer.ui.settings.problemWords
 import com.tmplayer.ui.update.openLink
@@ -75,12 +77,8 @@ object SponsorLinks {
     /** Buy Me a Coffee's page, or null where this build may not link out. */
     fun coffee(links: Boolean): String? = if (links) About.COFFEE else null
 
-    /** What Share TMPlayer sends: the site, or on Play the store listing (no page that lists other ways to pay). */
-    fun share(links: Boolean, packageName: String): String =
-        if (links) About.SITE else "https://play.google.com/store/apps/details?id=$packageName"
-
-    /** Write to me: the developer's mail, the same on every build. */
-    const val WRITE = "mailto:${About.EMAIL}"
+    /** GitHub Sponsors' page, or null where this build may not link out. */
+    fun github(links: Boolean): String? = if (links) About.SPONSORS else null
 }
 
 /**
@@ -174,43 +172,44 @@ internal fun SponsorLayer(host: SponsorHost, tv: Boolean = false) {
     }
     // Google Play confirmed a gift made here: the thanks, and the honour badge with its date.
     LaunchedEffect(ui.thanks) { if (ui.thanks) host.storeThanks() }
-    val counters by remember(context) { SettingsStore(context.applicationContext).supportCounters }
-        .collectAsStateWithLifecycle(initialValue = SupportReminder.Counters())
 
     val ask = host.ask
     val way = host.way
     if (ask != null && way != null && host.available) {
-        val putOff = { if (ask.asking) host.remindLater(ask.place) else host.dismiss() }
         val onSponsor = { notch: SponsorNotch -> sponsor(context, host, ask.place, notch) }
         val onCoffee = { coffee(context, host, ask.place) }
-        val onRemind = if (ask.asking) ({ host.remindLater(ask.place) }) else null
-        val onNever = if (ask.asking) ({ host.never(ask.place) }) else null
+        val onGithub = { github(context, host, ask.place) }
         if (tv) {
+            // The remote's Back walks one step back; Maybe later (or Back from the first step) puts the ask off.
             SponsorDialog(
                 way = way,
+                step = ask.step,
+                onStep = host::go,
                 onSponsor = onSponsor,
                 onCoffee = onCoffee,
-                onRemind = onRemind,
-                onNever = onNever,
-                onClose = putOff,
-                onDismiss = putOff,
-                snoozeStep = counters.snoozeStep,
+                onClose = host::putOff,
+                onDismiss = host::backOrPutOff,
+                onGithub = onGithub,
+                asking = ask.asking,
                 busy = ui.busy,
                 note = playNote(ui, s),
                 art = painterResource(R.drawable.clay_sponsor),
                 form = DeviceForm.Tv,
             )
         } else {
-            PhoneSheet(onDismissRequest = putOff) {
+            // A swipe or a tap outside puts the ask off; the Back button first walks a step back.
+            PhoneSheet(onDismissRequest = host::putOff) {
+                BackHandler(enabled = ask.step != SponsorStep.Intro) { host.back() }
                 SponsorSheet(
                     way = way,
+                    step = ask.step,
+                    onStep = host::go,
                     onSponsor = onSponsor,
                     onCoffee = onCoffee,
-                    onRemind = onRemind,
-                    onNever = onNever,
-                    onClose = putOff,
+                    onClose = host::putOff,
                     modifier = Modifier.verticalScroll(rememberScrollState()).padding(start = 20.dp, end = 20.dp, bottom = 24.dp),
-                    snoozeStep = counters.snoozeStep,
+                    onGithub = onGithub,
+                    asking = ask.asking,
                     busy = ui.busy,
                     note = playNote(ui, s),
                     art = painterResource(R.drawable.clay_sponsor),
@@ -228,12 +227,12 @@ internal fun SponsorLayer(host: SponsorHost, tv: Boolean = false) {
             onDone = host::scanDone,
             onBack = host::scanBack,
             form = if (tv) DeviceForm.Tv else DeviceForm.Phone,
+            github = scan.github,
         )
     }
 
     val thanks = host.thanks
     if (thanks != null && !host.kidsLock && !host.pinProfile) {
-        val since = maxOf(counters.supporterSince, ui.sinceMs).takeIf { it > 0L } ?: System.currentTimeMillis()
         val done = {
             host.thanksDone()
             // The gift Play confirmed is consumed only now that its thanks was seen.
@@ -242,29 +241,21 @@ internal fun SponsorLayer(host: SponsorHost, tv: Boolean = false) {
         if (tv) {
             SponsorThanksDialog(
                 start = thanks,
-                since = SponsorCopy.since(s, since),
                 onSupported = host::supported,
                 onNotThisTime = {},
-                onShare = { share(context) },
-                onWrite = { openLink(context, SponsorLinks.WRITE) },
                 onDone = done,
                 art = painterResource(R.drawable.clay_thanks),
-                medalArt = painterResource(R.drawable.clay_medal),
                 form = DeviceForm.Tv,
             )
         } else {
             PhoneSheet(onDismissRequest = done) {
                 SponsorThanks(
                     start = thanks,
-                    since = SponsorCopy.since(s, since),
                     onSupported = host::supported,
                     onNotThisTime = {},
-                    onShare = { share(context) },
-                    onWrite = { openLink(context, SponsorLinks.WRITE) },
                     onDone = done,
                     modifier = Modifier.verticalScroll(rememberScrollState()).padding(start = 20.dp, end = 20.dp, bottom = 24.dp),
                     art = painterResource(R.drawable.clay_thanks),
-                    medalArt = painterResource(R.drawable.clay_medal),
                 )
             }
         }
@@ -332,11 +323,23 @@ internal fun coffee(context: Context, host: SponsorHost, place: SponsorPlace) {
     }
 }
 
-private fun share(context: Context) {
-    val text = SponsorLinks.share(SupportReminder.links, context.packageName)
-    val send = Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT, text)
-    val _ = runCatching {
-        context.startActivity(Intent.createChooser(send, null).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+/**
+ * GitHub Sponsors: its page in the browser (one time or monthly, picked there); on a television the
+ * page's code for a phone. Same gate as Buy Me a Coffee: never on the Play build.
+ */
+internal fun github(context: Context, host: SponsorHost, place: SponsorPlace) {
+    if (!BuildConfig.SUPPORT_LINKS) return
+    val link = SponsorLinks.github(SupportReminder.links) ?: return
+    if (FormFactor.isTv(context)) {
+        host.showScan(SponsorScan(link, null, place, github = true))
+        return
+    }
+    host.tapped(place)
+    if (openLink(context, link)) {
+        host.linkedOut()
+    } else {
+        host.dismiss()
+        host.noUpiApp = true
     }
 }
 

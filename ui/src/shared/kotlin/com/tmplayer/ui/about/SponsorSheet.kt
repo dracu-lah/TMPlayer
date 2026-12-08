@@ -3,7 +3,6 @@ package com.tmplayer.ui.about
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
@@ -62,48 +61,62 @@ import com.tmplayer.ui.icons.TmIcons
 import com.tmplayer.ui.theme.LocalOnFloating
 import com.tmplayer.ui.theme.Tone
 import com.tmplayer.ui.theme.floatingSurface
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.hoverable
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.ui.input.pointer.PointerIcon
+import androidx.compose.ui.input.pointer.pointerHoverIcon
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.text.font.FontWeight
+import com.tmplayer.ui.components.isTouch
+import com.tmplayer.ui.components.pressScale
+import com.tmplayer.ui.theme.Corner
+import com.tmplayer.ui.theme.FloatingTone
+import com.tmplayer.ui.theme.collectIsFocusVisibleAsState
+import com.tmplayer.ui.theme.focusFillOver
+import com.tmplayer.ui.theme.focusRing
 
 /**
- * The sponsor sheet's body, the same words, slider and exits in every place that asks (Home, a
- * finished video, the player's end, Settings, setup, an update). It has no frame of its own: a
- * phone and a tablet host it in their bottom sheet (`PhoneSheet`), a television and a computer in
- * [SponsorDialog], the setup as a page.
+ * The sponsor sheet's body, the same words and steps in every place that asks (Home, a finished
+ * video, the player's end, Settings, setup, an update). It has no frame of its own: a phone and a
+ * tablet host it in their bottom sheet (`PhoneSheet`), a television and a computer in
+ * [SponsorDialog], the setup as a page. It shows one [step] at a time and never a payment way on
+ * the first one (owner, 2026-12-08):
  *
- * What it draws, top to bottom: the clay picture ([art], a transparent cut-out that floats; the
- * heart in a circle until the picture is added), "Keep TMPlayer going" and the body, the amount
- * slider (not for [SponsorWay.Coffee]), the Sponsor button, "One time. No subscription.", Buy Me a
- * Coffee as the second way ([SponsorWay.Upi] only), [note] (the store's answer: waiting, a
- * problem), the two exits and "Where support goes". From 600 dp wide (a television, a computer, a
- * tablet's dialog) the words and the picture stand on the left and the controls on the right, so
- * the whole sheet fits a television without scrolling.
- *
- * - **Sponsor:** at a paid notch "Sponsor ₹99" (Play: "Sponsor" and the store's price) calls
- *   [onSponsor] with the notch; at 0 it reads "Continue" and calls [onContinue], asking nothing.
- *   [SponsorWay.Coffee] has no slider: "Sponsor on Buy Me a Coffee" calls [onCoffee] and the line
- *   under it says the amount is picked on the next page.
- * - **Exits:** "Remind me in {7, 14, 30} days" ([onRemind], from [snoozeStep]) and "Don't ask
- *   again" ([onNever]), as tall as Sponsor, with the same words' contrast, one press each and no
- *   confirmation (review round 1). With neither (the viewer opened it from Settings or About) one
- *   Close ([onClose]) stands there instead. Once the ladder is done Remind me becomes Close.
- * - **Play:** [SponsorWay.Play] draws no UPI, no Buy Me a Coffee and no link: [onCoffee] is never
- *   called there (SponsorSheetTest holds that).
- * - **Busy:** while [busy] (the store is asked) Sponsor is dimmed and does nothing; the exits stay.
- * - **Focus:** [firstFocus] lands on the slider (on Sponsor for [SponsorWay.Coffee]); the host
- *   requests it on a television and a computer. Down goes slider, Sponsor, Buy Me a Coffee, Remind
- *   me, Don't ask again; Up comes back.
+ * - **[SponsorStep.Intro]:** the clay picture ([art], a transparent cut-out that floats; the heart
+ *   in a circle until the picture is added), "Keep TMPlayer going", the body, one primary Sponsor
+ *   and a quiet "Maybe later" ([onClose]; "Close" when the viewer opened it from Settings or About,
+ *   [asking] false). Sponsor goes to [SponsorStep.Ways] through [onStep].
+ * - **[SponsorStep.Ways]:** "How do you want to sponsor?", one row per way this build and region
+ *   allow ([SponsorWay.choices]), always shown, even with one way. A page-opening way ([onCoffee],
+ *   [onGithub]) opens it; UPI and Play go on to their own step. Back returns to the intro.
+ * - **[SponsorStep.Upi] and [SponsorStep.Play]:** the amount slider ([SponsorWay.notches]), then
+ *   Sponsor (at a paid notch "Sponsor ₹99", Play with the store's price, calling [onSponsor]; at 0
+ *   it reads "Continue" and calls [onContinue], asking nothing), [note] (the store's answer: waiting,
+ *   a problem) and Back to the list.
+ * - **Play:** [SponsorWay.Play] lists only Play, no UPI, no Buy Me a Coffee, no GitHub and no link
+ *   ([onCoffee] and [onGithub] are never called there; SponsorSheetTest holds that).
+ * - **Busy:** while [busy] (the store is asked) a paid Sponsor is dimmed and does nothing.
+ * - **Focus:** [firstFocus] lands on the step's first control (Sponsor, the first row, the slider);
+ *   the sheet requests it again on every step for a television and a computer. Down and Up walk the
+ *   controls; the host owns the step ([SponsorHost.back] is Back's walk).
  *
  * [form] is the device's, a parameter so the tests can lay out a television on the desktop.
  */
 @Composable
 fun SponsorSheet(
     way: SponsorWay,
+    step: SponsorStep,
+    onStep: (SponsorStep) -> Unit,
     onSponsor: (SponsorNotch) -> Unit,
     onCoffee: () -> Unit,
-    onRemind: (() -> Unit)?,
-    onNever: (() -> Unit)?,
     onClose: () -> Unit,
     modifier: Modifier = Modifier,
-    snoozeStep: Int = 0,
+    onGithub: () -> Unit = {},
+    asking: Boolean = true,
     onContinue: () -> Unit = onClose,
     busy: Boolean = false,
     note: String? = null,
@@ -115,57 +128,66 @@ fun SponsorSheet(
     var selected by rememberSaveable(way) { mutableIntStateOf(SponsorSlider.defaultIndex(notches)) }
     val tv = form == DeviceForm.Tv
     val focusManager = LocalFocusManager.current
-    BoxWithConstraints(
+    // The step's first control takes the remote or the keyboard as the step changes (a phone is touched).
+    if (form != DeviceForm.Phone) {
+        LaunchedEffect(step) {
+            // Two frames: the step's controls are composed by then.
+            withFrameNanos { }
+            withFrameNanos { }
+            val _ = runCatching { firstFocus.requestFocus() }
+        }
+    }
+    Box(
         modifier
             .fillMaxWidth()
             .testTag(SponsorTags.SHEET)
             .arrowsWalkFocus(focusManager),
+        contentAlignment = Alignment.TopCenter,
     ) {
-        val wide = maxWidth >= TWO_PANES_FROM
-        val words: @Composable ColumnScope.() -> Unit = {
-            SponsorArt(art, size = if (tv) 136.dp else if (wide) 120.dp else 112.dp)
-            SponsorWords()
-        }
-        val controls: @Composable ColumnScope.() -> Unit = {
-            SponsorControls(
-                way = way,
-                notches = notches,
-                selected = selected,
-                onSelect = { selected = it },
-                snoozeStep = snoozeStep,
-                onSponsor = onSponsor,
-                onContinue = onContinue,
-                onCoffee = onCoffee,
-                onRemind = onRemind,
-                onNever = onNever,
-                onClose = onClose,
-                busy = busy,
-                note = note,
-                form = form,
-                firstFocus = firstFocus,
-            )
-        }
-        if (wide) {
-            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(32.dp)) {
-                Column(
-                    Modifier.weight(1f),
-                    verticalArrangement = Arrangement.spacedBy(12.dp),
-                    horizontalAlignment = Alignment.CenterHorizontally,
-                ) {
-                    words()
-                    WhereSupportGoes()
-                }
-                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(12.dp)) { controls() }
-            }
-        } else {
-            Column(
-                Modifier.fillMaxWidth(),
-                verticalArrangement = Arrangement.spacedBy(12.dp),
-                horizontalAlignment = Alignment.CenterHorizontally,
-            ) {
-                words()
-                controls()
-                WhereSupportGoes()
+        Column(
+            Modifier.fillMaxWidth().widthIn(max = STEP_MAX),
+            verticalArrangement = Arrangement.spacedBy(12.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
+        ) {
+            when (step) {
+                SponsorStep.Intro -> IntroStep(
+                    art = art,
+                    artSize = if (tv) 136.dp else 112.dp,
+                    asking = asking,
+                    busy = busy,
+                    note = note,
+                    onSponsor = { onStep(SponsorStep.Ways) },
+                    onClose = onClose,
+                    firstFocus = firstFocus,
+                )
+                SponsorStep.Ways -> WaysStep(
+                    way = way,
+                    art = art,
+                    form = form,
+                    onChoose = { choice ->
+                        when (choice) {
+                            SponsorChoice.Coffee -> onCoffee()
+                            SponsorChoice.Github -> onGithub()
+                            SponsorChoice.Upi, SponsorChoice.Play -> SponsorStep.of(choice)?.let(onStep)
+                        }
+                    },
+                    onBack = { onStep(SponsorStep.Intro) },
+                    firstFocus = firstFocus,
+                )
+                SponsorStep.Upi, SponsorStep.Play -> AmountStep(
+                    step = step,
+                    art = art,
+                    notches = notches,
+                    selected = selected,
+                    onSelect = { selected = it },
+                    onSponsor = onSponsor,
+                    onContinue = onContinue,
+                    busy = busy,
+                    note = note,
+                    form = form,
+                    onBack = { onStep(SponsorStep.Ways) },
+                    firstFocus = firstFocus,
+                )
             }
         }
     }
@@ -186,8 +208,19 @@ internal fun HeartCircle() {
 }
 
 @Composable
-private fun SponsorWords() {
+private fun ColumnScope.IntroStep(
+    art: Painter?,
+    artSize: Dp,
+    asking: Boolean,
+    busy: Boolean,
+    note: String?,
+    onSponsor: () -> Unit,
+    onClose: () -> Unit,
+    firstFocus: FocusRequester,
+) {
     val s = LocalStrings.current
+    val full = Modifier.fillMaxWidth()
+    SponsorArt(art, size = artSize)
     Text(
         s.supportSheetTitle,
         style = MaterialTheme.typography.headlineSmall,
@@ -196,142 +229,215 @@ private fun SponsorWords() {
         modifier = Modifier.semantics { heading() },
     )
     Text(s.supportSheetBody, style = MaterialTheme.typography.bodyMedium, color = Tone.muted, textAlign = TextAlign.Center)
+    SupportButton(
+        s.supportSponsorButton,
+        onSponsor,
+        full.focusRequester(firstFocus).testTag(SponsorTags.SPONSOR),
+        primary = true,
+        icon = TmIcons.Favorite,
+        enabled = !busy,
+    )
+    if (note != null) NoteLine(note)
+    // The one quiet answer: Maybe later is the viewer's put off (the ladder and its warm line); from Settings it is just Close.
+    SupportButton(
+        if (asking) s.supportMaybeLater else s.supportSheetClose,
+        onClose,
+        full.testTag(if (asking) SponsorTags.REMIND else SponsorTags.CLOSE),
+        quiet = true,
+    )
 }
 
 @Composable
-private fun ColumnScope.SponsorControls(
+private fun ColumnScope.WaysStep(
     way: SponsorWay,
-    notches: List<SponsorNotch>,
-    selected: Int,
-    onSelect: (Int) -> Unit,
-    snoozeStep: Int,
-    onSponsor: (SponsorNotch) -> Unit,
-    onContinue: () -> Unit,
-    onCoffee: () -> Unit,
-    onRemind: (() -> Unit)?,
-    onNever: (() -> Unit)?,
-    onClose: () -> Unit,
-    busy: Boolean,
-    note: String?,
+    art: Painter?,
     form: DeviceForm,
+    onChoose: (SponsorChoice) -> Unit,
+    onBack: () -> Unit,
     firstFocus: FocusRequester,
 ) {
     val s = LocalStrings.current
-    val full = Modifier.fillMaxWidth()
-    when (way) {
-        SponsorWay.Coffee -> {
-            SupportButton(
-                s.supportSponsorBmc,
-                onCoffee,
-                full.focusRequester(firstFocus).testTag(SponsorTags.SPONSOR),
-                primary = true,
-                icon = TmIcons.OpenExternal,
-                enabled = !busy,
-            )
-            Text(s.supportSponsorBmcNote, style = MaterialTheme.typography.bodySmall, color = Tone.muted, modifier = Modifier.align(Alignment.CenterHorizontally))
-        }
-        is SponsorWay.Upi, is SponsorWay.Play -> {
-            SponsorAmountSlider(notches, selected, onSelect, form = form, focus = firstFocus)
-            val notch = notches.getOrNull(selected)
-            val paid = notch != null && notch.amount > 0 && notch.offered
-            SupportButton(
-                SponsorCopy.sponsor(s, notch),
-                { if (paid && notch != null) onSponsor(notch) else onContinue() },
-                full.testTag(SponsorTags.SPONSOR),
-                primary = true,
-                icon = if (paid) TmIcons.Favorite else null,
-                enabled = !busy || !paid,
-            )
-            if (paid) {
-                Text(s.supportSheetOneTime, style = MaterialTheme.typography.bodySmall, color = Tone.muted, modifier = Modifier.align(Alignment.CenterHorizontally))
+    val tv = form == DeviceForm.Tv
+    SponsorArt(art, size = STEP_ART)
+    Text(
+        s.supportWaysTitle,
+        style = MaterialTheme.typography.headlineSmall,
+        color = Tone.text,
+        textAlign = TextAlign.Center,
+        modifier = Modifier.semantics { heading() },
+    )
+    Column(Modifier.fillMaxWidth().testTag(SponsorTags.WAYS), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        way.choices.forEachIndexed { index, choice ->
+            val title: String
+            val detail: String
+            val tag: String
+            var leaves = false
+            when (choice) {
+                SponsorChoice.Upi -> {
+                    title = s.supportPayUpi
+                    detail = s.supportUpiDetail
+                    tag = SponsorTags.WAY_UPI
+                }
+                SponsorChoice.Coffee -> {
+                    title = s.supportBuyCoffee
+                    detail = if (tv) s.supportCoffeeDetailTv else s.supportCoffeeDetail
+                    tag = SponsorTags.COFFEE
+                    leaves = !tv
+                }
+                SponsorChoice.Github -> {
+                    title = s.supportSponsorGithub
+                    detail = if (tv) s.supportGithubDetailTv else s.supportGithubDetail
+                    tag = SponsorTags.WAY_GITHUB
+                    leaves = !tv
+                }
+                SponsorChoice.Play -> {
+                    title = s.supportWayPlay
+                    detail = s.supportPlayDetail
+                    tag = SponsorTags.WAY_PLAY
+                }
             }
-            // Buy Me a Coffee only where the build may link out (never on Play).
-            if (way is SponsorWay.Upi) {
-                SupportButton(s.supportBuyCoffee, onCoffee, full.testTag(SponsorTags.COFFEE), icon = TmIcons.OpenExternal)
-            }
+            SponsorWayRow(
+                title = title,
+                detail = detail,
+                onClick = { onChoose(choice) },
+                modifier = (if (index == 0) Modifier.focusRequester(firstFocus) else Modifier).testTag(tag),
+                leaves = leaves,
+            )
         }
     }
-    if (note != null) {
-        Text(note, style = MaterialTheme.typography.bodyMedium, color = Tone.text, textAlign = TextAlign.Center, modifier = Modifier.align(Alignment.CenterHorizontally))
-    }
-    val remind = SponsorCopy.remind(s, snoozeStep)
-    if (onRemind == null && onNever == null) {
-        SupportButton(s.supportSheetClose, onClose, full.testTag(SponsorTags.CLOSE))
-    } else {
-        if (onRemind != null && remind != null) {
-            SupportButton(remind, onRemind, full.testTag(SponsorTags.REMIND))
-        } else {
-            SupportButton(s.supportSheetClose, onClose, full.testTag(SponsorTags.CLOSE))
-        }
-        if (onNever != null) SupportButton(s.supportNever, onNever, full.testTag(SponsorTags.NEVER))
-    }
+    BackButton(onBack)
 }
 
-/** "Where support goes": four true lines, quiet, under the controls (beside them when wide). */
 @Composable
-private fun WhereSupportGoes() {
+private fun ColumnScope.AmountStep(
+    step: SponsorStep,
+    art: Painter?,
+    notches: List<SponsorNotch>,
+    selected: Int,
+    onSelect: (Int) -> Unit,
+    onSponsor: (SponsorNotch) -> Unit,
+    onContinue: () -> Unit,
+    busy: Boolean,
+    note: String?,
+    form: DeviceForm,
+    onBack: () -> Unit,
+    firstFocus: FocusRequester,
+) {
     val s = LocalStrings.current
-    Column(Modifier.fillMaxWidth().padding(top = 4.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-        Text(s.supportWhereTitle, style = MaterialTheme.typography.labelLarge, color = Tone.text, modifier = Modifier.semantics { heading() })
-        for (line in listOf(s.supportWhereTime, s.supportWhereDevices, s.supportWhereHosting, s.supportWhereDomain)) {
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
-                Box(Modifier.size(4.dp).clip(CircleShape).background(Tone.muted))
-                Text(line, style = MaterialTheme.typography.bodySmall, color = Tone.muted)
-            }
+    SponsorArt(art, size = STEP_ART)
+    Text(
+        if (step == SponsorStep.Play) s.supportWayPlay else s.supportPayUpi,
+        style = MaterialTheme.typography.headlineSmall,
+        color = Tone.text,
+        textAlign = TextAlign.Center,
+        modifier = Modifier.semantics { heading() },
+    )
+    SponsorAmountSlider(notches, selected, onSelect, form = form, focus = firstFocus)
+    val notch = notches.getOrNull(selected)
+    val paid = notch != null && notch.amount > 0 && notch.offered
+    SupportButton(
+        SponsorCopy.sponsor(s, notch),
+        { if (paid && notch != null) onSponsor(notch) else onContinue() },
+        Modifier.fillMaxWidth().testTag(SponsorTags.SPONSOR),
+        primary = true,
+        icon = if (paid) TmIcons.Favorite else null,
+        enabled = !busy || !paid,
+    )
+    if (note != null) NoteLine(note)
+    BackButton(onBack)
+}
+
+@Composable
+private fun ColumnScope.NoteLine(note: String) {
+    Text(note, style = MaterialTheme.typography.bodyMedium, color = Tone.text, textAlign = TextAlign.Center, modifier = Modifier.align(Alignment.CenterHorizontally))
+}
+
+@Composable
+private fun BackButton(onBack: () -> Unit) {
+    SupportButton(LocalStrings.current.commonBack, onBack, Modifier.fillMaxWidth().testTag(SponsorTags.BACK), quiet = true, icon = TmIcons.ArrowBack)
+}
+
+/**
+ * One way to sponsor on the second step: its short name and the one line of what happens, the
+ * whole row the button. The focus fill and ring as every control takes, a press sinks it. A way that
+ * opens a page ([leaves]) says so with the arrow out.
+ */
+@Composable
+private fun SponsorWayRow(title: String, detail: String, onClick: () -> Unit, modifier: Modifier = Modifier, leaves: Boolean = false) {
+    val interactions = remember { MutableInteractionSource() }
+    val focused by interactions.collectIsFocusVisibleAsState()
+    val shape = RoundedCornerShape(Corner.Large)
+    val rest = FloatingTone.control
+    val fill = if (focused) focusFillOver(rest) else rest
+    val ink = if (focused) Tone.onFocusFill else Tone.text
+    val soft = if (focused) Tone.onFocusFill else Tone.muted
+    Row(
+        modifier
+            .fillMaxWidth()
+            .heightIn(min = if (isTouch()) 56.dp else 64.dp)
+            .pressScale(interactions)
+            .clip(shape)
+            .background(fill)
+            .focusRing(focused, shape, rest = rest)
+            .hoverable(interactions)
+            .pointerHoverIcon(PointerIcon.Hand)
+            .clickable(interactionSource = interactions, indication = null, role = Role.Button, onClick = onClick)
+            .semantics(mergeDescendants = true) { contentDescription = "$title. $detail" }
+            .padding(horizontal = 16.dp, vertical = 10.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(12.dp),
+    ) {
+        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+            Text(title, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold, color = ink)
+            Text(detail, style = MaterialTheme.typography.bodyMedium, color = soft)
         }
+        if (leaves) Icon(TmIcons.OpenExternal, contentDescription = null, tint = soft, modifier = Modifier.size(20.dp))
     }
 }
 
 /**
  * The sponsor sheet in a dialog, for a television and a computer (a phone and a tablet use their
- * bottom sheet around [SponsorSheet]). Back, Esc and a press outside call [onDismiss], which the
- * host counts as Remind me (review round 2). The first control takes the remote or the keyboard
- * once the dialog is drawn, and the clay picture holds still while a D-pad key moves the focus.
- * The arguments are [SponsorSheet]'s.
+ * bottom sheet around [SponsorSheet]). Back and a press outside call [onDismiss], which the host
+ * answers with one step back (and Maybe later from the intro); Esc calls [onEscape], which closes
+ * the whole sheet. The first control of each step takes the remote or the keyboard, and the clay
+ * picture holds still while a D-pad key moves the focus. The arguments are [SponsorSheet]'s.
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun SponsorDialog(
     way: SponsorWay,
+    step: SponsorStep,
+    onStep: (SponsorStep) -> Unit,
     onSponsor: (SponsorNotch) -> Unit,
     onCoffee: () -> Unit,
-    onRemind: (() -> Unit)?,
-    onNever: (() -> Unit)?,
     onClose: () -> Unit,
     onDismiss: () -> Unit,
-    snoozeStep: Int = 0,
+    onGithub: () -> Unit = {},
+    onEscape: () -> Unit = onDismiss,
+    asking: Boolean = true,
     onContinue: () -> Unit = onClose,
     busy: Boolean = false,
     note: String? = null,
     art: Painter? = null,
     form: DeviceForm = deviceForm(),
 ) {
-    val firstFocus = remember { FocusRequester() }
     BasicAlertDialog(onDismissRequest = onDismiss, properties = DialogProperties(usePlatformDefaultWidth = false)) {
-        SponsorFrame(form, onEscape = onDismiss) {
+        SponsorFrame(form, narrow = true, onEscape = onEscape) {
             SponsorSheet(
                 way = way,
+                step = step,
+                onStep = onStep,
                 onSponsor = onSponsor,
                 onCoffee = onCoffee,
-                onRemind = onRemind,
-                onNever = onNever,
                 onClose = onClose,
-                snoozeStep = snoozeStep,
+                onGithub = onGithub,
+                asking = asking,
                 onContinue = onContinue,
                 busy = busy,
                 note = note,
                 art = art,
                 form = form,
-                firstFocus = firstFocus,
             )
-        }
-    }
-    if (form != DeviceForm.Phone) {
-        LaunchedEffect(Unit) {
-            // Two frames: the dialog's window and its content are composed by then.
-            withFrameNanos { }
-            withFrameNanos { }
-            val _ = runCatching { firstFocus.requestFocus() }
         }
     }
 }
@@ -378,9 +484,12 @@ internal fun Modifier.arrowsWalkFocus(focusManager: FocusManager): Modifier = on
     event.type == KeyEventType.KeyDown && focusManager.moveFocus(direction)
 }
 
-/** From this width the sheet stands in two panes, words left and controls right. */
-private val TWO_PANES_FROM = 600.dp
+/** The one portrait card of every step on every device (owner, 2026-12-08): about 400 dp, centred, nothing in a second column. */
+private val STEP_MAX = 400.dp
+
+/** The picture on the list and on a way's step: the same one as the first step, smaller so a television's step fits. */
+private val STEP_ART = 80.dp
 
 private val SHEET_MAX_TOUCH = 440.dp
 private val SHEET_MAX_WIDE = 820.dp
-private val SHEET_MAX_NARROW = 520.dp
+private val SHEET_MAX_NARROW = 456.dp

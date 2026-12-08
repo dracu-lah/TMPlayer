@@ -94,14 +94,7 @@ abstract class StoragePopupShots(
     @Test
     fun migration() {
         shot("1-migration") {
-            StorageModePanel(laterOffered = true, onSaveSpace = {}, onKeepVideo = {}, onLater = {}, modifier = panel, asSheet = sheet)
-        }
-    }
-
-    @Test
-    fun migrationSecondAsk() {
-        shot("2-migration-second") {
-            StorageModePanel(laterOffered = false, onSaveSpace = {}, onKeepVideo = {}, onLater = {}, modifier = panel, asSheet = sheet)
+            StorageModePanel(onSaveSpace = {}, onKeepVideo = {}, onLater = {}, modifier = panel, asSheet = sheet)
         }
     }
 

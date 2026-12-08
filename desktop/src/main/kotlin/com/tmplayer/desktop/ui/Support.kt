@@ -295,9 +295,11 @@ internal fun DesktopSponsorLayer(host: SponsorHost, settings: SettingsStore) {
     val ask = host.ask
     val way = host.way
     if (ask != null && way != null && host.available) {
-        val putOff = { if (ask.asking) host.remindLater(ask.place) else host.dismiss() }
+        // Back and a press outside walk one step back; Esc and Maybe later put the whole ask off.
         SponsorDialog(
             way = way,
+            step = ask.step,
+            onStep = host::go,
             onSponsor = { notch ->
                 val link = if (SupportReminder.links && notch.amount > 0) SponsorPrompt.upiLink(About.UPI_LINK, notch.amount) else null
                 if (link != null) host.showScan(SponsorScan(link, notch.label, ask.place))
@@ -309,11 +311,17 @@ internal fun DesktopSponsorLayer(host: SponsorHost, settings: SettingsStore) {
                     host.linkedOut()
                 }
             },
-            onRemind = if (ask.asking) ({ host.remindLater(ask.place) }) else null,
-            onNever = if (ask.asking) ({ host.never(ask.place) }) else null,
-            onClose = putOff,
-            onDismiss = putOff,
-            snoozeStep = counters.snoozeStep,
+            onGithub = {
+                if (SupportReminder.links) {
+                    host.tapped(ask.place)
+                    OpenExternal.browse(About.SPONSORS)
+                    host.linkedOut()
+                }
+            },
+            onClose = host::putOff,
+            onDismiss = host::backOrPutOff,
+            onEscape = host::putOff,
+            asking = ask.asking,
             art = clayPainter(ClayPicture.Sponsor),
             form = DeviceForm.Desktop,
         )
@@ -328,24 +336,18 @@ internal fun DesktopSponsorLayer(host: SponsorHost, settings: SettingsStore) {
             onBack = host::scanBack,
             onCopy = { runCatching { clipboard.setText(AnnotatedString(About.UPI_ID)) }.isSuccess },
             form = DeviceForm.Desktop,
+            github = scan.github,
         )
     }
 
     val thanks = host.thanks
     if (thanks != null && !host.kidsLock && !host.pinProfile) {
-        val since = counters.supporterSince.takeIf { it > 0L } ?: System.currentTimeMillis()
         SponsorThanksDialog(
             start = thanks,
-            since = SponsorCopy.since(s, since),
             onSupported = host::supported,
             onNotThisTime = {},
-            onShare = {
-                if (runCatching { clipboard.setText(AnnotatedString(About.SITE)) }.isSuccess) toast(s.commonLinkCopied)
-            },
-            onWrite = { OpenExternal.browse("mailto:${About.EMAIL}") },
             onDone = host::thanksDone,
             art = clayPainter(ClayPicture.Thanks),
-            medalArt = clayPainter(ClayPicture.Medal),
             form = DeviceForm.Desktop,
         )
     }

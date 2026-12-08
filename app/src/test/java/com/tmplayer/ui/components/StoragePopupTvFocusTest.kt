@@ -76,9 +76,8 @@ class StoragePopupTvFocusTest {
         waitFor { rule.onNode(androidx.compose.ui.test.isFocused()).assertExists() }
     }
 
-    private fun migration(laterOffered: Boolean = true) = open {
+    private fun migration() = open {
         StorageModePopup(
-            laterOffered = laterOffered,
             onSaveSpace = { answers += "save" },
             onKeepVideo = { answers += "keep" },
             onLater = { answers += "later" },
@@ -145,15 +144,14 @@ class StoragePopupTvFocusTest {
     private fun button(text: String) = rule.onNode(hasText(text) and hasClickAction())
 
     @Test
-    fun `the migration popup starts on Stream and Down walks Download while playing then Ask me later`() {
+    fun `the migration popup has two buttons, starts on Switch to Stream and Down lands on Keep Download while playing`() {
         migration()
-        button("Stream").assertIsFocused()
+        button("Switch to Stream").assertIsFocused()
         press(Key.DirectionDown)
-        button("Download while playing").assertIsFocused()
-        press(Key.DirectionDown)
-        button("Ask me later").assertIsFocused()
+        button("Keep Download while playing").assertIsFocused()
         press(Key.DirectionUp)
-        button("Download while playing").assertIsFocused()
+        button("Switch to Stream").assertIsFocused()
+        rule.onAllNodesWithText("Ask me later").assertCountEquals(0)
         assertEquals("nothing is answered by moving", emptyList<String>(), answers)
     }
 
@@ -165,22 +163,11 @@ class StoragePopupTvFocusTest {
     }
 
     @Test
-    fun `OK on Download while playing and on Ask me later answer those`() {
+    fun `OK on Keep Download while playing answers that`() {
         migration()
         press(Key.DirectionDown)
         press(Key.DirectionCenter)
-        press(Key.DirectionDown)
-        press(Key.DirectionCenter)
-        assertEquals(listOf("keep", "later"), answers)
-    }
-
-    @Test
-    fun `the second ask leaves Ask me later out`() {
-        migration(laterOffered = false)
-        rule.onAllNodesWithText("Ask me later").assertCountEquals(0)
-        button("Stream").assertIsFocused()
-        press(Key.DirectionDown)
-        button("Download while playing").assertIsFocused()
+        assertEquals(listOf("keep"), answers)
     }
 
     @Test
@@ -191,25 +178,31 @@ class StoragePopupTvFocusTest {
     }
 
     @Test
-    fun `the size popup starts on Clean up and Down walks Switch, Not now and Don't ask again`() {
+    fun `the size popup walks Clean up, then the quiet row Switch to Stream and Don't ask again left to right`() {
         size()
         button("Clean up").assertIsFocused()
         press(Key.DirectionDown)
         button("Switch to Stream").assertIsFocused()
-        press(Key.DirectionDown)
-        button("Not now").assertIsFocused()
-        press(Key.DirectionDown)
+        press(Key.DirectionRight)
         button("Don't ask again").assertIsFocused()
+        press(Key.DirectionLeft)
+        button("Switch to Stream").assertIsFocused()
+        press(Key.DirectionUp)
+        button("Clean up").assertIsFocused()
+        press(Key.DirectionDown)
+        press(Key.DirectionRight)
         press(Key.DirectionCenter)
         assertEquals(listOf("never"), answers)
+        rule.onAllNodesWithText("Not now").assertCountEquals(0)
     }
 
     @Test
-    fun `Switch to Stream is left out once Stream is on`() {
+    fun `Switch to Stream is left out once Stream is on, and Don't ask again is the one quiet button`() {
         size(switchOffered = false)
         rule.onAllNodesWithText("Switch to Stream").assertCountEquals(0)
+        rule.onAllNodesWithText("Keeps only what you are watching.").assertCountEquals(0)
         press(Key.DirectionDown)
-        button("Not now").assertIsFocused()
+        button("Don't ask again").assertIsFocused()
     }
 
     @Test
@@ -222,7 +215,7 @@ class StoragePopupTvFocusTest {
     @Test
     fun `every button is large enough for a remote`() {
         size()
-        for (label in listOf("Clean up", "Switch to Stream", "Not now", "Don't ask again")) {
+        for (label in listOf("Clean up", "Switch to Stream", "Don't ask again")) {
             button(label).assertHeightIsAtLeast(56.dp)
         }
     }

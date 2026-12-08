@@ -1,10 +1,10 @@
 package com.tmplayer.ui.about
 
 import androidx.compose.foundation.background
-import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.remember
@@ -52,6 +52,8 @@ class SponsorGalleryShots {
 
     private val s = Translator.english()
 
+    private val CARDS = setOf(Page.HomeCard, Page.QuietLine, Page.VideoCard)
+
     private class Form(
         val name: String,
         val widthDp: Int,
@@ -73,7 +75,21 @@ class SponsorGalleryShots {
         Form("desktop-1280", 1280, 800, 1f, DeviceForm.Desktop),
     )
 
-    private enum class Page { Upi, Play, Coffee, Thanks, Cards, Scan }
+    /** The pictures: the first step, the list of ways for each build and region, each way's own step, then the rest. */
+    private enum class Page(val stem: String) {
+        Intro("intro"),
+        WaysUpi("ways-upi"),
+        WaysCoffee("ways-coffee"),
+        WaysPlay("ways-play"),
+        Upi("upi"),
+        Play("play"),
+        Thanks("thanks"),
+        Return("return"),
+        HomeCard("card-home"),
+        QuietLine("card-line"),
+        VideoCard("card-video"),
+        Scan("scan"),
+    }
 
     @Test
     fun everyFormFactorDrawsTheSponsorParts() {
@@ -81,14 +97,13 @@ class SponsorGalleryShots {
         Motion.reduced = true
         for (form in forms) {
             for (page in Page.entries) {
-                if (form.form == DeviceForm.Tv && page == Page.Coffee) continue
                 // The code for a phone is a television's and a computer's only (S4a, S4c).
                 if (page == Page.Scan && form.form == DeviceForm.Phone) continue
                 val image = render(form, page)
                 val share = shareNotBackground(image)
-                assertTrue("${form.name} ${page.name}: drew ${"%.3f".format(share)} of the picture", share > 0.02f)
+                assertTrue("${form.name} ${page.name}: drew ${"%.3f".format(share)} of the picture", share > (if (page in CARDS) 0.005f else 0.02f))
                 if (System.getenv("WRITE_SHOTS") == "1") {
-                    val out = File("../design/sponsor/${page.name.lowercase()}-${form.name}.webp")
+                    val out = File("../design/sponsor/${page.stem}-${form.name}.webp")
                     out.parentFile.mkdirs()
                     val data = image.encodeToData(EncodedImageFormat.WEBP, 88) ?: error("WebP encoding failed")
                     out.writeBytes(data.bytes)
@@ -99,7 +114,8 @@ class SponsorGalleryShots {
 
     private fun render(form: Form, page: Page): Image {
         val w = (form.widthDp * form.density).toInt()
-        val h = (form.heightDp * form.density).toInt()
+        // An entry card is a strip of the screen it appears on, not the whole of it.
+        val h = ((if (page in CARDS) CARD_STRIP_DP else form.heightDp) * form.density).toInt()
         val scene = ImageComposeScene(w, h, Density(form.density, form.fontScale)) {
             TmMaterialTheme(dark = form.dark) {
                 CompositionLocalProvider(
@@ -107,8 +123,15 @@ class SponsorGalleryShots {
                     LocalLayoutDirection provides if (form.rtl) LayoutDirection.Rtl else LayoutDirection.Ltr,
                 ) {
                     Box(Modifier.fillMaxSize().background(Tone.background), contentAlignment = Alignment.Center) {
-                        SponsorFrame(form.form, narrow = page == Page.Thanks || page == Page.Cards || page == Page.Scan) {
-                            Content(page, form.form, desktopArt = form.name == "desktop-1280")
+                        if (page in CARDS) {
+                            // An entry card stands on the plain screen it appears on, not in a dialog's panel.
+                            Box(Modifier.padding(16.dp).widthIn(max = if (form.form == DeviceForm.Phone) 393.dp else 560.dp)) {
+                                Content(page, form.form, desktopArt = form.name == "desktop-1280")
+                            }
+                        } else {
+                            SponsorFrame(form.form, narrow = true) {
+                                Content(page, form.form, desktopArt = form.name == "desktop-1280")
+                            }
                         }
                     }
                 }
@@ -124,6 +147,16 @@ class SponsorGalleryShots {
         }
     }
 
+    private val upi = SponsorWay.Upi(SponsorWays.rupees(s))
+    private val play = SponsorWay.Play(
+        SponsorWays.play(SupporterBilling.STEPS.mapIndexed { i, id -> SupporterStep(id, listOf("$0.99", "$1.99", "$2.99", "$5.99")[i]) }, s),
+    )
+
+    @Composable
+    private fun Sheet(way: SponsorWay, step: SponsorStep, art: Painter?, form: DeviceForm) {
+        SponsorSheet(way, step, {}, {}, {}, {}, art = art, form = form)
+    }
+
     /**
      * [desktopArt]: the desktop's own classpath pictures at 1x or 2x (ClayPictures), as the app
      * draws them; the other forms read the cut-outs from design/clay.
@@ -132,23 +165,18 @@ class SponsorGalleryShots {
     private fun Content(page: Page, form: DeviceForm, desktopArt: Boolean) {
         val sponsor = if (desktopArt) clayPainter(ClayPicture.Sponsor) else remember { clay("13-sponsor") }
         val thanks = if (desktopArt) clayPainter(ClayPicture.Thanks) else remember { clay("15-thanks") }
-        val medal = if (desktopArt) clayPainter(ClayPicture.Medal) else remember { clay("16-medal") }
         when (page) {
-            Page.Upi -> SponsorSheet(SponsorWay.Upi(SponsorWays.rupees(s)), {}, {}, {}, {}, {}, art = sponsor, form = form)
-            Page.Play -> SponsorSheet(
-                SponsorWay.Play(SponsorWays.play(SupporterBilling.STEPS.mapIndexed { i, id -> SupporterStep(id, listOf("$0.99", "$1.99", "$2.99", "$5.99")[i]) }, s)),
-                {}, {}, {}, {}, {}, snoozeStep = 1, art = sponsor, form = form,
-            )
-            Page.Coffee -> SponsorSheet(SponsorWay.Coffee, {}, {}, null, null, {}, art = sponsor, form = form)
-            Page.Thanks -> SponsorThanks(
-                SponsorThanksStep.Thanks, s.supportMedalSince("7 Dec 2026"), {}, {}, {}, {}, {},
-                art = thanks, medalArt = medal, form = form,
-            )
-            Page.Cards -> Column(verticalArrangement = Arrangement.spacedBy(16.dp)) {
-                SponsorCard(s.supportPlaceCard, {}, {}, art = sponsor, form = form)
-                SponsorCard(s.supportPlaceEmpty, {}, null, quiet = true, form = form)
-                SponsorEndCard({}, {}, art = sponsor, form = form)
-            }
+            Page.Intro -> Sheet(upi, SponsorStep.Intro, sponsor, form)
+            Page.WaysUpi -> Sheet(upi, SponsorStep.Ways, sponsor, form)
+            Page.WaysCoffee -> Sheet(SponsorWay.Coffee, SponsorStep.Ways, sponsor, form)
+            Page.WaysPlay -> Sheet(play, SponsorStep.Ways, sponsor, form)
+            Page.Upi -> Sheet(upi, SponsorStep.Upi, sponsor, form)
+            Page.Play -> Sheet(play, SponsorStep.Play, sponsor, form)
+            Page.Thanks -> SponsorThanks(SponsorThanksStep.Thanks, {}, {}, {}, art = thanks, form = form)
+            Page.Return -> SponsorThanks(SponsorThanksStep.Return, {}, {}, {}, art = thanks, form = form)
+            Page.HomeCard -> SponsorCard(s.supportPlaceCard, {}, {}, art = sponsor, form = form)
+            Page.QuietLine -> SponsorCard(s.supportPlaceEmpty, {}, null, quiet = true, form = form)
+            Page.VideoCard -> SponsorEndCard({}, {}, art = sponsor, form = form)
             Page.Scan -> SponsorScanContent(
                 SponsorPrompt.upiLink(About.UPI_LINK, 99), "₹99", {}, {},
                 onCopy = if (form == DeviceForm.Desktop) ({ true }) else null, form = form,
@@ -181,5 +209,6 @@ class SponsorGalleryShots {
 
     private companion object {
         const val QR_WAIT_MS = 400L
+        const val CARD_STRIP_DP = 200
     }
 }

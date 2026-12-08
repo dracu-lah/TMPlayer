@@ -13,6 +13,7 @@ import com.tmplayer.data.SponsorGates
 import com.tmplayer.data.SponsorPlace
 import com.tmplayer.data.SponsorPrompt
 import com.tmplayer.data.SupportReminder
+import com.tmplayer.ui.about.SponsorStep
 import com.tmplayer.ui.about.SponsorThanksStep
 import com.tmplayer.ui.about.SponsorWay
 import com.tmplayer.ui.components.StorageNudgeSession
@@ -27,16 +28,19 @@ import kotlinx.coroutines.launch
  */
 val LocalSponsor = staticCompositionLocalOf<SponsorHost?> { null }
 
-/** The sheet that is up: where it came from, and whether it is an ask (Remind me and Don't ask again) or the Settings row's (Close). */
-data class SponsorAsk(val place: SponsorPlace, val asking: Boolean)
+/**
+ * The sheet that is up: where it came from, whether it is an ask (its quiet answer is Maybe later,
+ * which counts as Remind me) or the Settings row's (Close), and which [step] it shows.
+ */
+data class SponsorAsk(val place: SponsorPlace, val asking: Boolean, val step: SponsorStep = SponsorStep.Intro)
 
 /**
  * The code a television or a computer shows in place of a payment app (it has none): the [link] it
- * encodes (the UPI link with the amount filled in, or Buy Me a Coffee's page), the amount's [label]
- * for the title (null for Buy Me a Coffee, which takes any amount on its page) and the [place] it
- * was asked from.
+ * encodes (the UPI link with the amount filled in, or Buy Me a Coffee's or GitHub Sponsors' page),
+ * the amount's [label] for the title (null for a page, which takes any amount) and the [place] it
+ * was asked from. [github] names the page in the title ("Scan for GitHub Sponsors").
  */
-data class SponsorScan(val link: String, val label: String?, val place: SponsorPlace)
+data class SponsorScan(val link: String, val label: String?, val place: SponsorPlace, val github: Boolean = false)
 
 /**
  * The state behind every sponsor surface of the shell. One instance per open profile, made by the
@@ -49,7 +53,8 @@ data class SponsorScan(val link: String, val label: String?, val place: SponsorP
  * - **Settings and About** ([openFromSettings]) open the sheet with one Close and never touch the clock.
  * - **Declines** ([remindLater], [never]): the ladder of 7, 14 and 30 days, then silence, or Don't
  *   ask again; the warm line with Undo is posted by [onDeclined] for [SponsorPrompt.UNDO_MS].
- *   Back, a swipe and a card's X count as Remind me.
+ *   Maybe later, a swipe and a card's X count as Remind me; Back first walks the sheet one step
+ *   back ([back]) and counts as Remind me only from its first step ([backOrPutOff]).
  * - **Safety:** the kids lock or a PIN on the profile ([kidsLock], [pinProfile]) mean no payment
  *   screen anywhere, Settings included. Both start as true, so nothing shows before they are read.
  * - **Payment return:** after a UPI app or the Buy Me a Coffee page opened ([linkedOut]) the next
@@ -215,6 +220,30 @@ class SponsorHost(
         scan = null
         ask = beforeScan?.takeIf { available }
         beforeScan = null
+    }
+
+    /** The sheet moves to [step] (Sponsor to the list of ways, a way to its amount). */
+    fun go(step: SponsorStep) {
+        ask = ask?.copy(step = step)
+    }
+
+    /** Back inside the sheet: one step towards the first. False at the first step, where nothing moved. */
+    fun back(): Boolean {
+        val current = ask ?: return false
+        val previous = current.step.back() ?: return false
+        ask = current.copy(step = previous)
+        return true
+    }
+
+    /** Maybe later (an ask: Remind me), Esc, a swipe, or Close on the Settings sheet: the whole sheet goes. */
+    fun putOff() {
+        val current = ask ?: return
+        if (current.asking) remindLater(current.place) else dismiss()
+    }
+
+    /** The remote's Back and a press outside: one step back, and from the first step Maybe later. */
+    fun backOrPutOff() {
+        if (!back()) putOff()
     }
 
     /** Close on the Settings sheet, or any sheet once its work is done. */

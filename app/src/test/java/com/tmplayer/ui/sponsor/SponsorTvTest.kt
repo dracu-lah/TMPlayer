@@ -111,6 +111,11 @@ class SponsorTvTest {
     fun theRemoteWalksTheSheetToTheCodeAndBack() {
         rule.setContent { TMPlayerTheme { SponsorLayer(host, tv = true) } }
         host.openFromSettings()
+        // The first step: Sponsor takes the remote, then the list of ways, then UPI's amount.
+        focused(SponsorTags.SPONSOR)
+        key(SponsorTags.SPONSOR, Key.DirectionCenter)
+        focused(SponsorTags.WAY_UPI)
+        key(SponsorTags.WAY_UPI, Key.DirectionCenter)
         focused(SponsorTags.SLIDER)
         key(SponsorTags.SLIDER, Key.DirectionDown)
         focused(SponsorTags.SPONSOR)
@@ -133,6 +138,10 @@ class SponsorTvTest {
     fun doneUnderTheCodeAsksWhetherItWentThrough() {
         rule.setContent { TMPlayerTheme { SponsorLayer(host, tv = true) } }
         host.openFromSettings()
+        focused(SponsorTags.SPONSOR)
+        key(SponsorTags.SPONSOR, Key.DirectionCenter)
+        focused(SponsorTags.WAY_UPI)
+        key(SponsorTags.WAY_UPI, Key.DirectionCenter)
         focused(SponsorTags.SLIDER)
         key(SponsorTags.SLIDER, Key.DirectionDown)
         key(SponsorTags.SPONSOR, Key.DirectionCenter)
@@ -153,7 +162,7 @@ class SponsorTvTest {
         }
         rule.onNodeWithTag(ROW).performKeyInput { pressKey(Key.DirectionCenter) }
         rule.waitUntil(5_000) { host.ask != null }
-        focused(SponsorTags.SLIDER)
+        focused(SponsorTags.SPONSOR)
         // Close (the sheet scrolls in its window here, so the host's own call, which Close makes).
         rule.runOnIdle { host.dismiss() }
         rule.waitUntil(5_000) { host.ask == null }

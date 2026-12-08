@@ -39,7 +39,8 @@ import com.tmplayer.ui.theme.Tone
  *   amount filled in ([link], `SponsorPrompt.upiLink`), the line naming the apps and the UPI ID to
  *   type by hand. [onCopy] (a computer) adds Copy the UPI ID.
  * - **Buy Me a Coffee** ([label] null): "Scan for Buy Me a Coffee" and the code of its page, where
- *   any amount is picked in the viewer's own currency.
+ *   any amount is picked in the viewer's own currency. [github] says "Scan for GitHub Sponsors" for
+ *   that page's code instead.
  *
  * Done ([onDone], the first stop for the remote and the keyboard) goes on to "Did it go through?";
  * Back, Esc and a press outside ([onBack]) bring the sheet back. Never in the Play build: its way
@@ -54,11 +55,12 @@ fun SponsorScanDialog(
     onBack: () -> Unit,
     onCopy: (() -> Boolean)? = null,
     form: DeviceForm = deviceForm(),
+    github: Boolean = false,
 ) {
     val done = remember { FocusRequester() }
     BasicAlertDialog(onDismissRequest = onBack, properties = DialogProperties(usePlatformDefaultWidth = false)) {
         SponsorFrame(form, narrow = true, onEscape = onBack) {
-            SponsorScanContent(link, label, onDone, onBack, onCopy, form, done)
+            SponsorScanContent(link, label, onDone, onBack, onCopy, form, done, github)
         }
     }
     if (form != DeviceForm.Phone) {
@@ -81,6 +83,7 @@ internal fun SponsorScanContent(
     onCopy: (() -> Boolean)?,
     form: DeviceForm,
     done: FocusRequester = remember { FocusRequester() },
+    github: Boolean = false,
 ) {
     val s = LocalStrings.current
     var copied by remember(link) { mutableStateOf(false) }
@@ -93,7 +96,11 @@ internal fun SponsorScanContent(
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
         Text(
-            if (label != null) s.supportScanTitle(label) else s.supportScanCoffee,
+            when {
+                label != null -> s.supportScanTitle(label)
+                github -> s.supportScanGithub
+                else -> s.supportScanCoffee
+            },
             style = MaterialTheme.typography.headlineSmall,
             color = Tone.text,
             textAlign = TextAlign.Center,

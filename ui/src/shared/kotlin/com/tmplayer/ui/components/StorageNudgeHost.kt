@@ -129,7 +129,6 @@ fun StorageNudgeHost(
     when (val shown = popup) {
         null -> Unit
         is StorageNudgeFlow.Popup.Migration -> StorageModePopup(
-            laterOffered = shown.laterOffered,
             onSaveSpace = { answer { if (StorageNudgeFlow.saveSpace(settings, measuring)) review() } },
             onKeepVideo = { answer { StorageNudgeFlow.keepVideo(settings) } },
             onLater = { answer { StorageNudgeFlow.later(settings, clock()) } },
