@@ -32,7 +32,7 @@ generate public ../../../ui/src/iosStandIns/kotlin com.tmplayer.ui.about com.tmp
 
 # :ios's packages that neither has; nothing builds on :ios, so internal is enough.
 generate internal ../../../ios/src/iosStandIns/kotlin com.tmplayer com.tmplayer.ui.downloads com.tmplayer.ui.profiles com.tmplayer.ui.update \
-  com.tmplayer.desktop com.tmplayer.desktop.player
+  com.tmplayer.desktop com.tmplayer.desktop.player com.tmplayer.player.browse
 
 # The Android key event members :app's screens read, only :ios has them.
 for package in com.tmplayer com.tmplayer.data com.tmplayer.player com.tmplayer.ui.auth com.tmplayer.ui.browse com.tmplayer.ui.components \

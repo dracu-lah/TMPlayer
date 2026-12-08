@@ -4,6 +4,8 @@ package java.nio.file
 
 import java.io.File
 import java.io.IOException
+import java.nio.file.attribute.BasicFileAttributes
+import kotlin.reflect.KClass
 import kotlinx.cinterop.alloc
 import kotlinx.cinterop.memScoped
 import kotlinx.cinterop.ptr
@@ -50,6 +52,9 @@ class Path private constructor(private val file: File) : Comparable<Path> {
     }
 }
 
+/** The entries of a folder, as [Files.newDirectoryStream] lists them: read when asked for, closed after. */
+interface DirectoryStream<T> : Iterable<T>, java.io.Closeable
+
 object Paths {
     fun get(first: String, vararg more: String): Path = Path.of(first, *more)
 }
@@ -95,6 +100,28 @@ object Files {
     fun isSymbolicLink(path: Path): Boolean = memScoped {
         val info = alloc<stat>()
         lstat(path.toString(), info.ptr) == 0 && (info.st_mode.toUInt() and S_IFMT.toUInt()) == S_IFLNK.toUInt()
+    }
+
+    /** The entries of [dir], each as a path under it; [NoSuchFileException] when it cannot be read. */
+    fun newDirectoryStream(dir: Path): DirectoryStream<Path> {
+        val names = dir.toFile().list() ?: throw NoSuchFileException(dir.toString())
+        return object : DirectoryStream<Path> {
+            override fun iterator(): Iterator<Path> = names.map { dir.resolve(it) }.iterator()
+
+            override fun close() = Unit
+        }
+    }
+
+    /** What [path] is and how big: only [BasicFileAttributes] is asked for, which is all there is here. */
+    @Suppress("UNCHECKED_CAST", "UNUSED_PARAMETER")
+    fun <A : BasicFileAttributes> readAttributes(path: Path, type: KClass<A>, vararg options: LinkOption): A {
+        val file = path.toFile()
+        if (!file.exists()) throw NoSuchFileException(file.path)
+        return object : BasicFileAttributes {
+            override val isDirectory: Boolean get() = file.isDirectory
+            override val isRegularFile: Boolean get() = file.isFile
+            override fun size(): Long = file.length()
+        } as A
     }
 
     fun size(path: Path): Long = path.toFile().also { if (!it.exists()) throw NoSuchFileException(it.path) }.length()
