@@ -103,7 +103,9 @@ for (const size of SIZES) {
                     expect(x.line, 'one line height').toBe(labelled[0].line)
                 }
                 for (const x of m) {
-                    expect(x.glyph, 'one icon box').toEqual(m[0].glyph)
+                    // The four places share one icon box; the account's picture slot is its own, the 48 px target (--avatar-target), square.
+                    if (x.font !== null) expect(x.glyph, 'one icon box').toEqual(labelled[0].glyph)
+                    else expect(x.glyph[0], 'a square picture slot').toBe(x.glyph[1])
                     expect(x.gap, 'one icon to label gap').toBe(m[0].gap)
                     expect(Math.abs(x.width - m[0].width), 'equal widths within 1 px').toBeLessThanOrEqual(1)
                 }

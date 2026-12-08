@@ -63,7 +63,7 @@ test('the list picker opened from the menu closes on Back and takes the one entr
 
 test('a menu row that opens a page closes the menu and leaves no entry under it', async ({ page }) => {
     await menuOnFirstCard(page)
-    await menu(page).getByRole('button', { name: 'Details' }).click()
+    await menu(page).getByRole('button', { name: 'Details', exact: true }).click()
     await expect(page).toHaveURL(/\/video\//)
     await expect(page.locator('dialog[open]')).toHaveCount(0)
     await page.goBack()

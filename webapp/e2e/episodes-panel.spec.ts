@@ -2,6 +2,7 @@
 // bottom sheet under it; 16:9 pictures with the code on them, short words (no file size), the playing
 // episode marked and in view. WB_SHOTS=1 writes the frames to design/episodes/web/.
 import { expect, test } from '@playwright/test'
+import { noSizeFloor } from './helpers'
 import { shotsUrl, writeShots } from './shots'
 
 const SHOTS = shotsUrl('episodes/web')
@@ -14,6 +15,7 @@ for (const [name, width, height, touch] of [
         test.use({ viewport: { width, height }, hasTouch: touch, isMobile: touch })
 
         test(`the list is a ${touch ? 'bottom sheet' : 'panel at the end'} with pictures and short words`, async ({ page }) => {
+            await noSizeFloor(page)
             await page.goto('/chat/-1002')
             await page.locator('.card', { hasText: 'Harbour Notes' }).first().click()
             await expect(page).toHaveURL(/\/video\//)

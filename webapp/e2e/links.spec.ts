@@ -219,6 +219,8 @@ test.describe('on the TV layout, with the remote', () => {
         // The remote: OK on the disc, Down to the bar, Down to the buttons, Right to More, OK.
         const key = async (k: string) => (await page.keyboard.press(k), page.waitForTimeout(150))
         await key('Enter')
+        // OK on the disc plays; keep the clip still, or on a slow machine it ends under the walk and the end screen takes the remote.
+        await page.locator('video').first().evaluate((v: HTMLVideoElement) => v.pause())
         await key('ArrowDown')
         await key('ArrowDown')
         const onMore = () => page.evaluate(() => (document.activeElement as HTMLElement | null)?.getAttribute('data-shot') === 'more')
