@@ -345,7 +345,6 @@ export const PAGE_STRINGS = [
     'picker.below_bar_many',
     'picker.blurb_only',
     'picker.all_chats_detail',
-    'picker.all_chats_on',
     'picker.all_chats_switch',
     'picker.choose_chats',
     'picker.confirm_body',
