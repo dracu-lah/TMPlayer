@@ -125,7 +125,7 @@ class StorageRelocationEdgeTest {
         assertEquals(2, listOf(a, b, c).count { it.exists() })
         assertEquals("", prefs.now.storageRootPending)
         assertTrue(outcome.message.startsWith("Moving stopped: "))
-        assertTrue(outcome.message.endsWith("1 of 3 moved. The rest stay where they were and keep playing."))
+        assertTrue(outcome.message.endsWith("1 of 3 moved. The rest stay and keep playing."))
         assertTrue(outcome.needsReport)
         assertEquals(1, layout(newRoot).downloadsDir.list()!!.size)
         assertEquals(listOf("begin", "fail"), notes)
