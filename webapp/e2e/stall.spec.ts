@@ -105,7 +105,7 @@ for (const form of FORMS) {
                 await openCard(page, 'Native Clip')
                 await untilSheet(page)
                 const sheet = page.locator('.pc-status')
-                await expect(sheet.getByText(/Too many requests went out from this device in a short time, so the app is pausing for \d+ seconds\. It carries on by itself\./)).toBeVisible()
+                await expect(sheet.getByText(/Too many requests went out from this device, so the app pauses for \d+ seconds\. It carries on by itself\./)).toBeVisible()
                 await expect(sheet.getByRole('button', { name: 'Try again' })).toBeVisible()
                 await expect(sheet.getByRole('button', { name: 'Go back' })).toBeVisible()
                 await shot(page, `${form.name}-flood-wait`)

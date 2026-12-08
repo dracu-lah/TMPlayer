@@ -27,7 +27,7 @@ class RemoveVersionMessageTest {
         val text = removeDownloadMessage(sd.copy(versions = listOf(hd, sd)), L.messages)
         assertTrue(text, text.contains("720p"))
         assertTrue(text, text.contains(sd.title))
-        assertTrue(text, text.contains("Only this version"))
+        assertTrue(text, text.contains("Other versions"))
         assertTrue(text, text.contains("watched mark"))
         assertFalse(text.contains('\u2014') || text.contains('\u2013'))
     }
