@@ -162,6 +162,7 @@ fun SponsorSheet(
                 )
                 SponsorStep.Ways -> WaysStep(
                     way = way,
+                    art = art,
                     form = form,
                     onChoose = { choice ->
                         when (choice) {
@@ -175,6 +176,7 @@ fun SponsorSheet(
                 )
                 SponsorStep.Upi, SponsorStep.Play -> AmountStep(
                     step = step,
+                    art = art,
                     notches = notches,
                     selected = selected,
                     onSelect = { selected = it },
@@ -248,6 +250,7 @@ private fun ColumnScope.IntroStep(
 @Composable
 private fun ColumnScope.WaysStep(
     way: SponsorWay,
+    art: Painter?,
     form: DeviceForm,
     onChoose: (SponsorChoice) -> Unit,
     onBack: () -> Unit,
@@ -255,6 +258,7 @@ private fun ColumnScope.WaysStep(
 ) {
     val s = LocalStrings.current
     val tv = form == DeviceForm.Tv
+    SponsorArt(art, size = STEP_ART)
     Text(
         s.supportWaysTitle,
         style = MaterialTheme.typography.headlineSmall,
@@ -307,6 +311,7 @@ private fun ColumnScope.WaysStep(
 @Composable
 private fun ColumnScope.AmountStep(
     step: SponsorStep,
+    art: Painter?,
     notches: List<SponsorNotch>,
     selected: Int,
     onSelect: (Int) -> Unit,
@@ -319,6 +324,7 @@ private fun ColumnScope.AmountStep(
     firstFocus: FocusRequester,
 ) {
     val s = LocalStrings.current
+    SponsorArt(art, size = STEP_ART)
     Text(
         if (step == SponsorStep.Play) s.supportWayPlay else s.supportPayUpi,
         style = MaterialTheme.typography.headlineSmall,
@@ -478,9 +484,12 @@ internal fun Modifier.arrowsWalkFocus(focusManager: FocusManager): Modifier = on
     event.type == KeyEventType.KeyDown && focusManager.moveFocus(direction)
 }
 
-/** The widest a step's column is, on a tablet's sheet too: words and rows stay a comfortable line. */
-private val STEP_MAX = 460.dp
+/** The one portrait card of every step on every device (owner, 2026-12-08): about 400 dp, centred, nothing in a second column. */
+private val STEP_MAX = 400.dp
+
+/** The picture on the list and on a way's step: the same one as the first step, smaller so a television's step fits. */
+private val STEP_ART = 80.dp
 
 private val SHEET_MAX_TOUCH = 440.dp
 private val SHEET_MAX_WIDE = 820.dp
-private val SHEET_MAX_NARROW = 520.dp
+private val SHEET_MAX_NARROW = 456.dp

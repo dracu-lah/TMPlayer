@@ -105,7 +105,11 @@ class DesktopSponsorTest {
         assertTrue("India: the rupee slider", host.way is SponsorWay.Upi)
         host.openFromSettings()
         waitForIdle()
-        // The keyboard starts on the slider.
+        // The keyboard starts on Sponsor, then the list of ways, then UPI's slider.
+        waitUntil(timeoutMillis = 2_000) { runCatching { onNodeWithTag(SponsorTags.SPONSOR).assertIsFocused() }.isSuccess }
+        onNodeWithTag(SponsorTags.SPONSOR).performClick()
+        waitForIdle()
+        onNodeWithTag(SponsorTags.WAY_UPI).performClick()
         waitUntil(timeoutMillis = 2_000) { runCatching { onNodeWithTag(SponsorTags.SLIDER).assertIsFocused() }.isSuccess }
         onNodeWithTag(SponsorTags.SPONSOR).performClick()
         waitForIdle()
@@ -130,18 +134,22 @@ class DesktopSponsorTest {
     }
 
     @Test
-    fun `outside India the sheet has only Buy Me a Coffee`() = runComposeUiTest {
+    fun `outside India the list has Buy Me a Coffee and GitHub Sponsors, no UPI and no slider`() = runComposeUiTest {
         Locale.setDefault(Locale.forLanguageTag("en-GB"))
         showShell()
         assertEquals(SponsorWay.Coffee, host.way)
         host.openFromSettings()
         waitForIdle()
+        onNodeWithTag(SponsorTags.SPONSOR).performClick()
+        waitForIdle()
         onNodeWithTag(SponsorTags.SLIDER).assertDoesNotExist()
-        onNodeWithTag(SponsorTags.SPONSOR).assertExists()
+        onNodeWithTag(SponsorTags.WAY_UPI).assertDoesNotExist()
+        onNodeWithTag(SponsorTags.COFFEE).assertExists()
+        onNodeWithTag(SponsorTags.WAY_GITHUB).assertExists()
     }
 
     @Test
-    fun `a forced ask opens the sheet with both exits, and Remind me closes it`() = runComposeUiTest {
+    fun `a forced ask opens the sheet with Maybe later, which closes it`() = runComposeUiTest {
         Locale.setDefault(Locale.forLanguageTag("en-IN"))
         SupportReminder.forcedRung = 1
         showShell()

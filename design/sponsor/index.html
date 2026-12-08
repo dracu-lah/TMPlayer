@@ -20,17 +20,16 @@
 </style>
 </head>
 <body>
-<h1>Sponsor parts (S2, S4a, S4c, S6)</h1>
+<h1>Sponsor parts (S2, S4a, S4c, S6): sheet, list of ways, each way</h1>
 <p>Rendered by <code>ui/src/jvmTest/.../about/SponsorGalleryShots.kt</code> with
 <code>WRITE_SHOTS=1 CLAY_DIR=&lt;cutout folder&gt;</code>. Clay pictures are the transparent cut-outs, drawn still here (the app floats them); desktop-1280 uses the desktop's own 1x and 2x files (ui/src/jvmMain/resources/clay).</p>
 <script>
-  const pages = [["upi", "UPI build in India"], ["coffee", "Outside India"], ["play", "Google Play (store prices, Remind me at step 2)"], ["thanks", "Thank-you and medal"], ["cards", "Home card, quiet row, player end card"], ["scan", "TV and computer: the code for a phone after Sponsor (UPI, India)"]];
+  const pages = [["intro", "Step 1: the sheet (the same on every build)"], ["ways-upi", "Step 2: the ways, India (UPI, Buy Me a Coffee, GitHub Sponsors)"], ["ways-coffee", "Step 2: the ways, outside India"], ["ways-play", "Step 2: the ways, Google Play"], ["upi", "Step 3: UPI amount"], ["play", "Step 3: Google Play amount (store prices)"], ["thanks", "Thank-you: the picture, Thank you, Done"], ["return", "Did it go through? (after UPI, Buy Me a Coffee or GitHub Sponsors)"], ["card-home", "Home card: under Continue watching, and after a finished download or an update. Opens the sheet; its X counts as Maybe later"], ["card-line", "Quiet line: the empty Downloads page and the top of Chats. No fill, no X"], ["card-video", "Player card: at the end of a video, or while it is paused. Shown by the player once the shared rule lets it in"], ["scan", "TV and computer: the code for a phone after Sponsor (UPI, India)"]];
   const forms = [["phone-dark", "phone"], ["phone-light", "phone"], ["phone-font2", "phone"], ["phone-rtl", "phone"], ["tablet", "wide"], ["tv-1080p", "wide"], ["desktop-1280", "wide"]];
   for (const [page, title] of pages) {
     const h = document.createElement("h2"); h.textContent = title; document.body.append(h);
     const row = document.createElement("div"); row.className = "row";
     for (const [form, kind] of forms) {
-      if (page === "coffee" && form === "tv-1080p") continue;
       if (page === "scan" && form.startsWith("phone")) continue;
       const f = document.createElement("figure"); f.className = kind;
       const img = document.createElement("img"); img.src = `${page}-${form}.webp`; img.alt = `${title}, ${form}`; img.loading = "lazy";

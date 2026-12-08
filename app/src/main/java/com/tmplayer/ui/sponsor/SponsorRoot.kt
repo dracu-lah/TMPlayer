@@ -79,13 +79,6 @@ object SponsorLinks {
 
     /** GitHub Sponsors' page, or null where this build may not link out. */
     fun github(links: Boolean): String? = if (links) About.SPONSORS else null
-
-    /** What Share TMPlayer sends: the site, or on Play the store listing (no page that lists other ways to pay). */
-    fun share(links: Boolean, packageName: String): String =
-        if (links) About.SITE else "https://play.google.com/store/apps/details?id=$packageName"
-
-    /** Write to me: the developer's mail, the same on every build. */
-    const val WRITE = "mailto:${About.EMAIL}"
 }
 
 /**
@@ -179,8 +172,6 @@ internal fun SponsorLayer(host: SponsorHost, tv: Boolean = false) {
     }
     // Google Play confirmed a gift made here: the thanks, and the honour badge with its date.
     LaunchedEffect(ui.thanks) { if (ui.thanks) host.storeThanks() }
-    val counters by remember(context) { SettingsStore(context.applicationContext).supportCounters }
-        .collectAsStateWithLifecycle(initialValue = SupportReminder.Counters())
 
     val ask = host.ask
     val way = host.way
@@ -242,7 +233,6 @@ internal fun SponsorLayer(host: SponsorHost, tv: Boolean = false) {
 
     val thanks = host.thanks
     if (thanks != null && !host.kidsLock && !host.pinProfile) {
-        val since = maxOf(counters.supporterSince, ui.sinceMs).takeIf { it > 0L } ?: System.currentTimeMillis()
         val done = {
             host.thanksDone()
             // The gift Play confirmed is consumed only now that its thanks was seen.
@@ -251,29 +241,21 @@ internal fun SponsorLayer(host: SponsorHost, tv: Boolean = false) {
         if (tv) {
             SponsorThanksDialog(
                 start = thanks,
-                since = SponsorCopy.since(s, since),
                 onSupported = host::supported,
                 onNotThisTime = {},
-                onShare = { share(context) },
-                onWrite = { openLink(context, SponsorLinks.WRITE) },
                 onDone = done,
                 art = painterResource(R.drawable.clay_thanks),
-                medalArt = painterResource(R.drawable.clay_medal),
                 form = DeviceForm.Tv,
             )
         } else {
             PhoneSheet(onDismissRequest = done) {
                 SponsorThanks(
                     start = thanks,
-                    since = SponsorCopy.since(s, since),
                     onSupported = host::supported,
                     onNotThisTime = {},
-                    onShare = { share(context) },
-                    onWrite = { openLink(context, SponsorLinks.WRITE) },
                     onDone = done,
                     modifier = Modifier.verticalScroll(rememberScrollState()).padding(start = 20.dp, end = 20.dp, bottom = 24.dp),
                     art = painterResource(R.drawable.clay_thanks),
-                    medalArt = painterResource(R.drawable.clay_medal),
                 )
             }
         }
@@ -358,14 +340,6 @@ internal fun github(context: Context, host: SponsorHost, place: SponsorPlace) {
     } else {
         host.dismiss()
         host.noUpiApp = true
-    }
-}
-
-private fun share(context: Context) {
-    val text = SponsorLinks.share(SupportReminder.links, context.packageName)
-    val send = Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT, text)
-    val _ = runCatching {
-        context.startActivity(Intent.createChooser(send, null).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
     }
 }
 

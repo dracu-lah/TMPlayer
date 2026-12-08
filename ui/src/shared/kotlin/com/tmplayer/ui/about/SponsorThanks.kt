@@ -33,7 +33,6 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.DialogProperties
 import com.tmplayer.data.DeviceForm
 import com.tmplayer.ui.components.ClayMotion
-import com.tmplayer.ui.components.SupporterMedal
 import com.tmplayer.ui.components.deviceForm
 import com.tmplayer.ui.i18n.LocalStrings
 import com.tmplayer.ui.icons.TmIcons
@@ -48,7 +47,7 @@ enum class SponsorThanksStep {
     /** The viewer said it did not: a kind line and Done. */
     NotThisTime,
 
-    /** The thanks: the picture, the medal, the developer's note, Share and Write to me. */
+    /** The thanks: the picture, "Thank you" and Done, nothing else (owner, 2026-12-08). */
     Thanks,
 }
 
@@ -71,15 +70,11 @@ enum class SponsorThanksStep {
 @Composable
 fun SponsorThanks(
     start: SponsorThanksStep,
-    since: String?,
     onSupported: () -> Unit,
     onNotThisTime: () -> Unit,
-    onShare: () -> Unit,
-    onWrite: (() -> Unit)?,
     onDone: () -> Unit,
     modifier: Modifier = Modifier,
     art: Painter? = null,
-    medalArt: Painter? = null,
     form: DeviceForm = deviceForm(),
 ) {
     var step by rememberSaveable { mutableStateOf(start) }
@@ -97,15 +92,15 @@ fun SponsorThanks(
             horizontalAlignment = Alignment.CenterHorizontally,
         ) {
             when (shown) {
-                SponsorThanksStep.Return -> ReturnPage(first, onYes = {
+                SponsorThanksStep.Return -> ReturnPage(first, art, onYes = {
                     onSupported()
                     step = SponsorThanksStep.Thanks
                 }, onNo = {
                     onNotThisTime()
                     step = SponsorThanksStep.NotThisTime
                 })
-                SponsorThanksStep.NotThisTime -> NotThisTimePage(first, onDone)
-                SponsorThanksStep.Thanks -> ThanksPage(first, since, art, medalArt, form, onShare, onWrite, onDone)
+                SponsorThanksStep.NotThisTime -> NotThisTimePage(first, art, onDone)
+                SponsorThanksStep.Thanks -> ThanksPage(first, art, form, onDone)
             }
         }
     }
@@ -120,44 +115,28 @@ fun SponsorThanks(
 }
 
 @Composable
-private fun ReturnPage(first: FocusRequester, onYes: () -> Unit, onNo: () -> Unit) {
+private fun ReturnPage(first: FocusRequester, art: Painter?, onYes: () -> Unit, onNo: () -> Unit) {
     val s = LocalStrings.current
-    HeartCircle()
+    SponsorArt(art, size = 96.dp)
     Text(s.supportReturnTitle, style = MaterialTheme.typography.headlineSmall, color = Tone.text, textAlign = TextAlign.Center, modifier = Modifier.semantics { heading() })
     SupportButton(s.supportReturnYes, onYes, Modifier.fillMaxWidth().focusRequester(first).testTag(ThanksTags.YES), primary = true, icon = TmIcons.Favorite)
     SupportButton(s.supportReturnNo, onNo, Modifier.fillMaxWidth().testTag(ThanksTags.NO))
 }
 
 @Composable
-private fun NotThisTimePage(first: FocusRequester, onDone: () -> Unit) {
+private fun NotThisTimePage(first: FocusRequester, art: Painter?, onDone: () -> Unit) {
     val s = LocalStrings.current
-    HeartCircle()
+    SponsorArt(art, size = 96.dp)
     Text(s.supportReturnNoNote, style = MaterialTheme.typography.titleMedium, color = Tone.text, textAlign = TextAlign.Center)
     SupportButton(s.supportThanksDone, onDone, Modifier.fillMaxWidth().focusRequester(first).testTag(ThanksTags.DONE), primary = true)
 }
 
 @Composable
-private fun ThanksPage(
-    first: FocusRequester,
-    since: String?,
-    art: Painter?,
-    medalArt: Painter?,
-    form: DeviceForm,
-    onShare: () -> Unit,
-    onWrite: (() -> Unit)?,
-    onDone: () -> Unit,
-) {
+private fun ThanksPage(first: FocusRequester, art: Painter?, form: DeviceForm, onDone: () -> Unit) {
     val s = LocalStrings.current
     SponsorArt(art, size = if (form == DeviceForm.Tv) 128.dp else 112.dp, motion = ClayMotion.SettleThenFloat)
     Text(s.supportThanksHeadline, style = MaterialTheme.typography.headlineMedium, color = Tone.text, textAlign = TextAlign.Center, modifier = Modifier.semantics { heading() })
-    Text(s.supportThanksBody, style = MaterialTheme.typography.titleMedium, color = Tone.text, textAlign = TextAlign.Center)
-    SupporterMedal(since, art = medalArt, size = 88.dp)
-    Text(s.supportThanksNote, style = MaterialTheme.typography.bodyMedium, color = Tone.muted, textAlign = TextAlign.Center)
-    Text(s.supportThanksFree, style = MaterialTheme.typography.bodySmall, color = Tone.muted, textAlign = TextAlign.Center)
     SupportButton(s.supportThanksDone, onDone, Modifier.fillMaxWidth().focusRequester(first).testTag(ThanksTags.DONE), primary = true)
-    SupportButton(s.supportShareRow, onShare, Modifier.fillMaxWidth().testTag(ThanksTags.SHARE), icon = TmIcons.Share)
-    Text(s.supportShareDetail, style = MaterialTheme.typography.bodySmall, color = Tone.muted, textAlign = TextAlign.Center)
-    if (onWrite != null) SupportButton(s.supportThanksWrite, onWrite, Modifier.fillMaxWidth().testTag(ThanksTags.WRITE), quiet = true, icon = TmIcons.Email)
 }
 
 /**
@@ -168,19 +147,15 @@ private fun ThanksPage(
 @Composable
 fun SponsorThanksDialog(
     start: SponsorThanksStep,
-    since: String?,
     onSupported: () -> Unit,
     onNotThisTime: () -> Unit,
-    onShare: () -> Unit,
-    onWrite: (() -> Unit)?,
     onDone: () -> Unit,
     art: Painter? = null,
-    medalArt: Painter? = null,
     form: DeviceForm = deviceForm(),
 ) {
     BasicAlertDialog(onDismissRequest = onDone, properties = DialogProperties(usePlatformDefaultWidth = false)) {
         SponsorFrame(form, narrow = true, onEscape = onDone) {
-            SponsorThanks(start, since, onSupported, onNotThisTime, onShare, onWrite, onDone, art = art, medalArt = medalArt, form = form)
+            SponsorThanks(start, onSupported, onNotThisTime, onDone, art = art, form = form)
         }
     }
 }
@@ -190,6 +165,4 @@ object ThanksTags {
     const val YES = "thanks-yes"
     const val NO = "thanks-no"
     const val DONE = "thanks-done"
-    const val SHARE = "thanks-share"
-    const val WRITE = "thanks-write"
 }

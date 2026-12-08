@@ -285,7 +285,7 @@ class SponsorSheetTest {
         onNodeWithTag(SponsorTags.REMIND).assertIsFocused()
         press(Key.DirectionUp)
         press(Key.DirectionCenter)
-        waitUntil(2_000) { runCatching { onNodeWithTag(SponsorTags.WAY_UPI).assertIsFocused() }.isSuccess }
+        waitUntil(timeoutMillis = 2_000) { runCatching { onNodeWithTag(SponsorTags.WAY_UPI).assertIsFocused() }.isSuccess }
         for (tag in listOf(SponsorTags.COFFEE, SponsorTags.WAY_GITHUB, SponsorTags.BACK)) {
             press(Key.DirectionDown)
             onNodeWithTag(tag).assertIsFocused()
@@ -295,7 +295,7 @@ class SponsorSheetTest {
             onNodeWithTag(tag).assertIsFocused()
         }
         press(Key.DirectionCenter)
-        waitUntil(2_000) { runCatching { onNodeWithTag(SponsorTags.SLIDER).assertIsFocused() }.isSuccess }
+        waitUntil(timeoutMillis = 2_000) { runCatching { onNodeWithTag(SponsorTags.SLIDER).assertIsFocused() }.isSuccess }
         press(Key.DirectionRight)
         onNodeWithTag(SponsorTags.AMOUNT, useUnmergedTree = true).assertTextEquals("₹199")
         press(Key.DirectionRight)
@@ -364,17 +364,14 @@ class SponsorSheetTest {
     }
 
     @Test
-    fun `the thank-you asks whether it went through, then thanks with the medal`() = runComposeUiTest {
+    fun `the thank-you asks whether it went through, then thanks with only the title and Done`() = runComposeUiTest {
         var supported = 0
         var notThisTime = 0
         show {
             SponsorThanks(
                 start = SponsorThanksStep.Return,
-                since = "Supporter since 7 Dec 2026",
                 onSupported = { supported++ },
                 onNotThisTime = { notThisTime++ },
-                onShare = {},
-                onWrite = null,
                 onDone = {},
                 form = DeviceForm.Phone,
             )
@@ -388,9 +385,9 @@ class SponsorSheetTest {
         waitForIdle()
         assertEquals(1, supported)
         onNodeWithText(s.supportThanksHeadline).assertExists()
-        onNode(hasText("Supporter since 7 Dec 2026", substring = true), useUnmergedTree = true).assertExists()
-        onNodeWithTag(ThanksTags.SHARE).assertExists()
-        onNodeWithTag(ThanksTags.WRITE).assertDoesNotExist()
+        onNodeWithTag(ThanksTags.DONE).assertExists()
+        // Nothing else: no medal line, no note, no Share, no Write to me (owner, 2026-12-08).
+        assertEquals(listOf(ThanksTags.DONE), onAllNodes(hasClickAction()).fetchSemanticsNodes().map { it.config.getOrNull(SemanticsProperties.TestTag) })
         assertEquals(0, notThisTime)
     }
 
@@ -399,7 +396,7 @@ class SponsorSheetTest {
         var done = 0
         var notThisTime = 0
         show {
-            SponsorThanks(SponsorThanksStep.Return, null, {}, { notThisTime++ }, {}, {}, { done++ }, form = DeviceForm.Phone)
+            SponsorThanks(SponsorThanksStep.Return, {}, { notThisTime++ }, { done++ }, form = DeviceForm.Phone)
         }
         onNodeWithTag(ThanksTags.NO).performClick()
         waitForIdle()

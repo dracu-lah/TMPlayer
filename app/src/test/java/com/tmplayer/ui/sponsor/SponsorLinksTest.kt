@@ -35,10 +35,7 @@ class SponsorLinksTest {
     fun playLinksNowhereButItsOwnStore() {
         for (notch in SponsorPrompt.NOTCHES) assertNull(SponsorLinks.upi(links = false, amount = notch))
         assertNull(SponsorLinks.coffee(links = false))
-        val share = SponsorLinks.share(links = false, packageName = "com.tmplayer")
-        assertEquals("https://play.google.com/store/apps/details?id=com.tmplayer", share)
-        assertClean(share)
-        assertClean(SponsorLinks.WRITE)
+        assertNull(SponsorLinks.github(links = false))
     }
 
     @Test
@@ -65,7 +62,7 @@ class SponsorLinksTest {
         assertTrue(link.contains("cu=INR"))
         assertNull("nothing to pay at 0", SponsorLinks.upi(links = true, amount = 0))
         assertEquals(About.COFFEE, SponsorLinks.coffee(links = true))
-        assertEquals(About.SITE, SponsorLinks.share(links = true, packageName = "com.tmplayer"))
+        assertEquals(About.SPONSORS, SponsorLinks.github(links = true))
         assertTrue(SponsorWays.of(links = true, india = true, steps = emptyList(), s = s) is SponsorWay.Upi)
         assertEquals(SponsorWay.Coffee, SponsorWays.of(links = true, india = false, steps = emptyList(), s = s))
     }
@@ -76,13 +73,13 @@ class SponsorLinksTest {
         // sponsor flow's own folder, sits under `BuildConfig.SUPPORT_LINKS` a few lines above it.
         val folder = File("src/main/java/com/tmplayer/ui/sponsor")
         assertTrue("found the sponsor sources", folder.isDirectory)
-        val linkOuts = listOf("SponsorLinks.upi(", "SponsorLinks.coffee(", "ui.settings.SupportDialog(", "About.UPI_LINK", "About.COFFEE")
+        val linkOuts = listOf("SponsorLinks.upi(", "SponsorLinks.coffee(", "SponsorLinks.github(", "ui.settings.SupportDialog(", "About.UPI_LINK", "About.COFFEE")
         var calls = 0
         folder.walk().filter { it.isFile && it.extension == "kt" }.forEach { file ->
             val lines = file.readLines()
             lines.forEachIndexed { index, line ->
                 if (line.trimStart().startsWith("*") || line.trimStart().startsWith("//")) return@forEachIndexed
-                if (line.contains("fun upi(") || line.contains("fun coffee(")) return@forEachIndexed
+                if (line.contains("fun upi(") || line.contains("fun coffee(") || line.contains("fun github(")) return@forEachIndexed
                 // The pure link table itself is what the tests above hold.
                 if (line.contains("SponsorPrompt.upiLink(About.UPI_LINK") || line.contains("then About.COFFEE") ||
                     line.contains("if (links) About.COFFEE")
@@ -95,6 +92,6 @@ class SponsorLinksTest {
                 assertTrue("${file.name}:${index + 1} links out without BuildConfig.SUPPORT_LINKS", above.contains("BuildConfig.SUPPORT_LINKS"))
             }
         }
-        assertEquals("the UPI app, the coffee page and the old window", 3, calls)
+        assertEquals("the UPI app, the coffee page, GitHub Sponsors and the old window", 4, calls)
     }
 }

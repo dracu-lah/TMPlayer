@@ -342,19 +342,12 @@ internal fun DesktopSponsorLayer(host: SponsorHost, settings: SettingsStore) {
 
     val thanks = host.thanks
     if (thanks != null && !host.kidsLock && !host.pinProfile) {
-        val since = counters.supporterSince.takeIf { it > 0L } ?: System.currentTimeMillis()
         SponsorThanksDialog(
             start = thanks,
-            since = SponsorCopy.since(s, since),
             onSupported = host::supported,
             onNotThisTime = {},
-            onShare = {
-                if (runCatching { clipboard.setText(AnnotatedString(About.SITE)) }.isSuccess) toast(s.commonLinkCopied)
-            },
-            onWrite = { OpenExternal.browse("mailto:${About.EMAIL}") },
             onDone = host::thanksDone,
             art = clayPainter(ClayPicture.Thanks),
-            medalArt = clayPainter(ClayPicture.Medal),
             form = DeviceForm.Desktop,
         )
     }
