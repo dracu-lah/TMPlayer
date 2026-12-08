@@ -573,7 +573,7 @@ internal fun Modifier.detailOnFocus(text: String): Modifier {
     val me = remember { Any() }
     // Written only while focused. A row losing the remote clears its own words only, never another
     // row's: the row that takes it writes its own in the same move (nothing flickers), and a control
-    // with no sentence of its own (While streaming, Sign out, Home's order) shows an empty strip,
+    // with no sentence of its own (Playing videos, Sign out, Home's order) shows an empty strip,
     // not the last row's words (Mi TV, 2026-12-07 and 2026-12-08).
     if (focused) {
         LaunchedEffect(text) {
@@ -819,7 +819,8 @@ internal fun paneScrollDistance(offset: Float, size: Float, containerSize: Float
 }
 
 /**
- * For one item of the television's pane that holds several rows (Home's Order of rows): when the
+ * For one item of the television's pane that holds several rows (Home's Order of rows) or a row
+ * taller than the control the remote lands on (Playing videos' tabs): when the
  * remote comes into it, the whole item is brought into view, not only the row it lands on. The
  * pane leaves out an item an edge cuts ([wholeItemsOnly]), so Up onto the block's last row with its
  * top above the list drew no focused row at all (TV pass 2, 2026-12-08). An item taller than the

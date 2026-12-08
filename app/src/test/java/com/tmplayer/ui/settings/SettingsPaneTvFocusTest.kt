@@ -296,6 +296,41 @@ class SettingsPaneTvFocusTest {
     }
 
     @Test
+    fun `Downloads and data, Down from Storage location lands on Playing videos and the whole row is drawn in the pane`() {
+        // Mi TV, 2026-12-08: Down from Storage location put the remote on the Playing videos tabs, but the row stood
+        // across the strip, so the pane left the whole item out and drew an empty area: no focused row showed, and the
+        // next Down went on to "Download the whole video first". The row's own request had moved the list only far
+        // enough for the small tabs, not the item that holds them.
+        somethingToFree()
+        show()
+        rail(SettingsPage.Playback).press(Key.DirectionDown)
+        settle()
+        rail(SettingsPage.Subtitles).press(Key.DirectionDown)
+        settle(1_500)
+        rail(SettingsPage.Storage).press(Key.DirectionRight)
+        settle()
+        rule.onNode(isFocused()).press(Key.DirectionDown)
+        settle()
+        assertTrue("on Storage location: ${focusedText()}", focusedText().contains("Storage location"))
+        rule.onNode(isFocused()).press(Key.DirectionDown)
+        settle()
+        rule.onNodeWithTag(STREAM_SWITCH_TAG).assertIsFocused()
+        val list = paneList()
+        val density = rule.density.density
+        val s = com.tmplayer.i18n.L
+        val title = rule.onNode(hasText(s.settingsStreamTitle) and hasAnyAncestor(hasTestTag(SETTINGS_PANE_TAG))).fetchSemanticsNode()
+        val detail = rule.onNode((hasText(s.settingsStreamSaveDetail) or hasText(s.settingsStreamKeepDetail)) and hasAnyAncestor(hasTestTag(SETTINGS_PANE_TAG))).fetchSemanticsNode()
+        // Unclipped sizes: a node the list cuts reports bounds clipped to it.
+        val top = title.positionInRoot.y
+        val bottom = detail.positionInRoot.y + detail.size.height
+        assertTrue("the row's title is inside the pane ($top in $list)", top >= list.top)
+        assertTrue("the row's last line is inside the pane, above its foot room ($bottom in $list)", bottom <= list.bottom - PANE_FOOT_ROOM.value * density + 1f)
+        val image = rule.onRoot().captureToImage().asAndroidBitmap()
+        val middle = rule.onNodeWithTag(STREAM_SWITCH_TAG).fetchSemanticsNode().boundsInRoot.let { ((it.top + it.bottom) / 2f).toInt() }
+        assertTrue("the focused tabs are drawn", !bare(image, list, middle))
+    }
+
+    @Test
     fun `Downloads and data with something to free, Right lands on Free up space on every visit, Up and Down walk it and Storage location in order`() {
         // Mi TV, 2026-12-07: on later visits Right landed on Storage location (the row used last) and Up from Storage
         // location skipped the enabled Free up space and went to Find a setting.

@@ -100,8 +100,11 @@ internal fun LazyListScope.settingsGroups(build: LazyListScope.() -> Unit) {
                             crumb.attach(index, requester)
                             onDispose { crumb.detach(index, requester) }
                         }
+                        // The whole row is brought in, not only the small control the remote is on: the pane
+                        // draws whole items only, so the tabs of "Playing videos" reached across the strip left
+                        // the row out and an empty area showed (Mi TV, 2026-12-08).
                         Box(
-                            Modifier.focusRequester(requester).onFocusChanged {
+                            Modifier.focusRequester(requester).wholeWhenFocused().onFocusChanged {
                                 if (it.hasFocus) {
                                     crumb.section = title
                                     crumb.rowFocused(index, sectionStart, nextSection, previousSection)
