@@ -60,12 +60,19 @@ for (const size of [
             expect(await page.evaluate(() => document.activeElement?.getAttribute('aria-label'))).toBe('Sort videos by')
             await press(page, 'Enter')
             await expect(page.getByRole('menu')).toBeVisible()
-            // The menu opens on its first line (Play all, WP-32), Play random is the next; Down walks the orders and then the chips.
+            // The menu opens on its first line (Play all, WP-32), Play random is the next; Down walks the orders, then the layout chips, then the filter chips.
             expect(await focusedText(page)).toBe('Play all')
             await press(page, 'ArrowDown')
             expect(await focusedText(page)).toBe('Play random')
             await downTo(page, 'Unwatched first')
+            // The Layout chips (Posters, Details) sit between the orders and the filters.
             await press(page, 'ArrowDown')
+            expect(await focusedText(page)).toBe('Posters')
+            await press(page, 'ArrowRight')
+            expect(await focusedText(page)).toBe('Details')
+            // Down from Details lands on the filter chip nearest under it; Left walks back to the row's first chip.
+            await press(page, 'ArrowDown')
+            for (let i = 0; i < 4 && (await focusedText(page)) !== 'All videos'; i++) await press(page, 'ArrowLeft')
             expect(await focusedText(page)).toBe('All videos')
             await press(page, 'ArrowRight')
             expect(await focusedText(page)).toBe('Unwatched')

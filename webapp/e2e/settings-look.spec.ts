@@ -67,7 +67,7 @@ test('forced colours: the bar highlight is a border, not only a background', asy
 test('Subtitles and audio holds the player look, kept over a reload, with a way back to the default', async ({ page }) => {
     await page.goto('/settings/subtitles')
     await expect(page.getByRole('heading', { level: 1, name: 'Subtitles and audio' }).or(page.getByRole('heading', { name: /Subtitles/ })).first()).toBeVisible()
-    await expect(page.locator('.look-preview')).toContainText('This is how subtitles will look.')
+    await expect(page.locator('.look-frame-line')).toContainText('This is how subtitles will look.')
     await page.getByRole('radiogroup', { name: 'Size' }).locator('label', { hasText: /^Large$/ }).click()
     await page.getByRole('radiogroup', { name: 'Colour' }).locator('label', { hasText: /^Yellow$/ }).click()
     await page.reload()
