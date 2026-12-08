@@ -137,7 +137,10 @@ fun DesktopShell(
     val offlineHome = rememberOfflineHome(offline, owner = state) {
         state.settings.downloadsNow().filter { com.tmplayer.desktop.DownloadIndex.state(it) == com.tmplayer.desktop.DownloadIndex.FileState.Present }
     }
+    // The sponsor flow's state (S4a): wired and drawn by SupportAskHost, opened by Settings and About.
+    val sponsor = remember(state) { com.tmplayer.ui.sponsor.SponsorHost(state.settings, com.tmplayer.platform.Background.scope) }
     CompositionLocalProvider(
+        com.tmplayer.ui.sponsor.LocalSponsor provides sponsor,
         com.tmplayer.ui.browse.LocalOfflineHome provides offlineHome,
         LocalBackStack provides state.backStack,
         LocalToastHost provides toasts,
@@ -699,10 +702,15 @@ private fun Browse(state: ShellState, player: PlayerContent) {
         // The first run's support step (the desktop has no notification step: the system handles
         // those), once after the chats question, with Skip, before Home. Never armed for an update.
         val onboarding by state.settings.onboardingSteps.collectAsState(initial = com.tmplayer.data.OnboardingSteps.State())
+        // The sponsor page (S4a) waits for the kids lock and the profile's PIN to be read, and is left
+        // out under either.
+        val sponsor = com.tmplayer.ui.sponsor.LocalSponsor.current
         val supportStep = !setupPending && !gateUp && tour != com.tmplayer.data.SettingsStore.TourState.Pending &&
             com.tmplayer.data.OnboardingSteps.next(
                 onboarding,
-                com.tmplayer.data.OnboardingSteps.Inputs(supportOffered = SupportReminder.enabled),
+                com.tmplayer.data.OnboardingSteps.Inputs(
+                    supportOffered = SupportReminder.asking && (sponsor == null || !sponsor.gatesRead || sponsor.available),
+                ),
             ) == com.tmplayer.data.OnboardingSteps.Step.Support
         if (supportStep) {
             val stepScope = rememberCoroutineScope()
@@ -713,16 +721,21 @@ private fun Browse(state: ShellState, player: PlayerContent) {
             }
             CoverWindowControls()
             Surface(Modifier.fillMaxSize().windowDrag(), color = Tone.background) {
-                com.tmplayer.ui.onboarding.SupportStepScreen(
-                    onOpenPage = {
-                        com.tmplayer.desktop.os.OpenExternal.browse(com.tmplayer.ui.about.About.supportUrl(com.tmplayer.ui.onboarding.SOURCE))
-                        mark(com.tmplayer.data.OnboardingSteps.Outcome.Opened)
-                    },
-                    onSkip = { mark(com.tmplayer.data.OnboardingSteps.Outcome.Skipped) },
-                )
+                if (sponsor != null) {
+                    // Nothing until the locks are read; the sheet as a page once they are.
+                    if (sponsor.gatesRead) DesktopSponsorSetup(sponsor, onEnd = mark)
+                } else {
+                    com.tmplayer.ui.onboarding.SupportStepScreen(
+                        onOpenPage = {
+                            com.tmplayer.desktop.os.OpenExternal.browse(com.tmplayer.ui.about.About.supportUrl(com.tmplayer.ui.onboarding.SOURCE))
+                            mark(com.tmplayer.data.OnboardingSteps.Outcome.Opened)
+                        },
+                        onSkip = { mark(com.tmplayer.data.OnboardingSteps.Outcome.Skipped) },
+                    )
+                }
             }
         }
-        if (SupportReminder.enabled && !setupPending && !gateUp) {
+        if (SupportReminder.asking && !setupPending && !gateUp) {
             SupportAskHost(state)
         }
         // The storage popups (StorageNudge): popups only, once after an update for an install that never chose

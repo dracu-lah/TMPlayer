@@ -368,6 +368,7 @@ fun SettingsPage(
                 version,
                 supporter = supportCounters.supporter,
                 onRead = { aboutView = AboutView.Notices },
+                supporterSince = supportCounters.supporterSince,
             )
         }
         val closePage: () -> Unit = {
