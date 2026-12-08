@@ -138,7 +138,7 @@ class StorageNudgeTest {
         assertTrue(StorageNudge.mayAsk(clear))
         for (blocked in listOf(
             clear.copy(notSettled = true), clear.copy(playing = true), clear.copy(locked = true), clear.copy(kidsLock = true),
-            clear.copy(firstRunSteps = true), clear.copy(anotherWindow = true), clear.copy(offPage = true),
+            clear.copy(firstUseAsk = true), clear.copy(anotherWindow = true), clear.copy(offPage = true),
         )) {
             assertFalse("$blocked", StorageNudge.mayAsk(blocked))
         }

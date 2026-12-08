@@ -168,10 +168,12 @@ private val KIDS_CHATS = stringSetPreferencesKey("kids_chats")
 
 private val SETUP = stringPreferencesKey("setup")
 private val TOUR = stringPreferencesKey("tour")
-// The notifications and support steps after the setup's question: see [OnboardingSteps].
-private val ONBOARDING_STEPS = stringPreferencesKey("onboarding_steps")
-// This device has had its player question or a first setup: the Player step is never armed again (this device's, kept by sign out).
-private val ENGINE_STEP_SEEN = stringPreferencesKey("engine_step_seen")
+// The first run's optional steps (player, notifications, support) were removed on 2026-12-08: what an
+// older version stored under these two keys is read by nothing and deleted on launch ([retireFirstRunSteps]).
+private val LEGACY_ONBOARDING_STEPS = stringPreferencesKey("onboarding_steps")
+private val LEGACY_ENGINE_STEP_SEEN = stringPreferencesKey("engine_step_seen")
+// The TV's "Show Continue watching on the TV home screen?" was answered (Yes or Not now): never asked again. The device's.
+private val WATCH_NEXT_ASKED = booleanPreferencesKey("watch_next_asked")
 // The two storage popups' memory: see [StorageNudge]. The device's, never carried by a backup.
 private val STORAGE_NUDGE = stringPreferencesKey("storage_nudge")
 // The one-time hint registry (WP-68): "id=count,id=count", the device's. See HintRegistry.
@@ -471,7 +473,6 @@ private fun downloadKey(chatId: Long, messageId: Long) =
 private const val SYNC_TITLE_MAX = 120
 private const val CACHED_PREFIX = "wc_"
 private const val SETUP_PENDING = "pending"
-private const val ENGINE_SEEN = "seen"
 private const val SETUP_DONE = "done"
 private const val SETUP_REPLAY = "replay"
 private const val TOUR_PENDING = "pending"
@@ -653,7 +654,7 @@ class SettingsStore(private val prefs: DataStore<Preferences>) : AllowedChatsSou
             val uiScale = prefs[UI_SCALE]
             // How light the device needs the app to be is the device's, not the account's, and so
             // is how sparingly it may use the mobile data it pays for.
-            val device = listOf(LIGHTER_PICTURES, REDUCE_MOTION, DEVICE_CARD_DISMISSED, DEVICE_HINT_SHOWN, SAVE_MOBILE_DATA)
+            val device = listOf(LIGHTER_PICTURES, REDUCE_MOTION, DEVICE_CARD_DISMISSED, DEVICE_HINT_SHOWN, SAVE_MOBILE_DATA, WATCH_NEXT_ASKED)
                 .mapNotNull { key -> prefs[key]?.let { Pair(key, it) } }
             val keptMobileData = prefs[MOBILE_DATA]
             val customAccent = prefs[ACCENT_CUSTOM]
@@ -679,10 +680,7 @@ class SettingsStore(private val prefs: DataStore<Preferences>) : AllowedChatsSou
             // How often the tour was skipped is the device's, so a sign out and the tour offered
             // again do not start the count over: two skips on this device silence the hints (WP-68).
             val tourSkips = hintStateOf(prefs).count(HintIds.TOUR_SKIPPED)
-            // A device that was set up once is no longer a first time device: the Player step does not come back after a sign in again.
-            val engineSeen = prefs[ENGINE_STEP_SEEN] != null || prefs[SETUP] != null || prefs[SIGNED_IN] == true || prefs[ONBOARDING_STEPS] != null
             prefs.clear()
-            if (engineSeen) prefs[ENGINE_STEP_SEEN] = ENGINE_SEEN
             if (tourSkips > 0) prefs[HINTS_SEEN] = HintRegistry.encode(HintRegistry.raise(HintState(), HintIds.TOUR_SKIPPED, tourSkips))
             theme?.let { prefs[THEME_CHOICE] = it }
             pureBlack?.let { prefs[PURE_BLACK] = it }
@@ -1995,6 +1993,7 @@ class SettingsStore(private val prefs: DataStore<Preferences>) : AllowedChatsSou
     suspend fun noteSupportFirstSeen(now: Long) {
         prefs.edit {
             migrateSponsorClock(it)
+            retireFirstRunSteps(it)
             if ((it[SUPPORT_FIRST_SEEN] ?: 0L) <= 0L) it[SUPPORT_FIRST_SEEN] = now
         }
     }
@@ -3362,12 +3361,11 @@ class SettingsStore(private val prefs: DataStore<Preferences>) : AllowedChatsSou
      */
     suspend fun markSetupDone() {
         prefs.edit {
-            // A first run (not a replay from Settings) arms the notifications and support steps, once:
-            // an install that was updated never had them armed, so never sees them.
-            if (it[SETUP] == SETUP_PENDING && it[ONBOARDING_STEPS] == null) {
-                // The Player step too, for a first time device only (nothing stored about it yet).
-                val state = OnboardingSteps.State(armed = true, engineOffered = it[ENGINE_STEP_SEEN] == null)
-                it[ONBOARDING_STEPS] = OnboardingSteps.encode(state) ?: "armed"
+            // A first run (not a replay from Settings) keeps the sponsor flow's first ask off the first
+            // days, as its own setup page did: no ask before day [SponsorPrompt.SETUP_FIRST_ASK_DAY] of use.
+            if (it[SETUP] == SETUP_PENDING) {
+                val first = SponsorPrompt.firstAskAt(System.currentTimeMillis())
+                if ((it[SUPPORT_ARMED_AT] ?: 0L) < first) it[SUPPORT_ARMED_AT] = first
             }
             it[SETUP] = SETUP_DONE
             if (it[TOUR] != TOUR_DONE) it.remove(TOUR)
@@ -3393,18 +3391,31 @@ class SettingsStore(private val prefs: DataStore<Preferences>) : AllowedChatsSou
         }
     }
 
-    /** The notifications and support steps: armed by the first run's [markSetupDone], each with its outcome. */
-    val onboardingSteps: Flow<OnboardingSteps.State> = read { OnboardingSteps.decode(it[ONBOARDING_STEPS]) }
+    /**
+     * Whether the TV's "Show Continue watching on the TV home screen?" was answered, Yes or Not now
+     * ([FirstUseAsks]). Kept by a sign out: it is the device's.
+     */
+    val watchNextAsked: Flow<Boolean> = read { it[WATCH_NEXT_ASKED] ?: false }
 
-    /** Records how [step] ended, so it is not shown again (a Denied notifications step stays, in its settings form). */
-    suspend fun markOnboardingStep(step: OnboardingSteps.Step, outcome: OnboardingSteps.Outcome) {
+    suspend fun watchNextAskedNow(): Boolean = prefs.data.first()[WATCH_NEXT_ASKED] ?: false
+
+    /** The answer to the TV home screen question: it is never asked again; Yes also turns [watchNext] on, Not now leaves it off. */
+    suspend fun answerWatchNextAsk(yes: Boolean) {
         prefs.edit {
-            val state = OnboardingSteps.decode(it[ONBOARDING_STEPS])
-            // Never arms by itself: a step recorded on an install that was not armed changes nothing.
-            if (!state.armed) return@edit
-            if (step == OnboardingSteps.Step.Engine) it[ENGINE_STEP_SEEN] = ENGINE_SEEN
-            it[ONBOARDING_STEPS] = OnboardingSteps.encode(state.with(step, outcome)) ?: return@edit
+            it[WATCH_NEXT_ASKED] = true
+            if (yes) it[WATCH_NEXT] = true
         }
+    }
+
+    /**
+     * The first run used to have a player, a notifications and a support step, stored as text under
+     * two keys. They are gone: nothing reads the text, so a state saved half way (process death in
+     * the middle of a step) or armed by an older version is simply done. Deleted on launch, once.
+     * Inside an edit.
+     */
+    private fun retireFirstRunSteps(prefs: MutablePreferences) {
+        prefs.remove(LEGACY_ONBOARDING_STEPS)
+        prefs.remove(LEGACY_ENGINE_STEP_SEEN)
     }
 
     /** The tour, on its own: taken from the offer, or opened from Settings. */

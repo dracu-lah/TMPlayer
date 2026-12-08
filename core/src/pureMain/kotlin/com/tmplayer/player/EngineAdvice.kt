@@ -33,7 +33,7 @@ enum class EngineAdviceReason(val key: String) {
 data class EngineAdvice(val engine: PlayerEngine, val reason: EngineAdviceReason)
 
 /**
- * The recommended engine for a device (first run step, Settings and the desktop's row): exactly what
+ * The recommended engine for a device (Settings and the desktop's row): exactly what
  * [EngineSelector.choose] picks under Automatic, so there is one decision, with a reason the
  * screens can say. Never decides anything itself; the 3D view, the viewer's choice and a pick in the player are not
  * inputs, as the recommendation is about the device, not a video.

@@ -58,8 +58,9 @@ class BackupCoverageTest {
         // Hints, walkthroughs and notices already seen.
         "device_card_dismissed", "device_hint_shown", "first_video_tip_dismissed", "online_meta_invite_seen",
         "online_meta_notice_dismissed", "player_hint_seen", "tv_browse_hint_seen", "setup", "tour",
-        // The notifications and support steps after the first run: this device's, never carried (OnboardingSteps).
-        "onboarding_steps", "engine_step_seen",
+        // The first run's removed steps (read by nothing, deleted on launch), and whether the TV home screen
+        // question was answered: this device's, never carried.
+        "onboarding_steps", "engine_step_seen", "watch_next_asked",
         // The storage popups' asks and snoozes (StorageNudge): this device's disk, asked again on another.
         "storage_nudge",
         "hide_default_groups", "external_hint_seen",
