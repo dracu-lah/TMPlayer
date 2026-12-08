@@ -73,7 +73,7 @@ const cardPath = (v: VideoItem, direct?: boolean) => (direct ? watchPath(v) : de
  * a pointer over the card shows Play in the middle, which plays at once past the video's page
  * (the desktop app's poster hover).
  */
-function CardArt(props: { own?: { chatId: number; messageId: number }; storyboard?: Storyboard | null; thumb: string | null; cover?: string | null; title: string; poster: PosterAsk | null; tile?: string; badge?: string | null; progress?: number; onPlay?: (e: MouseEvent) => void; bare?: boolean; onLooked?: () => void }) {
+export function CardArt(props: { own?: { chatId: number; messageId: number }; storyboard?: Storyboard | null; thumb: string | null; cover?: string | null; title: string; poster: PosterAsk | null; tile?: string; badge?: string | null; progress?: number; onPlay?: (e: MouseEvent) => void; bare?: boolean; onLooked?: () => void }) {
     let el!: HTMLDivElement
     const [src, setSrc] = createSignal<string | null>(null)
     const [picture, setPicture] = createSignal<string | null>(null)

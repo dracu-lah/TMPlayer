@@ -299,7 +299,7 @@ for (const form of FORMS) {
             await expect(field).toBeVisible()
             await typeInto(page, form, field, 'Deep Reel 0000')
             const start = Date.now()
-            await expect(page.locator('.card').first()).toBeVisible({ timeout: 20_000 })
+            await expect(page.locator('.card, .palette-art').first()).toBeVisible({ timeout: 20_000 })
             const ms = Date.now() - start
             note({ type: 'first Search content', description: `${ms} ms` })
             expect(ms).toBeLessThan(FIRST_CONTENT_MS)

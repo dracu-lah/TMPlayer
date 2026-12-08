@@ -148,7 +148,8 @@ test.describe('window keys', () => {
         await chord(page, 'k')
         const box = page.getByRole('searchbox')
         await box.fill('Clip')
-        await expect(page.locator('.card').first()).toBeVisible()
+        // A video card on the phone's page, a video line of the desktop's card.
+        await expect(page.locator('.card, .palette-art').first()).toBeVisible()
         await page.keyboard.press('Escape')
         await expect(box).toHaveValue('')
         await expect(page).toHaveURL(/\/search/)

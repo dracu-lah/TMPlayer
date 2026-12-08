@@ -566,6 +566,43 @@ dialog.lock-cover::backdrop { background: var(--bg); }
 .search-field input:not([type=range]):not([type=radio]) { border: 0; background: none; padding: 0; height: 100%; }
 
 /*
+ * Search at the desktop layout: the desktop app's palette (SearchPalette.kt) as a card on the page: the field, the filter chips
+ * once there is an answer, then one scrolling list in sections, the arrow keys walking it from the field. 640 wide, a 520 tall list.
+ */
+.palette { max-width: 640px; margin: 24px auto 0; background: var(--menu); border: 1px solid var(--line); border-radius: var(--r-xl); box-shadow: var(--shadow); overflow: hidden; }
+.palette:has(.search-field input:focus-visible) { border-color: var(--accent); box-shadow: 0 0 0 1px var(--accent), var(--shadow); }
+.palette .search-field { max-width: none; height: 60px; margin: 0; padding: 0 20px; gap: 12px; border: 0; border-radius: 0; background: none; box-shadow: none; }
+.palette .search-field:focus-within { border: 0; box-shadow: none; }
+.palette .search-field input { font-size: 1.125rem; line-height: 1.5rem; }
+.palette-chips { display: flex; gap: 8px; overflow-x: auto; scrollbar-width: none; padding: 2px 16px 10px; }
+.palette-chips .history-tab { flex: none; background: none; cursor: pointer; font: inherit; font-size: 0.8125rem; font-weight: 500; }
+.palette-chips .history-tab[aria-pressed="true"] { background: var(--accent-container); border-color: transparent; color: var(--on-accent-container); }
+.palette-body { border-top: 1px solid var(--line); max-height: min(520px, calc(100dvh - 300px)); overflow-y: auto; padding: 8px; overscroll-behavior: contain; }
+.palette-body .search-status > p { margin: 0; padding: 6px 12px; font-size: 0.875rem; line-height: 1.25rem; }
+.palette-body .search-status button.link { margin-inline: 12px; }
+.palette-body .search-progress { margin: 0 12px 4px; width: calc(100% - 24px); }
+.palette-body .notice { margin: 0 12px 8px; }
+.palette-body .empty-state { padding-block: 24px; }
+.palette-body .topic-hits { max-width: none; margin: 0 0 4px; }
+.palette-body .topic-hits-title { margin: 12px 0 4px; padding-inline: 12px; font-size: 0.875rem; line-height: 1.25rem; font-weight: 500; color: var(--muted); }
+.palette-head { margin: 12px 0 4px; padding-inline: 12px; font-size: 0.875rem; line-height: 1.25rem; font-weight: 500; color: var(--muted); }
+.palette-rows { list-style: none; margin: 0; padding: 0; }
+.palette-item { display: flex; align-items: center; border-radius: var(--r-m); }
+.palette-item.on { background: color-mix(in srgb, var(--accent) 18%, transparent); }
+.palette-row { flex: 1; min-width: 0; min-height: 44px; display: flex; align-items: center; gap: 12px; padding: 6px 12px; border: 0; background: none; color: inherit; font: inherit; text-align: start; cursor: pointer; border-radius: var(--r-m); }
+.palette-row > .icon { flex: none; color: var(--muted); }
+.palette-text { display: flex; flex-direction: column; min-width: 0; flex: 1; }
+.palette-label { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 1rem; line-height: 1.5rem; }
+.palette-title { white-space: normal; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow-wrap: anywhere; line-height: 1.375rem; }
+.palette-sub { font-size: 0.8125rem; line-height: 1.125rem; color: var(--muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.palette-avatar { width: 32px; height: 32px; font-size: 0.875rem; }
+.palette-art { flex: 0 0 52px; width: 52px; }
+.palette-art .card-art { border-radius: 8px; transform: none; }
+.palette-remove { flex: none; display: grid; place-items: center; width: 36px; height: 36px; margin-inline-end: 4px; padding: 0; border: 0; border-radius: 50%; background: none; color: var(--muted); cursor: pointer; }
+.palette-remove:hover { background: var(--surface-high); }
+.palette-hint { margin: 0; padding: 10px 20px; border-top: 1px solid var(--line); font-size: 0.75rem; line-height: 1rem; color: var(--muted); }
+
+/*
  * Continue watching (ContinueCardArt): a 16:9 card with how long is left in a chip at its top end and a
  * pill of progress along its foot, the name under it ("S1 E3  ·  Harbour Notes") over the chat and
  * size. A strip of them on Home, a grid under History's Continue; the TV keeps its portrait cards.
@@ -1087,19 +1124,24 @@ html[data-motion="reduce"] .spinner { animation-duration: 2s; }
 input.chat-tick[type=checkbox] { flex: none; width: 22px; height: 22px; margin: 0; padding: 0; border: 0; background: none; accent-color: var(--accent); cursor: pointer; }
 .chat-text { display: flex; flex-direction: column; min-width: 0; gap: 2px; }
 .chat-count { font-size: 0.8125rem; line-height: 1rem; min-height: 16px; }
-.picker-all { display: flex; align-items: center; gap: 16px; width: 100%; margin: 0 0 12px; padding: 12px 16px; border: 1px solid var(--line); border-radius: 16px; background: var(--surface); color: inherit; font: inherit; text-align: start; cursor: pointer; }
+.picker-all { display: flex; align-items: center; gap: 16px; width: 100%; margin: 0 0 16px; padding: 12px 16px; border: 1px solid var(--line); border-radius: 16px; background: var(--surface); color: inherit; font: inherit; text-align: start; cursor: pointer; }
 .picker-all-text { display: flex; flex-direction: column; gap: 2px; min-width: 0; flex: 1; }
 .picker-all-title { font-weight: 500; }
 .picker-all:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 .pick-chat:has(.chat-tick:disabled) { opacity: 0.55; }
 .picker-actions { display: flex; align-items: center; gap: 16px; margin-bottom: 8px; }
-.picker-actions > .link { margin-left: auto; flex: none; }
+/* One grid for the whole page (Choose chats): the blurb, the All chats row, the search, the chips and the rows share the page's
+   gutters, so every block starts and ends on the same two edges. The search is the full width, not Search's 720 px pill. */
+.search-field.picker-search { max-width: none; }
+.picker-actions > .link { margin-inline-start: auto; flex: none; min-height: 32px; padding: 0; display: inline-flex; align-items: center; }
 /* The picker's filters (All, Archived, Channels, Groups, People), History's chips as buttons. */
-.picker-scopes { display: flex; gap: 8px; overflow-x: auto; scrollbar-width: none; min-width: 0; padding: 2px; }
+.picker-scopes { display: flex; gap: 8px; overflow-x: auto; scrollbar-width: none; min-width: 0; padding: 2px; margin: -2px; }
 .picker-scopes .history-tab { flex: none; background: none; cursor: pointer; font: inherit; font-size: 0.8125rem; font-weight: 500; }
 .picker-scopes .history-tab[aria-pressed="true"] { background: var(--accent-container); border-color: transparent; color: var(--on-accent-container); }
 .picker-band { margin: 16px 0 4px; padding: 0 8px; font-size: 0.875rem; line-height: 1.25rem; font-weight: 500; color: var(--muted); }
 .picker-blurb { margin: 0 0 16px; }
+/* No chat matches: the answer sits right under the chips, not in the middle of the free space. */
+.empty-state.picker-empty { padding-block: 16px 0; }
 .picker-note { margin: 0 0 8px; padding: 0 8px; }
 .picker-count-more { display: flex; align-items: center; flex-wrap: wrap; gap: 4px 16px; margin: 0 0 8px; padding: 0 8px; }
 .picker-count-more > .link { flex: none; }
@@ -1610,7 +1652,8 @@ html[data-motion="reduce"] .title-logo-skeleton, html[data-motion="reduce"] .tit
 }
 .select-count { flex: 1; font-size: 0.875rem; }
 /* The bar floats 98 px up (over the floating bar) and stands 58 px tall: a page that carries it keeps that much more at its foot, so the last rows can be scrolled clear of it. */
-.page:has(.select-bar) { --clearance: calc(98px + 58px + 16px + env(safe-area-inset-bottom)); }
+.select-bar[hidden] { display: none; }
+.page:has(.select-bar:not([hidden])) { --clearance: calc(98px + 58px + 16px + env(safe-area-inset-bottom)); }
 .select-bar button.primary { padding: 8px 16px; }
 button.primary.danger:disabled { opacity: .4; }
 /* The long press menu of a history card. */

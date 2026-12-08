@@ -377,11 +377,16 @@ export function AddChats() {
         onCleanup(onGlobal(window, 'keydown', keys))
     })
 
+    // The count under the rows: the switch above already says All chats is on, so the bar then carries only Done.
     const footer = () => {
-        if (allChats()) return t('picker.all_chats_on')
+        if (allChats()) return ''
         const n = ticked().size
         return n ? t('picker.total', { chats: n }) : t('picker.total_none')
     }
+
+    // The bar (the count and Done) shows once there is something to save: a change, the gate, a viewer who has never answered
+    // (Done is how they answer), and always on the TV, whose remote reaches Done from the rows. Unchanged, Back is the way out.
+    const barShown = () => (seededNow(), gate() || form() === 'tv' || fresh || startAll !== allChats() || changed(start, ticked()))
 
     // Leaving with ticks not saved asks first, whichever way it leaves (Back, the browser, the remote).
     let leaving = false
@@ -431,11 +436,12 @@ export function AddChats() {
             <button type="button" role="switch" class="picker-all" aria-checked={allChats()} onClick={flipAll} data-tv-first={allChats() ? '' : undefined}>
                 <span class="picker-all-text">
                     <span class="picker-all-title">{t('picker.all_chats_switch')}</span>
-                    <span class="muted small">{allChats() ? t('picker.all_chats_on') : t('picker.all_chats_detail')}</span>
+                    {/* The same line in both states: the switch says on or off, so the line adds what it means instead of repeating it. */}
+                    <span class="muted small">{t('picker.all_chats_detail')}</span>
                 </span>
                 <span class="switch" aria-hidden="true" />
             </button>
-            <label class="search-field">
+            <label class="search-field picker-search">
                 <Icon icon={Search01Icon} size={20} />
                 {/* The TV's remote starts here, the field read only until OK; on the switch above instead while All chats is on, as in the apps (every row is disabled then). */}
                 <input type="search" placeholder={t('chats.search')} aria-label={t('chats.search')} value={text()} ref={field} onInput={(e) => { touched = true; setText(e.currentTarget.value) }} data-tv-first={allChats() ? undefined : ''} />
@@ -480,9 +486,9 @@ export function AddChats() {
             <Show when={(loaded() || failed()) && !rows().length}>
                 <Show
                     when={text().trim()}
-                    fallback={<EmptyState icon={UserAdd01Icon} title={t('picker.empty')} />}
+                    fallback={<EmptyState class="picker-empty" icon={UserAdd01Icon} title={t('picker.empty')} />}
                 >
-                    <EmptyState icon={Search01Icon} title={t('chats.no_match', { query: text().trim() })}>
+                    <EmptyState class="picker-empty" icon={Search01Icon} title={t('chats.no_match', { query: text().trim() })}>
                         <button class="primary" type="button" onClick={clearQuery}>{t('browse.clear_search')}</button>
                     </EmptyState>
                 </Show>
@@ -508,7 +514,7 @@ export function AddChats() {
                     )
                 }
             </VirtualGrid>
-            <div class="select-bar picker-bar">
+            <div class="select-bar picker-bar" hidden={!barShown()}>
                 <span class="select-count" aria-live="polite">{footer()}</span>
                 <button class="primary" type="button" ref={(el) => { doneButton = el; fromDone(el) }} disabled={saving() || blocked()} onClick={done}>{doneLabel()}</button>
             </div>
