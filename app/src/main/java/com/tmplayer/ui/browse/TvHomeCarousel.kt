@@ -227,7 +227,7 @@ internal fun TvFeaturedCarousel(
         Row(
             Modifier
                 .align(Alignment.BottomStart)
-                .padding(start = start + HERO_START_EXTRA, bottom = PAGE_PAD)
+                .padding(start = start, bottom = PAGE_PAD)
                 .onFocusChanged { focusedIn.value = it.hasFocus }
                 .focusProperties { enter = { if (spot.intValue == 1) detailsFocus else playRequester } }
                 .focusGroup(),
@@ -385,41 +385,75 @@ private fun TvFeaturedArt(pick: FeaturedPick, chatTitle: (Long) -> String, watch
             overhang = com.tmplayer.ui.components.EDGE_OVERHANG,
             onPictured = HomeFirstPaint::markReady,
         )
-        // Over Play and Details: the title's logo where TMDB has one (the name in type until then
-        // and otherwise), the facts line and two lines of the overview, as the desktop's page.
-        // Never higher than [TITLE_TOP_GAP] under the top bar: a tall logo over two lines of
-        // overview climbed to the bar's foot and read as part of it (user, 2026-10-23), where
-        // Netflix and Google TV keep the title block clear in the picture's lower part.
-        Column(
-            Modifier
-                .align(Alignment.BottomStart)
-                .fillMaxWidth(TEXT_SHARE)
-                .padding(start = start + HERO_START_EXTRA, bottom = PAGE_PAD + HERO_PILL_HEIGHT + TITLE_GAP)
-                // The room above, as padding would keep it, worked out as the column is measured.
-                .layout { measurable, constraints ->
-                    val top = (headerFade().toDp() + if (roomy) TITLE_TOP_GAP else TITLE_TOP_GAP_SHORT).roundToPx().coerceAtLeast(0)
-                    val placeable = measurable.measure(constraints.offset(vertical = -top))
-                    layout(constraints.constrainWidth(placeable.width), constraints.constrainHeight(placeable.height + top)) {
-                        placeable.place(0, top)
-                    }
-                },
-            verticalArrangement = Arrangement.spacedBy(8.dp, Alignment.Bottom),
-        ) {
-            com.tmplayer.ui.online.TitleArt(meta, maxWidth = TV_LOGO_MAX_WIDTH, maxHeight = TV_LOGO_MAX_HEIGHT) {
-                Text(
-                    title,
-                    style = MaterialTheme.typography.headlineMedium.copy(fontWeight = FontWeight.SemiBold),
-                    color = Tone.text,
-                    maxLines = 2,
-                    overflow = TextOverflow.Ellipsis,
-                )
-            }
-            // Ten-foot sizes: the marks at 24 dp (16 dp is a phone's), two lines for them so none is
-            // clipped, three of the overview so the description is not cut after two.
-            FeaturedInfo(pick, meta, overviewLines = if (roomy) 3 else 2, scoreLogoHeight = 24.dp, scoreLines = if (roomy) 2 else 1, leftSec = leftSec)
-        }
+        // Over Play and Details: the title's logo where TMDB has one, the facts line and the
+        // overview, as the desktop's page.
+        TvHeroWords(
+            pick, meta, title, leftSec, start, headerFade, roomy,
+            Modifier.align(Alignment.BottomStart),
+        )
     }
 }
+
+/**
+ * The words over Play and Details: the title's logo where TMDB has one (the name in type until
+ * then and otherwise), the facts line, the scores and the overview. Stands at [start], the same
+ * edge as the buttons under it and the rows below, with no extra inset of its own. Never higher
+ * than [TITLE_TOP_GAP] under the top bar: a tall logo over two lines of overview climbed to the
+ * bar's foot and read as part of it (user, 2026-10-23), where Netflix and Google TV keep the title
+ * block clear in the picture's lower part. The overview takes whole lines of whatever height is left
+ * ([wholeLinesOnly]) and goes altogether when not one fits, so no line is ever drawn cut at the
+ * foot (2026-12-08: the Signal page's description showed half a line ending in an ellipsis).
+ */
+@Composable
+internal fun TvHeroWords(
+    pick: FeaturedPick,
+    meta: com.tmplayer.online.MetaInfo?,
+    title: String,
+    leftSec: Long?,
+    start: Dp,
+    headerFade: () -> Float,
+    roomy: Boolean,
+    modifier: Modifier = Modifier,
+    extras: com.tmplayer.online.MetaExtras? = com.tmplayer.ui.online.rememberMetaExtras(meta),
+) {
+    // The words stop growing at 1.3 times the font, as the pills' do ([HeroPill]): the hero is a
+    // fixed share of the window, and a title and a description at twice the size had no room.
+    val density = androidx.compose.ui.platform.LocalDensity.current
+    androidx.compose.runtime.CompositionLocalProvider(
+        androidx.compose.ui.platform.LocalDensity provides androidx.compose.ui.unit.Density(density.density, density.fontScale.coerceAtMost(HERO_WORDS_MAX_SCALE)),
+    ) {
+    Column(
+        modifier
+            .fillMaxWidth(TEXT_SHARE)
+            .padding(start = start, bottom = PAGE_PAD + HERO_PILL_HEIGHT + TITLE_GAP)
+            // The room above, as padding would keep it, worked out as the column is measured.
+            .layout { measurable, constraints ->
+                val top = (headerFade().toDp() + if (roomy) TITLE_TOP_GAP else TITLE_TOP_GAP_SHORT).roundToPx().coerceAtLeast(0)
+                val placeable = measurable.measure(constraints.offset(vertical = -top))
+                layout(constraints.constrainWidth(placeable.width), constraints.constrainHeight(placeable.height + top)) {
+                    placeable.place(0, top)
+                }
+            },
+        verticalArrangement = Arrangement.spacedBy(8.dp, Alignment.Bottom),
+    ) {
+        com.tmplayer.ui.online.TitleArt(meta, maxWidth = TV_LOGO_MAX_WIDTH, maxHeight = if (roomy) TV_LOGO_MAX_HEIGHT else TV_LOGO_SHORT_HEIGHT) {
+            Text(
+                title,
+                style = MaterialTheme.typography.headlineMedium.copy(fontWeight = FontWeight.SemiBold),
+                color = Tone.text,
+                maxLines = if (roomy) 2 else 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+        }
+        // Ten-foot sizes: the marks at 24 dp (16 dp is a phone's), two lines for them so none is
+        // clipped, three of the overview where the hero has the room for them.
+        FeaturedInfo(pick, meta, overviewLines = if (roomy) 3 else 2, scoreLogoHeight = 24.dp, scoreLines = if (roomy) 2 else 1, leftSec = leftSec, extras = extras)
+    }
+    }
+}
+
+/** The most the hero's words grow with the system font. */
+private const val HERO_WORDS_MAX_SCALE = 1.3f
 
 /**
  * Details beside Play: a quieter grey fill so Play leads (user, 2026-11-02, replacing the
@@ -427,14 +461,14 @@ private fun TvFeaturedArt(pick: FeaturedPick, chatTitle: (Long) -> String, watch
  * same as [HeroPill] beside it.
  */
 @Composable
-private fun TvDetailsPill(label: String, onClick: () -> Unit, modifier: Modifier = Modifier) {
+internal fun TvDetailsPill(label: String, onClick: () -> Unit, modifier: Modifier = Modifier) {
     val interactions = remember { MutableInteractionSource() }
     val focused by interactions.collectIsFocusedAsState()
     val fill by animateColorAsState(if (focused) Tone.focusFill else Tone.surfaceHigh, Motion.standard(Motion.Fast), label = "detailsFill")
     val ink by animateColorAsState(if (focused) Tone.onFocusFill else Tone.text, Motion.standard(Motion.Fast), label = "detailsInk")
     Row(
         modifier
-            .heightIn(min = 48.dp)
+            .heightIn(min = HERO_PILL_HEIGHT)
             .clip(CircleShape)
             .background(fill)
             .focusRingOnHighContrast(focused, CircleShape)
@@ -481,7 +515,7 @@ private fun TvFeaturedSkeleton(start: Dp, modifier: Modifier = Modifier) {
             RectangleShape,
         )
         Column(
-            Modifier.align(Alignment.BottomStart).padding(start = start + HERO_START_EXTRA, bottom = PAGE_PAD),
+            Modifier.align(Alignment.BottomStart).padding(start = start, bottom = PAGE_PAD),
             verticalArrangement = Arrangement.spacedBy(10.dp),
         ) {
             SkeletonBox(shimmer, Modifier.width(280.dp).height(28.dp), RoundedCornerShape(8.dp))
@@ -556,21 +590,13 @@ internal class HomeIdle {
 }
 
 /** The inset of the words and the buttons from the picture's edge. */
-private val PAGE_PAD = 24.dp
-
-/**
- * A little more room than the rows below keep ([start]), only for the hero's own words and
- * buttons: now that the picture reads full width behind them, the same inset as the rows felt
- * crowded against it (user, 2026-11-01). The rows under the carousel keep their own [start] so
- * Home's grid still lines up.
- */
-private val HERO_START_EXTRA = 10.dp
+private val PAGE_PAD = 16.dp
 
 /** The share of the width the name and facts may take, over the start's fade. */
 private const val TEXT_SHARE = 0.6f
 
 /** Between the name and Play: the hero is the name and its two buttons. */
-private val TITLE_GAP = 14.dp
+private val TITLE_GAP = 8.dp
 
 /**
  * How far down the picture fades in from the top under the TV top bar, as a share of the bar's
@@ -585,9 +611,12 @@ private const val BAR_FADE_REACH = 1.2f
 private val TV_LOGO_MAX_WIDTH = 340.dp
 private val TV_LOGO_MAX_HEIGHT = 56.dp
 
+/** On the shorter hero the logo gives up 16 dp, so the overview keeps its two lines. */
+private val TV_LOGO_SHORT_HEIGHT = 40.dp
+
 /** The least room between the TV top bar and the carousel's title block. */
 private val TITLE_TOP_GAP = 32.dp
 
 /** The same on the shorter hero, where every dp counts. */
-private val TITLE_TOP_GAP_SHORT = 12.dp
+private val TITLE_TOP_GAP_SHORT = 8.dp
 

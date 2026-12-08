@@ -1,0 +1,45 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Player error page, one layout</title>
+<style>
+  body { margin: 0; padding: 24px 16px; background: #0e0e12; color: #e8e8ee; font: 15px/1.5 system-ui, sans-serif; }
+  h1 { font-size: 22px; margin: 0 0 8px; }
+  h2 { font-size: 16px; margin: 32px 0 8px; color: #9a9aa5; font-weight: 600; }
+  p { max-width: 70ch; margin: 0 0 8px; color: #b8b8c2; }
+  .grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(360px, 1fr)); gap: 16px; }
+  figure { margin: 0; }
+  figcaption { font-size: 13px; color: #9a9aa5; margin-top: 4px; }
+  img { width: 100%; height: auto; border: 1px solid #2a2a32; border-radius: 8px; display: block; background: #000; }
+</style>
+</head>
+<body>
+<h1>Player error page: one layout</h1>
+<p>Rendered by StatusSheetLayoutTest (Robolectric, the real activity_player.xml, StatusSheetShape, SheetActions and the Save logs pill).
+Two fixed-width blocks on one centre line, words as wide as the buttons, balanced message, file name broken at its separators,
+Reload full width with Go back and Save logs side by side under it.</p>
+
+<h2>Television</h2>
+<div class="grid">
+  <figure><img src="error-tv-1080p.png" alt="TV 1080p"><figcaption>TV 1080p (960 x 540 dp)</figcaption></figure>
+  <figure><img src="error-tv-720p.png" alt="TV 720p"><figcaption>TV 720p (853 x 480 dp)</figcaption></figure>
+  <figure><img src="error-tv-long-name.png" alt="TV long name"><figcaption>TV, very long file name (middle ellipsis, extension kept)</figcaption></figure>
+  <figure><img src="error-tv-font-1_3.png" alt="TV font 1.3"><figcaption>TV, font 1.3</figcaption></figure>
+  <figure><img src="error-tv-font-2_0.png" alt="TV font 2.0"><figcaption>TV, font 2.0</figcaption></figure>
+  <figure><img src="error-tv-rtl.png" alt="TV RTL"><figcaption>TV, right to left (mirrored, Go back right of Save logs)</figcaption></figure>
+</div>
+
+<h2>Phone and tablet</h2>
+<div class="grid">
+  <figure><img src="error-phone.png" alt="Phone portrait"><figcaption>Phone, upright (picture stacked, centred)</figcaption></figure>
+  <figure><img src="error-phone-land.png" alt="Phone landscape"><figcaption>Phone, sideways (one row of equal buttons)</figcaption></figure>
+  <figure><img src="error-tablet.png" alt="Tablet"><figcaption>Tablet</figcaption></figure>
+  <figure><img src="error-phone-font-1_3.png" alt="Phone font 1.3"><figcaption>Phone, font 1.3</figcaption></figure>
+  <figure><img src="error-phone-font-2_0.png" alt="Phone font 2.0"><figcaption>Phone, font 2.0</figcaption></figure>
+  <figure><img src="error-phone-rtl.png" alt="Phone RTL"><figcaption>Phone, right to left</figcaption></figure>
+  <figure><img src="error-phone-long-label.png" alt="Phone long label"><figcaption>Phone, a long translation: the pair stacks instead of clipping</figcaption></figure>
+</div>
+</body>
+</html>

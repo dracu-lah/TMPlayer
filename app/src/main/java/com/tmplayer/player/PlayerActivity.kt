@@ -2294,17 +2294,8 @@ class PlayerActivity : FragmentActivity(), TrackPickerHost {
         statusReload?.text = L.commonReload
         statusOpenWith?.text = L.playerOpenInAnotherApp
         statusBack?.text = L.playerGoBack
+        // Last button on every form factor, under Go back: the answer first, the report the quiet last stop.
         statusLogs = PlayerErrorSheet.addSendLogs(statusOpenWith)
-        // On a television Send logs is the last button, below Go back, so the first D-pad press
-        // lands on the answer and the report is the quiet last stop.
-        if (FormFactor.isTv(this)) {
-            statusLogs?.let { logs ->
-                (logs.parent as? android.view.ViewGroup)?.let { column ->
-                    column.removeView(logs)
-                    column.addView(logs)
-                }
-            }
-        }
         statusCopy = findViewById<android.widget.Button>(R.id.status_copy).apply {
             text = L.playerCopyDetails
             setOnClickListener { copyErrorDetails() }

@@ -7,30 +7,33 @@ import android.view.ViewGroup
 import kotlin.math.max
 
 /**
- * The status sheet's buttons, as a column or as a row that wraps.
+ * The status sheet's buttons, as one column or as a row that wraps, on one grid.
  *
- * A column is what a television keeps: one axis of the D-pad reaches every button, in the order
- * they should be tried. A phone held sideways has about 390dp of height, and three full width pills
- * under a message pushed the last one off the bottom while the right half of the screen sat empty.
- * There the same buttons go side by side from the start edge, each as wide as its words, centred on
- * their line, and a label too long for what is left of the line starts the next one. Held upright,
- * under words that are centred, each line of buttons is centred too ([centred]).
+ * Every button is the same height, and the same width: in a column each is the width of the column
+ * (which is also the width of the words above it), in a row each is the width of the widest label,
+ * so the buttons line up in both directions and none is a small pill among large ones. Gaps are
+ * [GAP_DP] between buttons and [TOP_DP] between the words and the first one, whatever the buttons'
+ * own margins say.
  *
- * In a row a label never wraps inside its pill: each button is measured at the width of its words
- * on one line, and one that does not fit beside the others moves to a line of its own. Only a label
- * wider than the whole sheet is given the width there is and allowed to wrap.
+ * A column is what a television and an upright phone keep: one axis of the D-pad reaches every
+ * button, in the order they should be tried. A phone held sideways has about 390dp of height, and
+ * three pills under a message pushed the last one off the bottom while the right half of the
+ * screen sat empty. There the same buttons go side by side from the start edge and a line too
+ * long for what is left starts the next one ([inRow]). Only a label wider than the whole sheet is
+ * given the width there is and allowed to wrap.
  */
 class SheetActions @JvmOverloads constructor(
     context: Context,
     attrs: AttributeSet? = null,
 ) : ViewGroup(context, attrs) {
 
-    private val gap = (12 * resources.displayMetrics.density).toInt()
+    private val density = resources.displayMetrics.density
+    private val gap = (GAP_DP * density).toInt()
 
-    /** Above a row: one gap between the words and the buttons, whichever button comes first. */
-    private val rowTop = (20 * resources.displayMetrics.density).toInt()
+    /** Above the first button: the words end and the buttons begin. */
+    private val top = (TOP_DP * density).toInt()
 
-    /** Side by side when true; stacked, each button's top margin kept, when false. */
+    /** Side by side when true; one under another, each as wide as this view, when false. */
     var inRow: Boolean = false
         set(value) {
             if (field == value) return
@@ -38,7 +41,7 @@ class SheetActions @JvmOverloads constructor(
             requestLayout()
         }
 
-    /** Each line (in a row) or button (stacked) centred across the width rather than from the start edge. */
+    /** Each line (in a row) centred across the width rather than from the start edge. */
     var centred: Boolean = false
         set(value) {
             if (field == value) return
@@ -46,35 +49,96 @@ class SheetActions @JvmOverloads constructor(
             requestLayout()
         }
 
+    /**
+     * The last button, which goes beside the one before it when they both fit side by side
+     * ([pairing]): Go back and Save logs under a full width Reload. Null for none.
+     */
+    var pairedLast: View? = null
+        set(value) {
+            if (field === value) return
+            field = value
+            requestLayout()
+        }
+
+    /** Whether [pairedLast] may share a row with the button before it; set by the sheet's shape. */
+    var pairing: Boolean = false
+        set(value) {
+            if (field == value) return
+            field = value
+            requestLayout()
+        }
+
+    /** Whether the last two buttons stand in one row, decided at measure time. */
+    private var paired = false
+
+    /** The width every button has in a row. */
+    private var rowWidth = 0
+
+    private fun exactly(px: Int) = MeasureSpec.makeMeasureSpec(px, MeasureSpec.EXACTLY)
+
+    /** The same height for every real button: a label that wraps makes its own taller and the rest follow it. */
+    private fun tallest(views: List<View>): Int = views.filterIsInstance<android.widget.Button>().maxOfOrNull { it.measuredHeight } ?: 0
+
     override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
-        val maxWidth = if (MeasureSpec.getMode(widthMeasureSpec) == MeasureSpec.UNSPECIFIED) {
-            Int.MAX_VALUE
-        } else {
-            MeasureSpec.getSize(widthMeasureSpec) - paddingLeft - paddingRight
-        }
-        val childSpec = MeasureSpec.makeMeasureSpec(maxWidth, MeasureSpec.AT_MOST)
+        val unbounded = MeasureSpec.getMode(widthMeasureSpec) == MeasureSpec.UNSPECIFIED
+        val maxWidth = if (unbounded) Int.MAX_VALUE else MeasureSpec.getSize(widthMeasureSpec) - paddingLeft - paddingRight
         val anyHeight = MeasureSpec.makeMeasureSpec(0, MeasureSpec.UNSPECIFIED)
+        val anyWidth = MeasureSpec.makeMeasureSpec(0, MeasureSpec.UNSPECIFIED)
         val shown = shown()
-        shown.forEach { child ->
-            if (inRow) {
-                // The width its words take on one line, and only the room there is when even a
-                // line of its own is too narrow for that.
-                child.measure(MeasureSpec.makeMeasureSpec(0, MeasureSpec.UNSPECIFIED), anyHeight)
-                if (child.measuredWidth > maxWidth) child.measure(childSpec, anyHeight)
-            } else {
-                child.measure(childSpec, anyHeight)
-            }
-        }
         var width = 0
         var height = 0
+        paired = false
         if (inRow) {
+            // The width of the widest label on one line, and only the room there is when even a
+            // line of its own is too narrow for that: then the labels may wrap.
+            shown.forEach { it.measure(anyWidth, anyHeight) }
+            rowWidth = minOf(shown.maxOfOrNull { it.measuredWidth } ?: 0, maxWidth)
+            shown.forEach { it.measure(exactly(rowWidth), anyHeight) }
+            val tall = tallest(shown)
+            shown.forEach { it.measure(exactly(rowWidth), if (it is android.widget.Button) exactly(tall) else anyHeight) }
             val lines = lines(shown, maxWidth)
             lines.forEach { line -> width = max(width, lineWidth(line)) }
-            if (lines.isNotEmpty()) height = rowTop + lines.sumOf(::lineHeight) + gap * (lines.size - 1)
+            if (lines.isNotEmpty()) height = top + lines.sumOf(::lineHeight) + gap * (lines.size - 1)
         } else {
-            shown.forEach {
-                width = max(width, it.measuredWidth)
-                height += topMargin(it) + it.measuredHeight
+            // Each as wide as the column; with no width given, as wide as the widest.
+            val wide = if (unbounded) {
+                shown.forEach { it.measure(anyWidth, anyHeight) }
+                shown.maxOfOrNull { it.measuredWidth } ?: 0
+            } else {
+                maxWidth
+            }
+            shown.forEach { it.measure(exactly(wide), anyHeight) }
+            val tall = tallest(shown)
+            shown.forEach { it.measure(exactly(wide), if (it is android.widget.Button) exactly(tall) else anyHeight) }
+            // The last two side by side when each fits in half the column on one line and the
+            // second is a single pill: one row under the primary button instead of two more rows.
+            val last = pairedLast
+            if (pairing && last != null && shown.size >= 2 && shown.last() === last && !unbounded) {
+                val first = shown[shown.size - 2]
+                val half = (wide - gap) / 2
+                first.measure(anyWidth, anyHeight)
+                last.measure(anyWidth, anyHeight)
+                val fits = first.measuredWidth <= half && last.measuredWidth <= half
+                if (fits) {
+                    first.measure(exactly(half), exactly(tall))
+                    last.measure(exactly(half), anyHeight)
+                    paired = last.measuredHeight <= tall && first.measuredHeight <= tall
+                }
+                if (paired) {
+                    last.measure(exactly(half), exactly(tall))
+                } else {
+                    first.measure(exactly(wide), exactly(tall))
+                    last.measure(exactly(wide), anyHeight)
+                }
+            }
+            shown.forEach { width = max(width, it.measuredWidth) }
+            if (paired) width = wide
+            val rows = if (paired) shown.size - 1 else shown.size
+            if (shown.isNotEmpty()) {
+                height = top + gap * (rows - 1)
+                // The paired row is one row tall.
+                val heights = shown.dropLast(if (paired) 1 else 0).map { it.measuredHeight }
+                height += heights.sum()
             }
         }
         setMeasuredDimension(
@@ -85,34 +149,61 @@ class SheetActions @JvmOverloads constructor(
 
     override fun onLayout(changed: Boolean, l: Int, t: Int, r: Int, b: Int) {
         val inner = r - l - paddingLeft - paddingRight
-        var y = paddingTop
+        var y = paddingTop + top
         val rtl = layoutDirection == View.LAYOUT_DIRECTION_RTL
         if (!inRow) {
-            for (child in shown()) {
-                y += topMargin(child)
-                // From the start edge, as the words above read on a television, unless asked to
-                // centre: a quieter, narrower pill such as Save logs then lines up with the rest.
-                val x = when {
-                    centred -> paddingLeft + (inner - child.measuredWidth) / 2
-                    rtl -> paddingLeft + inner - child.measuredWidth
-                    else -> paddingLeft
-                }
+            val shown = shown()
+            val single = if (paired) shown.dropLast(2) else shown
+            for (child in single) {
+                val x = if (rtl) paddingLeft + inner - child.measuredWidth else paddingLeft
                 child.layout(x, y, x + child.measuredWidth, y + child.measuredHeight)
-                y += child.measuredHeight
+                y += child.measuredHeight + gap
             }
+            if (paired) {
+                // In reading order: the first of the two at the start edge, the other after it.
+                val first = shown[shown.size - 2]
+                val last = shown.last()
+                var x = 0
+                for (child in listOf(first, last)) {
+                    val left = if (rtl) paddingLeft + inner - x - child.measuredWidth else paddingLeft + x
+                    child.layout(left, y, left + child.measuredWidth, y + child.measuredHeight)
+                    x += child.measuredWidth + gap
+                }
+            }
+            wireFocus(shown)
             return
         }
-        y += rowTop
         for (line in lines(shown(), inner)) {
             val height = lineHeight(line)
             var x = if (centred) ((inner - lineWidth(line)) / 2).coerceAtLeast(0) else 0
             for (child in line) {
                 val left = if (rtl) paddingLeft + inner - x - child.measuredWidth else paddingLeft + x
-                val top = y + (height - child.measuredHeight) / 2
-                child.layout(left, top, left + child.measuredWidth, top + child.measuredHeight)
+                child.layout(left, y, left + child.measuredWidth, y + height)
                 x += child.measuredWidth + gap
             }
             y += height + gap
+        }
+    }
+
+    /**
+     * Down from the button above a pair lands on the first of the two (Go back), not on whichever
+     * is nearer its middle, and Up from either returns to it; Left and Right move between the two
+     * by position, which mirrors by itself on a right to left screen. Left clear where there is no pair.
+     */
+    private fun wireFocus(shown: List<View>) {
+        for (child in shown) {
+            if (child.id == NO_ID) continue
+            child.nextFocusDownId = NO_ID
+            child.nextFocusUpId = NO_ID
+        }
+        if (!paired || shown.size < 3) return
+        val above = shown[shown.size - 3]
+        val first = shown[shown.size - 2]
+        val last = shown.last()
+        if (above.id != NO_ID && first.id != NO_ID) above.nextFocusDownId = first.id
+        if (above.id != NO_ID) {
+            if (first.id != NO_ID) first.nextFocusUpId = above.id
+            if (last.id != NO_ID) last.nextFocusUpId = above.id
         }
     }
 
@@ -148,5 +239,11 @@ class SheetActions @JvmOverloads constructor(
 
     private fun shown(): List<View> = (0 until childCount).map(::getChildAt).filter { it.visibility != View.GONE }
 
-    private fun topMargin(child: View): Int = (child.layoutParams as? MarginLayoutParams)?.topMargin ?: 0
+    private companion object {
+        /** Between one button and the next, down a column and along a row. */
+        const val GAP_DP = 8f
+
+        /** Between the words and the first button. */
+        const val TOP_DP = 24f
+    }
 }

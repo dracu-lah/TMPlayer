@@ -22,6 +22,8 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.layout.layout
+import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.focus.focusProperties
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
@@ -95,14 +97,16 @@ fun FeaturedInfo(
     scoreLines: Int = 1,
     /** The time left of a film being watched, in seconds ([SeriesWatch.leftSec]); null for none. */
     leftSec: Long? = null,
+    /** What the provider has beyond the name; only a test gives it, the page asks for it here. */
+    extras: MetaExtras? = rememberMetaExtras(meta),
 ) {
     val s = LocalStrings.current
-    val extras = rememberMetaExtras(meta)
     val facts = remember(pick, meta, extras, s, leftSec) { featuredFactsLine(pick, meta, extras, s, leftSec) }
     val overview = meta?.overview?.trim().orEmpty()
+    // No spacedBy: a gap above a part that is not drawn would be a gap with nothing under it, so
+    // each part carries its own gap above it.
     Column(
         modifier,
-        verticalArrangement = Arrangement.spacedBy(6.dp),
         horizontalAlignment = when (textAlign) {
             TextAlign.Center -> Alignment.CenterHorizontally
             else -> Alignment.Start
@@ -117,17 +121,58 @@ fun FeaturedInfo(
             textAlign = textAlign,
         )
         // The first three sites' scores, on one line, each with its mark.
-        extras?.let { MetaScoresRow(it, maxLines = scoreLines, limit = 3, centered = textAlign == TextAlign.Center, logoHeight = scoreLogoHeight) }
+        extras?.let {
+            MetaScoresRow(
+                it,
+                Modifier.padding(top = INFO_GAP),
+                maxLines = scoreLines,
+                limit = 3,
+                centered = textAlign == TextAlign.Center,
+                logoHeight = scoreLogoHeight,
+            )
+        }
         if (overview.isNotEmpty() && overviewLines > 0) {
+            val style = MaterialTheme.typography.bodyMedium
             Text(
                 overview,
-                style = MaterialTheme.typography.bodyMedium,
+                style = style,
                 color = Tone.muted,
                 maxLines = overviewLines,
                 overflow = TextOverflow.Ellipsis,
                 textAlign = textAlign,
+                modifier = Modifier.wholeLinesOnly(style, INFO_GAP),
             )
         }
+    }
+}
+
+/** The gap between the facts, the scores and the overview. */
+private val INFO_GAP = 6.dp
+
+/**
+ * Shows only as many whole lines of the text as the height left over holds, under a gap of [gap]:
+ * the text is asked for exactly that height, so Compose ends the last line it has room for with its
+ * ellipsis, and nothing at all, gap included, is drawn when not even one line fits. A text given a
+ * height shorter than one line otherwise draws that line with the bottom of its glyphs cut off.
+ * With no limit on the height the text is as long as its own line count says.
+ */
+@Composable
+internal fun Modifier.wholeLinesOnly(style: androidx.compose.ui.text.TextStyle, gap: androidx.compose.ui.unit.Dp): Modifier {
+    // The height of one line as the text itself will have it, at the font scale in force.
+    val measurer = rememberTextMeasurer()
+    val line = remember(style, measurer) { measurer.measure("Ag", style).size.height.toFloat() }
+    return layout { measurable, constraints ->
+        val gapPx = gap.roundToPx()
+        if (!constraints.hasBoundedHeight || line <= 0f) {
+            val placeable = measurable.measure(constraints.copy(minHeight = 0))
+            return@layout layout(placeable.width, placeable.height + gapPx) { placeable.place(0, gapPx) }
+        }
+        // One pixel of slack, so a line that fits to the pixel is not lost to rounding.
+        val lines = ((constraints.maxHeight - gapPx + 1) / line).toInt()
+        if (lines <= 0) return@layout layout(0, 0) {}
+        val room = kotlin.math.ceil(lines * line).toInt().coerceAtMost(constraints.maxHeight - gapPx)
+        val placeable = measurable.measure(constraints.copy(minHeight = 0, maxHeight = room))
+        layout(placeable.width, placeable.height + gapPx) { placeable.place(0, gapPx) }
     }
 }
 
