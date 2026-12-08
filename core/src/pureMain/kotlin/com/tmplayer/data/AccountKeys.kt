@@ -41,7 +41,7 @@ object AccountKeys {
      */
     val DEVICE: Set<String> = setOf(
         "player_hint_seen", "first_video_tip_dismissed", "tv_browse_hint_seen", "hints_seen", "online_meta_notice_dismissed",
-        "online_meta_invite_seen", "open_last_chat", "download_before_playing", "autoplay_next", "detail_first",
+        "online_meta_invite_seen", "watch_next_asked", "open_last_chat", "download_before_playing", "autoplay_next", "detail_first",
         "series_only_mine", "group_episode_versions", "compact_nav", "downmix_stereo", "volume_boost", "volume_warning", "night_mode", "even_volume",
         "player_volume", "skip_silence", "background_audio", "pip_on_leave", "mini_player", "rewind_on_resume_ms",
         "wifi_only_downloads", "pause_downloads_while_playing", "save_mobile_data", "mobile_data",
