@@ -123,12 +123,27 @@ object MediaName {
         val line = caption?.lineSequence()?.map { it.trim() }?.firstOrNull { it.isNotEmpty() }
             ?: return fromName
         val fromCaption = read(bounded(line), maxYear).parsed
-        if (!fromCaption.isEpisode) return fromName
+        if (!fromCaption.isEpisode) return titledByCaption(fromName, fromCaption)
         val nameTitle = fromName.title.takeIf { fileName.isNotBlank() }.orEmpty()
         return fromCaption.copy(
             title = fromCaption.title.ifEmpty { nameTitle },
             year = fromCaption.year ?: fromName.year,
         )
+    }
+
+    /**
+     * [fromName] with the caption's title when the file name has none: a name that is only a handle
+     * and a year ("@Chan_2006_HQ_HDRip_1080p.mkv") reads as the title "2006", while the caption
+     * says "Unidentified (2006) HQ HDRip". The file name's title wins whenever it has a letter in it,
+     * and the caption has to carry a year that is the name's own, so an advert on the first line of a
+     * caption cannot rename a video.
+     */
+    private fun titledByCaption(fromName: ParsedName, fromCaption: ParsedName): ParsedName {
+        if (fromName.title.any { it.isLetter() } || fromCaption.title.none { it.isLetter() }) return fromName
+        val captionYear = fromCaption.year ?: return fromName
+        val nameYear = fromName.year ?: fromName.title.trim().toIntOrNull()
+        if (nameYear != null && nameYear != captionYear) return fromName
+        return fromName.copy(title = fromCaption.title, year = fromName.year ?: captionYear)
     }
 
     /**
@@ -858,7 +873,7 @@ object MediaName {
         val afterTag = folded.replace(GROUP_TAG, "")
         // "[BonoboSubs][4k] Show": a second bracket that only says the picture is part of the signature.
         val unsigned = if (afterTag.length != folded.length) afterTag.replace(QUALITY_TAG, "") else afterTag
-        val unhandled = unsigned.replace(HANDLE) {
+        val unhandled = unsigned.replace(CHANNEL_LINK, " ").replace(HANDLE) {
             handleOf(it.value, unsigned.substring(0, it.range.first), unsigned.substring(it.range.last + 1))
         }
         return unhandled
@@ -990,11 +1005,17 @@ object MediaName {
             // "@Cinemahub182_Tamil_HQ_HDRip" is Tamil, and it is what tells "Idiot" of 2022 in Tamil from
             // the Czech one of the same year (a Tamil Idiot showed the Czech poster).
             val language = words.size > 1 && words[1].lowercase() in LANGUAGE_CODES
-            // "@CC_Kaattu_2017_Malayalam": a short handle ("@CC") is one word, so the word before the
-            // year is the title's, not a second word of the handle.
-            val oneWordTitle = !language && words.size > 2 && words[0].length <= 3 &&
-                words[1].lowercase() !in CHANNEL_WORDS && (BARE_YEAR.matches(words[2]) || TAGS.matches(words[2]))
-            val rest = words.drop(if (language || oneWordTitle) 1 else 2)
+            // The handle is its first two words, but never so much of the name that no title is left
+            // before the year or the tags: "@CC_Kaattu_2017_Malayalam" and
+            // "@CineTamilOfficial_Unidentified_2006_HQ_HDRip" keep the word before the year. A word
+            // channels name themselves with ("@HEVC_Mob_2022") is still the handle's.
+            val marker = words.indices.firstOrNull { it > 0 && (BARE_YEAR.matches(words[it]) || TAGS.matches(words[it])) } ?: words.size
+            val channelPair = words.size > 1 && words[1].lowercase() in CHANNEL_WORDS
+            // A second word is the handle's only when it is a channel's kind of word ("LinkZz",
+            // "Clips4u", "Mob"). A plain word ("Fall", "Unidentified") is the title's.
+            val coined = channelPair || (words.size > 1 && looksCoined(words[1]))
+            val room = if (channelPair) 2 else maxOf(1, marker - 1)
+            val rest = words.drop(if (language) 1 else minOf(if (coined) 2 else 1, room))
             return if (rest.isNotEmpty()) " " + rest.joinToString(" ") else " "
         }
         if (words.size < 2) return " "
@@ -1003,6 +1024,11 @@ object MediaName {
         val channelWord = words.size > 2 && words[1].lowercase() in CHANNEL_WORDS
         return " " + words.drop(if (channelWord) 2 else 1).joinToString(" ") + " "
     }
+
+    /** A word channels coin for themselves: a capital inside it ("LinkZz"), a digit ("Clips4u") or all capitals ("TG"). */
+    private fun looksCoined(word: String): Boolean =
+        word.any { it.isDigit() } || (word.length > 1 && word.all { !it.isLetter() || it.isUpperCase() }) ||
+            word.drop(1).any { it.isUpperCase() }
 
     /** Whether [text], past its separators, opens on a year or a release tag. */
     private fun startsWithMarker(text: String): Boolean {
@@ -1244,8 +1270,14 @@ object MediaName {
      */
     private val LEADING_RELEASE_TAG = Regex("""^dvdwo[\s._-]+(?=\S)""", RegexOption.IGNORE_CASE)
 
+    /** A link to a channel, "t.me/Chan" or "https://telegram.me/Chan_Name": the link only, never the words after it. */
+    private val CHANNEL_LINK = Regex(
+        """(?:https?://)?(?:www\.)?(?:t|telegram)\.(?:me|dog)/\+?[\p{L}\p{M}\p{N}_]+""",
+        RegexOption.IGNORE_CASE,
+    )
+
     /** An uploader's Telegram handle, wherever in the name they put it. "@CC" is one. */
-    private val HANDLE = Regex("""@[A-Za-z0-9_]{2,}""")
+    private val HANDLE = Regex("""@[\p{L}\p{M}\p{N}_]{2,}""")
 
     /**
      * The second words of a channel's handle ("@CC_MAL_...", "@cinema_company_..."), lower case.
