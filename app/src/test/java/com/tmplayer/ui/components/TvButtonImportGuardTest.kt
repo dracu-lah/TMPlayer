@@ -27,7 +27,11 @@ class TvButtonImportGuardTest {
 
     private fun sources(): List<File> {
         val roots = listOf(File("src/main"), File("../ui/src"), File("../desktop/src"))
-        return roots.filter { it.isDirectory }.flatMap { root -> root.walkTopDown().filter { it.isFile && it.extension == "kt" }.toList() }
+        // Test source sets are left out: the guards' own tests hold the offending lines as text fixtures (PressButtonGuardTest).
+        val tests = Regex("""(^|[\\/])(test|[a-zA-Z]*Test)[\\/]""")
+        return roots.filter { it.isDirectory }.flatMap { root ->
+            root.walkTopDown().filter { it.isFile && it.extension == "kt" && !tests.containsMatchIn(it.path.removePrefix(root.path)) }.toList()
+        }
     }
 
     /** The lines of [text] that name a TV Material clickable. */
