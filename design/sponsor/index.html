@@ -24,13 +24,22 @@
 <p>Rendered by <code>ui/src/jvmTest/.../about/SponsorGalleryShots.kt</code> with
 <code>WRITE_SHOTS=1 CLAY_DIR=&lt;cutout folder&gt;</code>. Clay pictures are the transparent cut-outs, drawn still here (the app floats them); desktop-1280 uses the desktop's own 1x and 2x files (ui/src/jvmMain/resources/clay).</p>
 <script>
-  const pages = [["intro", "Step 1: the sheet (the same on every build)"], ["ways-upi", "Step 2: the ways, India (UPI, Buy Me a Coffee, GitHub Sponsors)"], ["ways-coffee", "Step 2: the ways, outside India"], ["ways-play", "Step 2: the ways, Google Play"], ["upi", "Step 3: UPI amount"], ["play", "Step 3: Google Play amount (store prices)"], ["thanks", "Thank-you: the picture, Thank you, Done"], ["return", "Did it go through? (after UPI, Buy Me a Coffee or GitHub Sponsors)"], ["card-home", "Home card: under Continue watching, and after a finished download or an update. Opens the sheet; its X counts as Maybe later"], ["card-line", "Quiet line: the empty Downloads page and the top of Chats. No fill, no X"], ["card-video", "Player card: at the end of a video, or while it is paused. Shown by the player once the shared rule lets it in"], ["scan", "TV and computer: the code for a phone after Sponsor (UPI, India)"]];
-  const forms = [["phone-dark", "phone"], ["phone-light", "phone"], ["phone-font2", "phone"], ["phone-rtl", "phone"], ["tablet", "wide"], ["tv-1080p", "wide"], ["desktop-1280", "wide"]];
+  const pages = [
+    ["page-ask", "Full screen ask (first run, reminder ladder day 3, 7, 14, 30): no close, no Maybe later. The slider starts on the second notch, the button is Sponsor with the amount"],
+    ["page-ask-zero", "Full screen ask at 0: the button is Continue (no payment; counted like Maybe later in the ladder). Back, the remote's Back and Esc do the same"],
+    ["page-ask-top", "Full screen ask at the top notch"],
+    ["page-ask-play", "Full screen ask, Google Play build: the notches are Play's tiers at the store's own price; Sponsor buys that tier at once"],
+    ["page-ask-dollars", "Full screen ask outside India: dollar notches (the pages it opens take any amount)"],
+    ["page-ways-upi", "Full screen ask, Sponsor pressed (India): the list of ways, the amount already chosen; UPI pays it"],
+    ["page-ways-coffee", "Full screen ask, Sponsor pressed (outside India): the two pages"],
+  ].concat([["intro", "Step 1: the sheet (the same on every build)"], ["ways-upi", "Step 2: the ways, India (UPI, Buy Me a Coffee, GitHub Sponsors)"], ["ways-coffee", "Step 2: the ways, outside India"], ["ways-play", "Step 2: the ways, Google Play"], ["upi", "Step 3: UPI amount"], ["play", "Step 3: Google Play amount (store prices)"], ["thanks", "Thank-you: the picture, Thank you, Done"], ["return", "Did it go through? (after UPI, Buy Me a Coffee or GitHub Sponsors)"], ["card-home", "Home card: under Continue watching, and after a finished download or an update. Opens the sheet; its X counts as Maybe later"], ["card-line", "Quiet line: the empty Downloads page and the top of Chats. No fill, no X"], ["card-video", "Player card: at the end of a video, or while it is paused. Shown by the player once the shared rule lets it in"], ["scan", "TV and computer: the code for a phone after Sponsor (UPI, India)"]]);
+  const forms = [["phone-dark", "phone"], ["phone-light", "phone"], ["phone-font2", "phone"], ["phone-rtl", "phone"], ["tablet", "wide"], ["tv-1080p", "wide"], ["tv-720p", "wide"], ["desktop-1280", "wide"]];
   for (const [page, title] of pages) {
     const h = document.createElement("h2"); h.textContent = title; document.body.append(h);
     const row = document.createElement("div"); row.className = "row";
     for (const [form, kind] of forms) {
       if (page === "scan" && form.startsWith("phone")) continue;
+      if (form === "tv-720p" && !page.startsWith("page-")) continue;
       const f = document.createElement("figure"); f.className = kind;
       const img = document.createElement("img"); img.src = `${page}-${form}.webp`; img.alt = `${title}, ${form}`; img.loading = "lazy";
       const c = document.createElement("figcaption"); c.textContent = form;
