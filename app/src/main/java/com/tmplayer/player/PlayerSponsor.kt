@@ -176,8 +176,8 @@ class PlayerSponsor(
     /** Whether the card is on screen. */
     val isShown: Boolean get() = view.visibility == View.VISIBLE
 
-    /** Whether the sheet or the thank-you it opened is up. */
-    val sheetUp: Boolean get() = host.ask != null || host.thanks != null
+    /** Whether the sheet, the code a television shows, or the thank-you it opened is up. */
+    val sheetUp: Boolean get() = host.ask != null || host.scan != null || host.thanks != null
 
     /**
      * The video ended ([moment], read when the end screen has settled): lets the card in if the

@@ -549,7 +549,7 @@ fun SettingsScreen(
     // A link a TV cannot open, shown as a QR code instead: the address and what it is.
     var qrLink by remember { mutableStateOf<Pair<String, String>?>(null) }
     var supporting by remember { mutableStateOf(false) }
-    // A phone's and a tablet's sponsor sheet (S3a); null on a television, which keeps its window.
+    // The sponsor sheet (S3a, a dialog on a television since S4c); null where the shell is not drawn.
     val sponsor = com.tmplayer.ui.sponsor.LocalSponsor.current
     // The Support row, which the remote goes back to when its dialog closes (WP-15).
     val supportRow = remember { FocusRequester() }
@@ -811,6 +811,8 @@ fun SettingsScreen(
     val touch = isTouch()
     // These rows describe the machine they are running on, and half of them name it.
     val device = if (touch) "phone" else "tv"
+    // The Support row's press: the sheet, and on a television the remote back on the row after it.
+    val openSponsor = sponsor?.let { com.tmplayer.ui.sponsor.rememberSponsorRowOpen(it, supportRow, tv = !touch) }
 
     // The search box over the category list (U20): a phone's only, past 25 rows. The query is
     // kept while a page found by it is open, so Back comes back to the results.
@@ -2791,7 +2793,8 @@ fun SettingsScreen(
                                 },
                                 subtitle = s.supportPlaceCard,
                                 icon = TmIcons.Favorite,
-                                onClick = sponsor::openFromSettings,
+                                modifier = Modifier.focusRequester(supportRow),
+                                onClick = openSponsor ?: sponsor::openFromSettings,
                             )
                         }
                     }

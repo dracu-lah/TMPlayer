@@ -80,7 +80,8 @@ fun OnboardingStepsHost(
     val android = BackgroundChecks.postsNotices
     // The player step is for a device with an engine to choose, that has not been told which: the
     // stored choice is read first (null), so a step never flashes for a viewer who already picked.
-    // A phone's and a tablet's sponsor page (S3a); a television (null) keeps its page with the code.
+    // The sponsor page (S3a; a television's since S4c, its Sponsor showing the code for a phone).
+    // Null only where no shell host was made (tests), which keeps the older page with the code.
     val sponsor = com.tmplayer.ui.sponsor.LocalSponsor.current
     val engineStored by settings.engineChoice.collectAsStateWithLifecycle(initialValue = null)
     val engineWanted = android && vlcOffered && state.engineOffered && state.outcomes[OnboardingSteps.Step.Engine] == null

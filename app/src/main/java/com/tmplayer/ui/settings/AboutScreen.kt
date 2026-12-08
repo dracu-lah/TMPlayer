@@ -105,12 +105,13 @@ fun AboutScreen(onBack: () -> Unit) {
     var coffee by remember { mutableStateOf(false) }
     val supporter by remember { com.tmplayer.data.SettingsStore(context).supportCounters }
         .collectAsState(initial = com.tmplayer.data.SupportReminder.Counters())
-    // A phone's and a tablet's sponsor sheet and medal (S3a); null on a television.
+    // The sponsor sheet and medal (S3a, a dialog on a television since S4c); null where the shell is not drawn.
     val sponsor = com.tmplayer.ui.sponsor.LocalSponsor.current
     val supporterUi by com.tmplayer.data.Store.billing.state.collectAsState()
     val first = remember { FocusRequester() }
     // The rows that open a dialog, which the remote goes back to when it closes (WP-15).
     val coffeeRow = remember { FocusRequester() }
+    val openSponsor = sponsor?.let { com.tmplayer.ui.sponsor.rememberSponsorRowOpen(it, coffeeRow, tv = !touch) }
     val linkRows = remember { HashMap<String, FocusRequester>() }
     val insets = WindowInsets.safeDrawing.asPaddingValues()
     val open = { link: About.Link -> if (!openLink(context, link.url)) qr = link }
@@ -158,7 +159,8 @@ fun AboutScreen(onBack: () -> Unit) {
                             title = if (gave) About.SUPPORT_THANKS_TITLE else About.SUPPORT_TITLE,
                             subtitle = s.supportPlaceCard,
                             icon = TmIcons.Favorite,
-                            onClick = sponsor::openFromSettings,
+                            modifier = Modifier.focusRequester(coffeeRow),
+                            onClick = openSponsor ?: sponsor::openFromSettings,
                         )
                     }
                 }

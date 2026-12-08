@@ -1386,7 +1386,7 @@ private fun Root() {
     val crashAsking = CrashReports.pending.collectAsStateWithLifecycle().value != null
     // Anything else up: the update, the language notice, the crash question, What's new, the
     // support page's own codes. The window waits for all of them.
-    val sponsorUp = sponsor != null && (sponsor.ask != null || sponsor.thanks != null || sponsor.noUpiApp)
+    val sponsorUp = sponsor?.up == true
     val otherWindowUp = showUpdate || languageNotice.language != null || crashAsking || whatsNew.showing || sponsorUp ||
         com.tmplayer.ui.components.StorageNudgeSession.up
     LaunchedEffect(supportMoment, supportOpenRequested, supportScreen, inShell, otherWindowUp, supportRung) {
@@ -1394,8 +1394,8 @@ private fun Root() {
             return@LaunchedEffect
         }
         if (sponsor != null) {
-            // A phone or a tablet: the sponsor sheet. The notification was already counted as the
-            // ask when it was sent; pressing it opens the sheet with both exits.
+            // The sponsor sheet (a dialog on a television). The notification was already counted as
+            // the ask when it was sent; pressing it opens the sheet with both exits.
             if (supportOpenRequested) {
                 delay(SUPPORT_CARD_DELAY_MS / 4)
                 if (!com.tmplayer.ui.components.StorageNudgeSession.up && SupportReminder.takeOpenRequest()) sponsor.open(com.tmplayer.data.SponsorPlace.Notification)
@@ -1456,7 +1456,8 @@ private fun Root() {
     val downloadMoment by com.tmplayer.data.SponsorMoments.downloadAt.collectAsStateWithLifecycle()
     val sponsorLine = com.tmplayer.ui.components.rememberActionToast()
     LaunchedEffect(downloadMoment, inShell, sponsor) {
-        if (sponsor == null || downloadMoment == 0L || !inShell) return@LaunchedEffect
+        // Not on a television: a toast's button is no stop the remote reaches in time (place 6 is touch and desktop).
+        if (sponsor == null || downloadMoment == 0L || !inShell || FormFactor.isTv(context)) return@LaunchedEffect
         if (System.currentTimeMillis() - downloadMoment > SupportReminder.MOMENT_LIFETIME_MS) return@LaunchedEffect
         if (!com.tmplayer.data.SponsorMoments.take(downloadMoment)) return@LaunchedEffect
         if (sponsor.claimLine(com.tmplayer.data.SponsorPlace.Download)) {
