@@ -1,0 +1,66 @@
+package com.tmplayer.ui.auth
+
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.navigationBars
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.windowInsetsPadding
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.dp
+import com.tmplayer.data.FormFactor
+import com.tmplayer.i18n.L
+import com.tmplayer.ui.connect.ProxyScreenState
+import com.tmplayer.ui.connect.SignInHelpLink
+import com.tmplayer.ui.i18n.LocalStrings
+import com.tmplayer.ui.settings.rememberSendLogs
+import com.tmplayer.ui.theme.Tone
+import com.tmplayer.ui.theme.Tv
+
+/**
+ * Under every sign in screen: the line Telegram's terms ask for, and on a phone the help link
+ * (proxy settings, for a network where Telegram is only reached through one, the own API ID, and
+ * Send logs, for a sign in that is stuck with no error state to Try again from: HX request,
+ * 2026-10-31, the QR pane had no way to get logs out at all).
+ *
+ * A television has no help here: each step ends with one "More" button ([TvSignInMore]) that
+ * holds the same lines, so a remote sees one button, not three, and the line is alone at the
+ * foot (owner, 2026-12-08). It sits inside the overscan like the step above it, with its own 16 dp
+ * gap under that step's last button, so nothing crowds it.
+ */
+@Composable
+fun SignInFooter() {
+    val tv = FormFactor.isTv(LocalContext.current)
+    Column(
+        Modifier
+            .fillMaxWidth()
+            .windowInsetsPadding(WindowInsets.navigationBars)
+            .padding(horizontal = if (tv) Tv.SafeH else 24.dp)
+            .padding(top = if (tv) 16.dp else 6.dp, bottom = if (tv) Tv.SafeV else 10.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+    ) {
+        if (!tv) {
+            // Words on a phone, not an icon (Raju pass 2, 2.4): "Can't connect? Get help" opens the
+            // proxy settings and Send logs, rare and diagnostic, so one link rather than buttons
+            // competing with the form.
+            SignInHelpLink(
+                onProxy = { ProxyScreenState.open = true },
+                onSendLogs = rememberSendLogs(),
+                sendLogsLabel = LocalStrings.current.logsSend,
+            )
+        }
+        Text(
+            L.authUnofficial,
+            style = MaterialTheme.typography.labelSmall,
+            color = Tone.muted,
+            textAlign = TextAlign.Center,
+            modifier = Modifier.fillMaxWidth(),
+        )
+    }
+}
