@@ -93,5 +93,5 @@ never a keyword (`ease`, `ease-out`), never an overshoot. Looping spinners and s
 durations become 0 and `.skeleton` stops sweeping. The bar highlight slides 300 ms on the standard
 curve. The home carousel has no arrow buttons on any form (HX65). Logical properties only
 (`margin-inline`, `padding-block`, `inset-inline-start`) so RTL mirrors. The site (tmplayer.org) keeps its
-own rule: no hover or press motion there. The native toast fades (`ToastLayout`, 160 / 120 ms) still
-differ from the web's 150 / 100 ms: change them together when the native side is touched.
+own rule: no hover or press motion there. The native toast fades (`ToastLayout.EnterMs` / `ExitMs`, 150 / 100 ms) match the web's
+`--dur-150` / `--dur-fast`: one set of durations, change them together.

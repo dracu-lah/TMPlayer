@@ -136,7 +136,7 @@ private val noticeScope = CoroutineScope(SupervisorJob() + Dispatchers.Main + co
  * Where the window's short messages show: a [ToastCard] centred over the window, [ToastLayout.Gap]
  * above the highest floating bar ([ToastFloor], measured from what is on screen) and never lower
  * than [safeBottom], wrapping its words between [ToastLayout.DesktopMin] and [ToastLayout.DesktopMax].
- * It comes up and in over 160 ms and fades out over 120; it goes by itself after [ToastTimeout] (held
+ * It comes up and in over 150 ms and fades out over 100; it goes by itself after [ToastTimeout] (held
  * while the pointer rests on it or its action has the keyboard, never past the hard cap); a click
  * sends it away, Esc does while its action has the keyboard, and the action is reached by Tab like
  * any button. A newer message

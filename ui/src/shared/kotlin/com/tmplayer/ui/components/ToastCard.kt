@@ -125,8 +125,8 @@ object ToastLayout {
     val TvText = 18.sp
 
     /** How long the toast takes to come in, and to go. */
-    const val EnterMs = 160
-    const val ExitMs = 120
+    const val EnterMs = 150
+    const val ExitMs = 100
 
     /** The width of a phone's toast in a window [window] wide. */
     fun phoneWidth(window: Dp): Dp = min(max(window.value - PhoneMargin.value * 2, 0f), PhoneMax.value).dp
