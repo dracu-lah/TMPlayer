@@ -92,6 +92,13 @@ interface HomeSource {
     /** The newest videos across every chat. */
     suspend fun recentMedia(): List<MediaItem>
 
+    /**
+     * [recentMedia] kept to what its two searches (videos, documents) were both read back past,
+     * for Recently added over the chats the viewer chose: the two reach back very unevenly, and a
+     * chat's old documents stood among the others' newest videos (issue 44). The same by default.
+     */
+    suspend fun recentMediaSettled(): List<MediaItem> = recentMedia()
+
     /** The video behind a Continue watching record, for its picture; null when Telegram has no answer. */
     suspend fun mediaItem(chatId: Long, messageId: Long): MediaItem?
 
@@ -211,6 +218,8 @@ object TdHomeSource : HomeSource {
         repository().mediaPage(chatId, cursors, query = query, topicId = topicId)
 
     override suspend fun recentMedia(): List<MediaItem> = repository().recentMedia()
+
+    override suspend fun recentMediaSettled(): List<MediaItem> = repository().recentMedia(settled = true)
 
     override suspend fun mediaItem(chatId: Long, messageId: Long): MediaItem? =
         repository().mediaItem(chatId, messageId)
@@ -334,6 +343,13 @@ class HomeViewModel(
      * the search across chats they are drawn from is not made, by a refresh or a post either.
      */
     @Volatile var recentWanted: Boolean = true
+
+    /**
+     * True while Recently added reads the chats the viewer added: the search across chats is then
+     * kept to what both its searches reached ([HomeSource.recentMediaSettled]). Home picking its own
+     * chats leaves it false, as it only needs to see which chats are busy.
+     */
+    @Volatile private var recentSettled: Boolean? = null
 
     /** Rows a refresh did not reach within its budget: asked again when they next come on screen. */
     private val stale = HashSet<Long>()
@@ -975,12 +991,24 @@ class HomeViewModel(
     /** Fetches the newest videos across every chat, once, for "Recently added in starred chats" (see [HomeRows]). */
     fun requestRecent() = fetchRecent(fresh = false)
 
+    /**
+     * [recentSettled] as the viewer's choice of chats now says. Told once at the start (nothing is
+     * read again for that: the first refresh asks the right way), and read again when a choice
+     * made or cleared later changes it under a row already drawn.
+     */
+    fun setRecentSettled(settled: Boolean) {
+        val before = recentSettled
+        if (before == settled) return
+        recentSettled = settled
+        if (before != null && recentWanted && _recent.value != null) fetchRecent(fresh = true)
+    }
+
     private fun fetchRecent(fresh: Boolean, minGapMs: Long = 0) {
         if (!recentWanted) return
         fetches.ask("recent", fresh = fresh, minGapMs = minGapMs, before = if (fresh) ::untilIdle else null) {
             recentFailed = false
             val items = try {
-                kotlinx.coroutines.withTimeoutOrNull(ROW_TIMEOUT_MS) { source.recentMedia() }
+                kotlinx.coroutines.withTimeoutOrNull(ROW_TIMEOUT_MS) { if (recentSettled == true) source.recentMediaSettled() else source.recentMedia() }
                     ?: throw java.io.IOException("Recent row timed out")
             } catch (cancelled: CancellationException) {
                 throw cancelled
@@ -1428,6 +1456,9 @@ fun rememberHomeRows(
     // Recently added's search across chats only while it or the carousel is on; turned back on,
     // it is asked for at once, so the row fills without a restart.
     val needsRecent = layout?.needsRecent
+    // Over added chats the search across chats is read to its horizon; a choice made or cleared asks it again that way.
+    val settledRecent = needsRecent == true && added != null
+    LaunchedEffect(model, settledRecent) { model.setRecentSettled(settledRecent) }
     LaunchedEffect(model, needsRecent) {
         if (needsRecent == null) return@LaunchedEffect
         model.recentWanted = needsRecent
