@@ -43,7 +43,7 @@ internal class HistoryRemoval(
             // Nothing was there (the same card twice): nothing to say or undo.
             if (undo.isEmpty || !touch) return@launch
             withContext(Dispatchers.Main) {
-                undoToast(said(undo.count), L.browseUndo) {
+                undoToast(said(undo.count), L.browseUndo, byPress = true) {
                     App.backgroundScope.launch {
                         runCatching { HistoryEdits.undo(settings, watched, undo) }
                             .onFailure { e -> withContext(Dispatchers.Main) { showMessage(context, Failures.humanise(e)) } }

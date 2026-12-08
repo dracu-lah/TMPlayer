@@ -382,9 +382,21 @@ fun ToastKind.pressHaptic(): Haptic = when (this) {
     ToastKind.Success, ToastKind.Info -> Haptic.Confirm
 }
 
-/** [Toaster] with an action (Undo): the plain three argument call, or one that also names the [ToastKind]. */
-class ActionToaster(private val post: (String, String, ToastKind, () -> Unit) -> Unit) : (String, String, () -> Unit) -> Unit {
-    override fun invoke(message: String, action: String, onAction: () -> Unit) = post(message, action, ToastKind.Info, onAction)
+/**
+ * [Toaster] with an action (Undo): the plain three argument call, or one that also names the
+ * [ToastKind]. [post] gets the "caused by a press" flag as its fourth argument, true only through the
+ * byPress overload, so a system raised message (a sponsor line after a download) never buzzes.
+ */
+class ActionToaster(private val post: (String, String, ToastKind, Boolean, () -> Unit) -> Unit) : (String, String, () -> Unit) -> Unit {
+    override fun invoke(message: String, action: String, onAction: () -> Unit) = post(message, action, ToastKind.Info, false, onAction)
 
-    operator fun invoke(message: String, action: String, kind: ToastKind, onAction: () -> Unit) = post(message, action, kind, onAction)
+    operator fun invoke(message: String, action: String, kind: ToastKind, onAction: () -> Unit) = post(message, action, kind, false, onAction)
+
+    /**
+     * An Undo message the viewer's own press caused (a chat hidden, a download cancelled, a decline):
+     * the hand also feels it, as [Toaster] does for its `byPress` ([pressHaptic]). Pass true only at such
+     * a call site; the platform plays it through the usual haptic gates (phone and tablet only).
+     */
+    operator fun invoke(message: String, action: String, kind: ToastKind = ToastKind.Info, byPress: Boolean, onAction: () -> Unit) =
+        post(message, action, kind, byPress, onAction)
 }

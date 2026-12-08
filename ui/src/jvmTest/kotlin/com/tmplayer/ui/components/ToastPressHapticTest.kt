@@ -34,4 +34,15 @@ class ToastPressHapticTest {
         toast("copied", ToastKind.Success, byPress = true)
         assertEquals(listOf("copied"), plain)
     }
+
+    @Test
+    fun `an Undo message carries the press flag only through the byPress call`() {
+        val seen = mutableListOf<Pair<String, Boolean>>()
+        val undo = ActionToaster { m, _, _, byPress, _ -> seen += m to byPress }
+        undo("plain", "Undo") {}
+        undo("kinded", "Undo", ToastKind.Warning) {}
+        undo("pressed", "Undo", byPress = true) {}
+        undo("pressed kinded", "Undo", ToastKind.Error, byPress = true) {}
+        assertEquals(listOf("plain" to false, "kinded" to false, "pressed" to true, "pressed kinded" to true), seen)
+    }
 }

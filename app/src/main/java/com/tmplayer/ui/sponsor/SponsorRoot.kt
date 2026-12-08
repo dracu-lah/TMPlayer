@@ -97,7 +97,7 @@ fun SponsorRoot(content: @Composable () -> Unit) {
     val host = remember(settings) { SponsorHost(settings, App.backgroundScope) }
     val undoToast = rememberActionToast()
     WireSponsor(host) { decline ->
-        undoToast(SponsorCopy.decline(s, decline), s.supportDeclineUndo) { host.undo(decline) }
+        undoToast(SponsorCopy.decline(s, decline), s.supportDeclineUndo, byPress = true) { host.undo(decline) }
     }
     CompositionLocalProvider(LocalSponsor provides host) { content() }
     SponsorLayer(host)

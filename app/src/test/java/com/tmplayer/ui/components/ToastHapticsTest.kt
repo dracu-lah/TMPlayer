@@ -34,6 +34,8 @@ class ToastHapticsTest {
     @get:Rule
     val drain = DrainMainLooperRule()
 
+    private lateinit var undo: ActionToaster
+
     private val played = java.util.Collections.synchronizedList(mutableListOf<Haptic>())
 
     @Before
@@ -42,7 +44,10 @@ class ToastHapticsTest {
         Micro.haptics = true
         Motion.reduced = true
         FormFactor.override(false)
-        rule.setContent { TMPlayerTheme { Box(Modifier.fillMaxSize()) { TopMessageHost() } } }
+        rule.setContent {
+            undo = rememberActionToast()
+            TMPlayerTheme { Box(Modifier.fillMaxSize()) { TopMessageHost() } }
+        }
         rule.waitForIdle()
     }
 
@@ -104,6 +109,18 @@ class ToastHapticsTest {
         played.clear()
         Micro.haptics = false
         pressHaptic(Haptic.Confirm)
+        rule.waitForIdle()
+        assertEquals(emptyList<Haptic>(), played)
+    }
+
+    @Test
+    fun `an Undo message a press caused buzzes and a system one does not`() {
+        rule.runOnIdle { undo("Chat hidden", "Undo", ToastKind.Info, byPress = true) {} }
+        rule.waitUntil(3_000) { played.isNotEmpty() }
+        assertEquals(listOf(Haptic.Confirm), played)
+        played.clear()
+        rule.runOnIdle { undo("Download finished", "Sponsor") {} }
+        rule.runOnIdle { undo("Paused", "Resume", ToastKind.Warning) {} }
         rule.waitForIdle()
         assertEquals(emptyList<Haptic>(), played)
     }
