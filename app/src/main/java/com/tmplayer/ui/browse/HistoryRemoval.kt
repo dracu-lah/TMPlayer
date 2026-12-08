@@ -27,7 +27,7 @@ import kotlinx.coroutines.withContext
 internal class HistoryRemoval(
     private val context: Context,
     private val touch: Boolean,
-    private val undoToast: (message: String, action: String, onAction: () -> Unit) -> Unit,
+    private val undoToast: com.tmplayer.ui.components.ActionToaster,
 ) {
     private val settings = SettingsStore(context)
     private val watched = WatchedStore(context)
