@@ -94,6 +94,7 @@ import com.tmplayer.data.HintIds
 import com.tmplayer.data.FormFactor
 import com.tmplayer.data.DeviceQuirks
 import com.tmplayer.data.RemoteQuirks
+import com.tmplayer.data.PreviewBuildClock
 import com.tmplayer.data.PreviewFrames
 import com.tmplayer.data.PreviewStore
 import com.tmplayer.data.Trickplay
@@ -2125,6 +2126,9 @@ class PlayerActivity : FragmentActivity(), TrackPickerHost {
 
     /** Playback has been ready once, so the resume offer has a picture to sit over. */
     private var firstFrameReady = false
+
+    /** The first video frame of this video is on the screen ([Player.Listener.onRenderedFirstFrame]). */
+    private var pictureShown = false
     private var startOverOffered = false
     private var firstRunHintShown = false
 
@@ -6118,6 +6122,8 @@ class PlayerActivity : FragmentActivity(), TrackPickerHost {
         endTranslations()
         // The scrub card's pictures were of the last video.
         trickplay?.forget()
+        previewClock = PreviewBuildClock()
+        pictureShown = false
         artworkShown = false
         itemJob.cancel()
         itemJob = Job(lifecycleScope.coroutineContext[Job])
@@ -6237,6 +6243,8 @@ class PlayerActivity : FragmentActivity(), TrackPickerHost {
         }
 
         override fun onRenderedFirstFrame() {
+            pictureShown = true
+            previewClock.rendered()
             logFirstFrame()
             remedies.firstFrame()
             saySoundOptions()
@@ -6332,6 +6340,9 @@ class PlayerActivity : FragmentActivity(), TrackPickerHost {
                     if (seekStartedAt > 0) {
                         Log.i(START_TAG, "seek to ready ${SystemClock.elapsedRealtime() - seekStartedAt} ms (file $fileId)")
                         seekStartedAt = 0L
+                        // A frame of the place the seek landed at, once the picture is drawn.
+                        previewReadyAt = SystemClock.elapsedRealtime()
+                        previewClock.seeked(previewReadyAt)
                     }
                     recoveryAttempts = 0
                     recoveryRefills = 0
@@ -8942,26 +8953,58 @@ class PlayerActivity : FragmentActivity(), TrackPickerHost {
         }
     }
 
+    /** When the next frame of our own storyboard is due ([PreviewBuildClock]); new for each video. */
+    private var previewClock = PreviewBuildClock()
+
+    /** When the player last said a seek was ready: the picture on the screen is read a moment after, once it is drawn. */
+    private var previewReadyAt = 0L
+
     /**
-     * Our own storyboard (TP1): while the video plays and no scrub is under way, one more frame
-     * every [PreviewFrames.BUILD_EVERY_MS] from the part already downloaded, about one every ten
-     * seconds of it ([TrickplayFrames.build]). Never a byte fetched for it, and it stops with the
-     * activity's start and with the setting.
+     * Our own storyboard (TP1, owner 2026-12-08): the first frame the moment the first video frame
+     * renders (read from the picture on the screen, nothing decoded), then one about every
+     * [PreviewFrames.BUILD_EVERY_MS] of what is played (the screen) or on the disk (the part already
+     * downloaded, a whole file from end to end), and one where each seek lands, so the scrub card
+     * always has a nearest real frame once a picture has been shown. Never a byte fetched for it, not
+     * while a scrub is under way, and it stops with the activity's start and with the setting.
      */
     private fun buildOwnStoryboard(frames: TrickplayFrames) {
         lifecycleScope.launch {
             repeatOnLifecycle(Lifecycle.State.STARTED) {
                 while (true) {
-                    kotlinx.coroutines.delay(PreviewFrames.BUILD_EVERY_MS)
+                    kotlinx.coroutines.delay(PreviewFrames.BUILD_TICK_MS)
                     if (trickplay !== frames || controls?.previewsOff != false) continue
                     val player = playing ?: continue
-                    if (!player.isPlaying || controls?.isScrubbing == true) continue
+                    val now = SystemClock.elapsedRealtime()
+                    if (!pictureShown || controls?.isScrubbing == true || !previewClock.due(now)) continue
+                    if (player.playbackState != Player.STATE_READY || now - previewReadyAt < PICTURE_SETTLE_MS) continue
+                    // A paused video is looked at for its first frame and where a seek landed, not over and over.
+                    if (!player.isPlaying && previewClock.hasAny && !previewClock.seekPending) continue
                     val duration = player.duration.takeIf { it > 0 } ?: durationSec * 1_000L
                     if (!PreviewFrames.buildableLength(duration)) continue
-                    frames.build(player.currentPosition)
+                    val at = player.currentPosition
+                    val fromScreen = screenFrame(frames, at)
+                    val fromFile = frames.build(at)
+                    if (fromFile == null && !fromScreen) continue
+                    previewClock.tried(now, made = fromScreen || fromFile == true)
                 }
             }
         }
+    }
+
+    /**
+     * The picture on the screen as the frame of the slot [at] is in, where the slot has none: read from
+     * the video's surface at the card's size ([FrameSaver.capture], PixelCopy, Android 7 on), nothing
+     * decoded or downloaded. False where it could not be read (an older Android, another engine's
+     * surface, a protected one, a slot that already has its frame).
+     */
+    private suspend fun screenFrame(frames: TrickplayFrames, at: Long): Boolean {
+        if (android.os.Build.VERSION.SDK_INT < android.os.Build.VERSION_CODES.N || !frames.wantsScreenFrame(at)) return false
+        val surface = touchSurface?.videoSurfaceView as? android.view.SurfaceView ?: return false
+        val ratio = player?.videoSize?.pixelWidthHeightRatio?.takeIf { it > 0f } ?: 1f
+        val size = PreviewFrames.frameSize((videoWidth * ratio).toInt(), videoHeight) ?: return false
+        val picture = FrameSaver.capture(surface, size.first, size.second) ?: return false
+        frames.keepScreenFrame(at, picture)
+        return true
     }
 
     /** No scrub thumbnails from the video's own frames this time: their byte runs are not kept either. */
@@ -12810,6 +12853,9 @@ class PlayerActivity : FragmentActivity(), TrackPickerHost {
 
         /** How long into a video the subtitles found for the viewer are looked for (U5): after the picture has settled. */
         private const val SUGGEST_DELAY_MS = 4_000L
+
+        /** After a seek is ready, the picture on the screen is read this much later, once the new frame is drawn. */
+        private const val PICTURE_SETTLE_MS = 400L
         private const val EXTRA_CHAT_ID = "chat_id"
         private const val EXTRA_MESSAGE_ID = "message_id"
         private const val EXTRA_TITLE = "title"

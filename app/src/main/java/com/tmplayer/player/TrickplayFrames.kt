@@ -14,7 +14,9 @@ import com.tmplayer.data.Trickplay
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.Deferred
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.async
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -80,7 +82,7 @@ class TrickplayFrames(
 
     private val cache = LruCache<Long, Bitmap>(CACHE_FRAMES)
     private var job: Job? = null
-    private var building: Job? = null
+    private var building: Deferred<Boolean>? = null
 
     // Touched only on [worker].
     private var retriever: MediaMetadataRetriever? = null
@@ -88,6 +90,9 @@ class TrickplayFrames(
     private var failedFor: Pair<String, Boolean>? = null
     private var storedFor: String? = null
     private val stored = HashSet<Long>()
+
+    /** The slots a frame was made or read for this video, readable from any thread (a hint, not the truth: [stored] and [cache] are). */
+    private val made: MutableSet<Long> = java.util.concurrent.ConcurrentHashMap.newKeySet()
 
     /**
      * When the file last failed to open, and how much of it was on the disk then. A file being
@@ -114,6 +119,12 @@ class TrickplayFrames(
         // The newest position is the only one still on screen when its frame lands.
         job?.cancel()
         job = scope.launch {
+            // A decode of the exact place can take a while on a part still arriving: the nearest real
+            // frame is on the card first (dimmed, with its time), the moment's own replaces it.
+            if (readable) {
+                val provisional = withContext(worker) { syncStored(key); nearest(key, at) }
+                if (provisional != null && !provisional.exact) onFrame(provisional)
+            }
             // Kept on the worker as soon as it is made: a decode cannot be stopped part way, and
             // one finished after the finger moved on used to be thrown away, so a drag that never
             // rested made frame after frame and kept none.
@@ -129,27 +140,57 @@ class TrickplayFrames(
 
     /**
      * One more frame of our own storyboard, while the video plays at [playMs]: the next slot
-     * [PreviewFrames.nextBuildSlot] names, whose bytes are here and which has no frame yet. Skipped
-     * while a scrub's frame or the last build is under way. Main thread.
+     * [PreviewFrames.nextBuildSlot] names, whose bytes are here and which has no frame yet (all along
+     * a file that is whole on this device, ten minutes either way of a part still arriving). True when
+     * a frame was made, false when none could be (nothing left to make, the bytes not here, a file
+     * that would not open), null when a scrub's frame or the last build is under way. Main thread.
      */
-    fun build(playMs: Long) {
-        if (job?.isActive == true || building?.isActive == true) return
+    suspend fun build(playMs: Long): Boolean? {
+        if (job?.isActive == true || building?.isActive == true) return null
         val duration = durationMs()
-        val file = path() ?: return
-        if (!PreviewFrames.buildableLength(duration)) return
+        val file = path() ?: return false
+        if (!PreviewFrames.buildableLength(duration)) return false
         val done = complete()
         val size = sizeBytes()
         val key = videoKey()
         val raw = spans()
-        building = scope.launch(worker) {
+        val run = scope.async(worker) {
             // Merged once, off the main thread, for the at most 121 slots looked at.
             val runs = Trickplay.merge(raw)
             syncStored(key)
             val have = HashSet<Long>(stored).apply { addAll(cache.snapshot().keys) }
-            val slot = PreviewFrames.nextBuildSlot(playMs, duration, have) { done || Trickplay.coveredIn(it, duration, size, runs) }
-                ?: return@launch
+            // A video kept in memory only fills its small cache once, so the frames of the played part are not made again and again.
+            if (key == null && have.size >= MEMORY_ONLY_FRAMES) return@async false
+            val slot = PreviewFrames.nextBuildSlot(playMs, duration, have, whole = done) { done || Trickplay.coveredIn(it, duration, size, runs) }
+                ?: return@async false
             ensureActive()
-            frameAt(file, done, slot)?.let { keep(key, slot, it) }
+            val frame = frameAt(file, done, slot) ?: return@async false
+            keep(key, slot, frame)
+            true
+        }
+        building = run
+        return run.await()
+    }
+
+    /** Whether the slot of [positionMs] has no frame yet, for the player to read the picture on the screen only when it is wanted. */
+    fun wantsScreenFrame(positionMs: Long): Boolean = Trickplay.bucketMs(positionMs) !in made
+
+    /**
+     * The picture on the screen at [positionMs] (read from the video surface, nothing decoded and
+     * nothing downloaded for it): the frame of its slot where the slot has none. The first one is the
+     * card's nearest frame from the first second of a video, whatever its container or how much of it
+     * is on the disk. [picture] is the bitmap's to keep. Main thread.
+     */
+    fun keepScreenFrame(positionMs: Long, picture: Bitmap) {
+        val slot = Trickplay.bucketMs(positionMs)
+        val key = videoKey()
+        scope.launch(worker) {
+            syncStored(key)
+            if (slot in stored || cache.get(slot) != null) {
+                picture.recycle()
+                return@launch
+            }
+            keep(key, slot, picture)
         }
     }
 
@@ -161,6 +202,7 @@ class TrickplayFrames(
         job?.cancel()
         building?.cancel()
         cache.evictAll()
+        made.clear()
     }
 
     override fun release() {
@@ -178,7 +220,9 @@ class TrickplayFrames(
         if (key == storedFor) return
         storedFor = key
         stored.clear()
+        made.clear()
         if (key != null) stored.addAll(runCatching { PreviewStore.slots(key, stamp) }.getOrDefault(emptySet()))
+        made.addAll(stored)
     }
 
     /** The frame of [slot] from memory or the disk; a kept file that does not decode is dropped. Worker only. */
@@ -199,6 +243,7 @@ class TrickplayFrames(
     /** A frame just made: in memory, and on the disk where the video has a key. Worker only. */
     private fun keep(key: String?, slot: Long, picture: Bitmap) {
         cache.put(slot, picture)
+        made.add(slot)
         if (key == null || slot in stored) return
         val bytes = runCatching {
             java.io.ByteArrayOutputStream().use { out ->
@@ -307,6 +352,9 @@ class TrickplayFrames(
         /** Kept frames tried for the nearest before giving up on the disk. */
         const val NEAREST_TRIES = 4
 
+        /** A video kept in memory only (protected or not checked yet) stops making frames of its own when the cache is this full. */
+        const val MEMORY_ONLY_FRAMES = CACHE_FRAMES - 4
+
         /** Our own storyboard's frames on the disk: 320 by 180 at this quality is about 12 KB. */
         const val JPEG_QUALITY = 80
 
@@ -315,7 +363,7 @@ class TrickplayFrames(
         const val RETRY_MS = 15_000L
 
         /** The picture's bounds; the retriever keeps the video's shape inside them. */
-        const val WIDTH_PX = 320
-        const val HEIGHT_PX = 180
+        const val WIDTH_PX = PreviewFrames.FRAME_WIDTH_PX
+        const val HEIGHT_PX = PreviewFrames.FRAME_HEIGHT_PX
     }
 }
