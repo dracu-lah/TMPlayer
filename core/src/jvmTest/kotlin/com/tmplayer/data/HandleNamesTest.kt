@@ -19,13 +19,13 @@ class HandleNamesTest {
     @After
     fun forget() = VideoCorrections.set(emptyMap())
 
-    private fun video(fileName: String, caption: String = "", size: Long = 1_500 * MB) = MediaItem(
+    private fun video(fileName: String, caption: String = "", size: Long = 1_500 * MB, seconds: Int = 0) = MediaItem(
         chatId = 7,
         messageId = nextId++,
         fileId = nextId.toInt() + 1000,
         title = fileName.ifBlank { caption },
         sizeBytes = size,
-        durationSec = 0,
+        durationSec = seconds,
         mimeType = "video/x-matroska",
         thumbnailFileId = 0,
         miniThumbnail = null,
@@ -129,6 +129,79 @@ class HandleNamesTest {
             video("Fall.2.Deadpoint.2026.720p.WEB-DL.Part2.mkv", size = 1_400 * MB),
         )
         assertEquals(layout(items).toString(), 1, layout(items).size)
+    }
+
+    @Test
+    fun `lower case words after the handle belong to it when a capital follows`() {
+        assertEquals("Extra Ordinary Man", title("@sillunu_oru_movies_Extra_Ordinary_Man_2023_Tamil_HQ_HDRip_1080p.mkv"))
+        assertEquals("Extra Ordinary Man", title("@chan_oru_movies_Extra_Ordinary_Man_2023.mkv"))
+        assertEquals("Jailer 2", title("@chan_my_movies_hub_Jailer_2_2026.mkv"))
+        assertEquals(2026, year("@chan_my_movies_hub_Jailer_2_2026.mkv"))
+        assertEquals("the matrix", title("@chan_the_Matrix_1999.mkv").lowercase())
+        assertEquals("Unidentified", title("@CineTamilOfficial_Unidentified_2006.mkv"))
+    }
+
+    @Test
+    fun `lower case words with no capital to anchor on stay as they were`() {
+        assertEquals("some movie", title("@chan_some_movie_2020_720p.mkv"))
+        assertEquals("some movie", title("@chan_some_movie.mkv"))
+        assertEquals("oru movies", title("@chan_oru_movies_2023.mkv"))
+        for (name in listOf("@a_b_C", "@chan_oru_", "@chan_oru_movies_Extra_2023_".repeat(5_000), "@chan_" + "oru_".repeat(50_000) + "X_2023")) {
+            MediaName.parse(name, maxYear = 2030)
+        }
+    }
+
+    @Test
+    fun `parts of a video and a whole file of it are one tile, either way round`() {
+        val parts = listOf(
+            video("Fall.2.Deadpoint.2026.1080p.WEB-DL.Part1.mkv", size = 3_000 * MB, seconds = 3_600),
+            video("Fall.2.Deadpoint.2026.1080p.WEB-DL.Part2.mkv", size = 3_100 * MB, seconds = 3_600),
+        )
+        val whole = video("Fall 2 Deadpoint (2026) 240p.mkv", size = 2_800 * MB, seconds = 7_200)
+        assertEquals(layout(parts + whole).toString(), 1, layout(parts + whole).size)
+        assertEquals(layout(listOf(whole) + parts).toString(), 1, layout(listOf(whole) + parts).size)
+        val shown = SameTitle.dedupe(SeriesShelf.arrange(parts + whole, emptyMap()))
+        assertEquals(1, shown.size)
+    }
+
+    @Test
+    fun `a tile of parts and a tile of one file fold on Home`() {
+        val parts = SeriesShelf.arrange(
+            listOf(
+                video("Fall.2.Deadpoint.2026.1080p.WEB-DL.Part1.mkv", size = 3_000 * MB, seconds = 3_600),
+                video("Fall.2.Deadpoint.2026.1080p.WEB-DL.Part2.mkv", size = 3_100 * MB, seconds = 3_600),
+            ),
+            emptyMap(),
+        )
+        val single = SeriesShelf.arrange(listOf(video("Fall 2 Deadpoint (2026) 240p.mkv", size = 2_800 * MB, seconds = 7_200)), emptyMap())
+        assertEquals(1, SameTitle.dedupe(parts + single).size)
+        assertEquals(1, SameTitle.dedupe(single + parts).size)
+    }
+
+    @Test
+    fun `two sets of parts of one video are one tile and two other films stay two`() {
+        val items = listOf(
+            video("Fall.2.Deadpoint.2026.1080p.Part1.mkv", size = 3_000 * MB, seconds = 3_600),
+            video("Fall.2.Deadpoint.2026.1080p.Part2.mkv", size = 3_000 * MB, seconds = 3_600),
+            video("Fall.2.Deadpoint.2026.720p.Part1.mkv", size = 1_500 * MB, seconds = 3_600),
+            video("Fall.2.Deadpoint.2026.720p.Part2.mkv", size = 1_500 * MB, seconds = 3_600),
+        )
+        assertEquals(layout(items).toString(), 1, layout(items).size)
+        val other = items.take(2) + video("Other.Film.2026.1080p.Part1.mkv", seconds = 3_600) + video("Other.Film.2026.1080p.Part2.mkv", seconds = 3_600)
+        assertEquals(2, layout(other).size)
+        assertEquals(2, SameTitle.dedupe(SeriesShelf.arrange(other, emptyMap())).size)
+    }
+
+    @Test
+    fun `the and and are no part of a spelling key, other neighbours stay apart`() {
+        assertEquals(MediaName.spellingKey("Doraemon Nobita and the Castle of the Undersea"), MediaName.spellingKey("Doraemon: Nobita & Castle of Undersea"))
+        assertEquals(MediaName.spellingKey("Pride and Prejudice"), MediaName.spellingKey("Pride & Prejudice"))
+        assertTrue(MediaName.spellingKey("Fast Five") != MediaName.spellingKey("Fast X"))
+        assertTrue(MediaName.spellingKey("Fast Five") != MediaName.spellingKey("Fast Six"))
+        assertTrue(MediaName.spellingKey("Doraemon Nobita Castle of Undersea") != MediaName.spellingKey("Doraemon Nobita Castle of Undersea Devil"))
+        assertEquals("the", MediaName.spellingKey("The"))
+        assertEquals("", MediaName.spellingKey(""))
+        MediaName.spellingKey("the and the and ".repeat(20_000))
     }
 
     @Test

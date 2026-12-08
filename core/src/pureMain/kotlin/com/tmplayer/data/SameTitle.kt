@@ -63,7 +63,8 @@ object SameTitle {
         val year = name.year ?: if (renamed == null) captionYear(item.caption, spelt) else null
         if (year == null) return null
         // As [SeriesShelf.episodeOf] reads it: the viewer's title where they gave one.
-        val part = if (correction == null) item.parsedName.part else SeriesShelf.episodeOf(item).part
+        // A tile that holds all its parts is the whole film, so it folds with a whole file of it.
+        val part = if (item.parts.size > 1) null else if (correction == null) item.parsedName.part else SeriesShelf.episodeOf(item).part
         return "film:$title|$year" + if (part != null) "|part$part" else ""
     }
 
