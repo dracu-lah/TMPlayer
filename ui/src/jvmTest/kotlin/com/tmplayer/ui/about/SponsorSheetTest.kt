@@ -6,6 +6,10 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.platform.LocalDensity
@@ -95,10 +99,10 @@ class SponsorSheetTest {
     private class Calls {
         val sponsored = mutableListOf<SponsorNotch>()
         var coffee = 0
-        var remind = 0
-        var never = 0
+        var github = 0
         var close = 0
         var continued = 0
+        val steps = mutableListOf<SponsorStep>()
     }
 
     @Composable
@@ -106,18 +110,23 @@ class SponsorSheetTest {
         way: SponsorWay,
         calls: Calls,
         form: DeviceForm = DeviceForm.Phone,
-        step: Int = 0,
+        start: SponsorStep = SponsorStep.Intro,
         asks: Boolean = true,
     ) {
+        var step by remember { mutableStateOf(start) }
         SponsorSheet(
             way = way,
+            step = step,
+            onStep = {
+                step = it
+                calls.steps += it
+            },
             onSponsor = { calls.sponsored += it },
             onCoffee = { calls.coffee++ },
-            onRemind = if (asks) ({ calls.remind++ }) else null,
-            onNever = if (asks) ({ calls.never++ }) else null,
             onClose = { calls.close++ },
+            onGithub = { calls.github++ },
+            asking = asks,
             onContinue = { calls.continued++ },
-            snoozeStep = step,
             form = form,
         )
     }
@@ -128,109 +137,165 @@ class SponsorSheetTest {
                 listOfNotNull(node.config.getOrNull(SemanticsProperties.ContentDescription)).flatten()
         }
 
+    private fun ComposeUiTest.openWays() {
+        onNodeWithTag(SponsorTags.SPONSOR).performClick()
+        waitForIdle()
+        onNodeWithTag(SponsorTags.WAYS).assertExists()
+    }
+
     @Test
-    fun `the Play sheet has no UPI, no Buy Me a Coffee and no link, and prices from the store`() = runComposeUiTest {
+    fun `the first step is the picture, the words, Sponsor and Maybe later, and names no way to pay`() = runComposeUiTest {
+        show { Sheet(upi, Calls()) }
+        val words = texts().joinToString("\n")
+        assertEquals("One person builds TMPlayer. It stays free for everyone. Sponsor what feels fair.", s.supportSheetBody)
+        onNodeWithText(s.supportSheetBody).assertExists()
+        onNodeWithTag(SponsorTags.SPONSOR).assertTextEquals(s.supportSponsorButton)
+        onNodeWithTag(SponsorTags.REMIND).assertTextEquals(s.supportMaybeLater)
+        for (banned in listOf("UPI", "Coffee", "GitHub", "Google Play", "₹", "http", "No subscription", "Where support goes", "Developer time")) {
+            assertFalse("the first step shows \"$banned\":\n$words", banned in words)
+        }
+        onNodeWithTag(SponsorTags.SLIDER).assertDoesNotExist()
+    }
+
+    @Test
+    fun `Sponsor opens the list of only the ways this build and region allow`() {
+        runComposeUiTest {
+            show { Sheet(upi, Calls()) }
+            openWays()
+            onNodeWithText(s.supportWaysTitle).assertExists()
+            for (tag in listOf(SponsorTags.WAY_UPI, SponsorTags.COFFEE, SponsorTags.WAY_GITHUB)) onNodeWithTag(tag).assertExists()
+            onNodeWithTag(SponsorTags.WAY_PLAY).assertDoesNotExist()
+        }
+        runComposeUiTest {
+            show { Sheet(SponsorWay.Coffee, Calls()) }
+            openWays()
+            onNodeWithTag(SponsorTags.WAY_UPI).assertDoesNotExist()
+            onNodeWithTag(SponsorTags.COFFEE).assertExists()
+            onNodeWithTag(SponsorTags.WAY_GITHUB).assertExists()
+            assertFalse(texts().any { "₹" in it })
+        }
+    }
+
+    @Test
+    fun `the Play sheet lists only Play, with no UPI, no Buy Me a Coffee, no GitHub and no link, and prices from the store`() = runComposeUiTest {
         val calls = Calls()
         show { Sheet(play, calls) }
+        openWays()
+        onNodeWithTag(SponsorTags.WAY_PLAY).assertExists()
+        onNodeWithTag(SponsorTags.WAY_UPI).assertDoesNotExist()
+        onNodeWithTag(SponsorTags.COFFEE).assertDoesNotExist()
+        onNodeWithTag(SponsorTags.WAY_GITHUB).assertDoesNotExist()
+        onNodeWithTag(SponsorTags.WAY_PLAY).performClick()
+        waitForIdle()
         val words = texts().joinToString("\n")
-        // The domain is named as a cost ("The tmplayer.org domain"), never linked.
-        for (banned in listOf(s.supportBuyCoffee, s.supportSponsorBmc, s.supportSponsorBmcNote, s.supportPayUpi, "UPI", "Coffee", "tmplayer.org/", "http", "upi:", "₹")) {
+        for (banned in listOf(s.supportBuyCoffee, s.supportSponsorBmcNote, s.supportPayUpi, s.supportSponsorGithub, "UPI", "Coffee", "GitHub", "tmplayer.org/", "http", "upi:", "₹")) {
             assertFalse("Play sheet shows \"$banned\":\n$words", banned in words)
         }
-        onNodeWithTag(SponsorTags.COFFEE).assertDoesNotExist()
         onNodeWithTag(SponsorTags.AMOUNT, useUnmergedTree = true).assertTextEquals("$1.99")
         onNodeWithTag(SponsorTags.SPONSOR).performClick()
         assertEquals(listOf("supporter_99"), calls.sponsored.map { it.productId })
         assertEquals(0, calls.coffee)
+        assertEquals(0, calls.github)
     }
 
     @Test
-    fun `UPI starts on the suggested 99 and Sponsor gives that notch`() = runComposeUiTest {
+    fun `UPI picks its amount in its own step, starts on the suggested 99, and Back walks back one step at a time`() = runComposeUiTest {
         val calls = Calls()
         show { Sheet(upi, calls) }
+        openWays()
+        onNodeWithTag(SponsorTags.WAY_UPI).performClick()
+        waitForIdle()
         onNodeWithTag(SponsorTags.AMOUNT, useUnmergedTree = true).assertTextEquals("₹99")
         onNodeWithTag(SponsorTags.SUGGESTED, useUnmergedTree = true).assertExists()
         onNodeWithText(s.supportSponsorAmount("₹99")).assertExists()
-        onNodeWithText(s.supportSheetOneTime).assertExists()
+        onNodeWithText("One time. No subscription.").assertDoesNotExist()
         onNodeWithTag(SponsorTags.SPONSOR).performClick()
         assertEquals(listOf(99), calls.sponsored.map { it.amount })
+        onNodeWithTag(SponsorTags.BACK).performClick()
+        waitForIdle()
+        onNodeWithTag(SponsorTags.WAYS).assertExists()
+        onNodeWithTag(SponsorTags.BACK).performClick()
+        waitForIdle()
+        onNodeWithTag(SponsorTags.REMIND).assertExists()
+        assertEquals(listOf(SponsorStep.Ways, SponsorStep.Upi, SponsorStep.Ways, SponsorStep.Intro), calls.steps)
+    }
+
+    @Test
+    fun `Buy Me a Coffee and GitHub Sponsors open their page from the list`() = runComposeUiTest {
+        val calls = Calls()
+        show { Sheet(upi, calls) }
+        openWays()
         onNodeWithTag(SponsorTags.COFFEE).performClick()
+        onNodeWithTag(SponsorTags.WAY_GITHUB).performClick()
         assertEquals(1, calls.coffee)
+        assertEquals(1, calls.github)
+        assertTrue(calls.sponsored.isEmpty())
     }
 
     @Test
     fun `at 0 the button reads Continue and asks for nothing`() = runComposeUiTest {
         val calls = Calls()
-        show { Sheet(upi, calls) }
+        show { Sheet(upi, calls, start = SponsorStep.Upi) }
         onNodeWithText("₹0", useUnmergedTree = true).performClick()
         onNodeWithTag(SponsorTags.AMOUNT, useUnmergedTree = true).assertTextEquals(s.supportSliderZero)
         onNodeWithTag(SponsorTags.SUGGESTED, useUnmergedTree = true).assertDoesNotExist()
         onNodeWithTag(SponsorTags.SPONSOR).assertTextEquals(s.supportSheetContinue).performClick()
         assertEquals(1, calls.continued)
         assertTrue(calls.sponsored.isEmpty())
-        onNodeWithText(s.supportSheetOneTime).assertDoesNotExist()
     }
 
     @Test
-    fun `both exits are as tall and as wide as Sponsor, one press each`() = runComposeUiTest {
+    fun `Maybe later is the one quiet answer, as tall and as wide as Sponsor`() = runComposeUiTest {
         val calls = Calls()
         show { Sheet(upi, calls) }
         val sponsor = onNodeWithTag(SponsorTags.SPONSOR).fetchSemanticsNode().size
-        for (tag in listOf(SponsorTags.REMIND, SponsorTags.NEVER)) {
-            val size = onNodeWithTag(tag).fetchSemanticsNode().size
-            assertEquals(tag, sponsor, size)
-        }
-        onNodeWithTag(SponsorTags.REMIND).assertTextEquals(s.supportRemindDays(7)).performClick()
-        onNodeWithTag(SponsorTags.NEVER).assertTextEquals(s.supportNever).performClick()
-        assertEquals(1, calls.remind)
-        assertEquals(1, calls.never)
+        assertEquals(sponsor.width, onNodeWithTag(SponsorTags.REMIND).fetchSemanticsNode().size.width)
+        onNodeWithTag(SponsorTags.REMIND).assertTextEquals(s.supportMaybeLater).performClick()
+        assertEquals(1, calls.close)
     }
 
     @Test
-    fun `Remind me follows the ladder, and Close replaces it once the ladder is done`() {
-        runComposeUiTest {
-            show { Sheet(upi, Calls(), step = 2) }
-            onNodeWithTag(SponsorTags.REMIND).assertTextEquals(s.supportRemindDays(30))
-        }
-        runComposeUiTest {
-            val calls = Calls()
-            show { Sheet(upi, calls, step = 3) }
-            onNodeWithTag(SponsorTags.REMIND).assertDoesNotExist()
-            onNodeWithTag(SponsorTags.CLOSE).performClick()
-            assertEquals(1, calls.close)
-        }
-    }
-
-    @Test
-    fun `opened from Settings it has one Close and no decline`() = runComposeUiTest {
-        show { Sheet(upi, Calls(), asks = false) }
-        onNodeWithTag(SponsorTags.CLOSE).assertExists()
-        onNodeWithTag(SponsorTags.REMIND).assertDoesNotExist()
-        onNodeWithTag(SponsorTags.NEVER).assertDoesNotExist()
-    }
-
-    @Test
-    fun `outside India there is no slider, one button to Buy Me a Coffee`() = runComposeUiTest {
+    fun `opened from Settings it has one Close, not Maybe later`() = runComposeUiTest {
         val calls = Calls()
-        show { Sheet(SponsorWay.Coffee, calls) }
+        show { Sheet(upi, calls, asks = false) }
+        onNodeWithTag(SponsorTags.REMIND).assertDoesNotExist()
+        onNodeWithTag(SponsorTags.CLOSE).assertTextEquals(s.supportSheetClose).performClick()
+        assertEquals(1, calls.close)
+    }
+
+    @Test
+    fun `outside India there is no slider anywhere, no rupee, and the list has Buy Me a Coffee first`() = runComposeUiTest {
+        show { Sheet(SponsorWay.Coffee, Calls()) }
+        openWays()
         onNodeWithTag(SponsorTags.SLIDER).assertDoesNotExist()
-        onNodeWithText(s.supportSponsorBmcNote).assertExists()
-        onNodeWithTag(SponsorTags.SPONSOR).assertTextEquals(s.supportSponsorBmc).performClick()
-        assertEquals(1, calls.coffee)
+        onNodeWithTag(SponsorTags.COFFEE).assertExists()
         assertFalse(texts().any { "₹" in it })
     }
 
     @Test
-    fun `the remote moves the slider a notch at a time and walks the controls in order`() = runComposeUiTest {
-        show(widthDp = 760, tv = true) { Sheet(upi, Calls(), form = DeviceForm.Tv) }
-        val slider = onNodeWithTag(SponsorTags.SLIDER)
-        slider.requestFocus()
-        waitForIdle()
-        slider.assertIsFocused()
+    fun `the remote walks each step in order, Sponsor to the list to the slider, a notch at a time`() = runComposeUiTest {
+        show(widthDp = 764, tv = true) { Sheet(upi, Calls(), form = DeviceForm.Tv) }
         fun press(key: Key) {
             onRoot().performKeyInput { pressKey(key) }
             waitForIdle()
         }
+        // The first control of each step takes the remote by itself.
+        onNodeWithTag(SponsorTags.SPONSOR).assertIsFocused()
+        press(Key.DirectionDown)
+        onNodeWithTag(SponsorTags.REMIND).assertIsFocused()
+        press(Key.DirectionUp)
+        press(Key.DirectionCenter)
+        waitUntil(2_000) { runCatching { onNodeWithTag(SponsorTags.WAY_UPI).assertIsFocused() }.isSuccess }
+        for (tag in listOf(SponsorTags.COFFEE, SponsorTags.WAY_GITHUB, SponsorTags.BACK)) {
+            press(Key.DirectionDown)
+            onNodeWithTag(tag).assertIsFocused()
+        }
+        for (tag in listOf(SponsorTags.WAY_GITHUB, SponsorTags.COFFEE, SponsorTags.WAY_UPI)) {
+            press(Key.DirectionUp)
+            onNodeWithTag(tag).assertIsFocused()
+        }
+        press(Key.DirectionCenter)
+        waitUntil(2_000) { runCatching { onNodeWithTag(SponsorTags.SLIDER).assertIsFocused() }.isSuccess }
         press(Key.DirectionRight)
         onNodeWithTag(SponsorTags.AMOUNT, useUnmergedTree = true).assertTextEquals("₹199")
         press(Key.DirectionRight)
@@ -238,20 +303,15 @@ class SponsorSheetTest {
         onNodeWithTag(SponsorTags.AMOUNT, useUnmergedTree = true).assertTextEquals("₹499")
         press(Key.DirectionLeft)
         onNodeWithTag(SponsorTags.AMOUNT, useUnmergedTree = true).assertTextEquals("₹199")
-        slider.assertIsFocused()
-        for (tag in listOf(SponsorTags.SPONSOR, SponsorTags.COFFEE, SponsorTags.REMIND, SponsorTags.NEVER)) {
+        for (tag in listOf(SponsorTags.SPONSOR, SponsorTags.BACK)) {
             press(Key.DirectionDown)
-            onNodeWithTag(tag).assertIsFocused()
-        }
-        for (tag in listOf(SponsorTags.REMIND, SponsorTags.COFFEE, SponsorTags.SPONSOR, SponsorTags.SLIDER)) {
-            press(Key.DirectionUp)
             onNodeWithTag(tag).assertIsFocused()
         }
     }
 
     @Test
     fun `right to left mirrors the arrows`() = runComposeUiTest {
-        show(rtl = true) { Sheet(upi, Calls(), form = DeviceForm.Desktop) }
+        show(rtl = true) { Sheet(upi, Calls(), form = DeviceForm.Desktop, start = SponsorStep.Upi) }
         onNodeWithTag(SponsorTags.SLIDER).requestFocus()
         onRoot().performKeyInput { pressKey(Key.DirectionLeft) }
         waitForIdle()
@@ -261,7 +321,7 @@ class SponsorSheetTest {
     @Test
     fun `a Play step the store does not offer is stepped over`() = runComposeUiTest {
         val gap = SponsorWay.Play(SponsorWays.play(listOf(SupporterStep("supporter_99", "$1"), SupporterStep("supporter_499", "$6")), s))
-        show { Sheet(gap, Calls(), form = DeviceForm.Desktop) }
+        show { Sheet(gap, Calls(), form = DeviceForm.Desktop, start = SponsorStep.Play) }
         onNodeWithTag(SponsorTags.SLIDER).requestFocus()
         onRoot().performKeyInput { pressKey(Key.DirectionRight) }
         waitForIdle()
@@ -270,29 +330,37 @@ class SponsorSheetTest {
 
     @Test
     fun `the screen reader hears the amount and that it is suggested`() = runComposeUiTest {
-        show { Sheet(upi, Calls()) }
+        show { Sheet(upi, Calls(), start = SponsorStep.Upi) }
         val node = onNodeWithTag(SponsorTags.SLIDER).fetchSemanticsNode()
         assertEquals(s.supportSliderValueSuggested(99), node.config.getOrNull(SemanticsProperties.StateDescription))
         assertEquals(listOf(s.supportSliderLabel), node.config.getOrNull(SemanticsProperties.ContentDescription))
     }
 
     @Test
-    fun `every control is a 48 dp target on a phone at twice the font`() = runComposeUiTest {
-        show(widthDp = 360, fontScale = 2f) { Sheet(upi, Calls()) }
-        val density = onRoot().fetchSemanticsNode().layoutInfo.density.density
-        val small = onAllNodes(hasClickAction()).fetchSemanticsNodes()
-            .filter { it.size.height / density < 47.5f || it.size.width / density < 47.5f }
-            .map { it.config.getOrNull(SemanticsProperties.Text) ?: it.config.getOrNull(SemanticsProperties.TestTag) }
-        assertTrue("controls under 48 dp: $small", small.isEmpty())
+    fun `every control of every step is a 48 dp target on a phone at twice the font`() {
+        for (start in listOf(SponsorStep.Intro, SponsorStep.Ways, SponsorStep.Upi)) {
+            runComposeUiTest {
+                show(widthDp = 360, fontScale = 2f) { Sheet(upi, Calls(), start = start) }
+                val density = onRoot().fetchSemanticsNode().layoutInfo.density.density
+                val small = onAllNodes(hasClickAction()).fetchSemanticsNodes()
+                    .filter { it.size.height / density < 47.5f || it.size.width / density < 47.5f }
+                    .map { it.config.getOrNull(SemanticsProperties.Text) ?: it.config.getOrNull(SemanticsProperties.TestTag) }
+                assertTrue("$start: controls under 48 dp: $small", small.isEmpty())
+            }
+        }
     }
 
     @Test
-    fun `on a television the two panes fit the screen without scrolling`() = runComposeUiTest {
-        // A 960 x 540 dp television: the dialog's 16 dp margins and 28 dp padding leave 764 x 484.
-        show(widthDp = 764, tv = true) { Sheet(upi, Calls(), form = DeviceForm.Tv) }
-        val density = onRoot().fetchSemanticsNode().layoutInfo.density.density
-        val height = onNodeWithTag(SponsorTags.SHEET).fetchSemanticsNode().size.height / density
-        assertTrue("the TV sheet is $height dp tall", height <= 484f)
+    fun `on a television every step fits the screen without scrolling`() {
+        for (start in listOf(SponsorStep.Intro, SponsorStep.Ways, SponsorStep.Upi)) {
+            runComposeUiTest {
+                // A 960 x 540 dp television: the dialog's 16 dp margins and 28 dp padding leave 484 dp of height.
+                show(widthDp = 464, tv = true) { Sheet(upi, Calls(), form = DeviceForm.Tv, start = start) }
+                val density = onRoot().fetchSemanticsNode().layoutInfo.density.density
+                val height = onNodeWithTag(SponsorTags.SHEET).fetchSemanticsNode().size.height / density
+                assertTrue("the TV $start step is $height dp tall", height <= 484f)
+            }
+        }
     }
 
     @Test
