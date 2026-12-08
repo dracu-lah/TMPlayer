@@ -85,4 +85,22 @@ class HapticsTest {
     fun `Vibrate on tap off plays nothing`() {
         assertFalse(Haptics.allowed(enabled = false, television = false, hasVibrator = true))
     }
+
+    @Test
+    fun `an iPhone plays only when Vibrate on tap is on`() {
+        assertTrue(Haptics.iosAllowed(true))
+        assertFalse(Haptics.iosAllowed(false))
+    }
+
+    @Test
+    fun `every haptic has an iPhone feel and a refusal never feels like a success`() {
+        for (event in Haptic.entries) Haptics.iosFeel(event)
+        assertEquals(IosFeel.NotifySuccess, Haptics.iosFeel(Haptic.Confirm))
+        assertEquals(IosFeel.NotifyError, Haptics.iosFeel(Haptic.Reject))
+        assertEquals(IosFeel.ImpactMedium, Haptics.iosFeel(Haptic.LongPress))
+        assertEquals(IosFeel.Selection, Haptics.iosFeel(Haptic.ToggleOn))
+        assertEquals(IosFeel.Selection, Haptics.iosFeel(Haptic.ToggleOff))
+        assertEquals(IosFeel.ImpactLight, Haptics.iosFeel(Haptic.Tap))
+        assertEquals(IosFeel.ImpactLight, Haptics.iosFeel(Haptic.GestureEnd))
+    }
 }
