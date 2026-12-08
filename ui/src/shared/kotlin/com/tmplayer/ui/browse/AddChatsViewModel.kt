@@ -49,14 +49,6 @@ class AddChatsViewModel(
     private val writeChoice: (suspend (AddedChoice) -> Unit)? = settings?.let { store -> store::setAddedChoice },
     /** Whether [countRest] counts the whole account in the background; a test of the row counts turns it off. */
     private val countsRest: Boolean = true,
-    /**
-     * The first run's question only (2026-12-08): the chats that hold the most videos are ticked once,
-     * when the Recommended band lands, so most people just press Done. Only for someone who has never
-     * answered, only while the list is untouched, never the fallback band (nothing reached the bar),
-     * and at most [PRETICK_MAX] chats. Everywhere else the band is shown and nothing is ticked for
-     * the viewer (user, 2026-11-04).
-     */
-    private val preTickRecommended: Boolean = false,
 ) : ViewModel(com.tmplayer.platform.JobFailures.viewModelScope("AddChats")) {
 
     /**
@@ -116,7 +108,6 @@ class AddChatsViewModel(
      */
     private var fresh = settings == null
     private var seeded = false
-    private var preTicked = false
     private var savedId: Long? = null
 
     /** The chats the viewer had added, with their names, so one that is gone keeps its row. */
@@ -178,8 +169,6 @@ class AddChatsViewModel(
                 opened = emptySet()
                 fresh = true
                 seedFresh()
-                // A band that landed before the stored answer was read is ticked now.
-                preTick(ChatSuggestions.Suggestion(_state.value.recommended, _state.value.belowBar))
             }
         }
     }
@@ -367,26 +356,7 @@ class AddChatsViewModel(
         val current = ChatSuggestions.Suggestion(now.recommended, now.belowBar)
         val next = ChatSuggestions.refine(current, counted, settled, pinned = now.ticked)
         if (next == current) return
-        // Shown only, except in the first run's question (user, 2026-12-08), where the fullest are ticked once.
         _state.update { it.copy(recommended = next.ids, belowBar = next.belowBar) }
-        preTick(next)
-    }
-
-    /**
-     * Ticks the top of the first band once, for the first run's question: a viewer who has never
-     * answered ([fresh]), "All chats" off, nothing touched, and no tick of their own beyond the
-     * Saved Messages one the picker seeds. The untouched picker then counts as unchanged, so Back
-     * does not ask about ticks nobody made.
-     */
-    private fun preTick(band: ChatSuggestions.Suggestion) {
-        if (!preTickRecommended || preTicked || settled || !fresh || band.belowBar || band.ids.isEmpty()) return
-        val now = _state.value
-        if (now.allChats || now.added.isNotEmpty() || locked) return
-        if (now.ticked.any { it != savedId }) return
-        preTicked = true
-        val picked = band.ids.take(PRETICK_MAX)
-        _state.update { it.copy(ticked = it.ticked + picked) }
-        if (opened == now.ticked) opened = _state.value.ticked
     }
 
     fun type(text: String) {
@@ -509,9 +479,6 @@ class AddChatsViewModel(
 
     companion object {
         private const val MAX_QUERY = 100
-
-        /** The first run's question ticks at most this many of the fullest chats. */
-        const val PRETICK_MAX = 10
 
         /** Chats counted at once by the background pass, the same three as the counter's own gate. */
         const val BACKGROUND_AT_ONCE = 3

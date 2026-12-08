@@ -807,8 +807,7 @@ private fun SetupOverlay(
         com.tmplayer.ui.onboarding.SetupFlowEffects(state.settings, flow, replay)
         when (flow) {
             com.tmplayer.data.SetupFlow.Next.Choose -> {
-                // The first question ticks the chats with the most videos; a replay from Settings does not.
-                val model = rememberViewModel(Unit) { com.tmplayer.ui.browse.newAddChatsViewModel(state.settings, preTickRecommended = !replay) }
+                val model = rememberViewModel(Unit) { com.tmplayer.ui.browse.newAddChatsViewModel(state.settings) }
                 com.tmplayer.ui.browse.AddChatsFed(
                     settings = state.settings,
                     chatsViewModel = chats,

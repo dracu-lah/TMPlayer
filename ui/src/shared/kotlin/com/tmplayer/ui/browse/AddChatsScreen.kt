@@ -2090,8 +2090,8 @@ private class LiveCounts : ChatCountCalls {
  * A picker's view model, counting over the live session and already reading the stored choice.
  * Made once per opening by the host, so a rotation keeps the ticks and a new opening starts clean.
  */
-fun newAddChatsViewModel(settings: SettingsStore, preTickRecommended: Boolean = false): AddChatsViewModel =
-    AddChatsViewModel(settings, LiveCounts(), preTickRecommended = preTickRecommended).also { it.open() }
+fun newAddChatsViewModel(settings: SettingsStore): AddChatsViewModel =
+    AddChatsViewModel(settings, LiveCounts()).also { it.open() }
 
 /**
  * What Settings' "Chosen chats" row says under its name, the same on every platform: how many

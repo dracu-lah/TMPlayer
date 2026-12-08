@@ -3358,9 +3358,17 @@ class SettingsStore(private val prefs: DataStore<Preferences>) : AllowedChatsSou
      * tour is no longer part of the setup: unless it was already done, it is left (or put back)
      * at [TourState.Never], so the shell offers it once on its own after the setup and the
      * mandatory chat choice. A tour already taken or turned down stays done.
+     *
+     * With [allChats] (a first run, [SetupFlow.Next.UseAll]) the All chats switch is turned on in
+     * the same write, but only while nothing is answered: a stored pick, or "All chats" already
+     * chosen, is never overwritten, and anything unreadable in the mode counts as unanswered. The
+     * kept picks beside the switch are left alone, so switching it off in Settings brings them back.
      */
-    suspend fun markSetupDone() {
+    suspend fun markSetupDone(allChats: Boolean = false) {
         prefs.edit {
+            if (allChats && AddedChats.modeOf(it[ADDED_CHATS_MODE]) == AddedMode.Unanswered) {
+                it[ADDED_CHATS_MODE] = AddedChats.MODE_ALL
+            }
             // A first run (not a replay from Settings) keeps the sponsor flow's first ask off the first
             // days, as its own setup page did: no ask before day [SponsorPrompt.SETUP_FIRST_ASK_DAY] of use.
             if (it[SETUP] == SETUP_PENDING) {

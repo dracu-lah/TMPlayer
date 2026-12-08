@@ -2223,7 +2223,6 @@ private fun Root() {
                         onClose = { scope.launch { val _ = runCatching { settings.markSetupDone() } } },
                         required = com.tmplayer.data.SetupFlow.required(setupReplay),
                         onLeave = { activity?.finish() },
-                        preTickRecommended = !setupReplay,
                     )
                 }
                 com.tmplayer.data.SetupFlow.Next.Offline -> com.tmplayer.ui.browse.SetupOffline()

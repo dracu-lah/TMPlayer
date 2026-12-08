@@ -1,13 +1,15 @@
 package com.tmplayer.data
 
 /**
- * The setup after sign in, as one question (R3): "Which chats have your videos?", then Home.
+ * The first run after sign in: All chats on by default, then Home (owner, 2026-12-08). A replay
+ * from Settings still asks "Which chats have your videos?" as the ordinary picker.
  *
  * A sign in screen arms the setup ([SettingsStore.armSetup]); this says what the shell shows while
- * it is armed. There are no other pages: the device's lighter or full pictures are decided by
- * [DeviceFitRules] and applied silently, crash reports stay off (Settings asks), and the quick tour
- * is a Tips card on Home. Purely state driven, so every host (phone, television, desktop) asks the
- * same question and no state is kept anywhere but the settings store.
+ * it is armed. A fresh viewer is asked nothing about chats: [Next.UseAll] turns the All chats
+ * switch on and Home shows. The device's lighter or full pictures are decided by [DeviceFitRules]
+ * and applied silently, crash reports stay off (Settings asks), and the quick tour is a Tips card
+ * on Home. Purely state driven, so every host (phone, television, desktop) does the same and no
+ * state is kept anywhere but the settings store.
  */
 object SetupFlow {
 
@@ -32,8 +34,14 @@ object SetupFlow {
         /** No chat list and no network: the offline card. It goes by itself when the list comes. */
         Offline,
 
-        /** The question. */
+        /** The question (a replay from Settings only: a first run never asks it). */
         Choose,
+
+        /**
+         * A first run with nothing answered: switch All chats on in the store and finish. No chat
+         * list is needed, so nothing waits for one (a huge account or no network).
+         */
+        UseAll,
 
         /** Nothing more to ask: mark the setup done and show Home. */
         Finish,
@@ -70,11 +78,13 @@ object SetupFlow {
      *    [Next.Finish]. A sign in on a device that already had a setup asks nothing again.
      * 4. A child's profile ([Inputs.kidsLocked]) or Continue without choosing ([Inputs.waived]):
      *    [Next.Finish], nothing written, so the chat choice asks again at the next start.
-     * 5. At least one chat ([Inputs.total], Saved Messages included): [Next.Choose]. Unlike the
+     * 5. A first run (not a [Inputs.replay]) with nothing answered: [Next.UseAll], whatever the chat
+     *    list is doing. Everything below is a replay from Settings.
+     * 6. At least one chat ([Inputs.total], Saved Messages included): [Next.Choose]. Unlike the
      *    chat choice that follows an update ([ChatsGate.MIN_CHATS]), even one chat is asked about,
      *    so a new account with only Saved Messages is told to forward a video there.
-     * 6. No chats and no network after [OFFLINE_AFTER_MS]: [Next.Offline].
-     * 7. Anything else: [Next.Wait]. It never ends by itself without a choice.
+     * 7. No chats and no network after [OFFLINE_AFTER_MS]: [Next.Offline].
+     * 8. Anything else: [Next.Wait]. It never ends by itself without a choice.
      */
     fun next(i: Inputs): Next = when {
         !i.pending -> Next.Idle
@@ -82,6 +92,7 @@ object SetupFlow {
         !i.replay && i.mode != AddedMode.Unanswered -> Next.Finish
         i.kidsLocked -> Next.Finish
         i.waived -> Next.Finish
+        !i.replay -> Next.UseAll
         i.chatsLoaded && i.total >= 1 -> Next.Choose
         !i.connected && i.offlineSure -> Next.Offline
         else -> Next.Wait
@@ -100,7 +111,7 @@ object SetupFlow {
      */
     fun toMove(next: Next): ChatsGate.Move = when (next) {
         Next.Choose -> ChatsGate.Move.Show
-        Next.Hold, Next.Wait, Next.Offline -> ChatsGate.Move.Wait
+        Next.Hold, Next.Wait, Next.Offline, Next.UseAll -> ChatsGate.Move.Wait
         Next.Idle, Next.Finish -> ChatsGate.Move.None
     }
 

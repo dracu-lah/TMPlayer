@@ -224,4 +224,53 @@ class SetupFlagTest {
         settings.setThemeChoice(ThemeChoice.Light)
         assertEquals(ThemeChoice.Light, settings.themeChoice.first())
     }
+
+    @Test
+    fun `a first run turns All chats on in the same write that ends the setup, once`() = runBlocking {
+        val settings = store()
+        settings.armSetup()
+        assertEquals(AddedMode.Unanswered, settings.addedChats.first().mode)
+        settings.markSetupDone(allChats = true)
+        assertFalse(settings.setupPending.first())
+        val choice = settings.addedChats.first()
+        assertEquals(AddedMode.All, choice.mode)
+        assertTrue(choice.answered)
+        assertEquals(null, choice.ids)
+        // Switched off in Settings (the picker writes Picked): a later setup never turns it back on.
+        settings.setAddedChats(listOf(AddedChat(7, "Seven")))
+        settings.replaySetup()
+        settings.markSetupDone(allChats = true)
+        assertEquals(AddedChoice(AddedMode.Picked, listOf(AddedChat(7, "Seven"))), settings.addedChats.first())
+    }
+
+    @Test
+    fun `without the flag, and for a stored answer, the choice is left alone`() = runBlocking {
+        val plain = store()
+        plain.armSetup()
+        plain.markSetupDone()
+        assertEquals(AddedMode.Unanswered, plain.addedChats.first().mode)
+        val picked = store()
+        picked.setAddedChats(listOf(AddedChat(3, "Three")))
+        picked.armSetup()
+        picked.markSetupDone(allChats = true)
+        assertEquals(AddedChoice(AddedMode.Picked, listOf(AddedChat(3, "Three"))), picked.addedChats.first())
+        // All chats with picks kept beside it stays as it is.
+        val all = store()
+        all.setAddedChoice(AddedChoice(AddedMode.All, listOf(AddedChat(5, "Five"))))
+        all.markSetupDone(allChats = true)
+        assertEquals(AddedChoice(AddedMode.All, listOf(AddedChat(5, "Five"))), all.addedChats.first())
+    }
+
+    @Test
+    fun `sign out wipes the choice, so the next first run gets the default again`() = runBlocking {
+        val settings = store()
+        settings.armSetup()
+        settings.markSetupDone(allChats = true)
+        settings.setAddedChats(listOf(AddedChat(9, "Nine")))
+        settings.clearEverything()
+        assertEquals(AddedMode.Unanswered, settings.addedChats.first().mode)
+        settings.armSetup()
+        settings.markSetupDone(allChats = true)
+        assertEquals(AddedMode.All, settings.addedChats.first().mode)
+    }
 }

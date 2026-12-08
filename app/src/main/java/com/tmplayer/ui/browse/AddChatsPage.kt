@@ -29,8 +29,6 @@ internal fun AddChatsPage(
     onClose: () -> Unit,
     required: Boolean = false,
     onLeave: () -> Unit = onClose,
-    /** The first run's question: the chats with the most videos come ticked ([AddChatsViewModel]). */
-    preTickRecommended: Boolean = false,
 ) {
     // "3 chats added", as the picker closes: the viewer sees the save was heard before Home fills.
     val toast = rememberToast()
@@ -64,7 +62,7 @@ internal fun AddChatsPage(
         key = "add-chats-$run",
         factory = object : ViewModelProvider.Factory {
             @Suppress("UNCHECKED_CAST")
-            override fun <T : ViewModel> create(modelClass: Class<T>): T = newAddChatsViewModel(settings, preTickRecommended) as T
+            override fun <T : ViewModel> create(modelClass: Class<T>): T = newAddChatsViewModel(settings) as T
         },
     )
     AddChatsFed(
