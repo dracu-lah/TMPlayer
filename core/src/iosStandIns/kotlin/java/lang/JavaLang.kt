@@ -247,7 +247,12 @@ object Character {
 
     /** Java's general category number: only [FORMAT] (the invisible format characters) is told apart, every other character answers 0. */
     fun getType(codePoint: Int): Int =
-        if (codePoint <= 0xFFFF && codePoint.toChar().category == CharCategory.FORMAT) FORMAT.toInt() else 0
+        if (if (codePoint <= 0xFFFF) codePoint.toChar().category == CharCategory.FORMAT else isSupplementaryFormat(codePoint)) FORMAT.toInt() else 0
+
+    /** The format characters above U+FFFF (Unicode's Cf there), which a Char cannot hold: the tag characters among them hide text from the eye. */
+    private fun isSupplementaryFormat(codePoint: Int): Boolean =
+        codePoint == 0x110BD || codePoint == 0x110CD || codePoint in 0x13430..0x1343F || codePoint in 0x1BCA0..0x1BCA3 ||
+            codePoint in 0x1D173..0x1D17A || codePoint == 0xE0001 || codePoint in 0xE0020..0xE007F
 
     const val FORMAT: Byte = 16
     fun toCodePoint(high: Char, low: Char): Int = ((high.code - 0xD800) shl 10) + (low.code - 0xDC00) + 0x10000

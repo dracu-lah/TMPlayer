@@ -106,7 +106,7 @@ object Files {
     fun newDirectoryStream(dir: Path): DirectoryStream<Path> {
         val names = dir.toFile().list() ?: throw NoSuchFileException(dir.toString())
         return object : DirectoryStream<Path> {
-            override fun iterator(): Iterator<Path> = names.map { dir.resolve(it) }.iterator()
+            override fun iterator(): Iterator<Path> = names.asSequence().map { dir.resolve(it) }.iterator()
 
             override fun close() = Unit
         }
