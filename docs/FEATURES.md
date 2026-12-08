@@ -16,7 +16,7 @@ picker (a search box, nothing ticked, Done off until a chat is ticked, Back asks
 no chat holding videos it says to forward a video to Saved Messages). Everything else is decided for you or lives
 in Settings: lighter or full pictures are picked from the device's memory, crash reports are off until you turn
 them on in Settings, and the quick tour is a dismissible Tips card on Home. Settings, Redo setup choices lists
-posters and details, While streaming (Keep video or Save space), full quality or lighter pictures and motion, and
+posters and details, Playing videos (Stream or Download while playing), full quality or lighter pictures and motion, and
 on a phone whether to save mobile data; it can also ask the one question again.
 
 **Shows media, not messages.** Browse the chats and channels you already have, then see only their
@@ -82,7 +82,7 @@ and, on the web, a page that says downloads are in the app. The page is the runn
 Cancel with Undo on a touch screen) over one list, "On this phone", where what you downloaded and
 what playing left behind ("Auto-saved", with Keep) stand together; Free up space shows only when
 there is something to free. Settings, Downloads and data holds Where to save, On mobile data
-(Ask first, Never, Allow), While streaming, Download the whole video first and Remove after
+(Ask first, Never, Allow), Playing videos, Download the whole video first and Remove after
 watching. Your lists and Settings are behind the gear at the top of Home and of Downloads.
 
 **Is a phone app on a phone.** The same library, drawn the way Android draws things in the hand:

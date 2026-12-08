@@ -35,7 +35,7 @@ Draft, only if you decide to send something (to @PressBot):
 ```
 Hello. TMPlayer is a free, GPL-3.0, unofficial Telegram client built on TDLib that does one
 thing: plays the videos in your chats and channels on Android TV, phones, Windows, macOS and Linux,
-streaming while they download. It follows the API terms (own api_id, unofficial wording, no
+streaming them. It follows the API terms (own api_id, unofficial wording, no
 Telegram logo, sponsored messages shown). If there is ever room for it among the unofficial
 apps on telegram.org/apps, it would help TV users find a safe option.
 https://tmplayer.org  https://github.com/dracu-lah/TMPlayer
@@ -47,18 +47,18 @@ Status: draft. Submit at <https://alternativeto.net> (log in, "Add new applicati
 
 - **Name:** TMPlayer
 - **Short description (tagline):** Watch the videos in your Telegram chats on your TV, phone or
-  computer, while they download.
+  computer.
 - **Description:**
 
   > TMPlayer is a free and open source video player for the videos in your own Telegram chats
   > and channels. It runs on Android TV, Fire TV, Android phones, Windows, macOS and Linux, and starts
-  > playing within seconds while the file is still downloading; seeking re-aims the download
-  > instead of waiting. Sign in on a TV by scanning a QR code with your phone. Pick a chat and
+  > playing within seconds. Stream, the default, keeps only the part you are watching;
+  > Download while playing fetches the whole video, so seeking back is instant. Sign in on a TV by scanning a QR code with your phone. Pick a chat and
   > only its playable videos appear, as a poster grid with what you were watching first. It plays
   > MKV, MP4, AVI and TS with embedded subtitles and multiple audio tracks, recognises episode
   > names and moves on to the next episode, and remembers where you stopped. Series and anime get
-  > their own pages, with skip intro and credits buttons and badges for 4K, HDR and Atmos. Save
-  > space or Keep video, a Downloads tab and an offline Home suit phones that are always full, and
+  > their own pages, with skip intro and credits buttons and badges for 4K, HDR and Atmos. Stream
+  > or Download while playing, a Downloads tab and an offline Home suit phones that are always full, and
   > an optional file in your own Saved Messages keeps your place on all your devices. No ads of
   > its own, no account except your Telegram one, no server in between.
   >
@@ -108,7 +108,7 @@ to claim authorship of an app published on Uptodown" in their support centre).
 Status: draft thread. Post in XDA's Android apps forum (the "Android Apps and Games" area; pick the
 Android TV or Google TV sub-forum if one is current). XDA's editor takes BBCode.
 
-**Title:** [APP][6.0+][Android TV, Fire TV, phone, Windows, Linux, macOS] TMPlayer: stream your Telegram videos while they download (free, open source)
+**Title:** [APP][6.0+][Android TV, Fire TV, phone, Windows, Linux, macOS] TMPlayer: stream your Telegram videos (free, open source)
 
 **Body:**
 
@@ -118,7 +118,7 @@ Android TV or Google TV sub-forum if one is current). XDA's editor takes BBCode.
 Your Telegram videos on the TV, in your hand and on your computer.[/CENTER]
 
 [B]What it is[/B]
-TMPlayer plays the videos in your own Telegram chats and channels. It starts within seconds while the file is still downloading, and seeking re-aims the download instead of waiting for it. One APK for Android TV, Fire TV and phones (Android 6.0 and up, Fire OS 6 and up), plus Windows, Linux and macOS (Apple Silicon) builds.
+TMPlayer plays the videos in your own Telegram chats and channels. It starts within seconds. Stream, the default, keeps only the part you are watching, so very little storage is used. Download while playing fetches the whole video as it plays, so seeking back is instant, but it needs room for the whole video and it stays under Recently played until the next video replaces it. One APK for Android TV, Fire TV and phones (Android 6.0 and up, Fire OS 6 and up), plus Windows, Linux and macOS (Apple Silicon) builds.
 
 It is an unofficial client built on TDLib. It is not made by or affiliated with Telegram, and you sign in with your own Telegram account.
 

@@ -371,7 +371,7 @@ function order(url) {
 
 const LLMS_FULL_HEAD = `# TMPlayer: the whole site
 
-> TMPlayer is a free, open source, unofficial Telegram media player that plays the videos in your own Telegram chats on Android TV, Fire TV, Android phones, Windows, macOS and Linux, while they are still downloading.
+> TMPlayer is a free, open source, unofficial Telegram media player that plays the videos in your own Telegram chats on Android TV, Fire TV, Android phones, Windows, macOS and Linux.
 
 Every English page of ${ORIGIN} as Markdown, joined in sitemap order and written when the site is built, so it says what the pages say. Each page also has its own Markdown copy, named after its URL. The short summary is ${ORIGIN}/llms.txt.
 `;

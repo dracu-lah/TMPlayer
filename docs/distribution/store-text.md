@@ -2,7 +2,7 @@
 
 Written 2026-11-16 (FQ15 follow-up, plan "store text"). **Draft, nothing submitted.** The user
 pastes or uploads these; Claude never submits to a store. It covers what the app does since the
-UX pass: one question setup, Save space and Keep video, the Downloads tab, offline Home, series
+UX pass: one question setup, Stream and Download while playing, the Downloads tab, offline Home, series
 and anime pages, skip sources, format badges, keep my place on all devices through your own Saved
 Messages, and supporting through Buy Me a Coffee or UPI.
 
@@ -33,7 +33,7 @@ Dolby, DTS and HDR names appear only as words describing what a file declares.
 
 ## Full description
 
-The F-Droid file `fastlane/metadata/android/en-US/full_description.txt` is the master (3,994
+The F-Droid file `fastlane/metadata/android/en-US/full_description.txt` is the master (3,916
 characters of 4,000). Play takes it as it is. Microsoft Store takes it too: it asks for a line per
 feature, so use the bullets below.
 
@@ -44,7 +44,7 @@ version is known; RELEASING.md says how). 478 characters:
 
 ```
 One question after sign in: which chats hold your videos.
-Save space or Keep video while streaming, and a Downloads tab with Free up space.
+Stream or Download while playing, and a Downloads tab with Free up space.
 Home works offline: what is on your phone comes first.
 Series and anime pages with every season, and skip intro, recap and credits buttons.
 Badges for 4K, HDR, Dolby Vision and Atmos.
@@ -57,9 +57,9 @@ two lines are enough.
 
 ## Feature lines (Microsoft Store, Amazon bullets, any "highlights" box)
 
-- Starts playing within seconds while the video is still downloading
+- Starts playing within seconds, keeping only the part you watch
 - One question after sign in: which chats hold your videos
-- Save space or Keep video, and a Downloads tab with Free up space
+- Stream or Download while playing, and a Downloads tab with Free up space
 - Home that works offline, with what is on your phone first
 - Series and anime pages with every season, plus skip intro, recap and credits
 - Badges for 4K, 1080p, HDR, Dolby Vision, Atmos and 5.1
@@ -80,7 +80,7 @@ in the description; the Donate and Liberapay-style fields in its metadata are se
 ## Google Play description (T10c, 2026-12-05)
 
 Play gets its own full description, [play-full-description.txt](play-full-description.txt)
-(3,990 characters): the master above with the paragraph about money rewritten, because the Play
+(3,912 characters): the master above with the paragraph about money rewritten, because the Play
 build differs. It has no Buy Me a Coffee or UPI (Play bans outside payment prompts), and Telegram's
 API terms 3.1 and 3.2 want every monetisation method in every store description, so it names the
 optional one-time Supporter purchase (a thank-you and a badge, nothing locked) and Telegram's

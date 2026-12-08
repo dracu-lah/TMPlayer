@@ -139,7 +139,7 @@ ladder runs), each with its `_detail`, stored as `notify_downloads`, `notify_epi
 | Storage card, Free up space | `downloads.*` | split | none | P T |
 | Download location | `storage.location` | location state | `download_root` | P T, more than one volume |
 | Remove after watching | `downloads.remove_after_watching` | `_body` | `remove_after_watching` | P T |
-| While streaming: Keep video / Save space (two tabs) | `settings.stream_title` | `settings.stream_keep_detail` / `stream_save_detail` under the tabs | `low_storage_mode` (on is Save space) | P T D |
+| Playing videos: Download while playing / Stream (two tabs) | `settings.stream_title` | `settings.stream_keep_detail` / `stream_save_detail` under the tabs | `low_storage_mode` (on is Stream) | P T D |
 | Download the whole video first | `settings.download_first` | `_on/_off` | `download_before_playing` | P T D |
 | On mobile data: Ask first / Never / Allow (three tabs; R2, replaces Wi-Fi only and Save mobile data) | `settings.mobile_data_title` | `settings.mobile_data_ask_detail` / `_never_detail` / `_allow_detail` under the tabs | `mobile_data` (`ask`, `never`, `allow`; until chosen read from `wifi_only_downloads` and `save_mobile_data`: Never if Wi-Fi only, else Ask first; Wi-Fi only is kept in step) | P |
 
@@ -214,8 +214,8 @@ gestures, no Launcher, and Notifications kept. The differences from the phone, r
   phone's rows.
 - Home, Notifications: the phone's rows (desktop details for episodes, new videos and updates).
 - Storage: Free up space, Location (Change and Reset, `DesktopSettings.storageRoot`), Cache limit
-  (`DesktopSettings.cacheLimitBytes`), Remove after watching, While streaming (Keep video or
-  Save space), Scan the folder. (R2: the low storage notification and Pause downloads while playing have no
+  (`DesktopSettings.cacheLimitBytes`), Remove after watching, Playing videos (Download while playing or
+  Stream), Scan the folder. (R2: the low storage notification and Pause downloads while playing have no
   switch, they are always on; the desktop has no mobile data row.)
 - Account: the phone's rows.
 - About: Version group (no auto install, no detailed logs, no playback test, no send to the
@@ -251,7 +251,7 @@ is moved by U20 (see "Not done").
    Subtitles and audio.
 2. **Sound rows on Playback** (Downmix, Even out volume) beside the picture rows, while the audio
    language sat elsewhere. Fix: with the audio language.
-3. **Where the video comes from** (Download the whole video first on Playback; While streaming,
+3. **Where the video comes from** (Download the whole video first on Playback; Playing videos,
    Save mobile data, Wi-Fi only and Pause downloads while playing on Storage). Fix: Download the
    whole video first joins the others on Downloads and storage.
 4. **Crash reports** on About and help, the setup's crash step and the one-time "Help fix crashes?"
@@ -366,7 +366,7 @@ lock's state, an update waiting):
 | Playback | how a video starts and plays: autoplay, the default player, the engine and decoder, the controls, rewinding on resume, Advanced | P T D |
 | Player gestures / Mouse in the player | the player's touch gestures, or the mouse | P / D |
 | Subtitles and audio | subtitle look and languages, the audio language, remembered languages, Sound (downmix, even volume), Online subtitles | P T D |
-| Downloads and data | the free space, where downloads go, On mobile data, While streaming, Download the whole video first, Remove after watching | P T D |
+| Downloads and data | the free space, where downloads go, On mobile data, Playing videos, Download the whole video first, Remove after watching | P T D |
 | Notifications | every notification, one switch each | P D |
 | Appearance and language | theme, colours, type, language, layout, size, motion | P T D |
 | Privacy and lock | App lock, Privacy (the privacy page, Send crash reports), Signed in (devices, Sign out) | P T D |

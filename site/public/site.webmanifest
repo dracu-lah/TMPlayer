@@ -1,7 +1,7 @@
 {
   "name": "TMPlayer",
   "short_name": "TMPlayer",
-  "description": "TMPlayer is a free, open source, unofficial Telegram media player that plays the videos in your own Telegram chats on Android TV, Fire TV, Android phones, Windows, macOS and Linux, while they are still downloading.",
+  "description": "TMPlayer is a free, open source, unofficial Telegram media player that plays the videos in your own Telegram chats on Android TV, Fire TV, Android phones, Windows, macOS and Linux.",
   "start_url": "/",
   "scope": "/",
   "id": "/",

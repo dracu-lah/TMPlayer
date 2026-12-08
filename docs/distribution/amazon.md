@@ -29,14 +29,14 @@ No "Telegram" in the title (Telegram API terms 2.3). Amazon gives no maximum for
 **Short description** (2,000 bytes max; Fire TV shows only the first 200 characters, so the first
 sentence carries it):
 
-> Play the videos in your own Telegram chats and channels on Fire TV, streaming while they download. Unofficial app, not affiliated with Telegram; needs your own Telegram account.
+> Play the videos in your own Telegram chats and channels on Fire TV, streaming them. Unofficial app, not affiliated with Telegram; needs your own Telegram account.
 
-(176 characters.)
+(162 characters.)
 
 **Long description** (4,000 characters max; shown on the website and on Fire tablets, not on
 Fire TV):
 
-> TMPlayer plays the videos in your own Telegram chats and channels on your TV. It starts within seconds while the file is still downloading, and seeking re-aims the download instead of waiting for it.
+> TMPlayer plays the videos in your own Telegram chats and channels on your TV. It starts within seconds. Stream, the default, keeps only the part you are watching, so very little storage is used. Download while playing fetches the whole video as it plays, so seeking back is instant, but it needs room for the whole video and it stays under Recently played until the next video replaces it.
 >
 > Sign in by scanning a QR code with Telegram on your phone, or with your phone number. Two-step verification works. Pick a chat and only its playable videos appear, as a poster grid, with what you were watching first.
 >
@@ -44,7 +44,7 @@ Fire TV):
 >
 > Series: every season and episode in order, with season packs and episode ranges understood, so the next episode is one press away and can play on its own. Anime gets its own episode titles and pictures. Skip intro, recap and credits buttons use the chapters inside the file first, then community timing databases. TMPlayer remembers where you stopped and keeps a Continue watching row.
 >
-> Easy to start: after you sign in, one question asks which chats hold your videos. Everything else is chosen for the device. While streaming you can choose Save space (keeps only the part you are watching, good for a stick with little room) or Keep video. The Downloads tab shows what is running, paused or saved, and Free up space gives room back without touching Telegram. Offline, Home puts what is on the device first.
+> Easy to start: after you sign in, one question asks which chats hold your videos. Everything else is chosen for the device. Playing videos can be Stream (keeps only the part you are watching, good for a stick with little room) or Download while playing. The Downloads tab shows what is running, paused or saved, and Free up space gives room back without touching Telegram. Offline, Home puts what is on the device first.
 >
 > Built for the remote: the whole app works with the D-pad, the Menu button opens the player menu, and rewind and fast forward work as you expect. Small badges show 4K, 1080p, HDR, Dolby Vision, Atmos or 5.1 where the file says so. If the picture stops while the sound goes on, TMPlayer tries another decoder or player by itself. Thumbnails while you scrub come from the part of the video already downloaded, and are switched off on devices with 1 GB of memory to keep playback smooth.
 >
@@ -58,11 +58,11 @@ Fire TV):
 
 **Product feature bullets** (three to five, one per line):
 
-- Starts playing within seconds while the video is still downloading
+- Starts playing within seconds, keeping only the part you watch
 - Sign in by scanning a QR code with Telegram on your phone
 - MKV, MP4, AVI and TS with embedded subtitles and multiple audio tracks
 - Recognises episodes, plays the next one and offers skip intro; remembers where you stopped
-- Save space or Keep video, a Downloads tab, and a Home that works offline
+- Stream or Download while playing, a Downloads tab, and a Home that works offline
 
 **Keywords** (comma separated):
 

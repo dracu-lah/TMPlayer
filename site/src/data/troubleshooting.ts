@@ -1,7 +1,7 @@
 // The troubleshooting guides under /troubleshooting/: English only, in literal English, like the
 // legal and support pages (no catalog strings, so a new guide never lowers a language's share).
 // Every claim is a menu or setting the app has: the player's menu (Try the other decoder, Report
-// stutter, Open in another app), Settings (While streaming: Keep video or Save space, Decoder,
+// stutter, Open in another app), Settings (Playing videos: Stream or Download while playing, Decoder,
 // Smallest video shown, Playback test, Proxy), Downloads (Free up space). Each guide: what you
 // see (the lede), at most three steps, what TMPlayer does by itself (the "why" list) and when to
 // send logs (the "still" text). "Video", never "movie".
@@ -29,14 +29,14 @@ export const GUIDES: Guide[] = [
     slug: 'video-will-not-start',
     crumb: 'A video will not start',
     title: 'A Telegram video will not start or keeps buffering',
-    description: 'What to try when a video in TMPlayer will not start or keeps buffering: the connection, Save space or Keep video, free space, and opening it in another player.',
+    description: 'What to try when a video in TMPlayer will not start or keeps buffering: the connection, Stream or Download while playing, free space, and opening it in another player.',
     h1: ['A video will not start', 'or keeps buffering'],
     lede: 'You press Play and it stays on the Starting screen, or the wheel keeps turning. Most of the time it is the connection or the space on the device.',
     icon: 'play-card',
-    card: 'The connection, Save space or Keep video, free space and another player, in the order to try them.',
+    card: 'The connection, Stream or Download while playing, free space and another player, in the order to try them.',
     steps: [
       { h: 'Look at the speed and the space', p: 'A video starts while it is still arriving, so a slow or cut connection shows as waiting. TMPlayer shows the speed: at 0 the network is the cause, not the player, so try Wi-Fi instead of mobile data. If it says "Not enough space", it also says how much is short: choose Free up space in Downloads.' },
-      { h: 'Switch Keep video to Save space', p: 'In Settings, under While streaming, Keep video needs room for the whole video, and Save space keeps only the part you are watching. On a full phone or a small TV stick, Save space is the one that starts. When a video does not fit, TMPlayer offers to switch and play it.' },
+      { h: 'Try the other Playing videos choice', p: 'In Settings, under Playing videos, Stream keeps only the part you are watching, which suits a full phone or a small TV stick. Download while playing fetches the whole video as it plays, so seeking back is instant, but it needs room for all of it. If a video stalls, try the other one. When a video does not fit, TMPlayer offers to switch to Stream and play it.' },
       { h: 'Download it first, or play it in another app', p: 'Choose Download in the video\'s menu and play it from Downloads once it is all there. Or choose Open in another app (on a TV, hold OK on the video) and pick VLC, MX Player or any player on the device. Videos from chats that do not allow saving stay in TMPlayer.' },
     ],
     whyH: 'What TMPlayer does by itself',
@@ -177,20 +177,20 @@ export const GUIDES: Guide[] = [
     slug: 'phone-storage-full',
     crumb: 'Downloads stopped or space full',
     title: 'Downloads stopped or storage full: keep watching',
-    description: 'A download that stopped, or a full phone or TV stick: resume it in Downloads, switch to Save space, free up space in TMPlayer without touching Telegram, and avoid filling up again.',
+    description: 'A download that stopped, or a full phone or TV stick: resume it in Downloads, switch to Stream, free up space in TMPlayer without touching Telegram, and avoid filling up again.',
     h1: ['Downloads stopped', 'or storage is full'],
     lede: 'A download sits at Paused or Waiting, says "Not enough space", or a video will not play because the device is full. On a device that is nearly full, three steps keep it going.',
     icon: 'play-card',
-    card: 'Resume a download, Free up space, Save space and the warning before a device runs out.',
+    card: 'Resume a download, Free up space, Stream and the warning before a device runs out.',
     steps: [
       { h: 'Open Downloads and read the line', p: 'The Downloads tab says why a download is not moving: Paused, Waiting for Wi-Fi, Waiting for a connection, or Paused while a video plays. Press Resume, or Resume all. One that failed says so: press Try again.' },
       { h: 'Free up space', p: 'Press Free up space in Downloads to see what TMPlayer is holding, and remove what you have watched. Videos you played stay as Auto-saved until you remove them, or press Keep to hold on to one. Nothing is removed from Telegram: you can play or download any of it again.' },
-      { h: 'Set While streaming to Save space', p: 'In Settings, under While streaming, choose Save space. Videos then stream with only a small part kept on the device instead of the whole file, and your downloads stay as they are. Seeking back downloads that part again, with a short pause now and then.' },
+      { h: 'Set Playing videos to Stream', p: 'In Settings, under Playing videos, choose Stream. Videos then stream with only a small part kept on the device instead of the whole file, and your downloads stay as they are. Seeking back downloads that part again, with a short pause now and then.' },
     ],
     whyH: 'What TMPlayer does by itself',
     why: [
       'It checks the free space before a download and says how much more it needs, instead of filling the device and stopping part way. A cut download leaves no half file behind.',
-      'When a video does not fit, it offers to switch to Save space and play it.',
+      'When a video does not fit, it offers to switch to Stream and play it.',
       'It pauses downloads while a video plays, and picks them up again afterwards.',
       'It warns, with the free space in the message, before the device runs out, so you clear space before a video stalls.',
       'On mobile data it asks before a large download, unless you set it to Never or Allow.',

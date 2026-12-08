@@ -8,7 +8,7 @@ Easy to start:
 
 On a phone:
 - Stream without downloading first, or download several videos at once. The Downloads tab shows what is running, paused or saved, and Free up space gives room back without touching Telegram.
-- While streaming, choose Save space (keeps only the part you are watching, for phones that are always full) or Keep video (keeps the whole file, so going back is instant).
+- Playing videos: Stream (the default, keeps only the part you are watching, for phones that are always full) or Download while playing (downloads the whole video as it plays, so going back is instant).
 - Offline, Home puts what is on your phone first and says what needs the internet.
 - Picture in picture, background audio, gestures for seeking, volume and brightness, and a screen lock for small hands.
 

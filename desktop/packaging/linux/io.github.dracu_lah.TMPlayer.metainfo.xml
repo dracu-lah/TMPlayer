@@ -5,7 +5,7 @@
   <metadata_license>CC0-1.0</metadata_license>
   <project_license>GPL-3.0-or-later</project_license>
   <name>TMPlayer</name>
-  <summary>Watch the videos in your Telegram chats while they download</summary>
+  <summary>Stream the videos in your Telegram chats</summary>
   <summary xml:lang="ar">شاهد الفيديوهات في محادثاتك على Telegram أثناء تنزيلها</summary>
   <summary xml:lang="bn">ডাউনলোড হওয়ার সঙ্গে সঙ্গে আপনার Telegram চ্যাটের ভিডিও দেখুন</summary>
   <summary xml:lang="cs">Sledujte videa ve svých chatech na Telegramu už během stahování</summary>
@@ -32,9 +32,9 @@
   </developer>
   <description>
     <p>
-      TMPlayer plays the videos in your own Telegram chats and channels. It starts within seconds
-      while the file is still downloading, and seeking re-aims the download instead of waiting
-      for it.
+      TMPlayer plays the videos in your own Telegram chats and channels. It starts within seconds.
+      Stream, the default, keeps only the part you are watching; Download while playing fetches
+      the whole video as it plays, so seeking back is instant.
     </p>
     <ul>
       <li>Sign in with a QR code or your phone number</li>

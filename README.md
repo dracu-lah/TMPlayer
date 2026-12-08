@@ -6,7 +6,7 @@
 
 <p align="center">Your Telegram videos, on the TV, in your hand and on your computer. Start watching before the download finishes.</p>
 
-<p align="center"><sub>TMPlayer is a free, open source, unofficial Telegram media player that plays the videos in your own Telegram chats on Android TV, Fire TV, Android phones, Windows, macOS and Linux, while they are still downloading.</sub></p>
+<p align="center"><sub>TMPlayer is a free, open source, unofficial Telegram media player that plays the videos in your own Telegram chats on Android TV, Fire TV, Android phones, Windows, macOS and Linux.</sub></p>
 
 <p align="center">
   <img alt="License" src="https://img.shields.io/badge/license-GPL--3.0--or--later-blue" />
@@ -25,8 +25,9 @@
 ---
 
 TMPlayer plays the videos in your own Telegram chats and channels on an Android TV, a phone, or a
-Windows, Mac or Linux computer. It starts within seconds while the file is still downloading, and
-seeking re-aims the download instead of waiting for it.
+Windows, Mac or Linux computer. It starts within seconds. Stream, the default, keeps only the part you are
+watching, so very little storage is used; Download while playing fetches the whole video as it
+plays, so seeking back is instant.
 
 Sign in by scanning a QR code with your phone, pick a chat, and only its playable videos appear.
 No messages, no server, no account except yours.
