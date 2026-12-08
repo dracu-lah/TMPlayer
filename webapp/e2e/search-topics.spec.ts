@@ -140,7 +140,8 @@ test('every group refusing says so with Try again; the videos stay', async ({ pa
     await page.goto('/search')
     await field(page).fill('clip')
     await expect(page.getByRole('alert').filter({ hasText: 'Topics could not be searched' })).toBeVisible()
-    await expect(page.locator('.card').first()).toBeVisible()
+    // A video card on the phone's page, a video line of the desktop's card.
+    await expect(page.locator('.card, .palette-art').first()).toBeVisible()
     await context.clearCookies()
     await fakeCase(context, 'forums')
     await page.getByRole('button', { name: 'Try again' }).click()
@@ -164,9 +165,8 @@ test('keyboard: Tab from the field reaches the first topic, Enter opens it', asy
     await page.goto('/search')
     await field(page).fill('week')
     await expect(rows(page)).toHaveCount(2)
-    await field(page).press('Tab')
-    // The clear button takes the first Tab while the box holds words; the next stop is the first topic.
-    if (!(await page.locator('.topic-row').first().evaluate((el) => el === document.activeElement))) await page.keyboard.press('Tab')
+    // The clear button takes the first Tab while the box holds words, the desktop's filter chips the next few; then the first topic.
+    for (let i = 0; i < 8 && !(await page.locator('.topic-row').first().evaluate((el) => el === document.activeElement)); i++) await page.keyboard.press('Tab')
     await expect(page.locator('.topic-row').first()).toBeFocused()
     await page.keyboard.press('Enter')
     await expect(page).toHaveURL(/\/chat\/-1011\?topic=/)

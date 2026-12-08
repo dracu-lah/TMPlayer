@@ -380,9 +380,10 @@ test('a card that folds copies from two chats (Search) says the count its page l
     await page.goto('/search')
     const field = page.getByRole('searchbox')
     await expect(field).toBeVisible()
+    // Typing is the search: no Enter (on the desktop's card Enter would open the highlighted line).
     await field.fill('Bunny')
-    await field.press('Enter')
-    const card = page.locator('.card').filter({ hasText: 'Big Buck Bunny' }).filter({ hasText: 'versions' }).first()
+    // A card on the phone's page, a video line on the desktop's card.
+    const card = page.locator('.card, .palette-row').filter({ hasText: 'Big Buck Bunny' }).filter({ hasText: 'versions' }).first()
     await expect(card).toContainText('4 versions')
     await card.click()
     await expect(page).toHaveURL(/\/video\//)

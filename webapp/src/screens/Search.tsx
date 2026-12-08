@@ -12,6 +12,7 @@ import { EmptyState } from '../ui/EmptyState'
 import { back, entryState } from '../session'
 import { dropsAddressSearch, keepsSearch, loadType } from '../ui/searchLifetime'
 import { SearchTopics } from './SearchTopics'
+import { SearchPalette } from './SearchPalette'
 import { tileCard, VideoList } from './VideoList'
 import { form } from '../form'
 
@@ -148,7 +149,81 @@ export function Search() {
     const noMatch = () => !!found() && !results.loading && !found()!.tiles.length && !found()!.slowChats
     /** Searching only the added chats, and the viewer has not yet asked for the other chats this once. */
     const offerOthers = () => !!found() && !results.loading && !!found()!.addedOnly && !everyChat()
+    // The parts both layouts draw (the phone's page and the desktop's palette): the error, the progress bar and the live status.
+    const ErrorNotice = () => (
+            <Show when={results.error}>
+                <div class="notice error-notice">
+                    <p class="error" role="alert">{errorText(results.error)}</p>
+                    <button class="link" type="button" onClick={refetch}>{t('common.try_again')}</button>
+                </div>
+            </Show>
+    )
+    const Progress = () => (
+        <>
+            {/* How far the read of the added chats has got: a thin bar the screen reader skips (the line below says it). */}
+            <Show when={results.loading && reading()}>
+                <progress class="search-progress" max={reading()!.total} value={reading()!.read} aria-hidden="true" />
+            </Show>
+        </>
+    )
+    const Status = () => (
+            <div class="search-status" role="status">
+                <Show when={results.loading && params.q?.trim()}>
+                    <p class="muted">{reading() ? t('search.progress', { read: reading()!.read, total: reading()!.total }) : t('browse.finding_videos')}</p>
+                </Show>
+                <Show when={found() && !results.loading && found()!.tiles.length}>
+                    <p class="muted search-count">{t('search.count', { videos: found()!.videos, chats: found()!.chats })}</p>
+                </Show>
+                {/* Chats that did not answer in time: said with Try again, and never "Nothing found" beside it. */}
+                <Show when={found() && !results.loading && (found()!.slowChats ?? 0) > 0}>
+                    <p class="muted">{t('search.slow_chats', { count: found()!.slowChats ?? 0 })}</p>
+                    <button class="link" type="button" onClick={refetch}>{t('common.try_again')}</button>
+                </Show>
+                <Show when={noMatch()}>
+                    <EmptyState icon={Search01Icon} title={t('search.none', { query: params.q!.trim() })} detail={offerOthers() ? [t('search.none_detail'), t('search.none_added')] : t('search.none_detail')}>
+                        <button class="primary" type="button" onClick={clear}>{t('browse.clear_search')}</button>
+                        <A class="outline-button" href="/added-chats">{t('picker.add_more')}</A>
+                        {/* "or search your other chats this once" only while that is still on offer, never after it ran. */}
+                        <Show when={offerOthers()}>
+                            <button class="outline-button" type="button" onClick={() => setEveryChatFor(params.q!.trim())}>{t('search.other_chats')}</button>
+                        </Show>
+                    </EmptyState>
+                </Show>
+            </div>
+    )
+
+    const palette = () => (
+        <SearchPalette
+            text={text}
+            words={() => params.q}
+            onType={onType}
+            onSubmit={() => text().trim() && rerun(text())}
+            onClear={clear}
+            onLeave={() => back(navigate)}
+            field={(el) => (input = el)}
+            recents={recents}
+            rerun={rerun}
+            forget={forgetSearch}
+            remember={(q) => q && noteSearch(q)}
+            tiles={() => found()?.tiles ?? []}
+            loading={() => results.loading}
+            offerOthers={offerOthers}
+            allChatsSearched={() => !!found() && !found()!.addedOnly}
+            searchOthers={() => setEveryChatFor(params.q!.trim())}
+            error={<ErrorNotice />}
+            progress={<Progress />}
+            status={<Status />}
+            topics={<SearchTopics words={params.q} everyChat={everyChat()} />}
+        />
+    )
     return (
+        <Show when={form() === 'desktop'} fallback={phone()}>
+            {palette()}
+        </Show>
+    )
+
+    function phone() {
+        return (
         <>
             <h1 class="page-title">{t('common.search')}</h1>
             <label class="search-field">
@@ -181,40 +256,10 @@ export function Search() {
                     </ul>
                 </section>
             </Show>
-            <Show when={results.error}>
-                <div class="notice error-notice">
-                    <p class="error" role="alert">{errorText(results.error)}</p>
-                    <button class="link" type="button" onClick={refetch}>{t('common.try_again')}</button>
-                </div>
-            </Show>
+            <ErrorNotice />
+            <Progress />
             {/* One live region that stays, so a screen reader hears the count, the wait or the empty answer as it changes. */}
-            {/* How far the read of the added chats has got: a thin bar the screen reader skips (the line below says it). */}
-            <Show when={results.loading && reading()}>
-                <progress class="search-progress" max={reading()!.total} value={reading()!.read} aria-hidden="true" />
-            </Show>
-            <div class="search-status" role="status">
-                <Show when={results.loading && params.q?.trim()}>
-                    <p class="muted">{reading() ? t('search.progress', { read: reading()!.read, total: reading()!.total }) : t('browse.finding_videos')}</p>
-                </Show>
-                <Show when={found() && !results.loading && found()!.tiles.length}>
-                    <p class="muted search-count">{t('search.count', { videos: found()!.videos, chats: found()!.chats })}</p>
-                </Show>
-                {/* Chats that did not answer in time: said with Try again, and never "Nothing found" beside it. */}
-                <Show when={found() && !results.loading && (found()!.slowChats ?? 0) > 0}>
-                    <p class="muted">{t('search.slow_chats', { count: found()!.slowChats ?? 0 })}</p>
-                    <button class="link" type="button" onClick={refetch}>{t('common.try_again')}</button>
-                </Show>
-                <Show when={noMatch()}>
-                    <EmptyState icon={Search01Icon} title={t('search.none', { query: params.q!.trim() })} detail={offerOthers() ? [t('search.none_detail'), t('search.none_added')] : t('search.none_detail')}>
-                        <button class="primary" type="button" onClick={clear}>{t('browse.clear_search')}</button>
-                        <A class="outline-button" href="/added-chats">{t('picker.add_more')}</A>
-                        {/* "or search your other chats this once" only while that is still on offer, never after it ran. */}
-                        <Show when={offerOthers()}>
-                            <button class="outline-button" type="button" onClick={() => setEveryChatFor(params.q!.trim())}>{t('search.other_chats')}</button>
-                        </Show>
-                    </EmptyState>
-                </Show>
-            </div>
+            <Status />
             <SearchTopics words={params.q} everyChat={everyChat()} />
             {/* The first answer on its way: rows shaped like the results, still under Reduce motion, rather than an empty page. */}
             <Show when={results.loading && !found()}>
@@ -233,5 +278,6 @@ export function Search() {
                 <A class="link" href="/added-chats">{t('picker.add_more')}</A>
             </Show>
         </>
-    )
+        )
+    }
 }

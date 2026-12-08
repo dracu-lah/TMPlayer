@@ -25,7 +25,7 @@ test.describe('axe on the main screens', () => {
         ['Home', '/', 'main'],
         ['Chats', '/chats', 'a[href^="/chat/"]'],
         ['a chat', '/chat/-1001', '.card'],
-        ['Search', '/search', '.card'],
+        ['Search', '/search', '.card, .palette-art'],
         ['History', '/history', 'main'],
         ['Settings', '/settings/appearance', 'main'],
         ['a video page', '/video/-1001/1', '.detail-title'],
