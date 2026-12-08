@@ -153,7 +153,7 @@ class ManualAddressTest {
 
     @Test
     fun anAddressNothingAnswersIsSilent() {
-        fake.close()
+        fake.powerOff()
         val outcome = resolve("http://127.0.0.1:${fake.httpPort}/description.xml", fetchTimeoutMs = 500)
         assertTrue(outcome.toString(), outcome is ManualAddress.Outcome.Silent)
     }

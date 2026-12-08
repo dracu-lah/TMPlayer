@@ -15,7 +15,6 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -230,7 +229,7 @@ private fun FloatingPanel(modifier: Modifier, asSheet: Boolean, onClose: () -> U
                 if (deviceForm() == DeviceForm.Desktop) {
                     val s = LocalStrings.current
                     IconTip(s.commonClose, Modifier.align(Alignment.TopEnd).padding(4.dp)) {
-                        IconButton(onClick = onClose) {
+                        PressIconButton(onClick = onClose) {
                             Icon(TmIcons.Close, contentDescription = s.commonClose, tint = Tone.muted, modifier = Modifier.size(20.dp))
                         }
                     }
