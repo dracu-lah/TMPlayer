@@ -74,7 +74,7 @@ open class SurfaceView(context: Context?, attrs: AttributeSet?, defStyleAttr: In
             if (field === value) return
             shownBy?.nativeDetached(this)
             field = value
-            if (isAttachedToWindow && value != null) shownBy = rootView.host?.also { it.nativeAttached(this) }
+            if (isAttachedToWindow && value != null) shownBy = rootView.iosHost?.also { it.nativeAttached(this) }
         }
     private val callbacks = ArrayList<SurfaceHolder.Callback>()
 
@@ -110,7 +110,7 @@ open class SurfaceView(context: Context?, attrs: AttributeSet?, defStyleAttr: In
 
     override fun onAttachedToWindow() {
         super.onAttachedToWindow()
-        if (nativeView != null) shownBy = rootView.host?.also { it.nativeAttached(this) }
+        if (nativeView != null) shownBy = rootView.iosHost?.also { it.nativeAttached(this) }
         ownSurface.isValid = true
         callbacks.toList().forEach { it.surfaceCreated(holder) }
     }

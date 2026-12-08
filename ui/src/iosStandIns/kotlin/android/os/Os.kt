@@ -124,6 +124,9 @@ class Bundle {
 
 /** The main thread's looper: work posted to a Handler on it runs on the main queue. */
 class Looper private constructor() {
+    /** The UI thread, the one object [java.lang.Thread.currentThread] answers there. */
+    val thread: java.lang.Thread get() = java.lang.Thread.main
+
     companion object {
         private val main = Looper()
         fun getMainLooper(): Looper = main

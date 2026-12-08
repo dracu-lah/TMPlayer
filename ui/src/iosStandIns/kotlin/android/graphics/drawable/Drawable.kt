@@ -738,8 +738,11 @@ open class PaintDrawable(color: Int = 0) : ShapeDrawable() {
 }
 
 /** A resource as the picture in picture window's button face: iOS draws no such window, so only the id is kept. */
-class Icon private constructor(val resourceId: Int) {
+class Icon private constructor(val resourceId: Int, val bitmap: android.graphics.Bitmap? = null) {
     companion object {
+        /** A picture as the button's face, as Android's; kept, never drawn on iOS. */
+        fun createWithBitmap(bitmap: android.graphics.Bitmap): Icon = Icon(0, bitmap)
+
         @Suppress("UNUSED_PARAMETER")
         fun createWithResource(context: android.content.Context, resourceId: Int): Icon = Icon(resourceId)
     }

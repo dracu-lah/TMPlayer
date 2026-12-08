@@ -387,7 +387,8 @@ open class TextView(context: Context?, attrs: AttributeSet?, defStyleAttr: Int) 
 
     constructor(context: Context?, attrs: AttributeSet?) : this(context, attrs, 0)
 
-    private val paint = Paint(Paint.ANTI_ALIAS_FLAG)
+    /** The paint the text is drawn with, Android's `getPaint()` as Kotlin reads it: a subclass draws its own text with the same typeface. */
+    val paint = Paint(Paint.ANTI_ALIAS_FLAG)
     private var colors: ColorStateList = ColorStateList.valueOf(DEFAULT_TEXT_COLOR)
     private var lines: List<String> = emptyList()
     private var drawableStart: Drawable? = null
@@ -472,8 +473,6 @@ open class TextView(context: Context?, attrs: AttributeSet?, defStyleAttr: Int) 
         get() = paint.textSize
         set(value) = setTextSize(TypedValue.COMPLEX_UNIT_SP, value)
 
-    fun getPaint(): Paint = paint
-
     val currentTextColor: Int get() = colors.getColorForState(drawableState, colors.defaultColor)
 
     val textColors: ColorStateList get() = colors
@@ -520,6 +519,10 @@ open class TextView(context: Context?, attrs: AttributeSet?, defStyleAttr: Int) 
         requestLayout()
         invalidate()
     }
+
+    /** Android's, for drawables that carry bounds of their own; here a drawable is drawn at its intrinsic size either way. */
+    fun setCompoundDrawablesRelative(start: Drawable?, top: Drawable?, end: Drawable?, bottom: Drawable?) =
+        setCompoundDrawablesRelativeWithIntrinsicBounds(start, top, end, bottom)
 
     /** The same by :app's drawable ids, 0 for none, Android's. */
     fun setCompoundDrawablesRelativeWithIntrinsicBounds(start: Int, top: Int, end: Int, bottom: Int) {

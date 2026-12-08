@@ -32,6 +32,16 @@ object ViewCompat {
         view.accessibilityActionLabels[replacedAction.id] = label
     }
 
+    /** Adds an action TalkBack and VoiceOver list for [view] under [label], androidx's; its id, or -1 when it is not kept. */
+    fun addAccessibilityAction(
+        view: View,
+        label: CharSequence,
+        command: androidx.core.view.accessibility.AccessibilityViewCommand,
+    ): Int {
+        view.customAccessibilityActions += label to command
+        return view.customAccessibilityActions.lastIndex
+    }
+
     /** Where the system's edge gestures stand aside, Android 10's; iOS's edge swipe is the screens' own. */
     fun setSystemGestureExclusionRects(view: View, rects: List<android.graphics.Rect>) = view.setSystemGestureExclusionRects(rects)
 

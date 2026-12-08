@@ -5,6 +5,11 @@ class ApplicationExitInfo private constructor() {
     val reason: Int = REASON_UNKNOWN
     val timestamp: Long = 0L
 
+    /** How important the process was when it went, and the memory it held (kilobytes): none is known on iOS. */
+    val importance: Int = 0
+    val pss: Long = 0L
+    val rss: Long = 0L
+
     companion object {
         const val REASON_UNKNOWN = 0
         const val REASON_EXIT_SELF = 1

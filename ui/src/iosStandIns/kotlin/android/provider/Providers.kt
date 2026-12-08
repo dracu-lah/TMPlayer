@@ -82,6 +82,16 @@ object Settings {
     /** Android's exception for a setting that is not there. */
     class SettingNotFoundException(message: String) : Exception(message)
 
+    /** Settings shared by every account on the device: the name the owner gave it (iOS's device name). */
+    object Global {
+        const val DEVICE_NAME = "device_name"
+
+        fun getString(resolver: android.content.ContentResolver?, name: String): String? = when (name) {
+            DEVICE_NAME -> platform.UIKit.UIDevice.currentDevice.name
+            else -> null
+        }
+    }
+
     /** System settings Android's apps read; on iOS, the ones iOS has an answer for. */
     object System {
         const val SCREEN_BRIGHTNESS = "screen_brightness"
