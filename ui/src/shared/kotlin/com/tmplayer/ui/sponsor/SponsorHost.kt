@@ -156,10 +156,37 @@ class SponsorHost(
     suspend fun claimLine(place: SponsorPlace): Boolean = available && claim(place)
 
     /**
-     * The first run's page (place 1): never the shared clock, it only moves the first ask to day 3
-     * of use. True when the page may show.
+     * The first run's card (place 1): never the shared clock, it only moves the first ask to day 3
+     * of use. True when the card may show.
      */
     suspend fun claimSetup(): Boolean = available && claim(SponsorPlace.Setup)
+
+    /**
+     * The first run's card (owner, 2026-12-08): the sponsor intro as a page of its own, once. Claimed
+     * like every ask, so a second run, a replay and a sign in on a device that showed it never get it
+     * again. True when it is up now; false when this device may not show one (the kids lock, a PIN, no
+     * way to pay, asking off, a window already up) and nothing was counted.
+     */
+    suspend fun showFirstRun(): Boolean {
+        if (!available || up) return false
+        if (!claimSetup()) return false
+        ask = SponsorAsk(SponsorPlace.Setup, asking = true)
+        return true
+    }
+
+    /**
+     * What the first run's card waits for before it asks: the kids lock and the PIN have been read
+     * and, unless one of them blocks it, the build has a way to pay (Play's prices can take a moment).
+     */
+    val firstRunReady: Boolean
+        get() = gatesRead && (kidsLock || pinProfile || way != null)
+
+    /**
+     * The first run's card owns the screen: its sheet, or the code that stands in for it, while the
+     * flow can still be shown. False once it is answered, closed or left for a payment page.
+     */
+    val firstRunOpen: Boolean
+        get() = available && (ask?.place == SponsorPlace.Setup || scan?.place == SponsorPlace.Setup)
 
     private suspend fun claim(place: SponsorPlace): Boolean = try {
         // One prompt per moment: a first use question (the notification permission, the TV home screen)

@@ -23,6 +23,13 @@ import androidx.compose.ui.test.runComposeUiTest
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.use
+import androidx.compose.material3.Text
+import androidx.compose.runtime.collectAsState
+import androidx.compose.ui.test.onAllNodesWithText
+import com.tmplayer.data.AddedChat
+import com.tmplayer.data.AddedChats
+import com.tmplayer.data.AddedChoice
+import com.tmplayer.data.AddedMode
 import com.tmplayer.data.ChatCountCalls
 import com.tmplayer.data.ChatKind
 import com.tmplayer.data.ChatSummary
@@ -34,10 +41,13 @@ import com.tmplayer.data.SettingsStore
 import com.tmplayer.data.SetupFlow
 import com.tmplayer.ui.browse.AddChatsScreen
 import com.tmplayer.ui.browse.AddChatsViewModel
+import com.tmplayer.ui.browse.ChatListViewModel
+import com.tmplayer.ui.browse.rememberSetupFlow
 import com.tmplayer.ui.browse.SetupOffline
 import com.tmplayer.ui.nav.BackStack
 import com.tmplayer.ui.nav.LocalBackStack
 import com.tmplayer.ui.onboarding.SetupFlowEffects
+import com.tmplayer.ui.sponsor.FirstRunSponsorStep
 import com.tmplayer.ui.onboarding.TipsCard
 import com.tmplayer.ui.theme.TmMaterialTheme
 import com.tmplayer.ui.theme.TmSchemes
@@ -68,6 +78,7 @@ class OneQuestionSetupTest {
     fun reset() {
         DeviceFitOverride.forced = null
         ChatsGate.clearWaiver()
+        AddedChats.set(AddedChoice())
     }
 
     @Test
@@ -222,7 +233,7 @@ class OneQuestionSetupTest {
     // What runs beside the question.
 
     @Test
-    fun `a fresh install ends the setup with streaming mode on and crash reports off`() = runComposeUiTest {
+    fun `a fresh install ends the chats step with streaming mode on and crash reports off`() = runComposeUiTest {
         val settings = store()
         runBlocking { settings.armSetup() }
         var next by androidx.compose.runtime.mutableStateOf(SetupFlow.Next.Choose)
@@ -230,7 +241,8 @@ class OneQuestionSetupTest {
         waitForIdle()
         assertTrue(runBlocking { settings.setupPending.first() })
         next = SetupFlow.Next.Finish
-        waitUntil(timeoutMillis = 3_000) { !runBlocking { settings.setupPending.first() } }
+        // A first run goes on to the sponsor card, which ends the setup.
+        waitUntil(timeoutMillis = 3_000) { runBlocking { settings.setupCard.first() } }
         assertTrue("the streaming mode is on for a fresh install", runBlocking { settings.lowStorageModeNow() })
         assertFalse("crash reports are off", runBlocking { settings.crashReportsNow() })
         assertFalse("crash reports were not asked for", runBlocking { settings.crashReportsAsked.first() })
@@ -261,12 +273,76 @@ class OneQuestionSetupTest {
     }
 
     @Test
-    fun `finishing marks the setup done once the question is answered or waived`() = runComposeUiTest {
+    fun `finishing a first run goes on to the card, and finishing a replay marks the setup done`() = runComposeUiTest {
         val settings = store()
         runBlocking { settings.armSetup() }
         setContent { SetupFlowEffects(settings, SetupFlow.Next.Finish, replay = false) }
-        waitUntil(timeoutMillis = 3_000) { !runBlocking { settings.setupPending.first() } }
+        waitUntil(timeoutMillis = 3_000) { runBlocking { settings.setupCard.first() } }
+        assertTrue("still part of the setup while the card is left", runBlocking { settings.setupPending.first() })
         assertFalse(runBlocking { settings.setupReplay.first() })
+
+        val replayed = store()
+        runBlocking { replayed.replaySetup() }
+        setContent { SetupFlowEffects(replayed, SetupFlow.Next.Finish, replay = true) }
+        waitUntil(timeoutMillis = 3_000) { !runBlocking { replayed.setupPending.first() } }
+        assertFalse(runBlocking { replayed.setupCard.first() })
+    }
+
+    /**
+     * The shell's setup branch as the desktop and the phone have it: the first run is armed, the host reads the
+     * stored answer, and it never draws the picker. All chats goes on by itself and the first Home shows.
+     */
+    @Test
+    fun `a first run asks nothing about chats, All chats goes on, no picker is drawn and Home is reached after the card step`() = runComposeUiTest {
+        val settings = store()
+        runBlocking { settings.armSetup() }
+        AddedChats.set(AddedChoice())
+        val chats = ChatListViewModel(settings)
+        var picker = false
+        setContent {
+            TmMaterialTheme(dark = true) {
+                val pending by settings.setupPending.collectAsState(initial = true)
+                val replay by settings.setupReplay.collectAsState(initial = false)
+                val card by settings.setupCard.collectAsState(initial = false)
+                val flow = rememberSetupFlow(chats, pending, replay, card = card)
+                if (pending) {
+                    SetupFlowEffects(settings, flow, replay)
+                    if (flow == SetupFlow.Next.Choose) picker = true
+                    // No sponsor flow here: the card step is skipped at once.
+                    if (flow == SetupFlow.Next.Card) FirstRunSponsorStep(settings, null)
+                    Text("Setting up")
+                } else {
+                    Text("HOME")
+                }
+            }
+        }
+        waitUntil(timeoutMillis = 5_000) { onAllNodesWithText("HOME").fetchSemanticsNodes().isNotEmpty() }
+        assertFalse("the picker was never drawn", picker)
+        assertEquals(AddedMode.All, runBlocking { settings.addedChats.first().mode })
+        assertFalse(runBlocking { settings.setupPending.first() })
+    }
+
+    @Test
+    fun `a first run with a stored answer keeps it`() = runComposeUiTest {
+        val picked = store()
+        runBlocking {
+            picked.setAddedChats(listOf(AddedChat(5, "Five")))
+            picked.armSetup()
+        }
+        AddedChats.set(AddedChoice(AddedMode.Picked, listOf(AddedChat(5, "Five"))))
+        val chats = ChatListViewModel(picked)
+        setContent {
+            TmMaterialTheme(dark = true) {
+                val pending by picked.setupPending.collectAsState(initial = true)
+                val card by picked.setupCard.collectAsState(initial = false)
+                val flow = rememberSetupFlow(chats, pending, replay = false, card = card)
+                if (pending) SetupFlowEffects(picked, flow, replay = false)
+                if (flow == SetupFlow.Next.Card) FirstRunSponsorStep(picked, null)
+                Text(if (pending) "Setting up" else "HOME")
+            }
+        }
+        waitUntil(timeoutMillis = 5_000) { onAllNodesWithText("HOME").fetchSemanticsNodes().isNotEmpty() }
+        assertEquals(AddedChoice(AddedMode.Picked, listOf(AddedChat(5, "Five"))), runBlocking { picked.addedChats.first() })
     }
 
     private fun store(): SettingsStore =

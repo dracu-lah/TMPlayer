@@ -91,6 +91,7 @@ import com.tmplayer.ui.about.About
 import com.tmplayer.ui.about.ClayPicture
 import com.tmplayer.ui.about.SponsorCopy
 import com.tmplayer.ui.about.SponsorDialog
+import com.tmplayer.ui.about.SponsorPage
 import com.tmplayer.ui.about.SponsorScanDialog
 import com.tmplayer.ui.about.SponsorThanksDialog
 import com.tmplayer.ui.about.SponsorWays
@@ -294,7 +295,38 @@ internal fun DesktopSponsorLayer(host: SponsorHost, settings: SettingsStore) {
 
     val ask = host.ask
     val way = host.way
-    if (ask != null && way != null && host.available) {
+    if (ask != null && way != null && host.available && ask.place == SponsorPlace.Setup) {
+        // The first run's card (owner, 2026-12-08): the whole window, one column. Back walks one step
+        // back and, from the first step, is Maybe later; Esc puts the whole card off.
+        SponsorPage(
+            way = way,
+            step = ask.step,
+            onStep = host::go,
+            onSponsor = { notch ->
+                val link = if (SupportReminder.links && notch.amount > 0) SponsorPrompt.upiLink(About.UPI_LINK, notch.amount) else null
+                if (link != null) host.showScan(SponsorScan(link, notch.label, ask.place))
+            },
+            onCoffee = {
+                if (SupportReminder.links) {
+                    host.tapped(ask.place)
+                    OpenExternal.browse(About.COFFEE)
+                    host.linkedOut()
+                }
+            },
+            onGithub = {
+                if (SupportReminder.links) {
+                    host.tapped(ask.place)
+                    OpenExternal.browse(About.SPONSORS)
+                    host.linkedOut()
+                }
+            },
+            onClose = host::putOff,
+            onBack = host::backOrPutOff,
+            onEscape = host::putOff,
+            art = clayPainter(ClayPicture.Sponsor),
+            form = DeviceForm.Desktop,
+        )
+    } else if (ask != null && way != null && host.available) {
         // Back and a press outside walk one step back; Esc and Maybe later put the whole ask off.
         SponsorDialog(
             way = way,

@@ -224,4 +224,112 @@ class SetupFlagTest {
         settings.setThemeChoice(ThemeChoice.Light)
         assertEquals(ThemeChoice.Light, settings.themeChoice.first())
     }
+
+    @Test
+    fun `a first run turns All chats on in the write that ends the chats step, once`() = runBlocking {
+        val settings = store()
+        settings.armSetup()
+        assertEquals(AddedMode.Unanswered, settings.addedChats.first().mode)
+        settings.finishChatsStep(allChats = true)
+        val choice = settings.addedChats.first()
+        assertEquals(AddedMode.All, choice.mode)
+        assertTrue(choice.answered)
+        assertEquals(null, choice.ids)
+        // Switched off in Settings (the picker writes Picked): a later setup never turns it back on.
+        settings.markSetupDone()
+        settings.setAddedChats(listOf(AddedChat(7, "Seven")))
+        settings.replaySetup()
+        settings.finishChatsStep(allChats = true)
+        assertEquals(AddedChoice(AddedMode.Picked, listOf(AddedChat(7, "Seven"))), settings.addedChats.first())
+    }
+
+    @Test
+    fun `without the flag, and for a stored answer, the choice is left alone`() = runBlocking {
+        val plain = store()
+        plain.armSetup()
+        plain.finishChatsStep()
+        assertEquals(AddedMode.Unanswered, plain.addedChats.first().mode)
+        val picked = store()
+        picked.setAddedChats(listOf(AddedChat(3, "Three")))
+        picked.armSetup()
+        picked.finishChatsStep(allChats = true)
+        assertEquals(AddedChoice(AddedMode.Picked, listOf(AddedChat(3, "Three"))), picked.addedChats.first())
+        // All chats with picks kept beside it stays as it is.
+        val all = store()
+        all.setAddedChoice(AddedChoice(AddedMode.All, listOf(AddedChat(5, "Five"))))
+        all.armSetup()
+        all.finishChatsStep(allChats = true)
+        assertEquals(AddedChoice(AddedMode.All, listOf(AddedChat(5, "Five"))), all.addedChats.first())
+    }
+
+    @Test
+    fun `a first run goes from the chats step to the sponsor card to done, and stays pending in between`() = runBlocking {
+        val settings = store()
+        settings.armSetup()
+        assertFalse(settings.setupCard.first())
+        settings.finishChatsStep(allChats = true)
+        // The card is still part of the setup: nothing else of the shell may show.
+        assertTrue(settings.setupPending.first())
+        assertTrue(settings.setupCard.first())
+        assertFalse(settings.setupReplay.first())
+        assertEquals(AddedMode.All, settings.addedChats.first().mode)
+        // A second call (a late effect) does not skip the card.
+        settings.finishChatsStep()
+        assertTrue(settings.setupCard.first())
+        // The card's end, shown or skipped, ends the setup and keeps the first ask at day 3.
+        settings.markSetupDone()
+        assertFalse(settings.setupPending.first())
+        assertFalse(settings.setupCard.first())
+        assertTrue(settings.supportCountersNow().armedAt >= System.currentTimeMillis() + 2 * 24L * 60 * 60 * 1000)
+        // A late chats step after it changes nothing (the tour offer, a replay's answer).
+        settings.finishChatsStep(allChats = true)
+        assertFalse(settings.setupPending.first())
+    }
+
+    @Test
+    fun `a replay from Settings ends at the chats step with no card`() = runBlocking {
+        val settings = store()
+        settings.setAddedChats(listOf(AddedChat(2, "Two")))
+        settings.replaySetup()
+        settings.finishChatsStep(allChats = true)
+        assertFalse(settings.setupPending.first())
+        assertFalse(settings.setupCard.first())
+        assertEquals(AddedChoice(AddedMode.Picked, listOf(AddedChat(2, "Two"))), settings.addedChats.first())
+        assertEquals("a replay never moves the first ask", 0L, settings.supportCountersNow().armedAt)
+    }
+
+    @Test
+    fun `an install that never armed the setup is not walked into the card or given All chats`() = runBlocking {
+        val settings = store()
+        settings.finishChatsStep(allChats = true)
+        assertFalse(settings.setupCard.first())
+        assertFalse(settings.setupPending.first())
+        assertEquals(AddedMode.Unanswered, settings.addedChats.first().mode)
+    }
+
+    @Test
+    fun `garbage in the stored mode counts as unanswered and is overwritten by the default`() = runBlocking {
+        // The store reads the mode through AddedChats.modeOf: unknown, empty and huge text are all "unanswered".
+        assertEquals(AddedMode.Unanswered, AddedChats.modeOf("\u0000 ???"))
+        assertEquals(AddedMode.Unanswered, AddedChats.modeOf(""))
+        assertEquals(AddedMode.Unanswered, AddedChats.modeOf("x".repeat(100_000)))
+        val settings = store()
+        settings.armSetup()
+        settings.finishChatsStep(allChats = true)
+        assertEquals(AddedMode.All, settings.addedChats.first().mode)
+    }
+
+    @Test
+    fun `sign out wipes the choice, so the next first run gets the default again`() = runBlocking {
+        val settings = store()
+        settings.armSetup()
+        settings.finishChatsStep(allChats = true)
+        settings.markSetupDone()
+        settings.setAddedChats(listOf(AddedChat(9, "Nine")))
+        settings.clearEverything()
+        assertEquals(AddedMode.Unanswered, settings.addedChats.first().mode)
+        settings.armSetup()
+        settings.finishChatsStep(allChats = true)
+        assertEquals(AddedMode.All, settings.addedChats.first().mode)
+    }
 }

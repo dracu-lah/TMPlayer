@@ -447,10 +447,12 @@ private fun Browse(state: ShellState, player: PlayerContent) {
     // The mandatory chat choice (ChatsGate), after the setup: while it is up (or briefly waits for
     // the chat list) it covers the window, and no notice, tour or support prompt shows with it.
     val setupReplay by state.settings.setupReplay.collectAsState(initial = false)
+    // The first run's last page, the sponsor card, once the chats step is over.
+    val setupCard by state.settings.setupCard.collectAsState(initial = false)
     val gateMove = com.tmplayer.ui.browse.rememberChatsGate(chats, setupPending)
     // While the setup is armed it is the one question (SetupFlow), shown through the same gate
     // bookkeeping: the question is a shown gate, every wait a wait.
-    val setupFlow = com.tmplayer.ui.browse.rememberSetupFlow(chats, setupPending, setupReplay)
+    val setupFlow = com.tmplayer.ui.browse.rememberSetupFlow(chats, setupPending, setupReplay, card = setupCard)
     val chatsGate = if (setupPending) com.tmplayer.data.SetupFlow.toMove(setupFlow) else gateMove
     val gateUp = com.tmplayer.data.ChatsGate.up(chatsGate)
     // The Choose chats button and its key stand down while the setup or the gate (the chooser
@@ -807,19 +809,27 @@ private fun SetupOverlay(
         com.tmplayer.ui.onboarding.SetupFlowEffects(state.settings, flow, replay)
         when (flow) {
             com.tmplayer.data.SetupFlow.Next.Choose -> {
-                // The first question ticks the chats with the most videos; a replay from Settings does not.
-                val model = rememberViewModel(Unit) { com.tmplayer.ui.browse.newAddChatsViewModel(state.settings, preTickRecommended = !replay) }
+                val model = rememberViewModel(Unit) { com.tmplayer.ui.browse.newAddChatsViewModel(state.settings) }
                 com.tmplayer.ui.browse.AddChatsFed(
                     settings = state.settings,
                     chatsViewModel = chats,
                     model = model,
-                    onClose = { scope.launch { val _ = runCatching { state.settings.markSetupDone() } } },
+                    onClose = { scope.launch { val _ = runCatching { state.settings.finishChatsStep() } } },
                     required = com.tmplayer.data.SetupFlow.required(replay),
                     sendLogs = { SendLogsActions() },
                 )
             }
             com.tmplayer.data.SetupFlow.Next.Offline -> com.tmplayer.ui.browse.SetupOffline()
             com.tmplayer.data.SetupFlow.Next.Wait -> com.tmplayer.ui.browse.ChatsGateWaiting()
+            // The first run's last page (owner, 2026-12-08): the sponsor card, full screen, drawn by the desktop's sponsor layer.
+            com.tmplayer.data.SetupFlow.Next.Card -> {
+                val host = com.tmplayer.ui.sponsor.LocalSponsor.current
+                if (host != null) {
+                    WireDesktopSponsor(host)
+                    DesktopSponsorLayer(host, state.settings)
+                }
+                com.tmplayer.ui.sponsor.FirstRunSponsorStep(state.settings, host)
+            }
             else -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { CircularProgressIndicator(color = Tone.accent) }
         }
     }
