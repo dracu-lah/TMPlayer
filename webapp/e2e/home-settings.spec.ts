@@ -32,7 +32,7 @@ test('Recently added follows the chats added in Add chats, with no picker of its
     // beforeEach's page already answered for this browser.
     await page.evaluate(() => new Promise<void>((resolve) => { const o = indexedDB.open('tmplayer-app'); o.onsuccess = () => { const tx = o.result.transaction('kv', 'readwrite'); tx.objectStore('kv').put('picked', 'addedMode'); tx.oncomplete = () => (o.result.close(), resolve()) } }))
     await page.goto('/settings/home')
-    await expect(page.getByText(/^Recently added and the carousel show the newest videos of the chats you added/)).toBeVisible()
+    await expect(page.getByText(/^Recently added and the carousel show new videos from chats you added/)).toBeVisible()
     await expect(page.getByRole('radio', { name: 'Chosen chats' })).toHaveCount(0)
     await page.goto('/added-chats')
     await page.getByRole('checkbox', { name: 'Test Clips' }).check()
