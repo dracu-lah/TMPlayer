@@ -6,8 +6,6 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.ExperimentalLayoutApi
-import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
@@ -31,7 +29,6 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.min
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
-import com.tmplayer.data.DeviceForm
 import com.tmplayer.ui.i18n.LocalStrings
 import com.tmplayer.ui.theme.Floating
 import com.tmplayer.ui.theme.FloatingTone
@@ -127,8 +124,12 @@ private fun StorageModeContent(
     PopupText(s.storagePopupMigrationTitle, s.storagePopupMigrationBody, note = s.storagePopupMigrationNote)
     PopupButtons {
         PopupButton(s.settingsStreamSave, ButtonKind.Primary, onSaveSpace, Modifier.focusRequester(first))
-        PopupButton(s.settingsStreamKeep, ButtonKind.Quiet, onKeepVideo)
-        if (laterOffered) PopupButton(s.storagePopupMigrationLater, ButtonKind.Quiet, onLater)
+        QuietAnswerRow(
+            listOfNotNull(
+                QuietAnswer(s.settingsStreamKeep, onKeepVideo),
+                QuietAnswer(s.storagePopupMigrationLater, onLater).takeIf { laterOffered },
+            ),
+        )
     }
     FocusWhenUp(first, key = "storage-mode")
 }
@@ -150,15 +151,13 @@ private fun StorageSizeContent(
     PopupText(
         s.storagePopupSizeTitle,
         s.storagePopupSizeBody(size = f.bytes(cacheBytes.coerceAtLeast(0L))),
-        // The desktop's buttons sit in one wrapping row with no room under each, so its hint is a line of the text.
-        note = listOfNotNull(free, s.storagePopupSizeSwitchHint.takeIf { switchOffered && deviceForm() == DeviceForm.Desktop }).joinToString(" ").ifEmpty { null },
+        note = free,
     )
     PopupButtons {
         PopupButton(s.storagePopupSizeClean, ButtonKind.Primary, onCleanUp, Modifier.focusRequester(first))
-        if (switchOffered) PopupButton(s.storagePopupSizeSwitch, ButtonKind.Quiet, onSwitch, hint = s.storagePopupSizeSwitchHint.takeIf { deviceForm() != DeviceForm.Desktop })
-        PopupButton(s.mainLowStorageNotNow, ButtonKind.Quiet, onNotNow)
-        // The clear second step: last, so it is never what a careless OK lands on.
-        PopupButton(s.storagePopupSizeNever, ButtonKind.Quiet, onNever)
+        if (switchOffered) PopupButton(s.storagePopupSizeSwitch, ButtonKind.Quiet, onSwitch, hint = s.storagePopupSizeSwitchHint)
+        // One quiet row (user, 2026-12-08). The clear second step is last, so it is never what a careless OK lands on.
+        QuietAnswerRow(listOf(QuietAnswer(s.mainLowStorageNotNow, onNotNow), QuietAnswer(s.storagePopupSizeNever, onNever)))
     }
     FocusWhenUp(first, key = "storage-size")
 }
@@ -239,33 +238,23 @@ private fun PopupText(title: String, body: String, note: String?) {
     }
 }
 
-/** Stacked and full width on a phone, tablet and television (a thumb or a remote reaches each); a wrapping row at the end on the desktop. */
-@OptIn(ExperimentalLayoutApi::class)
+/** Stacked and full width on every device (a thumb, a remote or a pointer reaches each); the quiet answers share one row ([QuietAnswerRow]). */
 @Composable
 private fun PopupButtons(content: @Composable () -> Unit) {
-    if (deviceForm() == DeviceForm.Desktop) {
-        FlowRow(
-            Modifier.fillMaxWidth().padding(top = 24.dp),
-            horizontalArrangement = Arrangement.spacedBy(12.dp, Alignment.End),
-            verticalArrangement = Arrangement.spacedBy(8.dp),
-        ) { content() }
-    } else {
-        Column(Modifier.fillMaxWidth().padding(top = 24.dp), verticalArrangement = Arrangement.spacedBy(if (isTouch()) 8.dp else 12.dp)) { content() }
-    }
+    Column(Modifier.fillMaxWidth().padding(top = 24.dp), verticalArrangement = Arrangement.spacedBy(if (isTouch()) 8.dp else 12.dp)) { content() }
 }
 
 /** A button of the popups: large under a remote, with the one line of what it does under it where there is one. */
 @Composable
 private fun PopupButton(label: String, kind: ButtonKind, onClick: () -> Unit, modifier: Modifier = Modifier, hint: String? = null) {
     val tv = !isTouch()
-    val stacked = deviceForm() != DeviceForm.Desktop
-    Column(if (stacked) Modifier.fillMaxWidth() else Modifier, horizontalAlignment = Alignment.CenterHorizontally) {
+    Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally) {
         ReviewButton(
             label,
             null,
             onClick,
             kind,
-            modifier = (if (stacked) modifier.fillMaxWidth() else modifier).heightIn(min = if (tv) 56.dp else 48.dp),
+            modifier = modifier.fillMaxWidth().heightIn(min = if (tv) 56.dp else 48.dp),
             large = tv,
         )
         if (hint != null) {

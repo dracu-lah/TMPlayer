@@ -145,15 +145,17 @@ class StoragePopupTvFocusTest {
     private fun button(text: String) = rule.onNode(hasText(text) and hasClickAction())
 
     @Test
-    fun `the migration popup starts on Stream and Down walks Download while playing then Ask me later`() {
+    fun `the migration popup starts on Stream, Down lands on the quiet row and Right and Left walk it`() {
         migration()
         button("Stream").assertIsFocused()
         press(Key.DirectionDown)
         button("Download while playing").assertIsFocused()
-        press(Key.DirectionDown)
+        press(Key.DirectionRight)
         button("Ask me later").assertIsFocused()
-        press(Key.DirectionUp)
+        press(Key.DirectionLeft)
         button("Download while playing").assertIsFocused()
+        press(Key.DirectionUp)
+        button("Stream").assertIsFocused()
         assertEquals("nothing is answered by moving", emptyList<String>(), answers)
     }
 
@@ -169,7 +171,7 @@ class StoragePopupTvFocusTest {
         migration()
         press(Key.DirectionDown)
         press(Key.DirectionCenter)
-        press(Key.DirectionDown)
+        press(Key.DirectionRight)
         press(Key.DirectionCenter)
         assertEquals(listOf("keep", "later"), answers)
     }
@@ -191,15 +193,21 @@ class StoragePopupTvFocusTest {
     }
 
     @Test
-    fun `the size popup starts on Clean up and Down walks Switch, Not now and Don't ask again`() {
+    fun `the size popup walks Clean up, Switch, then the quiet row Not now and Don't ask again left to right`() {
         size()
         button("Clean up").assertIsFocused()
         press(Key.DirectionDown)
         button("Switch to Stream").assertIsFocused()
         press(Key.DirectionDown)
         button("Not now").assertIsFocused()
-        press(Key.DirectionDown)
+        press(Key.DirectionRight)
         button("Don't ask again").assertIsFocused()
+        press(Key.DirectionLeft)
+        button("Not now").assertIsFocused()
+        press(Key.DirectionUp)
+        button("Switch to Stream").assertIsFocused()
+        press(Key.DirectionDown)
+        press(Key.DirectionRight)
         press(Key.DirectionCenter)
         assertEquals(listOf("never"), answers)
     }
