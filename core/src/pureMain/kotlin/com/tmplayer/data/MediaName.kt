@@ -166,7 +166,10 @@ object MediaName {
      * agrees. A title in another script is left as its key, accents folded.
      */
     fun spellingKey(title: String): String {
-        val key = SeriesShelf.foldAccents(SeriesShelf.keyOf(title))
+        val spoken = SeriesShelf.foldAccents(SeriesShelf.keyOf(title))
+        // "Castle of the Undersea" and "Castle of Undersea", "Pride and Prejudice" and "Pride & Prejudice"
+        // (the "&" is no word of the key) are one title; a title that is only such words keeps them.
+        val key = spoken.split(' ').filter { it !in SPELLING_DROPPED }.joinToString(" ").ifEmpty { spoken }
         // Only a plain Latin title is folded; any other script (or a letter past Latin) is left.
         if (key.any { it !in 'a'..'z' && it !in '0'..'9' && it != ' ' }) return key
         // A short title is as it is read: the fold would make "Bad" and "Pad", "Thor" and "Tor" one.
@@ -1015,7 +1018,8 @@ object MediaName {
             // "Clips4u", "Mob"). A plain word ("Fall", "Unidentified") is the title's.
             val coined = channelPair || (words.size > 1 && looksCoined(words[1]))
             val room = if (channelPair) 2 else maxOf(1, marker - 1)
-            val rest = words.drop(if (language) 1 else minOf(if (coined) 2 else 1, room))
+            val firstTitleWord = if (language) 1 else minOf(if (coined) 2 else 1, room)
+            val rest = words.drop(if (language) 1 else lowercaseHandleEnd(words, firstTitleWord, marker))
             return if (rest.isNotEmpty()) " " + rest.joinToString(" ") else " "
         }
         if (words.size < 2) return " "
@@ -1024,6 +1028,23 @@ object MediaName {
         val channelWord = words.size > 2 && words[1].lowercase() in CHANNEL_WORDS
         return " " + words.drop(if (channelWord) 2 else 1).joinToString(" ") + " "
     }
+
+    /**
+     * Where a handle written in lower case words ends: "@sillunu_oru_movies_Extra_Ordinary_Man_2023" is
+     * the handle "sillunu_oru_movies" and the title "Extra Ordinary Man". From [from], the all lower
+     * case words that stand right before a Capitalised (or digit led) word before the [marker] belong
+     * to the handle, bar the words a title opens with ("the", "de"). With no capital to anchor on
+     * ("@chan_some_movie_2020") or with nothing left before the year, [from] is kept.
+     */
+    private fun lowercaseHandleEnd(words: List<String>, from: Int, marker: Int): Int {
+        var end = from
+        while (end < marker && isLowercaseWord(words[end]) && words[end].lowercase() !in TITLE_OPENERS) end++
+        if (end == from || end >= marker) return from
+        val anchor = words[end].first()
+        return if (anchor.isUpperCase() || anchor.isDigit()) end else from
+    }
+
+    private fun isLowercaseWord(word: String): Boolean = word.any { it.isLetter() } && word.all { it.isLetter() && !it.isUpperCase() }
 
     /** A word channels coin for themselves: a capital inside it ("LinkZz"), a digit ("Clips4u") or all capitals ("TG"). */
     private fun looksCoined(word: String): Boolean =
@@ -1278,6 +1299,12 @@ object MediaName {
 
     /** An uploader's Telegram handle, wherever in the name they put it. "@CC" is one. */
     private val HANDLE = Regex("""@[\p{L}\p{M}\p{N}_]{2,}""")
+
+    /** Words a spelling key leaves out, as a title is written with or without them. */
+    private val SPELLING_DROPPED = setOf("the", "and")
+
+    /** Words a title opens with, which a lower case handle never takes along. */
+    private val TITLE_OPENERS = setOf("the", "a", "an", "of", "and", "in", "on", "to", "de", "la", "le", "el", "il", "un", "une", "das", "der", "die")
 
     /**
      * The second words of a channel's handle ("@CC_MAL_...", "@cinema_company_..."), lower case.
