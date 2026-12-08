@@ -99,7 +99,7 @@ class PlayerSponsorTest {
                 scope = CoroutineScope(SupervisorJob() + Dispatchers.Default),
                 wire = false,
             )
-            sponsor.host.way = SponsorWay.Coffee
+            sponsor.host.way = SponsorWay.Coffee()
             sponsor.host.kidsLock = false
             sponsor.host.pinProfile = false
             sponsor.host.gatesRead = true
@@ -215,7 +215,7 @@ class PlayerSponsorTest {
         // Play before its prices: nothing to offer.
         sponsor.host.way = null
         assertFalse(offer())
-        sponsor.host.way = SponsorWay.Coffee
+        sponsor.host.way = SponsorWay.Coffee()
         SupportReminder.asking = false
         assertFalse(offer())
         SupportReminder.asking = true

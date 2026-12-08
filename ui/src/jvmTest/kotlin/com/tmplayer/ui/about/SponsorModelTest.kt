@@ -25,7 +25,7 @@ class SponsorModelTest {
     @Test
     fun `the build's gates pick the way, and Play without a price shows no ask`() {
         assertTrue(SponsorWays.of(links = true, india = true, steps = emptyList(), s = s) is SponsorWay.Upi)
-        assertEquals(SponsorWay.Coffee, SponsorWays.of(links = true, india = false, steps = emptyList(), s = s))
+        assertEquals(SponsorWay.Coffee(SponsorWays.dollars(s)), SponsorWays.of(links = true, india = false, steps = emptyList(), s = s))
         // The Play build never links out, whatever the store says or where the device is.
         assertTrue(SponsorWays.of(links = false, india = true, steps = prices, s = s) is SponsorWay.Play)
         assertTrue(SponsorWays.of(links = false, india = false, steps = prices, s = s) is SponsorWay.Play)
@@ -41,7 +41,7 @@ class SponsorModelTest {
         assertEquals("₹99", notches[2].label)
         assertEquals(s.supportSliderValueSuggested(99), notches[2].spoken)
         assertEquals(s.supportSliderValue(199), notches[3].spoken)
-        assertEquals(s.supportSliderZero, notches[0].spoken)
+        assertEquals(s.supportSliderZeroSpoken, notches[0].spoken)
         assertTrue(notches.all { it.offered && it.productId == null })
     }
 
@@ -68,6 +68,63 @@ class SponsorModelTest {
         assertEquals(3, SponsorSlider.defaultIndex(noDefault))
         assertEquals(0, SponsorSlider.defaultIndex(SponsorWays.play(emptyList(), s)))
         assertEquals(0, SponsorSlider.defaultIndex(emptyList()))
+    }
+
+    @Test
+    fun `dollar notches outside India are 0 1 3 5 10 and read as dollars`() {
+        val notches = SponsorWays.dollars(s)
+        assertEquals(listOf(0, 1, 3, 5, 10), notches.map { it.amount })
+        assertEquals(listOf("$0", "$1", "$3", "$5", "$10"), notches.map { it.label })
+        assertEquals(s.supportSliderValueDollars(5), notches[3].spoken)
+        assertEquals(s.supportSliderZeroSpoken, notches[0].spoken)
+        assertTrue(notches.all { it.offered && it.productId == null })
+        assertEquals(notches, (SponsorWays.of(links = true, india = false, steps = emptyList(), s = s) as SponsorWay.Coffee).notches)
+    }
+
+    @Test
+    fun `the full screen ask starts on the second notch in every region, never on 0`() {
+        // Rupees where UPI is the way, dollars otherwise: the second notch, not the suggested third.
+        assertEquals(1, SponsorSlider.gentleIndex(SponsorWays.rupees(s)))
+        assertEquals(49, SponsorWays.rupees(s)[1].amount)
+        assertEquals(1, SponsorSlider.gentleIndex(SponsorWays.dollars(s)))
+        // Play: the first tier the store prices, at its own price.
+        assertEquals(1, SponsorSlider.gentleIndex(SponsorWays.play(prices, s)))
+        val onlyThird = SponsorWays.play(listOf(SupporterStep("supporter_199", "$3")), s)
+        assertEquals(3, SponsorSlider.gentleIndex(onlyThird))
+        // Nothing priced or nothing at all: 0 (the host shows no ask then).
+        assertEquals(0, SponsorSlider.gentleIndex(SponsorWays.play(emptyList(), s)))
+        assertEquals(0, SponsorSlider.gentleIndex(emptyList()))
+    }
+
+    @Test
+    fun `the Play notches are the store's tiers exactly, one per product in slider order`() {
+        val notches = SponsorWays.play(prices, s)
+        assertEquals(SupporterBilling.STEPS.size + 1, notches.size)
+        SupporterBilling.STEPS.forEachIndexed { i, id ->
+            assertEquals(id, notches[i + 1].productId)
+            assertEquals(prices[i].price, notches[i + 1].label)
+        }
+        // Sponsor at a tier: its own button text carries the store's price.
+        assertEquals(s.supportSponsorAmount(prices[0].price.orEmpty()), SponsorCopy.sponsor(s, notches[1]))
+    }
+
+    @Test
+    fun `at 0 the button continues and says so to a screen reader, at any other notch it sponsors`() {
+        val notches = SponsorWays.rupees(s)
+        assertEquals(s.supportSheetContinue, SponsorCopy.sponsor(s, notches[0]))
+        assertEquals("Continue", SponsorCopy.sponsor(s, notches[0]))
+        assertEquals("Sponsor ₹49", SponsorCopy.sponsor(s, notches[1]))
+        assertEquals("Nothing for now. Continue without sponsoring.", notches[0].spoken)
+        assertEquals("Sponsor $5", SponsorCopy.sponsor(s, SponsorWays.dollars(s)[3]))
+    }
+
+    @Test
+    fun `Back from the full screen list returns to the slider, from the slider it leaves`() {
+        assertEquals(SponsorStep.Amount, SponsorStep.Ways.back(page = true))
+        assertEquals(SponsorStep.Intro, SponsorStep.Ways.back())
+        assertNull(SponsorStep.Amount.back(page = true))
+        assertNull(SponsorStep.Intro.back())
+        assertEquals(SponsorStep.Ways, SponsorStep.Upi.back(page = true))
     }
 
     @Test

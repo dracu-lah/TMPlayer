@@ -64,7 +64,7 @@ class SponsorLinksTest {
         assertEquals(About.COFFEE, SponsorLinks.coffee(links = true))
         assertEquals(About.SPONSORS, SponsorLinks.github(links = true))
         assertTrue(SponsorWays.of(links = true, india = true, steps = emptyList(), s = s) is SponsorWay.Upi)
-        assertEquals(SponsorWay.Coffee, SponsorWays.of(links = true, india = false, steps = emptyList(), s = s))
+        assertEquals(SponsorWay.Coffee(SponsorWays.dollars(s)), SponsorWays.of(links = true, india = false, steps = emptyList(), s = s))
     }
 
     @Test

@@ -63,7 +63,7 @@ class SponsorHostTest {
         host.kidsLock = false
         host.pinProfile = false
         host.gatesRead = true
-        host.way = SponsorWay.Coffee
+        host.way = SponsorWay.Coffee()
     }
 
     /** Ten days of use and a video watched to the end: every place's threshold but the download's. */
@@ -97,7 +97,7 @@ class SponsorHostTest {
 
     @Test
     fun nothingPaysBeforeTheGatesAreRead() {
-        host.way = SponsorWay.Coffee
+        host.way = SponsorWay.Coffee()
         assertFalse(host.available)
         host.openFromSettings()
         assertNull(host.ask)
@@ -213,6 +213,94 @@ class SponsorHostTest {
     }
 
     @Test
+    fun onlyTheAsksThatComeUpByThemselvesAreFullScreenAndNotTheFinishedVideoOnes() {
+        val full = SponsorPlace.entries.filter { it.fullScreen }.toSet()
+        assertEquals(setOf(SponsorPlace.Setup, SponsorPlace.Notification, SponsorPlace.Update), full)
+        open()
+        realUse()
+        // After a finished video the small prompt stays: the sheet, its Intro, its Maybe later.
+        assertTrue(runBlocking { host.prompt(SponsorPlace.FinishedVideo) })
+        assertFalse(host.ask?.page ?: true)
+        assertEquals(com.tmplayer.ui.about.SponsorStep.Intro, host.ask?.step)
+        host.dismiss()
+        // Settings and About, and a card the person pressed, keep the sheet they asked for.
+        host.openFromSettings()
+        assertFalse(host.ask?.page ?: true)
+        host.dismiss()
+        host.open(SponsorPlace.Home)
+        assertFalse(host.ask?.page ?: true)
+        host.dismiss()
+        // The reminder's notification and the update's ask are the page: no close, the slider first.
+        host.open(SponsorPlace.Notification)
+        assertEquals(true, host.ask?.page)
+        assertEquals(com.tmplayer.ui.about.SponsorStep.Amount, host.ask?.step)
+        host.dismiss()
+        SupportReminder.resetSession()
+        clock += 8 * DAY
+        assertTrue(runBlocking { host.prompt(SponsorPlace.Update) })
+        assertEquals(true, host.ask?.page)
+    }
+
+    @Test
+    fun theFullScreenAskKeepsItsAmountAndBackWalksTheListBackToTheSliderThenIsContinue() {
+        open()
+        runBlocking { store.noteSupportFirstSeen(NOW) }
+        assertTrue(runBlocking { host.showFirstRun() })
+        assertEquals(SponsorAsk.UNPICKED, host.ask?.index)
+        host.pick(3)
+        host.go(com.tmplayer.ui.about.SponsorStep.Ways)
+        assertEquals(3, host.ask?.index)
+        // Back from the list returns to the slider with the amount kept; nothing was declined.
+        assertTrue(host.back())
+        assertEquals(com.tmplayer.ui.about.SponsorStep.Amount, host.ask?.step)
+        assertEquals(3, host.ask?.index)
+        assertEquals(0, counters().snoozeStep)
+        // Back from the slider (system, remote) is Continue: the page goes, the ladder moves on.
+        assertFalse(host.back())
+        host.backOrPutOff()
+        settle()
+        assertNull(host.ask)
+        assertEquals(1, counters().snoozeStep)
+    }
+
+    @Test
+    fun aPersonAtZeroOnEveryAskClimbsTheWholeLadderThenIsLeftAlone() {
+        open()
+        runBlocking { store.noteSupportFirstSeen(NOW - 10 * DAY) }
+        runBlocking { store.noteSupportCompleted("1_1", NOW - DAY) }
+        val days = mutableListOf<Int?>()
+        for (rung in 1..3) {
+            SupportReminder.resetSession()
+            clock += 31 * DAY
+            assertTrue("ask $rung comes up", runBlocking { host.prompt(SponsorPlace.Update) })
+            assertEquals(true, host.ask?.page)
+            // Continue at the slider's 0 is putOff.
+            host.putOff()
+            settle()
+            assertNull(host.ask)
+            days += declines.last().days
+        }
+        assertEquals(listOf<Int?>(7, 14, 30), days)
+        SupportReminder.resetSession()
+        clock += 400 * DAY
+        assertFalse("the ladder is done: no page, ever", runBlocking { host.prompt(SponsorPlace.Update) })
+        assertFalse(runBlocking { host.prompt(SponsorPlace.Notification) })
+        // Settings stays.
+        host.openFromSettings()
+        assertEquals(SponsorPlace.Settings, host.ask?.place)
+    }
+
+    @Test
+    fun anExistingSupporterIsNeverShownAFullScreenAsk() {
+        open()
+        realUse()
+        runBlocking { store.markSupporter(NOW) }
+        assertFalse(runBlocking { host.prompt(SponsorPlace.Update) })
+        assertFalse(runBlocking { host.showFirstRun() })
+        assertNull(host.ask)
+    }
+
+    @Test
     fun theFirstRunPageOnlyMovesTheFirstAskToDayThree() {
         open()
         runBlocking { store.noteSupportFirstSeen(NOW) }
@@ -277,7 +365,7 @@ class SponsorHostTest {
         assertFalse(runBlocking { host.showFirstRun() })
         // Asking off (the switch every ask obeys).
         host.pinProfile = false
-        host.way = SponsorWay.Coffee
+        host.way = SponsorWay.Coffee()
         SupportReminder.asking = false
         assertFalse(runBlocking { host.showFirstRun() })
         SupportReminder.asking = true

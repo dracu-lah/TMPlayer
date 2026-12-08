@@ -7,6 +7,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.assertIsFocused
+import androidx.compose.ui.test.assertTextEquals
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performKeyInput
@@ -134,10 +135,35 @@ class DesktopSponsorTest {
     }
 
     @Test
+    fun `a reminder is a full screen page with no Maybe later, the arrows step the slider, Enter sponsors, Esc continues`() = runComposeUiTest {
+        Locale.setDefault(Locale.forLanguageTag("en-IN"))
+        showShell()
+        host.open(SponsorPlace.Notification)
+        waitForIdle()
+        waitUntil(timeoutMillis = 2_000) { runCatching { onNodeWithTag(SponsorTags.SLIDER).assertIsFocused() }.isSuccess }
+        assertEquals(true, host.ask?.page)
+        onNodeWithTag(SponsorTags.REMIND).assertDoesNotExist()
+        onNodeWithTag(SponsorTags.CLOSE).assertDoesNotExist()
+        onNodeWithTag(SponsorTags.SPONSOR).assertTextEquals("Sponsor ₹49")
+        onNodeWithTag(SponsorTags.SLIDER).performKeyInput { pressKey(Key.DirectionRight) }
+        waitForIdle()
+        onNodeWithTag(SponsorTags.SPONSOR).assertTextEquals("Sponsor ₹99")
+        onNodeWithTag(SponsorTags.SLIDER).performKeyInput { pressKey(Key.DirectionDown) }
+        waitUntil(timeoutMillis = 2_000) { runCatching { onNodeWithTag(SponsorTags.SPONSOR).assertIsFocused() }.isSuccess }
+        onNodeWithTag(SponsorTags.SPONSOR).performKeyInput { pressKey(Key.Enter) }
+        waitForIdle()
+        onNodeWithTag(SponsorTags.WAYS).assertExists()
+        // Esc leaves like Continue: the ask is gone and the ladder moved on.
+        onNodeWithTag(SponsorTags.WAYS).performKeyInput { pressKey(Key.Escape) }
+        waitForIdle()
+        assertNull(host.ask)
+    }
+
+    @Test
     fun `outside India the list has Buy Me a Coffee and GitHub Sponsors, no UPI and no slider`() = runComposeUiTest {
         Locale.setDefault(Locale.forLanguageTag("en-GB"))
         showShell()
-        assertEquals(SponsorWay.Coffee, host.way)
+        assertTrue(host.way is SponsorWay.Coffee)
         host.openFromSettings()
         waitForIdle()
         onNodeWithTag(SponsorTags.SPONSOR).performClick()

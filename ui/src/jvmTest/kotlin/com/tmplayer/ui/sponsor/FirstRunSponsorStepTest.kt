@@ -62,7 +62,7 @@ class FirstRunSponsorStepTest {
         host.kidsLock = false
         host.pinProfile = false
         host.gatesRead = true
-        host.way = SponsorWay.Coffee
+        host.way = SponsorWay.Coffee()
     }
 
     private fun pending() = runBlocking { store.setupPending.first() }

@@ -168,7 +168,7 @@ class SponsorGalleryShots {
         when (page) {
             Page.Intro -> Sheet(upi, SponsorStep.Intro, sponsor, form)
             Page.WaysUpi -> Sheet(upi, SponsorStep.Ways, sponsor, form)
-            Page.WaysCoffee -> Sheet(SponsorWay.Coffee, SponsorStep.Ways, sponsor, form)
+            Page.WaysCoffee -> Sheet(SponsorWay.Coffee(), SponsorStep.Ways, sponsor, form)
             Page.WaysPlay -> Sheet(play, SponsorStep.Ways, sponsor, form)
             Page.Upi -> Sheet(upi, SponsorStep.Upi, sponsor, form)
             Page.Play -> Sheet(play, SponsorStep.Play, sponsor, form)

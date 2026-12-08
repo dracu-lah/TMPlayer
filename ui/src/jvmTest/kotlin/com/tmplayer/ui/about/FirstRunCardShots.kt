@@ -28,11 +28,12 @@ import org.junit.Test
 import java.io.File
 
 /**
- * The first run's sponsor card ([SponsorPage]) per form factor: a phone 393 dp wide in dark and light,
- * at twice the font and right to left; a tablet; a television 960 x 540 dp at 2x; a desktop 1280
- * window. The intro, the list of ways for each build, and the amount step. Each picture must have
- * drawn something and fill its window (the page covers it all); with WRITE_SHOTS=1 it is written to
- * design/first-run/ as a WebP at quality 88 (docs/agents/screenshots.md), for the gallery page there.
+ * The full screen sponsor ask ([SponsorPage]: the first run's card and the reminder ladder's asks) per
+ * form factor: a phone 393 dp wide in dark and light, at twice the font and right to left; a tablet;
+ * a television 960 x 540 dp and 640 x 360 dp at 2x; a desktop 1280 window. The slider at its start, at
+ * 0 ("Continue"), at the top, on Play, in dollars, and the list of ways. Each picture must have drawn
+ * something; with WRITE_SHOTS=1 it is written to design/first-run/ and design/sponsor/ as a WebP at
+ * quality 88 (docs/agents/screenshots.md), for the gallery pages there.
  */
 class FirstRunCardShots {
 
@@ -61,6 +62,7 @@ class FirstRunCardShots {
         Form("phone-rtl", 393, 851, 2f, DeviceForm.Phone, rtl = true),
         Form("tablet", 800, 1280, 1.5f, DeviceForm.Phone),
         Form("tv-1080p", 960, 540, 2f, DeviceForm.Tv),
+        Form("tv-720p", 640, 360, 2f, DeviceForm.Tv),
         Form("desktop-1280", 1280, 800, 1f, DeviceForm.Desktop),
     )
 
@@ -69,11 +71,17 @@ class FirstRunCardShots {
         SponsorWays.play(SupporterBilling.STEPS.mapIndexed { i, id -> SupporterStep(id, listOf("$0.99", "$1.99", "$2.99", "$5.99")[i]) }, s),
     )
 
-    private enum class Page(val stem: String, val step: SponsorStep) {
-        Intro("card-intro", SponsorStep.Intro),
-        WaysUpi("card-ways-upi", SponsorStep.Ways),
-        WaysPlay("card-ways-play", SponsorStep.Ways),
-        Upi("card-upi", SponsorStep.Upi),
+    private val coffee = SponsorWay.Coffee(SponsorWays.dollars(s))
+
+    /** The page's pictures: the slider at its start, at 0, at the top, on Play, in dollars, and the list of ways. */
+    private enum class Page(val stem: String, val step: SponsorStep, val index: Int = -1) {
+        Ask("page-ask", SponsorStep.Amount),
+        AskZero("page-ask-zero", SponsorStep.Amount, index = 0),
+        AskTop("page-ask-top", SponsorStep.Amount, index = 4),
+        AskPlay("page-ask-play", SponsorStep.Amount),
+        AskDollars("page-ask-dollars", SponsorStep.Amount),
+        WaysUpi("page-ways-upi", SponsorStep.Ways, index = 1),
+        WaysCoffee("page-ways-coffee", SponsorStep.Ways, index = 1),
     }
 
     @Test
@@ -86,10 +94,13 @@ class FirstRunCardShots {
                 val share = shareNotBackground(image)
                 assertTrue("${form.name} ${page.name}: drew ${"%.3f".format(share)} of the picture", share > 0.02f)
                 if (System.getenv("WRITE_SHOTS") == "1") {
-                    val out = File("../design/first-run/${page.stem}-${form.name}.webp")
-                    out.parentFile.mkdirs()
                     val data = image.encodeToData(EncodedImageFormat.WEBP, 88) ?: error("WebP encoding failed")
-                    out.writeBytes(data.bytes)
+                    // The first run's gallery and the sponsor gallery list the same page.
+                    for (folder in listOf("first-run", "sponsor")) {
+                        val out = File("../design/$folder/${page.stem}-${form.name}.webp")
+                        out.parentFile.mkdirs()
+                        out.writeBytes(data.bytes)
+                    }
                 }
             }
         }
@@ -105,13 +116,18 @@ class FirstRunCardShots {
                 ) {
                     val art = remember { clay("13-sponsor") }
                     SponsorPage(
-                        way = if (page == Page.WaysPlay) play else upi,
+                        way = when (page) {
+                            Page.AskPlay -> play
+                            Page.AskDollars, Page.WaysCoffee -> coffee
+                            else -> upi
+                        },
                         step = page.step,
                         onStep = {},
                         onSponsor = {},
                         onCoffee = {},
-                        onClose = {},
+                        onContinue = {},
                         onBack = {},
+                        index = page.index,
                         art = art,
                         form = form.form,
                     )

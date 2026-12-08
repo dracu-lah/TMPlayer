@@ -18,6 +18,7 @@ import androidx.compose.ui.input.key.type
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.assertIsFocused
+import androidx.compose.ui.test.assertTextEquals
 import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onNodeWithTag
@@ -132,6 +133,53 @@ class SponsorTvTest {
         rule.waitUntil(5_000) { host.ask?.place == SponsorPlace.Settings }
         assertNull(host.scan)
         focused(SponsorTags.SLIDER)
+    }
+
+    @Test
+    fun theFullScreenAskPutsTheRemoteOnTheSliderAndPaysTheAmountPickedWithNoSecondSlider() {
+        rule.setContent { TMPlayerTheme { SponsorLayer(host, tv = true) } }
+        // The reminder's notification: the full screen page, no Maybe later, the slider first.
+        host.open(SponsorPlace.Notification)
+        focused(SponsorTags.SLIDER)
+        rule.onNodeWithTag(SponsorTags.REMIND).assertDoesNotExist()
+        rule.onNodeWithTag(SponsorTags.SPONSOR).assertTextEquals("Sponsor ₹49")
+        key(SponsorTags.SLIDER, Key.DirectionRight)
+        rule.onNodeWithTag(SponsorTags.SPONSOR).assertTextEquals("Sponsor ₹99")
+        key(SponsorTags.SLIDER, Key.DirectionDown)
+        focused(SponsorTags.SPONSOR)
+        key(SponsorTags.SPONSOR, Key.DirectionCenter)
+        // India has several ways: the list, and no slider again.
+        focused(SponsorTags.WAY_UPI)
+        rule.onNodeWithTag(SponsorTags.SLIDER).assertDoesNotExist()
+        key(SponsorTags.WAY_UPI, Key.DirectionCenter)
+        rule.waitUntil(5_000) { host.scan != null }
+        assertEquals("₹99", host.scan?.label)
+        assertTrue(host.scan?.link.orEmpty().contains("am=99.00"))
+        focused(SponsorTags.SCAN_DONE)
+        key(SponsorTags.SCAN_DONE, Key.DirectionDown)
+        key(SponsorTags.SCAN_BACK, Key.DirectionCenter)
+        // Back from the code returns to the list, the page still the same ask.
+        rule.waitUntil(5_000) { host.ask?.place == SponsorPlace.Notification }
+        assertEquals(true, host.ask?.page)
+        focused(SponsorTags.WAY_UPI)
+    }
+
+    @Test
+    fun theFullScreenAskContinuesAtZeroAndBackIsTheSame() {
+        rule.setContent { TMPlayerTheme { SponsorLayer(host, tv = true) } }
+        host.open(SponsorPlace.Notification)
+        focused(SponsorTags.SLIDER)
+        key(SponsorTags.SLIDER, Key.DirectionLeft)
+        rule.onNodeWithTag(SponsorTags.SPONSOR).assertTextEquals("Continue")
+        key(SponsorTags.SLIDER, Key.DirectionDown)
+        focused(SponsorTags.SPONSOR)
+        key(SponsorTags.SPONSOR, Key.DirectionCenter)
+        rule.waitUntil(5_000) { host.ask == null }
+        // Again: the remote's Back from the slider leaves exactly the same way.
+        host.open(SponsorPlace.Update)
+        focused(SponsorTags.SLIDER)
+        rule.runOnIdle { rule.activity.onBackPressedDispatcher.onBackPressed() }
+        rule.waitUntil(5_000) { host.ask == null }
     }
 
     @Test

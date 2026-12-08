@@ -57,7 +57,7 @@ class SponsorSurfacesTest {
         SupportReminder.notify = true
         store = SettingsStore(SettingsStore.openDataStore(File(folder.root, "prefs/${SettingsStore.FILE_NAME}")))
         host = SponsorHost(store, CoroutineScope(SupervisorJob() + Dispatchers.Default))
-        host.way = SponsorWay.Coffee
+        host.way = SponsorWay.Coffee()
         host.kidsLock = false
         host.pinProfile = false
         host.gatesRead = true

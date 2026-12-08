@@ -167,7 +167,7 @@ class SponsorSheetTest {
             onNodeWithTag(SponsorTags.WAY_PLAY).assertDoesNotExist()
         }
         runComposeUiTest {
-            show { Sheet(SponsorWay.Coffee, Calls()) }
+            show { Sheet(SponsorWay.Coffee(), Calls()) }
             openWays()
             onNodeWithTag(SponsorTags.WAY_UPI).assertDoesNotExist()
             onNodeWithTag(SponsorTags.COFFEE).assertExists()
@@ -265,7 +265,7 @@ class SponsorSheetTest {
 
     @Test
     fun `outside India there is no slider anywhere, no rupee, and the list has Buy Me a Coffee first`() = runComposeUiTest {
-        show { Sheet(SponsorWay.Coffee, Calls()) }
+        show { Sheet(SponsorWay.Coffee(), Calls()) }
         openWays()
         onNodeWithTag(SponsorTags.SLIDER).assertDoesNotExist()
         onNodeWithTag(SponsorTags.COFFEE).assertExists()
