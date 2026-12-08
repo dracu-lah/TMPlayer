@@ -107,8 +107,8 @@ class ResumeSyncRowsTest {
         show(tv = false)
         reveal(hasText(SWITCH))
         // The privacy line is the switch's words, so nobody has to open anything to know what goes where.
-        reveal(hasText("keeps your places, watched marks and favourites", substring = true))
-        rule.onNodeWithText("keeps your places, watched marks and favourites", substring = true).assertExists()
+        reveal(hasText("Progress, Watch later and favourites stay on this device", substring = true))
+        rule.onNodeWithText("Progress, Watch later and favourites stay on this device", substring = true).assertExists()
         rule.onAllNodesWithText("Sync now").assertCountEquals(0)
 
         rule.onNode(hasText(SWITCH) and hasClickAction()).performClick()
