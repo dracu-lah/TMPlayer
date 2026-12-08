@@ -10,7 +10,10 @@ import java.nio.ByteBuffer
  * for the player's code as upstream wrote it.
  */
 interface MediaCodecAdapter {
-    class Configuration(val codecInfo: MediaCodecInfo, val format: Format)
+    class Configuration(val codecInfo: MediaCodecInfo, val format: Format) {
+        /** What the codec is configured with, Android's; nothing is configured on iOS, so it starts empty. */
+        val mediaFormat: android.media.MediaFormat = android.media.MediaFormat()
+    }
 
     fun interface Factory {
         fun createAdapter(configuration: Configuration): MediaCodecAdapter
@@ -27,6 +30,9 @@ interface MediaCodecAdapter {
     fun <E : Exception> useBuffer(runnable: ThrowingRunnable<E>) = runnable.run()
 
     fun registerOnBufferAvailableListener(listener: OnBufferAvailableListener): Boolean = false
+
+    /** What the codec puts out, Android's; nothing decodes here, so it is empty. */
+    fun getOutputFormat(): android.media.MediaFormat = android.media.MediaFormat()
 
     fun flush()
 

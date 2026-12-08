@@ -182,7 +182,10 @@ open class Thread(private val target: Runnable? = null, var name: String = "Thre
             }
         }
 
-        fun currentThread(): Thread = Thread(null, NSThread.currentThread.name ?: "Thread")
+        /** The UI thread's one object, so `thread === Looper.getMainLooper().thread` holds on it (SafeMode's crash handler). */
+        val main: Thread by lazy { Thread(null, "main") }
+
+        fun currentThread(): Thread = if (NSThread.isMainThread) main else Thread(null, NSThread.currentThread.name ?: "Thread")
 
         fun interrupted(): Boolean = false
     }
@@ -235,6 +238,18 @@ object Character {
     fun isDigit(c: Char): Boolean = c.isDigit()
     fun isLetterOrDigit(c: Char): Boolean = c.isLetterOrDigit()
     fun isWhitespace(c: Char): Boolean = c.isWhitespace()
+    fun isWhitespace(codePoint: Int): Boolean = codePoint <= 0xFFFF && isWhitespace(codePoint.toChar())
+    fun isISOControl(codePoint: Int): Boolean = codePoint in 0..0x1F || codePoint in 0x7F..0x9F
+    fun isSpaceChar(codePoint: Int): Boolean = codePoint <= 0xFFFF && when (codePoint.toChar().category) {
+        CharCategory.SPACE_SEPARATOR, CharCategory.LINE_SEPARATOR, CharCategory.PARAGRAPH_SEPARATOR -> true
+        else -> false
+    }
+
+    /** Java's general category number: only [FORMAT] (the invisible format characters) is told apart, every other character answers 0. */
+    fun getType(codePoint: Int): Int =
+        if (codePoint <= 0xFFFF && codePoint.toChar().category == CharCategory.FORMAT) FORMAT.toInt() else 0
+
+    const val FORMAT: Byte = 16
     fun toCodePoint(high: Char, low: Char): Int = ((high.code - 0xD800) shl 10) + (low.code - 0xDC00) + 0x10000
 
     fun toChars(codePoint: Int): CharArray =

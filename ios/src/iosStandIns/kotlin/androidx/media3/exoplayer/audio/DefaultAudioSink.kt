@@ -5,6 +5,11 @@ package androidx.media3.exoplayer.audio
 
 /** Where decoded sound goes, Media3's; on iOS the engine's, so only its processors matter here. */
 interface AudioSink {
+    /** The speed and pitch the sink plays at, Media3's; the engine plays the sound on iOS, so only what was set is kept. */
+    fun setPlaybackParameters(playbackParameters: androidx.media3.common.PlaybackParameters) {}
+
+    fun getPlaybackParameters(): androidx.media3.common.PlaybackParameters = androidx.media3.common.PlaybackParameters.DEFAULT
+
     /** What an audio track was opened with, Media3's: the encoding says PCM or a bitstream. */
     class AudioTrackConfig(
         val encoding: Int,
@@ -25,6 +30,13 @@ interface AudioSink {
         val isRecoverable: Boolean,
         cause: Exception?,
     ) : Exception("AudioTrack init failed $audioTrackState Config($sampleRate, $channelConfig, $bufferSize)" + if (isRecoverable) " (recoverable)" else "", cause)
+}
+
+/** Media3's sink that hands every call to another, for a wrapper that watches one ([com.tmplayer.player.SpeedCheckedAudioSink]). */
+open class ForwardingAudioSink(private val sink: AudioSink) : AudioSink {
+    override fun setPlaybackParameters(playbackParameters: androidx.media3.common.PlaybackParameters) = sink.setPlaybackParameters(playbackParameters)
+
+    override fun getPlaybackParameters(): androidx.media3.common.PlaybackParameters = sink.getPlaybackParameters()
 }
 
 /** What an audio renderer reports, Media3's: every call has an empty default. */

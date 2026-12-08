@@ -81,6 +81,21 @@ a metered connection never reach Swift.
 Media3 stand-ins (`ios/src/iosStandIns/kotlin/androidx/media3`), whose `ExoPlayer` plays on the app's
 video engine (`ios/src/iosMain/kotlin/com/tmplayer/ios/media3/EngineExoPlayer.kt`).
 
+#### When the player copy breaks
+
+The copy is a list of file names in `ios/build.gradle.kts` (`androidPlayerForIos`), so a new file in
+`app/src/main/java/com/tmplayer/player` that `PlayerActivity` or a copied neighbour names is
+"Unresolved reference" on iOS until it is on that list. Fix it in this order: add the file to the
+list; if it needs an Android or Media3 API no stand-in has, add the stand-in (`ui/src/iosStandIns`
+for `android.*`, `ios/src/iosStandIns/kotlin/androidx/media3` for Media3, then run
+`python3 ios/src/iosStandIns/generate-getters.py`); if the file is only for Android (libVLC, the
+system MediaPlayer, a Media3 extractor), leave it out and give the same names an iOS version
+(`ios/src/iosMain/.../player/BackendEngineOnIos.kt`, `PlayerBackendsOnIos.kt`, and
+`ios/src/iosStandIns/.../player/WebVttStandIns.kt`). A new package needs its JVM defaults: add it to
+`core/src/iosStandIns/generate-defaults.sh` and run it. Check on Linux with the command in
+`scripts/ci-local.sh` (`g_ios`); the same applies to a new file under `ui/` or `data/` that the
+screens copy (`androidScreensForIos`, which also copies the `noplay` flavour's providers).
+
 ### Player: libmpv through MPVKit
 
 Two engines behind one interface (`iosApp/TMPlayer/Player/Engines`, `ChoosingEngine.swift`):

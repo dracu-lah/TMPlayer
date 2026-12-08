@@ -18,6 +18,12 @@ abstract class ViewGroup(context: Context?, attrs: AttributeSet?, defStyleAttr: 
     private var touchTarget: View? = null
     private var disallowIntercept = false
 
+    /** Whether the children or this group take focus first, Android's; only kept on iOS, where no key reaches a View. */
+    var descendantFocusability: Int = FOCUS_BEFORE_DESCENDANTS
+
+    /** The view the focus moves to from [focused] in [direction]: none here. A group answers none to hold the focus in. */
+    open fun focusSearch(focused: View?, direction: Int): View? = null
+
     val childCount: Int get() = children.size
 
     /** Java's platform type: non-null to Kotlin, null passed through past the end, as Android's. */
@@ -325,6 +331,10 @@ abstract class ViewGroup(context: Context?, attrs: AttributeSet?, defStyleAttr: 
     }
 
     companion object {
+        const val FOCUS_BEFORE_DESCENDANTS = 0x20000
+        const val FOCUS_AFTER_DESCENDANTS = 0x40000
+        const val FOCUS_BLOCK_DESCENDANTS = 0x60000
+
         /** Android's spec for a child from its parent's spec, the room taken, and what the child asks for. */
         fun getChildMeasureSpec(spec: Int, padding: Int, childDimension: Int): Int {
             val specMode = MeasureSpec.getMode(spec)

@@ -77,6 +77,9 @@ open class View(context: Context?, attrs: AttributeSet?, @Suppress("UNUSED_PARAM
     /** Accessibility actions' labels by Android's action id, from ViewCompat.replaceAccessibilityAction. */
     internal val accessibilityActionLabels = HashMap<Int, CharSequence?>()
 
+    /** The custom actions [androidx.core.view.ViewCompat.addAccessibilityAction] added, by label, for the shell to offer VoiceOver. */
+    internal val customAccessibilityActions = ArrayList<Pair<CharSequence, androidx.core.view.accessibility.AccessibilityViewCommand>>()
+
     /** The window insets listener androidx's ViewCompat sets (an OnApplyWindowInsetsListener). */
     internal var windowInsetsListener: Any? = null
 
@@ -115,7 +118,7 @@ open class View(context: Context?, attrs: AttributeSet?, @Suppress("UNUSED_PARAM
     private val attachListeners = ArrayList<OnAttachStateChangeListener>()
 
     /** The host that shows this tree, set on its root: told when the tree needs drawing or laying out. */
-    var host: Host? = null
+    internal var iosHost: Host? = null
 
     /** What shows a tree of Views on iOS (com.tmplayer.ios.AndroidViewHost). */
     interface Host {
@@ -150,13 +153,13 @@ open class View(context: Context?, attrs: AttributeSet?, @Suppress("UNUSED_PARAM
 
     /** Attaches this tree as a host's root. */
     fun attachAsRoot(host: Host) {
-        this.host = host
+        this.iosHost = host
         dispatchAttached()
     }
 
     fun detachAsRoot() {
         dispatchDetached()
-        host = null
+        iosHost = null
     }
 
     protected open fun onAttachedToWindow() {}
@@ -519,7 +522,7 @@ open class View(context: Context?, attrs: AttributeSet?, @Suppress("UNUSED_PARAM
         isLayoutRequested = true
         if (constructing) return
         val up = parent
-        if (up != null) up.requestLayout() else host?.requestTreeLayout()
+        if (up != null) up.requestLayout() else iosHost?.requestTreeLayout()
     }
 
     fun forceLayout() {
@@ -544,7 +547,7 @@ open class View(context: Context?, attrs: AttributeSet?, @Suppress("UNUSED_PARAM
             view = up
         }
         invalidationTrace?.invoke(this)
-        view.host?.invalidateTree()
+        view.iosHost?.invalidateTree()
     }
 
     /** Whether anything of it is drawn: [isShown], and neither it nor a parent fully clear. */

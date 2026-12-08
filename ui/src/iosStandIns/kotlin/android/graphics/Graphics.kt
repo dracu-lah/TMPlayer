@@ -450,6 +450,15 @@ class Paint(flags: Int = 0) {
 
     fun measureText(text: String): Float = if (text.isEmpty()) 0f else line(text).width
 
+    /** The smallest box round the ink of `text[start, end)`, relative to where it is drawn from (above the baseline is negative), Android's. */
+    fun getTextBounds(text: String, start: Int, end: Int, bounds: Rect) {
+        val ink = if (end > start) font.measureText(text.substring(start, end)) else null
+        bounds.left = ink?.let { kotlin.math.floor(it.left).toInt() } ?: 0
+        bounds.top = ink?.let { kotlin.math.floor(it.top).toInt() } ?: 0
+        bounds.right = ink?.let { kotlin.math.ceil(it.right).toInt() } ?: 0
+        bounds.bottom = ink?.let { kotlin.math.ceil(it.bottom).toInt() } ?: 0
+    }
+
     /**
      * Whether [string] draws without a missing-glyph box, Android's: in the paint's typeface or a
      * system font that falls back for it, as the text drawn here does.

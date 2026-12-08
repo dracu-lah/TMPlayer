@@ -309,6 +309,15 @@ object StutterReport {
 /** A store build has no updater (docs/agents/telegram-terms.md): nothing installs itself on iOS. */
 fun updateScheduler(context: Context): UpdateScheduler = UpdateScheduler(SettingsStore(context).updatePrefs)
 
+/** "Check for updates", asked by the viewer, as upstream's AndroidUpdates.kt: the store when there is one (none on iOS), else the release feed. */
+suspend fun checkUpdatesNow(context: Context) {
+    if (Updates.viaStore) {
+        Store.updates.check(skipped = SettingsStore(context).updatePrefs.skippedVersion(), userAsked = true)
+    } else {
+        updateScheduler(context).checkNow()
+    }
+}
+
 val UPDATE_WAITS_FOR_WIFI: String get() = com.tmplayer.i18n.L.updateWaitsForWifi
 
 fun Updates.workPausedByInstall(): Boolean = false

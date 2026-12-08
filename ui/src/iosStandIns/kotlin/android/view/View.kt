@@ -101,6 +101,8 @@ class KeyEvent(
         const val KEYCODE_MEDIA_SKIP_FORWARD = 272
         const val KEYCODE_MEDIA_SKIP_BACKWARD = 273
         const val KEYCODE_CAPTIONS = 175
+        const val KEYCODE_ZOOM_IN = 168
+        const val KEYCODE_ZOOM_OUT = 169
         const val KEYCODE_MEDIA_AUDIO_TRACK = 222
         const val KEYCODE_GUIDE = 172
         const val KEYCODE_HEADSETHOOK = 79
@@ -306,6 +308,9 @@ class WindowManager {
             const val LAYOUT_IN_DISPLAY_CUTOUT_MODE_ALWAYS = 3
             /** iOS shows the keyboard only for a field a person taps, so the hidden state is its own. */
             const val SOFT_INPUT_STATE_ALWAYS_HIDDEN = 3
+
+            /** Resize the window for the keyboard: iOS's window system does that for a Compose dialog itself. */
+            const val SOFT_INPUT_ADJUST_RESIZE = 0x10
         }
     }
 }

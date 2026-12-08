@@ -80,6 +80,10 @@ public fun String.codePointAt(index: Int): Int {
     return high.code
 }
 
+public fun StringBuilder.appendCodePoint(codePoint: Int): StringBuilder = apply {
+    if (codePoint < java.lang.Character.MIN_SUPPLEMENTARY_CODE_POINT) append(codePoint.toChar()) else append(java.lang.Character.toChars(codePoint))
+}
+
 /** The JVM's `javaClass`, for the class names core writes in logs and reports. */
 public val <T : Any> T.javaClass: kotlin.reflect.KClass<out T> get() = this::class
 

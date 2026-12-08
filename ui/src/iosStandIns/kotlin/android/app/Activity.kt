@@ -152,6 +152,9 @@ open class Application : ContextWrapper(null) {
 
     open fun onCreate() = Unit
 
+    /** The system is out of memory altogether: Android's call, which iOS's memory warning stands for. */
+    open fun onLowMemory() = Unit
+
     /** Tells whoever registered a [android.content.ComponentCallbacks2], as Android's Application does. */
     open fun onTrimMemory(level: Int) {
         componentCallbacks.toList().forEach { (it as? android.content.ComponentCallbacks2)?.onTrimMemory(level) }

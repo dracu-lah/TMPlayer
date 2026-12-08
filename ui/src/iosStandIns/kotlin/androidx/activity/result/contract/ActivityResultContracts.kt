@@ -4,6 +4,8 @@ import android.content.Context
 import android.content.Intent
 import android.net.Uri
 import androidx.activity.result.ActivityResult
+import androidx.activity.result.IntentSenderRequest
+import androidx.activity.result.PickVisualMediaRequest
 
 abstract class ActivityResultContract<I, O> {
     abstract fun createIntent(context: Context, input: I): Intent
@@ -35,6 +37,28 @@ object ActivityResultContracts {
     class StartActivityForResult : ActivityResultContract<Intent, ActivityResult>() {
         override fun createIntent(context: Context, input: Intent): Intent = input
         override fun parseResult(resultCode: Int, intent: Intent?): ActivityResult = ActivityResult(resultCode, intent)
+    }
+
+    /** Google Play's consent screen: there is no store flow on iOS, so it answers "cancelled" (0). */
+    class StartIntentSenderForResult : ActivityResultContract<IntentSenderRequest, ActivityResult>() {
+        override fun createIntent(context: Context, input: IntentSenderRequest): Intent = Intent()
+        override fun parseResult(resultCode: Int, intent: Intent?): ActivityResult = ActivityResult(resultCode, intent)
+    }
+
+    /** The system's photo picker: its answer on iOS is "nothing chosen" until the app has a picker of its own. */
+    class PickVisualMedia : ActivityResultContract<PickVisualMediaRequest, Uri?>() {
+        sealed interface VisualMediaType
+        object ImageOnly : VisualMediaType
+        object ImageAndVideo : VisualMediaType
+        object VideoOnly : VisualMediaType
+
+        override fun createIntent(context: Context, input: PickVisualMediaRequest): Intent = Intent()
+        override fun parseResult(resultCode: Int, intent: Intent?): Uri? = null
+    }
+
+    class GetMultipleContents : ActivityResultContract<String, List<Uri>>() {
+        override fun createIntent(context: Context, input: String): Intent = Intent(Intent.ACTION_GET_CONTENT)
+        override fun parseResult(resultCode: Int, intent: Intent?): List<Uri> = emptyList()
     }
 
     class RequestPermission : ActivityResultContract<String, Boolean>() {

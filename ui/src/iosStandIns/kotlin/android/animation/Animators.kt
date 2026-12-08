@@ -6,6 +6,8 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+import kotlin.math.pow
+import kotlin.math.roundToInt
 import kotlin.time.TimeSource
 
 // Android's property animation on iOS: animators stepped on the main thread about every frame, as
@@ -77,6 +79,23 @@ abstract class AnimatorListenerAdapter : Animator.AnimatorListener {
 }
 
 /** An animation of numbers over time, Android's. */
+/** Colours between two ARGB ints, Android's: the colour channels blended in linear light (gamma 2.2), the alpha straight. */
+class ArgbEvaluator {
+    fun evaluate(fraction: Float, startValue: Any, endValue: Any): Any {
+        val start = startValue as Int
+        val end = endValue as Int
+        fun linear(value: Int, shift: Int) = (((value shr shift) and 0xff) / 255.0).pow(2.2)
+        val startA = ((start shr 24) and 0xff) / 255.0
+        val endA = ((end shr 24) and 0xff) / 255.0
+        val a = (startA + fraction * (endA - startA)) * 255.0
+        fun channel(shift: Int): Int {
+            val mixed = linear(start, shift) + fraction * (linear(end, shift) - linear(start, shift))
+            return (mixed.pow(1.0 / 2.2) * 255.0).roundToInt()
+        }
+        return (a.roundToInt() shl 24) or (channel(16) shl 16) or (channel(8) shl 8) or channel(0)
+    }
+}
+
 open class ValueAnimator : Animator() {
     /** Each step's value, Android's. */
     fun interface AnimatorUpdateListener {

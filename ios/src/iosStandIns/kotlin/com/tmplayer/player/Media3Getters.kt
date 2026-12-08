@@ -7,21 +7,47 @@ import androidx.media3.common.*
 import androidx.media3.common.audio.*
 import androidx.media3.common.text.*
 import androidx.media3.common.util.*
+import androidx.media3.container.*
 import androidx.media3.datasource.*
+import androidx.media3.decoder.*
+import androidx.media3.effect.*
 import androidx.media3.exoplayer.*
+import androidx.media3.exoplayer.analytics.*
 import androidx.media3.exoplayer.audio.*
 import androidx.media3.exoplayer.mediacodec.*
 import androidx.media3.exoplayer.source.*
+import androidx.media3.exoplayer.text.*
 import androidx.media3.exoplayer.trackselection.*
+import androidx.media3.exoplayer.upstream.*
+import androidx.media3.exoplayer.video.*
 import androidx.media3.extractor.*
 import androidx.media3.extractor.mkv.*
 import androidx.media3.extractor.text.*
+import androidx.media3.extractor.ts.*
 import androidx.media3.session.*
+import androidx.media3.ui.*
 import android.content.Context
+import android.content.res.ResourceFiles
+import android.graphics.Canvas
+import android.graphics.Color
+import android.graphics.Paint
+import android.graphics.Rect
+import android.graphics.Typeface
 import android.net.Uri
+import android.os.Handler
+import android.os.Looper
+import android.util.AttributeSet
+import android.util.app
+import android.view.Gravity
+import android.view.MotionEvent
+import android.view.SurfaceView
+import android.view.View
+import android.widget.FrameLayout
 import java.nio.ByteBuffer
 import java.nio.ByteOrder
+import kotlin.math.abs
 
+internal val androidx.media3.common.ColorInfo.isValid: Boolean get() = isValid()
 internal val androidx.media3.common.ForwardingPlayer.wrappedPlayer: Player get() = getWrappedPlayer()
 internal val androidx.media3.common.PlaybackException.errorCodeName: String get() = getErrorCodeName()
 internal val androidx.media3.common.Player.audioAttributes: AudioAttributes get() = getAudioAttributes()
@@ -81,21 +107,39 @@ internal val androidx.media3.common.Tracks.Group.isSupported: Boolean get() = is
 internal val androidx.media3.common.audio.AudioProcessor.output: ByteBuffer get() = getOutput()
 internal val androidx.media3.common.audio.AudioProcessor.isActive: Boolean get() = isActive()
 internal val androidx.media3.common.audio.AudioProcessor.isEnded: Boolean get() = isEnded()
+internal val androidx.media3.common.audio.ChannelMixingMatrix.inputChannelCount: Int get() = getInputChannelCount()
+internal val androidx.media3.common.audio.ChannelMixingMatrix.outputChannelCount: Int get() = getOutputChannelCount()
+internal val androidx.media3.common.audio.ChannelMixingMatrix.isDiagonal: Boolean get() = isDiagonal()
+internal val androidx.media3.common.audio.ChannelMixingMatrix.isIdentity: Boolean get() = isIdentity()
+internal val androidx.media3.common.audio.ChannelMixingMatrix.isSquare: Boolean get() = isSquare()
+internal val androidx.media3.common.audio.ChannelMixingMatrix.isZero: Boolean get() = isZero()
+internal var androidx.media3.common.text.Cue.Builder.lineAnchor: Int
+    get() = getLineAnchor()
+    set(value) { setLineAnchor(value) }
+internal var androidx.media3.common.text.Cue.Builder.positionAnchor: Int
+    get() = getPositionAnchor()
+    set(value) { setPositionAnchor(value) }
 internal var androidx.media3.common.text.Cue.Builder.text: CharSequence?
     get() = getText()
     set(value) { setText(value) }
+internal val androidx.media3.common.util.GlUtil.normalizedCoordinateBounds: FloatArray get() = getNormalizedCoordinateBounds()
 internal var androidx.media3.common.util.ParsableByteArray.position: Int
     get() = getPosition()
     set(value) { setPosition(value) }
+internal val androidx.media3.common.util.Size.height: Int get() = getHeight()
+internal val androidx.media3.common.util.Size.width: Int get() = getWidth()
 internal val androidx.media3.datasource.DataSource.responseHeaders: Map<String, List<String>> get() = getResponseHeaders()
 internal val androidx.media3.datasource.DataSource.uri: Uri? get() = getUri()
 internal val androidx.media3.exoplayer.ExoPlayer.audioFormat: Format? get() = getAudioFormat()
+internal val androidx.media3.exoplayer.ExoPlayer.rendererCount: Int get() = getRendererCount()
 internal var androidx.media3.exoplayer.ExoPlayer.seekParameters: androidx.media3.exoplayer.SeekParameters
     get() = getSeekParameters()
     set(value) { setSeekParameters(value) }
 internal var androidx.media3.exoplayer.ExoPlayer.skipSilenceEnabled: Boolean
     get() = getSkipSilenceEnabled()
     set(value) { setSkipSilenceEnabled(value) }
+internal val androidx.media3.exoplayer.ExoPlayer.trackSelector: androidx.media3.exoplayer.trackselection.TrackSelector? get() = getTrackSelector()
+internal val androidx.media3.exoplayer.ExoPlayer.videoDecoderCounters: DecoderCounters? get() = getVideoDecoderCounters()
 internal val androidx.media3.exoplayer.ExoPlayer.videoFormat: Format? get() = getVideoFormat()
 internal var androidx.media3.exoplayer.ExoPlayer.videoScalingMode: Int
     get() = getVideoScalingMode()
@@ -109,6 +153,12 @@ internal val androidx.media3.exoplayer.Renderer.isEnded: Boolean get() = isEnded
 internal val androidx.media3.exoplayer.Renderer.isReady: Boolean get() = isReady()
 internal val androidx.media3.exoplayer.RendererCapabilities.name: String get() = getName()
 internal val androidx.media3.exoplayer.RendererCapabilities.trackType: Int get() = getTrackType()
+internal var androidx.media3.exoplayer.audio.AudioSink.playbackParameters: androidx.media3.common.PlaybackParameters
+    get() = getPlaybackParameters()
+    set(value) { setPlaybackParameters(value) }
+internal val androidx.media3.exoplayer.mediacodec.MediaCodecAdapter.outputFormat: android.media.MediaFormat get() = getOutputFormat()
+internal val androidx.media3.exoplayer.source.TrackGroupArray.isEmpty: Boolean get() = isEmpty()
+internal val androidx.media3.exoplayer.trackselection.DefaultTrackSelector.MappedTrackInfo.rendererCount: Int get() = getRendererCount()
 internal val androidx.media3.extractor.Extractor.sniffFailureDetails: List<androidx.media3.extractor.SniffFailure> get() = getSniffFailureDetails()
 internal val androidx.media3.extractor.Extractor.underlyingImplementation: androidx.media3.extractor.Extractor get() = getUnderlyingImplementation()
 internal val androidx.media3.extractor.ExtractorInput.length: Long get() = getLength()
@@ -117,3 +167,4 @@ internal val androidx.media3.extractor.ExtractorInput.position: Long get() = get
 internal val androidx.media3.extractor.SeekMap.durationUs: Long get() = getDurationUs()
 internal val androidx.media3.extractor.SeekMap.isSeekable: Boolean get() = isSeekable()
 internal val androidx.media3.extractor.text.SubtitleParser.cueReplacementBehavior: Int get() = getCueReplacementBehavior()
+internal val androidx.media3.ui.TimeBar.preferredUpdateDelay: Long get() = getPreferredUpdateDelay()

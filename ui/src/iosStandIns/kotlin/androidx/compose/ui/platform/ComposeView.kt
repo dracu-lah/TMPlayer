@@ -106,7 +106,7 @@ open class ComposeView(context: Context?, attrs: AttributeSet?, defStyleAttr: In
 
     override fun onAttachedToWindow() {
         super.onAttachedToWindow()
-        shownBy = rootView.host?.also { it.overlayAttached(this) }
+        shownBy = rootView.iosHost?.also { it.overlayAttached(this) }
     }
 
     override fun onDetachedFromWindow() {

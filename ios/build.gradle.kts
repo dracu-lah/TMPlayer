@@ -151,6 +151,8 @@ val generateBuildInfo = tasks.register("generateBuildInfo") {
             |    // Android, with the maintainer's own ways to give (gradle/ios-apple-variant.gradle.kts):
             |    // the app is sideloaded, so the App Store's rule on donations does not apply.
             |    const val UPDATE_CHECK = false
+            |    // No store tells this app about updates either (Google Play's in-app updates are Android's).
+            |    const val STORE_UPDATES = false
             |    const val SUPPORT_LINKS = true
             $keyLines|}
             |""".trimMargin(),
@@ -183,6 +185,9 @@ val androidScreensForIos = tasks.register<Sync>("androidScreensForIos") {
         include("com/tmplayer/SearchKeyGuard.kt")
         include("com/tmplayer/player/PlayerBookmarkSheets.kt", "com/tmplayer/player/SmootherPick.kt")
         exclude("com/tmplayer/ui/browse/DebugFakeChats.kt")
+        // Screenshots on a report, over Android's Bitmap, EXIF and photo picker; iOS has a kit of the same
+        // name in src/iosMain whose picker answers "nothing chosen" until it has its own.
+        exclude("com/tmplayer/ui/settings/FeedbackShotKit.kt")
         // Android's biometric prompt (androidx.biometric); iOS has a no-op of the same name in src/iosMain (WP-41).
         exclude("com/tmplayer/ui/lock/BiometricPrompter.kt")
         // Android 14's back preview (PredictiveBackHandler); iOS has a plain Back of the same name in src/iosMain (WP-44).
@@ -205,6 +210,8 @@ val androidScreensForIos = tasks.register<Sync>("androidScreensForIos") {
             "VersionFacts",
         ).forEach { exclude("com/tmplayer/data/$it.kt") }
     }
+    // The build flavour without a store: no Play updates, no Play billing (the same no-op providers).
+    from(rootProject.layout.projectDirectory.dir("app/src/noplay/java"))
     // The build flavour without Google's services, the one iOS matches (no Cast, no SMS consent).
     from(rootProject.layout.projectDirectory.dir("app/src/nocast/java")) {
         // Its CastBuild names Android's cast support; iOS has its own no-cast pieces (src/iosMain).
@@ -305,7 +312,8 @@ val androidPlayerForIos = tasks.register<Sync>("androidPlayerForIos") {
             // brought in when the port joined TMPlayer (docs/IOS.md).
             // Left out, with iOS versions in src/iosMain/.../player/*OnIos.kt: the external player apps and their
             // loopback stream service (ExternalChooserSheet, ExternalPlayRouter, ExternalStreams, InstalledPlayers),
-            // MediaCodec's decoder list (DecoderFacts, DecoderLister) and libVLC's engine (VlcEngine).
+            // MediaCodec's decoder list (DecoderFacts, DecoderLister) and the native side engines (BackendEngine,
+            // SystemBackend, MpvRuntime: src/iosMain/.../player/BackendEngineOnIos.kt, PlayerBackendsOnIos.kt).
             "AheadFirstLoadControl", "AndroidPlaybackTestEnv", "AudioButtonAnswer", "AudioPolicy", "ChatSubtitleLoader",
             "ControlLabels", "CrashPlayingNote", "DecoderPolicy", "EngineAvailability",
             "EngineCrashWatch", "EngineDevice", "Engine", "ExoEngine", "ExternalPlayHost",
@@ -314,7 +322,7 @@ val androidPlayerForIos = tasks.register<Sync>("androidPlayerForIos") {
             "PlaybackMarks", "PlaybackRecorder", "PlaybackStatsOverlay", "PlaybackStatsText", "PlaybackTestRunner",
             "PlaybackTestSession", "RemedyFacts", "RemedyRunner", "SessionFacts", "SpeedLabelDrawable", "StalledSheet",
             "SubtitleCueFit", "SubtitleOfferChip", "TdReadCounters", "TraceFile", "TraceSampler", "TrackKeys", "TunnelingSupport",
-            "VlcBackend", "VlcOptions",
+            "VlcOptions", "EngineBackend",
             // The remote key helper (what each key means in the player), pure Kotlin over KeyEvent.
             "PlayerRemoteKeys",
             // The row around a pause, kept out of the activity for its focus test (PB-01).
@@ -323,6 +331,15 @@ val androidPlayerForIos = tasks.register<Sync>("androidPlayerForIos") {
             "PipActions",
             // The savable verdict told to iOS's AirPlay (SEC2-01).
             "ExternalPlaybackVerdict",
+            // Batch 6 (2026-12-08): the player files written after batch 5 that the activity names
+            // (docs/IOS.md, "When the player copy breaks"): one scale for the volume swipe, the hidden
+            // button tap, the haptic edges, the sponsor card and end screen hosts, the picture colour codec,
+            // the audio speed path, the arrow's figure, the subtitle file browser. Left out, with a stand in
+            // of the same name (src/iosStandIns/.../WebVttStandIns.kt): MatroskaWebVtt, a Media3 extractor
+            // that never runs on iOS, where the video engine reads the container.
+            "VolumeSwipe", "HiddenTap", "LevelEdges", "PlayerSponsor", "PlayerEndHost", "PictureColourCodec",
+            "AudioSpeedPath", "SeekFigureView",
+            "browse/SubtitleBrowser", "browse/SubtitleBrowserSheet", "browse/StorageRoots",
         )
             .forEach { include("com/tmplayer/player/$it.kt") }
     }
