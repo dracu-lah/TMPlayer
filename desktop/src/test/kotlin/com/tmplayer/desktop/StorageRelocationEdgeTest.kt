@@ -124,8 +124,8 @@ class StorageRelocationEdgeTest {
         assertTrue(outcome.failed.isEmpty())
         assertEquals(2, listOf(a, b, c).count { it.exists() })
         assertEquals("", prefs.now.storageRootPending)
-        assertTrue(outcome.message.startsWith("Moving stopped because "))
-        assertTrue(outcome.message.endsWith("1 of 3 moved. The rest stay where they were and keep playing."))
+        assertTrue(outcome.message.startsWith("Moving stopped: "))
+        assertTrue(outcome.message.endsWith("1 of 3 moved. The rest stay and keep playing."))
         assertTrue(outcome.needsReport)
         assertEquals(1, layout(newRoot).downloadsDir.list()!!.size)
         assertEquals(listOf("begin", "fail"), notes)
@@ -273,7 +273,7 @@ class StorageRelocationEdgeTest {
         assertEquals(1, outcome.moved)
         assertEquals(1, listOf(a, b).count { it.isFile })
         assertEquals("", prefs.now.storageRootPending)
-        assertTrue(outcome.message.contains("was disconnected during the move"))
+        assertTrue(outcome.message.contains("was disconnected"))
         assertTrue(outcome.needsReport)
     }
 
