@@ -53,7 +53,8 @@ html[data-form=tv] .offline-line { bottom: var(--tv-safe-v); }
 }
 .tv-bar.over-art { background: transparent; }
 .tv-bar-row { display: flex; align-items: center; gap: calc(var(--dp) * 18); height: calc(var(--dp) * 48); }
-.tv-tabs { flex: 1; display: flex; align-items: center; gap: calc(var(--dp) * 6); min-width: 0; }
+/* The tabs keep their own width (flex 1 0 auto): when the bar is full, the name chip gives way, not a tab sliding under Choose chats. */
+.tv-tabs { flex: 1 0 auto; display: flex; align-items: center; gap: calc(var(--dp) * 6); }
 .tv-tab {
   display: inline-flex; align-items: center; gap: calc(var(--dp) * 8); height: calc(var(--dp) * 40);
   padding: 0 calc(var(--dp) * 14); border-radius: 999px; white-space: nowrap;
@@ -119,7 +120,7 @@ html[data-tv-keys] .tv-picture:focus {
 }
 /* The first name at rest, one line of at most 120 dp that ends in an ellipsis; its width is the same focused or not, so the tabs never move. */
 .tv-picture-name {
-  flex: none; max-width: calc(var(--dp) * 120); margin-inline-start: calc(var(--dp) * -10);
+  flex: 0 1 auto; min-width: calc(var(--dp) * 40); max-width: calc(var(--dp) * 120); margin-inline-start: calc(var(--dp) * -10);
   overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
   font-size: calc(var(--dp) * 15); line-height: calc(var(--dp) * 20); font-weight: 500;
 }
