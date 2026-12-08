@@ -50,22 +50,25 @@ import com.tmplayer.ui.theme.floatingSurface
  * are `StorageNudge` (core); where they may show (never over the player, a lock, the setup or
  * another window) is the host's.
  *
- * - [StorageModePopup]: "Stream videos to save space?", for an install that never chose: one line,
- *   Switch to Stream with what comes next under it, then Keep Download while playing and Ask me later side by side.
+ * - [StorageModePopup]: "Stream videos to save space?", for an install that never chose: one body line
+ *   and one hint line, "Stream" full width, then Download while playing and Ask me later side by side.
+ *   All three answers are buttons (owner, 2026-12-08).
  * - [StorageSizePopup]: "Make room on this device?", when what can be cleaned up passes the limit.
  *
  * Back, a swipe, a tap outside, Escape and the desktop's X are the quiet answer ([onLater],
- * [onNotNow]): Not now and Ask me later have no button of their own (owner, 2026-12-08), which makes
- * them less discoverable than a button; nothing is ever changed without a press on a button. The remote lands on the first button, the one that helps.
+ * [onNotNow]). Make room has no Not now button (owner, 2026-12-08), which makes it less
+ * discoverable than a button; the migration popup keeps Ask me later as one. Nothing is ever
+ * changed without a press on a button. The remote lands on the first button, the one that helps.
  */
 @Composable
 fun StorageModePopup(
+    laterOffered: Boolean,
     onSaveSpace: () -> Unit,
     onKeepVideo: () -> Unit,
     onLater: () -> Unit,
 ) {
     StoragePopupHost(onDismiss = onLater) { first ->
-        StorageModeContent(onSaveSpace, onKeepVideo, first)
+        StorageModeContent(laterOffered, onSaveSpace, onKeepVideo, onLater, first)
     }
 }
 
@@ -91,6 +94,7 @@ fun StorageSizePopup(
 /** [StorageModePopup]'s panel without its window, so a test draws it as it stands ([asSheet]: as the phone's sheet at the foot of the screen). */
 @Composable
 fun StorageModePanel(
+    laterOffered: Boolean,
     onSaveSpace: () -> Unit,
     onKeepVideo: () -> Unit,
     onLater: () -> Unit,
@@ -98,7 +102,7 @@ fun StorageModePanel(
     asSheet: Boolean = false,
 ) {
     val first = remember { FocusRequester() }
-    FloatingPanel(modifier, asSheet, onClose = onLater) { StorageModeContent(onSaveSpace, onKeepVideo, first) }
+    FloatingPanel(modifier, asSheet, onClose = onLater) { StorageModeContent(laterOffered, onSaveSpace, onKeepVideo, onLater, first) }
 }
 
 /** [StorageSizePopup]'s panel without its window. */
@@ -120,17 +124,24 @@ fun StorageSizePanel(
 
 @Composable
 private fun StorageModeContent(
+    laterOffered: Boolean,
     onSaveSpace: () -> Unit,
     onKeepVideo: () -> Unit,
+    onLater: () -> Unit,
     first: FocusRequester,
 ) {
     val s = LocalStrings.current
-    PopupText(s.storagePopupMigrationTitle, s.storagePopupMigrationBody, note = null)
+    PopupText(s.storagePopupMigrationTitle, s.storagePopupMigrationBody, note = s.storagePopupMigrationNote)
     PopupButtons {
-        // Switch to Stream and what comes next, then the one quiet answer. Ask me later is the plain dismiss
-        // (swipe, tap outside, Back, Esc, the desktop's X), not a button of its own (owner, 2026-12-08).
-        PopupButton(s.storagePopupSizeSwitch, ButtonKind.Primary, onSaveSpace, Modifier.focusRequester(first), hint = s.storagePopupMigrationNote)
-        QuietAnswerRow(listOf(QuietAnswer(s.storagePopupMigrationKeep, onKeepVideo)))
+        // Stream on top; the other two answers side by side under it, equal width and height. Ask me later
+        // is only on the first ask (the second is the last).
+        PopupButton(s.settingsStreamSave, ButtonKind.Primary, onSaveSpace, Modifier.focusRequester(first))
+        QuietAnswerRow(
+            listOfNotNull(
+                QuietAnswer(s.settingsStreamKeep, onKeepVideo),
+                QuietAnswer(s.storagePopupMigrationLater, onLater).takeIf { laterOffered },
+            ),
+        )
     }
     FocusWhenUp(first, key = "storage-mode")
 }
@@ -196,7 +207,7 @@ private fun StoragePopupHost(onDismiss: () -> Unit, content: @Composable (FocusR
 @OptIn(androidx.compose.material3.ExperimentalMaterial3Api::class)
 @Composable
 private fun FloatingPanel(modifier: Modifier, asSheet: Boolean, onClose: () -> Unit, content: @Composable () -> Unit) {
-    val pad = if (isTouch()) 24.dp else 32.dp
+    val pad = if (deviceForm() == DeviceForm.Tv) 32.dp else 24.dp
     CompositionLocalProvider(LocalOnFloating provides true) {
         if (asSheet) {
             // The phone's sheet as the host draws it, for a picture: the same fill, edge and padding.
@@ -244,22 +255,22 @@ private fun PopupText(title: String, body: String, note: String?) {
         body,
         style = if (tv) MaterialTheme.typography.bodyLarge else MaterialTheme.typography.bodyMedium,
         color = Tone.muted,
-        modifier = Modifier.padding(top = 10.dp),
+        modifier = Modifier.padding(top = 8.dp),
     )
     if (note != null) {
         Text(
             note,
             style = if (tv) MaterialTheme.typography.bodyMedium else MaterialTheme.typography.bodySmall,
             color = Tone.muted,
-            modifier = Modifier.padding(top = 10.dp),
+            modifier = Modifier.padding(top = 8.dp),
         )
     }
 }
 
-/** Stacked and full width on every device (a thumb, a remote or a pointer reaches each); the quiet answers share one row ([QuietAnswerRow]). */
+/** Steps of 8 and 16 dp: 16 under the text, 12 between the primary and the quiet row. Stacked and full width on every device (a thumb, a remote or a pointer reaches each); the quiet answers share one row ([QuietAnswerRow]). */
 @Composable
 private fun PopupButtons(content: @Composable () -> Unit) {
-    Column(Modifier.fillMaxWidth().padding(top = 24.dp), verticalArrangement = Arrangement.spacedBy(if (isTouch()) 8.dp else 12.dp)) { content() }
+    Column(Modifier.fillMaxWidth().padding(top = 16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) { content() }
 }
 
 /** The one muted line under a row of answers. */

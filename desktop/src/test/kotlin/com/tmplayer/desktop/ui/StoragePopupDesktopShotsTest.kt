@@ -54,7 +54,7 @@ class StoragePopupDesktopShotsTest {
     }
 
     private val migration: @Composable () -> Unit = {
-        StorageModePanel(onSaveSpace = {}, onKeepVideo = {}, onLater = {}, modifier = Modifier.width(420.dp))
+        StorageModePanel(laterOffered = true, onSaveSpace = {}, onKeepVideo = {}, onLater = {}, modifier = Modifier.width(420.dp))
     }
 
     private val size: @Composable () -> Unit = {

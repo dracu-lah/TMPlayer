@@ -87,7 +87,7 @@ class StorageNudgeHostTest {
         assertTrue(StorageNudgeSession.up)
         assertTrue("nothing changed without a tap", runBlocking { settings.lowStorageModeUnset() })
 
-        onNodeWithText(L.storagePopupSizeSwitch).performClick()
+        onNodeWithText(L.settingsStreamSave).performClick()
         waitUntil(timeoutMillis = 5_000) { reviews == 1 }
         waitForIdle()
         assertTrue(runBlocking { settings.lowStorageModeNow() })
@@ -109,7 +109,7 @@ class StorageNudgeHostTest {
         mainClock.advanceTimeBy(7_000)
         waitUntil(timeoutMillis = 5_000) { StorageNudgeSession.shown }
         waitForIdle()
-        onNodeWithText(L.storagePopupMigrationKeep).performClick()
+        onNodeWithText(L.settingsStreamKeep).performClick()
         waitUntil(timeoutMillis = 5_000) { !runBlocking { settings.lowStorageModeUnset() } }
         assertFalse(runBlocking { settings.lowStorageModeNow() })
         assertEquals(0, reviews)
