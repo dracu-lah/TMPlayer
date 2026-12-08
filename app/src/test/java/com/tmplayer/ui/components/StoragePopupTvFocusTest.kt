@@ -76,8 +76,9 @@ class StoragePopupTvFocusTest {
         waitFor { rule.onNode(androidx.compose.ui.test.isFocused()).assertExists() }
     }
 
-    private fun migration() = open {
+    private fun migration(laterOffered: Boolean = true) = open {
         StorageModePopup(
+            laterOffered = laterOffered,
             onSaveSpace = { answers += "save" },
             onKeepVideo = { answers += "keep" },
             onLater = { answers += "later" },
@@ -144,14 +145,17 @@ class StoragePopupTvFocusTest {
     private fun button(text: String) = rule.onNode(hasText(text) and hasClickAction())
 
     @Test
-    fun `the migration popup has two buttons, starts on Switch to Stream and Down lands on Keep Download while playing`() {
+    fun `the migration popup starts on Stream, Down lands on the quiet row and Right and Left walk it`() {
         migration()
-        button("Switch to Stream").assertIsFocused()
+        button("Stream").assertIsFocused()
         press(Key.DirectionDown)
-        button("Keep Download while playing").assertIsFocused()
+        button("Download while playing").assertIsFocused()
+        press(Key.DirectionRight)
+        button("Ask me later").assertIsFocused()
+        press(Key.DirectionLeft)
+        button("Download while playing").assertIsFocused()
         press(Key.DirectionUp)
-        button("Switch to Stream").assertIsFocused()
-        rule.onAllNodesWithText("Ask me later").assertCountEquals(0)
+        button("Stream").assertIsFocused()
         assertEquals("nothing is answered by moving", emptyList<String>(), answers)
     }
 
@@ -163,11 +167,22 @@ class StoragePopupTvFocusTest {
     }
 
     @Test
-    fun `OK on Keep Download while playing answers that`() {
+    fun `OK on Download while playing and on Ask me later answer those`() {
         migration()
         press(Key.DirectionDown)
         press(Key.DirectionCenter)
-        assertEquals(listOf("keep"), answers)
+        press(Key.DirectionRight)
+        press(Key.DirectionCenter)
+        assertEquals(listOf("keep", "later"), answers)
+    }
+
+    @Test
+    fun `the second ask leaves Ask me later out`() {
+        migration(laterOffered = false)
+        rule.onAllNodesWithText("Ask me later").assertCountEquals(0)
+        button("Stream").assertIsFocused()
+        press(Key.DirectionDown)
+        button("Download while playing").assertIsFocused()
     }
 
     @Test
