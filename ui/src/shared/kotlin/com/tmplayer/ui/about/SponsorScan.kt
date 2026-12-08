@@ -99,7 +99,8 @@ internal fun SponsorScanContent(
             textAlign = TextAlign.Center,
             modifier = Modifier.semantics { heading() },
         )
-        QrPlate(link, s.supportQrFor(link), plate = if (form == DeviceForm.Tv) 260.dp else 230.dp)
+        // 200 dp on a television, so the whole page fits its 540 dp height without scrolling.
+        QrPlate(link, s.supportQrFor(link), plate = if (form == DeviceForm.Tv) 200.dp else 230.dp)
         Text(
             if (upi) s.supportScanUpi else s.supportSponsorBmcNote,
             style = MaterialTheme.typography.bodyMedium,
