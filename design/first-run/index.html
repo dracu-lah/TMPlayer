@@ -1,0 +1,69 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>First run: sign in, sponsor card, Home</title>
+<style>
+  :root { color-scheme: dark light; --bg: #101114; --fg: #eceef2; --muted: #9aa0ab; --line: #2a2d34; }
+  @media (prefers-color-scheme: light) { :root { --bg: #f6f6f8; --fg: #14161a; --muted: #5b616c; --line: #d9dbe0; } }
+  body { margin: 0; padding: 24px 16px 64px; background: var(--bg); color: var(--fg); font: 15px/1.5 system-ui, sans-serif; }
+  main { max-width: 1280px; margin: 0 auto; }
+  h1 { font-size: 22px; margin: 0 0 4px; }
+  h2 { font-size: 17px; margin: 36px 0 4px; }
+  p, li { color: var(--muted); max-width: 70ch; }
+  .row { display: flex; flex-wrap: wrap; gap: 16px; align-items: flex-start; margin-top: 12px; }
+  figure { margin: 0; border: 1px solid var(--line); padding: 8px; }
+  figcaption { font-size: 12px; color: var(--muted); padding-top: 6px; }
+  img { display: block; max-width: 100%; height: auto; }
+  .phone img { width: 240px; } .tablet img { width: 300px; } .tv img { width: 480px; } .desktop img { width: 560px; }
+</style>
+</head>
+<body>
+<main>
+  <h1>First run: sign in, All chats by default, sponsor card, Home</h1>
+  <p>After sign in a fresh viewer is asked nothing about chats: the All chats switch is on and the Choose chats screen is not shown. The first run then ends with the sponsor card, full screen, once, then Home. Maybe later keeps the 3, 7, 14, 30 day ladder. The sponsor card is drawn by <code>SponsorPage</code> (ui, <code>FirstRunCardShots</code>, <code>WRITE_SHOTS=1</code>). Sign in and Home pictures are the existing ones from the other design folders (relative links), since those screens did not change.</p>
+
+  <h2>Phone</h2>
+  <div class="row phone">
+    <figure><img src="../phone-audit/login-qr-393x873-f2.0-after.png" alt="Sign in, phone"><figcaption>1. Sign in (existing picture)</figcaption></figure>
+    <figure><img src="card-intro-phone-dark.webp" alt="Sponsor card, phone dark"><figcaption>2. Sponsor card, dark</figcaption></figure>
+    <figure><img src="card-intro-phone-light.webp" alt="Sponsor card, phone light"><figcaption>2. Sponsor card, light</figcaption></figure>
+    <figure><img src="card-intro-phone-font2.webp" alt="Sponsor card, phone 2x font"><figcaption>2. Sponsor card, 2x font</figcaption></figure>
+    <figure><img src="card-intro-phone-rtl.webp" alt="Sponsor card, phone RTL"><figcaption>2. Sponsor card, right to left</figcaption></figure>
+    <figure><img src="card-ways-upi-phone-dark.webp" alt="How do you want to sponsor, phone"><figcaption>Sponsor pressed: the list of ways (India)</figcaption></figure>
+    <figure><img src="card-ways-play-phone-dark.webp" alt="Ways, Google Play build"><figcaption>Google Play build: Play only, no link</figcaption></figure>
+    <figure><img src="card-upi-phone-dark.webp" alt="Amount step, phone"><figcaption>A way's own step</figcaption></figure>
+  </div>
+
+  <h2>Tablet</h2>
+  <div class="row tablet">
+    <figure><img src="card-intro-tablet.webp" alt="Sponsor card, tablet"><figcaption>2. Sponsor card</figcaption></figure>
+    <figure><img src="card-ways-upi-tablet.webp" alt="Ways, tablet"><figcaption>List of ways</figcaption></figure>
+  </div>
+
+  <h2>Television (1080p, remote on Sponsor, Back is Maybe later)</h2>
+  <div class="row tv">
+    <figure><img src="../tv-pages/home-1080.png" alt="TV Home"><figcaption>3. Home (existing picture)</figcaption></figure>
+    <figure><img src="card-intro-tv-1080p.webp" alt="Sponsor card, TV"><figcaption>2. Sponsor card</figcaption></figure>
+    <figure><img src="card-ways-upi-tv-1080p.webp" alt="Ways, TV"><figcaption>List of ways</figcaption></figure>
+    <figure><img src="card-upi-tv-1080p.webp" alt="Amount step, TV"><figcaption>A way's own step</figcaption></figure>
+  </div>
+
+  <h2>Desktop</h2>
+  <div class="row desktop">
+    <figure><img src="../desktop-audit/signin-qr-button-800x600-fs-after.png" alt="Sign in, desktop"><figcaption>1. Sign in (existing picture)</figcaption></figure>
+    <figure><img src="card-intro-desktop-1280.webp" alt="Sponsor card, desktop"><figcaption>2. Sponsor card</figcaption></figure>
+    <figure><img src="card-ways-upi-desktop-1280.webp" alt="Ways, desktop"><figcaption>List of ways</figcaption></figure>
+    <figure><img src="../desktop-audit/home-1280-dark.png" alt="Desktop Home"><figcaption>3. Home (existing picture)</figcaption></figure>
+  </div>
+
+  <h2>What does not show during the card</h2>
+  <ul>
+    <li>No Choose chats screen, no tips card, no update popup, no What's new, no language card, no storage popup: all of them wait for <code>setupPending</code>, which stays on until the card is answered.</li>
+    <li>The notification question and the TV home screen question come at their own moments (first download, first finished video), after the card.</li>
+    <li>Not shown at all under the kids lock or a PIN profile, with no way to pay (Play before its prices, 4 s wait), with sponsor asking off, or when the card was shown before on this device.</li>
+  </ul>
+</main>
+</body>
+</html>

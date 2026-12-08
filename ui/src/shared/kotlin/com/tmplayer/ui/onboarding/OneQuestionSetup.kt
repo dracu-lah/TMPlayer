@@ -30,9 +30,10 @@ import kotlinx.coroutines.withContext
  *   "Redo setup choices" still lists them. A replay and an account that already answered
  *   (a sign in on a device that had a setup) write nothing, so a choice made later is never
  *   overwritten.
- * - [SetupFlow.Next.UseAll] turns All chats on and marks the setup done in one write, after the
- *   device's recommendations; [SetupFlow.Next.Finish] marks it done (neither is cancelled by the
- *   screen going away under it, so the next start never asks again).
+ * - [SetupFlow.Next.UseAll] turns All chats on and ends the chats step in one write, after the
+ *   device's recommendations; [SetupFlow.Next.Finish] ends it ([SettingsStore.finishChatsStep]: a first
+ *   run goes on to the sponsor card, a replay is done; neither is cancelled by the screen going away
+ *   under it, so the next start never asks again).
  */
 @Composable
 fun SetupFlowEffects(settings: SettingsStore, next: SetupFlow.Next, replay: Boolean) {
@@ -64,10 +65,10 @@ fun SetupFlowEffects(settings: SettingsStore, next: SetupFlow.Next, replay: Bool
                 if (now == null) return@LaunchedEffect
                 withContext(NonCancellable) {
                     if (!applied) recommend(now)
-                    val _ = runCatching { settings.markSetupDone(allChats = true) }
+                    val _ = runCatching { settings.finishChatsStep(allChats = true) }
                 }
             }
-            SetupFlow.Next.Finish -> withContext(NonCancellable) { val _ = runCatching { settings.markSetupDone() } }
+            SetupFlow.Next.Finish -> withContext(NonCancellable) { val _ = runCatching { settings.finishChatsStep() } }
             else -> {}
         }
     }

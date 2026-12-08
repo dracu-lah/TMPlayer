@@ -48,6 +48,7 @@ import com.tmplayer.ui.about.About
 import com.tmplayer.ui.about.SponsorCopy
 import com.tmplayer.ui.about.SponsorDialog
 import com.tmplayer.ui.about.SponsorNotch
+import com.tmplayer.ui.about.SponsorPage
 import com.tmplayer.ui.about.SponsorScanDialog
 import com.tmplayer.ui.about.SponsorSheet
 import com.tmplayer.ui.about.SponsorStep
@@ -179,7 +180,24 @@ internal fun SponsorLayer(host: SponsorHost, tv: Boolean = false) {
         val onSponsor = { notch: SponsorNotch -> sponsor(context, host, ask.place, notch) }
         val onCoffee = { coffee(context, host, ask.place) }
         val onGithub = { github(context, host, ask.place) }
-        if (tv) {
+        if (ask.place == SponsorPlace.Setup) {
+            // The first run's card (owner, 2026-12-08): a page of its own, the whole window, on every
+            // form factor. Back walks one step back and, from the first step, is Maybe later.
+            SponsorPage(
+                way = way,
+                step = ask.step,
+                onStep = host::go,
+                onSponsor = onSponsor,
+                onCoffee = onCoffee,
+                onClose = host::putOff,
+                onBack = host::backOrPutOff,
+                onGithub = onGithub,
+                busy = ui.busy,
+                note = playNote(ui, s),
+                art = painterResource(R.drawable.clay_sponsor),
+                form = if (tv) DeviceForm.Tv else DeviceForm.Phone,
+            )
+        } else if (tv) {
             // The remote's Back walks one step back; Maybe later (or Back from the first step) puts the ask off.
             SponsorDialog(
                 way = way,

@@ -475,6 +475,7 @@ private const val CACHED_PREFIX = "wc_"
 private const val SETUP_PENDING = "pending"
 private const val SETUP_DONE = "done"
 private const val SETUP_REPLAY = "replay"
+private const val SETUP_CARD = "card"
 private const val TOUR_PENDING = "pending"
 private const val TOUR_DONE = "done"
 
@@ -3303,7 +3304,14 @@ class SettingsStore(private val prefs: DataStore<Preferences>) : AllowedChatsSou
      * arrived, and had gone through the old tour, is never walked through it; a fresh sign in,
      * including one after signing out, is. True while it waits to be shown or is on screen.
      */
-    val setupPending: Flow<Boolean> = read { it[SETUP] == SETUP_PENDING || it[SETUP] == SETUP_REPLAY }
+    val setupPending: Flow<Boolean> = read { it[SETUP] == SETUP_PENDING || it[SETUP] == SETUP_REPLAY || it[SETUP] == SETUP_CARD }
+
+    /**
+     * The first run's chats step is over and its last page, the sponsor card, is what is left
+     * ([finishChatsStep], [SetupFlow.Next.Card]). Still [setupPending], so nothing else of the shell
+     * shows while it is up; [markSetupDone] ends it, shown or skipped.
+     */
+    val setupCard: Flow<Boolean> = read { it[SETUP] == SETUP_CARD }
 
     /**
      * The setup is on screen because Settings ran it again ([replaySetup]) rather than because of
@@ -3358,26 +3366,50 @@ class SettingsStore(private val prefs: DataStore<Preferences>) : AllowedChatsSou
      * tour is no longer part of the setup: unless it was already done, it is left (or put back)
      * at [TourState.Never], so the shell offers it once on its own after the setup and the
      * mandatory chat choice. A tour already taken or turned down stays done.
-     *
-     * With [allChats] (a first run, [SetupFlow.Next.UseAll]) the All chats switch is turned on in
-     * the same write, but only while nothing is answered: a stored pick, or "All chats" already
-     * chosen, is never overwritten, and anything unreadable in the mode counts as unanswered. The
-     * kept picks beside the switch are left alone, so switching it off in Settings brings them back.
      */
-    suspend fun markSetupDone(allChats: Boolean = false) {
+    suspend fun markSetupDone() {
         prefs.edit {
-            if (allChats && AddedChats.modeOf(it[ADDED_CHATS_MODE]) == AddedMode.Unanswered) {
-                it[ADDED_CHATS_MODE] = AddedChats.MODE_ALL
-            }
             // A first run (not a replay from Settings) keeps the sponsor flow's first ask off the first
-            // days, as its own setup page did: no ask before day [SponsorPrompt.SETUP_FIRST_ASK_DAY] of use.
-            if (it[SETUP] == SETUP_PENDING) {
+            // days: no ask before day [SponsorPrompt.SETUP_FIRST_ASK_DAY] of use.
+            if (it[SETUP] == SETUP_PENDING || it[SETUP] == SETUP_CARD) {
                 val first = SponsorPrompt.firstAskAt(System.currentTimeMillis())
                 if ((it[SUPPORT_ARMED_AT] ?: 0L) < first) it[SUPPORT_ARMED_AT] = first
             }
             it[SETUP] = SETUP_DONE
             if (it[TOUR] != TOUR_DONE) it.remove(TOUR)
         }
+    }
+
+    /**
+     * The chats step ends: the answer is stored already, or, with [allChats] (a first run,
+     * [SetupFlow.Next.UseAll]), the All chats switch is turned on in this same write. Only while nothing
+     * is answered: a stored pick, or All chats already chosen, is never overwritten, and anything
+     * unreadable in the mode counts as unanswered. The picks kept beside the switch are left alone, so
+     * switching it off in Settings brings them back.
+     *
+     * A first run goes on to the sponsor card ([setupCard]), which ends the setup with [markSetupDone];
+     * a replay from Settings is simply done. Anything else (the card already up, a setup that is not
+     * armed, one that is done) is left as it is, so a late call changes nothing.
+     */
+    suspend fun finishChatsStep(allChats: Boolean = false) {
+        prefs.edit {
+            when (it[SETUP]) {
+                SETUP_PENDING -> {
+                    if (allChats) allChatsIfUnanswered(it)
+                    it[SETUP] = SETUP_CARD
+                }
+                SETUP_REPLAY -> {
+                    it[SETUP] = SETUP_DONE
+                    if (it[TOUR] != TOUR_DONE) it.remove(TOUR)
+                }
+                else -> {}
+            }
+        }
+    }
+
+    /** Inside an edit: All chats on while nothing is answered; anything unreadable in the mode counts as unanswered. */
+    private fun allChatsIfUnanswered(prefs: MutablePreferences) {
+        if (AddedChats.modeOf(prefs[ADDED_CHATS_MODE]) == AddedMode.Unanswered) prefs[ADDED_CHATS_MODE] = AddedChats.MODE_ALL
     }
 
     /** Settings' "Run the setup again": the one question, asked again as the ordinary picker. */

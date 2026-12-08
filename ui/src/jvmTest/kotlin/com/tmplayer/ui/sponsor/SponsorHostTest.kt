@@ -225,6 +225,102 @@ class SponsorHostTest {
     }
 
     @Test
+    fun theFirstRunCardIsTheIntroOnceAndIsTheLadderFirstRung() {
+        open()
+        runBlocking { store.noteSupportFirstSeen(NOW) }
+        assertTrue(host.firstRunReady)
+        assertFalse(host.firstRunOpen)
+        assertTrue(runBlocking { host.showFirstRun() })
+        assertEquals(SponsorAsk(SponsorPlace.Setup, asking = true), host.ask)
+        assertTrue(host.firstRunOpen)
+        val shown = counters()
+        assertEquals(1, shown.places[SponsorPlace.Setup]?.shown)
+        // It does not spend the shared clock or this run's ask: only the first ask waits for day 3.
+        assertEquals(0L, shown.snoozedUntil)
+        assertTrue(shown.armedAt >= NOW + 2 * DAY)
+        assertFalse(SupportReminder.sessionShown)
+        // Sponsor goes to the list of ways as everywhere, and the card is still the first run's.
+        host.go(com.tmplayer.ui.about.SponsorStep.Ways)
+        assertTrue(host.firstRunOpen)
+        assertTrue(host.back())
+        // Maybe later (Back from the first step too) is the ladder's first rung: 7 days, nothing is shown after.
+        host.backOrPutOff()
+        settle()
+        assertNull(host.ask)
+        assertFalse(host.firstRunOpen)
+        assertEquals(1, counters().snoozeStep)
+        assertTrue(counters().snoozedUntil >= NOW + 6 * DAY)
+        // Never twice: a second sign in on this device (or a replay) gets no card.
+        assertFalse(runBlocking { host.showFirstRun() })
+        assertNull(host.ask)
+    }
+
+    @Test
+    fun theFirstRunCardWaitsForTheGatesAndNeverShowsWhereASponsorScreenMayNot() {
+        // Not read yet: not ready, and nothing shows (nothing fails open).
+        assertFalse(host.firstRunReady)
+        assertFalse(runBlocking { host.showFirstRun() })
+        // Read, but no way to pay yet (Play before its prices): not ready.
+        host.kidsLock = false
+        host.pinProfile = false
+        host.gatesRead = true
+        assertFalse(host.firstRunReady)
+        assertFalse(runBlocking { host.showFirstRun() })
+        assertEquals(0, counters().places[SponsorPlace.Setup]?.shown ?: 0)
+        // A kids lock or a PIN profile is a read answer too, so the step ends without a card, counted as nothing.
+        host.kidsLock = true
+        assertTrue(host.firstRunReady)
+        assertFalse(runBlocking { host.showFirstRun() })
+        host.kidsLock = false
+        host.pinProfile = true
+        assertTrue(host.firstRunReady)
+        assertFalse(runBlocking { host.showFirstRun() })
+        // Asking off (the switch every ask obeys).
+        host.pinProfile = false
+        host.way = SponsorWay.Coffee
+        SupportReminder.asking = false
+        assertFalse(runBlocking { host.showFirstRun() })
+        SupportReminder.asking = true
+        // "Don't ask again" and a supporter stay silent: a card that asks is an ask.
+        runBlocking { store.sponsorDontAskAgain() }
+        assertFalse(runBlocking { host.showFirstRun() })
+        assertEquals(0, counters().places[SponsorPlace.Setup]?.shown ?: 0)
+    }
+
+    @Test
+    fun theFirstRunCardWaitsForAFirstUseQuestionAndAnotherSponsorWindow() {
+        open()
+        com.tmplayer.data.FirstUseAsks.notificationsUp(true)
+        assertFalse(runBlocking { host.showFirstRun() })
+        assertEquals(0, counters().places[SponsorPlace.Setup]?.shown ?: 0)
+        com.tmplayer.data.FirstUseAsks.notificationsUp(false)
+        host.openFromSettings()
+        assertFalse(runBlocking { host.showFirstRun() })
+        host.dismiss()
+        assertTrue(runBlocking { host.showFirstRun() })
+    }
+
+    @Test
+    fun theFirstRunCardLeavesWhenTheLockComesOnUnderIt() {
+        open()
+        assertTrue(runBlocking { host.showFirstRun() })
+        host.kidsLock = true
+        assertFalse("the step ends and the card is not drawn", host.firstRunOpen)
+    }
+
+    @Test
+    fun theCodeThatStandsInForTheFirstRunCardKeepsItOpenAndBackComesBack() {
+        open()
+        assertTrue(runBlocking { host.showFirstRun() })
+        host.showScan(SponsorScan("upi://pay?pa=x", "₹99", SponsorPlace.Setup))
+        assertNull(host.ask)
+        assertTrue(host.firstRunOpen)
+        host.scanBack()
+        assertEquals(SponsorPlace.Setup, host.ask?.place)
+        assertTrue(host.firstRunOpen)
+    }
+
+    @Test
     fun aLinkOutAsksHowItWentOnTheNextReturnOnly() {
         open()
         host.openFromSettings()

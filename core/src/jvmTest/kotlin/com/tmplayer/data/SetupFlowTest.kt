@@ -20,8 +20,9 @@ class SetupFlowTest {
         total: Int = 40,
         connected: Boolean = true,
         offlineSure: Boolean = false,
+        card: Boolean = false,
     ) = SetupFlow.next(
-        SetupFlow.Inputs(pending, answerLoaded, mode, replay, kidsLocked, waived, chatsLoaded, total, connected, offlineSure),
+        SetupFlow.Inputs(pending, answerLoaded, mode, replay, kidsLocked, waived, chatsLoaded, total, connected, offlineSure, card),
     )
 
     @Test
@@ -55,6 +56,20 @@ class SetupFlowTest {
         assertEquals(Next.Choose, next(replay = true, total = 2))
         // The chat choice after an update still waits for four.
         assertTrue(ChatsGate.MIN_CHATS > 1)
+    }
+
+    @Test
+    fun `after the chats step the sponsor card is the one thing left, whatever else is stored`() {
+        assertEquals(Next.Card, next(card = true))
+        assertEquals(Next.Card, next(card = true, mode = AddedMode.All))
+        assertEquals(Next.Card, next(card = true, mode = AddedMode.Picked, kidsLocked = true, waived = true))
+        assertEquals(Next.Card, next(card = true, chatsLoaded = false, total = 0, connected = false, offlineSure = true))
+        assertTrue(SetupFlow.up(Next.Card))
+        // The stored answer is still read first, and an unarmed setup shows nothing.
+        assertEquals(Next.Hold, next(card = true, answerLoaded = false))
+        assertEquals(Next.Idle, next(card = true, pending = false))
+        // The card is no gate: the picker's run bookkeeping sees nothing to wait for.
+        assertEquals(ChatsGate.Move.None, SetupFlow.toMove(Next.Card))
     }
 
     @Test
@@ -129,6 +144,7 @@ class SetupFlowTest {
             for (kids in listOf(false, true)) for (waived in listOf(false, true)) for (loaded in listOf(false, true))
                 for (total in listOf(0, 1, 5)) for (connected in listOf(false, true)) for (sure in listOf(false, true)) {
                     val move = next(true, answer, mode, replay, kids, waived, loaded, total, connected, sure)
+                    if (answer) assertEquals("the card ends every other move", Next.Card, next(true, true, mode, replay, kids, waived, loaded, total, connected, sure, card = true))
                     assertTrue("armed is never Idle", move != Next.Idle)
                     // Choose is only ever offered in a replay, with a chat to tick.
                     if (move == Next.Choose) assertTrue(replay && loaded && total >= 1)

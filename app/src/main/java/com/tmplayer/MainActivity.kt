@@ -839,6 +839,8 @@ private fun Root() {
     val tourState by settings.tourState.collectAsStateWithLifecycle(initialValue = SettingsStore.TourState.Done)
     // Settings' "Run the setup again": the one question asked again as the ordinary picker.
     val setupReplay by settings.setupReplay.collectAsStateWithLifecycle(initialValue = false)
+    // The first run's last page, the sponsor card, once the chats step is over.
+    val setupCard by settings.setupCard.collectAsStateWithLifecycle(initialValue = false)
     // The favourites the kids lock lets through, as the Favourites tab lists them, so every count
     // of them (the badge, Clear all) says the same number.
     val storedFavorites by settings.favorites.collectAsStateWithLifecycle(initialValue = emptySet())
@@ -933,7 +935,7 @@ private fun Root() {
     val gateMove = com.tmplayer.ui.browse.rememberChatsGate(chatsViewModel, setupPending, signedIn = auth is AuthState.Ready)
     // While the setup is armed it is the one question (SetupFlow), shown through the same gate
     // bookkeeping: the question is a shown gate, every wait a wait.
-    val setupFlow = com.tmplayer.ui.browse.rememberSetupFlow(chatsViewModel, setupPending, setupReplay, signedIn = auth is AuthState.Ready)
+    val setupFlow = com.tmplayer.ui.browse.rememberSetupFlow(chatsViewModel, setupPending, setupReplay, signedIn = auth is AuthState.Ready, card = setupCard)
     val chatsGate = if (setupPending) com.tmplayer.data.SetupFlow.toMove(setupFlow) else gateMove
     val gateUp = com.tmplayer.data.ChatsGate.up(chatsGate)
     // The gate's picker model lives in the activity under its run. Once the gate has been answered
@@ -2219,14 +2221,17 @@ private fun Root() {
                         settings = settings,
                         chatsViewModel = chatsViewModel,
                         run = gateRun,
-                        // Only a replay has a Back and a Done that closes it; the first question ends by itself.
-                        onClose = { scope.launch { val _ = runCatching { settings.markSetupDone() } } },
+                        // Only a replay has a Back and a Done that closes it; a first run never draws the picker.
+                        onClose = { scope.launch { val _ = runCatching { settings.finishChatsStep() } } },
                         required = com.tmplayer.data.SetupFlow.required(setupReplay),
                         onLeave = { activity?.finish() },
                     )
                 }
                 com.tmplayer.data.SetupFlow.Next.Offline -> com.tmplayer.ui.browse.SetupOffline()
                 com.tmplayer.data.SetupFlow.Next.Wait -> com.tmplayer.ui.browse.ChatsGateWaiting()
+                // The first run's last page (owner, 2026-12-08): the sponsor card, drawn full screen by SponsorRoot's layer.
+                com.tmplayer.data.SetupFlow.Next.Card ->
+                    com.tmplayer.ui.sponsor.FirstRunSponsorStep(settings, com.tmplayer.ui.sponsor.LocalSponsor.current)
                 else -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
                     androidx.compose.material3.CircularProgressIndicator(color = Tone.accent)
                 }
