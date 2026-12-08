@@ -19,7 +19,7 @@ export function Support() {
         <Show when={!paymentsOff()}>
             <div class="set-card">
                 <Show when={sheetHere()}>
-                    <ActionRow row="sponsor" icon={Coffee01Icon} title={t('support.sheet_title')} subtitle={t('support.sheet_one_time')} chevron onClick={() => openSponsor('Settings')} />
+                    <ActionRow row="sponsor" icon={Coffee01Icon} title={t('support.sheet_title')} chevron onClick={() => openSponsor('Settings')} />
                 </Show>
                 <LinkRow row="chip_in" href="https://buymeacoffee.com/nevil.dev" icon={FavouriteIcon} title={t('support.buy_coffee')} />
                 <button class="set-row" type="button" onClick={() => openUpi(UPI_LINK)}>

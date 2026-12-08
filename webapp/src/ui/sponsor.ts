@@ -129,9 +129,3 @@ export function remindMe(place: R.SponsorPlace): R.Decline {
     return made
 }
 
-export function neverAgain(): R.Decline {
-    let made!: R.Decline
-    edit((s) => (made = R.dontAskAgain(s)).state)
-    return made
-}
-
