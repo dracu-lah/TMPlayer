@@ -33,6 +33,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.RoundedCornerShape
+import com.tmplayer.ui.components.StorageNudgeSession
 import com.tmplayer.ui.i18n.LocalStrings
 import com.tmplayer.ui.icons.TmIcons
 import com.tmplayer.ui.theme.Corner
@@ -190,35 +191,42 @@ fun SupportAskHost(state: ShellState) {
     val onGoodPage = state.destination == Destination.Home || state.destination == Destination.Chats ||
         state.destination == Destination.Downloads
     LaunchedEffect(asking) { state.supportUp = asking }
-    val storagePopupUp = com.tmplayer.ui.components.StorageNudgeSession.up
+    // The window is up for the storage popup's host in the same moment, not a frame later.
+    fun open() {
+        asking = true
+        state.supportUp = true
+    }
+    val storagePopupUp = StorageNudgeSession.up
     LaunchedEffect(moment, openRequested, playing, onGoodPage, state.updatePopup, asking, storagePopupUp) {
         if (playing || !onGoodPage || state.updatePopup || asking || storagePopupUp) return@LaunchedEffect
         if (openRequested) {
             // Its notification was pressed: the window the viewer asked for, counted as an ask.
             delay(CARD_DELAY_MS / 4)
-            if (!SupportReminder.takeOpenRequest()) return@LaunchedEffect
+            // A storage popup that came up while this waited keeps its place; the request stays for later.
+            if (StorageNudgeSession.up || !SupportReminder.takeOpenRequest()) return@LaunchedEffect
             val now = System.currentTimeMillis()
             counters = runCatching { settings.supportCountersNow() }.getOrNull() ?: SupportReminder.Counters()
             val _ = runCatching { settings.recordSupportAsk(now) }
             SupportReminder.sessionShown = true
-            asking = true
+            open()
             return@LaunchedEffect
         }
         if (SupportReminder.forcedRung > 0) {
             if (forcedShown) return@LaunchedEffect
             delay(CARD_DELAY_MS)
+            if (StorageNudgeSession.up) return@LaunchedEffect
             forcedShown = true
             counters = SupportReminder.Counters(completedWatches = 7, watchTimeMs = 11L * 60 * 60 * 1000)
-            asking = true
+            open()
             return@LaunchedEffect
         }
         if (moment == 0L) return@LaunchedEffect
         delay(CARD_DELAY_MS)
-        if (!SupportReminder.takeMoment(System.currentTimeMillis())) return@LaunchedEffect
+        if (StorageNudgeSession.up || !SupportReminder.takeMoment(System.currentTimeMillis())) return@LaunchedEffect
         val before = runCatching { settings.supportCountersNow() }.getOrNull() ?: return@LaunchedEffect
         if (runCatching { SupportReminder.claim(settings, System.currentTimeMillis()) }.getOrDefault(false)) {
             counters = before
-            asking = true
+            open()
         }
     }
 
