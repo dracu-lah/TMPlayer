@@ -24,6 +24,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.border
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -38,6 +39,7 @@ import androidx.compose.ui.input.key.key
 import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.input.key.type
 import androidx.compose.ui.platform.LocalLayoutDirection
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -52,6 +54,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.autofill.ContentType
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.layout.layout
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
@@ -390,9 +393,10 @@ private fun PhonePane(
         extras = {
             TmSecondaryButton(onClick = { picking = true }, enabled = !detecting) { Text(s.loginChooseCountry) }
             if (submission.slow) ProxyLink()
-            // Reached from the QR pane, Back already returns there; from the code pane it does
-            // not, so the other way in gets its own button.
-            if (onBack != null) TmSecondaryButton(onClick = onUseQr) { Text(s.loginUseQr) }
+            // Reached from the QR pane, Back already returns there, so a second button to the same
+            // place is one button too many (owner, 2026-12-08). From the code pane (a number being
+            // changed, [initial] set) Back returns to the code, so the other way in gets its own.
+            if (initial != null) TmSecondaryButton(onClick = onUseQr) { Text(s.loginUseQr) }
         },
     )
 }
@@ -914,6 +918,7 @@ private fun PaneHeader(onBack: () -> Unit) {
  * television this is the first screen, so Back leaves the app. On a phone it was reached from the
  * number pane, so Back goes there.
  */
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun QrPane(link: String, scanned: Boolean, onUsePhone: () -> Unit, onRefresh: () -> Unit) {
     val s = LocalStrings.current
@@ -937,7 +942,7 @@ private fun QrPane(link: String, scanned: Boolean, onUsePhone: () -> Unit, onRef
     }
 
     val plate: @Composable () -> Unit = {
-        Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(if (isTouch()) 10.dp else 0.dp)) {
             Box(
                 plateSize
                     .clip(RoundedCornerShape(Corner.ExtraLarge))
@@ -960,7 +965,15 @@ private fun QrPane(link: String, scanned: Boolean, onUsePhone: () -> Unit, onRef
                 // A code TDLib could not renew (no line) is veiled, never left looking usable.
                 QrExpiredVeil(life.phase == QrPhase.Expired && !scanned, onRefresh, Modifier.matchParentSize())
             }
-            if (!scanned) QrLifeCue(life, Modifier.widthIn(max = PLATE).fillMaxWidth())
+            // On a television the cue hangs under the plate without taking height, so the plate
+            // itself is what the row centres, on the same axis as the text column beside it. (The
+            // cue's reserved caption line had lifted the plate about 10 dp above that axis.)
+            if (!scanned) {
+                QrLifeCue(
+                    life,
+                    Modifier.widthIn(max = PLATE).fillMaxWidth().then(if (isTouch()) Modifier else Modifier.noHeight(10.dp)),
+                )
+            }
         }
     }
 
@@ -1004,7 +1017,9 @@ private fun QrPane(link: String, scanned: Boolean, onUsePhone: () -> Unit, onRef
         horizontalArrangement = Arrangement.spacedBy(40.dp),
     ) {
         plate()
-        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        // Scrolls: at a large font the words outgrow the 540 dp the television has, and the buttons
+        // at the foot were pushed off the screen (the remote's focus scrolls them back into view).
+        Column(Modifier.weight(1f).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(10.dp)) {
             // A television's first screen: which app is asking to be let in.
             com.tmplayer.ui.components.BrandLockup(
                 size = com.tmplayer.ui.components.BrandSize.Medium,
@@ -1015,14 +1030,28 @@ private fun QrPane(link: String, scanned: Boolean, onUsePhone: () -> Unit, onRef
             Spacer(Modifier.height(8.dp))
             // On a remote these are the only focusable things on the pane, so they are also what
             // gives the D-pad somewhere to be. Without them the screen takes no input at all.
-            Row(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
+            // One height for all three (a pill's 40 dp, as every TV button): the refresh pill was 44.
+            // Wraps to a second row at a large font instead of squeezing.
+            FlowRow(
+                horizontalArrangement = Arrangement.spacedBy(12.dp),
+                verticalArrangement = Arrangement.spacedBy(12.dp),
+                itemVerticalAlignment = Alignment.CenterVertically,
+            ) {
                 TmSecondaryButton(onClick = onUsePhone, modifier = Modifier.focusRequester(first)) { Text(s.loginUsePhone) }
-                QrRefreshButton(onRefresh)
+                QrRefreshButton(onRefresh, Modifier.height(40.dp))
+                TvSignInMore()
             }
         }
     }
     // The remote starts on a button, not nowhere, so the first press does something.
     LaunchedEffect(Unit) { val _ = runCatching { first.requestFocus() } }
+}
+
+/** Measured at its own size, placed [gap] below, and reported as no height: it overhangs the space under it. */
+private fun Modifier.noHeight(gap: Dp): Modifier = layout { measurable, constraints ->
+    val placeable = measurable.measure(constraints)
+    val below = gap.roundToPx()
+    layout(placeable.width, 0) { placeable.place(0, below) }
 }
 
 @Composable
@@ -1141,6 +1170,7 @@ private fun NoRecoveryPane(
         TmButton(onClick = onBack, modifier = (if (touch) Modifier.paneAction() else Modifier).focusRequester(back)) {
             Text(s.loginBackToPassword)
         }
+        if (!touch) TvSignInMore()
     }
     LaunchedEffect(Unit) { if (!touch) { val _ = runCatching { back.requestFocus() } } }
 }
@@ -1432,6 +1462,10 @@ internal fun LoginForm(
         FlowRow(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
             extras()
         }
+        // Its own row under the step's buttons, so Down from the last of them reaches the step's own
+        // buttons first and More after them: the proxy, API ID and logs lines of every sign in step
+        // sit behind this one button (owner, 2026-12-08).
+        TvSignInMore()
     }
 
     LaunchedEffect(enabled) {

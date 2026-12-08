@@ -2074,60 +2074,7 @@ private fun Root() {
                         },
                     )
                 }
-                if (!keyboard) {
-                    // Under every sign in screen: the line Telegram's terms ask for, the proxy
-                    // settings, for a network where Telegram is only reached through one, and Send
-                    // logs, for a sign in that is stuck with no error state to Try again from (HX
-                    // request, 2026-10-31: the QR pane had no way to get logs out at all). Before
-                    // the proxy button, it was offered only once the line was already known to be down.
-                    val loginFooterStrings = LocalStrings.current
-                    val openProxies = { com.tmplayer.ui.connect.ProxyScreenState.open = true }
-                    val sendLogs = com.tmplayer.ui.settings.rememberSendLogs()
-                    androidx.compose.foundation.layout.Column(
-                        Modifier
-                            .fillMaxWidth()
-                            .windowInsetsPadding(WindowInsets.navigationBars)
-                            .padding(horizontal = 24.dp)
-                            .padding(top = 6.dp, bottom = if (FormFactor.isTv(context)) Tv.SafeV else 10.dp),
-                        horizontalAlignment = Alignment.CenterHorizontally,
-                    ) {
-                        if (FormFactor.isTv(context)) {
-                            // Two real buttons on a remote, not a dropdown: a remote's D-pad reads a
-                            // button it can land on directly far better than a menu it has to open
-                            // first, and two is still little enough to show both at once.
-                            androidx.compose.foundation.layout.Row(
-                                horizontalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(12.dp),
-                            ) {
-                                com.tmplayer.ui.components.TmSecondaryButton(onClick = openProxies) {
-                                    androidx.tv.material3.Text(loginFooterStrings.loginProxySettings)
-                                }
-                                // Beside the proxy (HX112): a network that limits or blocks TMPlayer's own API ID.
-                                com.tmplayer.ui.components.TmSecondaryButton(onClick = { com.tmplayer.ui.connect.ApiIdScreenState.open = true }) {
-                                    androidx.tv.material3.Text(loginFooterStrings.apiidTitle)
-                                }
-                                com.tmplayer.ui.components.TmSecondaryButton(onClick = sendLogs) {
-                                    androidx.tv.material3.Text(loginFooterStrings.logsSave)
-                                }
-                            }
-                        } else {
-                            // Words on a phone, not an icon (Raju pass 2, 2.4): "Can't connect? Get help" opens the
-                            // proxy settings and Send logs, rare and diagnostic, so one link rather than two buttons
-                            // competing with the form.
-                            com.tmplayer.ui.connect.SignInHelpLink(
-                                onProxy = openProxies,
-                                onSendLogs = sendLogs,
-                                sendLogsLabel = loginFooterStrings.logsSend,
-                            )
-                        }
-                        androidx.compose.material3.Text(
-                            L.authUnofficial,
-                            style = androidx.compose.material3.MaterialTheme.typography.labelSmall,
-                            color = Tone.muted,
-                            textAlign = androidx.compose.ui.text.style.TextAlign.Center,
-                            modifier = Modifier.fillMaxWidth(),
-                        )
-                    }
-                }
+                if (!keyboard) com.tmplayer.ui.auth.SignInFooter()
             }
             // Telegram ended the session (HX23): why the sign in is back, where a banner about the
             // line would otherwise go.
