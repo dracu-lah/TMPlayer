@@ -14,6 +14,7 @@ import com.tmplayer.data.SponsorPrompt
 import com.tmplayer.data.SupportReminder
 import com.tmplayer.ui.about.SponsorThanksStep
 import com.tmplayer.ui.about.SponsorWay
+import com.tmplayer.ui.components.StorageNudgeSession
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.launch
@@ -109,6 +110,8 @@ class SponsorHost(
      */
     suspend fun prompt(place: SponsorPlace): Boolean {
         if (!available || ask != null || thanks != null) return false
+        // A storage popup that is up keeps its place: asking now would count an ask nobody saw.
+        if (StorageNudgeSession.up) return false
         if (!claim(place)) return false
         ask = SponsorAsk(place, asking = true)
         return true

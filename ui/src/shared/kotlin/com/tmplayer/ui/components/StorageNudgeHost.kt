@@ -109,6 +109,7 @@ fun StorageNudgeHost(
     val clock by rememberUpdatedState(now)
     val measuring by rememberUpdatedState(measure)
     val review by rememberUpdatedState(onOpenReview)
+    val quietNow by rememberUpdatedState(quiet)
     val visible = popup != null && quiet
     LaunchedEffect(visible) { StorageNudgeSession.up = visible }
     LaunchedEffect(quiet, refresh) {
@@ -116,6 +117,8 @@ fun StorageNudgeHost(
         delay(SETTLE_MS)
         val next = runCatching { StorageNudgeFlow.next(settings, clock(), measuring) }.getOrNull() ?: return@LaunchedEffect
         StorageNudgeSession.shown = true
+        // Up at once, not a frame later: another window deciding in this very moment must see it.
+        StorageNudgeSession.up = quietNow
         popup = next
     }
     if (!quiet) return

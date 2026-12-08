@@ -6,6 +6,7 @@ import com.tmplayer.data.SponsorPlace
 import com.tmplayer.data.SupportReminder
 import com.tmplayer.ui.about.SponsorThanksStep
 import com.tmplayer.ui.about.SponsorWay
+import com.tmplayer.ui.components.StorageNudgeSession
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -53,6 +54,7 @@ class SponsorHostTest {
     @After
     fun tearDown() {
         SupportReminder.resetSession()
+        StorageNudgeSession.up = false
     }
 
     /** The gates read and open, and a way to pay. */
@@ -128,6 +130,18 @@ class SponsorHostTest {
         host.dismiss()
         // One ask per run, whatever the place.
         assertFalse(runBlocking { host.claimCard(SponsorPlace.Home) })
+    }
+
+    @Test
+    fun aPromptWaitsWhileAStoragePopupIsUpAndCountsNoAsk() {
+        open()
+        realUse()
+        StorageNudgeSession.up = true
+        assertFalse(runBlocking { host.prompt(SponsorPlace.FinishedVideo) })
+        assertNull(host.ask)
+        assertFalse("no ask was spent on a sheet nobody saw", SupportReminder.sessionShown)
+        StorageNudgeSession.up = false
+        assertTrue(runBlocking { host.prompt(SponsorPlace.FinishedVideo) })
     }
 
     @Test

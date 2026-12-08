@@ -733,6 +733,8 @@ private fun Browse(state: ShellState, player: PlayerContent) {
             val unlockedNow by com.tmplayer.data.AppLockSession.unlocked.collectAsState()
             val kidsChats by state.settings.kidsAllowedChats.collectAsState(initial = emptySet<Long>())
             val lowStorageAsking by LowStorageQuestion.pending.collectAsState()
+            val crashAsking by com.tmplayer.desktop.DesktopCrashReports.pending.collectAsState()
+            val conflictAsking by state.settings.syncConflict.collectAsState(initial = null)
             val quiet = com.tmplayer.data.StorageNudge.mayAsk(
                 com.tmplayer.data.StorageNudge.Surroundings(
                     notSettled = setupPending || gateUp || tour == com.tmplayer.data.SettingsStore.TourState.Pending,
@@ -740,8 +742,9 @@ private fun Browse(state: ShellState, player: PlayerContent) {
                     locked = lockNow?.let { it.onOpen && !unlockedNow } ?: true,
                     kidsLock = kidsChats != null,
                     firstRunSteps = supportStep,
-                    anotherWindow = state.updatePopup || state.supportUp || lowStorageAsking != null || state.paletteOpen ||
-                        state.shortcutsOpen || state.nowPlaying != null,
+                    anotherWindow = state.updatePopup || state.supportUp || lowStorageAsking != null || state.transientLayerOpen ||
+                        state.shortcutsOpen || state.nowPlaying != null ||
+                        crashAsking || conflictAsking != null,
                     offPage = state.destination != Destination.Home && state.destination != Destination.Chats,
                 ),
             )
