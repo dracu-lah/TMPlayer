@@ -55,6 +55,7 @@ class SponsorHostTest {
     fun tearDown() {
         SupportReminder.resetSession()
         StorageNudgeSession.up = false
+        com.tmplayer.data.FirstUseAsks.reset()
     }
 
     /** The gates read and open, and a way to pay. */
@@ -74,6 +75,25 @@ class SponsorHostTest {
     private fun settle() = runBlocking { job.children.toList().joinAll() }
 
     private fun counters() = runBlocking { store.supportCountersNow() }
+
+    @Test
+    fun aFirstUseQuestionThatIsUpKeepsEveryPromptAwayAndCountsNothingAsAsked() {
+        open()
+        realUse()
+        // The notification question or the TV home screen question is on screen: one prompt per moment.
+        for (up in listOf({ com.tmplayer.data.FirstUseAsks.notificationsUp(true) }, { com.tmplayer.data.FirstUseAsks.watchNextUp(true) })) {
+            com.tmplayer.data.FirstUseAsks.reset()
+            up()
+            assertFalse(runBlocking { host.prompt(SponsorPlace.FinishedVideo) })
+            assertNull(host.ask)
+            assertFalse(runBlocking { host.claimCard(SponsorPlace.Home) })
+            assertFalse(runBlocking { host.claimLine(SponsorPlace.Download) })
+            assertEquals("nothing was counted as shown", 0, counters().windows)
+        }
+        // Answered: the same prompt may come at the next moment.
+        com.tmplayer.data.FirstUseAsks.reset()
+        assertTrue(runBlocking { host.prompt(SponsorPlace.FinishedVideo) })
+    }
 
     @Test
     fun nothingPaysBeforeTheGatesAreRead() {

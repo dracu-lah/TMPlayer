@@ -84,10 +84,6 @@ private suspend fun planAndQueue(
     byPress: Boolean,
     chatTitle: (MediaItem) -> String,
 ): String {
-    // Android 13 counts a download's progress notification as one the viewer has to have agreed
-    // to. Asked here rather than at first launch, because here is the one moment the request
-    // explains itself.
-    askForNotifications(context)
     // Off the main thread for the whole of the decision: it walks every download record with a
     // TDLib round trip each, a statvfs() for the free space and a stat() per ticked video, which on
     // the drawing thread would freeze the listing for its whole length.
@@ -109,6 +105,10 @@ private suspend fun planAndQueue(
             else -> planMessage
         }
     }
+    // Android 13 counts a download's progress notification as one the viewer has to have agreed
+    // to. Asked once, here, at the first download that starts (or at the first finished video, if
+    // that came first), with one line on why: this is the one moment the question explains itself.
+    if (taken.isNotEmpty()) askForNotificationsOnce(context)
     taken.forEach { OfflineDownloads.start(context, it, chatTitle(it)) }
     // The press asked for a download and one began: the hand feels it (a refusal says its words).
     if (byPress && taken.isNotEmpty()) com.tmplayer.ui.components.pressHaptic(com.tmplayer.ui.components.Haptic.Confirm)
@@ -325,6 +325,19 @@ private fun batchMessage(batch: CacheShelf.Batch, wanted: Int, big: MediaItem? =
  * thing the viewer pressed.
  */
 internal fun askForNotifications(context: Context) = com.tmplayer.data.NotificationAsk.request(context)
+
+/**
+ * The in context question ([com.tmplayer.data.FirstUseAsks]) at a download that starts: a phone and
+ * a tablet only, once, with the line on why and, after a no, the line on the way back. A television
+ * keeps the plain ask it always had.
+ */
+internal fun askForNotificationsOnce(context: Context) {
+    if (com.tmplayer.data.FormFactor.isTv(context)) {
+        askForNotifications(context)
+        return
+    }
+    com.tmplayer.data.NotificationAsk.requestOnce(context, L.notifyAskWhy, L.notifyDeniedRoute)
+}
 
 /**
  * [message] with what a refusal costs, when notifications cannot reach the viewer and the system

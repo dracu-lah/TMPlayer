@@ -6,6 +6,7 @@ import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.staticCompositionLocalOf
+import com.tmplayer.data.FirstUseAsks
 import com.tmplayer.data.SettingsStore
 import com.tmplayer.data.SponsorDecline
 import com.tmplayer.data.SponsorGates
@@ -156,7 +157,13 @@ class SponsorHost(
     suspend fun claimSetup(): Boolean = available && claim(SponsorPlace.Setup)
 
     private suspend fun claim(place: SponsorPlace): Boolean = try {
-        SupportReminder.claim(settings, now(), place, gates())
+        // One prompt per moment: a first use question (the notification permission, the TV home screen)
+        // that is on screen goes first, and nothing is claimed, so nothing is counted as asked unseen.
+        if (!FirstUseAsks.sponsorMayShow(askUp = FirstUseAsks.up, askTookMoment = false)) {
+            false
+        } else {
+            SupportReminder.claim(settings, now(), place, gates())
+        }
     } catch (cancelled: CancellationException) {
         throw cancelled
     } catch (_: Throwable) {

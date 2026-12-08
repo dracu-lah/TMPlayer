@@ -8,10 +8,11 @@ import android.content.Intent
 import android.content.pm.PackageManager
 import android.net.Uri
 import android.os.Build
+import android.os.Handler
+import android.os.Looper
 import android.provider.Settings
+import android.widget.Toast
 import androidx.core.content.ContextCompat
-import kotlinx.coroutines.flow.MutableStateFlow
-import kotlinx.coroutines.flow.StateFlow
 
 /**
  * Android 13's question about notifications, and the way back after a no (WP-38).
@@ -38,26 +39,19 @@ object NotificationAsk {
     fun asked(context: Context): Boolean =
         context.getSharedPreferences(ONCE_PREFS, Context.MODE_PRIVATE).getBoolean(ASKED, false)
 
-    private val answerTally = MutableStateFlow(0)
-
-    /**
-     * How many answers have come in this process: a screen that shows the question's result (the
-     * first run's notifications step) reads it as a value, so an answer that arrives before the
-     * screen is composed is not lost.
-     */
-    val answers: StateFlow<Int> get() = answerTally
-
-    /** The last answer was yes, or null before one came in this process. */
+    /** The line to say after a no, kept from [requestOnce] until the answer comes. */
     @Volatile
-    var lastGranted: Boolean? = null
-        private set
+    private var deniedLine: String? = null
 
     /** The answer came (either way): it is not asked about again by itself. [granted] is what was chosen, when known. */
     fun answered(context: Context, granted: Boolean? = null) {
         pending = false
+        FirstUseAsks.notificationsUp(false)
+        // A no to the in context question shows the way back once: Settings, Notifications.
+        val line = deniedLine
+        deniedLine = null
+        if (granted == false && line != null) runCatching { Toast.makeText(context.applicationContext, line, Toast.LENGTH_LONG).show() }
         context.getSharedPreferences(ONCE_PREFS, Context.MODE_PRIVATE).edit().putBoolean(ASKED, true).apply()
-        lastGranted = granted
-        answerTally.value += 1
     }
 
     /**
@@ -76,8 +70,36 @@ object NotificationAsk {
         if (!canAsk(context)) return
         val launch = launcher ?: return
         pending = true
-        if (runCatching { launch() }.isFailure) pending = false
+        FirstUseAsks.notificationsUp(true)
+        if (runCatching { launch() }.isFailure) {
+            pending = false
+            FirstUseAsks.notificationsUp(false)
+        }
     }
+
+    /**
+     * The in context question ([FirstUseAsks]): at the first download that starts or the first video
+     * watched to the end, once. Says in one line why ([why], shown as a toast), then puts the
+     * system's question a moment later so the line can be read. [denied] is said after a no.
+     * Does nothing when it was asked before (by any version, any screen), when the system will not
+     * show it, or when one is on its way. True when it was put.
+     */
+    fun requestOnce(context: Context, why: String, denied: String): Boolean {
+        if (pending || asked(context) || !canAsk(context)) return false
+        pending = true
+        FirstUseAsks.notificationsUp(true)
+        deniedLine = denied
+        runCatching { Toast.makeText(context.applicationContext, why, Toast.LENGTH_LONG).show() }
+        Handler(Looper.getMainLooper()).postDelayed({
+            pending = false
+            request(context)
+            if (!pending) FirstUseAsks.notificationsUp(false)
+        }, EXPLAIN_MS)
+        return true
+    }
+
+    /** How long the line about why is on its own before the system's question covers the screen. */
+    private const val EXPLAIN_MS = 1_200L
 
     /**
      * The system's notification settings for this app: the page with the switch (Android 8 and
