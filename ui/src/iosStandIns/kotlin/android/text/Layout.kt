@@ -32,6 +32,16 @@ abstract class Layout internal constructor(val text: CharSequence, val width: In
     fun getLineRight(line: Int): Float = getLineLeft(line) + getLineWidth(line)
 
     abstract fun draw(canvas: Canvas)
+
+    companion object {
+        // Line breaking and hyphenation choices, Android's values; the stand-in's TextView keeps them and breaks greedily.
+        const val BREAK_STRATEGY_SIMPLE = 0
+        const val BREAK_STRATEGY_HIGH_QUALITY = 1
+        const val BREAK_STRATEGY_BALANCED = 2
+        const val HYPHENATION_FREQUENCY_NORMAL = 0
+        const val HYPHENATION_FREQUENCY_FULL = 1
+        const val HYPHENATION_FREQUENCY_NONE = 2
+    }
 }
 
 /**
