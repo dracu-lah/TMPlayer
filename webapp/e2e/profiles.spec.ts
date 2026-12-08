@@ -523,7 +523,7 @@ test('a PIN entered for a Remove all that was cancelled is asked again', async (
     await openSettings(page)
     const pin = page.locator('dialog.pin-dialog')
     await page.getByRole('button', { name: 'Remove all accounts' }).click()
-    await expect(pin.getByText("Forgot the PIN? It can only be cleared by clearing this site's data in the browser's settings, and that removes every profile on this browser.")).toBeVisible()
+    await expect(pin.getByText("Forgot the PIN? Clearing this site's data in the browser settings resets it and removes every profile here.")).toBeVisible()
     await page.keyboard.type('4821')
     await page.getByRole('dialog', { name: 'Remove all accounts?' }).getByRole('button', { name: 'Cancel' }).click()
     await page.getByRole('button', { name: 'Remove all accounts' }).click()
