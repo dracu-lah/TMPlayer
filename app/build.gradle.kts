@@ -347,6 +347,10 @@ android {
     // declaring its receiver in its own manifest, so a release compiles none of it.
     sourceSets.getByName("debug").kotlin.directories += "src/dev/java"
     sourceSets.getByName("preview").kotlin.directories += "src/dev/java"
+    // The debug "No poster only" switch's words: plain Kotlin over :core and :ui, hard-coded English,
+    // compiled by the debug and preview builds alone (a release has neither the switch nor the words).
+    sourceSets.getByName("debug").kotlin.directories += "src/dev/shared"
+    sourceSets.getByName("preview").kotlin.directories += "src/dev/shared"
     // The promo build's own name, so it is told apart from the real one on a launcher; with
     // `-PpromoShots` the real name, since the home screen channel shots carry it over the row.
     // The preview build's name and marked TV banner, so it is told apart from the real one.

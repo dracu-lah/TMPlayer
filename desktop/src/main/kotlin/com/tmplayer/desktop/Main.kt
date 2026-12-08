@@ -212,6 +212,10 @@ fun main(args: Array<String>) {
         // The UI language: the Settings choice, else the system's, else English. The en-XA
         // pseudo-locale is for development runs only (-Dtmplayer.pseudo=true).
         Translator.pseudoEnabled = System.getProperty("tmplayer.pseudo") == "true"
+        // Development runs built with -PtmDevTools: the debug "No poster only" switch (app/src/dev/shared).
+        if (System.getProperty("tmplayer.dev") == "true") {
+            runCatching { Class.forName("com.tmplayer.dev.NoPosterDebug").getMethod("install").invoke(null) }
+        }
         Background.scope.launch {
             settings.language.collect { saved -> Translator.select(saved, listOf(Locale.getDefault().toLanguageTag())) }
         }

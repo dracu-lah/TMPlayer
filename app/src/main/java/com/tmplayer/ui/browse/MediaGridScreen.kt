@@ -734,14 +734,15 @@ fun MediaGridScreen(
             // A chat opened again from the page cache lists what it listed last time: the shelf laid
             // out from those same videos then is used for the first frame, rather than a frame or
             // two of skeleton while it is worked out again.
-            val shelfInputs = listOf(list.items, watchProgress, grouping, order, corrections, watchedVideos, shownFilter, shownFacets, touchTimes)
+            val noPosterStamp = com.tmplayer.ui.browse.DebugGridTools.stamp
+            val shelfInputs = listOf(list.items, watchProgress, grouping, order, corrections, watchedVideos, shownFilter, shownFacets, touchTimes, noPosterStamp)
             val shelfBefore = remember(chatId) { ShelfMemo.match(chatId, shelfInputs) }
-            val arrangedShelf by produceState(shelfBefore, list.items, watchProgress, grouping, order, corrections, watchedVideos, shownFilter, shownFacets, touchTimes) {
+            val arrangedShelf by produceState(shelfBefore, list.items, watchProgress, grouping, order, corrections, watchedVideos, shownFilter, shownFacets, touchTimes, noPosterStamp) {
                 value = withContext(Dispatchers.Default) {
                     // Each tile's online question read here, off the main thread, where the tiles
                     // would otherwise each read it as they scroll in ([MediaItem.metaQuery]).
                     if (com.tmplayer.online.OnlineMetadata.current != null) list.items.forEach { it.metaQuery }
-                    arrangeShelf(list.items, watchProgress, grouping, order, watchedVideos.keys, corrections, shownFilter, shownFacets, touchTimes = touchTimes)
+                    arrangeShelf(list.items, watchProgress, grouping, order, watchedVideos.keys, corrections, shownFilter, shownFacets, touchTimes = touchTimes, extraScreen = com.tmplayer.ui.browse.DebugGridTools.screener())
                 }.also { ShelfMemo.keep(chatId, shelfInputs, it, list.items.size) }
             }
             val (shelf, repeatedCaptions, posterKeys) = arrangedShelf ?: run {
@@ -2666,7 +2667,11 @@ internal fun MediaCard(
         needsInternet = needsInternet,
         // Every video card, in a chat's grid, Home and search: its stream warmed on focus or press.
         modifier = modifier.then(Modifier.warmUpOnIntent(item)),
-        meta = meta ?: { ink -> MetaLine(item, watched, ink, finished = finished, poster = poster) },
+        meta = meta ?: { ink ->
+            MetaLine(item, watched, ink, finished = finished, poster = poster)
+            // Debug builds with "No poster only" on: the parsed title and why there is no poster.
+            com.tmplayer.ui.browse.DebugPosterCaption(item)
+        },
     ) {
         MediaArt(
             item = item,
@@ -3503,6 +3508,8 @@ internal fun arrangeShelf(
     nowSec: Long = System.currentTimeMillis() / 1000,
     /** When each video was last watched, keyed like [watchProgress], for Last played. */
     touchTimes: Map<String, Long> = emptyMap(),
+    /** Debug builds only: the "No poster only" screen ([com.tmplayer.ui.browse.DebugGridTools.screener]), after the filters. */
+    extraScreen: ((List<ShelfEntry>) -> List<ShelfEntry>)? = null,
 ): Shelved {
     val progressOf: (MediaItem) -> com.tmplayer.data.VideoSorting.Progress = { item ->
         val key = SettingsStore.progressKey(item.chatId, item.messageId)
@@ -3528,7 +3535,7 @@ internal fun arrangeShelf(
         lastPlayed = { touchTimes[SettingsStore.progressKey(it.chatId, it.messageId)] },
     )
     val faceted = com.tmplayer.data.VideoFaceting.screen(com.tmplayer.data.VideoFiltering.filter(led, filter, progressOf), facets, nowSec)
-    val shown = faceted.shown
+    val shown = extraScreen?.invoke(faceted.shown) ?: faceted.shown
     val posters = SeriesShelf.posterKeys(shown)
     val languages = if (grouping) com.tmplayer.data.VideoFaceting.languagesIn(led, keep = facets.language) else emptyList()
     return Shelved(shown, MediaMapper.repeatedCaptionLines(items), posters, total = led.size, unknown = faceted.unknown, languages = languages)

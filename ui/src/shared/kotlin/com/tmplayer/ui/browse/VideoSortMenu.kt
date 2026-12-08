@@ -219,6 +219,10 @@ fun videoMenuGroups(state: VideoMenuState, s: Messages): List<ChoiceGroup> = bui
     add(ChoiceGroup(s.gridFilterAddedLabel, VideoFacets.Added.entries.map { added ->
         GroupedChoice(videoAddedLabel(added, s), if (added == VideoFacets.Added.Any) TmIcons.Grid else TmIcons.History, facets.added == added) { pick(facets.copy(added = added)) }
     }))
+    // Debug and preview builds only: the hook is null in a release, so there is no line and no words for it.
+    DebugGridTools.hook?.let { hook ->
+        add(ChoiceGroup(hook.groupTitle, listOf(GroupedChoice(hook.noPosterLabel, TmIcons.Bug, DebugGridTools.noPosterOnly) { DebugGridTools.toggle() })))
+    }
 }
 
 /**

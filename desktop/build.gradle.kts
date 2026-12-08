@@ -125,6 +125,11 @@ val generateBuildInfo = tasks.register("generateBuildInfo") {
 }
 kotlin.sourceSets.main { kotlin.srcDir(generateBuildInfo) }
 
+// The debug "No poster only" switch for development runs only: its English words are compiled in
+// just when `-PtmDevTools` is given (and installed with `-Dtmplayer.dev=true`), so a packaged desktop
+// app carries neither the switch nor the words.
+if (providers.gradleProperty("tmDevTools").isPresent) kotlin.sourceSets.main { kotlin.srcDir("../app/src/dev/shared") }
+
 // The Android promo build's demo library (plain Kotlin over :core), for the desktop's promo shots.
 kotlin.sourceSets.test { kotlin.srcDir("../app/src/promo/shared") }
 
