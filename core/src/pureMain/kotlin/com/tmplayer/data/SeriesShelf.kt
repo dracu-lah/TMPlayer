@@ -180,6 +180,64 @@ object SeriesShelf {
     }
 
     /**
+     * The key of the full-name sibling of each file whose name Telegram cut (the file id to the key).
+     * Telegram keeps 64 characters of a file name, and a cut that lands before the year ("... Cut
+     * (201") leaves a name with no year, which keyed as another film from its own full copy. A
+     * name of [CUT_MIN] to [CUT_MAX] characters that has no dated key of its own and that begins
+     * another name of the same chat, which is longer and whose keys (all of them, so the same film)
+     * are dated, takes that key. Two different films behind one cut ("... (2019)" and "... (2018)")
+     * are no sibling, so the cut joins neither; a name in another chat never counts. Files are
+     * sorted and searched by prefix, so a chat of thousands costs a sort, not a pass per cut name.
+     *
+     * @param keyOf the key a file would have ([candidateKey]); a file with a dated one is never a cut.
+     * @param eligible false for a file the viewer set apart or an extra: never joined.
+     */
+    internal fun cutSiblingKeys(
+        items: List<MediaItem>,
+        eligible: (MediaItem) -> Boolean,
+        keyOf: (MediaItem) -> String?,
+    ): Map<String, String> {
+        if (items.size < 2) return emptyMap()
+        val out = HashMap<String, String>()
+        for (chat in items.groupBy { it.chatId }.values) {
+            val cuts = chat.filter { it.fileName.length in CUT_MIN..CUT_MAX && eligible(it) }
+            if (cuts.isEmpty()) continue
+            val sorted = chat.filter { it.fileName.length > CUT_MIN && eligible(it) }
+                .map { it.fileName.lowercase() to it }
+                .sortedBy { it.first }
+            for (cut in cuts) {
+                val own = keyOf(cut)
+                // A name that holds its year is whole: nothing to join.
+                if (own != null && !own.endsWith("|")) continue
+                val prefix = cut.fileName.lowercase()
+                var low = 0
+                var high = sorted.size
+                while (low < high) {
+                    val mid = (low + high) ushr 1
+                    if (sorted[mid].first < prefix) low = mid + 1 else high = mid
+                }
+                var key: String? = null
+                var ambiguous = false
+                var at = low
+                while (at < sorted.size && sorted[at].first.startsWith(prefix)) {
+                    val (name, other) = sorted[at++]
+                    if (name.length <= prefix.length || other.id == cut.id) continue
+                    val k = keyOf(other)
+                    if (k == null || k.endsWith("|") || k.startsWith("episode:") || k.startsWith("date:")) { ambiguous = true; break }
+                    if (key != null && key != k) { ambiguous = true; break }
+                    key = k
+                }
+                if (!ambiguous && key != null) out[cut.id] = key
+            }
+        }
+        return out
+    }
+
+    /** The shortest and the longest name Telegram leaves of a cut file name: 64 characters, a little less where trailing space went. */
+    private const val CUT_MIN = 60
+    private const val CUT_MAX = 64
+
+    /**
      * "harbour notes" for "Harbour.Notes", "Harbour Notes:" and "HARBOUR NOTES": the letters,
      * marks and digits of the title, lower-cased, each run of anything else one space, none at
      * either end. A scan rather than three regular expressions, since every build of Home keys
@@ -416,12 +474,21 @@ object SeriesShelf {
         val loose = items.indices.filter { showOf[it] == null }
         val shown = HashMap<String, MediaItem>()
         val group = HashMap<String, String>()
-        loose.mapNotNull { index -> candidateKey(items[index], corrections, names[index], spelling = true)?.let { it to index } }
+        val indexOf = HashMap<String, Int>(items.size * 2)
+        items.forEachIndexed { index, item -> indexOf[item.id] = index }
+        val cutSiblings = cutSiblingKeys(
+            loose.map { items[it] },
+            eligible = { corrections[it.id]?.separate != true && names[indexOf.getValue(it.id)].extra == null },
+            keyOf = { candidateKey(it, corrections, names[indexOf.getValue(it.id)], spelling = true) },
+        )
+        loose.mapNotNull { index ->
+            (cutSiblings[items[index].id] ?: candidateKey(items[index], corrections, names[index], spelling = true))?.let { it to index }
+        }
             .groupBy({ it.first }, { it.second })
             .forEach { (key, members) ->
                 // An episode's code or its air date says which one it is as surely as a year
                 // says which film.
-                val dated = names[members.first()].year != null || key.startsWith("episode:") || key.startsWith("date:")
+                val dated = members.any { names[it].year != null } || key.startsWith("episode:") || key.startsWith("date:")
                 SameVideo.videosOf(members.map { items[it] to names[it] }, dated, durationOf).forEachIndexed { n, video ->
                     if (video.members.size < 2) return@forEachIndexed
                     video.members.forEach { member ->

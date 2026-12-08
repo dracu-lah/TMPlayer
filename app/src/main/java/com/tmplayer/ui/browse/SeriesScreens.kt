@@ -74,6 +74,8 @@ internal fun SeriesCard(
                 if (poster) MaterialTheme.typography.labelSmall else MaterialTheme.typography.labelMedium,
                 remember(begun, accent, ink) { if (begun) androidx.compose.ui.graphics.ColorProducer { accent } else ink },
             )
+            // Debug builds with "No poster only" on: the show's parsed title and why there is no poster.
+            com.tmplayer.ui.browse.DebugPosterCaption(series.cover)
         },
     ) {
         // VideoTile already rounds the art's corners.

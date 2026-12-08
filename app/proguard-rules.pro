@@ -44,3 +44,7 @@
 # library the rule matches nothing.
 -keep class org.videolan.libvlc.** { *; }
 -dontwarn org.videolan.libvlc.**
+
+# The debug tools' "No poster only" words (src/dev, debug and preview builds only) are installed by name
+# from App.onCreate; a release has no such class, so this rule matches nothing there.
+-keep class com.tmplayer.dev.NoPosterDebug { public static void install(); }

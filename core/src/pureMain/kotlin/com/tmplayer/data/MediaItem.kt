@@ -344,7 +344,10 @@ data class MediaItem(
      */
     val metaQuery: com.tmplayer.online.MetaQuery?
         get() = read(metaQueryRead) {
+            // A name a camera, a phone or a messenger made up ("IMG_3936.MOV") and no caption to name the video
+            // instead: nothing to ask, where "IMG 3936" went to the providers and came back with another video's poster.
             val asked = com.tmplayer.online.MetaQuery.of(nameForParsing, caption)
+                ?.takeUnless { MediaText.isGenericName(nameForParsing) && caption.isBlank() }
                 ?.withHints(com.tmplayer.online.ChatLanguageHints.of(chatId))
             // Kept whether or not the chat is known: Saved Messages and chats past the registry's bound ask without
             // hints, and the chat list is read (cold start snapshot first) before a chat's videos are.

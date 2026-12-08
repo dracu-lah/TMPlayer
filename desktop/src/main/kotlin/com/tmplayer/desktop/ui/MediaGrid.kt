@@ -372,6 +372,7 @@ fun MediaGridPage(state: ShellState, chat: ChatSummary) {
                 }
                 com.tmplayer.data.VideoSorting.sort(entries, shownSort, progressOf, lastPlayed = { touchTimes[SettingsStore.progressKey(it.chatId, it.messageId)] })
             }
+            val noPosterStamp = com.tmplayer.ui.browse.DebugGridTools.stamp
             val screened = remember(sortedAll, shownFilter, shownFacets, progress, watchedList) {
                 com.tmplayer.data.VideoFaceting.screen(
                     com.tmplayer.data.VideoFiltering.filter(sortedAll, shownFilter, progressOf),
@@ -379,7 +380,10 @@ fun MediaGridPage(state: ShellState, chat: ChatSummary) {
                     System.currentTimeMillis() / 1000,
                 )
             }
-            val arranged = screened.shown
+            // Debug runs only: "No poster only" leaves out the tiles that already show a picture.
+            val arranged = remember(screened, noPosterStamp) {
+                com.tmplayer.ui.browse.DebugGridTools.screener()?.invoke(screened.shown) ?: screened.shown
+            }
             // With a filter on, a grid too short to scroll pages by itself only a few times
             // ([com.tmplayer.data.VideoFaceting.mayAutoLoad]), never a whole chat of thousands.
             val autoFiltering = com.tmplayer.ui.browse.videoFiltersLabel(shownFilter, shownFacets, s) != null
@@ -1465,6 +1469,8 @@ internal fun Poster(
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
         )
+        // Debug runs with "No poster only" on: the parsed title and why there is no poster.
+        com.tmplayer.ui.browse.DebugPosterCaption(item)
     }
 }
 
