@@ -1386,7 +1386,7 @@ private fun Root() {
     val crashAsking = CrashReports.pending.collectAsStateWithLifecycle().value != null
     // Anything else up: the update, the language notice, the crash question, What's new, the
     // support page's own codes. The window waits for all of them.
-    val sponsorUp = sponsor != null && (sponsor.ask != null || sponsor.thanks != null)
+    val sponsorUp = sponsor != null && (sponsor.ask != null || sponsor.thanks != null || sponsor.noUpiApp)
     val otherWindowUp = showUpdate || languageNotice.language != null || crashAsking || whatsNew.showing || sponsorUp ||
         com.tmplayer.ui.components.StorageNudgeSession.up
     LaunchedEffect(supportMoment, supportOpenRequested, supportScreen, inShell, otherWindowUp, supportRung) {
@@ -1398,14 +1398,14 @@ private fun Root() {
             // ask when it was sent; pressing it opens the sheet with both exits.
             if (supportOpenRequested) {
                 delay(SUPPORT_CARD_DELAY_MS / 4)
-                if (SupportReminder.takeOpenRequest()) sponsor.open(com.tmplayer.data.SponsorPlace.Notification)
+                if (!com.tmplayer.ui.components.StorageNudgeSession.up && SupportReminder.takeOpenRequest()) sponsor.open(com.tmplayer.data.SponsorPlace.Notification)
                 return@LaunchedEffect
             }
             if (supportMoment == 0L) return@LaunchedEffect
             delay(SUPPORT_CARD_DELAY_MS)
             // A download's moment is its own one line (SponsorMoments), not this sheet.
             val fromDownload = supportMoment == com.tmplayer.data.SponsorMoments.downloadAt.value
-            if (!SupportReminder.takeMoment(System.currentTimeMillis()) || fromDownload) return@LaunchedEffect
+            if (com.tmplayer.ui.components.StorageNudgeSession.up || !SupportReminder.takeMoment(System.currentTimeMillis()) || fromDownload) return@LaunchedEffect
             val _ = sponsor.prompt(com.tmplayer.data.SponsorPlace.FinishedVideo)
             return@LaunchedEffect
         }
@@ -1414,7 +1414,7 @@ private fun Root() {
         if (supportOpenRequested) {
             // The notification was pressed: the window the viewer asked for, counted as an ask.
             delay(SUPPORT_CARD_DELAY_MS / 4)
-            if (!SupportReminder.takeOpenRequest()) return@LaunchedEffect
+            if (com.tmplayer.ui.components.StorageNudgeSession.up || !SupportReminder.takeOpenRequest()) return@LaunchedEffect
             // No payment screen under the kids lock or on a PIN profile; unknown counts as locked.
             val gates = com.tmplayer.data.SponsorGates(
                 kidsLock = runCatching { com.tmplayer.data.ChatGate.awaitReady() != null }.getOrDefault(true),
@@ -1434,6 +1434,7 @@ private fun Root() {
             // A debug build asked for this rung's card: once, after the list has settled.
             if (supportForcedShown) return@LaunchedEffect
             delay(SUPPORT_CARD_DELAY_MS)
+            if (com.tmplayer.ui.components.StorageNudgeSession.up) return@LaunchedEffect
             supportForcedShown = true
             supportCounters = SupportReminder.Counters(completedWatches = 7, watchTimeMs = 11L * 60 * 60 * 1000)
             supportRung = forced
@@ -1441,7 +1442,7 @@ private fun Root() {
         }
         if (supportMoment == 0L) return@LaunchedEffect
         delay(SUPPORT_CARD_DELAY_MS)
-        if (!SupportReminder.takeMoment(System.currentTimeMillis())) return@LaunchedEffect
+        if (com.tmplayer.ui.components.StorageNudgeSession.up || !SupportReminder.takeMoment(System.currentTimeMillis())) return@LaunchedEffect
         val now = System.currentTimeMillis()
         val counters = runCatching { settings.supportCountersNow() }.getOrNull() ?: return@LaunchedEffect
         if (runCatching { SupportReminder.claim(settings, now) }.getOrDefault(false)) {
@@ -3012,7 +3013,7 @@ private fun Root() {
                 locked = appLock?.let { it.onOpen && !appUnlocked } ?: true,
                 kidsLock = kidsChats != null,
                 anotherWindow = showUpdate || languageNotice.language != null || pickingLanguage || crashPending ||
-                    whatsNew.showing || supportRung != 0 || supporting != null || roomPrompt != null ||
+                    whatsNew.showing || supportRung != 0 || sponsorUp || roomPrompt != null ||
                     lowStorageAsk != null || newVideoOffer || changelogQr,
                 offPage = screen !is Screen.Chats,
             ),
