@@ -1,0 +1,183 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>TMPlayer UI review</title>
+<style>
+:root{--bg:#f6f6f4;--card:#fff;--ink:#1a1a1a;--mute:#666;--line:#d9d9d4;--accent:#2a6df4;--good:#1f8a4c;--change:#c46a00;--remove:#c0392b;--ask:#6b4ed6}
+@media (prefers-color-scheme:dark){:root{--bg:#121315;--card:#1b1d20;--ink:#ececec;--mute:#9a9ea5;--line:#32353a;--accent:#6c9bff;--good:#4cc283;--change:#f0a040;--remove:#ef6b5b;--ask:#a48cff}}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.45 system-ui,sans-serif}
+header{position:sticky;top:0;z-index:5;background:var(--bg);border-bottom:1px solid var(--line);padding:10px 16px;display:flex;flex-wrap:wrap;gap:10px;align-items:center}
+header h1{font-size:17px;margin:0 8px 0 0}
+button,select{font:inherit;color:var(--ink);background:var(--card);border:1px solid var(--line);border-radius:8px;padding:6px 12px;cursor:pointer}
+button.primary{background:var(--accent);border-color:var(--accent);color:#fff}
+.count{color:var(--mute);font-size:13px}
+main{padding:16px;max-width:1500px;margin:0 auto}
+.intro,.missing{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:12px 16px;margin-bottom:14px}
+.missing li{margin:4px 0}
+details.group{margin:0 0 14px;border:1px solid var(--line);border-radius:12px;background:var(--card)}
+details.group>summary{padding:12px 16px;cursor:pointer;font-weight:600;list-style:none}
+details.group>summary small{font-weight:400;color:var(--mute);margin-left:8px}
+.gtext{padding:0 16px 8px;color:var(--mute)}
+.gnote{padding:0 16px 12px}
+.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(260px,1fr));gap:12px;padding:0 16px 16px}
+.shot{border:1px solid var(--line);border-radius:10px;padding:8px;display:flex;flex-direction:column;gap:6px;background:var(--bg)}
+.shot[data-s=good]{border-color:var(--good)}.shot[data-s=change]{border-color:var(--change)}.shot[data-s=remove]{border-color:var(--remove)}.shot[data-s=ask]{border-color:var(--ask)}
+.shot img{width:100%;height:auto;max-height:420px;object-fit:contain;background:#00000012;border-radius:6px;cursor:zoom-in}
+.cap{font-size:12px;color:var(--mute);word-break:break-all}
+.st{display:flex;flex-wrap:wrap;gap:4px}
+.st button{padding:3px 8px;font-size:12px}
+.st button[aria-pressed=true]{color:#fff}
+.st .good[aria-pressed=true]{background:var(--good);border-color:var(--good)}
+.st .change[aria-pressed=true]{background:var(--change);border-color:var(--change)}
+.st .remove[aria-pressed=true]{background:var(--remove);border-color:var(--remove)}
+.st .ask[aria-pressed=true]{background:var(--ask);border-color:var(--ask)}
+textarea{width:100%;min-height:54px;resize:vertical;font:inherit;color:var(--ink);background:var(--card);border:1px solid var(--line);border-radius:6px;padding:6px}
+.hidden{display:none!important}
+#toast{position:fixed;right:16px;bottom:16px;background:var(--ink);color:var(--bg);padding:8px 14px;border-radius:8px;opacity:0;transition:opacity .2s;pointer-events:none}
+#toast.on{opacity:1}
+</style>
+</head>
+<body>
+<header>
+  <h1>TMPlayer UI review</h1>
+  <span class="count" id="count"></span>
+  <select id="filter" aria-label="Show">
+    <option value="all">Show all</option>
+    <option value="noted">Only with a status or note</option>
+    <option value="change">Only Change</option>
+    <option value="open">Not yet judged</option>
+  </select>
+  <button class="primary" id="export">Download my notes</button>
+  <button id="copy">Copy notes as text</button>
+  <button id="clear">Clear all</button>
+</header>
+<main>
+  <div class="intro">
+    <p>Pick a status on any screenshot and write what to change. Everything is saved in this browser as you type. When done, press <b>Download my notes</b>: a file <code>ui-review-notes-DATE.json</code> lands in your Downloads folder. Tell Claude "read my review notes" and the file is picked up from there. <b>Copy notes as text</b> gives the same list to paste into the chat.</p>
+    <p>Statuses: <b>Good</b> keep as is, <b>Change</b> needs a change (say what in the note), <b>Remove</b> take it out, <b>Question</b> I do not understand it. Click an image to open it at full size. Compared with the last release: <span id="tag"></span>.</p>
+  </div>
+  <div class="missing" id="missing"></div>
+  <div id="groups"></div>
+</main>
+<div id="toast"></div>
+<script>
+const DATA = /*DATA*/null
+const KEY = 'tmplayer-ui-review-v1'
+let saved = {}
+try { saved = JSON.parse(localStorage.getItem(KEY) || '{}') } catch (e) { saved = {} }
+const save = () => { try { localStorage.setItem(KEY, JSON.stringify(saved)) } catch (e) {} }
+const el = (t, p = {}, kids = []) => { const n = Object.assign(document.createElement(t), p); kids.forEach(k => n.append(k)); return n }
+const toast = m => { const t = document.getElementById('toast'); t.textContent = m; t.classList.add('on'); setTimeout(() => t.classList.remove('on'), 1800) }
+const STATUS = [['good', 'Good'], ['change', 'Change'], ['remove', 'Remove'], ['ask', 'Question']]
+document.getElementById('tag').textContent = DATA.tag
+const miss = document.getElementById('missing')
+miss.append(el('b', { textContent: 'Not shown here yet (no screenshot exists): ' }))
+miss.append(el('ul', {}, DATA.missing.map(m => el('li', {}, [m.what, el('br'), el('span', { className: 'cap', textContent: 'How to open it: ' + m.how })]))))
+miss.append(el('p', { textContent: 'Test these on the installed build, and write your notes in the box below.', className: 'cap' }))
+const gen = el('textarea', { placeholder: 'General notes (anything not tied to one screenshot)' })
+gen.value = (saved['__general'] || {}).note || ''
+gen.oninput = () => { saved['__general'] = { note: gen.value }; save(); stat() }
+miss.append(gen)
+
+const root = document.getElementById('groups')
+const cards = []
+DATA.groups.forEach((g, gi) => {
+  const d = el('details', { className: 'group' })
+  d.open = gi < 3
+  const sum = el('summary', {}, [g.title, el('small', { textContent: g.items.length + ' screenshots' })])
+  d.append(sum)
+  if (g.text) d.append(el('div', { className: 'gtext', textContent: g.text }))
+  if (g.how && g.how.length) { const h = el('div', { className: 'gtext' }); h.append(el('b', { textContent: 'How to open these screens' }), el('ul', {}, g.how.map(x => el('li', { textContent: x })))); d.append(h) }
+  const gn = el('div', { className: 'gnote' })
+  const gt = el('textarea', { placeholder: 'Notes for the whole "' + g.title + '" part' })
+  const gk = '__group:' + g.id
+  gt.value = (saved[gk] || {}).note || ''
+  gt.oninput = () => { saved[gk] = { note: gt.value }; save(); stat() }
+  gn.append(gt); d.append(gn)
+  const grid = el('div', { className: 'grid' })
+  g.items.forEach(it => {
+    const k = it.src
+    const s = saved[k] || {}
+    const card = el('div', { className: 'shot' })
+    card.dataset.s = s.status || ''
+    const a = el('a', { href: it.src, target: '_blank', rel: 'noopener' })
+    a.append(el('img', { src: it.src, loading: 'lazy', alt: it.cap }))
+    card.append(a, el('div', { className: 'cap', textContent: it.cap }))
+    const st = el('div', { className: 'st' })
+    const btns = STATUS.map(([v, l]) => {
+      const b = el('button', { className: v, textContent: l, type: 'button' })
+      b.setAttribute('aria-pressed', s.status === v ? 'true' : 'false')
+      b.onclick = () => {
+        const cur = (saved[k] || {}).status === v ? '' : v
+        saved[k] = Object.assign(saved[k] || {}, { status: cur })
+        card.dataset.s = cur
+        btns.forEach((x, i) => x.setAttribute('aria-pressed', STATUS[i][0] === cur ? 'true' : 'false'))
+        save(); stat(); apply()
+      }
+      return b
+    })
+    st.append(...btns)
+    const ta = el('textarea', { placeholder: 'What should change?' })
+    ta.value = s.note || ''
+    ta.oninput = () => { saved[k] = Object.assign(saved[k] || {}, { note: ta.value }); save(); stat() }
+    card.append(st, ta)
+    grid.append(card)
+    cards.push({ card, k, g: g.title, cap: it.cap })
+  })
+  d.append(grid)
+  root.append(d)
+})
+function entries () {
+  const out = []
+  DATA.groups.forEach(g => {
+    const gn = (saved['__group:' + g.id] || {}).note
+    if (gn && gn.trim()) out.push({ part: g.title, screenshot: null, status: null, note: gn.trim() })
+    g.items.forEach(it => {
+      const s = saved[it.src] || {}
+      if (s.status || (s.note && s.note.trim())) out.push({ part: g.title, screenshot: it.src.replace(/^(\.\.\/)+/, ''), status: s.status || null, note: (s.note || '').trim() })
+    })
+  })
+  const gn = (saved['__general'] || {}).note
+  if (gn && gn.trim()) out.unshift({ part: 'General', screenshot: null, status: null, note: gn.trim() })
+  return out
+}
+function stat () {
+  const e = entries()
+  const ch = e.filter(x => x.status === 'change').length
+  document.getElementById('count').textContent = e.length + ' notes, ' + ch + ' to change, ' + cards.length + ' screenshots'
+}
+function apply () {
+  const f = document.getElementById('filter').value
+  cards.forEach(c => {
+    const s = saved[c.k] || {}
+    const noted = !!(s.status || (s.note && s.note.trim()))
+    const show = f === 'all' || (f === 'noted' && noted) || (f === 'change' && s.status === 'change') || (f === 'open' && !s.status)
+    c.card.classList.toggle('hidden', !show)
+  })
+}
+document.getElementById('filter').onchange = apply
+document.getElementById('export').onclick = () => {
+  const e = entries()
+  if (!e.length) { toast('Nothing to download yet'); return }
+  const d = new Date(), p = n => String(n).padStart(2, '0')
+  const name = 'ui-review-notes-' + d.getFullYear() + p(d.getMonth() + 1) + p(d.getDate()) + '-' + p(d.getHours()) + p(d.getMinutes()) + '.json'
+  const blob = new Blob([JSON.stringify({ since: DATA.tag, made: d.toISOString(), notes: e }, null, 2)], { type: 'application/json' })
+  const a = el('a', { href: URL.createObjectURL(blob), download: name })
+  document.body.append(a); a.click(); a.remove()
+  toast('Saved ' + name)
+}
+document.getElementById('copy').onclick = async () => {
+  const t = entries().map(x => '[' + (x.status || 'note') + '] ' + x.part + (x.screenshot ? ' / ' + x.screenshot : '') + ': ' + x.note).join('\n')
+  try { await navigator.clipboard.writeText(t); toast('Copied') } catch (e) { prompt('Copy this', t) }
+}
+document.getElementById('clear').onclick = () => {
+  if (!confirm('Clear every status and note in this browser?')) return
+  saved = {}; save(); location.reload()
+}
+stat(); apply()
+</script>
+</body>
+</html>

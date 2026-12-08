@@ -145,7 +145,7 @@ fun <T> TabSwitch(
                         style = MaterialTheme.typography.labelLarge,
                         color = if (on) Tone.onAccent else if (focused) Tone.onFocusFill else Tone.text,
                         textAlign = TextAlign.Center,
-                        maxLines = 2,
+                        maxLines = 3,
                     )
                 }
             }

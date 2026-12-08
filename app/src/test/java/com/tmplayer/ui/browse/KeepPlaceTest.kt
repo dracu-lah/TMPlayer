@@ -175,8 +175,8 @@ class KeepPlaceTest {
         var no = 0
         home(tv = false, yes = { yes++ }, no = { no++ })
         rule.onNodeWithText(TITLE).assertExists()
-        rule.onNodeWithText("one small file in your own Saved Messages", substring = true).assertExists()
-        rule.onNodeWithText("Nothing else is saved", substring = true).assertExists()
+        rule.onNodeWithText("One small file in your Saved Messages", substring = true).assertExists()
+        rule.onNodeWithText("shares places", substring = true).assertExists()
         rule.onNodeWithText("You can change this any time in Settings, Privacy and lock.").assertExists()
         shot("keep-place-card-phone-411.png")
         rule.onNode(hasText("Not now") and hasClickAction()).performScrollTo().performClick()

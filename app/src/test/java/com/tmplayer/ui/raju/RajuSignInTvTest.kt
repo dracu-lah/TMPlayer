@@ -277,7 +277,7 @@ class RajuSignInTvTest {
         rule.onNodeWithText("Forgot password?").performClick()
         rule.waitForIdle()
         has("Forgot your password?")
-        has("TMPlayer cannot reset the password", substring = true)
+        has("No recovery email.", substring = true)
         has("telegram.org/faq", substring = true)
         assertEquals(0, RajuPass.count(rule, "Reset", substring = true))
         assertEquals(0, RajuPass.count(rule, "Delete everything", substring = true))
