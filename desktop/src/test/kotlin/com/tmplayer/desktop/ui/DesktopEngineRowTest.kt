@@ -6,6 +6,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.onAllNodesWithText
+import androidx.compose.ui.test.onLast
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
@@ -106,7 +108,8 @@ class DesktopEngineRowTest {
         onNodeWithText("mpv").performScrollTo().performClick()
         waitForIdle()
         assertEquals(DesktopEngineChoice.Mpv, prefs.now.engine)
-        onNodeWithText(L.settingsEngineAutomatic).performScrollTo().performClick()
+        // The picture rows (tone mapping, range) have an Automatic of their own above; the engine row is the last on the page.
+        onAllNodesWithText(L.settingsEngineAutomatic).onLast().performScrollTo().performClick()
         waitForIdle()
         assertEquals(DesktopEngineChoice.Automatic, prefs.now.engine)
     }

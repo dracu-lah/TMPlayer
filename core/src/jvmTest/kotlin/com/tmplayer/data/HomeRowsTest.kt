@@ -177,7 +177,7 @@ class HomeRowsTest {
     }
 
     @Test
-    fun `recent takes at most three from one chat while others have videos, newest first`() {
+    fun `recent is the newest tiles across the chats with no cap per chat`() {
         val flood = (1..12).map { video(1, date = 1000 + it) }
         val other = (1..4).map { video(2, date = 100 + it) }
         val rows = HomeRows.build(
@@ -189,9 +189,9 @@ class HomeRowsTest {
         val recent = rows.filterIsInstance<HomeRow.Recent>().single()
         val items = recent.entries.filterIsInstance<ShelfEntry.File>().map { it.item }
         assertEquals(HomeRows.LIMIT, items.size)
-        // Three each first, then topped up one more per chat: chat 2 is never crowded out.
-        assertEquals(4, items.count { it.chatId == 2L })
-        assertEquals(6, items.count { it.chatId == 1L })
+        // Owner 2026-12-08: no per-chat cap, so a busy chat fills the row and matches what it shows.
+        assertEquals(0, items.count { it.chatId == 2L })
+        assertEquals(10, items.count { it.chatId == 1L })
         assertEquals(items.sortedWith(compareByDescending<MediaItem> { it.date }.thenByDescending { it.messageId }), items)
             }
 
