@@ -254,7 +254,8 @@ class SizeLimitRowsSettingsTest {
         rule.onNode(tvRow(L.settingsSizeReset)).performKeyInput { pressKey(Key.Enter) }
         waitFor("Reset puts the defaults back") { smallest() == SizeFilter.CLIP_MIN && largest() == SizeFilter.CEILING }
         rule.waitForIdle()
-        assertTrue("Reset is gone", rule.onAllNodes(hasText(L.settingsSizeReset)).fetchSemanticsNodes().isEmpty())
+        // The row leaves on the next frames, not in the same one: a loaded runner needs the wait.
+        waitFor("Reset is gone") { rule.onAllNodes(hasText(L.settingsSizeReset)).fetchSemanticsNodes().isEmpty() }
         rule.onNode(tvRow(L.settingsLargest)).assertIsFocused()
     }
 }
