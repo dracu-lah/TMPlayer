@@ -37,7 +37,7 @@
     "@mtcute/web": "0.32.8",
     "@noble/hashes": "2.4.0",
     "@solid-primitives/i18n": "3.0.1",
-    "@solidjs/router": "1.0.3",
+    "@solidjs/router": "2.0.1",
     "@tanstack/solid-virtual": "3.13.59",
     "@videojs/html": "10.7.1",
     "ass-compiler": "0.1.16",
