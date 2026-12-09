@@ -204,8 +204,8 @@ importers:
         specifier: 1.66.5
         version: 1.66.5(mediabunny@1.66.5)
       '@mtcute/web':
-        specifier: 0.32.8
-        version: 0.32.8
+        specifier: 0.32.9
+        version: 0.32.9
       '@noble/hashes':
         specifier: 2.4.0
         version: 2.4.0
@@ -219,8 +219,8 @@ importers:
         specifier: 3.13.59
         version: 3.13.59(solid-js@1.9.20)
       '@videojs/html':
-        specifier: 10.7.1
-        version: 10.7.1
+        specifier: 10.8.0
+        version: 10.8.0
       ass-compiler:
         specifier: 0.1.16
         version: 0.1.16
@@ -366,14 +366,14 @@ packages:
     resolution: {integrity: sha512-Vj1jF3cPfxg7OAfoI7QnVKLoILlm2JF9pnVHrX8qx7AHMiYWT+NDAA7jChlNgRS4WTLc/fD1lXLmPixluj+3Gg==}
     engines: {node: '>=6.9.0'}
 
-  '@fuman/io@0.0.23':
-    resolution: {integrity: sha512-ln1hhwaX357gMK5GPjur2H8y/l2EM98VZXj/BweMwQJHqPSyL8GUIMZaom9dSfNf+n9ujSgqoHF0J5vkhSPMhQ==}
+  '@fuman/io@0.0.24':
+    resolution: {integrity: sha512-z+k7lzQ2XSuAY4kRqpzXRE3SLeRwo+1FQK5S0hKxs44aULFndjOJDdzco3I9dmf1KqMuma+LdWRgJs9TqGothg==}
 
-  '@fuman/net@0.0.23':
-    resolution: {integrity: sha512-qBLUeq6iC+bfIUeP1HPZ4Bqu9LECdKcZ8WsXtEpeXOl6B0tOAwg0gxWuh8/tV/vClUUnVBRoTxx/uMXZ9Hcfvg==}
+  '@fuman/net@0.0.24':
+    resolution: {integrity: sha512-g9rUP43+tfT/wiQYFd8IMGjUUZjWg9slGtvcsnT1scmJKIyRGPcDGVqQw8ziFYFSO7CqpIPd2YUqYdbTbKNu1g==}
 
-  '@fuman/utils@0.0.23':
-    resolution: {integrity: sha512-dTpiCi5CLkqfpf2PvsvEyX4WP3dj3r8j/ffm0/H/Xi3atCI4O4wNWhN+nn8th6k24zC1+8ooJJdiSKylepJnag==}
+  '@fuman/utils@0.0.24':
+    resolution: {integrity: sha512-sQxT4Eeg5BjXTEAF7TTynWjpewAZhg/xJRq1w2CvZL7jMFhEaqp+EfGcWQs11gQrvwEG7DnikJjEh/tkMKnA7g==}
 
   '@hevcjs/core@1.9.1':
     resolution: {integrity: sha512-Sx9rMp0X3B/INIKTraEiAE3CZ1tc6joXNf7otI/1+lqjnxg2nzmnTRg6HxaaB1gztjSrd3nsQJkBD/rolW44vw==}
@@ -421,20 +421,20 @@ packages:
     peerDependencies:
       mediabunny: ^1.0.0
 
-  '@mtcute/core@0.32.8':
-    resolution: {integrity: sha512-X/CLzn1ageA8pXsFa5E/AuIq4svba4PYUeoamy9vSU569wvNBjWKMyQ8ehV04DJ2pymyYfYXgh52rsJDWqRNUQ==}
+  '@mtcute/core@0.32.9':
+    resolution: {integrity: sha512-YY2YwfFasY6paVtuNP8U9l41+qB9cZgr6EVbjun+CQEzN72qUkrQNKJJVWkpm5o8U75onypUP1XYRaTOI1fkKw==}
 
-  '@mtcute/file-id@0.32.6':
-    resolution: {integrity: sha512-qnHRstP/aCxl7L/OG3ZuiiLYiDNALCcU8ZpeASZx+BvqRRvsJORNdG80jWy8yhdpqQmWtamoq2ywgzOvTuBmgA==}
+  '@mtcute/file-id@0.32.9':
+    resolution: {integrity: sha512-UShN5uJok+8p0Hwa4A+YvXZCpva7KERKzoAO4XPF9q6Ts/3bJ2bmrGGW9fnRNDRQReX+xCok5BG1XtPNZuWLPw==}
 
-  '@mtcute/tl-runtime@0.32.6':
-    resolution: {integrity: sha512-5Y31HHeH3GoZAqtPulh5L12OEvpk7prf1jPWkN0lN8ifCImCo+txqM1OA0yOnkpcsfNkUI4J3r3kuIAFTrl38g==}
+  '@mtcute/tl-runtime@0.32.9':
+    resolution: {integrity: sha512-rJDKjYUwT2gH5ats9ckqjb7bTOGMAbrhRPc6IQMkcfx+87lnqFactyobGuDmFvCxC383/OxM+DCrCncd95ffvg==}
 
-  '@mtcute/wasm@0.32.8':
-    resolution: {integrity: sha512-nT988eIWH0qQLNDXTTpLQkqx6TRc70dS1QR51zyocr6b4uPOpJ0c1SbZPrWhAoKvxT+wZjZP39oHDaoldiKlIg==}
+  '@mtcute/wasm@0.32.9':
+    resolution: {integrity: sha512-LD1V7Y1H96/S9L8R2sZMUrxhRDPbxFgSZahVszYS817nI/KcXCw//z+mT5wU8dDWcEVpunWlKaSeEct/9LWfKw==}
 
-  '@mtcute/web@0.32.8':
-    resolution: {integrity: sha512-rg72qF7bf5fbhDJSs2HB7S1OSpem+8EX88DHR94j46RkGl8B83DURNfEGPKCFJi6q0Gjjluhg0q5J3klJ3kvYg==}
+  '@mtcute/web@0.32.9':
+    resolution: {integrity: sha512-9Fzilfq2QS9CM5Iw6msdtfUSHEZ7zPInjZPSo/Q0pp9rPVh4ulmHy3wUVeEJj0mbr3yG8+5Io031J8AooYaP0g==}
 
   '@napi-rs/lzma-linux-x64-gnu@1.5.1':
     resolution: {integrity: sha512-oTXEIha4SsuXdTA4Iyskj0kpdx2yVXdhd75c2v3xGrHFfVMsbhTPZU/nMPL4sWKo4pBHm3aucLaqGlF696dTyQ==}
@@ -948,35 +948,35 @@ packages:
     resolution: {integrity: sha512-mbCddXd+jm7hfx7w2YU64/Av4/NqqeG3GoRZgxPcgoTxYjhrcfJRw9ULch71SS4G+Q3bOXFhRvPqjguN0Hyp5w==}
     hasBin: true
 
-  '@videojs/core@10.7.1':
-    resolution: {integrity: sha512-zXLqxrPi19pE1pXSl1MlmRFEjivjuphRAqfBSni/7duVpLybU1vD81FepPlnfmWhirnFXgqlzvQ2MsNc3wwQzg==}
+  '@videojs/core@10.8.0':
+    resolution: {integrity: sha512-vDl4XjxAffyvWvHoQrENUGSgbEJXGArS5DovFjnoGnwORnXmQ6L4XURWbL6DeBJ/nqEnIbxdV+6Ehafx7IeekA==}
 
-  '@videojs/element@10.7.1':
-    resolution: {integrity: sha512-mLoXKF8SAKhkFIOGZLmZ7vbtMD/T8PeXBIP1igh0FfuEU4xq3AK0pevf5n2y6jVdhnHdr8tENYawk/RaqEEwIA==}
+  '@videojs/element@10.8.0':
+    resolution: {integrity: sha512-sozHYEwsHwU9sPkz2YjH13Bt/M+cb+JdCiiiFl4jzz8Ymbv7r+va+7XfjcIieeZaT7ZrIxGQ2y2pGoSWL5pfoA==}
 
-  '@videojs/html@10.7.1':
-    resolution: {integrity: sha512-4ZWWHDjfx85IDke7V1bPLhE480zOfd8Hau2n1W+44nRprpgjsRHBF55BmKeiPxkmSKyHMuHRn/0e3rW8tCG7tw==}
+  '@videojs/html@10.8.0':
+    resolution: {integrity: sha512-3ommmcEznlEQQS/dibY8u7+MzxzfpKcbXwfyTjCWFtSFHm8/uxRugZAgwrdyohFcVPzQ3fqkR1MtDnLUqafgmw==}
     peerDependencies:
-      '@videojs/cloudflare-video': 10.7.1
-      '@videojs/dailymotion-video': 10.7.1
-      '@videojs/dash-video': 10.7.1
-      '@videojs/google-analytics': 10.7.1
-      '@videojs/google-cast': 10.7.1
-      '@videojs/hlsjs-video': 10.7.1
-      '@videojs/hyperframes-video': 10.7.1
-      '@videojs/mixcloud-audio': 10.7.1
-      '@videojs/mux-audio': 10.7.1
-      '@videojs/mux-data': 10.7.1
-      '@videojs/mux-video': 10.7.1
-      '@videojs/playerjs-video': 10.7.1
-      '@videojs/shaka-video': 10.7.1
-      '@videojs/soundcloud-audio': 10.7.1
-      '@videojs/spotify-audio': 10.7.1
-      '@videojs/tiktok-video': 10.7.1
-      '@videojs/twitch-video': 10.7.1
-      '@videojs/vimeo-video': 10.7.1
-      '@videojs/wistia-video': 10.7.1
-      '@videojs/youtube-video': 10.7.1
+      '@videojs/cloudflare-video': 10.8.0
+      '@videojs/dailymotion-video': 10.8.0
+      '@videojs/dash-video': 10.8.0
+      '@videojs/google-analytics': 10.8.0
+      '@videojs/google-cast': 10.8.0
+      '@videojs/hlsjs-video': 10.8.0
+      '@videojs/hyperframes-video': 10.8.0
+      '@videojs/mixcloud-audio': 10.8.0
+      '@videojs/mux-audio': 10.8.0
+      '@videojs/mux-data': 10.8.0
+      '@videojs/mux-video': 10.8.0
+      '@videojs/playerjs-video': 10.8.0
+      '@videojs/shaka-video': 10.8.0
+      '@videojs/soundcloud-audio': 10.8.0
+      '@videojs/spotify-audio': 10.8.0
+      '@videojs/tiktok-video': 10.8.0
+      '@videojs/twitch-video': 10.8.0
+      '@videojs/vimeo-video': 10.8.0
+      '@videojs/wistia-video': 10.8.0
+      '@videojs/youtube-video': 10.8.0
     peerDependenciesMeta:
       '@videojs/cloudflare-video':
         optional: true
@@ -1019,19 +1019,19 @@ packages:
       '@videojs/youtube-video':
         optional: true
 
-  '@videojs/media@10.7.1':
-    resolution: {integrity: sha512-hR2zSbxhvgsDo+G8LLt6EK45YaNfg0QsUYjuUiZ1Zyl8YXVFKlOjgznEWIvOkO5syuEb15p+nqWpJJrV2q0yjw==}
+  '@videojs/media@10.8.0':
+    resolution: {integrity: sha512-wyqpHdvEO69A9itq4+sZKZmjvtw5fTTPIFu8cQAHoENF+Oan/QaquzKMw6ss20vO/v6J6zoIKpypvlPWDs0xRA==}
 
-  '@videojs/native-hls-video@10.7.1':
-    resolution: {integrity: sha512-LOGBF5FMapZJ8mBuUoLvVCQzjjzB8sm/dIAREKeXuwm4ojB/eXllsA8QZVY6DLakNsnVkkGEHoBsjXYV0r1Z5A==}
+  '@videojs/native-hls-video@10.8.0':
+    resolution: {integrity: sha512-uuv23rEbP7ZJdNZqbp74XpLdWn51pK9U32epX1ZpJOaXPK2dksBAbivmFpPJy0GJJLXAYEd+8uSDx2NDVjVy9g==}
 
-  '@videojs/spf@10.7.1':
-    resolution: {integrity: sha512-7mGrc56AtJYexfQMpSvvYAj3sB3LQlNXbgEveHfotrx2engXGxKlR///I41T3qNVPOJ5lLJDCpHBKmzSpvh0dg==}
+  '@videojs/spf@10.8.0':
+    resolution: {integrity: sha512-p1ZD1a4bo+opxfogmRGzfATom0CnpY5kqQPCjT51z0OvIqW7zXzxagPmVOZwNLdqIDKYxJD/j0OIll4moe0Drg==}
 
-  '@videojs/store@10.7.1':
-    resolution: {integrity: sha512-4Dz9L+SzswM+gp06huidmpY9ZxWeXPOf2F8AwyOjhQkDzUQoJLnQTeGBABe2yR8IerO+tmyJv/KSTJRnWyxUtw==}
+  '@videojs/store@10.8.0':
+    resolution: {integrity: sha512-QNn3hfTDnLUt7Yz3BspVYAASas4+f5YR/yjwhbXre3535X6vrnAEd8lhmz5n64bMPGq2iHyjzOsm5rHzDJBEoA==}
     peerDependencies:
-      '@videojs/element': 10.7.1
+      '@videojs/element': 10.8.0
       react: ^18.0.0 || ^19.0.0
     peerDependenciesMeta:
       '@videojs/element':
@@ -1039,8 +1039,8 @@ packages:
       react:
         optional: true
 
-  '@videojs/utils@10.7.1':
-    resolution: {integrity: sha512-FNV9Q+8jLmIjnLN0WKOczzJn+5yxsK06+pMuf1z8CTwaLN8sOGVm3C7o+572uXrKOSuOz0+rVfaDvqz8XTayuw==}
+  '@videojs/utils@10.8.0':
+    resolution: {integrity: sha512-eacbF/cqgYYWSpXbn5oDcoDN5kkWPGpWQ1YjxSJzbPJlzI+OhiZX2rzeSE8Gm93LqEMqQfFah4Q8kqeMGRp9Pg==}
 
   array-find-index@1.0.2:
     resolution: {integrity: sha512-M1HQyIXcBGtVywBt8WVdim+lrNaK7VHp99Qt5pSNziXznKHViIBbXWtfRTpEFpF/c4FdfxNAsCCwPp5phBYJtw==}
@@ -1465,8 +1465,8 @@ packages:
   uqr@0.1.3:
     resolution: {integrity: sha512-0rjE8iEJe4YmT9TOhwsZtqCMRLc5DXZUI2UEYUUg63ikBkqqE5EYWaI0etFe/5KUcmcYwLih2RND1kq+hrUJXA==}
 
-  video.js@10.7.1:
-    resolution: {integrity: sha512-mH1rZLqDzmEUNRexxbPa85JvnP0Tf/YRCHEwq5hEX9Qzs8pAIOttbkG1TeiwmK7SKzuFSfiDBKhgntstUNrc4A==}
+  video.js@10.8.0:
+    resolution: {integrity: sha512-5By/V+9yl3Km5YPLcb8qVZQWtEK77H7BfEYbc2D7y67mYB7EJ2bYhIiGyG/jiEXRviLVCOjzsH32T3uIkEJgeQ==}
 
   vite-plugin-solid@2.11.17:
     resolution: {integrity: sha512-RBFS1nSdsL+X9zQ6gXdQ6SZJJnGykmQ5GIlFHcX/rD+9wfR69Ip+vhAFyWEgk9ya74VRPLjo544gCTyju4diqw==}
@@ -1659,16 +1659,16 @@ snapshots:
       '@babel/helper-string-parser': 7.29.7
       '@babel/helper-validator-identifier': 7.29.7
 
-  '@fuman/io@0.0.23':
+  '@fuman/io@0.0.24':
     dependencies:
-      '@fuman/utils': 0.0.23
+      '@fuman/utils': 0.0.24
 
-  '@fuman/net@0.0.23':
+  '@fuman/net@0.0.24':
     dependencies:
-      '@fuman/io': 0.0.23
-      '@fuman/utils': 0.0.23
+      '@fuman/io': 0.0.24
+      '@fuman/utils': 0.0.24
 
-  '@fuman/utils@0.0.23': {}
+  '@fuman/utils@0.0.24': {}
 
   '@hevcjs/core@1.9.1(patch_hash=76d65db8446aaad124f06b94086e4ff12867dd316176a8fdc9db0d6cb44d40e4)':
     dependencies:
@@ -1717,35 +1717,35 @@ snapshots:
     dependencies:
       mediabunny: 1.66.5
 
-  '@mtcute/core@0.32.8':
+  '@mtcute/core@0.32.9':
     dependencies:
-      '@fuman/io': 0.0.23
-      '@fuman/net': 0.0.23
-      '@fuman/utils': 0.0.23
-      '@mtcute/file-id': 0.32.6
-      '@mtcute/tl-runtime': 0.32.6
+      '@fuman/io': 0.0.24
+      '@fuman/net': 0.0.24
+      '@fuman/utils': 0.0.24
+      '@mtcute/file-id': 0.32.9
+      '@mtcute/tl-runtime': 0.32.9
       '@types/events': 3.0.0
       long: 5.3.2
 
-  '@mtcute/file-id@0.32.6':
+  '@mtcute/file-id@0.32.9':
     dependencies:
-      '@fuman/utils': 0.0.23
-      '@mtcute/tl-runtime': 0.32.6
+      '@fuman/utils': 0.0.24
+      '@mtcute/tl-runtime': 0.32.9
       long: 5.3.2
 
-  '@mtcute/tl-runtime@0.32.6':
+  '@mtcute/tl-runtime@0.32.9':
     dependencies:
-      '@fuman/utils': 0.0.23
+      '@fuman/utils': 0.0.24
       long: 5.3.2
 
-  '@mtcute/wasm@0.32.8': {}
+  '@mtcute/wasm@0.32.9': {}
 
-  '@mtcute/web@0.32.8':
+  '@mtcute/web@0.32.9':
     dependencies:
-      '@fuman/net': 0.0.23
-      '@fuman/utils': 0.0.23
-      '@mtcute/core': 0.32.8
-      '@mtcute/wasm': 0.32.8
+      '@fuman/net': 0.0.24
+      '@fuman/utils': 0.0.24
+      '@mtcute/core': 0.32.9
+      '@mtcute/wasm': 0.32.9
 
   '@napi-rs/lzma-linux-x64-gnu@1.5.1':
     optional: true
@@ -2057,58 +2057,58 @@ snapshots:
     dependencies:
       '@typescript/old': typescript@6.0.3
 
-  '@videojs/core@10.7.1(@videojs/element@10.7.1)':
+  '@videojs/core@10.8.0(@videojs/element@10.8.0)':
     dependencies:
-      '@videojs/media': 10.7.1
-      '@videojs/store': 10.7.1(@videojs/element@10.7.1)
-      '@videojs/utils': 10.7.1
-      video.js: 10.7.1
+      '@videojs/media': 10.8.0
+      '@videojs/store': 10.8.0(@videojs/element@10.8.0)
+      '@videojs/utils': 10.8.0
+      video.js: 10.8.0
     transitivePeerDependencies:
       - '@videojs/element'
       - react
 
-  '@videojs/element@10.7.1':
+  '@videojs/element@10.8.0':
     dependencies:
       '@lit/context': 1.1.6
-      '@videojs/utils': 10.7.1
+      '@videojs/utils': 10.8.0
 
-  '@videojs/html@10.7.1':
+  '@videojs/html@10.8.0':
     dependencies:
-      '@videojs/core': 10.7.1(@videojs/element@10.7.1)
-      '@videojs/element': 10.7.1
-      '@videojs/media': 10.7.1
-      '@videojs/native-hls-video': 10.7.1
-      '@videojs/spf': 10.7.1
-      '@videojs/store': 10.7.1(@videojs/element@10.7.1)
-      '@videojs/utils': 10.7.1
+      '@videojs/core': 10.8.0(@videojs/element@10.8.0)
+      '@videojs/element': 10.8.0
+      '@videojs/media': 10.8.0
+      '@videojs/native-hls-video': 10.8.0
+      '@videojs/spf': 10.8.0
+      '@videojs/store': 10.8.0(@videojs/element@10.8.0)
+      '@videojs/utils': 10.8.0
     transitivePeerDependencies:
       - react
 
-  '@videojs/media@10.7.1':
+  '@videojs/media@10.8.0':
     dependencies:
-      '@videojs/utils': 10.7.1
+      '@videojs/utils': 10.8.0
 
-  '@videojs/native-hls-video@10.7.1':
+  '@videojs/native-hls-video@10.8.0':
     dependencies:
-      '@videojs/media': 10.7.1
-      '@videojs/spf': 10.7.1
-      '@videojs/utils': 10.7.1
+      '@videojs/media': 10.8.0
+      '@videojs/spf': 10.8.0
+      '@videojs/utils': 10.8.0
 
-  '@videojs/spf@10.7.1':
+  '@videojs/spf@10.8.0':
     dependencies:
       '@svta/cml-error-codes': 0.1.2(@svta/cml-utils@1.8.0)
       '@svta/cml-utils': 1.8.0
-      '@videojs/media': 10.7.1
-      '@videojs/utils': 10.7.1
+      '@videojs/media': 10.8.0
+      '@videojs/utils': 10.8.0
       signal-polyfill: 0.2.2
 
-  '@videojs/store@10.7.1(@videojs/element@10.7.1)':
+  '@videojs/store@10.8.0(@videojs/element@10.8.0)':
     dependencies:
-      '@videojs/utils': 10.7.1
+      '@videojs/utils': 10.8.0
     optionalDependencies:
-      '@videojs/element': 10.7.1
+      '@videojs/element': 10.8.0
 
-  '@videojs/utils@10.7.1': {}
+  '@videojs/utils@10.8.0': {}
 
   array-find-index@1.0.2: {}
 
@@ -2521,7 +2521,7 @@ snapshots:
 
   uqr@0.1.3: {}
 
-  video.js@10.7.1: {}
+  video.js@10.8.0: {}
 
   vite-plugin-solid@2.11.17(solid-js@1.9.20)(vite@8.4.1(@types/node@26.6.11)):
     dependencies:
