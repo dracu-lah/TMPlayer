@@ -1,0 +1,12 @@
+---
+// /formats/<topic>/: the English-only format pages, from src/data/articles/formats.ts.
+import ArticlePage from '../../components/article/ArticlePage.astro';
+import { FORMATS } from '../../data/articles/formats';
+
+export function getStaticPaths() {
+  return FORMATS.map((a) => ({ params: { slug: a.path.split('/')[2] }, props: { a } }));
+}
+
+const { a } = Astro.props;
+---
+<ArticlePage a={a} page="formats" />
