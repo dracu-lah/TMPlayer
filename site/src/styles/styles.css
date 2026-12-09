@@ -5804,3 +5804,27 @@ a.card:active { opacity: 1; }
   [data-reveal] { animation: none !important; }
   .btn, .card, .symptom, .card-stage .clay-cut { transition: none !important; }
 }
+
+/* ---------- The guides hub (pages/[...lang]/guides) ---------- */
+
+@media (min-width: 1100px) { .card-grid-4 { grid-template-columns: repeat(4, minmax(0, 1fr)); } }
+.hub-jump { display: flex; flex-wrap: wrap; justify-content: center; gap: 8px; margin-top: clamp(22px, 3vw, 32px); }
+.hub-jump a {
+  display: inline-flex;
+  align-items: center;
+  min-height: 40px;
+  padding: 8px 18px;
+  border-radius: var(--shape-full);
+  background: var(--secondary-container);
+  color: var(--on-secondary-container);
+  font-weight: 560;
+  font-size: 0.9375rem;
+  transition: border-radius var(--spring-fast-dur) var(--spring-fast), background-color var(--dur-200) var(--ease-standard);
+}
+.hub-jump a:hover { text-decoration: none; background: color-mix(in srgb, var(--secondary-container) 88%, var(--on-secondary-container)); }
+.hub-jump a:active { border-radius: var(--shape-m); }
+.hub-sub { margin: clamp(32px, 4vw, 48px) 0 14px; font-size: 1.125rem; }
+.hub-trouble { margin: 0; }
+.band-tonal .symptom { background: var(--surface-container-lowest); }
+:root[data-theme="dark"] .band-tonal .symptom { background: var(--surface-container-high); }
+@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) .band-tonal .symptom { background: var(--surface-container-high); } }

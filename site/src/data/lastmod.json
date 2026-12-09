@@ -409,9 +409,51 @@
   },
   {
     "path": "/guides/",
-    "lastmod": "2026-10-29",
+    "lastmod": "2026-12-10",
     "changefreq": "monthly",
     "priority": "0.6"
+  },
+  {
+    "path": "/guides/telegram-video-not-playing/",
+    "lastmod": "2026-12-10",
+    "changefreq": "monthly",
+    "priority": "0.7"
+  },
+  {
+    "path": "/guides/telegram-web-video-cannot-be-played/",
+    "lastmod": "2026-12-10",
+    "changefreq": "monthly",
+    "priority": "0.7"
+  },
+  {
+    "path": "/guides/watch-telegram-videos-without-downloading/",
+    "lastmod": "2026-12-10",
+    "changefreq": "monthly",
+    "priority": "0.7"
+  },
+  {
+    "path": "/guides/telegram-download-speed/",
+    "lastmod": "2026-12-10",
+    "changefreq": "monthly",
+    "priority": "0.7"
+  },
+  {
+    "path": "/guides/save-telegram-videos/",
+    "lastmod": "2026-12-10",
+    "changefreq": "monthly",
+    "priority": "0.7"
+  },
+  {
+    "path": "/guides/keep-videos-in-telegram/",
+    "lastmod": "2026-12-10",
+    "changefreq": "monthly",
+    "priority": "0.7"
+  },
+  {
+    "path": "/guides/telegram-course-lectures/",
+    "lastmod": "2026-12-10",
+    "changefreq": "monthly",
+    "priority": "0.7"
   },
   {
     "path": "/guides/telegram-videos-on-android-tv/",

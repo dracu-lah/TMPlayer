@@ -1,0 +1,14 @@
+---
+// /guides/<guide>/ for the English-only guides (src/data/articles/guides.ts). The six TV guides
+// are localized and live under src/pages/[...lang]/guides/; these slugs do not collide with them.
+import ArticlePage from '../../components/article/ArticlePage.astro';
+import { GUIDES } from '../../data/articles/guides';
+import type { Article } from '../../components/article/types';
+
+export function getStaticPaths() {
+  return GUIDES.map((a) => ({ params: { slug: a.path.split('/')[2] }, props: { a } }));
+}
+
+const { a } = Astro.props as { a: Article };
+---
+<ArticlePage a={a} page="guides" />
