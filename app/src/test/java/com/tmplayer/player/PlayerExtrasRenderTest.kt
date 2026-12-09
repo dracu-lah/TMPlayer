@@ -206,9 +206,9 @@ class PlayerExtrasRenderTest {
                 visibility = View.VISIBLE
             }
         }
-        logs?.visibility = View.VISIBLE
+        logs?.shown = true
         idle()
-        assertTrue("Send logs is in the sheet", logs != null && logs.isShown)
+        assertTrue("Send logs is in the sheet", logs != null && logs.logs.isShown)
         val screen = activity.findViewById<View>(R.id.status_overlay)
         val back = activity.findViewById<View>(R.id.status_back)
         val at = IntArray(2).also(back::getLocationInWindow)
@@ -216,7 +216,7 @@ class PlayerExtrasRenderTest {
         val sheet = activity.findViewById<StatusSheet>(R.id.status_sheet)
         val expected = if (tv) StatusSheetShape.Shape.Tv else if (sideways) StatusSheetShape.Shape.SideBySide else StatusSheetShape.Shape.Stacked
         assertEquals("the sheet's shape", expected, sheet.shape)
-        assertWordsWhole(activity.findViewById(R.id.status_title), listOfNotNull<TextView>(activity.findViewById(R.id.status_reload), logs as? TextView, activity.findViewById(R.id.status_copy), activity.findViewById(R.id.status_back)))
+        assertWordsWhole(activity.findViewById(R.id.status_title), listOfNotNull<TextView>(activity.findViewById(R.id.status_reload), logs?.logs as? TextView, activity.findViewById(R.id.status_copy), activity.findViewById(R.id.status_back)))
         val copy = activity.findViewById<View>(R.id.status_copy)
         val copyAt = IntArray(2).also(copy::getLocationInWindow)
         assertTrue("Copy details is on the screen", copyAt[1] + copy.height <= screen.height)

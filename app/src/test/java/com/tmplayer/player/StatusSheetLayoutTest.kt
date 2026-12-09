@@ -63,7 +63,7 @@ class StatusSheetLayoutTest {
         }
     }
 
-    private class Page(val activity: FragmentActivity, val logs: View) {
+    private class Page(val activity: FragmentActivity, val logs: View, val developer: View?) {
         val overlay: View = activity.findViewById(R.id.status_overlay)
         val sheet: View = activity.findViewById(R.id.status_sheet)
         val side: View = activity.findViewById(R.id.status_side)
@@ -82,8 +82,12 @@ class StatusSheetLayoutTest {
     private fun View.right() = left() + width
     private fun View.bottom() = top() + height
 
-    /** The page as the player leaves it for a file that is only part way down. */
-    private fun open(tv: Boolean, name: String = fileName, fontScale: Float = 1f, text: String = message, withPoster: Boolean = true, rtl: Boolean = false): Page {
+    /**
+     * The page as the player leaves it for a file that is only part way down. [inbox] is whether the
+     * build has a log inbox (Send to developer): given here, never taken from the build, so a CI run
+     * without the address and a release run with it test the same page.
+     */
+    private fun open(tv: Boolean, name: String = fileName, fontScale: Float = 1f, text: String = message, withPoster: Boolean = true, rtl: Boolean = false, inbox: Boolean = false): Page {
         FormFactor.override(tv)
         RuntimeEnvironment.setFontScale(fontScale)
         val activity = Robolectric.buildActivity(FragmentActivity::class.java).setup().get()
@@ -93,7 +97,7 @@ class StatusSheetLayoutTest {
         if (rtl) {
             activity.window.decorView.layoutDirection = View.LAYOUT_DIRECTION_RTL
         }
-        val logs = requireNotNull(PlayerErrorSheet.addSendLogs(activity.findViewById(R.id.status_open_with)))
+        val sendLogs = requireNotNull(PlayerErrorSheet.addSendLogs(activity.findViewById(R.id.status_open_with), inbox = inbox))
         activity.findViewById<View>(R.id.status_overlay).visibility = View.VISIBLE
         activity.findViewById<View>(R.id.status_icon).visibility = View.VISIBLE
         activity.findViewById<View>(R.id.status_spinner)?.visibility = View.GONE
@@ -125,9 +129,9 @@ class StatusSheetLayoutTest {
             this.text = L.playerGoBack
             visibility = View.VISIBLE
         }
-        logs.visibility = View.VISIBLE
+        sendLogs.shown = true
         idle()
-        return Page(activity, logs)
+        return Page(activity, sendLogs.logs, sendLogs.developer)
     }
 
     private fun draw(page: Page, file: String) {
@@ -297,6 +301,40 @@ class StatusSheetLayoutTest {
     @Config(sdk = [35], qualifiers = "ldrtl-w960dp-h540dp-land-television-night-xhdpi")
     fun televisionFocusWalkRightToLeft() = focusWalk(rtl = true)
 
+    /**
+     * A build with a log inbox (every release): Send to developer is a button of its own, full width
+     * under Go back and Save logs, which still share their row; the remote reaches it with Down from
+     * either and goes back Up to Go back. It sat inside Save logs until 2026-12-10, which made that
+     * two buttons tall, so the pair never formed in a release build.
+     */
+    private fun inboxOnTelevision(rtl: Boolean) {
+        val page = open(tv = true, rtl = rtl, inbox = true)
+        val developer = requireNotNull(page.developer)
+        assertOnePage(page, twoColumns = true)
+        val density = page.activity.resources.displayMetrics.density
+        assertEquals("Go back and Save logs share a row", page.back.top(), page.logs.top())
+        assertEquals("Save logs is one button tall", page.back.height, page.logs.height)
+        assertEquals("Send to developer is as wide as the column", page.column.width, developer.width)
+        assertEquals("and as tall as the others", page.reload.height, developer.height)
+        assertClose("one gap under the pair", developer.top() - page.logs.bottom(), (8 * density).toInt(), 2)
+        val actions = page.activity.findViewById<android.view.ViewGroup>(R.id.status_actions)
+        for (i in 0 until actions.childCount) actions.getChildAt(i).isFocusableInTouchMode = true
+        assertEquals("Down from Reload is Go back", page.back, page.reload.focusSearch(View.FOCUS_DOWN))
+        assertEquals("the next in the row is Save logs", page.logs, page.back.focusSearch(if (rtl) View.FOCUS_LEFT else View.FOCUS_RIGHT))
+        assertEquals("Down from Go back is Send to developer", developer, page.back.focusSearch(View.FOCUS_DOWN))
+        assertEquals("Down from Save logs is Send to developer", developer, page.logs.focusSearch(View.FOCUS_DOWN))
+        assertEquals("Up from Send to developer is Go back", page.back, developer.focusSearch(View.FOCUS_UP))
+        draw(page, if (rtl) "error-tv-inbox-rtl.png" else "error-tv-inbox.png")
+    }
+
+    @Test
+    @Config(sdk = [35], qualifiers = "w960dp-h540dp-land-television-night-xhdpi")
+    fun televisionWithInbox() = inboxOnTelevision(rtl = false)
+
+    @Test
+    @Config(sdk = [35], qualifiers = "ldrtl-w960dp-h540dp-land-television-night-xhdpi")
+    fun televisionWithInboxRightToLeft() = inboxOnTelevision(rtl = true)
+
     // ---- phone and tablet -------------------------------------------------------------------
 
     @Test
@@ -318,6 +356,36 @@ class StatusSheetLayoutTest {
         assertEquals(StatusSheetShape.Shape.SideBySide, page.activity.findViewById<StatusSheet>(R.id.status_sheet).shape)
         assertOnePage(page, twoColumns = true, row = true)
         draw(page, "error-phone-land.png")
+    }
+
+    /**
+     * A sideways phone in a build with a log inbox: Send to developer is one more equal button of the
+     * row, and no button is stretched to the height of two (Reload and Go back were, while Send to
+     * developer stood inside Save logs).
+     */
+    @Test
+    @Config(sdk = [35], qualifiers = "w891dp-h411dp-land-night-xhdpi")
+    fun phoneSidewaysWithInbox() {
+        val page = open(tv = false, inbox = true)
+        val developer = requireNotNull(page.developer)
+        assertOnePage(page, twoColumns = true, row = true)
+        assertEquals("Reload is drawn as tall as it measured", page.reload.measuredHeight, page.reload.height)
+        assertEquals("Save logs is one button tall", page.reload.height, page.logs.height)
+        assertEquals("Send to developer too", page.reload.height, developer.height)
+        assertEquals("and as wide as the others", page.reload.width, developer.width)
+        draw(page, "error-phone-land-inbox.png")
+    }
+
+    @Test
+    @Config(sdk = [35], qualifiers = "w411dp-h891dp-port-night-xhdpi")
+    fun phoneUprightWithInbox() {
+        val page = open(tv = false, inbox = true)
+        val developer = requireNotNull(page.developer)
+        assertOnePage(page, twoColumns = false)
+        assertEquals("Send to developer is as wide as the column", page.column.width, developer.width)
+        assertEquals("and as tall as the others", page.reload.height, developer.height)
+        assertTrue("under Save logs", developer.top() >= page.logs.bottom())
+        draw(page, "error-phone-inbox.png")
     }
 
     @Test

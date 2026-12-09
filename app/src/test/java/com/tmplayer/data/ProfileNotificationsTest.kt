@@ -20,9 +20,15 @@ import org.robolectric.annotation.Config
 /**
  * The one choke point for notifications (HX88): the pure choice of real or neutral, what a flip of
  * the lock does to each kind, and a post while hidden carrying no title of the profile.
+ *
+ * A plain [android.app.Application], not the app's: App.onCreate starts its own followers on a
+ * background thread (ProfileNotifications.follow, and LauncherShortcuts.follow, whose first value,
+ * a lock not read yet, takes the chat off the launcher). Late on a busy runner, that removal landed
+ * in the middle of a test and renamed its freshly pinned "Night Train" to "Last chat" (release run
+ * 48403540151). Each test here starts the follower it means to test itself.
  */
 @RunWith(RobolectricTestRunner::class)
-@Config(sdk = [33])
+@Config(sdk = [33], application = android.app.Application::class)
 class ProfileNotificationsTest {
 
     private val context: Context = ApplicationProvider.getApplicationContext()

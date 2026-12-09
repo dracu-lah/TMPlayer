@@ -50,8 +50,9 @@ class SheetActions @JvmOverloads constructor(
         }
 
     /**
-     * The last button, which goes beside the one before it when they both fit side by side
-     * ([pairing]): Go back and Save logs under a full width Reload. Null for none.
+     * The button that goes beside the one before it when they both fit side by side ([pairing]):
+     * Go back and Save logs under a full width Reload. Buttons after it (Send to developer, where
+     * the build has an inbox) stand full width under the pair. Null for none.
      */
     var pairedLast: View? = null
         set(value) {
@@ -68,8 +69,10 @@ class SheetActions @JvmOverloads constructor(
             requestLayout()
         }
 
-    /** Whether the last two buttons stand in one row, decided at measure time. */
-    private var paired = false
+    /** The button before [pairedLast] when the two stand in one row, decided at measure time; null when not. */
+    private var pairFirst: View? = null
+
+    private val paired get() = pairFirst != null
 
     /** The width every button has in a row. */
     private var rowWidth = 0
@@ -87,7 +90,7 @@ class SheetActions @JvmOverloads constructor(
         val shown = shown()
         var width = 0
         var height = 0
-        paired = false
+        pairFirst = null
         if (inRow) {
             // The width of the widest label on one line, and only the room there is when even a
             // line of its own is too narrow for that: then the labels may wrap.
@@ -110,11 +113,12 @@ class SheetActions @JvmOverloads constructor(
             shown.forEach { it.measure(exactly(wide), anyHeight) }
             val tall = tallest(shown)
             shown.forEach { it.measure(exactly(wide), if (it is android.widget.Button) exactly(tall) else anyHeight) }
-            // The last two side by side when each fits in half the column on one line and the
-            // second is a single pill: one row under the primary button instead of two more rows.
+            // [pairedLast] beside the button before it when each fits in half the column on one
+            // line and the second is a single pill: one row instead of two.
             val last = pairedLast
-            if (pairing && last != null && shown.size >= 2 && shown.last() === last && !unbounded) {
-                val first = shown[shown.size - 2]
+            val at = if (last == null) -1 else shown.indexOf(last)
+            if (pairing && last != null && at >= 1 && !unbounded) {
+                val first = shown[at - 1]
                 val half = (wide - gap) / 2
                 first.measure(anyWidth, anyHeight)
                 last.measure(anyWidth, anyHeight)
@@ -122,7 +126,7 @@ class SheetActions @JvmOverloads constructor(
                 if (fits) {
                     first.measure(exactly(half), exactly(tall))
                     last.measure(exactly(half), anyHeight)
-                    paired = last.measuredHeight <= tall && first.measuredHeight <= tall
+                    if (last.measuredHeight <= tall && first.measuredHeight <= tall) pairFirst = first
                 }
                 if (paired) {
                     last.measure(exactly(half), exactly(tall))
@@ -137,8 +141,7 @@ class SheetActions @JvmOverloads constructor(
             if (shown.isNotEmpty()) {
                 height = topGap + gap * (rows - 1)
                 // The paired row is one row tall.
-                val heights = shown.dropLast(if (paired) 1 else 0).map { it.measuredHeight }
-                height += heights.sum()
+                height += shown.filterNot { paired && it === last }.sumOf { it.measuredHeight }
             }
         }
         setMeasuredDimension(
@@ -153,22 +156,24 @@ class SheetActions @JvmOverloads constructor(
         val rtl = layoutDirection == View.LAYOUT_DIRECTION_RTL
         if (!inRow) {
             val shown = shown()
-            val single = if (paired) shown.dropLast(2) else shown
-            for (child in single) {
+            val first = pairFirst
+            val last = pairedLast.takeIf { first != null }
+            for (child in shown) {
+                if (child === last) continue
+                if (child === first && last != null) {
+                    // In reading order: the first of the two at the start edge, the other after it.
+                    var x = 0
+                    for (half in listOf(first, last)) {
+                        val left = if (rtl) paddingLeft + inner - x - half.measuredWidth else paddingLeft + x
+                        half.layout(left, y, left + half.measuredWidth, y + half.measuredHeight)
+                        x += half.measuredWidth + gap
+                    }
+                    y += max(first.measuredHeight, last.measuredHeight) + gap
+                    continue
+                }
                 val x = if (rtl) paddingLeft + inner - child.measuredWidth else paddingLeft
                 child.layout(x, y, x + child.measuredWidth, y + child.measuredHeight)
                 y += child.measuredHeight + gap
-            }
-            if (paired) {
-                // In reading order: the first of the two at the start edge, the other after it.
-                val first = shown[shown.size - 2]
-                val last = shown.last()
-                var x = 0
-                for (child in listOf(first, last)) {
-                    val left = if (rtl) paddingLeft + inner - x - child.measuredWidth else paddingLeft + x
-                    child.layout(left, y, left + child.measuredWidth, y + child.measuredHeight)
-                    x += child.measuredWidth + gap
-                }
             }
             wireFocus(shown)
             return
@@ -187,8 +192,10 @@ class SheetActions @JvmOverloads constructor(
 
     /**
      * Down from the button above a pair lands on the first of the two (Go back), not on whichever
-     * is nearer its middle, and Up from either returns to it; Left and Right move between the two
-     * by position, which mirrors by itself on a right to left screen. Left clear where there is no pair.
+     * is nearer its middle, and Up from either returns to it; Up from the button under the pair
+     * lands on the first of the two as well, and Down from either reaches it. Left and Right move
+     * between the two by position, which mirrors by itself on a right to left screen. Left clear
+     * where there is no pair.
      */
     private fun wireFocus(shown: List<View>) {
         for (child in shown) {
@@ -196,14 +203,20 @@ class SheetActions @JvmOverloads constructor(
             child.nextFocusDownId = NO_ID
             child.nextFocusUpId = NO_ID
         }
-        if (!paired || shown.size < 3) return
-        val above = shown[shown.size - 3]
-        val first = shown[shown.size - 2]
-        val last = shown.last()
-        if (above.id != NO_ID && first.id != NO_ID) above.nextFocusDownId = first.id
-        if (above.id != NO_ID) {
+        val first = pairFirst ?: return
+        val last = pairedLast ?: return
+        val at = shown.indexOf(first)
+        val above = shown.getOrNull(at - 1)
+        val below = shown.getOrNull(at + 2)
+        if (above != null && above.id != NO_ID) {
+            if (first.id != NO_ID) above.nextFocusDownId = first.id
             if (first.id != NO_ID) first.nextFocusUpId = above.id
             if (last.id != NO_ID) last.nextFocusUpId = above.id
+        }
+        if (below != null && below.id != NO_ID) {
+            if (first.id != NO_ID) below.nextFocusUpId = first.id
+            if (first.id != NO_ID) first.nextFocusDownId = below.id
+            if (last.id != NO_ID) last.nextFocusDownId = below.id
         }
     }
 

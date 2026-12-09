@@ -2116,7 +2116,7 @@ class PlayerActivity : FragmentActivity(), TrackPickerHost {
     private var chaptersAsked = false
 
     /** "Send logs" on the failure sheet: the shared action, hosted in Compose. */
-    private var statusLogs: View? = null
+    private var statusLogs: PlayerErrorSheet.SendLogs? = null
 
     /** True while the transport row is up: the download figure is shown alongside it. */
     private var controlsUp = false
@@ -11764,7 +11764,7 @@ class PlayerActivity : FragmentActivity(), TrackPickerHost {
     /** Puts the sheet back to the one button it had, for every state that is not a failure. */
     private fun hideFailureActions() {
         slowStartUp = false
-        statusLogs?.visibility = View.GONE
+        statusLogs?.shown = false
         statusCopy?.visibility = View.GONE
         statusFormat?.visibility = View.GONE
         formatErrorPending = null
@@ -11993,7 +11993,7 @@ class PlayerActivity : FragmentActivity(), TrackPickerHost {
         statusReload?.visibility = View.GONE
         statusOpenWith?.visibility = View.GONE
         // Last and quietest: the logs to send with a report of it, and the details to copy.
-        statusLogs?.visibility = View.VISIBLE
+        statusLogs?.shown = true
         // A television has no clipboard to paste from: Send logs is the way to report there.
         statusCopy?.visibility = if (FormFactor.isTv(this)) View.GONE else View.VISIBLE
         statusBack?.apply {
