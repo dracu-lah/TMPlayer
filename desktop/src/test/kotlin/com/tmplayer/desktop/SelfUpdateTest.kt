@@ -107,7 +107,7 @@ class SelfUpdateTest {
         assertTrue("carry over" in portable)
         for (kind in listOf(InstallKind.Deb, InstallKind.Rpm)) {
             val line = SelfUpdate.retiredLine(kind, minimal)!!
-            assertTrue(line, "${kind.label} is no longer published" in line && "AppImage" in line && "carry over" in line)
+            assertTrue(line, "${kind.label} is no longer published" in line && "AppImage" in line && "carries over" in line)
         }
         val flatpak = SelfUpdate.retiredLine(InstallKind.Flatpak, minimal)!!
         assertTrue(flatpak, "Flatpak is no longer published" in flatpak && "AppImage" in flatpak && "sign in again" in flatpak)

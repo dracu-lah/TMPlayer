@@ -42,7 +42,7 @@ class KeepPlaceCardTest {
         var no = 0
         setContent { TmMaterialTheme(dark = true) { KeepPlaceCard(onYes = { yes++ }, onNotNow = { no++ }, start = 16.dp, end = 16.dp) } }
         onNodeWithText("Sync your progress across devices?").assertExists()
-        onNodeWithText("one small file in your own Saved Messages", substring = true).assertExists()
+        onNodeWithText("One small file in your Saved Messages", substring = true).assertExists()
         onRoot().performKeyInput { pressKey(Key.Tab) }
         onNode(hasText("Yes, sync it") and hasClickAction()).assertIsFocused()
         onRoot().performKeyInput { pressKey(Key.Enter) }

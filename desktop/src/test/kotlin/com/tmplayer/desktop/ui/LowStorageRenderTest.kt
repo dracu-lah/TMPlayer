@@ -144,7 +144,7 @@ class LowStorageRenderTest {
         onNodeWithText(L.settingsStreamSaveDetail).assertDoesNotExist()
         // A kept download is never windowed: Stream says so, and Download while playing says how to keep a video.
         assertTrue(L.settingsStreamKeepDetail.contains("Save it to Downloads to keep it"))
-        assertTrue(L.settingsStreamSaveDetail.contains("downloads are never touched"))
+        assertTrue(L.settingsStreamSaveDetail.contains("Downloads are safe"))
         onNode(hasText(L.settingsStreamKeep) and hasClickAction()).assertIsSelected()
         onNode(hasText(L.settingsStreamSave) and hasClickAction()).assertIsNotSelected()
         onNode(hasText(L.settingsStreamSave) and hasClickAction()).performClick()

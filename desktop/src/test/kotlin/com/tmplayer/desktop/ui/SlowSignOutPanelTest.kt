@@ -33,7 +33,7 @@ class SlowSignOutPanelTest {
         setContent { TmMaterialTheme(dark = true) { SlowSignOutPanel(onSkip = { skipped++ }) } }
         waitForIdle()
         onNodeWithText("Signing out is taking longer than usual").assertExists()
-        onNodeWithText("stays signed in on Telegram's side", substring = true).assertExists()
+        onNodeWithText("The session stays until you end it", substring = true).assertExists()
         onNodeWithText("Sign out here anyway").assertIsFocused()
         onNodeWithText("Sign out here anyway").performKeyInput { pressKey(Key.Enter) }
         waitForIdle()
