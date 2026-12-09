@@ -211,13 +211,13 @@ importers:
         version: 2.4.0
       '@solid-primitives/i18n':
         specifier: 3.0.1
-        version: 3.0.1(@solidjs/web@2.0.5(solid-js@1.9.20))(solid-js@1.9.20)
+        version: 3.0.1(@solidjs/web@2.0.5(solid-js@2.0.5))(solid-js@2.0.5)
       '@solidjs/router':
         specifier: 2.0.1
-        version: 2.0.1(@solidjs/web@2.0.5(solid-js@1.9.20))(solid-js@1.9.20)
+        version: 2.0.1(@solidjs/web@2.0.5(solid-js@2.0.5))(solid-js@2.0.5)
       '@tanstack/solid-virtual':
         specifier: 3.13.59
-        version: 3.13.59(solid-js@1.9.20)
+        version: 3.13.59(solid-js@2.0.5)
       '@videojs/html':
         specifier: 10.8.0
         version: 10.8.0
@@ -237,8 +237,8 @@ importers:
         specifier: 0.4.1
         version: 0.4.1(@svta/cml-cta@1.0.6(@svta/cml-structured-field-values@1.1.3(@svta/cml-utils@1.5.0))(@svta/cml-utils@1.5.0))(@svta/cml-structured-field-values@1.1.3(@svta/cml-utils@1.5.0))(@svta/cml-utils@1.5.0)
       solid-js:
-        specifier: 1.9.20
-        version: 1.9.20
+        specifier: 2.0.5
+        version: 2.0.5
       uqr:
         specifier: 0.1.3
         version: 0.1.3
@@ -275,7 +275,7 @@ importers:
         version: 8.4.1(@types/node@26.6.11)
       vite-plugin-solid:
         specifier: 2.11.17
-        version: 2.11.17(solid-js@1.9.20)(vite@8.4.1(@types/node@26.6.11))
+        version: 2.11.17(solid-js@2.0.5)(vite@8.4.1(@types/node@26.6.11))
 
 packages:
 
@@ -712,6 +712,10 @@ packages:
     peerDependenciesMeta:
       filesystem-routing:
         optional: true
+
+  '@solidjs/signals@2.0.5':
+    resolution: {integrity: sha512-oiqlo1pQYs6YjXqmdHv7Iw8K8LPUeez0JHrLCViZg7JfPGyF+0yTjPLoI9tsW6GIla6dPwFuVX+1ChSWpuGugQ==}
+    engines: {node: '>=22.12.0'}
 
   '@solidjs/web@2.0.5':
     resolution: {integrity: sha512-Ko6SGud0TeytNFpho1jw4O86cUjZkSUdOqY8OR150LSzqTu8e5CsA1fWZdcSwrH9hmqM3Ky9wRr/E+yG+LiDrg==}
@@ -1384,21 +1388,11 @@ packages:
     resolution: {integrity: sha512-BR7VvDCVHO+q2xBEWskxS6DJE1qRnb7DxzUrogb71CWoSficBxYsiAGd+Kl0mmq/MprG9yArRkyrQxTO6XjMzA==}
     hasBin: true
 
-  seroval-plugins@1.6.12:
-    resolution: {integrity: sha512-+reiwp/lYxiyctSrdvX7OQ1YLrcbWYgBiZrhSFL+V43b0/DGRLNVSDyZINbQe+tWplPOI2fw2dPrdv6hcc09kQ==}
-    engines: {node: '>=10'}
-    peerDependencies:
-      seroval: ^1.0
-
   seroval-plugins@1.8.1:
     resolution: {integrity: sha512-4sKSORDRE0pGQdOzaJidLHCHfAR1vQy4LgUe88Q3osb5pF/vbrrTnkSh6cJtjsoAFB6du+OeGzuiFiAz0hgGjg==}
     engines: {node: '>=20'}
     peerDependencies:
       seroval: ^1.8.0
-
-  seroval@1.6.12:
-    resolution: {integrity: sha512-CqbIVfk/7GL3ITwZI55lcPbpQbjHZ2DD5cUj4iH7E9YsCfHNJV1mx7yNp86Z84w5IpmkZZS/2s5vPOWmVWSdQg==}
-    engines: {node: '>=10'}
 
   seroval@1.8.5:
     resolution: {integrity: sha512-irQd4C+TzC1r9C1I7+O8mPwCW3FJPDqqRBCz/XamXfDu4M2cheeonpVjZeOD9T0hi7WeQez6J3g0TB1eo5SJjA==}
@@ -1411,8 +1405,9 @@ packages:
   signal-polyfill@0.2.2:
     resolution: {integrity: sha512-p63Y4Er5/eMQ9RHg0M0Y64NlsQKpiu6MDdhBXpyywRuWiPywhJTpKJ1iB5K2hJEbFZ0BnDS7ZkJ+0AfTuL37Rg==}
 
-  solid-js@1.9.20:
-    resolution: {integrity: sha512-7zEbPxRU5/hHX8O/rYtQ34p/wq44w09gv0u4+myOW5Ode8unKhoG5FbcGlqRXKqqDuDW9yOJ1OXoHgUUl/1f3Q==}
+  solid-js@2.0.5:
+    resolution: {integrity: sha512-NCckQA6aM+SJQqRJr8Cnb6l7xqKrwW1srq6Ebz09LH7cOFlj8lUxY9UmrnMjjzlPW2Ylq+hyyp+0f2hHyfN8lA==}
+    engines: {node: '>=22.12.0'}
 
   solid-refresh@0.6.3:
     resolution: {integrity: sha512-F3aPsX6hVw9ttm5LYlth8Q15x6MlI/J3Dn+o3EQyRTtTxidepSTwAYdozt01/YA+7ObcciagGEyXIopGZzQtbA==}
@@ -1890,22 +1885,24 @@ snapshots:
   '@rollup/rollup-win32-x64-msvc@4.65.0':
     optional: true
 
-  '@solid-primitives/i18n@3.0.1(@solidjs/web@2.0.5(solid-js@1.9.20))(solid-js@1.9.20)':
+  '@solid-primitives/i18n@3.0.1(@solidjs/web@2.0.5(solid-js@2.0.5))(solid-js@2.0.5)':
     dependencies:
-      '@solidjs/web': 2.0.5(solid-js@1.9.20)
-      solid-js: 1.9.20
+      '@solidjs/web': 2.0.5(solid-js@2.0.5)
+      solid-js: 2.0.5
 
-  '@solidjs/router@2.0.1(@solidjs/web@2.0.5(solid-js@1.9.20))(solid-js@1.9.20)':
+  '@solidjs/router@2.0.1(@solidjs/web@2.0.5(solid-js@2.0.5))(solid-js@2.0.5)':
     dependencies:
-      '@solidjs/web': 2.0.5(solid-js@1.9.20)
-      solid-js: 1.9.20
+      '@solidjs/web': 2.0.5(solid-js@2.0.5)
+      solid-js: 2.0.5
 
-  '@solidjs/web@2.0.5(solid-js@1.9.20)':
+  '@solidjs/signals@2.0.5': {}
+
+  '@solidjs/web@2.0.5(solid-js@2.0.5)':
     dependencies:
       csstype: 3.2.3
       seroval: 1.8.5
       seroval-plugins: 1.8.1(seroval@1.8.5)
-      solid-js: 1.9.20
+      solid-js: 2.0.5
 
   '@svta/cml-608@1.0.2': {}
 
@@ -1955,10 +1952,10 @@ snapshots:
     dependencies:
       '@svta/cml-utils': 1.5.0
 
-  '@tanstack/solid-virtual@3.13.59(solid-js@1.9.20)':
+  '@tanstack/solid-virtual@3.13.59(solid-js@2.0.5)':
     dependencies:
       '@tanstack/virtual-core': 3.19.17
-      solid-js: 1.9.20
+      solid-js: 2.0.5
 
   '@tanstack/virtual-core@3.19.17': {}
 
@@ -2131,12 +2128,12 @@ snapshots:
       html-entities: 2.3.3
       parse5: 7.3.0
 
-  babel-preset-solid@1.9.16(@babel/core@7.29.7)(solid-js@1.9.20):
+  babel-preset-solid@1.9.16(@babel/core@7.29.7)(solid-js@2.0.5):
     dependencies:
       '@babel/core': 7.29.7
       babel-plugin-jsx-dom-expressions: 0.40.11(@babel/core@7.29.7)
     optionalDependencies:
-      solid-js: 1.9.20
+      solid-js: 2.0.5
 
   baseline-browser-mapping@2.11.30: {}
 
@@ -2427,15 +2424,9 @@ snapshots:
 
   semver@6.3.1: {}
 
-  seroval-plugins@1.6.12(seroval@1.6.12):
-    dependencies:
-      seroval: 1.6.12
-
   seroval-plugins@1.8.1(seroval@1.8.5):
     dependencies:
       seroval: 1.8.5
-
-  seroval@1.6.12: {}
 
   seroval@1.8.5: {}
 
@@ -2443,18 +2434,18 @@ snapshots:
 
   signal-polyfill@0.2.2: {}
 
-  solid-js@1.9.20:
+  solid-js@2.0.5:
     dependencies:
-      csstype: 3.2.3
-      seroval: 1.6.12
-      seroval-plugins: 1.6.12(seroval@1.6.12)
+      '@solidjs/signals': 2.0.5
+      seroval: 1.8.5
+      seroval-plugins: 1.8.1(seroval@1.8.5)
 
-  solid-refresh@0.6.3(solid-js@1.9.20):
+  solid-refresh@0.6.3(solid-js@2.0.5):
     dependencies:
       '@babel/generator': 7.29.8
       '@babel/helper-module-imports': 7.29.7
       '@babel/types': 7.29.8
-      solid-js: 1.9.20
+      solid-js: 2.0.5
     transitivePeerDependencies:
       - supports-color
 
@@ -2529,14 +2520,14 @@ snapshots:
 
   video.js@10.8.0: {}
 
-  vite-plugin-solid@2.11.17(solid-js@1.9.20)(vite@8.4.1(@types/node@26.6.11)):
+  vite-plugin-solid@2.11.17(solid-js@2.0.5)(vite@8.4.1(@types/node@26.6.11)):
     dependencies:
       '@babel/core': 7.29.7
       '@types/babel__core': 7.20.5
-      babel-preset-solid: 1.9.16(@babel/core@7.29.7)(solid-js@1.9.20)
+      babel-preset-solid: 1.9.16(@babel/core@7.29.7)(solid-js@2.0.5)
       merge-anything: 5.1.7
-      solid-js: 1.9.20
-      solid-refresh: 0.6.3(solid-js@1.9.20)
+      solid-js: 2.0.5
+      solid-refresh: 0.6.3(solid-js@2.0.5)
       vite: 8.4.1(@types/node@26.6.11)
       vitefu: 1.1.3(vite@8.4.1(@types/node@26.6.11))
     transitivePeerDependencies:
