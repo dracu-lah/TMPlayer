@@ -1,7 +1,8 @@
 ---
 // The site footer, on every page (FooterPlain and ChangelogFooter render this one). The brand with
-// the app's mark, its one line and the profiles on the start side; the pages in four labelled
-// columns; and a bottom row with the licence line and the policy pages. The Community column ends with one
+// the app's mark, its one line and the profiles on the start side; the pages in labelled columns
+// (four in every language; on English pages six, with the English-only formats, guides and
+// comparisons, U3 2026-12-10); and a bottom row with the licence line and the policy pages. The Community column ends with one
 // "Sponsor me" link to the support page, which holds the coffee, UPI and GitHub Sponsors options.
 import Icon from './Icon.astro';
 import T from './T.astro';
@@ -15,6 +16,21 @@ const t = (k: string) => text(lang, k);
 // author. ON now that music.tmplayer.org has a release: the bottom row names it beside nevil.dev,
 // the name alone, with no claim about what it does.
 const SHOW_MUSIC_LINK = true;
+const english = !lang?.path;
+// English-only pages, in literal English like the pages themselves.
+const formats = [
+  ['/formats/', 'What plays where'], ['/formats/mkv/', 'MKV files'], ['/formats/hevc/', 'HEVC (H.265)'], ['/formats/dolby-dts-sound/', 'Dolby and DTS sound'],
+  ['/formats/audio-tracks/', 'Audio tracks'], ['/formats/subtitles/', 'Subtitles'],
+];
+const guides = [
+  ['/guides/', 'All guides'], ['/guides/telegram-video-not-playing/', 'Video not playing'],
+  ['/guides/watch-telegram-videos-without-downloading/', 'Watch without downloading'], ['/guides/save-telegram-videos/', 'Save videos'],
+  ['/guides/telegram-videos-on-android-tv/', 'Telegram on Android TV'], ['/troubleshooting/', 'Troubleshooting'],
+];
+const compare = [
+  ['/alternatives/', 'All compared'], ['/alternatives/telegram-web/', 'vs Telegram Web'], ['/alternatives/telegram-desktop/', 'vs Telegram Desktop'],
+  ['/alternatives/vlc/', 'vs VLC'], ['/alternatives/stream-bots/', 'vs stream bots'], ['/about/', 'About TMPlayer'],
+];
 ---
 <footer class="site-footer">
   <div class="wrap">
@@ -31,7 +47,7 @@ const SHOW_MUSIC_LINK = true;
         <a class="footer-support" href={l(lang, '/support/')}><Icon name="hand-heart" /> {t('sponsor.title')}</a>
       </div>
 
-      <nav class="footer-cols" aria-label={t('common.footer')}>
+      <nav class={english ? 'footer-cols footer-cols-6' : 'footer-cols'} aria-label={t('common.footer')}>
         <div>
           <p class="footer-head">{t('common.footer_product')}</p>
           <ul>
@@ -40,7 +56,7 @@ const SHOW_MUSIC_LINK = true;
             <li><a href={l(lang, '/install/')}><T k="common.install" /></a></li>
             <li><a href={l(lang, '/faq/')}><T k="common.questions" /></a></li>
             <li><a href="/changelog/"><T k="common.changelog" /></a></li>
-            <li><a href={l(lang, '/formats/')}><T k="common.formats" /></a></li>
+            {!english && <li><a href={l(lang, '/formats/')}><T k="common.formats" /></a></li>}
           </ul>
         </div>
         <div>
@@ -53,15 +69,32 @@ const SHOW_MUSIC_LINK = true;
             <li><a href="/web/"><T k="home.platform_web" /></a></li>
           </ul>
         </div>
-        <div>
-          <p class="footer-head">{t('common.guides')}</p>
-          <ul>
-            <li><a href={l(lang, '/guides/telegram-videos-on-android-tv/')}><T k="common.telegram_on_android_tv" /></a></li>
-            <li><a href={l(lang, '/guides/telegram-videos-on-fire-tv/')}><T k="common.telegram_on_fire_tv" /></a></li>
-            <li><a href={l(lang, '/guides/telegram-on-tv-without-casting/')}><T k="common.telegram_without_casting" /></a></li>
-            <li><a href={l(lang, '/alternatives/')}><T k="common.telegram_tv_apps_compared" /></a></li>
-          </ul>
-        </div>
+        {english ? (
+          <>
+            <div>
+              <p class="footer-head">{t('common.formats')}</p>
+              <ul>{formats.map(([href, name]) => <li><a href={href}>{name}</a></li>)}</ul>
+            </div>
+            <div>
+              <p class="footer-head">{t('common.guides')}</p>
+              <ul>{guides.map(([href, name]) => <li><a href={href}>{name}</a></li>)}</ul>
+            </div>
+            <div>
+              <p class="footer-head">Compare</p>
+              <ul>{compare.map(([href, name]) => <li><a href={href}>{name}</a></li>)}</ul>
+            </div>
+          </>
+        ) : (
+          <div>
+            <p class="footer-head">{t('common.guides')}</p>
+            <ul>
+              <li><a href={l(lang, '/guides/telegram-videos-on-android-tv/')}><T k="common.telegram_on_android_tv" /></a></li>
+              <li><a href={l(lang, '/guides/telegram-videos-on-fire-tv/')}><T k="common.telegram_on_fire_tv" /></a></li>
+              <li><a href={l(lang, '/guides/telegram-on-tv-without-casting/')}><T k="common.telegram_without_casting" /></a></li>
+              <li><a href={l(lang, '/alternatives/')}><T k="common.telegram_tv_apps_compared" /></a></li>
+            </ul>
+          </div>
+        )}
         <div>
           <p class="footer-head">{t('common.community')}</p>
           <ul>

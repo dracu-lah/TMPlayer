@@ -5840,3 +5840,8 @@ a.card:active { opacity: 1; }
   .art-symptoms .symptom { grid-column: 1 / -1; grid-template-columns: subgrid; column-gap: 24px; }
   .symptom-fix { justify-self: end; }
 }
+
+/* The English footer: six topical columns (U3, 2026-12-10). */
+@media (min-width: 700px) { .footer-cols-6 { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
+@media (min-width: 1200px) { .footer-cols-6 { grid-template-columns: repeat(6, minmax(0, 1fr)); } }
+@media (min-width: 1200px) { .footer-top:has(.footer-cols-6) { grid-template-columns: minmax(0, 0.7fr) minmax(0, 3.6fr); } }
