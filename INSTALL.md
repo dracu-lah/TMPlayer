@@ -62,7 +62,7 @@ adb install -r TMPlayer-<version>-universal.apk
 Accept the *Allow USB debugging?* prompt that appears on the TV.
 
 If you see `INSTALL_FAILED_UPDATE_INCOMPATIBLE`, an older build signed with a different key is
-already there. Run `adb uninstall com.tmplayer` first.
+already there. Run `adb uninstall org.tmplayer` (or `com.tmplayer` for older builds) first.
 
 The original 1080p Mi TV Stick (`MiTV-AESP0`, Android TV 9) is supported. Its system is 32-bit
 ARM even though its processor is based on Cortex-A53; the universal APK carries 32-bit code for
