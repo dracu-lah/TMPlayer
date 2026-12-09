@@ -18,12 +18,18 @@ ARG BASE=docker.io/library/ubuntu:22.04@sha256:45e9ddc6895604674618a409ca9f73d30
 FROM ${BASE} AS base
 ARG SNAPSHOT=20261117T000000Z
 ENV DEBIAN_FRONTEND=noninteractive
-# The snapshot service answers 502 or 503 for single files now and then; apt tries each download again
-# instead of failing a build of an hour (same packages, so the same output).
-RUN printf 'Acquire::Retries "3";\nAcquire::http::Timeout "20";\nAcquire::https::Timeout "20";\n' > /etc/apt/apt.conf.d/80-retries
+# The snapshot service answers 502 or 503 now and then, for single files or for minutes (the
+# beta.4 release, 2026-12-09). apt tries each download again at once: Retries::Delay off, since
+# apt 2.4's delayed retries spin on "Tried to start delayed item" until the step's time cap. A
+# failed index fails apt-get update (Error-Mode any) instead of building from missing lists, and
+# apt-retry runs the whole apt-get again up to 5 times, 30 to 120 s apart. Same snapshot, so the
+# same packages and the same output.
+RUN printf 'Acquire::Retries "3";\nAcquire::Retries::Delay "false";\nAcquire::http::Timeout "20";\nAcquire::https::Timeout "20";\nAPT::Update::Error-Mode "any";\n' > /etc/apt/apt.conf.d/80-retries \
+ && printf '#!/bin/sh\nn=1\nuntil apt-get "$@"; do\n  [ "$n" -ge 5 ] && exit 1\n  echo "apt-get $1 failed, try $((n + 1)) of 5 in $((n * 30)) s" >&2\n  sleep $((n * 30))\n  n=$((n + 1))\ndone\n' > /usr/local/bin/apt-retry \
+ && chmod 755 /usr/local/bin/apt-retry
 
-RUN apt-get update \
- && apt-get install -y --no-install-recommends ca-certificates \
+RUN apt-retry update \
+ && apt-retry install -y --no-install-recommends ca-certificates \
  && printf '%s\n' \
       "deb https://snapshot.ubuntu.com/ubuntu/${SNAPSHOT} jammy main universe" \
       "deb https://snapshot.ubuntu.com/ubuntu/${SNAPSHOT} jammy-updates main universe" \
@@ -32,15 +38,15 @@ RUN apt-get update \
  && rm -rf /etc/apt/sources.list.d/* /var/lib/apt/lists/*
 
 FROM base AS build
-RUN apt-get update \
- && apt-get install -y --no-install-recommends \
+RUN apt-retry update \
+ && apt-retry install -y --no-install-recommends \
       g++ make cmake gperf php-cli zlib1g-dev libssl-dev openjdk-21-jdk binutils \
  && rm -rf /var/lib/apt/lists/*
 COPY build-in-container.sh /usr/local/bin/build-in-container.sh
 WORKDIR /build
 
 FROM base AS smoke
-RUN apt-get update \
- && apt-get install -y --no-install-recommends openjdk-21-jdk-headless libssl3 zlib1g \
+RUN apt-retry update \
+ && apt-retry install -y --no-install-recommends openjdk-21-jdk-headless libssl3 zlib1g \
  && rm -rf /var/lib/apt/lists/*
 WORKDIR /smoke
