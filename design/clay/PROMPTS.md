@@ -164,3 +164,155 @@ Use: site download page, the Samsung and LG TV card. Background `#12A150`.
 Subject: a thin chunky toy flat-screen television on a short round stand in cream #F4EFE6 clay, its dark screen showing a row of three rounded video cards (blue #1B64DA, orange #FF7A1A, sun yellow #FFB800) with one slightly raised and ringed in white as if selected, no logo, no text. Background flat #12A150.
 ```
 Motion: selected card lifts 6 px, 300 ms, ease-out.
+
+## 24 guide-android-tv
+Use: site /guides/ hub card "Watch Telegram videos on Android TV". Background `#1B64DA`.
+Story: the guide installs the TMPlayer app on an Android TV; one glance: TV, box and remote.
+```
+Subject: a chunky toy television in cream #F4EFE6 clay with a dark screen showing one large glossy white play triangle, a small rounded toy TV box puck in deep teal #00677F clay beside it, and a chunky toy remote in sky blue #79D0F5 clay with a round cream D-pad standing in front, no logo, no text. Background flat #1B64DA.
+```
+Motion: none; the page's float idle moves the whole cut-out.
+
+## 25 guide-no-cast
+Use: site /guides/ hub card "Telegram on the TV without casting". Background `#7B4DFF`.
+Story: the app runs on the TV itself, the phone is not needed.
+```
+Subject: a chunky toy television in cream #F4EFE6 clay whose dark screen shows a grid of six rounded video tiles (light container #B6EAFF and lavender #E3DFFF, each with a tiny white play triangle), a chunky sky blue #79D0F5 toy remote resting in front of it, and a small cream toy phone lying face down off to the side, no logo, no text. Background flat #7B4DFF.
+```
+Motion: none.
+
+## 26 guide-chromecast
+Use: site /guides/ hub card "Cast Telegram videos to Chromecast". Background `#79D0F5`.
+Story: phone sends the video to a small dongle on the TV.
+```
+Subject: a chunky toy phone in cream #F4EFE6 clay at the left with a dark screen showing a glossy white play triangle, three thick curved cast-wave arcs in brand blue #1B64DA clay between the two objects, and at the right a wide chunky toy television in cream clay with a dark screen, and a small round flat cream dongle disc on a short ink #0D0E10 cable plugged into the back of the television's top edge, all objects the same scale and touching one shared ground, no logo, no text. Background flat #79D0F5.
+```
+Motion: none.
+
+## 27 guide-external-player
+Use: site /guides/ hub card "Open a Telegram video in another player". Background `#FFB800`.
+Story: hand the video over to a different player app.
+```
+Subject: a chunky toy phone in cream #F4EFE6 clay with a dark screen showing a glossy white play triangle at the left, a thick curved arrow in brand blue #1B64DA clay arching from it to the right, and a second, different toy player window at the right (a rounded square slab in deep teal #00677F clay with a dark screen, a round sky blue #79D0F5 play disc and a slim slider bar), no cone shape, no logo, no text. Background flat #FFB800.
+```
+Motion: none.
+
+## 28 guide-not-playing
+Use: site /guides/ hub card "A video that does not play" (symptom picker). Background `#E5262B`.
+Story: something is wrong with playback.
+```
+Subject: a chunky toy television-like play screen in cream #F4EFE6 clay with a dark screen showing one glossy white play triangle, and a large round warning badge in warm sun #FFB800 clay with a thick ink #0D0E10 exclamation shape (a rounded bar above a round dot, not a letter) overlapping its bottom right corner, no logo, no text. Background flat #E5262B.
+```
+Motion: none.
+
+## 29 guide-web-error
+Use: site /guides/ hub card "Telegram Web video error". Background `#1B64DA`.
+Story: the browser shows a video error.
+```
+Subject: a chunky toy browser window in cream #F4EFE6 clay, its top bar with three small round dots at the left and a blank rounded pill address bar, a dark content area showing one large glossy white play triangle that has a clean crack through it, and a small chunky toy wrench in sky blue #79D0F5 clay leaning against the front corner of the window, no logo, no text. Background flat #1B64DA.
+```
+Motion: none.
+
+## 30 guide-streaming
+Use: site /guides/ hub card "Watch without downloading". Background `#00677F`.
+Story: video flows in as a stream, nothing is saved.
+```
+Subject: a chunky toy play screen in cream #F4EFE6 clay with a dark screen showing a glossy white play triangle, with a puffy toy cloud in light container #B6EAFF clay floating above it and one smooth S-shaped ribbon of eight evenly spaced small rounded video tiles (alternating lavender #E3DFFF and sky blue #79D0F5, each with a tiny play triangle, none overlapping) flowing from the cloud down to the screen, no arrows, no text. Background flat #00677F.
+```
+Motion: none.
+
+## 31 guide-speed
+Use: site /guides/ hub card "Telegram download speed". Background `#FF7A1A`.
+Story: how fast a download goes.
+```
+Subject: a chunky toy speed gauge, a thick round cream #F4EFE6 clay dial with a raised rim, tick bumps around the arc and a thick ink #0D0E10 needle pointing to the middle, next to it a long rounded horizontal toy progress bar in cream clay half filled with brand blue #1B64DA, no floating shadow or detached shapes, no numerals, no text. Background flat #FF7A1A.
+```
+Motion: none.
+
+## 32 guide-download
+Use: site /guides/ hub card "Save Telegram videos on each device". Background `#1B64DA`.
+Story: download works on phone, tablet and laptop.
+```
+Subject: a row of three chunky toy devices in cream #F4EFE6 clay, large and filling the width, a phone, a tablet and an open laptop of similar height, their dark screens each showing one glossy white play triangle, each with a small round sky blue #79D0F5 badge showing a thick white downward arrow on its corner, no logo, no text. Background flat #1B64DA.
+```
+Motion: none.
+
+## 33 guide-cloud
+Use: site /guides/ hub card "Telegram as a video cloud". Background `#E3DFFF`.
+Story: videos live in the chats, not on the device.
+```
+Subject: one large puffy toy cloud in cream #F4EFE6 clay holding four rounded video tiles (brand blue #1B64DA, sky blue #79D0F5, deep teal #00677F, lavender #E3DFFF, each with a tiny white play triangle) peeking out of it, no text. Background flat #E3DFFF.
+```
+Motion: none.
+
+## 34 guide-courses
+Use: site /guides/ hub card "Course lectures in order, with resume". Background `#79D0F5`.
+Story: lectures in order; two done, the third half watched.
+```
+Subject: three chunky toy video tiles in cream #F4EFE6 clay stepping up like stairs from left to right, each with a dark screen and a tiny white play triangle, small round dots in a row of one, two and three on the front of the steps to show the order, the first two tiles each with a round deep teal #00677F check mark badge, the third with a half filled brand blue #1B64DA progress bar along its bottom as a resume marker, and a small closed toy book with a solid deep teal #00677F cover and cream pages standing upright beside the stairs, no numerals, no letters, no text. Background flat #79D0F5.
+```
+Motion: none.
+
+## 35 format-mkv
+Use: site format and guide pages, the MKV container. Background `#7B4DFF`.
+Story: an MKV file is one container holding video, sound and subtitle layers.
+```
+Subject: a chunky toy document file in cream #F4EFE6 clay with a folded top right corner, and three thick rounded layer strips sliding out of its side like drawers, one brand blue #1B64DA with a tiny white play triangle, one warm sun #FFB800 with a small sound wave bump pattern, one sky blue #79D0F5 with two short blank caption bars, no text, no logo. Background flat #7B4DFF.
+```
+Motion: none.
+
+## 36 format-hevc
+Use: site format and guide pages, the HEVC codec. Background `#FF7A1A`.
+Story: HEVC is a video codec, decoded by the chip.
+```
+Subject: a chunky toy processor chip in deep teal #00677F clay, square with rounded corners and thick pins along all four edges in cream #F4EFE6, with a tiny raised dark screen on top of it showing one glossy white play triangle, no text, no logo. Background flat #FF7A1A.
+```
+Motion: none.
+
+## 37 format-sound
+Use: site format and guide pages, surround sound passed to a receiver. Background `#1B64DA`.
+Story: Dolby and DTS sound is sent on to the sound system.
+```
+Subject: a long chunky toy soundbar in cream #F4EFE6 clay with a row of two large round speaker cones in ink #0D0E10 clay with sky blue #79D0F5 centres, and three soft curved sound rings in light container #B6EAFF clay rising from its front, no text, no logo. Background flat #1B64DA.
+```
+Motion: none.
+
+## 38 format-audio-tracks
+Use: site format and guide pages, choosing the soundtrack language. Background `#E5262B`.
+Story: pick one of several audio tracks.
+```
+Subject: a pair of chunky over-ear toy headphones in cream #F4EFE6 clay with sky blue #79D0F5 ear cups, standing upright, with two round toy toggle buttons in front of them, one in warm sun #FFB800 and one in brand blue #1B64DA, the blue one pressed in, no text, no logo. Background flat #E5262B.
+```
+Motion: none.
+
+## 39 format-subtitles
+Use: site format and guide pages, subtitles. Background `#7B4DFF`.
+Story: subtitles are lines under the picture, with a timing slider.
+```
+Subject: a chunky toy television in cream #F4EFE6 clay with a large dark screen, two blank rounded white caption bars stacked near the bottom of the screen (no letters inside them), and a small round sky blue #79D0F5 slider knob on a slim track below the screen, no text, no logo. Background flat #7B4DFF.
+```
+Motion: none.
+
+## 40 compare
+Use: site comparisons hub. Background `#FFB800`.
+Story: weigh TMPlayer against other options, level.
+```
+Subject: a chunky toy balance scale in cream #F4EFE6 clay with a round base, perfectly horizontal level beam, on the left pan a small toy television with a dark screen and a white play triangle, on the right pan a small toy phone with a dark screen and a white play triangle, both pans at exactly the same height and the beam not tilted, brand blue #1B64DA accents on the beam, no text, no logo. Background flat #FFB800.
+```
+Motion: none.
+
+## 41 link-risk
+Use: site guide on stream bots (file to link). Background `#E5262B`.
+Story: turning files into links through a bot breaks the chain of trust.
+```
+Subject: a thick toy chain link in cream #F4EFE6 clay cut open with a gap in the middle, and beside it a small chunky open padlock in warm sun #FFB800 clay with its shackle raised, no text, no logo. Background flat #E5262B.
+```
+Motion: none.
+
+## 42 shield-session
+Use: site security page, your Telegram session. Background `#00677F`.
+Story: your session stays on your device and is protected.
+```
+Subject: exactly one chunky toy phone in cream #F4EFE6 clay with a dark screen (a single phone, no second phone), a large rounded glossy shield in sky blue #79D0F5 clay standing in front of it, and a small chunky toy key in warm sun #FFB800 clay leaning at the side, no text, no logo, no brand marks. Background flat #00677F.
+```
+Motion: none.
