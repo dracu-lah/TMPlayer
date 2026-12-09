@@ -171,12 +171,14 @@ class SkeletonShapesTest {
     @Test
     fun garbageCountsAndFractionsDrawSomethingSensible() {
         show {
+            TextLineSkeleton(rememberShimmer(), MaterialTheme.typography.bodyMedium, Modifier.testTag("single"))
             TextLineSkeleton(rememberShimmer(), MaterialTheme.typography.bodyMedium, Modifier.testTag("none"), lines = -4, fraction = Float.NaN)
             TextLineSkeleton(rememberShimmer(), MaterialTheme.typography.bodyMedium, Modifier.testTag("many"), lines = Int.MAX_VALUE, fraction = 9f)
         }
         // One line for a count under one, a capped count for a huge one; no crash on NaN.
-        val one = size("none").second
-        assertEquals("one line", 20f, one.value, 1.5f)
+        // Measured against a plain one-line skeleton, so the font a machine falls back to cannot move it.
+        val one = size("single").second
+        assertEquals("one line", one.value, size("none").second.value, 0.5f)
         assertEquals("capped at eight lines", one.value * 8, size("many").second.value, 8f)
     }
 
