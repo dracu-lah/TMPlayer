@@ -1,0 +1,1 @@
+New app id: installs next to 1.29.0, sign in and remove the old one. Search filter chips with suggestions. Seek bar preview pictures. One error page for videos that fail. A second player engine, VLC, for hard files. Easier remote navigation on TV. Less buffering on low-memory phones. Faster desktop start. Only https connections.
