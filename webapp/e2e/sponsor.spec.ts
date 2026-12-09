@@ -230,7 +230,7 @@ test('an empty Downloads page carries the quiet line after 3 days of use', async
     await seed(page, usedFor(4))
     await page.goto('/downloads')
     const line = page.locator('.sponsor-quiet')
-    await expect(line).toContainText('TMPlayer is free for everyone and made by one person.')
+    await expect(line).toContainText('Free for everyone, made by one person.')
     await shot(page, 'downloads-quiet')
     await line.getByRole('button', { name: 'Sponsor' }).click()
     await expect(sheet(page)).toBeVisible()
@@ -241,7 +241,7 @@ test('an empty Downloads page carries the quiet line after 3 days of use', async
 test('Chats carries the same quiet line at its top', async ({ page }) => {
     await seed(page, usedFor(4))
     await page.goto('/chats')
-    await expect(page.locator('.sponsor-quiet')).toContainText('TMPlayer is free for everyone and made by one person.')
+    await expect(page.locator('.sponsor-quiet')).toContainText('Free for everyone, made by one person.')
     await expect(page.getByRole('heading', { name: 'Chats', level: 1 })).toBeVisible()
     await shot(page, 'chats-quiet')
 })

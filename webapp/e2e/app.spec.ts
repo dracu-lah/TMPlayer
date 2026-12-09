@@ -205,7 +205,7 @@ test('a browser that refuses storage still works, and Settings says so', async (
     }
     await page.goto('/settings/storage')
     await passGate()
-    await expect(page.getByText(/This browser is not keeping TMPlayer's data/)).toBeVisible()
+    await expect(page.getByText(/This browser keeps no TMPlayer data/)).toBeVisible()
     await page.goto('/settings/appearance')
     await passGate()
     await page.locator('label').filter({ hasText: /^Dark$/ }).click()

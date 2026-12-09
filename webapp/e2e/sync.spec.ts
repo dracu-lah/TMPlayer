@@ -45,7 +45,7 @@ test('the question is asked once, at the end of a Home that has rows, and "Not n
     await homeReady(page)
     await expect(card(page)).toBeVisible()
     await expect(card(page).getByRole('heading', { name: 'Sync your progress across devices?' })).toBeVisible()
-    await expect(card(page)).toContainText('one small file in your own Saved Messages')
+    await expect(card(page)).toContainText('One small file in your Saved Messages')
     await card(page).scrollIntoViewIfNeeded()
     await shot(page, info, 'home-card')
     await card(page).getByRole('button', { name: 'Not now' }).click()
@@ -105,7 +105,7 @@ test('Settings, Privacy and lock: off by default and nothing sent; turning it on
     await page.goto('/settings/privacy')
     const sw = page.getByRole('switch', { name: /^Sync across my devices/ })
     await expect(sw).toHaveAttribute('aria-checked', 'false')
-    await expect(page.getByText(/^Only TMPlayer's own data goes into one file/)).toBeVisible()
+    await expect(page.getByText(/^Off\. On, your TV, phone and computer pick up where the other stopped/)).toBeVisible()
     await expect(page.getByRole('button', { name: 'Sync now' })).toHaveCount(0)
     await shot(page, info, 'settings-privacy-off')
     // Turning it on is a question first; Cancel changes nothing.
