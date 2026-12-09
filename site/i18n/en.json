@@ -9,7 +9,7 @@
     "stat_languages": "languages",
     "your_telegram_videos": "Your {svg1} Telegram videos, {em1}",
     "your_telegram_videos__em1": "on the TV",
-    "hero_lede": "Streams the videos in your Telegram chats. Free and open source.",
+    "hero_lede": "Streams the videos in your Telegram chats. Free and open source. On your phone, TV and computer, or in a browser (beta) with nothing to install.",
     "download_tmplayer": "Download TMPlayer",
     "get_it": "Get it",
     "sign_in": "Sign in",
@@ -358,7 +358,7 @@
     "jump_windows_and_linux": "Windows, macOS and Linux",
     "jump_keyboard_shortcuts": "Keyboard shortcuts",
     "built_for_a_remote_a": "Built for a remote, a thumb, and a mouse and keyboard.",
-    "watching": "Watching",
+    "watching": "Videos Telegram will not play, with the soundtrack you want",
     "skipping_ahead_re_aims_the": "{strong1} Skipping ahead re-aims the download.",
     "skipping_ahead_re_aims_the__strong1": "Starts in seconds and seeks properly.",
     "mkv_mp4_avi_and_ts": "{strong1} MKV, MP4, AVI and TS, with subtitles and audio tracks.",
@@ -381,7 +381,7 @@
     "subtitles_found_online__strong1": "Finds subtitles online.",
     "the_same_library_drawn_for": "{strong1} The same library, drawn for the hand.",
     "the_same_library_drawn_for__strong1": "Is a phone app on a phone.",
-    "browsing": "Browsing",
+    "browsing": "Shows in order, and back where you stopped",
     "chats_filter_down_to_playable": "{strong1} Chats filter down to playable videos, including videos sent as files.",
     "chats_filter_down_to_playable__strong1": "Shows media, not messages.",
     "home_and_series_pages": "{strong1} Each series gets a page by season, with Watch later, and a season or the whole show can be marked as watched.",
@@ -520,7 +520,7 @@
     "the_tmplayer_desktop_app_on": "The TMPlayer desktop app on Windows or Linux: a chat's demo videos as posters, each with its year, size and resolution, with the chat's name floating at the top and its bar of actions at the foot.",
     "the_tmplayer_desktop_player_over": "The TMPlayer desktop player over a demo video: the title and chat at the top, a timebar, and buttons for subtitles, audio, speed, picture shape, volume, the mini player and fullscreen.",
     "tv_home_screen_alt": "The Android TV home screen with a TMPlayer row of demo videos and shows recently added to starred chats, Saltwater Lanterns in focus.",
-    "setup": "Connecting and your devices",
+    "setup": "Signing in, your devices and what stays on them",
     "cast_from_phone": "{strong1} from a phone or a computer, which keeps the controls. MKV plays, audio tracks switch on the TV, and your place comes back with you.",
     "cast_from_phone__strong1": "Casts to a Chromecast or Google TV",
     "cast_dlna": "{strong1} from a phone or a computer, next to Chromecast. They show in the same Cast list on your Wi-Fi, and the controls stay on your device.",
@@ -874,7 +874,7 @@
     "still_stuck_with_your_device": "Still stuck? {a1} with your device, its version and what the screen said.",
     "still_stuck_with_your_device__a1": "Open an issue",
     "if_these_steps_got_your": "If these steps got your videos on screen, a star helps the next person.",
-    "description": "Install the free TMPlayer Telegram video player: the APK on a phone, Downloader on Android TV and Fire TV, one PowerShell line on Windows, the DMG on a Mac, the AppImage on Linux.",
+    "description": "Install the free TMPlayer: the APK on a phone, Downloader on Android TV and Fire TV, a PowerShell line on Windows, the DMG on a Mac, the AppImage on Linux.",
     "pick_a_chat_and_press": "Pick a chat and press play"
   },
   "android_tv": {
@@ -1144,7 +1144,7 @@
     "formats__a1": "Home",
     "the_formats_it": "The formats it {em1}",
     "the_formats_it__em1": "plays",
-    "on_android_tv_and_phones": "On Android TV and phones, TMPlayer plays through Media3 with FFmpeg decoders built in. On Windows, macOS and Linux it plays through mpv, which opens nearly anything.",
+    "on_android_tv_and_phones": "Nearly every video sent to a Telegram chat plays here, MKV and Dolby sound included, on a TV, a phone or a computer. The table says what each kind of device handles, and the engine behind it.",
     "which_files_show_up": "Which files show up",
     "android_tv_and_phones": "Android TV and phones",
     "windows_and_linux": "Windows, macOS and Linux",
@@ -1200,7 +1200,7 @@
     "in_the_player_s_menu__em1": "Load a subtitle file",
     "drop_the_file_on_the": "Drop the file on the picture while the video plays. The same formats work: {code1}, {code2}, {code3}, {code4} and {code5}.",
     "picture_based_vobsub_files_cannot": "Picture-based VobSub {code1} files cannot be loaded this way, though the same subtitles inside an MKV play fine.",
-    "the_containers_video_and_audio": "The containers, video and audio codecs and subtitles TMPlayer plays: Media3 with FFmpeg decoders on Android TV and phones, mpv on Windows, macOS and Linux."
+    "the_containers_video_and_audio": "Which Telegram videos play in TMPlayer on a TV, a phone or a computer: MKV, MP4, HEVC, Dolby sound and subtitles, and what to do with the rare file that will not."
   },
   "translate": {
     "help_translate_tmplayer_tmplayer": "Help translate TMPlayer into your language",
