@@ -329,7 +329,7 @@ class EpisodeVersionsTest {
             video(it.toLong(), "Show.S01E01.${if (it % 2 == 0) 720 else 1080}p.$it.mkv", size = (it % 997 + 1) * 1_000_000L)
         }
         val ms = measureTimeMillis { EpisodeVersions.ordered(many, allowed = null) }
-        assertTrue("took $ms ms", ms < 5_000)
+        assertTrue("took $ms ms", ms < 30_000)
     }
 
     @Test

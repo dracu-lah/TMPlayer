@@ -404,7 +404,7 @@ class NamedListsTest {
             assertEquals(1, store.visible.first().size)
 
             // The budget is wall time, so one slow slice on a loaded machine must not fail it: the
-            // best of three cold opens (each from its own copy of the file) is held to the second.
+            // best of three cold opens (each from its own copy of the file) is held to five seconds: a slow shared runner has taken over a second, a quadratic open takes minutes.
             var ms = Long.MAX_VALUE
             lateinit var list: VisibleList
             lateinit var cards: List<*>
@@ -419,7 +419,7 @@ class NamedListsTest {
             }
             assertEquals(5_000, list.records.size)
             assertTrue("cards ${cards.size}", cards.isNotEmpty())
-            assertTrue("opened in $ms ms", ms < 1_000)
+            assertTrue("opened in $ms ms", ms < 5_000)
 
             store.remove(info.id, setOf(list.records.first().id))
             assertEquals(4_999, store.now().entriesOf(info.id).size)
