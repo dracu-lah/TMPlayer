@@ -20,7 +20,7 @@ ARG SNAPSHOT=20261117T000000Z
 ENV DEBIAN_FRONTEND=noninteractive
 # The snapshot service answers 502 or 503 for single files now and then; apt tries each download again
 # instead of failing a build of an hour (same packages, so the same output).
-RUN printf 'Acquire::Retries "8";\nAcquire::http::Timeout "30";\nAcquire::https::Timeout "30";\n' > /etc/apt/apt.conf.d/80-retries
+RUN printf 'Acquire::Retries "3";\nAcquire::http::Timeout "20";\nAcquire::https::Timeout "20";\n' > /etc/apt/apt.conf.d/80-retries
 
 RUN apt-get update \
  && apt-get install -y --no-install-recommends ca-certificates \
