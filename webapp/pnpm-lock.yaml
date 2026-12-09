@@ -210,8 +210,8 @@ importers:
         specifier: 2.4.0
         version: 2.4.0
       '@solid-primitives/i18n':
-        specifier: 2.2.1
-        version: 2.2.1(solid-js@1.9.20)
+        specifier: 3.0.1
+        version: 3.0.1(@solidjs/web@2.0.5(solid-js@1.9.20))(solid-js@1.9.20)
       '@solidjs/router':
         specifier: 1.0.3
         version: 1.0.3(solid-js@1.9.20)
@@ -697,15 +697,22 @@ packages:
     cpu: [x64]
     os: [win32]
 
-  '@solid-primitives/i18n@2.2.1':
-    resolution: {integrity: sha512-TnTnE2Ku11MGYZ1JzhJ8pYscwg1fr9MteoYxPwsfxWfh9Jp5K7RRJncJn9BhOHvNLwROjqOHZ46PT7sPHqbcXw==}
+  '@solid-primitives/i18n@3.0.1':
+    resolution: {integrity: sha512-fUn9eL6ysI01nKKtWm+xuJDyMl2zWX9sRyfEq7uJAYB9/JbBgibVRyXefP1lifir8A5zujQdhHXOiHnsC8QlTw==}
     peerDependencies:
-      solid-js: ^1.6.12
+      '@solidjs/web': ^2.0.0
+      solid-js: ^2.0.0
 
   '@solidjs/router@1.0.3':
     resolution: {integrity: sha512-EULOxZNMGISNgQU+uXLtt6o4X5bIE+0HiPW0gGSOyl3HJmyClSDDHLGJ5JTHkbiyUSc6DttVvnVZYfK1a+70BA==}
     peerDependencies:
       solid-js: ^1.8.6
+
+  '@solidjs/web@2.0.5':
+    resolution: {integrity: sha512-Ko6SGud0TeytNFpho1jw4O86cUjZkSUdOqY8OR150LSzqTu8e5CsA1fWZdcSwrH9hmqM3Ky9wRr/E+yG+LiDrg==}
+    engines: {node: '>=22.12.0'}
+    peerDependencies:
+      solid-js: ^2.0.5
 
   '@svta/cml-608@1.0.2':
     resolution: {integrity: sha512-ZEJ68330gcLKfvVv6Qifr1HR7+GldDUxzkjqSbqRK7jHtHSLSV1JAyDwlYe8+C7ABuY1bp8MpgJ4/Gg+jl+pLQ==}
@@ -1378,9 +1385,19 @@ packages:
     peerDependencies:
       seroval: ^1.0
 
+  seroval-plugins@1.8.1:
+    resolution: {integrity: sha512-4sKSORDRE0pGQdOzaJidLHCHfAR1vQy4LgUe88Q3osb5pF/vbrrTnkSh6cJtjsoAFB6du+OeGzuiFiAz0hgGjg==}
+    engines: {node: '>=20'}
+    peerDependencies:
+      seroval: ^1.8.0
+
   seroval@1.6.12:
     resolution: {integrity: sha512-CqbIVfk/7GL3ITwZI55lcPbpQbjHZ2DD5cUj4iH7E9YsCfHNJV1mx7yNp86Z84w5IpmkZZS/2s5vPOWmVWSdQg==}
     engines: {node: '>=10'}
+
+  seroval@1.8.5:
+    resolution: {integrity: sha512-irQd4C+TzC1r9C1I7+O8mPwCW3FJPDqqRBCz/XamXfDu4M2cheeonpVjZeOD9T0hi7WeQez6J3g0TB1eo5SJjA==}
+    engines: {node: '>=20'}
 
   shaka-player@4.16.54:
     resolution: {integrity: sha512-N6yVNPKrXcYXG4V0T6rt+Mo+7aeoEVqPw/ONY67BLN01SAnOq2xZtxmm0fvT66ftEuBDIf4kYVen+HzL8r19Bg==}
@@ -1868,12 +1885,20 @@ snapshots:
   '@rollup/rollup-win32-x64-msvc@4.65.0':
     optional: true
 
-  '@solid-primitives/i18n@2.2.1(solid-js@1.9.20)':
+  '@solid-primitives/i18n@3.0.1(@solidjs/web@2.0.5(solid-js@1.9.20))(solid-js@1.9.20)':
     dependencies:
+      '@solidjs/web': 2.0.5(solid-js@1.9.20)
       solid-js: 1.9.20
 
   '@solidjs/router@1.0.3(solid-js@1.9.20)':
     dependencies:
+      solid-js: 1.9.20
+
+  '@solidjs/web@2.0.5(solid-js@1.9.20)':
+    dependencies:
+      csstype: 3.2.3
+      seroval: 1.8.5
+      seroval-plugins: 1.8.1(seroval@1.8.5)
       solid-js: 1.9.20
 
   '@svta/cml-608@1.0.2': {}
@@ -2400,7 +2425,13 @@ snapshots:
     dependencies:
       seroval: 1.6.12
 
+  seroval-plugins@1.8.1(seroval@1.8.5):
+    dependencies:
+      seroval: 1.8.5
+
   seroval@1.6.12: {}
+
+  seroval@1.8.5: {}
 
   shaka-player@4.16.54: {}
 
