@@ -1,0 +1,7 @@
+---
+// /alternatives/stream-bots/: an English-only comparison (src/data/articles/compare.ts). A static route,
+// so it wins over [slug].astro, which holds the comparisons with other TV apps.
+import ArticlePage from '../../../components/article/ArticlePage.astro';
+import { streamBots } from '../../../data/articles/compare';
+---
+<ArticlePage a={streamBots} page="alternatives" />

@@ -120,6 +120,47 @@ const itemList = {
     </Fragment>
   </PageHead>
 
+  {/* English only: these four pages have no translations yet, so the other languages' hub is exactly as it was. */}
+  {lang.path === '' && (
+    <Band id="other-ways" title="Other ways to watch" sub="Not TV apps: the tools you may already be using for the videos in your chats.">
+      <div class="compare-wrap" role="region" aria-labelledby="other-caption" tabindex="0" data-reveal>
+        <table class="compare">
+          <caption id="other-caption">Four other ways to watch a Telegram video, and what each is best for</caption>
+          <thead>
+            <tr>
+              <th scope="col">Way to watch</th>
+              <th scope="col">Best for</th>
+              <th scope="col">Not so good for</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr>
+              <th scope="row"><a href="/alternatives/telegram-web/">Telegram Web</a></th>
+              <td>Reading and replying from any browser, and a quick look at a plain MP4</td>
+              <td>MKV, HEVC and anything that needs a soundtrack or subtitle choice</td>
+            </tr>
+            <tr>
+              <th scope="row"><a href="/alternatives/telegram-desktop/">Telegram Desktop</a></th>
+              <td>Chatting on a computer, with videos that play in the app</td>
+              <td>Files its player skips, and working through a whole show</td>
+            </tr>
+            <tr>
+              <th scope="row"><a href="/alternatives/vlc/">VLC</a></th>
+              <td>Any file you have already saved, in nearly any format</td>
+              <td>Videos still in Telegram: it cannot sign in, so they must be saved first</td>
+            </tr>
+            <tr>
+              <th scope="row"><a href="/alternatives/stream-bots/">Stream bots</a></th>
+              <td>Sharing a video of your own as a link, with someone you trust</td>
+              <td>Private videos: the operator holds your file and the link works for anyone</td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+      <p class="muted small section-note" data-reveal>TMPlayer is the fifth way: it signs in to your account, streams from the chat, and handles the files the others stop at. Checked December 2026.</p>
+    </Band>
+  )}
+
   <Band wave tonal id="kinds" title={t(a('kinds_title'))} sub={t(a('kinds_sub'))}>
     <div class="formats formats-3" data-reveal>
       <div class="format">

@@ -34,6 +34,10 @@ Key facts:
 - [TMP - Telegram Media Player and TMPlayer compared](https://tmplayer.org/alternatives/tmp-telegram-media-player/): two different, unrelated apps; what TMP (com.tmp.com, by T.M.P) is, its status on 2026-10-19 (Google Play page not found, last archived Play listing version 10.0.21 of 6 October 2020, Amazon Appstore version 10.0.25 rated 2.2 of 5, newest version found dated 3 December 2021), a row by row table, where each app does more, how to move, questions about the TMP APK for Android TV and Fire TV, each fact with a dated source
 - [TvGramPlayer and TMPlayer compared](https://tmplayer.org/alternatives/tvgramplayer/): TvGramPlayer (com.network.tvgramplayer.playstore) is a paid ($2.49 on Google Play in the US) unofficial Telegram client with a media player and Google Drive; how it differs from TMPlayer (a player only, free, open source, also on computers), where TvGramPlayer is fine or better (messages, Drive, Google Play, Android 5.0), and the similarly named TvGram, checked on 2026-10-19
 - [Telegram on Android TV, Google TV and Fire TV](https://tmplayer.org/alternatives/telegram-app/): Telegram makes no TV app; its Android APK installed by hand, casting from Telegram for Android (since March 2025) and Telegram Web in the TV's browser, compared with TMPlayer, with sources checked on 2026-10-19
+- [Telegram Web and TMPlayer compared](https://tmplayer.org/alternatives/telegram-web/): Telegram Web is a chat client in a browser, TMPlayer a player for the videos in your chats; what each does with MKV, HEVC, subtitles and shows, and using both
+- [Telegram Desktop and TMPlayer compared](https://tmplayer.org/alternatives/telegram-desktop/): the computer chat app next to the TMPlayer desktop app; MKV, soundtracks, subtitles, speed and where you stopped
+- [VLC and TMPlayer compared](https://tmplayer.org/alternatives/vlc/): VLC plays saved files but cannot sign in to Telegram; how to use VLC with Telegram videos and when TMPlayer fits better
+- [Stream bots and file-to-link tools](https://tmplayer.org/alternatives/stream-bots/): what such bots do with a video, the risks of using one, and what to use instead; no bot is named or linked
 - [Changelog](https://tmplayer.org/changelog/): every release, newest first, with a page per release (those for 1.26.0 and 1.27.0 link the developer's blog post on them) and an RSS feed at https://tmplayer.org/changelog/feed.xml
 
 ## Guides
@@ -63,7 +67,8 @@ Every English page has a Markdown copy of its text, without navigation: add `ind
 
 ## Optional
 
-- [Security](https://tmplayer.org/security/): how releases are built and how to check a download
+- [Security](https://tmplayer.org/security/): what the app can see and change in your Telegram account, where your data goes, how to end the session, how releases are built and how to check a download
+- [About](https://tmplayer.org/about/): free, open source (GPL-3.0) and independent; not made by or affiliated with Telegram
 - [Install warnings](https://tmplayer.org/install-warnings/): what Windows SmartScreen and macOS Gatekeeper say about the unsigned installers, and the steps to open them once (More info, Run anyway; Done, Open Anyway in Privacy and Security), plus the PowerShell line and the Terminal command that skip the clicks
 - [Privacy](https://tmplayer.org/privacy/): what stays on the device and which services it contacts (including YouTube's embedded trailer player, loaded only after a trailer is opened, and the skip intro databases TheIntroDB, IntroDB, AniSkip, anime-skip.com and arm.haglund.dev, which get only ids), what TMPlayer writes to Telegram (never messages, forwards, joins or read marks; only the sync file, the sign out backup, ending a session you chose, the open chat and Telegram's sponsored message signals), and what the sync file in your own Saved Messages, or in a private channel of your own with only you in it, holds (version 3 adds bookmarks and corrections)
 - [Lawful use](https://tmplayer.org/legal/): use it only with content you own or may access

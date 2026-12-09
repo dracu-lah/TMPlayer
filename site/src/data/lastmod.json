@@ -403,9 +403,15 @@
   },
   {
     "path": "/security/",
-    "lastmod": "2026-10-29",
+    "lastmod": "2026-12-10",
     "changefreq": "monthly",
     "priority": "0.6"
+  },
+  {
+    "path": "/about/",
+    "lastmod": "2026-12-10",
+    "changefreq": "monthly",
+    "priority": "0.5"
   },
   {
     "path": "/guides/",
@@ -485,7 +491,7 @@
   },
   {
     "path": "/alternatives/",
-    "lastmod": "2026-12-05",
+    "lastmod": "2026-12-10",
     "changefreq": "monthly",
     "priority": "0.7",
     "images": [
@@ -566,6 +572,30 @@
         "title": "The TMPlayer desktop app on Windows or Linux: a chat's demo videos as posters, each with its year, size and resolution, with the chat's name floating at the top and its bar of actions at the foot."
       }
     ]
+  },
+  {
+    "path": "/alternatives/telegram-web/",
+    "lastmod": "2026-12-10",
+    "changefreq": "monthly",
+    "priority": "0.6"
+  },
+  {
+    "path": "/alternatives/telegram-desktop/",
+    "lastmod": "2026-12-10",
+    "changefreq": "monthly",
+    "priority": "0.6"
+  },
+  {
+    "path": "/alternatives/vlc/",
+    "lastmod": "2026-12-10",
+    "changefreq": "monthly",
+    "priority": "0.6"
+  },
+  {
+    "path": "/alternatives/stream-bots/",
+    "lastmod": "2026-12-10",
+    "changefreq": "monthly",
+    "priority": "0.6"
   },
   {
     "path": "/translate/",
