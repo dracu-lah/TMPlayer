@@ -1,0 +1,534 @@
+{
+  "url": "https://m3.material.io/",
+  "viewport": {
+    "width": 1440
+  },
+  "rootVarsCount": 186,
+  "rootVars": {
+    "--mio-theme-display-font-family": "\"Google Sans\", sans-serif",
+    "--mio-theme-text-font-family": "\"Google Sans Text\", sans-serif",
+    "--mio-theme-mono-font-family": "\"Google Sans Mono\", sans-serif",
+    "--mio-theme-google-symbol-font-family": "\"Google Symbols\"",
+    "--mio-theme-v2-hero-font-family": "var(--mio-theme-display-font-family)",
+    "--mio-theme-v2-hero-font-size": "96px",
+    "--mio-theme-v2-hero-font-weight": "475",
+    "--mio-theme-v2-hero-font-variation-GRAD": "0",
+    "--mio-theme-v2-hero-font-variation-opsz": "18",
+    "--mio-theme-v2-hero-md-font-family": "var(--mio-theme-display-font-family)",
+    "--mio-theme-v2-hero-md-font-size": "72px",
+    "--mio-theme-v2-hero-md-font-weight": "475",
+    "--mio-theme-v2-hero-md-font-variation-GRAD": "0",
+    "--mio-theme-v2-hero-md-font-variation-opsz": "18",
+    "--mio-theme-v2-hero-sm-font-family": "var(--mio-theme-display-font-family)",
+    "--mio-theme-v2-hero-sm-font-size": "60px",
+    "--mio-theme-v2-hero-sm-font-weight": "475",
+    "--mio-theme-v2-hero-sm-font-variation-GRAD": "0",
+    "--mio-theme-v2-hero-sm-font-variation-opsz": "18",
+    "--mio-theme-v2-display-xl-font-family": "var(--mio-theme-display-font-family)",
+    "--mio-theme-v2-display-xl-font-size": "88px",
+    "--mio-theme-v2-display-xl-font-weight": "475",
+    "--mio-theme-v2-display-xl-font-variation-GRAD": "0",
+    "--mio-theme-v2-display-xl-font-variation-opsz": "18",
+    "--mio-theme-v2-display-l-font-family": "var(--mio-theme-display-font-family)",
+    "--mio-theme-v2-display-l-font-size": "57px",
+    "--mio-theme-v2-display-l-font-weight": "475",
+    "--mio-theme-v2-display-l-font-variation-GRAD": "0",
+    "--mio-theme-v2-display-l-font-variation-opsz": "18",
+    "--mio-theme-v2-display-m-font-family": "var(--mio-theme-display-font-family)",
+    "--mio-theme-v2-display-m-font-size": "45px",
+    "--mio-theme-v2-display-m-font-weight": "475",
+    "--mio-theme-v2-display-m-font-variation-GRAD": "0",
+    "--mio-theme-v2-display-m-font-variation-opsz": "18",
+    "--mio-theme-v2-display-s-font-family": "var(--mio-theme-display-font-family)",
+    "--mio-theme-v2-display-s-font-size": "36px",
+    "--mio-theme-v2-display-s-font-weight": "475",
+    "--mio-theme-v2-display-s-font-variation-GRAD": "0",
+    "--mio-theme-v2-display-s-font-variation-opsz": "18",
+    "--mio-theme-v2-headline-l-font-family": "var(--mio-theme-display-font-family)",
+    "--mio-theme-v2-headline-l-font-size": "32px",
+    "--mio-theme-v2-headline-l-font-weight": "475",
+    "--mio-theme-v2-headline-l-font-variation-GRAD": "0",
+    "--mio-theme-v2-headline-l-font-variation-opsz": "18",
+    "--mio-theme-v2-headline-m-font-family": "var(--mio-theme-display-font-family)",
+    "--mio-theme-v2-headline-m-font-size": "28px",
+    "--mio-theme-v2-headline-m-font-weight": "475",
+    "--mio-theme-v2-headline-m-font-variation-GRAD": "0",
+    "--mio-theme-v2-headline-m-font-variation-opsz": "18",
+    "--mio-theme-v2-headline-s-font-family": "var(--mio-theme-display-font-family)",
+    "--mio-theme-v2-headline-s-font-size": "24px",
+    "--mio-theme-v2-headline-s-font-weight": "475",
+    "--mio-theme-v2-headline-s-font-variation-GRAD": "0",
+    "--mio-theme-v2-headline-s-font-variation-opsz": "18",
+    "--mio-theme-v2-title-l-font-family": "var(--mio-theme-text-font-family)",
+    "--mio-theme-v2-title-l-font-size": "22px",
+    "--mio-theme-v2-title-l-font-weight": "400",
+    "--mio-theme-v2-title-l-font-variation-GRAD": "0",
+    "--mio-theme-v2-title-l-font-variation-opsz": "17",
+    "--mio-theme-v2-title-m-font-family": "var(--mio-theme-text-font-family)",
+    "--mio-theme-v2-title-m-font-size": "16px",
+    "--mio-theme-v2-title-m-font-weight": "500",
+    "--mio-theme-v2-title-m-font-variation-GRAD": "0",
+    "--mio-theme-v2-title-m-font-variation-opsz": "17",
+    "--mio-theme-v2-title-s-font-family": "var(--mio-theme-text-font-family)",
+    "--mio-theme-v2-title-s-font-size": "14px",
+    "--mio-theme-v2-title-s-font-weight": "500",
+    "--mio-theme-v2-title-s-font-variation-GRAD": "0",
+    "--mio-theme-v2-title-s-font-variation-opsz": "17",
+    "--mio-theme-v2-label-l-font-family": "var(--mio-theme-text-font-family)",
+    "--mio-theme-v2-label-l-font-size": "14px",
+    "--mio-theme-v2-label-l-font-weight": "500",
+    "--mio-theme-v2-label-l-font-variation-GRAD": "0",
+    "--mio-theme-v2-label-l-font-variation-opsz": "17",
+    "--mio-theme-v2-label-m-font-family": "var(--mio-theme-text-font-family)",
+    "--mio-theme-v2-label-m-font-size": "12px",
+    "--mio-theme-v2-label-m-font-weight": "500",
+    "--mio-theme-v2-label-m-font-variation-GRAD": "0",
+    "--mio-theme-v2-label-m-font-variation-opsz": "17",
+    "--mio-theme-v2-label-s-font-family": "var(--mio-theme-text-font-family)",
+    "--mio-theme-v2-label-s-font-size": "11px",
+    "--mio-theme-v2-label-s-font-weight": "500",
+    "--mio-theme-v2-label-s-font-variation-GRAD": "0",
+    "--mio-theme-v2-label-s-font-variation-opsz": "17",
+    "--mio-theme-v2-body-l-font-family": "var(--mio-theme-text-font-family)",
+    "--mio-theme-v2-body-l-font-size": "16px",
+    "--mio-theme-v2-body-l-font-weight": "400",
+    "--mio-theme-v2-body-l-font-variation-GRAD": "0",
+    "--mio-theme-v2-body-l-font-variation-opsz": "17",
+    "--mio-theme-v2-body-m-font-family": "var(--mio-theme-text-font-family)",
+    "--mio-theme-v2-body-m-font-size": "14px",
+    "--mio-theme-v2-body-m-font-weight": "400",
+    "--mio-theme-v2-body-m-font-variation-GRAD": "0",
+    "--mio-theme-v2-body-m-font-variation-opsz": "17",
+    "--mio-theme-v2-body-s-font-family": "var(--mio-theme-text-font-family)",
+    "--mio-theme-v2-body-s-font-size": "12px",
+    "--mio-theme-v2-body-s-font-weight": "400",
+    "--mio-theme-v2-body-s-font-variation-GRAD": "0",
+    "--mio-theme-v2-body-s-font-variation-opsz": "17",
+    "--mio-theme-v2-code-l-font-family": "var(--mio-theme-mono-font-family)",
+    "--mio-theme-v2-code-l-font-size": "16px",
+    "--mio-theme-v2-code-l-font-weight": "400",
+    "--mio-theme-v2-code-m-font-family": "var(--mio-theme-mono-font-family)",
+    "--mio-theme-v2-code-m-font-size": "14px",
+    "--mio-theme-v2-code-m-font-weight": "400",
+    "--mio-theme-v2-code-snippet-font-family": "var(--mio-theme-mono-font-family)",
+    "--mio-theme-v2-code-snippet-font-size": "15px",
+    "--mio-theme-v2-code-snippet-font-weight": "500",
+    "--crbn-theme-tooltip-shape": "6px",
+    "--crbn-theme-dialog-shape": "16px",
+    "--crbn-sys-color-modal-background-high": "#f8f1f6",
+    "--crbn-sys-color-modal-background": "#fefbff",
+    "--crbn-sys-icon-filter": "invert(0)"
+  },
+  "type": {
+    "h1": {
+      "text": "Material Design",
+      "family": "\"Google Sans\", sans-serif",
+      "size": "96px",
+      "weight": "475",
+      "lineHeight": "96px",
+      "letterSpacing": "normal",
+      "color": "rgb(28, 27, 29)",
+      "vars": "\"GRAD\" 0, \"opsz\" 18"
+    },
+    "h2": {
+      "text": "Material at Google I/O 2026",
+      "family": "\"Google Sans\", sans-serif",
+      "size": "57px",
+      "weight": "475",
+      "lineHeight": "64px",
+      "letterSpacing": "normal",
+      "color": "rgb(28, 27, 29)",
+      "vars": "\"GRAD\" 0, \"opsz\" 18"
+    },
+    "p": {
+      "text": "Material’s latest updates make",
+      "family": "\"Google Sans Text\", sans-serif",
+      "size": "16px",
+      "weight": "400",
+      "lineHeight": "24px",
+      "letterSpacing": "normal",
+      "color": "rgb(77, 66, 86)",
+      "vars": "\"GRAD\" 0, \"opsz\" 17"
+    },
+    "a": {
+      "text": "Skip to main content",
+      "family": "\"Google Sans Text\", sans-serif",
+      "size": "16px",
+      "weight": "500",
+      "lineHeight": "24px",
+      "letterSpacing": "normal",
+      "color": "rgb(100, 66, 214)",
+      "vars": "\"GRAD\" 0, \"opsz\" 17"
+    },
+    "button": {
+      "text": "Get started",
+      "family": "\"Google Sans\", sans-serif",
+      "size": "24px",
+      "weight": "475",
+      "lineHeight": "32px",
+      "letterSpacing": "normal",
+      "color": "rgb(255, 255, 255)",
+      "vars": "\"GRAD\" 0, \"opsz\" 18"
+    },
+    "nav a": {
+      "text": "search",
+      "family": "\"Google Sans Text\", sans-serif",
+      "size": "16px",
+      "weight": "500",
+      "lineHeight": "24px",
+      "letterSpacing": "normal",
+      "color": "rgb(77, 66, 86)",
+      "vars": "\"GRAD\" 0, \"opsz\" 17"
+    },
+    "li": {
+      "text": "Social",
+      "family": "\"Google Sans Text\", sans-serif",
+      "size": "14px",
+      "weight": "500",
+      "lineHeight": "20px",
+      "letterSpacing": "normal",
+      "color": "rgb(77, 66, 86)",
+      "vars": "\"GRAD\" 0, \"opsz\" 17"
+    }
+  },
+  "colors": [
+    {
+      "value": "rgb(28, 27, 29)",
+      "count": 296
+    },
+    {
+      "value": "rgb(77, 66, 86)",
+      "count": 71
+    },
+    {
+      "value": "rgb(31, 31, 31)",
+      "count": 52
+    },
+    {
+      "value": "rgb(242, 242, 242)",
+      "count": 48
+    },
+    {
+      "value": "rgb(100, 66, 214)",
+      "count": 26
+    },
+    {
+      "value": "rgb(255, 255, 255)",
+      "count": 3
+    },
+    {
+      "value": "rgb(0, 0, 0)",
+      "count": 2
+    },
+    {
+      "value": "rgb(33, 24, 43)",
+      "count": 2
+    }
+  ],
+  "backgrounds": [
+    {
+      "value": "rgb(248, 241, 246)",
+      "count": 21
+    },
+    {
+      "value": "rgb(220, 218, 245)",
+      "count": 17
+    },
+    {
+      "value": "rgba(48, 48, 48, 0.8)",
+      "count": 16
+    },
+    {
+      "value": "rgb(241, 211, 249)",
+      "count": 2
+    },
+    {
+      "value": "rgb(254, 251, 255)",
+      "count": 1
+    },
+    {
+      "value": "rgb(242, 236, 238)",
+      "count": 1
+    },
+    {
+      "value": "rgb(100, 66, 214)",
+      "count": 1
+    },
+    {
+      "value": "rgb(255, 255, 255)",
+      "count": 1
+    },
+    {
+      "value": "rgb(245, 239, 241)",
+      "count": 1
+    }
+  ],
+  "radii": [
+    {
+      "value": "24px",
+      "count": 71
+    },
+    {
+      "value": "4px",
+      "count": 30
+    },
+    {
+      "value": "6px",
+      "count": 16
+    },
+    {
+      "value": "16px",
+      "count": 10
+    },
+    {
+      "value": "48px",
+      "count": 3
+    },
+    {
+      "value": "32px",
+      "count": 2
+    },
+    {
+      "value": "50%",
+      "count": 1
+    }
+  ],
+  "shadows": [
+    {
+      "value": "rgba(0, 0, 0, 0.3) 0px 1px 2px 0px, rgba(0, 0, 0, 0.15) 0px 1px 3px 1px",
+      "count": 1
+    }
+  ],
+  "gaps": [
+    {
+      "value": "8px",
+      "count": 32
+    },
+    {
+      "value": "20px",
+      "count": 16
+    },
+    {
+      "value": "20px normal",
+      "count": 4
+    },
+    {
+      "value": "0px",
+      "count": 1
+    },
+    {
+      "value": "normal 20px",
+      "count": 1
+    },
+    {
+      "value": "16px 24px",
+      "count": 1
+    }
+  ],
+  "paddings": [
+    {
+      "value": "1px",
+      "count": 24
+    },
+    {
+      "value": "4px 11px",
+      "count": 16
+    },
+    {
+      "value": "2px",
+      "count": 8
+    },
+    {
+      "value": "0px 1px",
+      "count": 6
+    },
+    {
+      "value": "0px 0px 0px 88px",
+      "count": 1
+    },
+    {
+      "value": "8px 0px 0px",
+      "count": 1
+    },
+    {
+      "value": "0px 0px 24px",
+      "count": 1
+    },
+    {
+      "value": "0px 8px",
+      "count": 1
+    },
+    {
+      "value": "56px",
+      "count": 1
+    },
+    {
+      "value": "0px 48px",
+      "count": 1
+    }
+  ],
+  "mediaWidths": [
+    "max-1294",
+    "max-600",
+    "max-960",
+    "min-1294",
+    "min-1295",
+    "min-601",
+    "min-961"
+  ],
+  "keyframes": [
+    "blur"
+  ],
+  "easings": [
+    {
+      "value": "cubic-bezier(0.2, 0, 0, 1)",
+      "count": 126
+    },
+    {
+      "value": "cubic-bezier(0.2, 0, 0, 1), cubic-bezier(0.2, 0, 0, 1)",
+      "count": 20
+    },
+    {
+      "value": "linear",
+      "count": 1
+    }
+  ],
+  "durations": [
+    {
+      "value": "0.2s",
+      "count": 103
+    },
+    {
+      "value": "0.3s",
+      "count": 24
+    },
+    {
+      "value": "0.3s, 0.3s",
+      "count": 20
+    }
+  ],
+  "animatedTotal": 148,
+  "animatedSample": [
+    {
+      "el": "span#search.google-symbols.notranslate",
+      "transition": {
+        "property": "font-variation-settings",
+        "duration": "0.2s",
+        "easing": "cubic-bezier(0.2, 0, 0, 1)"
+      }
+    },
+    {
+      "el": "span.google-symbols.notranslate",
+      "transition": {
+        "property": "font-variation-settings",
+        "duration": "0.2s",
+        "easing": "cubic-bezier(0.2, 0, 0, 1)"
+      }
+    },
+    {
+      "el": "div#home.label",
+      "transition": {
+        "property": "font-variation-settings",
+        "duration": "0.2s",
+        "easing": "cubic-bezier(0.2, 0, 0, 1)"
+      }
+    },
+    {
+      "el": "span.google-symbols.notranslate",
+      "transition": {
+        "property": "font-variation-settings",
+        "duration": "0.2s",
+        "easing": "cubic-bezier(0.2, 0, 0, 1)"
+      }
+    },
+    {
+      "el": "div#get-started.label",
+      "transition": {
+        "property": "font-variation-settings",
+        "duration": "0.2s",
+        "easing": "cubic-bezier(0.2, 0, 0, 1)"
+      }
+    },
+    {
+      "el": "span.google-symbols.notranslate",
+      "transition": {
+        "property": "font-variation-settings",
+        "duration": "0.2s",
+        "easing": "cubic-bezier(0.2, 0, 0, 1)"
+      }
+    },
+    {
+      "el": "div#develop.label",
+      "transition": {
+        "property": "font-variation-settings",
+        "duration": "0.2s",
+        "easing": "cubic-bezier(0.2, 0, 0, 1)"
+      }
+    },
+    {
+      "el": "span.google-symbols.notranslate",
+      "transition": {
+        "property": "font-variation-settings",
+        "duration": "0.2s",
+        "easing": "cubic-bezier(0.2, 0, 0, 1)"
+      }
+    },
+    {
+      "el": "div#foundations.label",
+      "transition": {
+        "property": "font-variation-settings",
+        "duration": "0.2s",
+        "easing": "cubic-bezier(0.2, 0, 0, 1)"
+      }
+    },
+    {
+      "el": "span.google-symbols.notranslate",
+      "transition": {
+        "property": "font-variation-settings",
+        "duration": "0.2s",
+        "easing": "cubic-bezier(0.2, 0, 0, 1)"
+      }
+    },
+    {
+      "el": "div#styles.label",
+      "transition": {
+        "property": "font-variation-settings",
+        "duration": "0.2s",
+        "easing": "cubic-bezier(0.2, 0, 0, 1)"
+      }
+    },
+    {
+      "el": "span.google-symbols.notranslate",
+      "transition": {
+        "property": "font-variation-settings",
+        "duration": "0.2s",
+        "easing": "cubic-bezier(0.2, 0, 0, 1)"
+      }
+    },
+    {
+      "el": "div#components.label",
+      "transition": {
+        "property": "font-variation-settings",
+        "duration": "0.2s",
+        "easing": "cubic-bezier(0.2, 0, 0, 1)"
+      }
+    },
+    {
+      "el": "span.google-symbols.notranslate",
+      "transition": {
+        "property": "font-variation-settings",
+        "duration": "0.2s",
+        "easing": "cubic-bezier(0.2, 0, 0, 1)"
+      }
+    },
+    {
+      "el": "div#blog.label",
+      "transition": {
+        "property": "font-variation-settings",
+        "duration": "0.2s",
+        "easing": "cubic-bezier(0.2, 0, 0, 1)"
+      }
+    }
+  ],
+  "blockedSheets": []
+}

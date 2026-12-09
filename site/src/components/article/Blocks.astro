@@ -1,0 +1,50 @@
+---
+// The blocks of one article section, in order. Inline markup in the strings is ours and is
+// rendered as is (types.ts). A table scrolls inside its own box on a phone, its first column
+// sticky, so the page never scrolls sideways.
+import Icon from '../Icon.astro';
+import type { Block } from './types';
+
+interface Props { blocks: Block[]; section: string }
+const { blocks, section } = Astro.props;
+---
+{blocks.map((b) => (
+  'p' in b ? <p set:html={b.p} />
+  : 'h3' in b ? <h3 set:html={b.h3} />
+  : 'ul' in b ? <ul>{b.ul.map((li) => <li set:html={li} />)}</ul>
+  : 'ol' in b ? <ol>{b.ol.map((li) => <li set:html={li} />)}</ol>
+  : 'note' in b ? <p class="art-note"><Icon name="info" /><span set:html={b.note} /></p>
+  : 'steps' in b ? (
+    <ol class="art-steps">
+      {b.steps.map((s, i) => (
+        <li id={`${section}-${i + 1}`}>
+          <h3 set:html={s.h} />
+          <p set:html={s.p} />
+        </li>
+      ))}
+    </ol>
+  )
+  : 'table' in b ? (
+    <div class="art-table" tabindex="0" role="region" aria-label={b.table.caption ?? b.table.head.join(', ')}>
+      <table>
+        {b.table.caption && <caption set:html={b.table.caption} />}
+        <thead><tr>{b.table.head.map((h) => <th scope="col" set:html={h} />)}</tr></thead>
+        <tbody>{b.table.rows.map((r) => <tr>{r.map((c, i) => i === 0 ? <th scope="row" set:html={c} /> : <td set:html={c} />)}</tr>)}</tbody>
+      </table>
+    </div>
+  )
+  : 'symptoms' in b ? (
+    <ul class="art-symptoms">
+      {b.symptoms.map((s) => (
+        <li>
+          <a class="symptom" href={s.href}>
+            <span class="symptom-see" set:html={s.see} />
+            <span class="symptom-why" set:html={s.why} />
+            <span class="symptom-fix"><span set:html={s.fix} /> <Icon name="arrow-right-sm" /></span>
+          </a>
+        </li>
+      ))}
+    </ul>
+  )
+  : null
+))}

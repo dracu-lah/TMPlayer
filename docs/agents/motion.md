@@ -92,6 +92,28 @@ never a keyword (`ease`, `ease-out`), never an overshoot. Looping spinners and s
 `prefers-reduced-motion: reduce` (unless Settings says Full) or `html[data-motion="reduce"]` the
 durations become 0 and `.skeleton` stops sweeping. The bar highlight slides 300 ms on the standard
 curve. The home carousel has no arrow buttons on any form (HX65). Logical properties only
-(`margin-inline`, `padding-block`, `inset-inline-start`) so RTL mirrors. The site (tmplayer.org) keeps its
-own rule: no hover or press motion there. The native toast fades (`ToastLayout.EnterMs` / `ExitMs`, 150 / 100 ms) match the web's
+(`margin-inline`, `padding-block`, `inset-inline-start`) so RTL mirrors. The site (tmplayer.org) has its own layer
+(below). The native toast fades (`ToastLayout.EnterMs` / `ExitMs`, 150 / 100 ms) match the web's
 `--dur-150` / `--dur-fast`: one set of durations, change them together.
+
+## Site (`site/src/styles/styles.css`, 2026-12-10)
+
+The site follows Material 3 Expressive as m3.material.io itself does (study and values:
+`site/design/guides-2026-12-10/STYLE.md`). Tokens at the top of the stylesheet: `--dur-50` to
+`--dur-700`, `--ease-standard`, `--ease-decel` (emphasized decelerate, arriving), `--ease-accel`
+(emphasized accelerate, leaving), `--ease-emphasized` (the two-part path as `linear()`), and the
+Expressive springs as `linear()` curves with their settle times: `--spring-fast` (damping 0.6,
+stiffness 800, 450 ms) for a press, `--spring-default` (0.8, 380, 600 ms) for cards and shared
+elements, `--spring-effects` (1.0, 1600, 250 ms) for colour and opacity. `springs.py` beside the
+study writes them. Rules:
+
+- Transform and opacity only on anything that runs while scrolling or idling; a press may morph a
+  border radius (the pill's corners pull in to 12 px and spring back). Nothing scales on press.
+- Hover lifts a card 3 px with a state layer (6 per cent on-surface), mouse only.
+- Scroll reveals use `animation-timeline: view()` where supported, app.js's IntersectionObserver
+  elsewhere; nothing starts from opacity 0 above the fold, so the first paint is the page.
+- Idle loops (the hero's floating devices, clay floats) pause off screen (`clay-live`).
+- Page to page: cross-document View Transitions; a hub card's picture and the page's head picture
+  share a `view-transition-name` (`components/article/art.ts`).
+- `prefers-reduced-motion: reduce`: no transforms, no loops, no view transitions; the global block
+  collapses every duration.

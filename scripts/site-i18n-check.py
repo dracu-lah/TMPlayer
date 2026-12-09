@@ -47,6 +47,11 @@ UNUSED_OK |= {"ld.yes_once_you_turn_9ec7"}
 # (components/support/, sponsor.* strings) on 2026-12-07. The catalogs still hold its four strings;
 # drop them from en.json and every catalog at the next sync, then these lines.
 UNUSED_OK |= {"home.bmc_pop_title", "home.bmc_pop_line", "home.bmc_pop_note", "home.bmc_pop_later"}
+# The floating coffee card (CoffeeCard.astro) and the closing "Support TMPlayer" band were dropped
+# for one quiet ask per page (user, 2026-12-10). The catalogs still hold their strings; drop them
+# from en.json and every catalog at the next sync, then these lines.
+UNUSED_OK |= {"home.bmc_card_coffee", "home.bmc_card_line", "home.bmc_card_title", "home.bmc_card_upi",
+              "home.bmc_hide", "home.come_and_talk", "home.support_line", "home.support_no_ads"}
 # The "no iPhone app" lines, replaced when the iPhone and iPad app (apple-v releases) reached the
 # site on 2026-12-07 (ld.yes_windows_10_and_3710, desktop.iphone_own_app, js.os_note_ios). The
 # catalogs still hold them; drop them from en.json and every catalog at the next sync, then this line.

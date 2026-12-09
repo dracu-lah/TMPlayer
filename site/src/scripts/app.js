@@ -1634,68 +1634,6 @@ function tmIsIndia() {
   return false;
 }
 
-/* The Buy Me a Coffee card (src/components/CoffeeCard.astro), a link straight to the page. It comes in
-   shortly after the page has loaded, so it is never part of the first paint, and then stays on screen
-   (user, 2026-10-20: shown always, no longer stepping aside for the footer or the page's own offer);
-   it is fixed, so it shifts nothing. The x hides it for this page view only: nothing is stored, so
-   the next page or a reload shows it again (user, 2026-10-18). */
-(function () {
-  'use strict';
-
-  var card = document.getElementById('bmc-float');
-  if (!card) { return; }
-  // Outside India there is no UPI: one button, Buy Me a Coffee, like the support sheet.
-  if (!tmIsIndia()) {
-    var upi = card.querySelector('[data-upi]');
-    if (upi) { upi.hidden = true; }
-    card.classList.add('is-single');
-  }
-  var reduced = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
-  var gone = false;
-
-  function show() {
-    if (gone) { return; }
-    card.hidden = false;
-    // One frame with the card in place and still transparent, so the slide and fade run.
-    requestAnimationFrame(function () {
-      requestAnimationFrame(function () { card.classList.add('is-on'); });
-    });
-  }
-
-  // Steps away while the footer or the page's own support offer is on screen, so it never covers
-  // them (the CSS has always had .is-away for this; nothing set it).
-  function awayFrom() {
-    if (typeof IntersectionObserver !== 'function') { return; }
-    var seen = new Set();
-    var io = new IntersectionObserver(function (entries) {
-      entries.forEach(function (e) { if (e.isIntersecting) { seen.add(e.target); } else { seen.delete(e.target); } });
-      card.classList.toggle('is-away', seen.size > 0);
-    });
-    document.querySelectorAll('footer, [data-sup-sheet], [data-sup-slim]').forEach(function (el) { io.observe(el); });
-  }
-  awayFrom();
-
-  function whenLoaded() {
-    // Not the window's load event: on a slow page it comes only after the images, and the card
-    // then seemed to wait for the first scroll (user, 2026-11-03). The page being parsed is enough.
-    var go = function () { setTimeout(show, reduced ? 300 : 700); };
-    if (document.readyState !== 'loading') { go(); } else { document.addEventListener('DOMContentLoaded', go); }
-  }
-
-  card.querySelector('[data-bmc-hide]').addEventListener('click', function () {
-    gone = true;
-    card.classList.remove('is-on');
-    setTimeout(function () { card.hidden = true; }, reduced ? 200 : 450);
-    var main = document.getElementById('main');
-    if (main) {
-      main.setAttribute('tabindex', '-1');
-      main.focus({ preventScroll: true });
-    }
-  });
-
-  whenLoaded();
-})();
-
 /* The downloads figure is final in the HTML as of the last site build. This asks the download
    mirror for the live total (GitHub's count plus the mirror's own hits, cached 15 minutes at the
    edge) and raises the figure to it, so the page follows the downloads between builds without a
@@ -2067,7 +2005,7 @@ function tmIsIndia() {
 (function () {
   'use strict';
 
-  var boxes = document.querySelectorAll('.clay-cut');
+  var boxes = document.querySelectorAll('.clay-cut, [data-live]');
   if (!boxes.length) { return; }
   if (typeof IntersectionObserver !== 'function') {
     Array.prototype.forEach.call(boxes, function (box) { box.classList.add('clay-live'); });
@@ -2409,4 +2347,36 @@ function tmIsIndia() {
   });
 
   sync();
+})();
+
+/* An article's "On this page" list (components/article/ArticlePage.astro) marks the section being
+   read: the last section whose top has passed a line a third of the way down the screen. Observed,
+   never measured on scroll, so it costs nothing while the reader scrolls. The home hero's floating
+   devices ([data-live]) pause off screen through the clay-live observer above. */
+(function () {
+  'use strict';
+
+  var toc = document.querySelector('[data-toc]');
+  if (!toc || typeof IntersectionObserver !== 'function') { return; }
+  var links = {};
+  Array.prototype.forEach.call(toc.querySelectorAll('a[href^="#"]'), function (a) {
+    links[a.getAttribute('href').slice(1)] = a;
+  });
+  var sections = Array.prototype.filter.call(document.querySelectorAll('.art-section[id]'), function (s) { return links[s.id]; });
+  if (!sections.length) { return; }
+  var reached = {};
+  function mark() {
+    var current = sections[0].id;
+    sections.forEach(function (s) { if (reached[s.id]) { current = s.id; } });
+    Object.keys(links).forEach(function (id) {
+      if (id === current) { links[id].setAttribute('aria-current', 'true'); } else { links[id].removeAttribute('aria-current'); }
+    });
+  }
+  var watch = new IntersectionObserver(function (entries) {
+    entries.forEach(function (entry) {
+      reached[entry.target.id] = entry.isIntersecting || entry.boundingClientRect.top < 0;
+    });
+    mark();
+  }, { rootMargin: '0px 0px -66% 0px' });
+  sections.forEach(function (s) { watch.observe(s); });
 })();

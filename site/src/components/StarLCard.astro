@@ -12,7 +12,7 @@ const { title, lede } = Astro.props;
 ---
 <div class="lcard lcard-star" data-reveal>
   <div class="lcard-text">
-    <h2 id="support-h">{title}</h2>
+    <p class="lcard-title" id="support-h">{title}</p>
     <p>{lede}</p>
     <slot name="links" />
   </div>

@@ -1,13 +1,19 @@
 ---
-// A whole-card link: an optional icon in a tile, a heading, one line, and the go label with an
-// arrow at its foot.
+// A whole-card link: an optional icon in a tile or a clay cut-out on a tonal stage (`art`), a
+// heading, one line, and the go label with an arrow at its foot. With `art`, `vt` names the
+// picture for the view transition into the page it opens (the page's head uses the same name).
+import ClayCut from './ClayCut.astro';
 import Icon from './Icon.astro';
 
-interface Props { href: string; title: string; body: string; go: string; icon?: string }
-const { href, title, body, go, icon } = Astro.props;
+interface Props { href: string; title: string; body: string; go: string; icon?: string; art?: string; vt?: string }
+const { href, title, body, go, icon, art, vt } = Astro.props;
 ---
-<a class="card" href={href}>
-  {icon && (
+<a class:list={['card', { 'card-art': art }]} href={href}>
+  {art ? (
+    <span class="card-stage" aria-hidden="true">
+      <ClayCut name={art} size={160} motion="none" vt={vt} />
+    </span>
+  ) : icon && (
     <span class="card-icon" aria-hidden="true">
       <Icon name={icon} />
     </span>

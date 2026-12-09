@@ -41,6 +41,7 @@ const cur = (id: PageId) => (id === page ? 'page' : undefined);
         <details class="nav-more" data-nav-more>
           <summary><span class="nav-ico" aria-hidden="true"><Icon name="question-card" /></span><span><T k="common.more" /></span><Icon name="faq-chevron" /></summary>
           <div class="nav-more-panel">
+            <a href={l(lang, '/guides/')} aria-current={cur('guides')}><span class="nav-ico" aria-hidden="true"><Icon name="play-card" /></span><span><T k="common.guides" /></span></a>
             <a href={l(lang, '/faq/')} aria-current={cur('faq')}><span class="nav-ico" aria-hidden="true"><Icon name="question-card" /></span><span><T k="common.questions" /></span></a>
             <a href="/support/"><span class="nav-ico" aria-hidden="true"><Icon name="hand-heart" /></span><span><T k="common.sponsor" /></span></a>
             <a href="https://music.tmplayer.org/" rel="noopener"><span class="nav-ico" aria-hidden="true"><Icon name="music-note" /></span><span>TMPlayer Music</span></a>

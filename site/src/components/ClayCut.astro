@@ -4,7 +4,8 @@
 // (the box is square and sized here, so nothing shifts while it loads); `motion` picks one gentle
 // idle from styles.css: `float` bobs it a few pixels, `settle` lands it once, `none` keeps it still.
 // The idle runs only while the picture is in view (app.js sets clay-live) and never under reduced
-// motion. `frame` is an extra class on the box.
+// motion. `frame` is an extra class on the box. `vt` names it for a cross-document view transition,
+// so the same picture on a hub card and on the page it opens morphs from one to the other.
 import Shot from './Shot.astro';
 
 interface Props {
@@ -13,9 +14,11 @@ interface Props {
   motion?: 'float' | 'settle' | 'none';
   frame?: string;
   lazy?: boolean;
+  vt?: string;
 }
-const { name, size, motion = 'float', frame, lazy = true } = Astro.props;
+const { name, size, motion = 'float', frame, lazy = true, vt } = Astro.props;
+const style = `--clay-size: ${size}px` + (vt ? `; view-transition-name: ${vt}` : '');
 ---
-<span class:list={['clay-cut', motion !== 'none' && `clay-${motion}`, frame]} style={`--clay-size: ${size}px`} aria-hidden="true">
+<span class:list={['clay-cut', motion !== 'none' && `clay-${motion}`, frame]} style={style} aria-hidden="true">
   <Shot src={`/clay/cutout/${name}.webp`} alt="" width="320" height="320" sizes={`${size}px`} lazy={lazy} />
 </span>
