@@ -179,7 +179,7 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          safe='^(site/|docs/|fastlane/|desktop/packaging/aur/)|\.md$'
+          safe='^(site/|docs/|fastlane/|desktop/packaging/aur/|\.github/workflows/release\.yml$)|\.md$'
           for sha in $(gh api "repos/$GITHUB_REPOSITORY/actions/workflows/android-check.yml/runs?branch=main&status=success&per_page=30" --jq '.workflow_runs[].head_sha'); do
             git merge-base --is-ancestor "$sha" HEAD 2>/dev/null || continue
             changed="$(git diff --name-only "$sha" HEAD | grep -Ev "$safe" || true)"
@@ -306,6 +306,9 @@ jobs:
     name: Desktop (Linux)
     needs: version
     runs-on: ubuntu-26.04
+    # A test version goes out without the Linux files when this job fails (an apt mirror outage
+    # takes the natives build down for hours); a release never does, the publish job still demands them.
+    continue-on-error: ${{ needs.version.outputs.prerelease == 'true' }}
     # The Telegram credentials are secrets of this environment.
     environment: release
     outputs:
@@ -594,6 +597,12 @@ jobs:
   publish:
     name: Publish the release
     needs: [version, android, desktop-linux, desktop-windows, desktop-macos, tv]
+    # Linux may be down on a test version only; every other job must have passed.
+    if: >-
+      ${{ !cancelled() && needs.version.result == 'success' && needs.android.result == 'success'
+      && needs.desktop-windows.result == 'success' && needs.desktop-macos.result == 'success'
+      && needs.tv.result == 'success'
+      && (needs.desktop-linux.result == 'success' || needs.version.outputs.prerelease == 'true') }}
     runs-on: ubuntu-latest
     # id-token and attestations are for the provenance step below; naming any permission here
     # replaces the workflow's list for this job, so contents: write is restated.
@@ -613,8 +622,16 @@ jobs:
           merge-multiple: true
 
       - name: Check that nothing is missing
+        id: files
         run: |
           VERSION="${{ needs.version.outputs.name }}"
+          # A test version may lack the Linux files when their build was down; a release may not.
+          linux=true
+          if [ "${{ needs.version.outputs.prerelease }}" = "true" ] && [ ! -e "dist/TMPlayer-$VERSION-x86_64.AppImage" ]; then
+            linux=false
+            echo "::warning::No Linux files in this test version (the Linux job did not finish), so it goes out without them."
+          fi
+          echo "linux=$linux" >> "$GITHUB_OUTPUT"
           # An explicit list, so a job that quietly stops producing a file fails the release
           # instead of publishing a short one. The site and the Android updater match these names.
           for f in \
@@ -626,6 +643,9 @@ jobs:
             "TMPlayer-$VERSION-linux-x64.tar.xz" \
             "TMPlayer-$VERSION-lg-webos.ipk" \
             "TMPlayer-$VERSION-samsung-tizen.wgt"; do
+            if [ "$linux" = "false" ]; then
+              case "$f" in *.AppImage | *.AppImage.zsync | *linux-x64.tar.xz) continue ;; esac
+            fi
             if [ ! -s "dist/$f" ]; then
               echo "::error::dist/$f is missing"
               exit 1
@@ -781,6 +801,10 @@ jobs:
               echo "intro<<TMPLAYER_INTRO_END"
               echo "**A test version of the next release.** It may have bugs. Installed copies offer it only with Settings, Get test versions on; everyone else stays on the latest release."
               echo
+              if [ "${{ steps.files.outputs.linux }}" = "false" ]; then
+                echo "**This test version has no Linux files** (the Linux build was not available). The other platforms are here."
+                echo
+              fi
               echo "TMPLAYER_INTRO_END"
             } >> "$GITHUB_OUTPUT"
           fi
