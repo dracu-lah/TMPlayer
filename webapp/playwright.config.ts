@@ -36,6 +36,9 @@ const WEBKIT_SPECS = /(player|oldformats|zip|autoplay|modal-history|safari-backu
 
 export default defineConfig({
     testDir: 'e2e',
+    // The two slowest files (scale.spec about 8 minutes, tv.spec about 6) run in the nightly set and on a full run, not on
+    // a push or a pull request: E2E_NIGHTLY=1 or E2E_FULL=1 brings them back (webapp.yml, docs/CI.md).
+    testIgnore: NIGHTLY || process.env.E2E_FULL ? undefined : /(scale|tv)\.spec\.ts/,
     timeout: 30_000,
     expect: { timeout: 10_000 },
     // Two at a time: each runs a Telegram worker and a player.

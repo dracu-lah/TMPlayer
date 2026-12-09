@@ -47,7 +47,10 @@ These are easy to miss because they are not in a file called "deploy":
   Telegram, AUR and winget the moment a `v*` tag is pushed.
 - **`nightly.yml`** starts four other workflows when `main` has new commits. It publishes nothing.
 - **The pre-push hook** (`.githooks/pre-push`, via `core.hooksPath`) runs `scripts/ci-local.sh` on
-  the maintainer's machine before any push. Web e2e inside it takes 30 to 35 minutes.
+  the maintainer's machine before any push (2026-12-09: kept short). It runs the groups for what changed:
+  a push of test files only runs those test classes; the web group is the type check, the node tests and a
+  smoke set of four e2e specs (about 3 minutes, not the 25 of the whole suite); Kotlin for iOS is left to the
+  Apple CI and `--all`. `scripts/ci-local.sh --all` (or `--full`) runs everything, WebKit and iOS included.
   While working, `scripts/ci-local.sh --fast` (about 3 minutes: dash check, Kotlin compiles, web type
   check and node tests) catches the broken build early; a fast pass is not recorded, so the hook still
   runs the full gate. `SKIP_LOCAL_CI=1 git push` skips it; use that only for changes that cannot affect a build, such as
@@ -104,7 +107,11 @@ run is the only one that can match.
 - **Nightly set** (`webapp.yml` input `nightly`, which `nightly.yml` sets; locally `pnpm -C webapp e2e:nightly`,
   `E2E_NIGHTLY=1`). A normal run, the pull request run and the pre-push gate skip two things that cost
   about 30 minutes of the run: `screen-sweep.spec.ts` (tagged `@nightly`, 29 routes at 4 sizes, about 10
-  minutes in Chromium) and the specs that are not about Safari. The `webkit` project runs only
+  minutes in Chromium), `scale.spec.ts` and `tv.spec.ts` (about 14 minutes together; the Nightly set runs them
+  in Chromium, `testIgnore` in `playwright.config.ts`) and the specs that are not about Safari. The desktop
+  tests `PlayerMouseTest`, `ScreenInvariantsTest`, `ScreenAuditShotsTest` and `SeekPreviewShotsTest` (about 5 of
+  the 10 minutes) run only in a hand-started `desktop-check.yml` run (`TM_HEAVY_TESTS=1`) or with `-Pheavy=true`.
+  A Dependabot pull request skips the browser run (build, type check and unit tests still run). The `webkit` project runs only
   `WEBKIT_SPECS` (the decode path and formats, the clipboard, window keys, Safari's cards, the iPad windows,
   the photo and canvas work, the bar's alignment; the list and why are in `webapp/playwright.config.ts`).
   The Nightly set runs the screen sweep in Chromium and every spec on WebKit, so a Safari only break in

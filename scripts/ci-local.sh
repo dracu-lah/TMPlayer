@@ -2,7 +2,7 @@
 # The checks CI used to run on every push, run here first (docs/agents/CI-LOCAL-PLAN.md).
 #
 #   scripts/ci-local.sh              what changed against origin/main (what the pre-push hook runs)
-#   scripts/ci-local.sh --all        every group, whatever changed, and the full versions (WebKit, debug APK)
+#   scripts/ci-local.sh --all        every group, whatever changed, and the full versions (WebKit, iOS compile, debug APK, the whole e2e)
 #   scripts/ci-local.sh --fast       about 3 minutes: dash check, Kotlin compiles, web type check and node tests.
 #                                    No unit-test run of core/ui/app and no e2e. A fast pass is NOT recorded as a
 #                                    pass, so the hook still runs the full gate. Use it while working.
@@ -60,21 +60,40 @@ if [ "$mode" != named ]; then
   want+=(style)
   has '^(core|ui|app|desktop|ios|gradle|kotlin-js-store)/|^(build|settings)\.gradle\.kts$|^gradle\.properties$|^gradlew$' && want+=(kotlin)
   # The hook tests the module that changed, not all three (the whole set took 20 minutes); the
-  # nightly run and --all cover the rest. A change to the build itself tests everything.
+  # nightly run and --all cover the rest. A change to the build itself tests everything. When only
+  # test files changed, only those test classes run (a class the file does not declare runs its module).
   if [ "$FULL" != 1 ]; then
     KTESTS=()
     if has '^gradle/|^(build|settings)\.gradle\.kts$|^gradle\.properties$|^gradlew$'; then
       KTESTS=(:core:jvmTest :ui:jvmTest :app:testDebugUnitTest)
     else
-      has '^core/' && KTESTS+=(:core:jvmTest)
-      has '^ui/' && KTESTS+=(:ui:jvmTest)
-      # app and desktop tests also exercise the shared ui and core code (CI found the app's focus
-      # tests and the desktop's screen invariants red after ui-only pushes, 2026-11-25).
-      has '^(app|ui|core)/' && KTESTS+=(:app:testDebugUnitTest)
-      has '^(desktop|ui|core)/' && KTESTS+=(:desktop:test)
+      only_tests=1
+      grep -E '^(core|ui|app|desktop)/' <<<"$files" | grep -qEv '/src/[A-Za-z]*[Tt]est[A-Za-z]*/' && only_tests=0
+      if [ "$only_tests" = 1 ]; then
+        for m in core ui app desktop; do
+          case $m in core) task=:core:jvmTest ;; ui) task=:ui:jvmTest ;; app) task=:app:testDebugUnitTest ;; desktop) task=:desktop:test ;; esac
+          mod_files=$(grep -E "^$m/.*\.kt$" <<<"$files" || true)
+          [ -n "$mod_files" ] || continue
+          filters=(); whole=0
+          while read -r f; do
+            [ -f "$f" ] || continue
+            cls=$(basename "$f" .kt)
+            if grep -qE "class $cls\b" "$f"; then filters+=(--tests "*.$cls"); else whole=1; fi
+          done <<<"$mod_files"
+          if [ "$whole" = 1 ]; then KTESTS+=("$task"); else KTESTS+=("$task" "${filters[@]}"); fi
+        done
+      else
+        has '^core/' && KTESTS+=(:core:jvmTest)
+        has '^ui/' && KTESTS+=(:ui:jvmTest)
+        # app and desktop tests also exercise the shared ui and core code (CI found the app's focus
+        # tests and the desktop's screen invariants red after ui-only pushes, 2026-11-25).
+        has '^(app|ui|core)/' && KTESTS+=(:app:testDebugUnitTest)
+        has '^(desktop|ui|core)/' && KTESTS+=(:desktop:test)
+      fi
     fi
   fi
-  has '^(ios|iosApp|altstore)/|^(core|ui)/src/|^app/src/main/(java|res)/|^scripts/ios-setup\.sh$|^gradle/|^(build|settings)\.gradle\.kts$|^gradle\.properties$' && want+=(ios)
+  # Kotlin for iOS is compiled by the Apple CI and the nightly run; --all and --full add it here (it took 5 minutes).
+  [ "$FULL" = 1 ] && has '^(ios|iosApp|altstore)/|^(core|ui)/src/|^app/src/main/(java|res)/|^scripts/ios-setup\.sh$|^gradle/|^(build|settings)\.gradle\.kts$|^gradle\.properties$' && want+=(ios)
   has '^(webapp|core)/|^gradle/|^(build|settings)\.gradle\.kts$|^gradle\.properties$' && want+=(web)
   has '^site/|^scripts/site-' && want+=(site)
 fi
@@ -154,6 +173,8 @@ g_web() {
   "${GRADLE[@]}" -q :core:webRules || return 1
   local pm; pm=$(grep -oP '"packageManager": "pnpm@\K[0-9.]+' webapp/package.json)
   local projects="--project=chromium"; [ "$FULL" = 1 ] && projects="--project=chromium --project=webkit --project=webkit-iphone"
+  # The hook runs a smoke set (about a minute); the whole suite runs on the pull request and, with the heavy specs, nightly.
+  local specs="e2e/app.spec.ts e2e/sync.spec.ts e2e/sponsor.spec.ts e2e/player.spec.ts"; [ "$FULL" = 1 ] && specs=""
   # Install, type check and the node tests run in the same image as the e2e, with node_modules in a
   # volume so the host's copy is not touched. HOME is set for the browsers (the CI image needs it too).
   local rc=0
@@ -173,7 +194,7 @@ g_web() {
       pnpm -C webapp test:tg
       pnpm -C webapp test:tv
       pnpm -C webapp test:src
-      pnpm -C webapp exec playwright test $projects
+      pnpm -C webapp exec playwright test $projects $specs
     " || rc=$?
   return $rc
 }

@@ -126,6 +126,9 @@ jobs:
   e2e:
     name: End to end (${{ matrix.project }})
     needs: build
+    # A dependency bump (Dependabot) runs the build, the type check and the unit tests above; its browser
+    # run is the nightly set's job, so a pile of version bumps does not queue an hour of browsers each.
+    if: github.event_name != 'pull_request' || github.actor != 'dependabot[bot]'
     runs-on: ubuntu-latest
     # Playwright's own image has both browsers and what they need; its version matches
     # @playwright/test in webapp/package.json.
@@ -185,6 +188,8 @@ jobs:
             args: --project=chromium e2e/screen-sweep.spec.ts
           - name: WebKit, every spec
             args: --project=webkit
+          - name: Heavy specs on Chromium (scale and TV)
+            args: --project=chromium e2e/scale.spec.ts e2e/tv.spec.ts
 
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1

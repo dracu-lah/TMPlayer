@@ -15,6 +15,11 @@ on:
       - "desktop/packaging/aur/**"
   workflow_dispatch:
 
+# A hand-started run (nightly.yml starts it every night main has moved) also runs the slow desktop test classes
+# (desktop/build.gradle.kts, heavy); a pull request leaves them out.
+env:
+  TM_HEAVY_TESTS: ${{ github.event_name == 'workflow_dispatch' && '1' || '0' }}
+
 # Read only, whatever the repository default becomes.
 permissions:
   contents: read

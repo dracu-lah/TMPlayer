@@ -153,6 +153,13 @@ tasks.withType<Test>().configureEach {
             "BrowseRenderTest",
         ).forEach { exclude("**/$it.class") }
     }
+    // The slowest classes (about 5 minutes together, of the 10 the suite takes) run in the nightly set and with
+    // -Pheavy=true (or TM_HEAVY_TESTS=1, which desktop-check.yml sets for a hand-started run), not on a push or a pull request.
+    val heavy = providers.gradleProperty("heavy").orNull == "true" || System.getenv("TM_HEAVY_TESTS") == "1"
+    if (!heavy) {
+        listOf("PlayerMouseTest", "ScreenInvariantsTest", "ScreenAuditShotsTest", "SeekPreviewShotsTest")
+            .forEach { exclude("**/$it.class") }
+    }
     // On CI only, a failed test runs again (twice at most) before the run is red: a frame that came
     // late on a loaded runner is not a bug. Over 25 failures is a real break and is not retried.
     if (System.getenv("CI") != null) {
