@@ -22,7 +22,7 @@ import { ENGLISH } from '../../i18n/langs';
 
 Astro.locals.lang = ENGLISH;
 ---
-<Base path="/security/" title="Is TMPlayer safe? Open source, built in public, checkable" description="TMPlayer is open source (GPL-3.0), built by GitHub Actions from the tagged source, with a SHA-256 for every file. How to check a download and report a problem.">
+<Base path="/security/" title="Is TMPlayer safe? Open source, built in public, checkable" description="What TMPlayer can see in your Telegram account, where your data goes, how to end the session, and how to check a download: open source, built in public.">
   <JsonLd slot="head" data={breadcrumb(['Security', '/security/'])} />
   {/* Decorative background art, hidden from assistive technology and still under reduced motion. */}
   <BgArt />
@@ -38,6 +38,10 @@ Astro.locals.lang = ENGLISH;
       </Fragment>
       <nav class="platform-jump" aria-label="On this page">
         <a href="#account">Your account</a>
+        <a href="#reader">What it can see</a>
+        <a href="#data">Where data goes</a>
+        <a href="#end">End the session</a>
+        <a href="#safe">Sign in safely</a>
         <a href="#builds">How a release is made</a>
         <a href="#verify">Check the file</a>
         <a href="#warnings">Warnings you may see</a>
@@ -54,7 +58,63 @@ Astro.locals.lang = ENGLISH;
       <p class="muted small section-note" data-reveal>Besides Telegram, the app asks tmplayer.org for one small file naming the newest release, and GitHub for an update when you choose to install it. <a href="/privacy/">The privacy page</a> lists everything, including what a crash report holds.</p>
     </Band>
 
-    <Band wave id="builds" title="How a release is made" sub="In public, by a machine, from the source you can read.">
+    <Band id="reader" title="What the app can see and change" sub="A Telegram sign in is a real session on your account, so it helps to know what this app does with it." art="shield-session">
+      <div class="section-body prose-band" data-reveal>
+        <p>TMPlayer asks Telegram for your chat list, the details of the videos in those chats and the video itself when you press play. That is what lets it show a library and stream a file. Like any Telegram app it is signed in as you, so what it may do is limited by its code, not by Telegram, and that code is public.</p>
+        <p>It does not write to your chats. It never sends, forwards, joins, reports, marks as read or changes anything in them. The few things it does write to Telegram are:</p>
+        <ul class="fact-list">
+          <li>the one sync file in your Saved Messages, only if you switch on <em>Sync across my devices</em>;</li>
+          <li>the sign out backup, a file made when you sign out;</li>
+          <li>ending a session, only when you choose to end it;</li>
+          <li>which chat is open, as Telegram's own apps tell it;</li>
+          <li>the signals about sponsored messages that Telegram requires every app to send.</li>
+        </ul>
+        <p><a href="/privacy/">The privacy page</a> lists the same, in full.</p>
+      </div>
+    </Band>
+
+    <Band tonal id="data" title="Where your data goes" sub="One row for each thing the app or this site keeps or sends.">
+      <div class="compare-wrap" role="region" aria-labelledby="data-caption" tabindex="0" data-reveal>
+        <table class="compare">
+          <caption id="data-caption">What is stored or sent, where, and what controls it</caption>
+          <thead>
+            <tr><th scope="col">What</th><th scope="col">Where it goes</th><th scope="col">Your control</th></tr>
+          </thead>
+          <tbody>
+            <tr><th scope="row">Your Telegram session</th><td>Stays in the app's own storage on your device. Nothing is sent to TMPlayer.</td><td>End it in the app, or in Telegram's Devices list</td></tr>
+            <tr><th scope="row">Watch history, places and settings</th><td>On your device. If you switch on sync, one file in your own Saved Messages carries them between your devices.</td><td>Sync is off until you turn it on; Settings can clear the rest</td></tr>
+            <tr><th scope="row">Poster and details lookups</th><td>A cleaned-up title and year go to TMDB, TVmaze and AniList. Never the file or your account.</td><td>Settings, Posters and details</td></tr>
+            <tr><th scope="row">Subtitle searches</th><td>Only when you choose Search online: the file name and a hash of the video go to the subtitle service, which sees your IP address.</td><td>Nothing is sent unless you search</td></tr>
+            <tr><th scope="row">Update check</th><td>One small file from tmplayer.org naming the newest release, or from GitHub if that cannot be reached. It names the version you run.</td><td>Settings can turn it off</td></tr>
+            <tr><th scope="row">Crash reports</th><td>Sentry, and only after you agree.</td><td>Off until you switch them on</td></tr>
+            <tr><th scope="row">This website's visits</th><td>Vercel Web Analytics, served from this domain: no cookie, nothing that follows you between visits. It records the page, the referrer, a campaign tag in the link, and coarse device and country.</td><td>Block the script in your browser; the site works without it</td></tr>
+          </tbody>
+        </table>
+      </div>
+      <p class="muted small section-note" data-reveal>The app has no analytics or advertising library. The website's visit count is the only analytics, and it is described on <a href="/privacy/">the privacy page</a>.</p>
+    </Band>
+
+    <Band id="end" title="Ending the session" sub="Two places, and either works.">
+      <div class="two-col" data-reveal>
+        <Panel title="In TMPlayer">
+          <p>Open Settings and choose <em>Sign out of this profile</em>. The session ends here and on Telegram's side. If Telegram does not answer, the app says so and offers to sign out here only; end it in Telegram's Devices to be sure.</p>
+        </Panel>
+        <Panel title="In Telegram">
+          <p>In any Telegram app, go to Settings, then Devices. TMPlayer is listed there with the device and the place it last connected from. End the session you do not recognise, or all of them at once. TMPlayer then asks you to sign in again.</p>
+        </Panel>
+      </div>
+    </Band>
+
+    <Band tonal id="safe" title="Staying safe with any Telegram sign in" sub="True for TMPlayer and for every other app that asks for your Telegram account.">
+      <Cards>
+        <Card title="Check where you are">Only sign in on the app you installed from the project's own pages or a store you trust. A page that asks for your Telegram login on the web, outside the Telegram app, is not Telegram.</Card>
+        <Card title="Never share the login code">Telegram sends a code to your other Telegram app. Nobody who needs it for a prize, a job or a refund is honest. With it, they are you.</Card>
+        <Card title="Turn on two-step verification">A password of your own on top of the code. TMPlayer asks for it when it is set,.</Card>
+        <Card title="Look at your devices now and then">Settings, then Devices, lists every session. End anything you do not use any more or do not recognise.</Card>
+      </Cards>
+    </Band>
+
+    <Band id="builds" title="How a release is made" sub="In public, by a machine, from the source you can read.">
       <div class="section-body" data-reveal>
         <Steps>
           <Step p id="build-1" title="Open source, GPL-3.0">All of TMPlayer's code is on <a href="https://github.com/dracu-lah/TMPlayer" rel="noopener">GitHub</a> under the GPL-3.0. Anyone can read it, build it and compare.</Step>
