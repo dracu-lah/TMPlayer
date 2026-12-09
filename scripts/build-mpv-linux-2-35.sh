@@ -28,7 +28,7 @@
 #   output   default ~/.cache/tmplayer-natives/mpv (the libraries, SHA256SUMS, BUILDINFO)
 #   --source-archive fetches and checks the same inputs and writes the corresponding source of
 #            these builds (every pinned source plus this script and natives/mpv-linux) as
-#            tmplayer-mpv-linux-2-35-source.tar.gz, without building; it goes beside the archive
+#            tmplayer-mpv-linux-2-35-source.tar.xz, without building; it goes beside the archive
 #            from scripts/build-mediamp-source.sh (natives/mpv-linux/README.md).
 #   downloads are kept in ~/.cache/tmplayer-natives/mpv-downloads (TMPLAYER_MPV_DOWNLOADS), so a
 #   second run fetches nothing. JOBS (default 6) caps the parallel compile jobs.
@@ -152,9 +152,9 @@ if $source_archive; then
   manifest | grep -v ' mediamp-mpv-runtime-linux-x64-' | awk '{ print $1 "  sources/" $2 }' \
     > "$stage/SHA256SUMS"
   tar -C "$out" --sort=name --owner=0 --group=0 --numeric-owner --mtime=@1792108800 \
-    -czf "$out/$name.tar.gz" "$name"
+    -cJf "$out/$name.tar.xz" "$name"
   rm -rf "$stage"
-  echo "wrote $out/$name.tar.gz ($(du -h "$out/$name.tar.gz" | cut -f1))"
+  echo "wrote $out/$name.tar.xz ($(du -h "$out/$name.tar.xz" | cut -f1))"
   exit 0
 fi
 

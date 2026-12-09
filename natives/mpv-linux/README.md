@@ -70,7 +70,7 @@ that contains them:
    (glslang, SPIRV-Tools, SPIRV-Headers, vulkan-loader for its Vulkan headers, xxhash, glad,
    nv-codec-headers, libunibreak, meson) together with this folder and that script, which are the build
    scripts. `scripts/build-mpv-linux-2-35.sh --source-archive [dir]` writes them as one tarball,
-   `tmplayer-mpv-linux-2-35-source.tar.gz`, with a `SHA256SUMS`.
+   `tmplayer-mpv-linux-2-35-source.tar.xz`, with a `SHA256SUMS`.
 
 The build image's own packages (Ubuntu 22.04's compiler and the headers of libraries the runtime
 does not rebuild) are listed in `BUILDINFO`; Ubuntu keeps their sources at the snapshot named in
