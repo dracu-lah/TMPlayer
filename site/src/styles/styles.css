@@ -8,10 +8,9 @@
    near-black in dark, muted card grounds, large radii, pill controls, hairline
    borders in place of rules, and pastel-leaning accents.
 
-   Type: Poppins, four static weights served from /fonts. Nothing is fetched
-   from a network. Google Sans is not redistributable and neither Inter nor
-   Outfit is present in /fonts, so Poppins carries the geometric voice, with
-   Roboto and the platform UI face behind it. One family for the whole page:
+   Type: Google Sans Flex (2026-12-10, see the Fonts block), served from
+   /fonts, with Roboto and the platform UI face behind it. Nothing is fetched
+   from a network. One family for the whole page:
    monospace is left to the two places that are genuinely code, which are the
    shell block in the install steps and an inline <code> span. Everything the
    user agent would otherwise style for itself, buttons and form controls

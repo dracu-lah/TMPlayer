@@ -404,7 +404,7 @@ and credited in About.
 
 ## Visual assets
 
-- Poppins fonts: SIL Open Font License 1.1. The full text is in `site/public/fonts/OFL-Poppins.txt`.
+- Google Sans Flex (the site, 2026-12-10) and Poppins (the social cards) fonts: SIL Open Font License 1.1. The full texts are in `site/public/fonts/OFL-GoogleSansFlex.txt` and `site/public/fonts/OFL-Poppins.txt`.
 - The player mark was adapted and recoloured from a player icon on SVG Repo
   (<https://www.svgrepo.com>), used under the licence that icon is published with there. SVG Repo
   is credited in the website footer and the README.
