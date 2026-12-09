@@ -5585,6 +5585,8 @@ a.card:active { opacity: 1; }
   display: grid;
   place-items: center;
   aspect-ratio: 16 / 10;
+  max-height: 232px;
+  width: 100%;
   border-radius: calc(var(--shape-xl) - 8px);
   background: var(--primary-container);
   overflow: hidden;
@@ -5635,6 +5637,7 @@ a.card:active { opacity: 1; }
 .art-meta { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 14px; margin-top: 18px; color: var(--on-surface-variant); font-size: 0.875rem; }
 .art-meta .page-updated { margin: 0; }
 .art-by::before { content: ""; display: inline-block; width: 4px; height: 4px; margin-inline-end: 14px; vertical-align: middle; border-radius: 50%; background: currentColor; opacity: 0.5; }
+@media (max-width: 479px) { .art-meta { flex-direction: column; align-items: flex-start; } .art-by::before { display: none; } }
 
 .art-layout { display: grid; gap: 32px; padding-bottom: clamp(48px, 6vw, 96px); }
 @media (min-width: 1100px) {
@@ -5828,3 +5831,12 @@ a.card:active { opacity: 1; }
 .band-tonal .symptom { background: var(--surface-container-lowest); }
 :root[data-theme="dark"] .band-tonal .symptom { background: var(--surface-container-high); }
 @media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) .band-tonal .symptom { background: var(--surface-container-high); } }
+
+/* The rows of a symptom list share one set of columns (subgrid), so the causes and the fixes line
+   up down the list whatever each row's words. */
+@media (min-width: 700px) {
+  .art-symptoms { grid-template-columns: minmax(10rem, 0.9fr) minmax(0, 1.4fr) max-content; column-gap: 0; }
+  .art-symptoms > li { grid-column: 1 / -1; display: grid; grid-template-columns: subgrid; }
+  .art-symptoms .symptom { grid-column: 1 / -1; grid-template-columns: subgrid; column-gap: 24px; }
+  .symptom-fix { justify-self: end; }
+}

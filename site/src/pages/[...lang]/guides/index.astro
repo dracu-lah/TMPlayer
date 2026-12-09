@@ -112,9 +112,9 @@ const description = english
 
   {english && (
     <Band tonal id="fix" title="Fix a video" sub="Start from what you see on the screen.">
-      <Cards>
+      <div class="card-grid" data-reveal>
         {fix.map((c) => <LinkCard href={c.a.path} title={c.a.crumb} body={c.body} go="Read the guide" art={c.a.art} vt={artName(c.a.path)} />)}
-      </Cards>
+      </div>
       <h3 class="hub-sub">In TMPlayer</h3>
       <ul class="art-symptoms hub-trouble">
         {TROUBLE.map((g) => (
