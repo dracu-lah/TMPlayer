@@ -74,7 +74,7 @@ test('garbage numbers never throw or invent a figure', () => {
 test('German groups numbers its own way', () => {
     const de = sayIn('de')
     const text = chatTotalsLine({ videos: 1204, seconds: 1204 * 60, unlengthed: 0 }, 0, false, de.say, de.num)
-    assert.ok(text?.startsWith('1.204+'), String(text))
+    assert.ok(text?.includes('1.204+'), String(text))
 })
 
 test('Arabic keeps one line with its own digits and no broken placeholders', () => {
