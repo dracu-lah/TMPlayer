@@ -11,8 +11,10 @@ import com.tmplayer.R
 import com.tmplayer.i18n.L
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.onStart
 
@@ -89,20 +91,27 @@ object LauncherShortcuts {
      * Follows the lock for the whole process, not only while a screen is up (the other outside surfaces'
      * way, [OutsideSurfaces]): the chat's shortcut is removed the moment the profile is hidden or a lock
      * covers the app, at the start of the process when that already holds (a lock not yet read counts),
-     * and on every switch of profile. The activity publishes it again when nothing hides it.
+     * and on every switch of profile. The activity publishes it again when nothing hides it. [hidden]
+     * and [switches] are the lock's and the profile list's; a test gives its own.
      */
-    fun follow(context: Context, scope: CoroutineScope): Job {
+    fun follow(
+        context: Context,
+        scope: CoroutineScope,
+        hidden: Flow<Boolean> = lockHides(context.applicationContext),
+        switches: Flow<Any?> = Accounts.activeFolder.drop(1),
+    ): Job {
         val app = context.applicationContext
-        val hidden = combine(
-            SettingsStore(app).appLock.map<AppLockSettings, AppLockSettings?> { it }.onStart { emit(null) },
-            ProfileUnlock.hidden(),
-            // A PIN set on the open profile hides its chat at once, not at the next lock change (SEC2-11).
-            ProfileUnlock.activeHasPin(),
-        ) { lock, profileHidden, hasPin ->
-            hiddenFor(lock, profileHidden, hasPin, OutsideWrites.mayWriteNow())
-        }.distinctUntilChanged()
-        return OutsideSurfaces.follow(scope, hidden = hidden) { removeLastChat(app) }
+        return OutsideSurfaces.follow(scope, hidden = hidden, switches = switches) { removeLastChat(app) }
     }
+
+    private fun lockHides(app: Context): Flow<Boolean> = combine(
+        SettingsStore(app).appLock.map<AppLockSettings, AppLockSettings?> { it }.onStart { emit(null) },
+        ProfileUnlock.hidden(),
+        // A PIN set on the open profile hides its chat at once, not at the next lock change (SEC2-11).
+        ProfileUnlock.activeHasPin(),
+    ) { lock, profileHidden, hasPin ->
+        hiddenFor(lock, profileHidden, hasPin, OutsideWrites.mayWriteNow())
+    }.distinctUntilChanged()
 
     /** Sets the shortcuts to [planIds], replacing what was there. A failure leaves them as they were. */
     fun publish(context: Context, lastChatId: Long, lastChatTitle: String?, hidden: Boolean) {

@@ -49,8 +49,9 @@ object PlayerErrorSheet {
      * under Go back: the same width and height as the buttons above it and quieter than them (an
      * outline on the page rather than a filled seat), so it reads as the third of one set. Hidden
      * until a failure shows it; the activity and its render test both build it here, so the test
-     * draws what the viewer sees. Where the build has an inbox ([inbox]) a "Send to developer" pill
-     * of the same kind is the button after it, a view of its own: inside this one it made the pill
+     * draws what the viewer sees. Where the build has an inbox ([inbox], its report address; the
+     * render tests pass one) a "Send to developer" pill of the same kind is the button after it, a
+     * view of its own: inside this one it made the pill
      * two buttons tall, so Go back never shared its row, and a sideways phone stretched Reload and
      * Go back to that height in every release build.
      *
@@ -60,12 +61,12 @@ object PlayerErrorSheet {
      * The gap above it is [SheetActions]', as for every button: it ignores the margins on the
      * children, and a ComposeView carries none.
      */
-    fun addSendLogs(openWith: View?, inbox: Boolean = LogUpload.available(BuildConfig.LOG_UPLOAD_URL)): SendLogs? {
+    fun addSendLogs(openWith: View?, inbox: String = BuildConfig.LOG_UPLOAD_URL): SendLogs? {
         val column = openWith?.parent as? ViewGroup ?: return null
         val logs = pill(column) { SendLogsPill() }
         // Beside Go back, when the two fit in a row ([SheetActions.pairing]).
         (column as? SheetActions)?.pairedLast = logs
-        val developer = if (inbox) pill(column) { SendToDeveloperPill() } else null
+        val developer = if (LogUpload.available(inbox)) pill(column) { SendToDeveloperPill(inbox) } else null
         return SendLogs(logs, developer)
     }
 
@@ -100,11 +101,10 @@ object PlayerErrorSheet {
         QuietPill(if (tv) s.logsSave else s.logsSend, TmIcons.Logs, send)
     }
 
-    /** Only built where [addSendLogs] was told the build has an inbox; the render tests say so without an address. */
     @Composable
-    private fun SendToDeveloperPill() {
-        val open = rememberSendToDeveloper()
-        QuietPill(LocalStrings.current.logsSendDev, TmIcons.Send) { open?.invoke() }
+    private fun SendToDeveloperPill(inbox: String) {
+        val open = rememberSendToDeveloper(inbox) ?: return
+        QuietPill(LocalStrings.current.logsSendDev, TmIcons.Send, open)
     }
 
     /**

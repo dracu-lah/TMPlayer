@@ -97,7 +97,7 @@ class StatusSheetLayoutTest {
         if (rtl) {
             activity.window.decorView.layoutDirection = View.LAYOUT_DIRECTION_RTL
         }
-        val sendLogs = requireNotNull(PlayerErrorSheet.addSendLogs(activity.findViewById(R.id.status_open_with), inbox = inbox))
+        val sendLogs = requireNotNull(PlayerErrorSheet.addSendLogs(activity.findViewById(R.id.status_open_with), inbox = if (inbox) "https://inbox.invalid/v1/report" else ""))
         activity.findViewById<View>(R.id.status_overlay).visibility = View.VISIBLE
         activity.findViewById<View>(R.id.status_icon).visibility = View.VISIBLE
         activity.findViewById<View>(R.id.status_spinner)?.visibility = View.GONE

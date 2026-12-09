@@ -64,11 +64,11 @@ import kotlinx.coroutines.withContext
  * enough to read across a room. A failure or no connection saves the file and says where.
  */
 @Composable
-fun rememberSendToDeveloper(): (() -> Unit)? {
-    if (!LogUpload.available(BuildConfig.LOG_UPLOAD_URL)) return null
+fun rememberSendToDeveloper(url: String = BuildConfig.LOG_UPLOAD_URL): (() -> Unit)? {
+    if (!LogUpload.available(url)) return null
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
-    val sender = remember { newSender(context.applicationContext) }
+    val sender = remember(url) { newSender(context.applicationContext, url) }
     DisposableEffect(sender) { onDispose { sender.close() } }
     val state by sender.state.collectAsStateWithLifecycle()
     if (state !is State.Idle) {
@@ -86,9 +86,9 @@ fun rememberSendToDeveloper(): (() -> Unit)? {
     return { sender.open(scope) }
 }
 
-private fun newSender(context: Context) = ReportSender(
+private fun newSender(context: Context, url: String) = ReportSender(
     build = { logBundle(context) },
-    upload = { text -> LogUploader.send(BuildConfig.LOG_UPLOAD_URL.trim(), text) },
+    upload = { text -> LogUploader.send(url.trim(), text) },
     keep = { text ->
         withContext(Dispatchers.IO) {
             runCatching { SharedDownloads.write(context, LogExport.fileName(), text, "text/plain") }

@@ -25,7 +25,8 @@ import org.robolectric.annotation.Config
  * background thread (ProfileNotifications.follow, and LauncherShortcuts.follow, whose first value,
  * a lock not read yet, takes the chat off the launcher). Late on a busy runner, that removal landed
  * in the middle of a test and renamed its freshly pinned "Night Train" to "Last chat" (release run
- * 48403540151). Each test here starts the follower it means to test itself.
+ * 48403540151). Each test here starts the follower it means to test itself
+ * ([theFollowerLeavesAPinnedChatNamedUntilALockOrASwitch] drives the app's one by hand).
  */
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [33], application = android.app.Application::class)
@@ -312,6 +313,41 @@ class ProfileNotificationsTest {
         // loaded machine, took the next test's pinned copy off before it was read (gate run, 2026-11-26).
         job.cancel()
         kotlinx.coroutines.runBlocking { job.join() }
+    }
+
+    /**
+     * The follower App.onCreate starts (left out of this class, see above), fed the lock and the
+     * switches by hand on an unconfined scope, so each step has run when the next line reads it: a
+     * chat pinned while nothing hides it keeps its name, a lock unnames every copy, the lock going
+     * away names nothing back by itself, and a switch of profile unnames it again.
+     */
+    @Test
+    @Config(sdk = [30])
+    fun theFollowerLeavesAPinnedChatNamedUntilALockOrASwitch() {
+        val manager = contextLauncherShortcuts.getSystemService(ShortcutManager::class.java)
+        val hidden = kotlinx.coroutines.flow.MutableStateFlow(false)
+        val switches = kotlinx.coroutines.flow.MutableSharedFlow<Any?>(extraBufferCapacity = 1)
+        val scope = kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.Dispatchers.Unconfined)
+        val job = LauncherShortcuts.follow(contextLauncherShortcuts, scope, hidden = hidden, switches = switches)
+        fun pinnedLabel() = pinned().first { it.id == "last_chat" }.shortLabel.toString()
+
+        LauncherShortcuts.publish(contextLauncherShortcuts, 7L, "Night Train", hidden = false)
+        manager.requestPinShortcut(published().first { it.id == "last_chat" }, null)
+        assertEquals("nothing hides it: the follower renames nothing", "Night Train", pinnedLabel())
+
+        hidden.value = true
+        assertEquals(com.tmplayer.i18n.L.chatsLastShortcut, pinnedLabel())
+        assertFalse(published().any { it.id == "last_chat" })
+
+        hidden.value = false
+        assertEquals("only a publish names it again", com.tmplayer.i18n.L.chatsLastShortcut, pinnedLabel())
+        LauncherShortcuts.publish(contextLauncherShortcuts, 7L, "Night Train", hidden = false)
+        assertEquals("a publish names the pinned copy again", "Night Train", pinnedLabel())
+
+        assertTrue(switches.tryEmit(Unit))
+        assertEquals(com.tmplayer.i18n.L.chatsLastShortcut, pinnedLabel())
+        assertFalse(published().any { it.id == "last_chat" })
+        job.cancel()
     }
 
     @Test
