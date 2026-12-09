@@ -15,6 +15,10 @@ FROM docker.io/library/ubuntu:22.04@sha256:45e9ddc6895604674618a409ca9f73d301da8
 ARG SNAPSHOT=20261116T000000Z
 ENV DEBIAN_FRONTEND=noninteractive LANG=C.UTF-8 LC_ALL=C.UTF-8
 
+# The snapshot service answers 502 or 503 for single files now and then; apt tries each download again
+# instead of failing a build of an hour (same packages, so the same output).
+RUN printf 'Acquire::Retries "8";\nAcquire::http::Timeout "30";\nAcquire::https::Timeout "30";\n' > /etc/apt/apt.conf.d/80-retries
+
 # The base image has no CA certificates and the snapshot service is HTTPS only, so the first
 # install comes from the image's own archive, then every other package from the snapshot.
 RUN apt-get update -qq \
