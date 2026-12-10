@@ -132,7 +132,7 @@ const quick = ['faq.quick_free', 'faq.quick_source', 'faq.quick_account', 'faq.q
         height animation lives on the inner .faq-body, since details itself cannot be transitioned. */}
     <div class="faq-layout">
       <aside class="faq-aside">
-        <nav class="faq-topics" aria-label={t('faq.topics')}>
+        <nav class="faq-topics" data-glide aria-label={t('faq.topics')}>
           {groups.map((g) => <a href={`#${g.id}`}><span>{t(g.title)}</span><span class="faq-topic-count">{g.questions.length}</span></a>)}
         </nav>
         <div class="faq-ask">

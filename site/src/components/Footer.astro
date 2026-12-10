@@ -50,7 +50,7 @@ const compare = [
       <nav class={english ? 'footer-cols footer-cols-6' : 'footer-cols'} aria-label={t('common.footer')}>
         <div>
           <p class="footer-head">{t('common.footer_product')}</p>
-          <ul>
+          <ul data-glide>
             <li><a href={l(lang, '/features/')}><T k="common.features" /></a></li>
             <li><a href={l(lang, '/download/')}><T k="common.download" /></a></li>
             <li><a href={l(lang, '/install/')}><T k="common.install" /></a></li>
@@ -61,7 +61,7 @@ const compare = [
         </div>
         <div>
           <p class="footer-head">{t('common.footer_platforms')}</p>
-          <ul>
+          <ul data-glide>
             <li><a href={l(lang, '/android-tv/')}>Android TV</a></li>
             <li><a href={l(lang, '/fire-tv/')}>Fire TV</a></li>
             <li><a href={l(lang, '/android/')}><T k="download.android_phone" /></a></li>
@@ -73,21 +73,21 @@ const compare = [
           <>
             <div>
               <p class="footer-head">{t('common.formats')}</p>
-              <ul>{formats.map(([href, name]) => <li><a href={href}>{name}</a></li>)}</ul>
+              <ul data-glide>{formats.map(([href, name]) => <li><a href={href}>{name}</a></li>)}</ul>
             </div>
             <div>
               <p class="footer-head">{t('common.guides')}</p>
-              <ul>{guides.map(([href, name]) => <li><a href={href}>{name}</a></li>)}</ul>
+              <ul data-glide>{guides.map(([href, name]) => <li><a href={href}>{name}</a></li>)}</ul>
             </div>
             <div>
               <p class="footer-head">Compare</p>
-              <ul>{compare.map(([href, name]) => <li><a href={href}>{name}</a></li>)}</ul>
+              <ul data-glide>{compare.map(([href, name]) => <li><a href={href}>{name}</a></li>)}</ul>
             </div>
           </>
         ) : (
           <div>
             <p class="footer-head">{t('common.guides')}</p>
-            <ul>
+            <ul data-glide>
               <li><a href={l(lang, '/guides/telegram-videos-on-android-tv/')}><T k="common.telegram_on_android_tv" /></a></li>
               <li><a href={l(lang, '/guides/telegram-videos-on-fire-tv/')}><T k="common.telegram_on_fire_tv" /></a></li>
               <li><a href={l(lang, '/guides/telegram-on-tv-without-casting/')}><T k="common.telegram_without_casting" /></a></li>
@@ -97,7 +97,7 @@ const compare = [
         )}
         <div>
           <p class="footer-head">{t('common.community')}</p>
-          <ul>
+          <ul data-glide>
             <li><a href="https://t.me/tmplayer_chat/1376" rel="noopener"><T k="home.telegram_channel" /></a></li>
             <li><a href="https://t.me/tmplayer_chat" rel="noopener"><T k="common.telegram_group" /></a></li>
             <li><a href="https://github.com/dracu-lah/TMPlayer/discussions" rel="noopener"><T k="common.discussions" /></a></li>
@@ -110,7 +110,7 @@ const compare = [
 
     <div class="footer-bottom">
       <p class="footer-legal"><T k="common.gpl_3_0_2026_dracu" /></p>
-      <nav class="footer-policy" aria-label={t('common.footer_policies')}>
+      <nav class="footer-policy" data-glide aria-label={t('common.footer_policies')}>
         <a href="/privacy/"><T k="common.privacy" /></a>
         <a href="/legal/"><T k="common.lawful_use" /></a>
         <a href="/security/"><T k="common.security" /></a>

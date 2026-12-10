@@ -4702,13 +4702,12 @@ body:has(.hdev-stage) .bg-blob { animation: none; }
 /* ---------- Header: menu icons, the GitHub row, the hover pill ----------
 
    The icons and the GitHub row belong to the phone's menu card; on a wide bar the links stay
-   words. Over 1080 px app.js adds a pill behind the links that slides to the one under the
-   pointer (.nav-pill), so moving along the bar reads as one control. */
+   words. The hover pill that slides along the bar is the shared Glide highlight (data-glide on
+   the nav, next block). */
 .nav-links .nav-ico { display: none; }
 .nav-links a.nav-gh { display: none; }
 .nav-gh-count { display: inline-flex; align-items: center; gap: 4px; }
 .nav-gh-count svg { width: 13px; height: 13px; color: var(--primary); }
-.nav-pill { display: none; }
 
 /* Once the bar lifts into its card the mark grows a little (32 to 38 px), so it holds its own
    beside the 46 px round buttons; the card keeps its height. */
@@ -4725,24 +4724,6 @@ body:has(.hdev-stage) .bg-blob { animation: none; }
   .header-inner { display: grid; grid-template-columns: minmax(max-content, 1fr) auto minmax(max-content, 1fr); }
   .header-inner > .nav-links { margin: 0; }
   .header-inner > .nav { justify-self: end; }
-  .nav-links { position: relative; }
-  .nav-links > a, .nav-links > .nav-more { position: relative; z-index: 1; }
-  .nav-pill {
-    display: block;
-    position: absolute;
-    left: 0;
-    top: 0;
-    z-index: 0;
-    border-radius: var(--shape-full);
-    background: var(--surface-container);
-    opacity: 0;
-    pointer-events: none;
-    transition: transform 0.32s var(--ease-emphasised), width 0.32s var(--ease-emphasised), opacity 0.2s var(--ease-standard);
-  }
-  .nav-pill.is-on { opacity: 1; }
-  .nav-links.has-pill > a:hover { background: transparent; }
-  .nav-links.has-pill > .nav-more > summary:hover, .nav-links.has-pill > .nav-more:not([open]) > summary:hover { background: transparent; }
-  .nav-links.has-pill > a[aria-current="page"] { background: var(--surface-container); }
 }
 
 @media (max-width: 1080px) {
@@ -4778,6 +4759,118 @@ body:has(.hdev-stage) .bg-blob { animation: none; }
     font-size: 0.86rem;
     font-weight: 600;
     font-variant-numeric: tabular-nums;
+  }
+}
+
+/* ---------- Glide: one sliding highlight per group (2026-12-10) ----------
+
+   A group of links or buttons marked data-glide (the header's links, its More card, the language
+   menu, the download tabs, the install tiles, the jump chips, the FAQ topics, an article's
+   contents, the footer's columns) has one highlight that slides from item to item under the mouse
+   and with keyboard or remote focus (app.js, "Glide"), instead of each item fading its own fill in.
+   It is the M3 hover state layer, 8 per cent on-surface laid over the item, so a selected item
+   keeps its own colour under it and the focus ring, drawn outside the item, stays in view. It
+   moves on the default spatial spring, appears in place rather than flying in, and fades out when
+   the pointer leaves the group. A finger draws none; under reduced motion the global block makes
+   it jump; without script the items keep their own hover. Only the highlight's own box is laid out
+   while it moves (contain: strict), so a move never reflows the group. */
+:where([data-glide]) { position: relative; }
+.glide-ind {
+  position: absolute;
+  left: 0;
+  top: 0;
+  z-index: 1;
+  width: 0;
+  height: 0;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  border-radius: var(--glide-r, var(--shape-full));
+  background: color-mix(in srgb, var(--on-surface) 8%, transparent);
+  opacity: 0;
+  pointer-events: none;
+  contain: strict;
+  transition:
+    transform var(--spring-default-dur) var(--spring-default),
+    width var(--spring-default-dur) var(--spring-default),
+    height var(--spring-default-dur) var(--spring-default),
+    border-radius var(--spring-fast-dur) var(--spring-fast),
+    opacity var(--dur-200) var(--ease-standard);
+}
+.glide-ind.is-on { opacity: 1; }
+.glide-ind.is-snap { transition-property: opacity; }
+.glide-ind.is-press[data-pill="true"] { border-radius: var(--shape-m); }
+@media (forced-colors: active) { .glide-ind { display: none; } }
+
+/* While the highlight runs, an item's own hover fill stays as it rests (its text colour still
+   answers), so only one thing moves. Selected items keep their selected look. */
+.nav-links.glide-live > a:not([aria-current]):not(.nav-dl):hover,
+.nav-links.glide-live > .nav-more:not([open]) > summary:hover,
+.nav-more-panel.glide-live > a:not([aria-current]):hover,
+.lang-picker-menu.glide-live a:not([aria-current]):hover { background: transparent; }
+.platform-jump.glide-live a:hover { background: var(--surface-container-low); border-color: var(--outline-variant); }
+.dl-tabs.glide-live a:hover { border-color: var(--outline-variant); }
+.install-pick-row.glide-live a:not(.is-yours):hover { background: var(--surface-container-low); border-color: var(--outline-variant); }
+.install-pick-row.glide-live a:hover { transform: none; }
+.hub-jump.glide-live a:hover { background: var(--secondary-container); }
+.faq-topics.glide-live a:hover { background: transparent; }
+@media (max-width: 959px) { .faq-topics.glide-live a:hover { background: var(--surface-container-lowest); } }
+/* An article's contents: the highlight hugs the rail on its start edge. */
+.toc ol > .glide-ind { border-radius: 0; border-start-end-radius: var(--shape-s); border-end-end-radius: var(--shape-s); }
+/* Footer links are bare words: a little room around each for the highlight, cancelled by a
+   negative margin so the columns do not move. */
+.footer-cols ul.glide-live a, .footer-policy.glide-live a { padding: 3px 8px; margin-inline: -8px; border-radius: var(--shape-s); }
+
+/* Press: a pill's corners pull in to the medium shape and spring back on the fast spatial spring,
+   the buttons' own morph (Buttons block); tabs and tiles go from 16 to 12. Nothing scales. */
+.nav-links > a, .nav-more > summary {
+  transition: background-color var(--dur-200) var(--ease-standard), color var(--dur-200) var(--ease-standard), border-radius var(--spring-fast-dur) var(--spring-fast);
+}
+.nav .nav-icon, .nav .theme-toggle, .nav .menu-btn, .lang-picker-btn {
+  transition: background-color var(--dur-200) var(--ease-standard), color var(--dur-200) var(--ease-standard), border-radius var(--spring-fast-dur) var(--spring-fast);
+}
+.platform-jump a, .faq-topics a {
+  transition: background-color var(--dur-200) var(--ease-standard), border-color var(--dur-200) var(--ease-standard), color var(--dur-200) var(--ease-standard), border-radius var(--spring-fast-dur) var(--spring-fast);
+}
+.dl-tabs a, .install-pick-row a {
+  transition: background-color var(--dur-200) var(--ease-standard), border-color var(--dur-200) var(--ease-standard), transform var(--dur-200) var(--ease-standard), border-radius var(--spring-fast-dur) var(--spring-fast);
+}
+.nav-links > a:active, .nav-more > summary:active,
+.nav .nav-icon:active, .nav .theme-toggle:active, .nav .menu-btn:active, .lang-picker-btn:active,
+.platform-jump a:active, .faq-topics a:active, .dl-tabs a:active, .install-pick-row a:active { border-radius: var(--shape-m); }
+
+/* Menus: M3 menu motion. The language menu, and the More card on a wide bar, open from the corner
+   under their button (a scale from 0.9 and a fade on the emphasized decelerate curve, the rows
+   following 20 ms apart) and close faster on the accelerate curve. ::details-content keeps a
+   closing menu drawn for those 150 ms; a browser without it closes at once. A tonal surface with
+   a 1 px outline, no shadow. */
+@keyframes menu-scale-in { from { opacity: 0; transform: scale(0.9); } }
+.site-header .lang-picker-menu { border: 1px solid var(--outline-variant); box-shadow: none; }
+.lang-picker::details-content { transition: content-visibility var(--dur-150) allow-discrete; }
+.lang-picker-menu {
+  transform-origin: top right;
+  transition: opacity var(--dur-150) var(--ease-accel), transform var(--dur-150) var(--ease-accel);
+}
+[dir="rtl"] .lang-picker-menu { transform-origin: top left; }
+.lang-picker:not([open]) .lang-picker-menu { opacity: 0; transform: scale(0.95); }
+.lang-picker[open] .lang-picker-menu { animation: menu-scale-in var(--dur-300) var(--ease-decel); }
+.lang-picker[open] .lang-picker-menu > li:not(.glide-ind) {
+  animation: menu-row var(--dur-200) var(--ease-decel) both;
+  animation-delay: calc(min(var(--i, 0), 8) * 20ms);
+}
+@media (min-width: 1081px) {
+  .site-header .nav-more-panel { border: 1px solid var(--outline-variant); box-shadow: none; }
+  .nav-more::details-content { transition: content-visibility var(--dur-150) allow-discrete; }
+  .nav-more-panel {
+    transform-origin: top right;
+    transition: opacity var(--dur-150) var(--ease-accel), transform var(--dur-150) var(--ease-accel);
+  }
+  [dir="rtl"] .nav-more-panel { transform-origin: top left; }
+  .nav-more:not([open]) .nav-more-panel { opacity: 0; transform: scale(0.95); }
+  .nav-more[open] .nav-more-panel { animation: menu-scale-in var(--dur-300) var(--ease-decel); }
+  .nav-more[open] .nav-more-panel > a {
+    animation: menu-row var(--dur-200) var(--ease-decel) both;
+    animation-delay: calc(var(--i, 0) * 20ms);
   }
 }
 
@@ -5388,7 +5481,6 @@ html.dl-tabs-live[data-dl-tab] .platforms > .platform { animation: dl-tab-in 0.2
 .faq-item > summary { min-height: 52px; }
 
 @media (prefers-reduced-motion: reduce) {
-  .nav-pill { transition: opacity 0.2s linear; }
   .bento-tile, .feat, .install-pick-row a { transition: none; }
   .bento-tile:hover, .install-pick-row a:hover { transform: none; }
   .tour-shot.reveal-wait .tour-marks span { opacity: 1; animation: none; }
