@@ -178,7 +178,7 @@ export const vlc: Article = {
   hub: HUB,
   crumb: 'VLC',
   title: 'VLC or TMPlayer for Telegram videos',
-  description: 'VLC plays almost any file you have saved, but it cannot sign in to Telegram. How to use VLC with Telegram videos, what TMPlayer does differently, and when to pick each.',
+  description: 'VLC plays almost any file you have saved, but it cannot sign in to Telegram. How to use VLC with Telegram videos, and what TMPlayer does differently.',
   h1: 'VLC or TMPlayer',
   em: 'for Telegram videos',
   lede: 'VLC is a player for files. It cannot open a chat. So a Telegram video must first reach VLC as a saved file, and that is the whole difference between the two. Here is how they compare and how to use them together.',
