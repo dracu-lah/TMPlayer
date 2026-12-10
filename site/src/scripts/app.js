@@ -1776,39 +1776,106 @@ function tmIsIndia() {
 })();
 
 
-/* The header's hover pill, over 1080 px: one pill behind the page links that slides to the link
-   under the pointer and fades when the pointer leaves the bar. The boxes are read on the pointer's
-   arrival, never while the page is being built. Without it the links keep their own hover. */
+/* Glide: one highlight per group of links or buttons ([data-glide]) that slides from item to item
+   under the mouse and with keyboard or remote focus, and fades out when the pointer leaves the
+   group (an M3 state layer, drawn over the items so their own selected style shows through). The
+   items are the group's own links, buttons and summaries; data-glide="<selector>" names others,
+   and a group inside a group keeps its own. Layout is read only when the pointer reaches an item or
+   focus moves, in the next frame, never while the page is built. A finger draws nothing: a tap's
+   feedback is the item's own press. The stylesheet's Glide block holds the motion. */
 (function () {
   'use strict';
 
-  var nav = document.getElementById('site-nav');
-  if (!nav || !window.matchMedia || !nav.classList) { return; }
-  var wide = window.matchMedia('(min-width: 1081px)');
-  var pill = document.createElement('span');
-  pill.className = 'nav-pill';
-  pill.setAttribute('aria-hidden', 'true');
-  nav.insertBefore(pill, nav.firstChild);
+  var groups = document.querySelectorAll('[data-glide]');
+  if (!groups.length || !window.requestAnimationFrame) { return; }
+  var ITEMS = ':scope > a, :scope > button, :scope > details > summary, :scope > li > a, :scope > li > button';
 
-  function moveTo(link) {
-    if (!wide.matches) { return; }
-    nav.classList.add('has-pill');
-    pill.style.width = link.offsetWidth + 'px';
-    pill.style.height = link.offsetHeight + 'px';
-    pill.style.transform = 'translate(' + link.offsetLeft + 'px, ' + link.offsetTop + 'px)';
-    pill.classList.add('is-on');
+  function keyed(node) {
+    try { return node.matches(':focus-visible'); } catch (e) { return false; }
   }
 
-  /* The bar's own entries: the page links and the More button (its summary, boxed by the details
-     around it). The links inside the More card are not in the bar and do not move the pill. */
-  Array.prototype.forEach.call(nav.querySelectorAll(':scope > a, :scope > .nav-more > summary'), function (link) {
-    var box = link.parentNode === nav ? link : link.parentNode;
-    link.addEventListener('pointerenter', function (event) { if (event.pointerType === 'mouse') { moveTo(box); } });
-    link.addEventListener('focus', function () { moveTo(box); });
-  });
-  nav.addEventListener('pointerleave', function () { pill.classList.remove('is-on'); });
-  nav.addEventListener('focusout', function (event) {
-    if (!nav.contains(event.relatedTarget)) { pill.classList.remove('is-on'); }
+  Array.prototype.forEach.call(groups, function (group) {
+    var items;
+    try { items = Array.prototype.slice.call(group.querySelectorAll(group.getAttribute('data-glide') || ITEMS)); } catch (e) { return; }
+    if (!items.length) { return; }
+    var list = group.tagName === 'UL' || group.tagName === 'OL';
+    var ind = document.createElement(list ? 'li' : 'span');
+    ind.className = 'glide-ind';
+    ind.setAttribute('aria-hidden', 'true');
+    if (list) { ind.setAttribute('role', 'presentation'); }
+    // Last, so the items' :nth-child rules still count from the first item.
+    group.appendChild(ind);
+    group.classList.add('glide-live');
+    var target = null;
+    var shown = false;
+    var frame = 0;
+
+    function itemOf(node) {
+      for (; node && node !== group; node = node.parentNode) {
+        if (items.indexOf(node) >= 0) { return node; }
+      }
+      return null;
+    }
+
+    function draw() {
+      frame = 0;
+      if (!target) { return; }
+      var box = ind.offsetParent || group;
+      var b = box.getBoundingClientRect();
+      var r = target.getBoundingClientRect();
+      var radius = window.getComputedStyle(target).borderRadius;
+      var x = r.left - b.left - box.clientLeft + box.scrollLeft;
+      var y = r.top - b.top - box.clientTop + box.scrollTop;
+      // Arriving from nothing it appears in place; only a move between items slides.
+      if (!shown) { ind.classList.add('is-snap'); }
+      ind.style.width = r.width + 'px';
+      ind.style.height = r.height + 'px';
+      ind.style.transform = 'translate(' + x + 'px, ' + y + 'px)';
+      ind.style.setProperty('--glide-r', radius);
+      ind.setAttribute('data-pill', parseFloat(radius) * 2 >= r.height ? 'true' : 'false');
+      ind.classList.add('is-on');
+      if (!shown) {
+        shown = true;
+        requestAnimationFrame(function () { ind.classList.remove('is-snap'); });
+      }
+    }
+
+    function go(item) {
+      if (!item || (item === target && shown)) { return; }
+      target = item;
+      if (!frame) { frame = requestAnimationFrame(draw); }
+    }
+
+    function hide() {
+      target = null;
+      shown = false;
+      ind.classList.remove('is-on', 'is-press');
+    }
+
+    group.addEventListener('pointerover', function (event) {
+      if (event.pointerType === 'mouse') { go(itemOf(event.target)); }
+    });
+    group.addEventListener('pointerleave', function (event) {
+      if (event.pointerType !== 'mouse') { return; }
+      // Keyboard focus still in the group takes the highlight back.
+      var focused = itemOf(document.activeElement);
+      if (focused && keyed(focused)) { target = null; go(focused); } else { hide(); }
+    });
+    group.addEventListener('focusin', function (event) {
+      var item = itemOf(event.target);
+      if (item && keyed(item)) { go(item); }
+    });
+    group.addEventListener('focusout', function (event) {
+      if (!group.contains(event.relatedTarget) && !group.matches(':hover')) { hide(); }
+    });
+    // The press: a pill's highlight pulls its corners in with the item's own shape morph.
+    group.addEventListener('pointerdown', function (event) {
+      if (event.pointerType === 'mouse' && shown && itemOf(event.target) === target) { ind.classList.add('is-press'); }
+    });
+    function release() { ind.classList.remove('is-press'); }
+    group.addEventListener('pointerup', release);
+    group.addEventListener('pointercancel', release);
+    window.addEventListener('resize', function () { if (shown) { hide(); } }, { passive: true });
   });
 })();
 

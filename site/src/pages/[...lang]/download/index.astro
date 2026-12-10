@@ -113,7 +113,7 @@ const IOS_GUIDE = 'https://github.com/dracu-lah/TMPlayer/blob/main/docs/IOS.md';
       picked one before the first paint (html[data-dl-tab]) and the stylesheet shows only that
       card; app.js adds the tab roles and keys and follows the address's #id.
     */}
-    <nav class="dl-tabs" id="dl-tabs" aria-label={t('download.platforms')}>
+    <nav class="dl-tabs" id="dl-tabs" data-glide aria-label={t('download.platforms')}>
       <a href="#android-tv" data-tab="android-tv"><Icon name="tv-card" /><span class="dl-tab-name">{t('download.tab_tv')}</span></a>
       <a href="#android" data-tab="android"><Icon name="android" /><span class="dl-tab-name">{t('download.tab_phone')}</span></a>
       <a href="#windows" data-tab="windows"><Icon name="windows-panel" /><span class="dl-tab-name">Windows</span></a>

@@ -53,7 +53,7 @@ const toc = [...a.sections.map((s) => ({ id: s.id, h: s.h })), ...(a.faq.length 
     <div class="wrap art-layout">
       <nav class="toc" aria-label="On this page" data-toc>
         <p class="toc-head">On this page</p>
-        <ol>
+        <ol data-glide>
           {toc.map((s) => <li><a href={`#${s.id}`} set:html={s.h} /></li>)}
         </ol>
       </nav>
