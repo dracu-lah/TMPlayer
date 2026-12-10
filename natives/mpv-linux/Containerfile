@@ -16,14 +16,14 @@ ARG SNAPSHOT=20261116T000000Z
 ENV DEBIAN_FRONTEND=noninteractive LANG=C.UTF-8 LC_ALL=C.UTF-8
 
 # The snapshot service answers 502 or 503 now and then, for single files or for minutes (the
-# beta.4 release, 2026-12-09). apt tries each download again at once: Retries::Delay off, since
-# apt 2.4's delayed retries spin on "Tried to start delayed item" until the step's time cap. A
-# failed index fails apt-get update (Error-Mode any) instead of building from missing lists, and
-# apt-retry runs the whole apt-get again up to 5 times, 30 to 120 s apart. Same snapshot, so the
-# same packages and the same output.
-RUN printf 'Acquire::Retries "3";\nAcquire::Retries::Delay "false";\nAcquire::http::Timeout "20";\nAcquire::https::Timeout "20";\nAPT::Update::Error-Mode "any";\n' > /etc/apt/apt.conf.d/80-retries \
- && printf '#!/bin/sh\nn=1\nuntil apt-get "$@"; do\n  [ "$n" -ge 5 ] && exit 1\n  echo "apt-get $1 failed, try $((n + 1)) of 5 in $((n * 30)) s" >&2\n  sleep $((n * 30))\n  n=$((n + 1))\ndone\n' > /usr/local/bin/apt-retry \
- && chmod 755 /usr/local/bin/apt-retry
+# beta.4 release, 2026-12-09; desktop check 48534751914 lost its 50 minutes to it). apt tries each
+# download again at once (Retries::Delay off, since apt 2.4's delayed retries spin on "Tried to
+# start delayed item") with short timeouts, and a failed index fails apt-get update (Error-Mode
+# any) instead of building from missing lists. apt-retry (see its header) tries the snapshot twice,
+# capped, then warns and falls back to the live jammy archive: same series, so the glibc 2.35
+# floor still holds, only package versions may be newer than the pinned day.
+COPY apt-retry /usr/local/bin/apt-retry
+RUN printf 'Acquire::Retries "1";\nAcquire::Retries::Delay "false";\nAcquire::http::Timeout "15";\nAcquire::https::Timeout "15";\nAPT::Update::Error-Mode "any";\n' > /etc/apt/apt.conf.d/80-retries
 
 # The base image has no CA certificates and the snapshot service is HTTPS only, so the first
 # install comes from the image's own archive, then every other package from the snapshot.

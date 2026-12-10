@@ -1,0 +1,45 @@
+#!/bin/sh
+# apt-get with a bounded wait on the Ubuntu snapshot service, then the live jammy archive.
+# The same file is in natives/mpv-linux and natives/tdlib-linux: keep the two identical (each build
+# context is its own folder).
+#
+# The snapshot service answers 502 or 503 now and then, for single files or for minutes (the
+# beta.4 release, 2026-12-09; desktop check 48534751914 spent its whole 50 minutes there). So:
+# 2 tries on the snapshot, each capped (update 120 s, install 420 s), 10 s apart. If both fail and
+# /etc/apt/sources.list points at the snapshot, say so, point it at archive.ubuntu.com (same
+# series: jammy, jammy-updates, jammy-security, so the glibc 2.35 floor holds), run
+# update again and then the original command. Later calls go straight to the archive.
+# Without the snapshot in sources.list (the first step, which fetches ca-certificates) it is
+# just the 2 tries. Usage: apt-retry update | install -y ...
+cap=420
+[ "$1" = update ] && cap=120
+
+try() {
+  n=1
+  while [ "$n" -le 2 ]; do
+    timeout "$cap" apt-get "$@" && return 0
+    echo "apt-get $1 failed (try $n of 2)" >&2
+    # A capped install can stop dpkg halfway: finish what it unpacked before the next try.
+    dpkg --configure -a >/dev/null 2>&1 || true
+    [ "$n" -lt 2 ] && sleep 10
+    n=$((n + 1))
+  done
+  return 1
+}
+
+try "$@" && exit 0
+grep -q snapshot.ubuntu.com /etc/apt/sources.list 2>/dev/null || exit 1
+
+echo "WARNING: snapshot unavailable, falling back to live jammy archive (archive.ubuntu.com)" >&2
+printf '%s\n' \
+  "deb http://archive.ubuntu.com/ubuntu jammy main universe" \
+  "deb http://archive.ubuntu.com/ubuntu jammy-updates main universe" \
+  "deb http://archive.ubuntu.com/ubuntu jammy-security main universe" \
+  >/etc/apt/sources.list
+rm -rf /var/lib/apt/lists/*
+if [ "$1" != update ]; then
+  cap=120
+  try update || exit 1
+  cap=420
+fi
+try "$@"
