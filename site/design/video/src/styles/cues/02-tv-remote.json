@@ -1,0 +1,252 @@
+{
+ "style": "02-tv-remote",
+ "note": "at = video seconds where the line file starts (from = seconds skipped into it); words are relative to that start",
+ "lines": [
+  {
+   "id": "L01",
+   "role": "founder",
+   "at": 0.05,
+   "file": "L01.wav",
+   "dur": 4.051,
+   "text": "How many clicks from a Telegram chat to the TV? Count with me.",
+   "words": [
+    {
+     "text": "How",
+     "s": 0.08,
+     "e": 0.22
+    },
+    {
+     "text": "many",
+     "s": 0.22,
+     "e": 0.51
+    },
+    {
+     "text": "clicks",
+     "s": 0.51,
+     "e": 0.95
+    },
+    {
+     "text": "from",
+     "s": 0.95,
+     "e": 1.26
+    },
+    {
+     "text": "a",
+     "s": 1.26,
+     "e": 1.31
+    },
+    {
+     "text": "Telegram",
+     "s": 1.31,
+     "e": 1.88
+    },
+    {
+     "text": "chat",
+     "s": 1.88,
+     "e": 2.31
+    },
+    {
+     "text": "to",
+     "s": 2.31,
+     "e": 2.43
+    },
+    {
+     "text": "the",
+     "s": 2.43,
+     "e": 2.72
+    },
+    {
+     "text": "TV?",
+     "s": 2.72,
+     "e": 3.3
+    },
+    {
+     "text": "Count",
+     "s": 3.3,
+     "e": 3.75
+    },
+    {
+     "text": "with",
+     "s": 3.75,
+     "e": 4.3
+    }
+   ]
+  },
+  {
+   "id": "L02a",
+   "role": "founder",
+   "at": 4.3,
+   "file": "L02.wav",
+   "dur": 0.5,
+   "text": "Three",
+   "words": [
+    {
+     "text": "Three",
+     "s": 0.0,
+     "e": 0.44
+    }
+   ]
+  },
+  {
+   "id": "L02b",
+   "role": "founder",
+   "at": 5.48,
+   "file": "L02.wav",
+   "dur": 0.62,
+   "text": "four",
+   "words": [
+    {
+     "text": "four",
+     "s": 0.02,
+     "e": 0.5
+    }
+   ],
+   "from": 0.82
+  },
+  {
+   "id": "L03",
+   "role": "founder",
+   "at": 6.7,
+   "file": "L03.wav",
+   "dur": 3.467,
+   "text": "Five. And it's playing while it's still loading.",
+   "words": [
+    {
+     "text": "Five.",
+     "s": 0.048,
+     "e": 1.048
+    },
+    {
+     "text": "And",
+     "s": 1.048,
+     "e": 1.388
+    },
+    {
+     "text": "it's",
+     "s": 1.388,
+     "e": 1.538
+    },
+    {
+     "text": "playing",
+     "s": 1.538,
+     "e": 2.028
+    },
+    {
+     "text": "while",
+     "s": 2.028,
+     "e": 2.378
+    },
+    {
+     "text": "it's",
+     "s": 2.378,
+     "e": 2.658
+    },
+    {
+     "text": "still",
+     "s": 2.658,
+     "e": 3.008
+    },
+    {
+     "text": "loading.",
+     "s": 3.008,
+     "e": 3.748
+    }
+   ]
+  },
+  {
+   "id": "L04",
+   "role": "founder",
+   "at": 10.45,
+   "file": "L04.wav",
+   "dur": 2.666,
+   "text": "Skip ahead? It just picks up from there.",
+   "words": [
+    {
+     "text": "Skip",
+     "s": 0,
+     "e": 0.337
+    },
+    {
+     "text": "ahead?",
+     "s": 0.337,
+     "e": 1.457
+    },
+    {
+     "text": "It",
+     "s": 1.457,
+     "e": 1.527
+    },
+    {
+     "text": "just",
+     "s": 1.527,
+     "e": 1.807
+    },
+    {
+     "text": "picks",
+     "s": 1.807,
+     "e": 2.187
+    },
+    {
+     "text": "up",
+     "s": 2.187,
+     "e": 2.267
+    },
+    {
+     "text": "from",
+     "s": 2.267,
+     "e": 2.527
+    },
+    {
+     "text": "there.",
+     "s": 2.527,
+     "e": 2.897
+    }
+   ]
+  },
+  {
+   "id": "L05",
+   "role": "founder",
+   "at": 13.35,
+   "file": "L05.wav",
+   "dur": 3.179,
+   "text": "It's TMPlayer. Free, and it's open source.",
+   "words": [
+    {
+     "text": "It's",
+     "s": 0,
+     "e": 0.415
+    },
+    {
+     "text": "TMPlayer.",
+     "s": 0.415,
+     "e": 0.915
+    },
+    {
+     "text": "Free,",
+     "s": 1.415,
+     "e": 2.045
+    },
+    {
+     "text": "and",
+     "s": 2.045,
+     "e": 2.155
+    },
+    {
+     "text": "it's",
+     "s": 2.155,
+     "e": 2.335
+    },
+    {
+     "text": "open",
+     "s": 2.335,
+     "e": 2.515
+    },
+    {
+     "text": "source.",
+     "s": 2.515,
+     "e": 2.935
+    }
+   ]
+  }
+ ]
+}

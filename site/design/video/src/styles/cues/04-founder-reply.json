@@ -1,0 +1,671 @@
+{
+ "style": "04-founder-reply",
+ "note": "at = video seconds where the line file starts (from = seconds skipped into it); words are relative to that start",
+ "lines": [
+  {
+   "id": "L01",
+   "role": "founder",
+   "at": 0.1,
+   "file": "L01.wav",
+   "dur": 5.556,
+   "text": "Someone on GitHub asked me for this. 'Some videos are recorded with incorrect orientation.'",
+   "words": [
+    {
+     "text": "Someone",
+     "s": 0.14,
+     "e": 0.48
+    },
+    {
+     "text": "on",
+     "s": 0.48,
+     "e": 0.61
+    },
+    {
+     "text": "GitHub",
+     "s": 0.61,
+     "e": 1.02
+    },
+    {
+     "text": "asked",
+     "s": 1.02,
+     "e": 1.36
+    },
+    {
+     "text": "me",
+     "s": 1.36,
+     "e": 1.49
+    },
+    {
+     "text": "for",
+     "s": 1.49,
+     "e": 1.68
+    },
+    {
+     "text": "this.",
+     "s": 1.68,
+     "e": 2.36
+    },
+    {
+     "text": "'Some",
+     "s": 2.36,
+     "e": 2.64
+    },
+    {
+     "text": "videos",
+     "s": 2.64,
+     "e": 3.07
+    },
+    {
+     "text": "are",
+     "s": 3.07,
+     "e": 3.28
+    },
+    {
+     "text": "recorded",
+     "s": 3.28,
+     "e": 3.88
+    },
+    {
+     "text": "with",
+     "s": 3.88,
+     "e": 4.18
+    },
+    {
+     "text": "incorrect",
+     "s": 4.18,
+     "e": 4.86
+    },
+    {
+     "text": "orientation.'",
+     "s": 4.86,
+     "e": 5.94
+    }
+   ]
+  },
+  {
+   "id": "L02",
+   "role": "founder",
+   "at": 5.8,
+   "file": "L02.wav",
+   "dur": 4.983,
+   "text": "Yeah. Shot sideways on a phone, stuck sideways on the TV. Fair.",
+   "words": [
+    {
+     "text": "Yeah.",
+     "s": 0.024,
+     "e": 0.634
+    },
+    {
+     "text": "Shot",
+     "s": 0.634,
+     "e": 1.044
+    },
+    {
+     "text": "sideways",
+     "s": 1.044,
+     "e": 1.734
+    },
+    {
+     "text": "on",
+     "s": 1.734,
+     "e": 1.984
+    },
+    {
+     "text": "a",
+     "s": 1.984,
+     "e": 2.024
+    },
+    {
+     "text": "phone,",
+     "s": 2.014,
+     "e": 2.504
+    },
+    {
+     "text": "stuck",
+     "s": 2.504,
+     "e": 2.994
+    },
+    {
+     "text": "sideways",
+     "s": 2.994,
+     "e": 3.774
+    },
+    {
+     "text": "on",
+     "s": 3.774,
+     "e": 3.954
+    },
+    {
+     "text": "the",
+     "s": 3.954,
+     "e": 4.244
+    },
+    {
+     "text": "TV.",
+     "s": 4.244,
+     "e": 4.674
+    },
+    {
+     "text": "Fair.",
+     "s": 4.674,
+     "e": 5.404
+    }
+   ]
+  },
+  {
+   "id": "L03",
+   "role": "founder",
+   "at": 10.95,
+   "file": "L03.wav",
+   "dur": 2.442,
+   "text": "So, More options...",
+   "words": [
+    {
+     "text": "So,",
+     "s": 0.017,
+     "e": 1.427
+    },
+    {
+     "text": "More",
+     "s": 1.427,
+     "e": 1.797
+    },
+    {
+     "text": "options...",
+     "s": 1.797,
+     "e": 2.857
+    }
+   ]
+  },
+  {
+   "id": "L04",
+   "role": "founder",
+   "at": 13.6,
+   "file": "L04.wav",
+   "dur": 4.209,
+   "text": "Rotate picture. A quarter turn at a time, right from the remote.",
+   "words": [
+    {
+     "text": "Rotate",
+     "s": 0.031,
+     "e": 0.721
+    },
+    {
+     "text": "picture.",
+     "s": 0.721,
+     "e": 1.661
+    },
+    {
+     "text": "A",
+     "s": 1.661,
+     "e": 1.811
+    },
+    {
+     "text": "quarter",
+     "s": 1.811,
+     "e": 2.321
+    },
+    {
+     "text": "turn",
+     "s": 2.321,
+     "e": 2.661
+    },
+    {
+     "text": "at",
+     "s": 2.661,
+     "e": 2.911
+    },
+    {
+     "text": "a",
+     "s": 2.911,
+     "e": 3.251
+    },
+    {
+     "text": "time,",
+     "s": 3.251,
+     "e": 3.291
+    },
+    {
+     "text": "right",
+     "s": 3.271,
+     "e": 3.661
+    },
+    {
+     "text": "from",
+     "s": 3.661,
+     "e": 3.881
+    },
+    {
+     "text": "the",
+     "s": 3.881,
+     "e": 4.061
+    },
+    {
+     "text": "remote.",
+     "s": 4.061,
+     "e": 4.141
+    }
+   ]
+  },
+  {
+   "id": "L05",
+   "role": "founder",
+   "at": 18.0,
+   "file": "L05.wav",
+   "dur": 5.159,
+   "text": "It only turns what you see. The file stays as it is, and the next video starts upright.",
+   "words": [
+    {
+     "text": "It",
+     "s": 0.226,
+     "e": 0.376
+    },
+    {
+     "text": "only",
+     "s": 0.376,
+     "e": 0.776
+    },
+    {
+     "text": "turns",
+     "s": 0.776,
+     "e": 1.066
+    },
+    {
+     "text": "what",
+     "s": 1.066,
+     "e": 1.366
+    },
+    {
+     "text": "you",
+     "s": 1.366,
+     "e": 1.606
+    },
+    {
+     "text": "see.",
+     "s": 1.606,
+     "e": 2.086
+    },
+    {
+     "text": "The",
+     "s": 2.086,
+     "e": 2.376
+    },
+    {
+     "text": "file",
+     "s": 2.376,
+     "e": 2.766
+    },
+    {
+     "text": "stays",
+     "s": 2.766,
+     "e": 3.236
+    },
+    {
+     "text": "as",
+     "s": 3.236,
+     "e": 3.626
+    },
+    {
+     "text": "it",
+     "s": 3.626,
+     "e": 3.786
+    },
+    {
+     "text": "is,",
+     "s": 3.786,
+     "e": 3.846
+    },
+    {
+     "text": "and",
+     "s": 3.846,
+     "e": 3.996
+    },
+    {
+     "text": "the",
+     "s": 3.996,
+     "e": 4.176
+    },
+    {
+     "text": "next",
+     "s": 4.176,
+     "e": 4.356
+    },
+    {
+     "text": "video",
+     "s": 4.356,
+     "e": 4.616
+    },
+    {
+     "text": "starts",
+     "s": 4.616,
+     "e": 4.926
+    },
+    {
+     "text": "upright.",
+     "s": 4.926,
+     "e": 5.486
+    }
+   ]
+  },
+  {
+   "id": "L06",
+   "role": "founder",
+   "at": 23.35,
+   "file": "L06.wav",
+   "dur": 7.12,
+   "text": "It doesn't work on HDR videos or with the VLC engine, and the app tells you that instead of just failing.",
+   "words": [
+    {
+     "text": "It",
+     "s": 0.019,
+     "e": 0.229
+    },
+    {
+     "text": "doesn't",
+     "s": 0.229,
+     "e": 0.849
+    },
+    {
+     "text": "work",
+     "s": 0.849,
+     "e": 1.219
+    },
+    {
+     "text": "on",
+     "s": 1.219,
+     "e": 1.419
+    },
+    {
+     "text": "HDR",
+     "s": 1.419,
+     "e": 1.679
+    },
+    {
+     "text": "videos",
+     "s": 1.679,
+     "e": 2.309
+    },
+    {
+     "text": "or",
+     "s": 2.309,
+     "e": 2.529
+    },
+    {
+     "text": "with",
+     "s": 2.529,
+     "e": 3.029
+    },
+    {
+     "text": "the",
+     "s": 3.029,
+     "e": 3.109
+    },
+    {
+     "text": "VLC",
+     "s": 3.149,
+     "e": 3.519
+    },
+    {
+     "text": "engine,",
+     "s": 3.519,
+     "e": 4.299
+    },
+    {
+     "text": "and",
+     "s": 4.319,
+     "e": 4.559
+    },
+    {
+     "text": "the",
+     "s": 4.559,
+     "e": 4.759
+    },
+    {
+     "text": "app",
+     "s": 4.759,
+     "e": 4.989
+    },
+    {
+     "text": "tells",
+     "s": 4.989,
+     "e": 5.379
+    },
+    {
+     "text": "you",
+     "s": 5.379,
+     "e": 5.809
+    },
+    {
+     "text": "that",
+     "s": 5.809,
+     "e": 5.929
+    },
+    {
+     "text": "instead",
+     "s": 5.929,
+     "e": 6.539
+    },
+    {
+     "text": "of",
+     "s": 6.539,
+     "e": 6.729
+    },
+    {
+     "text": "just",
+     "s": 6.729,
+     "e": 6.919
+    },
+    {
+     "text": "failing.",
+     "s": 6.919,
+     "e": 7.519
+    }
+   ]
+  },
+  {
+   "id": "L07",
+   "role": "founder",
+   "at": 30.65,
+   "file": "L07.wav",
+   "dur": 5.489,
+   "text": "It shipped in one point twenty-nine. It's just me building this, in my free time.",
+   "words": [
+    {
+     "text": "It",
+     "s": 0,
+     "e": 0.359
+    },
+    {
+     "text": "shipped",
+     "s": 0.359,
+     "e": 0.879
+    },
+    {
+     "text": "in",
+     "s": 0.879,
+     "e": 1.069
+    },
+    {
+     "text": "one",
+     "s": 1.069,
+     "e": 1.447
+    },
+    {
+     "text": "point",
+     "s": 1.447,
+     "e": 1.824
+    },
+    {
+     "text": "twenty-nine.",
+     "s": 1.824,
+     "e": 2.202
+    },
+    {
+     "text": "It's",
+     "s": 2.579,
+     "e": 2.969
+    },
+    {
+     "text": "just",
+     "s": 2.969,
+     "e": 3.369
+    },
+    {
+     "text": "me",
+     "s": 3.369,
+     "e": 3.569
+    },
+    {
+     "text": "building",
+     "s": 3.569,
+     "e": 4.459
+    },
+    {
+     "text": "this,",
+     "s": 4.459,
+     "e": 4.789
+    },
+    {
+     "text": "in",
+     "s": 4.789,
+     "e": 4.909
+    },
+    {
+     "text": "my",
+     "s": 4.909,
+     "e": 5.039
+    },
+    {
+     "text": "free",
+     "s": 5.039,
+     "e": 5.319
+    },
+    {
+     "text": "time.",
+     "s": 5.319,
+     "e": 5.819
+    }
+   ]
+  },
+  {
+   "id": "L08",
+   "role": "founder",
+   "at": 36.3,
+   "file": "L08.wav",
+   "dur": 4.481,
+   "text": "So if something on your TV bugs you, open an issue. I do read them.",
+   "words": [
+    {
+     "text": "So",
+     "s": 0.069,
+     "e": 0.259
+    },
+    {
+     "text": "if",
+     "s": 0.259,
+     "e": 0.409
+    },
+    {
+     "text": "something",
+     "s": 0.409,
+     "e": 1.209
+    },
+    {
+     "text": "on",
+     "s": 1.209,
+     "e": 1.379
+    },
+    {
+     "text": "your",
+     "s": 1.379,
+     "e": 1.729
+    },
+    {
+     "text": "TV",
+     "s": 1.729,
+     "e": 1.899
+    },
+    {
+     "text": "bugs",
+     "s": 1.899,
+     "e": 2.259
+    },
+    {
+     "text": "you,",
+     "s": 2.259,
+     "e": 2.749
+    },
+    {
+     "text": "open",
+     "s": 2.749,
+     "e": 3.039
+    },
+    {
+     "text": "an",
+     "s": 3.039,
+     "e": 3.179
+    },
+    {
+     "text": "issue.",
+     "s": 3.179,
+     "e": 3.789
+    },
+    {
+     "text": "I",
+     "s": 3.789,
+     "e": 3.859
+    },
+    {
+     "text": "do",
+     "s": 3.859,
+     "e": 4.009
+    },
+    {
+     "text": "read",
+     "s": 4.009,
+     "e": 4.319
+    },
+    {
+     "text": "them.",
+     "s": 4.319,
+     "e": 4.889
+    }
+   ]
+  },
+  {
+   "id": "L09",
+   "role": "founder",
+   "at": 40.95,
+   "file": "L09.wav",
+   "dur": 1.506,
+   "text": "Next reply might be yours.",
+   "words": [
+    {
+     "text": "Next",
+     "s": 0.017,
+     "e": 0.297
+    },
+    {
+     "text": "reply",
+     "s": 0.297,
+     "e": 0.617
+    },
+    {
+     "text": "might",
+     "s": 0.617,
+     "e": 0.947
+    },
+    {
+     "text": "be",
+     "s": 0.947,
+     "e": 1.077
+    },
+    {
+     "text": "yours.",
+     "s": 1.077,
+     "e": 1.637
+    }
+   ]
+  }
+ ]
+}

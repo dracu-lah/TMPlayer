@@ -1,0 +1,78 @@
+{
+ "style": "01-sheru-boss",
+ "note": "at = video seconds where the line file starts; boss lines are boss2 (CHARACTER.md), rivals G3. LAUGH cut to 3.0 s",
+ "lines": [
+  {
+   "id": "L01",
+   "role": "boss",
+   "at": 0.25,
+   "file": "boss2/L01.wav",
+   "dur": 2.525,
+   "text": "ലേലം തുടങ്ങിക്കോ.",
+   "gloss": "Go on, start the auction."
+  },
+  {
+   "id": "L02",
+   "role": "rival",
+   "at": 3.35,
+   "file": "L02.wav",
+   "dur": 1.717,
+   "text": "ഞാൻ പത്ത് ജിബി ഡൗൺലോഡ് ചെയ്യാം!",
+   "gloss": "I'll download ten GB!"
+  },
+  {
+   "id": "L03",
+   "role": "rival",
+   "at": 5.15,
+   "file": "L03.wav",
+   "dur": 1.112,
+   "text": "ഞാൻ പെൻഡ്രൈവിൽ കോപ്പി ചെയ്ത് തരാം!",
+   "gloss": "I'll copy it to a pendrive for you!"
+  },
+  {
+   "id": "L04",
+   "role": "boss",
+   "at": 6.35,
+   "file": "boss2/L04.wav",
+   "dur": 2.22,
+   "text": "ഹഹ്. ഡൗൺലോഡോ?",
+   "gloss": "Heh. Download?"
+  },
+  {
+   "id": "LAUGH",
+   "role": "boss",
+   "at": 9.4,
+   "file": "boss2/LAUGH.wav",
+   "dur": 3.0,
+   "text": "",
+   "gloss": "(laughs)"
+  },
+  {
+   "id": "L05",
+   "role": "boss",
+   "at": 12.3,
+   "file": "boss2/L05.wav",
+   "dur": 3.971,
+   "text": "ചാറ്റിൽ ഉള്ളത് നേരെ ടിവിയിൽ.",
+   "gloss": "What's in the chat (...) goes straight to the TV."
+  },
+  {
+   "id": "L06",
+   "role": "boss",
+   "at": 19.0,
+   "file": "boss2/L06.wav",
+   "dur": 1.878,
+   "text": "ലേലം ഉറപ്പിച്ചു.",
+   "gloss": "Sold. (The auction's settled.)"
+  },
+  {
+   "id": "L07",
+   "role": "boss",
+   "at": 21.0,
+   "file": "boss2/L07.wav",
+   "dur": 5.39,
+   "text": "ലിങ്ക് വേണോ? കമന്റ് ചെയ്യ്: TMPLAYER.",
+   "gloss": "Want the link? Comment TMPLAYER."
+  }
+ ]
+}

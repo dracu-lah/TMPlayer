@@ -1,0 +1,114 @@
+{
+ "style": "03-family-skit",
+ "note": "at = video seconds where the line file starts (from = seconds skipped into it); words are relative to that start",
+ "lines": [
+  {
+   "id": "L01",
+   "role": "amma",
+   "at": 0.1,
+   "file": "L01.wav",
+   "dur": 2.247,
+   "text": "ഡാ! കല്യാണ വീഡിയോ വന്നോ?",
+   "gloss": "Hey! Did the wedding video come?"
+  },
+  {
+   "id": "L02",
+   "role": "you",
+   "at": 2.45,
+   "file": "L02.wav",
+   "dur": 1.981,
+   "text": "ആ, ഗ്രൂപ്പിൽ ഇട്ടിട്ടുണ്ട്.",
+   "gloss": "Yeah, it's in the group."
+  },
+  {
+   "id": "L03",
+   "role": "achan",
+   "at": 4.05,
+   "file": "L03.wav",
+   "dur": 2.755,
+   "text": "ഇത്ര ചെറുതിൽ എങ്ങനെ കാണാനാ?",
+   "gloss": "How's anyone meant to see it this small?"
+  },
+  {
+   "id": "L04",
+   "role": "amma",
+   "at": 6.95,
+   "file": "L04.wav",
+   "dur": 1.754,
+   "text": "ആ വലിയ ടിവിയിൽ ഇടെടാ.",
+   "gloss": "Put it on the big TV, da."
+  },
+  {
+   "id": "L05",
+   "role": "you",
+   "at": 8.8,
+   "file": "L05.wav",
+   "dur": 3.77,
+   "text": "ലാപ്ടോപ്പിൽ ഡൗൺലോഡ് ചെയ്ത് HDMI കുത്തി...",
+   "gloss": "Download it on the laptop, plug in the HDMI..."
+  },
+  {
+   "id": "L06",
+   "role": "amma",
+   "at": 12.35,
+   "file": "L06.wav",
+   "dur": 1.924,
+   "text": "അതിന് ഒരു മണിക്കൂർ എടുക്കും.",
+   "gloss": "That'll take an hour."
+  },
+  {
+   "id": "L07",
+   "role": "amma",
+   "at": 14.35,
+   "file": "L07.wav",
+   "dur": 1.478,
+   "text": "ഇങ്ങ് താ ഞാൻ ഇടാം.",
+   "gloss": "Give it here, I'll put it on."
+  },
+  {
+   "id": "L08",
+   "role": "amma",
+   "at": 18.0,
+   "file": "L08.wav",
+   "dur": 0.775,
+   "text": "ആഹാ!",
+   "gloss": "Aha!"
+  },
+  {
+   "id": "L09",
+   "role": "amma",
+   "at": 18.95,
+   "file": "L09.wav",
+   "dur": 2.482,
+   "text": "താലികെട്ട് എവിടെ... ആ, ഇവിടെ.",
+   "gloss": "Where's the thali tying... ah, here."
+  },
+  {
+   "id": "L10",
+   "role": "achan",
+   "at": 21.75,
+   "file": "L10.wav",
+   "dur": 2.447,
+   "text": "ഇതെങ്ങനെ ഇത്ര പെട്ടെന്ന്?",
+   "gloss": "How's it this quick?"
+  },
+  {
+   "id": "L11",
+   "role": "amma",
+   "at": 24.35,
+   "file": "L11.wav",
+   "dur": 4.082,
+   "text": "ടെലിഗ്രാമിലെ വീഡിയോ ഇതിൽ നേരെ വരും. ടി എം പ്ലെയർ.",
+   "gloss": "Telegram videos come straight on here. TMPlayer."
+  },
+  {
+   "id": "L12",
+   "role": "achan",
+   "at": 29.1,
+   "file": "L12.wav",
+   "dur": 3.705,
+   "text": "അപ്പൊ നീ ഇത്രേം കാലം എന്താ ചെയ്തേ?",
+   "gloss": "So what have you been doing all these years?"
+  }
+ ]
+}

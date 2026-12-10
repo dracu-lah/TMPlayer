@@ -61,7 +61,7 @@ Licence checked on https://mixkit.co/license/#musicFree on 2026-12-10: commercia
 
 | File | Track | Author | Source |
 | --- | --- | --- | --- |
-| `public/audio/music-styles/01-sheru-boss.mp3` | Arab Nights (alternates: Trap Hamza 267, Thunder 318) | Arulo | https://mixkit.co/free-stock-music/arab-nights-460/ |
+| `public/audio/music-styles/01-sheru-boss.mp3` | Thunder (318, hip hop; G4 replaced Arab Nights 460, which read as a parody of the setting; the drop is at 20.155 s in the file) | Arulo | https://assets.mixkit.co/music/318/318.mp3 |
 | `public/audio/music-styles/02-tv-remote.mp3` | Sweet September (lo-fi hip-hop; alternate Smooth Grooves 101) | Arulo | https://mixkit.co/free-stock-music/sweet-september-282/ |
 | `public/audio/music-styles/03-family-skit.mp3` | India (alternate Wedding Song 03, 389) | Arulo | https://mixkit.co/free-stock-music/india-205/ |
 | `public/audio/music-styles/04-founder-reply.mp3` | Sleepy Cat (lo-fi) | Alejandro Magaña (A. M.) | https://mixkit.co/free-stock-music/sleepy-cat-135/ |
@@ -78,6 +78,23 @@ Licence page https://mixkit.co/license/#sfxFree (checked 2026-12-10, only the re
 - room tone: room-tone-loop (3199), room-tone-cinematic (3080)
 - whoosh: whoosh-air (1489), whoosh-fast-transition (1492), whoosh-fast (1490)
 - other: typing-laptop-keyboard (2531), metal-plate-drop (3158)
+
+## Style videos (G4, 2026-12-10): fonts and pictures
+
+Fonts in `public/fonts/`, all SIL Open Font License 1.1, licence texts in `public/fonts/licenses/`:
+
+| File | Font | Source |
+| --- | --- | --- |
+| `AnekMalayalam.ttf` | Anek Malayalam (variable: width, weight) | https://github.com/google/fonts/tree/main/ofl/anekmalayalam |
+| `AnekLatin.ttf` | Anek Latin (variable) | https://github.com/google/fonts/tree/main/ofl/aneklatin |
+| `Cinzel.ttf` | Cinzel (variable weight) | https://github.com/google/fonts/tree/main/ofl/cinzel |
+| `TikTokSans.ttf` | TikTok Sans (variable) | https://github.com/google/fonts/tree/main/ofl/tiktoksans |
+| `MonaSans.ttf` | Mona Sans (variable: width, weight) | https://github.com/google/fonts/tree/main/ofl/monasans |
+| `MonaspaceNeon.ttf` | Monaspace Neon (variable) | https://github.com/githubnext/monaspace |
+
+Pictures: `public/assets/footage/04-founder-reply/issue34.png` is a screenshot of TMPlayer's own
+GitHub issue #34 (`tools/styles/issue_shot.py`), with the requester's name and avatar blurred. The
+phone chat in 03 is drawn in code (`src/styles/PhoneChat.tsx`), not a real app.
 
 ## Lion boss character, video 01 (2026-12-10)
 
