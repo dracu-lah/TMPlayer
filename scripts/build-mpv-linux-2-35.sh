@@ -123,16 +123,46 @@ mkdir -p "$cache" "$out"
 cache=$(cd "$cache" && pwd)
 out=$(cd "$out" && pwd)
 
+# Where else a file can come from. The snapshot service answered 503 for hours on 2026-12-09 and
+# 2026-12-10 (release run 48403540151), so an Ubuntu file is also tried from the archive's pool and
+# from Launchpad, which keeps every source file Ubuntu published. The SHA-256 above decides, so a
+# mirror can only hand over the same bytes. Once the snapshot has failed a file, the rest of the
+# Ubuntu files try it last, so a service that is down costs one wait and not one per file.
+snapshot_down=false
+mirrors() {
+  local url="$1" file="$2" path
+  case "$url" in
+    "$ubuntu"/* | "$ubuntu2"/*)
+      path="${url#"$ubuntu"/}"
+      path="${path#"$ubuntu2"/}"
+      $snapshot_down || echo "$url"
+      echo "https://archive.ubuntu.com/ubuntu/$path"
+      echo "https://launchpad.net/ubuntu/+archive/primary/+files/$file"
+      if $snapshot_down; then echo "$url"; fi
+      ;;
+    *) echo "$url" ;;
+  esac
+}
+
+have() { [ -f "$cache/$2" ] && echo "$1  $cache/$2" | sha256sum --check --status; }
+
 while read -r sum file url; do
   [ -n "$sum" ] || continue
-  if [ ! -f "$cache/$file" ] || ! echo "$sum  $cache/$file" | sha256sum --check --status; then
-    echo "fetching $file"
-    curl --fail --silent --show-error --location --retry 3 --max-time 1800 \
-      -o "$cache/$file.part" "$url"
-    mv "$cache/$file.part" "$cache/$file"
+  if ! have "$sum" "$file"; then
+    while read -r from; do
+      echo "fetching $file from $from"
+      if curl --fail --silent --show-error --location --retry 2 --retry-delay 5 --retry-all-errors \
+        --connect-timeout 30 --max-time 1800 -o "$cache/$file.part" "$from" &&
+        mv "$cache/$file.part" "$cache/$file" && have "$sum" "$file"; then
+        break
+      fi
+      echo "  not from there (failed or a different SHA-256)" >&2
+      rm -f "$cache/$file.part" "$cache/$file"
+      case "$from" in https://snapshot.ubuntu.com/*) snapshot_down=true ;; esac
+    done < <(mirrors "$url" "$file")
   fi
-  if ! echo "$sum  $cache/$file" | sha256sum --check --status; then
-    echo "SHA-256 mismatch for $file from $url" >&2
+  if ! have "$sum" "$file"; then
+    echo "no source gave $file with SHA-256 $sum" >&2
     exit 1
   fi
 done < <(manifest)

@@ -5,8 +5,9 @@ description: >
   natives/linux-2-35/PINS.txt and sets TMPLAYER_LINUX_NATIVES for the steps after it, which is what
   desktop/build.gradle.kts reads. Call it before the desktop-linux action (desktop-check.yml and release.yml).
   The build runs scripts/build-tdlib-linux.sh and scripts/build-mpv-linux-2-35.sh, which use podman
-  and an Ubuntu 22.04 image pinned by digest. The cache is keyed by the recipe (natives/ and the
-  two scripts), so a cold build (about 20 minutes on a 4 core runner) happens only when that changes.
+  and an Ubuntu 22.04 image pinned by digest. TDLib and libmpv are cached apart, each keyed by its
+  own recipe (its natives/ folder and its script), so a cold build (about 20 minutes for TDLib on a
+  4 core runner) happens only when that recipe changes.
 
 inputs:
   jobs:
@@ -27,19 +28,27 @@ runs:
       shell: bash
       run: echo "dir=$HOME/.cache/tmplayer-natives" >> "$GITHUB_OUTPUT"
 
-    # PINS.txt is left out of the key on purpose: a hash edited without a recipe change must fail
-    # the check below, not rebuild.
-    - name: Restore the natives
-      id: cache
-      uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+    # Two caches, each keyed by its own recipe and saved as soon as its build passes: a run that
+    # builds TDLib (about 20 minutes) and then fails on libmpv's downloads keeps TDLib for the next
+    # run, which used to start from nothing (release run 48403540151, 2026-12-10). PINS.txt is left
+    # out of the keys on purpose: a hash edited without a recipe change must fail the check below,
+    # not rebuild.
+    - name: Restore TDLib
+      id: tdlib
+      uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
       with:
-        path: |
-          ~/.cache/tmplayer-natives/tdlib/libtdjsonjava.so
-          ~/.cache/tmplayer-natives/mpv/lib*
-        key: linux-natives-2-35-${{ runner.os }}-${{ hashFiles('natives/**', '!natives/linux-2-35/**', 'scripts/build-tdlib-linux.sh', 'scripts/build-mpv-linux-2-35.sh') }}
+        path: ~/.cache/tmplayer-natives/tdlib/libtdjsonjava.so
+        key: linux-natives-2-35-tdlib-${{ runner.os }}-${{ hashFiles('natives/tdlib-linux/**', 'scripts/build-tdlib-linux.sh') }}
+
+    - name: Restore libmpv
+      id: mpv
+      uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+      with:
+        path: ~/.cache/tmplayer-natives/mpv/lib*
+        key: linux-natives-2-35-mpv-${{ runner.os }}-${{ hashFiles('natives/mpv-linux/**', 'scripts/build-mpv-linux-2-35.sh') }}
 
     - name: Make sure podman is there
-      if: steps.cache.outputs.cache-hit != 'true'
+      if: steps.tdlib.outputs.cache-hit != 'true' || steps.mpv.outputs.cache-hit != 'true'
       shell: bash
       run: |
         # GitHub's Ubuntu images carry it; the install is for a runner image that does not.
@@ -47,18 +56,32 @@ runs:
         podman --version
 
     - name: Build TDLib for glibc 2.35
-      if: steps.cache.outputs.cache-hit != 'true'
+      if: steps.tdlib.outputs.cache-hit != 'true'
       shell: bash
       env:
         JOBS: ${{ inputs.jobs }}
       run: scripts/build-tdlib-linux.sh --no-smoke
 
+    - name: Save TDLib
+      if: steps.tdlib.outputs.cache-hit != 'true'
+      uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+      with:
+        path: ~/.cache/tmplayer-natives/tdlib/libtdjsonjava.so
+        key: ${{ steps.tdlib.outputs.cache-primary-key }}
+
     - name: Build libmpv and its libraries for glibc 2.35
-      if: steps.cache.outputs.cache-hit != 'true'
+      if: steps.mpv.outputs.cache-hit != 'true'
       shell: bash
       env:
         JOBS: ${{ inputs.jobs }}
       run: scripts/build-mpv-linux-2-35.sh
+
+    - name: Save libmpv
+      if: steps.mpv.outputs.cache-hit != 'true'
+      uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+      with:
+        path: ~/.cache/tmplayer-natives/mpv/lib*
+        key: ${{ steps.mpv.outputs.cache-primary-key }}
 
     # The same check Gradle makes when it swaps the files into the jars, here first so a stale pin
     # fails in a step that names it. After a rebuild it also proves the build is byte for byte the

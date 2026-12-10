@@ -42,6 +42,8 @@ natives/mpv-linux/smoke-test.sh            # swapped runtime in a plain ubuntu:2
 
 The libraries, `SHA256SUMS` and `BUILDINFO` (compiler, glibc and every package of the build image)
 go to `~/.cache/tmplayer-natives/mpv/`; downloads stay in `~/.cache/tmplayer-natives/mpv-downloads/`.
+An Ubuntu source the snapshot service will not hand over is fetched from the archive's pool or
+Launchpad instead; every file is checked against its SHA-256 in the script whatever its source.
 No binary is committed. `JOBS` caps the parallel jobs (default 6). Two runs give byte identical
 libraries (checked 2026-11-18).
 
