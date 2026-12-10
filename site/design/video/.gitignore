@@ -15,3 +15,5 @@ public/assets/footage/**
 public/audio/vo-user/**
 !public/audio/vo-user/**/
 !public/audio/vo-user/**/.gitkeep
+public/assets/sfx-styles
+!public/assets/footage/GENERATED.md

@@ -46,3 +46,35 @@ Packs: Interface Sounds (https://kenney.nl/assets/interface-sounds), UI Audio (h
 - Clay art `public/assets/art/A*.png`: the project's own post art from `site/design/social/`, copied unchanged.
 - Captures: stills from the project's own screenshots (`site/public/screenshots/`, `design/tv-signin/`) and screenshots of https://tmplayer.org/ and https://github.com/dracu-lah/TMPlayer taken 2026-12-10 (signed out).
 - Fonts and the logo come from their own folders (see `public/fonts`, `site/design/logos`).
+
+## Styles set (G2, 2026-12-10): generated footage, music, SFX
+
+All media below is gitignored (`public/assets/footage/**`, `public/audio/*`, `public/assets/sfx-styles`); re-download or regenerate from this list.
+
+### Generated footage
+
+Google Gemini API, model `gemini-omni-1.2-flash`, Interactions API (`POST /v1beta/interactions`, `response_format` video, 9:16, 1080p, 6 s). 19 shots, 2 takes each, the better take kept as `public/assets/footage/<style>/gen-<shot>.mp4`. Details, prompts and issues: `public/assets/footage/GENERATED.md`. Carries Google's SynthID mark; disclose "AI generated" where a platform asks.
+
+### Music (Mixkit Stock Music Free License)
+
+Licence checked on https://mixkit.co/license/#musicFree on 2026-12-10: commercial and non-commercial use, social media video posts, YouTube (claims go to team@mixkit.co), online ads allowed; not allowed in CDs, DVDs, TV or radio broadcast, video games; no remixing into a music-only track, no claiming as own. No login, no attribution needed. Files are the site's 256 kbps preview mp3s (the download endpoint answers 403 without a session). Picked from titles and tags, not yet auditioned by ear: the user should listen, alternates in brackets.
+
+| File | Track | Author | Source |
+| --- | --- | --- | --- |
+| `public/audio/music-styles/01-sheru-boss.mp3` | Arab Nights (alternates: Trap Hamza 267, Thunder 318) | Arulo | https://mixkit.co/free-stock-music/arab-nights-460/ |
+| `public/audio/music-styles/02-tv-remote.mp3` | Sweet September (lo-fi hip-hop; alternate Smooth Grooves 101) | Arulo | https://mixkit.co/free-stock-music/sweet-september-282/ |
+| `public/audio/music-styles/03-family-skit.mp3` | India (alternate Wedding Song 03, 389) | Arulo | https://mixkit.co/free-stock-music/india-205/ |
+| `public/audio/music-styles/04-founder-reply.mp3` | Sleepy Cat (lo-fi) | Alejandro Magaña (A. M.) | https://mixkit.co/free-stock-music/sleepy-cat-135/ |
+
+### SFX (Mixkit Sound Effects Free License)
+
+Licence page https://mixkit.co/license/#sfxFree (checked 2026-12-10, only the restrictions paragraph could be read: do not redistribute an item on its own, as stock, in a tool or template, or with source files; do not claim as own or register on a rights service; commercial use in videos is the licence's purpose). Not committed. Files `public/assets/sfx-styles/<name>.mp3` from `https://assets.mixkit.co/active_storage/sfx/<id>/<id>-preview.mp3`; Mixkit item id in brackets, author is Mixkit (item pages list none).
+
+- remote and clicks: remote-drop-click (3088), switch-click (2582), metal-button-push (1830), light-switch (2579)
+- gavel and table slam stand ins (no gavel on Mixkit): wood-hard-hit-slam (2182), drum-deep-impact (563), short-bass-hit (2299), big-cinematic-impact (788), whoosh-deep-impact (1143)
+- crowd: restaurant-crowd-murmur (444), big-crowd-talking-loop (364), crowd-cheering-victory (462), crowd-laugh (424)
+- kitchen: gas-stove-hum-kitchen (1831), kettle-boiling-steam (1817, stands in for the pressure cooker), extractor-fan-kitchen (1833), frying-pan-kitchen (123)
+- fan hum stand ins: low-electricity-hum-fan-standin (2132), refrigerator-hum-fan-standin (1837)
+- room tone: room-tone-loop (3199), room-tone-cinematic (3080)
+- whoosh: whoosh-air (1489), whoosh-fast-transition (1492), whoosh-fast (1490)
+- other: typing-laptop-keyboard (2531), metal-plate-drop (3158)
