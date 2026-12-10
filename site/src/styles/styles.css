@@ -5852,6 +5852,13 @@ a.card:active { opacity: 1; }
    Fixes from the page-by-page review after the refresh (design/guides-2026-12-10/REVIEW.md).
    Each rule restyles a shared part, so every page that uses it changes together. */
 
+/* Policy pages and the 404: the page h1 of the scale, not the hero's display size, and sections as
+   filled cards (tone, no outline). */
+.policy-wrap > h1, .notfound .policy-wrap > h1 { font-size: clamp(2.25rem, 5vw, 3.55rem); font-weight: 540; line-height: 1.1; letter-spacing: -0.02em; }
+.policy-wrap section { border: 0; }
+/* The eyebrow pill above those h1s: the small label of the scale (12/16), not 11.5 px. */
+.eyebrow:not(.notfound-code) { font-size: 0.75rem; line-height: 1rem; }
+
 /* Article pages: the section after a call-to-action card keeps a section's gap, so its h2 does not
    sit on the card. */
 .cta-card + .art-section { margin-top: clamp(40px, 5vw, 64px); }
