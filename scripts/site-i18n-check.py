@@ -52,6 +52,10 @@ UNUSED_OK |= {"home.bmc_pop_title", "home.bmc_pop_line", "home.bmc_pop_note", "h
 # from en.json and every catalog at the next sync, then these lines.
 UNUSED_OK |= {"home.bmc_card_coffee", "home.bmc_card_line", "home.bmc_card_title", "home.bmc_card_upi",
               "home.bmc_hide", "home.come_and_talk", "home.support_line", "home.support_no_ads"}
+# The info button's label on the large offer (SponsorOffer), whose last user was the release page
+# until it took the slim card (page review, 2026-12-10). Drop it from en.json and every catalog at
+# the next sync, then this line.
+UNUSED_OK |= {"home.support_why"}
 # The "no iPhone app" lines, replaced when the iPhone and iPad app (apple-v releases) reached the
 # site on 2026-12-07 (ld.yes_windows_10_and_3710, desktop.iphone_own_app, js.os_note_ios). The
 # catalogs still hold them; drop them from en.json and every catalog at the next sync, then this line.
