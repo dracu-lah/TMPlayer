@@ -5852,6 +5852,14 @@ a.card:active { opacity: 1; }
    Fixes from the page-by-page review after the refresh (design/guides-2026-12-10/REVIEW.md).
    Each rule restyles a shared part, so every page that uses it changes together. */
 
+/* Two plain bands in a row keep one band's gap between them, not two (STYLE.md: bands 96 to 128
+   apart on a desktop, 64 on a phone); so does the closing sponsor band after a plain one. A tonal
+   panel keeps its own padding. The home page spaces its own bands. */
+main:not(:has(.hero)) > .band:not(.band-tonal):not(.band-ask) + .band:not(.band-tonal) { padding-top: 0; }
+
+/* Menus: M3 menus are a tonal surface on the one shadow level, never a border plus a shadow. */
+.lang-picker-menu, .nav-more-panel { border: 0; background: var(--surface-container); box-shadow: var(--shadow-2); }
+
 /* Policy pages and the 404: the page h1 of the scale, not the hero's display size, and sections as
    filled cards (tone, no outline). */
 .policy-wrap > h1, .notfound .policy-wrap > h1 { font-size: clamp(2.25rem, 5vw, 3.55rem); font-weight: 540; line-height: 1.1; letter-spacing: -0.02em; }
