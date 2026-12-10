@@ -5638,7 +5638,9 @@ a.card:active { opacity: 1; }
 .art-by::before { content: ""; display: inline-block; width: 4px; height: 4px; margin-inline-end: 14px; vertical-align: middle; border-radius: 50%; background: currentColor; opacity: 0.5; }
 @media (max-width: 479px) { .art-meta { flex-direction: column; align-items: flex-start; } .art-by::before { display: none; } }
 
-.art-layout { display: grid; gap: 32px; padding-bottom: clamp(48px, 6vw, 96px); }
+/* One column under 1100 px, held to the viewport: a wide table scrolls in its own box instead of
+   widening the column (an auto track grows to the table's min-width). */
+.art-layout { display: grid; grid-template-columns: minmax(0, 1fr); gap: 32px; padding-bottom: clamp(48px, 6vw, 96px); }
 @media (min-width: 1100px) {
   .art-layout { grid-template-columns: 240px minmax(0, 1fr); gap: 64px; align-items: start; }
   .toc { position: sticky; top: 96px; }
@@ -5844,3 +5846,12 @@ a.card:active { opacity: 1; }
 @media (min-width: 700px) { .footer-cols-6 { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
 @media (min-width: 1200px) { .footer-cols-6 { grid-template-columns: repeat(6, minmax(0, 1fr)); } }
 @media (min-width: 1200px) { .footer-top:has(.footer-cols-6) { grid-template-columns: minmax(0, 0.7fr) minmax(0, 3.6fr); } }
+
+/* ---------- Page review (2026-12-10) ----------
+
+   Fixes from the page-by-page review after the refresh (design/guides-2026-12-10/REVIEW.md).
+   Each rule restyles a shared part, so every page that uses it changes together. */
+
+/* Article pages: the section after a call-to-action card keeps a section's gap, so its h2 does not
+   sit on the card. */
+.cta-card + .art-section { margin-top: clamp(40px, 5vw, 64px); }
