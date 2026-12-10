@@ -772,7 +772,7 @@ private class PlayerSession(
                         fileName = opened.fileName.ifBlank { opened.title },
                         sizeBytes = opened.sizeBytes,
                         caption = opened.caption.ifBlank { null },
-                        languages = OnlineSubtitles.languagesFor(null),
+                        languages = OnlineSubtitles.languagesFor(null, settingsSubtitleLanguages()),
                     )
                     found = online.restorePick(keys, target, allowDownload = true)
                 }
@@ -1874,6 +1874,10 @@ private class PlayerSession(
         showFlash(Flash.Kind.Text, "${TouchPrefs.holdLabel(rail.speed)}  \u25B6\u25B6")
     }
 
+    /** The Subtitle languages from Settings, in order, for the online and chat subtitle searches. */
+    suspend fun settingsSubtitleLanguages(): List<String> =
+        runCatching { settings.trackPreferencesNow().subtitleLanguages }.getOrDefault(emptyList())
+
     suspend fun onlineTarget(): SubtitleTarget {
         // The details' ids let MSone be searched exactly; a slow lookup only leaves the title.
         val ids = kotlinx.coroutines.withTimeoutOrNull(3_000) {
@@ -1884,7 +1888,7 @@ private class PlayerSession(
             sizeBytes = item.sizeBytes,
             hash = current.onlineHash(),
             caption = item.caption.ifBlank { null },
-            languages = OnlineSubtitles.languagesFor(null),
+            languages = OnlineSubtitles.languagesFor(null, settingsSubtitleLanguages()),
             imdb = ids.imdb,
             tmdb = ids.tmdb,
             durationMs = engine.state.value.durationMs.takeIf { it > 0 },
@@ -2619,7 +2623,7 @@ private fun PlayerSession.Gather() {
         chatHits = try {
             (com.tmplayer.data.ChatSubtitleFinder.shared.find(
                 here.chatId, here.messageId, here.fileName.ifBlank { here.title }, here.caption,
-                OnlineSubtitles.languagesFor(null),
+                OnlineSubtitles.languagesFor(null, settingsSubtitleLanguages()),
             ) as? com.tmplayer.data.ChatSubtitleFound.Hits)?.hits.orEmpty()
         } catch (e: kotlin.coroutines.cancellation.CancellationException) {
             throw e

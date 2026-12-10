@@ -947,11 +947,15 @@ class OnlineSubtitles(
             Translator.messages.formatter.trackLanguage(code) ?: code.ifBlank { L.onlineUnknownLanguage }
 
         /**
-         * The languages to search in, best first: the one the viewer last chose subtitles in, then
-         * the UI language, then English.
+         * The languages to search in, best first: the one the viewer last chose subtitles in, the
+         * Subtitle languages from Settings in their order, the UI language, then English. At most
+         * [MAX_LANGUAGES], two letter codes, never twice.
          */
-        fun languagesFor(preferred: String?): List<String> =
-            listOfNotNull(preferred, Translator.messages.tag, "en").mapNotNull(::iso1).distinct()
+        fun languagesFor(preferred: String?, settings: List<String> = emptyList()): List<String> =
+            (listOf(preferred) + settings + listOf(Translator.messages.tag, "en"))
+                .mapNotNull(::iso1).distinct().take(MAX_LANGUAGES)
+
+        private const val MAX_LANGUAGES = 5
 
         /** A track or UI language as OpenSubtitles' two letter code; Portuguese keeps its two kinds. */
         internal fun iso1(code: String?): String? {

@@ -865,4 +865,22 @@ class OnlineSubtitlesTest {
         assertNull(OnlineSubtitles.iso1("und"))
         assertEquals(listOf("ml", "en"), OnlineSubtitles.languagesFor("mal"))
     }
+
+    @Test
+    fun `the Subtitle language setting is searched when no series choice exists`() {
+        assertEquals(listOf("ar", "en"), OnlineSubtitles.languagesFor(null, listOf("ar")))
+    }
+
+    @Test
+    fun `a series choice comes first and the settings list follows in order`() {
+        assertEquals(listOf("en", "ar"), OnlineSubtitles.languagesFor("en", listOf("ar")))
+        assertEquals(listOf("fr", "ar", "de", "en"), OnlineSubtitles.languagesFor("fra", listOf("ar", "ger", "fr")))
+    }
+
+    @Test
+    fun `garbage language codes are dropped and the list is capped at five`() {
+        assertEquals(listOf("ar", "en"), OnlineSubtitles.languagesFor("und", listOf("", " ", "und", "ar", "zzzz", "qaa")))
+        val many = listOf("ar", "fr", "de", "es", "it", "ja", "ko")
+        assertEquals(listOf("ar", "fr", "de", "es", "it"), OnlineSubtitles.languagesFor(null, many))
+    }
 }
