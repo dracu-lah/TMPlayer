@@ -57,7 +57,8 @@ export function articleLd(a: Article): object[] {
       })),
     });
   }
-  const howSection = a.howTo && a.sections.find((s) => s.id === a.howTo!.section);
+  const howTo = a.howTo;
+  const howSection = howTo && a.sections.find((s) => s.id === howTo.section);
   const steps = howSection?.blocks.find((b): b is Extract<Block, { steps: unknown }> => 'steps' in b)?.steps;
   if (howSection && steps) {
     blocks.push({
@@ -66,7 +67,7 @@ export function articleLd(a: Article): object[] {
       name: plain(howSection.h),
       description: a.description,
       inLanguage: 'en',
-      ...(a.howTo!.totalTime ? { totalTime: a.howTo!.totalTime } : {}),
+      ...(howTo?.totalTime ? { totalTime: howTo.totalTime } : {}),
       step: steps.map((s, i) => ({
         '@type': 'HowToStep',
         position: i + 1,
