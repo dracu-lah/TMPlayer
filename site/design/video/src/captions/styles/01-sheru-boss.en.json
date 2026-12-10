@@ -1,0 +1,56 @@
+[
+  {
+    "text": "Go on, start the auction.",
+    "startMs": 0,
+    "endMs": 2273,
+    "timestampMs": 1136,
+    "confidence": 1,
+    "id": "L01",
+    "role": "boss"
+  },
+  {
+    "text": "I'll download ten GB!",
+    "startMs": 2633,
+    "endMs": 4349,
+    "timestampMs": 3491,
+    "confidence": 1,
+    "id": "L02",
+    "role": "rival"
+  },
+  {
+    "text": "I'll copy it to a pendrive for you!",
+    "startMs": 4753,
+    "endMs": 5864,
+    "timestampMs": 5308,
+    "confidence": 1,
+    "id": "L03",
+    "role": "rival"
+  },
+  {
+    "text": "Heh. Download?",
+    "startMs": 6248,
+    "endMs": 8577,
+    "timestampMs": 7412,
+    "confidence": 1,
+    "id": "L04",
+    "role": "boss"
+  },
+  {
+    "text": "What's in the chat (...) goes straight to the TV.",
+    "startMs": 8873,
+    "endMs": 12298,
+    "timestampMs": 10586,
+    "confidence": 1,
+    "id": "L05",
+    "role": "boss"
+  },
+  {
+    "text": "Sold. (The auction's settled.)",
+    "startMs": 12606,
+    "endMs": 15165,
+    "timestampMs": 13886,
+    "confidence": 1,
+    "id": "L06",
+    "role": "boss"
+  }
+]

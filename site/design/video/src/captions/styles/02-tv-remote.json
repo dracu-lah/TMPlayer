@@ -1,0 +1,268 @@
+[
+  {
+    "text": "How",
+    "startMs": 80,
+    "endMs": 220,
+    "timestampMs": 150,
+    "confidence": 0.786
+  },
+  {
+    "text": " many",
+    "startMs": 220,
+    "endMs": 510,
+    "timestampMs": 365,
+    "confidence": 0.997
+  },
+  {
+    "text": " clicks",
+    "startMs": 510,
+    "endMs": 950,
+    "timestampMs": 730,
+    "confidence": 0.996
+  },
+  {
+    "text": " from",
+    "startMs": 950,
+    "endMs": 1260,
+    "timestampMs": 1105,
+    "confidence": 0.967
+  },
+  {
+    "text": " a",
+    "startMs": 1260,
+    "endMs": 1310,
+    "timestampMs": 1300,
+    "confidence": 0.981
+  },
+  {
+    "text": " Telegram",
+    "startMs": 1310,
+    "endMs": 1880,
+    "timestampMs": 1595,
+    "confidence": 0.706
+  },
+  {
+    "text": " chat",
+    "startMs": 1880,
+    "endMs": 2310,
+    "timestampMs": 2095,
+    "confidence": 0.953
+  },
+  {
+    "text": " to",
+    "startMs": 2310,
+    "endMs": 2430,
+    "timestampMs": 2370,
+    "confidence": 0.943
+  },
+  {
+    "text": " the",
+    "startMs": 2430,
+    "endMs": 2720,
+    "timestampMs": 2575,
+    "confidence": 0.964
+  },
+  {
+    "text": " TV?",
+    "startMs": 2720,
+    "endMs": 3300,
+    "timestampMs": 3010,
+    "confidence": 0.865
+  },
+  {
+    "text": " Count",
+    "startMs": 3300,
+    "endMs": 3750,
+    "timestampMs": 3525,
+    "confidence": 0.951
+  },
+  {
+    "text": " with",
+    "startMs": 3750,
+    "endMs": 4300,
+    "timestampMs": 4025,
+    "confidence": 0.994
+  },
+  {
+    "text": " me.",
+    "startMs": 4300,
+    "endMs": 4340,
+    "timestampMs": 4340,
+    "confidence": 0.5
+  },
+  {
+    "text": " Three",
+    "startMs": 4300,
+    "endMs": 5290,
+    "timestampMs": 4795,
+    "confidence": 0.408
+  },
+  {
+    "text": " four",
+    "startMs": 5290,
+    "endMs": 6300,
+    "timestampMs": 5795,
+    "confidence": 0.818
+  },
+  {
+    "text": " Five.",
+    "startMs": 6300,
+    "endMs": 7300,
+    "timestampMs": 6800,
+    "confidence": 0.128
+  },
+  {
+    "text": " And",
+    "startMs": 7300,
+    "endMs": 7640,
+    "timestampMs": 7470,
+    "confidence": 0.87
+  },
+  {
+    "text": " it's",
+    "startMs": 7640,
+    "endMs": 7790,
+    "timestampMs": 7715,
+    "confidence": 0.957
+  },
+  {
+    "text": " playing",
+    "startMs": 7790,
+    "endMs": 8280,
+    "timestampMs": 8035,
+    "confidence": 0.997
+  },
+  {
+    "text": " while",
+    "startMs": 8280,
+    "endMs": 8630,
+    "timestampMs": 8455,
+    "confidence": 0.993
+  },
+  {
+    "text": " it's",
+    "startMs": 8630,
+    "endMs": 8910,
+    "timestampMs": 8770,
+    "confidence": 0.986
+  },
+  {
+    "text": " still",
+    "startMs": 8910,
+    "endMs": 9260,
+    "timestampMs": 9085,
+    "confidence": 0.997
+  },
+  {
+    "text": " loading.",
+    "startMs": 9260,
+    "endMs": 10000,
+    "timestampMs": 9630,
+    "confidence": 0.892
+  },
+  {
+    "text": " Skip",
+    "startMs": 10000,
+    "endMs": 10440,
+    "timestampMs": 10220,
+    "confidence": 0.947
+  },
+  {
+    "text": " ahead?",
+    "startMs": 10440,
+    "endMs": 11560,
+    "timestampMs": 11000,
+    "confidence": 0.432
+  },
+  {
+    "text": " It",
+    "startMs": 11560,
+    "endMs": 11630,
+    "timestampMs": 11600,
+    "confidence": 0.767
+  },
+  {
+    "text": " just",
+    "startMs": 11630,
+    "endMs": 11910,
+    "timestampMs": 11770,
+    "confidence": 0.996
+  },
+  {
+    "text": " picks",
+    "startMs": 11910,
+    "endMs": 12290,
+    "timestampMs": 12100,
+    "confidence": 0.998
+  },
+  {
+    "text": " up",
+    "startMs": 12290,
+    "endMs": 12370,
+    "timestampMs": 12330,
+    "confidence": 0.994
+  },
+  {
+    "text": " from",
+    "startMs": 12370,
+    "endMs": 12630,
+    "timestampMs": 12500,
+    "confidence": 0.998
+  },
+  {
+    "text": " there.",
+    "startMs": 12630,
+    "endMs": 13000,
+    "timestampMs": 12815,
+    "confidence": 0.926
+  },
+  {
+    "text": " It's",
+    "startMs": 13000,
+    "endMs": 13480,
+    "timestampMs": 13240,
+    "confidence": 0.98
+  },
+  {
+    "text": " TMPlayer.",
+    "startMs": 13480,
+    "endMs": 13980,
+    "timestampMs": 13730,
+    "confidence": 0.5
+  },
+  {
+    "text": " Free,",
+    "startMs": 14480,
+    "endMs": 15110,
+    "timestampMs": 14795,
+    "confidence": 0.654
+  },
+  {
+    "text": " and",
+    "startMs": 15110,
+    "endMs": 15220,
+    "timestampMs": 15165,
+    "confidence": 0.887
+  },
+  {
+    "text": " it's",
+    "startMs": 15220,
+    "endMs": 15400,
+    "timestampMs": 15310,
+    "confidence": 0.979
+  },
+  {
+    "text": " open",
+    "startMs": 15400,
+    "endMs": 15580,
+    "timestampMs": 15490,
+    "confidence": 0.969
+  },
+  {
+    "text": " source.",
+    "startMs": 15580,
+    "endMs": 16000,
+    "timestampMs": 15790,
+    "confidence": 0.907
+  }
+]
