@@ -2441,18 +2441,6 @@ function tmIsIndia() {
   sync();
 })();
 
-/* The Runs on marquee (home/RunsOn.astro) holds still while it is off screen, so a lap never runs
-   unseen. Hover and focus pause it in the stylesheet. */
-(function () {
-  'use strict';
-
-  var strip = document.querySelector('[data-marquee]');
-  if (!strip || typeof IntersectionObserver !== 'function') { return; }
-  new IntersectionObserver(function (entries) {
-    strip.classList.toggle('is-off', !entries[0].isIntersecting);
-  }).observe(strip);
-})();
-
 /* An article's "On this page" list (components/article/ArticlePage.astro) marks the section being
    read: the last section whose top has passed a line a third of the way down the screen. Observed,
    never measured on scroll, so it costs nothing while the reader scrolls. */

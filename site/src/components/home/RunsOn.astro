@@ -10,11 +10,8 @@
 // Microsoft are both named on its own forbidden-brands list for how aggressively they enforce their
 // marks; TMPlayer follows that same caution here).
 //
-// A slow marquee (user, 2026-12-10): the chips loop sideways, about 50 s a lap, on a track drawn
-// four times so the loop never shows a gap on a wide screen. Only the first copy is read or
-// focused; the others are aria-hidden with their links out of the tab order. It holds still under
-// the pointer, while a chip has the focus and off screen; reduced motion draws one still, wrapping
-// row. No pause button, by the user's choice (2026-12-10; WCAG 2.2.2 noted in REVIEW.md).
+// The eight chips stand still in two rows of four (two columns of four on a phone), across the
+// content's width (user, 2026-12-10).
 import Icon from '../Icon.astro';
 import { text } from '../../i18n/t';
 import { l as link } from '../../i18n/links';
@@ -32,24 +29,17 @@ const platforms = [
   { icon: 'phone-panel', name: t('home.platform_ios'), href: '/download/#ios' },
   { icon: 'globe', name: t('home.platform_web'), href: '/web/' },
 ];
-const copies = [0, 1, 2, 3];
 ---
 <section class="runs" aria-label={t('home.runs_on')}>
-  <div class="wrap runs-row">
-    <div class="runs-marquee" data-marquee>
-      <div class="runs-track">
-        {copies.map((c) => (
-          <ul class="runs-list" aria-hidden={c > 0 ? 'true' : undefined} data-glide={c === 0 ? '' : undefined}>
-            {platforms.map((p) => (
-              <li>
-                <a class="runs-chip" href={l(p.href)} title={p.title} tabindex={c > 0 ? -1 : undefined}>
-                  <span class="runs-icon" aria-hidden="true"><Icon name={p.icon} /></span>{p.name}
-                </a>
-              </li>
-            ))}
-          </ul>
-        ))}
-      </div>
-    </div>
+  <div class="wrap">
+    <ul class="runs-list" data-glide>
+      {platforms.map((p) => (
+        <li>
+          <a class="runs-chip" href={l(p.href)} title={p.title}>
+            <span class="runs-icon" aria-hidden="true"><Icon name={p.icon} /></span>{p.name}
+          </a>
+        </li>
+      ))}
+    </ul>
   </div>
 </section>

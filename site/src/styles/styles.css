@@ -3851,35 +3851,21 @@ button.btn { font: inherit; font-weight: 600; font-size: 0.98rem; cursor: pointe
    and its platforms as plain links in the muted colour, with a thin rule between the kinds. No
    panel and no extra words, so it reads as the hero's footnote rather than a section. On a phone
    the kinds stack as three short centred rows with full-size targets. */
-/* Runs on: one slow marquee of platform chips under the hero (user, 2026-12-10), the content's
-   width, with soft ends drawn by a mask (no glow), and no pause button (user's choice). The track
-   holds four copies of the list and moves by a quarter of its width per lap, so a lap ends on a
-   copy and the loop has no seam. Transform only; it holds still under the pointer, while a chip
-   has the focus and off screen (.is-off). */
+/* Runs on: the eight platform chips under the hero, still, in two rows of four across the
+   content's width (two columns on a phone), equal columns from the page's start edge to its end
+   edge (user, 2026-12-10). */
 .runs { padding: 0 0 clamp(8px, 2vw, 24px); }
 .runs + section { padding-top: clamp(40px, 5vw, 72px); }
 /* The hero's sentence fills the column's width instead of balancing into a narrower block. */
 .hero .lede { text-wrap: pretty; }
-.runs-marquee {
-  flex: 1 1 auto;
-  min-width: 0;
-  overflow: hidden;
-  -webkit-mask-image: linear-gradient(90deg, transparent, #000 6%, #000 94%, transparent);
-  mask-image: linear-gradient(90deg, transparent, #000 6%, #000 94%, transparent);
-}
-.runs-track { display: flex; width: max-content; animation: runs-loop 52s linear infinite; }
-[dir="rtl"] .runs-track { animation-name: runs-loop-rtl; }
-@keyframes runs-loop { to { transform: translate3d(-25%, 0, 0); } }
-@keyframes runs-loop-rtl { to { transform: translate3d(25%, 0, 0); } }
-.runs-marquee:hover .runs-track,
-.runs-marquee:focus-within .runs-track,
-.runs-marquee.is-off .runs-track { animation-play-state: paused; }
-.runs-list { display: flex; gap: 10px; margin: 0; padding: 6px 10px 6px 0; list-style: none; }
-[dir="rtl"] .runs-list { padding: 6px 0 6px 10px; }
+.runs-list { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 10px; margin: 0; padding: 0; list-style: none; }
+.runs-list > li { display: flex; min-width: 0; }
 .runs-chip {
   display: inline-flex;
   align-items: center;
   gap: 10px;
+  flex: 1 1 auto;
+  min-width: 0;
   min-height: 56px;
   padding: 0 22px 0 18px;
   border-radius: var(--shape-full);
@@ -3887,7 +3873,7 @@ button.btn { font: inherit; font-weight: 600; font-size: 0.98rem; cursor: pointe
   color: var(--on-surface);
   font-size: 1.125rem;
   font-weight: 520;
-  white-space: nowrap;
+  line-height: 1.2;
   transition: background-color var(--dur-200) var(--ease-standard), border-radius var(--spring-fast-dur) var(--spring-fast);
 }
 .runs-chip:hover { text-decoration: none; background: var(--surface-container-high); }
@@ -3896,14 +3882,8 @@ button.btn { font: inherit; font-weight: 600; font-size: 0.98rem; cursor: pointe
 .runs-icon { display: grid; place-items: center; color: var(--primary); }
 .runs-icon svg { width: 22px; height: 22px; }
 @media (max-width: 699px) {
-  .runs-chip { min-height: 48px; padding: 0 18px 0 14px; font-size: 1rem; }
-}
-/* Motion off: one still row of the first copy, wrapping, without the ends faded. */
-@media (prefers-reduced-motion: reduce) {
-  .runs-marquee { -webkit-mask-image: none; mask-image: none; overflow: visible; }
-  .runs-track { animation: none; width: auto; }
-  .runs-list { flex-wrap: wrap; padding: 0; }
-  .runs-list[aria-hidden="true"] { display: none; }
+  .runs-list { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
+  .runs-chip { min-height: 48px; padding: 0 16px 0 14px; font-size: 1rem; }
 }
 
 /* ---------- Bento: what happens after you press play ----------
