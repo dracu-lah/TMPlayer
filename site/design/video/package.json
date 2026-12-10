@@ -12,6 +12,7 @@
     "@remotion/captions": "4.0.549",
     "@remotion/cli": "4.0.549",
     "@remotion/fonts": "4.0.549",
+    "@remotion/install-whisper-cpp": "4.0.549",
     "@remotion/transitions": "4.0.549",
     "react": "19.3.1",
     "react-dom": "19.3.1",

@@ -1,0 +1,408 @@
+[
+  {
+    "text": "Telegram",
+    "startMs": 110,
+    "endMs": 580,
+    "timestampMs": 345,
+    "confidence": 0.941
+  },
+  {
+    "text": " video",
+    "startMs": 580,
+    "endMs": 910,
+    "timestampMs": 745,
+    "confidence": 0.933
+  },
+  {
+    "text": " won't",
+    "startMs": 910,
+    "endMs": 1260,
+    "timestampMs": 1085,
+    "confidence": 0.991
+  },
+  {
+    "text": " play?",
+    "startMs": 1260,
+    "endMs": 1880,
+    "timestampMs": 1570,
+    "confidence": 0.94
+  },
+  {
+    "text": " Here's",
+    "startMs": 1880,
+    "endMs": 2220,
+    "timestampMs": 2050,
+    "confidence": 0.61
+  },
+  {
+    "text": " usually",
+    "startMs": 2220,
+    "endMs": 2760,
+    "timestampMs": 2490,
+    "confidence": 0.984
+  },
+  {
+    "text": " why.",
+    "startMs": 2760,
+    "endMs": 3380,
+    "timestampMs": 3070,
+    "confidence": 0.847
+  },
+  {
+    "text": " Black",
+    "startMs": 3380,
+    "endMs": 3780,
+    "timestampMs": 3580,
+    "confidence": 0.951
+  },
+  {
+    "text": " screen,",
+    "startMs": 3780,
+    "endMs": 4310,
+    "timestampMs": 4045,
+    "confidence": 0.375
+  },
+  {
+    "text": " but",
+    "startMs": 4310,
+    "endMs": 4540,
+    "timestampMs": 4425,
+    "confidence": 0.998
+  },
+  {
+    "text": " you",
+    "startMs": 4540,
+    "endMs": 4730,
+    "timestampMs": 4635,
+    "confidence": 0.998
+  },
+  {
+    "text": " hear",
+    "startMs": 4730,
+    "endMs": 5020,
+    "timestampMs": 4875,
+    "confidence": 0.997
+  },
+  {
+    "text": " sound?",
+    "startMs": 5020,
+    "endMs": 5770,
+    "timestampMs": 5395,
+    "confidence": 0.956
+  },
+  {
+    "text": " Often",
+    "startMs": 5770,
+    "endMs": 6160,
+    "timestampMs": 5965,
+    "confidence": 0.597
+  },
+  {
+    "text": " that's",
+    "startMs": 6160,
+    "endMs": 6830,
+    "timestampMs": 6495,
+    "confidence": 0.828
+  },
+  {
+    "text": " HEVC,",
+    "startMs": 6830,
+    "endMs": 7420,
+    "timestampMs": 7125,
+    "confidence": 0.789
+  },
+  {
+    "text": " which",
+    "startMs": 7420,
+    "endMs": 7720,
+    "timestampMs": 7570,
+    "confidence": 0.878
+  },
+  {
+    "text": " the",
+    "startMs": 7720,
+    "endMs": 7910,
+    "timestampMs": 7815,
+    "confidence": 0.994
+  },
+  {
+    "text": " device",
+    "startMs": 7910,
+    "endMs": 8250,
+    "timestampMs": 8080,
+    "confidence": 0.998
+  },
+  {
+    "text": " can't",
+    "startMs": 8250,
+    "endMs": 8560,
+    "timestampMs": 8405,
+    "confidence": 0.988
+  },
+  {
+    "text": " decode.",
+    "startMs": 8560,
+    "endMs": 9000,
+    "timestampMs": 8780,
+    "confidence": 0.972
+  },
+  {
+    "text": " No",
+    "startMs": 9000,
+    "endMs": 9200,
+    "timestampMs": 9100,
+    "confidence": 0.991
+  },
+  {
+    "text": " sound?",
+    "startMs": 9200,
+    "endMs": 10100,
+    "timestampMs": 9650,
+    "confidence": 0.978
+  },
+  {
+    "text": " Usually",
+    "startMs": 10100,
+    "endMs": 10760,
+    "timestampMs": 10430,
+    "confidence": 0.42
+  },
+  {
+    "text": " Dolby",
+    "startMs": 10760,
+    "endMs": 11310,
+    "timestampMs": 11035,
+    "confidence": 0.979
+  },
+  {
+    "text": " or",
+    "startMs": 11310,
+    "endMs": 11520,
+    "timestampMs": 11415,
+    "confidence": 0.957
+  },
+  {
+    "text": " DTS",
+    "startMs": 11520,
+    "endMs": 11840,
+    "timestampMs": 11680,
+    "confidence": 0.997
+  },
+  {
+    "text": " audio,",
+    "startMs": 11840,
+    "endMs": 12640,
+    "timestampMs": 12240,
+    "confidence": 0.858
+  },
+  {
+    "text": " which",
+    "startMs": 12640,
+    "endMs": 12960,
+    "timestampMs": 12800,
+    "confidence": 0.986
+  },
+  {
+    "text": " many",
+    "startMs": 12960,
+    "endMs": 13200,
+    "timestampMs": 13080,
+    "confidence": 0.997
+  },
+  {
+    "text": " phones",
+    "startMs": 13200,
+    "endMs": 13610,
+    "timestampMs": 13405,
+    "confidence": 0.995
+  },
+  {
+    "text": " can't",
+    "startMs": 13610,
+    "endMs": 13890,
+    "timestampMs": 13750,
+    "confidence": 0.995
+  },
+  {
+    "text": " decode.",
+    "startMs": 13890,
+    "endMs": 14480,
+    "timestampMs": 14185,
+    "confidence": 0.98
+  },
+  {
+    "text": " \"Can't",
+    "startMs": 14480,
+    "endMs": 14940,
+    "timestampMs": 14710,
+    "confidence": 0.951
+  },
+  {
+    "text": " be",
+    "startMs": 14940,
+    "endMs": 15350,
+    "timestampMs": 15145,
+    "confidence": 0.999
+  },
+  {
+    "text": " played",
+    "startMs": 15350,
+    "endMs": 15670,
+    "timestampMs": 15510,
+    "confidence": 0.998
+  },
+  {
+    "text": " here\"?",
+    "startMs": 15670,
+    "endMs": 16350,
+    "timestampMs": 16010,
+    "confidence": 0.522
+  },
+  {
+    "text": " Browsers",
+    "startMs": 16350,
+    "endMs": 16890,
+    "timestampMs": 16620,
+    "confidence": 0.612
+  },
+  {
+    "text": " don't",
+    "startMs": 16890,
+    "endMs": 17270,
+    "timestampMs": 17080,
+    "confidence": 0.998
+  },
+  {
+    "text": " play",
+    "startMs": 17270,
+    "endMs": 17610,
+    "timestampMs": 17440,
+    "confidence": 0.998
+  },
+  {
+    "text": " MKV",
+    "startMs": 17610,
+    "endMs": 17800,
+    "timestampMs": 17705,
+    "confidence": 0.805
+  },
+  {
+    "text": " files.",
+    "startMs": 17800,
+    "endMs": 18480,
+    "timestampMs": 18140,
+    "confidence": 0.915
+  },
+  {
+    "text": " TMPlayer",
+    "startMs": 18480,
+    "endMs": 19080,
+    "timestampMs": 18780,
+    "confidence": 0.479
+  },
+  {
+    "text": " plays",
+    "startMs": 19080,
+    "endMs": 19450,
+    "timestampMs": 19265,
+    "confidence": 0.987
+  },
+  {
+    "text": " all",
+    "startMs": 19450,
+    "endMs": 19820,
+    "timestampMs": 19635,
+    "confidence": 0.963
+  },
+  {
+    "text": " of",
+    "startMs": 19820,
+    "endMs": 19860,
+    "timestampMs": 19860,
+    "confidence": 0.988
+  },
+  {
+    "text": " these.",
+    "startMs": 19830,
+    "endMs": 20440,
+    "timestampMs": 20135,
+    "confidence": 0.539
+  },
+  {
+    "text": " No",
+    "startMs": 20440,
+    "endMs": 20750,
+    "timestampMs": 20595,
+    "confidence": 0.985
+  },
+  {
+    "text": " converting.",
+    "startMs": 20750,
+    "endMs": 22880,
+    "timestampMs": 21815,
+    "confidence": 0.923
+  },
+  {
+    "text": " The",
+    "startMs": 22880,
+    "endMs": 23130,
+    "timestampMs": 23005,
+    "confidence": 0.851
+  },
+  {
+    "text": " full",
+    "startMs": 23130,
+    "endMs": 23350,
+    "timestampMs": 23240,
+    "confidence": 0.995
+  },
+  {
+    "text": " guide's",
+    "startMs": 23350,
+    "endMs": 23760,
+    "timestampMs": 23555,
+    "confidence": 0.908
+  },
+  {
+    "text": " at",
+    "startMs": 23760,
+    "endMs": 23890,
+    "timestampMs": 23825,
+    "confidence": 0.989
+  },
+  {
+    "text": " tmplayer",
+    "startMs": 23890,
+    "endMs": 24426,
+    "timestampMs": 24158,
+    "confidence": 0.561
+  },
+  {
+    "text": " dot",
+    "startMs": 24426,
+    "endMs": 24665,
+    "timestampMs": 24546,
+    "confidence": 0.561
+  },
+  {
+    "text": " org",
+    "startMs": 24665,
+    "endMs": 24903,
+    "timestampMs": 24784,
+    "confidence": 0.5
+  },
+  {
+    "text": " slash",
+    "startMs": 24903,
+    "endMs": 25142,
+    "timestampMs": 25023,
+    "confidence": 0.5
+  },
+  {
+    "text": " guides.",
+    "startMs": 25142,
+    "endMs": 25380,
+    "timestampMs": 25261,
+    "confidence": 0.5
+  }
+]

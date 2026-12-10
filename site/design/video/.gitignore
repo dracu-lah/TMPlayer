@@ -4,4 +4,7 @@ build/
 public/assets/veo
 public/assets/stock
 public/assets/sfx
-public/audio
+public/audio/*
+!public/audio/AUDIO.md
+whisper.cpp
+src/captions/*.raw.json

@@ -1,0 +1,359 @@
+[
+  {
+    "text": "Free.",
+    "startMs": 210,
+    "endMs": 940,
+    "timestampMs": 575,
+    "confidence": 0.522
+  },
+  {
+    "text": " Open",
+    "startMs": 940,
+    "endMs": 1160,
+    "timestampMs": 1050,
+    "confidence": 0.717
+  },
+  {
+    "text": " source.",
+    "startMs": 1160,
+    "endMs": 2160,
+    "timestampMs": 1660,
+    "confidence": 0.687
+  },
+  {
+    "text": " Private.",
+    "startMs": 2160,
+    "endMs": 2640,
+    "timestampMs": 2400,
+    "confidence": 0.854
+  },
+  {
+    "text": " It's",
+    "startMs": 2640,
+    "endMs": 3070,
+    "timestampMs": 2855,
+    "confidence": 0.977
+  },
+  {
+    "text": " GPL",
+    "startMs": 3070,
+    "endMs": 3310,
+    "timestampMs": 3190,
+    "confidence": 0.992
+  },
+  {
+    "text": " licensed.",
+    "startMs": 3310,
+    "endMs": 4480,
+    "timestampMs": 3895,
+    "confidence": 0.922
+  },
+  {
+    "text": " Read",
+    "startMs": 4480,
+    "endMs": 4650,
+    "timestampMs": 4565,
+    "confidence": 0.565
+  },
+  {
+    "text": " the",
+    "startMs": 4650,
+    "endMs": 4840,
+    "timestampMs": 4745,
+    "confidence": 0.996
+  },
+  {
+    "text": " code,",
+    "startMs": 4840,
+    "endMs": 5480,
+    "timestampMs": 5160,
+    "confidence": 0.659
+  },
+  {
+    "text": " build",
+    "startMs": 5480,
+    "endMs": 5560,
+    "timestampMs": 5520,
+    "confidence": 0.852
+  },
+  {
+    "text": " it,",
+    "startMs": 5560,
+    "endMs": 6010,
+    "timestampMs": 5785,
+    "confidence": 0.912
+  },
+  {
+    "text": " change",
+    "startMs": 6010,
+    "endMs": 6180,
+    "timestampMs": 6095,
+    "confidence": 0.986
+  },
+  {
+    "text": " it.",
+    "startMs": 6180,
+    "endMs": 6480,
+    "timestampMs": 6330,
+    "confidence": 0.98
+  },
+  {
+    "text": " No",
+    "startMs": 6480,
+    "endMs": 6630,
+    "timestampMs": 6555,
+    "confidence": 0.997
+  },
+  {
+    "text": " TMPlayer",
+    "startMs": 6630,
+    "endMs": 7240,
+    "timestampMs": 6935,
+    "confidence": 0.42
+  },
+  {
+    "text": " account,",
+    "startMs": 7240,
+    "endMs": 8110,
+    "timestampMs": 7675,
+    "confidence": 0.486
+  },
+  {
+    "text": " no",
+    "startMs": 8110,
+    "endMs": 8160,
+    "timestampMs": 8150,
+    "confidence": 0.972
+  },
+  {
+    "text": " TMPlayer",
+    "startMs": 8160,
+    "endMs": 8820,
+    "timestampMs": 8490,
+    "confidence": 0.989
+  },
+  {
+    "text": " server.",
+    "startMs": 8820,
+    "endMs": 9600,
+    "timestampMs": 9210,
+    "confidence": 0.873
+  },
+  {
+    "text": " It",
+    "startMs": 9600,
+    "endMs": 9760,
+    "timestampMs": 9680,
+    "confidence": 0.996
+  },
+  {
+    "text": " signs",
+    "startMs": 9760,
+    "endMs": 10150,
+    "timestampMs": 9955,
+    "confidence": 0.971
+  },
+  {
+    "text": " in",
+    "startMs": 10150,
+    "endMs": 10310,
+    "timestampMs": 10230,
+    "confidence": 0.978
+  },
+  {
+    "text": " as",
+    "startMs": 10310,
+    "endMs": 10470,
+    "timestampMs": 10390,
+    "confidence": 0.995
+  },
+  {
+    "text": " you,",
+    "startMs": 10470,
+    "endMs": 11000,
+    "timestampMs": 10735,
+    "confidence": 0.347
+  },
+  {
+    "text": " straight",
+    "startMs": 11000,
+    "endMs": 11270,
+    "timestampMs": 11135,
+    "confidence": 0.985
+  },
+  {
+    "text": " to",
+    "startMs": 11270,
+    "endMs": 11360,
+    "timestampMs": 11315,
+    "confidence": 0.997
+  },
+  {
+    "text": " Telegram.",
+    "startMs": 11360,
+    "endMs": 12100,
+    "timestampMs": 11730,
+    "confidence": 0.827
+  },
+  {
+    "text": " And",
+    "startMs": 12100,
+    "endMs": 12140,
+    "timestampMs": 12140,
+    "confidence": 0.544
+  },
+  {
+    "text": " no",
+    "startMs": 12140,
+    "endMs": 12290,
+    "timestampMs": 12215,
+    "confidence": 0.987
+  },
+  {
+    "text": " ads",
+    "startMs": 12290,
+    "endMs": 12540,
+    "timestampMs": 12415,
+    "confidence": 0.992
+  },
+  {
+    "text": " of",
+    "startMs": 12540,
+    "endMs": 12660,
+    "timestampMs": 12600,
+    "confidence": 0.991
+  },
+  {
+    "text": " our",
+    "startMs": 12660,
+    "endMs": 12880,
+    "timestampMs": 12770,
+    "confidence": 0.997
+  },
+  {
+    "text": " own.",
+    "startMs": 12880,
+    "endMs": 13360,
+    "timestampMs": 13120,
+    "confidence": 0.847
+  },
+  {
+    "text": " Twenty-two",
+    "startMs": 13360,
+    "endMs": 14520,
+    "timestampMs": 13940,
+    "confidence": 0.5
+  },
+  {
+    "text": " languages,",
+    "startMs": 14520,
+    "endMs": 15080,
+    "timestampMs": 14800,
+    "confidence": 0.956
+  },
+  {
+    "text": " and",
+    "startMs": 15080,
+    "endMs": 15420,
+    "timestampMs": 15250,
+    "confidence": 0.581
+  },
+  {
+    "text": " two",
+    "startMs": 15420,
+    "endMs": 15763,
+    "timestampMs": 15592,
+    "confidence": 0.5
+  },
+  {
+    "text": " hundred",
+    "startMs": 15763,
+    "endMs": 16107,
+    "timestampMs": 15935,
+    "confidence": 0.5
+  },
+  {
+    "text": " eighty-two",
+    "startMs": 16107,
+    "endMs": 16450,
+    "timestampMs": 16279,
+    "confidence": 0.5
+  },
+  {
+    "text": " stars",
+    "startMs": 16450,
+    "endMs": 17020,
+    "timestampMs": 16735,
+    "confidence": 0.979
+  },
+  {
+    "text": " on",
+    "startMs": 17020,
+    "endMs": 17250,
+    "timestampMs": 17135,
+    "confidence": 0.996
+  },
+  {
+    "text": " GitHub.",
+    "startMs": 17250,
+    "endMs": 18510,
+    "timestampMs": 17880,
+    "confidence": 0.819
+  },
+  {
+    "text": " Thank",
+    "startMs": 18510,
+    "endMs": 18680,
+    "timestampMs": 18595,
+    "confidence": 0.84
+  },
+  {
+    "text": " you.",
+    "startMs": 18680,
+    "endMs": 19120,
+    "timestampMs": 18900,
+    "confidence": 0.872
+  },
+  {
+    "text": " Get",
+    "startMs": 19120,
+    "endMs": 19390,
+    "timestampMs": 19255,
+    "confidence": 0.961
+  },
+  {
+    "text": " it",
+    "startMs": 19390,
+    "endMs": 19560,
+    "timestampMs": 19475,
+    "confidence": 0.997
+  },
+  {
+    "text": " at",
+    "startMs": 19560,
+    "endMs": 19810,
+    "timestampMs": 19685,
+    "confidence": 0.989
+  },
+  {
+    "text": " tmplayer",
+    "startMs": 19810,
+    "endMs": 20425,
+    "timestampMs": 20118,
+    "confidence": 0.451
+  },
+  {
+    "text": " dot",
+    "startMs": 20425,
+    "endMs": 20698,
+    "timestampMs": 20562,
+    "confidence": 0.451
+  },
+  {
+    "text": " org.",
+    "startMs": 20698,
+    "endMs": 21040,
+    "timestampMs": 20869,
+    "confidence": 0.451
+  }
+]

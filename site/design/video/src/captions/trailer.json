@@ -1,0 +1,835 @@
+[
+  {
+    "text": "Got",
+    "startMs": 200,
+    "endMs": 240,
+    "timestampMs": 240,
+    "confidence": 0.969
+  },
+  {
+    "text": " videos",
+    "startMs": 200,
+    "endMs": 600,
+    "timestampMs": 400,
+    "confidence": 0.887
+  },
+  {
+    "text": " sitting",
+    "startMs": 600,
+    "endMs": 1070,
+    "timestampMs": 835,
+    "confidence": 0.984
+  },
+  {
+    "text": " in",
+    "startMs": 1070,
+    "endMs": 1200,
+    "timestampMs": 1135,
+    "confidence": 0.995
+  },
+  {
+    "text": " your",
+    "startMs": 1200,
+    "endMs": 1470,
+    "timestampMs": 1335,
+    "confidence": 0.992
+  },
+  {
+    "text": " Telegram",
+    "startMs": 1470,
+    "endMs": 1990,
+    "timestampMs": 1730,
+    "confidence": 0.854
+  },
+  {
+    "text": " chats?",
+    "startMs": 1990,
+    "endMs": 2560,
+    "timestampMs": 2275,
+    "confidence": 0.949
+  },
+  {
+    "text": " Let's",
+    "startMs": 2560,
+    "endMs": 2860,
+    "timestampMs": 2710,
+    "confidence": 0.994
+  },
+  {
+    "text": " put",
+    "startMs": 2860,
+    "endMs": 3040,
+    "timestampMs": 2950,
+    "confidence": 0.998
+  },
+  {
+    "text": " them",
+    "startMs": 3040,
+    "endMs": 3280,
+    "timestampMs": 3160,
+    "confidence": 0.77
+  },
+  {
+    "text": " on",
+    "startMs": 3280,
+    "endMs": 3400,
+    "timestampMs": 3340,
+    "confidence": 0.998
+  },
+  {
+    "text": " the",
+    "startMs": 3400,
+    "endMs": 3580,
+    "timestampMs": 3490,
+    "confidence": 0.987
+  },
+  {
+    "text": " TV.",
+    "startMs": 3580,
+    "endMs": 3920,
+    "timestampMs": 3750,
+    "confidence": 0.886
+  },
+  {
+    "text": " This",
+    "startMs": 3920,
+    "endMs": 5040,
+    "timestampMs": 4480,
+    "confidence": 0.995
+  },
+  {
+    "text": " is",
+    "startMs": 5040,
+    "endMs": 5080,
+    "timestampMs": 5080,
+    "confidence": 0.998
+  },
+  {
+    "text": " TMPlayer.",
+    "startMs": 5070,
+    "endMs": 6770,
+    "timestampMs": 5920,
+    "confidence": 0.487
+  },
+  {
+    "text": " A",
+    "startMs": 6770,
+    "endMs": 6840,
+    "timestampMs": 6810,
+    "confidence": 0.562
+  },
+  {
+    "text": " free,",
+    "startMs": 6840,
+    "endMs": 7560,
+    "timestampMs": 7200,
+    "confidence": 0.7
+  },
+  {
+    "text": " open",
+    "startMs": 7560,
+    "endMs": 7780,
+    "timestampMs": 7670,
+    "confidence": 0.5
+  },
+  {
+    "text": " source",
+    "startMs": 7780,
+    "endMs": 8000,
+    "timestampMs": 7890,
+    "confidence": 0.5
+  },
+  {
+    "text": " player",
+    "startMs": 8000,
+    "endMs": 8480,
+    "timestampMs": 8240,
+    "confidence": 0.984
+  },
+  {
+    "text": " for",
+    "startMs": 8480,
+    "endMs": 8640,
+    "timestampMs": 8560,
+    "confidence": 0.604
+  },
+  {
+    "text": " the",
+    "startMs": 8640,
+    "endMs": 8800,
+    "timestampMs": 8720,
+    "confidence": 0.98
+  },
+  {
+    "text": " videos",
+    "startMs": 8800,
+    "endMs": 9120,
+    "timestampMs": 8960,
+    "confidence": 0.988
+  },
+  {
+    "text": " already",
+    "startMs": 9120,
+    "endMs": 9520,
+    "timestampMs": 9320,
+    "confidence": 0.945
+  },
+  {
+    "text": " in",
+    "startMs": 9520,
+    "endMs": 9620,
+    "timestampMs": 9570,
+    "confidence": 0.985
+  },
+  {
+    "text": " your",
+    "startMs": 9620,
+    "endMs": 9840,
+    "timestampMs": 9730,
+    "confidence": 0.995
+  },
+  {
+    "text": " own",
+    "startMs": 9840,
+    "endMs": 10140,
+    "timestampMs": 9990,
+    "confidence": 0.984
+  },
+  {
+    "text": " chats.",
+    "startMs": 10140,
+    "endMs": 10640,
+    "timestampMs": 10390,
+    "confidence": 0.964
+  },
+  {
+    "text": " Sign",
+    "startMs": 10640,
+    "endMs": 10900,
+    "timestampMs": 10770,
+    "confidence": 0.994
+  },
+  {
+    "text": " in",
+    "startMs": 10900,
+    "endMs": 11030,
+    "timestampMs": 10965,
+    "confidence": 0.967
+  },
+  {
+    "text": " by",
+    "startMs": 11030,
+    "endMs": 11160,
+    "timestampMs": 11095,
+    "confidence": 0.998
+  },
+  {
+    "text": " scanning",
+    "startMs": 11160,
+    "endMs": 11690,
+    "timestampMs": 11425,
+    "confidence": 0.999
+  },
+  {
+    "text": " a",
+    "startMs": 11690,
+    "endMs": 11750,
+    "timestampMs": 11730,
+    "confidence": 0.992
+  },
+  {
+    "text": " QR",
+    "startMs": 11750,
+    "endMs": 11870,
+    "timestampMs": 11810,
+    "confidence": 0.994
+  },
+  {
+    "text": " code",
+    "startMs": 11870,
+    "endMs": 12140,
+    "timestampMs": 12005,
+    "confidence": 0.957
+  },
+  {
+    "text": " with",
+    "startMs": 12140,
+    "endMs": 12400,
+    "timestampMs": 12270,
+    "confidence": 0.992
+  },
+  {
+    "text": " Telegram",
+    "startMs": 12400,
+    "endMs": 12930,
+    "timestampMs": 12665,
+    "confidence": 0.988
+  },
+  {
+    "text": " on",
+    "startMs": 12930,
+    "endMs": 13060,
+    "timestampMs": 12995,
+    "confidence": 0.997
+  },
+  {
+    "text": " your",
+    "startMs": 13060,
+    "endMs": 13320,
+    "timestampMs": 13190,
+    "confidence": 0.999
+  },
+  {
+    "text": " phone.",
+    "startMs": 13320,
+    "endMs": 13920,
+    "timestampMs": 13620,
+    "confidence": 0.634
+  },
+  {
+    "text": " Pick",
+    "startMs": 13920,
+    "endMs": 14200,
+    "timestampMs": 14060,
+    "confidence": 0.995
+  },
+  {
+    "text": " a",
+    "startMs": 14200,
+    "endMs": 14280,
+    "timestampMs": 14240,
+    "confidence": 0.999
+  },
+  {
+    "text": " chat.",
+    "startMs": 14280,
+    "endMs": 14560,
+    "timestampMs": 14420,
+    "confidence": 0.716
+  },
+  {
+    "text": " Press",
+    "startMs": 14560,
+    "endMs": 16800,
+    "timestampMs": 15680,
+    "confidence": 0.998
+  },
+  {
+    "text": " play.",
+    "startMs": 16800,
+    "endMs": 17680,
+    "timestampMs": 17240,
+    "confidence": 0.741
+  },
+  {
+    "text": " It",
+    "startMs": 17680,
+    "endMs": 17880,
+    "timestampMs": 17780,
+    "confidence": 0.998
+  },
+  {
+    "text": " starts",
+    "startMs": 17880,
+    "endMs": 18150,
+    "timestampMs": 18015,
+    "confidence": 0.997
+  },
+  {
+    "text": " in",
+    "startMs": 18150,
+    "endMs": 18290,
+    "timestampMs": 18220,
+    "confidence": 0.999
+  },
+  {
+    "text": " seconds.",
+    "startMs": 18290,
+    "endMs": 18880,
+    "timestampMs": 18585,
+    "confidence": 0.982
+  },
+  {
+    "text": " MKV",
+    "startMs": 18880,
+    "endMs": 19690,
+    "timestampMs": 19285,
+    "confidence": 0.91
+  },
+  {
+    "text": " files",
+    "startMs": 19690,
+    "endMs": 21040,
+    "timestampMs": 20365,
+    "confidence": 0.975
+  },
+  {
+    "text": " with",
+    "startMs": 21040,
+    "endMs": 22120,
+    "timestampMs": 21580,
+    "confidence": 0.86
+  },
+  {
+    "text": " Dolby",
+    "startMs": 22120,
+    "endMs": 23600,
+    "timestampMs": 22860,
+    "confidence": 0.989
+  },
+  {
+    "text": " or",
+    "startMs": 23600,
+    "endMs": 24010,
+    "timestampMs": 23805,
+    "confidence": 0.155
+  },
+  {
+    "text": " DTS",
+    "startMs": 24010,
+    "endMs": 24820,
+    "timestampMs": 24415,
+    "confidence": 0.998
+  },
+  {
+    "text": " sound?",
+    "startMs": 24820,
+    "endMs": 27040,
+    "timestampMs": 25930,
+    "confidence": 0.84
+  },
+  {
+    "text": " They",
+    "startMs": 27040,
+    "endMs": 27260,
+    "timestampMs": 27150,
+    "confidence": 0.985
+  },
+  {
+    "text": " play",
+    "startMs": 27260,
+    "endMs": 27480,
+    "timestampMs": 27370,
+    "confidence": 0.998
+  },
+  {
+    "text": " here,",
+    "startMs": 27480,
+    "endMs": 27800,
+    "timestampMs": 27640,
+    "confidence": 0.46
+  },
+  {
+    "text": " subtitles",
+    "startMs": 27800,
+    "endMs": 28300,
+    "timestampMs": 28050,
+    "confidence": 0.988
+  },
+  {
+    "text": " and",
+    "startMs": 28300,
+    "endMs": 28450,
+    "timestampMs": 28375,
+    "confidence": 0.989
+  },
+  {
+    "text": " all.",
+    "startMs": 28450,
+    "endMs": 28800,
+    "timestampMs": 28625,
+    "confidence": 0.966
+  },
+  {
+    "text": " Series",
+    "startMs": 29620,
+    "endMs": 30070,
+    "timestampMs": 29845,
+    "confidence": 0.92
+  },
+  {
+    "text": " line",
+    "startMs": 30070,
+    "endMs": 30430,
+    "timestampMs": 30250,
+    "confidence": 0.411
+  },
+  {
+    "text": " up",
+    "startMs": 30430,
+    "endMs": 30610,
+    "timestampMs": 30520,
+    "confidence": 0.956
+  },
+  {
+    "text": " by",
+    "startMs": 30610,
+    "endMs": 30790,
+    "timestampMs": 30700,
+    "confidence": 0.998
+  },
+  {
+    "text": " season,",
+    "startMs": 30790,
+    "endMs": 31500,
+    "timestampMs": 31145,
+    "confidence": 0.972
+  },
+  {
+    "text": " and",
+    "startMs": 31500,
+    "endMs": 31580,
+    "timestampMs": 31540,
+    "confidence": 0.342
+  },
+  {
+    "text": " it",
+    "startMs": 31580,
+    "endMs": 31620,
+    "timestampMs": 31620,
+    "confidence": 0.992
+  },
+  {
+    "text": " picks",
+    "startMs": 31590,
+    "endMs": 31830,
+    "timestampMs": 31710,
+    "confidence": 0.997
+  },
+  {
+    "text": " up",
+    "startMs": 31830,
+    "endMs": 31910,
+    "timestampMs": 31870,
+    "confidence": 0.996
+  },
+  {
+    "text": " right",
+    "startMs": 31910,
+    "endMs": 32150,
+    "timestampMs": 32030,
+    "confidence": 0.993
+  },
+  {
+    "text": " where",
+    "startMs": 32150,
+    "endMs": 32370,
+    "timestampMs": 32260,
+    "confidence": 0.997
+  },
+  {
+    "text": " you",
+    "startMs": 32370,
+    "endMs": 32510,
+    "timestampMs": 32440,
+    "confidence": 0.999
+  },
+  {
+    "text": " stopped.",
+    "startMs": 32510,
+    "endMs": 33040,
+    "timestampMs": 32775,
+    "confidence": 0.938
+  },
+  {
+    "text": " TV,",
+    "startMs": 33040,
+    "endMs": 33620,
+    "timestampMs": 33330,
+    "confidence": 0.902
+  },
+  {
+    "text": " phone,",
+    "startMs": 33620,
+    "endMs": 34690,
+    "timestampMs": 34155,
+    "confidence": 0.944
+  },
+  {
+    "text": " computer,",
+    "startMs": 34690,
+    "endMs": 35840,
+    "timestampMs": 35265,
+    "confidence": 0.992
+  },
+  {
+    "text": " or",
+    "startMs": 35840,
+    "endMs": 36130,
+    "timestampMs": 35985,
+    "confidence": 0.674
+  },
+  {
+    "text": " the",
+    "startMs": 36130,
+    "endMs": 36570,
+    "timestampMs": 36350,
+    "confidence": 0.995
+  },
+  {
+    "text": " web.",
+    "startMs": 36570,
+    "endMs": 37520,
+    "timestampMs": 37045,
+    "confidence": 0.556
+  },
+  {
+    "text": " Eight",
+    "startMs": 37520,
+    "endMs": 38270,
+    "timestampMs": 37895,
+    "confidence": 0.5
+  },
+  {
+    "text": " platforms,",
+    "startMs": 38270,
+    "endMs": 39010,
+    "timestampMs": 38640,
+    "confidence": 0.674
+  },
+  {
+    "text": " twenty-two",
+    "startMs": 39010,
+    "endMs": 39650,
+    "timestampMs": 39330,
+    "confidence": 0.5
+  },
+  {
+    "text": " languages.",
+    "startMs": 39650,
+    "endMs": 40960,
+    "timestampMs": 40305,
+    "confidence": 0.981
+  },
+  {
+    "text": " It",
+    "startMs": 40960,
+    "endMs": 41170,
+    "timestampMs": 41065,
+    "confidence": 0.997
+  },
+  {
+    "text": " signs",
+    "startMs": 41170,
+    "endMs": 41630,
+    "timestampMs": 41400,
+    "confidence": 0.993
+  },
+  {
+    "text": " in",
+    "startMs": 41630,
+    "endMs": 41820,
+    "timestampMs": 41725,
+    "confidence": 0.993
+  },
+  {
+    "text": " as",
+    "startMs": 41820,
+    "endMs": 42010,
+    "timestampMs": 41915,
+    "confidence": 0.993
+  },
+  {
+    "text": " you,",
+    "startMs": 42010,
+    "endMs": 42320,
+    "timestampMs": 42165,
+    "confidence": 0.974
+  },
+  {
+    "text": " and",
+    "startMs": 42320,
+    "endMs": 42520,
+    "timestampMs": 42420,
+    "confidence": 0.942
+  },
+  {
+    "text": " talks",
+    "startMs": 42520,
+    "endMs": 42860,
+    "timestampMs": 42690,
+    "confidence": 0.997
+  },
+  {
+    "text": " to",
+    "startMs": 42860,
+    "endMs": 43030,
+    "timestampMs": 42945,
+    "confidence": 0.999
+  },
+  {
+    "text": " Telegram",
+    "startMs": 43030,
+    "endMs": 43540,
+    "timestampMs": 43285,
+    "confidence": 0.996
+  },
+  {
+    "text": " directly.",
+    "startMs": 43540,
+    "endMs": 44320,
+    "timestampMs": 43930,
+    "confidence": 0.961
+  },
+  {
+    "text": " No",
+    "startMs": 44320,
+    "endMs": 44510,
+    "timestampMs": 44415,
+    "confidence": 0.994
+  },
+  {
+    "text": " TMPlayer",
+    "startMs": 44510,
+    "endMs": 45280,
+    "timestampMs": 44895,
+    "confidence": 0.986
+  },
+  {
+    "text": " server.",
+    "startMs": 45280,
+    "endMs": 46160,
+    "timestampMs": 45720,
+    "confidence": 0.78
+  },
+  {
+    "text": " No",
+    "startMs": 46160,
+    "endMs": 46310,
+    "timestampMs": 46235,
+    "confidence": 0.999
+  },
+  {
+    "text": " ads",
+    "startMs": 46310,
+    "endMs": 46430,
+    "timestampMs": 46370,
+    "confidence": 0.995
+  },
+  {
+    "text": " of",
+    "startMs": 46430,
+    "endMs": 46540,
+    "timestampMs": 46485,
+    "confidence": 0.996
+  },
+  {
+    "text": " our",
+    "startMs": 46540,
+    "endMs": 46700,
+    "timestampMs": 46620,
+    "confidence": 0.998
+  },
+  {
+    "text": " own.",
+    "startMs": 46700,
+    "endMs": 47040,
+    "timestampMs": 46870,
+    "confidence": 0.973
+  },
+  {
+    "text": " Nearly",
+    "startMs": 47040,
+    "endMs": 47770,
+    "timestampMs": 47405,
+    "confidence": 0.993
+  },
+  {
+    "text": " thirty-four",
+    "startMs": 47770,
+    "endMs": 48825,
+    "timestampMs": 48298,
+    "confidence": 0.5
+  },
+  {
+    "text": " thousand",
+    "startMs": 48825,
+    "endMs": 49880,
+    "timestampMs": 49353,
+    "confidence": 0.5
+  },
+  {
+    "text": " downloads",
+    "startMs": 49880,
+    "endMs": 50920,
+    "timestampMs": 50400,
+    "confidence": 0.999
+  },
+  {
+    "text": " so",
+    "startMs": 50920,
+    "endMs": 51160,
+    "timestampMs": 51040,
+    "confidence": 0.991
+  },
+  {
+    "text": " far.",
+    "startMs": 51160,
+    "endMs": 51920,
+    "timestampMs": 51540,
+    "confidence": 0.613
+  },
+  {
+    "text": " Thank",
+    "startMs": 51920,
+    "endMs": 52130,
+    "timestampMs": 52025,
+    "confidence": 0.987
+  },
+  {
+    "text": " you.",
+    "startMs": 52130,
+    "endMs": 52400,
+    "timestampMs": 52265,
+    "confidence": 0.76
+  },
+  {
+    "text": " Get",
+    "startMs": 52400,
+    "endMs": 52950,
+    "timestampMs": 52675,
+    "confidence": 0.962
+  },
+  {
+    "text": " it",
+    "startMs": 52950,
+    "endMs": 53300,
+    "timestampMs": 53125,
+    "confidence": 0.998
+  },
+  {
+    "text": " free",
+    "startMs": 53300,
+    "endMs": 53390,
+    "timestampMs": 53345,
+    "confidence": 0.988
+  },
+  {
+    "text": " at",
+    "startMs": 53390,
+    "endMs": 53670,
+    "timestampMs": 53530,
+    "confidence": 0.984
+  },
+  {
+    "text": " tmplayer",
+    "startMs": 53670,
+    "endMs": 54435,
+    "timestampMs": 54053,
+    "confidence": 0.482
+  },
+  {
+    "text": " dot",
+    "startMs": 54435,
+    "endMs": 54775,
+    "timestampMs": 54605,
+    "confidence": 0.482
+  },
+  {
+    "text": " org.",
+    "startMs": 54775,
+    "endMs": 55200,
+    "timestampMs": 54988,
+    "confidence": 0.482
+  }
+]

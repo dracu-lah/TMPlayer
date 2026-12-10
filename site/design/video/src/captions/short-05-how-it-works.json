@@ -1,0 +1,373 @@
+[
+  {
+    "text": "Your",
+    "startMs": 100,
+    "endMs": 300,
+    "timestampMs": 200,
+    "confidence": 0.809
+  },
+  {
+    "text": " Telegram",
+    "startMs": 300,
+    "endMs": 900,
+    "timestampMs": 600,
+    "confidence": 0.799
+  },
+  {
+    "text": " videos,",
+    "startMs": 900,
+    "endMs": 1470,
+    "timestampMs": 1185,
+    "confidence": 0.888
+  },
+  {
+    "text": " on",
+    "startMs": 1470,
+    "endMs": 1610,
+    "timestampMs": 1540,
+    "confidence": 0.438
+  },
+  {
+    "text": " the",
+    "startMs": 1610,
+    "endMs": 1980,
+    "timestampMs": 1795,
+    "confidence": 0.997
+  },
+  {
+    "text": " TV?",
+    "startMs": 1980,
+    "endMs": 2400,
+    "timestampMs": 2190,
+    "confidence": 0.207
+  },
+  {
+    "text": " Three",
+    "startMs": 2400,
+    "endMs": 2960,
+    "timestampMs": 2680,
+    "confidence": 0.858
+  },
+  {
+    "text": " steps.",
+    "startMs": 2960,
+    "endMs": 3560,
+    "timestampMs": 3260,
+    "confidence": 0.89
+  },
+  {
+    "text": " One.",
+    "startMs": 3560,
+    "endMs": 4330,
+    "timestampMs": 3945,
+    "confidence": 0.733
+  },
+  {
+    "text": " Sign",
+    "startMs": 4330,
+    "endMs": 4480,
+    "timestampMs": 4405,
+    "confidence": 0.97
+  },
+  {
+    "text": " in",
+    "startMs": 4480,
+    "endMs": 4600,
+    "timestampMs": 4540,
+    "confidence": 0.978
+  },
+  {
+    "text": " with",
+    "startMs": 4600,
+    "endMs": 4890,
+    "timestampMs": 4745,
+    "confidence": 0.998
+  },
+  {
+    "text": " your",
+    "startMs": 4890,
+    "endMs": 5080,
+    "timestampMs": 4985,
+    "confidence": 0.995
+  },
+  {
+    "text": " Telegram",
+    "startMs": 5080,
+    "endMs": 5560,
+    "timestampMs": 5320,
+    "confidence": 0.958
+  },
+  {
+    "text": " account.",
+    "startMs": 5560,
+    "endMs": 6040,
+    "timestampMs": 5800,
+    "confidence": 0.512
+  },
+  {
+    "text": " Scan",
+    "startMs": 6040,
+    "endMs": 6360,
+    "timestampMs": 6200,
+    "confidence": 0.998
+  },
+  {
+    "text": " a",
+    "startMs": 6360,
+    "endMs": 6440,
+    "timestampMs": 6400,
+    "confidence": 0.996
+  },
+  {
+    "text": " QR",
+    "startMs": 6440,
+    "endMs": 6600,
+    "timestampMs": 6520,
+    "confidence": 0.998
+  },
+  {
+    "text": " code,",
+    "startMs": 6600,
+    "endMs": 6940,
+    "timestampMs": 6770,
+    "confidence": 0.988
+  },
+  {
+    "text": " or",
+    "startMs": 6940,
+    "endMs": 7080,
+    "timestampMs": 7010,
+    "confidence": 0.572
+  },
+  {
+    "text": " use",
+    "startMs": 7080,
+    "endMs": 7320,
+    "timestampMs": 7200,
+    "confidence": 0.997
+  },
+  {
+    "text": " your",
+    "startMs": 7320,
+    "endMs": 7640,
+    "timestampMs": 7480,
+    "confidence": 0.999
+  },
+  {
+    "text": " number.",
+    "startMs": 7640,
+    "endMs": 8400,
+    "timestampMs": 8020,
+    "confidence": 0.987
+  },
+  {
+    "text": " Two.",
+    "startMs": 8400,
+    "endMs": 9150,
+    "timestampMs": 8775,
+    "confidence": 0.988
+  },
+  {
+    "text": " Pick",
+    "startMs": 9150,
+    "endMs": 9230,
+    "timestampMs": 9190,
+    "confidence": 0.988
+  },
+  {
+    "text": " a",
+    "startMs": 9230,
+    "endMs": 9270,
+    "timestampMs": 9270,
+    "confidence": 0.999
+  },
+  {
+    "text": " chat",
+    "startMs": 9250,
+    "endMs": 9570,
+    "timestampMs": 9410,
+    "confidence": 0.992
+  },
+  {
+    "text": " or",
+    "startMs": 9570,
+    "endMs": 9740,
+    "timestampMs": 9655,
+    "confidence": 0.997
+  },
+  {
+    "text": " channel",
+    "startMs": 9740,
+    "endMs": 10360,
+    "timestampMs": 10050,
+    "confidence": 0.993
+  },
+  {
+    "text": " with",
+    "startMs": 10360,
+    "endMs": 10580,
+    "timestampMs": 10470,
+    "confidence": 0.982
+  },
+  {
+    "text": " videos",
+    "startMs": 10580,
+    "endMs": 10820,
+    "timestampMs": 10700,
+    "confidence": 0.999
+  },
+  {
+    "text": " in",
+    "startMs": 10820,
+    "endMs": 10910,
+    "timestampMs": 10865,
+    "confidence": 0.999
+  },
+  {
+    "text": " it.",
+    "startMs": 10910,
+    "endMs": 11160,
+    "timestampMs": 11035,
+    "confidence": 0.997
+  },
+  {
+    "text": " Three.",
+    "startMs": 11160,
+    "endMs": 12540,
+    "timestampMs": 11850,
+    "confidence": 0.992
+  },
+  {
+    "text": " Press",
+    "startMs": 12540,
+    "endMs": 13510,
+    "timestampMs": 13025,
+    "confidence": 0.99
+  },
+  {
+    "text": " play,",
+    "startMs": 13510,
+    "endMs": 14400,
+    "timestampMs": 13955,
+    "confidence": 0.832
+  },
+  {
+    "text": " on",
+    "startMs": 14400,
+    "endMs": 14540,
+    "timestampMs": 14470,
+    "confidence": 0.707
+  },
+  {
+    "text": " the",
+    "startMs": 14540,
+    "endMs": 14870,
+    "timestampMs": 14705,
+    "confidence": 0.999
+  },
+  {
+    "text": " TV,",
+    "startMs": 14870,
+    "endMs": 15320,
+    "timestampMs": 15095,
+    "confidence": 0.986
+  },
+  {
+    "text": " your",
+    "startMs": 15320,
+    "endMs": 15720,
+    "timestampMs": 15520,
+    "confidence": 0.655
+  },
+  {
+    "text": " phone,",
+    "startMs": 15720,
+    "endMs": 16200,
+    "timestampMs": 15960,
+    "confidence": 0.992
+  },
+  {
+    "text": " your",
+    "startMs": 16200,
+    "endMs": 16520,
+    "timestampMs": 16360,
+    "confidence": 0.999
+  },
+  {
+    "text": " computer,",
+    "startMs": 16520,
+    "endMs": 16980,
+    "timestampMs": 16750,
+    "confidence": 1
+  },
+  {
+    "text": " or",
+    "startMs": 16980,
+    "endMs": 17120,
+    "timestampMs": 17050,
+    "confidence": 0.721
+  },
+  {
+    "text": " the",
+    "startMs": 17120,
+    "endMs": 17300,
+    "timestampMs": 17210,
+    "confidence": 1
+  },
+  {
+    "text": " web.",
+    "startMs": 17300,
+    "endMs": 17720,
+    "timestampMs": 17510,
+    "confidence": 0.86
+  },
+  {
+    "text": " Free",
+    "startMs": 17720,
+    "endMs": 18120,
+    "timestampMs": 17920,
+    "confidence": 0.996
+  },
+  {
+    "text": " and",
+    "startMs": 18120,
+    "endMs": 18450,
+    "timestampMs": 18285,
+    "confidence": 0.975
+  },
+  {
+    "text": " open",
+    "startMs": 18450,
+    "endMs": 18820,
+    "timestampMs": 18635,
+    "confidence": 0.964
+  },
+  {
+    "text": " source.",
+    "startMs": 18820,
+    "endMs": 19760,
+    "timestampMs": 19290,
+    "confidence": 0.615
+  },
+  {
+    "text": " tmplayer",
+    "startMs": 19760,
+    "endMs": 20440,
+    "timestampMs": 20100,
+    "confidence": 0.298
+  },
+  {
+    "text": " dot",
+    "startMs": 20440,
+    "endMs": 20742,
+    "timestampMs": 20591,
+    "confidence": 0.298
+  },
+  {
+    "text": " org.",
+    "startMs": 20742,
+    "endMs": 21120,
+    "timestampMs": 20931,
+    "confidence": 0.298
+  }
+]
