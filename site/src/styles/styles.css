@@ -3920,83 +3920,14 @@ button.btn { font: inherit; font-weight: 600; font-size: 0.98rem; cursor: pointe
 .hbento-band .section-sub, .trust .section-sub, .setup .section-sub,
 .hcell-text p, .trust-list p, .htimeline p, .trust-note { text-wrap: pretty; }
 
-/* ---------- Hero stage: the television and three fanned phones ----------
-
-   One box with a fixed shape, so nothing inside it can move the page while pictures load. The
-   television sits at the back, centred; the phones stand on the stage's floor in front of it,
-   centred too, each turning about its own foot, the middle one in front. Percentages are of the stage's width, so the
-   picture keeps its proportions from a 320 px phone to a 1440 px screen. */
-.hstage {
-  position: relative;
-  width: 100%;
-  max-width: 640px;
-  margin: 0 auto;
-  aspect-ratio: 100 / 84;
-  perspective: 1600px;
-}
-.hstage-tilt {
-  position: absolute;
-  inset: 0;
-}
-.hstage-tv {
-  position: absolute;
-  top: 0;
-  inset-inline-start: 8%;
-  width: 84%;
-  animation: hero-rise 0.7s cubic-bezier(0.16, 1, 0.3, 1) 0.2s both;
-}
-.fan-slot {
-  position: absolute;
-  bottom: 0;
-  width: 24%;
-  transform-origin: 50% 100%;
-}
-.fan-l { inset-inline-start: 24.5%; rotate: -9deg; scale: 0.9; z-index: 1; --from: 56%; }
-.fan-r { inset-inline-start: 51.5%; rotate: 9deg; scale: 0.9; z-index: 1; --from: -56%; }
-.fan-c { inset-inline-start: 38%; z-index: 2; }
-[dir="rtl"] .fan-l { --from: -56%; }
-[dir="rtl"] .fan-r { --from: 56%; }
-
-/* Smaller phones get squarer corners, as everywhere else on the site. */
-.hstage .device-phone { border-radius: 18px; padding: 4px; }
-.hstage .device-phone .screen { --screen-radius: 14px; }
-
-/* The one authored moment on the page: the phones arrive stacked behind the middle one and open
-   into the fan. Only position moves; every picture is fully drawn from the first frame, so the
-   largest paint never waits on it. */
-@keyframes fan-open {
-  from { translate: var(--from, 0) 3%; rotate: 0deg; scale: 1; }
-}
-@keyframes fan-lift {
-  from { translate: 0 5%; }
-}
-.fan-l, .fan-r { animation: fan-open 0.7s cubic-bezier(0.16, 1, 0.3, 1) 0.35s both; }
-.fan-r { animation-delay: 0.41s; }
-.fan-c { animation: fan-lift 0.6s cubic-bezier(0.16, 1, 0.3, 1) 0.25s both; }
-
-/* On a phone the television takes the full width and the phones are a larger share of a smaller
-   stage, leaning less. Each outer phone tucks about a third of its width behind the middle one. */
-@media (max-width: 699px) {
-  .hstage { aspect-ratio: 100 / 106; max-width: 460px; }
-  .hstage-tv { inset-inline-start: 0; width: 100%; }
-  .fan-slot { width: 30%; }
-  .fan-l { inset-inline-start: 14%; rotate: -7deg; scale: 0.88; --from: 70%; }
-  .fan-r { inset-inline-start: 56%; rotate: 7deg; scale: 0.88; --from: -70%; }
-  .fan-c { inset-inline-start: 35%; }
-  [dir="rtl"] .fan-l { --from: -70%; }
-  [dir="rtl"] .fan-r { --from: 70%; }
-  .hstage .device-phone { border-radius: 11px; padding: 3px; }
-  .hstage .device-phone .screen { --screen-radius: 8px; }
-}
-
-/* The hero's words and television rise 12 px once, a shorter, quicker version of the site's opening
-   rise, and the page's background shapes hold still here: nothing on this page moves on its own
-   once it has arrived. */
+/* The hero's words rise 12 px once, a shorter, quicker version of the site's opening rise, and the
+   page's background shapes hold still here: the hero's own mesh and devices are the only idle
+   motion (Home hero, below). */
 @keyframes hero-rise {
   from { transform: translate3d(0, 12px, 0); }
 }
 .hero-inner > * { animation-name: hero-rise; animation-duration: 0.7s; animation-timing-function: cubic-bezier(0.16, 1, 0.3, 1); }
-body:has(.hstage) .bg-blob { animation: none; }
+body:has(.hdev-stage) .bg-blob { animation: none; }
 
 /* ---------- Runs on ----------
 
@@ -4408,15 +4339,363 @@ body:has(.hstage) .bg-blob { animation: none; }
 
 /* ---------- Motion off ----------
 
-   The fan is drawn open, nothing floats, leans or tilts, and the tiles and the timeline line are
-   simply there. */
+   The tiles and the timeline line are simply there (the hero's own rules are in Home hero). */
 @media (prefers-reduced-motion: reduce) {
-  .hstage-tv, .fan-slot { animation: none !important; }
-  .hstage-tilt { transform: none !important; transition: none; }
   .hbento.reveal-wait > .hcell { opacity: 1; transform: none; }
 }
 
 /* ==== end Home page sections ==== */
+
+/* ---------- Home hero (2026-12-10) ----------
+
+   The opening section as design/guides-2026-12-10/STYLE.md draws it: oversized words whose lines
+   rise word by word on load, five devices from one drawn family floating on their own slow paths
+   around real screenshots, the three figures pinned to the stage's corners, and a slow tonal mesh
+   behind it all in the app's palette. Transform and opacity only; every idle loop pauses off screen
+   (clay-live from app.js on [data-live]); reduced motion draws one still composition. */
+
+/* The device family's own colours: a near-black slab with a light rim in both themes, one soft
+   shadow (darker on a dark page, never a glow), keys a step lighter than the slab. */
+.hero-float {
+  --hd-shell: #1b1f23;
+  --hd-rim: rgba(255, 255, 255, 0.12);
+  --hd-key: #3a4047;
+  --hd-base: #c9cfd4;
+  --hd-base-edge: #aab1b8;
+  --hd-shadow: 0 24px 48px -12px rgba(23, 28, 31, 0.30);
+  --hd-mesh: 0.6;
+  position: relative;
+  isolation: isolate;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) .hero-float {
+    --hd-shell: #1d2125;
+    --hd-rim: rgba(255, 255, 255, 0.2);
+    --hd-key: #4a515a;
+    --hd-base: #3b4148;
+    --hd-base-edge: #2a2f35;
+    --hd-shadow: 0 24px 48px -12px rgba(0, 0, 0, 0.7);
+    --hd-mesh: 0.8;
+  }
+}
+:root[data-theme="dark"] .hero-float {
+  --hd-shell: #1d2125;
+  --hd-rim: rgba(255, 255, 255, 0.2);
+  --hd-key: #4a515a;
+  --hd-base: #3b4148;
+  --hd-base-edge: #2a2f35;
+  --hd-shadow: 0 24px 48px -12px rgba(0, 0, 0, 0.7);
+  --hd-mesh: 0.8;
+}
+
+/* The mesh: three soft ellipses in the primary, tertiary and secondary containers, each turning on
+   its own long loop. Radial gradients, so no blur filter; a transform is all that moves. */
+.hmesh {
+  position: absolute;
+  inset: -64px 0 0;
+  z-index: -1;
+  overflow: hidden;
+  pointer-events: none;
+  contain: strict;
+  /* Fades out before the hero's foot, so the band under it never starts on a hard edge. */
+  -webkit-mask-image: linear-gradient(#000 60%, transparent);
+  mask-image: linear-gradient(#000 60%, transparent);
+}
+.hmesh i {
+  position: absolute;
+  width: min(80vmax, 1100px);
+  aspect-ratio: 1.4;
+  border-radius: 50%;
+  background: radial-gradient(closest-side, var(--mesh-c), transparent);
+  opacity: var(--hd-mesh);
+  will-change: transform;
+  animation: hmesh-turn 60s linear infinite;
+}
+.hmesh i:nth-child(1) { --mesh-c: var(--primary-container); top: -30%; inset-inline-end: -22%; }
+.hmesh i:nth-child(2) { --mesh-c: var(--tertiary-container); top: 18%; inset-inline-start: -34%; animation-duration: 74s; animation-direction: reverse; }
+.hmesh i:nth-child(3) { --mesh-c: var(--secondary-container); bottom: -46%; inset-inline-end: 6%; animation-duration: 52s; animation-delay: -20s; }
+@keyframes hmesh-turn {
+  0% { transform: translate3d(0, 0, 0) rotate(0deg) scale(1); }
+  50% { transform: translate3d(-5%, 4%, 0) rotate(180deg) scale(1.08); }
+  100% { transform: translate3d(0, 0, 0) rotate(360deg) scale(1); }
+}
+.js .hmesh:not(.clay-live) i { animation-play-state: paused; }
+
+/* Words on the start side at every width (off centre, as the type is oversized), the stage on the
+   end side from 1080 px, bleeding into the page's gutter. */
+.hero-float .hero-inner { align-items: flex-start; text-align: start; }
+.hero-float .lede { margin-inline: 0; }
+@media (min-width: 1080px) {
+  .hero-float .hero-split { grid-template-columns: minmax(0, 1fr) minmax(0, 1.15fr); gap: 32px; }
+  .hero-float .hero-visual { margin-inline-end: calc(-1 * var(--gutter)); }
+}
+
+/* The headline: display size and tight, each word its own box that rises 0.35 em, 70 ms after the
+   one before, on the emphasized decelerate curve. It starts at 35 per cent opacity, never zero, so
+   the words are the first paint. The column's own rise is switched off for it. */
+.hero-float h1.hero-kinetic {
+  margin: 0 0 16px;
+  font-size: clamp(2.6rem, 11.4vw, 4.4rem);
+  font-weight: 580;
+  line-height: 1.02;
+  letter-spacing: -0.035em;
+  text-wrap: balance;
+  animation: none;
+}
+.hero-float h1.hero-kinetic.hero-h-long { font-size: clamp(2.2rem, 8.6vw, 3.6rem); }
+@media (min-width: 1080px) {
+  .hero-float h1.hero-kinetic { font-size: clamp(3.6rem, 5vw, 4.75rem); }
+  .hero-float h1.hero-kinetic.hero-h-long { font-size: clamp(2.8rem, 3.7vw, 3.6rem); }
+}
+.hw {
+  display: inline-block;
+  animation: hw-rise var(--dur-700) var(--ease-decel) both;
+  animation-delay: calc(60ms + var(--i, 0) * 70ms);
+}
+@keyframes hw-rise {
+  from { transform: translate3d(0, 0.35em, 0); opacity: 0.35; }
+}
+
+/* The stage: one box with a fixed shape, so nothing inside it can move the page while pictures
+   load. Each device is placed by its slot in per cent of the stage (left and width of its width,
+   top of its height). */
+.hero-visual { position: relative; min-width: 0; }
+.hdev-stage {
+  position: relative;
+  width: 100%;
+  max-width: 720px;
+  margin: 0 auto;
+  aspect-ratio: 100 / 88;
+}
+.hdev {
+  position: absolute;
+  inset-inline-start: var(--x);
+  top: var(--y);
+  width: var(--w);
+  animation: hdev-in var(--dur-700) var(--ease-decel) both;
+  animation-delay: calc(120ms + var(--i, 0) * 90ms);
+}
+@keyframes hdev-in {
+  from { transform: translate3d(0, 36px, 0) scale(0.97); }
+}
+.hdev-tv { --x: 20%; --y: 0%; --w: 66%; z-index: 1; --amp: 6px; --fd: 11s; --fdel: -3s; --rot: 0.2deg; }
+.hdev-tablet { --x: 64%; --y: 28%; --w: 36%; z-index: 2; --amp: 10px; --fd: 9s; --fdel: -6s; --rot: -0.6deg; }
+.hdev-laptop { --x: 3%; --y: 36%; --w: 53%; z-index: 3; --amp: 8px; --fd: 10s; --fdel: -1s; --rot: 0.4deg; }
+.hdev-android { --x: 46%; --y: 49%; --w: 16%; z-index: 5; --amp: 14px; --fd: 7.5s; --fdel: -2s; --rot: 1deg; }
+.hdev-iphone { --x: 63%; --y: 55%; --w: 15.5%; z-index: 4; --amp: 12px; --fd: 8.5s; --fdel: -5s; --rot: -1.2deg; }
+
+/* Parallax depth: on a mouse app.js writes --px and --py (-1 to 1) on the stage, once per frame at
+   most, and each device moves by its own depth (--z, 4 to 14 px). On touch the scroll drives it
+   where the browser has scroll timelines, and nothing moves otherwise. */
+.hdev-depth {
+  translate: calc(var(--px, 0) * var(--z, 0) * 1px) calc(var(--py, 0) * var(--z, 0) * 1px);
+  transition: translate var(--dur-700) var(--ease-standard-decel);
+}
+@supports (animation-timeline: scroll()) {
+  @media (pointer: coarse) {
+    .hdev-depth {
+      transition: none;
+      animation: hdev-scroll linear both;
+      animation-timeline: scroll(root block);
+      animation-range: 0 90vh;
+    }
+  }
+}
+@keyframes hdev-scroll {
+  from { translate: 0 0; }
+  to { translate: 0 calc(var(--z, 0) * -2.4px); }
+}
+
+/* The idle float: a small loop of its own length and phase per device. */
+.hdev-float { animation: hdev-float var(--fd, 9s) ease-in-out var(--fdel, 0s) infinite; }
+@keyframes hdev-float {
+  0%, 100% { transform: translate3d(0, 0, 0) rotate(0deg); }
+  33% { transform: translate3d(calc(var(--amp) * 0.35), calc(var(--amp) * -1), 0) rotate(var(--rot)); }
+  66% { transform: translate3d(calc(var(--amp) * -0.3), calc(var(--amp) * -0.45), 0) rotate(calc(var(--rot) * -0.5)); }
+}
+.js .hdev-stage:not(.clay-live) .hdev-float { animation-play-state: paused; }
+
+/* The frame family. Every size is a share of the device's own width, so one rule draws it from a
+   90 px phone to a 400 px television: the slab, a 1 px rim inside it, the one shadow, the screen
+   inset by the bezel with its corner the slab's corner less the bezel. No marks, no logos. */
+.hd { position: relative; }
+.hd-phone, .hd-tablet, .hd-panel, .hd-lid {
+  background: var(--hd-shell);
+  box-shadow: inset 0 0 0 1px var(--hd-rim), var(--hd-shadow);
+}
+.hd-screen { position: relative; overflow: hidden; background: var(--screen-fill); }
+.hd-screen > picture, .hd-screen img { display: block; width: 100%; height: 100%; }
+.hd-screen img { object-fit: cover; object-position: 50% 0; border-radius: inherit; }
+
+/* A phone: radius 15 per cent of its width, a 3.2 per cent bezel, a round punch hole, and the
+   power key and volume rocker on one side as a single drawn strip. */
+.hd-phone { padding: 3.2%; border-radius: 15% / 7%; }
+.hd-phone .hd-screen { aspect-ratio: 1080 / 2400; border-radius: 12.6% / 5.7%; }
+.hd-phone .hd-screen::after {
+  content: "";
+  position: absolute;
+  top: 1.4%;
+  left: 50%;
+  width: 6%;
+  aspect-ratio: 1;
+  border-radius: 50%;
+  background: #050607;
+  transform: translateX(-50%);
+}
+.hd-phone::before {
+  content: "";
+  position: absolute;
+  right: -1.8%;
+  top: 19%;
+  width: 1.8%;
+  height: 24%;
+  border-radius: 0 3px 3px 0;
+  background: linear-gradient(var(--hd-key) 0 30%, transparent 30% 42%, var(--hd-key) 42% 100%);
+}
+/* The taller phone of the pair: rounder corners, an even bezel, a pill cut-out instead of the
+   hole, and its keys on the other side. Same slab, same rim, no marks. */
+.hd-phone-tall { padding: 3.8%; border-radius: 19% / 8.8%; }
+.hd-phone-tall .hd-screen { border-radius: 16% / 7.2%; }
+.hd-phone-tall .hd-screen::after { width: 30%; aspect-ratio: 3.4; border-radius: var(--shape-full); top: 1.6%; }
+.hd-phone-tall::before {
+  right: auto;
+  left: -1.8%;
+  top: 17%;
+  height: 26%;
+  border-radius: 3px 0 0 3px;
+  background: linear-gradient(var(--hd-key) 0 14%, transparent 14% 28%, var(--hd-key) 28% 62%, transparent 62% 70%, var(--hd-key) 70% 100%);
+}
+
+/* A tablet on its side: the same slab with a 3.4 per cent bezel and a camera dot on the long edge. */
+.hd-tablet { padding: 3.4%; border-radius: 6% / 9.2%; }
+.hd-tablet .hd-screen { aspect-ratio: 16 / 10; border-radius: 2.8% / 4.5%; }
+.hd-tablet::after {
+  content: "";
+  position: absolute;
+  top: 2%;
+  left: 50%;
+  width: 1.3%;
+  aspect-ratio: 1;
+  border-radius: 50%;
+  background: #050607;
+  box-shadow: 0 0 0 1px var(--hd-rim);
+  transform: translateX(-50%);
+}
+
+/* A laptop: a lid with a thin bezel and a deeper chin, a camera dot, and a slim base a little wider
+   than the lid with the opening notch at its front edge. */
+.hd-lid { position: relative; padding: 2.6% 2.6% 3.6%; border-radius: 3.4% 3.4% 1% 1% / 5.2% 5.2% 1.6% 1.6%; }
+.hd-lid .hd-screen { aspect-ratio: 16 / 10; border-radius: 1.2% / 1.9%; }
+.hd-lid::after {
+  content: "";
+  position: absolute;
+  top: 0.9%;
+  left: 50%;
+  width: 0.9%;
+  aspect-ratio: 1;
+  border-radius: 50%;
+  background: #050607;
+  box-shadow: 0 0 0 1px var(--hd-rim);
+  transform: translateX(-50%);
+}
+.hd-base {
+  position: relative;
+  width: 112%;
+  margin-inline-start: -6%;
+  aspect-ratio: 100 / 3;
+  border-radius: 0 0 50% 50% / 0 0 100% 100%;
+  background: linear-gradient(var(--hd-base) 0 45%, var(--hd-base-edge));
+  box-shadow: var(--hd-shadow);
+}
+.hd-base::before {
+  content: "";
+  position: absolute;
+  top: 0;
+  left: 50%;
+  width: 14%;
+  height: 40%;
+  border-radius: 0 0 6px 6px;
+  background: var(--hd-base-edge);
+  transform: translateX(-50%);
+}
+
+/* A television: a 1.4 per cent bezel, barely rounded, on a slim centre pedestal. */
+.hd-panel { padding: 1.4%; border-radius: 1.4% / 2.5%; }
+.hd-panel .hd-screen { aspect-ratio: 16 / 9; border-radius: 0.6% / 1.1%; }
+.hd-stand {
+  width: 26%;
+  margin: 0 auto;
+  aspect-ratio: 100 / 14;
+  background: var(--hd-shell);
+  clip-path: polygon(44% 0, 56% 0, 56% 64%, 100% 76%, 100% 100%, 0 100%, 0 76%, 44% 64%);
+}
+
+/* The three figures, each a tonal block in a free corner of the stage: downloads top start,
+   platforms bottom start, languages bottom end. They hold still, so they read as captions. */
+.hstats { margin: 0; padding: 0; list-style: none; }
+.hstat {
+  position: absolute;
+  z-index: 6;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: 12px 18px;
+  border-radius: var(--shape-li);
+  background: var(--surface-container-high);
+}
+.hstat .stat-n { font-size: clamp(1.5rem, 2.2vw, 2rem); }
+.hstat .stat-label { font-size: 0.86rem; }
+.hstat-a { top: 2%; inset-inline-start: 0; }
+.hstat-b { bottom: -2%; inset-inline-start: 0; }
+.hstat-c { bottom: 4%; inset-inline-end: 0; }
+@media (max-width: 1079px) {
+  .hero-visual { width: 100%; max-width: 720px; margin-inline: auto; }
+}
+
+/* A phone: four devices (the tablet is not drawn, so its picture is never fetched), the television
+   across the top, the laptop in the middle and a phone at each side in front; the figures sit in
+   one row of three tonal blocks under the stage. */
+@media (max-width: 699px) {
+  .hdev-stage { aspect-ratio: 100 / 94; }
+  .hdev-tablet { display: none; }
+  .hdev-tv { --x: 8%; --w: 84%; }
+  .hdev-laptop { --x: 28%; --y: 47%; --w: 46%; }
+  .hdev-android { --x: 2%; --y: 32%; --w: 26%; --amp: 8px; }
+  .hdev-iphone { --x: 72%; --y: 38%; --w: 26%; --amp: 7px; }
+  .hstats { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; margin-top: 20px; }
+  .hstat { position: static; align-items: flex-start; padding: 12px 14px; border-radius: var(--shape-l); }
+  .hstat .stat-n { font-size: 1.4rem; }
+  .hstat .stat-label { font-size: 0.8rem; }
+}
+
+/* A short landscape phone keeps the download box on the first screen; the figures wait. */
+@media (max-height: 520px) and (orientation: landscape) {
+  .hero-float .hstats { display: none; }
+}
+
+/* The bento below the hero (Bento.astro) as an M3 bento: the tiles keep their spans and their
+   words, and take tonal surfaces in turn (the player in the primary tone, the show's page in the
+   tertiary, the search in the secondary, the other two on the plain container), so the grid reads
+   as one set of panels rather than five equal cards. The lead tile's title steps up to title-l. */
+.hcell-stream { background: color-mix(in srgb, var(--primary-container) 50%, var(--surface-container-low)); }
+.hcell-series { background: color-mix(in srgb, var(--tertiary-container) 50%, var(--surface-container-low)); }
+.hcell-search { background: color-mix(in srgb, var(--secondary-container) 50%, var(--surface-container-low)); }
+.hcell-files, .hcell-resume { background: var(--surface-container); }
+/* The star band that stood between the bento and the privacy section is gone (one ask per page),
+   so the two bands meet across one band's gap, not two. */
+.hbento-band + .trust { padding-top: 0; }
+.hcell-pic img { border-radius: var(--shape-li); }
+@media (min-width: 700px) {
+  .hcell { padding: 20px; }
+  .hcell-stream .hcell-text h3 { font-size: 1.375rem; line-height: 1.28; }
+}
+
+/* Motion off: the words are simply there, the devices stand still where they are placed, the
+   mesh holds. */
+@media (prefers-reduced-motion: reduce) {
+  .hw, .hdev, .hdev-float, .hdev-depth, .hmesh i { animation: none !important; }
+  .hdev-depth { translate: none !important; transition: none !important; }
+}
 
 /* ==== Header pages: features, install, faq, download (2026-10-20 revamp) ==== */
 
