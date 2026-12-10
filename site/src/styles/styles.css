@@ -5866,6 +5866,9 @@ main:not(:has(.hero)) > .band:not(.band-tonal):not(.band-ask) + .band:not(.band-
 .policy-wrap section { border: 0; }
 /* The eyebrow pill above those h1s: the small label of the scale (12/16), not 11.5 px. */
 .eyebrow:not(.notfound-code) { font-size: 0.75rem; line-height: 1rem; }
+/* The policy text colour (.policy-wrap p) is not the pill's: on-surface-variant on the dark
+   secondary container is 4.49:1, its own on-secondary-container is over 7. */
+.policy-wrap .eyebrow { color: var(--on-secondary-container); }
 
 /* Labels in sentence case at the label size, as the refresh's label rule does for the rest. */
 .bento-tile figcaption b, .abi-list-label { text-transform: none; letter-spacing: 0.01em; font-size: 0.8125rem; font-weight: 560; }
