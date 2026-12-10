@@ -220,5 +220,8 @@ Since 2026-09-30 certified Android devices in Brazil, Indonesia, Singapore and T
 only apps from registered developers, and Google plans the same everywhere in 2027. Unregistered
 apps still install through adb or an advanced flow, which most people will not use. Registering
 `com.tmplayer` and the release key (U07, U08, CP15) keeps the GitHub, Obtainium and site downloads
-working, Play or no Play.
+working, Play or no Play. The Play build itself is `org.tmplayer` (`-PtmPlay=true`), because
+`com.tmplayer` is taken on Play; if registration refuses `com.tmplayer` for the same reason, the
+GitHub build has to move to `org.tmplayer` too, and installed copies then need a reinstall (open,
+2026-12-10).
 <https://android-developers.googleblog.com/2026/06/android-developer-verification.html>

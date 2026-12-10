@@ -62,3 +62,5 @@ change touches sign in, what is shown from a chat, the manifest, the updater or 
 - **Developer verification.** Since 2026-09-30 certified devices in Brazil, Indonesia, Singapore
   and Thailand install only apps from registered developers, everywhere in 2027. Registering
   `com.tmplayer` and the release key (U07, U08, CP15) is what keeps the GitHub APK installable.
+  The GitHub, F-Droid and sideload builds stay `com.tmplayer`; only the Play build is `org.tmplayer`
+  (`com.tmplayer` is taken there). Changing the GitHub id strands every install: check here first.

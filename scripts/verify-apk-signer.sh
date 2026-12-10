@@ -11,7 +11,8 @@
 #   2. Exactly one signer, whose certificate SHA-256 is the one in .github/release-signing-cert.sha256.
 #      That file holds the public certificate's digest (the same one `apksigner verify --print-certs`
 #      prints for any released APK), not anything secret. A key rotation changes it on purpose.
-#   3. With a versionName and versionCode: the package is org.tmplayer (or com.tmplayer, before the rename) at exactly that version
+#   3. With a versionName and versionCode: the package is com.tmplayer (the GitHub build's id, the one
+#      every installed copy has; only the Play build is org.tmplayer) at exactly that version
 #      (`aapt2 dump badging`).
 #
 # apksigner and aapt2 come from the newest Android build-tools under ANDROID_HOME, ANDROID_SDK_ROOT,
@@ -72,9 +73,9 @@ if [ -n "$want_name" ]; then
   name="$(sed -n "s/.* name='\([^']*\)'.*/\1/p" <<<"$package")"
   code="$(sed -n "s/.* versionCode='\([^']*\)'.*/\1/p" <<<"$package")"
   version="$(sed -n "s/.* versionName='\([^']*\)'.*/\1/p" <<<"$package")"
-  # org.tmplayer is the application id from the rename; com.tmplayer is every build before it.
-  if { [ "$name" != "org.tmplayer" ] && [ "$name" != "com.tmplayer" ]; } || [ "$version" != "$want_name" ] || [ "$code" != "$want_code" ]; then
-    echo "$apk is $name $version ($code), expected org.tmplayer $want_name ($want_code)" >&2
+  # An org.tmplayer APK here is a Play build: it would install beside the GitHub app, not update it.
+  if [ "$name" != "com.tmplayer" ] || [ "$version" != "$want_name" ] || [ "$code" != "$want_code" ]; then
+    echo "$apk is $name $version ($code), expected com.tmplayer $want_name ($want_code)" >&2
     exit 1
   fi
   echo "Package $name $version ($code)"

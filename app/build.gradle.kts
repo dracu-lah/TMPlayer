@@ -135,7 +135,12 @@ android {
     }
 
     defaultConfig {
-        applicationId = (findProperty("tmApplicationId") as String?) ?: "org.tmplayer"
+        // com.tmplayer is the id of every GitHub, Obtainium, F-Droid and sideloaded install, and an
+        // update must keep it (the in-app updater and Android both refuse another id). It is taken on
+        // Google Play, so the Play build (-PtmPlay=true) is org.tmplayer. -PtmApplicationId=<id>
+        // overrides both.
+        applicationId = (findProperty("tmApplicationId") as String?)?.trim()?.takeIf { it.isNotEmpty() }
+            ?: if (playBuild) "org.tmplayer" else "com.tmplayer"
         // Android 6. The floor is the highest minSdk among the libraries (TDLib's tdl-coroutines,
         // Media3, nextlib, Compose, AndroidX and the Cast framework all declare 23), so older TVs
         // such as the Fire TV Stick 4K on Fire OS 6 (Android 7.1) and the Android 6 and 7 boxes
