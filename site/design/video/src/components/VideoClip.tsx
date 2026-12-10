@@ -11,7 +11,7 @@ export const VideoClip: React.FC<{
   <AbsoluteFill>
     <OffthreadVideo
       src={staticFile(src)}
-      startFrom={startFromFrame}
+      trimBefore={startFromFrame}
       volume={volume}
       style={{ width: "100%", height: "100%", objectFit: fit }}
     />

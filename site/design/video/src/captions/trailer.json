@@ -92,23 +92,23 @@
   },
   {
     "text": " This",
-    "startMs": 3920,
-    "endMs": 5040,
-    "timestampMs": 4480,
+    "startMs": 5060,
+    "endMs": 5444,
+    "timestampMs": 5252,
     "confidence": 0.995
   },
   {
     "text": " is",
-    "startMs": 5040,
-    "endMs": 5080,
-    "timestampMs": 5080,
+    "startMs": 5444,
+    "endMs": 5636,
+    "timestampMs": 5540,
     "confidence": 0.998
   },
   {
     "text": " TMPlayer.",
-    "startMs": 5070,
-    "endMs": 6770,
-    "timestampMs": 5920,
+    "startMs": 5636,
+    "endMs": 6500,
+    "timestampMs": 6068,
     "confidence": 0.487
   },
   {
@@ -309,93 +309,93 @@
   },
   {
     "text": " Press",
-    "startMs": 14560,
-    "endMs": 16800,
-    "timestampMs": 15680,
+    "startMs": 16600,
+    "endMs": 17050,
+    "timestampMs": 16825,
     "confidence": 0.998
   },
   {
     "text": " play.",
-    "startMs": 16800,
-    "endMs": 17680,
-    "timestampMs": 17240,
+    "startMs": 17050,
+    "endMs": 17500,
+    "timestampMs": 17275,
     "confidence": 0.741
   },
   {
     "text": " It",
-    "startMs": 17680,
-    "endMs": 17880,
-    "timestampMs": 17780,
+    "startMs": 17900,
+    "endMs": 18033,
+    "timestampMs": 17967,
     "confidence": 0.998
   },
   {
     "text": " starts",
-    "startMs": 17880,
-    "endMs": 18150,
-    "timestampMs": 18015,
+    "startMs": 18033,
+    "endMs": 18433,
+    "timestampMs": 18233,
     "confidence": 0.997
   },
   {
     "text": " in",
-    "startMs": 18150,
-    "endMs": 18290,
-    "timestampMs": 18220,
+    "startMs": 18433,
+    "endMs": 18567,
+    "timestampMs": 18500,
     "confidence": 0.999
   },
   {
     "text": " seconds.",
-    "startMs": 18290,
-    "endMs": 18880,
-    "timestampMs": 18585,
+    "startMs": 18567,
+    "endMs": 19100,
+    "timestampMs": 18833,
     "confidence": 0.982
   },
   {
     "text": " MKV",
-    "startMs": 18880,
-    "endMs": 19690,
-    "timestampMs": 19285,
+    "startMs": 23600,
+    "endMs": 23943,
+    "timestampMs": 23771,
     "confidence": 0.91
   },
   {
     "text": " files",
-    "startMs": 19690,
-    "endMs": 21040,
-    "timestampMs": 20365,
+    "startMs": 23943,
+    "endMs": 24514,
+    "timestampMs": 24229,
     "confidence": 0.975
   },
   {
     "text": " with",
-    "startMs": 21040,
-    "endMs": 22120,
-    "timestampMs": 21580,
+    "startMs": 24514,
+    "endMs": 24971,
+    "timestampMs": 24743,
     "confidence": 0.86
   },
   {
     "text": " Dolby",
-    "startMs": 22120,
-    "endMs": 23600,
-    "timestampMs": 22860,
+    "startMs": 24971,
+    "endMs": 25543,
+    "timestampMs": 25257,
     "confidence": 0.989
   },
   {
     "text": " or",
-    "startMs": 23600,
-    "endMs": 24010,
-    "timestampMs": 23805,
+    "startMs": 25543,
+    "endMs": 25771,
+    "timestampMs": 25657,
     "confidence": 0.155
   },
   {
     "text": " DTS",
-    "startMs": 24010,
-    "endMs": 24820,
-    "timestampMs": 24415,
+    "startMs": 25771,
+    "endMs": 26114,
+    "timestampMs": 25943,
     "confidence": 0.998
   },
   {
     "text": " sound?",
-    "startMs": 24820,
-    "endMs": 27040,
-    "timestampMs": 25930,
+    "startMs": 26114,
+    "endMs": 26800,
+    "timestampMs": 26457,
     "confidence": 0.84
   },
   {
@@ -533,44 +533,44 @@
   },
   {
     "text": " TV,",
-    "startMs": 33040,
-    "endMs": 33620,
-    "timestampMs": 33330,
+    "startMs": 34600,
+    "endMs": 34911,
+    "timestampMs": 34756,
     "confidence": 0.902
   },
   {
     "text": " phone,",
-    "startMs": 33620,
-    "endMs": 34690,
-    "timestampMs": 34155,
+    "startMs": 34911,
+    "endMs": 35533,
+    "timestampMs": 35222,
     "confidence": 0.944
   },
   {
     "text": " computer,",
-    "startMs": 34690,
-    "endMs": 35840,
-    "timestampMs": 35265,
+    "startMs": 35533,
+    "endMs": 36467,
+    "timestampMs": 36000,
     "confidence": 0.992
   },
   {
     "text": " or",
-    "startMs": 35840,
-    "endMs": 36130,
-    "timestampMs": 35985,
+    "startMs": 36467,
+    "endMs": 36674,
+    "timestampMs": 36570,
     "confidence": 0.674
   },
   {
     "text": " the",
-    "startMs": 36130,
-    "endMs": 36570,
-    "timestampMs": 36350,
+    "startMs": 36674,
+    "endMs": 36985,
+    "timestampMs": 36830,
     "confidence": 0.995
   },
   {
     "text": " web.",
-    "startMs": 36570,
-    "endMs": 37520,
-    "timestampMs": 37045,
+    "startMs": 36985,
+    "endMs": 37400,
+    "timestampMs": 37193,
     "confidence": 0.556
   },
   {

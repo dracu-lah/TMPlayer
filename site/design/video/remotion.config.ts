@@ -9,20 +9,18 @@ Config.setCodec("h264");
 Config.setCrf(18);
 Config.setPixelFormat("yuv420p");
 Config.setColorSpace("bt709");
+Config.setAudioCodec("aac");
+Config.setSampleRate(48000);
 
 // remocn components import each other through the "@/" alias in components.json.
 // Bundlers don't read tsconfig paths, so the alias is resolved here as well.
-const withRemocnAlias = <C extends { resolve?: object }>(config: C): C => ({
+Config.overrideBundlerConfig((config) => ({
   ...config,
   resolve: {
     ...config.resolve,
     alias: {
-      ...((config.resolve as { alias?: object } | undefined)?.alias ?? {}),
+      ...(config.resolve?.alias ?? {}),
       "@": path.join(process.cwd(), "src"),
     },
   },
-});
-if (typeof Config.overrideBundlerConfig === "function") {
-  Config.overrideBundlerConfig(withRemocnAlias);
-}
-Config.overrideWebpackConfig(withRemocnAlias);
+}));

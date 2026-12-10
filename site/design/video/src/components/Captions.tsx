@@ -9,7 +9,9 @@ export const Captions: React.FC<{
   fontSize?: number;
   /** Words shown around the active one. */
   windowSize?: number;
-}> = ({ words, fontSize = 64, windowSize = 6 }) => {
+  /** Light plate behind the line so it stays readable over footage. */
+  plate?: boolean;
+}> = ({ words, fontSize = 64, windowSize = 6, plate = true }) => {
   const frame = useCurrentFrame();
   const { fps } = useVideoConfig();
   const ms = (frame / fps) * 1000;
@@ -23,6 +25,10 @@ export const Captions: React.FC<{
   return (
     <div
       style={{
+        background: plate ? "rgba(173, 225, 246, 0.94)" : undefined,
+        borderRadius: 28,
+        padding: plate ? "14px 22px" : undefined,
+        boxShadow: plate ? "0 10px 30px rgba(0, 31, 40, 0.25)" : undefined,
         fontFamily: brand.fontFamily,
         fontWeight: 700,
         fontSize,

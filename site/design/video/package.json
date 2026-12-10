@@ -31,7 +31,7 @@
     "dev": "remotion studio",
     "build": "remotion bundle",
     "lint": "eslint src && tsc",
-    "render:all": "remotion render Trailer out/Trailer.mp4 --codec=h264 --crf=18 --pixel-format=yuv420p --audio-codec=aac --color-space=bt709 --sample-rate=48000 && remotion render Short04 out/Short04.mp4 --codec=h264 --crf=18 --pixel-format=yuv420p --audio-codec=aac --color-space=bt709 --sample-rate=48000 && remotion render Short05 out/Short05.mp4 --codec=h264 --crf=18 --pixel-format=yuv420p --audio-codec=aac --color-space=bt709 --sample-rate=48000 && remotion render Short06 out/Short06.mp4 --codec=h264 --crf=18 --pixel-format=yuv420p --audio-codec=aac --color-space=bt709 --sample-rate=48000"
+    "render:all": "tools/render.sh Trailer trailer trailer-16x9 && tools/render.sh Short04 short-04-wont-play short-04-9x16 && tools/render.sh Short05 short-05-how-it-works short-05-9x16 && tools/render.sh Short06 short-06-open-source short-06-9x16"
   },
   "allowScripts": {
     "esbuild": false

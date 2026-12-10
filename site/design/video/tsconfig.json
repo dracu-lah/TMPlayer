@@ -18,7 +18,8 @@
       "@/*": [
         "./src/*"
       ]
-    }
+    },
+    "resolveJsonModule": true
   },
   "exclude": [
     "remotion.config.ts"
