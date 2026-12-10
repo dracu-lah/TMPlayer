@@ -2017,6 +2017,32 @@ function tmIsIndia() {
   Array.prototype.forEach.call(boxes, function (box) { watch.observe(box); });
 })();
 
+/* The home hero's pointer parallax (HeroStage.astro, styles.css "Home hero"): with a mouse, the
+   pointer's place in the window, from -1 to 1 on each axis, goes into --px and --py on the stage,
+   at most once a frame and only while the stage is on screen (clay-live); each device moves by its
+   own depth in CSS. Touch gets the scroll-driven version in CSS instead, reduced motion neither. */
+(function () {
+  'use strict';
+
+  var stage = document.querySelector('[data-parallax]');
+  if (!stage || !window.matchMedia) { return; }
+  if (!window.matchMedia('(pointer: fine)').matches || window.matchMedia('(prefers-reduced-motion: reduce)').matches) { return; }
+  var x = 0;
+  var y = 0;
+  var queued = false;
+  function write() {
+    queued = false;
+    stage.style.setProperty('--px', x.toFixed(3));
+    stage.style.setProperty('--py', y.toFixed(3));
+  }
+  window.addEventListener('pointermove', function (e) {
+    if (e.pointerType !== 'mouse' || !stage.classList.contains('clay-live')) { return; }
+    x = (e.clientX / window.innerWidth) * 2 - 1;
+    y = (e.clientY / window.innerHeight) * 2 - 1;
+    if (!queued) { queued = true; requestAnimationFrame(write); }
+  }, { passive: true });
+})();
+
 /* Support: the sheet, the slim cards and the download interstitial (support/SupportSheet.astro,
    SupportDialog.astro, SupportSlim.astro; site refresh W3, 2026-12-07). The app's sponsor sheet on
    the site, under the apps' rules (core SponsorPrompt): one ladder for every place, stored here
