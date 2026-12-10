@@ -119,10 +119,11 @@ run() { # name, command...
 }
 
 g_style() {
+  # Third-party font licences (fonts/licenses/) are quoted verbatim, so they are skipped too.
   # private/ is the maintainer's own notes; GitHub's Style job does not flag it, so neither does this.
   # git grep reads every tracked file in one process (no xargs batches, where one batch without a
   # match hides a hit in another); 0 means a dash was found, 1 none, anything else is an error.
-  LC_ALL=C.UTF-8 git grep -InIP '[\x{2012}-\x{2015}]' -- . ':!private'
+  LC_ALL=C.UTF-8 git grep -InIP '[\x{2012}-\x{2015}]' -- . ':!private' ':(glob,exclude)**/fonts/licenses/**'
   case $? in
     0) echo "Found an em or en dash."; return 1 ;;
     1) ;;

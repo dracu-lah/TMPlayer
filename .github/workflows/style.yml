@@ -29,7 +29,7 @@ jobs:
         # The codepoints are written as escapes rather than as the characters themselves, so
         # this check does not match its own source and report a false positive.
         run: |
-          if git ls-files -z | xargs -0 grep -InIP '[\x{2012}-\x{2015}]'; then
+          if git ls-files -z -- . ':(glob,exclude)**/fonts/licenses/**' | xargs -0 grep -InIP '[\x{2012}-\x{2015}]'; then
             echo "::error::Found an em or en dash. Replace it with ordinary punctuation."
             exit 1
           fi
