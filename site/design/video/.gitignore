@@ -1,0 +1,7 @@
+node_modules
+out/
+build/
+public/assets/veo
+public/assets/stock
+public/assets/sfx
+public/audio
