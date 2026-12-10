@@ -5859,6 +5859,14 @@ a.card:active { opacity: 1; }
 /* The eyebrow pill above those h1s: the small label of the scale (12/16), not 11.5 px. */
 .eyebrow:not(.notfound-code) { font-size: 0.75rem; line-height: 1rem; }
 
+/* Labels in sentence case at the label size, as the refresh's label rule does for the rest. */
+.bento-tile figcaption b, .abi-list-label { text-transform: none; letter-spacing: 0.01em; font-size: 0.8125rem; font-weight: 560; }
+.alt-head { font-size: 0.875rem; line-height: 1.43; letter-spacing: 0.01em; }
+
+/* A panel's or a device card's heading is a title-l h3 (22/28 at 520), as every other h3 of the
+   scale. */
+.panel h3, .platform-title h3 { font-weight: 520; letter-spacing: 0; line-height: 1.28; }
+
 /* Article pages: the section after a call-to-action card keeps a section's gap, so its h2 does not
    sit on the card. */
 .cta-card + .art-section { margin-top: clamp(40px, 5vw, 64px); }
