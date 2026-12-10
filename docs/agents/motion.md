@@ -109,10 +109,18 @@ study writes them. Rules:
 
 - Transform and opacity only on anything that runs while scrolling or idling; a press may morph a
   border radius (the pill's corners pull in to 12 px and spring back). Nothing scales on press.
-- Hover lifts a card 3 px with a state layer (6 per cent on-surface), mouse only.
+- Hover lifts a card 3 px with a state layer (6 per cent on-surface), mouse only; the picture in it
+  stays put.
 - Scroll reveals use `animation-timeline: view()` where supported, app.js's IntersectionObserver
   elsewhere; nothing starts from opacity 0 above the fold, so the first paint is the page.
-- Idle loops (the hero's floating devices, clay floats) pause off screen (`clay-live`).
+- No idle or time-based motion on pictures or devices (user, 2026-12-10): no float, bob, settle,
+  slide-in or entrance on an image. A clay picture, the home hero's devices and the privacy screen
+  move only with the scroll (`sfx-rise`, `sfx-depth` on a view timeline; app.js writes `--sfx-p`
+  once a frame where view timelines are missing), a few pixels each, and run back when the reader
+  scrolls back; a still page is a still picture.
+- One sliding highlight per group of items (`data-glide`, app.js "Glide"): a full pill state layer
+  that follows the pointer and keyboard focus on `--spring-default`; it jumps under reduced motion.
+  Menus open by scaling from their button with a fade and close faster on the accelerate curve.
 - Page to page: cross-document View Transitions; a hub card's picture and the page's head picture
   share a `view-transition-name` (`components/article/art.ts`).
 - `prefers-reduced-motion: reduce`: no transforms, no loops, no view transitions; the global block

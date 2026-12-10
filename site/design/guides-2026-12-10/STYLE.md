@@ -143,6 +143,15 @@ Motion (tokens in `styles.css`, rules in `docs/agents/motion.md`):
 - No glassmorphism or backdrop blur over content; no gradient text; no neon glows (evolution-x).
 - No all-caps navigation, no thin light headline weights (lineageos).
 - No rendered device mockups with brand logos, no fake app UI: only our real screenshots.
-- No borders and shadows together; no more than one shadow level.
+- No drop shadows at all (user, 2026-12-10): cards, buttons, menus, dialogs, devices and pictures
+  are separated by tone (surface, surface-container low to highest, primary-container for
+  emphasis) and a 1 px outline-variant hairline where a panel floats. Focus rings, the skeleton
+  shimmer and a device's 1 px inner rim stay, as they are not decoration.
+- No glows, radial gradients, blurred blobs, background shapes or mesh gradients anywhere (user,
+  2026-12-10: they read as generated, not as Material 3). The page ground is the flat surface.
+- No colour outside the app's scheme (ui/.../theme/Palette.kt, TmSchemes, light and dark): no
+  invented accent roles; the only other colours are a partner's own brand (Buy Me a Coffee).
+- No idle or time-based motion on pictures or devices (no float, bob, settle or slide-in): a picture
+  moves only with the scroll, a few pixels, and runs back when the reader scrolls back.
 - No scroll-jacking, no JS animation library, no layout-property animation on hot paths.
 - No copy of any reference's images, text, icons or layouts one to one.

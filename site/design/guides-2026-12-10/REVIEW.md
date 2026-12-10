@@ -29,7 +29,7 @@ layout 390, dark, light, type, images, contrast, focus, overflow at 390, sponsor
 
 | Route | 1440 | 390 | dark | light | type | img | contrast | focus | overflow | ask |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| / (home) | pending (home hero worker) | | | | | | | | | |
+| / (home) | ok (measured below) | ok | ok | ok | main's headline | real shots, fixed boxes | ok | pill rings | 0 at 320 to 1440 | GiveBand only |
 | /features/ | ok | ok | ok | ok | `9537200` | ok | ok | `8cfdf89` | ok | ok |
 | /formats/ | ok | ok | ok | ok | ok | ok | ok | `8cfdf89` | ok | ok |
 | /formats/mkv/, hevc, subtitles, dolby-dts-sound | `6ef4da7` | ok | ok | ok | ok | ok | ok | ok | `6ef4da7` | ok |
@@ -80,3 +80,44 @@ width and height, no Poppins in `main`.
   sheet title that takes focus by script) and for clipping, not by tabbing through each page.
 - Overflow was measured in Chromium; body's `overflow-x: hidden` can hide a regression from a
   scroll check, so the probe measures the document width. A real iPhone pass is still worth one look.
+
+## Home, measured (2026-12-10, after the user's hero rounds)
+
+Measured with getBoundingClientRect in headless Chromium against the local build, the left x of
+each element's box (the right x mirrored for /ar/). Rule: containers (the release pill, the download
+box) align their outer edge to the grid and their text sits in by their own padding, as M3
+containers do; text and the figures sit on the edge itself. Grid overlay before and after:
+grid-overlay-hero-1440.png; main next to this branch: compare-home-1440.png and compare-home-390.png.
+
+| Width | logo | pill | h1 | lede | figures | download | platform chips | next h2 | footer |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| before, 1440 (coordinator, earlier round) | 188 | 188 (text further in) | 188 | 188 | figures centred in their cells | 188 | centred row under a label | centred | 188 |
+| before, 1024 (this branch, earlier round) | 49 | | 48 | 48 | 48 | 48 | | | 60 (8 px page overflow) |
+| before, 768 | 39 | | 38 | 38 | 38 | 38 | | | 48 (18 px page overflow) |
+| before, 390 | 21 | | 20 | 20 | 20 | 20 | | | 28 |
+| after, 1440 | 189 | 188 | 188 | 188 | 188 | 188 | 188 | 188 | 188 |
+| after, 1280 | 109 | 108 | 108 | 108 | 108 | 108 | 108 | 108 | 108 |
+| after, 1024 | 49 | 48 | 48 | 48 | 48 | 48 | 48 | 48 | 48 |
+| after, 768 | 39 | 38 | 38 | 38 | 38 | 38 | 38 | 38 | 38 |
+| after, 390 | 21 | 20 | 20 | 20 | 20 | 20 | 20 | 20 | 20 |
+| after, /ar/ 1440 (from the right) | 189 | 188 | 188 | 188 | 188 | 188 | 188 | 188 | 188 |
+| after, /ar/ 390 (from the right) | 21 | 20 | 20 | 20 | 20 | 20 | 20 | 20 | 20 |
+
+- The logo's 1 px is the mark's own optical inset, left as is.
+- Right edges, 1440: the figures and the download box both end at x 636 (the hero column), the
+  device stage and the chip grid at x 1252 (the content's end edge). Under 1080 the figures and the
+  box hug their content from the start edge.
+- Vertical, 1440: the words' block centre and the stage's centre are both at y 402 (1280: 397), so
+  the column is centred on the device group. Stacked under 1080 the stage follows the words.
+- Platform chips: 8 equal chips, two rows of four from 700 px (259 px each at 1440 and 1280, 225 at
+  1024, 165 at 768), two columns of four rows at 390 (171 px).
+- Spacing: the chip strip sits 8 to 24 px under the hero and the next section starts 40 to 72 px
+  under it, so its heading shows on a 1440 x 900 first screen.
+- Inset panels (tonal bands, footer) now give back their 8 to 16 px inset in their container, so
+  their words sit on the same edge at every width (footer before: 60 at 1024, 48 at 768, 28 at 390).
+- Overflow: 0 at 320, 390, 768, 1024, 1280 and 1440. The privacy screen's sideways slide-in (8 to
+  18 px past the edge at 768 and 1024) is gone; it moves only with the scroll now.
+- Layout shift: 0 while loading. Scrolling past the top shrinks the sticky header by a few pixels
+  (0.003 in total, the header's existing condense), left as it was.
+- Scroll motion runs back exactly: the frames at the same scroll position going down and coming back
+  up are pixel-identical (filmstrip-scroll-down-up.png).
