@@ -5879,6 +5879,11 @@ main:not(:has(.hero)) > .band:not(.band-tonal):not(.band-ask) + .band:not(.band-
    sit on the card. */
 .cta-card + .art-section { margin-top: clamp(40px, 5vw, 64px); }
 
+/* Chip rows that scroll sideways on a phone clip what is drawn outside them: room above and below
+   for the 3 px focus ring and its 2 px offset. */
+@media (max-width: 640px) { .platform-jump { padding-block: 6px 8px; } }
+@media (max-width: 959px) { .faq-topics { padding-block: 6px 8px; } }
+
 /* The sign-in picture inside a TV guide's step: the small TV on the step's own ground with its
    caption under it as one sentence ("<b>label</b>: the rest"), not the showcase's two halves in an
    outlined grey box (the old home page rule for .step-shot). */
