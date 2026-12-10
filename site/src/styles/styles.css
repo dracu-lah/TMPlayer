@@ -5917,7 +5917,9 @@ a.card:active { opacity: 1; }
 .art-by::before { content: ""; display: inline-block; width: 4px; height: 4px; margin-inline-end: 14px; vertical-align: middle; border-radius: 50%; background: currentColor; opacity: 0.5; }
 @media (max-width: 479px) { .art-meta { flex-direction: column; align-items: flex-start; } .art-by::before { display: none; } }
 
-.art-layout { display: grid; gap: 32px; padding-bottom: clamp(48px, 6vw, 96px); }
+/* One column under 1100 px, held to the viewport: a wide table scrolls in its own box instead of
+   widening the column (an auto track grows to the table's min-width). */
+.art-layout { display: grid; grid-template-columns: minmax(0, 1fr); gap: 32px; padding-bottom: clamp(48px, 6vw, 96px); }
 @media (min-width: 1100px) {
   .art-layout { grid-template-columns: 240px minmax(0, 1fr); gap: 64px; align-items: start; }
   .toc { position: sticky; top: 96px; }
@@ -6123,3 +6125,51 @@ a.card:active { opacity: 1; }
 @media (min-width: 700px) { .footer-cols-6 { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
 @media (min-width: 1200px) { .footer-cols-6 { grid-template-columns: repeat(6, minmax(0, 1fr)); } }
 @media (min-width: 1200px) { .footer-top:has(.footer-cols-6) { grid-template-columns: minmax(0, 0.7fr) minmax(0, 3.6fr); } }
+
+/* ---------- Page review (2026-12-10) ----------
+
+   Fixes from the page-by-page review after the refresh (design/guides-2026-12-10/REVIEW.md).
+   Each rule restyles a shared part, so every page that uses it changes together. */
+
+/* Two plain bands in a row keep one band's gap between them, not two (STYLE.md: bands 96 to 128
+   apart on a desktop, 64 on a phone); so does the closing sponsor band after a plain one. A tonal
+   panel keeps its own padding. The home page spaces its own bands. */
+main:not(:has(.hero)) > .band:not(.band-tonal):not(.band-ask) + .band:not(.band-tonal) { padding-top: 0; }
+
+/* Menus: M3 menus are a tonal surface on the one shadow level, never a border plus a shadow. */
+.lang-picker-menu, .nav-more-panel { border: 0; background: var(--surface-container); box-shadow: var(--shadow-2); }
+
+/* Policy pages and the 404: the page h1 of the scale, not the hero's display size, and sections as
+   filled cards (tone, no outline). */
+.policy-wrap > h1, .notfound .policy-wrap > h1 { font-size: clamp(2.25rem, 5vw, 3.55rem); font-weight: 540; line-height: 1.1; letter-spacing: -0.02em; }
+.policy-wrap section { border: 0; }
+/* The eyebrow pill above those h1s: the small label of the scale (12/16), not 11.5 px. */
+.eyebrow:not(.notfound-code) { font-size: 0.75rem; line-height: 1rem; }
+/* The policy text colour (.policy-wrap p) is not the pill's: on-surface-variant on the dark
+   secondary container is 4.49:1, its own on-secondary-container is over 7. */
+.policy-wrap .eyebrow { color: var(--on-secondary-container); }
+
+/* Labels in sentence case at the label size, as the refresh's label rule does for the rest. */
+.bento-tile figcaption b, .abi-list-label { text-transform: none; letter-spacing: 0.01em; font-size: 0.8125rem; font-weight: 560; }
+.alt-head { font-size: 0.875rem; line-height: 1.43; letter-spacing: 0.01em; }
+
+/* A panel's or a device card's heading is a title-l h3 (22/28 at 520), as every other h3 of the
+   scale. */
+.panel h3, .platform-title h3 { font-weight: 520; letter-spacing: 0; line-height: 1.28; }
+
+/* Article pages: the section after a call-to-action card keeps a section's gap, so its h2 does not
+   sit on the card. */
+.cta-card + .art-section { margin-top: clamp(40px, 5vw, 64px); }
+
+/* Chip rows that scroll sideways on a phone clip what is drawn outside them: room above and below
+   for the 3 px focus ring and its 2 px offset. */
+@media (max-width: 640px) { .platform-jump { padding-block: 6px 8px; } }
+@media (max-width: 959px) { .faq-topics { padding-block: 6px 8px; } }
+
+/* The sign-in picture inside a TV guide's step: the small TV on the step's own ground with its
+   caption under it as one sentence ("<b>label</b>: the rest"), not the showcase's two halves in an
+   outlined grey box (the old home page rule for .step-shot). */
+.step-shot { overflow: visible; border: 0; border-radius: 0; background: none; }
+.step-shot .shot, .dl-sign-in-shot .shot { grid-template-columns: minmax(0, 1fr); }
+.step-shot .shot > .device, .dl-sign-in-shot .shot > .device { justify-self: start; }
+.step-shot figcaption b, .dl-sign-in-shot figcaption b { display: inline; margin: 0; font-size: inherit; letter-spacing: 0; color: var(--on-surface); }
