@@ -1,0 +1,19 @@
+How TMPlayer works, in three steps. Swipe.
+
+1. Sign in with your Telegram account: scan a QR code from your phone, or use your phone number.
+2. Pick a chat or channel with videos in it.
+3. Press play, on any screen: TV, phone, computer or web.
+
+Free and open source, for the videos already in your own Telegram chats. Get it at tmplayer.org (link in bio).
+
+Unofficial, not affiliated with Telegram.
+
+#androidtv #opensource #tmplayer #howto
+
+Alt text, slide 1: A deep teal clay-style rounded tile with a white play triangle and a slider bar, on light blue.
+Alt text, slide 2: A clay-style toy phone showing a block pattern like a QR code, with a small golden key beside it, on light blue.
+Alt text, slide 3: A stack of clay-style toy chat bubbles, the front one holding a play triangle, on light blue.
+Alt text, slide 4: A cream clay-style toy television with a play triangle, with a small phone and laptop beside it, on light blue.
+
+--- not for posting ---
+Music (add in Instagram): friendly acoustic, light and warm, e.g. search 'happy acoustic', 'sunny ukulele'

@@ -1,0 +1,405 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>TMPlayer Logo Concepts</title>
+<style>
+@font-face { font-family: "Poppins"; font-weight: 400; src: url("../../public/fonts/poppins-400.woff2") format("woff2"); }
+@font-face { font-family: "Poppins"; font-weight: 600; src: url("../../public/fonts/poppins-600.woff2") format("woff2"); }
+:root {
+  --bg: #f0f3f8; --card: #ffffff; --ink: #101216; --muted: #545a64; --line: #dfe5ef;
+  --primary: #1b64da; --dark: #14171d; --tile: #ffffff;
+  font-family: "Poppins", Roboto, "Helvetica Neue", system-ui, sans-serif;
+}
+* { box-sizing: border-box; }
+body { margin: 0; background: var(--bg); color: var(--ink); }
+.wrap { max-width: 1480px; margin: 0 auto; padding: 32px 16px 64px; }
+h1 { font-size: 28px; margin: 0 0 4px; }
+.lede { color: var(--muted); margin: 0 0 20px; font-size: 14px; max-width: 80ch; }
+.ranking { background: var(--card); border: 1px solid var(--line); border-radius: 16px; padding: 16px 20px; margin-bottom: 24px; }
+.ranking h2 { font-size: 16px; margin: 0 0 8px; }
+.ranking ol { margin: 0; padding-left: 22px; font-size: 13px; color: var(--muted); columns: 2; column-gap: 32px; }
+.ranking li { margin: 0 0 8px; break-inside: avoid; line-height: 1.5; }
+.ranking a { color: var(--ink); text-decoration: none; margin-right: 6px; }
+.ranking a b { margin-left: 6px; }
+.ranking li img { border-radius: 7px; vertical-align: middle; }
+.grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(440px, 1fr)); gap: 20px; }
+.card { background: var(--card); border: 1px solid var(--line); border-radius: 20px; padding: 18px; display: flex; flex-direction: column; gap: 12px; min-width: 0; }
+.card-head { display: flex; align-items: baseline; gap: 10px; }
+.card-head h2 { font-size: 20px; margin: 0; flex: 1; }
+.num { font-size: 13px; color: var(--muted); font-variant-numeric: tabular-nums; }
+.rank { font-size: 12px; font-weight: 600; color: var(--primary); background: #d9e6ff; border-radius: 99px; padding: 2px 10px; }
+.trend { margin: 0; font-size: 13px; color: var(--muted); }
+.trend a { color: var(--primary); }
+.why { margin: 0; font-size: 13px; line-height: 1.5; min-height: 3em; }
+.lockups { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+.panel { border-radius: 12px; height: 92px; display: grid; place-items: center; padding: 12px; }
+.panel img { max-width: 100%; max-height: 44px; }
+.on-light { background: #fff; border: 1px solid var(--line); }
+.on-dark { background: #101216; }
+.navmock { display: flex; align-items: center; gap: 12px; border: 1px solid var(--line); border-radius: 12px; padding: 10px 12px; background: #fff; }
+.navmock > img { height: 26px; }
+.navmock nav { display: flex; gap: 12px; flex: 1; justify-content: flex-end; font-size: 12px; color: var(--muted); }
+.cta { font-size: 12px; font-weight: 600; color: #fff; background: var(--primary); border-radius: 99px; padding: 5px 12px; white-space: nowrap; }
+.row { display: flex; gap: 10px; align-items: flex-end; flex-wrap: wrap; }
+.row.big { gap: 16px; }
+figure { margin: 0; display: flex; flex-direction: column; align-items: center; gap: 6px; }
+figcaption { font-size: 11px; color: var(--muted); text-align: center; }
+.squircle { border-radius: 22.4%; box-shadow: 0 0 0 1px var(--line); }
+.circle { border-radius: 50%; box-shadow: 0 0 0 1px var(--line); }
+.monoicon { background: #fff; border: 1px dashed var(--line); border-radius: 8px; }
+.safe { position: relative; }
+.safe::after { content: ""; position: absolute; top: 0; left: 50%; width: 192px; height: 192px; transform: translateX(-50%);
+  background: radial-gradient(circle, transparent calc(30.56% - 1px), rgba(255, 210, 122, .9) calc(30.56% - 1px), rgba(255, 210, 122, .9) 30.56%, transparent 30.56%); pointer-events: none; }
+.tab { display: flex; align-items: center; gap: 6px; background: #dfe5ef; border-radius: 8px 8px 0 0; padding: 6px 10px; font-size: 12px; height: 48px; }
+.zoom { width: 48px; height: 48px; image-rendering: pixelated; box-shadow: 0 0 0 1px var(--line); }
+.tv img { width: 100%; max-width: 320px; height: auto; border-radius: 10px; }
+.notes { font-size: 12px; color: var(--muted); margin-top: 24px; }
+@media (max-width: 520px) { .grid { grid-template-columns: 1fr; } .ranking ol { columns: 1; } .lockups { grid-template-columns: 1fr; } }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <h1>TMPlayer logo concepts</h1>
+  <p class="lede">Nine directions, each from a 2026 or 2027 trend (sources in <a href="reference/notes.md">reference/notes.md</a>).
+  Every mark is drawn to work flat in one colour and inside a circle or squircle; gradients, light and texture are layers on top.
+  The yellow ring on the dark 192 icon is Android's 66 of 108 safe zone.</p>
+  <section class="ranking"><h2>Recommendation, best first</h2><ol><li><a href="#c07"><img src="variants/07-cove-icon-dark.svg" width="22" height="22" alt=""><b>Chat Cove</b></a> Tells the real story (your chats, a play) in two shapes, holds at 16 px and in one colour, and looks like nothing else in the video category.</li><li><a href="#c05"><img src="variants/05-slant-icon-dark.svg" width="22" height="22" alt=""><b>Slant P</b></a> The most ownable: a letter only TMPlayer has, a bold wordmark that reads from the sofa, and a P icon that works in any mask.</li><li><a href="#c01"><img src="variants/01-fader-icon-dark.svg" width="22" height="22" alt=""><b>Fader</b></a> The safe evolution of today's screen and play, so users recognise it, with the fade as an optional layer.</li><li><a href="#c09"><img src="variants/09-naive-icon-dark.svg" width="22" height="22" alt=""><b>Naive TV</b></a> The warmest and the most TV-first, but the antennas and knobs blur below 24 px, so it needs a simpler small size.</li><li><a href="#c02"><img src="variants/02-echo-icon-dark.svg" width="22" height="22" alt=""><b>Echo</b></a> Clear and calm, but arcs beside a play read as casting or a podcast, so it is less ownable.</li><li><a href="#c04"><img src="variants/04-phaser-icon-dark.svg" width="22" height="22" alt=""><b>Phaser</b></a> Good for motion, but the stacked frames read as fast forward at small sizes.</li><li><a href="#c03"><img src="variants/03-colorforms-icon-dark.svg" width="22" height="22" alt=""><b>Colorforms</b></a> Charming and distinct, yet abstract: nothing says video until you see the play.</li><li><a href="#c06"><img src="variants/06-pixel-icon-dark.svg" width="22" height="22" alt=""><b>Pixel</b></a> Crisp at 16 px, but pixel looks are a fashion that dates quickly and the bitmap wordmark is hard to read on TV.</li><li><a href="#c08"><img src="variants/08-pebble-icon-dark.svg" width="22" height="22" alt=""><b>Pebble</b></a> The 3D treatment is lovely, but with the layers off it is a generic play button anyone could own.</li></ol></section>
+  <div class="grid">
+<article class="card" id="c01">
+  <header class="card-head">
+    <span class="num">01</span>
+    <h2>Fader</h2>
+    <span class="rank" title="Recommendation rank">#3</span>
+  </header>
+  <p class="trend">Trend: <a href="https://www.logolounge.com/trend/2026-logo-trend-report">Faders</a>, LogoLounge 2026 Logo Trend Report</p>
+  <p class="why">The screen and play you have now, redrawn as one monoline play that fades into the screen: the gradient is a layer, the knocked out outline is the mark.</p>
+
+  <div class="lockups">
+    <div class="panel on-light"><img src="logo-01-fader.svg" alt="Fader lockup on light"></div>
+    <div class="panel on-dark"><img src="variants/01-fader-lockup-dark.svg" alt="Fader lockup on dark"></div>
+  </div>
+
+  <div class="navmock">
+    <img src="logo-01-fader.svg" alt="">
+    <nav><span>Features</span><span>Download</span><span>Support</span></nav>
+    <span class="cta">Get the app</span>
+  </div>
+
+  <div class="row small">
+    <figure><div class="tab"><img src="variants/01-fader-favicon.svg" width="16" height="16" alt=""><span>TMPlayer</span></div><figcaption>16 favicon</figcaption></figure>
+    <figure><canvas class="zoom" width="16" height="16" data-src="variants/01-fader-favicon.svg"></canvas><figcaption>16 at 4x</figcaption></figure>
+    <figure><img class="squircle" src="variants/01-fader-icon-light.svg" width="48" height="48" alt=""><figcaption>48</figcaption></figure>
+    <figure><img class="squircle" src="variants/01-fader-icon-dark.svg" width="48" height="48" alt=""><figcaption>48 dark</figcaption></figure>
+    <figure><img class="monoicon" src="variants/01-fader-mono.svg" width="48" height="48" alt=""><figcaption>mono</figcaption></figure>
+    <figure><img class="circle" src="variants/01-fader-icon-themed.svg" width="48" height="48" alt=""><figcaption>themed</figcaption></figure>
+  </div>
+
+  <div class="row big">
+    <figure><img class="squircle" src="variants/01-fader-icon-light.svg" width="192" height="192" alt=""><figcaption>192 light, squircle</figcaption></figure>
+    <figure class="safe"><img class="circle" src="variants/01-fader-icon-dark.svg" width="192" height="192" alt=""><figcaption>192 dark, circle, safe zone</figcaption></figure>
+  </div>
+
+  <figure class="tv"><img src="variants/01-fader-tv-banner.svg" width="320" height="180" alt=""><figcaption>Android TV banner 320 x 180</figcaption></figure>
+</article>
+<article class="card" id="c02">
+  <header class="card-head">
+    <span class="num">02</span>
+    <h2>Echo</h2>
+    <span class="rank" title="Recommendation rank">#5</span>
+  </header>
+  <p class="trend">Trend: <a href="https://www.logolounge.com/trend/2026-logo-trend-report">Echo Arcs</a>, LogoLounge 2026 Logo Trend Report</p>
+  <p class="why">A play button sending two arcs outward: the video reaching the TV, the desktop and the phone from one place.</p>
+
+  <div class="lockups">
+    <div class="panel on-light"><img src="logo-02-echo.svg" alt="Echo lockup on light"></div>
+    <div class="panel on-dark"><img src="variants/02-echo-lockup-dark.svg" alt="Echo lockup on dark"></div>
+  </div>
+
+  <div class="navmock">
+    <img src="logo-02-echo.svg" alt="">
+    <nav><span>Features</span><span>Download</span><span>Support</span></nav>
+    <span class="cta">Get the app</span>
+  </div>
+
+  <div class="row small">
+    <figure><div class="tab"><img src="variants/02-echo-favicon.svg" width="16" height="16" alt=""><span>TMPlayer</span></div><figcaption>16 favicon</figcaption></figure>
+    <figure><canvas class="zoom" width="16" height="16" data-src="variants/02-echo-favicon.svg"></canvas><figcaption>16 at 4x</figcaption></figure>
+    <figure><img class="squircle" src="variants/02-echo-icon-light.svg" width="48" height="48" alt=""><figcaption>48</figcaption></figure>
+    <figure><img class="squircle" src="variants/02-echo-icon-dark.svg" width="48" height="48" alt=""><figcaption>48 dark</figcaption></figure>
+    <figure><img class="monoicon" src="variants/02-echo-mono.svg" width="48" height="48" alt=""><figcaption>mono</figcaption></figure>
+    <figure><img class="circle" src="variants/02-echo-icon-themed.svg" width="48" height="48" alt=""><figcaption>themed</figcaption></figure>
+  </div>
+
+  <div class="row big">
+    <figure><img class="squircle" src="variants/02-echo-icon-light.svg" width="192" height="192" alt=""><figcaption>192 light, squircle</figcaption></figure>
+    <figure class="safe"><img class="circle" src="variants/02-echo-icon-dark.svg" width="192" height="192" alt=""><figcaption>192 dark, circle, safe zone</figcaption></figure>
+  </div>
+
+  <figure class="tv"><img src="variants/02-echo-tv-banner.svg" width="320" height="180" alt=""><figcaption>Android TV banner 320 x 180</figcaption></figure>
+</article>
+<article class="card" id="c03">
+  <header class="card-head">
+    <span class="num">03</span>
+    <h2>Colorforms</h2>
+    <span class="rank" title="Recommendation rank">#7</span>
+  </header>
+  <p class="trend">Trend: <a href="https://www.logolounge.com/trend/2026-logo-trend-report">Colorforms</a>, LogoLounge 2026 Logo Trend Report</p>
+  <p class="why">Three toy-block shapes, a half disc, a play and a dot, held apart by negative space; friendly, Bauhaus, and it survives one colour because the gaps carry it.</p>
+
+  <div class="lockups">
+    <div class="panel on-light"><img src="logo-03-colorforms.svg" alt="Colorforms lockup on light"></div>
+    <div class="panel on-dark"><img src="variants/03-colorforms-lockup-dark.svg" alt="Colorforms lockup on dark"></div>
+  </div>
+
+  <div class="navmock">
+    <img src="logo-03-colorforms.svg" alt="">
+    <nav><span>Features</span><span>Download</span><span>Support</span></nav>
+    <span class="cta">Get the app</span>
+  </div>
+
+  <div class="row small">
+    <figure><div class="tab"><img src="variants/03-colorforms-favicon.svg" width="16" height="16" alt=""><span>TMPlayer</span></div><figcaption>16 favicon</figcaption></figure>
+    <figure><canvas class="zoom" width="16" height="16" data-src="variants/03-colorforms-favicon.svg"></canvas><figcaption>16 at 4x</figcaption></figure>
+    <figure><img class="squircle" src="variants/03-colorforms-icon-light.svg" width="48" height="48" alt=""><figcaption>48</figcaption></figure>
+    <figure><img class="squircle" src="variants/03-colorforms-icon-dark.svg" width="48" height="48" alt=""><figcaption>48 dark</figcaption></figure>
+    <figure><img class="monoicon" src="variants/03-colorforms-mono.svg" width="48" height="48" alt=""><figcaption>mono</figcaption></figure>
+    <figure><img class="circle" src="variants/03-colorforms-icon-themed.svg" width="48" height="48" alt=""><figcaption>themed</figcaption></figure>
+  </div>
+
+  <div class="row big">
+    <figure><img class="squircle" src="variants/03-colorforms-icon-light.svg" width="192" height="192" alt=""><figcaption>192 light, squircle</figcaption></figure>
+    <figure class="safe"><img class="circle" src="variants/03-colorforms-icon-dark.svg" width="192" height="192" alt=""><figcaption>192 dark, circle, safe zone</figcaption></figure>
+  </div>
+
+  <figure class="tv"><img src="variants/03-colorforms-tv-banner.svg" width="320" height="180" alt=""><figcaption>Android TV banner 320 x 180</figcaption></figure>
+</article>
+<article class="card" id="c04">
+  <header class="card-head">
+    <span class="num">04</span>
+    <h2>Phaser</h2>
+    <span class="rank" title="Recommendation rank">#6</span>
+  </header>
+  <p class="trend">Trend: <a href="https://www.logolounge.com/trend/2026-logo-trend-report">Phasers</a>, LogoLounge 2026 Logo Trend Report</p>
+  <p class="why">The play shown as three staged frames, like a flipbook: motion built into the still mark, ready to animate frame by frame.</p>
+
+  <div class="lockups">
+    <div class="panel on-light"><img src="logo-04-phaser.svg" alt="Phaser lockup on light"></div>
+    <div class="panel on-dark"><img src="variants/04-phaser-lockup-dark.svg" alt="Phaser lockup on dark"></div>
+  </div>
+
+  <div class="navmock">
+    <img src="logo-04-phaser.svg" alt="">
+    <nav><span>Features</span><span>Download</span><span>Support</span></nav>
+    <span class="cta">Get the app</span>
+  </div>
+
+  <div class="row small">
+    <figure><div class="tab"><img src="variants/04-phaser-favicon.svg" width="16" height="16" alt=""><span>TMPlayer</span></div><figcaption>16 favicon</figcaption></figure>
+    <figure><canvas class="zoom" width="16" height="16" data-src="variants/04-phaser-favicon.svg"></canvas><figcaption>16 at 4x</figcaption></figure>
+    <figure><img class="squircle" src="variants/04-phaser-icon-light.svg" width="48" height="48" alt=""><figcaption>48</figcaption></figure>
+    <figure><img class="squircle" src="variants/04-phaser-icon-dark.svg" width="48" height="48" alt=""><figcaption>48 dark</figcaption></figure>
+    <figure><img class="monoicon" src="variants/04-phaser-mono.svg" width="48" height="48" alt=""><figcaption>mono</figcaption></figure>
+    <figure><img class="circle" src="variants/04-phaser-icon-themed.svg" width="48" height="48" alt=""><figcaption>themed</figcaption></figure>
+  </div>
+
+  <div class="row big">
+    <figure><img class="squircle" src="variants/04-phaser-icon-light.svg" width="192" height="192" alt=""><figcaption>192 light, squircle</figcaption></figure>
+    <figure class="safe"><img class="circle" src="variants/04-phaser-icon-dark.svg" width="192" height="192" alt=""><figcaption>192 dark, circle, safe zone</figcaption></figure>
+  </div>
+
+  <figure class="tv"><img src="variants/04-phaser-tv-banner.svg" width="320" height="180" alt=""><figcaption>Android TV banner 320 x 180</figcaption></figure>
+</article>
+<article class="card" id="c05">
+  <header class="card-head">
+    <span class="num">05</span>
+    <h2>Slant P</h2>
+    <span class="rank" title="Recommendation rank">#2</span>
+  </header>
+  <p class="trend">Trend: <a href="https://www.logolounge.com/trend/2026-logo-trend-report">Slant Break</a>, LogoLounge 2026 Logo Trend Report</p>
+  <p class="why">A heavy upright wordmark where only the P leans forward, and the P alone is the icon, its counter a play triangle.</p>
+
+  <div class="lockups">
+    <div class="panel on-light"><img src="logo-05-slant.svg" alt="Slant P lockup on light"></div>
+    <div class="panel on-dark"><img src="variants/05-slant-lockup-dark.svg" alt="Slant P lockup on dark"></div>
+  </div>
+
+  <div class="navmock">
+    <img src="logo-05-slant.svg" alt="">
+    <nav><span>Features</span><span>Download</span><span>Support</span></nav>
+    <span class="cta">Get the app</span>
+  </div>
+
+  <div class="row small">
+    <figure><div class="tab"><img src="variants/05-slant-favicon.svg" width="16" height="16" alt=""><span>TMPlayer</span></div><figcaption>16 favicon</figcaption></figure>
+    <figure><canvas class="zoom" width="16" height="16" data-src="variants/05-slant-favicon.svg"></canvas><figcaption>16 at 4x</figcaption></figure>
+    <figure><img class="squircle" src="variants/05-slant-icon-light.svg" width="48" height="48" alt=""><figcaption>48</figcaption></figure>
+    <figure><img class="squircle" src="variants/05-slant-icon-dark.svg" width="48" height="48" alt=""><figcaption>48 dark</figcaption></figure>
+    <figure><img class="monoicon" src="variants/05-slant-mono.svg" width="48" height="48" alt=""><figcaption>mono</figcaption></figure>
+    <figure><img class="circle" src="variants/05-slant-icon-themed.svg" width="48" height="48" alt=""><figcaption>themed</figcaption></figure>
+  </div>
+
+  <div class="row big">
+    <figure><img class="squircle" src="variants/05-slant-icon-light.svg" width="192" height="192" alt=""><figcaption>192 light, squircle</figcaption></figure>
+    <figure class="safe"><img class="circle" src="variants/05-slant-icon-dark.svg" width="192" height="192" alt=""><figcaption>192 dark, circle, safe zone</figcaption></figure>
+  </div>
+
+  <figure class="tv"><img src="variants/05-slant-tv-banner.svg" width="320" height="180" alt=""><figcaption>Android TV banner 320 x 180</figcaption></figure>
+</article>
+<article class="card" id="c06">
+  <header class="card-head">
+    <span class="num">06</span>
+    <h2>Pixel</h2>
+    <span class="rank" title="Recommendation rank">#8</span>
+  </header>
+  <p class="trend">Trend: <a href="https://www.vistaprint.com/hub/logo-design-trends">Pixel Sharp</a>, Vistaprint, 10 logo design trends for 2026</p>
+  <p class="why">A play built on the screen grid, with one amber pixel as the playhead and a matching bitmap wordmark: crisp at 16 px by design.</p>
+
+  <div class="lockups">
+    <div class="panel on-light"><img src="logo-06-pixel.svg" alt="Pixel lockup on light"></div>
+    <div class="panel on-dark"><img src="variants/06-pixel-lockup-dark.svg" alt="Pixel lockup on dark"></div>
+  </div>
+
+  <div class="navmock">
+    <img src="logo-06-pixel.svg" alt="">
+    <nav><span>Features</span><span>Download</span><span>Support</span></nav>
+    <span class="cta">Get the app</span>
+  </div>
+
+  <div class="row small">
+    <figure><div class="tab"><img src="variants/06-pixel-favicon.svg" width="16" height="16" alt=""><span>TMPlayer</span></div><figcaption>16 favicon</figcaption></figure>
+    <figure><canvas class="zoom" width="16" height="16" data-src="variants/06-pixel-favicon.svg"></canvas><figcaption>16 at 4x</figcaption></figure>
+    <figure><img class="squircle" src="variants/06-pixel-icon-light.svg" width="48" height="48" alt=""><figcaption>48</figcaption></figure>
+    <figure><img class="squircle" src="variants/06-pixel-icon-dark.svg" width="48" height="48" alt=""><figcaption>48 dark</figcaption></figure>
+    <figure><img class="monoicon" src="variants/06-pixel-mono.svg" width="48" height="48" alt=""><figcaption>mono</figcaption></figure>
+    <figure><img class="circle" src="variants/06-pixel-icon-themed.svg" width="48" height="48" alt=""><figcaption>themed</figcaption></figure>
+  </div>
+
+  <div class="row big">
+    <figure><img class="squircle" src="variants/06-pixel-icon-light.svg" width="192" height="192" alt=""><figcaption>192 light, squircle</figcaption></figure>
+    <figure class="safe"><img class="circle" src="variants/06-pixel-icon-dark.svg" width="192" height="192" alt=""><figcaption>192 dark, circle, safe zone</figcaption></figure>
+  </div>
+
+  <figure class="tv"><img src="variants/06-pixel-tv-banner.svg" width="320" height="180" alt=""><figcaption>Android TV banner 320 x 180</figcaption></figure>
+</article>
+<article class="card" id="c07">
+  <header class="card-head">
+    <span class="num">07</span>
+    <h2>Chat Cove</h2>
+    <span class="rank" title="Recommendation rank">#1</span>
+  </header>
+  <p class="trend">Trend: <a href="https://www.kittl.com/blogs/logo-design-trends-2026-dsi/">Coves</a>, Kittl, logo design trends 2026</p>
+  <p class="why">A speech bubble with the play bitten out of it and a cove for an unread dot: videos that already sit in your own chats, said without any messenger's logo.</p>
+
+  <div class="lockups">
+    <div class="panel on-light"><img src="logo-07-cove.svg" alt="Chat Cove lockup on light"></div>
+    <div class="panel on-dark"><img src="variants/07-cove-lockup-dark.svg" alt="Chat Cove lockup on dark"></div>
+  </div>
+
+  <div class="navmock">
+    <img src="logo-07-cove.svg" alt="">
+    <nav><span>Features</span><span>Download</span><span>Support</span></nav>
+    <span class="cta">Get the app</span>
+  </div>
+
+  <div class="row small">
+    <figure><div class="tab"><img src="variants/07-cove-favicon.svg" width="16" height="16" alt=""><span>TMPlayer</span></div><figcaption>16 favicon</figcaption></figure>
+    <figure><canvas class="zoom" width="16" height="16" data-src="variants/07-cove-favicon.svg"></canvas><figcaption>16 at 4x</figcaption></figure>
+    <figure><img class="squircle" src="variants/07-cove-icon-light.svg" width="48" height="48" alt=""><figcaption>48</figcaption></figure>
+    <figure><img class="squircle" src="variants/07-cove-icon-dark.svg" width="48" height="48" alt=""><figcaption>48 dark</figcaption></figure>
+    <figure><img class="monoicon" src="variants/07-cove-mono.svg" width="48" height="48" alt=""><figcaption>mono</figcaption></figure>
+    <figure><img class="circle" src="variants/07-cove-icon-themed.svg" width="48" height="48" alt=""><figcaption>themed</figcaption></figure>
+  </div>
+
+  <div class="row big">
+    <figure><img class="squircle" src="variants/07-cove-icon-light.svg" width="192" height="192" alt=""><figcaption>192 light, squircle</figcaption></figure>
+    <figure class="safe"><img class="circle" src="variants/07-cove-icon-dark.svg" width="192" height="192" alt=""><figcaption>192 dark, circle, safe zone</figcaption></figure>
+  </div>
+
+  <figure class="tv"><img src="variants/07-cove-tv-banner.svg" width="320" height="180" alt=""><figcaption>Android TV banner 320 x 180</figcaption></figure>
+</article>
+<article class="card" id="c08">
+  <header class="card-head">
+    <span class="num">08</span>
+    <h2>Pebble</h2>
+    <span class="rank" title="Recommendation rank">#9</span>
+  </header>
+  <p class="trend">Trend: <a href="https://www.logolounge.com/trend/2026-logo-trend-report">Roll Over</a>, LogoLounge 2026 Logo Trend Report</p>
+  <p class="why">A soft, rolled play you want to press, with tactile light and an aurora tint as layers; the flat pebble underneath is the whole mark.</p>
+
+  <div class="lockups">
+    <div class="panel on-light"><img src="logo-08-pebble.svg" alt="Pebble lockup on light"></div>
+    <div class="panel on-dark"><img src="variants/08-pebble-lockup-dark.svg" alt="Pebble lockup on dark"></div>
+  </div>
+
+  <div class="navmock">
+    <img src="logo-08-pebble.svg" alt="">
+    <nav><span>Features</span><span>Download</span><span>Support</span></nav>
+    <span class="cta">Get the app</span>
+  </div>
+
+  <div class="row small">
+    <figure><div class="tab"><img src="variants/08-pebble-favicon.svg" width="16" height="16" alt=""><span>TMPlayer</span></div><figcaption>16 favicon</figcaption></figure>
+    <figure><canvas class="zoom" width="16" height="16" data-src="variants/08-pebble-favicon.svg"></canvas><figcaption>16 at 4x</figcaption></figure>
+    <figure><img class="squircle" src="variants/08-pebble-icon-light.svg" width="48" height="48" alt=""><figcaption>48</figcaption></figure>
+    <figure><img class="squircle" src="variants/08-pebble-icon-dark.svg" width="48" height="48" alt=""><figcaption>48 dark</figcaption></figure>
+    <figure><img class="monoicon" src="variants/08-pebble-mono.svg" width="48" height="48" alt=""><figcaption>mono</figcaption></figure>
+    <figure><img class="circle" src="variants/08-pebble-icon-themed.svg" width="48" height="48" alt=""><figcaption>themed</figcaption></figure>
+  </div>
+
+  <div class="row big">
+    <figure><img class="squircle" src="variants/08-pebble-icon-light.svg" width="192" height="192" alt=""><figcaption>192 light, squircle</figcaption></figure>
+    <figure class="safe"><img class="circle" src="variants/08-pebble-icon-dark.svg" width="192" height="192" alt=""><figcaption>192 dark, circle, safe zone</figcaption></figure>
+  </div>
+
+  <figure class="tv"><img src="variants/08-pebble-tv-banner.svg" width="320" height="180" alt=""><figcaption>Android TV banner 320 x 180</figcaption></figure>
+</article>
+<article class="card" id="c09">
+  <header class="card-head">
+    <span class="num">09</span>
+    <h2>Naive TV</h2>
+    <span class="rank" title="Recommendation rank">#4</span>
+  </header>
+  <p class="trend">Trend: <a href="https://www.kittl.com/blogs/logo-design-trends-2026-dsi/">Naive marks</a>, Kittl, logo design trends 2026</p>
+  <p class="why">A hand-drawn TV set with a play on screen and a slightly off-register print: human, warm, and it says TV, the hardest platform, first.</p>
+
+  <div class="lockups">
+    <div class="panel on-light"><img src="logo-09-naive.svg" alt="Naive TV lockup on light"></div>
+    <div class="panel on-dark"><img src="variants/09-naive-lockup-dark.svg" alt="Naive TV lockup on dark"></div>
+  </div>
+
+  <div class="navmock">
+    <img src="logo-09-naive.svg" alt="">
+    <nav><span>Features</span><span>Download</span><span>Support</span></nav>
+    <span class="cta">Get the app</span>
+  </div>
+
+  <div class="row small">
+    <figure><div class="tab"><img src="variants/09-naive-favicon.svg" width="16" height="16" alt=""><span>TMPlayer</span></div><figcaption>16 favicon</figcaption></figure>
+    <figure><canvas class="zoom" width="16" height="16" data-src="variants/09-naive-favicon.svg"></canvas><figcaption>16 at 4x</figcaption></figure>
+    <figure><img class="squircle" src="variants/09-naive-icon-light.svg" width="48" height="48" alt=""><figcaption>48</figcaption></figure>
+    <figure><img class="squircle" src="variants/09-naive-icon-dark.svg" width="48" height="48" alt=""><figcaption>48 dark</figcaption></figure>
+    <figure><img class="monoicon" src="variants/09-naive-mono.svg" width="48" height="48" alt=""><figcaption>mono</figcaption></figure>
+    <figure><img class="circle" src="variants/09-naive-icon-themed.svg" width="48" height="48" alt=""><figcaption>themed</figcaption></figure>
+  </div>
+
+  <div class="row big">
+    <figure><img class="squircle" src="variants/09-naive-icon-light.svg" width="192" height="192" alt=""><figcaption>192 light, squircle</figcaption></figure>
+    <figure class="safe"><img class="circle" src="variants/09-naive-icon-dark.svg" width="192" height="192" alt=""><figcaption>192 dark, circle, safe zone</figcaption></figure>
+  </div>
+
+  <figure class="tv"><img src="variants/09-naive-tv-banner.svg" width="320" height="180" alt=""><figcaption>Android TV banner 320 x 180</figcaption></figure>
+</article>
+  </div>
+  <p class="notes">Generated by build_logos.py. Wordmarks are Poppins outlines (OFL), converted to paths.</p>
+</div>
+<script>
+for (const cv of document.querySelectorAll('canvas.zoom')) {
+  const img = new Image();
+  img.onload = () => { const x = cv.getContext('2d'); x.clearRect(0, 0, 16, 16); x.drawImage(img, 0, 0, 16, 16); };
+  img.src = cv.dataset.src;
+}
+</script>
+</body>
+</html>

@@ -1,0 +1,20 @@
+Telegram video won't play? Swipe for the usual causes.
+
+1. Black screen, sound plays: often HEVC (H.265) that the device or browser cannot decode.
+2. No sound: usually Dolby Digital (AC-3), E-AC-3 or DTS, which many browsers and phones cannot decode.
+3. "Can't be played here": browsers do not play MKV, so Telegram Web offers a download.
+
+TMPlayer is a free, open source player for the videos already in your own Telegram chats, and it plays all of these without converting. The full guide: tmplayer.org/guides
+
+Unofficial, not affiliated with Telegram.
+
+#androidtv #opensource #tmplayer #videoplayer
+
+Alt text, slide 1: A clay-style toy monitor with a blue play triangle and a yellow warning badge, on light blue.
+Alt text, slide 2: A cream clay-style toy television with a completely black screen, next to a small teal speaker box with three vertical blue level bars, on light blue.
+Alt text, slide 3: A clay-style toy television with a blue play triangle beside a teal loudspeaker marked with an orange muted symbol, on light blue.
+Alt text, slide 4: A clay-style toy browser window with a blue play triangle and a red cross badge, on light blue.
+Alt text, slide 5: A cream clay-style toy television with a blue play triangle and a green check badge, on light blue.
+
+--- not for posting ---
+Music (add in Instagram): light tech, curious and playful, e.g. search 'tech explainer', 'quirky pizzicato'
