@@ -8,3 +8,10 @@ public/audio/*
 !public/audio/AUDIO.md
 whisper.cpp
 src/captions/*.raw.json
+public/assets/footage/**
+!public/assets/footage/**/
+!public/assets/footage/**/.gitkeep
+!public/audio/vo-user/
+public/audio/vo-user/**
+!public/audio/vo-user/**/
+!public/audio/vo-user/**/.gitkeep
