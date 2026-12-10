@@ -2,55 +2,73 @@
   {
     "text": "Go on, start the auction.",
     "startMs": 0,
-    "endMs": 2273,
-    "timestampMs": 1136,
+    "endMs": 2525,
+    "timestampMs": 1262,
     "confidence": 1,
     "id": "L01",
     "role": "boss"
   },
   {
     "text": "I'll download ten GB!",
-    "startMs": 2633,
-    "endMs": 4349,
-    "timestampMs": 3491,
+    "startMs": 2885,
+    "endMs": 4602,
+    "timestampMs": 3744,
     "confidence": 1,
     "id": "L02",
     "role": "rival"
   },
   {
     "text": "I'll copy it to a pendrive for you!",
-    "startMs": 4753,
-    "endMs": 5864,
-    "timestampMs": 5308,
+    "startMs": 5005,
+    "endMs": 6117,
+    "timestampMs": 5561,
     "confidence": 1,
     "id": "L03",
     "role": "rival"
   },
   {
     "text": "Heh. Download?",
-    "startMs": 6248,
-    "endMs": 8577,
-    "timestampMs": 7412,
+    "startMs": 6501,
+    "endMs": 8721,
+    "timestampMs": 7611,
     "confidence": 1,
     "id": "L04",
     "role": "boss"
   },
   {
+    "text": "(laughs)",
+    "startMs": 9017,
+    "endMs": 12838,
+    "timestampMs": 10927,
+    "confidence": 1,
+    "id": "LAUGH",
+    "role": "boss"
+  },
+  {
     "text": "What's in the chat (...) goes straight to the TV.",
-    "startMs": 8873,
-    "endMs": 12298,
-    "timestampMs": 10586,
+    "startMs": 13146,
+    "endMs": 17117,
+    "timestampMs": 15132,
     "confidence": 1,
     "id": "L05",
     "role": "boss"
   },
   {
     "text": "Sold. (The auction's settled.)",
-    "startMs": 12606,
-    "endMs": 15165,
-    "timestampMs": 13886,
+    "startMs": 17517,
+    "endMs": 19395,
+    "timestampMs": 18456,
     "confidence": 1,
     "id": "L06",
+    "role": "boss"
+  },
+  {
+    "text": "Want the link? Comment TMPLAYER.",
+    "startMs": 19655,
+    "endMs": 25045,
+    "timestampMs": 22350,
+    "confidence": 1,
+    "id": "L07",
     "role": "boss"
   }
 ]

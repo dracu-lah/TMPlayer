@@ -1,0 +1,56 @@
+{
+ "image_model": "gemini-3-pro-image (1K)",
+ "video_model": "gemini-omni-1.2-flash (9:16, 1080p, first frame = the keyframe)",
+ "boss": "An original anthropomorphic lion-headed Kerala crime boss character, photoreal, cinematic. HEAD: realistic adult male lion, warm tawny golden fur on the face, a thick dark mane, black-brown fading to charcoal, with silver-grey streaks at the temples (a seasoned older don), a small notch missing from the top of the left ear, a short healed scar through the right eyebrow, heavy-lidded amber eyes, an amused, unimpressed half smirk. Thin round gold-rimmed reading spectacles sitting low on the muzzle, he looks over them. NO sunglasses. BODY: big, broad-shouldered, a little portly, human body and posture. OUTFIT: a cream raw-silk full-sleeve shirt with a narrow gold kasavu (zari) border running down the button placket and around both cuffs; over it an open black waistcoat with fine gold piping; a full-length off-white Kerala mundu (dhoti) with a broad gold kasavu border at the hem, worn straight; plain dark brown leather sandals. ACCESSORIES: one heavy plain gold kada bangle on the right wrist, a gold signet ring with a black stone on the right hand. No necklace, no chain, no wristwatch. HANDS: human hands with five fingers, light tawny fur on the backs. PROP: a plain matte black TV remote control with no logo and no text, held in his right hand. No text, no logos, no watermark anywhere.",
+ "refs": {
+  "front-v0 (identity seed, 3:4)": "Character reference sheet, FRONT VIEW, head and upper body (waist up), facing the camera straight on, centred, on a plain neutral mid-grey seamless studio background, soft even key light with a gentle rim light, sharp focus, 85mm lens. <boss>",
+  "char-ref-front (3:4, ref: seed)": "FRONT VIEW, waist up, facing the camera straight on, centred, chin slightly down, eyes looking over the spectacles straight into the lens, a slow confident smirk, the remote held loosely across his chest like a sceptre. <keep> <boss>",
+  "char-ref-34 (3:4, ref: seed)": "THREE-QUARTER VIEW, waist up, body and head turned 45 degrees to his left (camera sees his right side), head turned slightly back toward camera, the remote resting on his shoulder like a gavel. <keep> <boss>",
+  "char-ref-full (9:16, ref: seed)": "FULL BODY, head to sandals all in frame with space around, standing front-on in a wide confident stance, the remote held down at his side in his right hand, left hand tucked into the waistcoat. <keep> <boss>",
+  "keep": "Keep EXACTLY the same character as the reference image: same lion face, same dark mane with silver-grey streaks, same scar through the right eyebrow, same round gold spectacles, same cream kasavu-bordered shirt, same black waistcoat with gold piping, same kasavu mundu, same gold kada bangle and black-stone signet ring, same furred hands. The TV remote is a long slim classic matte black TV remote with rows of small blank buttons, no logo, no text. Plain neutral mid-grey seamless studio background, soft key light, gentle rim light, sharp focus, photoreal.",
+  "char-ref-rival (3:4)": "Character reference, FRONT VIEW, waist up, facing the camera, clutching the paddle to his chest, an anxious forced grin. An original anthropomorphic goat character, photoreal, cinematic: a young skinny nervous bidder. HEAD: realistic domestic goat, brown and white patched fur, short backward-curving horns, droopy ears, a small wispy goatee beard, big worried yellow eyes with horizontal pupils, a bead of sweat on the brow. BODY: thin, slightly hunched, human body and posture. OUTFIT: a pale blue checked half-sleeve cotton shirt, buttoned to the top, two cheap pens in the chest pocket, plain dark grey trousers, a thin black belt. HANDS: human hands with five fingers, light brown fur on the backs. PROP: a small plain white auction bidding paddle with nothing written on it. No text, no logos, no watermark anywhere. Plain neutral mid-grey seamless studio background, soft key light, sharp focus."
+ },
+ "keyframe_prefix": "Cinematic vertical 9:16 film still, photoreal, shot on a cinema camera, gold and black colour grade, deep blacks, warm practical lamp light, light haze in the air. Setting: a real middle-class Kerala home living room at night: red-oxide floor, wooden furniture, a ceiling fan, a steel almirah, lace curtains. No calendars, no posters, no pictures of gods, no religious images. Keep the character EXACTLY as in the reference images (same face, scar, spectacles always on, mane, outfit, bangle, ring). No text, no logos, no watermark, no subtitles anywhere. If a TV is visible its screen is a plain flat uniform mid-grey. Shot: ",
+ "keyframe_prefix_note": "entry, face, chair, gavel used the first version of the prefix (it allowed a framed calendar and did not insist on the spectacles); refs: char-ref-front, char-ref-34, char-ref-full",
+ "keyframes": {
+  "entry": "Wide low-angle shot from near the floor, camera beside the TV looking back across a Kerala living room: the lion boss from the reference walks straight toward camera through the open front doorway, mid stride, bright warm backlight and drifting smoke behind him in the doorway, his silhouette rimmed in gold, remote in his right hand at his side. Full body in frame, head to sandals.",
+  "hero": "Extreme low-angle hero shot, the camera lying on the floor a metre in front of him pointing steeply up: the lion boss from the reference towers over the lens, full figure with strong perspective (big sandals near the lens, head small and high under the ceiling fan), remote held across his chest like a sceptre, warm lamp and haze behind him giving a gold rim light, looking down into the lens over his spectacles.",
+  "face": "Tight close-up of the lion boss's face from the reference, framed from the top of the mane to the collar, eyes looking straight into the lens over the round gold spectacles, the living room soft and dark behind him, warm lamp key light from the side, a little haze. Neutral expression, about to narrow his eyes.",
+  "chair": "Shot from behind and slightly to the side of a huge dark carved rosewood armchair in a Kerala living room: the lion boss from the reference sits in it, seen from behind over his shoulder (mane, shoulder, right arm on the armrest holding the remote pointed at the TV). In front of him on a low wooden TV stand a wide flat TV, switched on, its screen a plain flat uniform mid-grey with nothing on it, the whole TV including its bezel fully in frame and sharp. Lamp light, haze.",
+  "gavel": "Medium shot, camera at table height: the lion boss from the reference sits in a big carved rosewood chair, leaning forward over a low wooden teapoy covered with an off-white kasavu cloth with a gold border, his right hand raised high holding the black remote like a judge's gavel, about to bring it down on the table. Lamp light, haze, dark living room behind.",
+  "laugh": "Close-up from mid chest up of the lion boss from the reference sitting in a big carved rosewood chair, head tilted back in a big belly laugh, mouth open showing teeth, eyes squeezed shut, the round gold spectacles still on his muzzle, the black remote in his right hand resting on his chest, lamp light and haze, dark softly blurred living room behind.",
+  "rival": "(own prefix, refs: char-ref-rival.png only) Medium close-up, waist up, of the nervous goat bidder from the reference sitting on a cheap white plastic chair, both hands clutching the blank white bidding paddle half raised near his chin, a bead of sweat, wide worried eyes glancing up and off camera to the right toward someone important."
+ },
+ "motion_prefix": "Single continuous shot, no cuts. Camera on a tripod or a smooth dolly: no handheld shake, no wobble. Keep the character exactly as in the first frame: same face, scar, round gold spectacles, mane, outfit, bangle and ring; five fingers on each hand; the outfit never changes. No text, no subtitles, no captions, no logos, no watermark. Any TV screen stays a plain flat uniform mid-grey. Gold and black cinematic grade, haze. Action: ",
+ "motion": {
+  "entry": {
+   "seconds": 8,
+   "action": "Slow motion, cinematic half speed. He walks slowly and heavily straight toward the camera across the living room with a swagger, each step deliberate, the mundu swaying, smoke drifting in the bright backlit doorway behind him. The camera dollies backward very slowly and smoothly at floor level, perfectly steady."
+  },
+  "hero": {
+   "seconds": 6,
+   "action": "Camera locked off on the floor with a very slow smooth push-in. He slowly lowers his chin and looks down into the lens over his spectacles, rolls his shoulders once and taps the remote twice against his chest. Haze drifts, the ceiling fan turns slowly."
+  },
+  "face": {
+   "seconds": 6,
+   "action": "Camera completely locked off, no zoom, no push-in, the framing never changes. He slowly narrows his eyes behind the spectacles, holds, then one corner of his mouth lifts into a sly smirk and his left eyebrow rises a little; whiskers twitch. He does not speak. Very subtle, slow, heavy."
+  },
+  "chair": {
+   "seconds": 6,
+   "action": "Camera completely locked off, no movement at all. He slowly raises the remote and points it at the TV, holds it, then settles back into the chair and drums his fingers on the armrest. The TV screen stays a plain flat uniform mid-grey, fully in frame and unchanged throughout, no picture appears on it."
+  },
+  "gavel": {
+   "seconds": 5,
+   "action": "Camera locked off. After a beat he brings the black remote down hard on the cloth-covered table like a judge's gavel, one heavy slam, the table and lamp jolt, dust puffs off the cloth; he stays leaning forward holding the remote on the table, satisfied, staring at the camera."
+  },
+  "laugh": {
+   "seconds": 6,
+   "action": "Camera locked off. He laughs a big, slow, deep belly laugh, shoulders and mane shaking, head rocking back, then leans forward still chuckling, wagging the remote. Spectacles stay on his muzzle."
+  },
+  "rival": {
+   "seconds": 5,
+   "action": "Camera locked off. A loud slam happens off camera to the right: the goat startles and flinches, eyes go wide, he gulps hard, then slowly lowers the paddle into his lap, ears drooping, a bead of sweat runs down his face."
+  }
+ },
+ "motion_note": "face t1/t2 used: Camera locked off with a very slow smooth push-in toward his eyes. He slowly narrows his eyes, then one corner of his mouth lifts into a sly smirk and the scarred eyebrow rises slightly; whiskers twitch. He does not speak."
+}

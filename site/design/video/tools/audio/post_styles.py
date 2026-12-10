@@ -8,8 +8,11 @@ from styles_lines import *
 ROOT="/home/dracu/projects/personal/TMPlayer/site/design/video/public/audio/vo-user/"
 SR=48000
 # role: (pitch semitones, highpass Hz, lowpass Hz, room rt60 s, wet 0..1, level dB)
-ROLEFX={"boss":(0,85,None,0.28,0.13,0.0),"rival":(0,100,None,0.28,0.13,-1.0),"amma":(0,130,7000,0.6,0.30,-3.5),
+ROLEFX={"boss":(0,85,None,0.28,0.13,0.0),"boss2":(-1,70,None,0.3,0.14,0.0),"boss2laugh":(0,70,None,0.3,0.16,0.0),"rival":(0,100,None,0.28,0.13,-1.0),"amma":(0,130,7000,0.6,0.30,-3.5),
 "achan":(0,90,9000,0.4,0.18,-2.0),"you":(0,90,None,0.25,0.08,-1.0),"founder":(0,80,None,0.2,0.06,0.0)}
+# extra EQ per role: boss2 (lion boss, video 01) gets chest resonance and a slightly softer top
+EQ={"boss2":"equalizer=f=140:t=q:w=1.1:g=3.5,equalizer=f=320:t=q:w=1.5:g=-1.5,equalizer=f=3500:t=q:w=1.2:g=-1.5"}
+EQ["boss2laugh"]=EQ["boss2"]  # the laugh is not pitch shifted: -1.5 st made it phasey
 def run(a): subprocess.run(["ffmpeg","-y","-v","error"]+a,check=True)
 def rd(f):
     with wave.open(f) as w: x=np.frombuffer(w.readframes(w.getnframes()),dtype=np.int16).astype(np.float32)/32768
@@ -32,7 +35,8 @@ def line(src,role,out):
     af=[f"highpass=f={hp}",f"silenceremove=start_periods=1:start_threshold=-48dB:start_silence=0.05,areverse,silenceremove=start_periods=1:start_threshold=-48dB:start_silence=0.05,areverse",
         "silenceremove=stop_periods=-1:stop_threshold=-45dB:stop_duration=0.25:stop_silence=0.5","deesser=i=0.3"]
     if lp: af.append(f"lowpass=f={lp}")
-    if p: af.append(f"rubberband=pitch={2**(p/12):.5f}:formant=preserved")
+    if p: af.append(f"rubberband=pitch={2**(p/12):.5f}:formant=preserved:pitchq=quality:transients=smooth:window=long")
+    if role in EQ: af.append(EQ[role])
     af.append("acompressor=threshold=-22dB:ratio=2:attack=12:release=140:makeup=2")
     tmp=out+".tmp.wav"; run(["-i",src,"-af",",".join(af),"-ar",str(SR),"-ac","1",tmp])
     x=rd(tmp); os.remove(tmp)

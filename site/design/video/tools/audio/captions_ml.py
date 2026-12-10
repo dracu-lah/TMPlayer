@@ -14,13 +14,16 @@ def spans(words,a,b): # share [a,b] by character weight
     w=[max(len(x),2) for x in words]; t=sum(w); out=[]; c=a
     for x in w: out.append((c,c+(b-a)*x/t)); c+=(b-a)*x/t
     return out
-for v in sys.argv[1:]:
-    J=json.load(open(f"{ROOT}{v}/lines.json")); src={l["id"]:l for l in lines(v)}; caps=[]; gloss=[]
+def build(J,src,wavdir):
+    """J: lines.json dict, src: id -> script line (text with pause markers), wavdir: folder with <id>.wav. Lines missing from src get only a gloss."""
+    caps=[]; gloss=[]
     for l in J["lines"]:
+        gloss.append(dict(text=l["gloss"],startMs=round(l["start"]*1000),endMs=round(l["end"]*1000),timestampMs=round((l["start"]+l["end"])*500),confidence=1,id=l["id"],role=l["role"]))
+        if l["id"] not in src: continue
         raw=src[l["id"]]["text"]; dur=l["end"]-l["start"]
         # split at pause markers: groups of words
         groups=[g.split() for g in re.split(r"\((?:\.+)\)",re.sub(r"\((?:sigh|laugh)\)","",raw)) if g.split()]
-        sil=[x for x in silences(f"{ROOT}{v}/{l['id']}.wav") if x[0]>0.15 and x[1]<dur-0.1]
+        sil=[x for x in silences(f"{wavdir}/{l['id']}.wav") if x[0]>0.15 and x[1]<dur-0.1]
         sil=sorted(sil,key=lambda x:x[0]-x[1])[:len(groups)-1]; sil.sort()
         segs=[]; t0=0.0; tot=sum(len(" ".join(g)) for g in groups); done=0
         for k,g in enumerate(groups):
@@ -32,9 +35,11 @@ for v in sys.argv[1:]:
         for g,a,b in segs:
             for w,(s,e) in zip(g,spans(g,a,b)):
                 s=l["start"]+s; e=l["start"]+e; caps.append(dict(text=w,startMs=round(s*1000),endMs=round(e*1000),timestampMs=round((s+e)*500),confidence=0.5))
-        gloss.append(dict(text=l["gloss"],startMs=round(l["start"]*1000),endMs=round(l["end"]*1000),timestampMs=round((l["start"]+l["end"])*500),confidence=1,id=l["id"],role=l["role"]))
     for i,c in enumerate(caps):
         if i: c["text"]=" "+c["text"]
+    return caps,gloss
+for v in sys.argv[1:] if __name__=="__main__" else []:
+    J=json.load(open(f"{ROOT}{v}/lines.json")); caps,gloss=build(J,{l["id"]:l for l in lines(v)},f"{ROOT}{v}")
     import os; os.makedirs(OUT,exist_ok=True)
     json.dump(caps,open(f"{OUT}{v}.json","w"),ensure_ascii=False,indent=2); json.dump(gloss,open(f"{OUT}{v}.en.json","w"),ensure_ascii=False,indent=2)
     print(v,len(caps),"words",J["duration"],"s")

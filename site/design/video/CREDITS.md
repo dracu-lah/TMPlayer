@@ -78,3 +78,14 @@ Licence page https://mixkit.co/license/#sfxFree (checked 2026-12-10, only the re
 - room tone: room-tone-loop (3199), room-tone-cinematic (3080)
 - whoosh: whoosh-air (1489), whoosh-fast-transition (1492), whoosh-fast (1490)
 - other: typing-laptop-keyboard (2531), metal-plate-drop (3158)
+
+## Lion boss character, video 01 (2026-12-10)
+
+Original character ("Bhai"), designed for TMPlayer; not the Sheru Bhai character and no part of its reels.
+Stills: Google Gemini API, model `gemini-3-pro-image` (`generateContent`, 1K): the committed references
+`public/assets/footage/01-sheru-boss/char-ref-*.png` and the gitignored keyframes `char-kf-*.png`. Clips:
+model `gemini-omni-1.2-flash`, Interactions API, image-to-video from those keyframes, 9:16, 1080p,
+`char-<beat>.mp4` (gitignored). Voice: `gemini-3.8-flash-tts`, voice Algenib, lines and a laugh in
+`public/audio/vo-user/01-sheru-boss/boss2/` (gitignored). Generated with the project's own API key under
+Google's Gemini API terms; images and clips carry SynthID, so disclose "AI generated" where a platform asks.
+Prompts: `tools/styles/boss_char_prompts.json`; details and picks: `public/assets/footage/01-sheru-boss/CHARACTER.md`.
