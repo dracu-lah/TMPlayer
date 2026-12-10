@@ -1,0 +1,50 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>TMPlayer videos</title>
+<style>
+  :root { --bg: #ADE1F6; --ink: #001F28; --accent: #00677F; }
+  body { margin: 0; padding: 24px 16px 48px; background: var(--bg); color: var(--ink);
+    font: 16px/1.5 system-ui, sans-serif; }
+  h1 { margin: 0 0 4px; font-size: 28px; }
+  p { margin: 0 0 24px; color: var(--accent); }
+  .trailer video { width: 100%; max-width: 1100px; border-radius: 16px; display: block; }
+  .shorts { display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 20px;
+    max-width: 1100px; margin-top: 32px; }
+  .shorts video { width: 100%; aspect-ratio: 9 / 16; border-radius: 16px; background: #000; display: block; }
+  h2 { font-size: 18px; margin: 12px 0 2px; }
+  small { color: var(--accent); }
+  a { color: var(--accent); }
+</style>
+</head>
+<body>
+  <h1>TMPlayer videos</h1>
+  <p>Draft renders, 2026-12-10. English, burned-in captions, -14 LUFS.</p>
+
+  <section class="trailer">
+    <video src="out/trailer-16x9.mp4" controls preload="metadata" poster="out/frames/trailer-0.5.png"></video>
+    <h2>Trailer, 16:9, 60 s</h2>
+    <small><a href="out/trailer-16x9.mp4" download>mp4</a> · <a href="out/trailer-16x9.srt" download>srt</a> · YouTube</small>
+  </section>
+
+  <section class="shorts">
+    <div>
+      <video src="out/short-04-9x16.mp4" controls preload="metadata" poster="out/frames/short-04-9x16-0.5.png"></video>
+      <h2>Short 04: won't play</h2>
+      <small>27 s · <a href="out/short-04-9x16.mp4" download>mp4</a> · <a href="out/short-04-9x16.srt" download>srt</a></small>
+    </div>
+    <div>
+      <video src="out/short-05-9x16.mp4" controls preload="metadata" poster="out/frames/short-05-9x16-0.5.png"></video>
+      <h2>Short 05: how it works</h2>
+      <small>22 s · <a href="out/short-05-9x16.mp4" download>mp4</a> · <a href="out/short-05-9x16.srt" download>srt</a></small>
+    </div>
+    <div>
+      <video src="out/short-06-9x16.mp4" controls preload="metadata" poster="out/frames/short-06-9x16-0.5.png"></video>
+      <h2>Short 06: open source</h2>
+      <small>22 s · <a href="out/short-06-9x16.mp4" download>mp4</a> · <a href="out/short-06-9x16.srt" download>srt</a></small>
+    </div>
+  </section>
+</body>
+</html>
