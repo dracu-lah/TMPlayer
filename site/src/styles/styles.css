@@ -2248,13 +2248,14 @@ kbd {
 .footer-brand:hover { text-decoration: none; color: var(--on-surface); }
 .footer-brand svg { width: 32px; height: 32px; flex: none; }
 .footer-tagline { margin: 12px 0 18px; max-width: 34ch; font-size: 0.92rem; line-height: 1.55; }
-.footer-social { display: flex; gap: 8px; }
+.footer-social { display: flex; flex-wrap: wrap; gap: 8px; }
 .footer-icon {
   display: grid;
   place-items: center;
   width: 40px;
   height: 40px;
   border-radius: var(--shape-full);
+  flex-shrink: 0;
   background: var(--surface-container);
   color: var(--on-surface-variant);
   transition: background-color 0.2s var(--ease-standard), color 0.2s var(--ease-standard), transform 0.2s var(--ease-standard);
