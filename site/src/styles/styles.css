@@ -5878,3 +5878,11 @@ main:not(:has(.hero)) > .band:not(.band-tonal):not(.band-ask) + .band:not(.band-
 /* Article pages: the section after a call-to-action card keeps a section's gap, so its h2 does not
    sit on the card. */
 .cta-card + .art-section { margin-top: clamp(40px, 5vw, 64px); }
+
+/* The sign-in picture inside a TV guide's step: the small TV on the step's own ground with its
+   caption under it as one sentence ("<b>label</b>: the rest"), not the showcase's two halves in an
+   outlined grey box (the old home page rule for .step-shot). */
+.step-shot { overflow: visible; border: 0; border-radius: 0; background: none; }
+.step-shot .shot, .dl-sign-in-shot .shot { grid-template-columns: minmax(0, 1fr); }
+.step-shot .shot > .device, .dl-sign-in-shot .shot > .device { justify-self: start; }
+.step-shot figcaption b, .dl-sign-in-shot figcaption b { display: inline; margin: 0; font-size: inherit; letter-spacing: 0; color: var(--on-surface); }
