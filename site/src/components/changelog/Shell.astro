@@ -2,7 +2,6 @@
 // What every changelog page has around its <main>: the background art, the changelog header,
 // the back to top button and the footer, inside the shared Base layout.
 import Base from '../../layouts/Base.astro';
-import BgArt from '../BgArt.astro';
 import ToTop from '../ToTop.astro';
 import ChangelogHeader from './ChangelogHeader.astro';
 import ChangelogFooter from './ChangelogFooter.astro';
@@ -19,7 +18,6 @@ const { path, title, description, ogType = 'website', publishedTime } = Astro.pr
 <Base path={path} title={title} description={description} ogType={ogType} publishedTime={publishedTime} feed>
   <Fragment slot="head"><slot name="head" /></Fragment>
 <!-- Decorative background art, hidden from assistive technology and still under reduced motion. -->
-<BgArt />
 
 <ChangelogHeader />
 

@@ -11,7 +11,7 @@ const { href, title, body, go, icon, art, vt } = Astro.props;
 <a class:list={['card', { 'card-art': art }]} href={href}>
   {art ? (
     <span class="card-stage" aria-hidden="true">
-      <ClayCut name={art} size={160} motion="none" vt={vt} />
+      <ClayCut name={art} size={160} vt={vt} />
     </span>
   ) : icon && (
     <span class="card-icon" aria-hidden="true">

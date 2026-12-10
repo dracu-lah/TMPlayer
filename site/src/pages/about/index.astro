@@ -3,7 +3,6 @@
 // independent, and where to go for the code and for help. No personal details about whoever
 // builds it, and nothing about who copied what (that is not for the site).
 import Base from '../../layouts/Base.astro';
-import BgArt from '../../components/BgArt.astro';
 import ToTop from '../../components/ToTop.astro';
 import Icon from '../../components/Icon.astro';
 import PageHead from '../../components/PageHead.astro';
@@ -35,7 +34,6 @@ const org = {
     <JsonLd data={breadcrumb(['About', '/about/'])} />
     <JsonLd data={org} />
   </Fragment>
-  <BgArt />
   <HeaderPlain />
 
   <main id="main">

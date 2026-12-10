@@ -5,7 +5,6 @@
 // FAQPage JSON-LD, three "Keep reading" cards and the one quiet sponsor ask. The picture shares
 // its view-transition name with the page's card on the hub, so it morphs across the navigation.
 import Base from '../../layouts/Base.astro';
-import BgArt from '../BgArt.astro';
 import Header from '../Header.astro';
 import Footer from '../Footer.astro';
 import ToTop from '../ToTop.astro';
@@ -34,7 +33,6 @@ const toc = [...a.sections.map((s) => ({ id: s.id, h: s.h })), ...(a.faq.length 
   <Fragment slot="head">
     {articleLd(a).map((data) => <JsonLd data={data} />)}
   </Fragment>
-  <BgArt />
   <Header page={page} />
 
   <main id="main">
@@ -47,7 +45,7 @@ const toc = [...a.sections.map((s) => ({ id: s.id, h: s.h })), ...(a.faq.length 
           <div class="art-meta"><Updated path={a.path} /><span class="art-by">By the TMPlayer project</span></div>
         </div>
         <div class="art-head-art">
-          <ClayCut name={a.art} size={240} motion="float" lazy={false} vt={artName(a.path)} />
+          <ClayCut name={a.art} size={240} lazy={false} vt={artName(a.path)} />
         </div>
       </div>
     </section>
@@ -69,7 +67,7 @@ const toc = [...a.sections.map((s) => ({ id: s.id, h: s.h })), ...(a.faq.length 
             </section>
             {a.cta && a.cta.after === s.id && (
               <aside class="cta-card" aria-label={a.cta.title}>
-                <ClayCut name="tv" size={88} motion="none" frame="cta-art" />
+                <ClayCut name="tv" size={88} frame="cta-art" />
                 <div class="cta-text">
                   <p class="cta-title">{a.cta.title}</p>
                   <p class="cta-body" set:html={a.cta.body} />

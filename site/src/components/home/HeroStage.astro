@@ -1,70 +1,45 @@
 ---
-// The hero's picture (2026-12-10): five devices from one drawn family (a television, a laptop, a
-// tablet and two phones) floating around the same account, each holding a real screenshot. The
-// frames are CSS only, Pixel-like and without brand marks (styles.css, "Home hero").
+// The hero's picture: Home on the television at the back, and three phones fanned over its lower
+// edge (the chat list, a show's page, a chat's posters), in main's arrangement, drawn in the
+// 2026-12-10 device family (CSS frames, Pixel-like, no brand marks; styles.css, "Home hero").
 //
-// Three nested boxes per device, so no two motions fight over one transform: the slot places the
-// device and runs its one entrance, the depth box takes the parallax (the pointer on a mouse, the
-// scroll on touch), the float box runs its idle loop. The loops pause while the stage is off screen
-// (data-live: app.js toggles clay-live on it) and reduced motion draws the composition still.
+// Two boxes per device: the slot places it (and turns a phone about its foot), the depth box moves
+// with the scroll only, a few pixels at its own rate (styles.css, scroll-linked block). Nothing
+// moves on its own, and reduced motion draws it still.
 //
-// The television is the largest paint, so it alone loads eagerly with priority; every other device
-// loads lazily. On a phone the tablet is not drawn, and its sizes of 1px keep whatever a browser
-// still fetches for it to the smallest copy.
+// The television is the largest paint, so it alone asks for priority. The phones are on the first
+// screen too and load eagerly, without it.
 import Shot from '../Shot.astro';
-import { SHOT_HD_TV, SHOT_HD_LAPTOP, SHOT_HD_TABLET, SHOT_HD_PHONE } from '../shot-sizes';
+import { SHOT_HERO_TV, SHOT_HERO_PHONE } from '../shot-sizes';
 import { text } from '../../i18n/t';
 
 const t = (k: string) => text(Astro.locals.lang, k);
+const phones = [
+  { cls: 'fan-l', z: 3, src: 'phone-chats', alt: t('home.phone_chats_alt'), tall: false },
+  { cls: 'fan-r', z: 4, src: 'phone-grid', alt: t('home.phone_grid_alt'), tall: false },
+  { cls: 'fan-c', z: 5, src: 'phone-show', alt: t('home.phone_show_page_alt'), tall: true },
+];
 ---
-<figure class="hdev-stage" data-live data-parallax>
-  <div class="hdev hdev-tv" style="--z: 4; --i: 0">
-    <div class="hdev-depth"><div class="hdev-float">
+<figure class="hdev-stage">
+  <div class="hdev hdev-tv" style="--z: 1">
+    <div class="hdev-depth">
       <div class="hd hd-tv">
         <div class="hd-panel"><div class="hd-screen">
-          <Shot src="/screenshots/tv-home.webp" light="/screenshots/tv-home-light.webp" alt={t('home.tv_home_hero_alt')} width="1920" height="1080" sizes={SHOT_HD_TV} fetchpriority="high" lazy={false} />
+          <Shot src="/screenshots/tv-home.webp" light="/screenshots/tv-home-light.webp" alt={t('home.tv_home_hero_alt')} width="1920" height="1080" sizes={SHOT_HERO_TV} fetchpriority="high" lazy={false} />
         </div></div>
         <div class="hd-stand" aria-hidden="true"></div>
       </div>
-    </div></div>
+    </div>
   </div>
-  <div class="hdev hdev-tablet" style="--z: 8; --i: 1">
-    <div class="hdev-depth"><div class="hdev-float">
-      <div class="hd hd-tablet">
-        <div class="hd-screen">
-          <Shot src="/screenshots/desktop-grid.webp" light="/screenshots/desktop-grid-light.webp" alt={t('features.the_tmplayer_desktop_app_on')} width="1920" height="1200" sizes={SHOT_HD_TABLET} />
-        </div>
-      </div>
-    </div></div>
-  </div>
-  <div class="hdev hdev-laptop" style="--z: 11; --i: 2">
-    <div class="hdev-depth"><div class="hdev-float">
-      <div class="hd hd-laptop">
-        <div class="hd-lid">
+  {phones.map((p) => (
+    <div class:list={['hdev', 'fan-slot', p.cls]} style={`--z: ${p.z}`}>
+      <div class="hdev-depth">
+        <div class:list={['hd', 'hd-phone', { 'hd-phone-tall': p.tall }]}>
           <div class="hd-screen">
-            <Shot src="/screenshots/desktop-player.webp" alt={t('features.the_tmplayer_desktop_player_over')} width="1920" height="1200" sizes={SHOT_HD_LAPTOP} />
+            <Shot src={`/screenshots/${p.src}.webp`} light={`/screenshots/${p.src}-light.webp`} alt={p.alt} width="1080" height="2400" sizes={SHOT_HERO_PHONE} lazy={false} />
           </div>
         </div>
-        <div class="hd-base" aria-hidden="true"></div>
       </div>
-    </div></div>
-  </div>
-  <div class="hdev hdev-android" style="--z: 14; --i: 3">
-    <div class="hdev-depth"><div class="hdev-float">
-      <div class="hd hd-phone">
-        <div class="hd-screen">
-          <Shot src="/screenshots/phone-grid.webp" light="/screenshots/phone-grid-light.webp" alt={t('home.phone_grid_alt')} width="1080" height="2400" sizes={SHOT_HD_PHONE} />
-        </div>
-      </div>
-    </div></div>
-  </div>
-  <div class="hdev hdev-iphone" style="--z: 12; --i: 4">
-    <div class="hdev-depth"><div class="hdev-float">
-      <div class="hd hd-phone hd-phone-tall">
-        <div class="hd-screen">
-          <Shot src="/screenshots/phone-show.webp" light="/screenshots/phone-show-light.webp" alt={t('home.phone_show_page_alt')} width="1080" height="2400" sizes={SHOT_HD_PHONE} />
-        </div>
-      </div>
-    </div></div>
-  </div>
+    </div>
+  ))}
 </figure>

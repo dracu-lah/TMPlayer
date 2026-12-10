@@ -3,7 +3,6 @@
 // the stylesheet follows prefers-color-scheme, which is the system theme.
 
 import Base from '../../layouts/Base.astro';
-import BgArt from '../../components/BgArt.astro';
 import ToTop from '../../components/ToTop.astro';
 import Icon from '../../components/Icon.astro';
 import PageHead from '../../components/PageHead.astro';
@@ -25,7 +24,6 @@ Astro.locals.lang = ENGLISH;
 <Base path="/security/" title="Is TMPlayer safe? Open source, built in public, checkable" description="What TMPlayer can see in your Telegram account, where your data goes, how to end the session, and how to check a download: open source, built in public.">
   <JsonLd slot="head" data={breadcrumb(['Security', '/security/'])} />
   {/* Decorative background art, hidden from assistive technology and still under reduced motion. */}
-  <BgArt />
   <HeaderPlain />
 
   <main id="main">

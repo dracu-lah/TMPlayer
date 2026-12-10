@@ -3,7 +3,6 @@
 // on a television, the ten-foot layout, which devices it runs on, and the star card. The install
 // step by step, with its troubleshooting and the HowTo JSON-LD, is the Android TV guide's.
 import Base from '../../../layouts/Base.astro';
-import BgArt from '../../../components/BgArt.astro';
 import Header from '../../../components/Header.astro';
 import Footer from '../../../components/Footer.astro';
 import ToTop from '../../../components/ToTop.astro';
@@ -60,7 +59,6 @@ const features = [
     <JsonLd data={appLd()} />
   </Fragment>
 {/* Decorative background art, hidden from assistive technology and still under reduced motion. */}
-<BgArt />
 
 <Header page="android_tv" />
 

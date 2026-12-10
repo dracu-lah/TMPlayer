@@ -11,7 +11,6 @@
 // and sites are nofollow: naming an app is not recommending it. TMPlayer is never called by the
 // other app's name, nor described as connected with it.
 import Base from '../../layouts/Base.astro';
-import BgArt from '../../components/BgArt.astro';
 import Header from '../../components/Header.astro';
 import Footer from '../../components/Footer.astro';
 import ToTop from '../../components/ToTop.astro';
@@ -116,7 +115,6 @@ const webPage = {
     <JsonLd data={webPage} />
   </Fragment>
 {/* Decorative background art, hidden from assistive technology and still under reduced motion. */}
-<BgArt />
 
 <Header page="alternatives" />
 

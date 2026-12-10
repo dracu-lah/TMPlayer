@@ -60,10 +60,10 @@ UNUSED_OK |= {"home.support_why"}
 # site on 2026-12-07 (ld.yes_windows_10_and_3710, desktop.iphone_own_app, js.os_note_ios). The
 # catalogs still hold them; drop them from en.json and every catalog at the next sync, then this line.
 UNUSED_OK |= {"ld.yes_windows_10_and_cb16", "desktop.no_iphone", "js.os_note_ios_only"}
-# The home page's star band and the hero's Chats phone, dropped when the hero became five floating
-# devices with one quiet ask further down (2026-12-10). The catalogs still hold their strings; drop
+# The home page's star band, dropped when the page kept one quiet ask further down
+# (2026-12-10). The catalogs still hold their strings; drop
 # them from en.json and every catalog at the next sync, then these lines.
-UNUSED_OK |= {"home.a_star_takes_one_click", "home.if_it_earned_its_place", "home.phone_chats_alt",
+UNUSED_OK |= {"home.a_star_takes_one_click", "home.if_it_earned_its_place",
               "home.report_a_problem"}
 # Keys of the English-only pages that read their text from en.json (the one-app comparisons under
 # /alternatives/). They do not count towards a language's share, as in site/src/i18n/t.ts.

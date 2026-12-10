@@ -2,7 +2,6 @@
 // The stored theme, applied before the first paint. With no stored choice nothing is set and the stylesheet follows prefers-color-scheme, which is the system theme.
 
 import Base from '../../../layouts/Base.astro';
-import BgArt from '../../../components/BgArt.astro';
 import Header from '../../../components/Header.astro';
 import Footer from '../../../components/Footer.astro';
 import ToTop from '../../../components/ToTop.astro';
@@ -100,7 +99,6 @@ const IOS_GUIDE = 'https://github.com/dracu-lah/TMPlayer/blob/main/docs/IOS.md';
     </script>
   </Fragment>
 {/* Decorative background art, hidden from assistive technology and still under reduced motion. */}
-<BgArt />
 
 <Header page="download" />
 
@@ -350,7 +348,7 @@ const IOS_GUIDE = 'https://github.com/dracu-lah/TMPlayer/blob/main/docs/IOS.md';
         */}
         <section class="web-app" id="web" aria-labelledby="web-h">
           <div class="platform-head">
-            <ClayCut name="web" size={64} motion="settle" frame="platform-art" />
+            <ClayCut name="web" size={64} frame="platform-art" />
             <div class="platform-title">
               <h3 id="web-h">{t('download.web_title')}</h3>
               <p class="platform-req">{t('download.web_req')}</p>

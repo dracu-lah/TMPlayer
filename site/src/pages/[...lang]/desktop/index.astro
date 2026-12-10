@@ -3,7 +3,6 @@
 // each system, the main keyboard shortcuts, what it runs on, and the star card. The PC searches
 // land here rather than on the home page.
 import Base from '../../../layouts/Base.astro';
-import BgArt from '../../../components/BgArt.astro';
 import Header from '../../../components/Header.astro';
 import Footer from '../../../components/Footer.astro';
 import ToTop from '../../../components/ToTop.astro';
@@ -48,7 +47,6 @@ const desktopPlayer = [
     <JsonLd data={appLd()} />
   </Fragment>
 {/* Decorative background art, hidden from assistive technology and still under reduced motion. */}
-<BgArt />
 
 <Header page="desktop" />
 

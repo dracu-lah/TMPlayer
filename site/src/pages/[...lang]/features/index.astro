@@ -3,7 +3,6 @@
 // nothing is set and the stylesheet follows prefers-color-scheme, which is the system theme.
 
 import Base from '../../../layouts/Base.astro';
-import BgArt from '../../../components/BgArt.astro';
 import Header from '../../../components/Header.astro';
 import Footer from '../../../components/Footer.astro';
 import ToTop from '../../../components/ToTop.astro';
@@ -215,7 +214,6 @@ const next = [
     <JsonLd data={breadcrumb(['Features', '/features/'])} />
   </Fragment>
 {/* Decorative background art, hidden from assistive technology and still under reduced motion. */}
-<BgArt />
 
 <Header page="features" />
 

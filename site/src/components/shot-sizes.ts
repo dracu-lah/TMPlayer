@@ -19,14 +19,11 @@ export const SHOT_CARD = '(min-width: 1180px) 280px, (min-width: 1000px) 24vw, (
 // The QR sign-in under a step on the home page, at most 360 px (`.step-shot`).
 export const SHOT_STEP = '(min-width: 450px) 360px, calc(100vw - 88px)';
 
-// The home page's floating devices (`.hdev-stage`, 2026-12-10). The stage is the hero's end column
-// from 1080 px (about 600 px with its bleed), up to 720 px under that, and the container's width on
-// a phone. The television takes 66 per cent of it (84 on a phone), the laptop 54 (50), the tablet 36
-// (not drawn on a phone), each phone 16 (27).
-export const SHOT_HD_TV = '(min-width: 1180px) 400px, (min-width: 1080px) 36vw, (min-width: 700px) 480px, 84vw';
-export const SHOT_HD_LAPTOP = '(min-width: 1180px) 320px, (min-width: 1080px) 29vw, (min-width: 700px) 390px, 50vw';
-export const SHOT_HD_TABLET = '(min-width: 1180px) 220px, (min-width: 1080px) 20vw, (min-width: 700px) 260px, 1px';
-export const SHOT_HD_PHONE = '(min-width: 1180px) 100px, (min-width: 1080px) 9vw, (min-width: 700px) 120px, 27vw';
+// The home page's stage (`.hdev-stage`): the television at 84 per cent of the stage and three phones
+// at 24 (30 on a phone), the stage being the hero's end column from 1080 px, 640 px under that, and
+// 460 px or the container's width on a phone.
+export const SHOT_HERO_TV = '(min-width: 1180px) 480px, (min-width: 1080px) calc(84vw - 500px), (min-width: 700px) 540px, calc(100vw - 48px)';
+export const SHOT_HERO_PHONE = '(min-width: 1180px) 136px, (min-width: 1080px) calc(24vw - 140px), (min-width: 700px) 154px, 30vw';
 
 // The home page's bento (`.hbento`): three columns of about 344 px from 1080 px, two under that,
 // one on a phone, where a picture is the screen less 76 px of gutter, border and tile padding

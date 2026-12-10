@@ -5,10 +5,10 @@
 
 import { LATEST_VERSION } from '../../lib/app-ld';
 import Base from '../../layouts/Base.astro';
-import BgArt from '../../components/BgArt.astro';
 import Header from '../../components/Header.astro';
 import Footer from '../../components/Footer.astro';
 import ToTop from '../../components/ToTop.astro';
+import T from '../../components/T.astro';
 import Icon from '../../components/Icon.astro';
 import HeroStage from '../../components/home/HeroStage.astro';
 import RunsOn from '../../components/home/RunsOn.astro';
@@ -32,31 +32,6 @@ const l = (href: string) => link(lang, href);
 // step smaller, so it keeps to two or three lines in the hero's column.
 const heroTitleLength = t('home.your_telegram_videos').replace('{svg1} ', '').replace('{em1}', t('home.your_telegram_videos__em1')).length;
 
-// The headline, word by word, so each word can rise in turn on load (styles.css, "Home hero"). The
-// words are all in the HTML and painted from the first frame; only their position moves. A word is
-// a run between spaces: a language written without spaces rises as one piece. {svg1} is the app's
-// mark, {em1} the coloured ending, whose words are each set in <em>; the full stop rides on the last
-// word so it never wraps alone.
-type Part = { kind: 'text' | 'em' | 'mark'; value: string };
-const heroWords: Part[][] = [];
-for (const token of t('home.your_telegram_videos').split(/\s+/).filter(Boolean)) {
-  if (token.includes('{em1}')) {
-    const [before, after] = token.split('{em1}');
-    const em = t('home.your_telegram_videos__em1').split(/\s+/).filter(Boolean);
-    em.forEach((w, n) => {
-      const word: Part[] = [];
-      if (n === 0 && before) word.push({ kind: 'text', value: before });
-      word.push({ kind: 'em', value: w });
-      if (n === em.length - 1 && after) word.push({ kind: 'text', value: after });
-      heroWords.push(word);
-    });
-    continue;
-  }
-  const word: Part[] = [];
-  token.split(/(\{svg1\})/).filter(Boolean).forEach((bit) => word.push(bit === '{svg1}' ? { kind: 'mark', value: '' } : { kind: 'text', value: bit }));
-  heroWords.push(word);
-}
-heroWords[heroWords.length - 1]?.push({ kind: 'text', value: '.' });
 
 const ld0 = {
   "@context": "https://schema.org",
@@ -195,19 +170,18 @@ const ld2 = {
   to the corners of the viewport and drifting very slowly. Decorative, hidden from assistive
   technology, and completely still under prefers-reduced-motion.
 -->
-<BgArt />
 
 <Header page="home" brandSvg />
 
 <main id="main">
 
   <!--
-    The opening section (2026-12-10): oversized words on the start side, five floating devices on
-    the end side with the three figures pinned to its corners, over a slow tonal mesh. Under 1080 px
-    the stage drops beneath the words and the figures sit in a row under it.
+    The opening section is a split: the words and the one control on the start side, the five
+    floating devices on the end side, so a visitor sees the app on the first screen instead of a
+    column of text with the screenshots below the fold. Under 1080 px the stage drops beneath the
+    words.
   -->
-  <section class="hero hero-float" id="showcase" aria-labelledby="hero-h">
-    <div class="hmesh" aria-hidden="true" data-live><i></i><i></i><i></i></div>
+  <section class="hero" id="showcase" aria-labelledby="hero-h">
     <div class="wrap">
     <div class="hero-split">
     <div class="hero-inner">
@@ -215,10 +189,17 @@ const ld2 = {
            version the download button gives. The changelog is English only, like its link. -->
       {LATEST && <a class="news-pill" href={`/changelog/${LATEST.version}`}><span class="news-pill-tag">{format(lang, 'home.new_in', { version: LATEST.version })}</span><span class="news-pill-text">{t('home.see_whats_new')}</span><Icon name="arrow-right-sm" /></a>}
 
-      <h1 id="hero-h" class:list={['hero-kinetic', { 'hero-h-long': heroTitleLength > 34 }]}>{heroWords.map((word, i) => (
-        <><span class="hw" style={`--i: ${i}`}>{word.map((p) => p.kind === 'mark' ? <Icon name="h1-mark" /> : p.kind === 'em' ? <em>{p.value}</em> : p.value)}</span>{' '}</>
-      ))}</h1>
+      <h1 id="hero-h" class:list={[{ 'hero-h-long': heroTitleLength > 34 }]}><T k="home.your_telegram_videos"><Icon name="h1-mark" slot="svg1" /><em slot="em1">{t('home.your_telegram_videos__em1')}</em></T>.</h1>
       <p class="lede">{t('home.hero_lede')}</p>
+
+      <!-- The three figures, over the button they vouch for: worked out at build time by
+           lib/stats.ts and drawn final in the first paint; app.js only counts them up once, as they
+           come into view, and the hidden copy of each number holds its width. -->
+      <ul class="stats" aria-label={t('home.stats_label')}>
+        <li><b class="stat-n" data-count-to={DOWNLOADS}><span class="stat-ghost" aria-hidden="true">{compact(DOWNLOADS, lang.tag)}</span><span class="stat-live">{compact(DOWNLOADS, lang.tag)}</span></b> <span class="stat-label">{t('home.stat_downloads')}</span></li>
+        <li><b class="stat-n" data-count-to={PLATFORMS}><span class="stat-ghost" aria-hidden="true">{compact(PLATFORMS, lang.tag)}</span><span class="stat-live">{compact(PLATFORMS, lang.tag)}</span></b> <span class="stat-label">{t('home.stat_platforms')}</span></li>
+        <li><b class="stat-n" data-count-to={LANGUAGES}><span class="stat-ghost" aria-hidden="true">{compact(LANGUAGES, lang.tag)}</span><span class="stat-live">{compact(LANGUAGES, lang.tag)}</span></b> <span class="stat-label">{t('home.stat_languages')}</span></li>
+      </ul>
 
       <!--
         One primary control, shaped like a command box rather than a plain button: the leading icon
@@ -234,18 +215,7 @@ const ld2 = {
       </a>
     </div>
 
-    <div class="hero-visual">
-      <HeroStage />
-      <!-- The three figures, pinned to the stage's corners: worked out at build time by
-           lib/stats.ts and drawn final in the first paint; app.js only counts them up once, as they
-           come into view, and the hidden copy of each number holds its width. Downloads stay first:
-           app.js raises that one to the mirror's live total. -->
-      <ul class="hstats" aria-label={t('home.stats_label')}>
-        <li class="hstat hstat-a"><b class="stat-n" data-count-to={DOWNLOADS}><span class="stat-ghost" aria-hidden="true">{compact(DOWNLOADS, lang.tag)}</span><span class="stat-live">{compact(DOWNLOADS, lang.tag)}</span></b> <span class="stat-label">{t('home.stat_downloads')}</span></li>
-        <li class="hstat hstat-b"><b class="stat-n" data-count-to={PLATFORMS}><span class="stat-ghost" aria-hidden="true">{compact(PLATFORMS, lang.tag)}</span><span class="stat-live">{compact(PLATFORMS, lang.tag)}</span></b> <span class="stat-label">{t('home.stat_platforms')}</span></li>
-        <li class="hstat hstat-c"><b class="stat-n" data-count-to={LANGUAGES}><span class="stat-ghost" aria-hidden="true">{compact(LANGUAGES, lang.tag)}</span><span class="stat-live">{compact(LANGUAGES, lang.tag)}</span></b> <span class="stat-label">{t('home.stat_languages')}</span></li>
-      </ul>
-    </div>
+    <div class="hero-visual"><HeroStage /></div>
     </div>
     </div>
   </section>

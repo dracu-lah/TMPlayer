@@ -5,7 +5,6 @@
 // the troubleshooting pages are English only, so a translated hub keeps its TV guides alone, in
 // its own language, as before. The crumbs on each guide lead back here.
 import Base from '../../../layouts/Base.astro';
-import BgArt from '../../../components/BgArt.astro';
 import Header from '../../../components/Header.astro';
 import Footer from '../../../components/Footer.astro';
 import ToTop from '../../../components/ToTop.astro';
@@ -86,7 +85,6 @@ const description = english
     <JsonLd data={breadcrumb(['Guides', '/guides/'])} />
     <JsonLd data={itemList} />
   </Fragment>
-<BgArt />
 
 <Header page="guides" />
 

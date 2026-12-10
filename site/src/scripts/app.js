@@ -1998,49 +1998,48 @@ function tmIsIndia() {
   });
 })();
 
-/* The clay cut-outs' idle (ClayCut.astro, styles.css clay-float and clay-settle) runs only while
-   the picture is on screen: a box gets clay-live when it comes into view and loses it when it
-   leaves, so a picture below the fold has not finished its motion before anyone sees it and none
-   keeps animating out of sight. Reduced motion is handled in the stylesheet. */
+/* Pictures that move with the scroll (styles.css, "pictures move with the scroll"), for a browser
+   without view timelines; with them the stylesheet does it all and this returns at once. While a
+   box is on screen (an IntersectionObserver keeps the list), each scroll writes --sfx-p, its place
+   from 0 (entering at the bottom) to 1 (leaving at the top), at most once a frame. Layout is read
+   only then, never while the page is built: the first write waits for the load event. Nothing runs
+   while the page is still, and nothing at all under reduced motion. */
 (function () {
   'use strict';
 
-  var boxes = document.querySelectorAll('.clay-cut, [data-live]');
+  if (!window.CSS || !CSS.supports || CSS.supports('animation-timeline: view()')) { return; }
+  if (typeof IntersectionObserver !== 'function' || !window.matchMedia) { return; }
+  if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) { return; }
+  var boxes = document.querySelectorAll('.clay-cut img, .sfx, .hdev-depth, .trust-shot .device');
   if (!boxes.length) { return; }
-  if (typeof IntersectionObserver !== 'function') {
-    Array.prototype.forEach.call(boxes, function (box) { box.classList.add('clay-live'); });
-    return;
-  }
-  var watch = new IntersectionObserver(function (entries) {
-    entries.forEach(function (entry) { entry.target.classList.toggle('clay-live', entry.isIntersecting); });
-  });
-  Array.prototype.forEach.call(boxes, function (box) { watch.observe(box); });
-})();
-
-/* The home hero's pointer parallax (HeroStage.astro, styles.css "Home hero"): with a mouse, the
-   pointer's place in the window, from -1 to 1 on each axis, goes into --px and --py on the stage,
-   at most once a frame and only while the stage is on screen (clay-live); each device moves by its
-   own depth in CSS. Touch gets the scroll-driven version in CSS instead, reduced motion neither. */
-(function () {
-  'use strict';
-
-  var stage = document.querySelector('[data-parallax]');
-  if (!stage || !window.matchMedia) { return; }
-  if (!window.matchMedia('(pointer: fine)').matches || window.matchMedia('(prefers-reduced-motion: reduce)').matches) { return; }
-  var x = 0;
-  var y = 0;
+  var live = [];
   var queued = false;
   function write() {
     queued = false;
-    stage.style.setProperty('--px', x.toFixed(3));
-    stage.style.setProperty('--py', y.toFixed(3));
+    var h = window.innerHeight;
+    live.forEach(function (box) {
+      var r = box.getBoundingClientRect();
+      var p = (h - r.top) / (h + r.height);
+      box.style.setProperty('--sfx-p', Math.min(1, Math.max(0, p)).toFixed(3));
+    });
   }
-  window.addEventListener('pointermove', function (e) {
-    if (e.pointerType !== 'mouse' || !stage.classList.contains('clay-live')) { return; }
-    x = (e.clientX / window.innerWidth) * 2 - 1;
-    y = (e.clientY / window.innerHeight) * 2 - 1;
-    if (!queued) { queued = true; requestAnimationFrame(write); }
-  }, { passive: true });
+  function queue() {
+    if (!queued && live.length) { queued = true; requestAnimationFrame(write); }
+  }
+  var watch = new IntersectionObserver(function (entries) {
+    entries.forEach(function (entry) {
+      var at = live.indexOf(entry.target);
+      if (entry.isIntersecting && at < 0) { live.push(entry.target); }
+      if (!entry.isIntersecting && at >= 0) { live.splice(at, 1); }
+    });
+    queue();
+  });
+  function start() {
+    Array.prototype.forEach.call(boxes, function (box) { watch.observe(box); });
+    window.addEventListener('scroll', queue, { passive: true });
+    window.addEventListener('resize', queue, { passive: true });
+  }
+  if (document.readyState === 'complete') { start(); } else { window.addEventListener('load', start); }
 })();
 
 /* Support: the sheet, the slim cards and the download interstitial (support/SupportSheet.astro,
@@ -2375,10 +2374,21 @@ function tmIsIndia() {
   sync();
 })();
 
+/* The Runs on marquee (home/RunsOn.astro) holds still while it is off screen, so a lap never runs
+   unseen. Hover and focus pause it in the stylesheet. */
+(function () {
+  'use strict';
+
+  var strip = document.querySelector('[data-marquee]');
+  if (!strip || typeof IntersectionObserver !== 'function') { return; }
+  new IntersectionObserver(function (entries) {
+    strip.classList.toggle('is-off', !entries[0].isIntersecting);
+  }).observe(strip);
+})();
+
 /* An article's "On this page" list (components/article/ArticlePage.astro) marks the section being
    read: the last section whose top has passed a line a third of the way down the screen. Observed,
-   never measured on scroll, so it costs nothing while the reader scrolls. The home hero's floating
-   devices ([data-live]) pause off screen through the clay-live observer above. */
+   never measured on scroll, so it costs nothing while the reader scrolls. */
 (function () {
   'use strict';
 
