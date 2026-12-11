@@ -452,11 +452,110 @@ class SplitPiecesTest {
         assertEquals(PieceMap.Spot(2, 0), PieceMap(listOf(10, 0, 5)).locate(10))
     }
 
+    // TMP-5XBU: one 4K MKV cut by 7-Zip into four raw pieces, forwarded as an album of documents
+    // named "..._HEVC.001" to ".004" (no ".mkv" in the name, only in the caption) and typed
+    // application/zip by the sender's client.
+
+    private fun endgame(numbers: List<Int> = (1..4).toList()) = numbers.map { n ->
+        file("$ENDGAME.%03d".format(n), size = if (n == 4) 3_464_435_788 else 4_194_304_000, mime = "application/zip", date = 1_797_008_655)
+    }
+
+    @Test
+    fun `the Endgame pieces are pieces of one video that could be ordinary files`() {
+        val piece = SplitPieces.pieceOf("$ENDGAME.004")!!
+        assertEquals(ENDGAME, piece.base)
+        assertEquals(4, piece.number)
+        assertFalse(piece.certain)
+        assertTrue(MediaText.looksLikeVideo("$ENDGAME.001", "application/zip"))
+    }
+
+    @Test
+    fun `the Endgame pieces join into one video of all four`() {
+        val joined = SplitPieces.join(endgame().reversed()).single()
+        assertEquals(4, joined.pieces.size)
+        assertEquals(1, joined.splitPiece!!.number)
+        assertEquals(3 * 4_194_304_000 + 3_464_435_788, joined.sizeBytes)
+    }
+
+    @Test
+    fun `a player opened on one Endgame piece with no set in hand looks for the rest`() {
+        assertTrue(SplitPieces.worthLookingUp("$ENDGAME.001"))
+        assertTrue(SplitPieces.worthLookingUp("$ENDGAME.004"))
+        assertTrue(SplitPieces.worthLookingUp("$SPIDER.part001"))
+        // A name with a video extension may be a whole video: it plays as one unless its set is handed over.
+        assertFalse(SplitPieces.worthLookingUp("Night.Train.part001.mkv"))
+        assertFalse(SplitPieces.worthLookingUp("Night.Train.2019.1080p.mkv"))
+    }
+
+    @Test
+    fun `a Continue watching record of the joined Endgame finds all four pieces and plays them joined`() = runBlocking {
+        val pieces = endgame()
+        // The record carries the first piece's message with the joined video's size.
+        val record = pieces[0].copy(sizeBytes = 3 * 4_194_304_000 + 3_464_435_788, mimeType = "", pieces = emptyList())
+        val found = SplitPieces.lookUp(record, fetch = pagesOf(pieces + (1..3).map { file("Holiday.$it.mp4") }))!!
+        assertEquals(pieces.map { it.id }, found.map { it.id })
+        assertEquals(pieces.map { it.id }, SplitPieces.forPlayer(found).map { it.id })
+        // The record's lead keeps what it was handed with, and takes the chat's size for its piece.
+        assertEquals("", found.first().mimeType)
+        assertEquals(4_194_304_000, found.first().sizeBytes)
+    }
+
+    @Test
+    fun `an unsure set handed over short of pieces is completed from the chat`() = runBlocking {
+        val pieces = endgame()
+        val handed = pieces.drop(1)
+        // The phone's player and the desktop's both ask this before they search.
+        assertTrue(SplitPieces.worthLookingUp("$ENDGAME.002", handed = handed))
+        assertTrue(SplitPieces.worthLookingUp("Night.Train.part002.mkv", handed = listOf(file("Night.Train.part002.mkv"))))
+        val found = SplitPieces.lookUp(pieces[1], known = handed, fetch = pagesOf(pieces))!!
+        assertEquals(pieces.map { it.id }, SplitPieces.forPlayer(SplitPieces.best(handed, found)).map { it.id })
+    }
+
+    @Test
+    fun `a set mixing a certain name and an unsure one is judged as unsure`() {
+        val alike = listOf(file("Holiday.2019.mkv.001", size = 50 * MB), file("Holiday.2019.002", size = 40 * MB))
+        assertEquals(alike, SplitPieces.forPlayer(alike))
+        val unlike = listOf(file("Holiday.2019.mkv.001", size = 50 * MB), file("Holiday.2019.002", size = 80 * MB))
+        assertTrue(SplitPieces.forPlayer(unlike).isEmpty())
+    }
+
+    @Test
+    fun `an unsure set with a size unknown or garbage never plays joined`() {
+        listOf(0L, -1L, Long.MIN_VALUE).forEach { bad ->
+            val set = listOf(file("Night.Train.2019.001", size = bad), file("Night.Train.2019.002", size = bad))
+            assertTrue("size $bad", SplitPieces.forPlayer(set).isEmpty())
+            val one = listOf(file("Night.Train.2019.001", size = 700 * MB), file("Night.Train.2019.002", size = bad))
+            assertTrue("size $bad", SplitPieces.forPlayer(one).isEmpty())
+        }
+    }
+
+    @Test
+    fun `a copy picked as the fourth Endgame piece plays the whole video from the first`() = runBlocking {
+        val pieces = endgame()
+        val found = SplitPieces.lookUp(pieces[3], fetch = pagesOf(pieces))!!
+        val played = SplitPieces.forPlayer(found)
+        assertEquals(pieces.map { it.id }, played.map { it.id })
+        assertTrue(SplitPieces.report(played).complete)
+    }
+
+    @Test
+    fun `a name like a piece with no fellow cut alike plays as the file it is`() {
+        val lone = endgame(listOf(1))
+        assertTrue(SplitPieces.forPlayer(lone).isEmpty())
+        val unlike = listOf(file("Night.Train.2019.001", size = 700 * MB), file("Night.Train.2019.002", size = 900 * MB))
+        assertTrue(SplitPieces.forPlayer(unlike).isEmpty())
+        // A splitter's name beyond doubt plays joined even alone, as before.
+        val certain = spiderPieces(listOf(1))
+        assertEquals(certain, SplitPieces.forPlayer(certain))
+        assertTrue(SplitPieces.forPlayer(emptyList()).isEmpty())
+    }
+
     private companion object {
         const val MB = 1024L * 1024
         const val PIECE = 3_900 * MB
         const val COLONY = "Colony (2026) UHD 2160p BluRay SDR HEVC [(Hindi + Tamil "
         const val AVENGERS = "Avengers.Endgame.Encore.2026.IMAX.1080p.DSNP.WEB-DL."
+        const val ENDGAME = "Avengers_Endgame_2019_2160p_4K_UHD_HDR10_BluRay_x265_10bit_HEVC"
         const val SPIDER =
             "Spider Man Brand New Day 2026 TRUE WEB-DL - 4K HDR - 2160p HQ - HEVC - TAM + TEL + HIN + MAL + KAN + ENG ATMOS"
     }

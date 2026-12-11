@@ -295,7 +295,14 @@ object SplitPieces {
             for (read in 0 until EpisodeNeighbours.MAX_PAGES) {
                 val page = fetch(search, cursors) ?: break
                 val same = page.items.filter { it.chatId == lead.chatId && it.splitPiece?.key == wanted.key }
-                same.forEach { found.putIfMissing(it.id, it) }
+                // The lead keeps what it was handed with (its file, its type), but takes the chat's
+                // size: a Continue watching record carries the whole joined video's, which
+                // [forPlayer] would take for a piece not cut alike.
+                same.forEach { piece ->
+                    val handed = found[piece.id]
+                    if (piece.id == lead.id && handed != null && piece.sizeBytes > 0) found[piece.id] = handed.copy(sizeBytes = piece.sizeBytes)
+                    else found.putIfMissing(piece.id, piece)
+                }
                 if (same.any { (it.splitPiece?.number ?: 2) <= 1 }) metFirst = true
                 if ((metFirst && whole()) || page.endReached || page.cursors.allDone || page.cursors == cursors) break
                 cursors = page.cursors
@@ -363,6 +370,32 @@ object SplitPieces {
             .filter { it.isNotEmpty() }
             .maxWithOrNull(compareBy<List<MediaItem>> { report(it).playable }.thenBy { it.size })
             .orEmpty()
+
+    /**
+     * Whether a player opened on [fileName] looks for its pieces in the chat: any set [handed] over
+     * (the grid's or Home's, maybe a window's worth), else a splitter's name beyond doubt, or a piece
+     * with no video extension of its own ("Name.HEVC.001"), which never plays alone (Continue
+     * watching, a link, a copy picked on a title's page). A lone "Name.part001.mkv" may be a whole
+     * video, so it plays as one.
+     */
+    fun worthLookingUp(fileName: String, handed: List<MediaItem> = emptyList()): Boolean {
+        if (handed.isNotEmpty()) return true
+        val piece = pieceOf(fileName) ?: return false
+        return piece.certain || fileName.trim().substringAfterLast('.', "").lowercase() !in MediaText.VIDEO_EXTENSIONS
+    }
+
+    /**
+     * What a player plays joined of the set it [found] ([best]), or empty when the video it was
+     * opened on plays as the file it is. As [join] judges a listing, a set named like ordinary files
+     * ([SplitPiece.certain] false) needs a second piece and its sizes known and cut alike:
+     * "Name.001" alone, beside files of other sizes, or with a size unknown, is not a cut video.
+     * One unsure name makes the whole set unsure.
+     */
+    fun forPlayer(found: List<MediaItem>): List<MediaItem> {
+        if (found.all { it.splitPiece?.certain == true }) return found
+        val ordered = ordered(found)
+        return if (ordered.size >= 2 && ordered.all { it.sizeBytes > 0 } && cutAlike(ordered)) found else emptyList()
+    }
 
     /**
      * The pieces of [lead]'s video among [items] (the Downloads list, for a player with no

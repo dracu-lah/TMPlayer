@@ -7277,9 +7277,9 @@ class PlayerActivity : FragmentActivity(), TrackPickerHost {
         }
     }
 
-    /** Whether the video may be one cut into byte pieces: the grid said so, or its name does. */
+    /** Whether the video may be one cut into byte pieces: the grid said so, or its name does ([SplitPieces.worthLookingUp]). */
     private fun mayBeJoined(): Boolean =
-        hasMessage() && (pieces.isNotEmpty() || com.tmplayer.data.SplitPieces.pieceOf(mediaFileName)?.certain == true || isZipName(mediaFileName))
+        hasMessage() && (com.tmplayer.data.SplitPieces.worthLookingUp(mediaFileName, handed = pieces) || isZipName(mediaFileName))
 
     /** A video kept in a ZIP or a RAR: the one file, or the pieces of a split one ([ZipArchive], [com.tmplayer.data.RarArchive]). */
     private fun isZipName(name: String): Boolean = com.tmplayer.data.Archives.opensAsContainer(name)
@@ -7306,7 +7306,8 @@ class PlayerActivity : FragmentActivity(), TrackPickerHost {
             val kept = com.tmplayer.data.runCatchingCancellable {
                 com.tmplayer.data.SplitPieces.among(currentItem(), settings.downloadsNow().map { it.toMediaItem() })
             }.getOrNull()?.takeIf { it.size > 1 }
-            pieces = com.tmplayer.data.SplitPieces.best(given, found, kept)
+            // A "Name.001" with no fellow piece cut alike plays as the one file it is.
+            pieces = com.tmplayer.data.SplitPieces.forPlayer(com.tmplayer.data.SplitPieces.best(given, found, kept))
         }
         // A ZIP that is not split plays through the same stream, as a set of one.
         if (pieces.isEmpty() && isZipName(mediaFileName)) pieces = listOf(currentItem())
