@@ -195,8 +195,51 @@ async function loadPage(tg: TelegramClient, s: ChatState): Promise<void> {
                 return res as Message[]
             }),
     )
-    absorb(r, s, pages.flat(), s.videos)
+    const messages = pages.flat()
+    absorb(r, s, [...messages, ...(await albumPhotosFor(tg, r, s, messages))], s.videos)
     s.version++
+}
+
+/**
+ * The photos of the albums a page of the chat holds (AlbumPosts.complete in core): those already
+ * read, and a history window for each album whose video would list as nothing (no name and no
+ * caption, or no picture: a captionless video posted under a captioned poster), newest first, six a
+ * page and three at once. A window often holds the albums posted around it too, which then need no
+ * read of their own. Photos only: the album's other videos come with their own page.
+ */
+async function albumPhotosFor(tg: TelegramClient, r: Rules, s: ChatState, messages: Message[]): Promise<Message[]> {
+    const out: Message[] = []
+    const settled = new Set<string>()
+    const anchors = new Map<string, Message>()
+    for (const msg of [...messages].sort((a, b) => b.id - a.id)) {
+        const album = msg.groupedId?.toString()
+        if (!album || settled.has(album) || anchors.has(album)) continue
+        const known = s.albumPhotos.get(album)
+        if (known) {
+            settled.add(album)
+            out.push(known)
+            continue
+        }
+        const raw = rawOf(msg, s.protected)
+        const v = raw ? r.video(raw) : null
+        const m = msg.media
+        const framed = !!m && (m.type === 'video' || m.type === 'document') && m.thumbnails.length > 0
+        if (v && r.wantsAlbum(v, framed)) anchors.set(album, msg)
+    }
+    let reads = 0
+    while (reads < ALBUM_READS) {
+        const round = [...anchors].filter(([album]) => !settled.has(album)).slice(0, Math.min(ALBUM_AT_ONCE, ALBUM_READS - reads))
+        if (!round.length) break
+        reads += round.length
+        const found = await Promise.all(round.map(([, anchor]) => albumWindow(tg, anchor, true)))
+        for (const [album] of round) settled.add(album)
+        for (const m of found.flat()) {
+            if (m.media?.type !== 'photo' || !m.groupedId) continue
+            settled.add(m.groupedId.toString())
+            out.push(m)
+        }
+    }
+    return out
 }
 
 /**
@@ -264,8 +307,8 @@ export async function albumNeighbours(tg: TelegramClient, photoHits: Message[], 
     return out
 }
 
-/** One album's members around `anchor`: the ten before and after it, kept to its own album. */
-async function albumWindow(tg: TelegramClient, anchor: Message): Promise<Message[]> {
+/** One album's members around `anchor`: the ten before and after it, kept to its own album (or, with `everyAlbum`, to any album). */
+async function albumWindow(tg: TelegramClient, anchor: Message, everyAlbum = false): Promise<Message[]> {
     for (let attempt = 0; attempt < 2; attempt++) {
         try {
             const around = await tg.getHistory(anchor.chat.id, {
@@ -273,6 +316,7 @@ async function albumWindow(tg: TelegramClient, anchor: Message): Promise<Message
                 addOffset: -ALBUM_MEMBERS,
                 limit: ALBUM_MEMBERS * 2 + 1,
             })
+            if (everyAlbum) return around.filter((m) => m.groupedId)
             const album = anchor.groupedId!.toString()
             return around.filter((m) => m.groupedId?.toString() === album).slice(0, ALBUM_MEMBERS)
         } catch (e) {

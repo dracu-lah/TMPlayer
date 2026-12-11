@@ -196,9 +196,13 @@ class ChatRepository(private val td: TdlClient) {
                 results.map { result -> result?.let { PageHorizon.Read(it.items, it.next, it.done) } },
             )
             val found = settled.items
-            // Search hits only: one read of each album's neighbourhood, a few a page, never per item
-            // of a listing.
-            val items = (if (query.isBlank()) found else AlbumPosts.enrich(found, photoResult?.photos.orEmpty(), albumReader))
+            // One read of an album's neighbourhood, a few a page, never per item: a search reads its
+            // hits' albums, a listing only those of videos that would show as nothing (Q6: a
+            // captionless video posted under a captioned poster listed as "Video", with no picture).
+            val items = (
+                if (query.isBlank()) AlbumPosts.complete(found, albumReader, albumMemo, FileIdScope.token)
+                else AlbumPosts.enrich(found, photoResult?.photos.orEmpty(), albumReader)
+                )
                 .distinctBy { it.messageId }.sortedByDescending { it.messageId }
                 // An album's videos without a caption of their own read as the album's.
                 .let(MediaMapper::shareAlbumCaptions)
@@ -304,8 +308,10 @@ class ChatRepository(private val td: TdlClient) {
             val chatProtected = td.getChat(chatId).valueOrNull?.hasProtectedContent ?: false
             val found = td.getChatHistory(chatId, anchorMessageId, -AlbumPosts.MAX_MEMBERS, AlbumPosts.WINDOW, false).value()
             val messages = found.messages.filterNotNull()
-            val photo = AlbumPosts.pick(messages.mapNotNull(MediaMapper::albumPhotoOf)).values.firstOrNull()
-            AlbumWindow(MediaMapper.screen(messages, chatProtected).items, photo)
+            val photos = AlbumPosts.pick(messages.mapNotNull(MediaMapper::albumPhotoOf))
+            // The anchor's own album: the window may hold the photos of the albums around it too.
+            val album = messages.firstOrNull { it.id == anchorMessageId }?.mediaAlbumId ?: 0L
+            AlbumWindow(MediaMapper.screen(messages, chatProtected).items, photos[album], photos)
         }
     }
 
@@ -898,6 +904,9 @@ class ChatRepository(private val td: TdlClient) {
 
     companion object {
         const val PAGE_SIZE = 40
+
+        /** What listings learned of albums, shared by every repository (each screen makes its own) of the live client. */
+        private val albumMemo = AlbumMemo()
 
         /** Added chats searched side by side in [searchAddedChats]: three calls each, so nine in flight. */
         const val CHATS_AT_ONCE = 3

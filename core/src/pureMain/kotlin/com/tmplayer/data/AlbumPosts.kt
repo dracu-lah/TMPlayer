@@ -4,6 +4,9 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.async
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
+import kotlin.math.abs
 
 /**
  * The photo of a Telegram album, as far as its videos need it: the picture and the caption. A
@@ -25,8 +28,16 @@ class AlbumPhoto(
     val key: String = "",
 )
 
-/** What one read of an album's neighbourhood found: its videos (the photo already folded in) and its photo. */
-class AlbumWindow(val items: List<MediaItem>, val photo: AlbumPhoto?)
+/**
+ * What one read of an album's neighbourhood found: its videos (the photo already folded in), its
+ * photo, and the photos of every album the window holds ([AlbumPosts.pick]'s answer), so a listing
+ * of a channel that posts poster and video albums back to back learns several albums from one read.
+ */
+class AlbumWindow(
+    val items: List<MediaItem>,
+    val photo: AlbumPhoto?,
+    val photos: Map<Long, AlbumPhoto> = if (photo == null) emptyMap() else mapOf(photo.albumId to photo),
+)
 
 /** Reads the messages around one message and answers the album it belongs to. Throws when TDLib fails. */
 fun interface AlbumReader {
@@ -47,8 +58,10 @@ fun interface AlbumReader {
  * The caption ladder: the video's own caption (and so the existing name parsing) first, then the
  * caption of the earliest captioned member of its album, photo or video.
  *
- * Cost: a listing never reads for albums. Only a search hit does ([enrich]): one `getChatHistory`
- * window per album, at most [ALBUMS_PER_PAGE] a page, [READS_AT_ONCE] at a time.
+ * Cost: one `getChatHistory` window per album, never per item, at most [ALBUMS_PER_PAGE] a page and
+ * [READS_AT_ONCE] at a time. A search reads the albums of its hits ([enrich]); a listing reads only
+ * an album whose video would show as nothing ([wantsAlbum]: no name, no caption, or no picture) and
+ * keeps what it learned in an [AlbumMemo], so a refresh or Home's rows do not read it again ([complete]).
  */
 object AlbumPosts {
 
@@ -66,6 +79,122 @@ object AlbumPosts {
 
     /** Messages read around a hit: the whole of an album ten long, wherever the hit falls in it. */
     const val WINDOW = MAX_MEMBERS * 2 + 1
+
+    /** Albums apart in a page's order for two reads side by side: a window holds about this many poster and video posts either side. */
+    private const val SPREAD = MAX_MEMBERS / 2
+
+    /** Albums a listing remembers ([AlbumMemo]): a few hundred bytes each but a long caption, so a TV with 1 GB keeps it small. */
+    const val MEMO_ALBUMS = 200
+
+    /**
+     * Whether a listing reads [item]'s album for it: a video with no caption and no name of its own
+     * (a 4 GB mp4 posted under a captioned poster lists as "Video"), or with no picture at all
+     * ([hasPicture]: Telegram took no frame of it and the uploader set no cover). A video with a name
+     * and a frame is shown as it is: reading every album of a listing would cost a read per post.
+     */
+    fun wantsAlbum(item: MediaItem, hasPicture: Boolean = item.thumbnailFileId != 0 || item.hasCover): Boolean {
+        if (item.albumId == 0L || item.albumPhotoFileId != 0 || MediaText.isRound(item)) return false
+        val nameless = item.caption.isBlank() && MediaText.isGenericName(item.fileName)
+        return nameless || !hasPicture
+    }
+
+    /**
+     * What [window] says of album [albumId] for its videos on any page: the photo's picture, and the
+     * caption of the album's earliest captioned member, photo or video (a page may hold only the
+     * album's captionless video). Null when the window holds nothing of the album to say.
+     */
+    fun said(window: AlbumWindow, chatId: Long, albumId: Long): AlbumPhoto? {
+        if (albumId == 0L) return null
+        val photo = (window.photos[albumId] ?: window.photo?.takeIf { it.albumId == albumId })?.takeIf { it.chatId == chatId }
+        var captionId = Long.MAX_VALUE
+        var caption = ""
+        if (photo != null && photo.caption.isNotBlank()) {
+            captionId = photo.messageId
+            caption = photo.caption
+        }
+        for (m in window.items) {
+            if (m.albumId == albumId && m.chatId == chatId && m.caption.isNotBlank() && m.messageId < captionId) {
+                captionId = m.messageId
+                caption = m.caption
+            }
+        }
+        if (photo == null && caption.isEmpty()) return null
+        return AlbumPhoto(
+            chatId = chatId,
+            albumId = albumId,
+            messageId = if (caption.isNotEmpty()) captionId else photo?.messageId ?: 0L,
+            fileId = photo?.fileId ?: 0,
+            mini = photo?.mini,
+            caption = caption,
+            key = photo?.key.orEmpty(),
+        )
+    }
+
+    /**
+     * A page of a chat's listing (the grid, Home's rows) made to read as albums, without reading
+     * every album: those [memo] knows are folded as they are, and an album whose video [wantsAlbum]
+     * is read, newest first, one window per album, [ALBUMS_PER_PAGE] a page and [READS_AT_ONCE] at a
+     * time. A window often holds the albums posted around it too: what it says of them settles them
+     * without a read of their own. What each read said, nothing included, is kept in [memo] for
+     * [owner] (the client whose file ids these are). A read that fails leaves its album as the page
+     * showed it, to be asked again on a later page; a flood wait is waited out as [enrich] does.
+     */
+    suspend fun complete(
+        items: List<MediaItem>,
+        reader: AlbumReader,
+        memo: AlbumMemo,
+        owner: Any,
+        wait: suspend (Long) -> Unit = { delay(it) },
+    ): List<MediaItem> {
+        // The newest video of each album anchors its read: albums in the order the page shows them.
+        val anchors = LinkedHashMap<Pair<Long, Long>, MediaItem>()
+        for (item in items.sortedByDescending { it.messageId }) {
+            if (item.albumId == 0L) continue
+            val _ = anchors.getOrPut(item.chatId to item.albumId) { item }
+        }
+        if (anchors.isEmpty()) return items
+        val settled = HashMap<Pair<Long, Long>, AlbumPhoto?>(memo.recall(owner, anchors.keys))
+        // A caption one video of the album already has on the page names the others.
+        val wanted = MediaText.shareAlbumCaptions(items).filter(::wantsAlbum).mapTo(HashSet()) { it.chatId to it.albumId }
+        val order = anchors.keys.withIndex().associate { (i, key) -> key to i }
+        var reads = 0
+        while (reads < ALBUMS_PER_PAGE) {
+            // Reads side by side are kept apart, so their windows do not cover the same posts; an
+            // album passed over is read in the next round if no window settled it.
+            val round = ArrayList<Map.Entry<Pair<Long, Long>, MediaItem>>()
+            for (entry in anchors.entries) {
+                if (round.size >= minOf(READS_AT_ONCE, ALBUMS_PER_PAGE - reads)) break
+                if (entry.key !in wanted || entry.key in settled) continue
+                val at = order[entry.key] ?: continue
+                if (round.all { abs((order[it.key] ?: 0) - at) >= SPREAD }) round += entry
+            }
+            if (round.isEmpty()) break
+            reads += round.size
+            val windows = coroutineScope {
+                round.map { (key, anchor) -> async { key to readOnce(reader, key.first, anchor.messageId, wait) } }.map { it.await() }
+            }
+            for ((key, window) in windows) {
+                if (window == null) {
+                    // Failed: not asked again on this page, and not remembered.
+                    settled[key] = null
+                    continue
+                }
+                val own = said(window, key.first, key.second)
+                settled[key] = own
+                memo.remember(owner, key, own)
+                for (other in anchors.keys) {
+                    if (other == key || other in settled) continue
+                    // Only what the window says of an album: one at its edge may have its photo just past it.
+                    val heard = said(window, other.first, other.second) ?: continue
+                    settled[other] = heard
+                    memo.remember(owner, other, heard)
+                }
+            }
+        }
+        val photos = HashMap<Long, AlbumPhoto>()
+        for ((key, photo) in settled) if (photo != null) photos[key.second] = photo
+        return fold(items, photos)
+    }
 
     /**
      * One photo per album from the [photos] a page holds: the album's first picture with the album's
@@ -233,5 +362,50 @@ object AlbumPosts {
                 return null
             }
         }
+    }
+}
+
+/**
+ * What listings learned of albums ([AlbumPosts.said]), by chat and album, so the next page, a refresh
+ * and Home's rows fold an album without reading it again; an album that said nothing is kept too.
+ * Bounded to [capacity] albums, the least recently used let go. The pictures are file ids of one
+ * client: asked for another [owner] (a restart of TDLib, another profile), it starts empty.
+ */
+class AlbumMemo(private val capacity: Int = AlbumPosts.MEMO_ALBUMS) {
+    private val lock = Mutex()
+    private var owner: Any? = null
+    private val known = LinkedHashMap<Pair<Long, Long>, AlbumPhoto?>()
+
+    /** What is known of [keys], those never read left out; each one asked for becomes the most recent. */
+    suspend fun recall(owner: Any, keys: Collection<Pair<Long, Long>>): Map<Pair<Long, Long>, AlbumPhoto?> = lock.withLock {
+        adopt(owner)
+        val out = HashMap<Pair<Long, Long>, AlbumPhoto?>()
+        for (key in keys) {
+            if (!known.containsKey(key)) continue
+            val said = known.remove(key)
+            known[key] = said
+            out[key] = said
+        }
+        out
+    }
+
+    /** Keeps what album [key] said ([said] null for nothing), letting the oldest go past [capacity]. */
+    suspend fun remember(owner: Any, key: Pair<Long, Long>, said: AlbumPhoto?) {
+        lock.withLock {
+            adopt(owner)
+            known.remove(key)
+            known[key] = said
+            val oldest = known.keys.iterator()
+            while (known.size > capacity && oldest.hasNext()) {
+                oldest.next()
+                oldest.remove()
+            }
+        }
+    }
+
+    private fun adopt(owner: Any) {
+        if (owner == this.owner) return
+        known.clear()
+        this.owner = owner
     }
 }

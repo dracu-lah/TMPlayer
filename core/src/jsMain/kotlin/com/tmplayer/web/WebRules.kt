@@ -107,6 +107,12 @@ fun screenAlbums(raws: Array<RawVideo>, photos: Array<RawPhoto>): Screened {
 }
 
 /**
+ * Whether a chat's page reads [video]'s album for its photo ([AlbumPosts.wantsAlbum]): it has no name
+ * and no caption, or no picture ([hasPicture]: Telegram sent no frame of it).
+ */
+fun wantsAlbum(video: Video, hasPicture: Boolean): Boolean = AlbumPosts.wantsAlbum(toItem(video), hasPicture)
+
+/**
  * A chat's listing: [videos] through the size limits, grouped into shows, copies and pieces as
  * the apps group them, in [sort]'s order ("Newest", "Oldest", "Name", "Year", "Size",
  * "Longest", "Unwatched"). [watched] and [started] are video ids, for the Unwatched order.

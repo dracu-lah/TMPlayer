@@ -426,6 +426,14 @@ class GarbageInputTest {
                 val out = AlbumPosts.fold(listOf(video(11, 7, "video.mp4"), video(12, 7, text, text)), AlbumPosts.pick(ten))
                 out.forEach { it.searchText; it.parsedName }
             }
+            survive("AlbumPosts.said and complete", text) {
+                val window = AlbumWindow(listOf(video(11, 7, text, text), video(-1, 0, text)), ten.firstOrNull(), AlbumPosts.pick(ten))
+                AlbumPosts.said(window, 1, 7)
+                AlbumPosts.said(window, -1, 0)
+                kotlinx.coroutines.runBlocking {
+                    AlbumPosts.complete(listOf(video(12, 7, ""), video(13, 9, text)), { _, _ -> window }, AlbumMemo(), text)
+                }
+            }
             survive("AlbumPosts.pick albumless and negative", text) {
                 AlbumPosts.pick(listOf(AlbumPhoto(0, 0, -1, -5, byteArrayOf(), text), AlbumPhoto(1, -3, Long.MAX_VALUE, Int.MIN_VALUE, null, text)))
             }
