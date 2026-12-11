@@ -105,28 +105,23 @@ fun Td.start(context: Context) {
  * used: `filesDir/datastore/tmplayer.preferences_pb`.
  */
 private object SettingsFile {
-    @Volatile
-    private var store: DataStore<Preferences>? = null
-
-    @Volatile
-    private var openedAt: File? = null
+    /**
+     * The store of each files folder seen, kept for the process: DataStore refuses a second store
+     * on a file while the first is alive, and nothing closes the first.
+     */
+    private val stores = HashMap<File, DataStore<Preferences>>()
 
     /**
-     * The one store for this process. Opened again only if the app's files folder is another one,
+     * The one store for this process. Another one only if the app's files folder is another one,
      * which never happens in the app; Robolectric gives each test its own folder and deletes it
      * after, and the store of the first test in a run was left writing into a folder that no
-     * longer existed.
+     * longer existed. A job the previous test's application left on the shared background scope
+     * still asks for that test's folder, and gets its first store back, never a second one.
      */
     fun get(context: Context): DataStore<Preferences> {
         val file = File(context.applicationContext.filesDir, "datastore/${SettingsStore.FILE_NAME}")
         openAccounts(context)
-        store?.takeIf { openedAt == file }?.let { return it }
-        return synchronized(this) {
-            store?.takeIf { openedAt == file } ?: SettingsStore.openDataStore(file).also {
-                store = it
-                openedAt = file
-            }
-        }
+        return synchronized(stores) { stores.getOrPut(file) { SettingsStore.openDataStore(file) } }
     }
 }
 
