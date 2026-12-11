@@ -3,15 +3,15 @@
     "version": "1.29.2",
     "published": "2026-12-11T08:41:55Z",
     "url": "https://github.com/dracu-lah/TMPlayer/releases/tag/v1.29.2",
-    "notes": "",
-    "downloads": 0
+    "notes": "- TMPlayer is moving to org.tmplayer: this version adds a migration banner to the Home screen and will no longer receive updates. Back up your settings here, then download org.tmplayer from GitHub to restore them.\n- Search has one row of filter chips with Clear filters first, suggestions as you type, and your filters kept on each device\n- The player shows a preview picture while you drag the seek bar, on phone and desktop\n- A video that fails to play shows one page, the same on every screen\n- Volume boost shows in yellow on the chip while the sound is over 100 percent\n- The sponsor card sits beside the end screen in the player\n- A second player engine, VLC, for files the main one cannot open\n- TV Settings, sign in, search and chat grid are easier to move around with the remote\n- TV sign in has one quiet More button per step\n- Videos open sideways for everybody, and a tall clip no longer turns the screen\n- Phones with little memory buffer less ahead, so playback holds up\n- Desktop: a faster Home on start and a smaller download\n- The app refuses plain http connections and only takes updates over https",
+    "downloads": 101
   },
   {
     "version": "1.29.0",
     "published": "2026-11-26T05:04:07Z",
     "url": "https://github.com/dracu-lah/TMPlayer/releases/tag/v1.29.0",
     "notes": "- Add more than one Telegram account and switch between them, each with its own library, history and settings, and an optional PIN for a profile\n- A Downloads tab on phone, TV and desktop: one list, a storage page, and a question before a running download is cancelled\n- Search shows what it is doing at every step, has one clear button everywhere, and a result with progress has a Resume button\n- The player's Episodes list is a sheet on a phone and a panel on a TV and desktop, with 16:9 pictures and a Next up card that no longer grabs the remote\n- Holding an arrow to seek on a TV is paced and grows in steps, and the speed button shows the speed\n- TV: one focus ring per control, a larger Home hero, and the account menu opens as a side sheet\n- Phone: a fixed top bar on Settings, About and Downloads, a more compact bottom bar, and text that stays whole at a large font\n- One name for the sync switch everywhere: Sync across my devices\n- Home no longer says Get your first video while a slow account is still loading\n- Videos start faster on low-end devices, where decoding now uses half the cores",
-    "downloads": 6234
+    "downloads": 6240
   },
   {
     "version": "1.28.5",
