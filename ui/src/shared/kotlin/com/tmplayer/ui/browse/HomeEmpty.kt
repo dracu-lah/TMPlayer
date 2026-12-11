@@ -26,6 +26,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import com.tmplayer.ui.components.CardCloseButton
 import com.tmplayer.ui.components.EmptyArt
 import com.tmplayer.ui.components.isTouch
 import com.tmplayer.ui.icons.TmIcons
@@ -141,7 +142,8 @@ fun HomeEmptyCard(onOpenSaved: () -> Unit, modifier: Modifier = Modifier, focus:
  * add one. Without [onChoose] (the television) it is never focusable: the remote has nothing to
  * do here, and the way to star a chat is in the chat list, which the words name. With [onChoose]
  * (the phone) a button takes the viewer to the chats to star them, so the card is not an
- * instruction to find a gesture (Raju 4.4).
+ * instruction to find a gesture (Raju 4.4). With [onDismiss] it has a close button at the end of
+ * its first line, which the remote reaches too.
  */
 @Composable
 fun FavouritesHintCard(
@@ -151,6 +153,7 @@ fun FavouritesHintCard(
     modifier: Modifier = Modifier,
     buttonLabel: String? = null,
     onChoose: (() -> Unit)? = null,
+    onDismiss: (() -> Unit)? = null,
 ) {
     val touch = isTouch()
     Column(
@@ -159,7 +162,7 @@ fun FavouritesHintCard(
             .padding(start = start, end = end)
             .clip(RoundedCornerShape(Corner.Large))
             .background(Tone.surface)
-            .padding(horizontal = 16.dp, vertical = if (touch) 14.dp else 18.dp),
+            .padding(start = 16.dp, end = if (onDismiss != null) 4.dp else 16.dp, top = if (touch) 14.dp else 18.dp, bottom = if (touch) 14.dp else 18.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(if (touch) 14.dp else 18.dp)) {
@@ -170,6 +173,7 @@ fun FavouritesHintCard(
                 color = Tone.muted,
                 modifier = Modifier.weight(1f),
             )
+            if (onDismiss != null) CardCloseButton(onDismiss)
         }
         if (onChoose != null && buttonLabel != null) {
             HeroPill(label = buttonLabel, onClick = onChoose, icon = TmIcons.StarOutline)

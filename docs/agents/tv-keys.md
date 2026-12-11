@@ -178,3 +178,12 @@ the key fails the test: add it here with its context first.
 | Search | `BrowseScreen.kt`, `MainActivity.kt` (a chat's videos and Downloads, WP-22), `SearchKeyGuard.kt` (swallows it on a phone) |
 | Page, Channel | `PageKeys.kt` (every long list: the key names live there only), `PlayerActivity.kt` and `PlayerRemoteKeys.kt` (Channel steps the video, Page a chapter or a minute) |
 | Stop | `PlayerActivity.kt`, `PlayerRemoteKeys.kt` |
+
+## Informational cards (2026-12-11)
+
+A card that only informs (the Home migration card, the favourites hint, the first-video tip, the
+notifications-off card) has a close button, `CardCloseButton` (`DismissibleCard.kt`), named "Dismiss".
+The remote reaches it with the arrows like any button and OK closes it for good (`CardIds`,
+`SettingsStore.dismissCard`); focus moves off it first. Back does not close a card: it keeps its own
+job (leave, up a level). Cards that ask a question (language, layout, tour offer, device hint) are
+answered by their own buttons and are not given a second way out.

@@ -1,6 +1,7 @@
 package com.tmplayer.ui.settings
 
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -9,6 +10,7 @@ import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.State
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
@@ -17,6 +19,7 @@ import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import com.tmplayer.data.BackgroundChecks
 import com.tmplayer.data.NotificationAsk
+import com.tmplayer.ui.components.CardCloseButton
 import com.tmplayer.ui.i18n.LocalStrings
 import com.tmplayer.ui.icons.TmIcons
 import com.tmplayer.ui.theme.Tone
@@ -43,19 +46,24 @@ internal fun rememberCanNotify(): State<Boolean> {
 /**
  * The top of the Notifications page while notifications cannot reach the person: what is off, what
  * still works, and the way to the system's page for the app. After two refusals Android shows no
- * question, so without this the switches below said "on" while nothing could ever arrive.
+ * question, so without this the switches below said "on" while nothing could ever arrive. With
+ * [onDismiss] it has a close button; the page brings the card back once notifications were on
+ * again and went off again ([com.tmplayer.data.SettingsStore.reviveCard]).
  */
 @Composable
-internal fun NotificationsOffCard() {
+internal fun NotificationsOffCard(onDismiss: (() -> Unit)? = null) {
     val s = LocalStrings.current
     val context = LocalContext.current
     Column {
-        Text(
-            s.notifyOffTitle,
-            style = MaterialTheme.typography.titleMedium,
-            color = Tone.text,
-            modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
-        )
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Text(
+                s.notifyOffTitle,
+                style = MaterialTheme.typography.titleMedium,
+                color = Tone.text,
+                modifier = Modifier.weight(1f).padding(horizontal = 16.dp, vertical = 8.dp),
+            )
+            if (onDismiss != null) CardCloseButton(onDismiss)
+        }
         ActionRow(
             title = s.notifyOpenSettings,
             subtitle = s.notifyOffBody,
