@@ -436,6 +436,14 @@ and credited in About.
   Tavizon, Athanasios Papazacharias and Jason Mavrommatis. Each photo's page and photographer are
   listed in `docs/promo-art/CREDITS.md`.
 
+- The demo mode's three sample videos (Google Play build only), 60 second re-encoded excerpts, are
+  from the Blender Foundation's open videos, CC BY 3.0
+  (<https://creativecommons.org/licenses/by/3.0/>): Big Buck Bunny, (c) 2008 Blender Foundation,
+  peach.blender.org; Sintel, (c) Blender Foundation, durian.blender.org; Tears of Steel, (CC)
+  Blender Foundation, mango.blender.org. The credit line is shown on each video's page and in the
+  player. The Sintel and Tears of Steel backdrops (`demo_clip_*_backdrop.webp`) are stills from those
+  videos, scaled down, under the same licence.
+
 ## Licence texts
 
 - GPL-3.0: <https://www.gnu.org/licenses/gpl-3.0.html> (also the `LICENSE` file)

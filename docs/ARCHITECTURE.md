@@ -400,6 +400,33 @@ Telegram's sponsored messages stay on for everyone (API terms 3.3). The layers:
   `SupporterThanks` (phone dialog, TV floating panel with Close focused). The row is drawn only
   once Play answered, so a TV without Play never shows it.
 
+### Demo mode (Google Play build only, CP35)
+
+A reviewer cannot get a Telegram code, so the Play build has a "Try a demo" link under the sign in.
+It opens a sample library with no Telegram and no TDLib.
+
+- **The switch.** `-PtmPlay=true` compiles `src/demo/java`, `src/demo/res`, `src/promo/shared` and
+  `src/promo/res` into `main` and merges `src/demo/AndroidManifest.xml`. `Store.demo` (beside
+  `Store.billing`) is the one entry: `createDemoEntry()` is real in `src/play` and null in
+  `src/noplay`, so every other build ships no demo class (`ManifestCrashGuardsTest` scans for it).
+- **Two activities and a service.** `DemoActivity` (the shell: Home, chats, grid, detail, search,
+  Settings, Downloads page), `DemoPlayerActivity` (an ExoPlayer over HTTPS or a downloaded
+  `file://`, PiP, background audio through `PlaybackService`, the remote) and `DemoDownloadService`
+  (`dataSync`, one clip at a time, SHA-256 and a 30 MB cap). They never touch `Td`,
+  `OfflineDownloads`, `Accounts`, `ResumeSync`, `PreviewStore`, TV channels or Watch Next.
+  `PlayerActivity`, `DownloadService` and `MainActivity`'s `Root` have no demo branch.
+- **The sandbox.** `DataSandbox` answers `SettingsStore`, `WatchedStore` and `BookmarkStore` from
+  in-memory copies (device keys kept, account keys dropped) while `DemoSession` is active, so the
+  real files are never written and a crash leaves nothing behind. Files go only to `cacheDir/demo/`.
+  `leave` stops the services, restores `OnlineMetadata`, clears the sandbox, deletes the cache and
+  finishes the demo activities; `App.onCreate` sweeps what a killed process left.
+- **The library.** `DemoLibrary` has the same members as `PromoCatalog.Library`. Three videos play
+  (60 s excerpts of Big Buck Bunny, Sintel and Tears of Steel, CC BY 3.0, Blender Foundation) from
+  `DemoClips.BASE`, today the public r2.dev URL of the `tmplayer-media` R2 bucket; the other cards
+  are browse only. Posters and overviews come from `PromoCatalog.Canned`: the demo never asks TMDB.
+- **One host.** The demo's only network traffic is the clip fetch from Cloudflare R2. The privacy
+  page names the host and what it sees: an IP address and a request, no account data.
+
 ## Constraints the design answers to
 
 The target device is a 1 GB RAM, 8 GB storage Android TV stick. That is why the app caches one

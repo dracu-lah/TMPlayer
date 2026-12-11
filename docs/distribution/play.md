@@ -74,7 +74,12 @@ Play delivers every update of the Play build; the app only asks Play and shows t
   Telegram session stays on the device. It must match `site/src/pages/privacy/`. What to fill in
   since S1 and S2 is in "Data safety after S1" below.
 - Reviewers need to get in without a Telegram code, hence CP35's demo mode with openly licensed
-  clips.
+  clips. Reviewer access is done: "Try a demo" under the sign in, the three Blender videos, and the
+  texts to paste are in [play-console-setup.md](play-console-setup.md) (App access, steps 7 and 8).
+- Three risks the demo leaves, to recheck before each submission: (1) the clips come from a public
+  r2.dev URL, so a 404 or a rate limit at review time looks like a broken app (move to a custom
+  domain if traffic grows); (2) the browse only cards must keep plain names, never real titles;
+  (3) the mediaPlayback video must turn on background audio (on in the demo, off elsewhere).
 
 ## Lessons from another app's Play launch
 
