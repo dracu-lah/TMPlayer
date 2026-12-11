@@ -65,14 +65,35 @@ class CastKeepAliveTest {
     }
 
     @Test
-    fun `a refused load holds nothing`() {
+    fun `the hold is made as the load is sent, while the player is in view`() {
+        val (side, keep, _) = setUp()
+        connected(side)
+        var seenAtLoad: List<String>? = null
+        val asking = object : CastSupport by side {
+            override fun load(request: CastLoadRequest, onResult: (Boolean) -> Unit) { seenAtLoad = keep.log.toList(); onResult(true) }
+        }
+        KeepAliveCastSupport(asking, keep, Dispatchers.Unconfined).load(request()) {}
+        assertEquals(listOf("hold Episode 1 on Living Room"), seenAtLoad)
+    }
+
+    @Test
+    fun `a refused load lets go of the hold it made, and only that`() {
         val (side, keep, support) = setUp()
         connected(side)
         side.accepts = false
         support.load(request()) {}
+        assertEquals(listOf("hold Episode 1 on Living Room", "release"), keep.log)
         side.state.value = CastSessionState.Idle
         // Nothing held, so nothing let go: a stale Google session must not stop a DLNA cast's service.
-        assertEquals(emptyList<String>(), keep.log)
+        assertEquals(listOf("hold Episode 1 on Living Room", "release"), keep.log)
+        connected(side)
+        side.accepts = true
+        support.load(request()) {}
+        keep.log.clear()
+        // A reload the TV refuses while the first video is still on it keeps the hold.
+        side.accepts = false
+        support.load(request()) {}
+        assertEquals(listOf("hold Episode 1 on Living Room"), keep.log)
     }
 
     @Test
@@ -116,19 +137,46 @@ class CastKeepAliveTest {
     }
 
     @Test
-    fun `one kind letting go leaves the other kind's cast held`() {
-        val events = ArrayList<String>()
-        val holders = KeepAliveHolders(start = { kind, title, _ -> events += "start $kind $title" }, stop = { events += "stop" })
-        holders.hold(CastKind.Dlna, "A", "TV")
+    fun `a DLNA hold outlives Google Cast holding and letting go`() {
+        var starts = 0
+        val holders = KeepAliveHolders(start = { starts++; true })
+        holders.hold(CastKind.Dlna, "A", "Attic TV")
         // Google Cast's side reports Idle at start and on every stale session: it held nothing.
         holders.release(CastKind.GoogleCast)
-        assertEquals(listOf("start Dlna A"), events)
+        holders.hold(CastKind.GoogleCast, "B", "Chromecast")
+        assertEquals(CastKind.Dlna to KeepAliveHold("A", "Attic TV"), KeepAliveHolders.shown(holders.holds.value))
+        holders.release(CastKind.GoogleCast)
+        assertEquals(mapOf(CastKind.Dlna to KeepAliveHold("A", "Attic TV")), holders.holds.value)
+        assertEquals(CastKind.Dlna to KeepAliveHold("A", "Attic TV"), KeepAliveHolders.shown(holders.holds.value))
         holders.hold(CastKind.GoogleCast, "B", "Chromecast")
         holders.release(CastKind.Dlna)
-        assertEquals(listOf("start Dlna A", "start GoogleCast B"), events)
-        holders.release(CastKind.GoogleCast)
-        assertEquals(listOf("start Dlna A", "start GoogleCast B", "stop"), events)
-        holders.release(CastKind.GoogleCast)
-        assertEquals(1, events.count { it == "stop" })
+        assertEquals(CastKind.GoogleCast to KeepAliveHold("B", "Chromecast"), KeepAliveHolders.shown(holders.holds.value))
+        holders.releaseAll()
+        assertEquals(emptyMap<CastKind, KeepAliveHold>(), holders.holds.value)
+        assertEquals(null, KeepAliveHolders.shown(holders.holds.value))
+        assertEquals(3, starts)
+    }
+
+    @Test
+    fun `a start Android refused is tried again when the app is in view`() {
+        var allowed = false
+        var starts = 0
+        val holders = KeepAliveHolders(start = { starts++; allowed })
+        holders.hold(CastKind.GoogleCast, "B", "Chromecast")
+        holders.onForeground()
+        assertEquals(2, starts)
+        allowed = true
+        holders.onForeground()
+        assertEquals(3, starts)
+        // Running now: coming back to the app starts nothing more.
+        holders.onForeground()
+        assertEquals(3, starts)
+        // Ended by the system while still held: started again, and nothing once all is let go.
+        holders.serviceStopped()
+        assertEquals(4, starts)
+        holders.releaseAll()
+        holders.serviceStopped()
+        holders.onForeground()
+        assertEquals(4, starts)
     }
 }

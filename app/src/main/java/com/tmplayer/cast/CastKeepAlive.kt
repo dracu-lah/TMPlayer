@@ -7,6 +7,9 @@ import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
 
 /** What keeps the phone serving a cast with the screen off ([CastKeepAliveService]). */
@@ -15,53 +18,85 @@ interface KeepAlive {
     fun release()
 }
 
+/** One kind of cast's hold: what its notification names. */
+data class KeepAliveHold(val title: String, val device: String)
+
 /**
- * The one [CastKeepAliveService] both kinds of cast share. Each kind holds and lets go on its own,
- * and the service stops only once neither holds it: Google Cast's side ending a stale session must
- * not stop the service a DLNA cast is running on, and the reverse.
+ * The holds on the one [CastKeepAliveService] both kinds of cast share. Each kind holds and lets
+ * go on its own; the service shows what the holds say ([shown]) and stops itself once none is
+ * left, so Google Cast letting go never takes down a DLNA cast's media session, and the reverse.
+ *
+ * [start] asks Android for the service and says whether it agreed. Android 12 and later refuse a
+ * foreground start from the background (a load answered after the viewer left), so a refused start
+ * is tried again when the app is next in view ([onForeground]).
  */
-class KeepAliveHolders(
-    private val start: (kind: CastKind, title: String, device: String) -> Unit,
-    private val stop: () -> Unit,
-) {
-    private val holding = HashSet<CastKind>()
+class KeepAliveHolders(private val start: () -> Boolean) {
+    private val _holds = MutableStateFlow<Map<CastKind, KeepAliveHold>>(emptyMap())
+    val holds: StateFlow<Map<CastKind, KeepAliveHold>> = _holds.asStateFlow()
+
+    /** The service was started and has not ended since. */
+    private var running = false
 
     @Synchronized
     fun hold(kind: CastKind, title: String, device: String) {
-        holding += kind
-        start(kind, title, device)
+        _holds.value = _holds.value + (kind to KeepAliveHold(title, device))
+        // Started again even while running: each start brings its foreground notification up to date.
+        if (start()) running = true
     }
 
     @Synchronized
     fun release(kind: CastKind) {
-        if (holding.remove(kind) && holding.isEmpty()) stop()
+        _holds.value = _holds.value - kind
+    }
+
+    /** Stop casting from the notification, or a profile switch: nothing is held any more. */
+    @Synchronized
+    fun releaseAll() {
+        _holds.value = emptyMap()
+    }
+
+    @Synchronized
+    fun onForeground() {
+        if (!running && _holds.value.isNotEmpty() && start()) running = true
+    }
+
+    /** The service ended; a hold that came in as it was stopping starts it again. */
+    @Synchronized
+    fun serviceStopped() {
+        running = false
+        if (_holds.value.isNotEmpty() && start()) running = true
+    }
+
+    companion object {
+        /** What the service shows: a DLNA cast first, as only it has the service's own controls and session. */
+        fun shown(holds: Map<CastKind, KeepAliveHold>): Pair<CastKind, KeepAliveHold>? =
+            (holds[CastKind.Dlna]?.let { CastKind.Dlna to it }) ?: holds[CastKind.GoogleCast]?.let { CastKind.GoogleCast to it }
     }
 }
 
-/** [KeepAlive] for one kind of cast on Android, through the shared [KeepAliveHolders]. */
+/** [KeepAlive] for one kind of cast on Android, through the shared [holders]. */
 class AndroidKeepAlive(context: Context, private val kind: CastKind) : KeepAlive {
-    private val app = context.applicationContext
 
-    override fun hold(title: String, device: String) = holders(app).hold(kind, title, device)
+    init {
+        if (app == null) app = context.applicationContext
+    }
 
-    override fun release() = holders(app).release(kind)
+    override fun hold(title: String, device: String) = holders.hold(kind, title, device)
+
+    override fun release() = holders.release(kind)
 
     companion object {
         private const val TAG = "TMPlayerCast"
 
         @Volatile
-        private var shared: KeepAliveHolders? = null
+        private var app: Context? = null
 
-        private fun holders(app: Context): KeepAliveHolders = shared ?: synchronized(this) {
-            shared ?: KeepAliveHolders(
-                start = { kind, title, device ->
-                    val intent = CastKeepAliveService.intent(app, title, device, ownSession = kind == CastKind.Dlna)
-                    runCatching { app.startForegroundServiceCompat(intent) }
-                        .onFailure { Log.w(TAG, "The cast service could not start; the cast lives while the screen is on", it) }
-                },
-                stop = { val _ = runCatching { app.stopService(CastKeepAliveService.intent(app, "", "", ownSession = false)) } },
-            ).also { shared = it }
-        }
+        val holders = KeepAliveHolders(start = {
+            val context = app
+            context != null && runCatching { context.startForegroundServiceCompat(CastKeepAliveService.intent(context)) }
+                .onFailure { Log.w(TAG, "The cast service could not start now; tried again when the app is in view", it) }
+                .isSuccess
+        })
     }
 }
 
@@ -72,9 +107,10 @@ class AndroidKeepAlive(context: Context, private val kind: CastKind) : KeepAlive
  * and TDLib's download slept, the TV played what it had buffered and then stopped, and the
  * framework's heartbeat timed out.
  *
- * Held from a load the receiver took until the video is stopped, the session ends, is lost or
- * fails. A suspended session keeps it: the framework is reconnecting, and the reconnection needs
- * the Wi-Fi awake.
+ * Held as a load is sent (the player is in view then, so Android allows the start) and kept while
+ * the TV has it, until the video is stopped, the session ends, is lost or fails. A refused load
+ * lets go of a hold it made. A suspended session keeps it: the framework is reconnecting, and the
+ * reconnection needs the Wi-Fi awake.
  */
 class KeepAliveCastSupport(
     private val inner: CastSupport,
@@ -98,12 +134,14 @@ class KeepAliveCastSupport(
         }
     }
 
-    override fun load(request: CastLoadRequest, onResult: (Boolean) -> Unit) = inner.load(request) { ok ->
-        if (ok) {
-            held = true
-            keepAlive.hold(request.title, (inner.session.value as? CastSessionState.Connected)?.name.orEmpty())
+    override fun load(request: CastLoadRequest, onResult: (Boolean) -> Unit) {
+        val wasHeld = held
+        held = true
+        keepAlive.hold(request.title, (inner.session.value as? CastSessionState.Connected)?.name.orEmpty())
+        inner.load(request) { ok ->
+            if (!ok && !wasHeld) letGo()
+            onResult(ok)
         }
-        onResult(ok)
     }
 
     override fun stopMedia() {

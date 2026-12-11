@@ -41,14 +41,16 @@ import kotlinx.coroutines.launch
  * - a foreground service of the media playback type with a notification;
  * - a Wi-Fi lock, and a partial wake lock capped at four hours.
  *
- * A DLNA cast ([EXTRA_OWN_SESSION]) gets Play or Pause and Stop casting and a media session of its
- * own, so the lock screen and a headset's buttons reach the TV. A Google Cast has the framework's
- * notification and session for those (and the TV's volume on the phone's keys), so this one only
- * says where the video is and offers Stop casting, and adds no second session. The buttons and the
- * session forward to the one [CastSupport].
+ * What it shows follows the holds ([KeepAliveHolders]), each kind's own. While a DLNA cast holds
+ * it, it has Play or Pause and Stop casting and a media session of its own, so the lock screen and
+ * a headset's buttons reach the TV. A Google Cast has the framework's notification and session for
+ * those (and the TV's volume on the phone's keys), so for it this one, quiet on a low importance
+ * channel, only says it keeps the cast going and offers Stop casting, with no second session. The
+ * Cast framework has no way to run its own notification as a foreground service, so this one is it.
+ * The buttons and the session forward to the one [CastSupport].
  *
- * Not exported. A system that refuses the foreground start leaves the cast alive for as long as
- * the screen is on, which is what [AndroidKeepAlive] logs.
+ * Not exported. A start Android refuses (the app in the background) is logged by [AndroidKeepAlive]
+ * and tried again when the app is next in view ([KeepAliveHolders.onForeground]).
  */
 class CastKeepAliveService : Service() {
 
@@ -56,10 +58,13 @@ class CastKeepAliveService : Service() {
     private var session: MediaSession? = null
     private var wifiLock: WifiManager.WifiLock? = null
     private var wakeLock: PowerManager.WakeLock? = null
-    private var title = ""
-    private var device = ""
     private var watching = false
-    private var ownSession = true
+
+    private val holders get() = AndroidKeepAlive.holders
+    private val shown get() = KeepAliveHolders.shown(holders.holds.value)
+    private val ownSession get() = shown?.first == CastKind.Dlna
+    private val title get() = shown?.second?.title.orEmpty()
+    private val device get() = shown?.second?.device.orEmpty()
 
     /** The profile whose video is on the TV (HX88); a switch ends the cast and its notification. */
     private val owner = com.tmplayer.data.Accounts.stamp
@@ -67,6 +72,7 @@ class CastKeepAliveService : Service() {
     init {
         com.tmplayer.data.ProfileJobs.stopOnSwitch(scope, owner) {
             Cast.existing()?.endSession()
+            holders.releaseAll()
             stopSelf()
         }
     }
@@ -84,13 +90,11 @@ class CastKeepAliveService : Service() {
             }
             ACTION_STOP -> {
                 support?.endSession()
+                holders.releaseAll()
                 stopSelf()
                 return START_NOT_STICKY
             }
         }
-        title = intent?.getStringExtra(EXTRA_TITLE).orEmpty()
-        device = intent?.getStringExtra(EXTRA_DEVICE).orEmpty()
-        ownSession = intent?.getBooleanExtra(EXTRA_OWN_SESSION, true) ?: true
         PlaybackService.ensureChannel(this)
         runCatching {
             val first = notification(true)
@@ -98,11 +102,24 @@ class CastKeepAliveService : Service() {
             com.tmplayer.data.ProfileNotifications.foreground(this, NOTIFICATION_ID, first, com.tmplayer.data.ProfileNotifications.Kind.Ongoing, ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PLAYBACK, owner)
         }.onFailure { Log.w(TAG, "Not allowed into the foreground", it) }
         holdLocks()
-        if (ownSession) ensureSession() else releaseSession()
-        if (ownSession && !watching && support != null) {
+        if (!watching) {
             watching = true
+            // Each kind's hold as it comes and goes: the DLNA session lives only while DLNA holds,
+            // and the service ends once nothing does.
             scope.launch {
-                support.remote.map { it.media?.state to it.durationMs }.distinctUntilChanged().collect { publish(support) }
+                holders.holds.collect { holds ->
+                    if (holds.isEmpty()) {
+                        stopSelf()
+                    } else {
+                        if (ownSession) ensureSession() else releaseSession()
+                        publish(Cast.existing())
+                    }
+                }
+            }
+            if (support != null) {
+                scope.launch {
+                    support.remote.map { it.media?.state to it.durationMs }.distinctUntilChanged().collect { publish(support) }
+                }
             }
         }
         return START_NOT_STICKY
@@ -113,9 +130,9 @@ class CastKeepAliveService : Service() {
         else -> false
     }
 
-    private fun publish(support: CastSupport) {
-        val isPlaying = playing(support)
-        val media = support.remote.value
+    private fun publish(support: CastSupport?) {
+        val isPlaying = support != null && playing(support)
+        val media = support?.remote?.value ?: RemoteStatus()
         session?.let { s ->
             val state = if (isPlaying) PlaybackState.STATE_PLAYING else PlaybackState.STATE_PAUSED
             s.setPlaybackState(
@@ -166,7 +183,7 @@ class CastKeepAliveService : Service() {
         val builder = notificationBuilder(this, PlaybackService.CHANNEL_ID, android.app.NotificationManager.IMPORTANCE_LOW)
             .setSmallIcon(R.drawable.ic_cast)
             .setContentTitle(title.ifBlank { device })
-            .setContentText(L.castCastingTo(device))
+            .setContentText(if (ownSession) L.castCastingTo(device) else L.castKeepsGoing(device))
             .setOngoing(true)
             .setOnlyAlertOnce(true)
             .setVisibility(Notification.VISIBILITY_PUBLIC)
@@ -220,6 +237,7 @@ class CastKeepAliveService : Service() {
         wifiLock = null
         releaseSession()
         stopForegroundRemoving()
+        holders.serviceStopped()
         super.onDestroy()
     }
 
@@ -229,16 +247,7 @@ class CastKeepAliveService : Service() {
         private const val MAX_HOLD_MS = 4 * 60 * 60_000L
         private const val ACTION_TOGGLE = "com.tmplayer.cast.TOGGLE"
         private const val ACTION_STOP = "com.tmplayer.cast.STOP"
-        private const val EXTRA_TITLE = "title"
-        private const val EXTRA_DEVICE = "device"
 
-        /** A DLNA cast: this service's own Play or Pause and media session. Google Cast has the framework's. */
-        private const val EXTRA_OWN_SESSION = "own_session"
-
-        fun intent(context: Context, title: String, device: String, ownSession: Boolean): Intent =
-            Intent(context, CastKeepAliveService::class.java)
-                .putExtra(EXTRA_TITLE, title)
-                .putExtra(EXTRA_DEVICE, device)
-                .putExtra(EXTRA_OWN_SESSION, ownSession)
+        fun intent(context: Context): Intent = Intent(context, CastKeepAliveService::class.java)
     }
 }

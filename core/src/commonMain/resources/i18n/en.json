@@ -411,6 +411,7 @@
     "failed_stopped_error": "The TV stopped the video with an error. Try again, or play it here.",
     "failed_stopped_start": "The TV fetched the video but stopped before playing it, so it may not play this format. Play it here instead.",
     "idle_closed": "Paused for 30 minutes, so TMPlayer stopped sharing the video. Press Play to carry on from here.",
+    "keeps_going": "Keeps the cast to {name} going with the screen off",
     "load_failed": "The TV couldn't play this video.",
     "load_failed_large": "The TV couldn't play this video. It's 4K, and this TV may only play up to 1080p. Play it here instead.",
     "local_network_denied": "TMPlayer can't look for TVs without local network access. Allow it in the phone's settings, then retry.",

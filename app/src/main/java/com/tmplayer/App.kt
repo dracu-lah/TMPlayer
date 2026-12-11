@@ -394,6 +394,8 @@ class App : Application() {
             if (started == 0) com.tmplayer.data.ProfileUnlock.onForeground()
             started++
             inFront = true
+            // A cast's keep-alive Android refused to start while the app was away starts now (Q4).
+            com.tmplayer.cast.AndroidKeepAlive.holders.onForeground()
             // The automatic update's wait for an idle app is called off (HX5).
             com.tmplayer.data.AutoUpdater.onForeground()
             // Back in view: TDLib reopens a line it lost in the background at once (Td).
