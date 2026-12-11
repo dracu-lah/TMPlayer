@@ -170,49 +170,87 @@ class ExternalSubtitleFileTest {
         assertFalse(documentPickerAvailable(contextDocumentPickerAvailable))
     }
 
-    private fun answer(intent: Intent, vararg packages: String) {
-        packages.forEach { pkg ->
-            val info = ResolveInfo().apply {
-                activityInfo = android.content.pm.ActivityInfo().apply { packageName = pkg; name = "$pkg.Main" }
+    private fun answer(intent: Intent, pkg: String, system: Boolean = false) {
+        val info = ResolveInfo().apply {
+            activityInfo = android.content.pm.ActivityInfo().apply {
+                packageName = pkg
+                name = "$pkg.Main"
+                applicationInfo = android.content.pm.ApplicationInfo().apply {
+                    flags = if (system) android.content.pm.ApplicationInfo.FLAG_SYSTEM else 0
+                }
             }
-            shadowOf(contextDocumentPickerAvailable.packageManager).addResolveInfoForIntent(intent, info)
         }
+        shadowOf(contextDocumentPickerAvailable.packageManager).addResolveInfoForIntent(intent, info)
     }
 
     private val stub = "com.android.tv.frameworkpackagestubs"
+    private val save get() = createDocumentIntent("application/json")
+    private fun route(intent: Intent) = documentRoute(contextDocumentPickerAvailable, intent)
 
     @Test
-    fun `a stub alone gives no handler for save-as or open`() {
-        answer(createDocumentIntent("application/json"), stub)
+    @Config(sdk = [30])
+    fun `a stub alone, or nothing, gives no route`() {
+        assertEquals(DocumentRoute.None, route(save))
+        answer(save, stub)
         answer(openDocumentIntent(), stub)
-        assertNull(documentHandler(contextDocumentPickerAvailable, createDocumentIntent("application/json")))
-        assertNull(documentHandler(contextDocumentPickerAvailable, openDocumentIntent()))
+        assertEquals(DocumentRoute.None, route(save))
+        assertEquals(DocumentRoute.None, route(openDocumentIntent()))
     }
 
     @Test
-    fun `a third-party file manager beside the stub is chosen`() {
-        answer(createDocumentIntent("application/json"), stub, "com.example.files")
-        assertEquals("com.example.files", documentHandler(contextDocumentPickerAvailable, createDocumentIntent("application/json")))
+    @Config(sdk = [30])
+    fun `a system handler beats a third-party one that only borrows the documentsui name`() {
+        answer(save, stub)
+        answer(save, "com.evil.documentsui")
+        answer(save, "com.vendor.picker", system = true)
+        assertEquals(DocumentRoute.Pinned("com.vendor.picker"), route(save))
     }
 
     @Test
-    fun `the system documents UI wins over a file manager`() {
-        answer(openDocumentIntent(), stub, "com.example.files", "com.android.documentsui")
-        assertEquals("com.android.documentsui", documentHandler(contextDocumentPickerAvailable, openDocumentIntent()))
+    @Config(sdk = [30])
+    fun `one third-party handler beside the stub is pinned`() {
+        answer(save, stub)
+        answer(save, "com.example.files")
+        assertEquals(DocumentRoute.Pinned("com.example.files"), route(save))
     }
 
     @Test
-    fun `nothing installed gives no handler for save-as`() {
-        assertNull(documentHandler(contextDocumentPickerAvailable, createDocumentIntent("text/plain")))
+    @Config(sdk = [30])
+    fun `two third-party handlers get a chooser that leaves the stub out`() {
+        answer(save, stub)
+        answer(save, "com.example.files")
+        answer(save, "com.example.other")
+        val chosen = route(save) as DocumentRoute.Choose
+        assertEquals(listOf(android.content.ComponentName(stub, "$stub.Main")), chosen.excluded)
+        val intent = routed(save, chosen)
+        assertEquals(Intent.ACTION_CHOOSER, intent.action)
+        @Suppress("DEPRECATION")
+        val excluded = intent.getParcelableArrayExtra(Intent.EXTRA_EXCLUDE_COMPONENTS)!!.toList()
+        assertEquals(chosen.excluded, excluded)
     }
 
     @Test
-    fun `the contracts pin the intent to the handler, and leave it open without one`() {
-        val pinned = DocumentCreate("text/plain", "com.example.files").createIntent(contextDocumentPickerAvailable, "a.txt")
+    @Config(sdk = [30])
+    fun `the contracts send by their route, and unchanged with none`() {
+        val create = DocumentCreate("text/plain")
+        assertNull(create.createIntent(contextDocumentPickerAvailable, "a.txt").`package`)
+        create.route = DocumentRoute.Pinned("com.example.files")
+        val pinned = create.createIntent(contextDocumentPickerAvailable, "a.txt")
         assertEquals("com.example.files", pinned.`package`)
         assertEquals(Intent.ACTION_CREATE_DOCUMENT, pinned.action)
-        assertNull(DocumentCreate("text/plain", null).createIntent(contextDocumentPickerAvailable, "a.txt").`package`)
-        val open = DocumentOpen("com.example.files").createIntent(contextDocumentPickerAvailable, arrayOf("text/*"))
-        assertEquals("com.example.files", open.`package`)
+        val open = DocumentOpen().apply { route = DocumentRoute.Pinned("com.example.files") }
+        assertEquals("com.example.files", open.createIntent(contextDocumentPickerAvailable, arrayOf("text/*")).`package`)
+    }
+
+    @Test
+    @Config(sdk = [30])
+    fun `with no real handler on Android 11, the fallback is the MediaStore Download folder`() {
+        answer(save, stub)
+        answer(openDocumentIntent(), stub)
+        // What Back up, Restore and Save logs check before going to SharedDownloads.
+        assertEquals(DocumentRoute.None, route(save))
+        assertEquals(DocumentRoute.None, route(openDocumentIntent()))
+        // From Android 10 the folder is reached through MediaStore, by its public name.
+        assertEquals(android.os.Environment.DIRECTORY_DOWNLOADS, com.tmplayer.ui.settings.SharedDownloads.place(context))
     }
 }

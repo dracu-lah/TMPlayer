@@ -50,7 +50,8 @@ import com.tmplayer.i18n.L
 import com.tmplayer.platform.Logger
 import com.tmplayer.player.DocumentCreate
 import com.tmplayer.player.createDocumentIntent
-import com.tmplayer.player.documentHandler
+import com.tmplayer.player.DocumentRoute
+import com.tmplayer.player.documentRoute
 import com.tmplayer.ui.auth.QrCode
 import com.tmplayer.ui.components.FloatingWindow
 import com.tmplayer.ui.components.PhonePad
@@ -80,9 +81,9 @@ internal fun rememberSaveLogs(say: (String) -> Unit): () -> Unit {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
 
-    val saveHandler = remember { documentHandler(context, createDocumentIntent(MIME)) }
+    val saveContract = remember { DocumentCreate(MIME) }
 
-    val saver = rememberLauncherForActivityResult(DocumentCreate(MIME, saveHandler)) { uri ->
+    val saver = rememberLauncherForActivityResult(saveContract) { uri ->
         if (uri != null) {
             scope.launch {
                 val saved = withContext(Dispatchers.IO) {
@@ -98,7 +99,8 @@ internal fun rememberSaveLogs(say: (String) -> Unit): () -> Unit {
 
     return {
         val name = LogExport.fileName()
-        val picked = if (saveHandler == null) null else runCatching { saver.launch(name) }
+        saveContract.route = documentRoute(context, createDocumentIntent(MIME))
+        val picked = if (saveContract.route == DocumentRoute.None) null else runCatching { saver.launch(name) }
         if (picked == null || picked.isFailure) {
             scope.launch {
                 val place = withContext(Dispatchers.IO) {

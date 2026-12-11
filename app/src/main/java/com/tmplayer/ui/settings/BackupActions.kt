@@ -25,7 +25,8 @@ import com.tmplayer.platform.Logger
 import com.tmplayer.player.DocumentCreate
 import com.tmplayer.player.DocumentOpen
 import com.tmplayer.player.createDocumentIntent
-import com.tmplayer.player.documentHandler
+import com.tmplayer.player.DocumentRoute
+import com.tmplayer.player.documentRoute
 import com.tmplayer.player.openDocumentIntent
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -47,7 +48,7 @@ internal class BackupActions(
  *
  * Some TV boxes ship without the picker: launching it throws, or the TV framework stubs answer with
  * a "no app can perform this action" screen and do not throw, so the picker is asked for first
- * (documentHandler) and the launch is pinned to the app that answers. Those get the plain way
+ * (documentRoute) and the launch is pinned to the app that answers. Those get the plain way
  * round instead: the file is written to the shared Download folder, the toast says where, and
  * Restore reads the newest backup found there. A file is never read whole if it is larger than any
  * backup could be, so picking a film by mistake cannot exhaust the memory.
@@ -85,11 +86,10 @@ internal fun rememberBackupActions(
         }
     }
 
-    // Asked once per composition of the screen; null where only the TV stubs answer (see documentHandler).
-    val saveHandler = remember { documentHandler(context, createDocumentIntent(MIME)) }
-    val openHandler = remember { documentHandler(context, openDocumentIntent()) }
+    val saveContract = remember { DocumentCreate(MIME) }
+    val openContract = remember { DocumentOpen() }
 
-    val saver = rememberLauncherForActivityResult(DocumentCreate(MIME, saveHandler)) { uri ->
+    val saver = rememberLauncherForActivityResult(saveContract) { uri ->
         if (uri != null) {
             scope.launch {
                 val saved = withContext(Dispatchers.IO) {
@@ -102,7 +102,7 @@ internal fun rememberBackupActions(
             }
         }
     }
-    val opener = rememberLauncherForActivityResult(DocumentOpen(openHandler)) { uri ->
+    val opener = rememberLauncherForActivityResult(openContract) { uri ->
         if (uri != null) {
             scope.launch {
                 val text = withContext(Dispatchers.IO) {
@@ -116,7 +116,9 @@ internal fun rememberBackupActions(
     // Built afresh on every composition, which costs nothing, so [say] and [onPlan] are never stale.
     return BackupActions(
         backUp = {
-            val picked = if (saveHandler == null) null else runCatching { saver.launch(service.fileName()) }
+            // Asked at each press, so a file manager installed meanwhile counts.
+            saveContract.route = documentRoute(context, createDocumentIntent(MIME))
+            val picked = if (saveContract.route == DocumentRoute.None) null else runCatching { saver.launch(service.fileName()) }
             if (picked == null || picked.isFailure) {
                 scope.launch {
                     val place = withContext(Dispatchers.IO) {
@@ -130,7 +132,8 @@ internal fun rememberBackupActions(
         },
         restore = {
             // Several types, because providers disagree on what a .json file is.
-            val picked = if (openHandler == null) null else runCatching { opener.launch(arrayOf(MIME, "text/*", "application/octet-stream")) }
+            openContract.route = documentRoute(context, openDocumentIntent())
+            val picked = if (openContract.route == DocumentRoute.None) null else runCatching { opener.launch(arrayOf(MIME, "text/*", "application/octet-stream")) }
             if (picked == null || picked.isFailure) {
                 scope.launch {
                     val newest = withContext(Dispatchers.IO) { runCatching { SharedDownloads.newest(context) }.getOrNull() }
