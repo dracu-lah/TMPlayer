@@ -23,6 +23,7 @@ class TdSessionPolicyTest {
 
     /** File, how many uses it has, and why they are safe. */
     private val allowed = mapOf(
+        "app/src/dev/java/com/tmplayer/dev/ChatDumpReceiver.kt" to (1 to "the dev build's chat dump, a read of the signed in profile"),
         "app/src/dev/java/com/tmplayer/dev/NameDumpReceiver.kt" to (1 to "the dev build's name dump, a read"),
         "app/src/main/java/com/tmplayer/App.kt" to (2 to "the storage trim after sign in, of the open profile's own cache, and the cache trim at start"),
         "app/src/main/java/com/tmplayer/MainActivity.kt" to (1 to "a press in the shell, keyed on the open profile"),
@@ -51,6 +52,7 @@ class TdSessionPolicyTest {
         "core/src/commonMain/kotlin/com/tmplayer/data/OfflineDownloads.kt" to (1 to "a download row's bytes read for the open profile's rows, which a switch forgets"),
         "core/src/commonMain/kotlin/com/tmplayer/data/PageQueries.kt" to (1 to "a chat grid's read; its cache is stamped and dropped on a switch"),
         "core/src/commonMain/kotlin/com/tmplayer/data/ResumeSync.kt" to (2 to "this account's id, read on the owner's own session (sessionFor) inside the owned run"),
+        "core/src/commonMain/kotlin/com/tmplayer/data/StorageLedger.kt" to (1 to "Free up space's clear of pictures, pressed on the screen of the open profile"),
         "core/src/commonMain/kotlin/com/tmplayer/data/SavedMessagesBackup.kt" to (1 to "this account's id, read on the owner's session (sessionFor)"),
         "core/src/commonMain/kotlin/com/tmplayer/data/Td.kt" to (6 to "the waits themselves, and sessionFor over them"),
         "core/src/commonMain/kotlin/com/tmplayer/data/WatchCacheRules.kt" to (4 to "the watch cache's claims, sweep and clear over the open profile's own folder; a sweep or clear stops when the open profile changes (stamp checked before the walk and each delete)"),
@@ -58,7 +60,7 @@ class TdSessionPolicyTest {
         "core/src/commonMain/kotlin/com/tmplayer/player/TdByteWindow.kt" to (4 to "the player's byte window on its own client, a read that closes with the player"),
         "desktop/src/main/kotlin/com/tmplayer/desktop/DesktopDownloads.kt" to (11 to "the desktop's download queue: each request carries its stamp and rows (DownloadStamps), its fetch takes Td.sessionFor, its cancels and byte reads are of rows a switch stops (stopForSwitch), and TDLib's copy is deleted only while its owner may act"),
         "desktop/src/main/kotlin/com/tmplayer/desktop/DesktopStorage.kt" to (1 to "the housekeeping trim after sign in, of the open profile's own cache; a switch builds the window that runs it again"),
-        "desktop/src/main/kotlin/com/tmplayer/desktop/DownloadIndex.kt" to (3 to "a download's delete and its bytes, pressed on the Downloads page of the open profile, or Remove after watching for the profile the mark was made for"),
+        "desktop/src/main/kotlin/com/tmplayer/desktop/DownloadIndex.kt" to (5 to "a download's delete, its bytes and whether it is still on disk, pressed on the Downloads page of the open profile, or Remove after watching for the profile the mark was made for"),
         "desktop/src/main/kotlin/com/tmplayer/desktop/player/PlayerMedia.kt" to (20 to "the desktop player's reads (Play all and Shuffle read the chat's next videos, WP-32) and its own downloads' cancels; it closes before a switch (BeforeSwitch, PlayerHost) and its writes carry its owner"),
         "desktop/src/main/kotlin/com/tmplayer/desktop/player/PlayerScreen.kt" to (4 to "the desktop player's reads and the stall nudge's drop of its own stalled download (262389077); it closes before a switch and its resume saves carry the owner it opened under"),
         "desktop/src/main/kotlin/com/tmplayer/desktop/ui/DetailPane.kt" to (1 to desktopScreen),
@@ -66,7 +68,7 @@ class TdSessionPolicyTest {
         "desktop/src/main/kotlin/com/tmplayer/desktop/ui/GridSelection.kt" to (3 to desktopScreen),
         "desktop/src/main/kotlin/com/tmplayer/desktop/ui/MediaGrid.kt" to (1 to desktopScreen),
         "desktop/src/main/kotlin/com/tmplayer/desktop/ui/SignOut.kt" to (1 to "the sign out without profiles (no accounts file opened); with them it goes through AccountSwitcher.signOutProfile"),
-        "desktop/src/main/kotlin/com/tmplayer/desktop/ui/StorageSettings.kt" to (2 to "Free up space and the storage figures of the open profile, on its screen"),
+        "desktop/src/main/kotlin/com/tmplayer/desktop/ui/StorageSettings.kt" to (4 to "Free up space and the storage figures of the open profile, on its screen"),
 
         "ui/src/shared/kotlin/com/tmplayer/data/Thumbnails.kt" to (4 to "pictures for the screen on screen, a read; full() keys its picture by the client it asks (HX97)"),
         "ui/src/shared/kotlin/com/tmplayer/ui/browse/AddChatsViewModel.kt" to (1 to screenRead),
