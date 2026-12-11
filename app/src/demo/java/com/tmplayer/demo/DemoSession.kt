@@ -54,8 +54,7 @@ object DemoSession : DemoEntry {
         opening = true
         owner.lifecycleScope.launch {
             try {
-                enter(owner)
-                owner.startActivity(DemoActivity.intent(owner))
+                if (enter(owner)) owner.startActivity(DemoActivity.intent(owner))
             } finally {
                 opening = false
             }
@@ -64,23 +63,31 @@ object DemoSession : DemoEntry {
 
     /**
      * Opens the sandbox with this device's settings (no account's) and background audio on, so
-     * the media playback service is one press away. Does nothing when the demo is already open.
+     * the media playback service is one press away. True once the demo is open, also when it
+     * already was; false when it could not open, with nothing of it left. The demo's screens
+     * start only after this, so every store they build is on the copy ([DataSandbox]).
      */
-    suspend fun enter(context: Context) {
-        if (on.value) return
+    suspend fun enter(context: Context): Boolean = enter(context) { it.setBackgroundAudio(true) }
+
+    /** [enter] with the first write into the copy given, so a test can make it fail. */
+    internal suspend fun enter(context: Context, seed: suspend (SettingsStore) -> Unit): Boolean {
+        if (on.value) return true
         val app = context.applicationContext
-        DataSandbox.fill(app)
         try {
+            DataSandbox.fill(app)
             // A screen that went away while the copy was read takes the demo with it.
             currentCoroutineContext().ensureActive()
-            SettingsStore(app).setBackgroundAudio(true)
-        } catch (e: CancellationException) {
+            seed(SettingsStore(app))
+        } catch (e: Throwable) {
             DataSandbox.clear()
-            throw e
+            if (e is CancellationException || e !is Exception) throw e
+            Logger.w(TAG, "the demo could not open", e)
+            return false
         }
         metadataBefore = OnlineMetadata.current
         on.value = true
         Logger.i(TAG, "demo opened")
+        return true
     }
 
     /** Called by each demo activity in `onCreate`, so [leave] can close it. */
@@ -90,9 +97,10 @@ object DemoSession : DemoEntry {
     }
 
     /**
-     * Back to the sign in: the demo's services and notifications stop, the metadata and the real
-     * stores are back, `cacheDir/demo` is deleted and every demo activity finishes, [activity]
-     * with them. The sign in (MainActivity, under them in the task) shows again. Safe to call twice.
+     * Back to the sign in: the demo's services and notifications stop, every demo activity is
+     * asked to finish, [activity] with them, then the metadata and the real stores are back and
+     * `cacheDir/demo` is deleted. The sign in (MainActivity, under them in the task) shows again.
+     * Safe to call twice.
      */
     fun leave(activity: Activity) {
         val app = activity.applicationContext
@@ -100,14 +108,15 @@ object DemoSession : DemoEntry {
         app.stopService(Intent(app, DemoDownloadService::class.java))
         PlaybackService.stop(app)
         NotificationManagerCompat.from(app).cancel(DemoDownloadService.NOTIFICATION_ID)
-        if (on.value) OnlineMetadata.current = metadataBefore
-        metadataBefore = null
-        DataSandbox.clear()
-        sweep(app)
-        on.value = false
         val open = screens.mapNotNull { it.get() } + activity
         screens.clear()
         open.distinct().filterNot { it.isFinishing }.forEach { it.finish() }
+        if (on.value) OnlineMetadata.current = metadataBefore
+        metadataBefore = null
+        // The screens and services above stop later; their stores drop what they still write.
+        DataSandbox.clear()
+        sweep(app)
+        on.value = false
         Logger.i(TAG, "demo closed")
     }
 

@@ -22,7 +22,7 @@ import java.io.File
 
 /**
  * The reviewer demo's stores (CP35): a copy of the device's settings and nothing of an account's,
- * writes that never reach the files, and no store built inside the demo that keeps the copy after.
+ * writes that never reach the files, not even from a store still writing after the demo closed.
  */
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [34])
@@ -86,23 +86,48 @@ class DemoSandboxTest {
     }
 
     @Test
-    fun `a store first built inside the demo is on the files once the demo is left`() = runBlocking {
+    fun `a store built inside the demo drops what it writes after the demo closed`() = runBlocking {
         SettingsStore(context).setBackgroundAudio(false)
-        // The watched list is opened once per process, so an earlier test's marks may be in it.
         val watchedBefore = WatchedStore(context).watched.first().keys
+        val bookmarksBefore = BookmarkStore(context).bookmarksNow(7L, 5L)
         DataSandbox.fill(context)
-        // As a singleton first built while the demo is open would hold them.
+        // As a demo player still closing after the demo was left would hold them.
         val settings = SettingsStore(context)
         val watched = WatchedStore(context)
+        val bookmarks = BookmarkStore(context)
         settings.setBackgroundAudio(true)
-        watched.markWatched(record(3L))
         DataSandbox.clear()
+        val settingsBytes = file(SettingsStore.FILE_NAME).readBytes()
 
-        assertFalse(settings.backgroundAudio.first())
-        assertEquals(watchedBefore, watched.watched.first().keys)
-        settings.setBackgroundAudio(true)
-        watched.markWatched(record(4L))
-        assertTrue(SettingsStore(context).backgroundAudio.first())
-        assertEquals(watchedBefore + record(4L).key, WatchedStore(context).watched.first().keys)
+        settings.toggleFavorite(9L)
+        watched.markWatched(record(5L))
+        bookmarks.add(7L, 5L, 1_000L)
+
+        assertArrayEquals(settingsBytes, file(SettingsStore.FILE_NAME).readBytes())
+        assertTrue(SettingsStore(context).favorites.first().isEmpty())
+        assertFalse(SettingsStore(context).backgroundAudio.first())
+        assertEquals(watchedBefore, WatchedStore(context).watched.first().keys)
+        assertEquals(bookmarksBefore, BookmarkStore(context).bookmarksNow(7L, 5L))
+        // It still shows the copy it had, never the files.
+        assertTrue(settings.backgroundAudio.first())
+    }
+
+    @Test
+    fun `a store keeps its own copy when the demo starts over`() = runBlocking {
+        DataSandbox.fill(context)
+        val first = SettingsStore(context)
+        first.toggleFavorite(1L)
+        DataSandbox.fill(context)
+        val second = SettingsStore(context)
+        assertTrue(second.favorites.first().isEmpty())
+
+        first.toggleFavorite(2L)
+        second.toggleFavorite(3L)
+
+        assertEquals(setOf(1L), first.favorites.first())
+        assertEquals(setOf(3L), second.favorites.first())
+        assertEquals(setOf(3L), SettingsStore(context).favorites.first())
+        DataSandbox.clear()
+        assertTrue(SettingsStore(context).favorites.first().isEmpty())
     }
 }

@@ -11,12 +11,11 @@ import com.tmplayer.platform.CacheDirRename
 import com.tmplayer.platform.Credentials
 import com.tmplayer.platform.DeviceInfo
 import com.tmplayer.platform.LogSink
+import com.tmplayer.platform.Logger
 import com.tmplayer.platform.Paths
-import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.first
-import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import java.io.File
@@ -184,10 +183,13 @@ fun BookmarkStore(context: Context): BookmarkStore = BookmarkStore(DataSandbox.r
  * they were. The settings start as a copy of this device's own (no account's keys), the watched
  * list and bookmarks empty.
  *
- * While it is open, a store built from a context reads and writes the copy. Such a store goes
- * back to the files once the sandbox is cleared, so a store that outlives the demo (a singleton
- * first built inside it) never keeps writing into a copy that is gone. A store built before the
- * demo opened stays on the files throughout: work the app does in the background is never lost.
+ * The seam is when a store is built, so the demo's screens and services build theirs only after
+ * [fill] (the demo opens the sandbox before it starts its first screen). A store built while the
+ * sandbox is open belongs to that one copy for its whole life: once the copy is cleared or
+ * replaced by another [fill], it still reads it but drops every write, so a late write from a
+ * demo screen that is still closing (a player saving its place in `onStop`) never reaches the
+ * files. A store built before the demo opened stays on the files throughout, which is why nothing
+ * the demo touches may hold one, and nothing that outlives the demo may be first built inside it.
  * Outside the demo the factories hand out exactly what they did before.
  */
 object DataSandbox {
@@ -213,24 +215,30 @@ object DataSandbox {
         open.value = Stores(MemoryDataStore(device), MemoryDataStore(emptyPreferences()), MemoryDataStore(emptyPreferences()))
     }
 
-    /** Drops the copies: every store built from a context is on the files again. */
+    /** Drops the copies: stores built from a context from now on are on the files. */
     fun clear() {
         open.value = null
     }
 
-    /** [real] as it is outside the demo; inside it, a store that follows the sandbox. */
+    /** [real] as it is outside the demo; inside it, a store tied to the copy open now. */
     internal fun route(real: DataStore<Preferences>, pick: (Stores) -> DataStore<Preferences>): DataStore<Preferences> =
-        if (open.value == null) real else Routed(real, pick)
+        open.value?.let { Routed(it, pick(it)) } ?: real
 
+    /** One demo's copy, which takes writes only while that demo is the one open. */
     private class Routed(
-        private val real: DataStore<Preferences>,
-        private val pick: (Stores) -> DataStore<Preferences>,
+        private val owner: Stores,
+        private val copy: DataStore<Preferences>,
     ) : DataStore<Preferences> {
-        @OptIn(ExperimentalCoroutinesApi::class)
-        override val data: Flow<Preferences> = open.flatMapLatest { (it?.let(pick) ?: real).data }
+        override val data: Flow<Preferences> = copy.data
 
-        override suspend fun updateData(transform: suspend (t: Preferences) -> Preferences): Preferences =
-            (open.value?.let(pick) ?: real).updateData(transform)
+        override suspend fun updateData(transform: suspend (t: Preferences) -> Preferences): Preferences {
+            if (open.value === owner) return copy.updateData(transform)
+            Logger.w(TAG, "a write after the demo closed was dropped")
+            // Still run, for callers that read what their edit made (BookmarkStore.add).
+            val current = copy.data.first()
+            transform(current)
+            return current
+        }
     }
 
     /** A preferences store that is never written anywhere. */
@@ -244,4 +252,6 @@ object DataSandbox {
             transform(state.value).toPreferences().also { state.value = it }
         }
     }
+
+    private const val TAG = "tm-demo"
 }

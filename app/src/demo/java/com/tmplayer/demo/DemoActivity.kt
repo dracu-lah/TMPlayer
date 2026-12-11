@@ -18,7 +18,7 @@ class DemoActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
         DemoSession.attach(this)
         // Back after the process ended inside the demo: Android brings this screen back alone.
-        if (!DemoSession.active.value) lifecycleScope.launch { DemoSession.enter(this@DemoActivity) }
+        if (!DemoSession.active.value) lifecycleScope.launch { if (!DemoSession.enter(this@DemoActivity)) finish() }
         Logger.i("tm-demo", "demo screens not built yet")
     }
 
