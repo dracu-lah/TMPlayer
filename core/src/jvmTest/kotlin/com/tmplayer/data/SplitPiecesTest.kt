@@ -202,6 +202,16 @@ class SplitPiecesTest {
     }
 
     @Test
+    fun `a read past the last byte names the part wanting, or a file cut short (TMP-5XBU)`() {
+        Translator.use(Languages.ENGLISH)
+        assertEquals("This video needs a part that is not in this chat to go on. It plays once that part is posted.", SplitPieces.pastEndReason(3, missing = true))
+        assertEquals("This video goes on past the last of its parts in this chat. It plays once the rest is posted.", SplitPieces.pastEndReason(4, missing = false))
+        assertEquals("This file ends before its video does, so it cannot play. A different copy may work.", SplitPieces.pastEndReason(1, missing = false))
+        assertEquals(SplitPieces.pastEndReason(1, missing = false), SplitPieces.pastEndReason(0, missing = false))
+        assertEquals(SplitPieces.pastEndReason(1, missing = false), SplitPieces.pastEndReason(-1, missing = false))
+    }
+
+    @Test
     fun `without the first piece nothing plays`() {
         Translator.use(Languages.ENGLISH)
         val video = SplitPieces.join(spiderPieces((2..7).toList())).single()

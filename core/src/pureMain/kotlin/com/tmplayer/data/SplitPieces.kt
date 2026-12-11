@@ -270,6 +270,18 @@ object SplitPieces {
         return if (gap == 1) L.playerPiecesFirstMissing(total = report.total) else L.playerPiecesUpTo(number = gap, total = report.total)
     }
 
+    /**
+     * Why a video cannot go on when the player needed bytes past the last one it has (TMP-5XBU):
+     * its container points further, at an index or a stretch in a part not in the chat. [missing]
+     * when a part below the last is known to be missing (a gap, a RAR volume); [count] the parts
+     * the video was joined from, 0 or 1 for a file played on its own, which then is cut short.
+     */
+    fun pastEndReason(count: Int, missing: Boolean): String = when {
+        missing -> L.playerPartsNeeded
+        count > 1 -> L.playerPartsPastLast
+        else -> L.playerErrorCutShort
+    }
+
     /** A joined video's size fact, "7 parts  ·  27 GB", for a card or a page that shows [size]. */
     fun sizeFact(item: MediaItem, size: String): String =
         countLabel(item)?.let { count -> if (size.isEmpty()) count else "$count  ·  $size" } ?: size

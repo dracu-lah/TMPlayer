@@ -5,6 +5,7 @@ import android.os.SystemClock
 import android.util.Log
 import androidx.media3.common.C
 import androidx.media3.common.FileTypes
+import androidx.media3.common.PlaybackException
 import androidx.media3.common.util.UnstableApi
 import androidx.media3.datasource.BaseDataSource
 import androidx.media3.datasource.DataSource
@@ -106,7 +107,11 @@ class TdDataSource(td: TdlClient) : BaseDataSource(true) {
         bytes.watch(fileId)
 
         val size = blocking(OPEN_TIMEOUT_MS) { bytes.lookUp() }
-        if (position > size) throw DataSourceException(C.RESULT_END_OF_INPUT)
+        // Media3 reads a DataSourceException's reason as the error code: END_OF_INPUT (-1) put
+        // "invalid error code" on a file cut short, which the player now names (TMP-5XBU).
+        if (position > size) {
+            throw DataSourceException("Read at $position past the end of file $fileId of $size bytes", PlaybackException.ERROR_CODE_IO_READ_POSITION_OUT_OF_RANGE)
+        }
 
         bytesRemaining = if (dataSpec.length == C.LENGTH_UNSET.toLong()) {
             size - position

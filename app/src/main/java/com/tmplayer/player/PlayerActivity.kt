@@ -6437,6 +6437,14 @@ class PlayerActivity : FragmentActivity(), TrackPickerHost {
                 leaveForSignIn()
                 return
             }
+            // The container points past the last byte there is: no decoder, engine or retry
+            // reads bytes the file does not have, so the sheet says which part is wanting (TMP-5XBU).
+            if (error.errorCode == PlaybackException.ERROR_CODE_IO_READ_POSITION_OUT_OF_RANGE) {
+                val parts = if (joinedSource != null) pieces.size else 0
+                Log.w(START_TAG, "Read past the end of file $fileId (${error.cause?.message}), $parts parts, missing=$piecesIncomplete")
+                showError(com.tmplayer.data.SplitPieces.pastEndReason(parts, piecesIncomplete), retryable = false)
+                return
+            }
             if (retryWithoutTunneling(error)) return
             // The remedy ladder first (RL6): another decoder, the app's, the other engine, once each.
             if (remedies.onPlayerError(error)) return
@@ -6858,17 +6866,7 @@ class PlayerActivity : FragmentActivity(), TrackPickerHost {
         finish()
     }
 
-    private fun isRecoverable(error: PlaybackException): Boolean = when (error.errorCode) {
-        PlaybackException.ERROR_CODE_IO_UNSPECIFIED,
-        PlaybackException.ERROR_CODE_IO_NETWORK_CONNECTION_FAILED,
-        PlaybackException.ERROR_CODE_IO_NETWORK_CONNECTION_TIMEOUT,
-        PlaybackException.ERROR_CODE_IO_BAD_HTTP_STATUS,
-        PlaybackException.ERROR_CODE_IO_READ_POSITION_OUT_OF_RANGE,
-        PlaybackException.ERROR_CODE_PARSING_CONTAINER_MALFORMED,
-        -> true
-
-        else -> false
-    }
+    private fun isRecoverable(error: PlaybackException): Boolean = EngineFailures.isRecoverable(error.errorCode)
 
     /**
      * The sentence to put on the error sheet.
@@ -7341,9 +7339,12 @@ class PlayerActivity : FragmentActivity(), TrackPickerHost {
         val streamed = ArrayList<MediaItem>()
         var local = true
         for (piece in playable) {
+            // A downloaded piece whose length the disk cannot say streams instead: counted as 0 it
+            // would shift every later piece and cut the video short.
             val video = LocalDownloads.videoFor(settings, piece.chatId, piece.messageId)
-            if (video != null) {
-                sources += video.uri() to (video.length() ?: 0L)
+            val length = video?.length()?.takeIf { it > 0 }
+            if (video != null && length != null) {
+                sources += video.uri() to length
                 continue
             }
             val id = runCatching { Td.currentFileId(piece.chatId, piece.messageId, piece.fileId) }.getOrDefault(piece.fileId)

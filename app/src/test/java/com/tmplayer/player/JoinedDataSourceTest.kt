@@ -160,6 +160,52 @@ class JoinedDataSourceTest {
         source().open(DataSpec(windowed(200, 100)))
     }
 
+    /** An MP4 box: its size, its type, its payload. */
+    private fun box(type: String, payload: ByteArray): ByteArray =
+        java.nio.ByteBuffer.allocate(8 + payload.size).putInt(8 + payload.size).put(type.toByteArray()).put(payload).array()
+
+    /**
+     * TMP-5XBU: an MP4 cut into parts, the last one (its moov) not in the chat. The pieces up to the
+     * gap play as the whole; the reader finds a mdat running on past them and asks for the byte after
+     * it, the way ProgressiveMediaPeriod reopens on a seek. That open fails the same way every time.
+     */
+    @Test
+    fun `an MP4 whose index is in a part not in the chat asks past the joined end, and that is not retried`() {
+        val ftyp = box("ftyp", "isom".toByteArray() + byteArrayOf(0, 0, 2, 0) + "isommp41".toByteArray())
+        val mdatHeader = java.nio.ByteBuffer.allocate(8).putInt(8 + 400_000).put("mdat".toByteArray()).array()
+        val first = ftyp + mdatHeader + ByteArray(1_000)
+        val uri = joinedUri(listOf(Uri.parse("tdfile://1") to first.size.toLong()))
+        val source = JoinedDataSource(
+            direct = ByteArrayDataSource(byteArrayOf(9)),
+            pieces = DataSource.Factory { ByteArrayDataSource(first) },
+        )
+        val extractor = androidx.media3.extractor.mp4.Mp4Extractor(androidx.media3.extractor.text.SubtitleParser.Factory.UNSUPPORTED)
+        extractor.init(object : androidx.media3.extractor.ExtractorOutput {
+            override fun track(id: Int, type: Int) = androidx.media3.extractor.DiscardingTrackOutput()
+            override fun endTracks() = Unit
+            override fun seekMap(seekMap: androidx.media3.extractor.SeekMap) = Unit
+        })
+        val holder = androidx.media3.extractor.PositionHolder()
+        var position = 0L
+        val failure = runCatching {
+            repeat(4) {
+                val length = source.open(DataSpec.Builder().setUri(uri).setPosition(position).build())
+                val input = androidx.media3.extractor.DefaultExtractorInput(source, position, position + length)
+                var result = androidx.media3.extractor.Extractor.RESULT_CONTINUE
+                while (result == androidx.media3.extractor.Extractor.RESULT_CONTINUE) result = extractor.read(input, holder)
+                source.close()
+                if (result != androidx.media3.extractor.Extractor.RESULT_SEEK) return@runCatching
+                position = holder.position
+            }
+        }.exceptionOrNull()
+        assertEquals(ftyp.size + 8L + 400_000, position)
+        val reason = (failure as? androidx.media3.datasource.DataSourceException)?.reason
+        assertEquals(PlaybackException.ERROR_CODE_IO_READ_POSITION_OUT_OF_RANGE, reason)
+        assertFalse(EngineFailures.isRecoverable(PlaybackException.ERROR_CODE_IO_READ_POSITION_OUT_OF_RANGE))
+        // A dropped line still is.
+        assertTrue(EngineFailures.isRecoverable(PlaybackException.ERROR_CODE_IO_NETWORK_CONNECTION_FAILED))
+    }
+
     // From AheadFirstLoadControlTest.
     // The byte target against the time ahead, with Media3's own [DefaultLoadControl] behind it, set
     // as the player sets it: a size target that wins over time, one second to start, four to resume.

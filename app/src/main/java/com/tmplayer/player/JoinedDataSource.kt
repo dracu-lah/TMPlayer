@@ -2,6 +2,7 @@ package com.tmplayer.player
 
 import android.net.Uri
 import androidx.media3.common.C
+import androidx.media3.common.PlaybackException
 import androidx.media3.common.util.UnstableApi
 import androidx.media3.datasource.DataSource
 import androidx.media3.datasource.DataSourceException
@@ -97,7 +98,11 @@ class JoinedDataSource(
         joined = video
         // Positions asked for are in the windows; the pieces are read where the window holding one says.
         val total = video.windows.total
-        if (dataSpec.position > total) throw DataSourceException(androidx.media3.common.PlaybackException.ERROR_CODE_IO_READ_POSITION_OUT_OF_RANGE)
+        // The container pointing past the last byte there is (an index in a part not in the chat): the
+        // same open fails on every try, so the player says why instead of retrying (TMP-5XBU).
+        if (dataSpec.position > total) {
+            throw DataSourceException("Read at ${dataSpec.position} past the end of a joined video of $total bytes", PlaybackException.ERROR_CODE_IO_READ_POSITION_OUT_OF_RANGE)
+        }
         shown = dataSpec.position
         bytesRemaining = if (dataSpec.length == C.LENGTH_UNSET.toLong()) total - dataSpec.position else minOf(dataSpec.length, total - dataSpec.position)
         windowLeft = 0
