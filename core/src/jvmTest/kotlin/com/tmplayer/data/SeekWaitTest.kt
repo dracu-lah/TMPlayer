@@ -12,6 +12,18 @@ import kotlin.test.assertTrue
  */
 class SeekWaitTest {
 
+    @Test
+    fun `a seek past the bytes there are goes back once to where it left, never on a start (TMP-5XBU)`() {
+        assertEquals(90_000L, SeekWait.backBeforePastEnd(playing = true, beforeSeekMs = 90_000, lastBackMs = -1))
+        assertEquals(0L, SeekWait.backBeforePastEnd(playing = true, beforeSeekMs = 0, lastBackMs = -1))
+        // Failing again at the place it went back to ends on the sheet: no loop.
+        assertEquals(null, SeekWait.backBeforePastEnd(playing = true, beforeSeekMs = 90_000, lastBackMs = 90_000))
+        // A start that fails there, or no seek yet.
+        assertEquals(null, SeekWait.backBeforePastEnd(playing = false, beforeSeekMs = 90_000, lastBackMs = -1))
+        assertEquals(null, SeekWait.backBeforePastEnd(playing = true, beforeSeekMs = -1, lastBackMs = -1))
+        assertEquals(null, SeekWait.backBeforePastEnd(playing = true, beforeSeekMs = Long.MIN_VALUE, lastBackMs = -1))
+    }
+
     private val seek = 100_000L
 
     @Test

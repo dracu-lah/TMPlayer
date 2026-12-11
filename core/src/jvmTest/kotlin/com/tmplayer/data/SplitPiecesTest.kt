@@ -212,6 +212,14 @@ class SplitPiecesTest {
     }
 
     @Test
+    fun `a downloaded piece the disk cannot size streams instead of counting as 0 bytes (TMP-5XBU)`() {
+        assertNull(PieceMap.knownSize(null))
+        assertNull(PieceMap.knownSize(0))
+        assertNull(PieceMap.knownSize(-1))
+        assertEquals(PIECE, PieceMap.knownSize(PIECE))
+    }
+
+    @Test
     fun `without the first piece nothing plays`() {
         Translator.use(Languages.ENGLISH)
         val video = SplitPieces.join(spiderPieces((2..7).toList())).single()

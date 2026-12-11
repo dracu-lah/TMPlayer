@@ -10,6 +10,21 @@ import androidx.media3.datasource.DataSpec
 import androidx.media3.datasource.TransferListener
 import java.io.IOException
 
+/**
+ * An open past the last byte one of TMPlayer's own streams has ([TdDataSource], [JoinedDataSource]):
+ * the container points at bytes the file does not have, an index in a part not in the chat or a
+ * file cut short, and every try fails alike, so the player says why instead of retrying (TMP-5XBU).
+ * A past-end from anywhere else (a download replaced on the disk, a proxy's 416) keeps its retry.
+ */
+class ReadPastEnd(position: Long, size: Long, what: String) :
+    DataSourceException("Read at $position past the end of $what of $size bytes", PlaybackException.ERROR_CODE_IO_READ_POSITION_OUT_OF_RANGE) {
+    companion object {
+        fun check(position: Long, size: Long, what: String) {
+            if (position > size) throw ReadPastEnd(position, size, what)
+        }
+    }
+}
+
 /** The scheme of a video joined from byte pieces: see [joinedUri]. */
 const val JOINED_SCHEME = "tdjoin"
 
@@ -98,11 +113,7 @@ class JoinedDataSource(
         joined = video
         // Positions asked for are in the windows; the pieces are read where the window holding one says.
         val total = video.windows.total
-        // The container pointing past the last byte there is (an index in a part not in the chat): the
-        // same open fails on every try, so the player says why instead of retrying (TMP-5XBU).
-        if (dataSpec.position > total) {
-            throw DataSourceException("Read at ${dataSpec.position} past the end of a joined video of $total bytes", PlaybackException.ERROR_CODE_IO_READ_POSITION_OUT_OF_RANGE)
-        }
+        ReadPastEnd.check(dataSpec.position, total, "a joined video")
         shown = dataSpec.position
         bytesRemaining = if (dataSpec.length == C.LENGTH_UNSET.toLong()) total - dataSpec.position else minOf(dataSpec.length, total - dataSpec.position)
         windowLeft = 0

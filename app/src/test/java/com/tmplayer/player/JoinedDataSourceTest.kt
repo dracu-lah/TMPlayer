@@ -199,11 +199,33 @@ class JoinedDataSourceTest {
             }
         }.exceptionOrNull()
         assertEquals(ftyp.size + 8L + 400_000, position)
-        val reason = (failure as? androidx.media3.datasource.DataSourceException)?.reason
-        assertEquals(PlaybackException.ERROR_CODE_IO_READ_POSITION_OUT_OF_RANGE, reason)
-        assertFalse(EngineFailures.isRecoverable(PlaybackException.ERROR_CODE_IO_READ_POSITION_OUT_OF_RANGE))
-        // A dropped line still is.
-        assertTrue(EngineFailures.isRecoverable(PlaybackException.ERROR_CODE_IO_NETWORK_CONNECTION_FAILED))
+        assertTrue(failure is ReadPastEnd)
+        val error = PlaybackException("Source error", failure, PlaybackException.ERROR_CODE_IO_READ_POSITION_OUT_OF_RANGE)
+        // The code alone, the rule 1.29.2 went by, retried it: the cause says it is past our own end.
+        assertTrue(EngineFailures.isRecoverable(error.errorCode))
+        assertTrue(EngineFailures.isReadPastEnd(error))
+        assertFalse(EngineFailures.isRecoverable(error))
+    }
+
+    @Test
+    fun `a past-end from elsewhere keeps its retry, a dropped line too`() {
+        // A download replaced on the disk, a proxy's 416: not TMPlayer's stream saying it ends there.
+        val replaced = androidx.media3.datasource.DataSourceException("shorter now", PlaybackException.ERROR_CODE_IO_READ_POSITION_OUT_OF_RANGE)
+        val error = PlaybackException("Source error", replaced, PlaybackException.ERROR_CODE_IO_READ_POSITION_OUT_OF_RANGE)
+        assertFalse(EngineFailures.isReadPastEnd(error))
+        assertTrue(EngineFailures.isRecoverable(error))
+        assertTrue(EngineFailures.isRecoverable(PlaybackException("Source error", java.io.IOException("reset"), PlaybackException.ERROR_CODE_IO_NETWORK_CONNECTION_FAILED)))
+    }
+
+    /** TdDataSource's open runs this against the file's size from TDLib (it needs a live client itself). */
+    @Test
+    fun `an open past a Telegram file's size is a past-end with Media3's code, at the size is not`() {
+        ReadPastEnd.check(position = 100, size = 100, what = "file 7")
+        val past = runCatching { ReadPastEnd.check(position = 101, size = 100, what = "file 7") }.exceptionOrNull()
+        assertTrue(past is ReadPastEnd)
+        assertEquals(PlaybackException.ERROR_CODE_IO_READ_POSITION_OUT_OF_RANGE, (past as ReadPastEnd).reason)
+        // A size of 0 is never opened: TdByteWindow.lookUp refuses it as unknown first.
+        assertTrue(runCatching { ReadPastEnd.check(position = 1, size = 0, what = "file 7") }.exceptionOrNull() is ReadPastEnd)
     }
 
     // From AheadFirstLoadControlTest.

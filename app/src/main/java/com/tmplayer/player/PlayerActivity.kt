@@ -2177,6 +2177,15 @@ class PlayerActivity : FragmentActivity(), TrackPickerHost {
      */
     private var lastSeekAtMs = 0L
 
+    /** Where the last seek left from, -1 before any: where [backBeforePastEnd] goes back to. */
+    private var beforeLastSeekMs = -1L
+
+    /** The place [backBeforePastEnd] last went back to, -1 when none. */
+    private var pastEndBackTo = -1L
+
+    /** [backBeforePastEnd]'s seek is under way, so its discontinuity is not a viewer's seek. */
+    private var goingBack = false
+
     /** Times a try that brought bytes in again refilled the retry budget, and what had been read at the last try ([SeekWait.progressed]). */
     private var recoveryRefills = 0
     private var readAtLastRecovery = -1L
@@ -6148,6 +6157,9 @@ class PlayerActivity : FragmentActivity(), TrackPickerHost {
         nextUpShown = false
         nextUpDismissed = false
         firstFrameReady = false
+        beforeLastSeekMs = -1L
+        pastEndBackTo = -1L
+        goingBack = false
         startOverOffered = false
         abLoop = null
         loopHandler.removeCallbacks(loopWatch)
@@ -6409,6 +6421,8 @@ class PlayerActivity : FragmentActivity(), TrackPickerHost {
             seekStartedAt = SystemClock.elapsedRealtime()
             // The wait that follows is the seek's, and each seek of a burst starts its count again.
             lastSeekAtMs = seekStartedAt
+            // The go-back's own seek leaves from the place past the end: never one to go back to.
+            if (goingBack) goingBack = false else beforeLastSeekMs = oldPosition.positionMs
             arrival.seeked(seekStartedAt)
             noteSeek(oldPosition.positionMs, newPosition.positionMs)
         }
@@ -6439,10 +6453,12 @@ class PlayerActivity : FragmentActivity(), TrackPickerHost {
             }
             // The container points past the last byte there is: no decoder, engine or retry
             // reads bytes the file does not have, so the sheet says which part is wanting (TMP-5XBU).
-            if (error.errorCode == PlaybackException.ERROR_CODE_IO_READ_POSITION_OUT_OF_RANGE) {
+            if (EngineFailures.isReadPastEnd(error)) {
                 val parts = if (joinedSource != null) pieces.size else 0
+                val reason = com.tmplayer.data.SplitPieces.pastEndReason(parts, piecesIncomplete)
                 Log.w(START_TAG, "Read past the end of file $fileId (${error.cause?.message}), $parts parts, missing=$piecesIncomplete")
-                showError(com.tmplayer.data.SplitPieces.pastEndReason(parts, piecesIncomplete), retryable = false)
+                if (backBeforePastEnd(reason)) return
+                showError(reason, retryable = false)
                 return
             }
             if (retryWithoutTunneling(error)) return
@@ -6866,7 +6882,25 @@ class PlayerActivity : FragmentActivity(), TrackPickerHost {
         finish()
     }
 
-    private fun isRecoverable(error: PlaybackException): Boolean = EngineFailures.isRecoverable(error.errorCode)
+    private fun isRecoverable(error: PlaybackException): Boolean = EngineFailures.isRecoverable(error)
+
+    /**
+     * A seek past the bytes there are (a part not in the chat) with the video already playing:
+     * back to where it was before that seek, paused, with [reason] on screen, so the part before
+     * the gap can still be watched. False for a start that fails there, or a place already gone
+     * back to once, which end on the sheet ([SeekWait.backBeforePastEnd]).
+     */
+    private fun backBeforePastEnd(reason: String): Boolean {
+        val live = player ?: return false
+        val back = SeekWait.backBeforePastEnd(firstFrameReady, beforeLastSeekMs, pastEndBackTo) ?: return false
+        pastEndBackTo = back
+        goingBack = true
+        feedback?.message(reason, holdMs = PIECES_NOTICE_MS)
+        live.seekTo(back)
+        live.prepare()
+        live.playWhenReady = false
+        return true
+    }
 
     /**
      * The sentence to put on the error sheet.
@@ -7342,7 +7376,7 @@ class PlayerActivity : FragmentActivity(), TrackPickerHost {
             // A downloaded piece whose length the disk cannot say streams instead: counted as 0 it
             // would shift every later piece and cut the video short.
             val video = LocalDownloads.videoFor(settings, piece.chatId, piece.messageId)
-            val length = video?.length()?.takeIf { it > 0 }
+            val length = PieceMap.knownSize(video?.length())
             if (video != null && length != null) {
                 sources += video.uri() to length
                 continue

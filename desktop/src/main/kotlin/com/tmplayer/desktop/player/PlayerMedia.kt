@@ -351,7 +351,8 @@ class TelegramPlayerMedia(
         val client = session.client
         class Source(val piece: MediaItem, val file: File?, val fileId: Int, val size: Long)
         val sources = playable.map { piece ->
-            val file = indexed(piece.chatId, piece.messageId)
+            // A downloaded piece the disk cannot size streams instead of failing the whole video.
+            val file = indexed(piece.chatId, piece.messageId)?.takeIf { com.tmplayer.player.PieceMap.knownSize(it.length()) != null }
             if (file != null) {
                 Source(piece, file, 0, file.length())
             } else {

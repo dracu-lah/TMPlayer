@@ -39,21 +39,27 @@ object EngineFailures {
 
     /**
      * Whether a failure may pass when the stream is put back on its feet in place: the line
-     * dropping, or a read landing on bytes Telegram has since moved away from. A read past the
-     * end of the stream is not one: the container points at bytes the file does not have (an
-     * index in a part not in the chat, a file cut short), every try fails the same way, and
-     * retrying it looped a dozen times on one video (TMP-5XBU).
+     * dropping, or a read landing on bytes Telegram has since moved away from. A read past the end
+     * of TMPlayer's own stream is not one ([isReadPastEnd]): retrying it looped a dozen times on
+     * one video (TMP-5XBU).
      */
+    fun isRecoverable(error: PlaybackException): Boolean = !isReadPastEnd(error) && isRecoverable(error.errorCode)
+
     fun isRecoverable(errorCode: Int): Boolean = when (errorCode) {
         PlaybackException.ERROR_CODE_IO_UNSPECIFIED,
         PlaybackException.ERROR_CODE_IO_NETWORK_CONNECTION_FAILED,
         PlaybackException.ERROR_CODE_IO_NETWORK_CONNECTION_TIMEOUT,
         PlaybackException.ERROR_CODE_IO_BAD_HTTP_STATUS,
+        PlaybackException.ERROR_CODE_IO_READ_POSITION_OUT_OF_RANGE,
         PlaybackException.ERROR_CODE_PARSING_CONTAINER_MALFORMED,
         -> true
 
         else -> false
     }
+
+    /** Whether the failure is an open past the end of TMPlayer's own stream ([ReadPastEnd]). */
+    fun isReadPastEnd(error: Throwable?): Boolean =
+        generateSequence(error) { it.cause }.take(MAX_CAUSE_HOPS).any { it is ReadPastEnd }
 
     /**
      * [of] the error's code, except a player Media3 found playing with no progress
