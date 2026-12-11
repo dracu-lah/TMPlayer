@@ -1887,6 +1887,12 @@ private const val RESTORE_SETTLED_FRAMES = 3
 /** The list key of the name over Home's rows when there is no carousel. */
 private const val BRAND_KEY = "brand"
 
+/**
+ * The one switch for the phone Home card that tells GitHub users to move from com.tmplayer to
+ * org.tmplayer. Off (user, 2026-12-12: "do not migrate GitHub users for now"); turn it on to bring it back.
+ */
+internal const val SHOW_ORG_MIGRATION_BANNER = false
+
 /** The name's distance below the status bar on a phone's Home. */
 internal val BRAND_TOP = 12.dp
 
@@ -1984,4 +1990,4 @@ internal fun MigrationCard(modifier: Modifier = Modifier) {
 }
 
 /** The "moving to org.tmplayer" card is for GitHub build users only: Play and F-Droid (UPDATE_CHECK false) never draw it. */
-internal fun migrationBannerShown(touch: Boolean, updateCheck: Boolean): Boolean = touch && updateCheck
+internal fun migrationBannerShown(touch: Boolean, updateCheck: Boolean): Boolean = SHOW_ORG_MIGRATION_BANNER && touch && updateCheck
