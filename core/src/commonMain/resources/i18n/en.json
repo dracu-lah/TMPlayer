@@ -608,6 +608,7 @@
     "download_done": "Saved to this device",
     "download_failed": "The demo video could not be saved. Try again.",
     "download_space": "Needs {needed}, {free} free",
+    "downloads_empty": "Download a Blender video to see it here",
     "play_failed": "The demo video could not be loaded. Check the connection and try again.",
     "sign_in": "Sign in",
     "sign_in_row": "Sign in to Telegram",

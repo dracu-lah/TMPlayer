@@ -1965,7 +1965,8 @@ internal fun DownloadCard(
     picking: Boolean,
     checked: Boolean,
     onPlay: () -> Unit,
-    onShare: () -> Unit,
+    /** Share; null where a file is not shared (the demo's samples). */
+    onShare: (() -> Unit)?,
     /** Delete; null for a recently played video, which Free up space's review clears. */
     onDelete: (() -> Unit)?,
     onToggle: () -> Unit,
@@ -2092,14 +2093,16 @@ internal fun DownloadCard(
                                 },
                             )
                         }
-                        androidx.compose.material3.DropdownMenuItem(
-                            text = { Text(s.commonShare) },
-                            leadingIcon = { Icon(TmIcons.Share, contentDescription = null) },
-                            onClick = {
-                                menuOpen = false
-                                onShare()
-                            },
-                        )
+                        if (onShare != null) {
+                            androidx.compose.material3.DropdownMenuItem(
+                                text = { Text(s.commonShare) },
+                                leadingIcon = { Icon(TmIcons.Share, contentDescription = null) },
+                                onClick = {
+                                    menuOpen = false
+                                    onShare()
+                                },
+                            )
+                        }
                         if (onSaveToFolder != null) {
                             androidx.compose.material3.DropdownMenuItem(
                                 text = { Text(s.downloadsSaveToFolder) },
@@ -2160,9 +2163,9 @@ internal fun DownloadCard(
                         // With Save to folder beside it there is no room for two words on a
                         // phone: both "Watch" and "Share" were cut to a letter. Share goes to an icon.
                         if (onSaveToFolder != null) {
-                            IconOnlyAction(s.commonShare, TmIcons.Share, onShare)
+                            if (onShare != null) IconOnlyAction(s.commonShare, TmIcons.Share, onShare)
                             IconOnlyAction(s.downloadsSaveToFolder, TmIcons.Folder, onSaveToFolder)
-                        } else {
+                        } else if (onShare != null) {
                             SecondaryAction(s.commonShare, TmIcons.Share, onShare)
                         }
                         if (onDelete != null) IconOnlyAction(s.commonDelete, TmIcons.Delete, onDelete, danger = true)

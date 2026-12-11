@@ -106,6 +106,7 @@ object DemoSession : DemoEntry {
         DemoDownloads.clear(app)
         app.stopService(Intent(app, DemoDownloadService::class.java))
         PlaybackService.stop(app)
+        // profile-notifications: a cancel only, of the demo's own notification
         NotificationManagerCompat.from(app).cancel(DemoDownloadService.NOTIFICATION_ID)
         val open = screens.mapNotNull { it.get() } + activity
         screens.clear()
