@@ -370,6 +370,8 @@ class ManifestCrashGuardsTest {
         val main = pm.getActivityInfo(ComponentName(context, com.tmplayer.MainActivity::class.java), 0)
         assertEquals(ActivityInfo.LAUNCH_SINGLE_TASK, demo.launchMode)
         assertNotEquals(main.taskAffinity, demo.taskAffinity)
+        // A left demo must not stay in Recents: its card would start a new demo from the sign in's back.
+        assertTrue(demo.flags and ActivityInfo.FLAG_AUTO_REMOVE_FROM_RECENTS != 0)
         val service = pm.getServiceInfo(ComponentName(context, com.tmplayer.demo.DemoDownloadService::class.java), 0)
         assertFalse(service.exported)
         assertEquals(ServiceInfo.FOREGROUND_SERVICE_TYPE_DATA_SYNC, service.foregroundServiceType)

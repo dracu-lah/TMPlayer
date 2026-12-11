@@ -19,6 +19,7 @@
             android:name="com.tmplayer.demo.DemoActivity"
             android:launchMode="singleTask"
             android:taskAffinity="${applicationId}.demo"
+            android:autoRemoveFromRecents="true"
             android:configChanges="locale|layoutDirection|screenSize|smallestScreenSize|screenLayout|orientation"
             android:exported="false"
             android:windowSoftInputMode="adjustResize" />
