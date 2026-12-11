@@ -44,9 +44,12 @@ class FolderReads {
         read = ids.toSet()
     }
 
-    /** A new account starts with nothing read and nothing wanted. */
+    /**
+     * A new account starts with nothing read. The screens that want the folders stay open across
+     * the switch (a chosen folder chip, the picker), so they keep wanting them and the new
+     * account's first load reads its folders ([readAfterLoad]).
+     */
     fun reset() {
-        readers.clear()
         read = null
     }
 }

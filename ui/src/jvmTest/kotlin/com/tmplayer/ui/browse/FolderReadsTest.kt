@@ -66,15 +66,29 @@ class FolderReadsTest {
     }
 
     @Test
-    fun `no folders at all is never unread, and a new account starts clean`() {
+    fun `no folders at all is never unread, and a new account starts with nothing read`() {
         val reads = FolderReads()
         reads.want()
         assertFalse(reads.unread(emptyList()))
         assertFalse(reads.readAfterLoad(emptyList()))
         reads.markRead(listOf(1))
+        reads.unwant()
         reads.reset()
         assertFalse(reads.wanted)
         assertTrue(reads.unread(listOf(1)))
         assertEquals(false, reads.readAfterLoad(listOf(1)))
+    }
+
+    @Test
+    fun `an account switch under a chosen folder chip reads the new account's folders, even with the same ids`() {
+        val reads = FolderReads()
+        reads.want(FolderReader.ChatsPage)
+        reads.markRead(listOf(1, 2))
+        // The switch: the chip stays chosen and the new account happens to number its folders alike.
+        reads.reset()
+        assertTrue(reads.wanted)
+        assertTrue(reads.unread(listOf(1, 2)))
+        assertTrue(reads.readOnWant(listOf(1, 2)))
+        assertTrue(reads.readAfterLoad(listOf(1, 2)))
     }
 }

@@ -165,6 +165,7 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.foundation.horizontalScroll
 import kotlinx.coroutines.flow.map
 import com.tmplayer.player.StreamStats
@@ -2302,6 +2303,16 @@ private fun ChipRowItems(
     rtl: Boolean,
     modifier: Modifier,
 ) {
+    // A chip taken away under the remote (a folder deleted in Telegram) hands the focus to the
+    // chip in use rather than to nowhere, where the next key press would start from the top.
+    var focusedKey by remember { mutableStateOf<String?>(null) }
+    val keys = chips.map { it.key }
+    val keysNow by rememberUpdatedState(keys)
+    LaunchedEffect(keys) {
+        if (focusedKey == null || focusedKey in keys) return@LaunchedEffect
+        focusedKey = null
+        if (!touch) runCatching { chosen.requestFocus() }
+    }
     Row(
         modifier,
         horizontalArrangement = Arrangement.spacedBy(if (touch) 8.dp else 12.dp),
@@ -2326,6 +2337,10 @@ private fun ChipRowItems(
                     Modifier
                         .bringIntoViewRequester(view)
                         .onSizeChanged { size = it }
+                        .onFocusChanged { state ->
+                            // Kept when the chip itself went (keysNow no longer has it), so the effect above moves the focus on.
+                            if (state.hasFocus) focusedKey = chip.key else if (focusedKey == chip.key && chip.key in keysNow) focusedKey = null
+                        }
                         .then(if (chip.selected) Modifier.focusRequester(chosen) else Modifier)
                         // The row stops at its end (Right, or Left in a right-to-left language) rather than
                         // jumping up to the heading.
