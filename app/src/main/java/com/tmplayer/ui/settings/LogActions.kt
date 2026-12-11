@@ -4,7 +4,6 @@ import com.tmplayer.ui.components.ToastKind
 import android.content.Context
 import android.content.Intent
 import androidx.activity.compose.rememberLauncherForActivityResult
-import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
@@ -49,6 +48,9 @@ import com.tmplayer.data.SettingsStore
 import com.tmplayer.data.WatchedStore
 import com.tmplayer.i18n.L
 import com.tmplayer.platform.Logger
+import com.tmplayer.player.DocumentCreate
+import com.tmplayer.player.createDocumentIntent
+import com.tmplayer.player.documentHandler
 import com.tmplayer.ui.auth.QrCode
 import com.tmplayer.ui.components.FloatingWindow
 import com.tmplayer.ui.components.PhonePad
@@ -78,7 +80,9 @@ internal fun rememberSaveLogs(say: (String) -> Unit): () -> Unit {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
 
-    val saver = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument(MIME)) { uri ->
+    val saveHandler = remember { documentHandler(context, createDocumentIntent(MIME)) }
+
+    val saver = rememberLauncherForActivityResult(DocumentCreate(MIME, saveHandler)) { uri ->
         if (uri != null) {
             scope.launch {
                 val saved = withContext(Dispatchers.IO) {
@@ -94,8 +98,8 @@ internal fun rememberSaveLogs(say: (String) -> Unit): () -> Unit {
 
     return {
         val name = LogExport.fileName()
-        val picked = runCatching { saver.launch(name) }
-        if (picked.isFailure) {
+        val picked = if (saveHandler == null) null else runCatching { saver.launch(name) }
+        if (picked == null || picked.isFailure) {
             scope.launch {
                 val place = withContext(Dispatchers.IO) {
                     runCatching { SharedDownloads.write(context, name, logReport(context), MIME) }

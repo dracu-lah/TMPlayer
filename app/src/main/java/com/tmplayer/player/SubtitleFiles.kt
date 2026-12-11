@@ -387,11 +387,42 @@ class SubtitleFiles(
  * screen that only says no app can do it (Chromecast with Google TV, the Mi TV Stick): an answer
  * from that package counts as none (PB2-08).
  */
-fun documentPickerAvailable(context: Context): Boolean = runCatching {
-    val picker = Intent(Intent.ACTION_OPEN_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE).setType("*/*")
-        .resolveActivity(context.packageManager) ?: return@runCatching false
-    !isPickerStub(picker.packageName)
-}.getOrDefault(false)
+fun documentPickerAvailable(context: Context): Boolean =
+    documentHandler(context, openDocumentIntent()) != null
+
+/** The picker intent [documentPickerAvailable] and Restore ask about: any openable file. */
+fun openDocumentIntent(): Intent =
+    Intent(Intent.ACTION_OPEN_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE).setType("*/*")
+
+/** The save-as intent Back up and Save logs ask about, for a file of [mime]. */
+fun createDocumentIntent(mime: String): Intent =
+    Intent(Intent.ACTION_CREATE_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE).setType(mime)
+
+/**
+ * The package that really answers [intent] (a document picker or save-as), or null when only the
+ * TV stubs, or nothing, does. The system's own DocumentsUI wins when it is there; otherwise the
+ * first other app that handles it, such as a third-party file manager. A launch pinned to the
+ * returned package (see [DocumentCreate], [DocumentOpen]) cannot land on a stub, which launches
+ * without throwing and shows "no app can perform this action".
+ */
+fun documentHandler(context: Context, intent: Intent): String? = runCatching {
+    val packages = context.packageManager.queryIntentActivities(intent, 0)
+        .mapNotNull { it.activityInfo?.packageName }
+        .filterNot(::isPickerStub)
+    packages.firstOrNull { it.endsWith(".documentsui") } ?: packages.firstOrNull()
+}.getOrNull()
+
+/** [ActivityResultContracts.CreateDocument] sent to [pinned] only, when there is one. */
+class DocumentCreate(mime: String, private val pinned: String?) : ActivityResultContracts.CreateDocument(mime) {
+    override fun createIntent(context: Context, input: String): Intent =
+        super.createIntent(context, input).also { if (pinned != null) it.setPackage(pinned) }
+}
+
+/** [ActivityResultContracts.OpenDocument] sent to [pinned] only, when there is one. */
+class DocumentOpen(private val pinned: String?) : ActivityResultContracts.OpenDocument() {
+    override fun createIntent(context: Context, input: Array<String>): Intent =
+        super.createIntent(context, input).also { if (pinned != null) it.setPackage(pinned) }
+}
 
 /** A package that answers system intents with a "no app can do this" screen only. See [documentPickerAvailable]. */
 fun isPickerStub(packageName: String): Boolean = packageName.endsWith(".frameworkpackagestubs")

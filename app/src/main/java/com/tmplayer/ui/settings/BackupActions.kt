@@ -6,7 +6,6 @@ import android.os.Build
 import android.os.Environment
 import android.provider.MediaStore
 import androidx.activity.compose.rememberLauncherForActivityResult
-import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -23,6 +22,11 @@ import com.tmplayer.data.WatchedStore
 import com.tmplayer.i18n.L
 import com.tmplayer.online.OnlineMetadata
 import com.tmplayer.platform.Logger
+import com.tmplayer.player.DocumentCreate
+import com.tmplayer.player.DocumentOpen
+import com.tmplayer.player.createDocumentIntent
+import com.tmplayer.player.documentHandler
+import com.tmplayer.player.openDocumentIntent
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -41,7 +45,9 @@ internal class BackupActions(
  * Back up and restore through the system's document picker, where the device has one: a phone
  * always does, and the viewer chooses the folder and the cloud it goes to.
  *
- * Some TV boxes ship without the picker, and launching it there throws. Those get the plain way
+ * Some TV boxes ship without the picker: launching it throws, or the TV framework stubs answer with
+ * a "no app can perform this action" screen and do not throw, so the picker is asked for first
+ * (documentHandler) and the launch is pinned to the app that answers. Those get the plain way
  * round instead: the file is written to the shared Download folder, the toast says where, and
  * Restore reads the newest backup found there. A file is never read whole if it is larger than any
  * backup could be, so picking a film by mistake cannot exhaust the memory.
@@ -79,7 +85,11 @@ internal fun rememberBackupActions(
         }
     }
 
-    val saver = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument(MIME)) { uri ->
+    // Asked once per composition of the screen; null where only the TV stubs answer (see documentHandler).
+    val saveHandler = remember { documentHandler(context, createDocumentIntent(MIME)) }
+    val openHandler = remember { documentHandler(context, openDocumentIntent()) }
+
+    val saver = rememberLauncherForActivityResult(DocumentCreate(MIME, saveHandler)) { uri ->
         if (uri != null) {
             scope.launch {
                 val saved = withContext(Dispatchers.IO) {
@@ -92,7 +102,7 @@ internal fun rememberBackupActions(
             }
         }
     }
-    val opener = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+    val opener = rememberLauncherForActivityResult(DocumentOpen(openHandler)) { uri ->
         if (uri != null) {
             scope.launch {
                 val text = withContext(Dispatchers.IO) {
@@ -106,8 +116,8 @@ internal fun rememberBackupActions(
     // Built afresh on every composition, which costs nothing, so [say] and [onPlan] are never stale.
     return BackupActions(
         backUp = {
-            val picked = runCatching { saver.launch(service.fileName()) }
-            if (picked.isFailure) {
+            val picked = if (saveHandler == null) null else runCatching { saver.launch(service.fileName()) }
+            if (picked == null || picked.isFailure) {
                 scope.launch {
                     val place = withContext(Dispatchers.IO) {
                         runCatching { SharedDownloads.write(context, service.fileName(), service.export()) }
@@ -120,8 +130,8 @@ internal fun rememberBackupActions(
         },
         restore = {
             // Several types, because providers disagree on what a .json file is.
-            val picked = runCatching { opener.launch(arrayOf(MIME, "text/*", "application/octet-stream")) }
-            if (picked.isFailure) {
+            val picked = if (openHandler == null) null else runCatching { opener.launch(arrayOf(MIME, "text/*", "application/octet-stream")) }
+            if (picked == null || picked.isFailure) {
                 scope.launch {
                     val newest = withContext(Dispatchers.IO) { runCatching { SharedDownloads.newest(context) }.getOrNull() }
                     if (newest == null) say(L.backupNoneFound(SharedDownloads.place(context))) else offer(newest)

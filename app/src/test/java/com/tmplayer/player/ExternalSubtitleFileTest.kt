@@ -169,4 +169,50 @@ class ExternalSubtitleFileTest {
         shadowOf(contextDocumentPickerAvailable.packageManager).addResolveInfoForIntent(openDocument(), info)
         assertFalse(documentPickerAvailable(contextDocumentPickerAvailable))
     }
+
+    private fun answer(intent: Intent, vararg packages: String) {
+        packages.forEach { pkg ->
+            val info = ResolveInfo().apply {
+                activityInfo = android.content.pm.ActivityInfo().apply { packageName = pkg; name = "$pkg.Main" }
+            }
+            shadowOf(contextDocumentPickerAvailable.packageManager).addResolveInfoForIntent(intent, info)
+        }
+    }
+
+    private val stub = "com.android.tv.frameworkpackagestubs"
+
+    @Test
+    fun `a stub alone gives no handler for save-as or open`() {
+        answer(createDocumentIntent("application/json"), stub)
+        answer(openDocumentIntent(), stub)
+        assertNull(documentHandler(contextDocumentPickerAvailable, createDocumentIntent("application/json")))
+        assertNull(documentHandler(contextDocumentPickerAvailable, openDocumentIntent()))
+    }
+
+    @Test
+    fun `a third-party file manager beside the stub is chosen`() {
+        answer(createDocumentIntent("application/json"), stub, "com.example.files")
+        assertEquals("com.example.files", documentHandler(contextDocumentPickerAvailable, createDocumentIntent("application/json")))
+    }
+
+    @Test
+    fun `the system documents UI wins over a file manager`() {
+        answer(openDocumentIntent(), stub, "com.example.files", "com.android.documentsui")
+        assertEquals("com.android.documentsui", documentHandler(contextDocumentPickerAvailable, openDocumentIntent()))
+    }
+
+    @Test
+    fun `nothing installed gives no handler for save-as`() {
+        assertNull(documentHandler(contextDocumentPickerAvailable, createDocumentIntent("text/plain")))
+    }
+
+    @Test
+    fun `the contracts pin the intent to the handler, and leave it open without one`() {
+        val pinned = DocumentCreate("text/plain", "com.example.files").createIntent(contextDocumentPickerAvailable, "a.txt")
+        assertEquals("com.example.files", pinned.`package`)
+        assertEquals(Intent.ACTION_CREATE_DOCUMENT, pinned.action)
+        assertNull(DocumentCreate("text/plain", null).createIntent(contextDocumentPickerAvailable, "a.txt").`package`)
+        val open = DocumentOpen("com.example.files").createIntent(contextDocumentPickerAvailable, arrayOf("text/*"))
+        assertEquals("com.example.files", open.`package`)
+    }
 }
