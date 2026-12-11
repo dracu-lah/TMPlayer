@@ -115,6 +115,16 @@ object DownloadIndex {
         records.sumOf { r -> r.localPath?.let(::File)?.takeIf { it.isFile }?.length() ?: 0L }
 
     /**
+     * What one download holds on the disk now: its file in the folder, or, from before the folder,
+     * what TDLib has of it. Not the size Telegram gives, which a part file or a file gone is not.
+     */
+    suspend fun bytesHeld(record: ResumeRecord): Long = withContext(Dispatchers.IO) {
+        record.localPath?.let { path -> return@withContext File(path).takeIf { it.isFile }?.length() ?: 0L }
+        val id = runCatching { Td.currentFileId(record.chatId, record.messageId, record.fileId) }.getOrDefault(record.fileId)
+        runCatching { Td.localDownloadedBytes(id) }.getOrDefault(0L)
+    }
+
+    /**
      * Where a legacy record's file is in TDLib's cache: complete, part way, or not there. Asked per
      * row, since only TDLib knows.
      */
