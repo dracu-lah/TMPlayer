@@ -9,7 +9,6 @@ import androidx.lifecycle.lifecycleScope
 import com.tmplayer.data.DataSandbox
 import com.tmplayer.data.DemoEntry
 import com.tmplayer.data.SettingsStore
-import com.tmplayer.online.OnlineMetadata
 import com.tmplayer.platform.Logger
 import com.tmplayer.player.PlaybackService
 import kotlinx.coroutines.CancellationException
@@ -39,9 +38,6 @@ object DemoSession : DemoEntry {
 
     /** The demo's activities alive now, finished together by [leave]. */
     private val screens = mutableListOf<WeakReference<Activity>>()
-
-    /** The online metadata the demo replaced, put back by [leave]. */
-    private var metadataBefore: OnlineMetadata? = null
 
     private var opening = false
 
@@ -78,13 +74,14 @@ object DemoSession : DemoEntry {
             // A screen that went away while the copy was read takes the demo with it.
             currentCoroutineContext().ensureActive()
             seed(SettingsStore(app))
+            DemoMetadata.install(app)
         } catch (e: Throwable) {
+            DemoMetadata.restore()
             DataSandbox.clear()
             if (e is CancellationException || e !is Exception) throw e
             Logger.w(TAG, "the demo could not open", e)
             return false
         }
-        metadataBefore = OnlineMetadata.current
         on.value = true
         Logger.i(TAG, "demo opened")
         return true
@@ -111,8 +108,7 @@ object DemoSession : DemoEntry {
         val open = screens.mapNotNull { it.get() } + activity
         screens.clear()
         open.distinct().filterNot { it.isFinishing }.forEach { it.finish() }
-        if (on.value) OnlineMetadata.current = metadataBefore
-        metadataBefore = null
+        DemoMetadata.restore()
         // The screens and services above stop later; their stores drop what they still write.
         DataSandbox.clear()
         sweep(app)
