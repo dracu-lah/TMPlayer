@@ -36,6 +36,22 @@ class FolderReadsTest {
     }
 
     @Test
+    fun `the picker leaving keeps reading for a folder chip on the Chats page, and the other way round`() {
+        val reads = FolderReads()
+        reads.want(FolderReader.ChatsPage)
+        reads.want(FolderReader.Picker)
+        reads.unwant(FolderReader.Picker)
+        assertTrue(reads.wanted)
+        assertTrue(reads.readOnWant(listOf(1, 2)))
+        reads.want(FolderReader.Picker)
+        reads.unwant(FolderReader.ChatsPage)
+        assertTrue(reads.wanted)
+        reads.unwant(FolderReader.Picker)
+        assertFalse(reads.wanted)
+        assertFalse(reads.readAfterLoad(listOf(1, 2)))
+    }
+
+    @Test
     fun `a folder that appears after the last read is unread, not empty, and is read again`() {
         val reads = FolderReads()
         reads.want()

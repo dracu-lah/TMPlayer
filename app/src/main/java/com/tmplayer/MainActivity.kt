@@ -1163,6 +1163,9 @@ private fun Root() {
         }
     }
     val accountHeader by chatsViewModel.accountHeader.collectAsStateWithLifecycle()
+    // The account's Telegram folders, chips on the Chats page; they arrive on TDLib's schedule.
+    val chatFolders by Td.folders.collectAsStateWithLifecycle()
+    val chatFolderStatus by chatsViewModel.folderStatus.collectAsStateWithLifecycle()
     // The profiles (HX88): Switch profile in the account's menu with two or more.
     val profileFlow = remember { com.tmplayer.ui.profiles.AndroidProfiles.flow(context) }
     val profileList by remember(profileFlow) {
@@ -2420,6 +2423,16 @@ private fun Root() {
                     favorites = favorites,
                     continueWatching = continueWatching,
                     onRetry = chatsViewModel::retry,
+                    folders = chatFolders,
+                    folderStatus = chatFolderStatus,
+                    onFolderMembers = { wanted ->
+                        if (wanted) {
+                            chatsViewModel.wantFolders(com.tmplayer.ui.browse.FolderReader.ChatsPage)
+                        } else {
+                            chatsViewModel.unwantFolders(com.tmplayer.ui.browse.FolderReader.ChatsPage)
+                        }
+                    },
+                    onRetryFolders = chatsViewModel::retryFolders,
                     onRefresh = {
                         // Telegram answers a request made during a flood wait by extending it, so
                         // the button holds off and says how long rather than digging deeper.

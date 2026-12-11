@@ -1,11 +1,14 @@
 package com.tmplayer.ui.browse
 
+import com.tmplayer.data.ChatFolderSummary
 import com.tmplayer.data.ChatKind
 import com.tmplayer.data.ChatSummary
 import com.tmplayer.data.SettingsStore
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.nio.file.Files
 
@@ -47,11 +50,63 @@ class ChatChipsTest {
     @Test
     fun `a folder is not a page of the Chats list any more, and a saved folder page comes back as Chats (HX29)`() {
         val inFolder = chats.map { if (it.id == 1L || it.id == 5L) it.copy(folderIds = listOf(7)) else it }
-        // The Chats list ignores folders: the same chats, folder or not.
+        // With no folder chip chosen the Chats list ignores folders: the same chats, folder or not.
         assertEquals(ids(ChatFilter.All), filterChats(inFolder, chatsSection, emptySet(), "").map { it.id })
         assertEquals(chatsSection, BrowseSection.decode("folder:7:Movies"))
         assertEquals(chatsSection, BrowseSection.decode("folder:oops"))
         assertEquals(null, BrowseSection.decode("nonsense"))
+    }
+
+    @Test
+    fun `the viewer's own Telegram folders are chips on the Chats page, after All chats (user, 2026-12-11)`() {
+        val folders = listOf(
+            ChatFolderSummary(7, "Movies", "Custom"),
+            // Telegram's suggested folders are TMPlayer's own filters already: never a second Channels.
+            ChatFolderSummary(8, "Channels", "Channels"),
+            ChatFolderSummary(9, "Personal", "Private"),
+            ChatFolderSummary(10, "unread", "Cat"),
+            ChatFolderSummary(11, "Family", "Love"),
+            ChatFolderSummary(11, "Family again", "Love"),
+        )
+        val chips = chatPageChips(folders)
+        assertEquals(
+            listOf("All", "folder:7", "folder:11", "Unread", "Channels", "Groups", "People", "Archived"),
+            chips.map { it.key },
+        )
+        assertEquals(listOf("Movies", "Family"), chips.filterIsInstance<ChatPageChip.Folder>().map { it.label })
+        // No folders, as before TDLib answers: TMPlayer's filters alone.
+        assertEquals(ChatFilter.entries.map { it.name }, chatPageChips(emptyList()).map { it.key })
+    }
+
+    @Test
+    fun `a folder chip lists the chats Telegram puts in it, archived ones included, and lights alone`() {
+        val inFolder = chats.map { if (it.id == 3L || it.id == 5L) it.copy(folderIds = listOf(7)) else it }
+        val listed = filterChats(inFolder, chatsSection, emptySet(), "", ChatFilter.All, ChatSort.Recent, folder = 7)
+        assertEquals(listOf(3L, 5L), listed.map { it.id })
+        assertEquals(emptyList<Long>(), filterChats(inFolder, chatsSection, emptySet(), "", folder = 8).map { it.id })
+        // A folder is a Chats page chip: Favourites and Saved Messages ignore it.
+        val saved = filterChats(inFolder, BrowseSection.of(BrowseTab.Saved), emptySet(), "", folder = 7)
+        assertEquals(listOf(2L), saved.map { it.id })
+        val folder = ChatPageChip.Folder(ChatFolderSummary(7, "Movies"))
+        val all = ChatPageChip.Filter(ChatFilter.All)
+        assertTrue(folder.isSelected(onChats = true, filter = ChatFilter.All, folder = 7))
+        assertFalse(all.isSelected(onChats = true, filter = ChatFilter.All, folder = 7))
+        assertTrue(all.isSelected(onChats = true, filter = ChatFilter.All, folder = null))
+        assertFalse(folder.isSelected(onChats = false, filter = ChatFilter.All, folder = 7))
+    }
+
+    @Test
+    fun `the chosen chip is written as one key, a folder by its id, and garbage reads back as All`() {
+        assertEquals(ChatPageChoice(folder = 7), ChatPageChoice.decode(ChatPageChoice(folder = 7).key))
+        assertEquals(ChatPageChoice(ChatFilter.Archived), ChatPageChoice.decode(ChatPageChoice(ChatFilter.Archived).key))
+        // An older build reads a folder's key as All (ChatFilter.decode), never a crash.
+        assertEquals(ChatFilter.All, ChatFilter.decode(ChatPageChoice(folder = 7).key))
+        for (bad in listOf(null, "", "folder:", "folder:abc", "folder:7:Movies", "folder:99999999999", "nonsense")) {
+            assertEquals(bad, ChatPageChoice(), ChatPageChoice.decode(bad))
+        }
+        // A folder deleted in Telegram leaves the page on All chats.
+        assertEquals(7, ChatPageChoice(folder = 7).folderIn(listOf(ChatFolderSummary(7, "Movies"))))
+        assertEquals(null, ChatPageChoice(folder = 7).folderIn(listOf(ChatFolderSummary(8, "Family"))))
     }
 
     @Test
