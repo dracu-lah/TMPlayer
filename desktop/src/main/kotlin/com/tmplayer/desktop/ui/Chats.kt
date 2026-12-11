@@ -88,8 +88,8 @@ import com.tmplayer.data.ChatSummary
 import com.tmplayer.ui.browse.BrowseSection
 import com.tmplayer.ui.browse.BrowseTab
 import com.tmplayer.ui.browse.ChatListViewModel
-import com.tmplayer.ui.browse.chipLabel
 import com.tmplayer.ui.browse.filterChats
+import com.tmplayer.ui.browse.isSelected
 import com.tmplayer.ui.components.rememberToast
 import com.tmplayer.ui.components.pressScale
 import com.tmplayer.ui.theme.Avatar
@@ -97,8 +97,9 @@ import com.tmplayer.ui.theme.Tone
 import kotlinx.coroutines.launch
 
 /**
- * The chat list: the shared [ChatListViewModel], the Chats filter chips (the order, then All,
- * Unread, Channels, Groups, People and Archived, the same [ChatFilter]s as the phone and the TV),
+ * The chat list: the shared [ChatListViewModel], the Chats filter chips (the order, then All, the
+ * viewer's Telegram folders, Unread, Channels, Groups, People and Archived, the same
+ * [com.tmplayer.ui.browse.chatPageChips] as the phone and the TV),
  * and a search that ranks with the same fuzzy matcher. In a narrow window, which has no side bar,
  * a second row above picks Chats, Saved Messages or a folder. With [favouritesOnly] it is the
  * Favourites page: the starred chats and no chips.
@@ -124,6 +125,14 @@ fun ChatsPage(
     val nav = rememberKeyboardNav(surface)
     // Back from a chat, the keyboard carries on from that chat's row rather than from nowhere.
     var refocus by remember { mutableStateOf(state.takeChatToRefocus()) }
+
+    // The folder chip chosen, while Telegram still has that folder; its members are read while it shows.
+    val folders by com.tmplayer.data.Td.folders.collectAsState()
+    val folderStatus by model.folderStatus.collectAsState()
+    val chatFolder = if (favouritesOnly) null else com.tmplayer.ui.browse.ChatPageChoice(folder = state.chatFolder).folderIn(folders)
+    com.tmplayer.ui.browse.ChatPageFolderReads(chatFolder != null, folders.map { it.id }) { wanted ->
+        if (wanted) model.wantFolders(com.tmplayer.ui.browse.FolderReader.ChatsPage) else model.unwantFolders(com.tmplayer.ui.browse.FolderReader.ChatsPage)
+    }
 
     // Home, History and Favourites have pages of their own.
     val section = if (favouritesOnly) {
@@ -183,11 +192,12 @@ fun ChatsPage(
                             },
                         )
                     }
-                    // TMPlayer's own filters; Telegram's folders filter Add chats instead (HX29).
-                    ChatFilter.entries.forEach { filter ->
+                    // All chats, the viewer's Telegram folders, then TMPlayer's own filters.
+                    com.tmplayer.ui.browse.chatPageChips(folders).forEach { chip ->
                         add(
-                            Choice(filter.name, filter.chipLabel, filter.icon, section.isChats && filter == state.chatFilter) {
-                                state.chatFilter = filter
+                            Choice(chip.key, chip.label, chip.icon, chip.isSelected(section.isChats, state.chatFilter, chatFolder)) {
+                                state.chatFilter = chip.choice.filter
+                                state.chatFolder = chip.choice.folder
                                 state.showChats(BrowseSection.of(BrowseTab.Chats))
                             },
                         )
@@ -199,19 +209,23 @@ fun ChatsPage(
             LaunchedEffect(data.chats) { state.noteChatTitles(data.chats) }
             val filter = state.chatFilter
             val sort = state.chatSort
-            val visible = remember(data, section, favourites, query, filter, sort) {
-                filterChats(data.chatsFor(section), section, favourites, query, filter, sort)
+            val visible = remember(data, section, favourites, query, filter, sort, chatFolder) {
+                filterChats(data.chatsFor(section), section, favourites, query, filter, sort, chatFolder)
             }
             if (visible.isEmpty()) {
-                val next = com.tmplayer.ui.browse.emptyTabNext(section, query, filter)
+                val folderRead = chatFolder?.let { folderStatus.read(it) }
+                val next = com.tmplayer.ui.browse.emptyTabNext(section, query, filter, folderRead = folderRead)
                 EmptyNote(
                     icon = when {
                         favouritesOnly && query.isBlank() -> TmIcons.StarOutline
-                        else -> com.tmplayer.ui.browse.emptyTabIcon(section, query, filter)
+                        else -> com.tmplayer.ui.browse.emptyTabIcon(section, query, filter, folder = folderRead != null)
                     },
                     text = when {
                         query.isNotBlank() -> s.chatsNoMatch(query)
                         favouritesOnly -> s.chatsFavouritesEmpty
+                        folderRead == com.tmplayer.ui.browse.FolderRead.Loading -> s.browseFolderLoading
+                        folderRead == com.tmplayer.ui.browse.FolderRead.NotLoaded -> s.browseFolderNotLoaded
+                        folderRead != null -> s.browseEmptyFolder
                         section.isChats && filter != ChatFilter.All -> s.chatsSectionEmpty(filter.label)
                         else -> s.chatsSectionEmpty(section.label)
                     },
@@ -219,14 +233,17 @@ fun ChatsPage(
                     // Chats for Favourites, Unread, Archived and Saved (emptyTabNext).
                     actionLabel = when (next) {
                         com.tmplayer.ui.browse.EmptyTabNext.SearchAllChats -> s.searchAllChats
+                        com.tmplayer.ui.browse.EmptyTabNext.ReadFoldersAgain -> s.commonTryAgain
                         com.tmplayer.ui.browse.EmptyTabNext.GoToChats -> s.browseGoToChats
                         com.tmplayer.ui.browse.EmptyTabNext.None -> null
                     },
                     onAction = {
                         when (next) {
                             com.tmplayer.ui.browse.EmptyTabNext.SearchAllChats -> state.searchEverywhere(query)
+                            com.tmplayer.ui.browse.EmptyTabNext.ReadFoldersAgain -> model.retryFolders()
                             else -> {
                                 state.chatFilter = ChatFilter.All
+                                state.chatFolder = null
                                 state.showChats(BrowseSection.of(BrowseTab.Chats))
                             }
                         }

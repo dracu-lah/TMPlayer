@@ -410,7 +410,9 @@ private fun Browse(state: ShellState, player: PlayerContent) {
     // The chips over Chats and History: the saved choice first, then every change written back.
     LaunchedEffect(state) {
         val _ = runCatching {
-            state.chatFilter = ChatFilter.decode(state.settings.chatFilter.first())
+            val choice = com.tmplayer.ui.browse.ChatPageChoice.decode(state.settings.chatFilter.first())
+            state.chatFilter = choice.filter
+            state.chatFolder = choice.folder
             state.chatSort = ChatSort.decode(state.settings.chatSort.first())
             state.historyTab = HistoryTab.decode(state.settings.historyTab.first())
             state.historySort = ChatSort.decode(state.settings.historySort.first())
@@ -418,9 +420,9 @@ private fun Browse(state: ShellState, player: PlayerContent) {
         launch {
             snapshotFlow { state.historySort }.drop(1).collect { val _ = runCatching { state.settings.setHistorySort(it.name) } }
         }
-        snapshotFlow { Triple(state.chatFilter, state.chatSort, state.historyTab) }.drop(1).collect { (filter, sort, tab) ->
+        snapshotFlow { Triple(com.tmplayer.ui.browse.ChatPageChoice(state.chatFilter, state.chatFolder), state.chatSort, state.historyTab) }.drop(1).collect { (choice, sort, tab) ->
             val _ = runCatching {
-                state.settings.setChatFilter(filter.name)
+                state.settings.setChatFilter(choice.key)
                 state.settings.setChatSort(sort.name)
                 state.settings.setHistoryTab(tab.name)
             }

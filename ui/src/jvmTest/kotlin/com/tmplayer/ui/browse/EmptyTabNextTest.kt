@@ -31,6 +31,16 @@ class EmptyTabNextTest {
     }
 
     @Test
+    fun `an empty folder chip offers Try again when unread, nothing while reading, else Go to Chats`() {
+        val chats = tab(BrowseTab.Chats)
+        assertEquals(EmptyTabNext.ReadFoldersAgain, emptyTabNext(chats, "", folderRead = FolderRead.NotLoaded))
+        assertEquals(EmptyTabNext.None, emptyTabNext(chats, "", folderRead = FolderRead.Loading))
+        assertEquals(EmptyTabNext.GoToChats, emptyTabNext(chats, "", folderRead = FolderRead.Loaded))
+        // A search inside a folder still offers every chat.
+        assertEquals(EmptyTabNext.SearchAllChats, emptyTabNext(chats, "zebra", folderRead = FolderRead.NotLoaded))
+    }
+
+    @Test
     fun `the page that already is every chat offers nothing`() {
         assertEquals(EmptyTabNext.None, emptyTabNext(tab(BrowseTab.Chats), "", ChatFilter.All))
     }

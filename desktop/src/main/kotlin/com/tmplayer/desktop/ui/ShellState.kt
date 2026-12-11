@@ -179,6 +179,9 @@ class ShellState(
     }
 
     var chatFilter by mutableStateOf(ChatFilter.All)
+
+    /** The Telegram folder chip chosen on the Chats page, or null for [chatFilter]; written down with it. */
+    var chatFolder by mutableStateOf<Int?>(null)
     var chatSort by mutableStateOf(ChatSort.Recent)
     var historyTab by mutableStateOf(HistoryTab.Continue)
 
