@@ -167,7 +167,7 @@ and [Lawful use](https://tmplayer.org/legal/) pages.
 
 ## License
 
-[GNU GPL-3.0-or-later](LICENSE) © 2026 dracu-lah, with an [additional permission for OpenSSL](LICENSE-OPENSSL-EXCEPTION.md)
+[GNU GPL-3.0-or-later](LICENSE) © 2026 Nevil Krishna K (dracu-lah), with an [additional permission for OpenSSL](LICENSE-OPENSSL-EXCEPTION.md)
 (the Android app's TDLib links OpenSSL 1.1.1w). Bundled libraries and their sources:
 [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).
 
