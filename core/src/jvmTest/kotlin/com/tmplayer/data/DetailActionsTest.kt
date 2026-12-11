@@ -197,11 +197,22 @@ class DetailActionsTest {
 
     @Test
     fun `the demo keeps Report but leaves out Share, Open elsewhere, Save to gallery, Copy link and comments`() {
-        val full = phoneGrid.copy(inDownloads = true, canExport = true, comments = 3, canStreamElsewhere = true, canReport = true)
+        val full = phoneGrid.copy(inDownloads = true, canExport = true, comments = 3, canStreamElsewhere = true, canReport = true, canCorrect = true)
         val real = DetailActions.of(full)
         assertTrue(Share in real && OpenElsewhere in real && DetailAction.ExportCopy in real && DetailAction.CommentVideos in real)
         val demo = DetailActions.of(full.copy(demo = true))
         assertTrue(DetailAction.Report in demo)
+        assertFalse(FixVideo in demo)
+        assertTrue(FixVideo in DetailActions.of(full))
         assertTrue(demo.none { it in setOf(Share, OpenElsewhere, DetailAction.ExportCopy, DetailAction.CommentVideos, DetailAction.CopyLink) })
+    }
+
+    @Test
+    fun `in the demo a saved clip has no Remove and one coming down offers Stop`() {
+        val saved = DetailActions.of(phoneGrid.copy(inDownloads = true, demo = true))
+        assertTrue(DetailAction.InDownloads in saved)
+        assertFalse(DetailAction.RemoveDownload in saved)
+        assertTrue(DetailAction.RemoveDownload in DetailActions.of(phoneGrid.copy(inDownloads = true)))
+        assertTrue(DetailAction.CancelDownload in DetailActions.of(phoneGrid.copy(downloading = true, demo = true)))
     }
 }

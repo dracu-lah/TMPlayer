@@ -38,6 +38,7 @@ object DemoMetadata {
             cache = MetadataCache(File(dir, "cache")),
             appVersion = BuildConfig.VERSION_NAME,
             http = http,
+            demo = true,
         )
         installed = true
     }

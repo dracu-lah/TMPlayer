@@ -237,6 +237,7 @@ open class DemoPlayerActivity : FragmentActivity(), TrackPickerHost {
         playing = player
         attachSurface(player)
         session = runCatching {
+            // profile-notifications: the demo has no profile; its media session is its own and ends with the player
             MediaSession.Builder(this, player).setId("tmplayer-demo-${clip.slug}-${System.identityHashCode(this)}-${SystemClock.elapsedRealtime()}").build()
         }.onFailure { Logger.w(TAG, "no media session for ${clip.slug}", it) }.getOrNull()
         Logger.i(TAG, "playing ${clip.slug} from ${if (source is DemoPlayback.Source.Local) "the download" else "the server"}")
@@ -246,6 +247,7 @@ open class DemoPlayerActivity : FragmentActivity(), TrackPickerHost {
     private fun mediaItem(source: DemoPlayback.Source): MediaItem {
         val metadata = MediaMetadata.Builder().setTitle(clip.title).setDisplayTitle(clip.title)
         DemoPictures.id(clip.picture)?.let { metadata.setArtworkUri(Uri.parse("android.resource://$packageName/$it")) }
+        // profile-notifications: the demo has no profile; this is the clip's own title and picture
         return MediaItem.Builder().setMediaId(clip.slug).setUri(source.uri).setMediaMetadata(metadata.build()).build()
     }
 

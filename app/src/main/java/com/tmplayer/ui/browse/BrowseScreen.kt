@@ -1302,7 +1302,7 @@ internal fun BrowseScreen(
                 onDown = { homeShown && runCatching { tvPlayFocus.requestFocus(FocusDirection.Enter) }.getOrDefault(false) },
                 profileFocus = profileFocus,
                 // Only on Chats (and in Settings): Home and the other pages do not carry it.
-                onChooseChats = if (tab.onChatsPage) ({ AddChatsRequest.ask() }) else null,
+                onChooseChats = if (tab.onChatsPage && !com.tmplayer.data.DataSandbox.active) ({ AddChatsRequest.ask() }) else null,
                 chooseChatsFocus = chooseChatsFocus,
             )
         }

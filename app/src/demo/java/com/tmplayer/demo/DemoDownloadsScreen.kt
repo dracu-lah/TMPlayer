@@ -10,7 +10,6 @@ import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
-import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -56,7 +55,8 @@ fun DemoDownloadsScreen(onPlay: (DemoClip) -> Unit, onBack: () -> Unit) {
 
     Column(Modifier.fillMaxSize().navigationBarsPadding()) {
         PageHeader(
-            title = { Text(L.downloadsTitle, style = MaterialTheme.typography.titleLarge) },
+            // No own style: the header sets the title style and its colour, a bare style falls back to black.
+            title = { Text(L.downloadsTitle) },
             backIcon = TmIcons.ArrowBack,
             backLabel = L.commonBack,
             onBack = onBack,

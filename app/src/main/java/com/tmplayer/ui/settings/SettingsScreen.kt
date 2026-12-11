@@ -2381,6 +2381,7 @@ fun SettingsScreen(
                         subtitle = s.demoSignInRowDetail,
                         icon = TmIcons.Account,
                         modifier = Modifier.focusRequester(landing),
+                        stripEcho = false,
                         onClick = demo.onSignIn,
                     )
                 }
@@ -4069,11 +4070,13 @@ internal fun ActionRow(
      * looks dimmed; the caller makes a press do nothing.
      */
     busy: String? = null,
+    /** False where the subtitle must show once: the television's strip would repeat it (the demo's Sign in row). */
+    stripEcho: Boolean = true,
     onClick: () -> Unit,
 ) {
     val iconTint = if (tint == Color.Unspecified) Tone.accent else tint
     FocusRow(
-        modifier = (if (searchable) modifier.seekable(title) else modifier).detailOnFocus(subtitle)
+        modifier = (if (searchable) modifier.seekable(title) else modifier).let { if (stripEcho) it.detailOnFocus(subtitle) else it }
             .then(if (busy != null) Modifier.alpha(0.7f).semantics { stateDescription = busy } else Modifier),
         onClick = onClick,
         trailing = if (busy != null) ({ Spinner(size = 18.dp, strokeWidth = 2.dp) }) else null,

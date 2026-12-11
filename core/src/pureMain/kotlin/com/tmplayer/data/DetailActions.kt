@@ -168,7 +168,8 @@ object DetailActions {
             // these two stay even when saving is now refused.
             context.inDownloads -> {
                 add(DetailAction.InDownloads)
-                add(DetailAction.RemoveDownload)
+                // The demo's saved clips are removed from its Downloads page, which has no index record to delete here.
+                if (!context.demo) add(DetailAction.RemoveDownload)
             }
             // Said, not offered again. No Remove here: that copy's own page is where it goes.
             context.copyInDownloads -> add(DetailAction.InDownloads)
@@ -199,7 +200,8 @@ object DetailActions {
             }
             // Wrong or missing posters are the common complaint, so it is there even when lookups
             // found nothing: the sheet says plainly when they are off.
-            add(DetailAction.FixVideo)
+            // The demo's clips have no online match, and no title to correct.
+            if (!context.demo) add(DetailAction.FixVideo)
         }
         // At the very end: rarely wanted, and never the line a remote lands on by habit.
         if (context.canReport) add(DetailAction.Report)

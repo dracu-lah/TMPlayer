@@ -379,7 +379,8 @@ class TrackPickerFragment : Fragment() {
 
     /** "Search online", in a build that carries the OpenSubtitles key. */
     private fun onlineLine(onOnline: () -> Unit): Line? {
-        if (!OnlineSubtitles.available) return null
+        // The demo makes no request but to its own video host (CP35).
+        if (!OnlineSubtitles.available || com.tmplayer.data.DataSandbox.active) return null
         return Line("online", L.onlineSearchOnline, L.onlineSearchOnlineDetail, icon = TmIcons.Search, service = com.tmplayer.ui.components.Service.OpenSubtitles, group = Group.Online, onClick = onOnline)
     }
 
@@ -388,13 +389,13 @@ class TrackPickerFragment : Fragment() {
      * as the SubDL key). It needs no OpenSubtitles key.
      */
     private fun msoneLine(onMsone: () -> Unit): Line? {
-        if (OnlineSubtitles.current?.msoneShown != true) return null
+        if (OnlineSubtitles.current?.msoneShown != true || com.tmplayer.data.DataSandbox.active) return null
         return Line("msone", L.msoneSearch, L.msoneSearchDetail, icon = TmIcons.Search, service = com.tmplayer.ui.components.Service.MSone, group = Group.Online, onClick = onMsone)
     }
 
     /** SubMaker's list, once the viewer has set the address of their own under Settings, Online subtitles. */
     private fun submakerLine(onSubmaker: () -> Unit): Line? {
-        if (OnlineSubtitles.current?.submakerOn != true) return null
+        if (OnlineSubtitles.current?.submakerOn != true || com.tmplayer.data.DataSandbox.active) return null
         return Line("submaker", L.submakerSearch, L.submakerSearchDetail, icon = TmIcons.Search, service = com.tmplayer.ui.components.Service.SubMaker, group = Group.Online, onClick = onSubmaker)
     }
 

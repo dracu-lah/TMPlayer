@@ -62,6 +62,8 @@ class OnlineMetadata(
     val health: SourceHealth = SourceHealth(now),
     /** TMPlayer's own way to TMDB for a network that blocks it ([TmdbRoute]); a test points it elsewhere. */
     tmdbRoute: String = TmdbApi.ROUTE,
+    /** The reviewer demo's lookups (CP35): its clips have no online match to fix, so no "Why no poster?" line. */
+    val demo: Boolean = false,
 ) {
     /**
      * Every call goes through [health]: counted, logged once a minute per host, skipped while its

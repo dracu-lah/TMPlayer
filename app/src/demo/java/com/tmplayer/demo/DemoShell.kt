@@ -1,6 +1,7 @@
 package com.tmplayer.demo
 
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -8,6 +9,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.platform.LocalContext
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.tmplayer.data.Account
 import com.tmplayer.data.FormFactor
 import com.tmplayer.data.HomeRows
@@ -24,6 +26,8 @@ import com.tmplayer.ui.browse.BrowseData
 import com.tmplayer.ui.browse.BrowseScreen
 import com.tmplayer.ui.browse.BrowseSection
 import com.tmplayer.ui.browse.BrowseTab
+import com.tmplayer.ui.browse.DemoDetailDownloads
+import com.tmplayer.ui.browse.LocalDemoDownloads
 import com.tmplayer.ui.browse.SeriesWatch
 import com.tmplayer.ui.components.UiState
 import com.tmplayer.ui.i18n.LocalStrings
@@ -92,116 +96,133 @@ internal fun DemoShell(
     val home = { screen = DemoScreen.HOME }
 
     val chatId = DemoScreen.chatOf(screen)
-    when {
-        chatId != null -> {
-            BackHandler(onBack = home)
-            val chat = DemoChat(
-                title = titleOf(chatId),
-                miniThumbnail = chatList.firstOrNull { it.id == chatId }?.avatar?.let(pictures::bytes),
-                items = library.byChat[chatId].orEmpty(),
-                watch = watch,
-                isFresh = { false },
-                chatTitleOf = titleOf,
-            )
-            if (tv) {
-                DemoTvChatScreen(chat, onBack = home, onPlay = play, onDownload = download)
-            } else {
-                DemoPhoneChatScreen(chat, onBack = home, onPlay = play, onDownload = download)
-            }
-        }
-        screen == DemoScreen.SETTINGS -> {
-            // The caller's own Back, composed first as MainActivity's is: it leaves Settings.
-            BackHandler(onBack = home)
-            SettingsScreen(
-                chats = chats,
-                account = account,
-                onLoggedOut = {},
-                onBack = home,
-                onOpenAbout = { screen = DemoScreen.ABOUT },
-                accountFolders = emptyList(),
-                demo = remember(actions) { DemoSettings(onSignIn = actions.leave, credits = DemoClips.all.joinToString("\n") { DemoLibrary.creditOf(it) }) },
-            )
-        }
-        screen == DemoScreen.ABOUT -> {
-            BackHandler { screen = DemoScreen.SETTINGS }
-            AboutScreen(onBack = { screen = DemoScreen.SETTINGS })
-        }
-        screen == DemoScreen.DOWNLOADS -> DemoTvBar(
-            shown = tv,
-            current = null,
-            inProfile = true,
-            account = account,
-            favoriteCount = favourites.size,
-            go = { name ->
-                screen = if (name == DemoScreen.SETTINGS) DemoScreen.SETTINGS else DemoScreen.HOME
-                if (name == "chats") pick(BrowseSection.of(BrowseTab.Chats))
-                if (name == "home") pick(BrowseSection.of(BrowseTab.Home))
+    // What each clip's page shows of its download: the ring, then Downloaded (the page is the app's own).
+    val downloadStates by DemoDownloads.state.collectAsStateWithLifecycle()
+    val downloadView = remember(downloadStates, library) {
+        DemoDetailDownloads(
+            state = { item ->
+                when (val now = library.clipFor(item)?.let { downloadStates[it.slug] }) {
+                    null, is DemoDownload.Failed -> null
+                    DemoDownload.Waiting -> DemoDetailDownloads.State.Coming(0f)
+                    is DemoDownload.Running -> DemoDetailDownloads.State.Coming(if (now.total > 0) (now.done.toFloat() / now.total).coerceIn(0f, 1f) else 0f)
+                    is DemoDownload.Done -> DemoDetailDownloads.State.Saved
+                }
             },
-        ) {
-            DemoDownloadsScreen(onPlay = actions.play, onBack = home)
-        }
-        else -> {
-            // Composed before the browser's own, so it answers only a Back nothing there took: on
-            // another tab it goes Home, on Home it leaves the demo (tv-keys.md, Back in the bar).
-            BackHandler {
-                if (picked == BrowseSection.of(BrowseTab.Home)) actions.leave() else pick(BrowseSection.of(BrowseTab.Home))
+            cancel = { item -> library.clipFor(item)?.let { DemoDownloads.cancel(context, it.slug) } },
+        )
+    }
+    CompositionLocalProvider(LocalDemoDownloads provides downloadView) {
+        when {
+            chatId != null -> {
+                BackHandler(onBack = home)
+                val chat = DemoChat(
+                    title = titleOf(chatId),
+                    miniThumbnail = chatList.firstOrNull { it.id == chatId }?.avatar?.let(pictures::bytes),
+                    items = library.byChat[chatId].orEmpty(),
+                    watch = watch,
+                    isFresh = { false },
+                    chatTitleOf = titleOf,
+                )
+                if (tv) {
+                    DemoTvChatScreen(chat, onBack = home, onPlay = play, onDownload = download)
+                } else {
+                    DemoPhoneChatScreen(chat, onBack = home, onPlay = play, onDownload = download)
+                }
             }
-            val tvNav = if (tv) {
-                demoTvNav(
+            screen == DemoScreen.SETTINGS -> {
+                // The caller's own Back, composed first as MainActivity's is: it leaves Settings.
+                BackHandler(onBack = home)
+                SettingsScreen(
+                    chats = chats,
                     account = account,
-                    favoriteCount = favourites.size,
-                    onHome = { pick(BrowseSection.of(BrowseTab.Home)) },
-                    onChats = { pick(BrowseSection.of(BrowseTab.Chats)) },
-                    onSettings = { screen = DemoScreen.SETTINGS },
-                    onDownloads = { screen = DemoScreen.DOWNLOADS },
-                    onFavourites = { pick(BrowseSection.of(BrowseTab.Favorites)) },
-                    onHistory = { pick(BrowseSection.of(BrowseTab.History)) },
-                )
-            } else {
-                null
-            }
-            val recent = library.all
-            val rows = remember(favourites, chats) {
-                // Home as the app builds it: filled from the chats with videos, starred first.
-                HomeRows.build(
-                    library.continueWatching,
-                    HomeRows.homeChats(chats, favourites, recent),
-                    library.byChat,
-                    recent,
-                    watchLater = library.watchLater,
-                    fresh = library.newEpisodes,
-                    recentMinStarred = 1,
-                    starred = favourites,
-                    autoFill = true,
+                    onLoggedOut = {},
+                    onBack = home,
+                    onOpenAbout = { screen = DemoScreen.ABOUT },
+                    accountFolders = emptyList(),
+                    demo = remember(actions) { DemoSettings(onSignIn = actions.leave, credits = DemoClips.all.joinToString("\n") { DemoLibrary.creditOf(it) }) },
                 )
             }
-            BrowseScreen(
-                tvNav = tvNav,
-                state = UiState.Content(BrowseData(chats, account)),
+            screen == DemoScreen.ABOUT -> {
+                BackHandler { screen = DemoScreen.SETTINGS }
+                AboutScreen(onBack = { screen = DemoScreen.SETTINGS })
+            }
+            screen == DemoScreen.DOWNLOADS -> DemoTvBar(
+                shown = tv,
+                current = null,
+                inProfile = true,
                 account = account,
-                favorites = favourites,
-                continueWatching = library.continueWatching,
-                watchLater = library.watchLater,
-                homeRows = rows,
-                homeArt = library.art,
-                homeWatch = watch,
-                onRetry = {},
-                onRefresh = {},
-                onOpenChat = { screen = DemoScreen.chat(it.id) },
-                onResumeMedia = { playAt(it.chatId, it.messageId) },
-                onOpenWatchLater = { playAt(it.chatId, it.messageId) },
-                onOpenWatched = { playAt(it.chatId, it.messageId) },
-                onOpenSettings = { screen = DemoScreen.SETTINGS },
-                onOpenDownloads = { screen = DemoScreen.DOWNLOADS },
-                onToggleFavorite = { chat -> favourites = if (chat.id in favourites) favourites - chat.id else favourites + chat.id },
-                onClearFavorites = { favourites = emptySet() },
-                picked = picked,
-                onPickTab = pick,
-                onPlayMedia = { item, _ -> play(item) },
-                videoSearch = demoVideoSearch(recent, chatList, pictures),
-                homeNotice = { DemoBanner(onSignIn = actions.leave) },
-                onDownloadMedia = { item, _ -> download(item) },
-            )
+                favoriteCount = favourites.size,
+                go = { name ->
+                    screen = if (name == DemoScreen.SETTINGS) DemoScreen.SETTINGS else DemoScreen.HOME
+                    if (name == "chats") pick(BrowseSection.of(BrowseTab.Chats))
+                    if (name == "home") pick(BrowseSection.of(BrowseTab.Home))
+                },
+            ) {
+                DemoDownloadsScreen(onPlay = actions.play, onBack = home)
+            }
+            else -> {
+                // Composed before the browser's own, so it answers only a Back nothing there took: on
+                // another tab it goes Home, on Home it leaves the demo (tv-keys.md, Back in the bar).
+                BackHandler {
+                    if (picked == BrowseSection.of(BrowseTab.Home)) actions.leave() else pick(BrowseSection.of(BrowseTab.Home))
+                }
+                val tvNav = if (tv) {
+                    demoTvNav(
+                        account = account,
+                        favoriteCount = favourites.size,
+                        onHome = { pick(BrowseSection.of(BrowseTab.Home)) },
+                        onChats = { pick(BrowseSection.of(BrowseTab.Chats)) },
+                        onSettings = { screen = DemoScreen.SETTINGS },
+                        onDownloads = { screen = DemoScreen.DOWNLOADS },
+                        onFavourites = { pick(BrowseSection.of(BrowseTab.Favorites)) },
+                        onHistory = { pick(BrowseSection.of(BrowseTab.History)) },
+                    )
+                } else {
+                    null
+                }
+                val recent = library.all
+                val rows = remember(favourites, chats) {
+                    // Home as the app builds it: filled from the chats with videos, starred first.
+                    HomeRows.build(
+                        library.continueWatching,
+                        HomeRows.homeChats(chats, favourites, recent),
+                        library.byChat,
+                        recent,
+                        watchLater = library.watchLater,
+                        fresh = library.newEpisodes,
+                        recentMinStarred = 1,
+                        starred = favourites,
+                        autoFill = true,
+                    )
+                }
+                BrowseScreen(
+                    tvNav = tvNav,
+                    state = UiState.Content(BrowseData(chats, account)),
+                    account = account,
+                    favorites = favourites,
+                    continueWatching = library.continueWatching,
+                    watchLater = library.watchLater,
+                    homeRows = rows,
+                    homeArt = library.art,
+                    homeWatch = watch,
+                    onRetry = {},
+                    onRefresh = {},
+                    onOpenChat = { screen = DemoScreen.chat(it.id) },
+                    onResumeMedia = { playAt(it.chatId, it.messageId) },
+                    onOpenWatchLater = { playAt(it.chatId, it.messageId) },
+                    onOpenWatched = { playAt(it.chatId, it.messageId) },
+                    onOpenSettings = { screen = DemoScreen.SETTINGS },
+                    onOpenDownloads = { screen = DemoScreen.DOWNLOADS },
+                    onToggleFavorite = { chat -> favourites = if (chat.id in favourites) favourites - chat.id else favourites + chat.id },
+                    onClearFavorites = { favourites = emptySet() },
+                    picked = picked,
+                    onPickTab = pick,
+                    onPlayMedia = { item, _ -> play(item) },
+                    videoSearch = demoVideoSearch(recent, chatList, pictures),
+                    homeNotice = { DemoBanner(onSignIn = actions.leave) },
+                    onDownloadMedia = { item, _ -> download(item) },
+                )
+            }
         }
     }
 }
