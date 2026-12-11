@@ -23,6 +23,7 @@ import com.tmplayer.ui.connect.ProxyScreenState
 import com.tmplayer.ui.connect.SignInHelpLink
 import com.tmplayer.ui.i18n.LocalStrings
 import com.tmplayer.ui.onboarding.QuietButton
+import com.tmplayer.ui.onboarding.arrowsMoveFocus
 import com.tmplayer.ui.settings.rememberSendLogs
 import com.tmplayer.ui.theme.Tone
 import com.tmplayer.ui.theme.Tv
@@ -83,10 +84,19 @@ fun TryDemoButton(onClick: () -> Unit, modifier: Modifier = Modifier) {
     val label = L.authTryDemoLabel
     QuietButton(
         L.authTryDemo,
-        modifier = modifier.semantics { contentDescription = label },
+        modifier = modifier.arrowsMoveFocus().semantics { contentDescription = label },
         onClick = onClick,
     )
 }
 
-/** The demo is offered only while no profile is signed in: a signed in one has no use for it. */
-fun demoLinkShown(profiles: List<Profile>): Boolean = profiles.none { it.signedIn }
+/**
+ * The demo is offered only while no profile is signed in: a signed in one has no use for it. A
+ * list not loaded yet ([profiles] null) hides it, so it never flashes for a signed in user.
+ */
+fun demoLinkShown(profiles: List<Profile>?): Boolean = profiles != null && profiles.none { it.signedIn }
+
+/** The stalled connecting loader's way out: the demo link, only once the sign in has stalled. */
+@Composable
+fun StalledDemoLink(stalled: Boolean, onTryDemo: (() -> Unit)?) {
+    if (stalled && onTryDemo != null) TryDemoButton(onTryDemo)
+}

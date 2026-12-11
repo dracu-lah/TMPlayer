@@ -1981,7 +1981,7 @@ private fun Root() {
         val demoProfiles by (demoBook?.list ?: remember { kotlinx.coroutines.flow.MutableStateFlow<com.tmplayer.data.AccountList?>(null) })
             .collectAsStateWithLifecycle(initialValue = null)
         val demoEntry = com.tmplayer.data.Store.demo
-        val tryDemo: (() -> Unit)? = if (demoEntry != null && demoProfiles?.let { com.tmplayer.ui.auth.demoLinkShown(it.profiles) } != false) {
+        val tryDemo: (() -> Unit)? = if (demoEntry != null && com.tmplayer.ui.auth.demoLinkShown(demoProfiles?.profiles)) {
             { (context as? android.app.Activity)?.let(demoEntry::open) }
         } else {
             null
@@ -2005,7 +2005,7 @@ private fun Root() {
             )
             // A sign in that never connects must not leave the reviewer with nothing to look at.
             val loaderStalled by Td.signInStalled.collectAsStateWithLifecycle()
-            if (loaderStalled) tryDemo?.let { com.tmplayer.ui.auth.TryDemoButton(it) }
+            com.tmplayer.ui.auth.StalledDemoLink(loaderStalled, tryDemo)
         }
         // "Updating", a thin line along the top, while the rows on screen are the last run's and
         // Telegram has not answered for one yet: no spinner, no words (a screen reader says it).

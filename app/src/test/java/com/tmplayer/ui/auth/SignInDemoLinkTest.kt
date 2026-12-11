@@ -114,8 +114,9 @@ class SignInDemoLinkTest {
 
     private fun shot(name: String) {
         val bitmap = rule.onAllNodes(isRoot())[0].captureToImage().asAndroidBitmap()
-        val file = File("../design/demo-signin/$name.png").absoluteFile
-        file.parentFile?.mkdirs()
+        // Only when TMPLAYER_SHOTS names a folder, so a plain test run leaves the tree clean.
+        val dir = System.getenv("TMPLAYER_SHOTS")?.takeIf { it.isNotBlank() }?.let(::File) ?: return
+        val file = dir.apply { mkdirs() }.resolve("demo-signin-$name.png")
         file.outputStream().use { bitmap.compress(Bitmap.CompressFormat.PNG, 100, it) }
     }
 
@@ -170,5 +171,47 @@ class SignInDemoLinkTest {
         val signed = Profile("b", "b", telegramId = 42L)
         assertTrue(demoLinkShown(listOf(fresh)))
         assertFalse(demoLinkShown(listOf(fresh, signed)))
+        assertFalse("a list not loaded yet hides it", demoLinkShown(null))
+    }
+
+    private fun stalled(tv: Boolean, stalled: Boolean, demo: Boolean = true) {
+        FormFactor.override(tv)
+        rule.setContent {
+            TmMaterialTheme(dark = true) {
+                androidx.compose.material3.Surface(Modifier.fillMaxSize(), color = Tone.background, contentColor = Tone.text) {
+                    StalledDemoLink(stalled, if (demo) ({ opened++ }) else null)
+                }
+            }
+        }
+        if (tv) remoteWindow(rule.activity.window.decorView.parent)
+        rule.waitForIdle()
+    }
+
+    @Test
+    fun `stalled loader shows the link only when stalled and a demo exists`() {
+        stalled(tv = false, stalled = false)
+        assertEquals(0, count(L.authTryDemo))
+    }
+
+    @Test
+    fun `stalled loader with no demo shows nothing`() {
+        stalled(tv = false, stalled = true, demo = false)
+        assertEquals(0, count(L.authTryDemo))
+    }
+
+    @Test
+    fun `stalled loader link opens the demo on a phone`() {
+        stalled(tv = false, stalled = true)
+        rule.onNodeWithText(L.authTryDemo).assertIsDisplayed().performClick()
+        assertEquals(1, opened)
+    }
+
+    @Test
+    fun `stalled loader link takes a remote and OK opens it`() {
+        stalled(tv = true, stalled = true)
+        press(Key.DirectionDown)
+        assertEquals(L.authTryDemo, focusedText())
+        press(Key.DirectionCenter)
+        assertEquals(1, opened)
     }
 }
