@@ -77,7 +77,8 @@ class ArchiveListingTest {
         assertNull(Archives.blockedOnOpen("Season 1.rar"))
         assertEquals(l.gridArchiveReason("7z"), Archives.blockedOnOpen("Course.7z"))
         assertEquals(l.gridArchiveReason("archive"), Archives.blockedOnOpen("backup.tar.gz"))
-        assertEquals(l.gridArchiveVolumeReason("RAR"), Archives.blockedOnOpen("Lectures.part2.rar"))
+        assertNull(Archives.blockedOnOpen("Lectures.part2.rar")) // a RAR set's volume plays with its set (Q8)
+        assertEquals(l.gridArchiveVolumeReason("RAR"), Archives.blockedOnOpen("Lectures.r00"))
         assertEquals(l.gridArchiveVolumeReason("ZIP"), Archives.blockedOnOpen("Season.z01"))
         assertNull(Archives.blockedOnOpen("Show.rar", caption = "password: 1234")) // the player inspects it and says so
         assertEquals(l.gridArchiveHugeReason("7z"), Archives.blockedOnOpen("Box.7z", sizeBytes = 3 * gb))

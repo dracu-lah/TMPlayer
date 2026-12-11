@@ -12,7 +12,16 @@ import com.tmplayer.i18n.L
  * [certain] is false for a name that could also be an ordinary file ("Night.Train.part001.mkv",
  * "Night.Train.001"): such pieces count only when the set of them looks cut, see [SplitPieces].
  */
-data class SplitPiece(val base: String, val number: Int, val certain: Boolean) {
+data class SplitPiece(
+    val base: String,
+    val number: Int,
+    val certain: Boolean,
+    /**
+     * A volume of a RAR set (`Name.part2.rar`), not raw bytes: each volume has its own headers,
+     * and the stored video is read across them ([RarArchive.inspectVolumes]), never their bytes end to end.
+     */
+    val rarVolume: Boolean = false,
+) {
     /** What pieces of one file share, whatever separators or case each was written with. */
     val key: String get() = SplitPieces.keyOf(base)
 }
@@ -34,8 +43,10 @@ data class SplitPiece(val base: String, val number: Int, val certain: Boolean) {
  * - `Name.001` and `Name.part001.mkv`, which could also be an ordinary file, count only when the
  *   pieces are cut alike: every one the same size but the last, which is no larger.
  *
- * An archive's volumes (`.7z.001`, `.zip.001`, `.part1.rar`, `.r00`) are never pieces of a video:
- * unpacking them needs the archive tool, not a player.
+ * An archive's volumes (`.7z.001`, `.z01`, `.r00`) are never pieces of a video: unpacking them
+ * needs the archive tool, not a player. Two kinds are, as the player reads a stored video out of
+ * them: a ZIP or a RAR cut into raw pieces (`.zip.001`, `.rar.001`), and a RAR set's volumes
+ * (`Name.part1.rar`, [SplitPiece.rarVolume]), which are joined as a set and walked one by one.
  */
 object SplitPieces {
 
@@ -59,6 +70,9 @@ object SplitPieces {
             if (separator != "." && !padded(digits)) return null
             return piece(base, digits, certain = true)
         }
+        RAR_PART.matchEntire(name)?.let { match ->
+            return piece(match.groupValues[1] + ".rar", match.groupValues[2], certain = true, rar = true)?.copy(rarVolume = true)
+        }
         PART_THEN_EXT.matchEntire(name)?.let { match ->
             val extension = match.groupValues[3].lowercase()
             if (extension !in MediaText.VIDEO_EXTENSIONS) return null
@@ -73,7 +87,7 @@ object SplitPieces {
                 // "Name.1080p.zip.001": a splitter's own suffix on a zip, whatever the digits.
                 inner == "zip" -> piece(base, digits, certain = true)
                 // "Name.1080p.rar.001": raw byte pieces of one RAR, which a stored video plays out of ([RarArchive]).
-                inner == "rar" -> piece(base, digits, certain = true, rawRar = true)
+                inner == "rar" -> piece(base, digits, certain = true, rar = true)
                 // "Night.Train.2019.001": a splitter that kept no extension pads to three digits;
                 // "Night.Train.1080" or "Movie.720" is a height, not a piece.
                 digits.length >= 3 && padded(digits) -> piece(base, digits, certain = false)
@@ -407,13 +421,13 @@ object SplitPieces {
         return ordered(listOf(lead) + same)
     }
 
-    private fun piece(base: String, digits: String, certain: Boolean, rawRar: Boolean = false): SplitPiece? {
+    private fun piece(base: String, digits: String, certain: Boolean, rar: Boolean = false): SplitPiece? {
         if (base.isBlank()) return null
         // 7z and the rest are never a video's pieces. A ZIP's are: its pieces join into the one
-        // archive a stored video is played out of ([ZipArchive]). So are a RAR's cut as raw bytes
-        // (`.rar.001`, [rawRar]), but never its real volumes (`.part1.rar`, `.r00`).
+        // archive a stored video is played out of ([ZipArchive]). So are a RAR's ([rar]), cut as raw
+        // bytes (`.rar.001`) or as a set's volumes (`.part1.rar`), but never old style volumes (`.r00`).
         val extension = base.substringAfterLast('.', "").lowercase()
-        if (extension in ARCHIVES && extension != "zip" && !(rawRar && extension == "rar")) return null
+        if (extension in ARCHIVES && extension != "zip" && !(rar && extension == "rar")) return null
         val number = digits.toIntOrNull() ?: return null
         return SplitPiece(base = base, number = number, certain = certain)
     }
@@ -423,6 +437,9 @@ object SplitPieces {
 
     /** "Name.part001", "Name.mkv.part7", "Name_part_03", "Name part001". */
     private val PART_SUFFIX = Regex("""^(.+?)([._\s-])part[._-]?(\d{1,4})$""", RegexOption.IGNORE_CASE)
+
+    /** "Name.part1.rar", "Name.part01.rar": a volume of a RAR set. */
+    private val RAR_PART = Regex("""^(.+?)\.part(\d{1,4})\.rar$""", RegexOption.IGNORE_CASE)
 
     /** "Name.part001.mkv". */
     private val PART_THEN_EXT = Regex("""^(.+?)[._\s-]part[._-]?(\d{3,4})\.([A-Za-z0-9]{2,4})$""", RegexOption.IGNORE_CASE)

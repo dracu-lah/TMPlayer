@@ -13,8 +13,9 @@ package com.tmplayer.data
  * stored entry plays.
  *
  * Raw byte pieces (`Name.rar.001`, `.002`) are joined into one stream before they get here, as for
- * a ZIP. Real multi-volume sets (`Name.part1.rar`, `.r00`) are not joined: each volume holds a part
- * of the video behind its own headers, which no player reads through.
+ * a ZIP. A real multi-volume set (`Name.part1.rar`, `.part2.rar`) keeps a part of the video behind
+ * each volume's own headers: [inspectVolumes] walks every volume and answers where each part is, so
+ * a stored video plays through them as one ([ArchiveSlice]).
  *
  * Reads outside data, so nothing here throws and nothing trusts a size: a bad archive answers
  * null or [ZipVerdict.Kind.Unreadable]. The walk reads one header at a time and at most
@@ -55,15 +56,114 @@ object RarArchive {
         if (walked.huge) return ZipVerdict(ZipVerdict.Kind.TooLarge, rar = true)
         if (walked.headersLocked) return ZipVerdict(ZipVerdict.Kind.Encrypted, rar = true)
         val entries = walked.entries ?: return ZipVerdict(ZipVerdict.Kind.Unreadable, rar = true)
-        val videos = entries.filter { !it.isDirectory && ZipArchive.isVideoName(it.name) }
-        // The video lies across volumes: stored or not, the bytes after this archive are in others.
-        videos.filter { it.split }.maxByOrNull { it.uncompressedSize }?.let { return ZipVerdict(ZipVerdict.Kind.Volumes, it, rar = true) }
+        // The video goes on into a next volume: one of a set handed over alone (the others not in
+        // the chat, or named `.r00`, which is not followed). Its own part plays up to the next.
+        splitVideo(entries)?.let { video -> return followVolumes(video, listOf(entries), listOf(0L), listOf(source.size)) }
         ZipArchive.bestVideo(entries)?.let { return ZipVerdict(ZipVerdict.Kind.Playable, it, rar = true) }
+        return blockedVerdict(entries)
+    }
+
+    /**
+     * What the player says about a RAR cut into volumes ([sizes], in order from the first, joined
+     * end to end in [source], as a cut video's pieces are): the stored video it streams across
+     * them, its [ZipVerdict.slices] one a volume, or why it cannot. Volumes after the last handed
+     * over that the video goes on into are named ([ZipVerdict.missingPart]) and it plays up to them.
+     * A set handed over from a later volume has no start to play ([ZipVerdict.Kind.Volumes]).
+     *
+     * Each volume's headers are walked by themselves (a few small reads at its start), never more
+     * than [MAX_VOLUMES] of them, and every part must sit inside its volume and add up to the video.
+     */
+    suspend fun inspectVolumes(source: ZipSource, sizes: List<Long>): ZipVerdict {
+        if (sizes.isEmpty() || sizes.size > MAX_VOLUMES || sizes.any { it <= 0 }) return ZipVerdict(ZipVerdict.Kind.Unreadable, rar = true)
+        val starts = ArrayList<Long>(sizes.size)
+        var at = 0L
+        for (size in sizes) {
+            starts += at
+            if (size > source.size - at) return ZipVerdict(ZipVerdict.Kind.Unreadable, rar = true)
+            at += size
+        }
+        val walks = ArrayList<List<ZipEntry>>()
+        return try {
+            val first = walk(Volume(source, starts[0], sizes[0]))
+            if (first.huge) return ZipVerdict(ZipVerdict.Kind.TooLarge, rar = true)
+            if (first.headersLocked) return ZipVerdict(ZipVerdict.Kind.Encrypted, rar = true)
+            val entries = first.entries ?: return ZipVerdict(ZipVerdict.Kind.Unreadable, rar = true)
+            walks += entries
+            val video = splitVideo(entries)
+            if (video == null) {
+                // The whole video in the first volume (or none at all): played as one archive is.
+                val whole = ZipArchive.bestVideo(entries) ?: return blockedVerdict(entries)
+                return ZipVerdict(ZipVerdict.Kind.Playable, whole, rar = true)
+            }
+            for (index in 1 until sizes.size) {
+                val walked = walk(Volume(source, starts[index], sizes[index]))
+                if (walked.headersLocked) return ZipVerdict(ZipVerdict.Kind.Encrypted, video, rar = true)
+                walks += walked.entries ?: return ZipVerdict(ZipVerdict.Kind.Unreadable, video, rar = true)
+            }
+            followVolumes(video, walks, starts, sizes)
+        } catch (cancelled: kotlinx.coroutines.CancellationException) {
+            throw cancelled
+        } catch (failure: Throwable) {
+            ZipVerdict(ZipVerdict.Kind.Unreadable, rar = true)
+        }
+    }
+
+    /** More volumes than this in one set is not one to walk. */
+    const val MAX_VOLUMES = 999
+
+    /** The largest video of [entries] that goes on into the next volume or came from the last, or null. */
+    private fun splitVideo(entries: List<ZipEntry>): ZipEntry? =
+        entries.filter { it.split && !it.isDirectory && ZipArchive.isVideoName(it.name) }.maxByOrNull { it.uncompressedSize }
+
+    /**
+     * The verdict for [video], found split in the first of [walks] (each volume's entries, the
+     * volume starting at [starts] in the joined stream and [sizes] long): followed volume to volume
+     * by its name, its part in each one slice.
+     */
+    private fun followVolumes(video: ZipEntry, walks: List<List<ZipEntry>>, starts: List<Long>, sizes: List<Long>): ZipVerdict {
+        if (video.splitBefore) return ZipVerdict(ZipVerdict.Kind.Volumes, video, rar = true)
+        val slices = ArrayList<ArchiveSlice>()
+        var have = 0L
+        var part: ZipEntry = video
+        for (index in walks.indices) {
+            if (index > 0) part = walks[index].firstOrNull { it.splitBefore && it.name == video.name } ?: return ZipVerdict(ZipVerdict.Kind.Unreadable, video, rar = true)
+            when (part.blocker) {
+                ZipBlocker.Encrypted -> return ZipVerdict(ZipVerdict.Kind.Encrypted, video, rar = true)
+                ZipBlocker.Compressed -> return ZipVerdict(ZipVerdict.Kind.Compressed, video, rar = true)
+                null -> Unit
+            }
+            // The headers' sizes are outside data: a part must lie inside its volume, and all of them inside the video.
+            val length = part.compressedSize
+            if (length < 0 || part.dataStart < 0 || length > sizes[index] - part.dataStart || length > video.uncompressedSize - have) {
+                return ZipVerdict(ZipVerdict.Kind.Unreadable, video, rar = true)
+            }
+            if (length > 0) slices += ArchiveSlice(starts[index] + part.dataStart, length)
+            have += length
+            if (!part.splitAfter) break
+        }
+        if (video.uncompressedSize < 0) return ZipVerdict(ZipVerdict.Kind.Unreadable, video, rar = true)
+        val missing = if (part.splitAfter) walks.size + 1 else 0
+        // Every part in hand and still short of the video, or nothing to play at all: not a stored video to trust.
+        if ((missing == 0 && have != video.uncompressedSize) || have == 0L) return ZipVerdict(ZipVerdict.Kind.Unreadable, video, rar = true)
+        return ZipVerdict(ZipVerdict.Kind.Playable, video, rar = true, slices = slices, missingPart = missing)
+    }
+
+    private fun blockedVerdict(entries: List<ZipEntry>): ZipVerdict {
         val blocked = ZipArchive.blockedVideo(entries)
         return when (blocked?.blocker) {
             ZipBlocker.Encrypted -> ZipVerdict(ZipVerdict.Kind.Encrypted, blocked, rar = true)
             ZipBlocker.Compressed -> ZipVerdict(ZipVerdict.Kind.Compressed, blocked, rar = true)
             null -> ZipVerdict(ZipVerdict.Kind.NoVideo, rar = true)
+        }
+    }
+
+    /** One volume of a set joined end to end: [length] bytes from [start] of [joined], read as a file of its own. */
+    private class Volume(private val joined: ZipSource, private val start: Long, length: Long) : ZipSource {
+        override val size: Long = length
+
+        override suspend fun read(offset: Long, length: Int): ByteArray? {
+            if (offset < 0 || offset > size) return null
+            return joined.read(start + offset, minOf(length.toLong(), size - offset).toInt())
         }
     }
 
@@ -152,7 +252,8 @@ object RarArchive {
                         headerOffset = pos,
                         encrypted = flags and F4_PASSWORD != 0,
                         dataStart = dataStart,
-                        split = flags and (F4_SPLIT_BEFORE or F4_SPLIT_AFTER) != 0,
+                        splitBefore = flags and F4_SPLIT_BEFORE != 0,
+                        splitAfter = flags and F4_SPLIT_AFTER != 0,
                     )
                     pos = if (beyond) total else dataStart + packed
                     continue
@@ -243,7 +344,8 @@ object RarArchive {
                         headerOffset = pos,
                         encrypted = locked,
                         dataStart = dataStart,
-                        split = flags and (H5_SPLIT_BEFORE or H5_SPLIT_AFTER) != 0L,
+                        splitBefore = flags and H5_SPLIT_BEFORE != 0L,
+                        splitAfter = flags and H5_SPLIT_AFTER != 0L,
                     )
                 }
                 T5_MAIN -> Unit

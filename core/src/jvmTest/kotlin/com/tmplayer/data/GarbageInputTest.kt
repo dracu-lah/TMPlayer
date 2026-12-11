@@ -992,6 +992,22 @@ class GarbageInputTest {
                     RarArchive.looksLikeRar(data)
                 }
             }
+            // The same bytes as a RAR set's volumes, cut anywhere, with sizes that fit and sizes that do not (Q8).
+            survive("RarArchive.inspectVolumes", shown) {
+                runBlocking {
+                    val all = byteArrayOf(0x52, 0x61, 0x72, 0x21, 0x1A, 0x07, 0x01, 0x00) + data
+                    val source = object : ZipSource {
+                        override val size get() = all.size.toLong()
+                        override suspend fun read(offset: Long, length: Int): ByteArray? =
+                            if (offset < 0 || offset > all.size) null else all.copyOfRange(offset.toInt(), minOf(all.size.toLong(), offset + length).toInt())
+                    }
+                    val half = all.size / 2L
+                    for (sizes in listOf(listOf(all.size.toLong()), listOf(half, all.size - half), listOf(half, all.size.toLong()), listOf(Long.MAX_VALUE, 1L), listOf(0L))) {
+                        RarArchive.inspectVolumes(source, sizes)
+                        ArchiveWindows.open(source, sizes)
+                    }
+                }
+            }
         }
         assertNoFailures()
     }

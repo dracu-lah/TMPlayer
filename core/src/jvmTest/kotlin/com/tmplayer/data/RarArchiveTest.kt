@@ -83,14 +83,28 @@ class RarArchiveTest {
     }
 
     @Test
-    fun `a video cut over volumes is named, not played`() = each { version, build ->
+    fun `a video cut over volumes plays its first part alone, and a later part is named`() = each { version, build ->
         runBlocking {
             val first = build(arrayOf(Entry("Release.mkv", payload(5_000), unpacked = 50_000, splitAfter = true)), false)
             val verdict = ZipArchive.inspect(Bytes(first))
-            assertEquals(ZipVerdict.Kind.Volumes, verdict.kind, version)
-            assertEquals(com.tmplayer.i18n.L.playerRarVolumes, verdict.reason, version)
+            assertEquals(ZipVerdict.Kind.Playable, verdict.kind, version)
+            assertEquals(com.tmplayer.i18n.L.playerRarPartMissing(2), verdict.notice, version)
             val later = build(arrayOf(Entry("Release.mkv", payload(5_000), unpacked = 50_000, splitBefore = true, splitAfter = true)), false)
             assertEquals(ZipVerdict.Kind.Volumes, ZipArchive.inspect(Bytes(later)).kind, version)
+            assertEquals(com.tmplayer.i18n.L.playerRarFirstMissing, ZipArchive.inspect(Bytes(later)).reason, version)
+        }
+    }
+
+    @Test
+    fun `a small stored sample beside a large compressed video is not what plays`() = each { version, build ->
+        runBlocking {
+            val archive = build(
+                arrayOf(Entry("Sample/sample.mkv", payload(3_000, 4)), Entry("Release.2160p.mkv", payload(9_000, 5), unpacked = 400_000, method = 3)),
+                false,
+            )
+            val verdict = ZipArchive.inspect(Bytes(archive))
+            assertEquals(ZipVerdict.Kind.Compressed, verdict.kind, version)
+            assertEquals("Release.2160p.mkv", verdict.entry?.name, version)
         }
     }
 
@@ -179,21 +193,22 @@ class RarArchiveTest {
 
     @Test
     fun `the names of a RAR in a chat are told apart`() {
-        // A whole RAR, or one cut as raw bytes, is opened by the player; real volumes are not.
+        // A whole RAR, one cut as raw bytes or a set's volume is opened by the player; old style volumes are not.
         assertNull(Archives.blockedOnOpen("Release.1080p.rar"))
         assertNull(Archives.blockedOnOpen("Release.1080p.rar.001"))
-        assertNotNull(Archives.blockedOnOpen("Release.1080p.part1.rar"))
+        assertNull(Archives.blockedOnOpen("Release.1080p.part1.rar"))
         assertNotNull(Archives.blockedOnOpen("Release.1080p.r00"))
         assertNotNull(Archives.blockedOnOpen("Release.1080p.7z"))
         assertTrue(MediaText.looksLikeVideoArchive("Night.Train.2019.1080p.BluRay.rar", 2_000L * 1024 * 1024))
-        assertFalse(MediaText.looksLikeVideoArchive("Night.Train.2019.1080p.BluRay.part1.rar", 2_000L * 1024 * 1024))
+        assertTrue(MediaText.looksLikeVideoArchive("Night.Train.2019.1080p.BluRay.part1.rar", 2_000L * 1024 * 1024))
         assertFalse(MediaText.looksLikeVideoArchive("holiday-photos.rar", 2_000L * 1024 * 1024))
         assertFalse(MediaText.looksLikeVideoArchive("Night.Train.2019.1080p.BluRay.rar", 3_000_000L))
         assertEquals(2, SplitPieces.pieceOf("Night.Train.2019.1080p.rar.002")?.number)
         assertNull(SplitPieces.pieceOf("Night.Train.2019.rar.part001"))
         assertNull(SplitPieces.pieceOf("Night.Train.2019.7z.001"))
-        // The volume rows keep their reasons, and a video-sized whole RAR is a video row now.
+        // A video-sized whole RAR and a release-named set are video rows; an old style volume keeps its reason.
         assertFalse(Archives.worthListing("Night.Train.2019.1080p.BluRay.rar", 2_000L * 1024 * 1024))
-        assertTrue(Archives.worthListing("Night.Train.2019.1080p.BluRay.part1.rar", 2_000L * 1024 * 1024))
+        assertFalse(Archives.worthListing("Night.Train.2019.1080p.BluRay.part1.rar", 2_000L * 1024 * 1024))
+        assertTrue(Archives.worthListing("Night.Train.2019.1080p.BluRay.r00", 2_000L * 1024 * 1024))
     }
 }
