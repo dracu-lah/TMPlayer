@@ -220,12 +220,12 @@ import kotlinx.coroutines.withContext
  * Settings in the reviewer demo (CP35, Google Play build): Account says Demo mode and offers
  * [onSignIn], which leaves the demo, and the sample videos' [credits]; the rows that need a Telegram
  * account or a store (sync, devices, profiles, the chat picker, the kids lock's chats, backups,
- * Supporter and sponsor) are left out, from the search too.
+ * Supporter and sponsor) and the online subtitle accounts and keys are left out, from the search too.
  */
 class DemoSettings(val onSignIn: () -> Unit, val credits: String) {
     companion object {
         /** The search's rows the demo leaves out, besides the whole Account page. */
-        internal val HIDDEN = setOf("chosen_chats", "back_up", "restore", "kids_lock", "allowed_chats", "support", "supporter", "sponsor_reminders")
+        internal val HIDDEN = setOf("chosen_chats", "back_up", "restore", "kids_lock", "allowed_chats", "support", "supporter", "sponsor_reminders", "msone")
     }
 }
 
@@ -857,7 +857,7 @@ fun SettingsScreen(
     )
     val form = if (touch) DeviceForm.Phone else DeviceForm.Tv
     val searchRows = remember(touch, vlcShown, pipAvailable, demo) {
-        needs.rows(form).filterNot { demo != null && (it.group == com.tmplayer.data.SettingsGroup.Accounts || it.id in DemoSettings.HIDDEN) }
+        needs.rows(form).filterNot { demo != null && (it.group == com.tmplayer.data.SettingsGroup.Accounts || it.id in DemoSettings.HIDDEN || it.need == com.tmplayer.data.SettingsNeed.OnlineSubtitles) }
     }
     val searchOffered = SettingsSearch.offered(form, searchRows.size)
     val openHit: (SettingsRow) -> Unit = { row ->
@@ -1849,7 +1849,8 @@ fun SettingsScreen(
 
                 // ---- online subtitles ------------------------------------------------------------------
                 // Only in a build that carries the OpenSubtitles key; a fork or a CI build has none.
-                if (OnlineSubtitles.available) onlineSubtitlesSection(onDialog = { onlineDialog = it })
+                // Not in the demo: its pages make no request but the sample clips' (privacy page).
+                if (OnlineSubtitles.available && demo == null) onlineSubtitlesSection(onDialog = { onlineDialog = it })
             }
 
             SettingsPage.Library -> {

@@ -237,4 +237,19 @@ class DemoDownloadsTest {
         assertTrue(DemoDownloads.state.value["sintel"] is DemoDownload.Failed)
         assertTrue(DemoDownloads.state.value["big-buck-bunny"] is DemoDownload.Failed)
     }
+
+    @Test
+    fun `the done notice outlives the service that ends right after the last clip`() {
+        val manager = context.getSystemService(android.app.NotificationManager::class.java)
+        manager.createNotificationChannel(android.app.NotificationChannel("t", "t", android.app.NotificationManager.IMPORTANCE_LOW))
+        val done = android.app.Notification.Builder(context, "t").setSmallIcon(android.R.drawable.stat_sys_download_done).setContentTitle("Sintel").build()
+        manager.notify(DemoDownloadService.DONE_ID, done)
+        manager.notify(DemoDownloadService.NOTIFICATION_ID, done)
+
+        org.robolectric.Robolectric.buildService(DemoDownloadService::class.java).create().destroy()
+
+        assertEquals(1, org.robolectric.Shadows.shadowOf(manager).allNotifications.size)
+        assertNotNull(org.robolectric.Shadows.shadowOf(manager).getNotification(null, DemoDownloadService.DONE_ID))
+        assertNull(org.robolectric.Shadows.shadowOf(manager).getNotification(null, DemoDownloadService.NOTIFICATION_ID))
+    }
 }

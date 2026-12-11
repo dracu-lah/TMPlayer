@@ -76,6 +76,14 @@ class DemoLibraryTest {
     }
 
     @Test
+    fun `the player starts Sintel where its page says Resume and the other clips at 0`() {
+        val item = library.byChat.getValue(DemoClips.CHAT_ID).first { it.messageId == DemoClips.sintel.messageId }
+        assertEquals(library.point(item)!!.positionMs, DemoLibrary.startMs(DemoClips.sintel))
+        assertEquals(0L, DemoLibrary.startMs(DemoClips.bigBuckBunny))
+        assertEquals(0L, DemoLibrary.startMs(DemoClips.tearsOfSteel))
+    }
+
+    @Test
     fun `item ids are unique and every chat that has videos is listed`() {
         val ids = library.all.map { it.chatId to it.messageId }
         assertEquals(ids.size, ids.toSet().size)

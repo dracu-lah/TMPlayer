@@ -231,7 +231,7 @@ open class DemoPlayerActivity : FragmentActivity(), TrackPickerHost {
         showLoading()
         val player = createPlayer(source)
         player.addListener(listener)
-        player.setMediaItem(mediaItem(source))
+        player.setMediaItem(mediaItem(source), DemoLibrary.startMs(clip))
         player.prepare()
         player.playWhenReady = true
         playing = player

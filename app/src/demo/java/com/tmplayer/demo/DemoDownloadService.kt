@@ -124,10 +124,9 @@ class DemoDownloadService : Service() {
     override fun onDestroy() {
         // Left, timed out or taken down: no fetch goes on without a service to show it.
         DemoDownloads.abort()
-        runCatching {
-            manager().cancel(NOTIFICATION_ID)
-            manager().cancel(DONE_ID)
-        }
+        // The done notification is not cancelled here: this service ends right after the last clip
+        // saved, and the notice is for the person to see. DemoDownloads.clear cancels it on leaving.
+        runCatching { manager().cancel(NOTIFICATION_ID) }
         main.removeCallbacksAndMessages(null)
         super.onDestroy()
     }

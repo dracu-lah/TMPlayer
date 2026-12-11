@@ -119,6 +119,9 @@ class DemoLibrary(private val pictures: PromoCatalog.Pictures) {
 
         private const val SINTEL_AT_MS = 18_000L
 
+        /** Where the player starts [clip]: Sintel at the place its page and Continue watching say, the rest at 0. */
+        fun startMs(clip: DemoClip): Long = if (clip.slug == DemoClips.sintel.slug) SINTEL_AT_MS else 0L
+
         /**
          * The fixture's file names to the ones the demo shows: what a person calls their own
          * videos. No year, resolution, codec or release tag, and no real title.
