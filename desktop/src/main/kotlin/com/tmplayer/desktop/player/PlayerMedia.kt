@@ -396,11 +396,12 @@ class TelegramPlayerMedia(
         var name = SplitPieces.baseOf(playable.first().fileName.ifBlank { item.fileName })
         var played: StreamBytes = bytes
         if (com.tmplayer.data.Archives.opensAsContainer(name)) {
-            // The zip's directory is in its last piece (a RAR's headers are read from its first on):
-            // a missing piece means it cannot be read.
-            if (notice != null) throw IOException(notice)
+            // A ZIP's directory is in its last piece: a missing piece means it cannot be read. A RAR
+            // set's volumes each carry their own headers, so its video plays up to the first one missing.
+            val volumes = com.tmplayer.data.ArchiveWindows.isRarVolume(playable.first().fileName)
+            if (notice != null && !volumes) throw IOException(notice)
             val (window, inner) = try {
-                zipWindow(bytes)
+                archiveWindows(bytes, if (volumes) sources.map { it.size } else null)
             } catch (e: IOException) {
                 bytes.close()
                 throw e
@@ -420,20 +421,27 @@ class TelegramPlayerMedia(
     }
 
     /**
-     * Reads the ZIP's directory from the end of [bytes] and finds the stored video in it: the bytes
-     * seen through a window of that video, and its name. Throws an IOException with the reason when
-     * the archive cannot be read, holds no video, or its video is compressed or locked and so cannot stream.
+     * Reads the archive's headers through [bytes] and finds the stored video in it
+     * ([com.tmplayer.data.ArchiveWindows]): the bytes seen through its windows, one for a ZIP or a
+     * RAR, one a volume for a RAR set ([volumeSizes]), and its name. Throws an IOException with the
+     * reason when the archive cannot be read, holds no video, or its video is compressed or locked
+     * and so cannot stream. A RAR set short of a volume plays up to it, and its notice says so.
      */
-    private suspend fun zipWindow(bytes: StreamBytes): Pair<StreamBytes, String> {
+    private suspend fun archiveWindows(bytes: StreamBytes, volumeSizes: List<Long>?): Pair<StreamBytes, String> {
         val archive = object : com.tmplayer.data.ZipSource {
             override val size: Long = bytes.size
             override suspend fun read(offset: Long, length: Int): ByteArray? = bytes.readRange(offset, length)
         }
-        val verdict = com.tmplayer.data.ZipArchive.inspect(archive)
-        val video = verdict.entry?.takeIf { verdict.kind == com.tmplayer.data.ZipVerdict.Kind.Playable }
-            ?: throw IOException(verdict.reason.orEmpty())
-        val start = com.tmplayer.data.ZipArchive.dataOffset(archive, video) ?: throw IOException(L.playerZipUnreadable)
-        return WindowedBytes(bytes, start, video.uncompressedSize) to video.name.substringAfterLast('/')
+        return when (val opened = com.tmplayer.data.ArchiveWindows.open(archive, volumeSizes)) {
+            is com.tmplayer.data.ArchiveWindows.Opened.Refused -> throw IOException(opened.reason)
+            is com.tmplayer.data.ArchiveWindows.Opened.Plays -> {
+                if (joinedNotice == null && opened.notice != null) {
+                    joinedNotice = opened.notice
+                    joinedIncomplete = true
+                }
+                WindowedBytes(bytes, opened.windows) to opened.name
+            }
+        }
     }
 
     /** What [LowStorageStreams] gave each streamed piece, taken back once the bytes are closed. */

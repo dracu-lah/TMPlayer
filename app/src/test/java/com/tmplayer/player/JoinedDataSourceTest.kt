@@ -113,8 +113,30 @@ class JoinedDataSourceTest {
         source.close()
     }
 
-    private fun windowed(start: Long, length: Long) =
-        joinedUri(uris.mapIndexed { i, uri -> uri to cuts[i].count().toLong() }, start to length)
+    private fun windowed(vararg windows: Pair<Long, Long>) =
+        joinedUri(uris.mapIndexed { i, uri -> uri to cuts[i].count().toLong() }, windows.map { (start, length) -> com.tmplayer.data.ArchiveSlice(start, length) })
+
+    private fun windowed(start: Long, length: Long) = windowed(start to length)
+
+    @Test
+    fun `windows one a volume show a RAR set's video end to end, seeks included`() {
+        // Each piece a volume: its part of the video sits after headers and before an end block.
+        val parts = listOf(10L to 80L, 105L to 90L, 207L to 30L)
+        val video = parts.fold(ByteArray(0)) { out, (start, length) -> out + whole.copyOfRange(start.toInt(), (start + length).toInt()) }
+        val uri = windowed(*parts.toTypedArray())
+        val source = source()
+        assertEquals(200L, source.open(DataSpec(uri)))
+        assertArrayEquals(video, readAll(source))
+        source.close()
+        // A seek lands in the second window, and reading runs on into the third.
+        assertEquals(130L, source.open(DataSpec.Builder().setUri(uri).setPosition(70).build()))
+        assertArrayEquals(video.copyOfRange(70, 200), readAll(source))
+        source.close()
+        // A bounded read across a window's end.
+        assertEquals(20L, source.open(DataSpec.Builder().setUri(uri).setPosition(160).setLength(20).build()))
+        assertArrayEquals(video.copyOfRange(160, 180), readAll(source))
+        source.close()
+    }
 
     @Test
     fun `a window shows the bytes inside it as the whole file, across a seam`() {

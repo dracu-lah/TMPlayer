@@ -118,39 +118,50 @@ class LocalFileBytes(private val file: java.io.File) : StreamBytes {
 }
 
 /**
- * A slice of [inner] shown as the whole file: a stored video inside a ZIP ([com.tmplayer.data.ZipArchive]),
- * whose bytes start [start] bytes into the archive and run [length] bytes, so mpv meets the video's
- * own bytes and seeks within them. Positions are the slice's; the archive's are [start] more.
+ * Slices of [inner] shown end to end as the whole file: a stored video inside a ZIP or a RAR (one
+ * window), or inside a RAR set's volumes joined (one window a volume, [com.tmplayer.data.ArchiveWindows]),
+ * so mpv meets the video's own bytes and seeks within them. Positions are the file shown's; each
+ * maps to its window's start in the archive plus the way into that window.
  */
 class WindowedBytes(
     private val inner: StreamBytes,
-    private val start: Long,
-    private val length: Long,
+    windows: List<com.tmplayer.data.ArchiveSlice>,
 ) : StreamBytes {
 
+    constructor(inner: StreamBytes, start: Long, length: Long) : this(inner, listOf(com.tmplayer.data.ArchiveSlice(start, length)))
+
+    private val starts = windows.map { it.start }
+    private val map = PieceMap(windows.map { it.length })
+
     init {
-        require(start >= 0 && length >= 0 && start + length <= inner.size) { "Window outside the archive" }
+        require(windows.isNotEmpty() && windows.all { it.start >= 0 && it.length >= 0 && it.length <= inner.size - it.start }) { "Window outside the archive" }
     }
 
-    override val size: Long get() = length
+    override val size: Long get() = map.total
+
+    /** Where [position] is in [inner], and how many bytes of its window are left from there, or null past the end. */
+    private fun place(position: Long): Pair<Long, Long>? {
+        val spot = map.locate(position) ?: return null
+        return (starts[spot.index] + spot.offset) to (map.sizes[spot.index] - spot.offset)
+    }
 
     override fun cachedAvailable(position: Long): Long? {
-        if (position < 0 || position >= length) return null
-        return inner.cachedAvailable(start + position)?.let { minOf(it, length - position) }
+        val (at, left) = place(position) ?: return null
+        return inner.cachedAvailable(at)?.let { minOf(it, left) }
     }
 
     override suspend fun awaitBytesAt(position: Long): Long {
-        if (position < 0 || position >= length) throw IOException("Read past the end at $position")
-        return minOf(inner.awaitBytesAt(start + position), length - position)
+        val (at, left) = place(position) ?: throw IOException("Read past the end at $position")
+        return minOf(inner.awaitBytesAt(at), left)
     }
 
     override fun read(position: Long, buffer: ByteArray, offset: Int, length: Int): Int {
-        if (position < 0 || position >= this.length) return -1
-        return inner.read(start + position, buffer, offset, minOf(length.toLong(), this.length - position).toInt())
+        val (at, left) = place(position) ?: return -1
+        return inner.read(at, buffer, offset, minOf(length.toLong(), left).toInt())
     }
 
     override suspend fun askAgain(position: Long) {
-        if (position in 0 until length) inner.askAgain(start + position)
+        place(position)?.let { (at, _) -> inner.askAgain(at) }
     }
 
     override fun close() = inner.close()

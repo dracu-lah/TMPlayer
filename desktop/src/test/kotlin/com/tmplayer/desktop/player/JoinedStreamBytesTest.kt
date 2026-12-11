@@ -66,6 +66,20 @@ class JoinedStreamBytesTest {
     }
 
     @Test
+    fun `windows one a volume show a RAR set's video end to end, past each volume's headers`() {
+        // Each piece a volume: its part of the video sits after headers and before an end block.
+        val parts = listOf(100L to PIECE - 300L, PIECE + 50L to PIECE - 120L, PIECE * 2L + 40L to LAST - 60L)
+        val video = parts.fold(ByteArray(0)) { out, (start, length) -> out + whole.copyOfRange(start.toInt(), (start + length).toInt()) }
+        val bytes = WindowedBytes(joined(), parts.map { (start, length) -> com.tmplayer.data.ArchiveSlice(start, length) })
+        assertEquals(video.size.toLong(), bytes.size)
+        val input = StreamInput(bytes, Job())
+        assertArrayEquals(video, readAll(input, video.size))
+        assertEquals(-1, input.read(ByteArray(8), 0, 8))
+        input.close()
+        bytes.close()
+    }
+
+    @Test
     fun `a seek into a later piece opens only that piece, and leaving one closes it`() {
         val bytes = joined()
         val input = StreamInput(bytes, Job())
