@@ -14,4 +14,12 @@ object CardIds {
 
     /** The Notifications page's "notifications are off" card. Revived once they are on again. */
     const val NOTIFICATIONS_OFF = "notifications_off"
+
+    /** Permanent explanatory lines (DismissibleNote), one id each. */
+    const val NOTE_SORT_LOADED = "note_sort_loaded"
+    const val NOTE_SELF_DESTRUCT = "note_self_destruct"
+    const val NOTE_SELECTION_MIX = "note_selection_mix"
+    const val NOTE_NOT_IN_CHAT = "note_not_in_chat"
+    const val NOTE_AUTO_SAVED = "note_auto_saved"
+    const val NOTE_EPISODES_GESTURE = "note_episodes_gesture"
 }

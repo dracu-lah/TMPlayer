@@ -4,10 +4,14 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxScope
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.collectAsState
@@ -17,15 +21,18 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusDirection
+import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.unit.dp
 import com.tmplayer.data.PerfLog
 import com.tmplayer.data.SettingsStore
@@ -79,10 +86,16 @@ class CardDismissal(val shown: Boolean, val dismiss: () -> Unit)
  * [CardDismissal.dismiss] ran the card is gone at once and [SettingsStore.dismissCard] keeps it gone
  * across restarts. [id] is one of [com.tmplayer.data.CardIds]. A remote that was on the button is
  * moved up first, so it is not left on nothing; [onDismissed] runs after the write. A card whose
- * cause can come back calls [SettingsStore.reviveCard] when it does.
+ * cause can come back calls [SettingsStore.reviveCard] when it does. [refocus] is the direction the
+ * remote moves before the card goes (null: the caller does it).
  */
 @Composable
-fun rememberCardDismissal(id: String, settings: SettingsStore, onDismissed: () -> Unit = {}): CardDismissal {
+fun rememberCardDismissal(
+    id: String,
+    settings: SettingsStore,
+    onDismissed: () -> Unit = {},
+    refocus: FocusDirection? = FocusDirection.Up,
+): CardDismissal {
     val stored by settings.cardDismissed(id).collectAsState(initial = true)
     // Saved, so a lazy item scrolled off and back (or a rotation) stays closed before the write lands.
     var closed by rememberSaveable(id) { mutableStateOf(false) }
@@ -90,7 +103,7 @@ fun rememberCardDismissal(id: String, settings: SettingsStore, onDismissed: () -
     val focus = LocalFocusManager.current
     val after by rememberUpdatedState(onDismissed)
     return CardDismissal(shown = !stored && !closed) {
-        focus.moveFocus(FocusDirection.Up)
+        if (refocus != null) focus.moveFocus(refocus)
         closed = true
         scope.launch {
             runCatching { settings.dismissCard(id) }.onFailure { PerfLog.note("card $id: dismiss not saved: ${it.message}") }
@@ -117,5 +130,52 @@ fun DismissibleCard(
     Box(modifier.testTag(DISMISSIBLE_CARD_TAG)) {
         Box(Modifier.padding(end = CLOSE_ROOM), content = content)
         CardCloseButton(onClick = card.dismiss, modifier = Modifier.align(Alignment.TopEnd))
+    }
+}
+
+/**
+ * The store a [DismissibleNote] keeps its close in. The app's theme provides it; without one (a
+ * preview, a test) a note is closed for the visit only.
+ */
+val LocalNoteStore = staticCompositionLocalOf<SettingsStore?> { null }
+
+/**
+ * [CardDismissal] for the note [id] (one of [com.tmplayer.data.CardIds]), kept in [LocalNoteStore].
+ * A screen whose layout depends on whether a note shows (a grid's header slot and index offset)
+ * reads [CardDismissal.shown] from this and hands it to [DismissibleNote], so both agree.
+ */
+@Composable
+fun rememberNoteDismissal(id: String): CardDismissal {
+    val store = LocalNoteStore.current
+    if (store != null) return rememberCardDismissal(id, store, refocus = null)
+    var closed by remember(id) { mutableStateOf(false) }
+    return CardDismissal(shown = !closed) { closed = true }
+}
+
+/**
+ * A thin variant of [DismissibleCard]: an explanatory line with the same [CardCloseButton] at its
+ * end, gone for good once closed. The button is a normal focus target the D-pad reaches, takes no
+ * first focus of its own, and when it holds the focus as it is pressed the focus moves on first.
+ */
+@Composable
+fun DismissibleNote(
+    id: String,
+    text: String,
+    modifier: Modifier = Modifier,
+    style: TextStyle = MaterialTheme.typography.bodySmall,
+    dismissal: CardDismissal = rememberNoteDismissal(id),
+) {
+    if (!dismissal.shown) return
+    val focus = LocalFocusManager.current
+    var focused by remember { mutableStateOf(false) }
+    Row(modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+        Text(text, style = style, color = Tone.muted, modifier = Modifier.weight(1f))
+        CardCloseButton(
+            onClick = {
+                if (focused) focus.moveFocus(FocusDirection.Next)
+                dismissal.dismiss()
+            },
+            modifier = Modifier.onFocusChanged { focused = it.hasFocus },
+        )
     }
 }
