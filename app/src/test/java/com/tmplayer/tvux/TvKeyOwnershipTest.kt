@@ -397,6 +397,19 @@ class TvKeyOwnershipTest {
         assertFalse("BackHandler(enabled = tvBarHasFocus)" in browse)
     }
 
+    @Test
+    fun `bar, Back on the demo's Home leaves the demo to the sign in, only when nothing else took it (CP35)`() {
+        val shell = text("src/demo/java/com/tmplayer/demo/DemoShell.kt")
+        // The shell's own handler comes before BrowseScreen's in the composition, so the browser's
+        // Back (page to bar, another tab's bar to Home) still answers first.
+        val root = shell.substringAfter("else -> {").substringBefore("BrowseScreen(")
+        assertTrue("BackHandler {" in root)
+        assertTrue("actions.leave()" in root.substringAfter("BackHandler {"))
+        assertTrue("on another tab it goes Home first", "pick(BrowseSection.of(BrowseTab.Home))" in root)
+        val activity = text("src/demo/java/com/tmplayer/demo/DemoActivity.kt")
+        assertTrue("the activity's own fallback leaves too", "onBackPressedDispatcher.addCallback(this) { DemoSession.leave(this@DemoActivity) }" in activity)
+    }
+
     // ---- Search ----
 
     @Test

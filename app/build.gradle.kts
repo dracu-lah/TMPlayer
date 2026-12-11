@@ -455,6 +455,7 @@ android {
                 if (providers.gradleProperty("shots").orNull != "true") {
                     listOf(
                         "com/tmplayer/ui/audit/PhoneAudit*",
+                        "com/tmplayer/demo/DemoShell*Shots*",
                         "com/tmplayer/ui/browse/SearchReview*Shots*",
                         "com/tmplayer/ui/onboarding/Onboarding*Shots*",
                         "com/tmplayer/ui/settings/SupportCardsRenderTest*",
