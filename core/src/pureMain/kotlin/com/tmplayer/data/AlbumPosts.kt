@@ -7,6 +7,7 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlin.math.abs
+import kotlin.time.TimeSource
 
 /**
  * The photo of a Telegram album, as far as its videos need it: the picture and the caption. A
@@ -135,15 +136,19 @@ object AlbumPosts {
      * every album: those [memo] knows are folded as they are, and an album whose video [wantsAlbum]
      * is read, newest first, one window per album, [ALBUMS_PER_PAGE] a page and [READS_AT_ONCE] at a
      * time. A window often holds the albums posted around it too: what it says of them settles them
-     * without a read of their own. What each read said, nothing included, is kept in [memo] for
-     * [owner] (the client whose file ids these are). A read that fails leaves its album as the page
-     * showed it, to be asked again on a later page; a flood wait is waited out as [enrich] does.
+     * without a read of their own, and is remembered only when it is whole (with its picture): an
+     * album at the window's edge may have its photo just past it. What each read said of its own
+     * album, nothing included, is kept in [memo] for [owner] (the client whose file ids these are).
+     * A read that fails leaves its album as the page showed it, to be asked again on a later page; a
+     * flood wait is waited out as [enrich] does. With [maxReads] 0 nothing is read: only what [memo]
+     * knows is folded, for a list that must not cost a call (the player's next videos, a history scan).
      */
     suspend fun complete(
         items: List<MediaItem>,
         reader: AlbumReader,
         memo: AlbumMemo,
         owner: Any,
+        maxReads: Int = ALBUMS_PER_PAGE,
         wait: suspend (Long) -> Unit = { delay(it) },
     ): List<MediaItem> {
         // The newest video of each album anchors its read: albums in the order the page shows them.
@@ -158,12 +163,12 @@ object AlbumPosts {
         val wanted = MediaText.shareAlbumCaptions(items).filter(::wantsAlbum).mapTo(HashSet()) { it.chatId to it.albumId }
         val order = anchors.keys.withIndex().associate { (i, key) -> key to i }
         var reads = 0
-        while (reads < ALBUMS_PER_PAGE) {
+        while (reads < maxReads) {
             // Reads side by side are kept apart, so their windows do not cover the same posts; an
             // album passed over is read in the next round if no window settled it.
             val round = ArrayList<Map.Entry<Pair<Long, Long>, MediaItem>>()
             for (entry in anchors.entries) {
-                if (round.size >= minOf(READS_AT_ONCE, ALBUMS_PER_PAGE - reads)) break
+                if (round.size >= minOf(READS_AT_ONCE, maxReads - reads)) break
                 if (entry.key !in wanted || entry.key in settled) continue
                 val at = order[entry.key] ?: continue
                 if (round.all { abs((order[it.key] ?: 0) - at) >= SPREAD }) round += entry
@@ -184,10 +189,9 @@ object AlbumPosts {
                 memo.remember(owner, key, own)
                 for (other in anchors.keys) {
                     if (other == key || other in settled) continue
-                    // Only what the window says of an album: one at its edge may have its photo just past it.
                     val heard = said(window, other.first, other.second) ?: continue
                     settled[other] = heard
-                    memo.remember(owner, other, heard)
+                    if (heard.fileId != 0) memo.remember(owner, other, heard)
                 }
             }
         }
@@ -367,34 +371,43 @@ object AlbumPosts {
 
 /**
  * What listings learned of albums ([AlbumPosts.said]), by chat and album, so the next page, a refresh
- * and Home's rows fold an album without reading it again; an album that said nothing is kept too.
- * Bounded to [capacity] albums, the least recently used let go. The pictures are file ids of one
- * client: asked for another [owner] (a restart of TDLib, another profile), it starts empty.
+ * and Home's rows fold an album without reading it again. Bounded to [capacity] albums, the least
+ * recently used let go. An album known whole (its picture found) is kept; one that said nothing or
+ * only a caption is kept for [partialMs], since its photo may still be on its way. The pictures are
+ * file ids of one client: asked for another [owner] (a restart of TDLib, another profile), it starts
+ * empty, and what a read for the client before says is dropped.
  */
-class AlbumMemo(private val capacity: Int = AlbumPosts.MEMO_ALBUMS) {
+class AlbumMemo(
+    private val capacity: Int = AlbumPosts.MEMO_ALBUMS,
+    private val partialMs: Long = PARTIAL_MS,
+    private val now: () -> Long = run { val start = TimeSource.Monotonic.markNow(); { start.elapsedNow().inWholeMilliseconds } },
+) {
+    private class Entry(val said: AlbumPhoto?, val at: Long)
+
     private val lock = Mutex()
     private var owner: Any? = null
-    private val known = LinkedHashMap<Pair<Long, Long>, AlbumPhoto?>()
+    private val known = LinkedHashMap<Pair<Long, Long>, Entry>()
 
-    /** What is known of [keys], those never read left out; each one asked for becomes the most recent. */
+    /** What is known of [keys], those never read or gone stale left out; each one asked for becomes the most recent. */
     suspend fun recall(owner: Any, keys: Collection<Pair<Long, Long>>): Map<Pair<Long, Long>, AlbumPhoto?> = lock.withLock {
         adopt(owner)
         val out = HashMap<Pair<Long, Long>, AlbumPhoto?>()
+        val time = now()
         for (key in keys) {
-            if (!known.containsKey(key)) continue
-            val said = known.remove(key)
-            known[key] = said
-            out[key] = said
+            val entry = known.remove(key) ?: continue
+            if ((entry.said == null || entry.said.fileId == 0) && time - entry.at >= partialMs) continue
+            known[key] = entry
+            out[key] = entry.said
         }
         out
     }
 
-    /** Keeps what album [key] said ([said] null for nothing), letting the oldest go past [capacity]. */
+    /** Keeps what album [key] said ([said] null for nothing), letting the oldest go past [capacity]. Ignored for a client no longer current. */
     suspend fun remember(owner: Any, key: Pair<Long, Long>, said: AlbumPhoto?) {
         lock.withLock {
-            adopt(owner)
+            if (owner != this.owner) return@withLock
             known.remove(key)
-            known[key] = said
+            known[key] = Entry(said, now())
             val oldest = known.keys.iterator()
             while (known.size > capacity && oldest.hasNext()) {
                 oldest.next()
@@ -407,5 +420,10 @@ class AlbumMemo(private val capacity: Int = AlbumPosts.MEMO_ALBUMS) {
         if (owner == this.owner) return
         known.clear()
         this.owner = owner
+    }
+
+    companion object {
+        /** How long an album that said nothing, or no picture, is taken at its word: a post still arriving fills in. */
+        const val PARTIAL_MS = 10 * 60 * 1_000L
     }
 }

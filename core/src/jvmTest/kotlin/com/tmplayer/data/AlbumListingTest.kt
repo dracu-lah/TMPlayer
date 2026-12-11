@@ -1,5 +1,8 @@
 package com.tmplayer.data
 
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.awaitCancellation
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -190,6 +193,8 @@ class AlbumListingTest {
     @Test
     fun theMemoIsBounded() = runBlocking {
         val memo = AlbumMemo(capacity = 3)
+        // A memo keeps only the client it was last asked for.
+        memo.recall("client 1", emptyList())
         for (a in 1L..10L) memo.remember("client 1", chat to a, photo(a, a, "Title $a"))
         val known = memo.recall("client 1", (1L..10L).map { chat to it })
         assertEquals(setOf(8L, 9L, 10L), known.keys.map { it.second }.toSet())
@@ -220,5 +225,81 @@ class AlbumListingTest {
                 out.forEach { it.searchText; it.parsedName }
             }
         }
+    }
+
+    @Test
+    fun aNeighbourCutAtTheWindowsEdgeIsUsedOnThisPageButNotRemembered() = runBlocking {
+        val memo = AlbumMemo()
+        // Album 7 is whole in the window; album 8's caption is in it, its photo just past the edge.
+        val page = listOf(video(21, 7), video(31, 8, frame = 900), video(41, 9, frame = 901))
+        val reader = Reader {
+            window(
+                listOf(photo(20, 7, "Harbour Notes S01"), photo(40, 9, "Night Lantern 2022", file = 509)),
+                listOf(video(21, 7), video(30, 8, caption = "Quiet Fields 2019", frame = 902), video(31, 8, frame = 900), video(41, 9, frame = 901)),
+                7,
+            )
+        }
+        val out = AlbumPosts.complete(page, reader, memo, "client 1")
+        assertEquals("Quiet Fields 2019", out.first { it.albumId == 8L }.caption)
+        val known = memo.recall("client 1", listOf(chat to 7L, chat to 8L, chat to 9L))
+        // The anchor's own album and a whole neighbour are kept; the cut one is not.
+        assertEquals(setOf(7L, 9L), known.keys.map { it.second }.toSet())
+    }
+
+    @Test
+    fun anAlbumThatSaidNothingOrNoPictureIsAskedAgainAfterAWhile() = runBlocking {
+        var clock = 0L
+        val memo = AlbumMemo(now = { clock })
+        memo.recall("client 1", emptyList())
+        memo.remember("client 1", chat to 7L, null)
+        memo.remember("client 1", chat to 8L, photo(30, 8, "Caption only", file = 0))
+        memo.remember("client 1", chat to 9L, photo(40, 9, "Whole"))
+        val keys = listOf(chat to 7L, chat to 8L, chat to 9L)
+        clock = AlbumMemo.PARTIAL_MS - 1
+        assertEquals(3, memo.recall("client 1", keys).size)
+        clock = AlbumMemo.PARTIAL_MS + 1
+        assertEquals(setOf(9L), memo.recall("client 1", keys).keys.map { it.second }.toSet())
+    }
+
+    @Test
+    fun aReadForTheClientBeforeIsDroppedWhenTheClientChangesMidRead() = runBlocking {
+        val memo = AlbumMemo()
+        memo.recall("client 2", emptyList())
+        memo.remember("client 2", chat to 99L, photo(5, 99, "Client two's"))
+        val reader = AlbumReader { _, _ ->
+            // A profile switch while the read is out.
+            memo.recall("client 2", emptyList())
+            tyciolWindow
+        }
+        AlbumPosts.complete(listOf(video(videoId, album)), reader, memo, "client 1")
+        val known = memo.recall("client 2", listOf(chat to album))
+        assertTrue(known.isEmpty(), "client 1's read kept for client 2")
+    }
+
+    @Test
+    fun cancellingMidRoundRemembersNothingAndCancels() = runBlocking {
+        val memo = AlbumMemo()
+        val entered = CompletableDeferred<Unit>()
+        val reader = AlbumReader { _, _ ->
+            entered.complete(Unit)
+            awaitCancellation()
+        }
+        val job = launch { AlbumPosts.complete(listOf(video(videoId, album), video(1_000, 7)), reader, memo, "client 1") }
+        entered.await()
+        job.cancel()
+        job.join()
+        assertTrue(job.isCancelled)
+        assertTrue(memo.recall("client 1", listOf(chat to album, chat to 7L)).isEmpty())
+    }
+
+    @Test
+    fun withNoReadsOnlyWhatTheMemoKnowsIsFolded() = runBlocking {
+        val memo = AlbumMemo()
+        AlbumPosts.complete(listOf(video(videoId, album)), Reader { tyciolWindow }, memo, "client 1")
+        val none = Reader { error("no read expected") }
+        val known = AlbumPosts.complete(listOf(video(videoId, album)), none, memo, "client 1", maxReads = 0)
+        assertEquals(501, known.single().thumbnailFileId)
+        val unknown = listOf(video(11, 7))
+        assertEquals(unknown, AlbumPosts.complete(unknown, none, memo, "client 1", maxReads = 0))
     }
 }

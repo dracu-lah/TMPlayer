@@ -240,7 +240,9 @@ class ChatRepository(private val td: TdlClient) {
             // TDLib leaves a hole for a message it could not read: skipped, and counted as read.
             val read = found.messages.size
             val messages = found.messages.filterNotNull()
-            val items = MediaMapper.screen(messages, chatProtected).items.let(MediaMapper::shareAlbumCaptions)
+            // The window's own photos are folded by screen; an album read by a listing before is folded too, with no read.
+            val items = AlbumPosts.complete(MediaMapper.screen(messages, chatProtected).items, albumReader, albumMemo, FileIdScope.token, maxReads = 0)
+                .let(MediaMapper::shareAlbumCaptions)
             ChatHistoryPage(items, read, messages.minOfOrNull { it.id } ?: 0L, messages.mapNotNull(MediaMapper::albumPhotoOf))
         }
 
@@ -282,7 +284,8 @@ class ChatRepository(private val td: TdlClient) {
                     ).value().messages.toList()
                 }
             }.awaitAll()
-            val items = MediaMapper.screen(answers.flatten(), chatProtected).items
+            // Named as the grid names them where a listing read their album before; no read of its own.
+            val items = AlbumPosts.complete(MediaMapper.screen(answers.flatten(), chatProtected).items, albumReader, albumMemo, FileIdScope.token, maxReads = 0)
             // Each search that still has posts on this side ends where it stopped; the page after
             // starts where the first of them did, so none is passed over.
             val edges = answers.mapNotNull { messages ->
