@@ -185,4 +185,13 @@ class DetailActionsTest {
         assertFalse(DetailAction.AddToList in DetailActions.of(DetailContext(canBeSaved = true)))
         assertFalse(DetailActions.keepsACopy(DetailAction.AddToList))
     }
+
+    @Test
+    fun `Report is last, only where the platform reports, and in a restricted chat too`() {
+        assertFalse(DetailAction.Report in DetailActions.of(phoneGrid))
+        val actions = DetailActions.of(phoneGrid.copy(canReport = true, canCorrect = true))
+        assertEquals(DetailAction.Report, actions.last())
+        assertEquals(listOf(Play, MarkWatched, DetailAction.Report), DetailActions.of(phoneGrid.copy(canBeSaved = false, canReport = true)))
+        assertFalse(DetailActions.keepsACopy(DetailAction.Report))
+    }
 }

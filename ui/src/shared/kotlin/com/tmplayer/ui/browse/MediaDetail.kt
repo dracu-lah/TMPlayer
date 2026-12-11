@@ -203,6 +203,7 @@ fun detailRow(
         DetailAction.FixVideo -> DetailRow(action, s.fixTitle, TmIcons.Edit, s.fixDetail, onSelect = onSelect)
         DetailAction.CommentVideos -> DetailRow(action, s.detailCommentsVideos, TmIcons.Chats, onSelect = onSelect)
         DetailAction.ExportCopy -> DetailRow(action, s.keepExportGallery, TmIcons.Image, s.keepExportGalleryDetail, onSelect = onSelect)
+        DetailAction.Report -> DetailRow(action, s.reportLabel, TmIcons.Warning, s.reportVideoDetail, onSelect = onSelect)
     }
 }
 

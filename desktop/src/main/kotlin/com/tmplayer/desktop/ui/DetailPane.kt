@@ -380,7 +380,8 @@ private fun DetailPane(state: ShellState, request: DetailRequest) {
                 val apart = action == DetailAction.SplitCopy
                 outlives.launch { val _ = runCatching { state.settings.correct(listOf(item)) { it.copy(separate = apart) } } }
             }
-            DetailAction.FixVideo, DetailAction.CommentVideos -> Unit
+            // The desktop never sets canReport: reporting is the Android app's (CP35 DM14).
+            DetailAction.FixVideo, DetailAction.CommentVideos, DetailAction.Report -> Unit
             DetailAction.ExportCopy -> outlives.launch {
                 val file = record?.localPath?.let(::File)?.takeIf { it.isFile }
                 if (file == null) {

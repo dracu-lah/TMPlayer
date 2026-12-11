@@ -77,6 +77,9 @@ enum class DetailAction {
 
     /** Copies the finished download out: the phone's gallery, or a folder on the desktop (CP82). */
     ExportCopy,
+
+    /** Reports the video's message to Telegram's moderators, with Telegram's own reasons (CP35 DM14). */
+    Report,
 }
 
 /** Everything [DetailActions.of] needs to know about the video and where the panel was opened. */
@@ -132,6 +135,8 @@ data class DetailContext(
     val canStreamElsewhere: Boolean = false,
     /** The build has a title inbox and the file has a name worth sending ([TitleReports.canReport]): "Fix this video" offers its report. */
     val canReportTitle: Boolean = false,
+    /** The platform can report the video's message to Telegram ([DetailAction.Report]): Android, for a message of a chat. */
+    val canReport: Boolean = false,
 )
 
 object DetailActions {
@@ -191,6 +196,8 @@ object DetailActions {
             // found nothing: the sheet says plainly when they are off.
             add(DetailAction.FixVideo)
         }
+        // At the very end: rarely wanted, and never the line a remote lands on by habit.
+        if (context.canReport) add(DetailAction.Report)
     }
 
     /** True for every action that makes or hands over a copy, which a restricted chat never gets. */

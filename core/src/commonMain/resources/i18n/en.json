@@ -3093,6 +3093,24 @@
     "use": "Use",
     "username": "Username (optional)"
   },
+  "report": {
+    "chat_detail": "Tell Telegram's moderators about this chat",
+    "comment": "What is wrong",
+    "comment_message": "Telegram asks for a few words about it.",
+    "comment_optional": "Telegram asks for a few words about it. You can also send it without.",
+    "comment_title": "Add a comment",
+    "demo": "Reporting needs a Telegram account, so it is not available in the demo.",
+    "failed": "The report did not reach Telegram: {reason}",
+    "label": "Report to Telegram",
+    "loading": "Asking Telegram for the reasons",
+    "needs_video": "Telegram wants to see a video from this chat. Open a video's details, then choose Report to Telegram.",
+    "not_reportable": "Telegram takes no reports for this chat.",
+    "note": "Choose a reason. Telegram's moderators decide what happens next.",
+    "send": "Send report",
+    "sending": "Sending the report",
+    "sent": "Report sent to Telegram. Its moderators decide what happens next.",
+    "video_detail": "Tell Telegram's moderators about this video"
+  },
   "search": {
     "all_chats": "Search all chats",
     "and_more": "{count, plural, one {and # more} other {and # more}}",

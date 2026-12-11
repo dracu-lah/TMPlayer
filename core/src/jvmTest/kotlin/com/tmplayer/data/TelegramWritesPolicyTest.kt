@@ -19,7 +19,8 @@ import java.io.File
  *
  * Allowed: the sync file in Saved Messages (ResumeSync), the settings backup file
  * (SavedMessagesBackup), the one private channel "Create it for me" makes (SyncDestinations, HX87),
- * sponsored message view, click and report signals, Active sessions
+ * sponsored message view, click and report signals, a report of a chat or a video to Telegram's
+ * moderators (ChatReports, CP35 DM14, from the viewer's Report press; filed once they pick a reason), Active sessions
  * (AccountSessions, always behind a confirm), open and close of the chat on screen, and sign out.
  */
 class TelegramWritesPolicyTest {
@@ -241,6 +242,10 @@ class TelegramWritesPolicyTest {
             "data/SyncDestinations.kt" to setOf("createNewSupergroupChat"),
             // Sponsored message signals Telegram's terms ask for.
             "data/SponsoredMessageRepository.kt" to setOf("viewMessages", "clickChatSponsoredMessage", "reportChatSponsoredMessage"),
+            // CP35 DM14, Google Play's rule for apps that show other people's content: a report of a chat
+            // or a video, from the viewer's Report press. The first call only fetches Telegram's reasons;
+            // the report is filed once the viewer picks one.
+            "data/ChatReports.kt" to setOf("reportChat"),
             // Active sessions, always behind a confirm that names the device.
             "data/AccountSessions.kt" to setOf("terminateSession"),
             // Telling TDLib which chat is on screen (no read marks), and sign out.
