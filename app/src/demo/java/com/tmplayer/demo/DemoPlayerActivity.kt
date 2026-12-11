@@ -231,7 +231,7 @@ open class DemoPlayerActivity : FragmentActivity(), TrackPickerHost {
         showLoading()
         val player = createPlayer(source)
         player.addListener(listener)
-        player.setMediaItem(mediaItem(source), DemoLibrary.startMs(clip))
+        player.setMediaItem(mediaItem(source), DemoLibrary.startMs(clip, intent.getBooleanExtra(EXTRA_FROM_START, false)))
         player.prepare()
         player.playWhenReady = true
         playing = player
@@ -712,6 +712,7 @@ open class DemoPlayerActivity : FragmentActivity(), TrackPickerHost {
     companion object {
         private const val TAG = "tm-demo"
         private const val EXTRA_SLUG = "com.tmplayer.demo.SLUG"
+        private const val EXTRA_FROM_START = "com.tmplayer.demo.FROM_START"
         private const val PIP_CLOSE_GRACE_MS = 1_500L
         private const val PIP_MIN_RATIO = 1f / 2.39f
         private const val PIP_MAX_RATIO = 2.39f
@@ -720,7 +721,7 @@ open class DemoPlayerActivity : FragmentActivity(), TrackPickerHost {
         private val PHONE_ENTRIES = setOf(PhoneMenuEntry.PictureInPicture, PhoneMenuEntry.PictureShape, PhoneMenuEntry.Speed, PhoneMenuEntry.PlaybackDetails)
         private val TV_ENTRIES = setOf(PlayerMenuEntry.Speed, PlayerMenuEntry.PictureShape, PlayerMenuEntry.StartOver, PlayerMenuEntry.PlaybackDetails)
 
-        fun intent(context: Context, clip: DemoClip): Intent =
-            Intent(context, DemoPlayerActivity::class.java).putExtra(EXTRA_SLUG, clip.slug)
+        fun intent(context: Context, clip: DemoClip, fromStart: Boolean = false): Intent =
+            Intent(context, DemoPlayerActivity::class.java).putExtra(EXTRA_SLUG, clip.slug).putExtra(EXTRA_FROM_START, fromStart)
     }
 }

@@ -13,6 +13,8 @@ class DemoDetailDownloads(
     val state: (MediaItem) -> State?,
     /** Stops [item]'s download. */
     val cancel: (MediaItem) -> Unit,
+    /** The page's Restart was pressed for [item]: its next play starts at 0, not at the Resume point. */
+    val startOver: (MediaItem) -> Unit = {},
 ) {
     sealed interface State {
         /** Waiting or coming down, [fraction] of it (0 to 1). */

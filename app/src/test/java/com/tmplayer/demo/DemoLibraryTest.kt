@@ -84,6 +84,12 @@ class DemoLibraryTest {
     }
 
     @Test
+    fun `Restart and Play from start begin every clip at 0, Sintel included`() {
+        for (clip in DemoClips.all) assertEquals(clip.slug, 0L, DemoLibrary.startMs(clip, fromStart = true))
+        assertEquals(18_000L, DemoLibrary.startMs(DemoClips.sintel, fromStart = false))
+    }
+
+    @Test
     fun `item ids are unique and every chat that has videos is listed`() {
         val ids = library.all.map { it.chatId to it.messageId }
         assertEquals(ids.size, ids.toSet().size)

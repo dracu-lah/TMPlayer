@@ -39,6 +39,8 @@ import com.tmplayer.ui.settings.SettingsScreen
 /** What the demo's screens ask of their activity: the player, the download service, leaving. */
 internal class DemoActions(
     val play: (DemoClip) -> Unit,
+    /** Restart and Play from start: the clip from 0, not from the Resume point. */
+    val playFromStart: (DemoClip) -> Unit = play,
     val download: (DemoClip) -> Unit,
     val leave: () -> Unit,
 )
@@ -90,7 +92,10 @@ internal fun DemoShell(
     val chats = demoChats(chatList, pictures)
     val titleOf: (Long) -> String = { id -> chatList.firstOrNull { it.id == id }?.title.orEmpty() }
     val watch = remember(library) { SeriesWatch(point = library::point, finished = library::isFinished) }
-    val play: (MediaItem) -> Unit = { item -> library.clipFor(item)?.let(actions.play) ?: showBrowseOnlyNote(context) }
+    // The page's Restart marks the clip, then its play follows: that one starts at 0.
+    val restarted = remember { mutableSetOf<String>() }
+    val playClip: (DemoClip) -> Unit = { clip -> if (restarted.remove(clip.slug)) actions.playFromStart(clip) else actions.play(clip) }
+    val play: (MediaItem) -> Unit = { item -> library.clipFor(item)?.let(playClip) ?: showBrowseOnlyNote(context) }
     val playAt: (Long, Long) -> Unit = { chatId, messageId -> DemoClips.find(chatId, messageId)?.let(actions.play) ?: showBrowseOnlyNote(context) }
     val download: (MediaItem) -> Unit = { item -> library.clipFor(item)?.let(actions.download) ?: showBrowseOnlyNote(context) }
     val home = { screen = DemoScreen.HOME }
@@ -109,6 +114,7 @@ internal fun DemoShell(
                 }
             },
             cancel = { item -> library.clipFor(item)?.let { DemoDownloads.cancel(context, it.slug) } },
+            startOver = { item -> library.clipFor(item)?.let { restarted += it.slug } },
         )
     }
     CompositionLocalProvider(LocalDemoDownloads provides downloadView) {
@@ -209,6 +215,7 @@ internal fun DemoShell(
                     onRefresh = {},
                     onOpenChat = { screen = DemoScreen.chat(it.id) },
                     onResumeMedia = { playAt(it.chatId, it.messageId) },
+                    onRestartMedia = { rec -> DemoClips.find(rec.chatId, rec.messageId)?.let(actions.playFromStart) ?: showBrowseOnlyNote(context) },
                     onOpenWatchLater = { playAt(it.chatId, it.messageId) },
                     onOpenWatched = { playAt(it.chatId, it.messageId) },
                     onOpenSettings = { screen = DemoScreen.SETTINGS },

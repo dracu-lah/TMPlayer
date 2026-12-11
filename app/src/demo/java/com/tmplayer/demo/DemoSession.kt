@@ -60,6 +60,14 @@ object DemoSession : DemoEntry {
         }
     }
 
+    override fun bringBack(activity: Activity): Boolean {
+        if (!on.value) return false
+        // DemoActivity is singleTask in its own task: this brings that task up with the screen it
+        // had (the intent only delivers to it), or opens it again when the system dropped it.
+        activity.startActivity(DemoActivity.intent(activity))
+        return true
+    }
+
     /**
      * Opens the sandbox with this device's settings (no account's) and background audio on, so
      * the media playback service is one press away. True once the demo is open, also when it

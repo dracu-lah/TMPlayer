@@ -96,6 +96,7 @@ class DemoActivity : ComponentActivity() {
         val library = DemoLibrary(pictures)
         val actions = DemoActions(
             play = { clip -> startActivity(DemoPlayerActivity.intent(this, clip)) },
+            playFromStart = { clip -> startActivity(DemoPlayerActivity.intent(this, clip, fromStart = true)) },
             download = ::download,
             leave = { DemoSession.leave(this) },
         )

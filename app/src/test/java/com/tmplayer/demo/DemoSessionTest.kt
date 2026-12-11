@@ -67,6 +67,25 @@ class DemoSessionTest {
     }
 
     @Test
+    fun `a launcher tap on the sign in brings an open demo back, and does nothing when none is open`() = runBlocking {
+        val signIn = Robolectric.buildActivity(ComponentActivity::class.java).setup().get()
+        val shadow = shadowOf(signIn)
+
+        assertFalse(DemoSession.bringBack(signIn))
+        assertNull("no demo, nothing started", shadow.nextStartedActivity)
+
+        DemoSession.enter(context)
+        assertTrue(DemoSession.bringBack(signIn))
+        val started = shadow.nextStartedActivity
+        assertEquals(DemoActivity::class.java.name, started.component?.className)
+        assertTrue("the demo stays open", DemoSession.active.value)
+        assertFalse("the sign in was not touched", signIn.isFinishing)
+
+        DemoSession.leave(signIn)
+        assertFalse(DemoSession.bringBack(Robolectric.buildActivity(ComponentActivity::class.java).setup().get()))
+    }
+
+    @Test
     fun `leaving stops the services, puts the metadata back, deletes the folder and closes the screens`() = runBlocking {
         val before = metadata()
         OnlineMetadata.current = before

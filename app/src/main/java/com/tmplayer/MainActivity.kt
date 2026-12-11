@@ -542,6 +542,8 @@ class MainActivity : FragmentActivity() {
         com.tmplayer.data.Store.billing.attach(this)
         // Back from the player (or never left): no press of Play is still on its way.
         com.tmplayer.ui.components.PlayPress.end()
+        // A tap on the launcher icon while the reviewer demo is open: the demo, not this sign in.
+        com.tmplayer.data.Store.demo?.bringBack(this)
         lifecycleScope.launch {
             val store = SettingsStore(this@MainActivity)
             val _ = runCatching { AppLocales.adopt(this@MainActivity, store.language.first())?.let { store.setLanguage(it) } }

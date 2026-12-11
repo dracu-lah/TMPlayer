@@ -12,11 +12,14 @@ import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.hasClickAction
 import androidx.compose.ui.test.hasContentDescription
+import androidx.compose.ui.test.onFirst
+import com.tmplayer.data.WatchPoint
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.requestFocus
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.text.TextLayoutResult
 import androidx.test.core.app.ApplicationProvider
 import com.tmplayer.data.DataSandbox
@@ -104,6 +107,32 @@ class DemoUiFixesTest {
         page(DemoDetailDownloads.State.Coming(0.4f))
         assertTrue(rule.onAllNodes(hasText(L.gridCancelRunning)).fetchSemanticsNodes().isNotEmpty())
         assertTrue(rule.onAllNodes(hasText(L.downloadsDownloaded)).fetchSemanticsNodes().isEmpty())
+    }
+
+    @Test
+    fun `Start over on a clip's page marks it to start at 0 and then plays, and Resume does not`() {
+        assertTrue(runBlocking { DemoSession.enter(ApplicationProvider.getApplicationContext()) })
+        val item = DemoLibrary(DemoPictures.reader(rule.activity)).byChat.getValue(DemoClips.CHAT_ID).first { it.messageId == DemoClips.sintel.messageId }
+        val restarted = mutableListOf<Long>()
+        var played = 0
+        rule.setContent {
+            TMPlayerTheme {
+                CompositionLocalProvider(LocalDemoDownloads provides DemoDetailDownloads(state = { null }, cancel = {}, startOver = { restarted += it.messageId })) {
+                    Box(Modifier.fillMaxSize().background(Tone.background)) {
+                        MediaDetailOpened(item = item, chatTitle = "", watched = WatchPoint(18_000L, 60_000L), finished = false, onPlay = { played++ }, onSetWatched = {}, onDownload = {}, onDismiss = {})
+                    }
+                }
+            }
+        }
+        repeat(30) { Thread.sleep(100); rule.waitForIdle(); rule.mainClock.advanceTimeBy(100) }
+        rule.onAllNodes(hasText(L.detailResumeAt("0:18"))).onFirst().performClick()
+        rule.waitForIdle()
+        assertEquals(1, played)
+        assertTrue("Resume is not a restart", restarted.isEmpty())
+        rule.onAllNodes(hasText(L.detailStartOver)).onFirst().performSemanticsAction(SemanticsActions.OnClick)
+        repeat(20) { Thread.sleep(100); rule.waitForIdle(); rule.mainClock.advanceTimeBy(100) }
+        assertEquals(listOf(DemoClips.sintel.messageId), restarted)
+        assertEquals(2, played)
     }
 
     @Test

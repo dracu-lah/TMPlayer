@@ -3,7 +3,9 @@ package com.tmplayer
 import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
+import android.content.pm.ActivityInfo
 import android.content.pm.PackageManager
+import org.junit.Assert.assertNotEquals
 import android.content.pm.ServiceInfo
 import androidx.test.core.app.ApplicationProvider
 import com.tmplayer.data.DownloadRelocationService
@@ -363,6 +365,11 @@ class ManifestCrashGuardsTest {
             assertFalse(type.name, pm.getActivityInfo(ComponentName(context, type), 0).exported)
         }
         assertEquals(R.style.Theme_TMPlayer_Player, pm.getActivityInfo(ComponentName(context, com.tmplayer.demo.DemoPlayerActivity::class.java), 0).theme)
+        // Its own task and singleTask, so a tap on the launcher icon (MainActivity is singleTask) cannot clear it.
+        val demo = pm.getActivityInfo(ComponentName(context, com.tmplayer.demo.DemoActivity::class.java), 0)
+        val main = pm.getActivityInfo(ComponentName(context, com.tmplayer.MainActivity::class.java), 0)
+        assertEquals(ActivityInfo.LAUNCH_SINGLE_TASK, demo.launchMode)
+        assertNotEquals(main.taskAffinity, demo.taskAffinity)
         val service = pm.getServiceInfo(ComponentName(context, com.tmplayer.demo.DemoDownloadService::class.java), 0)
         assertFalse(service.exported)
         assertEquals(ServiceInfo.FOREGROUND_SERVICE_TYPE_DATA_SYNC, service.foregroundServiceType)

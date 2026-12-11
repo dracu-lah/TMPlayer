@@ -9,9 +9,16 @@
 
     <application>
 
-        <!-- The demo's screens, on the app theme. Started by the sign in screen's "Try a demo". -->
+        <!--
+          The demo's screens, on the app theme. Started by the sign in screen's "Try a demo".
+          Its own task (affinity) and singleTask: a tap on the launcher icon brings MainActivity's
+          task forward, and singleTask there would clear the demo above it. MainActivity then sends
+          the person back here (DemoEntry.bringBack), which delivers to this one screen unchanged.
+        -->
         <activity
             android:name="com.tmplayer.demo.DemoActivity"
+            android:launchMode="singleTask"
+            android:taskAffinity="${applicationId}.demo"
             android:configChanges="locale|layoutDirection|screenSize|smallestScreenSize|screenLayout|orientation"
             android:exported="false"
             android:windowSoftInputMode="adjustResize" />

@@ -348,6 +348,7 @@ internal fun MediaDetailOpened(
             // The saved position goes first, so the player opening a moment later finds nothing
             // to resume from.
             DetailAction.StartOver -> { {
+                demoDownloads?.startOver?.invoke(item)
                 scope.launch {
                     val _ = runCatching { settings.clearResumePosition(item.chatId, item.messageId, item) }
                     if (asMenu) onDismiss()
