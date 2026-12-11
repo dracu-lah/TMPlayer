@@ -5,12 +5,20 @@ import android.os.Build
 import android.util.Log
 import androidx.datastore.core.DataStore
 import androidx.datastore.preferences.core.Preferences
+import androidx.datastore.preferences.core.emptyPreferences
 import com.tmplayer.BuildConfig
 import com.tmplayer.platform.CacheDirRename
 import com.tmplayer.platform.Credentials
 import com.tmplayer.platform.DeviceInfo
 import com.tmplayer.platform.LogSink
 import com.tmplayer.platform.Paths
+import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.flatMapLatest
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import java.io.File
 
 // The Android answers to what `:core` asks of the platform it runs on. Each is the value the app
@@ -123,8 +131,11 @@ private object SettingsFile {
     }
 }
 
-/** Every screen builds its own [SettingsStore] from a context; they all share [SettingsFile]. */
-fun SettingsStore(context: Context): SettingsStore = SettingsStore(SettingsFile.get(context))
+/**
+ * Every screen builds its own [SettingsStore] from a context; they all share [SettingsFile], or
+ * the demo's copy while [DataSandbox] is open.
+ */
+fun SettingsStore(context: Context): SettingsStore = SettingsStore(DataSandbox.route(SettingsFile.get(context)) { it.settings })
 
 /**
  * The watched list's own DataStore, opened once per process for the reason [SettingsFile] is:
@@ -143,7 +154,7 @@ private object WatchedFile {
 }
 
 /** Every screen builds its own [WatchedStore] from a context; they all share [WatchedFile]. */
-fun WatchedStore(context: Context): WatchedStore = WatchedStore(WatchedFile.get(context))
+fun WatchedStore(context: Context): WatchedStore = WatchedStore(DataSandbox.route(WatchedFile.get(context)) { it.watched })
 
 /** Watch later, which lives in [WatchedFile] beside the Watched list (see [WatchedStore.watchLater]). */
 fun WatchLaterStore(context: Context): WatchLaterStore = WatchedStore(context).watchLater
@@ -165,4 +176,72 @@ private object BookmarkFile {
 }
 
 /** Every screen builds its own [BookmarkStore] from a context; they all share [BookmarkFile]. */
-fun BookmarkStore(context: Context): BookmarkStore = BookmarkStore(BookmarkFile.get(context))
+fun BookmarkStore(context: Context): BookmarkStore = BookmarkStore(DataSandbox.route(BookmarkFile.get(context)) { it.bookmarks })
+
+/**
+ * The reviewer demo's settings, watched list and bookmarks (CP35): in memory, so nothing the demo
+ * changes ever reaches the files, and a crash or a killed process inside the demo leaves them as
+ * they were. The settings start as a copy of this device's own (no account's keys), the watched
+ * list and bookmarks empty.
+ *
+ * While it is open, a store built from a context reads and writes the copy. Such a store goes
+ * back to the files once the sandbox is cleared, so a store that outlives the demo (a singleton
+ * first built inside it) never keeps writing into a copy that is gone. A store built before the
+ * demo opened stays on the files throughout: work the app does in the background is never lost.
+ * Outside the demo the factories hand out exactly what they did before.
+ */
+object DataSandbox {
+    /** The copies of one open demo. */
+    class Stores(
+        val settings: DataStore<Preferences>,
+        val watched: DataStore<Preferences>,
+        val bookmarks: DataStore<Preferences>,
+    )
+
+    private val open = MutableStateFlow<Stores?>(null)
+
+    val active: Boolean get() = open.value != null
+
+    /** Opens the sandbox with this device's settings copied in. Again while open, it starts over. */
+    suspend fun fill(context: Context) {
+        val real = SettingsFile.get(context).data.first()
+        val device = real.toMutablePreferences().apply {
+            real.asMap().keys
+                .filter { it.name.startsWith(AccountKeys.MARK) || AccountKeys.isAccount(it.name) }
+                .forEach { remove(it) }
+        }.toPreferences()
+        open.value = Stores(MemoryDataStore(device), MemoryDataStore(emptyPreferences()), MemoryDataStore(emptyPreferences()))
+    }
+
+    /** Drops the copies: every store built from a context is on the files again. */
+    fun clear() {
+        open.value = null
+    }
+
+    /** [real] as it is outside the demo; inside it, a store that follows the sandbox. */
+    internal fun route(real: DataStore<Preferences>, pick: (Stores) -> DataStore<Preferences>): DataStore<Preferences> =
+        if (open.value == null) real else Routed(real, pick)
+
+    private class Routed(
+        private val real: DataStore<Preferences>,
+        private val pick: (Stores) -> DataStore<Preferences>,
+    ) : DataStore<Preferences> {
+        @OptIn(ExperimentalCoroutinesApi::class)
+        override val data: Flow<Preferences> = open.flatMapLatest { (it?.let(pick) ?: real).data }
+
+        override suspend fun updateData(transform: suspend (t: Preferences) -> Preferences): Preferences =
+            (open.value?.let(pick) ?: real).updateData(transform)
+    }
+
+    /** A preferences store that is never written anywhere. */
+    private class MemoryDataStore(initial: Preferences) : DataStore<Preferences> {
+        private val state = MutableStateFlow(initial)
+        private val lock = Mutex()
+
+        override val data: Flow<Preferences> = state
+
+        override suspend fun updateData(transform: suspend (t: Preferences) -> Preferences): Preferences = lock.withLock {
+            transform(state.value).toPreferences().also { state.value = it }
+        }
+    }
+}
