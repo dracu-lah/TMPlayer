@@ -40,6 +40,8 @@ class DemoLibrary(private val pictures: PromoCatalog.Pictures) {
             fileName = clip.title + ".mp4",
             width = 1280,
             height = DemoClips.height(clip),
+            // The CC BY credit, which a video's page shows as its overview.
+            caption = creditOf(clip),
         )
     }
 
@@ -109,6 +111,9 @@ class DemoLibrary(private val pictures: PromoCatalog.Pictures) {
     }
 
     companion object {
+        /** A clip's credit line as its page shows it: "Sintel, (c) Blender Foundation, ...". */
+        fun creditOf(clip: DemoClip): String = "${clip.title}, ${clip.credit}"
+
         /** The sample chat's title (the app's `demo.chat_samples` string). */
         const val SAMPLES_TITLE = "Open video samples"
 

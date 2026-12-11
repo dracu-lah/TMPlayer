@@ -46,6 +46,8 @@ fun DemoPhoneChatScreen(
     state: UiState<Unit>? = null,
     initialHeld: MediaItem? = null,
     startSearching: Boolean = false,
+    onPlay: (MediaItem) -> Unit = {},
+    onDownload: (MediaItem) -> Unit = {},
     opened: @Composable () -> Unit = {},
 ) {
     var held by remember { mutableStateOf(initialHeld) }
@@ -74,7 +76,7 @@ fun DemoPhoneChatScreen(
         }
         DemoShelfGrid(chat.items, chat.watch, onHold = { held = it }, isFresh = chat.isFresh)
         opened()
-        held?.let { DemoDetail(it, chat.chatTitleOf(it.chatId), chat.watch.point(it), chat.watch.finished(it)) { held = null } }
+        held?.let { DemoDetail(it, chat.chatTitleOf(it.chatId), chat.watch.point(it), chat.watch.finished(it), onPlay = { onPlay(it) }, onDownload = { onDownload(it) }) { held = null } }
     }
 }
 
@@ -87,6 +89,9 @@ fun DemoTvChatScreen(
     query: String = "",
     alwaysShowRecent: Boolean = false,
     grouping: Boolean = true,
+    onBack: () -> Unit = {},
+    onPlay: (MediaItem) -> Unit = {},
+    onDownload: (MediaItem) -> Unit = {},
     opened: @Composable () -> Unit = {},
 ) {
     var held by remember { mutableStateOf(initialHeld) }
@@ -105,9 +110,9 @@ fun DemoTvChatScreen(
             // Screenshots are taken on a TV, so the heading starts inside the overscan.
             edge = Tv.SafeH,
             onRefresh = {},
-            // The fixture has nowhere to go back to. The pill is drawn, which is the point,
-            // since the screenshots have to show the same header the app shows.
-            onBack = {},
+            // The promo fixture has nowhere to go back to; the pill is drawn either way, since
+            // the screenshots have to show the same header the app shows.
+            onBack = onBack,
             recentSearches = chat.recentSearches,
             alwaysShowRecent = alwaysShowRecent,
         )
@@ -123,5 +128,5 @@ fun DemoTvChatScreen(
         DemoShelfGrid(chat.items, chat.watch, onHold = { held = it }, isFresh = chat.isFresh, first = first, grouping = grouping)
     }
     opened()
-    held?.let { DemoDetail(it, chat.chatTitleOf(it.chatId), chat.watch.point(it), chat.watch.finished(it)) { held = null } }
+    held?.let { DemoDetail(it, chat.chatTitleOf(it.chatId), chat.watch.point(it), chat.watch.finished(it), onPlay = { onPlay(it) }, onDownload = { onDownload(it) }) { held = null } }
 }

@@ -183,7 +183,7 @@ object PromoCatalog {
             Episode(3, "Rough Water", 2_940, 1_460, "Captain Hale takes the old boat out against orders, and Nadia goes with him."),
             Episode(4, "Market Day", 2_820, 1_400, "The whole town turns up at the fish market, and so do the new owners."),
         ),
-        fileName = { "Harbour Lines S01E%02d.mkv".format(it.number) },
+        fileName = { "Harbour Lines S01E${two(it.number)}.mkv" },
     )
 
     val skybound = Show(
@@ -196,7 +196,7 @@ object PromoCatalog {
             Episode(3, "The Floating Library", 1_440, 351, ""),
             Episode(4, "Sunset on the Edge", 1_440, 344, ""),
         ),
-        fileName = { "Skybound Academy - %02d 1080p.mkv".format(it.number) },
+        fileName = { "Skybound Academy - ${two(it.number)} 1080p.mkv" },
     )
 
     val wildCoasts = Show(
@@ -208,7 +208,7 @@ object PromoCatalog {
             Episode(2, "Mangroves", 3_120, 2_790, "At low tide the mangroves become a nursery for half the coast."),
             Episode(3, "Warm Water", 3_240, 2_910, "Dolphins and turtles follow the currents along a tropical shore."),
         ),
-        fileName = { "Wild Coasts S01E%02d 2160p.mkv".format(it.number) },
+        fileName = { "Wild Coasts S01E${two(it.number)} 2160p.mkv" },
         art = false,
     )
 
@@ -252,7 +252,7 @@ object PromoCatalog {
         Lesson(4, "Files", 1_530, 229),
     )
 
-    fun lessonFile(l: Lesson) = "$COURSE - Lesson %02d - %s.mp4".format(l.number, l.name)
+    fun lessonFile(l: Lesson) = "$COURSE - Lesson ${two(l.number)} - ${l.name}.mp4"
 
     /**
      * The course's welcome video, then its lessons, newest first, posted without pictures as
@@ -477,7 +477,7 @@ object PromoCatalog {
         "recommendations":{"results":[]},"similar":{"results":[]}}"""
 
     private fun episode(s: Show, e: Episode) = """{"episode_number":${e.number},"season_number":1,"name":"${esc(e.name)}","overview":"${esc(e.overview)}",
-        "air_date":"${s.year}-02-%02d","runtime":${e.durationSec / 60},"still_path":${path(s.art, s.still(e))}}""".format(e.number * 7 - 6)
+        "air_date":"${s.year}-02-${two(e.number * 7 - 6)}","runtime":${e.durationSec / 60},"still_path":${path(s.art, s.still(e))}}"""
 
     /** AniList's search for the anime by its title; anything else finds nothing. */
     private fun anilist(body: String): String {
@@ -488,3 +488,9 @@ object PromoCatalog {
             "coverImage":{"large":"https://s4.anilist.co/${show.poster}.webp"},"bannerImage":"https://s4.anilist.co/${show.backdrop}.webp"}]}}}"""
     }
 }
+
+/**
+ * [n] in two digits, always Western: `String.format` follows the device's language, and an Arabic or
+ * Persian one wrote the file names in its own digits, which the library then could not find by name.
+ */
+private fun two(n: Int): String = n.toString().padStart(2, '0')
