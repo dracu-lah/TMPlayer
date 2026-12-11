@@ -230,11 +230,37 @@ class SupporterBillingTest {
         fake.products = ProductsAnswer(BillingCode.Ok, emptyMap())
         val billing = started()
         assertEquals(BillingProblem.Product, billing.state.value.problem)
+        assertFalse(billing.state.value.offered, "no product in Play: the row is hidden")
         assertTrue(billing.state.value.steps.all { it.price == null })
         billing.buy()
         advanceUntilIdle()
         assertTrue(fake.calls.none { it.startsWith("launch") })
         assertEquals(BillingProblem.Product, billing.state.value.problem)
+    }
+
+    @Test
+    fun `the row comes back when a later ask finds a price, and a Supporter keeps it with none`() = runTest {
+        fake.products = ProductsAnswer(BillingCode.Ok, emptyMap())
+        val billing = started()
+        assertFalse(billing.state.value.offered)
+        fake.products = ProductsAnswer(BillingCode.Ok, FakeBilling.PRICES)
+        billing.retry()
+        advanceUntilIdle()
+        assertTrue(billing.state.value.offered)
+        assertNull(billing.state.value.problem)
+
+        fake.products = ProductsAnswer(BillingCode.Ok, emptyMap())
+        fake.owned = PurchasesAnswer(BillingCode.Ok, listOf(FakeBilling.purchase(PurchaseKind.Purchased, acknowledged = true)))
+        val supporter = started()
+        assertEquals(SupporterStatus.Supporter, supporter.state.value.status)
+        assertTrue(supporter.state.value.offered)
+    }
+
+    @Test
+    fun `a failed price answer keeps the row so Retry shows`() = runTest {
+        fake.products = ProductsAnswer(BillingCode.NetworkError, FakeBilling.PRICES)
+        val billing = started()
+        assertTrue(billing.state.value.offered)
     }
 
     @Test

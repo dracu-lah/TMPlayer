@@ -106,8 +106,10 @@ buyer's currency beside it, and outside India that is not a rupee number):
   back). Only `supporter` restores.
 
 Then **Activate** the purchase option and the product. A product that is not active is answered as
-"not offered": a step without a price is drawn as not offered, and with no step offered the app
-says "Google Play is not offering the Supporter purchase right now".
+"not offered": a step without a price is drawn as not offered, and with no step offered (and the
+account not yet a Supporter) the app hides the Supporter row in Settings, Settings search and About,
+and shows it again as soon as a later ask finds a price. Network and service problems keep the row
+with Retry.
 
 Wording rules for the name and description (and any promo): "thank you", "one-time", "nothing is
 locked"; never "premium", "unlock", "ad-free", "remove ads", "limited", or a countdown. No word
@@ -262,6 +264,7 @@ changelog. Run the release cadence guard first (`gh release list --limit 10`,
 - [ ] Licence testers added; approve, decline, slow approve and refund tested on a phone
 - [ ] Supporter row and Play's sheet tested on a TV with Play by remote
 - [ ] A device or TV without Play shows no Supporter row and no error
+- [ ] While no product is active (before step 3 is done) the Supporter row is hidden, not shown as "not offering"
 - [ ] Store listing: title, short and full description (play-full-description.txt), graphics, TV banner
 - [ ] App content: privacy URL, app access steps, ads Yes, content rating, target audience 18+, foreground service videos
 - [ ] Data safety form filled as in step 8 and matching the privacy page
