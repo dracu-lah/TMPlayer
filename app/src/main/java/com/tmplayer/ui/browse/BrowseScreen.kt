@@ -355,6 +355,8 @@ internal fun BrowseScreen(
     var query by remember { mutableStateOf("") }
     // What the viewer held OK on. Only ever one at a time, so two nullable slots cover both lists.
     var chatMenu by remember { mutableStateOf<ChatSummary?>(null) }
+    // The chat being reported to Telegram from its menu (CP35 DM14).
+    var reportingChat by remember { mutableStateOf<ReportTarget?>(null) }
     // The chat just starred from its menu, whose row's star pops in rather than simply appearing.
     var justStarred by remember { mutableStateOf<Long?>(null) }
     // Home's "Choose favourites" (phone): the chat list answers a tap with a star until Done.
@@ -1339,9 +1341,20 @@ internal fun BrowseScreen(
                         },
                     ),
                 )
+                // Last, so the remote's order above stays. Telegram takes no report of the
+                // viewer's own Saved Messages.
+                if (chat.kind != ChatKind.Saved) {
+                    add(
+                        MenuAction(s.reportLabel, TmIcons.Warning, s.reportChatDetail) {
+                            chatMenu = null
+                            reportingChat = ReportTarget(chat.id)
+                        },
+                    )
+                }
             },
         )
     }
+    reportingChat?.let { target -> ReportFlow(target) { reportingChat = null } }
 
     if (confirmClearFavorites) {
         TvConfirm(

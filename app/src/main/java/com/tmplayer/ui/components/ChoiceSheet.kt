@@ -95,6 +95,8 @@ fun ChoiceSheet(
     onClose: (() -> Unit)? = null,
     /** Hung on Close, for a picker that sends the remote there when it has nothing else to stand on. */
     closeFocus: FocusRequester? = null,
+    /** Close's words: Cancel where leaving drops a step half done (a report). */
+    closeLabel: String = LocalStrings.current.commonClose,
     ignoreRelease: Boolean = false,
     /**
      * On a phone, fill the screen instead of floating a panel in the middle of it: the player's
@@ -150,7 +152,7 @@ fun ChoiceSheet(
                     Modifier.fillMaxWidth().padding(top = if (touch) 8.dp else 16.dp),
                     horizontalArrangement = Arrangement.End,
                 ) {
-                    SheetCloseButton(onClose, if (closeFocus != null) Modifier.focusRequester(closeFocus) else Modifier)
+                    SheetCloseButton(onClose, if (closeFocus != null) Modifier.focusRequester(closeFocus) else Modifier, closeLabel)
                 }
             }
         }
@@ -261,8 +263,7 @@ private val WIDE_FROM = 640.dp
  * dialog's action is; on a television the app's quiet button, which the remote can stand on.
  */
 @Composable
-fun SheetCloseButton(onClick: () -> Unit, modifier: Modifier = Modifier) {
-    val label = LocalStrings.current.commonClose
+fun SheetCloseButton(onClick: () -> Unit, modifier: Modifier = Modifier, label: String = LocalStrings.current.commonClose) {
     if (isTouch()) {
         TextButton(onClick = onClick, modifier = modifier) { M3Text(label) }
     } else {

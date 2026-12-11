@@ -265,6 +265,15 @@ internal fun MediaDetailOpened(
         )
     }
 
+    // Report to Telegram (CP35 DM14): a window over the page or the hold menu, as Fix this video is.
+    var reporting by remember { mutableStateOf<ReportTarget?>(null) }
+    reporting?.let { target ->
+        ReportFlow(target) {
+            reporting = null
+            if (asMenu) onDismiss()
+        }
+    }
+
     // The comments under a channel post (CP81).
     val comments = rememberCommentCount(item)
     var commentsOpen by remember { mutableStateOf(false) }
@@ -306,6 +315,7 @@ internal fun MediaDetailOpened(
             outsideChat = onOpenChat != null,
             canCorrect = true,
             canReportTitle = com.tmplayer.data.TitleReports.canReport(item),
+            canReport = item.chatId != 0L && item.messageId > 0,
             grouped = item.versions.size > 1,
             separated = correction?.separate == true,
             matched = matched,
@@ -416,6 +426,7 @@ internal fun MediaDetailOpened(
             } }
             DetailAction.FixVideo -> { { fixing = true } }
             DetailAction.CommentVideos -> { { commentsOpen = true } }
+            DetailAction.Report -> { { reporting = ReportTarget(item.chatId, longArrayOf(item.messageId)) } }
             DetailAction.ExportCopy -> { {
                 // A second press while this video is copying is the same press again.
                 if (exportKey !in exporting.keys) {
