@@ -345,7 +345,8 @@ android {
     // The promo fixture's demo library, plain Kotlin that the desktop's promo render test compiles
     // too, so every platform's screenshots show the same chats and titles. The Play build already
     // has it in main (the reviewer demo below), and one class twice in a variant does not compile.
-    if (!playBuild) sourceSets.getByName("promo").kotlin.directories += "src/promo/shared"
+    // The demo's shared screens (CP35) are lifted out of the promo shell, which draws them too.
+    if (!playBuild) sourceSets.getByName("promo").kotlin.directories += listOf("src/promo/shared", "src/demo/java/com/tmplayer/demo/shell")
     // The reviewer demo (CP35): Google Play only. The Play build compiles the library, the demo's
     // activities and service and their pictures into main; its manifest is merged into every Play
     // variant (androidComponents below). Every other build ships none of it: its debug build has
