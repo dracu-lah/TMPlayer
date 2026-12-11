@@ -126,7 +126,8 @@ fun FormatBadgeRow(
     tags: List<FormatFacts.Tag>,
     modifier: Modifier = Modifier,
     ink: Color? = null,
-    explain: Boolean = false,
+    /** Every hollow pill says why it is hollow: on by default, so no row shows one without its tooltip and label. */
+    explain: Boolean = true,
 ) {
     if (tags.isEmpty()) return
     FlowRow(

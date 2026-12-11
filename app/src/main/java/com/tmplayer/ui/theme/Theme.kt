@@ -340,7 +340,7 @@ fun TMPlayerTheme(content: @Composable () -> Unit) {
                 },
             ) {
                 UiScaled(scale, keepTextSize = !touch) {
-                    ProvideStrings { CompositionLocalProvider(com.tmplayer.ui.components.LocalNoteStore provides settings, content = content) }
+                    ProvideStrings { com.tmplayer.ui.components.ProvideNotes(settings, content) }
                 }
             }
         }

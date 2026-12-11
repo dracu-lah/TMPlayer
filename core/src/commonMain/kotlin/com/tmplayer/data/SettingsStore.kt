@@ -1191,6 +1191,9 @@ class SettingsStore(private val prefs: DataStore<Preferences>) : AllowedChatsSou
      */
     fun cardDismissed(id: String): Flow<Boolean> = read { id in (it[DISMISSED_CARDS] ?: emptySet()) }
 
+    /** Every closed card and note id at once, for a host that reads them once for all its notes. */
+    val closedCards: Flow<Set<String>> = read { it[DISMISSED_CARDS] ?: emptySet() }
+
     suspend fun dismissCard(id: String) {
         prefs.edit { it[DISMISSED_CARDS] = (it[DISMISSED_CARDS] ?: emptySet()) + id }
     }

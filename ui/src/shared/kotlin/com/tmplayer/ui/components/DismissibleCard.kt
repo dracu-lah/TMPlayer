@@ -13,6 +13,8 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.State
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.mutableStateOf
@@ -134,22 +136,54 @@ fun DismissibleCard(
 }
 
 /**
- * The store a [DismissibleNote] keeps its close in. The app's theme provides it; without one (a
- * preview, a test) a note is closed for the visit only.
+ * The store a [DismissibleNote] keeps its close in. Every app theme provides it through
+ * [ProvideNotes]; without one (a preview, a test) a note is closed for the visit only, and that is
+ * logged once.
  */
 val LocalNoteStore = staticCompositionLocalOf<SettingsStore?> { null }
 
+/** The closed note ids as the root read them from [LocalNoteStore]: null until the store has answered. */
+private val LocalClosedNotes = staticCompositionLocalOf<State<Set<String>?>?> { null }
+
+/**
+ * Provides [settings] as the [LocalNoteStore] and reads the closed notes once here, at the root, so
+ * by the time a screen with notes is composed the answer is already in hand and a note's slot is
+ * decided in its first frame (a list or grid never jumps when a closed note would have shown).
+ */
+@Composable
+fun ProvideNotes(settings: SettingsStore, content: @Composable () -> Unit) {
+    val closed = settings.closedCards.collectAsState(initial = null)
+    CompositionLocalProvider(LocalNoteStore provides settings, LocalClosedNotes provides closed, content = content)
+}
+
+private var loggedNoStore = false
+
 /**
  * [CardDismissal] for the note [id] (one of [com.tmplayer.data.CardIds]), kept in [LocalNoteStore].
- * A screen whose layout depends on whether a note shows (a grid's header slot and index offset)
+ * Not [CardDismissal.shown] until the store has answered, so a closed note never flashes in. A
+ * screen whose layout depends on whether a note shows (a grid's header slot and index offset)
  * reads [CardDismissal.shown] from this and hands it to [DismissibleNote], so both agree.
  */
 @Composable
 fun rememberNoteDismissal(id: String): CardDismissal {
     val store = LocalNoteStore.current
-    if (store != null) return rememberCardDismissal(id, store, refocus = null)
-    var closed by remember(id) { mutableStateOf(false) }
-    return CardDismissal(shown = !closed) { closed = true }
+    var closedHere by rememberSaveable(id) { mutableStateOf(false) }
+    val scope = rememberCoroutineScope()
+    val rooted = LocalClosedNotes.current
+    // Without a provider above (a test), the store is read here instead.
+    val own = if (rooted == null && store != null) store.closedCards.collectAsState(initial = null) else null
+    val stored = (rooted ?: own)?.value
+    if (store == null && !loggedNoStore) {
+        loggedNoStore = true
+        PerfLog.note("notes: no store provided, a closed note comes back next visit")
+    }
+    val shown = !closedHere && (if (store == null) true else stored != null && id !in stored)
+    return CardDismissal(shown = shown) {
+        closedHere = true
+        if (store != null) {
+            scope.launch { runCatching { store.dismissCard(id) }.onFailure { PerfLog.note("note $id: dismiss not saved: ${it.message}") } }
+        }
+    }
 }
 
 /**

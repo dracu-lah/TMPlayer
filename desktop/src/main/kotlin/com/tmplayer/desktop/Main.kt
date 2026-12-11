@@ -694,7 +694,7 @@ fun DesktopTheme(settings: SettingsStore, content: @Composable () -> Unit) {
     TmMaterialTheme(dark = dark, black = black, accent = accent, customAccent = customAccent, highContrast = highContrast, typeface = typeface) {
         // The big-screen mode (plan 8.7) sizes the whole window for a sofa's distance (TvScale).
         ProvideFocusVisibility { com.tmplayer.desktop.ui.ProvideInterfaceScale(scale, com.tmplayer.desktop.ui.BigScreen.on, desktopPrefs.hugeSize, textScale.textScale) {
-            androidx.compose.runtime.CompositionLocalProvider(com.tmplayer.ui.components.LocalNoteStore provides settings, content = content)
+            com.tmplayer.ui.components.ProvideNotes(settings, content)
         } }
     }
 }
