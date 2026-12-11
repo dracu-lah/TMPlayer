@@ -1975,6 +1975,17 @@ private fun Root() {
         var earlyShown by remember { mutableStateOf(false) }
         LaunchedEffect(earlyHome) { if (earlyHome) earlyShown = true }
         val holdForHome = reached && !earlyShown && !setupPending && !gateUp && !(appLock?.onOpen == true && !appUnlocked) && !homeHoldOver && !com.tmplayer.ui.browse.HomeFirstPaint.ready
+        // The reviewer demo (CP35): Google Play build only (Store.demo is null elsewhere), and only
+        // while no profile is signed in.
+        val demoBook = com.tmplayer.data.Accounts.book
+        val demoProfiles by (demoBook?.list ?: remember { kotlinx.coroutines.flow.MutableStateFlow<com.tmplayer.data.AccountList?>(null) })
+            .collectAsStateWithLifecycle(initialValue = null)
+        val demoEntry = com.tmplayer.data.Store.demo
+        val tryDemo: (() -> Unit)? = if (demoEntry != null && demoProfiles?.let { com.tmplayer.ui.auth.demoLinkShown(it.profiles) } != false) {
+            { (context as? android.app.Activity)?.let(demoEntry::open) }
+        } else {
+            null
+        }
         com.tmplayer.ui.components.BrandLoaderHandOff(
             label = if (earlyHome) {
                 null
@@ -1992,6 +2003,9 @@ private fun Root() {
                 onOpenProxies = { com.tmplayer.ui.connect.ProxyScreenState.open = true },
                 sendLogs = { com.tmplayer.ui.settings.SendLogsButton(Modifier.padding(top = 8.dp)) },
             )
+            // A sign in that never connects must not leave the reviewer with nothing to look at.
+            val loaderStalled by Td.signInStalled.collectAsStateWithLifecycle()
+            if (loaderStalled) tryDemo?.let { com.tmplayer.ui.auth.TryDemoButton(it) }
         }
         // "Updating", a thin line along the top, while the rows on screen are the last run's and
         // Telegram has not answered for one yet: no spinner, no words (a screen reader says it).
@@ -2076,7 +2090,7 @@ private fun Root() {
                         },
                     )
                 }
-                if (!keyboard) com.tmplayer.ui.auth.SignInFooter()
+                if (!keyboard) com.tmplayer.ui.auth.SignInFooter(onTryDemo = tryDemo)
             }
             // Telegram ended the session (HX23): why the sign in is back, where a banner about the
             // line would otherwise go.

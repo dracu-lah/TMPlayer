@@ -174,6 +174,8 @@
     "unsaved": "Could not save your API ID on this device, so the sign in did not start. Free some space and try again."
   },
   "auth": {
+    "try_demo": "Try a demo",
+    "try_demo_label": "Try a demo without a Telegram account",
     "unofficial": "TMPlayer is an unofficial app that uses the Telegram API. It is not made by Telegram."
   },
   "backup": {
@@ -596,6 +598,20 @@
     "pruned": "{count, plural, one {Removed a video TMPlayer can no longer open from Continue watching} other {Removed # videos TMPlayer can no longer open from Continue watching}}",
     "shortcut": "Continue watching",
     "title": "Continue watching"
+  },
+  "demo": {
+    "account": "Demo mode",
+    "banner": "Demo mode: sample videos, no Telegram account",
+    "browse_only": "This is a demo. Only the three Blender videos play.",
+    "chat_samples": "Open video samples",
+    "credits_title": "Demo video credits",
+    "download_done": "Saved to this device",
+    "download_failed": "The demo video could not be saved. Try again.",
+    "download_space": "Needs {needed}, {free} free",
+    "play_failed": "The demo video could not be loaded. Check the connection and try again.",
+    "sign_in": "Sign in",
+    "sign_in_row": "Sign in to Telegram",
+    "sign_in_row_detail": "Leaves the demo"
   },
   "detail": {
     "about": "About",

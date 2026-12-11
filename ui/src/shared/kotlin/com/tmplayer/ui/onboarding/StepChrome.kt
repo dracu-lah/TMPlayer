@@ -245,7 +245,7 @@ internal fun Modifier.swipeSteps(onNext: () -> Unit, onBack: () -> Unit): Modifi
  * Quieter than [SetupButton]'s primary, so the step's one main action is never in doubt.
  */
 @Composable
-internal fun QuietButton(label: String, icon: Boolean = false, modifier: Modifier = Modifier, onClick: () -> Unit) {
+fun QuietButton(label: String, icon: Boolean = false, modifier: Modifier = Modifier, onClick: () -> Unit) {
     val interactions = remember { MutableInteractionSource() }
     val shown by interactions.collectIsFocusVisibleAsState()
     val touch = deviceForm() == DeviceForm.Phone

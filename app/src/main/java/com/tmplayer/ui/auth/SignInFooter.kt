@@ -14,11 +14,15 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import com.tmplayer.data.FormFactor
+import com.tmplayer.data.Profile
 import com.tmplayer.i18n.L
 import com.tmplayer.ui.connect.ProxyScreenState
 import com.tmplayer.ui.connect.SignInHelpLink
 import com.tmplayer.ui.i18n.LocalStrings
+import com.tmplayer.ui.onboarding.QuietButton
 import com.tmplayer.ui.settings.rememberSendLogs
 import com.tmplayer.ui.theme.Tone
 import com.tmplayer.ui.theme.Tv
@@ -33,9 +37,13 @@ import com.tmplayer.ui.theme.Tv
  * holds the same lines, so a remote sees one button, not three, and the line is alone at the
  * foot (owner, 2026-12-08). It sits inside the overscan like the step above it, with its own 16 dp
  * gap under that step's last button, so nothing crowds it.
+ *
+ * [onTryDemo] is the reviewer demo's entry (CP35), given only in the Google Play build with no
+ * profile signed in: a quiet button above the help link, or above the line on a television, where
+ * Down from the step's More reaches it and Up returns. It never takes the first focus.
  */
 @Composable
-fun SignInFooter() {
+fun SignInFooter(onTryDemo: (() -> Unit)? = null) {
     val tv = FormFactor.isTv(LocalContext.current)
     Column(
         Modifier
@@ -45,6 +53,7 @@ fun SignInFooter() {
             .padding(top = if (tv) 16.dp else 6.dp, bottom = if (tv) Tv.SafeV else 10.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
+        if (onTryDemo != null) TryDemoButton(onTryDemo)
         if (!tv) {
             // Words on a phone, not an icon (Raju pass 2, 2.4): "Can't connect? Get help" opens the
             // proxy settings and Send logs, rare and diagnostic, so one link rather than buttons
@@ -64,3 +73,20 @@ fun SignInFooter() {
         )
     }
 }
+
+/**
+ * "Try a demo": the quiet button that opens the sample videos with no Telegram account. On the
+ * sign in pane and under the stalled connecting help; plain focus order, never the initial focus.
+ */
+@Composable
+fun TryDemoButton(onClick: () -> Unit, modifier: Modifier = Modifier) {
+    val label = L.authTryDemoLabel
+    QuietButton(
+        L.authTryDemo,
+        modifier = modifier.semantics { contentDescription = label },
+        onClick = onClick,
+    )
+}
+
+/** The demo is offered only while no profile is signed in: a signed in one has no use for it. */
+fun demoLinkShown(profiles: List<Profile>): Boolean = profiles.none { it.signedIn }
