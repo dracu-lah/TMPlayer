@@ -56,7 +56,7 @@ class BackupCoverageTest {
         // The search page's filter chips (SRCH): how this screen is used on this device, never carried.
         "search_filters",
         // Hints, walkthroughs and notices already seen.
-        "device_card_dismissed", "device_hint_shown", "first_video_tip_dismissed", "online_meta_invite_seen",
+        "device_card_dismissed", "dismissed_cards", "device_hint_shown", "first_video_tip_dismissed", "online_meta_invite_seen",
         "online_meta_notice_dismissed", "player_hint_seen", "tv_browse_hint_seen", "setup", "tour",
         // The first run's removed steps (read by nothing, deleted on launch), and whether the TV home screen
         // question was answered: this device's, never carried.

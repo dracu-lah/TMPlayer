@@ -111,6 +111,8 @@ private val REDUCE_MOTION = booleanPreferencesKey("reduce_motion")
 // T8: the television's focus ring thicker still with a contrasting outer line (HIGH_CONTRAST_FOCUS).
 private val HIGH_CONTRAST_FOCUS = booleanPreferencesKey("high_contrast_focus")
 private val DEVICE_CARD_DISMISSED = booleanPreferencesKey("device_card_dismissed")
+// The ids of the informational cards the viewer closed (see CardIds), one set for every such card.
+private val DISMISSED_CARDS = stringSetPreferencesKey("dismissed_cards")
 private val DEVICE_HINT_SHOWN = booleanPreferencesKey("device_hint_shown")
 private val TRICKPLAY = booleanPreferencesKey("trickplay")
 private val WATCH_NEXT = booleanPreferencesKey("watch_next")
@@ -658,6 +660,7 @@ class SettingsStore(private val prefs: DataStore<Preferences>) : AllowedChatsSou
             val device = listOf(LIGHTER_PICTURES, REDUCE_MOTION, DEVICE_CARD_DISMISSED, DEVICE_HINT_SHOWN, SAVE_MOBILE_DATA, WATCH_NEXT_ASKED)
                 .mapNotNull { key -> prefs[key]?.let { Pair(key, it) } }
             val keptMobileData = prefs[MOBILE_DATA]
+            val closedCards = prefs[DISMISSED_CARDS]
             val customAccent = prefs[ACCENT_CUSTOM]
             val typeface = prefs[APP_TYPEFACE]
             val highContrast = prefs[HIGH_CONTRAST]
@@ -693,6 +696,7 @@ class SettingsStore(private val prefs: DataStore<Preferences>) : AllowedChatsSou
             highContrast?.let { prefs[HIGH_CONTRAST] = it }
             for ((key, value) in device) prefs[key] = value
             keptMobileData?.let { prefs[MOBILE_DATA] = it }
+            closedCards?.let { prefs[DISMISSED_CARDS] = it }
             for ((key, value) in support) prefs[key] = value
             supportNever?.let { prefs[SUPPORT_NEVER] = it }
             supporter?.let { prefs[SUPPORT_SUPPORTER] = it }
@@ -1178,6 +1182,22 @@ class SettingsStore(private val prefs: DataStore<Preferences>) : AllowedChatsSou
 
     suspend fun dismissDeviceCard() {
         prefs.edit { it[DEVICE_CARD_DISMISSED] = true }
+    }
+
+    /**
+     * Whether the informational card [id] (one of [CardIds]) was closed with its close button. A card
+     * whose cause can come back ([reviveCard]) is brought back by the host when the cause changes. A
+     * fact about this device, kept through a sign out and out of backups.
+     */
+    fun cardDismissed(id: String): Flow<Boolean> = read { id in (it[DISMISSED_CARDS] ?: emptySet()) }
+
+    suspend fun dismissCard(id: String) {
+        prefs.edit { it[DISMISSED_CARDS] = (it[DISMISSED_CARDS] ?: emptySet()) + id }
+    }
+
+    /** Lets the card [id] show again, for a card whose condition went away and may return. */
+    suspend fun reviveCard(id: String) {
+        prefs.edit { p -> p[DISMISSED_CARDS]?.takeIf { id in it }?.let { p[DISMISSED_CARDS] = it - id } }
     }
 
     /** The one-time hint after a stutter or a memory warning: once per install, sign outs included. */

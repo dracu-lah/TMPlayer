@@ -646,6 +646,7 @@ fun SettingsScreen(
     val landing = remember { FocusRequester() }
     // Whether notifications can reach the person (WP-38), read again on every return to the screen.
     val canNotify by rememberCanNotify()
+    ForgetClosedNotificationsOffCard(canNotify, settings)
     val listState = rememberLazyListState()
 
     // The page open over the category list, or null for the list itself. Saved, so a rotation
@@ -2106,7 +2107,10 @@ fun SettingsScreen(
                 // and cannot be pressed, since turning one on could never make anything arrive. Read
                 // again on every return, so turning them on there is seen here.
                 if (!canNotify) {
-                    item(key = "notifications_off") { NotificationsOffCard() }
+                    item(key = "notifications_off") {
+                        val card = com.tmplayer.ui.components.rememberCardDismissal(com.tmplayer.data.CardIds.NOTIFICATIONS_OFF, settings)
+                        if (card.shown) NotificationsOffCard(onDismiss = card.dismiss)
+                    }
                 }
                 noticeRows.forEachIndexed { index, (notice, title, detail) ->
                     item(key = "notice-${notice.name}") {

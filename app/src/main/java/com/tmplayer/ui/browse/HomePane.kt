@@ -736,19 +736,7 @@ internal fun HomePane(
                 // Never under the demo's notice: the demo is no install to move.
                 if (topNotice == null && migrationBannerShown(touch, com.tmplayer.BuildConfig.UPDATE_CHECK)) {
                     item(key = "migration-banner", contentType = "migration-banner") {
-                        com.tmplayer.ui.components.UpdateCard(
-                            title = "TMPlayer is moving to org.tmplayer",
-                            installed = null,
-                            points = listOf(
-                                "This app will no longer receive updates.",
-                                "Back up your settings in Settings -> About and help -> Back up, then download the new org.tmplayer app from GitHub to restore them.",
-                                "If you have Sync turned on, your data is already safe in your Telegram Saved Messages."
-                            ),
-                            status = null,
-                            tv = false,
-                            modifier = Modifier.padding(start = start, end = end, bottom = 16.dp, top = 8.dp),
-                            actions = {}
-                        )
+                        MigrationCard(Modifier.padding(start = start, end = end, bottom = 16.dp, top = 8.dp))
                     }
                 }
                 items(listed, key = { it.key }, contentType = { it::class }) { row ->
@@ -967,11 +955,14 @@ internal fun HomePane(
                 }
                 // Where the starred chats' rows would be, a card saying how to get them; otherwise a
                 // Home of Continue watching alone gives no clue that it could hold more. Never
-                // focusable: the remote has nothing to do here, and the way to star a chat is in
-                // the chat list, which the hint names.
+                // focusable but for its close button, and the way to star a chat is in the chat
+                // list, which the hint names.
                 if (noFavourites) {
                     item(key = "favourites-hint", contentType = "favourites-hint") {
-                        if (touch && onChooseFavourites != null) {
+                        val context = androidx.compose.ui.platform.LocalContext.current
+                        val settings = remember { SettingsStore(context.applicationContext) }
+                        val card = com.tmplayer.ui.components.rememberCardDismissal(com.tmplayer.data.CardIds.FAVOURITES_HINT, settings)
+                        if (card.shown && touch && onChooseFavourites != null) {
                             // A phone's card has a button: "press and hold" in a card was an
                             // instruction to find a gesture (Raju 4.4).
                             FavouritesHintCard(
@@ -980,9 +971,10 @@ internal fun HomePane(
                                 end = end,
                                 buttonLabel = s.homeFavouritesChoose,
                                 onChoose = onChooseFavourites,
+                                onDismiss = card.dismiss,
                             )
-                        } else {
-                            FavouritesHintCard(s.homeFavouritesHint(if (touch) "phone" else "tv"), start = start, end = end)
+                        } else if (card.shown) {
+                            FavouritesHintCard(s.homeFavouritesHint(if (touch) "phone" else "tv"), start = start, end = end, onDismiss = card.dismiss)
                         }
                     }
                 }
@@ -1967,6 +1959,27 @@ internal fun HoldPlaceWhileWorking(listState: androidx.compose.foundation.lazy.L
                 i != index || o != offset -> listState.requestScrollToItem(index, offset)
             }
         }
+    }
+}
+
+/**
+ * "TMPlayer is moving to org.tmplayer" on the GitHub build's phone Home, with a close button: closed
+ * once, it stays closed (the card's own words are in en.json, `home.migration_*`).
+ */
+@Composable
+internal fun MigrationCard(modifier: Modifier = Modifier) {
+    val s = LocalStrings.current
+    val context = androidx.compose.ui.platform.LocalContext.current
+    val settings = remember { SettingsStore(context.applicationContext) }
+    com.tmplayer.ui.components.DismissibleCard(com.tmplayer.data.CardIds.MIGRATION, settings, modifier) {
+        com.tmplayer.ui.components.UpdateCard(
+            title = s.homeMigrationTitle,
+            installed = null,
+            points = listOf(s.homeMigrationNoUpdates, s.homeMigrationBackup, s.homeMigrationSync),
+            status = null,
+            tv = false,
+            actions = {},
+        )
     }
 }
 
