@@ -238,8 +238,11 @@ The debug build is `com.tmplayer` instead of `com.tmplayer.test` in both paths. 
 `names.jsonl` (one video per line: chat, kind, file name, caption's first line, size, length,
 date, the parsed name and the shelf: `show:<key>` with `showSeason`/`showEpisode`,
 `film-copy-group` or `file`), `summary.txt` (per chat counts, then LEFTOVERS: files whose name
-holds a 1 to 3 digit number that is not a resolution, year or codec, the likely missed episodes)
-and `done` (`ok ...` or `failed: ...`). Every file is written whole and then renamed into place.
+holds a 1 to 3 digit number that is not a resolution, year or codec, the likely missed episodes),
+`archives.jsonl` (one line per archive a chat lists and per ZIP or RAR it lists as a video: name,
+size, volume, listed, reason; for a RAR also `probe`, its block headers read by range through
+TDLib: version, the player's verdict and each entry's method, sizes and split flags, at most 60
+probes a dump) and `done` (`ok ...` or `failed: ...`). Every file is written whole and then renamed into place.
 
 ## Toolchain notes
 
