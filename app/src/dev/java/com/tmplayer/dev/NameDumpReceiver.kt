@@ -7,6 +7,7 @@ import android.os.PowerManager
 import android.util.Log
 import com.tmplayer.data.AddedChats
 import com.tmplayer.data.AddedMode
+import com.tmplayer.data.ArchiveFile
 import com.tmplayer.data.ChatKind
 import com.tmplayer.data.ChatRepository
 import com.tmplayer.data.ChatSummary
@@ -96,9 +97,13 @@ class NameDumpReceiver : BroadcastReceiver() {
             var videos = 0
             val linkLines = File(dir, "links.jsonl.tmp").bufferedWriter()
             var linkTotal = 0
+            val archiveLines = File(dir, "archives.jsonl.tmp").bufferedWriter()
+            val probes = RarProbe(session.client)
             names.bufferedWriter().use { out ->
                 targets.forEachIndexed { index, target ->
-                    val (items, complete) = read(repository, target)
+                    val archives = ArrayList<ArchiveFile>()
+                    val (items, complete) = read(repository, target, archives)
+                    probes.write(clean(target.title), items, archives, archiveLines)
                     val entries = SeriesShelf.arrange(items)
                     val placed = NameDump.placements(items, entries)
                     for (item in items) {
@@ -117,7 +122,9 @@ class NameDumpReceiver : BroadcastReceiver() {
                 }
             }
             linkLines.close()
+            archiveLines.close()
             moveInto(File(dir, "links.jsonl.tmp"), File(dir, "links.jsonl"))
+            moveInto(File(dir, "archives.jsonl.tmp"), File(dir, "archives.jsonl"))
             summary.append("\nLINKS: $linkTotal in the chats' link search, see links.jsonl (host, file extension, shape; never the whole address)\n")
             summary.append("\nLEFTOVERS (${leftovers.size}): files with a 1 to 3 digit number that is not a resolution, year or codec\n")
             leftovers.forEach { summary.append(it).append('\n') }
@@ -203,7 +210,7 @@ class NameDumpReceiver : BroadcastReceiver() {
         }
 
         /** The chat's videos, newest first, up to the cap, and whether its end was reached. */
-        private suspend fun read(repository: ChatRepository, target: Target): Pair<List<MediaItem>, Boolean> {
+        private suspend fun read(repository: ChatRepository, target: Target, archives: MutableList<ArchiveFile>): Pair<List<MediaItem>, Boolean> {
             val seen = HashSet<Long>()
             val items = ArrayList<MediaItem>()
             var cursors = MediaCursors()
@@ -211,6 +218,7 @@ class NameDumpReceiver : BroadcastReceiver() {
             while (items.size < request.cap) {
                 val page = page(repository, target.id, cursors) ?: return items to false
                 for (item in page.items) if (seen.add(item.messageId)) items += item
+                archives += page.archives
                 if (page.endReached || page.cursors.allDone) return items.take(request.cap) to (items.size <= request.cap)
                 // One search failing keeps its cursor and the page comes back empty; a few in a row is the end of it.
                 empty = if (page.items.isEmpty()) empty + 1 else 0
