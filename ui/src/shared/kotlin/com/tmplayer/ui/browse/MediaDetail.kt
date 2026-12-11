@@ -374,7 +374,7 @@ fun MediaDetailPanel(
                 ),
             )
             // The picture and the sound the file declares (resolution first, then what a player saw): FormatFacts.
-            com.tmplayer.ui.components.FormatBadgeRow(com.tmplayer.ui.components.rememberFormatTags(item))
+            com.tmplayer.ui.components.FormatBadgeRow(com.tmplayer.ui.components.rememberFormatTags(item), explain = true)
             // The file's own length is on the facts line already.
             MetaFactsLines(extras, runtime = item.durationSec <= 0)
             ResumeLine(watched, finished, item.durationSec)
@@ -539,7 +539,6 @@ internal fun DetailFacts(
     }
     val synopsis = (overview?.takeIf { it.isNotBlank() } ?: com.tmplayer.data.MediaText.overviewOf(item))
         ?.takeIf { showSynopsis }
-    val fromName = facts.videoCodec != null || facts.audio != null || facts.tracks.isNotEmpty()
 
     Column(
         Modifier
@@ -585,9 +584,6 @@ internal fun DetailFacts(
                     )
                 }
             }
-        }
-        if (fromName) {
-            Text(s.detailFromNameNote, style = MaterialTheme.typography.labelSmall, color = Tone.muted)
         }
         if (synopsis != null) {
             Spacer(Modifier.height(4.dp))
