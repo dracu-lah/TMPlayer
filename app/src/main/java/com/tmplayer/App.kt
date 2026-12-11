@@ -94,6 +94,10 @@ class App : Application() {
         // Play is asked in the background.
         com.tmplayer.data.Store.billing = com.tmplayer.data.createStoreBilling(this)
         com.tmplayer.data.Store.billing.start()
+        // The reviewer demo (CP35), Google Play only: anything a demo left on disk when the process
+        // ended inside it goes before any screen can open.
+        com.tmplayer.data.Store.demo = com.tmplayer.data.createDemoEntry()
+        com.tmplayer.data.Store.demo?.sweep(this)
         // The sponsor flow's three gates (S1): every build may ask (Play through its own billing);
         // only the GitHub and F-Droid builds link out (UPI, Buy Me a Coffee) or post the reminder
         // notification, whose Play policy is not verified.
