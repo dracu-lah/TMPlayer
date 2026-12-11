@@ -705,7 +705,7 @@ fun DownloadsScreen(
     val reviewSections = remember(rows, cachedRows, split, unfinished) {
         val coming = unfinished.map { it.fileId }.toSet()
         fun playing(fileId: Int) = if (com.tmplayer.data.WatchCache.isPlaying(fileId)) FreeUpReview.Lock.Playing else null
-        val recent = cachedRows.filter { it.fileId !in coming && it.bytes > 0 }
+        val recent = com.tmplayer.data.StorageLedger.oncePerFile(cachedRows.filter { it.fileId !in coming }, { it.fileId }, { it.bytes })
         val kept = rows.filter { !it.missing && it.bytes > 0 }.sortedByDescending { it.bytes }
         listOf(
             FreeUpReview.Section(
@@ -769,7 +769,9 @@ fun DownloadsScreen(
                                 now.stage == OfflineDownloads.Stage.Running || now.stage == OfflineDownloads.Stage.Moving -> skipped++
                                 else -> {
                                     dropUnfinished(now.fileId)
-                                    freed += item.bytes
+                                    // Counted once its bytes are gone: a part file that is also the
+                                    // recently played video is kept for that, and frees nothing.
+                                    if (runCatching { Td.localDownloadedBytes(now.fileId) }.getOrDefault(0L) > 0) skipped++ else freed += item.bytes
                                 }
                             }
                         }
@@ -788,11 +790,9 @@ fun DownloadsScreen(
                             val stray = strays.firstOrNull { it.path == item.key } ?: return@forEach
                             if (runCatching { com.tmplayer.data.WatchCache.forget(context, stray) }.getOrDefault(false)) freed += item.bytes else skipped++
                         }
+                        // What the clear really gave back, measured again after it (Q2).
                         FreeUpReview.Group.Pictures -> if (FreeUpReview.wholePicked(picks, section)) {
-                            if (runCatching { Td.clearPicturesAndPreviews() }.isSuccess) freed += section.bytes
-                            val _ = runCatching { com.tmplayer.online.OnlineMetadata.current?.purgeImages() }
-                            val _ = runCatching { com.tmplayer.data.HomeThumbs.clearAll() }
-                            val _ = runCatching { com.tmplayer.data.PreviewStore.clearAll() }
+                            freed += runCatching { com.tmplayer.data.StorageLedger.clearPictures() }.getOrDefault(0L)
                         }
                     }
                 }

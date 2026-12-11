@@ -41,6 +41,7 @@ import androidx.compose.ui.unit.dp
 import com.tmplayer.data.DiskInfo
 import com.tmplayer.data.MediaMapper
 import com.tmplayer.data.OfflineDownloads
+import com.tmplayer.data.StorageLedger
 import com.tmplayer.data.StorageRelocationPlan
 import com.tmplayer.data.Td
 import com.tmplayer.desktop.DesktopPaths
@@ -638,23 +639,36 @@ internal suspend fun measureStorage(state: ShellState): StorageFigures = withCon
     val settings = state.settings
     val records = runCatching { settings.downloadsNow() }.getOrDefault(emptyList())
     // The files in the folder the index does not name are listed on the page beside the
-    // downloads, so they are counted with them rather than left in nobody's part.
-    val downloads = DownloadIndex.bytesOnDisk(records) + DownloadIndex.unlisted.value.sumOf { it.length() }
+    // downloads, so they are counted with them rather than left in nobody's part. A download from
+    // before the folder is still in TDLib's cache and asked of TDLib: it used to count as nothing
+    // here and turn up under Pictures instead (Q2).
+    val legacy = StorageLedger.oncePerFile(
+        records.filter { it.localPath == null }.map { r ->
+            val id = runCatching { Td.currentFileId(r.chatId, r.messageId, r.fileId) }.getOrDefault(r.fileId)
+            id to runCatching { Td.localDownloadedBytes(id) }.getOrDefault(0L)
+        },
+        { it.first },
+        { it.second },
+    )
+    val downloads = DownloadIndex.bytesOnDisk(records) + DownloadIndex.unlisted.value.sumOf { it.length() } + legacy.sumOf { it.second }
     // The downloads that have not finished: their part files are TDLib's until they land.
     val unfinished = OfflineDownloads.active.value.values
         .filter { it.stage != OfflineDownloads.Stage.Moving && it.downloadedBytes > 0 }
     val unfinishedIds = unfinished.map { it.fileId }.toSet()
-    val cached = runCatching { settings.cachedVideosNow() }.getOrDefault(emptyList())
-    val cachedBytes = cached.sumOf { r ->
-        val id = runCatching { Td.currentFileId(r.chatId, r.messageId, r.fileId) }.getOrDefault(r.fileId)
-        if (id in unfinishedIds) 0L else runCatching { Td.localDownloadedBytes(id) }.getOrDefault(0L)
-    }
+    // The recently played videos as the review lists them: not one that is a download too, one
+    // file once however many records name it, and only those still holding something.
+    val kept = records.map { it.chatId to it.messageId }.toSet()
+    val cached = StorageLedger.oncePerFile(
+        runCatching { settings.cachedVideosNow() }.getOrDefault(emptyList())
+            .filter { (it.chatId to it.messageId) !in kept }
+            .map { r -> runCatching { Td.currentFileId(r.chatId, r.messageId, r.fileId) }.getOrDefault(r.fileId) }
+            .filter { it !in unfinishedIds }
+            .map { id -> id to runCatching { Td.localDownloadedBytes(id) }.getOrDefault(0L) },
+        { it.first },
+        { it.second },
+    )
+    val cachedBytes = cached.sumOf { it.second }
     val unfinishedBytes = unfinished.sumOf { it.downloadedBytes }
-    // The online posters and Home's kept thumbnails (HomeThumbs): both pictures, both freed with Pictures.
-    val posters = runCatching { com.tmplayer.online.OnlineMetadata.current?.imageBytes() ?: 0L }.getOrDefault(0L) +
-        runCatching { com.tmplayer.data.HomeThumbs.bytes() }.getOrDefault(0L) +
-        runCatching { com.tmplayer.data.PreviewStore.bytes() }.getOrDefault(0L)
-    val tdTotal = runCatching { Td.storageUsedBytes() }.getOrDefault(0L)
     val home = DiskInfo.of(DesktopPaths.profileDownloadsDir.let { dir -> generateSequence(dir) { it.parentFile }.firstOrNull { it.exists() } ?: dir })
     val dirs = listOf(DesktopPaths.profileDownloadsDir, DesktopPaths.layoutFor(DesktopPaths.storageRoot, com.tmplayer.data.Accounts.active.folder).cacheDir)
     val drives = dirs.map { volumeOf(it) }.distinct().map { (label, dir) ->
@@ -666,7 +680,9 @@ internal suspend fun measureStorage(state: ShellState): StorageFigures = withCon
         downloadCount = records.size,
         cachedBytes = cachedBytes,
         cachedCount = cached.size,
-        picturesBytes = (tdTotal - cachedBytes - unfinishedBytes).coerceAtLeast(0) + posters,
+        // Measured in the picture folders, not what is left of TDLib's quick estimate once the
+        // videos are out: that remainder held strays, old downloads and the estimate's drift.
+        picturesBytes = StorageLedger.pictures(),
         drives = drives,
         unfinishedBytes = unfinishedBytes,
         unfinishedCount = unfinished.size,

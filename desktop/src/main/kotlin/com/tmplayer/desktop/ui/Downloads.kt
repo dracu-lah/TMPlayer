@@ -644,6 +644,8 @@ internal class DownloadSources(
     val legacy: Map<String, LocalFileAvailability>,
     /** What a recently played video holds on the disk, by record key. */
     val cachedBytes: Map<String, Long>,
+    /** What a download holds on the disk, by record key ([DownloadIndex.bytesHeld]). */
+    val keptBytes: Map<String, Long> = emptyMap(),
 )
 
 @Composable
@@ -673,7 +675,11 @@ internal fun rememberDownloadSources(state: ShellState): DownloadSources {
             cachedBytes[record.key] = runCatching { Td.localDownloadedBytes(id) }.getOrDefault(0L)
         }
     }
-    return DownloadSources(history, cached, legacy, cachedBytes)
+    val keptBytes = remember { mutableStateMapOf<String, Long>() }
+    LaunchedEffect(history) {
+        history.forEach { record -> keptBytes[record.key] = runCatching { DownloadIndex.bytesHeld(record) }.getOrDefault(0L) }
+    }
+    return DownloadSources(history, cached, legacy, cachedBytes, keptBytes)
 }
 
 /**
@@ -690,10 +696,14 @@ internal fun freeUpSections(
 ): List<com.tmplayer.data.FreeUpReview.Section> {
     val cachedBytes = sources.cachedBytes
     val coming = unfinished.map { it.fileId }.toSet()
-    val recent = sources.cached.filter { (cachedBytes[it.key] ?: 0L) > 0 && it.fileId !in coming }
+    val recent = com.tmplayer.data.StorageLedger.oncePerFile(sources.cached.filter { it.fileId !in coming }, { it.fileId }, { cachedBytes[it.key] ?: 0L })
+    // What each holds on the disk, not the size Telegram gives: a part file or a file gone is not
+    // that size, and the review promised and claimed to free the whole of it (Q2).
+    val keptBytes = sources.keptBytes
     val keptNow = sources.history
         .filter { DownloadIndex.state(it) != DownloadIndex.FileState.Missing && sources.legacy[it.key] != LocalFileAvailability.Missing }
-        .sortedByDescending { it.sizeBytes }
+        .filter { (keptBytes[it.key] ?: 0L) > 0 }
+        .sortedByDescending { keptBytes[it.key] ?: 0L }
     return listOf(
         com.tmplayer.data.FreeUpReview.Section(
             com.tmplayer.data.FreeUpReview.Group.Unfinished,
@@ -719,8 +729,8 @@ internal fun freeUpSections(
         com.tmplayer.data.FreeUpReview.Section(com.tmplayer.data.FreeUpReview.Group.Pictures, picturesBytes),
         com.tmplayer.data.FreeUpReview.Section(
             com.tmplayer.data.FreeUpReview.Group.Downloads,
-            keptNow.sumOf { it.sizeBytes },
-            items = keptNow.map { com.tmplayer.data.FreeUpReview.Item(it.key, correctedTitle(it.chatId, it.messageId, it.title), it.sizeBytes) },
+            keptNow.sumOf { keptBytes[it.key] ?: 0L },
+            items = keptNow.map { com.tmplayer.data.FreeUpReview.Item(it.key, correctedTitle(it.chatId, it.messageId, it.title), keptBytes[it.key] ?: 0L) },
         ),
     )
 }
@@ -750,7 +760,9 @@ internal suspend fun runFreeUp(
                         now.stage == OfflineDownloads.Stage.Running || now.stage == OfflineDownloads.Stage.Moving -> skipped++
                         else -> {
                             dropUnfinished(state, now.fileId)
-                            freed += item.bytes
+                            // Counted once its bytes are gone: a part file that is also the
+                            // recently played video is kept for that, and frees nothing.
+                            if (runCatching { Td.localDownloadedBytes(now.fileId) }.getOrDefault(0L) > 0) skipped++ else freed += item.bytes
                         }
                     }
                 }
@@ -770,11 +782,9 @@ internal suspend fun runFreeUp(
                     val record = records.firstOrNull { it.key == item.key } ?: return@forEach
                     if (runCatching { DownloadIndex.delete(state.settings, record) }.getOrDefault(false)) freed += item.bytes else skipped++
                 }
+                // What the clear really gave back, measured again after it (Q2).
                 com.tmplayer.data.FreeUpReview.Group.Pictures -> if (com.tmplayer.data.FreeUpReview.wholePicked(picks, section)) {
-                    if (runCatching { Td.clearPicturesAndPreviews() }.isSuccess) freed += section.bytes
-                    val _ = runCatching { com.tmplayer.online.OnlineMetadata.current?.purgeImages() }
-                    val _ = runCatching { com.tmplayer.data.HomeThumbs.clearAll() }
-                    val _ = runCatching { com.tmplayer.data.PreviewStore.clearAll() }
+                    freed += runCatching { com.tmplayer.data.StorageLedger.clearPictures() }.getOrDefault(0L)
                 }
                 com.tmplayer.data.FreeUpReview.Group.Unmatched -> Unit
             }
