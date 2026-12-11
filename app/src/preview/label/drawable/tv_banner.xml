@@ -1,51 +1,18 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!--
-  The main banner with an amber band along the top, so the preview build's tile is told apart
-  from the real app's on a TV home screen. Keep it in step with the main tv_banner.xml.
+  The main banner art with an amber band along the top, so the preview build's tile is told apart
+  from the real app's on a TV home screen.
 -->
-<vector xmlns:android="http://schemas.android.com/apk/res/android"
-    android:width="320dp"
-    android:height="180dp"
-    android:viewportWidth="320"
-    android:viewportHeight="180">
-
-    <!-- Edge to edge, so the tile is never transparent. -->
-    <path
-        android:fillColor="#000000"
-        android:pathData="M0 0h320v180H0z" />
-
-    <!-- The player body, inset to leave a clear margin on every side. -->
-    <path
-        android:fillColor="#1E1E28"
-        android:pathData="M74 34h172a12 12 0 0 1 12 12v88a12 12 0 0 1-12 12H74a12 12 0 0 1-12-12V46a12 12 0 0 1 12-12z" />
-
-    <!-- Screen. -->
-    <path
-        android:fillColor="#0E0E12"
-        android:pathData="M62 46a12 12 0 0 1 12-12h172a12 12 0 0 1 12 12v76H62z" />
-
-    <!-- Track still to play. -->
-    <path
-        android:fillColor="#3A3A46"
-        android:pathData="M186 137h56a5 5 0 0 1 0 10h-56a5 5 0 0 1 0-10z" />
-
-    <!-- Track already played. -->
-    <path
-        android:fillColor="#2AABEE"
-        android:pathData="M78 137h108a5 5 0 0 1 0 10H78a5 5 0 0 1 0-10z" />
-
-    <!-- Playhead. -->
-    <path
-        android:fillColor="#EDEDF2"
-        android:pathData="M186 128a14 14 0 1 1 0 28 14 14 0 0 1 0-28z" />
-
-    <!-- Play triangle, centred in the screen. -->
-    <path
-        android:fillColor="#EDEDF2"
-        android:pathData="M148 60a6 6 0 0 1 9.2-5.1l36 22a6 6 0 0 1 0 10.2l-36 22A6 6 0 0 1 148 104z" />
+<layer-list xmlns:android="http://schemas.android.com/apk/res/android">
+    <item android:drawable="@drawable/tv_banner_art" />
 
     <!-- The preview build's mark. -->
-    <path
-        android:fillColor="#FFB300"
-        android:pathData="M0 0h320v14H0z" />
-</vector>
+    <item
+        android:width="320dp"
+        android:height="14dp"
+        android:gravity="top|fill_horizontal">
+        <shape android:shape="rectangle">
+            <solid android:color="#FFB300" />
+        </shape>
+    </item>
+</layer-list>
