@@ -1,47 +1,36 @@
 {
   "schema": 1,
-  "version": "1.29.0",
-  "versionCode": 1290099,
-  "published": "2026-11-26T05:03:56Z",
-  "releaseUrl": "https://github.com/dracu-lah/TMPlayer/releases/tag/v1.29.0",
-  "notes": "Add more than one Telegram account and switch between them, each with its own library, history and settings, and an optional PIN for a profile. A Downloads tab on phone, TV and desktop: one list, a storage page, and a question before a running download is cancelled. Search shows what it is doing at every step, has one clear button everywhere, and a result with progress has a Resume button. The player's Episodes list is a sheet on a phone and a panel on a TV and desktop, with 16:9 pictures and a Next up card that no longer grabs the remote. Holding an arrow to seek on a TV is paced and grows in steps, and the speed button shows the speed. TV: one focus ring per control, a larger Home hero, and the account menu opens as a side sheet. Phone: a fixed top bar on Settings, About and Downloads, a more compact bottom bar, and text that stays whole at a large font. One name for the sync switch everywhere: Sync across my devices. Home no longer says Get your first video while a slow account is still loading. Videos start faster on low-end devices, where decoding now uses half the cores.",
-  "changes": [
-    "Add more than one Telegram account and switch between them, each with its own library, history and settings, and an optional PIN for a profile",
-    "A Downloads tab on phone, TV and desktop: one list, a storage page, and a question before a running download is cancelled",
-    "Search shows what it is doing at every step, has one clear button everywhere, and a result with progress has a Resume button",
-    "The player's Episodes list is a sheet on a phone and a panel on a TV and desktop, with 16:9 pictures and a Next up card that no longer grabs the remote",
-    "Holding an arrow to seek on a TV is paced and grows in steps, and the speed button shows the speed",
-    "TV: one focus ring per control, a larger Home hero, and the account menu opens as a side sheet",
-    "Phone: a fixed top bar on Settings, About and Downloads, a more compact bottom bar, and text that stays whole at a large font",
-    "One name for the sync switch everywhere: Sync across my devices",
-    "Home no longer says Get your first video while a slow account is still loading",
-    "Videos start faster on low-end devices, where decoding now uses half the cores"
-  ],
+  "version": "1.29.2",
+  "versionCode": 1290299,
+  "published": "2026-12-11T08:41:44Z",
+  "releaseUrl": "https://github.com/dracu-lah/TMPlayer/releases/tag/v1.29.2",
+  "notes": "Fixes and improvements. The release page lists everything that changed.",
+  "changes": [],
   "assets": {
     "android-universal": {
-      "url": "https://tmplayer-download-mirror.dracu.workers.dev/download/v1.29.0/TMPlayer-1.29.0-universal.apk",
-      "sha256": "b27069fed109791f3df94cdaeef5173a520818c153b097ba256ff718d77baf2f",
-      "size": 38167435
+      "url": "https://tmplayer-download-mirror.dracu.workers.dev/download/v1.29.2/TMPlayer-1.29.2-universal.apk",
+      "sha256": "aec0eb1bbf94a337ec71b21143c0e8f43ae5935f370f01af9475654a11b6d0d8",
+      "size": 82870136
     },
     "windows-x64-msi-v2": {
-      "url": "https://tmplayer-download-mirror.dracu.workers.dev/download/v1.29.0/TMPlayer-1.29.0-windows-x64.msi",
-      "sha256": "e68e46875500c261861b65767ed8668c01a6febd4d43be96bc49103b88df2d7c",
-      "size": 116651721
+      "url": "https://tmplayer-download-mirror.dracu.workers.dev/download/v1.29.2/TMPlayer-1.29.2-windows-x64.msi",
+      "sha256": "2576b6669f1fb9e7884138ee3df81b03dbb4135bc0332d35edf7c96e99705519",
+      "size": 119174856
     },
     "macos-arm64-dmg": {
-      "url": "https://tmplayer-download-mirror.dracu.workers.dev/download/v1.29.0/TMPlayer-1.29.0-macos-arm64.dmg",
-      "sha256": "f43e7de6fb4dd3944c6681e41c8a9e2e66ff51815ff0514cfe2212572ba3e434",
-      "size": 125726360
+      "url": "https://tmplayer-download-mirror.dracu.workers.dev/download/v1.29.2/TMPlayer-1.29.2-macos-arm64.dmg",
+      "sha256": "f01b67e228ba43c90dc903bfd607be48d5cef82561f259f324f922f6875f539d",
+      "size": 130814464
     },
     "linux-x64-appimage": {
-      "url": "https://tmplayer-download-mirror.dracu.workers.dev/download/v1.29.0/TMPlayer-1.29.0-x86_64.AppImage",
-      "sha256": "1b59b77354f2b8f4e44754892d6a7c16a565e279292ebf0d19994fec5be647b9",
-      "size": 109410808
+      "url": "https://tmplayer-download-mirror.dracu.workers.dev/download/v1.29.2/TMPlayer-1.29.2-x86_64.AppImage",
+      "sha256": "b5cf7adc1e37155c2f036f59ffbee7390208027cbc1424ce74fda6cfcc4ae100",
+      "size": 111647224
     },
     "linux-x64-tarball": {
-      "url": "https://tmplayer-download-mirror.dracu.workers.dev/download/v1.29.0/TMPlayer-1.29.0-linux-x64.tar.xz",
-      "sha256": "9c38b5fe613d0aac2c839b4b67088dddbdb9f4b111b968a9bd3c2a9a422b825b",
-      "size": 78379052
+      "url": "https://tmplayer-download-mirror.dracu.workers.dev/download/v1.29.2/TMPlayer-1.29.2-linux-x64.tar.xz",
+      "sha256": "9198d2a53138c5d52bcbd689bfd59d53c7804564f0fc09e8b87eafb338a52c6e",
+      "size": 82346756
     }
   }
 }
