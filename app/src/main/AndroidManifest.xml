@@ -55,7 +55,7 @@
       Casting to a TV by DLNA (HX40): the Wi-Fi chip passes the multicast replies to the search for
       TVs only while an app holds this lock, and TMPlayer holds it only while the cast picker is
       open. An install time permission, no prompt. The cast itself is kept going with the screen
-      off by DlnaCastService (the media playback type above) and a Wi-Fi lock.
+      off by CastKeepAliveService (the media playback type above) and a Wi-Fi lock.
     -->
     <uses-permission android:name="android.permission.CHANGE_WIFI_MULTICAST_STATE" />
     <!--
@@ -283,12 +283,13 @@
             tools:node="remove" />
 
         <!--
-          Keeps a DLNA cast alive with the screen off (HX40): the cast server lives in the player,
-          and Google's Cast framework gives it a foreground service of its own, DLNA has none.
+          Keeps a cast alive with the screen off (HX40, Q4): the cast server lives in the player and
+          the TV reads the video from it. Google's Cast framework runs no foreground service of its
+          own, so a Google Cast and a DLNA cast both use this one, with a Wi-Fi lock and a wake lock.
           Running only while a video is on the TV. Not exported.
         -->
         <service
-            android:name=".cast.DlnaCastService"
+            android:name=".cast.CastKeepAliveService"
             android:exported="false"
             android:foregroundServiceType="mediaPlayback" />
 

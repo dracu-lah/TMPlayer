@@ -3,14 +3,13 @@ package com.tmplayer.cast
 import android.content.Context
 import android.net.wifi.WifiManager
 import android.util.Log
-import com.tmplayer.data.startForegroundServiceCompat
 import java.net.Inet4Address
 
 /**
  * What a DLNA cast needs from Android, kept apart from [DlnaCastSupport] so its logic is tested
  * without a device: the multicast lock the Wi-Fi chip wants before it passes SSDP replies, whether
  * there is a local network at all, and the foreground service that keeps the cast server alive
- * with the screen off ([DlnaCastService]).
+ * with the screen off ([CastKeepAliveService]).
  */
 interface DlnaPlatform {
     /** Held only while the picker is open; [releaseMulticast] when it closes or discovery ends. */
@@ -27,6 +26,7 @@ interface DlnaPlatform {
 
 class AndroidDlnaPlatform(context: Context) : DlnaPlatform {
     private val app = context.applicationContext
+    private val keep = AndroidKeepAlive(app, CastKind.Dlna)
     private var multicast: WifiManager.MulticastLock? = null
 
     @Synchronized
@@ -50,14 +50,9 @@ class AndroidDlnaPlatform(context: Context) : DlnaPlatform {
     override fun hasLan(): Boolean =
         com.tmplayer.cast.LanAddress.candidates().any { it.address is Inet4Address && CastServer.isLocalNetwork(it.address) }
 
-    override fun keepAlive(title: String, device: String) {
-        runCatching { app.startForegroundServiceCompat(DlnaCastService.intent(app, title, device)) }
-            .onFailure { Log.w(TAG, "The cast service could not start; the cast lives while the screen is on", it) }
-    }
+    override fun keepAlive(title: String, device: String) = keep.hold(title, device)
 
-    override fun releaseKeepAlive() {
-        val _ = runCatching { app.stopService(DlnaCastService.intent(app, "", "")) }
-    }
+    override fun releaseKeepAlive() = keep.release()
 
     private companion object {
         const val TAG = "TMPlayerDlna"

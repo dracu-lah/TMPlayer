@@ -289,8 +289,12 @@ TMPlayer is the control point and serves only the chosen video and its subtitle,
 - **Phone (`app/.../cast/`).** `CastSupport` is the interface `PlayerCast`, `CastRemoteScreen` and
   `CastPickerSheet` drive. `MergedCastSupport(google, dlna)` joins the lists (ids `gc:` and
   `dlna:`; Cast wins one row per address). `DlnaCastSupport` discovers only while a picker is
-  open or a screen's 15 s `CastPresenceScan` runs, and holds a multicast lock only then. `DlnaCastService` keeps a DLNA cast alive with the
-  screen off (foreground, media session, Wi-Fi and wake locks). The F-Droid build has DLNA alone.
+  open or a screen's 15 s `CastPresenceScan` runs, and holds a multicast lock only then. `CastKeepAliveService` keeps a cast alive with the
+  screen off (foreground, Wi-Fi and wake locks), held from a load the TV took until the video stops
+  or the session ends (`KeepAliveHolders`: each kind holds and lets go on its own). Google's Cast
+  framework 22.x runs no foreground service, so a Google Cast needs it too (`KeepAliveCastSupport`,
+  Q4 2026-12-11: casts stopped a while after the screen went off); a DLNA cast also gets the
+  service's own media session and Play or Pause, a Google Cast keeps the framework's. The F-Droid build has DLNA alone.
 - **Desktop.** `DesktopCast` holds a `Receiver` (Cast or DLNA), `CastFinder` lists both (its
   search counted, like the phone's), `CastPlaybackEngine` plays on it.
 - **The button (FQ8).** Core `CastPresence` decides when the Cast button is drawn: only once a TV

@@ -1,0 +1,134 @@
+package com.tmplayer.cast
+
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import org.junit.Assert.assertEquals
+import org.junit.Test
+
+/**
+ * A cast keeps the phone awake while its video is on the TV (Q4, 2026-12-11: "casting starts fine,
+ * then closes after a while"). The Cast framework 22.x runs no foreground service, so a Google Cast
+ * session with the screen off left the cast server and TDLib's download asleep, and the TV starved.
+ */
+class CastKeepAliveTest {
+
+    private class Side : CastSupport {
+        val state = MutableStateFlow<CastSessionState>(CastSessionState.Idle)
+        var accepts = true
+        val calls = ArrayList<String>()
+        override val available = true
+        override val devices: StateFlow<List<CastDeviceInfo>> = MutableStateFlow(emptyList())
+        override val session: StateFlow<CastSessionState> get() = state
+        override val remote: StateFlow<RemoteStatus> = MutableStateFlow(RemoteStatus())
+        override fun startDiscovery() = Unit
+        override fun stopDiscovery() = Unit
+        override fun connect(id: String) = Unit
+        override fun endSession() { calls += "end"; state.value = CastSessionState.Idle }
+        override fun load(request: CastLoadRequest, onResult: (Boolean) -> Unit) = onResult(accepts)
+        override fun play() = Unit
+        override fun pause() = Unit
+        override fun seek(positionMs: Long) = Unit
+        override fun stopMedia() { calls += "stopMedia" }
+        override fun setVolume(level: Double) = Unit
+        override fun setMuted(muted: Boolean) = Unit
+        override fun setActiveTracks(ids: List<Long>) = Unit
+        override fun setRate(rate: Double) = Unit
+    }
+
+    private class Recorder : KeepAlive {
+        val log = ArrayList<String>()
+        override fun hold(title: String, device: String) { log += "hold $title on $device" }
+        override fun release() { log += "release" }
+    }
+
+    private fun request(title: String = "Episode 1") = CastLoadRequest(url = "http://192.168.1.2:1/t/v.mp4", mime = "video/mp4", title = title, subtitle = "", durationMs = 0, startMs = 0)
+
+    private fun connected(side: Side, name: String = "Living Room") {
+        side.state.value = CastSessionState.Connected(name, "Chromecast", null)
+    }
+
+    private fun setUp(): Triple<Side, Recorder, CastSupport> {
+        val side = Side()
+        val keep = Recorder()
+        return Triple(side, keep, KeepAliveCastSupport(side, keep, Dispatchers.Unconfined))
+    }
+
+    @Test
+    fun `a video loaded on the TV holds the phone awake`() {
+        val (side, keep, support) = setUp()
+        connected(side)
+        var result: Boolean? = null
+        support.load(request()) { result = it }
+        assertEquals(true, result)
+        assertEquals(listOf("hold Episode 1 on Living Room"), keep.log)
+    }
+
+    @Test
+    fun `a refused load holds nothing`() {
+        val (side, keep, support) = setUp()
+        connected(side)
+        side.accepts = false
+        support.load(request()) {}
+        side.state.value = CastSessionState.Idle
+        // Nothing held, so nothing let go: a stale Google session must not stop a DLNA cast's service.
+        assertEquals(emptyList<String>(), keep.log)
+    }
+
+    @Test
+    fun `a suspended session keeps the hold, a lost one lets it go`() {
+        val (side, keep, support) = setUp()
+        connected(side)
+        support.load(request()) {}
+        keep.log.clear()
+        side.state.value = CastSessionState.Suspended("Living Room")
+        assertEquals(emptyList<String>(), keep.log)
+        connected(side)
+        assertEquals(emptyList<String>(), keep.log)
+        side.state.value = CastSessionState.Lost("Living Room")
+        assertEquals(listOf("release"), keep.log)
+    }
+
+    @Test
+    fun `a session ended from outside lets go`() {
+        val (side, keep, support) = setUp()
+        connected(side)
+        support.load(request()) {}
+        keep.log.clear()
+        side.state.value = CastSessionState.Idle
+        assertEquals(listOf("release"), keep.log)
+    }
+
+    @Test
+    fun `stopping the video or the session lets go before the TV is told`() {
+        val (side, keep, support) = setUp()
+        connected(side)
+        support.load(request()) {}
+        keep.log.clear()
+        support.stopMedia()
+        assertEquals(listOf("release"), keep.log)
+        assertEquals(listOf("stopMedia"), side.calls)
+        support.load(request("Episode 2")) {}
+        keep.log.clear()
+        support.endSession()
+        assertEquals("release", keep.log.first())
+        assertEquals(listOf("stopMedia", "end"), side.calls)
+    }
+
+    @Test
+    fun `one kind letting go leaves the other kind's cast held`() {
+        val events = ArrayList<String>()
+        val holders = KeepAliveHolders(start = { kind, title, _ -> events += "start $kind $title" }, stop = { events += "stop" })
+        holders.hold(CastKind.Dlna, "A", "TV")
+        // Google Cast's side reports Idle at start and on every stale session: it held nothing.
+        holders.release(CastKind.GoogleCast)
+        assertEquals(listOf("start Dlna A"), events)
+        holders.hold(CastKind.GoogleCast, "B", "Chromecast")
+        holders.release(CastKind.Dlna)
+        assertEquals(listOf("start Dlna A", "start GoogleCast B"), events)
+        holders.release(CastKind.GoogleCast)
+        assertEquals(listOf("start Dlna A", "start GoogleCast B", "stop"), events)
+        holders.release(CastKind.GoogleCast)
+        assertEquals(1, events.count { it == "stop" })
+    }
+}
