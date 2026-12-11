@@ -1700,7 +1700,13 @@ class OnlineMetadata(
     private val logoMemory = LruMap<String, LogoAnswer>(MEMORY_ENTRIES)
 
     private fun logoKey(info: MetaInfo, lang: String): String =
-        listOf("logo2", info.provider.name, info.kind.name, info.id, lang).joinToString("|")
+        listOf("logo", info.provider.name, info.kind.name, info.id, lang).joinToString("|")
+
+    /**
+     * Where a title with no logo is kept on disk. Misses made before logos were searched in more
+     * languages sit under [logoKey] and are ignored; hits keep [logoKey], so they stay valid.
+     */
+    private fun missKey(key: String): String = "logo2" + key.removePrefix("logo")
 
     /** Whether [warmLogos] has run, so it reads the disk once a run. */
     private var logosWarm = false
@@ -1714,7 +1720,12 @@ class OnlineMetadata(
     fun warmLogos() {
         if (logosWarm) return
         logosWarm = true
-        runCatching { cache.logos(MEMORY_ENTRIES) }.getOrNull()?.asReversed()?.forEach { (key, answer) ->
+        runCatching { cache.logos(MEMORY_ENTRIES) }.getOrNull()?.asReversed()?.forEach { (stored, answer) ->
+            val key = when {
+                stored.startsWith("logo2|") -> if (answer.url == null) "logo" + stored.removePrefix("logo2") else return@forEach
+                answer.url == null -> return@forEach
+                else -> stored
+            }
             logoMemory.locked { if (this[key] == null) this[key] = answer }
         }
     }
@@ -1740,7 +1751,7 @@ class OnlineMetadata(
         peekLogo(info)?.let { return it.url }
         val lang = tmdbLanguage()
         val key = logoKey(info, lang)
-        cache.logo(key)?.let { stored ->
+        (cache.logo(key)?.takeIf { it.url != null } ?: cache.logo(missKey(key))?.takeIf { it.url == null })?.let { stored ->
             logoMemory[key] = stored
             return stored.url
         }
@@ -1758,7 +1769,7 @@ class OnlineMetadata(
                 Outcome.Nothing -> LogoAnswer(null)
                 else -> return@withLock null
             }
-            cache.putLogo(key, answer)
+            cache.putLogo(if (answer.url == null) missKey(key) else key, answer)
             logoMemory[key] = answer
             answer.url
         }

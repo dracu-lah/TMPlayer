@@ -209,6 +209,19 @@ class HomeAutoFillTest {
         assertEquals(listOf("ml", "en", "null"), langs.take(3))
         assertEquals(langs.size, langs.distinct().size)
         assertTrue("hi" in langs && "te" in langs)
+        // The TMDB helper (webapp/tmdb/handler.ts LANGUAGES) takes 1 to 8 codes of 2 to 3 letters or "null".
+        val helper = Regex("^([a-z]{2,3}|null)(,([a-z]{2,3}|null)){0,7}$")
+        for (ui in listOf("en", "ml-IN", "hi", "de", "", "pt-BR", "zh-CN")) {
+            assertTrue(ui, helper.matches(MetaRules.logoLanguages(ui).joinToString(",")))
+        }
+    }
+
+    @Test
+    fun `a Latin UI takes a Latin logo before a Devanagari one, and the reverse`() {
+        fun logo(path: String, lang: String, votes: Double) = MetaPoster(path = path, language = lang, aspect = 3.0, width = 500, voteAverage = votes)
+        val logos = listOf(logo("/hi.png", "hi", 9.0), logo("/fr.png", "fr", 1.0))
+        assertEquals("/fr.png", MetaRules.logo(logos, "en")?.path)
+        assertEquals("/hi.png", MetaRules.logo(logos, "ta")?.path)
     }
 
     @Test
