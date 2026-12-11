@@ -194,4 +194,14 @@ class DetailActionsTest {
         assertEquals(listOf(Play, MarkWatched, DetailAction.Report), DetailActions.of(phoneGrid.copy(canBeSaved = false, canReport = true)))
         assertFalse(DetailActions.keepsACopy(DetailAction.Report))
     }
+
+    @Test
+    fun `the demo keeps Report but leaves out Share, Open elsewhere, Save to gallery, Copy link and comments`() {
+        val full = phoneGrid.copy(inDownloads = true, canExport = true, comments = 3, canStreamElsewhere = true, canReport = true)
+        val real = DetailActions.of(full)
+        assertTrue(Share in real && OpenElsewhere in real && DetailAction.ExportCopy in real && DetailAction.CommentVideos in real)
+        val demo = DetailActions.of(full.copy(demo = true))
+        assertTrue(DetailAction.Report in demo)
+        assertTrue(demo.none { it in setOf(Share, OpenElsewhere, DetailAction.ExportCopy, DetailAction.CommentVideos, DetailAction.CopyLink) })
+    }
 }

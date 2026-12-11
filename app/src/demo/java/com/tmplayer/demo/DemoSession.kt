@@ -41,6 +41,9 @@ object DemoSession : DemoEntry {
 
     private var opening = false
 
+    /** Android 13's notification question, put once per demo at its first download; [leave] resets it. */
+    var askedNotifications = false
+
     /** The demo's own folder: its downloads and its metadata cache, and nothing outside it. */
     fun dir(context: Context): File = File(context.applicationContext.cacheDir, "demo")
 
@@ -115,6 +118,7 @@ object DemoSession : DemoEntry {
         // The screens and services above stop later; their stores drop what they still write.
         DataSandbox.clear()
         sweep(app)
+        askedNotifications = false
         on.value = false
         Logger.i(TAG, "demo closed")
     }

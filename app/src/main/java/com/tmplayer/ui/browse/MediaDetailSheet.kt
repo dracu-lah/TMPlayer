@@ -316,6 +316,8 @@ internal fun MediaDetailOpened(
             canCorrect = true,
             canReportTitle = com.tmplayer.data.TitleReports.canReport(item),
             canReport = item.chatId != 0L && item.messageId > 0,
+            // The demo's ids are made up: nothing that needs a Telegram message is offered (CP35).
+            demo = com.tmplayer.data.DataSandbox.active,
             grouped = item.versions.size > 1,
             separated = correction?.separate == true,
             matched = matched,

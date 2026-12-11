@@ -177,4 +177,11 @@ class DemoSessionTest {
         assertEquals(done, DemoDownloads.fileFor(context, "sintel"))
         assertNull(DemoDownloads.fileFor(context, "tears-of-steel"))
     }
+
+    @Test
+    fun `leaving the demo resets the notification question`() {
+        DemoSession.askedNotifications = true
+        DemoSession.leave(Robolectric.buildActivity(ComponentActivity::class.java).setup().get())
+        assertFalse(DemoSession.askedNotifications)
+    }
 }

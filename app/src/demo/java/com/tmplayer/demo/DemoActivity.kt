@@ -51,9 +51,6 @@ class DemoActivity : ComponentActivity() {
     /** Bumped when an intent asks for the Downloads page (the download notification's tap). */
     private val openDownloads = mutableIntStateOf(0)
 
-    /** Android 13's notification question, put once per demo at its first download. */
-    private var askedNotifications = false
-
     private val notificationAsk = registerForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
         // The download runs either way; without notifications its progress is on the Downloads page only.
         if (!granted) showMessage(this, L.notifyOffBody)
@@ -126,9 +123,9 @@ class DemoActivity : ComponentActivity() {
     /** Starts [clip]'s download, then on a phone with Android 13 asks once for notifications, so its progress shows in the shade. */
     private fun download(clip: DemoClip) {
         DemoDownloads.start(this, clip)
-        if (askedNotifications || FormFactor.isTv(this) || Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU) return
+        if (DemoSession.askedNotifications || FormFactor.isTv(this) || Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU) return
         if (ContextCompat.checkSelfPermission(this, Manifest.permission.POST_NOTIFICATIONS) == PackageManager.PERMISSION_GRANTED) return
-        askedNotifications = true
+        DemoSession.askedNotifications = true
         runCatching { notificationAsk.launch(Manifest.permission.POST_NOTIFICATIONS) }
             .onFailure { Logger.w(TAG, "the notification question could not be put", it) }
     }

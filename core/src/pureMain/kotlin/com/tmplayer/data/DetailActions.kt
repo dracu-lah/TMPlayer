@@ -137,6 +137,11 @@ data class DetailContext(
     val canReportTitle: Boolean = false,
     /** The platform can report the video's message to Telegram ([DetailAction.Report]): Android, for a message of a chat. */
     val canReport: Boolean = false,
+    /**
+     * The reviewer demo (CP35): its videos have no Telegram message, so Share, Open in another app,
+     * Save to gallery, Copy link and the comments are left out. Report stays and only says so.
+     */
+    val demo: Boolean = false,
 )
 
 object DetailActions {
@@ -176,12 +181,12 @@ object DetailActions {
         // only once the whole file is here; Open in another app also for a video still coming down
         // where the platform can stream it to the app (half a file handed over stops after two minutes).
         val whole = context.inDownloads || context.cached
-        if (context.canHandOff && context.canBeSaved) {
+        if (context.canHandOff && context.canBeSaved && !context.demo) {
             if (whole) add(DetailAction.Share)
             if (whole || context.canStreamElsewhere) add(DetailAction.OpenElsewhere)
         }
-        if (context.canExport && KeepRules.mayExport(context.canBeSaved, context.inDownloads)) add(DetailAction.ExportCopy)
-        if (context.comments > 0) add(DetailAction.CommentVideos)
+        if (context.canExport && !context.demo && KeepRules.mayExport(context.canBeSaved, context.inDownloads)) add(DetailAction.ExportCopy)
+        if (context.comments > 0 && !context.demo) add(DetailAction.CommentVideos)
         if (context.outsideChat) add(DetailAction.OpenChat)
         // Only for a video part way through: a finished one leaves History by Mark as unwatched,
         // and two buttons doing the same would only ask which to press.
