@@ -1,7 +1,10 @@
 package com.tmplayer.player
 
+import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
+import android.content.pm.ApplicationInfo
+import android.os.Build
 import android.net.Uri
 import android.provider.OpenableColumns
 import androidx.activity.result.contract.ActivityResultContracts
@@ -387,11 +390,79 @@ class SubtitleFiles(
  * screen that only says no app can do it (Chromecast with Google TV, the Mi TV Stick): an answer
  * from that package counts as none (PB2-08).
  */
-fun documentPickerAvailable(context: Context): Boolean = runCatching {
-    val picker = Intent(Intent.ACTION_OPEN_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE).setType("*/*")
-        .resolveActivity(context.packageManager) ?: return@runCatching false
-    !isPickerStub(picker.packageName)
-}.getOrDefault(false)
+fun documentPickerAvailable(context: Context): Boolean =
+    documentRoute(context, openDocumentIntent()) != DocumentRoute.None
+
+/** The picker intent [documentPickerAvailable] and Restore ask about: any openable file. */
+fun openDocumentIntent(): Intent =
+    Intent(Intent.ACTION_OPEN_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE).setType("*/*")
+
+/** The save-as intent Back up and Save logs ask about, for a file of [mime]. */
+fun createDocumentIntent(mime: String): Intent =
+    Intent(Intent.ACTION_CREATE_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE).setType(mime)
+
+/** How a document intent is sent so the TV stubs cannot answer it. See [documentRoute]. */
+sealed interface DocumentRoute {
+    /** Nothing real answers: use the Download folder. */
+    data object None : DocumentRoute
+
+    /** Send the intent to [packageName] only. */
+    data class Pinned(val packageName: String) : DocumentRoute
+
+    /** Several apps could answer: show the system chooser, with the stubs left out. */
+    data class Choose(val excluded: List<ComponentName>) : DocumentRoute
+}
+
+/**
+ * How to launch [intent] (a document picker or save-as) without landing on a TV stub, which
+ * launches without throwing and shows "no app can perform this action". Decided from the
+ * apps' own flags, never from a package name an app can pick:
+ * - a system app (or an updated one) that answers is pinned;
+ * - else exactly one other app is pinned;
+ * - else several other apps get the chooser, minus the stubs;
+ * - else [DocumentRoute.None].
+ */
+fun documentRoute(context: Context, intent: Intent): DocumentRoute = runCatching {
+    val found = context.packageManager.queryIntentActivities(intent, 0).mapNotNull { it.activityInfo }
+    val (stubs, real) = found.partition { isPickerStub(it.packageName) }
+    val system = real.firstOrNull {
+        val flags = it.applicationInfo?.flags ?: 0
+        flags and (ApplicationInfo.FLAG_SYSTEM or ApplicationInfo.FLAG_UPDATED_SYSTEM_APP) != 0
+    }
+    when {
+        system != null -> DocumentRoute.Pinned(system.packageName)
+        real.isEmpty() -> DocumentRoute.None
+        real.map { it.packageName }.distinct().size == 1 -> DocumentRoute.Pinned(real.first().packageName)
+        else -> DocumentRoute.Choose(stubs.map { ComponentName(it.packageName, it.name) })
+    }
+}.getOrDefault(DocumentRoute.None)
+
+/** [target] sent the way [route] says: pinned, or wrapped in a chooser (Android 7 and later; older launch it as is). */
+fun routed(target: Intent, route: DocumentRoute): Intent = when (route) {
+    is DocumentRoute.Pinned -> target.setPackage(route.packageName)
+    is DocumentRoute.Choose ->
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.N && route.excluded.isNotEmpty()) {
+            Intent.createChooser(target, null).putExtra(Intent.EXTRA_EXCLUDE_COMPONENTS, route.excluded.toTypedArray())
+        } else {
+            target
+        }
+    DocumentRoute.None -> target
+}
+
+/**
+ * [ActivityResultContracts.CreateDocument] sent by [route], which the caller sets just before
+ * each launch. A chooser hands the picked app's result back, so the uri is read as usual.
+ */
+class DocumentCreate(mime: String) : ActivityResultContracts.CreateDocument(mime) {
+    var route: DocumentRoute = DocumentRoute.None
+    override fun createIntent(context: Context, input: String): Intent = routed(super.createIntent(context, input), route)
+}
+
+/** [ActivityResultContracts.OpenDocument] sent by [route]; see [DocumentCreate]. */
+class DocumentOpen : ActivityResultContracts.OpenDocument() {
+    var route: DocumentRoute = DocumentRoute.None
+    override fun createIntent(context: Context, input: Array<String>): Intent = routed(super.createIntent(context, input), route)
+}
 
 /** A package that answers system intents with a "no app can do this" screen only. See [documentPickerAvailable]. */
 fun isPickerStub(packageName: String): Boolean = packageName.endsWith(".frameworkpackagestubs")
