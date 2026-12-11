@@ -318,7 +318,7 @@ class TelegramPlayerMedia(
         if (given.size > 1 && SplitPieces.report(given).complete) return given
         // A ZIP that is not split plays through the same stream, as a set of one.
         if (item.splitPiece == null && com.tmplayer.data.Archives.opensAsContainer(item.fileName)) return listOf(item)
-        if (given.isEmpty() && !SplitPieces.worthLookingUp(item.fileName)) return null
+        if (!SplitPieces.worthLookingUp(item.fileName, handed = given)) return null
         val found = runCatching {
             val repository = ChatRepository(Td.awaitAuthorizedSession().client)
             SplitPieces.lookUp(item, known = given) { query, cursors ->

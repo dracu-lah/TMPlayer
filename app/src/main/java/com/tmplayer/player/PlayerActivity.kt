@@ -7279,7 +7279,7 @@ class PlayerActivity : FragmentActivity(), TrackPickerHost {
 
     /** Whether the video may be one cut into byte pieces: the grid said so, or its name does ([SplitPieces.worthLookingUp]). */
     private fun mayBeJoined(): Boolean =
-        hasMessage() && (pieces.isNotEmpty() || com.tmplayer.data.SplitPieces.worthLookingUp(mediaFileName) || isZipName(mediaFileName))
+        hasMessage() && (com.tmplayer.data.SplitPieces.worthLookingUp(mediaFileName, handed = pieces) || isZipName(mediaFileName))
 
     /** A video kept in a ZIP or a RAR: the one file, or the pieces of a split one ([ZipArchive], [com.tmplayer.data.RarArchive]). */
     private fun isZipName(name: String): Boolean = com.tmplayer.data.Archives.opensAsContainer(name)

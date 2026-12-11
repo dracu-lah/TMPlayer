@@ -495,6 +495,38 @@ class SplitPiecesTest {
         val found = SplitPieces.lookUp(record, fetch = pagesOf(pieces + (1..3).map { file("Holiday.$it.mp4") }))!!
         assertEquals(pieces.map { it.id }, found.map { it.id })
         assertEquals(pieces.map { it.id }, SplitPieces.forPlayer(found).map { it.id })
+        // The record's lead keeps what it was handed with, and takes the chat's size for its piece.
+        assertEquals("", found.first().mimeType)
+        assertEquals(4_194_304_000, found.first().sizeBytes)
+    }
+
+    @Test
+    fun `an unsure set handed over short of pieces is completed from the chat`() = runBlocking {
+        val pieces = endgame()
+        val handed = pieces.drop(1)
+        // The phone's player and the desktop's both ask this before they search.
+        assertTrue(SplitPieces.worthLookingUp("$ENDGAME.002", handed = handed))
+        assertTrue(SplitPieces.worthLookingUp("Night.Train.part002.mkv", handed = listOf(file("Night.Train.part002.mkv"))))
+        val found = SplitPieces.lookUp(pieces[1], known = handed, fetch = pagesOf(pieces))!!
+        assertEquals(pieces.map { it.id }, SplitPieces.forPlayer(SplitPieces.best(handed, found)).map { it.id })
+    }
+
+    @Test
+    fun `a set mixing a certain name and an unsure one is judged as unsure`() {
+        val alike = listOf(file("Holiday.2019.mkv.001", size = 50 * MB), file("Holiday.2019.002", size = 40 * MB))
+        assertEquals(alike, SplitPieces.forPlayer(alike))
+        val unlike = listOf(file("Holiday.2019.mkv.001", size = 50 * MB), file("Holiday.2019.002", size = 80 * MB))
+        assertTrue(SplitPieces.forPlayer(unlike).isEmpty())
+    }
+
+    @Test
+    fun `an unsure set with a size unknown or garbage never plays joined`() {
+        listOf(0L, -1L, Long.MIN_VALUE).forEach { bad ->
+            val set = listOf(file("Night.Train.2019.001", size = bad), file("Night.Train.2019.002", size = bad))
+            assertTrue("size $bad", SplitPieces.forPlayer(set).isEmpty())
+            val one = listOf(file("Night.Train.2019.001", size = 700 * MB), file("Night.Train.2019.002", size = bad))
+            assertTrue("size $bad", SplitPieces.forPlayer(one).isEmpty())
+        }
     }
 
     @Test

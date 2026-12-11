@@ -44,6 +44,14 @@ class ArchivesTest {
     }
 
     @Test
+    fun `a split ZIP named like a release is a ZIP only when its name says so`() {
+        assertEquals(ArchiveKind.Zip, Archives.kindOf("Night.Train.2019.2160p.zip.001", "application/zip"))
+        assertNull(Archives.blockedOnOpen("Night.Train.2019.2160p.zip.001", "application/zip"))
+        // The cost Archives.kindOf takes knowingly: with the ".zip" dropped, the name reads as a cut video.
+        assertNull(Archives.kindOf("Night.Train.2019.2160p.001", "application/zip"))
+    }
+
+    @Test
     fun `a page of archives is merged newest first, each once`() {
         fun a(id: Long) = ArchiveFile(1, id, id.toInt(), "f$id.zip", 10, 0, ArchiveKind.Zip)
         val merged = Archives.merge(listOf(a(5), a(3)), listOf(a(9), a(3)))
