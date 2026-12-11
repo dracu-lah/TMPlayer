@@ -7,6 +7,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.State
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -18,6 +19,8 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import com.tmplayer.data.BackgroundChecks
+import com.tmplayer.data.CardIds
+import com.tmplayer.data.SettingsStore
 import com.tmplayer.data.NotificationAsk
 import com.tmplayer.ui.components.CardCloseButton
 import com.tmplayer.ui.i18n.LocalStrings
@@ -71,5 +74,19 @@ internal fun NotificationsOffCard(onDismiss: (() -> Unit)? = null) {
             searchable = false,
             onClick = { NotificationAsk.openSettings(context) },
         )
+    }
+}
+
+/**
+ * A closed "notifications are off" card comes back only if they go off again: forgotten once they
+ * are on. It runs only while the Notifications page's screen is composed, so a switch off and on
+ * elsewhere in between is not seen.
+ */
+@Composable
+internal fun ForgetClosedNotificationsOffCard(canNotify: Boolean, settings: SettingsStore) {
+    LaunchedEffect(canNotify) {
+        if (canNotify) {
+            val _ = runCatching { settings.reviveCard(CardIds.NOTIFICATIONS_OFF) }
+        }
     }
 }

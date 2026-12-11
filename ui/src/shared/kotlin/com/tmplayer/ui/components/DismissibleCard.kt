@@ -4,7 +4,7 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxScope
-import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.Icon
@@ -14,6 +14,7 @@ import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -26,6 +27,7 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
+import com.tmplayer.data.PerfLog
 import com.tmplayer.data.SettingsStore
 import com.tmplayer.ui.i18n.LocalStrings
 import com.tmplayer.ui.icons.TmIcons
@@ -37,6 +39,12 @@ import kotlinx.coroutines.launch
 
 /** The tag of [CardCloseButton], for tests. */
 const val CARD_CLOSE_TAG = "card_close"
+
+/** The tag of [DismissibleCard]'s box, for tests. */
+const val DISMISSIBLE_CARD_TAG = "dismissible_card"
+
+/** Room kept at the end of a card's content for [CardCloseButton] laid over its corner. */
+private val CLOSE_ROOM = 40.dp
 
 /**
  * The close button of an informational card: a 48 dp round target with an X, named "Dismiss" for a
@@ -76,7 +84,8 @@ class CardDismissal(val shown: Boolean, val dismiss: () -> Unit)
 @Composable
 fun rememberCardDismissal(id: String, settings: SettingsStore, onDismissed: () -> Unit = {}): CardDismissal {
     val stored by settings.cardDismissed(id).collectAsState(initial = true)
-    var closed by remember(id) { mutableStateOf(false) }
+    // Saved, so a lazy item scrolled off and back (or a rotation) stays closed before the write lands.
+    var closed by rememberSaveable(id) { mutableStateOf(false) }
     val scope = rememberCoroutineScope()
     val focus = LocalFocusManager.current
     val after by rememberUpdatedState(onDismissed)
@@ -84,13 +93,17 @@ fun rememberCardDismissal(id: String, settings: SettingsStore, onDismissed: () -
         focus.moveFocus(FocusDirection.Up)
         closed = true
         scope.launch {
-            val _ = runCatching { settings.dismissCard(id) }
+            runCatching { settings.dismissCard(id) }.onFailure { PerfLog.note("card $id: dismiss not saved: ${it.message}") }
             after()
         }
     }
 }
 
-/** [content] with a [CardCloseButton] at its end, for as long as the card [id] is not dismissed. */
+/**
+ * [content] with a [CardCloseButton] laid over the card's top end corner, inside [modifier]'s
+ * bounds (so inside the card's own background), for as long as the card [id] is not dismissed. The
+ * content keeps [CLOSE_ROOM] clear at its end, which is the right side in a mirrored layout too.
+ */
 @Composable
 fun DismissibleCard(
     id: String,
@@ -101,8 +114,8 @@ fun DismissibleCard(
 ) {
     val card = rememberCardDismissal(id, settings, onDismissed)
     if (!card.shown) return
-    Row(modifier, verticalAlignment = Alignment.Top) {
-        Box(Modifier.weight(1f), content = content)
-        CardCloseButton(onClick = card.dismiss)
+    Box(modifier.testTag(DISMISSIBLE_CARD_TAG)) {
+        Box(Modifier.padding(end = CLOSE_ROOM), content = content)
+        CardCloseButton(onClick = card.dismiss, modifier = Modifier.align(Alignment.TopEnd))
     }
 }

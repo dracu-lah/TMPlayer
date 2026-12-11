@@ -27,6 +27,7 @@ import com.tmplayer.i18n.L
 import com.tmplayer.ui.DrainMainLooperRule
 import com.tmplayer.ui.browse.FavouritesHintCard
 import com.tmplayer.ui.browse.MigrationCard
+import com.tmplayer.ui.settings.ForgetClosedNotificationsOffCard
 import com.tmplayer.ui.theme.TmMaterialTheme
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
@@ -146,4 +147,34 @@ class DismissibleCardTvTest {
         rule.onNodeWithContentDescription(L.commonDismiss).performClick()
         assertEquals(1, closed)
     }
+
+    @Test
+    fun `on a television the close button lies inside the migration card`() {
+        FormFactor.override(true)
+        rule.setContent { TmMaterialTheme(dark = true) { MigrationCard() } }
+        rule.waitUntil(5_000) { rule.onAllNodes(hasTestTag(CARD_CLOSE_TAG)).fetchSemanticsNodes().isNotEmpty() }
+        assertCloseInsideCard(rule)
+    }
+
+    @Test
+    fun `a closed notifications off card is forgotten once notifications are on, and only then`() {
+        val store = settings
+        runBlocking { store.dismissCard(CardIds.NOTIFICATIONS_OFF) }
+        val canNotify = androidx.compose.runtime.mutableStateOf(false)
+        rule.setContent { ForgetClosedNotificationsOffCard(canNotify.value, store) }
+        rule.waitForIdle()
+        assertTrue(runBlocking { store.cardDismissed(CardIds.NOTIFICATIONS_OFF).first() })
+        rule.runOnIdle { canNotify.value = true }
+        rule.waitForIdle()
+        rule.waitUntil(5_000) { !runBlocking { store.cardDismissed(CardIds.NOTIFICATIONS_OFF).first() } }
+    }
+}
+
+/** The close button's box lies wholly inside the card's box, and the title keeps clear of it. */
+internal fun assertCloseInsideCard(rule: androidx.compose.ui.test.junit4.ComposeTestRule) {
+    val card = rule.onNode(hasTestTag(DISMISSIBLE_CARD_TAG)).fetchSemanticsNode().boundsInRoot
+    val close = rule.onNode(hasTestTag(CARD_CLOSE_TAG)).fetchSemanticsNode().boundsInRoot
+    val title = rule.onNodeWithText(L.homeMigrationTitle).fetchSemanticsNode().boundsInRoot
+    assertTrue("close $close inside card $card", close.left >= card.left && close.right <= card.right && close.top >= card.top && close.bottom <= card.bottom)
+    assertTrue("title $title clear of close $close", title.right <= close.left || title.bottom <= close.top)
 }

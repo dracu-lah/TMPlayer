@@ -646,12 +646,7 @@ fun SettingsScreen(
     val landing = remember { FocusRequester() }
     // Whether notifications can reach the person (WP-38), read again on every return to the screen.
     val canNotify by rememberCanNotify()
-    // A closed "notifications are off" card comes back only if they go off again: forgotten once they are on.
-    LaunchedEffect(canNotify) {
-        if (canNotify) {
-            val _ = runCatching { settings.reviveCard(com.tmplayer.data.CardIds.NOTIFICATIONS_OFF) }
-        }
-    }
+    ForgetClosedNotificationsOffCard(canNotify, settings)
     val listState = rememberLazyListState()
 
     // The page open over the category list, or null for the list itself. Saved, so a rotation

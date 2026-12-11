@@ -1962,7 +1962,6 @@ internal fun HoldPlaceWhileWorking(listState: androidx.compose.foundation.lazy.L
     }
 }
 
-/** The "moving to org.tmplayer" card is for GitHub build users only: Play and F-Droid (UPDATE_CHECK false) never draw it. */
 /**
  * "TMPlayer is moving to org.tmplayer" on the GitHub build's phone Home, with a close button: closed
  * once, it stays closed (the card's own words are in en.json, `home.migration_*`).
@@ -1984,4 +1983,5 @@ internal fun MigrationCard(modifier: Modifier = Modifier) {
     }
 }
 
+/** The "moving to org.tmplayer" card is for GitHub build users only: Play and F-Droid (UPDATE_CHECK false) never draw it. */
 internal fun migrationBannerShown(touch: Boolean, updateCheck: Boolean): Boolean = touch && updateCheck
