@@ -39,7 +39,7 @@ class DemoLibraryTest {
     fun `three clips play, over https on the media host, with a sha256 and unique ids`() {
         assertEquals(3, DemoClips.all.size)
         for (clip in DemoClips.all) {
-            assertTrue(clip.url, clip.url.startsWith("https://media.tmplayer.org/demo/v1/"))
+            assertTrue(clip.url, clip.url.startsWith("https://pub-cf357c8999ee40b4b61b9906f9206257.r2.dev/demo/v1/"))
             assertTrue(clip.url.endsWith("-60s-720p.mp4"))
             assertTrue(clip.sha256, Regex("[0-9a-f]{64}").matches(clip.sha256))
             assertTrue(clip.sizeBytes > 10_000_000)

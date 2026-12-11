@@ -2,7 +2,8 @@ package com.tmplayer.demo
 
 /**
  * The demo's three playable videos (CP35): 60 s H.264 720p excerpts of Blender Foundation films
- * (CC BY 3.0) on `media.tmplayer.org`, with the sha256 and size a download must match. The
+ * (CC BY 3.0) on the `tmplayer-media` R2 bucket's public r2.dev URL (tmplayer.org is not on Cloudflare), with the sha256 and size
+ * a download must match. The
  * hashes and sizes are the ones `private/demo-clips/out` measured; a re-encode is a new `v2/` path.
  */
 object DemoClips {
@@ -10,7 +11,7 @@ object DemoClips {
     /** The chat the three sit in, first in the demo's list. */
     const val CHAT_ID = 107L
 
-    private const val BASE = "https://media.tmplayer.org/demo/v1/"
+    private const val BASE = "https://pub-cf357c8999ee40b4b61b9906f9206257.r2.dev/demo/v1/"
     private const val LICENCE = "CC BY 3.0. 60 s excerpt, re-encoded."
 
     val bigBuckBunny = DemoClip(
