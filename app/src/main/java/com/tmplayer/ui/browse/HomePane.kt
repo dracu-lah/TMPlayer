@@ -644,22 +644,6 @@ internal fun HomePane(
                 ),
                 verticalArrangement = Arrangement.spacedBy(if (touch) ROW_GAP_TOUCH else ROW_GAP_TV),
             ) {
-                item(key = "migration-banner", contentType = "migration-banner") {
-                    com.tmplayer.ui.components.UpdateCard(
-                        title = "TMPlayer is moving to org.tmplayer",
-                        installed = null,
-                        points = listOf(
-                            "This app will no longer receive updates.",
-                            "Back up your settings in Settings -> About and help -> Back up, then download the new org.tmplayer app from GitHub to restore them.",
-                            "If you have Sync turned on, your data is already safe in your Telegram Saved Messages."
-                        ),
-                        status = null,
-                        tv = !touch,
-                        modifier = Modifier.padding(start = start, end = end, bottom = 16.dp, top = if (!carousel) 16.dp else 0.dp),
-                        actions = {}
-                    )
-                }
-
                 if (carousel) {
                     if (!touch) item(key = FEATURED_KEY, contentType = FEATURED_KEY) {
                         TvFeaturedCarousel(
@@ -727,6 +711,24 @@ internal fun HomePane(
                         } else {
                             androidx.compose.foundation.layout.Spacer(Modifier.height(BRAND_ROOM))
                         }
+                    }
+                }
+
+                if (touch) {
+                    item(key = "migration-banner", contentType = "migration-banner") {
+                        com.tmplayer.ui.components.UpdateCard(
+                            title = "TMPlayer is moving to org.tmplayer",
+                            installed = null,
+                            points = listOf(
+                                "This app will no longer receive updates.",
+                                "Back up your settings in Settings -> About and help -> Back up, then download the new org.tmplayer app from GitHub to restore them.",
+                                "If you have Sync turned on, your data is already safe in your Telegram Saved Messages."
+                            ),
+                            status = null,
+                            tv = false,
+                            modifier = Modifier.padding(start = start, end = end, bottom = 16.dp, top = 8.dp),
+                            actions = {}
+                        )
                     }
                 }
                 items(listed, key = { it.key }, contentType = { it::class }) { row ->

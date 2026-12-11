@@ -71,6 +71,7 @@ internal object Known {
     /** On 320 dp at twice the font a single long word is wider than the line: it breaks, as the system's own text does. */
     val small: Set<String> get() = all + setOf(
         "settings-notifications/word-broken", "settings-troubleshooting/word-broken", "settings-appearance/word-broken",
+        "home-rows/word-broken", "home-rows-partial/word-broken", "home-rows-stalled/word-broken",
     )
 
     val all: Set<String> = setOf(

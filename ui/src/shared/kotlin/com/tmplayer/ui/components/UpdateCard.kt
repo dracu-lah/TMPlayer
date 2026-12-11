@@ -32,6 +32,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.geometry.CornerRadius
@@ -141,7 +142,7 @@ private val SPLIT_SIDE = 280.dp
 private fun CardHeader(title: String, installed: String?, tv: Boolean) {
     val type = MaterialTheme.typography
     Row(verticalAlignment = Alignment.CenterVertically) {
-        LogoMark(if (tv) 48.dp else 40.dp)
+        LogoMark(if (tv) 48.dp else 40.dp, Modifier.clearAndSetSemantics { })
         Spacer(Modifier.width(16.dp))
         Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
             Text(
