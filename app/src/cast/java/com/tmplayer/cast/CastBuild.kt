@@ -116,6 +116,11 @@ private class GoogleCastSupport(private val context: Context) : CastSupport {
     private var discovering = 0
     private var connectingId: String? = null
 
+    /** The TV's name as the picker showed it: a session that fails to launch has no device to name. */
+    private var deviceName = ""
+
+    private fun nameOf(session: CastSession): String = session.castDevice?.friendlyName?.takeIf { it.isNotBlank() } ?: deviceName
+
     private val routeCallback = object : MediaRouter.Callback() {
         override fun onRouteAdded(router: MediaRouter, route: MediaRouter.RouteInfo) = refreshRoutes()
         override fun onRouteRemoved(router: MediaRouter, route: MediaRouter.RouteInfo) = refreshRoutes()
@@ -168,14 +173,14 @@ private class GoogleCastSupport(private val context: Context) : CastSupport {
 
     private val sessions = object : SessionManagerListener<CastSession> {
         override fun onSessionStarting(session: CastSession) {
-            _session.value = CastSessionState.Connecting(session.castDevice?.friendlyName.orEmpty())
+            _session.value = CastSessionState.Connecting(nameOf(session))
         }
 
         override fun onSessionStarted(session: CastSession, sessionId: String) = attach(session)
 
         override fun onSessionStartFailed(session: CastSession, error: Int) {
             Log.w(TAG, "Cast session failed to start: $error")
-            _session.value = CastSessionState.Failed(session.castDevice?.friendlyName.orEmpty())
+            _session.value = CastSessionState.Failed(nameOf(session))
             connectingId = null
             releaseHeldDiscovery()
             refreshRoutes()
@@ -193,7 +198,7 @@ private class GoogleCastSupport(private val context: Context) : CastSupport {
             val dropped = error != CastStatusCodes.SUCCESS || suspended
             suspended = false
             Log.i(TAG, "Cast session ended (error $error, ${if (dropped) "lost" else "stopped"})")
-            _session.value = if (dropped) CastSessionState.Lost(session.castDevice?.friendlyName.orEmpty()) else CastSessionState.Idle
+            _session.value = if (dropped) CastSessionState.Lost(nameOf(session)) else CastSessionState.Idle
         }
 
         override fun onSessionResuming(session: CastSession, sessionId: String) = Unit
@@ -204,12 +209,12 @@ private class GoogleCastSupport(private val context: Context) : CastSupport {
             detach()
             suspended = false
             Log.i(TAG, "Cast session could not be resumed (error $error)")
-            _session.value = CastSessionState.Lost(session.castDevice?.friendlyName.orEmpty())
+            _session.value = CastSessionState.Lost(nameOf(session))
         }
 
         override fun onSessionSuspended(session: CastSession, reason: Int) {
             suspended = true
-            _session.value = CastSessionState.Suspended(session.castDevice?.friendlyName.orEmpty())
+            _session.value = CastSessionState.Suspended(nameOf(session))
         }
     }
 
@@ -381,6 +386,7 @@ private class GoogleCastSupport(private val context: Context) : CastSupport {
         val r = router ?: return
         val route = r.routes.firstOrNull { it.id == id } ?: return
         connectingId = id
+        deviceName = route.name
         _session.value = CastSessionState.Connecting(route.name)
         refreshRoutes()
         reselectsLeft = 1
