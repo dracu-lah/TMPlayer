@@ -217,6 +217,19 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
 /**
+ * Settings in the reviewer demo (CP35, Google Play build): Account says Demo mode and offers
+ * [onSignIn], which leaves the demo, and the sample videos' [credits]; the rows that need a Telegram
+ * account or a store (sync, devices, profiles, the chat picker, the kids lock's chats, backups,
+ * Supporter and sponsor) are left out, from the search too.
+ */
+class DemoSettings(val onSignIn: () -> Unit, val credits: String) {
+    companion object {
+        /** The search's rows the demo leaves out, besides the whole Account page. */
+        internal val HIDDEN = setOf("chosen_chats", "back_up", "restore", "kids_lock", "allowed_chats", "support", "supporter", "sponsor_reminders")
+    }
+}
+
+/**
  * Settings' pages, in the order the category list shows them: grouped by what the viewer is
  * trying to do (U20, 2026-11-15; WP-08, 2026-11-24), the same names and order as the shared
  * [SettingsGroup]. Named in code rather than by index, so a caller can open one directly and get
@@ -414,6 +427,8 @@ fun SettingsScreen(
      * one. Null draws a host of this screen's own, for a preview or a test.
      */
     signOut: SignOutState? = null,
+    /** The reviewer demo's Settings (CP35); null in the app. See [DemoSettings]. */
+    demo: DemoSettings? = null,
 ) {
     val s = LocalStrings.current
     val context = LocalContext.current
@@ -841,7 +856,9 @@ fun SettingsScreen(
         channels = tvChannelsSupported,
     )
     val form = if (touch) DeviceForm.Phone else DeviceForm.Tv
-    val searchRows = remember(touch, vlcShown, pipAvailable) { needs.rows(form) }
+    val searchRows = remember(touch, vlcShown, pipAvailable, demo) {
+        needs.rows(form).filterNot { demo != null && (it.group == com.tmplayer.data.SettingsGroup.Accounts || it.id in DemoSettings.HIDDEN) }
+    }
     val searchOffered = SettingsSearch.offered(form, searchRows.size)
     val openHit: (SettingsRow) -> Unit = { row ->
         SettingsPage.of(row.group)?.let { target ->
@@ -1981,7 +1998,7 @@ fun SettingsScreen(
                 // The picker, always listed: the chats added decide what Chats, Home and search
                 // show. The one list of which chats TMPlayer shows (2026-11-01): a chat's menu
                 // "Remove from TMPlayer" unticks a chat here, and Home's Recently added follows it.
-                item(key = "choose_chats") {
+                if (demo == null) item(key = "choose_chats") {
                     val added by com.tmplayer.data.AddedChats.choice.collectAsState()
                     ActionRow(
                         title = s.pickerRowTitle,
@@ -2197,23 +2214,26 @@ fun SettingsScreen(
                 // To a file the viewer keeps, and back: settings, lists and resume points, never the
                 // Telegram sign in. See BackupActions for where the file goes on a box with no picker.
                 // Here since WP-08 (was About, before that Library): where the downloads and the settings go.
-                sectionTitle { s.backupSection }
-                item {
-                    ActionRow(
-                        title = s.backupBackUp,
-                        subtitle = s.backupBackUpDetail,
-                        icon = TmIcons.Download,
-                        onClick = backup.backUp,
-                    )
-                }
-                item {
-                    ActionRow(
-                        title = s.backupRestore,
-                        subtitle = if (restoring) s.backupRestoring else s.backupRestoreDetail,
-                        icon = TmIcons.Refresh,
-                        busy = s.backupRestoring.takeIf { restoring },
-                        onClick = { if (!restoring) backup.restore() },
-                    )
+                // A file outside the demo's own folder, and a restore into a copy that is dropped: not in the demo.
+                if (demo == null) {
+                    sectionTitle { s.backupSection }
+                    item {
+                        ActionRow(
+                            title = s.backupBackUp,
+                            subtitle = s.backupBackUpDetail,
+                            icon = TmIcons.Download,
+                            onClick = backup.backUp,
+                        )
+                    }
+                    item {
+                        ActionRow(
+                            title = s.backupRestore,
+                            subtitle = if (restoring) s.backupRestoring else s.backupRestoreDetail,
+                            icon = TmIcons.Refresh,
+                            busy = s.backupRestoring.takeIf { restoring },
+                            onClick = { if (!restoring) backup.restore() },
+                        )
+                    }
                 }
             }
 
@@ -2262,32 +2282,35 @@ fun SettingsScreen(
                         item(key = "biometric_unlock") { BiometricUnlockRow(settings) }
                     }
                 }
-                item(key = "kids_lock") {
-                    ToggleRow(
-                        title = s.lockKids,
-                        subtitle = AppLockWords.kidsDetail(appLock),
-                        icon = TmIcons.Group,
-                        checked = appLock.kids,
-                        onToggle = {
-                            when {
-                                // The lock is only as good as the PIN that guards its switch.
-                                !appLock.pinSet -> pinFlow = PinFlow.SetForKids
-                                appLock.kids -> scope.launch { settings.setKidsLock(false) }
-                                else -> {
-                                    scope.launch { settings.setKidsLock(true) }
-                                    if (appLock.kidsChats.isEmpty()) pickingKidsChats = true
+                // The kids lock lists chats of an account: the demo has none.
+                if (demo == null) {
+                    item(key = "kids_lock") {
+                        ToggleRow(
+                            title = s.lockKids,
+                            subtitle = AppLockWords.kidsDetail(appLock),
+                            icon = TmIcons.Group,
+                            checked = appLock.kids,
+                            onToggle = {
+                                when {
+                                    // The lock is only as good as the PIN that guards its switch.
+                                    !appLock.pinSet -> pinFlow = PinFlow.SetForKids
+                                    appLock.kids -> scope.launch { settings.setKidsLock(false) }
+                                    else -> {
+                                        scope.launch { settings.setKidsLock(true) }
+                                        if (appLock.kidsChats.isEmpty()) pickingKidsChats = true
+                                    }
                                 }
-                            }
-                        },
-                    )
-                }
-                item(key = "allowed_chats") {
-                    ActionRow(
-                        title = s.lockAllowedChats,
-                        subtitle = s.lockAllowedChatsDetail(count = appLock.kidsChats.size),
-                        icon = TmIcons.List,
-                        onClick = { pickingKidsChats = true },
-                    )
+                            },
+                        )
+                    }
+                    item(key = "allowed_chats") {
+                        ActionRow(
+                            title = s.lockAllowedChats,
+                            subtitle = s.lockAllowedChatsDetail(count = appLock.kidsChats.size),
+                            icon = TmIcons.List,
+                            onClick = { pickingKidsChats = true },
+                        )
+                    }
                 }
                 if (appLock.pinSet) {
                     item(key = "remove_pin") {
@@ -2349,7 +2372,21 @@ fun SettingsScreen(
 
             // Who is signed in, where, and how to leave (WP-08: the end of Privacy and lock, a page of its
             // own so Sign out is where people look for it, one press from the list).
-            SettingsPage.Accounts -> {
+            SettingsPage.Accounts -> if (demo != null) {
+                // No account to show, sync or sign out of: the way out of the demo, and its credits.
+                settingsNote(key = "account_header") { AccountHeader(com.tmplayer.data.Account(s.demoAccount, "", null, 0)) }
+                item(key = "demo_sign_in") {
+                    ActionRow(
+                        title = s.demoSignInRow,
+                        subtitle = s.demoSignInRowDetail,
+                        icon = TmIcons.Account,
+                        modifier = Modifier.focusRequester(landing),
+                        onClick = demo.onSignIn,
+                    )
+                }
+                sectionTitle { s.demoCreditsTitle }
+                settingsNote(key = "demo_credits") { SettingsNoteText(demo.credits) }
+            } else {
                 if (account != null) {
                     settingsNote(key = "account_header") { AccountHeader(account) }
                 }
@@ -2779,7 +2816,9 @@ fun SettingsScreen(
                     )
                 }
 
-                if (sponsor != null) {
+                if (demo != null) {
+                    // No sponsor or Supporter rows in the reviewer demo.
+                } else if (sponsor != null) {
                     // The sponsor sheet, the same on every build (Play sells its own steps there):
                     // left out under the kids lock or a PIN on the profile, and while nothing can be
                     // offered. Its words name no way to pay, so the Play build shows them too.
@@ -2814,7 +2853,7 @@ fun SettingsScreen(
 
                 // Supporter (T10b): one row, pressed when wanted, never a popup or a nag. Drawn once
                 // Google Play answered, so a TV without Play never shows it.
-                if (sponsor == null && billing.active && supporterUi.offered) {
+                if (demo == null && sponsor == null && billing.active && supporterUi.offered) {
                     item(key = "supporter") {
                         val model = supporterRowModel(supporterUi, s)
                         ActionRow(

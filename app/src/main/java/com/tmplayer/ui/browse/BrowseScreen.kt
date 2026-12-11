@@ -340,6 +340,13 @@ internal fun BrowseScreen(
     namedLists: List<com.tmplayer.data.VisibleList>? = null,
     /** Where they are kept; null leaves the lists' page out (a preview, a test). */
     listsStore: com.tmplayer.data.ListsStore? = null,
+    /** A line over Home's rows (the reviewer demo's banner, CP35); null in the app. See [HomePane]. */
+    homeNotice: (@Composable () -> Unit)? = null,
+    /**
+     * Download on a video's page, in place of Telegram's queue: the reviewer demo's own (CP35),
+     * which also leaves out a show's Download season. Null in the app.
+     */
+    onDownloadMedia: ((MediaItem, String) -> Unit)? = null,
 ) {
     val s = LocalStrings.current
     // The lists' page, by the list it opens on ("" for the first); null while it is closed.
@@ -761,7 +768,7 @@ internal fun BrowseScreen(
                                     onPickTab(BrowseSection.of(BrowseTab.History))
                                     query = ""
                                 },
-                                onDownloadSeason = { request ->
+                                onDownloadSeason = if (onDownloadMedia != null) null else { request ->
                                     panelScope.launch {
                                         queueSeason(panelContext, SettingsStore(panelContext), request, byPress = true) { titles[it.chatId].orEmpty() }?.let(onMessage)
                                     }
@@ -775,6 +782,7 @@ internal fun BrowseScreen(
                                 stalled = homeStalled,
                                 onRetryRows = onRetryHomeRows,
                                 onRefresh = onRefreshHome,
+                                topNotice = homeNotice,
                             )
                             }
                         }
@@ -967,8 +975,12 @@ internal fun BrowseScreen(
                 onPlay = { onPlayMedia(item, title) },
                 onSetWatched = { onSetMediaWatched(item, title, it) },
                 onDownload = {
-                    panelScope.launch {
-                        queueDownloads(panelContext, SettingsStore(panelContext), listOf(item), byPress = true) { title }?.let(onMessage)
+                    if (onDownloadMedia != null) {
+                        onDownloadMedia(item, title)
+                    } else {
+                        panelScope.launch {
+                            queueDownloads(panelContext, SettingsStore(panelContext), listOf(item), byPress = true) { title }?.let(onMessage)
+                        }
                     }
                 },
                 onOpenChat = chatsNow.firstOrNull { it.id == item.chatId }?.let { chat -> { onOpenChat(chat) } },
@@ -988,8 +1000,12 @@ internal fun BrowseScreen(
                 onPlay = { onPlayMedia(item, title) },
                 onSetWatched = { onSetMediaWatched(item, title, it) },
                 onDownload = {
-                    panelScope.launch {
-                        queueDownloads(panelContext, SettingsStore(panelContext), listOf(item), byPress = true) { title }?.let(onMessage)
+                    if (onDownloadMedia != null) {
+                        onDownloadMedia(item, title)
+                    } else {
+                        panelScope.launch {
+                            queueDownloads(panelContext, SettingsStore(panelContext), listOf(item), byPress = true) { title }?.let(onMessage)
+                        }
                     }
                 },
                 onOpenChat = chatsNow.firstOrNull { it.id == item.chatId }?.let { chat -> { onOpenChat(chat) } },
@@ -1442,7 +1458,7 @@ internal fun BrowseScreen(
             onPlay = { onPlayMedia(it, title) },
             onDismiss = { laterShow = null },
             onLongClick = { held = it to title },
-            onDownload = { request ->
+            onDownload = if (onDownloadMedia != null) null else { request ->
                 panelScope.launch { queueSeason(panelContext, SettingsStore(panelContext), request, byPress = true) { title }?.let(onMessage) }
             },
             chatTitle = title,

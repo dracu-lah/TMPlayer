@@ -227,6 +227,12 @@ internal fun HomePane(
     onRefresh: () -> Unit = {},
     /** Whether the device has no network at all: only then does an empty Home stop waiting for its rows ([HomeWait]). */
     noNetwork: kotlinx.coroutines.flow.Flow<Boolean> = HomeWait.noNetwork,
+    /**
+     * A line over Home's rows, the reviewer demo's banner (CP35), on Home's gutters: on a phone under
+     * the carousel, on a television above it, under the top bar, so Up from the carousel reaches it
+     * before the bar. Null in the app, which draws nothing there.
+     */
+    topNotice: (@Composable () -> Unit)? = null,
 ) {
     val s = LocalStrings.current
     val touch = isTouch()
@@ -644,6 +650,12 @@ internal fun HomePane(
                 ),
                 verticalArrangement = Arrangement.spacedBy(if (touch) ROW_GAP_TOUCH else ROW_GAP_TV),
             ) {
+                if (!touch && topNotice != null) {
+                    item(key = NOTICE_KEY, contentType = NOTICE_KEY) {
+                        // The bar stands over the list's top while the carousel's picture is there.
+                        Box(Modifier.padding(start = start, end = end, top = if (headerOnArt) TV_BAR_HEIGHT else 0.dp)) { topNotice() }
+                    }
+                }
                 if (carousel) {
                     if (!touch) item(key = FEATURED_KEY, contentType = FEATURED_KEY) {
                         TvFeaturedCarousel(
@@ -659,7 +671,8 @@ internal fun HomePane(
                                 val series = pick.series
                                 if (series != null) opened.open(series) else onDetails(pick.item, chatTitle(pick.item.chatId))
                             },
-                            header = tvHeader?.let { heading -> { heading(true) } },
+                            // With a notice above it, the notice keeps the bar's room instead.
+                            header = tvHeader?.takeIf { topNotice == null }?.let { heading -> { heading(true) } },
                             playFocus = tvPlayFocus,
                             detailsFocus = bannerDetails,
                             spot = bannerSpot,
@@ -714,7 +727,14 @@ internal fun HomePane(
                     }
                 }
 
-                if (migrationBannerShown(touch, com.tmplayer.BuildConfig.UPDATE_CHECK)) {
+                if (touch && topNotice != null) {
+                    item(key = NOTICE_KEY, contentType = NOTICE_KEY) {
+                        // On Home's gutters, where the migration card sits in the GitHub build.
+                        Box(Modifier.padding(start = start, end = end, top = 8.dp, bottom = 8.dp)) { topNotice() }
+                    }
+                }
+                // Never under the demo's notice: the demo is no install to move.
+                if (topNotice == null && migrationBannerShown(touch, com.tmplayer.BuildConfig.UPDATE_CHECK)) {
                     item(key = "migration-banner", contentType = "migration-banner") {
                         com.tmplayer.ui.components.UpdateCard(
                             title = "TMPlayer is moving to org.tmplayer",
@@ -1671,6 +1691,9 @@ private val STRIP_GAP = 12.dp
 
 /** The lazy key of the phone's featured carousel at the top of Home. */
 private const val FEATURED_KEY = "featured"
+
+/** The list key of Home's [HomePane] topNotice. */
+private const val NOTICE_KEY = "top-notice"
 
 /** How far Home moves down on a television when Down finds no row on screen below the remote. */
 private val TV_DOWN_STEP = 200.dp
