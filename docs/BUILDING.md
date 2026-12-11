@@ -244,6 +244,40 @@ size, volume, listed, reason; for a RAR also `probe`, its block headers read by 
 TDLib: version, the player's verdict and each entry's method, sizes and split flags, at most 60
 probes a dump) and `done` (`ok ...` or `failed: ...`). Every file is written whole and then renamed into place.
 
+### Chats dump (debug builds)
+
+The last messages of chats you name, with their photos and image documents (screenshots), for
+reading user reports off the phone. Compiled into the same builds as the names dump, with its
+permission and foreground service ("Dumping chats"). Read only: it pages history with `getChatHistory` and downloads files,
+never `openChat` or `viewMessages`, so nothing is marked read, and it never sends, reacts, joins
+or leaves.
+
+It writes to the app's internal folder (`files/dump/chats`), never the shared external one, since it
+holds other people's messages and screenshots. adb reads it through a read only provider guarded by
+DUMP (`ChatDumpProvider`, as `run-as` is refused on some ROMs, the POCO's among them); remove it
+from the phone right after the pull. The debug build is `com.tmplayer`, or the id given with
+`-PtmApplicationId`.
+
+```sh
+adb -s d3f7da23 shell "am broadcast -n com.tmplayer/com.tmplayer.dev.ChatDumpReceiver -a com.tmplayer.DUMP_CHATS --es chats '@someone,Exact Title'"
+adb -s d3f7da23 logcat -s TMDump        # "chats done:" when finished
+adb -s d3f7da23 shell content query --uri content://com.tmplayer.chatdump      # name and size of each file
+adb -s d3f7da23 exec-out content read --uri content://com.tmplayer.chatdump/<name> >| <dir under private/>/<name>
+adb -s d3f7da23 shell "am broadcast -n com.tmplayer/com.tmplayer.dev.ChatDumpReceiver -a com.tmplayer.DUMP_CHATS --ez clear true"
+```
+
+- `--es chats`: comma separated; `@name` is looked up by username, anything else by the whole
+  title, any case (the chat search on the device, then the server, then the main and archived lists);
+  `~text` takes the first title holding those letters and digits, styled letters folded, the rest ignored.
+- `--ei count 300`: messages per chat, newest back (at most 3000).
+- `--ei videoMb 0`: also save videos, video documents, animations and video notes up to this size (default 0: none).
+- `--ez clear true`: delete `files/dump/chats` on the phone and dump nothing.
+
+`dump/chats/` holds `<chat>.json` per chat (oldest message first: date, sender, reply, kind, text
+or caption, file name, hidden links, the saved file or why not), `<chat>-<message id>.<ext>` for
+each saved file (images and text documents such as logs up to 30 MB), `summary.txt` and `done`. Pull it into `private/`, never into
+git.
+
 ## Toolchain notes
 
 These version constraints are not free choices, and changing them breaks the build. The whole
