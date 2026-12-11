@@ -14,6 +14,7 @@ import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.input.ImeAction
+import com.tmplayer.data.Accounts
 import com.tmplayer.data.ChatReportOutcome
 import com.tmplayer.data.ChatReports
 import com.tmplayer.data.DataSandbox
@@ -119,6 +120,8 @@ fun ReportFlow(target: ReportTarget, onDone: () -> Unit) {
     // The step a Try again repeats: the first ask, or the last pick.
     var lastAsk by remember(target) { mutableStateOf<Pair<ByteArray, String>?>(null) }
     val scope = rememberCoroutineScope()
+    // The profile this sheet opened under: a switch while it is open must not file the report as the next one.
+    val owner = remember(target) { Accounts.stamp }
 
     fun ask(optionId: ByteArray, text: String) {
         if (busy) return
@@ -128,7 +131,7 @@ fun ReportFlow(target: ReportTarget, onDone: () -> Unit) {
         scope.launch {
             val end = try {
                 runReportStep(optionId) {
-                    val reports = ChatReports(Td.awaitAuthorizedSession().client)
+                    val reports = ChatReports((Td.sessionFor(owner) ?: error("the profile changed or has no connection")).client)
                     if (optionId.isEmpty()) {
                         reports.start(target.chatId, target.messageIds)
                     } else {

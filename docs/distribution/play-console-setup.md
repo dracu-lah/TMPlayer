@@ -203,11 +203,11 @@ image, so none of this was run by Claude; the app's states are covered by `Suppo
 #### App access text
 
 Paste into App access, "All or some functionality is restricted", instruction name "Demo mode, no
-account needed" (under 500 characters; this is 415):
+account needed" (under 500 characters; this is 423):
 
 ```text
 No account needed. On the first screen choose "Try a demo" under the sign in.
-Phone: tap it. TV: Right to More, Down to Try a demo, OK.
+Phone: tap it. TV: Right, Right (to More), Down (Try a demo), OK.
 Open "Open video samples": Big Buck Bunny, Sintel and Tears of Steel play (CC BY 3.0); other
 cards are browse only. Download shows progress in the notification. Background audio: Settings,
 Playback, Picture in picture off, play, press Home. Sign in on the banner leaves the demo.

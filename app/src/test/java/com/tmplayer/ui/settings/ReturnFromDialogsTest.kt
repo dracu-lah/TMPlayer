@@ -11,6 +11,7 @@ import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertIsFocused
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onNodeWithText
@@ -88,6 +89,15 @@ class ReturnFromDialogsTest {
         rule.setContent { TMPlayerTheme { Box(Modifier.fillMaxSize().background(Tone.background)) { AboutScreen(onBack = {}) } } }
         windowTakesKeys()
         val coffee = "Buy me a coffee"
+        if (!com.tmplayer.BuildConfig.SUPPORT_LINKS) {
+            // The Play build links out to no donation page: About has no such row, however far Down goes.
+            repeat(40) {
+                rule.onNode(androidx.compose.ui.test.isFocused()).performKeyInput { pressKey(Key.DirectionDown) }
+                idle()
+            }
+            rule.onAllNodes(androidx.compose.ui.test.hasText(coffee, substring = true)).assertCountEquals(0)
+            return
+        }
         // The row is below the first screen: walk Down to it as the remote does.
         var presses = 0
         while (presses++ < 40) {

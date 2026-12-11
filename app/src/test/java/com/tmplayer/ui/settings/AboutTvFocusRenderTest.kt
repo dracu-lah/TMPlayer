@@ -18,6 +18,7 @@ import androidx.compose.ui.semantics.SemanticsNode
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.unit.dp
 import androidx.tv.material3.Text as TvText
+import com.tmplayer.BuildConfig
 import com.tmplayer.data.FormFactor
 import com.tmplayer.data.SettingsStore
 import com.tmplayer.data.ThemeChoice
@@ -180,6 +181,14 @@ class AboutTvFocusRenderTest {
 
     private fun aboutRows(look: Look) {
         val ux = show(look) { AboutScreen(onBack = {}) }
+        if (!BuildConfig.SUPPORT_LINKS) {
+            // The Play build links out to no donation page, so About has neither row: walk the whole page to be sure.
+            var walked = 0
+            while (walked++ < 40) ux.key(android.view.KeyEvent.KEYCODE_DPAD_DOWN)
+            val names = ux.focusables().map { ux.nameOf(it) }
+            assertTrue("no support row under Play: $names", names.none { n -> listOf(L.supportBuyCoffee, L.supportSponsorGithub).any { n.startsWith(it) } })
+            return
+        }
         // The support rows are further down the page: the remote walks to them, as a viewer's does.
         var presses = 0
         while (listOf(L.supportBuyCoffee, L.supportSponsorGithub).any { n -> ux.focusables().none { ux.nameOf(it).startsWith(n) } } && presses++ < 30) ux.key(android.view.KeyEvent.KEYCODE_DPAD_DOWN)
