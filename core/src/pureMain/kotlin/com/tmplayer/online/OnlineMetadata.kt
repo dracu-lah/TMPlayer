@@ -1700,7 +1700,7 @@ class OnlineMetadata(
     private val logoMemory = LruMap<String, LogoAnswer>(MEMORY_ENTRIES)
 
     private fun logoKey(info: MetaInfo, lang: String): String =
-        listOf("logo", info.provider.name, info.kind.name, info.id, lang).joinToString("|")
+        listOf("logo2", info.provider.name, info.kind.name, info.id, lang).joinToString("|")
 
     /** Whether [warmLogos] has run, so it reads the disk once a run. */
     private var logosWarm = false
@@ -1751,7 +1751,7 @@ class OnlineMetadata(
             if (!tmdbUsable(s)) return@withLock null
             val apiKey = activeKey(s)
             val ui = lang.substringBefore('-').lowercase()
-            val languages = listOf(ui, "en", "null").distinct()
+            val languages = MetaRules.logoLanguages(ui)
             val reply = retrying { tmdb.logos(apiKey, info.kind == MetaKind.Film, info.id, languages) }
             val answer = when (trouble(MetaProvider.Tmdb, reply, apiKey)) {
                 null -> LogoAnswer(MetaRules.logo((reply as MetaReply.Ok).value, ui)?.let { tmdb.logoUrl(it) })

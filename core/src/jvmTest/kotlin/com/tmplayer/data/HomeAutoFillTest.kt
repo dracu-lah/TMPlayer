@@ -191,6 +191,27 @@ class HomeAutoFillTest {
     }
 
     @Test
+    fun `a film with logos only in other languages still gets one, after UI, English and none`() {
+        fun logo(path: String, lang: String?, votes: Double = 5.0) =
+            MetaPoster(path = path, language = lang, aspect = 3.0, width = 500, voteAverage = votes)
+        assertEquals("/hi.png", MetaRules.logo(listOf(logo("/te.png", "te", 1.0), logo("/hi.png", "hi", 4.0)), "en")?.path)
+        assertEquals("/none.png", MetaRules.logo(listOf(logo("/hi.png", "hi", 9.0), logo("/none.png", null)), "en")?.path)
+        assertEquals("/en.png", MetaRules.logo(listOf(logo("/hi.png", "hi", 9.0), logo("/en.png", "en")), "de")?.path)
+        assertEquals("/xx.png", MetaRules.logo(listOf(logo("/hi.png", "HI"), logo("/xx.png", "xx")), "en")?.path)
+    }
+
+    @Test
+    fun `logo picking survives empty and garbage lists, and the request lists UI language first`() {
+        assertNull(MetaRules.logo(emptyList(), "en"))
+        assertNull(MetaRules.logo(listOf(MetaPoster(path = "", language = "", aspect = Double.NaN, width = -1)), ""))
+        assertNull(MetaRules.logo(listOf(MetaPoster(path = "no-slash.png", language = "hi", aspect = 3.0, width = 500)), "en"))
+        val langs = MetaRules.logoLanguages("ml-IN")
+        assertEquals(listOf("ml", "en", "null"), langs.take(3))
+        assertEquals(langs.size, langs.distinct().size)
+        assertTrue("hi" in langs && "te" in langs)
+    }
+
+    @Test
     fun `the small stand-in copy of a TMDB picture`() {
         assertEquals("https://image.tmdb.org/t/p/w92/a.jpg", MetaImageSize.tiny("https://image.tmdb.org/t/p/w342/a.jpg"))
         assertEquals("https://image.tmdb.org/t/p/w300/b.jpg", MetaImageSize.tiny("https://image.tmdb.org/t/p/w780/b.jpg"))
