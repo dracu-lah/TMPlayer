@@ -50,8 +50,10 @@ object DemoDownloads {
 
     // Written under [lock]; the volatile reads are the running fetch's cancel poll.
     @Volatile private var epoch = 0
-    @Volatile private var cancelling: String? = null
+    @Volatile private var cancelling = 0
+    private var attempts = 0
     private var running: DemoClip? = null
+    private var runningAttempt = 0
 
     /** The fetch itself, replaceable by a test. */
     internal var fetcher: (clip: DemoClip, target: File, cancelled: () -> Boolean, onProgress: (Long, Long) -> Unit) -> DemoFetch.Result =
@@ -84,7 +86,15 @@ object DemoDownloads {
             queue.addLast(clip)
             states.update { it + (clip.slug to DemoDownload.Waiting) }
         }
-        launcher(app)
+        val launched = runCatching { launcher(app) }
+        launched.exceptionOrNull()?.let { error ->
+            // No service to fetch: the clip must not wait for nobody.
+            Logger.w(TAG, "the download service could not start", error)
+            synchronized(lock) {
+                if (queue.remove(clip)) states.update { it + (clip.slug to DemoDownload.Failed(L.demoDownloadFailed)) }
+            }
+            return false
+        }
         return true
     }
 
@@ -94,7 +104,7 @@ object DemoDownloads {
      */
     fun cancel(context: Context, slug: String) {
         synchronized(lock) {
-            if (running?.slug == slug) cancelling = slug
+            if (running?.slug == slug) cancelling = runningAttempt
             queue.removeAll { it.slug == slug }
             states.update { it - slug }
         }
@@ -113,8 +123,11 @@ object DemoDownloads {
     /** The service ended without the demo being left (system, time limit): nothing goes on in the background. */
     internal fun abort() {
         synchronized(lock) {
-            running?.let { cancelling = it.slug }
             val text = L.demoDownloadFailed
+            running?.let { clip ->
+                cancelling = runningAttempt
+                states.update { it + (clip.slug to DemoDownload.Failed(text)) }
+            }
             queue.forEach { clip -> states.update { it + (clip.slug to DemoDownload.Failed(text)) } }
             queue.clear()
         }
@@ -151,15 +164,15 @@ object DemoDownloads {
     ) {
         val app = context.applicationContext
         while (true) {
-            val (clip, mine) = synchronized(lock) {
+            val (clip, ids) = synchronized(lock) {
                 val next = queue.removeFirstOrNull() ?: return
                 running = next
-                cancelling = null
-                next to epoch
+                runningAttempt = ++attempts
+                next to (epoch to runningAttempt)
             }
             onClip(clip)
             try {
-                if (runOne(app, clip, mine, onProgress)) onSaved(clip)
+                if (runOne(app, clip, ids.first, ids.second, onProgress)) onSaved(clip)
             } finally {
                 synchronized(lock) { running = null }
             }
@@ -167,20 +180,20 @@ object DemoDownloads {
     }
 
     /** True when [clip] was saved into the demo that is still open. */
-    private fun runOne(app: Context, clip: DemoClip, mine: Int, onProgress: (DemoClip, Long, Long) -> Unit): Boolean {
+    private fun runOne(app: Context, clip: DemoClip, mine: Int, attempt: Int, onProgress: (DemoClip, Long, Long) -> Unit): Boolean {
         val folder = dir(app)
         val target = File(folder, "${clip.slug}.mp4")
-        val cancelled = { epoch != mine || cancelling == clip.slug }
+        val cancelled = { epoch != mine || cancelling == attempt }
         val needed = (clip.sizeBytes * HEADROOM).toLong()
         val free = freeBytes(folder)
         if (free < needed) {
-            finish(clip, mine, DemoDownload.Failed(L.demoDownloadSpace(needed = StreamStats.formatBytes(needed), free = StreamStats.formatBytes(free))))
+            finish(clip, mine, attempt, DemoDownload.Failed(L.demoDownloadSpace(needed = StreamStats.formatBytes(needed), free = StreamStats.formatBytes(free))))
             return false
         }
-        publish(clip, mine, DemoDownload.Running(0, clip.sizeBytes))
+        publish(clip, mine, attempt, DemoDownload.Running(0, clip.sizeBytes))
         val result = runCatching {
             fetcher(clip, target, cancelled) { done, total ->
-                publish(clip, mine, DemoDownload.Running(done, total))
+                publish(clip, mine, attempt, DemoDownload.Running(done, total))
                 onProgress(clip, done, total)
             }
         }.getOrElse {
@@ -188,32 +201,33 @@ object DemoDownloads {
             DemoFetch.Result.Failed(DemoFetch.Reason.Network)
         }
         return when (result) {
-            is DemoFetch.Result.Done -> finish(clip, mine, DemoDownload.Done(result.file), result.file)
+            is DemoFetch.Result.Done -> finish(clip, mine, attempt, DemoDownload.Done(result.file), result.file)
             is DemoFetch.Result.Failed -> {
                 Logger.w(TAG, "download of ${clip.slug} gave ${result.reason}")
                 val failed = if (result.reason == DemoFetch.Reason.Cancelled) null else DemoDownload.Failed(L.demoDownloadFailed)
-                finish(clip, mine, failed)
+                finish(clip, mine, attempt, failed)
                 false
             }
         }
     }
 
-    private fun publish(clip: DemoClip, mine: Int, now: DemoDownload) {
+    private fun publish(clip: DemoClip, mine: Int, attempt: Int, now: DemoDownload) {
         synchronized(lock) {
-            if (epoch == mine && cancelling != clip.slug) states.update { it + (clip.slug to now) }
+            if (epoch == mine && cancelling != attempt) states.update { it + (clip.slug to now) }
         }
     }
 
     /**
-     * Records the end of [clip]'s fetch, or forgets it for a null [now] (a cancel). A demo left
+     * Records the end of [clip]'s [attempt], or forgets it for a null [now]. A demo left
      * meanwhile records nothing and its [file] is deleted. True when the end is a saved file.
      */
-    private fun finish(clip: DemoClip, mine: Int, now: DemoDownload?, file: File? = null): Boolean {
+    private fun finish(clip: DemoClip, mine: Int, attempt: Int, now: DemoDownload?, file: File? = null): Boolean {
         synchronized(lock) {
-            val stale = epoch != mine || cancelling == clip.slug
+            val stale = epoch != mine || cancelling == attempt
             if (stale) {
+                // Whoever cancelled or aborted this attempt already set the state; a newer ask for
+                // the same clip may own it now, so it is left alone.
                 file?.delete()
-                if (epoch == mine) states.update { it - clip.slug }
                 return false
             }
             states.update { if (now == null) it - clip.slug else it + (clip.slug to now) }

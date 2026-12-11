@@ -177,4 +177,64 @@ class DemoDownloadsTest {
         assertTrue(DemoDownloads.state.value["sintel"] is DemoDownload.Failed)
         assertTrue(DemoDownloads.state.value["big-buck-bunny"] is DemoDownload.Done)
     }
+
+    @Test
+    fun `a launcher that throws marks the clip failed instead of waiting`() {
+        DemoDownloads.launcher = { error("not allowed") }
+        assertFalse(DemoDownloads.start(context, DemoClips.sintel))
+        assertTrue(DemoDownloads.state.value["sintel"] is DemoDownload.Failed)
+        assertFalse(DemoDownloads.hasWork())
+    }
+
+    @Test
+    fun `a stale finish does not wipe a clip asked for again after a cancel`() {
+        val inside = CountDownLatch(1)
+        val release = CountDownLatch(1)
+        var calls = 0
+        DemoDownloads.fetcher = { clip, target, isCancelled, _ ->
+            if (++calls == 1) {
+                inside.countDown()
+                release.await(5, TimeUnit.SECONDS)
+            }
+            if (isCancelled()) {
+                DemoFetch.Result.Failed(DemoFetch.Reason.Cancelled)
+            } else {
+                target.parentFile!!.mkdirs()
+                target.writeText(clip.slug)
+                DemoFetch.Result.Done(target)
+            }
+        }
+        DemoDownloads.start(context, DemoClips.sintel)
+        var waitingAtSecond: DemoDownload? = null
+        var clips = 0
+        val worker = thread { DemoDownloads.drain(context, onClip = { if (++clips == 2) waitingAtSecond = DemoDownloads.state.value[it.slug] }) }
+        assertTrue(inside.await(5, TimeUnit.SECONDS))
+        DemoDownloads.cancel(context, "sintel")
+        DemoDownloads.start(context, DemoClips.sintel)
+        release.countDown()
+        worker.join(5_000)
+        assertEquals(DemoDownload.Waiting, waitingAtSecond)
+        assertTrue(DemoDownloads.state.value["sintel"] is DemoDownload.Done)
+    }
+
+    @Test
+    fun `abort marks the running clip and the waiting ones failed`() {
+        val inside = CountDownLatch(1)
+        val release = CountDownLatch(1)
+        DemoDownloads.fetcher = { _, _, isCancelled, _ ->
+            inside.countDown()
+            release.await(5, TimeUnit.SECONDS)
+            assertTrue(isCancelled())
+            DemoFetch.Result.Failed(DemoFetch.Reason.Cancelled)
+        }
+        DemoDownloads.start(context, DemoClips.sintel)
+        DemoDownloads.start(context, DemoClips.bigBuckBunny)
+        val worker = thread { DemoDownloads.drain(context) }
+        assertTrue(inside.await(5, TimeUnit.SECONDS))
+        DemoDownloads.abort()
+        release.countDown()
+        worker.join(5_000)
+        assertTrue(DemoDownloads.state.value["sintel"] is DemoDownload.Failed)
+        assertTrue(DemoDownloads.state.value["big-buck-bunny"] is DemoDownload.Failed)
+    }
 }
