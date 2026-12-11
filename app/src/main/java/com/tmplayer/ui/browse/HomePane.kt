@@ -714,7 +714,7 @@ internal fun HomePane(
                     }
                 }
 
-                if (touch) {
+                if (migrationBannerShown(touch, com.tmplayer.BuildConfig.UPDATE_CHECK)) {
                     item(key = "migration-banner", contentType = "migration-banner") {
                         com.tmplayer.ui.components.UpdateCard(
                             title = "TMPlayer is moving to org.tmplayer",
@@ -1946,3 +1946,6 @@ internal fun HoldPlaceWhileWorking(listState: androidx.compose.foundation.lazy.L
         }
     }
 }
+
+/** The "moving to org.tmplayer" card is for GitHub build users only: Play and F-Droid (UPDATE_CHECK false) never draw it. */
+internal fun migrationBannerShown(touch: Boolean, updateCheck: Boolean): Boolean = touch && updateCheck
