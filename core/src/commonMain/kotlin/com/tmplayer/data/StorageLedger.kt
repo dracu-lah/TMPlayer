@@ -27,6 +27,12 @@ object StorageLedger {
     val PICTURE_DIRECTORIES = listOf("photos", "thumbnails", "profile_photos", "stickers", "music", "stories")
 
     /**
+     * Every folder the picture clear empties: the pictures and the video notes. What it freed is
+     * measured over all of them, since a video note left unticked under Unmatched goes too.
+     */
+    val CLEARED_DIRECTORIES = PICTURE_DIRECTORIES + "video_notes"
+
+    /**
      * The bytes the file system has given a file, or null where that cannot be read. The JVM
      * cannot; Android installs its own (`st_blocks`), see [sizeOf].
      */
@@ -41,17 +47,28 @@ object StorageLedger {
      * (ext4, f2fs and btrfs inline data). Zero for a file that went in the meantime.
      */
     fun sizeOf(file: File): Long {
+        val given = runCatching { allocated(file) }.getOrNull()
         val length = runCatching { file.length() }.getOrDefault(0L).coerceAtLeast(0L)
-        val given = runCatching { allocated(file) }.getOrNull() ?: return length
-        return if (given <= 0) length else minOf(length, given)
+        return if (given == null || given <= 0) length else minOf(length, given)
     }
 
     /** What TDLib's picture folders under [roots] hold. A folder reached twice is counted once. */
-    fun pictureBytes(roots: List<File>): Long =
-        roots.flatMap { root -> PICTURE_DIRECTORIES.map { File(root, it) } }
-            .filter { it.isDirectory }
+    fun pictureBytes(roots: List<File>): Long = bytesIn(roots, PICTURE_DIRECTORIES)
+
+    /**
+     * What the [folders] under [roots] hold. A link is neither counted nor followed, so nothing
+     * outside TMPlayer's own folders is measured and a link back up cannot loop; a file that goes
+     * while it is walked counts nothing.
+     */
+    fun bytesIn(roots: List<File>, folders: List<String>): Long =
+        roots.flatMap { root -> folders.map { File(root, it) } }
+            .filter { it.isDirectory && !isLink(it) }
             .distinctBy { runCatching { it.canonicalPath }.getOrDefault(it.absolutePath) }
-            .sumOf { folder -> runCatching { folder.walkTopDown().filter { it.isFile }.sumOf(::sizeOf) }.getOrDefault(0L) }
+            .sumOf { folder ->
+                runCatching { folder.walkTopDown().onEnter { !isLink(it) }.filter { it.isFile && !isLink(it) }.sumOf(::sizeOf) }.getOrDefault(0L)
+            }
+
+    private fun isLink(file: File): Boolean = runCatching { java.nio.file.Files.isSymbolicLink(file.toPath()) }.getOrDefault(true)
 
     /**
      * [entries] with one entry per file on the disk: the first of those [fileId] says are the same
@@ -69,7 +86,9 @@ object StorageLedger {
     }
 
     /** TDLib's picture folders for the open profile ([pictureBytes] over its two folders). */
-    fun tdPictures(): Long = pictureBytes(Td.paths?.let { listOf(it.databaseDir, it.filesDir) }.orEmpty())
+    fun tdPictures(): Long = pictureBytes(tdRoots())
+
+    private fun tdRoots(): List<File> = Td.paths?.let { listOf(it.databaseDir, it.filesDir) }.orEmpty()
 
     /** The pictures TMPlayer keeps itself: online posters, Home's thumbnails ([HomeThumbs]), preview frames ([PreviewStore]). */
     fun ownPictures(): Long =
@@ -80,9 +99,12 @@ object StorageLedger {
     /** Every picture Free up space's Pictures clears: [tdPictures] and [ownPictures]. */
     suspend fun pictures(): Long = withContext(Dispatchers.IO) { tdPictures() + ownPictures() }
 
-    /** Free up space's Pictures: all of [pictures] cleared, returning what that really freed. */
+    /**
+     * Free up space's Pictures: all of [pictures] cleared, returning what that really freed, over
+     * every folder the clear empties ([CLEARED_DIRECTORIES]).
+     */
     suspend fun clearPictures(): Long = withContext(Dispatchers.IO) {
-        freedBy(::pictures) {
+        freedBy({ bytesIn(tdRoots(), CLEARED_DIRECTORIES) + ownPictures() }) {
             val _ = runCatching { Td.clearPicturesAndPreviews() }
             val _ = runCatching { com.tmplayer.online.OnlineMetadata.current?.purgeImages() }
             val _ = runCatching { HomeThumbs.clearAll() }

@@ -118,6 +118,53 @@ class StorageLedgerTest {
     }
 
     @Test
+    fun `the freed line counts the video notes the picture clear deletes too`() = runBlocking {
+        make(database, "thumbnails/a.jpg", 2 * MB)
+        make(files, "video_notes/n.mp4", 5 * MB)
+        val roots = listOf(database, files)
+        val promised = StorageLedger.pictureBytes(roots)
+
+        // TDLib's clear of the picture kinds takes the video notes with it.
+        val freed = StorageLedger.freedBy({ StorageLedger.bytesIn(roots, StorageLedger.CLEARED_DIRECTORIES) }) {
+            File(database, "thumbnails").deleteRecursively()
+            File(files, "video_notes").deleteRecursively()
+        }
+
+        assertEquals(2 * MB, promised)
+        assertEquals(7 * MB, freed)
+    }
+
+    @Test
+    fun `links are neither counted nor followed`() {
+        make(database, "thumbnails/a.jpg", 1 * MB)
+        val outside = Files.createTempDirectory("tm-ledger-outside").toFile()
+        try {
+            val big = make(outside, "big.bin", 900 * MB)
+            Files.createSymbolicLink(File(database, "thumbnails/link.jpg").toPath(), big.toPath())
+            Files.createSymbolicLink(File(database, "thumbnails/away").toPath(), outside.toPath())
+            // A link back up to the folder it is in, which a walk that followed it would loop in.
+            Files.createSymbolicLink(File(database, "thumbnails/loop").toPath(), File(database, "thumbnails").toPath())
+            // A whole picture folder that is a link out.
+            Files.createSymbolicLink(File(files, "photos").toPath(), outside.toPath())
+
+            assertEquals(1 * MB, StorageLedger.pictureBytes(listOf(database, files)))
+        } finally {
+            outside.deleteRecursively()
+        }
+    }
+
+    @Test
+    fun `a file removed while it is walked counts nothing and does not stop the walk`() {
+        make(database, "thumbnails/a.jpg", 3 * MB)
+        make(database, "thumbnails/b.jpg", 4 * MB)
+        make(files, "photos/c.jpg", 5 * MB)
+        // TDLib's own clean up deleting the thumbnails just as each is measured.
+        StorageLedger.allocated = { file -> if (file.parentFile.name == "thumbnails") file.delete(); null }
+
+        assertEquals(5 * MB, StorageLedger.pictureBytes(listOf(database, files)))
+    }
+
+    @Test
     fun `one folder reached through both roots is counted once`() {
         make(database, "thumbnails/a.jpg", 4 * MB)
         assertEquals(4 * MB, StorageLedger.pictureBytes(listOf(database, database)))

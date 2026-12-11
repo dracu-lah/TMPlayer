@@ -235,6 +235,28 @@ class TranslatorTest {
     }
 
     @Test
+    fun `sizes follow the platform's own form where it installs one`() {
+        val en = Translator.english().formatter
+        try {
+            // Android's settings count in thousands: 1.5 GiB on the disk reads 1.6 GB there.
+            SizeText.platform = { bytes, _ -> "${bytes / 100_000_000 / 10.0} GB" }
+            assertEquals("1.6 GB", en.size(1536L * 1024 * 1024))
+            assertEquals("1.6 GB", en.bytes(1536L * 1024 * 1024))
+            // Nothing and under a kilobyte keep the app's own words.
+            assertEquals("", en.size(0))
+            assertEquals("under 1 KB", en.size(10))
+            assertEquals("0 MB", en.bytes(0))
+            // A platform that fails or says nothing leaves the binary units.
+            SizeText.platform = { _, _ -> error("no resources") }
+            assertEquals("1.5 GB", en.size(1536L * 1024 * 1024))
+            SizeText.platform = { _, _ -> "" }
+            assertEquals("350 MB", en.size(350L * 1024 * 1024))
+        } finally {
+            SizeText.platform = null
+        }
+    }
+
+    @Test
     fun `the formatter writes sizes, durations and numbers in the language`() {
         val en = Translator.english().formatter
         assertEquals("", en.size(0))

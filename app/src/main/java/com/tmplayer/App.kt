@@ -278,6 +278,8 @@ class App : Application() {
         // Free up space's walks count what a file takes on the disk (Q2): a streamed video with
         // holes in it is as long as the whole video but holds only what was fetched.
         com.tmplayer.data.StorageLedger.allocated = { file -> android.system.Os.stat(file.path).st_blocks * 512L }
+        // Sizes as the device's own settings write them, so the two can be compared (Q2).
+        com.tmplayer.data.AndroidSizeText.install(this)
         // The lists from before a destructive sync answer, kept 30 days (HX96 review).
         com.tmplayer.data.SyncAnswerBackup.file = java.io.File(filesDir, "sync/before-answer.json")
         if (!safe) backgroundScope.launch { val _ = runCatching { com.tmplayer.data.HomeCache.preload() } }

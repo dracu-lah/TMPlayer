@@ -40,13 +40,17 @@ class LocaleFormatter internal constructor(private val messages: Messages) {
     fun scalePercent(percent: Int): String = PlatformText.percent(locale, percent.coerceIn(0, 100_000) / 100.0)
 
     /**
-     * `1.5 GB`, `350 MB`, `12 KB` (binary units, as the rest of the app counts), or "" for nothing.
-     * A file under a kilobyte (a short subtitle file) says "under 1 KB", never "0 KB", which reads
-     * as empty (Mi TV, 2026-12-06).
+     * `1.5 GB`, `350 MB`, `12 KB`, or "" for nothing: the platform's own form where it has one
+     * ([SizeText]), binary units otherwise. A file under a kilobyte (a short subtitle file) says
+     * "under 1 KB", never "0 KB", which reads as empty (Mi TV, 2026-12-06).
      */
     fun size(bytes: Long): String = when {
         bytes <= 0 -> ""
         bytes < KB -> messages.formatSizeUnderKb
+        else -> platformSize(bytes) ?: binarySize(bytes)
+    }
+
+    private fun binarySize(bytes: Long): String = when {
         bytes >= GB -> messages.formatSizeGb(decimal(bytes.toDouble() / GB, 1))
         bytes >= MB -> messages.formatSizeMb(decimal(bytes.toDouble() / MB, 0))
         else -> messages.formatSizeKb(decimal(bytes.toDouble() / KB, 0))
@@ -64,11 +68,16 @@ class LocaleFormatter internal constructor(private val messages: Messages) {
     }
 
     /**
-     * A transfer's running total: `0 MB`, `640 KB`, `12.5 MB`, `1.42 GB`. Finer than [size], since
-     * it is watched while it counts up.
+     * A transfer's running total or a storage figure: `0 MB`, `640 KB`, `12.5 MB`, `1.42 GB`. Finer
+     * than [size], since it is watched while it counts up. The platform's own form where it has
+     * one ([SizeText]).
      */
     fun bytes(bytes: Long): String = when {
         bytes <= 0 -> messages.formatSizeMb(number(0))
+        else -> platformSize(bytes) ?: binaryBytes(bytes)
+    }
+
+    private fun binaryBytes(bytes: Long): String = when {
         bytes < MB -> messages.formatSizeKb(number(bytes / KB))
         bytes < GB -> messages.formatSizeMb(decimal(bytes.toDouble() / MB, 1))
         else -> messages.formatSizeGb(decimal(bytes.toDouble() / GB, 2))
@@ -189,6 +198,9 @@ class LocaleFormatter internal constructor(private val messages: Messages) {
         dayMonth(WARM_EPOCH_MS, withYear = true)
     }
 
+    private fun platformSize(bytes: Long): String? =
+        SizeText.platform?.let { write -> runCatching { write(bytes, locale) }.getOrNull()?.takeIf { it.isNotBlank() } }
+
     private fun twoDigits(value: Long): String = PlatformText.integer(locale, value, grouping = false, minDigits = 2)
 
     private companion object {
@@ -228,4 +240,13 @@ internal object TrackCodes {
         3 -> threeToTwo[code] ?: code
         else -> null
     }
+}
+
+/**
+ * How the platform writes a storage size, where the viewer compares ours with it: Android's
+ * settings count in thousands (`Formatter.formatShortFileSize`), so the app installs that and its
+ * figures read as the device's do. Null (the desktop, the web, tests) keeps the binary units.
+ */
+object SizeText {
+    var platform: ((bytes: Long, locale: TmLocale) -> String)? = null
 }
