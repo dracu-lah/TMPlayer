@@ -3,7 +3,7 @@ import '@videojs/html/video/player'
 import '@videojs/html/ui/container'
 import { Cancel01Icon } from '@hugeicons/core-free-icons'
 import { openFile, openJoined, streams, warmFile, workerAsked, type MediaFile } from '../stream/reader'
-import { mountZip, PiecesProblem, ZipProblem } from '../stream/joined'
+import { isRarSetName, mountZip, PiecesProblem, ZipProblem } from '../stream/joined'
 import { bridgeAsked, tvServiceUrl } from '../stream/tvservice'
 import { noteTvNative } from './tvnative'
 import { codecName, keyFrames, nativeEngine, pictureForLibav, playableSound, probe, RemuxEngine, route, soundForLibav, Unplayable, type Engine, type Probe, type SoundTrack, type Why } from './engines'
@@ -72,7 +72,7 @@ export function Player(props: {
     /** Bumped on each load, so a slow probe of an abandoned source does nothing. */
     let generation = 0
     /** The posted file as a source: the pieces it is cut into, or the ZIP it is kept in, with it. */
-    const original = (): Source => ({ key: item.key, size: item.size, duration: item.duration, height: 0, joined: item.joined, zip: item.zip })
+    const original = (): Source => ({ key: item.key, size: item.size, duration: item.duration, height: 0, joined: item.joined, zip: item.zip, rarSet: isRarSetName(item.fileName ?? '') })
     const [source, setSource] = createSignal<Source>(original())
     const [error, setError] = createSignal<string | null>(null)
     const [needsApp, setNeedsApp] = createSignal<Why | null>(null)
@@ -212,7 +212,7 @@ export function Player(props: {
         if (set && (!set.files.length || (src.zip && set.firstMissing))) throw new PiecesProblem(set.firstMissing || 1, set.total)
         const j = openJoined(src)
         try {
-            const zipped = await mountZip(j, !!src.zip)
+            const zipped = await mountZip(j, !!src.zip, !!src.rarSet)
             if (gen !== generation) {
                 j.close()
                 return null

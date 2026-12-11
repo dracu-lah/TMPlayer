@@ -162,6 +162,38 @@ class RarVolumesTest {
         assertTrue(true)
     }
 
+    @Test
+    fun `a whole stored video beats a small split sample beside it`() = builders.forEach { (version, build) ->
+        runBlocking {
+            val film = payload(120_000, 13)
+            val archive = build(
+                arrayOf(Entry("Sample/sample.mkv", payload(2_000, 14), unpacked = 5_000, splitAfter = true), Entry("Film.2160p.mkv", film)),
+            )
+            val verdict = ZipArchive.inspect(Bytes(archive))
+            assertEquals(ZipVerdict.Kind.Playable, verdict.kind, version)
+            assertEquals("Film.2160p.mkv", verdict.entry?.name, version)
+            assertEquals(0, verdict.missingPart, version)
+            val plays = assertIs<ArchiveWindows.Opened.Plays>(ArchiveWindows.open(Bytes(archive), listOf(archive.size.toLong())), version)
+            assertContentEquals(film, played(archive, plays.windows), version)
+            assertNull(plays.notice, version)
+        }
+    }
+
+    @Test
+    fun `a volume of unknown size ends the set there, as a gap does`() = builders.forEach { (version, build) ->
+        runBlocking {
+            val video = payload(150_000, 15)
+            val sets = volumes(build, video, listOf(50_000, 100_000))
+            val joined = sets.reduce { a, b -> a + b }
+            val sizes = listOf(sets[0].size.toLong(), sets[1].size.toLong(), 0L)
+            val plays = assertIs<ArchiveWindows.Opened.Plays>(ArchiveWindows.open(Bytes(joined), sizes), version)
+            assertContentEquals(video.copyOf(100_000), played(joined, plays.windows), version)
+            assertEquals(L.playerRarPartMissing(3), plays.notice, version)
+            // The first volume of unknown size leaves nothing to start from.
+            assertIs<ArchiveWindows.Opened.Refused>(ArchiveWindows.open(Bytes(joined), listOf(0L, sets[1].size.toLong())), version)
+        }
+    }
+
     // ---- names: a RAR set is one video, a set's volume opens in the player -------------------------
 
     @Test

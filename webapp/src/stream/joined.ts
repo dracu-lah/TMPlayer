@@ -30,6 +30,11 @@ interface Slot {
     used: number
 }
 
+/** One volume of a RAR set ("Name.part2.rar"), whose pieces mountZip walks one by one (core's ArchiveWindows.isRarVolume). */
+export function isRarSetName(fileName: string): boolean {
+    return /\.part\d{1,4}\.rar$/i.test(fileName.trim())
+}
+
 /** A name that may be one piece of a cut video ("Name.mkv.001", "Name.part3", "Name.part001.mkv"), the cheap look before asking the chat for the rest. */
 export function looksSplit(fileName: string): boolean {
     return /(?:\.\d{1,4}|[._ -]part\s?\d+)$|part\s?\d+\.\w{2,4}$/i.test(fileName.trim())
@@ -397,7 +402,7 @@ function sourceOf(file: JoinedFile): ZipSource {
  * and not a video to try as it is. Throws ZipProblem with the reason when the archive cannot be
  * read, holds no video, or its video is compressed, locked or cut over volumes.
  */
-export async function mountZip(file: JoinedFile, expectZip: boolean): Promise<boolean> {
+export async function mountZip(file: JoinedFile, expectZip: boolean, volumes = false): Promise<boolean> {
     let head: Uint8Array | null = null
     try {
         head = await file.read(0, 8)
@@ -405,7 +410,7 @@ export async function mountZip(file: JoinedFile, expectZip: boolean): Promise<bo
         if (expectZip) throw new ZipProblem('unreadable', e)
         return false
     }
-    if (looksLikeRar(head)) return mountRar(file)
+    if (looksLikeRar(head)) return mountRar(file, volumes)
     if (!looksLikeZip(head)) {
         if (expectZip) throw new ZipProblem('unreadable')
         return false
@@ -429,8 +434,12 @@ export async function mountZip(file: JoinedFile, expectZip: boolean): Promise<bo
     return true
 }
 
-/** The RAR case of [mountZip]: the block headers say where the stored video's bytes are, no directory at the end. */
-async function mountRar(file: JoinedFile): Promise<boolean> {
+/**
+ * The RAR case of [mountZip]: the block headers say where the stored video's bytes are, no directory
+ * at the end. `volumes`: the pieces are a RAR set's volumes (isRarSetName), each with its own
+ * headers; otherwise they are raw bytes of one RAR, read as one.
+ */
+async function mountRar(file: JoinedFile, volumes: boolean): Promise<boolean> {
     const problem = (kind: ZipFailure, cause?: unknown) => new ZipProblem(kind, cause, true)
     const source = sourceOf(file)
     const walked = await rarWalk(source)
@@ -442,7 +451,10 @@ async function mountRar(file: JoinedFile): Promise<boolean> {
     // headers) is followed through them; a volume alone plays its part. It plays up to a volume not here.
     const split = splitVideo(entries)
     if (split) {
-        const sizes = file.pieceSizes.length > 1 ? [...file.pieceSizes] : [file.joinedSize]
+        // A volume of unknown size ends the set there, as a gap does: it plays up to it.
+        const known = file.pieceSizes.findIndex((size) => !(size > 0))
+        const sizes = volumes ? file.pieceSizes.slice(0, known < 0 ? undefined : known) : [file.joinedSize]
+        if (!sizes.length) throw problem('unreadable')
         if (sizes.length > MAX_VOLUMES) throw problem('unreadable')
         const starts: number[] = []
         let at = 0

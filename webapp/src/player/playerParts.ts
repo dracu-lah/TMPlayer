@@ -17,6 +17,8 @@ export interface Source {
     joined?: PieceSet
     /** The posted file is a ZIP: the video stored inside it plays out of the archive. */
     zip?: boolean
+    /** The pieces are a RAR set's volumes ("Name.part1.rar"), each walked by itself (stream/joined.ts mountZip). */
+    rarSet?: boolean
 }
 
 /** Seconds before the end at which the next episode is fetched ahead and its card comes up. */

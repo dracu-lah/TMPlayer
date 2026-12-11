@@ -322,11 +322,11 @@ export function followVolumes(video: RarEntry, walks: RarEntry[][], starts: numb
     return { kind: 'plays', video, slices, missingPart }
 }
 
-/** The largest video of `entries` cut over volumes, either way, or null. */
+/** The video of `entries` when it is cut over volumes, or null: the largest video of all, so a small split sample never wins over a whole video beside it. */
 export function splitVideo(entries: RarEntry[]): RarEntry | null {
     let best: RarEntry | null = null
-    for (const e of entries) if (e.split && !e.name.endsWith('/') && isVideoName(e.name) && (!best || e.uncompressedSize > best.uncompressedSize)) best = e
-    return best
+    for (const e of entries) if (!e.name.endsWith('/') && isVideoName(e.name) && (!best || e.uncompressedSize > best.uncompressedSize)) best = e
+    return best?.split ? best : null
 }
 
 /** One volume of the joined stream, read as a file of its own. */

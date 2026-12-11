@@ -67,24 +67,26 @@ object RarArchive {
      * What the player says about a RAR cut into volumes ([sizes], in order from the first, joined
      * end to end in [source], as a cut video's pieces are): the stored video it streams across
      * them, its [ZipVerdict.slices] one a volume, or why it cannot. Volumes after the last handed
-     * over that the video goes on into are named ([ZipVerdict.missingPart]) and it plays up to them.
-     * A set handed over from a later volume has no start to play ([ZipVerdict.Kind.Volumes]).
+     * over that the video goes on into are named ([ZipVerdict.missingPart]) and it plays up to them,
+     * as it does up to a volume whose size is not known (0 or less): the set ends there. A set handed
+     * over from a later volume has no start to play ([ZipVerdict.Kind.Volumes]).
      *
      * Each volume's headers are walked by themselves (a few small reads at its start), never more
      * than [MAX_VOLUMES] of them, and every part must sit inside its volume and add up to the video.
      */
     suspend fun inspectVolumes(source: ZipSource, sizes: List<Long>): ZipVerdict {
-        if (sizes.isEmpty() || sizes.size > MAX_VOLUMES || sizes.any { it <= 0 }) return ZipVerdict(ZipVerdict.Kind.Unreadable, rar = true)
-        val starts = ArrayList<Long>(sizes.size)
+        val known = sizes.takeWhile { it > 0 }
+        if (known.isEmpty() || known.size > MAX_VOLUMES) return ZipVerdict(ZipVerdict.Kind.Unreadable, rar = true)
+        val starts = ArrayList<Long>(known.size)
         var at = 0L
-        for (size in sizes) {
+        for (size in known) {
             starts += at
             if (size > source.size - at) return ZipVerdict(ZipVerdict.Kind.Unreadable, rar = true)
             at += size
         }
         val walks = ArrayList<List<ZipEntry>>()
         return try {
-            val first = walk(Volume(source, starts[0], sizes[0]))
+            val first = walk(Volume(source, starts[0], known[0]))
             if (first.huge) return ZipVerdict(ZipVerdict.Kind.TooLarge, rar = true)
             if (first.headersLocked) return ZipVerdict(ZipVerdict.Kind.Encrypted, rar = true)
             val entries = first.entries ?: return ZipVerdict(ZipVerdict.Kind.Unreadable, rar = true)
@@ -95,12 +97,12 @@ object RarArchive {
                 val whole = ZipArchive.bestVideo(entries) ?: return blockedVerdict(entries)
                 return ZipVerdict(ZipVerdict.Kind.Playable, whole, rar = true)
             }
-            for (index in 1 until sizes.size) {
-                val walked = walk(Volume(source, starts[index], sizes[index]))
+            for (index in 1 until known.size) {
+                val walked = walk(Volume(source, starts[index], known[index]))
                 if (walked.headersLocked) return ZipVerdict(ZipVerdict.Kind.Encrypted, video, rar = true)
                 walks += walked.entries ?: return ZipVerdict(ZipVerdict.Kind.Unreadable, video, rar = true)
             }
-            followVolumes(video, walks, starts, sizes)
+            followVolumes(video, walks, starts, known)
         } catch (cancelled: kotlinx.coroutines.CancellationException) {
             throw cancelled
         } catch (failure: Throwable) {
@@ -111,9 +113,12 @@ object RarArchive {
     /** More volumes than this in one set is not one to walk. */
     const val MAX_VOLUMES = 999
 
-    /** The largest video of [entries] that goes on into the next volume or came from the last, or null. */
+    /**
+     * The video of [entries] when it is cut over volumes, or null: the largest video of all, stored,
+     * compressed or split, so a small split sample never wins over a whole video beside it.
+     */
     private fun splitVideo(entries: List<ZipEntry>): ZipEntry? =
-        entries.filter { it.split && !it.isDirectory && ZipArchive.isVideoName(it.name) }.maxByOrNull { it.uncompressedSize }
+        entries.filter { !it.isDirectory && ZipArchive.isVideoName(it.name) }.maxByOrNull { it.uncompressedSize }?.takeIf { it.split }
 
     /**
      * The verdict for [video], found split in the first of [walks] (each volume's entries, the
