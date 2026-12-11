@@ -78,6 +78,8 @@ object DemoSession : DemoEntry {
         } catch (e: Throwable) {
             DemoMetadata.restore()
             DataSandbox.clear()
+            // An install that failed part way may have written into the demo's cache folder.
+            runCatching { sweep(app) }
             if (e is CancellationException || e !is Exception) throw e
             Logger.w(TAG, "the demo could not open", e)
             return false
