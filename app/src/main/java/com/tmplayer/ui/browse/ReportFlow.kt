@@ -51,7 +51,41 @@ sealed interface ReportStep {
 
     /** Telegram asked for a few words with the reason [optionId]. */
     class Comment(val optionId: ByteArray, val optional: Boolean) : ReportStep
+
+    /** A pick got no answer in time: TDLib may have filed it, so the sheet offers no retry, only Close. */
+    data object Unknown : ReportStep
 }
+
+/** How one step of the dialogue ended. */
+internal sealed interface StepEnd {
+    class Answer(val outcome: ChatReportOutcome) : StepEnd
+
+    /** Telegram did not answer in time. [maybeFiled] is true after a pick: the report may be in. */
+    class NoAnswer(val maybeFiled: Boolean) : StepEnd
+
+    class Error(val error: Exception) : StepEnd
+}
+
+/**
+ * Runs one step with [call], waiting at most [timeoutMs]. The first ask (empty [optionId]) files
+ * nothing, so its timeout is safe to retry; a pick or a comment may have been filed already.
+ */
+internal suspend fun runReportStep(
+    optionId: ByteArray,
+    timeoutMs: Long = STEP_TIMEOUT_MS,
+    call: suspend () -> ChatReportOutcome,
+): StepEnd = try {
+    withTimeoutOrNull(timeoutMs) { call() }
+        ?.let { StepEnd.Answer(it) }
+        ?: StepEnd.NoAnswer(maybeFiled = optionId.isNotEmpty())
+} catch (cancelled: CancellationException) {
+    throw cancelled
+} catch (error: Exception) {
+    StepEnd.Error(error)
+}
+
+/** Cancel waits while a pick is in flight: leaving would drop the answer, not the TDLib request. */
+internal fun cancelAllowed(busy: Boolean, optionId: ByteArray?): Boolean = !(busy && optionId != null && optionId.isNotEmpty())
 
 /** How long one step may wait for Telegram before the sheet says it did not answer. */
 private const val STEP_TIMEOUT_MS = 30_000L
@@ -92,25 +126,28 @@ fun ReportFlow(target: ReportTarget, onDone: () -> Unit) {
         failed = null
         lastAsk = optionId to text
         scope.launch {
-            val outcome = try {
-                withTimeoutOrNull(STEP_TIMEOUT_MS) {
+            val end = try {
+                runReportStep(optionId) {
                     val reports = ChatReports(Td.awaitAuthorizedSession().client)
                     if (optionId.isEmpty()) {
                         reports.start(target.chatId, target.messageIds)
                     } else {
                         reports.send(target.chatId, target.messageIds, optionId, text)
                     }
-                } ?: run {
-                    failed = s.reportFailed(L.errorsNoAnswer)
-                    null
                 }
-            } catch (cancelled: CancellationException) {
-                throw cancelled
-            } catch (error: Exception) {
-                failed = s.reportFailed(Failures.humanise(error))
-                null
             } finally {
                 busy = false
+            }
+            val outcome = when (end) {
+                is StepEnd.Answer -> end.outcome
+                is StepEnd.NoAnswer -> {
+                    if (end.maybeFiled) step = ReportStep.Unknown else failed = s.reportFailed(L.errorsNoAnswer)
+                    null
+                }
+                is StepEnd.Error -> {
+                    failed = s.reportFailed(Failures.humanise(end.error))
+                    null
+                }
             }
             when (outcome) {
                 null -> Unit
@@ -141,7 +178,7 @@ fun ReportFlow(target: ReportTarget, onDone: () -> Unit) {
         onPick = { ask(it.id, "") },
         onSendComment = { optionId, text -> ask(optionId, text) },
         onRetry = { lastAsk?.let { (option, text) -> ask(option, text) } },
-        onCancel = onDone,
+        onCancel = { if (cancelAllowed(busy, lastAsk?.first)) onDone() },
     )
 }
 
@@ -195,6 +232,17 @@ fun ReportSheet(
         return
     }
     val cancel = remember { FocusRequester() }
+    if (step is ReportStep.Unknown) {
+        ChoiceSheet(
+            title = s.reportLabel,
+            note = s.reportUnknown,
+            onDismiss = onCancel,
+            onClose = onCancel,
+            closeFocus = cancel,
+            ignoreRelease = !isTouch(),
+        ) { FocusOnOpen(cancel, key = step) }
+        return
+    }
     val reasons = step as? ReportStep.Reasons
     val note = when {
         failed != null -> failed

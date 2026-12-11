@@ -31,18 +31,28 @@ sealed interface ChatReportOutcome {
     data object NotReportable : ChatReportOutcome
 }
 
-/** The only place TMPlayer reports a chat or its messages to Telegram, and only on the viewer's press. */
-class ChatReports(private val td: TdlClient) {
+/**
+ * The only place TMPlayer reports a chat or its messages to Telegram, and only on the viewer's press.
+ * The two TDLib calls are lambdas so a test can stand in for TDLib ([TdlClient] is a class, not an interface).
+ */
+class ChatReports internal constructor(
+    private val canBeReported: suspend (chatId: Long) -> Boolean,
+    private val reportChat: suspend (chatId: Long, optionId: ByteArray, messageIds: LongArray, text: String) -> ReportChatResult,
+) {
+    constructor(td: TdlClient) : this(
+        canBeReported = { td.getChat(it).value().canBeReported },
+        reportChat = { chatId, optionId, messageIds, text -> td.reportChat(chatId, optionId, messageIds, text).value() },
+    )
 
     /** Telegram's first list of reasons for [chatId], or [ChatReportOutcome.NotReportable]. Files nothing yet. */
     suspend fun start(chatId: Long, messageIds: LongArray): ChatReportOutcome {
-        if (!td.getChat(chatId).value().canBeReported) return ChatReportOutcome.NotReportable
+        if (!canBeReported(chatId)) return ChatReportOutcome.NotReportable
         return send(chatId, messageIds, byteArrayOf(), "")
     }
 
     /** The next step with the reason [optionId] and, once Telegram asked for one, the comment [text]. */
     suspend fun send(chatId: Long, messageIds: LongArray, optionId: ByteArray, text: String): ChatReportOutcome =
-        mapChatReportResult(td.reportChat(chatId, optionId, messageIds, text).value())
+        mapChatReportResult(reportChat(chatId, optionId, messageIds, text))
 }
 
 /** Telegram's answer as the dialogue's next step. Reasons with no text are dropped, and none left is [ChatReportOutcome.NotReportable]. */

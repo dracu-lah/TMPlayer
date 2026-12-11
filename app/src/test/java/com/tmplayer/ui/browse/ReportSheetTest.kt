@@ -175,6 +175,14 @@ class ReportSheetTest {
     }
 
     @Test
+    fun `tv an unknown result says so, offers no Try again and the remote is on Close`() {
+        show(ReportStep.Unknown, tv = true)
+        rule.onNode(hasText(L.reportUnknown)).assertExists()
+        button(L.commonClose).assertIsFocused()
+        assertTrue(rule.onAllNodes(hasText(L.commonTryAgain)).fetchSemanticsNodes().isEmpty())
+    }
+
+    @Test
     fun `tv while the reasons load only Cancel is there and it has the remote`() {
         show(ReportStep.Loading, tv = true)
         button(L.commonCancel).assertIsFocused()

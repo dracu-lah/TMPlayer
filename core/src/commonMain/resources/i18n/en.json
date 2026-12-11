@@ -3109,6 +3109,7 @@
     "send": "Send report",
     "sending": "Sending the report",
     "sent": "Report sent to Telegram. Its moderators decide what happens next.",
+    "unknown": "Telegram did not answer in time, so it is not known whether the report was sent. Check later before sending it again.",
     "video_detail": "Tell Telegram's moderators about this video"
   },
   "search": {
