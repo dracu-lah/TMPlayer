@@ -295,7 +295,9 @@ object SplitPieces {
             for (read in 0 until EpisodeNeighbours.MAX_PAGES) {
                 val page = fetch(search, cursors) ?: break
                 val same = page.items.filter { it.chatId == lead.chatId && it.splitPiece?.key == wanted.key }
-                same.forEach { found.putIfMissing(it.id, it) }
+                // The chat's own answer for the lead replaces the one handed over, whose size may be
+                // a whole joined video's (a Continue watching record), which [forPlayer] would misjudge.
+                same.forEach { if (it.id == lead.id) found[it.id] = it else found.putIfMissing(it.id, it) }
                 if (same.any { (it.splitPiece?.number ?: 2) <= 1 }) metFirst = true
                 if ((metFirst && whole()) || page.endReached || page.cursors.allDone || page.cursors == cursors) break
                 cursors = page.cursors
@@ -363,6 +365,29 @@ object SplitPieces {
             .filter { it.isNotEmpty() }
             .maxWithOrNull(compareBy<List<MediaItem>> { report(it).playable }.thenBy { it.size })
             .orEmpty()
+
+    /**
+     * Whether a player opened on [fileName] with no pieces in hand (Continue watching, a link, a
+     * copy picked on a title's page) looks for the rest in the chat: a splitter's name beyond doubt,
+     * or a piece with no video extension of its own ("Name.HEVC.001"), which never plays alone. A
+     * "Name.part001.mkv" may be a whole video, so it plays as one unless the grid handed its set.
+     */
+    fun worthLookingUp(fileName: String): Boolean {
+        val piece = pieceOf(fileName) ?: return false
+        return piece.certain || fileName.trim().substringAfterLast('.', "").lowercase() !in MediaText.VIDEO_EXTENSIONS
+    }
+
+    /**
+     * What a player plays joined of the set it [found] ([best]), or empty when the video it was
+     * opened on plays as the file it is. As [join] judges a listing, a set named like ordinary files
+     * ([SplitPiece.certain] false) needs a second piece and its sizes cut alike: "Name.001" alone,
+     * or beside files of other sizes, is not a cut video.
+     */
+    fun forPlayer(found: List<MediaItem>): List<MediaItem> {
+        if (found.all { it.splitPiece?.certain == true }) return found
+        val ordered = ordered(found)
+        return if (ordered.size >= 2 && cutAlike(ordered)) found else emptyList()
+    }
 
     /**
      * The pieces of [lead]'s video among [items] (the Downloads list, for a player with no

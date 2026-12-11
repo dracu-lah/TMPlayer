@@ -47,7 +47,10 @@ enum class ArchiveKind(val label: String) {
 
 object Archives {
 
-    /** The kind [fileName] (or, without a telling name, [mimeType]) is, or null for no archive. */
+    /**
+     * The kind [fileName] (or, without a telling name, [mimeType]) is, or null for no archive. A
+     * name that reads as a video ([MediaText.looksLikeVideo]) is never one, whatever its type says.
+     */
     fun kindOf(fileName: String, mimeType: String = ""): ArchiveKind? {
         val name = fileName.trim().lowercase()
         return when {
@@ -55,6 +58,9 @@ object Archives {
             RAR.containsMatchIn(name) -> ArchiveKind.Rar
             SEVEN_ZIP.containsMatchIn(name) -> ArchiveKind.SevenZip
             OTHER.containsMatchIn(name) -> ArchiveKind.Other
+            // A name that reads as a video or a piece of one is believed over the type: a sender's
+            // client labels a raw piece such as "Name.HEVC.001" application/zip (TMP-5XBU).
+            MediaText.looksLikeVideo(fileName.trim(), "") -> null
             mimeType.lowercase() in ZIP_TYPES -> ArchiveKind.Zip
             mimeType.lowercase() in RAR_TYPES -> ArchiveKind.Rar
             mimeType.lowercase() == "application/x-7z-compressed" -> ArchiveKind.SevenZip
