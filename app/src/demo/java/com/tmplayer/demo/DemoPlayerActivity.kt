@@ -360,6 +360,14 @@ open class DemoPlayerActivity : FragmentActivity(), TrackPickerHost {
             start()
             return
         }
+        if (player.currentMediaItem?.localConfiguration?.uri != source.uri) {
+            // A download finished since the failure: play the file, from the same place.
+            val at = player.currentPosition
+            releasePlayer()
+            start()
+            playing?.seekTo(at)
+            return
+        }
         showLoading()
         player.prepare()
         player.playWhenReady = true
