@@ -2,12 +2,12 @@
 // unlocked) video inside, so it plays straight out of the archive like one kept in a ZIP. A port of
 // core's RarArchive.kt (same limits, same checks), written from the published format description,
 // reading headers only: no code of UnRAR or any RAR library is used, and nothing here unpacks. A
-// compressed or locked entry is named as such and left alone, and a video cut over several
-// volumes is named too. Pure, no imports beyond zip.ts types, so a Node test can run it.
+// compressed or locked entry is named as such and left alone, and a stored video cut over a set's
+// volumes is followed through them (followVolumes). Pure, nothing imported beyond zip.ts, so a Node test can run it.
 //
 // Outside data: nothing here throws and nothing trusts a size. A bad archive answers null.
 
-import { type ZipEntry, type ZipSource } from './zip.ts'
+import { isVideoName, type ZipEntry, type ZipSource } from './zip.ts'
 
 /** More blocks than this (every file, comment and recovery record counts) is named, not opened. */
 export const MAX_BLOCKS = 200
@@ -17,10 +17,12 @@ export const MAX_HEADER = 1024 * 1024
 const SIG4 = [0x52, 0x61, 0x72, 0x21, 0x1a, 0x07, 0x00]
 const SIG5 = [0x52, 0x61, 0x72, 0x21, 0x1a, 0x07, 0x01, 0x00]
 
-/** An entry of a RAR: a ZipEntry whose bytes begin at `dataStart`, and which may carry on in another volume. */
+/** An entry of a RAR: a ZipEntry whose bytes begin at `dataStart`, and which may come from the volume before or carry on in the next. */
 export interface RarEntry extends ZipEntry {
     dataStart: number
     split: boolean
+    splitBefore: boolean
+    splitAfter: boolean
 }
 
 /** What a walk found: the entries, or why there are none. */
@@ -146,6 +148,8 @@ async function walk4(source: ZipSource, start: number): Promise<RarWalk> {
                 encrypted: (flags & F4_PASSWORD) !== 0,
                 dataStart,
                 split: (flags & (F4_SPLIT_BEFORE | F4_SPLIT_AFTER)) !== 0,
+                splitBefore: (flags & F4_SPLIT_BEFORE) !== 0,
+                splitAfter: (flags & F4_SPLIT_AFTER) !== 0,
             })
             pos = dataStart + packed
             continue
@@ -239,6 +243,8 @@ async function walk5(source: ZipSource, start: number): Promise<RarWalk> {
                 encrypted: locked,
                 dataStart,
                 split: (flags & (H5_SPLIT_BEFORE | H5_SPLIT_AFTER)) !== 0,
+                splitBefore: (flags & H5_SPLIT_BEFORE) !== 0,
+                splitAfter: (flags & H5_SPLIT_AFTER) !== 0,
             })
         }
         pos = dataStart + dataSize
@@ -270,4 +276,63 @@ function hasEncryptionRecord(body: Uint8Array, from: number, to: number): boolea
         at = end
     }
     return false
+}
+
+/** One run of a video's bytes in the volumes joined: `length` bytes from `start`. */
+export interface RarSlice {
+    start: number
+    length: number
+}
+
+/** Where a stored video cut over volumes plays from, or why it does not (core's RarArchive.inspectVolumes). */
+export type RarVolumes =
+    | { kind: 'plays'; video: RarEntry; slices: RarSlice[]; missingPart: number }
+    | { kind: 'compressed' | 'encrypted' | 'unreadable' | 'volumes' }
+
+/** More volumes than this in one set is not one to walk. */
+export const MAX_VOLUMES = 999
+
+/**
+ * Follows `video` (split, found in `walks[0]`) volume to volume by its name: its part in each one
+ * slice, the volumes starting at `starts` in the joined stream and `sizes` long. A volume the video
+ * goes on into that is not in `walks` is `missingPart` (counted from 1), and it plays up to there.
+ */
+export function followVolumes(video: RarEntry, walks: RarEntry[][], starts: number[], sizes: number[]): RarVolumes {
+    if (video.splitBefore) return { kind: 'volumes' }
+    const slices: RarSlice[] = []
+    let have = 0
+    let part: RarEntry = video
+    for (let index = 0; index < walks.length; index++) {
+        if (index > 0) {
+            const next = walks[index].find((e) => e.splitBefore && e.name === video.name)
+            if (!next) return { kind: 'unreadable' }
+            part = next
+        }
+        if (part.encrypted) return { kind: 'encrypted' }
+        if (part.method !== 0) return { kind: 'compressed' }
+        const length = part.compressedSize
+        if (!(length >= 0) || part.dataStart < 0 || length > sizes[index] - part.dataStart || length > video.uncompressedSize - have) return { kind: 'unreadable' }
+        if (length > 0) slices.push({ start: starts[index] + part.dataStart, length })
+        have += length
+        if (!part.splitAfter) break
+    }
+    if (video.uncompressedSize < 0) return { kind: 'unreadable' }
+    const missingPart = part.splitAfter ? walks.length + 1 : 0
+    if ((missingPart === 0 && have !== video.uncompressedSize) || have === 0) return { kind: 'unreadable' }
+    return { kind: 'plays', video, slices, missingPart }
+}
+
+/** The largest video of `entries` cut over volumes, either way, or null. */
+export function splitVideo(entries: RarEntry[]): RarEntry | null {
+    let best: RarEntry | null = null
+    for (const e of entries) if (e.split && !e.name.endsWith('/') && isVideoName(e.name) && (!best || e.uncompressedSize > best.uncompressedSize)) best = e
+    return best
+}
+
+/** One volume of the joined stream, read as a file of its own. */
+export function volumeOf(source: ZipSource, start: number, size: number): ZipSource {
+    return {
+        size,
+        read: async (offset, length) => (offset < 0 || offset > size ? null : source.read(start + offset, Math.min(length, size - offset))),
+    }
 }

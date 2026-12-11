@@ -217,8 +217,10 @@ export function Player(props: {
                 j.close()
                 return null
             }
-            // Cut up with a piece missing later on: it plays up to the gap.
-            if (set?.firstMissing && !zipped) setNotice(t('player.pieces_up_to', { number: set.firstMissing, total: set.total }))
+            // Cut up with a piece missing later on: it plays up to the gap. So does a RAR set's video
+            // short of a volume, which its headers name when the set's own numbers do not.
+            if (set?.firstMissing && (!zipped || j.missingPart)) setNotice(t('player.pieces_up_to', { number: set.firstMissing, total: set.total }))
+            else if (j.missingPart) setNotice(t('player.rar_part_missing', { number: j.missingPart }))
         } catch (e) {
             j.close()
             throw e
