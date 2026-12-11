@@ -134,6 +134,7 @@ fun DownloadsPage(state: ShellState, downloadsDir: File = DesktopPaths.profileDo
     val sources = rememberDownloadSources(state)
     val history = sources.history
     val cached = sources.cached
+    val autoSavedNote = com.tmplayer.ui.components.rememberNoteDismissal(com.tmplayer.data.CardIds.NOTE_AUTO_SAVED)
     val legacy = sources.legacy
     val cachedBytes = sources.cachedBytes
     val unlisted by DownloadIndex.unlisted.collectAsState()
@@ -482,13 +483,13 @@ fun DownloadsPage(state: ShellState, downloadsDir: File = DesktopPaths.profileDo
                         }
                     }
                     // What "Auto-saved" means, once, over a list that has such a video in it.
-                    if (cached.isNotEmpty()) {
+                    if (cached.isNotEmpty() && autoSavedNote.shown) {
                         item(key = "t-auto-note") {
-                            Text(
+                            com.tmplayer.ui.components.DismissibleNote(
+                                com.tmplayer.data.CardIds.NOTE_AUTO_SAVED,
                                 s.downloadsAutoSavedNote,
-                                style = MaterialTheme.typography.bodySmall,
-                                color = Tone.muted,
-                                modifier = Modifier.padding(horizontal = ROW_INSET, vertical = 4.dp),
+                                Modifier.padding(horizontal = ROW_INSET, vertical = 4.dp),
+                                dismissal = autoSavedNote,
                             )
                         }
                     }

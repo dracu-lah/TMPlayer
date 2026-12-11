@@ -345,14 +345,13 @@ private fun ColumnScope.Choices(
 
     SwitchLine(s.episodesAutoplay, state.autoplay) { actions.onAutoplay(!state.autoplay) }
 
-    Text(
+    com.tmplayer.ui.components.DismissibleNote(
+        com.tmplayer.data.CardIds.NOTE_EPISODES_GESTURE,
         when (deviceForm()) {
             DeviceForm.Tv -> s.episodesHintTv
             DeviceForm.Desktop -> s.episodesHintDesktop
             DeviceForm.Phone -> s.episodesHintTouch
         },
-        style = MaterialTheme.typography.bodySmall,
-        color = Tone.muted,
     )
 }
 

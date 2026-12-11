@@ -170,7 +170,7 @@ fun SeasonsSection(
                 Text(s.detailMissingCount(missing), style = MaterialTheme.typography.bodyMedium, color = Tone.text)
             }
         } else if (seasons.any { it.state != EpisodeGuide.State.InChat }) {
-            Text(s.detailNotInChatHint, style = MaterialTheme.typography.bodySmall, color = Tone.muted)
+            com.tmplayer.ui.components.DismissibleNote(com.tmplayer.data.CardIds.NOTE_NOT_IN_CHAT, s.detailNotInChatHint)
         }
 
         Column(Modifier.widthIn(max = listMax).dropStaleRepeats(), verticalArrangement = Arrangement.spacedBy(if (tv) 8.dp else 4.dp)) {

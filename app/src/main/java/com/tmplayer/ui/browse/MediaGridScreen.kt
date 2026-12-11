@@ -790,6 +790,13 @@ fun MediaGridScreen(
             // What ticking mixes in (WP: archives and cut videos): archives cannot be picked and a cut
             // video is picked with all its parts, said above the tiles while ticking.
             val mixNote = if (selecting) remember(list.items, list.archives) { com.tmplayer.data.SelectionMix.of(list.items, list.archives).note } else null
+            // A closed note takes no header line, so the header item and the index offset count only what shows.
+            val loadedNote = com.tmplayer.ui.components.rememberNoteDismissal(com.tmplayer.data.CardIds.NOTE_SORT_LOADED)
+            val selfDestructNoteState = com.tmplayer.ui.components.rememberNoteDismissal(com.tmplayer.data.CardIds.NOTE_SELF_DESTRUCT)
+            val mixNoteState = com.tmplayer.ui.components.rememberNoteDismissal(com.tmplayer.data.CardIds.NOTE_SELECTION_MIX)
+            val loadedNoteShown = loadedOnly && loadedNote.shown
+            val selfDestructShown = selfDestructNote && selfDestructNoteState.shown
+            val mixShown = mixNote != null && mixNoteState.shown
             val courseHeader: @Composable () -> Unit = {
                 if (touch && totalsLabel != null) {
                     ChatTotalsLine(totalsLabel, Modifier.padding(horizontal = 4.dp).padding(bottom = 6.dp))
@@ -807,27 +814,27 @@ fun MediaGridScreen(
                     )
                 }
                 if (loadedOnly) {
-                    Text(
+                    com.tmplayer.ui.components.DismissibleNote(
+                        com.tmplayer.data.CardIds.NOTE_SORT_LOADED,
                         s.gridSortLoadedNote(list.items.size),
-                        style = MaterialTheme.typography.bodySmall,
-                        color = Tone.muted,
-                        modifier = Modifier.padding(horizontal = if (touch) 4.dp else 0.dp).padding(bottom = 6.dp),
+                        Modifier.padding(horizontal = if (touch) 4.dp else 0.dp).padding(bottom = 6.dp),
+                        dismissal = loadedNote,
                     )
                 }
                 if (selfDestructNote) {
-                    Text(
+                    com.tmplayer.ui.components.DismissibleNote(
+                        com.tmplayer.data.CardIds.NOTE_SELF_DESTRUCT,
                         s.gridSelfDestructingHidden(selfDestructing),
-                        style = MaterialTheme.typography.bodySmall,
-                        color = Tone.muted,
-                        modifier = Modifier.padding(horizontal = if (touch) 4.dp else 0.dp).padding(bottom = 6.dp),
+                        Modifier.padding(horizontal = if (touch) 4.dp else 0.dp).padding(bottom = 6.dp),
+                        dismissal = selfDestructNoteState,
                     )
                 }
                 if (mixNote != null) {
-                    Text(
+                    com.tmplayer.ui.components.DismissibleNote(
+                        com.tmplayer.data.CardIds.NOTE_SELECTION_MIX,
                         mixNote,
-                        style = MaterialTheme.typography.bodySmall,
-                        color = Tone.muted,
-                        modifier = Modifier.padding(horizontal = if (touch) 4.dp else 0.dp).padding(bottom = 6.dp),
+                        Modifier.padding(horizontal = if (touch) 4.dp else 0.dp).padding(bottom = 6.dp),
+                        dismissal = mixNoteState,
                     )
                 }
                 course?.let {
@@ -962,7 +969,7 @@ fun MediaGridScreen(
                     if (metaNotice) {
                         item(key = "meta-notice", span = { GridItemSpan(maxLineSpan) }) { metaNoticeCard() }
                     }
-                    if (course != null || loadedOnly || filterNote || selfDestructNote || mixNote != null || (touch && totalsLabel != null)) {
+                    if (course != null || loadedNoteShown || filterNote || selfDestructShown || mixShown || (touch && totalsLabel != null)) {
                         item(key = "course", span = { GridItemSpan(maxLineSpan) }) { courseHeader() }
                     }
                     if (hidesAll) {
@@ -1340,7 +1347,7 @@ fun MediaGridScreen(
                 if (at < 0) return@scroll false
                 // The notes the listing may start with are items of their own.
                 val lead = (if (metaNotice) 1 else 0) +
-                    (if (course != null || loadedOnly || filterNote || selfDestructNote || mixNote != null) 1 else 0) +
+                    (if (course != null || loadedNoteShown || filterNote || selfDestructShown || mixShown) 1 else 0) +
                     (if (hidesAll) 1 else 0)
                 gridState.scrollToItem(lead + at)
                 true

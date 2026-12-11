@@ -1056,12 +1056,14 @@ fun DownloadsScreen(
         )
     } }
     // What "Auto-saved" means, once, over the list that has such a video in it.
+    // Closable for good; a closed note takes no list item at all.
+    val autoSavedState = com.tmplayer.ui.components.rememberNoteDismissal(com.tmplayer.data.CardIds.NOTE_AUTO_SAVED)
     val autoSavedNote: @Composable () -> Unit = {
-        Text(
+        com.tmplayer.ui.components.DismissibleNote(
+            com.tmplayer.data.CardIds.NOTE_AUTO_SAVED,
             L.downloadsAutoSavedNote,
-            style = MaterialTheme.typography.bodySmall,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-            modifier = Modifier.padding(start = TEXT_EDGE, end = TEXT_EDGE, top = 4.dp, bottom = 4.dp),
+            Modifier.padding(start = TEXT_EDGE, end = TEXT_EDGE, top = 4.dp, bottom = 4.dp),
+            dismissal = autoSavedState,
         )
     }
     // The top of the page: what TMPlayer uses and what is free, and the one Free up space. Every
@@ -1144,7 +1146,7 @@ fun DownloadsScreen(
         // Free up space first, then the list: the remote steps down from the tabs onto the button.
         item(key = "storage") { storageCard() }
         if (everything.size > 1) item(key = "sort") { sortChips() }
-        if (cachedRows.isNotEmpty()) item(key = "auto-note") { autoSavedNote() }
+        if (cachedRows.isNotEmpty() && autoSavedState.shown) item(key = "auto-note") { autoSavedNote() }
         // Grouped by show as the phone's page is, so the two read as one list. The headings take
         // no focus: the remote steps from card to card and each heading scrolls in with its first.
         shelf.forEach { entry ->
@@ -1229,7 +1231,7 @@ fun DownloadsScreen(
         if (everything.size > 1) {
             item(key = "sort") { sortChips() }
         }
-        if (cachedRows.isNotEmpty()) item(key = "auto-note") { autoSavedNote() }
+        if (cachedRows.isNotEmpty() && autoSavedState.shown) item(key = "auto-note") { autoSavedNote() }
         shelf.forEach { entry ->
             when (entry) {
                 is com.tmplayer.data.DownloadShelf.Entry.Single -> {
