@@ -1,9 +1,9 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!--
-  Preview only: the names dump (com.tmplayer.dev.NameDumpReceiver, compiled from src/dev into the
-  debug and preview builds alone). The debug build's manifest holds the same entry. Exported so
-  adb can reach it, and guarded by DUMP, which the adb shell holds and no ordinary app does.
-  See docs/BUILDING.md, "Names dump".
+  Preview only: the names and chats dumps (com.tmplayer.dev.NameDumpReceiver and ChatDumpReceiver,
+  compiled from src/dev into the debug and preview builds alone). The debug build's manifest holds the
+  same entries. Exported so adb can reach them, and guarded by DUMP, which the adb shell holds and no ordinary app does.
+  See docs/BUILDING.md, "Names dump" and "Chats dump".
 -->
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
     <application>
@@ -15,9 +15,24 @@
                 <action android:name="com.tmplayer.DUMP_NAMES" />
             </intent-filter>
         </receiver>
-        <!-- Holds the dump in the foreground so the process is not frozen; only the receiver starts it. -->
+        <receiver
+            android:name="com.tmplayer.dev.ChatDumpReceiver"
+            android:exported="true"
+            android:permission="android.permission.DUMP">
+            <intent-filter>
+                <action android:name="com.tmplayer.DUMP_CHATS" />
+            </intent-filter>
+        </receiver>
+        <!-- Hands the chats dump in the internal folder to adb, read only (run-as is refused on some ROMs). -->
+        <provider
+            android:name="com.tmplayer.dev.ChatDumpProvider"
+            android:authorities="${applicationId}.chatdump"
+            android:exported="true"
+            android:readPermission="android.permission.DUMP"
+            android:writePermission="android.permission.DUMP" />
+        <!-- Holds the dumps in the foreground so the process is not frozen; only the receivers start it. -->
         <service
-            android:name="com.tmplayer.dev.NameDumpService"
+            android:name="com.tmplayer.dev.DumpService"
             android:exported="false"
             android:foregroundServiceType="dataSync" />
     </application>
