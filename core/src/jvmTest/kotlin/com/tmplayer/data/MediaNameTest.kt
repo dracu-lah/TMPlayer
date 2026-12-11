@@ -24,9 +24,9 @@ class MediaNameTest {
         for (name in listOf("Harbour.Notes.S01E01E02.1080p.mkv", "Harbour.Notes.S01E01-E02.1080p.mkv")) {
             val parsed = parse(name)
             assertEquals(name, "Harbour Notes", parsed.title)
-            assertEquals(name, 1, parsed.season)
-            assertEquals(name, 1, parsed.episode)
-            assertEquals(name, 2, parsed.lastEpisode)
+            assertEquals(name, 1L, parsed.season?.toLong())
+            assertEquals(name, 1L, parsed.episode?.toLong())
+            assertEquals(name, 2L, parsed.lastEpisode?.toLong())
         }
         assertEquals(null, parse("Harbour.Notes.S01E03.1080p.mkv").lastEpisode)
     }
@@ -40,6 +40,44 @@ class MediaNameTest {
         assertEquals(1, parsed.season)
         assertEquals(29, parsed.episode)
         assertEquals(32, parsed.lastEpisode)
+    }
+
+    @Test
+    fun `a bracketed episode range after the season is read as that range`() {
+        // GH #43: Panchayat S05 posted as "S05 [E04-06] COMBiNED".
+        val names = listOf(
+            "Panchayat S05 [E04-06] COMBiNED 1080p WEB-DL.mkv",
+            "Panchayat.S05.[E04-06].COMBiNED.1080p.mkv",
+            "Panchayat (2020) S05 [E04-E06] Combined 1080p.mkv",
+            "Panchayat S05 (E04~06) COMBINED 720p.mkv",
+            "Panchayat S05 [Ep 4-6] COMBiNED 1080p.mkv",
+            "Panchayat S05 E04-06 COMBiNED 1080p.mkv",
+            "Panchayat S05 E04-E06 COMBiNED 1080p.mkv",
+            "Panchayat S05 E04~06 COMBiNED 1080p.mkv",
+            "Panchayat S05 Ep 4-6 COMBiNED 1080p.mkv",
+        )
+        for (name in names) {
+            val parsed = parse(name)
+            assertEquals(name, "Panchayat", parsed.title)
+            assertEquals(name, 5L, parsed.season?.toLong())
+            assertEquals(name, 4L, parsed.episode?.toLong())
+            assertEquals(name, 6L, parsed.lastEpisode?.toLong())
+        }
+        val first = parse("Panchayat S05 [E01-03] COMBiNED 1080p.mkv")
+        assertEquals(1, first.episode)
+        assertEquals(3, first.lastEpisode)
+        val single = parse("Panchayat S05 [E07] 1080p.mkv")
+        assertEquals(7, single.episode)
+        assertNull(single.lastEpisode)
+    }
+
+    @Test
+    fun `a bracketed range with garbage inside never throws and a backwards range has no last`() {
+        assertNull(parse("Panchayat S05 [E06-04] COMBiNED 1080p.mkv").lastEpisode)
+        parse("Panchayat S05 [E-] [[E04-06 ((E1-")
+        parse("S99 [E999999999999-7]")
+        parse("[E04-06]")
+        parse("S05 [" + "E1-".repeat(5000))
     }
 
     @Test
@@ -219,8 +257,8 @@ class MediaNameTest {
         ).forEach { name ->
             val parsed = parse(name)
             assertEquals(name, "Creative Course", parsed.title)
-            assertEquals(name, 2, parsed.season)
-            assertEquals(name, 4, parsed.episode)
+            assertEquals(name, 2L, parsed.season?.toLong())
+            assertEquals(name, 4L, parsed.episode?.toLong())
         }
     }
 
@@ -348,7 +386,7 @@ class MediaNameTest {
             val parsed = parse(name)
             assertEquals(name, "Kitchen Journal", parsed.title)
             assertNull(name, parsed.season)
-            assertEquals(name, 2, parsed.episode)
+            assertEquals(name, 2L, parsed.episode?.toLong())
             assertTrue(name, parsed.isEpisode)
         }
     }
@@ -467,8 +505,8 @@ class MediaNameTest {
         ).forEach { name ->
             val parsed = parse(name, "something else entirely S09E09")
             assertEquals(name, "Studio Sessions", parsed.title)
-            assertEquals(name, 1, parsed.season)
-            assertEquals(name, 2, parsed.episode)
+            assertEquals(name, 1L, parsed.season?.toLong())
+            assertEquals(name, 2L, parsed.episode?.toLong())
         }
     }
 
