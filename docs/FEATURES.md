@@ -220,7 +220,7 @@ your responsibility.
 It is also not a general Telegram client. You cannot read messages, reply, or send anything. It
 plays videos, and that is all it does.
 
-**It does not manipulate your Telegram.** It never sends messages, forwards, joins, reports, marks
+**It does not manipulate your Telegram.** It never sends messages, forwards, joins, marks
 anything as read or starts live streams, and never changes your chats, folders or contacts. The
 only things it writes to Telegram, each on purpose and listed on the
 [privacy page](https://tmplayer.org/privacy/):
@@ -230,6 +230,8 @@ only things it writes to Telegram, each on purpose and listed on the
 - ending other sessions in Devices, only when you tap it and confirm;
 - opening and closing the chat on screen, which Telegram needs to deliver its videos, without
   marking anything read;
+- a report of a chat or a video to Telegram's moderators (Android), only when you pick one of
+  Telegram's reasons from the chat's menu or the video's details;
 - Telegram's sponsored messages: where Telegram serves an ad in a public channel, TMPlayer shows it
   and tells Telegram it was seen, tapped or reported, as Telegram's terms require. The Google Play
   listing says "Contains ads" for that reason. The optional Supporter purchase (Google Play only,
