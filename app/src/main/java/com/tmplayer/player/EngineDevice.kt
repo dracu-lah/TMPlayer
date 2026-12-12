@@ -39,12 +39,24 @@ object EngineFailures {
 
     /**
      * [of] the error's code, except a player Media3 found playing with no progress
-     * ([isStuckPlaying]): that is the render path's failure, so the engine choice counts it as the
-     * decoder's and the other engine is tried or offered.
+     * ([isStuckPlaying]): with bytes to play that is the render path's failure, so the engine
+     * choice counts it as the decoder's and the other engine is tried or offered. [starved] (the
+     * reader waited for bytes through the stall, [isStarvedStall]) makes it the source's: a slow
+     * line, which no engine plays faster (TMP-9USY).
      */
     @androidx.annotation.OptIn(androidx.media3.common.util.UnstableApi::class)
-    fun of(error: PlaybackException): EngineFailure =
-        if (isStuckPlaying(error)) EngineFailure.Decoder else of(error.errorCode)
+    fun of(error: PlaybackException, starved: Boolean = false): EngineFailure = when {
+        !isStuckPlaying(error) -> of(error.errorCode)
+        starved -> EngineFailure.Source
+        else -> EngineFailure.Decoder
+    }
+
+    /**
+     * Whether [error] is a stuck-playing stop while the reader waited for bytes for at least half of
+     * the [windowMs] before it ([StarvedStall.starved]).
+     */
+    fun isStarvedStall(error: Throwable?, waitedMs: Long, windowMs: Long): Boolean =
+        isStuckPlaying(error) && StarvedStall.starved(waitedMs, windowMs)
 
     /**
      * Media3's "Player stuck playing with no progress" (`STUCK_PLAYING_NO_PROGRESS`, after 10 s):

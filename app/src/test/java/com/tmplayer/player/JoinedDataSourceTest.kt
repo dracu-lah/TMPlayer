@@ -247,6 +247,24 @@ class JoinedDataSourceTest {
     }
 
     @Test
+    fun `after a starved stop the next start waits for more, once, and never past the ceiling`() {
+        // TMP-9USY: ten seconds before playing on, where a rebuffer asks four.
+        hold(2L * target)
+        control.waitForMore(10_000_000)
+        assertTrue(control.shouldContinueLoading(at(4_000_000)))
+        assertFalse(control.shouldStartPlayback(at(4_000_000, rebuffering = true)))
+        assertTrue(control.shouldStartPlayback(at(10_000_000)))
+        // Spent: the next stall is an ordinary one.
+        assertTrue(control.shouldStartPlayback(at(4_000_000, rebuffering = true)))
+        assertFalse(control.shouldContinueLoading(at(4_000_000)))
+        // A low-RAM stick at its ceiling starts on what it holds.
+        control.waitForMore(10_000_000)
+        hold(ceiling)
+        assertFalse(control.shouldContinueLoading(at(2_000_000)))
+        assertTrue(control.shouldStartPlayback(at(2_000_000)))
+    }
+
+    @Test
     fun `only Media3 giving up on a player that would not load reads as the ceiling`() {
         fun failure(cause: Throwable) = ExoPlaybackException.createForUnexpected(RuntimeException(cause), PlaybackException.ERROR_CODE_UNSPECIFIED)
         val notLoading = StuckPlayerException(StuckPlayerException.STUCK_BUFFERING_NOT_LOADING, 4_000)

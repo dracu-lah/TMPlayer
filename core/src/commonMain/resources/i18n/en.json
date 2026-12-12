@@ -2847,6 +2847,8 @@
     "stalled_no_line": "Can't reach Telegram. The network may be blocking it, so check the connection or try a proxy, then try again.",
     "stalled_no_line_plain": "Can't reach Telegram. Check your internet connection, then try again.",
     "stalled_slow": "Telegram hasn't started sending this video yet.",
+    "stalled_starved": "Telegram sends this video more slowly than it plays, so it keeps stopping.",
+    "stalled_starved_title": "The connection is too slow for this video",
     "stalled_title": "This video hasn't started",
     "start_over": "Start over",
     "starting": "Starting the video…",

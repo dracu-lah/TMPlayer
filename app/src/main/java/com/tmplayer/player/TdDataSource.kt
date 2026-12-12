@@ -122,10 +122,11 @@ class TdDataSource(td: TdlClient) : BaseDataSource(true) {
         transferStarted(dataSpec)
         // Only a slow one is written down: the opens of a demuxer jumping to an index and back are
         // where a start's seconds can hide, and a fast open is not news.
-        val took = SystemClock.elapsedRealtime() - startedAt
+        val openedAt = SystemClock.elapsedRealtime()
+        val took = openedAt - startedAt
         // Counted for the playback trace (L1): an open is a reopen or a seek, and its wait is TDLib's.
         TdReadCounters.opened()
-        TdReadCounters.waited(took)
+        TdReadCounters.openWaited(startedAt, openedAt, fileId)
         if (took >= SLOW_LOG_MS) Log.i(LOG_TAG, "open of file $fileId at $position took $took ms")
         return bytesRemaining
     }
@@ -181,9 +182,14 @@ class TdDataSource(td: TdlClient) : BaseDataSource(true) {
     /** The slow path of a read: waits for bytes at [position], and says so when that took a while. */
     private fun awaitLogged(): Long {
         val startedAt = SystemClock.elapsedRealtime()
-        val available = blocking(READ_TIMEOUT_MS) { bytes.awaitBytesAt(position) }
+        // Counted while it goes on too: a read blocked through a whole stall is the stall (TMP-9USY).
+        TdReadCounters.waitBegan(startedAt)
+        val available = try {
+            blocking(READ_TIMEOUT_MS) { bytes.awaitBytesAt(position) }
+        } finally {
+            TdReadCounters.waitEnded(startedAt, SystemClock.elapsedRealtime(), bytes.fileId)
+        }
         val took = SystemClock.elapsedRealtime() - startedAt
-        TdReadCounters.waited(took)
         if (took >= SLOW_LOG_MS) Log.i(LOG_TAG, "waited $took ms for bytes at $position of file ${bytes.fileId}")
         return available
     }

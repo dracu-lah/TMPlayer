@@ -2,6 +2,7 @@ package com.tmplayer.player
 
 import java.util.concurrent.atomic.AtomicInteger
 import java.util.concurrent.atomic.AtomicLong
+import java.util.concurrent.atomic.AtomicReference
 
 /**
  * What the data source spent on TDLib since the last reading (reliability plan L1): milliseconds
@@ -11,7 +12,12 @@ import java.util.concurrent.atomic.AtomicLong
  *
  * One process-wide object because Media3 makes its data sources itself and several can be alive at
  * once; the counters are atomics, the loading thread adds with one `addAndGet` and the recorder's
- * [take] swaps them back to zero. Nothing here holds a title, a file id or a path.
+ * [take] swaps them back to zero. Nothing here holds a title or a path; the one file id is the
+ * last one waited on, for a failure's log line ([StarvedStall.fileNote]).
+ *
+ * The waits of the last half minute are also kept as spans of time ([ReaderWaits]), so the player
+ * can tell a stall that waited for bytes from one that did not (TMP-9USY), without the recorder's
+ * [take] or a tick of its own.
  */
 object TdReadCounters {
 
@@ -39,6 +45,37 @@ object TdReadCounters {
             waitedTotal.addAndGet(held)
         }
     }
+
+    private val recent = AtomicReference(ReaderWaits.NONE)
+    private val lastWaitFile = AtomicInteger()
+
+    /** A read began waiting for bytes at [atMs] (elapsed realtime); [waitEnded] ends it. */
+    fun waitBegan(atMs: Long) {
+        recent.updateAndGet { it.began(atMs) }
+    }
+
+    /** The read that [waitBegan] at [startedAtMs] has its bytes at [endedAtMs]. */
+    fun waitEnded(startedAtMs: Long, endedAtMs: Long, fileId: Int) {
+        recent.updateAndGet { it.ended(startedAtMs, endedAtMs) }
+        noted(startedAtMs, endedAtMs, fileId)
+    }
+
+    /** An open of [fileId] that blocked from [startedAtMs] to [endedAtMs]. */
+    fun openWaited(startedAtMs: Long, endedAtMs: Long, fileId: Int) {
+        recent.updateAndGet { it.waited(startedAtMs, endedAtMs) }
+        noted(startedAtMs, endedAtMs, fileId)
+    }
+
+    private fun noted(startedAtMs: Long, endedAtMs: Long, fileId: Int) {
+        lastWaitFile.set(fileId)
+        waited(endedAtMs - startedAtMs)
+    }
+
+    /** The milliseconds the readers waited between [fromMs] and [nowMs], waits still going on included, held to the window. */
+    fun waitedWithin(fromMs: Long, nowMs: Long): Long = recent.get().within(fromMs, nowMs)
+
+    /** The file the last wait was for: for a joined video, the piece being read. 0 before any. */
+    fun lastWaitFileId(): Int = lastWaitFile.get()
 
     /** The milliseconds waited so far in total, for a reader that takes differences ([PlaybackStatsText]). */
     fun totalWaitedMs(): Long = waitedTotal.get()
