@@ -76,9 +76,11 @@ test version of X.Y.Z sorts after X.Y.(Z-1) and before X.Y.Z, on every platform:
   highest code, 2099.99.99, stays under Google Play's ceiling of 2100000000 and so under an int's.
   A local build gets the code of its name (`-PtmVersionName=1.28.2-dev` is 1280200, below the
   first test version, so it never blocks one); `-PtmVersionCode` still overrides it. Without
-  `-PtmVersionName` the name is the newest release tag in HEAD's history plus one patch, as `-dev`
-  (v1.29.2 gives 1.29.3-dev), or 1.0.0-dev with no tags to read (a shallow CI checkout): nothing
-  to bump at release time, and a build of main never names an older release as its own.
+  `-PtmVersionName` the code is one above the newest release or test version tag in HEAD's
+  history and the name is its x.y.z as `-dev`: v1.29.2 gives 1.29.3-dev at 1290300, and a newer
+  v1.29.3-beta.1 gives 1.29.3-dev at 1290302, so it installs over either. With no tags to read (a
+  shallow CI checkout) it is 1.0.0-dev. Nothing to bump at release time, and a build of main never
+  names an older release as its own.
 - **Windows.** Windows Installer compares only the first three fields of a ProductVersion, the
   third up to 65535, so the stage lives inside the third. Test to test, stable to test and test to
   stable are all upgrades under the one upgrade code; nothing relies on a downgrade. The MSI shows

@@ -2,6 +2,7 @@ package com.tmplayer.data
 
 import com.tmplayer.BuildConfig
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
 import org.junit.Test
 
 /**
@@ -13,6 +14,15 @@ class VersionCodeTest {
 
     @Test
     fun `this build's versionCode is the release numbering's`() {
-        assertEquals(ReleaseVersion.androidCode(BuildConfig.VERSION_NAME), BuildConfig.VERSION_CODE)
+        val name = BuildConfig.VERSION_NAME
+        val code = BuildConfig.VERSION_CODE
+        if (name.endsWith("-dev")) {
+            // A development build sits one above the newest tag, which may be a test version of
+            // its own x.y.z: from that x.y.z's stage 0 up to, not including, its release.
+            val floor = ReleaseVersion.androidCode(name)!!
+            assertTrue("$name is $code", code in floor until floor + 99)
+        } else {
+            assertEquals(ReleaseVersion.androidCode(name), code)
+        }
     }
 }
