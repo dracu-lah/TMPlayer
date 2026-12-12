@@ -2421,6 +2421,8 @@ class PlayerActivity : FragmentActivity(), TrackPickerHost {
                 }
             },
         )
+        // The glass over the picture blurs what is under it (Android 12 and up, PlayerGlass).
+        controls?.videoSurface = { touchSurface?.videoSurfaceView as? android.view.SurfaceView }
         // The text answers (and the resume offer) on both devices; the touch feedback around them
         // only ever fires from the phone's gestures.
         feedback = PlayerFeedback(findViewById(R.id.player_root), findViewById(R.id.overlay_container)).also { fb ->
@@ -4048,6 +4050,7 @@ class PlayerActivity : FragmentActivity(), TrackPickerHost {
         val baseBottom = cluster.paddingBottom
         val barLeft = topBar.paddingLeft
         val barRight = topBar.paddingRight
+        val barTop = topBar.paddingTop
         // On a phone the top bar owns the top edge, so the corner chips sit under it.
         val underTheBar = if (phone) (TOP_BAR_DP * resources.displayMetrics.density).toInt() else 0
         ViewCompat.setOnApplyWindowInsetsListener(root) { _, insets ->
@@ -4059,7 +4062,7 @@ class PlayerActivity : FragmentActivity(), TrackPickerHost {
                 right = baseRight + safe.right,
                 bottom = baseBottom + safe.bottom,
             )
-            topBar.updatePadding(left = barLeft + safe.left, right = barRight + safe.right, top = safe.top)
+            topBar.updatePadding(left = barLeft + safe.left, right = barRight + safe.right, top = barTop + safe.top)
             // The chips stand at the start or the end of the screen, which right to left are the
             // other way round: each keeps clear of the inset on its own side (R8, 2026-11-16).
             val side = SideInsets.of(safe.left, safe.right, root.layoutDirection == View.LAYOUT_DIRECTION_RTL)
@@ -4903,6 +4906,7 @@ class PlayerActivity : FragmentActivity(), TrackPickerHost {
         }
         val honoured = orientationHonoured()
         controls?.setRotateAvailable(honoured)
+        controls?.sizeTransport()
         if (honoured == lastHonoured) return
         lastHonoured = honoured
         if (!locked) applyOrientation()
@@ -13065,8 +13069,8 @@ class PlayerActivity : FragmentActivity(), TrackPickerHost {
         private const val FFMPEG_VIDEO_BUFFERS = 4
         private const val END_GUARD_MS = 1_000L
         /** What a held finger runs the picture at, the same figure every player uses for it. */
-        /** The phone's top bar height, which the corner chips sit under. */
-        private const val TOP_BAR_DP = 56
+        /** The phone's top bar height (16dp over a 48dp glass row), which the corner chips sit under. */
+        private const val TOP_BAR_DP = 64
 
         /** How long before the end the "Next episode" card comes up. */
         private const val NEXT_UP_LEAD_MS = 30_000L
