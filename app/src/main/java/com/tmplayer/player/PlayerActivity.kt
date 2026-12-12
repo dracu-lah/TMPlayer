@@ -6906,6 +6906,7 @@ class PlayerActivity : FragmentActivity(), TrackPickerHost {
      * returns. The session alone does, for the moment until [startPlayback] hands it the new one.
      */
     private fun releasePlayerAndSurface() {
+        loopHandler.removeCallbacks(seekMotion)
         // The media session stays and takes the next player ([attachMediaSession]), so a rebuild
         // out of sight keeps [PlaybackService] and its notification; meanwhile it holds a player
         // that is idle and still meaning to play, which keeps the foreground through the gap.

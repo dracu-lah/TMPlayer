@@ -9,14 +9,22 @@ class QuickStartOutputProviderTest {
     private fun frames(
         isPcm: Boolean = true,
         offloadOrTunnel: Boolean = false,
+        speedOnTrack: Boolean = false,
         sampleRate: Int = 48_000,
         bufferFrames: Long = 72_000,
-    ) = QuickStartOutputProvider.startThresholdFrames(isPcm, offloadOrTunnel, sampleRate, bufferFrames)
+    ) = QuickStartOutputProvider.startThresholdFrames(isPcm, offloadOrTunnel, speedOnTrack, sampleRate, bufferFrames)
 
     @Test
     fun aPcmTrackStartsAtATenthOfASecond() {
         assertEquals(4_800, frames())
         assertEquals(4_410, frames(sampleRate = 44_100))
+    }
+
+    @Test
+    fun aTrackPlayingTheSpeedItselfWaitsForATenthOfASecondAtTheTopSpeed() {
+        // 4x a tenth: a seek during a held 4x does not start the track on 25 ms of playing time.
+        assertEquals(19_200, frames(speedOnTrack = true))
+        assertNull("a buffer too short for it keeps the full buffer", frames(speedOnTrack = true, bufferFrames = 19_200))
     }
 
     @Test
