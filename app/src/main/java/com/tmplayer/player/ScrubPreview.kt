@@ -127,7 +127,7 @@ internal class ScrubPreviewCard(
         typeface = android.graphics.Typeface.DEFAULT_BOLD
         maxLines = 1
         gravity = Gravity.CENTER
-        setShadowLayer(6f * density, 0f, 1f * density, Color.argb(0xB0, 0, 0, 0))
+        bareShadow()
         importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
         visibility = View.GONE
     }

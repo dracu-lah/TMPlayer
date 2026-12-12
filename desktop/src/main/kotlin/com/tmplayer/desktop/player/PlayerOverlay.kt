@@ -115,6 +115,8 @@ import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Shadow
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
@@ -608,7 +610,7 @@ internal fun BoxScope.PlayerOverlay(
             // The download chip, top right under the bar.
             if (downloaded != null && downloaded < 1f) {
                 val percent = s.messages.formatter.percent(downloaded.toDouble())
-                Chip(
+                StatusText(
                     if (isDownload) s.playerDownloadedChip(percent) else s.playerCachedChip(percent),
                     Modifier.align(Alignment.TopEnd).padding(top = 72.dp, end = 16.dp),
                 )
@@ -885,6 +887,22 @@ internal fun Chip(text: String, modifier: Modifier = Modifier) {
     }
 }
 
+/**
+ * A status line (downloaded, loop, buffering): text, not a button, so no card. Over a bar's scrim
+ * or a bare frame it keeps the soft dark shadow the phone's status lines use (BareText.kt).
+ */
+@Composable
+internal fun StatusText(text: String, modifier: Modifier = Modifier) {
+    Text(
+        text,
+        modifier,
+        color = OnPlayerTonal,
+        fontSize = 12.sp,
+        fontWeight = FontWeight.Medium,
+        style = TextStyle(shadow = Shadow(Color(0xB0000000), Offset(0f, 1f), 6f)),
+    )
+}
+
 @OptIn(ExperimentalComposeUiApi::class)
 @Composable
 private fun VolumeControl(volume: Int, muted: Boolean, boost: Boolean, onVolume: (Int) -> Unit, onToggleMute: () -> Unit) {
@@ -991,7 +1009,7 @@ private fun TimesAndBar(
         }
         Spacer(Modifier.weight(1f))
         if (loop != null) {
-            Chip(
+            StatusText(
                 loop.endMs?.let { s.playerLoopChip(SeekMath.clock(loop.startMs), SeekMath.clock(it)) }
                     ?: s.playerLoopStartChip(SeekMath.clock(loop.startMs)),
             )
@@ -1618,7 +1636,7 @@ internal fun BoxScope.FeedbackLayer(
     if (spinner) {
         CircularProgressIndicator(Modifier.align(Alignment.Center).size(48.dp), color = Color.White, strokeWidth = 3.dp)
     }
-    if (chip != null) Chip(chip, Modifier.align(Alignment.TopEnd).padding(16.dp))
+    if (chip != null) StatusText(chip, Modifier.align(Alignment.TopEnd).padding(16.dp))
     if (volumeWarn != null) VolumeWarningLine(volumeWarn, s.playerVolumeBoostWarning, onVolumeWarnDone)
     val f = flash ?: return
     val alpha = remember { Animatable(0f) }

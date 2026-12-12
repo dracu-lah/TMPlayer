@@ -610,8 +610,9 @@ class PlayerControls(
      */
     private val scrubHint = android.widget.TextView(root.context).apply {
         val density = resources.displayMetrics.density
-        background = androidx.core.content.ContextCompat.getDrawable(context, R.drawable.bg_player_chip)
-        setPadding((14 * density).toInt(), (6 * density).toInt(), (14 * density).toInt(), (6 * density).toInt())
+        // Status text, not a button: bare over the bottom scrim, no card.
+        setPadding(0, (6 * density).toInt(), 0, (6 * density).toInt())
+        bareShadow()
         setTextColor(Color.WHITE)
         textSize = 13f
         maxLines = 1
@@ -1549,8 +1550,9 @@ class PlayerControls(
         val parent = container.parent as? android.widget.FrameLayout ?: return
         val mark = pauseMark ?: TextView(container.context).apply {
             val density = resources.displayMetrics.density
-            background = ContextCompat.getDrawable(context, R.drawable.bg_player_chip)
-            setPadding((14 * density).toInt(), (6 * density).toInt(), (14 * density).toInt(), (6 * density).toInt())
+            // Status text, not a button: bare, with the shadow of the other lines over a bare frame.
+            setPadding(0, (6 * density).toInt(), 0, (6 * density).toInt())
+            bareShadow()
             setTextColor(Color.WHITE)
             textSize = 15f
             maxLines = 1
