@@ -229,6 +229,48 @@ class OnlineMetadataTest {
         assertEquals("https://image.tmdb.org/t/p/w342/loki.jpg", info.posterUrl)
     }
 
+    private fun tvmazeAkas(name: String, akas: String) =
+        """{"id":7,"name":"$name","premiered":"2021-03-01","summary":"<p>x</p>","_embedded":{"akas":$akas}}"""
+
+    @Test
+    fun aTvMazeShowIsAcceptedByOneOfItsOtherNames() = runBlocking {
+        http.on("singlesearch/shows") { tvmazeAkas("Guardian: The Lonely and Great God", """[{"name":"Goblin"},{"name":"Dokkaebi"}]""") }
+        val info = (metadata(key = "").lookup(query("Goblin.S01E01.mkv")) as MetaResult.Found).info
+        assertEquals(MetaProvider.TvMaze, info.provider)
+        assertEquals("Guardian: The Lonely and Great God", info.title)
+        assertTrue("embed=akas" in http.requests.first { "singlesearch" in it.url }.url)
+    }
+
+    @Test
+    fun aTrailingCountryTagIsDroppedBeforeComparing() = runBlocking {
+        http.on("singlesearch/shows") { tvmazeAkas("Shameless (US)", "[]") }
+        val info = (metadata(key = "").lookup(query("Shameless.S01E01.mkv")) as MetaResult.Found).info
+        assertEquals("Shameless (US)", info.title)
+        assertEquals("Shameless", TvMazeApi.withoutCountryTag("Shameless (US)"))
+        assertEquals("Skins", TvMazeApi.withoutCountryTag("Skins UK"))
+        assertEquals("US", TvMazeApi.withoutCountryTag("US"))
+        assertEquals("(US)", TvMazeApi.withoutCountryTag("(US)"))
+        assertEquals("Focus", TvMazeApi.withoutCountryTag("Focus"))
+    }
+
+    @Test
+    fun garbageOtherNamesFromTvMazeAreSafe() = runBlocking {
+        val huge = (1..500).joinToString(",", "[", "]") { """{"name":"Alias $it"}""" }
+        val cases = listOf(huge, "[]", "null", "\"akas\"", "[1,null,\"x\",[],{}]", """[{"name":null},{"name":""},{"name":"<html>junk</html>"}]""", "<html>nope</html>")
+        for (akas in cases) {
+            val local = FakeHttp()
+            local.on("singlesearch/shows") { tvmazeAkas("Harbour Notes", akas) }
+            val reply = TvMazeApi(local, RateLimiter(0, { clock }, { clock += it }), "test").show("Harbour Notes")
+            if (reply is MetaReply.Ok) {
+                val names = reply.value?.names.orEmpty()
+                assertTrue(names.size <= 2 * (TvMazeApi.MAX_AKAS + 1))
+                assertEquals("Harbour Notes", names.firstOrNull())
+            }
+        }
+        val htmlBody = FakeHttp().apply { on("singlesearch/shows") { "<html>blocked</html>" } }
+        assertTrue(TvMazeApi(htmlBody, RateLimiter(0, { clock }, { clock += it }), "test").show("x") is MetaReply.Failed)
+    }
+
     @Test
     fun aSecondSeasonEpisodeFindsItsShowOnTvMazeToo() = runBlocking {
         http.on("singlesearch/shows") {

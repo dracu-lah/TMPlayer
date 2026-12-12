@@ -610,7 +610,7 @@ class OnlineMetadata(
                 provider = MetaProvider.TvMaze,
                 id = show.id,
                 kind = MetaKind.Show,
-                title = show.names.first(),
+                title = show.names.firstOrNull() ?: query.title,
                 year = show.year,
                 overview = show.overview,
                 posterUrl = show.posterUrl,

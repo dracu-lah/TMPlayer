@@ -533,10 +533,13 @@ class TvMazeApi(
     private val limiter: RateLimiter,
     private val userAgent: String,
 ) {
-    /** The best match TVmaze has for [name], or Ok(null) when it has none (a 404). */
+    /**
+     * The best match TVmaze has for [name], or Ok(null) when it has none (a 404). Its other names
+     * (`embed=akas`) join [MetaCandidate.names], each also without a trailing country tag.
+     */
     suspend fun show(name: String): MetaReply<MetaCandidate?> {
         limiter.acquire()
-        val request = HttpRequest("GET", "$BASE/singlesearch/shows?q=${enc(name)}", headers())
+        val request = HttpRequest("GET", "$BASE/singlesearch/shows?q=${enc(name)}&embed=akas", headers())
         val response = try {
             http.send(request)
         } catch (e: IOException) {
@@ -546,13 +549,23 @@ class TvMazeApi(
         return sort(response, DEFAULT_WAIT_MS) { json ->
             MetaCandidate(
                 id = json.get("id").toString(),
-                names = listOf(json.optString("name")),
+                names = showNames(json),
                 year = yearOf(json.optString("premiered")),
                 overview = metaPlain(json.optString("summary")),
                 posterUrl = json.optJSONObject("image")?.optString("medium")?.ifBlank { null },
                 backdropUrl = null,
             )
         }
+    }
+
+    private fun showNames(json: JSONObject): List<String> {
+        val akas = objects(json.optJSONObject("_embedded")?.optJSONArray("akas"))
+            .take(MAX_AKAS)
+            .map { it.optString("name").take(MAX_NAME) }
+        return (listOf(json.optString("name").take(MAX_NAME)) + akas)
+            .filter { it.isNotBlank() }
+            .flatMap { listOf(it, withoutCountryTag(it)) }
+            .distinct()
     }
 
     suspend fun episode(showId: String, season: Int, number: Int): MetaReply<MetaEpisode?> {
@@ -653,6 +666,16 @@ class TvMazeApi(
     companion object {
         const val BASE = "https://api.tvmaze.com"
         const val GAP_MS = 500L
+
+        /** More other names than any show has, and the longest one kept. */
+        const val MAX_AKAS = 100
+        const val MAX_NAME = 200
+
+        private val COUNTRY_TAG = Regex("""^(.*\S)\s*(?:\((?:US|UK|AU|CA|NZ|IN)\)|\b(?:US|UK|AU|CA|NZ|IN))$""")
+
+        /** "Shameless (US)" and "Shameless US" are "Shameless"; a name that is only a tag stays as it is. */
+        internal fun withoutCountryTag(name: String): String =
+            COUNTRY_TAG.matchEntire(name.trim())?.groupValues?.get(1)?.trim()?.ifBlank { null } ?: name
         const val DEFAULT_WAIT_MS = 10_000L
     }
 }
