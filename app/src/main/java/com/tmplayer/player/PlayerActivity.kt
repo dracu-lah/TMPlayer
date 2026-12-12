@@ -11485,7 +11485,10 @@ class PlayerActivity : FragmentActivity(), TrackPickerHost {
         val starting = exo == null || exo.playbackState != Player.STATE_READY
         val bufferFull = exo != null && !starting && !exo.isLoading
         cacheChipWanted = if (side) LoadingChip.sideEngineShows(isRealDownload(), starting) else LoadingChip.shows(cacheChipWanted, aheadMs, isRealDownload(), starting, bufferFull)
+        // Only a download the viewer asked for has a line: "Getting the next part", "Loading more"
+        // and the cache's percent read as trouble while the video plays on, so the cache stays quiet.
         val show = controlsUp &&
+            isRealDownload() &&
             statusOverlay.visibility != View.VISIBLE &&
             rebufferChip.visibility != View.VISIBLE &&
             fileSizeBytes > 0 &&
@@ -11497,14 +11500,7 @@ class PlayerActivity : FragmentActivity(), TrackPickerHost {
         val percent = Translator.messages.formatter.percent(downloadedFraction.toDouble())
         val rate = Translator.messages.formatter.speed(speed.bytesPerSec)
         val moving = speed.bytesPerSec >= StreamStats.MIN_MEANINGFUL_SPEED
-        downloadChip.text = when {
-            isRealDownload() && moving -> L.playerDownloadedPercentSpeed(percent, rate)
-            isRealDownload() -> L.playerDownloadedPercent(percent)
-            // Playing on a short buffer: no figures, the line speed is in Playback details.
-            // "The next part" is for a video that is in parts; a single file is just loading more of itself.
-            !starting -> if (pieces.isNotEmpty()) L.playerGettingNextPart else L.playerGettingMore
-            else -> L.playerCachingPercent(percent)
-        }
+        downloadChip.text = if (moving) L.playerDownloadedPercentSpeed(percent, rate) else L.playerDownloadedPercent(percent)
     }
 
     /**
