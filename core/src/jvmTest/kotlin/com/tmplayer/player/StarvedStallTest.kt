@@ -51,14 +51,26 @@ class StarvedStallTest {
     }
 
     @Test
+    fun `a minute played past a starved stop forgives it`() {
+        assertEquals(1, StarvedStall.nextStop(0, 0))
+        assertEquals(2, StarvedStall.nextStop(1, 59_999))
+        assertEquals(1, StarvedStall.nextStop(1, 60_000))
+        assertEquals(1, StarvedStall.nextStop(3, 600_000))
+        // A seek back forgives nothing.
+        assertEquals(3, StarvedStall.nextStop(2, -120_000))
+        assertEquals(1, StarvedStall.nextStop(-4, Long.MIN_VALUE))
+    }
+
+    @Test
     fun `the session from the report reads as starved`() {
         // Ready at 0; waits of 250 to 999 ms every 0.3 to 0.7 s for ten seconds, as TdDataSource logged them.
-        var waits = ReaderWaits.NONE
+        val waits = ReaderWaits()
         var at = 0L
         val random = Random(9)
         while (at < 10_000) {
             val took = random.nextLong(250, 1_000)
-            waits = waits.began(at).ended(at, at + took)
+            waits.began(at)
+            waits.ended(at, at + took)
             at += took + random.nextLong(20, 60)
         }
         val waited = waits.within(StarvedStall.windowStart(0, 10_000), 10_000)
@@ -68,63 +80,81 @@ class StarvedStallTest {
 
     @Test
     fun `a read still blocked counts while it waits`() {
-        val waits = ReaderWaits.NONE.began(2_000)
+        val waits = ReaderWaits()
+        waits.began(2_000)
         assertEquals(8_000, waits.within(0, 10_000))
-        assertEquals(0, waits.ended(2_000, 12_000).within(12_000, 20_000))
-        // Two at once count as one stretch, from the first.
-        val two = ReaderWaits.NONE.began(1_000).began(4_000)
-        assertEquals(9_000, two.within(0, 10_000))
-        assertEquals(9_000, two.ended(4_000, 6_000).within(0, 10_000))
+        waits.ended(2_000, 12_000)
+        assertEquals(0, waits.within(12_000, 20_000))
+        assertEquals(10_000, waits.within(2_000, 12_000))
+    }
+
+    @Test
+    fun `overlapping reads count each moment once, and the first to end hands over to the next`() {
+        val waits = ReaderWaits()
+        waits.began(1_000)
+        waits.began(4_000)
+        assertEquals(9_000, waits.within(0, 10_000))
+        // The early read ends at 5 s; the later one still waits, from 4 s on.
+        waits.ended(1_000, 5_000)
+        assertEquals(9_000, waits.within(0, 10_000))
+        // Nothing between 5 and 6 s is double counted, and a gap shows.
+        waits.ended(4_000, 6_000)
+        assertEquals(5_000, waits.within(0, 10_000))
+        assertEquals(0, waits.within(6_000, 10_000))
     }
 
     @Test
     fun `waits before the window and the seek's own open are left out`() {
-        val waits = ReaderWaits.NONE.waited(0, 3_000).waited(9_000, 10_000)
+        val waits = ReaderWaits()
+        waits.waited(0, 3_000)
+        waits.waited(9_000, 10_000)
         assertEquals(1_000, waits.within(5_000, 15_000))
         assertEquals(500, waits.within(9_500, 15_000))
     }
 
     @Test
-    fun `overlapping readers never add up past the window`() {
-        var waits = ReaderWaits.NONE
-        for (reader in 0 until 4) waits = waits.waited(reader * 10L, 10_000)
+    fun `readers out of order never add up past the time that passed`() {
+        val waits = ReaderWaits()
+        waits.waited(5_000, 9_000)
+        waits.waited(0, 10_000)
+        waits.waited(2_000, 3_000)
         assertEquals(10_000, waits.within(0, 10_000))
+        assertEquals(4_000, waits.within(5_000, 9_000))
     }
 
     @Test
-    fun `old waits go and a flood of tiny ones stays bounded`() {
-        var waits = ReaderWaits.NONE.waited(0, 5_000)
-        waits = waits.waited(100_000, 100_010)
-        assertEquals(0, waits.within(0, 50_000))
-        // Ten thousand waits a few milliseconds apart: joined, and the last window still counted whole.
-        var flood = ReaderWaits.NONE
-        for (i in 0 until 10_000) flood = flood.waited(i * 10L, i * 10L + 5)
+    fun `a flood of tiny waits stays bounded and the window is still counted whole`() {
+        // Ten thousand waits a few milliseconds apart join into one.
+        val flood = ReaderWaits()
+        for (i in 0 until 10_000) flood.waited(i * 10L, i * 10L + 5)
         assertEquals(9_995, flood.within(90_000, 100_000))
         // Apart enough not to join: only the newest MAX_SPANS are kept, which still cover the window.
-        var apart = ReaderWaits.NONE
-        for (i in 0 until 2_000) apart = apart.waited(i * 100L, i * 100L + 10)
+        val apart = ReaderWaits()
+        for (i in 0 until 2_000) apart.waited(i * 100L, i * 100L + 10)
         assertEquals(100 * 10L, apart.within(200_000 - 10_000, 200_000))
+        assertEquals(0, apart.within(0, 100_000))
     }
 
     @Test
     fun `garbage spans never throw or count`() {
         val random = Random(42)
-        var waits = ReaderWaits.NONE
+        val waits = ReaderWaits()
         for (i in 0 until 2_000) {
             val a = random.nextLong()
             val b = random.nextLong()
-            waits = when (random.nextInt(4)) {
+            when (random.nextInt(4)) {
                 0 -> waits.waited(a, b)
                 1 -> waits.began(a)
                 2 -> waits.ended(a, b)
                 else -> waits.ended(b, a)
             }
-            val from = random.nextLong()
-            val now = random.nextLong()
-            val waited = waits.within(from, now)
-            assertTrue(waited >= 0)
+            assertTrue(waits.within(random.nextLong(), random.nextLong()) >= 0)
         }
-        assertEquals(0, ReaderWaits.NONE.waited(5_000, 1_000).within(0, 10_000))
-        assertEquals(0, ReaderWaits.NONE.ended(5_000, 6_000).ended(5_000, 6_000).within(7_000, 10_000))
+        val fresh = ReaderWaits()
+        fresh.waited(5_000, 1_000)
+        assertEquals(0, fresh.within(0, 10_000))
+        fresh.ended(5_000, 6_000)
+        fresh.ended(5_000, 6_000)
+        assertEquals(0, fresh.within(7_000, 10_000))
     }
 }

@@ -236,8 +236,11 @@ class PlayerActivity : FragmentActivity(), TrackPickerHost {
     /** When the player was last ready or sought: a stall's waits are counted from here ([StarvedStall.windowStart]). */
     private var stallMarkMs = 0L
 
-    /** Stuck-playing stops in this video while the reader waited for bytes ([StarvedStall.answer]). */
+    /** Stuck-playing stops in this video while the reader waited for bytes ([StarvedStall.nextStop]). */
     private var starvedStops = 0
+
+    /** Where the last starved stop happened: a minute played past it forgives it. */
+    private var starvedAtPositionMs = 0L
 
     /** The slow-line sheet is up for a starved stop: bytes trickling in do not take it down. */
     private var starvedSheetUp = false
@@ -2173,6 +2176,11 @@ class PlayerActivity : FragmentActivity(), TrackPickerHost {
     private val arrival = com.tmplayer.data.ArrivalClock()
     private var lastProgressBytes = -1L
     private var slowStartUp = false
+        set(value) {
+            field = value
+            // Whichever way the slow sheet goes, a starved stop's flag goes with it.
+            if (!value) starvedSheetUp = false
+        }
 
     /**
      * The same watch for a stall once playback has begun ([watchRebuffering]): a spinner over the
@@ -3753,15 +3761,16 @@ class PlayerActivity : FragmentActivity(), TrackPickerHost {
      */
     private fun answerStarvedStall(): Boolean {
         val exo = player ?: return false
-        starvedStops++
+        val position = exo.currentPosition.coerceAtLeast(0)
+        starvedStops = StarvedStall.nextStop(starvedStops, position - starvedAtPositionMs)
+        starvedAtPositionMs = position
         if (StarvedStall.answer(starvedStops) == StarvedStall.Answer.SlowSheet) {
             showSlowStart(starved = true)
             return true
         }
-        val resumeAt = exo.currentPosition.coerceAtLeast(0)
         loadGate?.waitForMore(StarvedStall.REBUFFER_TARGET_MS * 1000L)
         showRebuffering()
-        exo.seekTo(resumeAt)
+        // No seek: a failed player keeps its place, and a seek here would read as the viewer's own.
         exo.prepare()
         exo.playWhenReady = true
         return true
@@ -12431,7 +12440,6 @@ class PlayerActivity : FragmentActivity(), TrackPickerHost {
     private fun tryOpeningAgain() {
         // After a starved stop the try waits for a larger buffer again, as the first stop did.
         if (starvedSheetUp) loadGate?.waitForMore(StarvedStall.REBUFFER_TARGET_MS * 1000L)
-        starvedSheetUp = false
         slowStartUp = false
         stalledMidPlay = false
         recoveryAttempts = 0
