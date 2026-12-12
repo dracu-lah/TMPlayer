@@ -168,6 +168,11 @@ class VideoCopiesTest {
         assertEquals(900_000L, VideoCopies.resumeOf(live, listOf(own, there))?.positionMs)
         // Another upload of that name at another size is not the same file.
         assertEquals(false, VideoCopies.sameVideo(live, there.copy(sizeBytes = there.sizeBytes + 1)))
+        // Two unrelated clips of one name and size, but of other lengths, are two videos.
+        assertEquals(false, VideoCopies.sameVideo(live, there.copy(durationSec = 1_200)))
+        // A length unknown on either side leaves the name and size to decide.
+        assertEquals(true, VideoCopies.sameVideo(live, there.copy(durationSec = 0)))
+        assertEquals(true, VideoCopies.sameVideo(live.copy(durationSec = 0), there))
     }
 
     @Test

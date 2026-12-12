@@ -149,7 +149,9 @@ object VideoCopies {
     fun sameVideo(item: MediaItem, record: ResumeRecord): Boolean {
         if (record.chatId == item.chatId && record.messageId == item.messageId) return true
         val name = record.fileName
-        if (!name.isNullOrBlank() && name == item.fileName && item.sizeBytes > 0 && record.sizeBytes == item.sizeBytes) return true
+        // A length on both sides must agree too: two phones' "video.mp4" can share a size.
+        val sameLength = item.durationSec <= 0 || record.durationSec <= 0 || item.durationSec == record.durationSec
+        if (!name.isNullOrBlank() && name == item.fileName && item.sizeBytes > 0 && record.sizeBytes == item.sizeBytes && sameLength) return true
         val key = keyOf(item)
         if (key != null && key == keyOf(record)) return true
         // An old record against a live video: both read the cautious way.
