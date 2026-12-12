@@ -77,6 +77,14 @@ class PlayerGlassTest {
     }
 
     @Test
+    @Config(qualifiers = "television")
+    fun `a television's glass has the sheet's fill and, like its sheets, no hairline`() {
+        val context = Robolectric.buildActivity(FragmentActivity::class.java).setup().get()
+        assertEquals(VideoGlass.Fill.toArgb(), ContextCompat.getColor(context, R.color.player_glass_fill))
+        assertEquals(Color.TRANSPARENT, ContextCompat.getColor(context, R.color.player_glass_edge))
+    }
+
+    @Test
     @Config(sdk = [35], qualifiers = "w891dp-h411dp-land-night-xhdpi")
     fun `a phone puts the worded pills at the start and the card of round buttons at the end`() {
         val (root, _) = open(tv = false)

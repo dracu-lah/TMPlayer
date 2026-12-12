@@ -98,21 +98,20 @@ object Frost {
 /**
  * Glass over a playing video: the player's round buttons, its pills and the cards that group its
  * buttons, on the phone, the tablet, the television and the desktop (design/player-glass). The
- * same glass as [Frost] (its [Frost.Blur] behind, where [Frost.allowed]; the [Floating.Border]
- * hairline), with a fill made for a moving picture rather than a page: measured on the reference,
- * the glass lifts a dark frame by about 30 levels in 255 and keeps a bright one's colour.
+ * same glass as the sheets and the floating bar on Home and Chats (user, 2026-12-12): their dark
+ * fill ([FloatingTone.sheet], the dark scheme's surfaceContainerLow) at [Frost.FILL_ALPHA] over the
+ * picture blurred by [Frost.Blur] where [Frost.allowed], edged by [floatingBorder]'s hairline. The
+ * player is dark whatever the app's theme, so the dark scheme's figures, which white glyphs read on.
  *
- * A mid grey at 45 per cent does both: over a dark frame (40 of 255) it reads 65, the reference's
- * lift, and over a white frame under the phone's dim (166) it reads 134, where a white glyph still
- * has 3.6:1. The Android drawables (player_glass_fill and player_glass_edge in colors.xml) carry
- * the same figures; `PlayerGlassTest` holds them equal.
+ * The Android drawables (player_glass_fill and player_glass_edge in colors.xml) carry the same
+ * figures; `PlayerGlassTest` holds them equal.
  */
 object VideoGlass {
-    /** The fill over the (blurred, where allowed) picture: grey 0x60 at 45 per cent. */
-    val Fill = Color(0x73606060)
+    /** The sheet's fill at the frosted surfaces' [Frost.FILL_ALPHA], over the (blurred, where allowed) picture. */
+    val Fill = TmSchemes.Dark.surfaceContainerLow.copy(alpha = Frost.FILL_ALPHA)
 
-    /** The hairline round every piece of glass: white at 20 per cent, as the reference's rim. */
-    val Edge = Color(0x33FFFFFF)
+    /** The hairline round every piece of glass: [floatingBorder]'s, the dark scheme's outline. */
+    val Edge = TmSchemes.Dark.outlineVariant
 
     /** The hairline's width: the one every floating surface has. */
     val EdgeWidth = Floating.Border
