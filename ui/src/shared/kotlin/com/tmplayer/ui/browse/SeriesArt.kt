@@ -34,7 +34,6 @@ import com.tmplayer.ui.components.TileBadgeInset
 import com.tmplayer.ui.components.WatchedBadge
 import com.tmplayer.ui.i18n.LocalStrings
 import com.tmplayer.ui.online.MetaPicture
-import com.tmplayer.ui.online.rememberMeta
 import com.tmplayer.ui.theme.Corner
 import com.tmplayer.ui.theme.Scrims
 import com.tmplayer.ui.theme.Tone
@@ -79,7 +78,7 @@ fun SeriesArt(
 ) {
     val s = LocalStrings.current
     val cover = series.cover
-    val meta = rememberMeta(cover, showOnly = true)
+    val meta = com.tmplayer.ui.online.rememberSeriesMetaState(series).value
     val generated = remember(cover.chatId, series.title) { CoverArt.of(cover).copy(title = series.title, number = null) }
     Box(modifier.aspectRatio(if (poster) 2f / 3f else 16f / 9f).then(if (clip) Modifier.clip(RoundedCornerShape(Corner.Medium)) else Modifier)) {
         if (poster) {

@@ -160,7 +160,7 @@ fun EpisodesPanel(
     val progress = watch.progress(series)
     val next = progress.next
     // The episodes' names, as the series page shows them, once lookups have them.
-    val coverMeta = com.tmplayer.ui.online.rememberMeta(series.cover, showOnly = true)
+    val coverMeta = com.tmplayer.ui.online.rememberSeriesMetaState(series).value
     // The show's page, which the viewer came from, has the season sizes in memory; the player asks for nothing more.
     val seasonSizes = remember(coverMeta) {
         coverMeta?.let { info -> com.tmplayer.online.OnlineMetadata.current?.peekExtras(info)?.seasonList }.orEmpty()
