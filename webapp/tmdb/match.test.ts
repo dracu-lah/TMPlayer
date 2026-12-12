@@ -2,7 +2,7 @@
 // `pnpm test:tmdb` (node's own runner).
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { accepts, best, normalise, overlap, parseHints, trusted, type Ask, type Candidate } from './match.ts'
+import { accepts, best, normalise, overlap, parseHints, score, trusted, type Ask, type Candidate } from './match.ts'
 
 const ask = (title: string, year: number | null, over: Partial<Ask> = {}): Ask => ({ title, year, kind: 'film', tmdbId: null, series: false, languages: [], ...over })
 const cand = (id: string, title: string, year: number | null, language = ''): Candidate => ({ id, names: [title, title], year, poster: `/${id}.jpg`, originalLanguage: language })
@@ -19,6 +19,24 @@ test('overlap is the share of words the two titles have in common', () => {
     assert.equal(overlap('Harbour Notes', 'Harbour Notes'), 1)
     assert.equal(overlap('Harbour Notes Extended', 'Harbour Notes'), 2 / 3)
     assert.equal(overlap('', 'Harbour'), 0)
+})
+
+test('accepts: squashed words match across apostrophes, hyphens, initials and glued numbers', () => {
+    const ok = (a: string, b: string, year: number | null = null) => accepts(a, year, [b], year, false)
+    assert.ok(ok('Indias Got Latent', "India's Got Latent"))
+    assert.ok(ok('Indias Got Latent', 'India\u2019s Got Latent'))
+    assert.ok(ok('Indias Got Latent', 'India\u02BCs Got Latent'))
+    assert.ok(ok('The Queens Gambit', "The Queen's Gambit"))
+    assert.ok(ok('Spiderman No Way Home', 'Spider-Man: No Way Home'))
+    assert.ok(ok('KGF Chapter 2', 'K.G.F: Chapter 2'))
+    assert.ok(ok('Stree2', 'Stree 2', 2024))
+    assert.ok(!ok('Indias Got Latent', "India's Got Talent"))
+    assert.ok(!ok('A B', 'AB'))
+    assert.ok(!ok('Bat Man', 'Batman'))
+    assert.ok(ok('Bat Man', 'Batman', 1989))
+    assert.ok(!ok('x'.repeat(300), 'y'.repeat(300)))
+    assert.ok(!ok('\u{1F600}\u{1F600}', '\u{1F600}'))
+    assert.equal(score(ask('Indias Got Latent', null), cand('1', "India's Got Latent", null)), 16)
 })
 
 test('accepts: the same words, or most of them with the year agreeing', () => {

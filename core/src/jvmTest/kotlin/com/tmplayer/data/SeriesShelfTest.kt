@@ -227,15 +227,15 @@ class SeriesShelfTest {
     @Test
     fun `a bare E number without an established show stays a file, and one word never joins`() {
         val items = listOf(
-            video("Harbour E05.mkv"),
+            video("Harbour E05 Lighthouse.mkv"),
             video("Harbour Notes S01E01.mkv"),
             video("Harbour Notes S01E02.mkv"),
             video("Harbour Ep 3.mkv"),
-            video("Kitchen Journal E04.mkv"),
+            video("Kitchen Journal E04 Pasta Night.mkv"),
         )
         val entries = SeriesShelf.arrange(items)
         assertEquals(listOf(1, 2), shows(entries).single().episodes.map { it.episode })
-        assertEquals(listOf("Harbour E05.mkv", "Harbour Ep 3.mkv", "Kitchen Journal E04.mkv"), files(entries))
+        assertEquals(listOf("Harbour E05 Lighthouse.mkv", "Harbour Ep 3.mkv", "Kitchen Journal E04 Pasta Night.mkv"), files(entries))
     }
 
     @Test

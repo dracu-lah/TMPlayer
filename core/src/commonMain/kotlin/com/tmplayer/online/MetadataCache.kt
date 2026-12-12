@@ -23,6 +23,8 @@ class MetadataCache(
     private val imageTtlMs: Long = MAX_TTL_MS,
     /** The most the pictures may take on the disk; the ones fetched longest ago go first past it. */
     private val imageCapBytes: Long = IMAGE_CAP_BYTES,
+    /** The matcher's rules the misses are written under; a miss from an older one is asked again. */
+    private val matcherVersion: Int = MetaMatch.VERSION,
 ) : MetaCacheStore {
     init {
         require(foundTtlMs in 1..MAX_TTL_MS && missTtlMs in 1..MAX_TTL_MS && imageTtlMs in 1..MAX_TTL_MS) {
@@ -118,6 +120,8 @@ class MetadataCache(
             file.delete()
             return null
         }
+        // A miss made by older matching rules may match now: absent, so it is asked again (found stays).
+        if (info == null && (json.opt("matcher") as? Number)?.toInt() != matcherVersion) return null
         return if (info != null) MetaResult.Found(info) else MetaResult.NoMatch
     }
 
@@ -130,7 +134,7 @@ class MetadataCache(
         }
         answers.mkdirs()
         val json = JSONObject().put("key", key).put("saved", now())
-        if (info != null) json.put("info", info.toJson())
+        if (info != null) json.put("info", info.toJson()) else json.put("matcher", matcherVersion)
         write(File(answers, name(key) + ".json"), json.toString().toByteArray())
     }
 

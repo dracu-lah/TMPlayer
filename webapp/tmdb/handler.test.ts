@@ -3,6 +3,7 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import { createHandler, FOUND_TTL, MISS_TTL, type Deps } from './handler.ts'
+import { MATCHER_VERSION } from './match.ts'
 
 const KEY = 'test-key-123'
 const ORIGIN = 'https://web.example'
@@ -134,6 +135,26 @@ test('an answer is kept and asked for once; the cache key is the cleaned title',
     assert.equal(again.headers.get('x-poster-cache'), 'hit')
     assert.equal((await again.json()).id, '2')
     assert.equal(m.calls.length, 1)
+})
+
+test('a miss is kept under the matcher version: an older one is asked again, a found answer is not versioned', async () => {
+    const m = mock(() => j({ results: [] }))
+    const handle = createHandler(m.deps)
+    await get(handle, '/tmdb/poster?k=film&t=Nothing+Here&y=2022')
+    const keys = [...m.cache.keys()]
+    assert.equal(keys.length, 1)
+    assert.match(keys[0] ?? '', new RegExp(`[?&]m=${MATCHER_VERSION}(&|$)`))
+    const again = await get(handle, '/tmdb/poster?k=film&t=Nothing+Here&y=2022')
+    assert.equal(again.headers.get('x-poster-cache'), 'hit')
+    // A miss written by an older matcher sits under another key and is not read.
+    const stale = mock(() => j({ results: [] }))
+    const old = keys[0]?.replace(`m=${MATCHER_VERSION}`, `m=${MATCHER_VERSION - 1}`) ?? ''
+    stale.cache.set(old, j({ match: false }))
+    const r = await get(createHandler(stale.deps), '/tmdb/poster?k=film&t=Nothing+Here&y=2022')
+    assert.equal(r.headers.get('x-poster-cache'), 'miss')
+    const found = mock(() => j({ results: [film(2, 'Clap', 2022)] }))
+    await get(createHandler(found.deps), '/tmdb/poster?k=film&t=Clap&y=2022')
+    assert.ok([...found.cache.keys()].every((k) => !k.includes('m=')))
 })
 
 test('a server error is tried once more after a second, then not cached', async () => {

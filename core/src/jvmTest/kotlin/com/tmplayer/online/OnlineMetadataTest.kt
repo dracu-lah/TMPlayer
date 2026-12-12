@@ -102,6 +102,25 @@ class OnlineMetadataTest {
     }
 
     @Test
+    fun anEpisodeWhoseNameHoldsNoneOfTheFilesGuestsLosesItsWords() = runBlocking {
+        val igl = """{"results":[{"id":777,"name":"India's Got Latent","original_name":"India's Got Latent",
+            "first_air_date":"2024-01-01","overview":"A comedy show.","poster_path":"/igl.jpg"}]}"""
+        http.on("search/tv") { igl }
+        http.on("tv/777/season/2/episode/9") { """{"name":"Ft. Raftaar, Balraj Ghai","overview":"Other guests.","still_path":"/s.jpg"}""" }
+        val other = (metadata().lookup(query("Indias.Got.Latent.S02E09.Exclusive.Ft.Huma.Qureshi.Krushna.Abhishek.720p.mkv")) as MetaResult.Found).info
+        assertEquals("India's Got Latent", other.title)
+        assertEquals("A comedy show.", other.overview)
+        assertEquals("", other.episode?.name)
+        assertEquals("", other.episode?.overview)
+        assertEquals(null, other.episode?.stillUrl)
+        assertEquals(9, other.episode?.number)
+        val same = (metadata().lookup(query("Indias.Got.Latent.S02E09.Ft.Raftaar.Balraj.Ghai.720p.mkv")) as MetaResult.Found).info
+        assertEquals("Ft. Raftaar, Balraj Ghai", same.episode?.name)
+        val plain = (metadata().lookup(query("Indias.Got.Latent.S02E09.720p.mkv")) as MetaResult.Found).info
+        assertEquals("Ft. Raftaar, Balraj Ghai", plain.episode?.name)
+    }
+
+    @Test
     fun aReadTokenTravelsAsABearerHeaderNotInTheAddress() = runBlocking {
         http.on("search/movie") { bunnySearch }
         val token = "eyJ" + "a".repeat(60)
@@ -234,6 +253,28 @@ class OnlineMetadataTest {
         // Kept, so the next look costs nothing.
         assertEquals(MetaResult.NoMatch, online.lookup(q))
         assertEquals(1, http.count("search/movie"))
+    }
+
+    @Test
+    fun squashedWordsMatchAcrossApostrophesHyphensInitialsAndGluedNumbers() {
+        fun ok(a: String, b: String, year: Int? = null) = MetaMatch.accepts(a, year, listOf(b), year)
+        assertTrue(ok("Indias Got Latent", "India's Got Latent"))
+        assertTrue(ok("Indias Got Latent", "India\u2019s Got Latent"))
+        assertTrue(ok("Indias Got Latent", "India\u02BCs Got Latent"))
+        assertTrue(ok("The Queens Gambit", "The Queen's Gambit"))
+        assertTrue(ok("Spiderman No Way Home", "Spider-Man: No Way Home"))
+        assertTrue(ok("KGF Chapter 2", "K.G.F: Chapter 2"))
+        assertTrue(ok("Stree2", "Stree 2", 2024))
+        assertTrue(ok("dAmelie", "d'Amelie"))
+        assertFalse(ok("Indias Got Latent", "India's Got Talent"))
+        assertFalse(ok("A B", "AB"))
+        assertFalse(ok("Bat Man", "Batman"))
+        assertTrue("a year agreeing lowers the bar to 6", ok("Bat Man", "Batman", 1989))
+        assertFalse(ok("x".repeat(300), "y".repeat(300)))
+        assertFalse(ok("\uD83D\uDE00\uD83D\uDE00", "\uD83D\uDE00"))
+        val q = MetaQuery(title = "Indias Got Latent", kind = MetaKind.Show)
+        val c = MetaCandidate("1", listOf("India's Got Latent"), null, "", null, null)
+        assertEquals(16, MetaPick.score(q, c))
     }
 
     @Test
