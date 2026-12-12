@@ -246,6 +246,11 @@ fun DownloadsScreen(
      * review leads with Low storage mode while it is off. False when Settings asked for the review.
      */
     askedForRoom: Boolean = openFreeUp,
+    /**
+     * Settings' Storage opened the review on this page: closing it without freeing anything goes
+     * back there, not to a Downloads page nobody asked for. Null when the review is this page's own.
+     */
+    onFreeUpClosed: (() -> Unit)? = null,
     /** The way on from an empty page: the chats, where every video has its Download. */
     onBrowse: (() -> Unit)? = null,
     /** Beside it: Home, where a show's page has Download season. */
@@ -329,6 +334,8 @@ fun DownloadsScreen(
     // page, and its tabs are the first thing it lands on.
     val onePage = isTouch()
     var freeingUp by remember { mutableStateOf(false) }
+    // One-shot: the first close goes back to Settings; freeing something or a later open stays here.
+    var closeReturns by remember { mutableStateOf(true) }
     // A Free up space run under way, and the line it left: what it freed, and what it had to leave.
     var freeUpBusy by remember { mutableStateOf(false) }
     var freeUpResult by remember { mutableStateOf<String?>(null) }
@@ -754,6 +761,7 @@ fun DownloadsScreen(
         val recentRows = cachedRows
         val strays = split.strays
         freeingUp = false
+        closeReturns = false
         freeUpBusy = true
         freeUpResult = null
         scope.launch {
@@ -1510,7 +1518,13 @@ fun DownloadsScreen(
         FreeUpReviewDialog(
             sections = reviewSections,
             onFree = { picks -> freeUp(picks) },
-            onDismiss = { freeingUp = false },
+            onDismiss = {
+                freeingUp = false
+                if (closeReturns) {
+                    closeReturns = false
+                    onFreeUpClosed?.invoke()
+                }
+            },
             lowStorage = if (short && (!lowStorageOn || lowStorageTurned)) {
                 com.tmplayer.ui.components.LowStorageOffer(
                     windowBytes = com.tmplayer.player.LowStorageWindow.WINDOW_BYTES,
