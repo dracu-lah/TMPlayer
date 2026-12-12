@@ -181,6 +181,35 @@ test('a 5xx, a network error and garbage bodies are 502 and never kept', async (
     }
 })
 
+test('an oversized body is refused by its length or by the stream, and the stream is cancelled', async () => {
+    const huge = new Response('x'.repeat(10), { headers: { 'content-length': '200000' } })
+    assert.equal((await setup(() => huge).ask()).status, 502)
+    let cancelled = false
+    const stream = new ReadableStream<Uint8Array>({
+        pull: (c) => c.enqueue(new TextEncoder().encode('x'.repeat(30_000))),
+        cancel: () => void (cancelled = true),
+    })
+    const s = setup(() => new Response(stream))
+    assert.equal((await s.ask()).status, 502)
+    assert.ok(cancelled)
+    assert.equal(s.kv.size, 0)
+})
+
+test('"Error getting data" is a failure, not an unknown title', async () => {
+    const s = setup(() => j({ Response: 'False', Error: 'Error getting data.' }))
+    assert.equal((await s.ask()).status, 502)
+    assert.equal(s.kv.size, 0)
+    assert.equal(s.edge.size, 0)
+})
+
+test('an answer filled into the edge cache from KV stays there one day at most', async () => {
+    const s = setup(() => j(GOOD))
+    await s.ask()
+    s.edge.clear()
+    await s.ask()
+    assert.match(s.edge.get(`${ORIGIN}/tmdb/omdb/${ID}`)!.headers.get('cache-control')!, /s-maxage=86400$/)
+})
+
 test('the reader keeps only the fields the apps use and survives garbage', () => {
     assert.deepEqual(readOmdb(GOOD), { kind: 'scores', body: SLIM })
     const odd = { Response: 'True', imdbRating: 9.3, imdbVotes: 'x'.repeat(500), Metascore: null, Ratings: [null, 1, 'x', { Source: 3 }, { Source: 'IMDb', Value: '9.3/10' }] }

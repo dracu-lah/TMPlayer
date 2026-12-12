@@ -13,6 +13,8 @@ const MAX_RATINGS = 10
 const MAX_FIELD = 64
 /** KV refuses an expiry under 60 seconds. */
 const KV_MIN_TTL = 60
+/** An answer filled into the edge cache from KV stays there a day, so a data centre looks at KV again. */
+const EDGE_FROM_KV_TTL = DAY
 const ID = /^tt\d{7,10}$/
 
 export interface OmdbKv {
@@ -77,7 +79,7 @@ export function readOmdb(raw: unknown): OmdbVerdict {
     const why = o.Error.toLowerCase()
     if (why.includes('request limit reached')) return { kind: 'spent' }
     if (why.includes('api key')) return { kind: 'refused' }
-    if (why.includes('incorrect imdb id') || why.includes('error getting data') || why.includes('not found')) return { kind: 'unknown', body: { Response: 'False', Error: o.Error.slice(0, MAX_FIELD) } }
+    if (why.includes('incorrect imdb id') || why.includes('not found')) return { kind: 'unknown', body: { Response: 'False', Error: o.Error.slice(0, MAX_FIELD) } }
     return { kind: 'broken' }
 }
 
@@ -86,6 +88,31 @@ export const validOmdbId = (id: string): boolean => ID.test(id)
 const day = (ms: number) => new Date(ms).toISOString().slice(0, 10)
 /** Whole seconds to the next 00:00 UTC, at least 1. */
 export const untilMidnightUtc = (ms: number): number => Math.max(1, Math.ceil((Date.parse(`${day(ms)}T00:00:00Z`) + DAY * 1000 - ms) / 1000))
+
+/** The body as text, or null when it is longer than [max]: the stream is cancelled past the cap. */
+async function readCapped(response: Response, max: number): Promise<string | null> {
+    const declared = Number(response.headers.get('content-length'))
+    if (Number.isFinite(declared) && declared > max) {
+        await response.body?.cancel().catch(() => {})
+        return null
+    }
+    if (!response.body) return ''
+    const reader = response.body.getReader()
+    const decoder = new TextDecoder()
+    let out = ''
+    let size = 0
+    for (;;) {
+        const { done, value } = await reader.read()
+        if (done) break
+        size += value.byteLength
+        if (size > max) {
+            await reader.cancel().catch(() => {})
+            return null
+        }
+        out += decoder.decode(value, { stream: true })
+    }
+    return out + decoder.decode()
+}
 
 const answer = (body: unknown, status: number, headers: Record<string, string> = {}) =>
     new Response(JSON.stringify(body), { status, headers: { 'Content-Type': 'application/json', ...headers } })
@@ -138,7 +165,7 @@ export function createOmdb(deps: OmdbDeps) {
             } catch {}
             if (verdict.kind === 'scores' || verdict.kind === 'unknown') {
                 const ttl = verdict.kind === 'scores' ? OMDB_FOUND_TTL : OMDB_MISS_TTL
-                if (deps.cache) deps.later?.(deps.cache.put(cacheKey, scoresResponse(verdict.body, ttl, 'hit')).catch(() => {}))
+                if (deps.cache) deps.later?.(deps.cache.put(cacheKey, scoresResponse(verdict.body, Math.min(ttl, EDGE_FROM_KV_TTL), 'hit')).catch(() => {}))
                 return scoresResponse(verdict.body, ttl, 'hit')
             }
         }
@@ -149,8 +176,8 @@ export function createOmdb(deps: OmdbDeps) {
         let verdict: OmdbVerdict
         try {
             const response = await deps.fetch(new Request(`https://www.omdbapi.com/?i=${id}&apikey=${encodeURIComponent(key)}`, { headers: { Accept: 'application/json', 'User-Agent': 'TMPlayer-web-proxy' } }))
-            const body = await response.text()
-            if (body.length > MAX_BODY) return failure('bad upstream', 502)
+            const body = await readCapped(response, MAX_BODY)
+            if (body === null) return failure('bad upstream', 502)
             let parsed: unknown = null
             try {
                 parsed = JSON.parse(body)
