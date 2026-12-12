@@ -2821,6 +2821,7 @@
     "scrub_quarter": "Quarter speed scrubbing",
     "seek_bar": "Seek bar",
     "seek_seconds": "{seconds, plural, one {# second} other {# seconds}}",
+    "seek_seconds_short": "{seconds}s",
     "seek_unavailable": "This file has no seek index, so it plays through from the start",
     "shape": "Picture shape",
     "shape_forced_reset": "Forced to {shape}. Tap to reset",

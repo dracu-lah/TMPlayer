@@ -618,28 +618,34 @@ class PlayerFeedback(private val root: FrameLayout, insertBelow: View?) {
 
     /**
      * YouTube's double tap answer, re-implemented: a pale half-moon over that third of the
-     * picture, a ripple from the finger, three chevrons lighting in turn, and the run's total.
+     * picture, a ripple from the finger, two stroked chevrons lighting in turn, and the run's
+     * total ("10s"). There is no backing plate: a soft dark shadow under the strokes and the text
+     * keeps them readable on a bright frame. The side is the time's direction (left is back), so a
+     * right to left layout does not mirror it.
      */
     private inner class SeekRipple(context: Context) : View(context) {
         private val moon = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = 0x38FFFFFF }
         private val wave = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.WHITE }
-        private val chevron = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.WHITE }
+
+        /** Television glyphs are drawn larger, for the viewing distance. */
+        private val scale = if (com.tmplayer.data.FormFactor.isTv(context)) TV_SCALE else 1f
+        private val glyphHeight = GLYPH_DP * density * scale
+        private val chevron = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            color = Color.WHITE
+            style = Paint.Style.STROKE
+            strokeCap = Paint.Cap.ROUND
+            strokeJoin = Paint.Join.ROUND
+            strokeWidth = glyphHeight * STROKE_RATIO
+            setShadowLayer(SHADOW_DP * density * scale, 0f, SHADOW_DY_DP * density * scale, SHADOW_COLOUR)
+        }
         private val label = Paint(Paint.ANTI_ALIAS_FLAG).apply {
             color = Color.WHITE
             textAlign = Paint.Align.CENTER
-            textSize = 14f * density
+            textSize = 16f * density * scale
             typeface = Typeface.DEFAULT_BOLD
+            setShadowLayer(SHADOW_DP * density * scale, 0f, SHADOW_DY_DP * density * scale, SHADOW_COLOUR)
         }
 
-        /**
-         * The tonal pill the chevrons and the figure sit on. The half-moon is pale on purpose, so
-         * on a bright frame white chevrons and a white figure over it were white on white; the
-         * pill is the player's caption tone, the same as every other small text over the picture.
-         */
-        private val plate = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-            color = ContextCompat.getColor(context, R.color.player_tonal)
-        }
-        private val plateRect = RectF()
         private val oval = RectF()
         private val path = Path()
 
@@ -668,7 +674,8 @@ class PlayerFeedback(private val root: FrameLayout, insertBelow: View?) {
             animate().cancel()
             alpha = 1f
             visibility = VISIBLE
-            if (ticker == null) {
+            contentDescription = L.playerSeekSeconds(totalSeconds)
+            if (ticker == null && !Motion.reduced && systemAnimatorsEnabled(context)) {
                 ticker = ValueAnimator.ofFloat(0f, 1f).apply {
                     duration = CHEVRON_CYCLE_MS
                     repeatCount = ValueAnimator.INFINITE
@@ -715,33 +722,31 @@ class PlayerFeedback(private val root: FrameLayout, insertBelow: View?) {
             }
             canvas.restoreToCount(save)
 
-            // Three chevrons, each lit in turn, pointing the way the jump went.
+            // Two chevrons, each lit in turn (left to right going forward, right to left going back).
             val cx = if (left) side * 0.5f else w - side * 0.5f
-            val cy = h / 2f - 14f * density
-            val size = 9f * density
-            val phase = ticker?.animatedValue as? Float ?: 0f
+            val cy = h / 2f - 14f * density * scale
+            val chevronW = glyphHeight / CHEVRON_RATIO
+            val step = chevronW * CHEVRON_OFFSET
+            val start = cx - (chevronW + step) / 2f
+            val moving = !com.tmplayer.ui.theme.Motion.reduced && com.tmplayer.ui.theme.systemAnimatorsEnabled(context)
+            val phase = if (moving) ticker?.animatedValue as? Float ?: 0f else 0f
             val text = seekLabel(seconds, pace, left)
-            val baseline = cy + size + 22f * density
-            val halfWidth = maxOf(label.measureText(text), size * 4.2f) / 2f + 16f * density
-            plateRect.set(cx - halfWidth, cy - size / 2f - 12f * density, cx + halfWidth, baseline + label.descent() + 10f * density)
-            val corner = 24f * density
-            canvas.drawRoundRect(plateRect, corner, corner, plate)
-            for (i in 0 until 3) {
-                val order = if (left) 2 - i else i
-                val lit = ((phase * 3f) - order).let { if (it in 0f..1f) 1f - it else 0f }
+            val baseline = cy + glyphHeight / 2f + 8f * density * scale + label.textSize
+            for (i in 0 until 2) {
+                val order = if (left) 1 - i else i
+                val lit = if (moving) ((phase * 2f) - order).let { if (it in 0f..1f) 1f - it else 0f } else 1f
                 chevron.alpha = (0x55 + 0xAA * lit).roundToInt().coerceIn(0, 255)
-                val x = cx + (i - 1) * size * 1.6f
+                val x = start + i * step
                 path.reset()
                 if (left) {
-                    path.moveTo(x + size / 2, cy - size / 2)
-                    path.lineTo(x - size / 2, cy)
-                    path.lineTo(x + size / 2, cy + size / 2)
+                    path.moveTo(x + chevronW, cy - glyphHeight / 2f)
+                    path.lineTo(x, cy)
+                    path.lineTo(x + chevronW, cy + glyphHeight / 2f)
                 } else {
-                    path.moveTo(x - size / 2, cy - size / 2)
-                    path.lineTo(x + size / 2, cy)
-                    path.lineTo(x - size / 2, cy + size / 2)
+                    path.moveTo(x, cy - glyphHeight / 2f)
+                    path.lineTo(x + chevronW, cy)
+                    path.lineTo(x, cy + glyphHeight / 2f)
                 }
-                path.close()
                 canvas.drawPath(path, chevron)
             }
             canvas.drawText(text, cx, baseline, label)
@@ -1067,6 +1072,16 @@ class PlayerFeedback(private val root: FrameLayout, insertBelow: View?) {
         const val SPINNER_DELAY_MS = 400L
         const val WAVE_MS = 650L
         const val CHEVRON_CYCLE_MS = 750L
+
+        /** The jump glyph: height in dp, tall to wide ratio of one chevron, the second's offset in chevron widths, stroke share of the height. */
+        const val GLYPH_DP = 38f
+        const val CHEVRON_RATIO = 1.6f
+        const val CHEVRON_OFFSET = 0.45f
+        const val STROKE_RATIO = 0.14f
+        const val TV_SCALE = 1.4f
+        const val SHADOW_DP = 6f
+        const val SHADOW_DY_DP = 1f
+        const val SHADOW_COLOUR = 0x99000000.toInt()
         const val LINGER_MS = 1_000L
         const val SCRUB_LINGER_MS = 400L
         const val SIDE_MARGIN_DP = 40f
@@ -1083,7 +1098,7 @@ class PlayerFeedback(private val root: FrameLayout, insertBelow: View?) {
  * always the left-pointing glyph.
  */
 internal fun seekLabel(seconds: Long, pace: Float, back: Boolean): String {
-    val total = L.playerSeekSeconds(seconds)
+    val total = L.playerSeekSecondsShort(seconds)
     if (pace <= 1f) return total
     val glyph = if (back) "◀◀" else "▶▶"
     return "$total   $glyph ${TouchPrefs.holdLabel(pace)}"

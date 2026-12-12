@@ -147,9 +147,9 @@ class PlayerRemoteKeysTest {
 
     @Test
     fun `the jump's figure shows the pace once the hold grows`() {
-        assertEquals(com.tmplayer.i18n.L.playerSeekSeconds(10), seekLabel(10, 1f, back = false))
+        assertEquals(com.tmplayer.i18n.L.playerSeekSecondsShort(10), seekLabel(10, 1f, back = false))
         val held = seekLabel(70, 3f, back = false)
-        assertTrue(held, held.startsWith(com.tmplayer.i18n.L.playerSeekSeconds(70)))
+        assertTrue(held, held.startsWith(com.tmplayer.i18n.L.playerSeekSecondsShort(70)))
         assertTrue(held, held.endsWith("▶▶ " + TouchPrefs.holdLabel(3f)))
         assertTrue(seekLabel(70, 6f, back = true).contains("◀◀ " + TouchPrefs.holdLabel(6f)))
         val capped = seekLabel(106, PlayerRemoteKeys.pace(36_000L, 10_000L), back = false)
