@@ -24,7 +24,7 @@
   One thing floats outside the bottom cluster on a television: the wall clock in the top left
   corner. It is gone by default and only the television shows it.
 
-  A phone gets three more pieces, all gone on a television: a top bar (close in a glass circle,
+  A phone gets three more pieces, all gone on a television: a top bar (back in a glass circle,
   the other top actions in one glass card), a centre cluster (previous episode, back, play or
   pause, forward, next episode, each a glass disc) of the kind every phone player draws, and an
   elapsed and total line over the bar. Its row puts the worded pills at the start and the card of
@@ -110,7 +110,7 @@
         android:visibility="gone" />
 
     <!--
-      Phone only: the close button alone in a glass circle, and beside it one glass card holding the
+      Phone only: the back button alone in a glass circle, and beside it one glass card holding the
       other top actions (cast, picture shape while the row has no room for it, the engine chip, More),
       as the reference player groups its top buttons (design/player-glass). The title is not here: it
       sits over the scrub bar at the start. Padded by the status bar and cutout insets from code, on
@@ -133,10 +133,10 @@
             android:layout_width="@dimen/player_top_button"
             android:layout_height="@dimen/player_top_button"
             android:background="@drawable/bg_glass_disc"
-            android:contentDescription="Close"
+            android:contentDescription="Back"
             android:padding="13dp"
             android:scaleType="fitCenter"
-            android:src="@drawable/ic_close"
+            android:src="@drawable/ic_arrow_back"
             android:tint="@color/player_control_icon" />
 
         <LinearLayout

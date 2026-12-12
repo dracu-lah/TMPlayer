@@ -6,11 +6,13 @@ import android.view.LayoutInflater
 import android.view.View
 import android.view.ViewGroup
 import android.widget.FrameLayout
+import android.widget.ImageButton
 import androidx.compose.ui.graphics.toArgb
 import androidx.core.content.ContextCompat
 import androidx.fragment.app.FragmentActivity
 import androidx.media3.common.Player
 import com.tmplayer.R
+import com.tmplayer.i18n.L
 import com.tmplayer.ui.theme.VideoGlass
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
@@ -103,18 +105,28 @@ class PlayerGlassTest {
 
     @Test
     @Config(sdk = [35], qualifiers = "w411dp-h891dp-port-night-xhdpi")
-    fun `close stands alone and the other top actions share one card beside it`() {
+    fun `back stands alone and the other top actions share one card beside it`() {
         val (root, _) = open(tv = false)
         val group = root.findViewById<ViewGroup>(R.id.controls_top_group)
-        val close = root.findViewById<View>(R.id.control_back)
-        assertEquals(R.id.controls_topbar, (close.parent as View).id)
+        val back = root.findViewById<View>(R.id.control_back)
+        assertEquals(R.id.controls_topbar, (back.parent as View).id)
         assertEquals(group, root.findViewById<View>(R.id.control_more).parent)
         assertEquals(group, root.findViewById<View>(R.id.control_cast).parent)
         assertEquals(group, root.findViewById<View>(R.id.control_engine).parent)
-        val gap = left(group) - (left(close) + close.width)
+        val gap = left(group) - (left(back) + back.width)
         assertEquals(root.resources.getDimensionPixelSize(R.dimen.player_top_gap), gap)
         // The title is over the bar at the start, not in the top bar.
         assertEquals(R.id.controls_cluster, (root.findViewById<View>(R.id.controls_title).parent as View).id)
+    }
+
+    @Test
+    @Config(sdk = [35], qualifiers = "w411dp-h891dp-port-night-xhdpi")
+    fun `the top button is a back arrow named Back, mirrored right to left`() {
+        val (root, _) = open(tv = false)
+        val back = root.findViewById<ImageButton>(R.id.control_back)
+        assertEquals(R.drawable.ic_arrow_back, shadowOf(back.drawable).createdFromResId)
+        assertTrue("the arrow turns round right to left", back.drawable.isAutoMirrored)
+        assertEquals(L.commonBack, back.contentDescription.toString())
     }
 
     @Test

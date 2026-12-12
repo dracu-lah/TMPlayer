@@ -1067,7 +1067,7 @@ class PlayerControls(
      */
     private fun describeFromCatalog(root: View) {
         val names = listOf(
-            R.id.control_back to L.commonClose,
+            R.id.control_back to L.commonBack,
             R.id.control_more to L.playerMoreOptions,
             R.id.control_cast to L.castButton,
             R.id.center_previous to L.playerPreviousEpisode,

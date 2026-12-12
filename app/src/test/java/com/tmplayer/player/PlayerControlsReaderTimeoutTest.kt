@@ -564,7 +564,7 @@ class PlayerControlsReaderTimeoutTest {
         // The layout keeps English for its preview ("Back 10 seconds"); the catalog's wording replaces it at the first draw.
         // An English default left in place would read the same in this test, so the catalog's own strings are compared.
         val expected = mapOf(
-            R.id.control_back to L.commonClose,
+            R.id.control_back to L.commonBack,
             R.id.control_more to L.playerMoreOptions,
             R.id.control_cast to L.castButton,
             R.id.control_subtitles to L.tracksSubtitles,
