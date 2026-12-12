@@ -441,10 +441,13 @@
             android:paddingBottom="6dp"
             android:visibility="gone">
 
+            <!-- The tonal disc of the centre buffering spinner (PlayerFeedback), so the ring reads on a bright frame. -->
             <ProgressBar
-                android:layout_width="20dp"
-                android:layout_height="20dp"
-                android:indeterminateTint="@color/accent" />
+                android:layout_width="32dp"
+                android:layout_height="32dp"
+                android:background="@drawable/bg_player_spinner_disc"
+                android:indeterminateTint="@android:color/white"
+                android:padding="6dp" />
 
             <TextView
                 android:id="@+id/rebuffer_text"

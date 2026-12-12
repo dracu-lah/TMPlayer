@@ -116,6 +116,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Shadow
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
@@ -899,7 +900,7 @@ internal fun StatusText(text: String, modifier: Modifier = Modifier) {
         color = OnPlayerTonal,
         fontSize = 12.sp,
         fontWeight = FontWeight.Medium,
-        style = TextStyle(shadow = Shadow(Color(0xB0000000), Offset(0f, 1f), 6f)),
+        style = TextStyle(shadow = with(LocalDensity.current) { Shadow(Color(0xB0000000), Offset(0f, 1.dp.toPx()), 6.dp.toPx()) }),
     )
 }
 
