@@ -1,0 +1,31 @@
+<!--
+  A round glass button over the video (design/player-glass): the close button, the jumps, play or
+  pause and the episode steps. The glass fill with its hairline at rest (VideoGlass); a keyboard or
+  D-pad focus rings it in white, 2dp, so the white glyph inside stays as it is; a thumb gets a
+  bounded ripple. On Android 12 and up the picture under it is blurred behind the fill
+  (PlayerGlass), where Frost allows a blur.
+-->
+<ripple xmlns:android="http://schemas.android.com/apk/res/android"
+    android:color="#33FFFFFF">
+    <item android:id="@android:id/mask">
+        <shape android:shape="oval">
+            <solid android:color="#FFFFFFFF" />
+        </shape>
+    </item>
+    <item>
+        <selector>
+            <item android:state_focused="true">
+                <shape android:shape="oval">
+                    <solid android:color="@color/player_glass_fill" />
+                    <stroke android:width="2dp" android:color="#FFFFFFFF" />
+                </shape>
+            </item>
+            <item>
+                <shape android:shape="oval">
+                    <solid android:color="@color/player_glass_fill" />
+                    <stroke android:width="1dp" android:color="@color/player_glass_edge" />
+                </shape>
+            </item>
+        </selector>
+    </item>
+</ripple>

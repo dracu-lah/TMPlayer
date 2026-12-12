@@ -1,6 +1,7 @@
 package com.tmplayer.ui.components
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Box
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
@@ -28,6 +29,7 @@ import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.positionInRoot
 import androidx.compose.ui.platform.LocalDensity
 import com.tmplayer.ui.theme.Frost
+import com.tmplayer.ui.theme.VideoGlass
 
 /**
  * The page under a frosted surface: recorded once per frame as it draws, so a surface floating
@@ -104,6 +106,15 @@ fun Modifier.frosted(fill: Color, shape: Shape): Modifier {
             drawRect(fill.copy(alpha = fill.alpha * Frost.FILL_ALPHA))
         }
 }
+
+/**
+ * A piece of the player's glass over a video ([VideoGlass], design/player-glass): its fill and
+ * hairline, clipped to [shape]. The Compose twin of the Android player's bg_glass_* drawables, for
+ * the desktop's player. No blur is drawn behind it: the fill is made to read on its own over a
+ * moving picture, which a [Backdrop] would have to record again every frame.
+ */
+fun Modifier.videoGlass(shape: Shape): Modifier =
+    clip(shape).background(VideoGlass.Fill).border(VideoGlass.EdgeWidth, VideoGlass.Edge, shape)
 
 /** Where a frosted surface stands, and what its blur was last recorded from. */
 internal class Glass {

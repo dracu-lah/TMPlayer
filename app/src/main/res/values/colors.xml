@@ -20,4 +20,12 @@
     -->
     <color name="player_tonal">#B3101014</color>
     <color name="player_tonal_button">#8C101014</color>
+
+    <!--
+      The player's glass (design/player-glass): VideoGlass in ui's Surfaces.kt, the one copy of the
+      figures (PlayerGlassTest holds these equal to it). A mid grey at 45 per cent lifts a dark frame
+      and still darkens a bright one under a white glyph; the edge is the hairline round every piece.
+    -->
+    <color name="player_glass_fill">#73606060</color>
+    <color name="player_glass_edge">#33FFFFFF</color>
 </resources>

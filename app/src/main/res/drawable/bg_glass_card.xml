@@ -1,0 +1,14 @@
+<!--
+  A glass card holding a group of the player's round buttons (design/player-glass): the bottom
+  row's subtitles, audio, speed and the rest, and the phone's top actions beside the close button.
+  The glass fill and hairline of VideoGlass in a pill; the buttons inside keep their own seat
+  (bg_control_button: nothing at rest, a white circle under focus).
+-->
+<shape xmlns:android="http://schemas.android.com/apk/res/android"
+    android:shape="rectangle">
+    <solid android:color="@color/player_glass_fill" />
+    <stroke
+        android:width="1dp"
+        android:color="@color/player_glass_edge" />
+    <corners android:radius="100dp" />
+</shape>
