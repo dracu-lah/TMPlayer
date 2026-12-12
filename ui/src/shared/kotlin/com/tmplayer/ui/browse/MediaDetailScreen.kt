@@ -385,11 +385,10 @@ private fun StackedLayout(page: DetailPage, holds: Holds, width: Dp, height: Dp)
         Box(Modifier.fillMaxWidth().heightIn(min = backdrop).clipToBounds()) {
             PageBackdrop(
                 page.source,
-                modifier = Modifier
-                    .matchParentSize()
-                    // Half the page's speed, so the picture drifts away under the title rather
-                    // than leaving with it.
-                    .graphicsLayer { if (!reduced) translationY = scroll.value * PARALLAX },
+                modifier = Modifier.matchParentSize(),
+                // Half the page's speed, so the picture drifts away under the title rather
+                // than leaving with it; the fade stays on the frame.
+                art = Modifier.graphicsLayer { if (!reduced) translationY = scroll.value * PARALLAX },
             )
             Column(
                 Modifier

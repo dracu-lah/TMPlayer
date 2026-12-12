@@ -551,12 +551,14 @@ internal fun PiecesMissingLine(item: com.tmplayer.data.MediaItem, modifier: Modi
  * A page's backdrop: the art ([ArtBackdrop], which falls back from the online picture to the
  * Telegram thumbnail's soft field to the generated cover) with the long fades text needs.
  * [fromStart] adds the start fade, for a wide page whose text sits on the start half; the foot
- * always runs [fade] down into the page.
+ * always runs [fade] down into the page. [art] moves the picture alone (the parallax): the fades
+ * stay on the frame, so a drifting picture never carries its fade out of the frame and leaves
+ * a hard edge above the rows.
  */
 @Composable
-internal fun PageBackdrop(source: BackdropSource, modifier: Modifier = Modifier, fromStart: Boolean = false, fade: Dp = BACKDROP_FADE) {
+internal fun PageBackdrop(source: BackdropSource, modifier: Modifier = Modifier, fromStart: Boolean = false, fade: Dp = BACKDROP_FADE, art: Modifier = Modifier) {
     Box(modifier) {
-        ArtBackdrop(source, Modifier.fillMaxSize())
+        ArtBackdrop(source, art.fillMaxSize())
         if (fromStart) Box(Modifier.fillMaxSize().background(Scrims.startLong()))
         Box(Modifier.fillMaxSize().background(Scrims.bottomLong(fade)))
     }

@@ -1623,11 +1623,12 @@ fun SeriesPanel(
                                 modifier = Modifier
                                     .align(Alignment.TopEnd)
                                     .fillMaxWidth(if (wide) BACKDROP_SHARE else 1f)
-                                    .fillMaxHeight()
-                                    .graphicsLayer {
-                                        // Half the list's speed while the hero is on screen; none with animations off.
-                                        if (!reduced && list.firstVisibleItemIndex == 0) translationY = list.firstVisibleItemScrollOffset * PARALLAX
-                                    },
+                                    .fillMaxHeight(),
+                                // Half the list's speed while the hero is on screen; none with animations off.
+                                // The picture alone moves, so its fade stays on the frame.
+                                art = Modifier.graphicsLayer {
+                                    if (!reduced && list.firstVisibleItemIndex == 0) translationY = list.firstVisibleItemScrollOffset * PARALLAX
+                                },
                             )
                         }
                         Row(
