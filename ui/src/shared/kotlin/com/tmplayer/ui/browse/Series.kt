@@ -204,12 +204,18 @@ class SeriesWatch(
 
     /**
      * How many seconds are left of the film or episode [pick] stands for, from where the viewer
-     * stopped; null for a show's page (it says its seasons), a video not started or one whose length
-     * is not known. Shown on the Home carousel's page for a video being watched.
+     * stopped (for a show's page, the episode its Play resumes); null for a video not started or one
+     * whose length is not known. Shown on the Home carousel's page for a video being watched.
      */
     fun leftSec(pick: FeaturedPick): Long? {
-        if (pick.series != null) return null
-        val at = point(pick.item) ?: return null
+        val series = pick.series
+        val stopped = if (series != null) {
+            val episode = progress(series).next ?: series.episodes.firstOrNull()
+            episode?.let { pointOf(it) }
+        } else {
+            point(pick.item)
+        }
+        val at = stopped ?: return null
         if (at.positionMs <= 0 || at.durationMs <= 0) return null
         return ((at.durationMs - at.positionMs) / 1000).takeIf { it > 0 }
     }
@@ -866,12 +872,13 @@ internal val TITLE_LOGO_HEIGHT_LARGE = 150.dp
 /**
  * The show's play pill, naming what it starts: "Resume S01E04 · 12 min left" for an episode left
  * part way (bare "Resume S01E04" while its length is unknown), "Continue S01E05" once earlier ones
- * are watched, else "Play S01E01".
+ * are watched, else "Play S01E01". [withTimeLeft] false drops the time left (the Home hero's pill,
+ * whose facts line already says it): "Resume S01E04".
  */
-fun seriesPlayLabel(code: String, point: WatchPoint?, anyWatched: Boolean): String {
+fun seriesPlayLabel(code: String, point: WatchPoint?, anyWatched: Boolean, withTimeLeft: Boolean = true): String {
     val at = point?.positionMs ?: 0L
     return when {
-        at > 0 && point != null && point.durationMs > at -> {
+        withTimeLeft && at > 0 && point != null && point.durationMs > at -> {
             val minutes = ((point.durationMs - at + 59_999) / 60_000).coerceAtLeast(1)
             L.seriesResumeLeft(minutes = minutes, code = code)
         }

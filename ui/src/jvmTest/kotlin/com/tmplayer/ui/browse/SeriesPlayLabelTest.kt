@@ -24,4 +24,9 @@ class SeriesPlayLabelTest {
         assertEquals("Continue S01E05", seriesPlayLabel("S01E05", null, anyWatched = true))
         assertEquals("Play S01E01", seriesPlayLabel("S01E01", null, anyWatched = false))
     }
+
+    @Test
+    fun `the hero pill drops the time left`() {
+        assertEquals("Resume S01E04", seriesPlayLabel("S01E04", WatchPoint(positionMs = 18 * 60_000L, durationMs = 30 * 60_000L), anyWatched = true, withTimeLeft = false))
+    }
 }
