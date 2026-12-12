@@ -90,3 +90,6 @@ internal fun ForgetClosedNotificationsOffCard(canNotify: Boolean, settings: Sett
         }
     }
 }
+
+/** The one line under a notification switch while notifications are off: why, and what a press does. */
+internal fun notificationsOffReason(off: String, open: String): String = "$off. $open"
