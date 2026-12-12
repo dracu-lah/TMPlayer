@@ -330,14 +330,20 @@ fun WideDetailPanel(
         if (firstPaint) Column(Modifier.fillMaxSize().verticalScroll(scroll)) {
             Box(Modifier.fillMaxWidth().heightIn(min = heroHeight)) {
                 // Half the page's speed, so the picture drifts away under the title.
-                val drift = Modifier.matchParentSize().graphicsLayer { if (!reduced) translationY = scroll.value * PARALLAX }
+                // The picture alone moves; its fades stay on the frame. The strip it leaves above
+                // is off screen: the frame scrolls up at 1x, the strip grows at 0.5x.
                 // The same full-bleed hero as the Home carousel ([com.tmplayer.ui.components.EdgeBackdrop]):
                 // almost any desktop window is wider than 16:9 at this height, so a plain crop
                 // across the middle used to show only a slice of the picture; EdgeBackdrop instead
                 // stands the picture whole at its own aspect, cropped from the foot only where that
                 // runs taller than the frame, with the same long start fade as the carousel.
                 // Runs on below the hero and fades into the sections under it, so it is not clipped here.
-                com.tmplayer.ui.components.EdgeBackdrop(source, drift, overhang = DETAIL_OVERHANG)
+                com.tmplayer.ui.components.EdgeBackdrop(
+                    source,
+                    Modifier.matchParentSize(),
+                    overhang = DETAIL_OVERHANG,
+                    drift = { if (!reduced) translationY = scroll.value * PARALLAX },
+                )
                 // Laid from the hero's foot up, so what is held above Play (the logo, the genres
                 // line) never moves it; kept clear of the Back button at the top.
                 Column(

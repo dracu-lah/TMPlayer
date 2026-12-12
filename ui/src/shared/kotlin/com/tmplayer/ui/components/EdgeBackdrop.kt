@@ -23,6 +23,7 @@ import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.layout.layout
 import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.graphics.CompositingStrategy
+import androidx.compose.ui.graphics.GraphicsLayerScope
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalDensity
@@ -66,6 +67,7 @@ fun EdgeBackdrop(
     cornerShade: Dp = 0.dp,
     overhang: Float = 0f,
     onPictured: (() -> Unit)? = null,
+    drift: (GraphicsLayerScope.() -> Unit)? = null,
 ) = EdgeBackdropOf(
     cover = source.cover,
     art = { width -> rememberBackdropArt(source, width) },
@@ -76,6 +78,7 @@ fun EdgeBackdrop(
     cornerShade = cornerShade,
     overhang = overhang,
     onPictured = onPictured,
+    drift = drift,
 )
 
 /**
@@ -108,6 +111,12 @@ fun EdgeBackdropOf(
     overhang: Float = 0f,
     /** Called once the first picture (or the cover standing for it) is drawn. */
     onPictured: (() -> Unit)? = null,
+    /**
+     * Moves the picture alone (a parallax), inside its fades: the fades stay on the frame, so a
+     * drifting picture never carries its foot fade away and leaves a hard edge above what is
+     * under it. Null keeps the picture still.
+     */
+    drift: (GraphicsLayerScope.() -> Unit)? = null,
 ) {
     BoxWithConstraints(modifier) {
         val density = LocalDensity.current
@@ -202,6 +211,7 @@ fun EdgeBackdropOf(
                         }
                     }
                 val place = Modifier.align(if (small) Alignment.CenterEnd else Alignment.TopEnd).then(spill).then(sized).then(fades)
+                    .then(if (drift != null) Modifier.graphicsLayer(drift) else Modifier)
                 if (picture != null && upright) {
                     Box(place) {
                         // Not on a television: a blur that size is a full screen pass on a stick's GPU.
