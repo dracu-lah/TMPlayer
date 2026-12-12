@@ -563,6 +563,8 @@ fun MetaCredit(info: MetaInfo, modifier: Modifier = Modifier) {
  *   [maxHeight], set at the start (or the centre, by [alignment]) of that box.
  * @param settled true once it is known whether [meta] is all there will be: with no match then,
  *   the name is set at once rather than its place held for a logo that cannot come.
+ * @param name the name to set as a [com.tmplayer.ui.components.TitleMark] when there is no [text] slot;
+ *   [meta]'s title when unset. [markBox] sizes the mark.
  * @param waitMs how long the name's place is held for a logo still on its way: the ceiling after
  *   which the name is set in type whatever is still coming.
  * @param skeletonHeight the placeholder's height where the caller's slot is already as tall as
@@ -579,8 +581,20 @@ fun TitleArt(
     settled: Boolean = false,
     waitMs: Long = LOGO_WAIT_MS,
     skeletonHeight: androidx.compose.ui.unit.Dp = androidx.compose.ui.unit.Dp.Unspecified,
-    text: @Composable () -> Unit,
+    name: String? = null,
+    markBox: com.tmplayer.ui.components.MarkBox = com.tmplayer.ui.components.MarkBox.Detail,
+    text: (@Composable () -> Unit)? = null,
 ) {
+    // Where the caller sets the name itself, its slot; otherwise the name as a TitleMark, in the same
+    // box the logo would take, so the place does not move.
+    val nameSlot: @Composable () -> Unit = text ?: {
+        Box(
+            Modifier.fillMaxWidth().then(if (skeletonHeight.isSpecified) Modifier.heightIn(min = skeletonHeight) else Modifier),
+            contentAlignment = alignment,
+        ) {
+            com.tmplayer.ui.components.TitleMark(name ?: meta?.title.orEmpty(), markBox, maxWidth = maxWidth, alignment = alignment)
+        }
+    }
     val online = OnlineMetadata.current
     val enabled = online?.settings?.collectAsState()?.value?.enabled == true
     var answer by remember(meta, enabled) {
@@ -630,14 +644,14 @@ fun TitleArt(
     androidx.compose.animation.Crossfade(targetState = step, animationSpec = com.tmplayer.ui.theme.Motion.standard(), modifier = modifier, label = "titleArt") { picture ->
         when (picture) {
             is ImageBitmap -> LogoImage(picture, tint, maxWidth, maxHeight, alignment)
-            TitleStep.Name -> text()
+            TitleStep.Name -> nameSlot()
             // The name laid out and not drawn, the place it would take, with a logo shaped
             // placeholder over it; nothing a screen reader reads twice.
             else -> Box(
                 Modifier.fillMaxWidth().then(if (skeletonHeight.isSpecified) Modifier.heightIn(min = skeletonHeight) else Modifier),
                 contentAlignment = alignment,
             ) {
-                Box(Modifier.alpha(0f).clearAndSetSemantics {}) { text() }
+                Box(Modifier.alpha(0f).clearAndSetSemantics {}) { nameSlot() }
                 LogoSkeleton(maxWidth, alignment, Modifier.matchParentSize())
             }
         }

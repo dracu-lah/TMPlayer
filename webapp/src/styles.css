@@ -1,3 +1,38 @@
+/* Manrope (SIL OFL 1.1), the heading and title face: Latin, Latin Extended, Cyrillic, Greek, Vietnamese. Any other script
+   falls back to --font per glyph. Files are public/fonts, cut like ui/src/jvmMain/resources/fonts. */
+@font-face {
+  font-family: "Manrope";
+  font-weight: 500;
+  font-style: normal;
+  font-display: swap;
+  src: url("/fonts/Manrope-500.woff2") format("woff2");
+  unicode-range: U+0000-024F, U+0259, U+0370-03FF, U+0400-052F, U+1C80-1C8F, U+1E00-1EFF, U+2000-206F, U+20A0-20CF, U+2113, U+2122, U+2190-2193, U+2212, U+2215, U+2DE0-2DFF, U+A640-A69F, U+FEFF, U+FFFD;
+}
+@font-face {
+  font-family: "Manrope";
+  font-weight: 600;
+  font-style: normal;
+  font-display: swap;
+  src: url("/fonts/Manrope-600.woff2") format("woff2");
+  unicode-range: U+0000-024F, U+0259, U+0370-03FF, U+0400-052F, U+1C80-1C8F, U+1E00-1EFF, U+2000-206F, U+20A0-20CF, U+2113, U+2122, U+2190-2193, U+2212, U+2215, U+2DE0-2DFF, U+A640-A69F, U+FEFF, U+FFFD;
+}
+@font-face {
+  font-family: "Manrope";
+  font-weight: 700;
+  font-style: normal;
+  font-display: swap;
+  src: url("/fonts/Manrope-700.woff2") format("woff2");
+  unicode-range: U+0000-024F, U+0259, U+0370-03FF, U+0400-052F, U+1C80-1C8F, U+1E00-1EFF, U+2000-206F, U+20A0-20CF, U+2113, U+2122, U+2190-2193, U+2212, U+2215, U+2DE0-2DFF, U+A640-A69F, U+FEFF, U+FFFD;
+}
+@font-face {
+  font-family: "Manrope";
+  font-weight: 800;
+  font-style: normal;
+  font-display: swap;
+  src: url("/fonts/Manrope-800.woff2") format("woff2");
+  unicode-range: U+0000-024F, U+0259, U+0370-03FF, U+0400-052F, U+1C80-1C8F, U+1E00-1EFF, U+2000-206F, U+20A0-20CF, U+2113, U+2122, U+2190-2193, U+2212, U+2215, U+2DE0-2DFF, U+A640-A69F, U+FEFF, U+FFFD;
+}
+
 /*
  * The app's look (ui/.../theme/Palette.kt): the Material schemes' roles by the jobs Tone.kt gives
  * them, Corner's five radii, TmTouchTypography's sizes. Dark, Light and Black (Dark on true black),
@@ -39,6 +74,7 @@
   --r-xl: 28px;
 
   --font: system-ui, -apple-system, "Segoe UI", Roboto, "Noto Sans", Ubuntu, sans-serif;
+  --font-display: "Manrope", var(--font);
   --fast: 100ms;
   --ease: cubic-bezier(.2, 0, 0, 1);
 
@@ -167,6 +203,7 @@ body {
 #app { min-height: 100%; }
 button { font: inherit; color: inherit; cursor: pointer; }
 h1, h2, h3, p { margin: 0; }
+h1, h2 { font-family: var(--font-display); }
 :focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 .muted { color: var(--muted); }
 .small { font-size: 0.75rem; line-height: 1rem; }
@@ -1570,6 +1607,13 @@ html[data-motion="reduce"] .hero-wait, html[data-motion="reduce"] .hero-fill, ht
 .title-logo-slot { display: flex; align-items: flex-end; min-height: var(--logo-h, 96px); }
 .title-logo { display: block; max-width: min(100%, var(--logo-w, 380px)); max-height: var(--logo-h, 96px); object-fit: contain; object-position: left bottom; animation: fade 200ms var(--ease-decelerate); }
 .title-logo-skeleton { display: block; width: min(66%, calc(var(--logo-w, 380px) * .66)); height: calc(var(--logo-h, 96px) * .62); border-radius: 12px; background: var(--surface-high); animation: waiting 1.2s var(--ease) infinite alternate; }
+.title-mark { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; font-family: var(--font-display); font-weight: 800; letter-spacing: -.01em; line-height: 1.15; text-wrap: balance; overflow-wrap: anywhere; }
+.title-mark.plain { letter-spacing: 0; }
+/* Four steps by length, relative to the heading's own size (ui TitleMarkRules). */
+.title-mark[data-step="0"] { font-size: 1.2em; }
+.title-mark[data-step="2"] { font-size: .85em; }
+.title-mark[data-step="3"] { font-size: .72em; }
+:is(.hero-title, .detail-title, .tv-hero-title):has(> .title-mark) { display: block; -webkit-line-clamp: unset; overflow: visible; font-weight: 800; }
 .detail-title { --logo-h: 120px; --logo-w: 380px; }
 .hero-title { --logo-h: 96px; --logo-w: 360px; }
 :root[data-form="desktop"] .detail-title { --logo-h: 150px; --logo-w: 460px; }

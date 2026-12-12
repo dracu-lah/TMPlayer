@@ -652,6 +652,7 @@ val syncLegalResources = tasks.register<Sync>("syncLegalResources") {
     )
     // The OFL text and copyright lines of the Noto fonts :ui bundles for scripts the system lacks.
     from(project(":ui").file("src/jvmMain/resources/fonts/OFL.txt")) { rename { "OFL-Noto.txt" } }
+    from(project(":ui").file("src/jvmMain/resources/fonts/OFL-Manrope.txt"))
     into(legalResources.map { it.dir("common") })
 }
 tasks.matching { it.name == "prepareAppResources" }.configureEach { dependsOn(syncLegalResources) }

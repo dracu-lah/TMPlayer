@@ -98,6 +98,18 @@ function fonts(): string {
     ].join('\n')
 }
 
+/** Manrope, the heading and title face (public/fonts, src/styles.css). */
+function displayFont(): string {
+    return [
+        'Manrope',
+        'Licence: SIL Open Font License 1.1',
+        'In fonts/Manrope-*.woff2, for headings and the text title of a video without a logo.',
+        'Source: https://github.com/googlefonts/manrope',
+        '',
+        text('OFL-Manrope.txt'),
+    ].join('\n')
+}
+
 /** core-js, in the TV build's separately built polyfill file (vite.config.ts), which the collectors never see. */
 export function coreJs(): string {
     const read = (f: string) => readFileSync(new URL(`./node_modules/core-js/${f}`, import.meta.url), 'utf8')
@@ -141,7 +153,7 @@ export function notices(extra: () => string[] = () => []): { page: Plugin[]; wor
             if (found.size === 0) this.error('rollup-plugin-license found no packages: the notices would be empty')
             const rule = '-'.repeat(80)
             const deps = [...found.values()].sort((a, b) => a.name!.localeCompare(b.name!))
-            const body = [own(), ...deps.map(entry), ...extra(), ffmpeg(), kotlin(), fonts(), text('LGPL-2.1.txt'), text('Apache-2.0.txt')]
+            const body = [own(), ...deps.map(entry), ...extra(), ffmpeg(), kotlin(), fonts(), displayFont(), text('LGPL-2.1.txt'), text('Apache-2.0.txt')]
             this.emitFile({ type: 'asset', fileName: 'licenses.txt', source: `${body.join(`\n\n${rule}\n\n`)}\n` })
         },
     }
