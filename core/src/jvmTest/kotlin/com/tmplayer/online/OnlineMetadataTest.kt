@@ -247,7 +247,13 @@ class OnlineMetadataTest {
         val info = (metadata(key = "").lookup(query("Shameless.S01E01.mkv")) as MetaResult.Found).info
         assertEquals("Shameless (US)", info.title)
         assertEquals("Shameless", TvMazeApi.withoutCountryTag("Shameless (US)"))
-        assertEquals("Skins", TvMazeApi.withoutCountryTag("Skins UK"))
+        assertEquals("Skins UK", TvMazeApi.withoutCountryTag("Skins UK"))
+        assertEquals("Skins Original Cast", TvMazeApi.withoutCountryTag("Skins Original Cast UK"))
+        assertEquals("This Is Us", TvMazeApi.withoutCountryTag("This Is Us"))
+        assertEquals("THIS IS US", TvMazeApi.withoutCountryTag("THIS IS US"))
+        assertEquals("Shameless US", TvMazeApi.withoutCountryTag("Shameless US"))
+        assertEquals("", TvMazeApi.withoutCountryTag(""))
+        assertEquals("   ", TvMazeApi.withoutCountryTag("   "))
         assertEquals("US", TvMazeApi.withoutCountryTag("US"))
         assertEquals("(US)", TvMazeApi.withoutCountryTag("(US)"))
         assertEquals("Focus", TvMazeApi.withoutCountryTag("Focus"))
@@ -356,6 +362,33 @@ class OnlineMetadataTest {
         for (garbage in listOf("", ":", " : ", "Harbour Notes:", "Harbour Notes: ", "- - -", "a: b: c", "\u0000: \u0000", ": ".repeat(2000))) {
             MetaMatch.titleBeforeSubtitle(garbage)
         }
+    }
+
+    @Test
+    fun aTitleWithNoLogoAsksTwiceOnceAndNeverAgain() = runBlocking {
+        val show = MetaInfo(MetaProvider.Tmdb, "11", MetaKind.Show, "No Logo", 2024)
+        http.on("tv/11/images") { """{"logos":[]}""" }
+        val online = metadata()
+        assertEquals(null, online.logo(show))
+        assertEquals(null, online.logo(show))
+        assertEquals(2, http.count("tv/11/images"))
+    }
+
+    @Test
+    fun garbageInputsToTheNewTitleParsersAreSafe() {
+        for (g in listOf("", "A: ", ": B", ":", "::::::::", "a:b:c:d:e:f:g:h", "x".repeat(10_000), "Harbour Notes: ".repeat(2_000), "Harbour Notes - ".repeat(2_000))) {
+            val head = MetaMatch.titleBeforeSubtitle(g)
+            assertTrue(head == null || head.length <= g.length)
+            TvMazeApi.withoutCountryTag(g)
+        }
+        assertEquals(null, MetaMatch.titleBeforeSubtitle("A: "))
+        assertEquals(null, MetaMatch.titleBeforeSubtitle(": B"))
+        val base = MetaInfo(MetaProvider.Tmdb, "1", MetaKind.Show, "T")
+        for (bad in listOf("x1", "", "5", "a".repeat(500), "m l")) {
+            assertEquals(bad, "", MetaInfo.fromJson(base.toJson().put("original", bad))?.originalLanguage)
+        }
+        assertEquals("ml", MetaInfo.fromJson(base.copy(originalLanguage = "ml").toJson())?.originalLanguage)
+        assertEquals("", MetaInfo.fromJson(base.toJson().put("original", 12345))?.originalLanguage)
     }
 
     @Test

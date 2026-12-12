@@ -1755,6 +1755,9 @@ class OnlineMetadata(
 
     private val logoMemory = LruMap<String, LogoAnswer>(MEMORY_ENTRIES)
 
+    /** Titles whose unfiltered logo call has run this run: a title with no logo costs it once, not at every expired miss. */
+    private val unfilteredAsked = LruMap<String, Boolean>(MEMORY_ENTRIES)
+
     private fun logoKey(info: MetaInfo, lang: String): String =
         listOf("logo", info.provider.name, info.kind.name, info.id, lang).joinToString("|")
 
@@ -1822,7 +1825,11 @@ class OnlineMetadata(
             var reply = retrying { tmdb.logos(apiKey, film, info.id, MetaRules.logoLanguages(ui, info.originalLanguage)) }
             // No logo in any of the five languages: one more call without the filter, for the title
             // whose only logo is in a language nobody guessed (a Korean one on a Malayalam show).
-            if (reply is MetaReply.Ok && reply.value.isEmpty()) reply = retrying { tmdb.logos(apiKey, film, info.id, emptyList()) }
+            val askedBefore = unfilteredAsked[key] == true
+            if (reply is MetaReply.Ok && reply.value.isEmpty() && !askedBefore) {
+                unfilteredAsked[key] = true
+                reply = retrying { tmdb.logos(apiKey, film, info.id, emptyList()) }
+            }
             val answer = when (trouble(MetaProvider.Tmdb, reply, apiKey)) {
                 null -> LogoAnswer(MetaRules.logo((reply as MetaReply.Ok).value, ui)?.let { tmdb.logoUrl(it) })
                 Outcome.Nothing -> LogoAnswer(null)

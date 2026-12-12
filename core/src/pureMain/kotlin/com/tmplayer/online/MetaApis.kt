@@ -685,11 +685,21 @@ class TvMazeApi(
         private const val MAX_TVDB = 999_999_999
         private val IMDB_ID = Regex("tt\\d{5,10}")
 
-        private val COUNTRY_TAG = Regex("""^(.*\S)\s*(?:\((?:US|UK|AU|CA|NZ|IN)\)|\b(?:US|UK|AU|CA|NZ|IN))$""")
+        private val PAREN_TAG = Regex("""^(.*\S)\s*\((?:US|UK|AU|CA|NZ|IN)\)$""")
+        private val BARE_TAG = Regex("""^(.*\S)\s+(?:US|UK|AU|CA|NZ|IN)$""")
+        private const val BARE_TAG_MIN_WORDS = 3
 
-        /** "Shameless (US)" and "Shameless US" are "Shameless"; a name that is only a tag stays as it is. */
-        internal fun withoutCountryTag(name: String): String =
-            COUNTRY_TAG.matchEntire(name.trim())?.groupValues?.get(1)?.trim()?.ifBlank { null } ?: name
+        /**
+         * "Shameless (US)" is "Shameless"; a bare tag goes only from a name that keeps three words
+         * ("Skins Original Cast UK"), so "This Is Us", "Shameless US" and "US" stay as they are.
+         */
+        internal fun withoutCountryTag(name: String): String {
+            val text = name.trim()
+            PAREN_TAG.matchEntire(text)?.groupValues?.get(1)?.trim()?.ifBlank { null }?.let { return it }
+            BARE_TAG.matchEntire(text)?.groupValues?.get(1)?.trim()
+                ?.takeIf { head -> head.split(' ').count { it.isNotBlank() } >= BARE_TAG_MIN_WORDS }?.let { return it }
+            return name
+        }
         const val DEFAULT_WAIT_MS = 10_000L
     }
 }
