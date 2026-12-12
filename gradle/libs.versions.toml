@@ -18,7 +18,7 @@ coreSplashscreen = "1.2.0"
 activityCompose = "1.13.0"
 # Held (2026-12-05): the last BOM on Compose 1.12 (ui 1.12.1, material3 1.4.0); 2026.11.01 and on
 # bring Compose 1.13 and material3 1.5, whose AARs declare minSdk 24, and minSdk stays 23 (Android 6).
-composeBom = "2026.09.00"
+composeBom = "2026.12.00"
 tvMaterial = "1.1.0"
 lifecycle = "2.11.1"
 coroutines = "1.11.0"
@@ -44,9 +44,9 @@ leanback = "1.2.0"
 fragment = "1.9.1"
 # The fingerprint or face on the app lock (WP-41): 1.1.0 is the stable line that supports API 23 and Android 6.
 # Held (2026-12-05): 1.4.0, the next stable, declares minSdk 24.
-biometric = "1.1.0"
+biometric = "1.4.0"
 # Held (2026-12-05): 1.3.0 declares minSdk 24.
-datastore = "1.2.1"
+datastore = "1.3.0"
 # Crash reporting, and only when the viewer switches it on. Core alone: the "sentry-android"
 # umbrella pulls in NDK, fragment, Compose and Room integrations, none of which this needs.
 sentry = "8.67.0"
@@ -75,15 +75,15 @@ desugarJdkLibs = "2.1.5"
 # crashed the desktop player; Skiko 0.150 cannot sit under 1.13 either (no SkiaLayer constructor
 # or RenderNode bounds it calls). mediamp 0.6.0 is the first built for 1.13: move to both at once
 # once it is on Maven Central, and MediampSkikoLinkTest (and --self-test) says whether they fit.
-composeMultiplatform = "1.12.2"
+composeMultiplatform = "1.13.0"
 # Held (2026-12-05): 0.5.3 is stable (surface lifecycle fixes #80, #98) but rebuilds the Windows
 # DLLs, so the GPL source archive (scripts/build-mediamp-source.sh, release.yml COVERED) must be
 # re-proven against the MSYS2 packages its build used before a release can carry it.
-mediamp = "0.5.2"
+mediamp = "0.5.3"
 appdirs = "1.5.0"
 # Material3 for Compose Multiplatform 1.12 (maps to Jetpack Material3 1.5 alphas); icons stay on
 # the last published core set, the same handful :app uses.
-cmpMaterial3 = "1.12.0-alpha03"
+cmpMaterial3 = "1.13.0"
 # Desktop OS services (com.tmplayer.desktop.os). dbus-java carries MPRIS and the Linux sleep
 # inhibit; its native unix socket transport needs nothing beyond JDK 16+. JNA is pinned to what
 # Compose, mediamp and FileKit already resolve to, so the classpath carries one copy.
@@ -119,7 +119,7 @@ playAppUpdate = "2.1.0"
 playBilling = "9.1.0"
 playServicesAuthApiPhone = "18.3.1"
 # Held (2026-12-05): 1.9.0 declares minSdk 24.
-mediarouter = "1.8.1"
+mediarouter = "1.9.0"
 
 [libraries]
 junit = { group = "junit", name = "junit", version.ref = "junit" }
@@ -167,8 +167,8 @@ nextlib-media3ext = { group = "io.github.anilbeesetti", name = "nextlib-media3ex
 libvlc-all = { group = "org.videolan.android", name = "libvlc-all", version.ref = "libvlc" }
 # What nextlib-media3ext's POM depends on, for the AAR scripts/build-media3ext.sh builds from source.
 # Held with nextlib (2026-12-05): 0.19.0's POM wants annotation 1.11.0 and errorprone 2.51.0.
-androidx-annotation = { group = "androidx.annotation", name = "annotation", version = "1.10.0" }
-errorprone-annotations = { group = "com.google.errorprone", name = "error_prone_annotations", version = "2.50.0" }
+androidx-annotation = { group = "androidx.annotation", name = "annotation", version = "1.11.0" }
+errorprone-annotations = { group = "com.google.errorprone", name = "error_prone_annotations", version = "2.53.0" }
 androidx-datastore-preferences = { group = "androidx.datastore", name = "datastore-preferences", version.ref = "datastore" }
 # The multiplatform half of DataStore, which is all `:core` needs: no Context, just a path.
 androidx-datastore-preferences-core = { group = "androidx.datastore", name = "datastore-preferences-core", version.ref = "datastore" }
@@ -189,7 +189,7 @@ cmp-material3 = { group = "org.jetbrains.compose.material3", name = "material3",
 # the BOM instead, so that adding `:ui` does not move the Android app's Compose versions.
 cmp-ui = { group = "org.jetbrains.compose.ui", name = "ui", version.ref = "composeMultiplatform" }
 cmp-foundation = { group = "org.jetbrains.compose.foundation", name = "foundation", version.ref = "composeMultiplatform" }
-skiko-awt-runtime-linux-x64 = { group = "org.jetbrains.skiko", name = "skiko-awt-runtime-linux-x64", version = "0.150.2" }
+skiko-awt-runtime-linux-x64 = { group = "org.jetbrains.skiko", name = "skiko-awt-runtime-linux-x64", version = "0.156.1" }
 cmp-runtime = { group = "org.jetbrains.compose.runtime", name = "runtime", version.ref = "composeMultiplatform" }
 # The desktop render tests' ComposeUiTest, named directly now that the plugin's compose.desktop.uiTestJUnit4 shorthand is deprecated.
 cmp-ui-test-junit4 = { group = "org.jetbrains.compose.ui", name = "ui-test-junit4", version.ref = "composeMultiplatform" }
