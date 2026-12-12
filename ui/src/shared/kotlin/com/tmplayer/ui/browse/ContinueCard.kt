@@ -27,6 +27,7 @@ import androidx.compose.ui.unit.dp
 import com.tmplayer.data.LessonSteps
 import com.tmplayer.data.MediaItem
 import com.tmplayer.data.ResumeRecord
+import com.tmplayer.data.EpisodeLabel
 import com.tmplayer.data.SeriesShelf
 import com.tmplayer.data.VideoCorrections
 import com.tmplayer.i18n.Messages
@@ -134,7 +135,7 @@ internal class ContinueWords(val label: String?, val title: String, val isEpisod
         fun of(item: MediaItem, s: Messages): ContinueWords {
             val parsed = SeriesShelf.episodeOf(item)
             val episode = parsed.episode?.let { number ->
-                parsed.season?.let { s.seriesEpisodeShort(it, number) } ?: s.seriesEpisode(number)
+                parsed.season?.let { EpisodeLabel.of(s, it, number, parsed.lastEpisode) } ?: s.seriesEpisode(number)
             }
             if (episode != null) {
                 val name = parsed.title.ifBlank { SeriesShelf.tileTitle(item) }

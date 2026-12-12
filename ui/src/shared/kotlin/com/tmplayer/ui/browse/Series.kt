@@ -127,6 +127,7 @@ import com.tmplayer.data.Series
 import com.tmplayer.data.SeriesEpisode
 import com.tmplayer.data.SeriesProgress
 import com.tmplayer.data.SeriesSeason
+import com.tmplayer.data.EpisodeLabel
 import com.tmplayer.data.SeriesShelf
 import com.tmplayer.data.VideoCopies
 import com.tmplayer.data.WatchPoint
@@ -696,7 +697,7 @@ private fun EpisodeLine(
             // apart otherwise), always: it is also what a screen reader reads first, and a bare cover's big
             // number is the picture's own.
             EpisodeNumberBadge(
-                s.seriesEpisodeShort(episode.season, episode.episode) + episode.partLetter,
+                EpisodeLabel.of(s, episode.season, episode.episode, SeriesShelf.episodeOf(episode.item).lastEpisode, episode.partLetter),
                 Modifier.align(Alignment.TopStart).padding(TileBadgeInset),
             )
             if (upNext && !finished) {
@@ -1714,7 +1715,7 @@ fun SeriesPanel(
             val episodeLabels = remember(listed) {
                 listed.associate { row ->
                     row.key to when (row) {
-                        is EpisodeGuide.Row.Have -> s.seriesEpisodeShort(row.episode.season, row.episode.episode) + row.episode.partLetter
+                        is EpisodeGuide.Row.Have -> EpisodeLabel.of(s, row.episode.season, row.episode.episode, SeriesShelf.episodeOf(row.episode.item).lastEpisode, row.episode.partLetter)
                         is EpisodeGuide.Row.Gap -> s.seriesEpisodeShort(row.episode.season, row.episode.number)
                         is EpisodeGuide.Row.Pack -> packTitle(row.pack, s)
                     }

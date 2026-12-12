@@ -5,6 +5,12 @@ import { continueWords } from './continueWords.ts'
 
 const sample = 'S0 E0'
 
+test('a file of several episodes keeps its range on the line', () => {
+    const range = 'S0 E0 to E0'
+    assert.deepEqual(continueWords('S5 E4 to E6  ·  Panchayat', sample, range), { title: 'Panchayat', line: 'S5 E4 to E6' })
+    assert.deepEqual(continueWords('S5 E4 to E6  ·  ', sample, range), { title: 'S5 E4 to E6  ·  ', line: null })
+})
+
 test('an episode is its show with the code on the line, a split half keeping its letter', () => {
     assert.deepEqual(continueWords('S2 E4  ·  Harbour Notes', sample), { title: 'Harbour Notes', line: 'S2 E4' })
     assert.deepEqual(continueWords('S18 E6b  ·  Die Bergretter', sample), { title: 'Die Bergretter', line: 'S18 E6b' })

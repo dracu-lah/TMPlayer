@@ -3218,6 +3218,7 @@
     "download_season": "Download season",
     "download_unwatched": "Download unwatched",
     "episode": "Episode {number}",
+    "episode_range": "S{season} E{first} to E{last}",
     "episode_short": "S{season} E{episode}",
     "episodes_count": "{count, plural, one {# episode} other {# episodes}}",
     "find_elsewhere": "Find in other chats",
