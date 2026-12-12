@@ -31,7 +31,7 @@ import kotlinx.coroutines.sync.withPermit
  *   viewer's own; TVmaze for shows and their episodes, with no key; AniList for anime, with no
  *   key. A show from TMDB takes its episode from TMDB too, in the UI language; one from TVmaze
  *   from TVmaze. Anime asks AniList first. A detail page with an IMDb id also asks OMDb, with the
- *   viewer's own key or the build's (`OMDB_API_KEY`), for IMDb's, Rotten Tomatoes' and
+ *   viewer's own key or the build's web proxy (`OMDB_PROXY_URL`), for IMDb's, Rotten Tomatoes' and
  *   Metacritic's scores, and Wikidata, with no key, for Rotten Tomatoes' and Metacritic's where
  *   OMDb could not be asked or lacked them; the answer is kept 30 days.
  * - **Safe matching.** Only a title with the same words, or most of them and the same year, is
@@ -54,8 +54,8 @@ class OnlineMetadata(
     private val language: () -> String = { Translator.messages.tag },
     /** The viewer's region, for the age rating: the device's country, else the US. */
     private val region: () -> String = { MetaRules.region() },
-    /** The build's OMDb key for the other sites' scores; blank, with no key of the viewer's own, asks OMDb nothing. */
-    private val omdbKey: String = "",
+    /** The web proxy that asks OMDb for the other sites' scores ([OmdbApi.PROXY_URL]); blank, with no key of the viewer's own, asks OMDb nothing. */
+    private val omdbProxyUrl: String = "",
     /** The build's anime-skip.com client id; blank (the default until the user registers one) asks that site nothing. */
     animeSkipClientId: String = SkipSources.ANIME_SKIP_CLIENT_ID,
     /** How each provider's hosts are doing, shared by the API calls and the pictures ([SourceHealth]). */
@@ -105,7 +105,7 @@ class OnlineMetadata(
     private val anilist = AniListApi(net, RateLimiter(AniListApi.GAP_MS, now, sleep), userAgent)
     private val kitsu = KitsuApi(net, RateLimiter(KitsuApi.GAP_MS, now, sleep), userAgent)
     private val jikan = JikanApi(net, RateLimiter(JikanApi.GAP_MS, now, sleep), userAgent)
-    private val omdb = OmdbApi(net, RateLimiter(OmdbApi.GAP_MS, now, sleep), userAgent)
+    private val omdb = OmdbApi(net, RateLimiter(OmdbApi.GAP_MS, now, sleep), userAgent, omdbProxyUrl)
     private val wikidata = WikidataApi(net, RateLimiter(WikidataApi.GAP_MS, now, sleep), userAgent)
     /**
      * Pictures fetched side by side. They come from the providers' image CDNs, which carry no
@@ -138,7 +138,7 @@ class OnlineMetadata(
     val buildHasKey: Boolean get() = buildKey.isNotBlank()
 
     /** Whether this build carries an OMDb key of its own. */
-    val buildHasOmdbKey: Boolean get() = omdbKey.isNotBlank()
+    val buildHasOmdbKey: Boolean get() = omdbProxyUrl.isNotBlank()
 
     fun setEnabled(value: Boolean) = store.update { it.copy(enabled = value, offByChoice = !value) }
 
@@ -171,12 +171,10 @@ class OnlineMetadata(
         return when {
             own && s.omdbRefusedKey.isNotEmpty() && s.omdbRefusedKey == print(s.omdbKey) -> OmdbState.OwnKeyRefused
             own -> OmdbState.OwnKey
-            omdbKey.isNotBlank() -> OmdbState.AppKey
+            omdbProxyUrl.isNotBlank() -> OmdbState.AppKey
             else -> OmdbState.NoKey
         }
     }
-
-    private fun activeOmdbKey(s: MetaSettings = store.now): String = s.omdbKey.ifBlank { omdbKey }
 
     /** True when OMDb can be asked right now: a key it has not refused, and no pause. */
     private fun omdbUsable(s: MetaSettings = store.now): Boolean =
@@ -1052,8 +1050,8 @@ class OnlineMetadata(
     /** OMDb's scores for [imdb], or null when it did not answer (and why is noted for next time). */
     private suspend fun askOmdb(imdb: String): List<MetaScore>? {
         val s = store.now
-        val key = activeOmdbKey(s)
-        val own = s.omdbKey.isNotBlank()
+        val key = s.omdbKey
+        val own = key.isNotBlank()
         return when (val reply = omdb.scores(key, imdb)) {
             is MetaReply.Ok -> reply.value
             // A refused key of the viewer's own stays off until they change it, as Settings says;

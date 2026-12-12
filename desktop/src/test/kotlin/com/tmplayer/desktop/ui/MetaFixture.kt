@@ -34,7 +34,7 @@ internal object MetaFixture {
             store = store,
             cache = MetadataCache(File(dir, "cache")),
             appVersion = "render",
-            omdbKey = "render-omdb",
+            omdbProxyUrl = "https://web.tmplayer.org/tmdb/omdb",
             http = Canned(refuse = state == "refused", gate = gate),
         )
         OnlineMetadata.current = online
@@ -53,7 +53,7 @@ internal object MetaFixture {
             if (refuse && "themoviedb" in url) return HttpResponse(401, body = """{"status_code":7,"status_message":"Invalid API key","success":false}""".toByteArray())
             if ("api.tvmaze.com" in url) return HttpResponse(404, body = "{}".toByteArray())
             // OMDb's scores for the two titles, made up: a fresh tomato for Bunny, a rotten splat for Harbour Lights.
-            if ("omdbapi.com" in url) {
+            if ("/tmdb/omdb/" in url) {
                 val body = when {
                     "tt1254207" in url -> OMDB_BUNNY
                     "tt9900702" in url -> OMDB_HARBOUR
