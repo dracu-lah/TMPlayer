@@ -38,7 +38,14 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performTouchInput
+import androidx.compose.ui.test.swipeDown
 import androidx.compose.ui.test.swipeUp
+import android.view.View
+import android.view.ViewGroup
+import androidx.core.graphics.Insets
+import androidx.core.view.ViewCompat
+import androidx.core.view.WindowInsetsCompat
+import com.tmplayer.ui.components.LocalBottomChrome
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 
 /**
@@ -229,5 +236,61 @@ class TouchChromeRenderTest {
         rule.mainClock.advanceTimeBy(200)
         rule.onNodeWithTag(BAR_PILL_TAG).assertIsDisplayed()
         assertEquals("not moved, not shrunk", before, rule.onNodeWithTag(BAR_PILL_TAG).fetchSemanticsNode().boundsInRoot)
+        // And a pull back down leaves it where it is too.
+        rule.onNodeWithTag("list").performTouchInput { swipeDown(startY = top + 10f, endY = bottom - 10f) }
+        rule.waitForIdle()
+        rule.mainClock.advanceTimeBy(200)
+        assertEquals("not moved by a pull down", before, rule.onNodeWithTag(BAR_PILL_TAG).fetchSemanticsNode().boundsInRoot)
     }
+
+    /** The window's navigation bar, [dp] tall, handed to the composition as the system would. */
+    private fun navigationBar(dp: Int) {
+        val px = (dp * rule.activity.resources.displayMetrics.density).toInt()
+        val insets = WindowInsetsCompat.Builder()
+            .setInsets(WindowInsetsCompat.Type.navigationBars(), Insets.of(0, 0, 0, px))
+            .setInsetsIgnoringVisibility(WindowInsetsCompat.Type.navigationBars(), Insets.of(0, 0, 0, px))
+            .setVisible(WindowInsetsCompat.Type.navigationBars(), true)
+            .build()
+        fun walk(view: View) {
+            if (view.javaClass.name.contains("AndroidComposeView")) ViewCompat.dispatchApplyWindowInsets(view, insets)
+            if (view is ViewGroup) for (i in 0 until view.childCount) walk(view.getChildAt(i))
+        }
+        walk(rule.activity.window.decorView)
+        rule.waitForIdle()
+    }
+
+    /**
+     * The bar sits [BAR_MARGIN] over the navigation bar whatever its height, and the page keeps
+     * room for both, so its last row clears the bar: a gesture line (24 dp) and three buttons (48 dp).
+     */
+    private fun clearsTheNavigationBar(navigation: Int) {
+        FormFactor.override(false)
+        var room = 0.dp
+        rule.setContent {
+            TMPlayerTheme {
+                TouchNavHost(nav, TouchChrome(), "chats") {
+                    CompositionLocalProvider(LocalTouchPageKey provides "chats") {
+                        TouchPage(TouchPageSpec(current = TouchDestination.Chats))
+                        room = LocalBottomChrome.current
+                        Box(Modifier.fillMaxSize().testTag("page"))
+                    }
+                }
+            }
+        }
+        navigationBar(navigation)
+        val density = rule.activity.resources.displayMetrics.density
+        val window = rule.onNodeWithTag("page").fetchSemanticsNode().boundsInRoot.bottom
+        val pill = rule.onNodeWithTag(BAR_PILL_TAG).fetchSemanticsNode().boundsInRoot
+        assertEquals("the bar's foot", window - (navigation + BAR_MARGIN.value) * density, pill.bottom, 1f)
+        assertEquals("the page's room", navigation.dp + touchShellClearance(withActions = false), room)
+        assertTrue("the room reaches over the bar", window - room.value * density <= pill.top + 0.5f)
+    }
+
+    @Test
+    @Config(sdk = [35], qualifiers = "w360dp-h800dp-xhdpi")
+    fun `over a gesture line the bar and the page's room sit 24 dp up`() = clearsTheNavigationBar(24)
+
+    @Test
+    @Config(sdk = [35], qualifiers = "w360dp-h800dp-xhdpi")
+    fun `over three buttons the bar and the page's room sit 48 dp up`() = clearsTheNavigationBar(48)
 }
