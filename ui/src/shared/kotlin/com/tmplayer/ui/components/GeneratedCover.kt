@@ -16,7 +16,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
@@ -79,15 +79,16 @@ fun GeneratedCover(
     Box(
         modifier
             .background(Brush.linearGradient(listOf(start, end)))
-            .drawBehind {
+            .drawWithCache {
                 // A light falling from the top start corner, over the gradient and under the words.
-                drawRect(
-                    Brush.radialGradient(
-                        listOf(OnArt.copy(alpha = GLOW_ALPHA), Color.Transparent),
-                        center = androidx.compose.ui.geometry.Offset(size.width * 0.15f, size.height * 0.1f),
-                        radius = maxOf(size.width, size.height) * 0.85f,
-                    ),
+                // Made once per size: a new gradient on every frame cost the Mi TV stick a second
+                // of its main thread while the loading screen animated over this cover (F7).
+                val glow = Brush.radialGradient(
+                    listOf(OnArt.copy(alpha = GLOW_ALPHA), Color.Transparent),
+                    center = androidx.compose.ui.geometry.Offset(size.width * 0.15f, size.height * 0.1f),
+                    radius = maxOf(size.width, size.height) * 0.85f,
                 )
+                onDrawBehind { drawRect(glow) }
             },
     ) {
         // A faint play mark in the middle, so the cover reads as a video waiting for its poster

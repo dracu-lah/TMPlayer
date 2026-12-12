@@ -2030,6 +2030,14 @@ class PlayerActivity : FragmentActivity(), TrackPickerHost {
     private val itemScope: CoroutineScope get() = CoroutineScope(lifecycleScope.coroutineContext + itemJob)
 
     /**
+     * Media3's table of language codes, which it builds on first use: the subtitle languages given
+     * to the track selector in [buildPlayer] built it on the main thread, 0.7 s of a first play
+     * on the 1 GB Mi TV stick (F7). Built on another thread while the screen opens, and waited
+     * for before the player is.
+     */
+    private var languageCodes: Job? = null
+
+    /**
      * When picture in picture last ended. Closing the corner window stops the activity a moment
      * later, and that is the viewer saying stop, not "keep the sound going".
      */
@@ -2241,6 +2249,9 @@ class PlayerActivity : FragmentActivity(), TrackPickerHost {
         // The television's subtitle browser asks the storage service for its roots: made off the main
         // thread now, so the picker finds it ready (a slow SD card or a stalled USB drive must not freeze the UI).
         if (FormFactor.isTv(this)) lifecycleScope.launch(Dispatchers.IO) { val _ = runCatching { browseAccess } }
+        languageCodes = lifecycleScope.launch(Dispatchers.Default) {
+            val _ = runCatching { androidx.media3.common.util.Util.normalizeLanguageCode("en") }
+        }
         // An update that installs while this is open (picture in picture, the sound playing on)
         // ends the process: the place is written first (HX5).
         com.tmplayer.data.SelfInstaller.addBeforeInstall(saveBeforeInstall)
@@ -3009,6 +3020,7 @@ class PlayerActivity : FragmentActivity(), TrackPickerHost {
             engineInput = runCatching { readEngineInput() }.getOrNull()
             remedies.memoryLoaded(runCatching { settings.remedyMemoryNow(RemedyFacts.today()) }.getOrDefault(com.tmplayer.data.RemedyMemory.Empty))
             markStart("file and settings decided", STAGE_DECIDED)
+            languageCodes?.join()
             startPlayback(session.client)
         }
     }

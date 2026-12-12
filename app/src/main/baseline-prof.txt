@@ -1,8 +1,8 @@
 # TMPlayer's own start-up and playback path, compiled ahead of time once installed.
 #
-# The libraries (Compose, Media3) bring their own profiles; this one covers the app's code, which
-# otherwise runs interpreted on a sideloaded install until the device compiles it by itself, days
-# later on a TV that is never idle. On the 1 GB Mi TV a compiled install opened Home in 0.8 s
+# Compose brings its own profile; this one covers the app's code, which otherwise runs interpreted
+# on a sideloaded install until the device compiles it by itself, days later on a TV that is never
+# idle. On the 1 GB Mi TV a compiled install opened Home in 0.8 s
 # against 3.5 s, and a D-pad press on a row cost a third of the frames (2026-10-23).
 #
 # Home, its rows and tiles, the shared theme and the pictures behind them.
@@ -17,6 +17,16 @@ HSPLcom/tmplayer/online/**;->**(**)**
 # Opening a video and the controls over it.
 HSPLcom/tmplayer/player/**;->**(**)**
 HSPLcom/tmplayer/ui/player/**;->**(**)**
+# Media3 ships no profile (none in its 1.11 aars), and before the first frame its Matroska reader
+# walks the video's index one or two bytes at a time through the extractor input and the data
+# sources. On the 1 GB Mi TV stick a 2.5 GB MKV's 219 KB index took 13 to 24 s of the first play in
+# a process, still interpreted, and 1.6 s of the second, compiled by then (F7).
+HSPLandroidx/media3/extractor/**;->**(**)**
+HSPLandroidx/media3/datasource/**;->**(**)**
+HSPLandroidx/media3/exoplayer/source/**;->**(**)**
+HSPLandroidx/media3/exoplayer/upstream/**;->**(**)**
+HSPLandroidx/media3/common/util/Util;->**(**)**
+HSPLcom/google/common/math/LongMath;->**(**)**
 # The classes themselves, loaded at start rather than on first touch.
 Lcom/tmplayer/ui/browse/**;
 Lcom/tmplayer/ui/components/**;
