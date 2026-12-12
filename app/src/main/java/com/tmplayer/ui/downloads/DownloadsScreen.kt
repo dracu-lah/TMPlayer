@@ -334,6 +334,8 @@ fun DownloadsScreen(
     // page, and its tabs are the first thing it lands on.
     val onePage = isTouch()
     var freeingUp by remember { mutableStateOf(false) }
+    // One-shot: the first close goes back to Settings; freeing something or a later open stays here.
+    var closeReturns by remember { mutableStateOf(true) }
     // A Free up space run under way, and the line it left: what it freed, and what it had to leave.
     var freeUpBusy by remember { mutableStateOf(false) }
     var freeUpResult by remember { mutableStateOf<String?>(null) }
@@ -759,6 +761,7 @@ fun DownloadsScreen(
         val recentRows = cachedRows
         val strays = split.strays
         freeingUp = false
+        closeReturns = false
         freeUpBusy = true
         freeUpResult = null
         scope.launch {
@@ -1515,7 +1518,10 @@ fun DownloadsScreen(
             onFree = { picks -> freeUp(picks) },
             onDismiss = {
                 freeingUp = false
-                onFreeUpClosed?.invoke()
+                if (closeReturns) {
+                    closeReturns = false
+                    onFreeUpClosed?.invoke()
+                }
             },
             lowStorage = if (short && (!lowStorageOn || lowStorageTurned)) {
                 com.tmplayer.ui.components.LowStorageOffer(
