@@ -1,6 +1,5 @@
 package com.tmplayer.ui.components
 
-import androidx.compose.foundation.background
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import com.tmplayer.ui.theme.collectIsFocusVisibleAsState
 import com.tmplayer.ui.theme.Motion
@@ -161,8 +160,7 @@ fun FloatingRoundButton(
                     .pressScale(interactions)
                     .size(size)
                     .shadow(FloatingChrome.Shadow, CircleShape)
-                    .clip(CircleShape)
-                    .background(fill)
+                    .frosted(fill, CircleShape)
                     .border(floatingBorder(), CircleShape)
                     .focusRing(focused, CircleShape)
                     .clickable(interactionSource = interactions, indication = ripple(), role = Role.Button, onClick = onClick)
@@ -301,8 +299,8 @@ fun StickyActionBar(
             (if (fill) Modifier.fillMaxWidth() else Modifier)
                 .height(height)
                 .shadow(FloatingChrome.Shadow, CircleShape)
-                .clip(CircleShape)
-                .background(FloatingTone.menu)
+                // Glass over the page where the page records one ([LocalBackdrop]), as the main bar is.
+                .frosted(FloatingTone.menu, CircleShape)
                 .border(floatingBorder(), CircleShape)
                 // The end buttons sit as far from the pill's round ends as from its top and
                 // bottom, so a pressed or hovered one is concentric with the pill.

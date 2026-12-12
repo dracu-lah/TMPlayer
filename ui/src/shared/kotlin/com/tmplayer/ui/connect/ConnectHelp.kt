@@ -56,6 +56,7 @@ import com.tmplayer.data.Td
 import com.tmplayer.i18n.Messages
 import com.tmplayer.ui.components.TvReach
 import com.tmplayer.ui.components.deviceForm
+import com.tmplayer.ui.components.frosted
 import com.tmplayer.ui.components.tvReachable
 import com.tmplayer.ui.components.rememberLessMotion
 import com.tmplayer.ui.i18n.LocalStrings
@@ -320,8 +321,8 @@ fun OfflineBannerView(retrying: Boolean, onRetry: () -> Unit, onOpenDownloads: (
         modifier
             .tvReachable(TvReach.Edge.Top)
             .widthIn(max = 560.dp)
-            .clip(RoundedCornerShape(20.dp))
-            .background(Tone.surfaceHigh)
+            // Glass over the page where it stands above the phone's bar, as the bar is.
+            .frosted(Tone.surfaceHigh, RoundedCornerShape(20.dp))
             .padding(horizontal = 16.dp, vertical = 8.dp)
             .semantics { liveRegion = LiveRegionMode.Polite },
     ) {
