@@ -1,6 +1,7 @@
 import { createEffect, createSignal, on, onCleanup, Show } from 'solid-js'
 import { Dynamic } from 'solid-js/web'
 import { loadLogo, type Extras } from '../screens/posters'
+import { markable, markPlain, markStep, markText } from './titleMark'
 
 /** How long the name's place is held for a logo still on its way: the apps' LOGO_WAIT_MS. */
 const CEILING_MS = 2_500
@@ -48,7 +49,7 @@ export function TitleLogo(props: { name: string; pending: boolean; extras: Extra
             <Show
                 when={src()}
                 fallback={
-                    <Show when={waiting()} fallback={props.name}>
+                    <Show when={waiting()} fallback={<NameMark name={props.name} />}>
                         <span class="title-logo-skeleton" aria-hidden="true" />
                     </Show>
                 }
@@ -64,6 +65,20 @@ export function TitleLogo(props: { name: string; pending: boolean; extras: Extra
                 />
             </Show>
         </Dynamic>
+    )
+}
+
+/**
+ * The name where there is no logo, set as the apps' TitleMark: Manrope ExtraBold as written, stepped by
+ * length, two lines at most, balanced. A name with nothing to set (emoji alone) stays plain text.
+ */
+function NameMark(props: { name: string }) {
+    return (
+        <Show when={markable(props.name)} fallback={props.name}>
+            <span class="title-mark" dir="auto" data-step={markStep(markText(props.name))} classList={{ plain: markPlain(props.name) }}>
+                {markText(props.name)}
+            </span>
+        </Show>
     )
 }
 

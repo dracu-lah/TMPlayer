@@ -1607,6 +1607,13 @@ html[data-motion="reduce"] .hero-wait, html[data-motion="reduce"] .hero-fill, ht
 .title-logo-slot { display: flex; align-items: flex-end; min-height: var(--logo-h, 96px); }
 .title-logo { display: block; max-width: min(100%, var(--logo-w, 380px)); max-height: var(--logo-h, 96px); object-fit: contain; object-position: left bottom; animation: fade 200ms var(--ease-decelerate); }
 .title-logo-skeleton { display: block; width: min(66%, calc(var(--logo-w, 380px) * .66)); height: calc(var(--logo-h, 96px) * .62); border-radius: 12px; background: var(--surface-high); animation: waiting 1.2s var(--ease) infinite alternate; }
+.title-mark { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; font-family: var(--font-display); font-weight: 800; letter-spacing: -.01em; line-height: 1.15; text-wrap: balance; overflow-wrap: anywhere; }
+.title-mark.plain { letter-spacing: 0; }
+/* Four steps by length, relative to the heading's own size (ui TitleMarkRules). */
+.title-mark[data-step="0"] { font-size: 1.2em; }
+.title-mark[data-step="2"] { font-size: .85em; }
+.title-mark[data-step="3"] { font-size: .72em; }
+:is(.hero-title, .detail-title, .tv-hero-title):has(> .title-mark) { display: block; -webkit-line-clamp: unset; overflow: visible; font-weight: 800; }
 .detail-title { --logo-h: 120px; --logo-w: 380px; }
 .hero-title { --logo-h: 96px; --logo-w: 360px; }
 :root[data-form="desktop"] .detail-title { --logo-h: 150px; --logo-w: 460px; }
