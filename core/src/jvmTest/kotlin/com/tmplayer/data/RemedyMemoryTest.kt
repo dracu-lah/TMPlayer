@@ -80,7 +80,7 @@ class RemedyMemoryTest {
         var memory = RemedyMemory.Empty.crashed(key, day)
         assertEquals(setOf(Remedy.Software), memory.planFor(key, v1).start)
         memory = memory.crashed(key, day)
-        assertEquals(setOf(Remedy.OtherEngine), memory.planFor(key, v1).start)
+        assertEquals(setOf(Remedy.Software, Remedy.OtherEngine), memory.planFor(key, v1).start)
         assertEquals(emptySet(), memory.worked(key, emptyList(), day).planFor(key, v1).start, "a clean play clears them")
     }
 

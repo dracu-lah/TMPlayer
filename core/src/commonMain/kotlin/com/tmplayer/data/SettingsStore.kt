@@ -373,8 +373,9 @@ private val SUGGEST_VLC = booleanPreferencesKey("suggest_vlc")
 private val ENGINE_HISTORY = stringPreferencesKey("engine_history")
 // What the remedy ladder learned per class of video on this device (RL6, [RemedyMemory]): its decoders, so it stays behind.
 private val REMEDY_MEMORY = stringPreferencesKey("remedy_memory")
-// The player's engine sheet (T9): the pick per video, "Use for all videos on this device", and the
-// videos whose lag offer was dismissed. This device's decoders, so they stay behind.
+// The player's engine choice (T9): the pick per video, the retired "Use for all videos on this
+// device" ([SettingsStore.retireDevicePick]), and the videos whose lag offer was dismissed. This
+// device's decoders, so they stay behind.
 private val ENGINE_PICKS = stringPreferencesKey("engine_picks")
 private val ENGINE_DEVICE_PICK = stringPreferencesKey("engine_device_pick")
 private val LAG_QUIET = stringPreferencesKey("lag_quiet")
@@ -2030,6 +2031,7 @@ class SettingsStore(private val prefs: DataStore<Preferences>) : AllowedChatsSou
         prefs.edit {
             migrateSponsorClock(it)
             retireFirstRunSteps(it)
+            retireDevicePick(it)
             if ((it[SUPPORT_FIRST_SEEN] ?: 0L) <= 0L) it[SUPPORT_FIRST_SEEN] = now
         }
     }
@@ -2703,19 +2705,7 @@ class SettingsStore(private val prefs: DataStore<Preferences>) : AllowedChatsSou
     suspend fun enginePickNow(chatId: Long, messageId: Long): com.tmplayer.player.EnginePick? =
         com.tmplayer.player.EnginePicks.decode(prefs.data.first()[ENGINE_PICKS]).pickFor(ProgressKeys.of(chatId, messageId))
 
-    /** "Use for all videos on this device", or null when it is off. */
-    suspend fun engineDevicePickNow(): com.tmplayer.player.EnginePick? =
-        com.tmplayer.player.EnginePick.from(prefs.data.first()[ENGINE_DEVICE_PICK])
-
-    /** Stores what a press in the engine sheet decided ([com.tmplayer.player.EngineSwitch.store]), in one edit. */
-    suspend fun setEnginePick(chatId: Long, messageId: Long, perVideo: com.tmplayer.player.EnginePick?, device: com.tmplayer.player.EnginePick?) {
-        prefs.edit {
-            it[ENGINE_PICKS] = com.tmplayer.player.EnginePicks.decode(it[ENGINE_PICKS]).with(ProgressKeys.of(chatId, messageId), perVideo).encode()
-            if (device == null) it.remove(ENGINE_DEVICE_PICK) else it[ENGINE_DEVICE_PICK] = device.key
-        }
-    }
-
-    /** This video's pick alone, the device's left as it is (the desktop's chip: its device default is Settings' software decoding). */
+    /** This video's pick (the engine popover's on Android, the chip's on the desktop), null for Auto; the device's default is Settings'. */
     suspend fun setVideoEnginePick(chatId: Long, messageId: Long, pick: com.tmplayer.player.EnginePick?) {
         prefs.edit {
             it[ENGINE_PICKS] = com.tmplayer.player.EnginePicks.decode(it[ENGINE_PICKS]).with(ProgressKeys.of(chatId, messageId), pick).encode()
@@ -3491,6 +3481,23 @@ class SettingsStore(private val prefs: DataStore<Preferences>) : AllowedChatsSou
     private fun retireFirstRunSteps(prefs: MutablePreferences) {
         prefs.remove(LEGACY_ONBOARDING_STEPS)
         prefs.remove(LEGACY_ENGINE_STEP_SEEN)
+    }
+
+    /**
+     * The engine sheet's "Use for all videos on this device" is gone (2026-12-12): the player's
+     * popover is per video, and the device's default is Settings' Video decoder. A stored device
+     * pick moves there once, on launch: HW and SW become the decoder setting (the pick won over it
+     * before, so it wins here too), VLC becomes the Settings engine choice it acted as (Auto in a
+     * build without VLC), and the system player and mpv become Auto. Inside an edit.
+     */
+    internal fun retireDevicePick(prefs: MutablePreferences) {
+        when (com.tmplayer.player.EnginePick.from(prefs[ENGINE_DEVICE_PICK])) {
+            com.tmplayer.player.EnginePick.Hardware -> prefs[VIDEO_DECODER] = VideoDecoder.Hardware.name
+            com.tmplayer.player.EnginePick.Software -> prefs[VIDEO_DECODER] = VideoDecoder.Software.name
+            com.tmplayer.player.EnginePick.Vlc -> prefs[PLAYER_ENGINE] = com.tmplayer.player.EngineChoice.Vlc.key
+            com.tmplayer.player.EnginePick.Mpv, com.tmplayer.player.EnginePick.System, null -> Unit
+        }
+        prefs.remove(ENGINE_DEVICE_PICK)
     }
 
     /** The tour, on its own: taken from the offer, or opened from Settings. */
