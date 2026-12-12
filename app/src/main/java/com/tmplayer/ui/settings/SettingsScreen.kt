@@ -1477,22 +1477,25 @@ fun SettingsScreen(
                         onToggle = { scope.launch { settings.setReduceMotion(!reduceMotion) } },
                     )
                 }
-                // The phone's floating bar as glass. Greyed out, saying why, where no blur is drawn:
-                // before Android 12 and on a low-end device. A television has no floating bar.
+                // The phone's floating bar, and a chat page's buttons, as glass. Greyed out, saying
+                // why, where no blur is drawn: before Android 12, on a low-end device, and under high
+                // contrast. Kept on a wide window too, where the bar is a rail: the chat page's
+                // buttons still float over its grid there. A television has no floating chrome.
                 if (touch) {
                     item(key = "blur") {
-                        val drawable = com.tmplayer.ui.theme.Frost.supported && !com.tmplayer.ui.theme.Motion.lowEnd
+                        val off = when {
+                            !com.tmplayer.ui.theme.Frost.supported -> s.settingsBlurUnavailable
+                            com.tmplayer.ui.theme.Motion.lowEnd -> s.settingsBlurLowEnd
+                            com.tmplayer.ui.theme.Frost.highContrast -> s.settingsBlurContrast
+                            else -> null
+                        }
                         ToggleRow(
                             title = s.settingsBlur,
-                            subtitle = when {
-                                !com.tmplayer.ui.theme.Frost.supported -> s.settingsBlurUnavailable
-                                com.tmplayer.ui.theme.Motion.lowEnd -> s.settingsBlurLowEnd
-                                else -> s.settingsBlurDetail
-                            },
+                            subtitle = off ?: s.settingsBlurDetail,
                             // Layers: the bar over the page, not the eye High contrast wears.
                             icon = TmIcons.Layers,
-                            checked = blur && drawable,
-                            enabled = drawable,
+                            checked = blur && off == null,
+                            enabled = off == null,
                             onToggle = { scope.launch { settings.setBlur(!blur) } },
                         )
                     }

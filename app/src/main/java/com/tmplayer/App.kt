@@ -183,6 +183,11 @@ class App : Application() {
             launch { store.lighterPictures.collect { Thumbnails.light = it } }
             launch { store.reduceMotion.collect { com.tmplayer.ui.theme.Motion.reduced = it } }
             launch { store.blur.collect { com.tmplayer.ui.theme.Frost.wanted = it } }
+            // No glass under high contrast, the app's switch or the system's.
+            launch {
+                kotlinx.coroutines.flow.combine(store.highContrast, com.tmplayer.ui.theme.systemHighContrast(this@App)) { app, system -> app || system }
+                    .collect { com.tmplayer.ui.theme.Frost.highContrast = it }
+            }
             // "Vibrate on tap" covers the app's toggles as well as the player's.
             launch { store.touchPrefs.collect { com.tmplayer.ui.components.Micro.haptics = it.haptics } }
         }
