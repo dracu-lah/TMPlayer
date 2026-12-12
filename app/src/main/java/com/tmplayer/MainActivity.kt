@@ -2621,6 +2621,11 @@ private fun Root() {
                         onBack = leaveDownloads,
                         openFreeUp = downloadsFreeUp > 0,
                         askedForRoom = downloadsFreeUp > 0 && downloadsAskedForRoom,
+                        onFreeUpClosed = if (downloadsFreeUp > 0 && !downloadsAskedForRoom && downloadsCameFrom is Screen.Settings) {
+                            { screen = Screen.Settings }
+                        } else {
+                            null
+                        },
                         // An empty Downloads page: to the chats, where Download is.
                         onBrowse = {
                             pickedTabKey = BrowseSection.encode(BrowseSection.of(BrowseTab.Chats))

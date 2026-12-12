@@ -246,6 +246,11 @@ fun DownloadsScreen(
      * review leads with Low storage mode while it is off. False when Settings asked for the review.
      */
     askedForRoom: Boolean = openFreeUp,
+    /**
+     * Settings' Storage opened the review on this page: closing it without freeing anything goes
+     * back there, not to a Downloads page nobody asked for. Null when the review is this page's own.
+     */
+    onFreeUpClosed: (() -> Unit)? = null,
     /** The way on from an empty page: the chats, where every video has its Download. */
     onBrowse: (() -> Unit)? = null,
     /** Beside it: Home, where a show's page has Download season. */
@@ -1508,7 +1513,10 @@ fun DownloadsScreen(
         FreeUpReviewDialog(
             sections = reviewSections,
             onFree = { picks -> freeUp(picks) },
-            onDismiss = { freeingUp = false },
+            onDismiss = {
+                freeingUp = false
+                onFreeUpClosed?.invoke()
+            },
             lowStorage = if (short && (!lowStorageOn || lowStorageTurned)) {
                 com.tmplayer.ui.components.LowStorageOffer(
                     windowBytes = com.tmplayer.player.LowStorageWindow.WINDOW_BYTES,
