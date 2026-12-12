@@ -1,5 +1,6 @@
 <!--
-  A player control's seat: nothing at rest, a solid white circle under D-pad focus, and a bounded
+  A player control's seat: nothing at rest but a soft radial dark halo with no edge (the icon's
+  shadow), a solid white circle under D-pad focus, and a bounded
   ripple for a thumb. The white circle is the whole of the focus treatment, the way every
   television streaming app does it: no border, no zoom, the button itself lights up.
 -->
@@ -19,7 +20,12 @@
             </item>
             <item>
                 <shape android:shape="oval">
-                    <solid android:color="#00000000" />
+                    <gradient
+                        android:type="radial"
+                        android:gradientRadius="50%"
+                        android:startColor="#4D000000"
+                        android:centerColor="#26000000"
+                        android:endColor="#00000000" />
                 </shape>
             </item>
         </selector>

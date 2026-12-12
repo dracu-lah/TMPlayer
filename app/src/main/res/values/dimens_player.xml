@@ -44,6 +44,8 @@
       with the D-pad and keeps the slimmer figure its focus pill was drawn around.
     -->
     <dimen name="player_timebar_touch">48dp</dimen>
+    <!-- The scrub bar's track thickness (Material 3 Expressive slider, 16dp); the television's is slimmer (values-television). -->
+    <dimen name="player_timebar_height">16dp</dimen>
     <!-- Space over the scrub bar. A phone's 48dp touch strip already carries its own air. -->
     <dimen name="player_timebar_gap">0dp</dimen>
     <!--

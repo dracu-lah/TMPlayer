@@ -82,7 +82,10 @@
         android:layout_gravity="top|end"
         android:layout_marginEnd="@dimen/player_safe_h"
         android:layout_marginTop="@dimen/player_clock_top"
-        android:background="@drawable/bg_control_pill"
+        android:background="@drawable/bg_control_text"
+        android:shadowColor="#B3000000"
+        android:shadowDy="1"
+        android:shadowRadius="4"
         android:clickable="true"
         android:focusable="true"
         android:fontFamily="sans-serif-medium"
@@ -105,7 +108,7 @@
         android:id="@+id/controls_tint"
         android:layout_width="match_parent"
         android:layout_height="match_parent"
-        android:background="#40000000"
+        android:background="#59000000"
         android:visibility="gone" />
 
     <!-- Phone only. Padded by the status bar and cutout insets from code. -->
@@ -195,7 +198,10 @@
             android:layout_height="36dp"
             android:layout_marginStart="4dp"
             android:layout_marginEnd="4dp"
-            android:background="@drawable/bg_control_pill"
+            android:background="@drawable/bg_control_text"
+            android:shadowColor="#B3000000"
+            android:shadowDy="1"
+            android:shadowRadius="4"
             android:clickable="true"
             android:focusable="true"
             android:fontFamily="sans-serif-medium"
@@ -232,8 +238,8 @@
       always says what the video is doing.
 
       The episode steps carry the code of the episode they lead to under them ("S01E05"), so the
-      button says where it goes before it is pressed, on a tonal pill (bg_player_caption) so the
-      code reads on any frame. A spacer of the caption's height above each keeps the buttons level
+      button says where it goes before it is pressed, as bare text with a soft shadow, over the
+      stronger scrims, so the code reads on any frame. A spacer of the caption's height above each keeps the buttons level
       with the play disc.
 
       Every button here sits on the same tonal disc (bg_center_button): the four steps at 56dp,
@@ -277,7 +283,9 @@
                 android:layout_width="wrap_content"
                 android:layout_height="@dimen/player_episode_caption"
                 android:layout_marginTop="@dimen/player_episode_caption_gap"
-                android:background="@drawable/bg_player_caption"
+                android:shadowColor="#B3000000"
+                android:shadowDy="1"
+                android:shadowRadius="4"
                 android:ellipsize="end"
                 android:fontFamily="sans-serif-medium"
                 android:gravity="center"
@@ -405,7 +413,9 @@
                 android:layout_width="wrap_content"
                 android:layout_height="@dimen/player_episode_caption"
                 android:layout_marginTop="@dimen/player_episode_caption_gap"
-                android:background="@drawable/bg_player_caption"
+                android:shadowColor="#B3000000"
+                android:shadowDy="1"
+                android:shadowRadius="4"
                 android:ellipsize="end"
                 android:fontFamily="sans-serif-medium"
                 android:gravity="center"
@@ -495,11 +505,11 @@
             android:focusable="true"
             android:nextFocusDown="@+id/control_play_pause"
             app:ad_marker_color="#FFFFC107"
-            app:bar_height="4dp"
+            app:bar_height="@dimen/player_timebar_height"
             app:buffered_color="#592AABEE"
             app:played_color="@color/accent"
             app:scrubber_color="@color/accent"
-            app:scrubber_dragged_size="18dp"
+            app:scrubber_dragged_size="12dp"
             app:scrubber_enabled_size="12dp"
             app:touch_target_height="@dimen/player_timebar_touch"
             app:unplayed_color="#4DFFFFFF" />
@@ -526,16 +536,12 @@
                 android:overScrollMode="never"
                 android:scrollbars="none">
 
-                <!-- The round buttons share one seat (bg_controls_pill): a dark pill with a
-                     faint edge, so the group reads as one control over any frame. Focus still
-                     fills the focused button white inside it, 4dp clear of the edge on every
-                     side (the first button's own 4dp start margin is its inset at the start),
-                     so the white circle sits concentric in the pill's round end. -->
+                <!-- The round buttons are bare icons: no card behind the group. Focus fills the
+                     focused button with a white circle (bg_control_button). -->
                 <LinearLayout
                     android:id="@+id/controls_buttons"
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
-                    android:background="@drawable/bg_controls_pill"
                     android:gravity="center_vertical"
                     android:orientation="horizontal"
                     android:paddingStart="0dp"
@@ -838,7 +844,10 @@
                 android:layout_height="wrap_content"
                 android:minHeight="48dp"
                 android:layout_marginStart="8dp"
-                android:background="@drawable/bg_control_pill"
+                android:background="@drawable/bg_control_text"
+                android:shadowColor="#B3000000"
+                android:shadowDy="1"
+                android:shadowRadius="4"
                 android:clickable="true"
                 android:drawableStart="@drawable/ic_copies"
                 android:drawablePadding="8dp"
@@ -864,7 +873,10 @@
                 android:layout_height="wrap_content"
                 android:minHeight="48dp"
                 android:layout_marginStart="8dp"
-                android:background="@drawable/bg_control_pill"
+                android:background="@drawable/bg_control_text"
+                android:shadowColor="#B3000000"
+                android:shadowDy="1"
+                android:shadowRadius="4"
                 android:clickable="true"
                 android:drawableStart="@drawable/ic_episodes"
                 android:drawablePadding="8dp"
