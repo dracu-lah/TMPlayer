@@ -13,6 +13,7 @@ import android.os.Looper
 import android.provider.Settings
 import android.widget.Toast
 import androidx.core.content.ContextCompat
+import com.tmplayer.i18n.L
 
 /**
  * Android 13's question about notifications, and the way back after a no (WP-38).
@@ -113,7 +114,14 @@ object NotificationAsk {
             app.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
             details.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
         }
-        val _ = runCatching { context.startActivity(app) }.recoverCatching { context.startActivity(details) }
+        // Some TV builds have neither page: say why nothing opened rather than do nothing.
+        runCatching { context.startActivity(app) }
+            .recoverCatching { context.startActivity(details) }
+            .onFailure {
+                runCatching {
+                    Toast.makeText(context.applicationContext, L.notifyBlocked, Toast.LENGTH_LONG).show()
+                }
+            }
     }
 
     private fun Context.findActivity(): Activity? {
