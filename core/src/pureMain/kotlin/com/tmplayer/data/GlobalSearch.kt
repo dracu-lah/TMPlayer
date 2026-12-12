@@ -410,12 +410,54 @@ object GlobalSearch {
         identity: SearchIdentity = SearchIdentity.Default,
     ): List<ResultGroup> {
         if (page.isEmpty()) return existing
-        val seen = existing.flatMapTo(HashSet()) { group -> group.copies.map { it.id } }
+        // A joined video's pieces count as seen too: a later page that brings one again adds nothing.
+        val seen = HashSet<String>()
+        existing.forEach { group -> group.copies.forEach { copy -> seen += copy.id; copy.pieces.forEach { seen += it.id } } }
         val fresh = page.filter { seen.add(it.id) }
         if (fresh.isEmpty()) return existing
 
-        class Building(val key: String, val copies: MutableList<MediaItem>, val show: String?, val extra: Boolean, val old: ResultGroup?)
+        class Building(val key: String, val copies: MutableList<MediaItem>, val show: String?, val extra: Boolean, val old: ResultGroup?) {
+            var changed = false
+        }
         val building = existing.map { Building(it.key, it.copies.toMutableList(), it.show, it.extra, it) }.toMutableList()
+
+        // A video cut into pieces to get past Telegram's limit ([SplitPieces]) is one result: its
+        // pieces, from this page, an earlier one or the device's own lists, fold into the joined
+        // video, which plays from its first piece. A card led by a lone piece opened that piece
+        // alone, mid-video (device pass 2026-12-12). A set [SplitPieces.join] leaves as it is
+        // (names that could be ordinary files, not cut alike) stays as its files.
+        fun setKey(item: MediaItem): Pair<Long, String>? = item.splitPiece?.let { item.chatId to it.key }
+        val freshSets = fresh.filter { setKey(it) != null }.groupBy { setKey(it)!! }
+        val placing = if (freshSets.isEmpty()) fresh else {
+            val held = HashMap<Pair<Long, String>, MutableList<Pair<Building, MediaItem>>>()
+            for (group in building) for (copy in group.copies) {
+                val set = setKey(copy) ?: continue
+                if (set in freshSets) held.getOrPut(set) { mutableListOf() } += group to copy
+            }
+            val taken = HashSet<String>()
+            val joinedNow = ArrayList<MediaItem>()
+            for ((set, items) in freshSets) {
+                val there = held[set].orEmpty()
+                // A video already joined (the device's own lists) with nothing new to it stays as it is.
+                if (there.isEmpty() && items.size == 1 && items[0].isJoined) continue
+                val loose = (there.map { it.second } + items).flatMap { it.pieces.ifEmpty { listOf(it) } }.distinctBy { it.id }
+                val joined = SplitPieces.join(loose).singleOrNull()?.takeIf { it.isJoined } ?: continue
+                items.forEach { taken += it.id }
+                if (there.isEmpty()) {
+                    joinedNow += joined
+                    continue
+                }
+                // The set's first card on screen takes the joined video, so it does not move; any
+                // other card that held one of its pieces gives it up.
+                val (home, first) = there.first()
+                home.copies[home.copies.indexOfFirst { it === first }] = joined
+                home.changed = true
+                there.drop(1).forEach { (group, copy) -> group.copies.removeAll { it === copy }; group.changed = true }
+            }
+            building.removeAll { it.copies.isEmpty() }
+            fresh.filter { it.id !in taken } + joinedNow
+        }
+
         val byKey = building.associateByTo(HashMap()) { it.key }
         val buckets = HashMap<String, MutableList<Building>>()
         // One film or show by its online match, and one film by its name and year ([SameTitle]):
@@ -446,7 +488,7 @@ object GlobalSearch {
         }
 
         // Episodes first, so a season pack or a file matched to the show finds the show's card.
-        val (episodes, others) = fresh.partition { !identity.isExtra(it) && showOf(it) != null }
+        val (episodes, others) = placing.partition { !identity.isExtra(it) && showOf(it) != null }
         for (item in episodes + others) {
             val extra = identity.isExtra(item)
             val show = if (extra) null else showOf(item)
@@ -496,7 +538,7 @@ object GlobalSearch {
 
         val built = building.map { group ->
             val old = group.old
-            if (old != null && group.copies.size == old.copies.size) old else ResultGroup(group.key, identity.copyOrder(group.copies), group.show, group.extra)
+            if (old != null && !group.changed && group.copies.size == old.copies.size) old else ResultGroup(group.key, identity.copyOrder(group.copies), group.show, group.extra)
         }
         val kept = built.filterIndexed { index, _ -> building[index].old != null }
         val appended = built.filterIndexed { index, _ -> building[index].old == null }

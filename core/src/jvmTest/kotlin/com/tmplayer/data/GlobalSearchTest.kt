@@ -134,6 +134,62 @@ class GlobalSearchTest {
         assertEquals(2, again.single().copies.size)
     }
 
+    // ---- videos cut into pieces -------------------------------------------------------------
+
+    private val zip = "Silver.Harbour.2007.1080p.zip"
+
+    private fun piece(messageId: Long, number: Int, size: Long = 1 * SizeFilter.GB, name: String = "$zip.00$number", chatId: Long = 1) =
+        video(chatId, messageId, name, size = size, duration = 0)
+
+    @Test
+    fun `the pieces of a cut video, found out of order, are one card that opens the joined video`() {
+        // Device pass 2026-12-12: the card led with ".zip.004", which played from the middle.
+        val page = listOf(piece(14, 4, size = 200 * SizeFilter.MB), piece(12, 2), piece(11, 1), piece(13, 3))
+        val groups = GlobalSearch.merge(emptyList(), page, q("silver harbour"))
+        val lead = groups.single().copies.single()
+        assertTrue(lead.isJoined)
+        assertEquals(11L, lead.messageId)
+        assertEquals(listOf(11L, 12L, 13L, 14L), lead.pieces.map { it.messageId })
+        assertEquals(3 * SizeFilter.GB + 200 * SizeFilter.MB, lead.sizeBytes)
+        assertEquals(1, groups.single().fileCount)
+    }
+
+    @Test
+    fun `pieces spread over pages fold into the card already on screen, a piece found again adds nothing`() {
+        val first = GlobalSearch.merge(emptyList(), listOf(piece(14, 4, size = 200 * SizeFilter.MB), piece(13, 3)), q("silver harbour"))
+        val key = first.single().key
+        val next = GlobalSearch.merge(first, listOf(video(2, 50, "Silver.Harbour.2007.720p.mkv", duration = 0), piece(12, 2), piece(11, 1)), q("silver harbour"))
+        val joined = next.flatMap { it.copies }.single { it.isJoined }
+        assertEquals(11L, joined.messageId)
+        assertEquals(listOf(1, 2, 3, 4), joined.pieces.map { it.splitPiece?.number })
+        assertEquals(key, next.first { joined in it.copies }.key)
+        assertTrue(next.flatMap { it.copies }.none { it.splitPiece != null && !it.isJoined })
+        // The same pieces from the device's own lists, or a later page, change nothing.
+        assertEquals(next, GlobalSearch.merge(next, listOf(piece(13, 3), piece(11, 1)), q("silver harbour")))
+    }
+
+    @Test
+    fun `a set whose names could be ordinary files stays as its files unless its sizes say it was cut`() {
+        val name = "Silver.Harbour.2007"
+        // "Name.001" to "Name.003" in sizes no splitter cuts: three files, none joined.
+        val unsure = listOf(piece(21, 1, size = 900 * SizeFilter.MB, name = "$name.001"), piece(22, 2, size = 400 * SizeFilter.MB, name = "$name.002"), piece(23, 3, size = 900 * SizeFilter.MB, name = "$name.003"))
+        val apart = GlobalSearch.merge(emptyList(), unsure, q("silver harbour")).flatMap { it.copies }
+        assertEquals(setOf(21L, 22L, 23L), apart.map { it.messageId }.toSet())
+        assertTrue(apart.none { it.isJoined })
+        // Cut alike, over two pages, they are one video.
+        val first = GlobalSearch.merge(emptyList(), listOf(piece(32, 2, name = "$name.002")), q("silver harbour"))
+        val joined = GlobalSearch.merge(first, listOf(piece(31, 1, name = "$name.001")), q("silver harbour")).flatMap { it.copies }.single()
+        assertEquals(listOf(31L, 32L), joined.pieces.map { it.messageId })
+    }
+
+    @Test
+    fun `pieces of one name in two chats are two videos`() {
+        val groups = GlobalSearch.merge(emptyList(), listOf(piece(11, 1), piece(12, 2), piece(11, 1, chatId = 2), piece(12, 2, chatId = 2)), q("silver harbour"))
+        val joined = groups.flatMap { it.copies }
+        assertEquals(2, joined.size)
+        assertTrue(joined.all { it.isJoined && it.pieces.size == 2 && it.pieces.all { p -> p.chatId == it.chatId } })
+    }
+
     // ---- grouping and ranking -------------------------------------------------------------
 
     @Test
