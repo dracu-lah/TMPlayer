@@ -6,7 +6,9 @@ import com.tmplayer.platform.IOException
  * One request to an online provider. [body] is sent as JSON when present. [connectTimeoutMs] is how
  * long to wait for the connection (DNS aside, which the system resolver times), 0 for the
  * transport's own default; metadata asks for less than that ([SourceHealth.API_CONNECT_MS]), so a
- * blocked host costs a tile seconds, not a quarter of a minute.
+ * blocked host costs a tile seconds, not a quarter of a minute. [readTimeoutMs] is how long to wait
+ * for the answer once connected, 0 for the transport's own; the cache route asks for less
+ * ([MetaProxy]), since the API itself is there to ask instead.
  */
 data class HttpRequest(
     val method: String,
@@ -14,6 +16,7 @@ data class HttpRequest(
     val headers: Map<String, String> = emptyMap(),
     val body: String? = null,
     val connectTimeoutMs: Int = 0,
+    val readTimeoutMs: Int = 0,
 )
 
 /** The status, the headers (names in lower case) and the body, read whole. */

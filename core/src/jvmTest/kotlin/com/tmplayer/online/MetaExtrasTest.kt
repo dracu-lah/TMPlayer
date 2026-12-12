@@ -46,6 +46,8 @@ class MetaExtrasTest {
         sleep = { clock += it },
         language = { lang },
         region = { region },
+        // The APIs' own answers here; MetaProxyTest covers the cache in front of them.
+        metaProxy = "",
     )
 
     private val film = MetaInfo(MetaProvider.Tmdb, "10378", MetaKind.Film, "Big Buck Bunny", 2008)
