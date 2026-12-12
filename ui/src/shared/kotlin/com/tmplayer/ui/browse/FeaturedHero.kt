@@ -57,15 +57,16 @@ import com.tmplayer.ui.theme.rememberReducedMotion
  * "Film  ·  2026  ·  Drama, Thriller  ·  2h 02m", or "Series  ·  2024  ·  Crime  ·  3 seasons":
  * the kind, the year (the provider's, else the name's), up to two genres and a film's length or a
  * show's seasons where the provider's [extras] know them. A film with no answer still has its
- * length from Telegram. With [leftSec] (a film being watched, [SeriesWatch.leftSec]) the time left
- * stands in place of the length: "Film  ·  2021  ·  1h 56m left".
+ * length from Telegram. With [leftSec] (a video or a show's episode being watched,
+ * [SeriesWatch.leftSec]) the time left stands in place of the length or seasons:
+ * "Film  ·  2021  ·  1h 56m left".
  */
 fun featuredFactsLine(pick: FeaturedPick, meta: MetaInfo?, extras: MetaExtras?, s: Messages, leftSec: Long? = null): String {
     val series = pick.series
     val item = pick.item
     val year = meta?.year ?: SeriesShelf.episodeOf(item).year
     val genres = extras?.genres?.take(2)?.joinToString(", ")?.ifBlank { null }
-    val length = if (leftSec != null && leftSec > 0 && series == null) {
+    val length = if (leftSec != null && leftSec > 0) {
         s.browseTimeLeft(s.formatter.duration(leftSec))
     } else if (series != null) {
         (extras?.seasons ?: series.seasons.count { it.number > 0 }.takeIf { it > 1 })?.let { s.metadataSeasons(it) }

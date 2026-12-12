@@ -204,12 +204,18 @@ class SeriesWatch(
 
     /**
      * How many seconds are left of the film or episode [pick] stands for, from where the viewer
-     * stopped; null for a show's page (it says its seasons), a video not started or one whose length
-     * is not known. Shown on the Home carousel's page for a video being watched.
+     * stopped (for a show's page, the episode its Play resumes); null for a video not started or one
+     * whose length is not known. Shown on the Home carousel's page for a video being watched.
      */
     fun leftSec(pick: FeaturedPick): Long? {
-        if (pick.series != null) return null
-        val at = point(pick.item) ?: return null
+        val series = pick.series
+        val stopped = if (series != null) {
+            val episode = progress(series).next ?: series.episodes.firstOrNull()
+            episode?.let { pointOf(it) }
+        } else {
+            point(pick.item)
+        }
+        val at = stopped ?: return null
         if (at.positionMs <= 0 || at.durationMs <= 0) return null
         return ((at.durationMs - at.positionMs) / 1000).takeIf { it > 0 }
     }
