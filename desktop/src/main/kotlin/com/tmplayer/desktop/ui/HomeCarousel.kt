@@ -211,7 +211,7 @@ internal fun FeaturedCarousel(
             if (!auto || paused) return@LaunchedEffect
             val left = (1f - progress.value).coerceIn(0f, 1f)
             progress.animateTo(1f, tween((Motion.HeroAdvanceMs * left).toInt(), easing = LinearEasing))
-            pager.animateScrollToPage((settled + 1) % count)
+            pager.animateScrollToPage((settled + 1) % count, animationSpec = Motion.HeroTurn)
         }
         val scope = rememberCoroutineScope()
         // Where the last turn is headed, so a second press before the first has landed goes one
@@ -221,7 +221,7 @@ internal fun FeaturedCarousel(
         val go: (Int) -> Unit = { page ->
             val next = (page + count) % count
             target = next
-            scope.launch { if (still) pager.scrollToPage(next) else pager.animateScrollToPage(next) }
+            scope.launch { if (still) pager.scrollToPage(next) else pager.animateScrollToPage(next, animationSpec = Motion.HeroTurn) }
         }
         val rtl = LocalLayoutDirection.current == LayoutDirection.Rtl
         val steps = remember { SwipeSteps() }

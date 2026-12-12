@@ -8,6 +8,8 @@ import android.graphics.Paint
 import android.graphics.Shader
 import android.os.Looper
 import androidx.activity.ComponentActivity
+import androidx.compose.animation.core.AnimationVector1D
+import androidx.compose.animation.core.VectorConverter
 import androidx.activity.compose.setContent
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
@@ -232,5 +234,32 @@ class FeaturedCarouselRenderTest {
         assertTrue("a row's worth shows under it", window - carousel >= 100.dp)
         // Upright stays as it was.
         assertEquals(featuredHeight(411.dp, 867.dp), (867.dp * 0.7f).coerceAtMost(411.dp * 1.33f))
+    }
+
+    @Test
+    fun `an auto turn is a slide of more than six frames with no overshoot`() {
+        val spec = Motion.HeroTurn.vectorize(Float.VectorConverter)
+        fun at(frame: Int) = spec.getValueFromNanos(frame * 16_666_667L, AnimationVector1D(0f), AnimationVector1D(1f), AnimationVector1D(0f)).value
+        val frames = (0..60).map(::at)
+        assertTrue("took ${frames.indexOfFirst { it >= 0.99f }} frames", frames.indexOfFirst { it >= 0.99f } > 6)
+        assertTrue(frames.max() <= 1.005f)
+    }
+
+    @Test
+    fun `at half a page the art is shifted by minus a fifth of the width, mirrored in rtl, and 0 with motion off`() {
+        assertEquals(-0.2f * 1000f, heroArtShift(0.5f, 1000f, rtl = false, moving = true), 0.001f)
+        assertEquals(0.2f * 1000f, heroArtShift(0.5f, 1000f, rtl = true, moving = true), 0.001f)
+        assertEquals(0f, heroArtShift(0.5f, 1000f, rtl = false, moving = false), 0f)
+        assertEquals(0f, heroArtShift(Float.NaN, 1000f, rtl = false, moving = true), 0f)
+        assertEquals(0f, heroArtShift(0f, 1000f, rtl = false, moving = true), 0f)
+    }
+
+    @Test
+    fun `the words are whole to 70 per cent of the travel, fade over the last 30 per cent and stay whole with motion off`() {
+        assertEquals(1f, heroWordsAlpha(0f, moving = true), 0f)
+        assertEquals(1f, heroWordsAlpha(0.7f, moving = true), 0.0001f)
+        assertEquals(0.5f, heroWordsAlpha(-0.85f, moving = true), 0.0001f)
+        assertEquals(0f, heroWordsAlpha(1f, moving = true), 0f)
+        assertEquals(1f, heroWordsAlpha(0.9f, moving = false), 0f)
     }
 }

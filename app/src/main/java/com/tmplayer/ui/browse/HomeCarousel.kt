@@ -3,6 +3,8 @@ package com.tmplayer.ui.browse
 import androidx.activity.compose.LocalActivity
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.LinearEasing
+import androidx.compose.animation.core.FiniteAnimationSpec
+import androidx.compose.animation.core.snap
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -21,6 +23,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.pager.HorizontalPager
+import androidx.compose.foundation.pager.PagerDefaults
 import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -49,6 +52,9 @@ import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.RectangleShape
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.platform.LocalLayoutDirection
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
 import androidx.compose.ui.input.nestedscroll.NestedScrollSource
 import androidx.compose.ui.input.nestedscroll.nestedScroll
@@ -84,8 +90,10 @@ import com.tmplayer.ui.theme.LocalDarkTheme
 import com.tmplayer.ui.theme.Motion
 import com.tmplayer.ui.theme.Scrims
 import com.tmplayer.ui.theme.Tone
+import com.tmplayer.ui.theme.rememberMotionAllowed
 import com.tmplayer.ui.theme.rememberReducedMotion
 import kotlinx.coroutines.launch
+import kotlin.math.abs
 
 /**
  * The phone's featured carousel at the top of Home: the newest five different films, shows and
@@ -157,6 +165,9 @@ internal fun FeaturedCarousel(
         var held by remember { mutableStateOf(false) }
         val dragged by pager.interactionSource.collectIsDraggedAsState()
         val paused = held || dragged || !active
+        val moving = rememberMotionAllowed()
+        // A turn slides on the hero's spring; with motion off it lands at once.
+        val turn: FiniteAnimationSpec<Float> = if (moving) Motion.HeroTurn else snap()
         val progress = remember { Animatable(0f) }
         var progressPage by remember { mutableIntStateOf(-1) }
         val settled = pager.settledPage
@@ -169,7 +180,7 @@ internal fun FeaturedCarousel(
             if (!auto || paused) return@LaunchedEffect
             val left = (1f - progress.value).coerceIn(0f, 1f)
             progress.animateTo(1f, tween((Motion.HeroAdvanceMs * left).toInt(), easing = LinearEasing))
-            pager.animateScrollToPage((settled + 1) % count)
+            pager.animateScrollToPage((settled + 1) % count, animationSpec = turn)
         }
         Box(
             Modifier
@@ -194,6 +205,7 @@ internal fun FeaturedCarousel(
                 // Every sideways drag that starts on the carousel stays with it: one past the last
                 // page does not carry on into the Home and Chats pager and turn Home over to Chats.
                 modifier = Modifier.fillMaxSize().nestedScroll(KeepSideways),
+                flingBehavior = PagerDefaults.flingBehavior(pager, snapAnimationSpec = turn),
                 // The page up and its neighbours, and no further: only they fetch pictures.
                 beyondViewportPageCount = 1,
                 key = { latest.getOrNull(it)?.key ?: it },
@@ -204,6 +216,8 @@ internal fun FeaturedCarousel(
                     footRoom = if (wide) WIDE_CONTROLS_ROOM else CONTROLS_ROOM,
                     wide = wide,
                     overviewLines = overviewLines,
+                    offset = { (page - pager.currentPage) - pager.currentPageOffsetFraction },
+                    moving = moving,
                 )
             }
             if (wide) {
@@ -241,6 +255,25 @@ internal fun FeaturedCarousel(
     }
 }
 
+/**
+ * How far a page's art sits from where its page does, in px: [Motion.Parallax] of the page's travel
+ * ([offset] in pages, 0 for the page up, 1 one page to the next), against it, so the art trails the
+ * words. Mirrored in a right to left layout. 0 where motion is off.
+ */
+internal fun heroArtShift(offset: Float, widthPx: Float, rtl: Boolean, moving: Boolean): Float {
+    if (!moving || !offset.isFinite()) return 0f
+    val shift = -Motion.Parallax * offset.coerceIn(-1f, 1f) * widthPx
+    return if (rtl) -shift else shift
+}
+
+/** A page's words are whole until 70 per cent of the way to the next page, then fade out over the last 30 per cent, and fade in the same way on arrival. */
+internal fun heroWordsAlpha(offset: Float, moving: Boolean): Float {
+    if (!moving || !offset.isFinite()) return 1f
+    return ((1f - abs(offset)) / HERO_WORDS_FADE).coerceIn(0f, 1f)
+}
+
+private const val HERO_WORDS_FADE = 0.3f
+
 /** The row of dots under Play: a 6 dp mark with room above and below. Before [CONTROLS_ROOM], which reads it. */
 private val DOTS_ROOM: Dp = 22.dp
 
@@ -276,8 +309,11 @@ private fun FeaturedPage(
     footRoom: Dp,
     wide: Boolean,
     overviewLines: Int,
+    offset: () -> Float,
+    moving: Boolean,
 ) {
     val s = LocalStrings.current
+    val rtl = LocalLayoutDirection.current == LayoutDirection.Rtl
     val item = pick.item
     // A video being watched says how long is left; read here, so it is the point the page was drawn at.
     val leftSec = remember(pick, watch) { watch.leftSec(pick) }
@@ -313,7 +349,13 @@ private fun FeaturedPage(
     ) {
         // Upright the picture spans the width and melts into the page at its foot; on its side
         // it stands at the end as on a television, and the words sit on the page.
-        EdgeBackdrop(source, Modifier.fillMaxSize(), overhang = com.tmplayer.ui.components.EDGE_OVERHANG, onPictured = HomeFirstPaint::markReady)
+        // The art moves against the page by [Motion.Parallax]; read in the layer, so a frame of a drag recomposes nothing.
+        EdgeBackdrop(
+            source,
+            Modifier.fillMaxSize().graphicsLayer { translationX = heroArtShift(offset(), size.width, rtl, moving) },
+            overhang = com.tmplayer.ui.components.EDGE_OVERHANG,
+            onPictured = HomeFirstPaint::markReady,
+        )
         // The top darkened under the status bar, light in either theme.
         Box(
             Modifier
@@ -329,6 +371,7 @@ private fun FeaturedPage(
                 Modifier
                     .align(Alignment.BottomStart)
                     .fillMaxWidth(WIDE_WORDS_SHARE)
+                    .graphicsLayer { alpha = heroWordsAlpha(offset(), moving) }
                     .padding(start = start + HERO_START_EXTRA, bottom = footRoom + TEXT_GAP),
                 verticalArrangement = Arrangement.spacedBy(8.dp),
             ) {
@@ -349,6 +392,7 @@ private fun FeaturedPage(
             Modifier
                 .align(Alignment.BottomCenter)
                 .fillMaxWidth()
+                .graphicsLayer { alpha = heroWordsAlpha(offset(), moving) }
                 .padding(start = start, end = end, bottom = footRoom + TEXT_GAP),
             horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.spacedBy(8.dp),
