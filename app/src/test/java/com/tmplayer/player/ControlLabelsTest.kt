@@ -399,7 +399,7 @@ class ControlLabelsTest {
 
     /** Where the arrow's circle is, read from its own ink: the open ring's widest span and its lowest point. */
     private class Ring(val cx: Float, val cy: Float, val outer: Float) {
-        val inner get() = outer * 6f / 8f
+        val inner get() = outer * 8.14f / 9.64f
     }
 
     private fun ring(arrow: Bitmap): Ring {
@@ -416,8 +416,7 @@ class ControlLabelsTest {
         val dx = digits.cx - ring.cx
         val dy = digits.cy - ring.cy
         assertTrue("$what $seconds: figure ${"%.2f".format(dx)} px sideways of the circle's centre (limit ${"%.2f".format(tolerance)})", abs(dx) <= tolerance)
-        // The arrowhead stands in the ring's top, so the figure sits a little LOW of the ring's centre (SkipGlyph),
-        // never above it: between half a dp above and two dp below.
+        // The figure is centred on the ring's centre (SkipGlyph): within half a dp, a little low allowed.
         assertTrue("$what $seconds: figure ${"%.2f".format(dy)} px from the circle's centre vertically (allowed ${-tolerance} to ${4 * tolerance})", dy >= -tolerance && dy <= 4 * tolerance)
         // The figure never touches the arrow: no figure pixel within a pixel of an arrow pixel.
         var touching = 0

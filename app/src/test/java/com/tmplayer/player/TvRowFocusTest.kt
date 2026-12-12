@@ -437,7 +437,7 @@ class TvRowFocusTest {
         val cluster = s.root.findViewById<View>(R.id.controls_cluster)
         assertEquals(24f, cluster.paddingLeft / d, 0.1f)
         assertEquals(24f, cluster.paddingRight / d, 0.1f)
-        assertEquals(12f, cluster.paddingBottom / d, 0.1f)
+        assertEquals(8f, cluster.paddingBottom / d, 0.1f)
         val clock = s.root.findViewById<View>(R.id.controls_clock).layoutParams as FrameLayout.LayoutParams
         assertEquals(24f, clock.marginStart / d, 0.1f)
         assertEquals(16f, clock.topMargin / d, 0.1f)

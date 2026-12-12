@@ -492,11 +492,11 @@ class PlayerControls(
     var thumbnails: ScrubThumbnails? = null
 
     /**
-     * The viewer turned scrub pictures off in Settings. A phone then shows no card (its clock
-     * under the bar already says the time); a television, whose clock sits apart from the bar,
-     * keeps the card's still face with the time on it.
+     * Scrub pictures are off ([com.tmplayer.data.Trickplay.ANDROID_PICTURES_SHOWN], or the viewer's
+     * Settings value when they are back): the scrub, a drag or a held key or a television's scan,
+     * then shows only a small time bubble over the handle, on every device.
      */
-    var previewsOff = !com.tmplayer.data.Trickplay.PICTURES_SHOWN
+    var previewsOff = !com.tmplayer.data.Trickplay.ANDROID_PICTURES_SHOWN
 
     private val scrubCard = ScrubPreviewCard(root as android.view.ViewGroup, isTv, { Translator.messages.formatter.clock(it) }) {
         com.tmplayer.ui.theme.Motion.reduced || !com.tmplayer.ui.theme.systemAnimatorsEnabled(container.context)
@@ -524,7 +524,6 @@ class PlayerControls(
      * once, the picture when a source has one (see [ScrubPreviewCard]).
      */
     fun preview(position: Long, pictures: Boolean = true) {
-        if (previewsOff && !isTv) return
         previewAt = position
         val duration = player()?.duration?.takeIf { it > 0 } ?: 0L
         val label = Translator.messages.formatter.clock(position)
@@ -576,7 +575,8 @@ class PlayerControls(
         val width = scrubCard.widthPx
         val height = scrubCard.heightPx
         val density = parent.resources.displayMetrics.density
-        val gap = 12 * density
+        // The bubble sits close over the handle; the picture card keeps its air.
+        val gap = (if (scrubCard.isBubble) 4 else 12) * density
         // Right to left, the bar fills from the right, and so does the scrub point.
         val fraction = ScrubPreviewRules.fraction(position, duration)
         val along = if (timeBar.layoutDirection == View.LAYOUT_DIRECTION_RTL) 1f - fraction else fraction
@@ -1035,6 +1035,18 @@ class PlayerControls(
         for (word in labelViews.values) {
             word.setTextSize(android.util.TypedValue.COMPLEX_UNIT_PX, px)
             word.visibility = if (show) View.VISIBLE else View.GONE
+        }
+        // Words under the buttons need the slots' own width: the narrow row's overlap (player_row_slot_gap < 0)
+        // gives way while they show, so "Subtitles" and "Sound" never run into each other.
+        val gap = container.resources.getDimensionPixelSize(R.dimen.player_row_slot_gap)
+        if (gap < 0) {
+            for (button in labelViews.keys) {
+                if (button.id == R.id.control_subtitles) continue
+                val slot = slotOf(button)
+                val lp = slot.layoutParams as? ViewGroup.MarginLayoutParams ?: continue
+                lp.marginStart = if (show) 0 else gap
+                slot.layoutParams = lp
+            }
         }
         if (show) hideTip()
     }

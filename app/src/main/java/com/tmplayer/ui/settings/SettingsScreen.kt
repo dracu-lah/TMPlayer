@@ -1675,7 +1675,7 @@ fun SettingsScreen(
                 // television and a device short of memory read no frames of their own, so theirs come
                 // from Telegram's storyboard only, and the row says so. Left out while the pictures
                 // are hidden everywhere (Trickplay.PICTURES_SHOWN).
-                if (com.tmplayer.data.Trickplay.PICTURES_SHOWN) item {
+                if (com.tmplayer.data.Trickplay.ANDROID_PICTURES_SHOWN) item {
                     val decodes = com.tmplayer.data.PreviewFrames.decodes(on = true, tv = remember { com.tmplayer.data.FormFactor.isTv(context) }, memoryAllows = trickplayMemory)
                     ToggleRow(
                         title = s.settingsTrickplay,

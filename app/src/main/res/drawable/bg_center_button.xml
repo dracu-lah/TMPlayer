@@ -1,8 +1,7 @@
 <!--
   The seat of every round button in the phone's centre cluster: previous, back, play or pause,
-  forward, next. One tonal disc for all of them, so none of the five vanishes on a light frame
-  while its neighbour stays, and the play disc differs only in size. A keyboard or D-pad focus
-  rings the disc in white rather than filling it, so the white glyph inside stays as it is; a
+  forward, next. Nothing at rest but a soft radial dark halo with no edge, so the bare white glyph
+  reads on a light frame without a card; a keyboard or D-pad focus rings the glyph in white, and a
   thumb gets a bounded ripple.
 -->
 <ripple xmlns:android="http://schemas.android.com/apk/res/android"
@@ -16,13 +15,18 @@
         <selector>
             <item android:state_focused="true">
                 <shape android:shape="oval">
-                    <solid android:color="@color/player_tonal_button" />
+                    <solid android:color="#00000000" />
                     <stroke android:width="2dp" android:color="#FFFFFFFF" />
                 </shape>
             </item>
             <item>
                 <shape android:shape="oval">
-                    <solid android:color="@color/player_tonal_button" />
+                    <gradient
+                        android:type="radial"
+                        android:gradientRadius="50%"
+                        android:startColor="#59000000"
+                        android:centerColor="#33000000"
+                        android:endColor="#00000000" />
                 </shape>
             </item>
         </selector>

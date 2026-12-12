@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- A phone from 360dp wide has room for 44dp between the row's round buttons. -->
+    <dimen name="player_row_slot_gap">-4dp</dimen>
+</resources>

@@ -13,5 +13,14 @@
     <dimen name="player_seek_size">48dp</dimen>
     <dimen name="player_row_button">48dp</dimen>
     <dimen name="player_timebar_touch">26dp</dimen>
+    <dimen name="player_timebar_height">10dp</dimen>
+    <dimen name="player_timebar_gap">10dp</dimen>
+    <dimen name="player_timebar_gap_bottom">0dp</dimen>
+    <dimen name="player_row_gap">2dp</dimen>
+    <dimen name="player_row_pad_v">4dp</dimen>
+    <dimen name="player_button_inset">0dp</dimen>
     <dimen name="player_times_size">14sp</dimen>
+    <dimen name="player_row_slot_gap">4dp</dimen>
+    <dimen name="player_row_first_gap">4dp</dimen>
+    <dimen name="player_row_pill_gap">8dp</dimen>
 </resources>

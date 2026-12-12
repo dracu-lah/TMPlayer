@@ -106,6 +106,8 @@ relinking note as libVLC, before it ships.
   DataStore: Apache License 2.0: <https://github.com/androidx/androidx>
 - Sentry Android SDK 8.67.0 (crash reports, see the privacy page): MIT:
   <https://github.com/getsentry/sentry-java>
+- Iconsax icons (iconsax-react 0.0.8, the Linear "forward-15-seconds" and "backward-15-seconds" arrows, without
+  their number, as the player's skip buttons): MIT License, Copyright (c) Iconsax: <https://iconsax.io>
 - AndroidX MediaRouter 1.8.1 (casting to a TV): Apache License 2.0:
   <https://github.com/androidx/androidx>
 - Google Play services Cast framework 22.3.1 (casting to a Chromecast or Google TV), in the APKs

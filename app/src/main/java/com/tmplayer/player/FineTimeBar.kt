@@ -1,6 +1,10 @@
 package com.tmplayer.player
 
 import android.content.Context
+import android.graphics.Canvas
+import android.graphics.Paint
+import android.graphics.Path
+import android.graphics.RectF
 import android.os.SystemClock
 import android.util.AttributeSet
 import android.view.KeyEvent
@@ -10,6 +14,7 @@ import com.tmplayer.i18n.L
 import com.tmplayer.i18n.Translator
 import androidx.media3.common.util.UnstableApi
 import androidx.media3.ui.DefaultTimeBar
+import androidx.media3.ui.TimeBar
 
 /**
  * Media3's bar, with YouTube's fine scrubbing under a finger: drag along it as usual, and take the
@@ -28,6 +33,13 @@ import androidx.media3.ui.DefaultTimeBar
  * the last key ([onScrubStop][androidx.media3.ui.TimeBar.OnScrubListener.onScrubStop]), so a held
  * key is never a flood of seeks. The fixed increment set from outside ([setKeyTimeIncrement]) stays
  * what TalkBack's scroll actions move by.
+ *
+ * Drawn in the Material 3 Expressive slider shape (Android 16) rather than Media3's thin line and
+ * dot: a thick rounded active run in the played colour, a lighter inactive run, a gap either side
+ * of a thin vertical handle, a stop dot at the end of the inactive run, the buffered span tinted
+ * inside the inactive run and the chapter and repeat marks over both. Media3 still owns the
+ * geometry (touch, scrubbing, keys), so the drawing is the only thing replaced ([onDraw]). Nothing
+ * animates, so reduce motion needs no branch; the bar is laid out left to right in every language.
  */
 @UnstableApi
 class FineTimeBar @JvmOverloads constructor(
@@ -37,6 +49,184 @@ class FineTimeBar @JvmOverloads constructor(
 ) : DefaultTimeBar(context, attrs, defStyleAttr) {
 
     var onRate: ((Float?) -> Unit)? = null
+
+    private val density = resources.displayMetrics.density
+    private val paint = Paint(Paint.ANTI_ALIAS_FLAG)
+    private val path = Path()
+    private val rect = RectF()
+    private val radii = FloatArray(8)
+    private var barHeightPx = 16 * density
+    private var padPx = 3 * density
+    private var playedColor = 0xFF2AABEE.toInt()
+    private var unplayedColor = 0x4DFFFFFF
+    private var bufferedColor = 0x592AABEE
+    private var handleColor = playedColor
+    private var adColor = 0xFFFFC107.toInt()
+    private var playedAdColor = 0xFF000000.toInt()
+    private var bufferedMs = 0L
+    private var scrubbing = false
+    private var scrubMs = 0L
+    private var markTimes = LongArray(0)
+    private var markPlayed = BooleanArray(0)
+
+    init {
+        val a = context.obtainStyledAttributes(attrs, androidx.media3.ui.R.styleable.DefaultTimeBar, defStyleAttr, 0)
+        try {
+            barHeightPx = a.getDimension(ATTR_BAR_HEIGHT, barHeightPx)
+            val handle = maxOf(
+                a.getDimension(ATTR_ENABLED, 0f), a.getDimension(ATTR_DRAGGED, 0f), a.getDimension(ATTR_DISABLED, 0f),
+            )
+            padPx = (handle + 1f) / 2f
+            playedColor = a.getInt(ATTR_PLAYED, playedColor)
+            handleColor = a.getInt(ATTR_SCRUBBER, playedColor)
+            unplayedColor = a.getInt(ATTR_UNPLAYED, unplayedColor)
+            bufferedColor = a.getInt(ATTR_BUFFERED, bufferedColor)
+            adColor = a.getInt(ATTR_AD, adColor)
+            playedAdColor = a.getInt(ATTR_PLAYEDAd, playedAdColor)
+        } finally {
+            a.recycle()
+        }
+        addListener(object : TimeBar.OnScrubListener {
+            override fun onScrubStart(timeBar: TimeBar, position: Long) {
+                scrubbing = true
+                scrubMs = position
+                invalidate()
+            }
+
+            override fun onScrubMove(timeBar: TimeBar, position: Long) {
+                scrubMs = position
+                invalidate()
+            }
+
+            override fun onScrubStop(timeBar: TimeBar, position: Long, canceled: Boolean) {
+                scrubbing = false
+                invalidate()
+            }
+        })
+    }
+
+    override fun setScrubberColor(color: Int) {
+        handleColor = color
+        super.setScrubberColor(color)
+    }
+
+    override fun setPlayedColor(color: Int) {
+        playedColor = color
+        super.setPlayedColor(color)
+    }
+
+    override fun setUnplayedColor(color: Int) {
+        unplayedColor = color
+        super.setUnplayedColor(color)
+    }
+
+    override fun setBufferedColor(color: Int) {
+        bufferedColor = color
+        super.setBufferedColor(color)
+    }
+
+    override fun setAdMarkerColor(color: Int) {
+        adColor = color
+        super.setAdMarkerColor(color)
+    }
+
+    override fun setPlayedAdMarkerColor(color: Int) {
+        playedAdColor = color
+        super.setPlayedAdMarkerColor(color)
+    }
+
+    override fun setBufferedPosition(bufferedPosition: Long) {
+        bufferedMs = bufferedPosition
+        super.setBufferedPosition(bufferedPosition)
+    }
+
+    override fun setAdGroupTimesMs(adGroupTimesMs: LongArray?, playedAdGroups: BooleanArray?, adGroupCount: Int) {
+        val n = if (adGroupTimesMs == null || playedAdGroups == null) 0 else minOf(adGroupCount, adGroupTimesMs.size, playedAdGroups.size)
+        markTimes = adGroupTimesMs?.copyOf(n) ?: LongArray(0)
+        markPlayed = playedAdGroups?.copyOf(n) ?: BooleanArray(0)
+        super.setAdGroupTimesMs(adGroupTimesMs, playedAdGroups, adGroupCount)
+    }
+
+    override fun onDraw(canvas: Canvas) {
+        val left = paddingLeft + padPx
+        val right = width - paddingRight - padPx
+        if (right <= left) return
+        val h = barHeightPx
+        val mid = height / 2f
+        val top = mid - h / 2f
+        val bottom = mid + h / 2f
+        val duration = durationMs
+        fun fraction(ms: Long) = if (duration > 0) (ms.toFloat() / duration).coerceIn(0f, 1f) else 0f
+        val shownMs = if (scrubbing) scrubMs else positionMs
+        val x = left + (right - left) * fraction(shownMs)
+        val gap = GAP_DP * density
+        val handleW = (if (scrubbing) HANDLE_PRESSED_DP else HANDLE_DP) * density
+        val handleH = minOf(HANDLE_HEIGHT_DP * density, height.toFloat())
+        val outer = h / 2f
+        val inner = INNER_DP * density
+        val enabled = isEnabled
+
+        // Inactive run, with the buffered span tinted inside it.
+        val inactiveLeft = if (enabled) x + handleW / 2f + gap else left
+        if (inactiveLeft < right) {
+            roundedRun(inactiveLeft, top, right, bottom, if (enabled) inner else outer, outer)
+            paint.style = Paint.Style.FILL
+            paint.color = unplayedColor
+            canvas.drawPath(path, paint)
+            val bufferedX = left + (right - left) * fraction(bufferedMs)
+            if (enabled && bufferedX > inactiveLeft) {
+                canvas.save()
+                canvas.clipPath(path)
+                paint.color = bufferedColor
+                canvas.drawRect(inactiveLeft, top, minOf(bufferedX, right), bottom, paint)
+                canvas.restore()
+            }
+            // The stop dot, a little in from the rounded end.
+            val dotX = right - outer
+            if (dotX - DOT_DP * density > inactiveLeft + gap) {
+                paint.color = playedColor
+                canvas.drawCircle(dotX, mid, DOT_DP * density / 2f, paint)
+            }
+        }
+
+        // Active run.
+        val activeRight = if (enabled) x - handleW / 2f - gap else x
+        if (activeRight > left) {
+            roundedRun(left, top, activeRight, bottom, outer, if (enabled) inner else outer)
+            paint.style = Paint.Style.FILL
+            paint.color = if (enabled) playedColor else (playedColor and 0x00FFFFFF) or 0x80000000.toInt()
+            canvas.drawPath(path, paint)
+        }
+
+        // Chapter cuts and repeat marks, over both runs.
+        val markW = MARK_DP * density
+        for (i in markTimes.indices) {
+            val mx = left + (right - left) * fraction(markTimes[i])
+            if (kotlin.math.abs(mx - x) < handleW / 2f + gap) continue
+            paint.color = if (markPlayed[i]) playedAdColor else adColor
+            rect.set(mx - markW / 2f, top, mx + markW / 2f, bottom)
+            canvas.drawRoundRect(rect, markW / 2f, markW / 2f, paint)
+        }
+
+        // The handle.
+        if (enabled) {
+            paint.color = handleColor
+            rect.set(x - handleW / 2f, mid - handleH / 2f, x + handleW / 2f, mid + handleH / 2f)
+            canvas.drawRoundRect(rect, handleW / 2f, handleW / 2f, paint)
+        }
+    }
+
+    /** A run with [startRadius] on its left corners and [endRadius] on its right ones. */
+    private fun roundedRun(l: Float, t: Float, r: Float, b: Float, startRadius: Float, endRadius: Float) {
+        val half = (b - t) / 2f
+        val s = minOf(startRadius, half, (r - l) / 2f)
+        val e = minOf(endRadius, half, (r - l) / 2f)
+        radii[0] = s; radii[1] = s; radii[2] = e; radii[3] = e
+        radii[4] = e; radii[5] = e; radii[6] = s; radii[7] = s
+        path.reset()
+        rect.set(l, t, r, b)
+        path.addRoundRect(rect, radii, Path.Direction.CW)
+    }
 
     private var tracker: FineScrub.Tracker? = null
     private var lastRate: Float? = null
@@ -168,6 +358,25 @@ class FineTimeBar @JvmOverloads constructor(
         lastRate = null
     }
 }
+
+private const val GAP_DP = 6f
+private const val HANDLE_DP = 4f
+private const val HANDLE_PRESSED_DP = 2f
+private const val HANDLE_HEIGHT_DP = 32f
+private const val INNER_DP = 2f
+private const val DOT_DP = 4f
+private const val MARK_DP = 2f
+
+private val ATTR_BAR_HEIGHT = androidx.media3.ui.R.styleable.DefaultTimeBar_bar_height
+private val ATTR_ENABLED = androidx.media3.ui.R.styleable.DefaultTimeBar_scrubber_enabled_size
+private val ATTR_DRAGGED = androidx.media3.ui.R.styleable.DefaultTimeBar_scrubber_dragged_size
+private val ATTR_DISABLED = androidx.media3.ui.R.styleable.DefaultTimeBar_scrubber_disabled_size
+private val ATTR_PLAYED = androidx.media3.ui.R.styleable.DefaultTimeBar_played_color
+private val ATTR_SCRUBBER = androidx.media3.ui.R.styleable.DefaultTimeBar_scrubber_color
+private val ATTR_UNPLAYED = androidx.media3.ui.R.styleable.DefaultTimeBar_unplayed_color
+private val ATTR_BUFFERED = androidx.media3.ui.R.styleable.DefaultTimeBar_buffered_color
+private val ATTR_AD = androidx.media3.ui.R.styleable.DefaultTimeBar_ad_marker_color
+private val ATTR_PLAYEDAd = androidx.media3.ui.R.styleable.DefaultTimeBar_played_ad_marker_color
 
 /** Android's accessibility scroll actions (AccessibilityNodeInfo.ACTION_SCROLL_FORWARD and BACKWARD). */
 private const val ACTION_SCROLL_FORWARD = 4096

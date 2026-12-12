@@ -82,7 +82,10 @@
         android:layout_gravity="top|end"
         android:layout_marginEnd="@dimen/player_safe_h"
         android:layout_marginTop="@dimen/player_clock_top"
-        android:background="@drawable/bg_control_pill"
+        android:background="@drawable/bg_control_text"
+        android:shadowColor="#B3000000"
+        android:shadowDy="1"
+        android:shadowRadius="4"
         android:clickable="true"
         android:focusable="true"
         android:fontFamily="sans-serif-medium"
@@ -105,7 +108,7 @@
         android:id="@+id/controls_tint"
         android:layout_width="match_parent"
         android:layout_height="match_parent"
-        android:background="#40000000"
+        android:background="#59000000"
         android:visibility="gone" />
 
     <!-- Phone only. Padded by the status bar and cutout insets from code. -->
@@ -195,7 +198,10 @@
             android:layout_height="36dp"
             android:layout_marginStart="4dp"
             android:layout_marginEnd="4dp"
-            android:background="@drawable/bg_control_pill"
+            android:background="@drawable/bg_control_text"
+            android:shadowColor="#B3000000"
+            android:shadowDy="1"
+            android:shadowRadius="4"
             android:clickable="true"
             android:focusable="true"
             android:fontFamily="sans-serif-medium"
@@ -232,8 +238,8 @@
       always says what the video is doing.
 
       The episode steps carry the code of the episode they lead to under them ("S01E05"), so the
-      button says where it goes before it is pressed, on a tonal pill (bg_player_caption) so the
-      code reads on any frame. A spacer of the caption's height above each keeps the buttons level
+      button says where it goes before it is pressed, as bare text with a soft shadow, over the
+      stronger scrims, so the code reads on any frame. A spacer of the caption's height above each keeps the buttons level
       with the play disc.
 
       Every button here sits on the same tonal disc (bg_center_button): the four steps at 56dp,
@@ -277,15 +283,15 @@
                 android:layout_width="wrap_content"
                 android:layout_height="@dimen/player_episode_caption"
                 android:layout_marginTop="@dimen/player_episode_caption_gap"
-                android:background="@drawable/bg_player_caption"
+                android:shadowColor="#B3000000"
+                android:shadowDy="1"
+                android:shadowRadius="4"
                 android:ellipsize="end"
                 android:fontFamily="sans-serif-medium"
                 android:gravity="center"
                 android:importantForAccessibility="no"
                 android:maxLines="1"
-                android:maxWidth="64dp"
-                android:paddingStart="8dp"
-                android:paddingEnd="8dp"
+                android:maxWidth="72dp"
                 android:textColor="#F2FFFFFF"
                 android:textSize="12sp"
                 android:visibility="invisible" />
@@ -405,15 +411,15 @@
                 android:layout_width="wrap_content"
                 android:layout_height="@dimen/player_episode_caption"
                 android:layout_marginTop="@dimen/player_episode_caption_gap"
-                android:background="@drawable/bg_player_caption"
+                android:shadowColor="#B3000000"
+                android:shadowDy="1"
+                android:shadowRadius="4"
                 android:ellipsize="end"
                 android:fontFamily="sans-serif-medium"
                 android:gravity="center"
                 android:importantForAccessibility="no"
                 android:maxLines="1"
-                android:maxWidth="64dp"
-                android:paddingStart="8dp"
-                android:paddingEnd="8dp"
+                android:maxWidth="72dp"
                 android:textColor="#F2FFFFFF"
                 android:textSize="12sp"
                 android:visibility="invisible" />
@@ -458,8 +464,9 @@
             android:layoutDirection="ltr"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:layout_marginTop="8dp"
+            android:layout_marginTop="4dp"
             android:orientation="horizontal"
+            android:translationZ="1dp"
             android:visibility="gone">
 
             <TextView
@@ -478,7 +485,7 @@
                 android:background="?android:attr/selectableItemBackground"
                 android:contentDescription="Show the time remaining"
                 android:minWidth="48dp"
-                android:minHeight="48dp"
+                android:minHeight="32dp"
                 android:gravity="center_vertical|end"
                 android:paddingStart="8dp"
                 android:textColor="#B8FFFFFF"
@@ -491,15 +498,16 @@
             android:layout_width="match_parent"
             android:layout_height="@dimen/player_timebar_touch"
             android:layout_marginTop="@dimen/player_timebar_gap"
+            android:layout_marginBottom="@dimen/player_timebar_gap_bottom"
             android:background="@drawable/bg_timebar_focus"
             android:focusable="true"
             android:nextFocusDown="@+id/control_play_pause"
             app:ad_marker_color="#FFFFC107"
-            app:bar_height="4dp"
+            app:bar_height="@dimen/player_timebar_height"
             app:buffered_color="#592AABEE"
             app:played_color="@color/accent"
             app:scrubber_color="@color/accent"
-            app:scrubber_dragged_size="18dp"
+            app:scrubber_dragged_size="12dp"
             app:scrubber_enabled_size="12dp"
             app:touch_target_height="@dimen/player_timebar_touch"
             app:unplayed_color="#4DFFFFFF" />
@@ -508,7 +516,7 @@
             android:layout_width="match_parent"
             android:layoutDirection="ltr"
             android:layout_height="wrap_content"
-            android:layout_marginTop="2dp"
+            android:layout_marginTop="@dimen/player_row_gap"
             android:gravity="center_vertical"
             android:orientation="horizontal">
 
@@ -526,22 +534,18 @@
                 android:overScrollMode="never"
                 android:scrollbars="none">
 
-                <!-- The round buttons share one seat (bg_controls_pill): a dark pill with a
-                     faint edge, so the group reads as one control over any frame. Focus still
-                     fills the focused button white inside it, 4dp clear of the edge on every
-                     side (the first button's own 4dp start margin is its inset at the start),
-                     so the white circle sits concentric in the pill's round end. -->
+                <!-- The round buttons are bare icons: no card behind the group. Focus fills the
+                     focused button with a white circle (bg_control_button). -->
                 <LinearLayout
                     android:id="@+id/controls_buttons"
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
-                    android:background="@drawable/bg_controls_pill"
                     android:gravity="center_vertical"
                     android:orientation="horizontal"
                     android:paddingStart="0dp"
-                    android:paddingTop="4dp"
+                    android:paddingTop="@dimen/player_row_pad_v"
                     android:paddingEnd="4dp"
-                    android:paddingBottom="4dp">
+                    android:paddingBottom="@dimen/player_row_pad_v">
 
                     <!-- One slot per labelled button: the round button, and under it its word, shown for the first
                          sessions only (PlayerControls.setLabelsShown). The slot is what the row shows and hides. -->
@@ -549,7 +553,7 @@
                         android:id="@+id/slot_subtitles"
                         android:layout_width="wrap_content"
                         android:layout_height="wrap_content"
-                        android:layout_marginStart="4dp"
+                        android:layout_marginStart="@dimen/player_row_first_gap"
                         android:gravity="center_horizontal"
                         android:minWidth="@dimen/player_row_button"
                         android:orientation="vertical">
@@ -587,7 +591,7 @@
                         android:id="@+id/slot_audio"
                         android:layout_width="wrap_content"
                         android:layout_height="wrap_content"
-                        android:layout_marginStart="4dp"
+                        android:layout_marginStart="@dimen/player_row_slot_gap"
                         android:gravity="center_horizontal"
                         android:minWidth="@dimen/player_row_button"
                         android:orientation="vertical">
@@ -625,7 +629,7 @@
                         android:id="@+id/slot_speed"
                         android:layout_width="wrap_content"
                         android:layout_height="wrap_content"
-                        android:layout_marginStart="4dp"
+                        android:layout_marginStart="@dimen/player_row_slot_gap"
                         android:gravity="center_horizontal"
                         android:minWidth="@dimen/player_row_button"
                         android:orientation="vertical">
@@ -667,7 +671,7 @@
                         android:id="@+id/slot_shape"
                         android:layout_width="wrap_content"
                         android:layout_height="wrap_content"
-                        android:layout_marginStart="4dp"
+                        android:layout_marginStart="@dimen/player_row_slot_gap"
                         android:gravity="center_horizontal"
                         android:minWidth="@dimen/player_row_button"
                         android:orientation="vertical"
@@ -706,7 +710,7 @@
                         android:id="@+id/slot_rotate"
                         android:layout_width="wrap_content"
                         android:layout_height="wrap_content"
-                        android:layout_marginStart="4dp"
+                        android:layout_marginStart="@dimen/player_row_slot_gap"
                         android:gravity="center_horizontal"
                         android:minWidth="@dimen/player_row_button"
                         android:orientation="vertical"
@@ -745,7 +749,7 @@
                         android:id="@+id/slot_lock"
                         android:layout_width="wrap_content"
                         android:layout_height="wrap_content"
-                        android:layout_marginStart="4dp"
+                        android:layout_marginStart="@dimen/player_row_slot_gap"
                         android:gravity="center_horizontal"
                         android:minWidth="@dimen/player_row_button"
                         android:orientation="vertical"
@@ -837,8 +841,11 @@
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
                 android:minHeight="48dp"
-                android:layout_marginStart="8dp"
-                android:background="@drawable/bg_control_pill"
+                android:layout_marginStart="@dimen/player_row_pill_gap"
+                android:background="@drawable/bg_control_text"
+                android:shadowColor="#B3000000"
+                android:shadowDy="1"
+                android:shadowRadius="4"
                 android:clickable="true"
                 android:drawableStart="@drawable/ic_copies"
                 android:drawablePadding="8dp"
@@ -863,8 +870,11 @@
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
                 android:minHeight="48dp"
-                android:layout_marginStart="8dp"
-                android:background="@drawable/bg_control_pill"
+                android:layout_marginStart="@dimen/player_row_pill_gap"
+                android:background="@drawable/bg_control_text"
+                android:shadowColor="#B3000000"
+                android:shadowDy="1"
+                android:shadowRadius="4"
                 android:clickable="true"
                 android:drawableStart="@drawable/ic_episodes"
                 android:drawablePadding="8dp"

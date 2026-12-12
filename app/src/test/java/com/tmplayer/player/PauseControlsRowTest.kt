@@ -370,6 +370,19 @@ class PauseControlsRowTest {
         assertEquals(null, mark(phoneDisc.rootView))
     }
 
+    @Test
+    fun `with seek pictures off a scrub shows only a small time bubble, on a phone and a television`() {
+        for (tv in listOf(false, true)) {
+            val (controls, _) = row(tv = tv)
+            controls.preview(754_000L)
+            val card = controls.previewCard
+            val density = card.resources.displayMetrics.density
+            assertEquals("the bubble is up (tv=$tv)", View.VISIBLE, card.visibility)
+            assertTrue("a bubble, not the 16:9 card (tv=$tv) ${card.layoutParams.width}x${card.layoutParams.height} density $density", card.layoutParams.height < 60 * density && card.layoutParams.width < 120 * density)
+            assertEquals(com.tmplayer.data.PreviewFace.TimeOnly, controls.previewFace)
+        }
+    }
+
     // ---- the scan option's scrub mode (WP-79) -------------------------------------------------
 
     @Test
