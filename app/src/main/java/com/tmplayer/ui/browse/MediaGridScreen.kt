@@ -3,6 +3,10 @@ package com.tmplayer.ui.browse
 import com.tmplayer.ui.theme.focusScale
 import com.tmplayer.ui.theme.focusEdge
 import com.tmplayer.ui.components.keepTopInSight
+import com.tmplayer.ui.components.BackdropSource
+import com.tmplayer.ui.components.LocalBackdrop
+import com.tmplayer.ui.components.frosted
+import com.tmplayer.ui.components.rememberBackdrop
 import com.tmplayer.ui.components.dropStaleArrowRepeats
 import com.tmplayer.ui.components.tvPillSlot
 import androidx.compose.ui.zIndex
@@ -1723,127 +1727,132 @@ internal fun TouchMediaScaffold(
     // Each button's name under it, as on the main bar, unless the phone is on its side and short of height.
     val caption: (String) -> String? = { if (compact) null else it }
 
-    Box(Modifier.fillMaxSize()) {
-        // No scroll behaviour here: the title is a floating pill, not a TopAppBar, and a behaviour
-        // with no bar to set its limit took every scroll for itself, so the grid never moved.
-        Scaffold(
-            // The grid runs to the foot of the window, under the bar that floats over it, and from
-            // under the floating Back and title at the top, which it starts clear of.
-            contentWindowInsets = WindowInsets.statusBars,
-        ) { padding ->
-            Column(Modifier.fillMaxSize().padding(padding).padding(top = FloatingChrome.Button + 16.dp)) {
-                if (selectionBar == null) topicTabs?.invoke()
-                CompositionLocalProvider(LocalBottomChrome provides room) {
-                    Box(Modifier.fillMaxSize()) { content() }
+    // The grid, recorded for the glass of the chrome floating over it (Back, the title, the bar).
+    val backdrop = rememberBackdrop()
+    CompositionLocalProvider(LocalBackdrop provides backdrop) {
+        Box(Modifier.fillMaxSize()) {
+            // No scroll behaviour here: the title is a floating pill, not a TopAppBar, and a behaviour
+            // with no bar to set its limit took every scroll for itself, so the grid never moved.
+            BackdropSource(backdrop) {
+                Scaffold(
+                    // The grid runs to the foot of the window, under the bar that floats over it, and from
+                    // under the floating Back and title at the top, which it starts clear of.
+                    contentWindowInsets = WindowInsets.statusBars,
+                ) { padding ->
+                    Column(Modifier.fillMaxSize().padding(padding).padding(top = FloatingChrome.Button + 16.dp)) {
+                        if (selectionBar == null) topicTabs?.invoke()
+                        CompositionLocalProvider(LocalBottomChrome provides room) {
+                            Box(Modifier.fillMaxSize()) { content() }
+                        }
+                    }
                 }
             }
-        }
 
-        // The chat's picture and name in a floating pill beside Back: both stay put while the
-        // list scrolls under them, so where you are is always in sight.
-        Row(
-            Modifier
-                .align(Alignment.TopStart)
-                .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Top + WindowInsetsSides.Horizontal))
-                .padding(start = FloatingChrome.Inset + FloatingChrome.Button + 8.dp, top = 10.dp, end = FloatingChrome.Inset)
-                .height(FloatingChrome.Button)
-                .shadow(FloatingChrome.Shadow, CircleShape)
-                .clip(CircleShape)
-                .background(FloatingTone.menu)
-                .border(floatingBorder(), CircleShape)
-                // The name is the way to the chat's info: its picture, username and description.
-                .then(if (onChatInfo != null) Modifier.clickable(onClickLabel = LocalStrings.current.chatsInfoAbout, onClick = onChatInfo) else Modifier)
-                // The 36 dp picture 4 dp clear of the 44 dp pill all round its end.
-                .padding(start = 4.dp, end = 16.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            MediaPreview(
-                miniThumbnail = chatMiniThumbnail,
-                thumbnailFileId = chatPhotoFileId,
-                fallbackLabel = chatTitle,
-                modifier = Modifier.size(36.dp).clip(CircleShape),
-            )
-            Spacer(Modifier.width(10.dp))
-            M3Text(
-                chatTitle,
-                style = M3MaterialTheme.typography.titleSmall,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-                color = Tone.text,
-            )
-        }
-
-        FloatingBackButton(
-            icon = when {
-                selectionBar != null -> TmIcons.Close
-                else -> TmIcons.ArrowBack
-            },
-            label = when {
-                selectionBar != null -> s.gridStopSelecting
-                searching -> s.browseCloseSearch
-                else -> s.gridBackToChats
-            },
-            onClick = {
-                when {
-                    selectionBar != null -> onLeaveSelection()
-                    searching -> closeSearch()
-                    else -> onBack()
-                }
-            },
-            modifier = Modifier.align(Alignment.TopStart),
-        )
-
-        Column(Modifier.align(Alignment.BottomCenter).fillMaxWidth()) {
-            if (recentShown) {
-                // Just over the field, where the thumb already is.
-                TouchRecentSearches(
-                    searches = recentSearches,
-                    onPick = {
-                        onQuery(it)
-                        onSubmit()
-                    },
-                    onClear = onClearRecent,
+            // The chat's picture and name in a floating pill beside Back: both stay put while the
+            // list scrolls under them, so where you are is always in sight.
+            Row(
+                Modifier
+                    .align(Alignment.TopStart)
+                    .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Top + WindowInsetsSides.Horizontal))
+                    .padding(start = FloatingChrome.Inset + FloatingChrome.Button + 8.dp, top = 10.dp, end = FloatingChrome.Inset)
+                    .height(FloatingChrome.Button)
+                    .shadow(FloatingChrome.Shadow, CircleShape)
+                    .frosted(FloatingTone.menu, CircleShape)
+                    .border(floatingBorder(), CircleShape)
+                    // The name is the way to the chat's info: its picture, username and description.
+                    .then(if (onChatInfo != null) Modifier.clickable(onClickLabel = LocalStrings.current.chatsInfoAbout, onClick = onChatInfo) else Modifier)
+                    // The 36 dp picture 4 dp clear of the 44 dp pill all round its end.
+                    .padding(start = 4.dp, end = 16.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                MediaPreview(
+                    miniThumbnail = chatMiniThumbnail,
+                    thumbnailFileId = chatPhotoFileId,
+                    fallbackLabel = chatTitle,
+                    modifier = Modifier.size(36.dp).clip(CircleShape),
+                )
+                Spacer(Modifier.width(10.dp))
+                M3Text(
+                    chatTitle,
+                    style = M3MaterialTheme.typography.titleSmall,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    color = Tone.text,
                 )
             }
-            when {
-                selectionBar != null -> selectionBar()
-                searching -> StickyActionBar(compact = compact, fill = true) {
-                    FloatingBarIcon(TmIcons.ArrowBack, s.browseCloseSearch, closeSearch)
-                    MediaSearchField(
-                        query = query,
-                        // Only the text: the search follows once the typing rests, not per letter.
-                        onQueryChange = onQuery,
-                        onSubmit = onSubmit,
-                        busy = searchBusy,
-                        onVoiceSearch = startVoice,
-                        modifier = Modifier.focusRequester(field),
-                        rowModifier = Modifier.weight(1f),
+
+            FloatingBackButton(
+                icon = when {
+                    selectionBar != null -> TmIcons.Close
+                    else -> TmIcons.ArrowBack
+                },
+                label = when {
+                    selectionBar != null -> s.gridStopSelecting
+                    searching -> s.browseCloseSearch
+                    else -> s.gridBackToChats
+                },
+                onClick = {
+                    when {
+                        selectionBar != null -> onLeaveSelection()
+                        searching -> closeSearch()
+                        else -> onBack()
+                    }
+                },
+                modifier = Modifier.align(Alignment.TopStart),
+            )
+
+            Column(Modifier.align(Alignment.BottomCenter).fillMaxWidth()) {
+                if (recentShown) {
+                    // Just over the field, where the thumb already is.
+                    TouchRecentSearches(
+                        searches = recentSearches,
+                        onPick = {
+                            onQuery(it)
+                            onSubmit()
+                        },
+                        onClear = onClearRecent,
                     )
                 }
-                else -> StickyActionBar(compact = compact, labelled = !compact) {
-                    FloatingBarIcon(
-                        icon = if (isFavorite) TmIcons.Star else TmIcons.StarOutline,
-                        label = if (isFavorite) s.browseRemoveFavourite else s.browseAddFavourite,
-                        onClick = { tick(!isFavorite); onToggleFavorite() },
-                        // Only the filled star is coloured, so the outline sits with the others.
-                        tint = if (isFavorite) Tone.accent else Tone.text,
-                        checked = isFavorite,
-                        // "Favourite", as the desktop and the web app name the same button and the list it fills.
-                        caption = caption(s.browseFavourite),
-                        // The star pops as it fills and dips as it empties.
-                        glyph = { StarIcon(isFavorite, TmIcons.Star, TmIcons.StarOutline, on = Tone.accent, off = Tone.text) },
-                    )
-                    // Search and Sort at the end, Sort last, where the thumb reaches first.
-                    FloatingBarIcon(TmIcons.Search, s.gridSearchThisChat, { searching = true }, caption = caption(s.commonSearch))
-                    onSort?.let {
-                        FloatingBarIcon(
-                            TmIcons.Sort,
-                            if (filtered) s.gridFilterOn else s.gridSort,
-                            it,
-                            modifier = sortAnchor.modifier,
-                            tint = if (filtered) Tone.accent else Tone.text,
-                            caption = caption(s.gridSort),
+                when {
+                    selectionBar != null -> selectionBar()
+                    searching -> StickyActionBar(compact = compact, fill = true) {
+                        FloatingBarIcon(TmIcons.ArrowBack, s.browseCloseSearch, closeSearch)
+                        MediaSearchField(
+                            query = query,
+                            // Only the text: the search follows once the typing rests, not per letter.
+                            onQueryChange = onQuery,
+                            onSubmit = onSubmit,
+                            busy = searchBusy,
+                            onVoiceSearch = startVoice,
+                            modifier = Modifier.focusRequester(field),
+                            rowModifier = Modifier.weight(1f),
                         )
+                    }
+                    else -> StickyActionBar(compact = compact, labelled = !compact) {
+                        FloatingBarIcon(
+                            icon = if (isFavorite) TmIcons.Star else TmIcons.StarOutline,
+                            label = if (isFavorite) s.browseRemoveFavourite else s.browseAddFavourite,
+                            onClick = { tick(!isFavorite); onToggleFavorite() },
+                            // Only the filled star is coloured, so the outline sits with the others.
+                            tint = if (isFavorite) Tone.accent else Tone.text,
+                            checked = isFavorite,
+                            // "Favourite", as the desktop and the web app name the same button and the list it fills.
+                            caption = caption(s.browseFavourite),
+                            // The star pops as it fills and dips as it empties.
+                            glyph = { StarIcon(isFavorite, TmIcons.Star, TmIcons.StarOutline, on = Tone.accent, off = Tone.text) },
+                        )
+                        // Search and Sort at the end, Sort last, where the thumb reaches first.
+                        FloatingBarIcon(TmIcons.Search, s.gridSearchThisChat, { searching = true }, caption = caption(s.commonSearch))
+                        onSort?.let {
+                            FloatingBarIcon(
+                                TmIcons.Sort,
+                                if (filtered) s.gridFilterOn else s.gridSort,
+                                it,
+                                modifier = sortAnchor.modifier,
+                                tint = if (filtered) Tone.accent else Tone.text,
+                                caption = caption(s.gridSort),
+                            )
+                        }
                     }
                 }
             }
@@ -2136,7 +2145,7 @@ private fun TouchRecentSearches(
     Surface(
         shape = RoundedCornerShape(24.dp),
         color = Tone.surfaceHigh,
-        shadowElevation = 6.dp,
+        shadowElevation = com.tmplayer.ui.theme.Floating.Shadow,
         modifier = Modifier.fillMaxWidth().padding(horizontal = TOUCH_EDGE).padding(bottom = 8.dp),
     ) {
     Row(

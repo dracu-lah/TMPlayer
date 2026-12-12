@@ -65,8 +65,6 @@ import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableFloatStateOf
-import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -86,9 +84,6 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.graphics.vector.ImageVector
-import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
-import androidx.compose.ui.input.nestedscroll.NestedScrollSource
-import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalDensity
@@ -116,7 +111,11 @@ import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.tmplayer.data.Account
 import com.tmplayer.ui.components.FloatingChrome
+import com.tmplayer.ui.components.BackdropSource
+import com.tmplayer.ui.components.LocalBackdrop
 import com.tmplayer.ui.components.LocalBottomChrome
+import com.tmplayer.ui.components.frosted
+import com.tmplayer.ui.components.rememberBackdrop
 import com.tmplayer.ui.components.toastFloor
 import androidx.compose.ui.platform.testTag
 import com.tmplayer.ui.components.captionStyle
@@ -293,8 +292,6 @@ internal class TouchChrome {
 
     /** A bar button pressed again on its own page, for that page to go back to its top ([ScrollToTopOnReselect]). */
     internal val reselected = MutableSharedFlow<TouchDestination>(extraBufferCapacity = 1)
-
-    internal val bar = BarVisibility()
 }
 
 internal val LocalTouchChrome = staticCompositionLocalOf<TouchChrome?> { null }
@@ -331,11 +328,11 @@ internal fun TouchPage(spec: TouchPageSpec?) {
  * with how many are running), with the card of Favourites, History, Watch later, Settings and
  * Update behind the account's picture ([AccountButton]).
  *
- * The bar floats, so it takes no room from the listing: it slides away as the list is pushed up
- * and comes back on the first pull down, on a change of page and on the way back from the player.
- * It never hides while TalkBack is on (a control that moves away is one a screen reader cannot
- * find again), and it is out of the way while the keyboard is up. How much of the screen it keeps
- * is [LocalBottomChrome], which the lists under it pad their ends by. A page with no
+ * The bar floats, so it takes no room from the listing: the page runs under it, and under the
+ * navigation bar, to the window's foot, seen blurred through the bar's glass ([frosted]). It stays
+ * where it is, at one size, while the page scrolls (user, 2026-12-12, as Telegram's: it used to
+ * slide away on a push up), and is out of the way only while the keyboard is up. How much of the
+ * screen it keeps is [LocalBottomChrome], which the lists under it pad their ends by. A page with no
  * [TouchPageSpec] (a chat, Settings, About) has no bar.
  */
 @OptIn(ExperimentalSharedTransitionApi::class, ExperimentalLayoutApi::class)
@@ -351,7 +348,6 @@ internal fun TouchNavHost(
     content: @Composable () -> Unit,
 ) {
     val reduced = rememberReducedMotion() || Motion.reduced
-    val bar = chrome.bar
     SideEffect {
         chrome.pageKey = pageKey
         chrome.youBadge = nav.updateVersion != null
@@ -379,18 +375,7 @@ internal fun TouchNavHost(
     // Back closes the card before it leaves the screen.
     BackHandler(enabled = chrome.youOpen) { chrome.youOpen = false }
 
-    // The bar comes back whenever the page underneath changes: a bar left hidden across a change
-    // of page has no pull-down to restore it on a page too short to scroll.
-    LaunchedEffect(pageKey, spec?.current, spec?.hidden) { bar.show() }
-    // And on the way back from the player, an activity coming forward rather than a recomposition.
     val lifecycleOwner = LocalLifecycleOwner.current
-    DisposableEffect(lifecycleOwner) {
-        val observer = LifecycleEventObserver { _, event -> if (event == Lifecycle.Event.ON_RESUME) bar.show() }
-        lifecycleOwner.lifecycle.addObserver(observer)
-        onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
-    }
-    BarRest(bar)
-    val talkBack = rememberTouchExploration()
     val keyboard = WindowInsets.isImeVisible
 
     val density = LocalDensity.current
@@ -412,7 +397,7 @@ internal fun TouchNavHost(
         // bar as a rail down the start edge, as Material's adaptive layout asks: a bar across the
         // foot of a short, wide window takes height the page needs.
         val rail = maxWidth >= RAIL_FROM
-        val barShown = spec != null && !spec.hidden && (rail || ((bar.shown || talkBack) && !keyboard))
+        val barShown = spec != null && !spec.hidden && (rail || !keyboard)
         // What the bar keeps, measured from the bottom of the window, with the pill of the page's
         // own buttons over it when there is one. A rail keeps nothing at the foot but that pill.
         val room = if (spec == null) 0.dp else navigationBar + touchShellClearance(withActions = spec.actions != null, rail = rail)
@@ -437,6 +422,8 @@ internal fun TouchNavHost(
             label = "bannerFoot",
         )
 
+        // The page, recorded for the bar's glass to blur; beside a rail nothing passes under the bar.
+        val backdrop = rememberBackdrop(enabled = !rail)
         SharedTransitionLayout(Modifier.fillMaxSize()) {
             Box(Modifier.fillMaxSize()) {
                 CompositionLocalProvider(
@@ -447,16 +434,18 @@ internal fun TouchNavHost(
                     LocalTouchShared provides this@SharedTransitionLayout,
                     LocalTouchRail provides rail,
                 ) {
-                    Box(
+                    BackdropSource(
+                        backdrop,
                         Modifier
                             .fillMaxSize()
                             // The rail's room counts as the page's start inset from here on, so a
                             // page that pads by the safe drawing area does not count a cutout twice.
                             .padding(start = railRoom)
-                            .consumeWindowInsets(PaddingValues(start = railRoom))
-                            .nestedScroll(bar.connection),
+                            .consumeWindowInsets(PaddingValues(start = railRoom)),
                     ) { content() }
                 }
+
+                CompositionLocalProvider(LocalBackdrop provides backdrop) {
 
                 AnimatedVisibility(
                     visible = barShown,
@@ -531,6 +520,8 @@ internal fun TouchNavHost(
                     }
                 }
 
+                }
+
                 // The connection banner: a card with its own buttons, above the bar, so a tap meant for
                 // the bar never lands on it. Beside a rail it keeps the window's foot, off the rail.
                 AnimatedVisibility(
@@ -543,7 +534,9 @@ internal fun TouchNavHost(
                     exit = fadeOut(Motion.standard(if (reduced) 0 else Motion.Fast)),
                 ) {
                     val bannerDensity = LocalDensity.current
-                    Box(Modifier.toastFloor().onSizeChanged { bannerHeight = with(bannerDensity) { it.height.toDp() } }) { banner() }
+                    Box(Modifier.toastFloor().onSizeChanged { bannerHeight = with(bannerDensity) { it.height.toDp() } }) {
+                        CompositionLocalProvider(LocalBackdrop provides backdrop) { banner() }
+                    }
                 }
 
                 // The account's picture: ONE instance, the shell's, over every page (user, 2026-11-25).
@@ -598,9 +591,7 @@ private fun ActionsPill(actions: @Composable RowScope.() -> Unit, modifier: Modi
         modifier
             .height(ACTIONS_HEIGHT)
             .shadow(BAR_SHADOW, CircleShape)
-            .clip(CircleShape)
-            .background(FloatingTone.menu)
-            .border(floatingBorder(), CircleShape)
+            .frosted(FloatingTone.menu, CircleShape)
             .padding(horizontal = 4.dp),
         verticalAlignment = Alignment.CenterVertically,
         content = actions,
@@ -753,73 +744,6 @@ internal fun touchShellClearance(withActions: Boolean, rail: Boolean = false): D
     else -> 0.dp
 }
 
-/**
- * Whether the bar is out, from how the list under it is being moved: pushed up past [HIDE_AFTER_PX]
- * hides it, any pull back down shows it, and a pull at the very top (which nothing above consumes)
- * shows it too.
- */
-@Stable
-internal class BarVisibility {
-
-    var shown by mutableStateOf(true)
-        private set
-    private var travelled by mutableFloatStateOf(0f)
-
-    /**
-     * How many times the list under the bar has moved. [BarRest] waits on it: while it keeps
-     * counting the list is in motion, and the bar comes back once it has stood still for
-     * [BAR_REST_MS].
-     */
-    var moves by mutableIntStateOf(0)
-        private set
-
-    fun show() {
-        shown = true
-        travelled = 0f
-    }
-
-    val connection = object : NestedScrollConnection {
-        override fun onPostScroll(consumed: Offset, available: Offset, source: NestedScrollSource): Offset {
-            val moved = consumed.y
-            if (moved != 0f) moves++
-            when {
-                // A push or fling that reaches the end of the list (nothing left to scroll, so some of
-                // it comes back unconsumed) brings the bar back: at the end of Home there was no bar
-                // to reach Chats with (R4, 4.5).
-                available.y < 0f && moved <= 0f -> show()
-                moved < 0f -> {
-                    travelled = (travelled + moved).coerceAtMost(0f)
-                    if (travelled < -HIDE_AFTER_PX) shown = false
-                }
-                moved > 0f || available.y > 0f -> show()
-            }
-            return Offset.Zero
-        }
-    }
-}
-
-/**
- * Brings the bar back after the list has rested for [BAR_REST_MS] (the bar returns after one
- * second of stillness, so a person who stops reading to reach for a tab is not left to find that a
- * pull down is needed). Every move of the list starts the wait again, so a slow scroll or a fling
- * keeps the bar out; a bar that is already out has nothing to wait for.
- */
-@Composable
-internal fun BarRest(bar: BarVisibility) {
-    // The reads sit in the flow, not in composition: the count changes every frame of a scroll.
-    LaunchedEffect(bar) {
-        snapshotFlow { if (bar.shown) -1 else bar.moves }.collectLatest { hidden ->
-            if (hidden >= 0) {
-                delay(BAR_REST_MS)
-                bar.show()
-            }
-        }
-    }
-}
-
-/** How long the list must stand still before a hidden bar returns. */
-internal const val BAR_REST_MS = 1_000L
-
 /** Whether TalkBack, or anything else exploring the screen by touch, is on, followed as it changes. */
 @Composable
 internal fun rememberTouchExploration(): Boolean {
@@ -925,10 +849,9 @@ internal fun BarPill(
             // pixel or two, and the pill grows by that rather than squeezing its last slot.
             .widthIn(min = width)
             .then(if (vertical) Modifier else Modifier.height(BAR_HEIGHT))
+            // No hairline, a soft shadow and glass, as Telegram's floating bar (user, 2026-12-12).
             .shadow(BAR_SHADOW, barShape)
-            .clip(barShape)
-            .background(FloatingTone.menu)
-            .border(floatingBorder(), barShape)
+            .frosted(FloatingTone.menu, barShape)
             .padding(if (vertical) PaddingValues(vertical = RAIL_INSET) else PaddingValues(horizontal = PILL_PADDING))
             .testTag(BAR_PILL_TAG),
         contentAlignment = Alignment.Center,
@@ -985,7 +908,7 @@ internal fun BarPill(
                         }
                     }
                     .clip(HIGHLIGHT_SHAPE)
-                    .background(Tone.accent.copy(alpha = 0.16f)),
+                    .background(Tone.accent.copy(alpha = HIGHLIGHT_ALPHA)),
             )
             val buttons: @Composable () -> Unit = {
                 BarButton(TmIcons.Home, s.browseTabHome, current == TouchDestination.Home, onHome, slot = slot, captionSize = captionSize, index = 0, vertical = vertical, height = buttonHeight)
@@ -1207,7 +1130,8 @@ private class HintBelowEnd : androidx.compose.ui.window.PopupPositionProvider {
  */
 @Composable
 private fun BarCaption(text: String, chosen: Boolean, size: TextUnit) {
-    val ink by androidx.compose.animation.animateColorAsState(if (chosen) Tone.accent else Tone.muted, label = "barCaption")
+    // The name in the text colour, the chosen one in the accent, as Telegram's bar (user, 2026-12-12).
+    val ink by androidx.compose.animation.animateColorAsState(if (chosen) Tone.accent else Tone.text, label = "barCaption")
     // The system's font size stops growing the caption at 1.3 (WP-44): the slot is as wide whatever
     // the font, so past that a word only gets cut. The long press on the button says the name in
     // full size for whoever needs it larger.
@@ -1238,11 +1162,14 @@ internal const val BAR_CAPTION_MAX_SCALE = 1.3f
 internal val BAR_CAPTION_STEPS_SP = intArrayOf(BAR_CAPTION_SP, 11, 10)
 
 /** The icon-to-caption gap, and the least room kept either side of a caption inside its slot. */
-internal val BAR_CAPTION_GAP = 3.dp
+internal val BAR_CAPTION_GAP = 1.dp
 internal val BAR_CAPTION_SIDE = 2.dp
 
-/** The room each side of the widest caption in a slot when the window has it to give (user, 2026-11-25). */
-internal val BAR_SLOT_SIDE = 8.dp
+/**
+ * The room each side of the widest caption in a slot when the window has it to give (user,
+ * 2026-11-25): with "Downloads" a pill of about 327 dp on a 393 dp phone, Telegram's 328.
+ */
+internal val BAR_SLOT_SIDE = 9.dp
 
 /** The most of the window's width the phone's pill takes, and the room left either side of it. */
 internal const val BAR_WIDTH_MAX_SHARE = 0.85f
@@ -1257,8 +1184,8 @@ internal class BarSizing(val width: Dp, val slot: Dp, val caption: TextUnit?)
 /**
  * The pill sized from its labels: four equal slots, each the widest label, measured with the real
  * style at [density] (the font scale capped as the captions are), plus [BAR_SLOT_SIDE] either side,
- * never less than a [BUTTON_WIDTH] button (about 76 dp for "Downloads" at 12 sp, a pill of about 316
- * dp, 80 percent of a 393 dp phone). Never wider than [cap] or [BAR_WIDTH_MAX_SHARE] of [window]. When the widest
+ * never less than a [BUTTON_WIDTH] button (about 80 dp for "Downloads" at 12 sp, a pill of about 327
+ * dp, 83 percent of a 393 dp phone). Never wider than [cap] or [BAR_WIDTH_MAX_SHARE] of [window]. When the widest
  * word does not fit at [cap] at 12 sp, all four captions step down together (11, 10 sp), taking the
  * room round the word before its size, and when not even the smallest fits with [BAR_CAPTION_SIDE]
  * either side the pill shows icons only.
@@ -1826,24 +1753,31 @@ private val MOVED_HINT_WIDTH = 300.dp
 /** The key the bar's magnifier and the search field share, for the one to grow into the other. */
 private const val SEARCH_KEY = "search-field"
 
-/** The bar's height: a button of icon and caption with a little room above and below it. */
-internal val BAR_HEIGHT = 64.dp
+/**
+ * The bar's height: a button of icon and caption with a little room above and below it. 56 dp
+ * high, 48 dp buttons, 4 dp round them and 8 dp over the navigation bar: Telegram's floating bar,
+ * measured on Nekogram (2026-12-12).
+ */
+internal val BAR_HEIGHT = 56.dp
 
 /** Between the bar and the navigation bar (or the screen's edge). */
-internal val BAR_MARGIN = 12.dp
+internal val BAR_MARGIN = 8.dp
 
 /** Between the bar and whatever a list puts last, or a button floating above it. */
 internal val BAR_GAP = 8.dp
 
 /** One of the bar's buttons, its icon over its caption. */
 internal val BUTTON_WIDTH = 64.dp
-internal val BUTTON_HEIGHT = 52.dp
+internal val BUTTON_HEIGHT = 48.dp
 
 /** The rail's buttons keep their height, and the gaps between them. */
 internal val RAIL_BUTTON_HEIGHT = 56.dp
 
 /** The highlight under the chosen button, and the shape a press ripples in: a pill, as the bar is. */
 private val HIGHLIGHT_SHAPE = CircleShape
+
+/** The highlight's accent: a tint, about Telegram's (9 per cent dark, 12 in daylight). */
+private const val HIGHLIGHT_ALPHA = 0.11f
 
 /** The pill of a page's own buttons over the bar: one row of 48 dp buttons. */
 internal val ACTIONS_HEIGHT = 48.dp
@@ -1877,7 +1811,7 @@ internal val BAR_SLOT_GAP = 0.dp
 internal const val BAR_BUTTONS = 4
 
 /** The pill's room round its slots, and its widest: four 64 dp slots, three gaps and the room either side. */
-internal val PILL_PADDING = 6.dp
+internal val PILL_PADDING = 4.dp
 internal val PILL_MAX_WIDTH = 520.dp
 
 /** Every icon of the bar: one size, over one gap to its caption. */
@@ -1886,7 +1820,7 @@ internal val BAR_ICON = 24.dp
 /** Test tags of the pill and of its Search button. */
 internal const val BAR_PILL_TAG = "bar-pill"
 internal const val BAR_SEARCH_TAG = "bar-search"
-internal val BAR_SHADOW = 8.dp
+internal val BAR_SHADOW = com.tmplayer.ui.theme.Floating.Shadow
 private val POPOVER_WIDTH = 208.dp
 internal val POPOVER_ROW = 48.dp
 
@@ -1903,9 +1837,6 @@ private val BAR_SPRING = androidx.compose.animation.core.spring<IntOffset>(
 /** How much the highlight stretches per button a second it is moving, and the most it stretches. */
 private const val STRETCH_PER_SPEED = 0.025f
 private const val STRETCH_MAX = 0.14f
-
-/** How far a list has to be pushed up before the bar gets out of the way, so a nudge does not. */
-private const val HIDE_AFTER_PX = 48f
 
 /**
  * Add account or Switch profile from an account menu (WP-02, WP-103): the picker with two profiles or

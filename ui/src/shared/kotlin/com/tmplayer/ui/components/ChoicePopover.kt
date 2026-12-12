@@ -206,7 +206,7 @@ private fun PopoverCard(
             Column(
                 Modifier
                     .widthIn(min = POPOVER_MIN, max = POPOVER_MAX)
-                    .shadow(8.dp, POPOVER_SHAPE)
+                    .shadow(com.tmplayer.ui.theme.Floating.Shadow, POPOVER_SHAPE)
                     .clip(POPOVER_SHAPE)
                     .background(FloatingTone.dialog)
                     .border(floatingBorder(), POPOVER_SHAPE)

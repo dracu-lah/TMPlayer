@@ -29,6 +29,8 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsFocusedAsState
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -596,10 +598,13 @@ internal fun BrowseScreen(
     // a television, a drawer behind a hamburger on a phone. Everything below the chrome is the
     // same composition either way, told only how much room it has and how far in it may start.
     val touch = !FormFactor.isTv(LocalContext.current)
-    // The phone's lists end clear of the floating bar (TouchNav), which their container already
-    // lifts above the navigation bar.
+    // The phone's lists run under the floating bar (TouchNav) and the navigation bar, and end
+    // clear of both.
+    val navigationBar = with(androidx.compose.ui.platform.LocalDensity.current) {
+        WindowInsets.navigationBars.getBottom(this).toDp()
+    }
     val insets = if (touch) {
-        TouchInsets.clearing(touchShellClearance(withActions = true, rail = LocalTouchRail.current) + com.tmplayer.ui.components.LocalBannerRoom.current)
+        TouchInsets.clearing(navigationBar + touchShellClearance(withActions = true, rail = LocalTouchRail.current) + com.tmplayer.ui.components.LocalBannerRoom.current)
     } else {
         TvInsets
     }

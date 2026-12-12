@@ -534,6 +534,7 @@ fun SettingsScreen(
     var sizeTrialStart by rememberSaveable { mutableStateOf(0L) }
     val lighterPictures by settings.lighterPictures.collectAsStateWithLifecycle(initialValue = false)
     val reduceMotion by settings.reduceMotion.collectAsStateWithLifecycle(initialValue = false)
+    val blur by settings.blur.collectAsStateWithLifecycle(initialValue = true)
     val highContrastFocus by settings.highContrastFocus.collectAsStateWithLifecycle(initialValue = false)
     val crashReports by settings.crashReports.collectAsStateWithLifecycle(initialValue = false)
     // "Keep detailed logs" (L4): the viewer's own choice, else the build's (on in a beta, off in a stable).
@@ -1487,6 +1488,29 @@ fun SettingsScreen(
                         checked = reduceMotion,
                         onToggle = { scope.launch { settings.setReduceMotion(!reduceMotion) } },
                     )
+                }
+                // The phone's floating bar, and a chat page's buttons, as glass. Greyed out, saying
+                // why, where no blur is drawn: before Android 12, on a low-end device, and under high
+                // contrast. Kept on a wide window too, where the bar is a rail: the chat page's
+                // buttons still float over its grid there. A television has no floating chrome.
+                if (touch) {
+                    item(key = "blur") {
+                        val off = when {
+                            !com.tmplayer.ui.theme.Frost.supported -> s.settingsBlurUnavailable
+                            com.tmplayer.ui.theme.Motion.lowEnd -> s.settingsBlurLowEnd
+                            com.tmplayer.ui.theme.Frost.highContrast -> s.settingsBlurContrast
+                            else -> null
+                        }
+                        ToggleRow(
+                            title = s.settingsBlur,
+                            subtitle = off ?: s.settingsBlurDetail,
+                            // Layers: the bar over the page, not the eye High contrast wears.
+                            icon = TmIcons.Layers,
+                            checked = blur && off == null,
+                            enabled = off == null,
+                            onToggle = { scope.launch { settings.setBlur(!blur) } },
+                        )
+                    }
                 }
                 // T8, television only: the focus ring thicker still, with a line round it (FocusStyle).
                 if (!touch) {

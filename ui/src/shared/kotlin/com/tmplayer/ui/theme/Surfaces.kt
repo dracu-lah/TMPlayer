@@ -7,12 +7,17 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme as M3
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.ReadOnlyComposable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.unit.dp
+import com.tmplayer.data.DeviceForm
+import com.tmplayer.ui.components.deviceForm
 
 /*
  * Everything that floats above a screen (a dialog, a sheet, a menu, a card that is not part of the
@@ -21,9 +26,12 @@ import androidx.compose.ui.unit.dp
  * panels with their own fill, scrim and border, and it looked like a different app.
  *
  * The figures are the phone's, which are Material 3's own: a dialog is surfaceContainerHigh, a
- * sheet surfaceContainerLow and a menu surfaceContainer, the window behind any of them is dimmed
- * by 60 per cent, and each carries a hairline in [Tone.outline] so its edge reads in daylight,
- * where the fill is only a shade off the page.
+ * sheet surfaceContainerLow and a menu one step off the page ([FloatingTone.menu]), the window
+ * behind any of them is dimmed by 60 per cent, and in the dark each carries a hairline in
+ * [Tone.outline] ([floatingBorder]). In a phone's daylight they are flat, as Telegram's: no
+ * hairline, and what floats over the page itself (the bar, a pill, a popover) lifts off it by a
+ * soft [Floating.Shadow] (user, 2026-12-12: the hairlines and deep shadows looked heavy there). The
+ * desktop keeps its hairline and its menu step: its pills carry no shadow to stand in for them.
  */
 object Floating {
     /** The hairline every floating surface carries, on every platform. */
@@ -35,6 +43,13 @@ object Floating {
      */
     const val SCRIM_ALPHA = 0.6f
 
+    /**
+     * The shadow of anything floating over the page (the phone's bar, a pill, a round button, a
+     * popover): a soft lift, about Telegram's, not an elevation. Was 6 to 8 dp, which drew a grey
+     * smudge round every pill on a light page.
+     */
+    val Shadow = 3.dp
+
     /** Dialogs, sheets and the television's centred menus. */
     val DialogShape: Shape = RoundedCornerShape(Corner.ExtraLarge)
 
@@ -43,6 +58,41 @@ object Floating {
 
     /** A menu hanging off a pointer or a button: Material's own menu corner. */
     val MenuShape: Shape = RoundedCornerShape(Corner.ExtraSmall)
+}
+
+/**
+ * Frosted glass: the floating chrome over a page (the phone's bar and its pills) drawn over the page
+ * blurred, as Telegram's floating bar is (measured on Nekogram, 2026-12-12: about 90 per cent fill
+ * over a heavy blur, so the page shows through as colour only, never as words). Drawn by
+ * [com.tmplayer.ui.components.frosted].
+ */
+object Frost {
+    /** How far the page under the glass is blurred. */
+    val Blur = 20.dp
+
+    /** How much of the surface's own fill lies over the blurred page. */
+    const val FILL_ALPHA = 0.86f
+
+    /** The viewer's Blur switch (Settings, Appearance), set by the app from its settings. */
+    var wanted: Boolean by mutableStateOf(true)
+
+    /**
+     * High contrast is on, the app's own switch or the system's high contrast text, set by the app.
+     * A page showing through the glass takes contrast from the words on it, so then there is none.
+     * (Android has no Reduce transparency setting to follow; iOS draws no blur at all.)
+     */
+    var highContrast: Boolean by mutableStateOf(false)
+
+    /**
+     * Whether a blur is drawn at all: the viewer wants it, the platform can draw one (Android 12 and
+     * later, the desktop), high contrast is off, and the device is neither low-end nor a television,
+     * where a blur over a moving page costs frames a stick does not have.
+     */
+    val allowed: Boolean
+        get() = wanted && supported && !highContrast && !Motion.lowEnd && !Motion.television
+
+    /** Whether this platform can draw the blur at all: Android 12 and later, the desktop. */
+    val supported: Boolean get() = blurSupported
 }
 
 /**
@@ -86,9 +136,20 @@ object FloatingTone {
     val sheet: Color
         @Composable @ReadOnlyComposable get() = M3.colorScheme.surfaceContainerLow
 
-    /** A menu hanging off a pointer or a button. */
+    /**
+     * A menu hanging off a pointer or a button, and the floating chrome over a page (the phone's
+     * bar, its pills, a toast). On a phone close to the page, as Telegram's floating bar is (user,
+     * 2026-12-12: the grey step read as a different colour from the page): in daylight the lightest
+     * step, white over the page with a soft shadow; in the dark one step over the page, and two on
+     * pure black, where one step would be lost against the black. Elsewhere Material's menu step.
+     */
     val menu: Color
-        @Composable @ReadOnlyComposable get() = M3.colorScheme.surfaceContainer
+        @Composable @ReadOnlyComposable get() = when {
+            deviceForm() != DeviceForm.Phone -> M3.colorScheme.surfaceContainer
+            !LocalDarkTheme.current -> M3.colorScheme.surfaceContainerLowest
+            LocalPureBlack.current -> M3.colorScheme.surfaceContainer
+            else -> M3.colorScheme.surfaceContainerLow
+        }
 
     /** The dim behind a dialog. */
     val scrim: Color
@@ -106,13 +167,25 @@ object FloatingTone {
 /**
  * The hairline round a floating surface, in the scheme's outline. On a television in the dark theme
  * there is none: the surface step against the dim already separates it (user, 2026-11-25), and in
- * daylight, where the step is small, it is the television's faint outline.
+ * daylight, where the step is small, it is the television's faint outline. On a phone in daylight
+ * there is none either: a sheet or a dialog is set apart by the dim behind it, and the chrome over
+ * the page by its [Floating.Shadow] (user, 2026-12-12). The desktop draws it in both themes.
  */
 @Composable
 @ReadOnlyComposable
 fun floatingBorder(): BorderStroke =
-    if (LocalFocusStyle.current.tv && LocalDarkTheme.current) BorderStroke(0.dp, Color.Transparent)
-    else BorderStroke(Floating.Border, Tone.outline)
+    if (floatingBorderDrawn(tv = LocalFocusStyle.current.tv, form = deviceForm(), dark = LocalDarkTheme.current)) {
+        BorderStroke(Floating.Border, Tone.outline)
+    } else {
+        BorderStroke(0.dp, Color.Transparent)
+    }
+
+/** Whether [floatingBorder] draws its hairline: see there. */
+internal fun floatingBorderDrawn(tv: Boolean, form: DeviceForm, dark: Boolean): Boolean = when {
+    tv -> !dark
+    form == DeviceForm.Phone -> dark
+    else -> true
+}
 
 /**
  * A panel the app draws itself as a floating surface: clipped to [shape], filled with [fill] and
