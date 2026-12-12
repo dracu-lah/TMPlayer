@@ -22,6 +22,7 @@ import android.view.SurfaceView
 import android.view.View
 import androidx.annotation.RequiresApi
 import com.tmplayer.ui.theme.Frost
+import com.tmplayer.ui.theme.Motion
 
 /**
  * The blur behind the player's glass (design/player-glass): the round buttons, pills and cards are
@@ -37,8 +38,9 @@ import com.tmplayer.ui.theme.Frost
  * its size into one small frame of the window (black where the video is not), and each glass piece
  * draws its own patch of that frame through a [RenderEffect] blur of [Frost.Blur]. While the video
  * plays the copies follow it at about the video's own pace: the next is asked for [FRAME_MS] after
- * the last landed, one at a time, so a slow copy only spaces them out and never queues them (a copy
- * a quarter second old lagged visibly behind a moving picture). Paused, a copy is taken when a new
+ * the last landed ([TV_FRAME_MS] on a television), one at a time, so a slow copy only spaces them
+ * out and never queues them (a copy a quarter second old lagged visibly behind a moving picture);
+ * one that never answers is given up after [STUCK_MS] ([CopyTurn]). Paused, a copy is taken when a new
  * frame is shown ([frameShown]: a seek, a step), so the glass matches the still frame. The copies
  * stop the moment the controls go or the window is put away. Below Android 12, where a blur is not
  * allowed or its radius is 0, the glass is its fill alone.
@@ -53,8 +55,8 @@ internal class PlayerGlass(private val root: View, private val playing: () -> Bo
     private val main = Handler(Looper.getMainLooper())
     private var running = false
 
-    /** A copy asked for and not landed yet: the next waits for it. */
-    private var pending = false
+    /** The copy under way, if any: the next waits for it, or for [STUCK_MS] if it never answers. */
+    private val turn = CopyTurn(main) { landed() }
 
     /** A copy was asked for while one was under way: another follows when it lands. */
     private var again = false
@@ -73,7 +75,7 @@ internal class PlayerGlass(private val root: View, private val playing: () -> Bo
     private val capture = object : Runnable {
         override fun run() {
             if (!running) return
-            if (pending) {
+            if (turn.pending) {
                 again = true
                 return
             }
@@ -84,10 +86,9 @@ internal class PlayerGlass(private val root: View, private val playing: () -> Bo
 
     /** A copy landed (or failed): while the video plays the next follows; paused, this was the still frame. */
     private fun landed() {
-        pending = false
         val more = again || playing()
         again = false
-        if (running && more) main.postDelayed(capture, FRAME_MS)
+        if (running && more) main.postDelayed(capture, restMs(Motion.television))
     }
 
     /** Whether this device draws the blur at all: Android 12 and up, [Frost.allowed] and a radius. */
@@ -128,7 +129,7 @@ internal class PlayerGlass(private val root: View, private val playing: () -> Bo
     /** The controls went, or the window was put away: no more copies. The last frame stays for the fade out. */
     fun stop() {
         running = false
-        pending = false
+        turn.cancel()
         again = false
         main.removeCallbacks(capture)
     }
@@ -184,10 +185,11 @@ internal class PlayerGlass(private val root: View, private val playing: () -> Bo
         placed.set(0f, 0f, view.width.toFloat(), view.height.toFloat())
         toWindow.mapRect(placed)
         val at = RectF(placed)
+        val mine = turn.begin()
         try {
             PixelCopy.request(holder, small, { result ->
-                // Let go or stopped while the copy was under way: [stop] already cleared [pending].
-                if (!running) return@request
+                // Stopped, or given up as stuck, while the copy was under way: this answer is stale.
+                if (!turn.end(mine)) return@request
                 if (result == PixelCopy.SUCCESS) {
                     val target = reuse(shot, window.width / SCALE, window.height / SCALE)
                     if (target !== shot) painter.setBitmap(target)
@@ -200,9 +202,9 @@ internal class PlayerGlass(private val root: View, private val playing: () -> Bo
             }, main)
         } catch (_: IllegalArgumentException) {
             // A surface released between the check and the copy: the next try asks again.
+            turn.cancel()
             return false
         }
-        pending = true
         return true
     }
 
@@ -222,10 +224,63 @@ internal class PlayerGlass(private val root: View, private val playing: () -> Bo
          */
         const val FRAME_MS = 33L
 
+        /**
+         * The same rest on a television, half the pace: each copy redraws every piece's blur, which
+         * a stick cannot spare 30 times a second. ([Frost.allowed] keeps the blur off a television
+         * today; this holds if that changes.)
+         */
+        const val TV_FRAME_MS = 66L
+
+        /** A copy that has not answered by now never will (its surface torn down, the engine switched). */
+        const val STUCK_MS = 500L
+
+        fun restMs(television: Boolean): Long = if (television) TV_FRAME_MS else FRAME_MS
+
         /** How soon a copy is tried again when there was no surface to copy. */
         const val RETRY_MS = 250L
 
         val FILTER = Paint(Paint.FILTER_BITMAP_FLAG)
+    }
+}
+
+/**
+ * One copy at a time for [PlayerGlass]: [begin] hands out a ticket, and only the answer to the
+ * latest counts ([end]). A copy that never answers is given up after [PlayerGlass.STUCK_MS] and
+ * [onGiveUp] carries on as if it had landed, so the copies never stop waiting on it.
+ */
+internal class CopyTurn(private val handler: Handler, private val onGiveUp: () -> Unit) {
+    private var ticket = 0
+
+    var pending = false
+        private set
+
+    private val giveUp = Runnable {
+        if (!pending) return@Runnable
+        cancel()
+        onGiveUp()
+    }
+
+    fun begin(): Int {
+        handler.removeCallbacks(giveUp)
+        pending = true
+        ticket += 1
+        handler.postDelayed(giveUp, PlayerGlass.STUCK_MS)
+        return ticket
+    }
+
+    /** True when [ticket] is the copy under way: its answer counts, and the turn is free again. */
+    fun end(ticket: Int): Boolean {
+        if (!pending || ticket != this.ticket) return false
+        handler.removeCallbacks(giveUp)
+        pending = false
+        return true
+    }
+
+    /** The copy under way no longer counts: its answer, if it comes, is dropped. */
+    fun cancel() {
+        handler.removeCallbacks(giveUp)
+        pending = false
+        ticket += 1
     }
 }
 

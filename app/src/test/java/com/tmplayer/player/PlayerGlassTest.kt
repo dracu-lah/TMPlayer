@@ -4,6 +4,7 @@ import android.graphics.Bitmap
 import android.graphics.Canvas
 import android.graphics.Color
 import android.graphics.Rect
+import android.os.Handler
 import android.os.Looper
 import android.view.LayoutInflater
 import android.view.View
@@ -303,6 +304,37 @@ class PlayerGlassTest {
     @Test
     @Config(sdk = [35], qualifiers = "ar-w411dp-h891dp-port-night-xhdpi")
     fun `right to left, the buffering spinner keeps its size and place as the row goes and comes`() = spinnersMeet()
+
+    @Test
+    fun `a television's copies come at half the pace`() {
+        assertEquals(PlayerGlass.FRAME_MS, PlayerGlass.restMs(television = false))
+        assertEquals(2 * PlayerGlass.FRAME_MS, PlayerGlass.restMs(television = true))
+    }
+
+    @Test
+    fun `a copy that never answers is given up, and its late answer is dropped`() {
+        var givenUp = 0
+        val turn = CopyTurn(Handler(Looper.getMainLooper())) { givenUp++ }
+        val stuck = turn.begin()
+        shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(PlayerGlass.STUCK_MS - 1))
+        assertTrue(turn.pending)
+        assertEquals(0, givenUp)
+        shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(1))
+        assertFalse(turn.pending)
+        assertEquals(1, givenUp)
+        // The next copy goes ahead; the stuck one answering late does not end it.
+        val next = turn.begin()
+        assertFalse(turn.end(stuck))
+        assertTrue(turn.pending)
+        assertTrue(turn.end(next))
+        // Answered in time: nothing is given up.
+        shadowOf(Looper.getMainLooper()).idleFor(Duration.ofSeconds(1))
+        assertEquals(1, givenUp)
+        // Stopped mid copy: its answer is dropped too.
+        val stopped = turn.begin()
+        turn.cancel()
+        assertFalse(turn.end(stopped))
+    }
 
     @Test
     @Config(sdk = [35], qualifiers = "w891dp-h411dp-land-night-xhdpi")
