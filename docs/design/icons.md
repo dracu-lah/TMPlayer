@@ -137,6 +137,8 @@ shows through in the background. They are listed under Selected twins below.
 | `Tv` | Tv01 |  |  | A TV in the cast picker. |
 | `Rewind` | Backward01 |  |  | Skip back, on the cast screen. |
 | `FastForward` | Forward01 |  |  | Skip forward, on the cast screen. |
+| `JumpBackRing` | GoBackward10Sec |  | a drawn arc | The jump back beside play, its figure drawn in the ring. |
+| `JumpForwardRing` | GoForward10Sec |  | a drawn arc | The jump forward beside play, its figure drawn in the ring. |
 
 ## Selected twins: `TmIcons.selectedOf`
 
@@ -159,11 +161,13 @@ shows through in the background. They are listed under Selected twins below.
 
 | Drawable | Hugeicons | Mirrored | Size | Used for |
 | --- | --- | --- | --- | --- |
-| `ic_arrow_back` | ArrowLeft02 | yes | 24 dp | The player's back button. |
+| `ic_close` | Cancel01 |  | 24 dp | The player's close button, alone in its glass circle. |
 | `ic_more_vert` | MoreVertical |  | 24 dp | The player's overflow. |
 | `ic_player_next` | Next |  | 24 dp | Next episode on the player row. |
 | `ic_player_previous` | Previous |  | 24 dp | Previous episode on the player row. |
 | `ic_player_forward` | Forward02 |  | 24 dp | The seek step setting. |
+| `ic_seek_back` | GoBackward10Sec |  | 24 dp | The jump back beside play, without its 10. |
+| `ic_seek_forward` | GoForward10Sec |  | 24 dp | The jump forward beside play, without its 10. |
 | `ic_episodes` | ListVideo |  | 24 dp | The player's episodes button. |
 | `ic_subtitles` | Subtitle |  | 36 dp | Subtitles, on the player row and in settings. |
 | `ic_audio_language` | Headphones |  | 36 dp | Audio track, on the player row and in settings. |

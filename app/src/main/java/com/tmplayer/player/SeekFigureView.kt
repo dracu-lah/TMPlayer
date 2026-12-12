@@ -42,17 +42,17 @@ class SeekFigureView @JvmOverloads constructor(context: Context, attrs: Attribut
  * Where the figure sits in the skip arrow, in one place for the button on the row and the picture-in-picture
  * window's button.
  *
- * The arrow is Iconsax "forward-15-seconds" and "backward-15-seconds" (Linear, MIT) without their 15, on a 24
- * unit square: a ring of centre (12, 13.11) and radius 8.89 drawn with a 1.5 stroke (inner radius 8.14), and a
- * small tick over the top, outside the ring. The figure is centred on the ring's centre and is at most 11 units
- * wide and 6.6 high: inside the inner edge with room all round. The test that draws it (ControlLabelsTest)
- * measures the pixels against these.
+ * The arrow is Hugeicons "go-backward-10-sec" and "go-forward-10-sec" (MIT) without their 10, on a 24 unit
+ * square: a ring of centre (12, 12) and radius 10 drawn with a 1.75 stroke (inner radius 9.1), its arrowhead
+ * on the ring's top. The figure stands where Hugeicons draws its own 10, centred at (12, 13) and at most 9.5
+ * units wide and 7.5 high (the 10's ink): inside the inner edge with room all round. The test that draws it
+ * (ControlLabelsTest) measures the pixels against these.
  */
 object SkipGlyph {
     const val CENTRE_X = 12f / 24f
-    const val CENTRE_Y = 13.11f / 24f
-    const val MAX_WIDTH = 11.0f / 24f
-    const val MAX_HEIGHT = 6.6f / 24f
+    const val CENTRE_Y = 13f / 24f
+    const val MAX_WIDTH = 9.5f / 24f
+    const val MAX_HEIGHT = 7.5f / 24f
 
     /** The size the figure is measured at before it is scaled to fit, in pixels. */
     private const val PROBE = 100f

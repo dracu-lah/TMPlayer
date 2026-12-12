@@ -1045,6 +1045,12 @@ object TmIcons {
         )
     }
 
+    /** The jump back beside play, its figure drawn in the ring. Hugeicons GoBackward10Sec. */
+    val JumpBackRing: ImageVector by lazy { icon("JumpBackRing", s("M12 5L10.8961 3.45459C10.4851 2.87911 10.2795 2.59137 10.4093 2.32411C10.5391 2.05684 10.8689 2.04153 11.5286 2.01092C11.6848 2.00367 11.842 2 12 2C17.5228 2 22 6.47715 22 12C22 17.5228 17.5228 22 12 22C6.47715 22 2 17.5228 2 12C2 8.72836 3.57111 5.82368 6 3.99927")) }
+
+    /** The jump forward beside play, its figure drawn in the ring. Hugeicons GoForward10Sec. */
+    val JumpForwardRing: ImageVector by lazy { icon("JumpForwardRing", s("M12 5L13.1039 3.45459C13.5149 2.87911 13.7205 2.59137 13.5907 2.32411C13.4609 2.05684 13.1311 2.04153 12.4714 2.01092C12.3152 2.00367 12.158 2 12 2C6.4772 2 2 6.47715 2 12C2 17.5228 6.4772 22 12 22C17.5229 22 22 17.5228 22 12C22 8.72836 20.4289 5.82368 18 3.99927")) }
+
     // Selected twins: the free set has no filled style, so these are its outlines filled in
 
     /** [Home], selected: Hugeicons Home03 filled in, its detail cut out. */
