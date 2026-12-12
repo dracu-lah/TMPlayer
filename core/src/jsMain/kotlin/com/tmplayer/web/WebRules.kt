@@ -35,6 +35,7 @@ import com.tmplayer.data.ResumeRecord
 import com.tmplayer.data.ResumeRewind
 import com.tmplayer.data.Series
 import com.tmplayer.data.EpisodeGuide
+import com.tmplayer.data.EpisodeLabel
 import com.tmplayer.data.SeriesShelf
 import com.tmplayer.data.SettingsGroup
 import com.tmplayer.data.SettingsMap
@@ -262,7 +263,7 @@ fun continueTitle(video: Video): String {
     val parsed = SeriesShelf.episodeOf(item)
     // The half of a split episode keeps its letter ("S8 E6b"), so the two halves read apart.
     val half = parsed.episodePart?.let { ('a' + it - 1).toString() }.orEmpty()
-    val episode = parsed.episode?.let { number -> (parsed.season?.let { L.seriesEpisodeShort(it, number) } ?: L.seriesEpisode(number)) + half }
+    val episode = parsed.episode?.let { number -> (parsed.season?.let { EpisodeLabel.of(L, it, number, parsed.lastEpisode) } ?: L.seriesEpisode(number)) + half }
     val (label, title) = if (episode != null) {
         val name = parsed.title.ifBlank { SeriesShelf.tileTitle(item) }
         // A file named by its episode alone ("Episode 1") is not given the label twice.
