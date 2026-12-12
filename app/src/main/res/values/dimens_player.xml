@@ -56,6 +56,8 @@
       Media3 insets the track by half the dragged dot (11dp) so the dot fits at the ends; the bar runs
       that far past the side margins, so the track itself starts and ends on them, under the title and
       the row's edges as in the reference. A television keeps its bar inside the safe area (0dp).
+      The drag dot at either end then stands half in the cluster's side padding, which the cluster
+      does not clip (clipToPadding false), so the dot is whole there.
     -->
     <dimen name="player_timebar_inset">-11dp</dimen>
     <!-- Space over the scrub bar: its 48dp touch strip runs up under the times, leaving 4dp of air over the track. -->
@@ -95,7 +97,7 @@
     <dimen name="player_scrim_top">160dp</dimen>
     <dimen name="player_scrim_bottom">260dp</dimen>
     <!--
-      The phone's top bar (design/player-glass): the close circle and the card of top actions, 48dp
+      The phone's top bar (design/player-glass): the back circle and the card of top actions, 48dp
       tall (the reference's 54 of 500 px is 43, held to Android's 48dp touch size), 12dp apart (15 of
       500 px), 16dp under the top edge or the status bar.
     -->

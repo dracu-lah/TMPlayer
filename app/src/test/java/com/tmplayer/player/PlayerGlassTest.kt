@@ -1,18 +1,25 @@
 package com.tmplayer.player
 
+import android.graphics.Bitmap
+import android.graphics.Canvas
 import android.graphics.Color
+import android.graphics.Rect
 import android.os.Looper
 import android.view.LayoutInflater
 import android.view.View
 import android.view.ViewGroup
 import android.widget.FrameLayout
+import android.widget.ImageButton
+import android.widget.ProgressBar
 import androidx.compose.ui.graphics.toArgb
 import androidx.core.content.ContextCompat
 import androidx.fragment.app.FragmentActivity
 import androidx.media3.common.Player
 import com.tmplayer.R
+import com.tmplayer.i18n.L
 import com.tmplayer.ui.theme.VideoGlass
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -20,6 +27,7 @@ import org.robolectric.Robolectric
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
+import org.robolectric.annotation.GraphicsMode
 import java.lang.reflect.Proxy
 import java.time.Duration
 
@@ -75,6 +83,14 @@ class PlayerGlassTest {
     }
 
     @Test
+    @Config(qualifiers = "television")
+    fun `a television's glass has the sheet's fill and, like its sheets, no hairline`() {
+        val context = Robolectric.buildActivity(FragmentActivity::class.java).setup().get()
+        assertEquals(VideoGlass.Fill.toArgb(), ContextCompat.getColor(context, R.color.player_glass_fill))
+        assertEquals(Color.TRANSPARENT, ContextCompat.getColor(context, R.color.player_glass_edge))
+    }
+
+    @Test
     @Config(sdk = [35], qualifiers = "w891dp-h411dp-land-night-xhdpi")
     fun `a phone puts the worded pills at the start and the card of round buttons at the end`() {
         val (root, _) = open(tv = false)
@@ -103,18 +119,28 @@ class PlayerGlassTest {
 
     @Test
     @Config(sdk = [35], qualifiers = "w411dp-h891dp-port-night-xhdpi")
-    fun `close stands alone and the other top actions share one card beside it`() {
+    fun `back stands alone and the other top actions share one card beside it`() {
         val (root, _) = open(tv = false)
         val group = root.findViewById<ViewGroup>(R.id.controls_top_group)
-        val close = root.findViewById<View>(R.id.control_back)
-        assertEquals(R.id.controls_topbar, (close.parent as View).id)
+        val back = root.findViewById<View>(R.id.control_back)
+        assertEquals(R.id.controls_topbar, (back.parent as View).id)
         assertEquals(group, root.findViewById<View>(R.id.control_more).parent)
         assertEquals(group, root.findViewById<View>(R.id.control_cast).parent)
         assertEquals(group, root.findViewById<View>(R.id.control_engine).parent)
-        val gap = left(group) - (left(close) + close.width)
+        val gap = left(group) - (left(back) + back.width)
         assertEquals(root.resources.getDimensionPixelSize(R.dimen.player_top_gap), gap)
         // The title is over the bar at the start, not in the top bar.
         assertEquals(R.id.controls_cluster, (root.findViewById<View>(R.id.controls_title).parent as View).id)
+    }
+
+    @Test
+    @Config(sdk = [35], qualifiers = "w411dp-h891dp-port-night-xhdpi")
+    fun `the top button is a back arrow named Back, mirrored right to left`() {
+        val (root, _) = open(tv = false)
+        val back = root.findViewById<ImageButton>(R.id.control_back)
+        assertEquals(R.drawable.ic_arrow_back, shadowOf(back.drawable).createdFromResId)
+        assertTrue("the arrow turns round right to left", back.drawable.isAutoMirrored)
+        assertEquals(L.commonBack, back.contentDescription.toString())
     }
 
     @Test
@@ -137,6 +163,146 @@ class PlayerGlassTest {
         // The sideways set, not the upright one: play 90dp at xhdpi.
         assertEquals(180, side)
     }
+
+    /** Draws the foot cluster with the bar's dot at [position] of a 1000 ms video. */
+    private fun drawFoot(root: View, position: Long): Bitmap {
+        val bar = root.findViewById<FineTimeBar>(R.id.controls_timebar)
+        bar.isEnabled = true
+        bar.setDuration(1_000L)
+        bar.setPosition(position)
+        val cluster = root.findViewById<View>(R.id.controls_cluster)
+        return Bitmap.createBitmap(cluster.width, cluster.height, Bitmap.Config.ARGB_8888).also { cluster.draw(Canvas(it)) }
+    }
+
+    /** The dot is whole at the very start and the very end: its outer half lies in the cluster's side padding. */
+    private fun dotWholeAtTheEnds() {
+        val (root, _) = open(tv = false)
+        val cluster = root.findViewById<View>(R.id.controls_cluster)
+        val bar = root.findViewById<View>(R.id.controls_timebar)
+        val res = root.resources
+        val y = bar.top + bar.height / 2
+        // Where Media3 puts the track's ends: in from the bar's sides by half the largest dot.
+        val reach = (res.getDimensionPixelSize(R.dimen.player_scrubber_dragged) + 1) / 2
+        val startX = bar.left + bar.paddingLeft + reach
+        val endX = bar.right - bar.paddingRight - reach
+        // Half the resting dot's radius out from its centre: inside the dot, past the track's end.
+        val out = res.getDimensionPixelSize(R.dimen.player_scrubber) / 4
+        // The point this is about: past the cluster's padding edge, where a clip to the padding cuts.
+        assertTrue(startX - out < cluster.paddingLeft)
+        assertTrue(endX + out >= cluster.width - cluster.paddingRight)
+        val start = drawFoot(root, 0L)
+        assertTrue("the dot's outer half at the start", Color.alpha(start.getPixel(startX - out, y)) > 200)
+        val end = drawFoot(root, 1_000L)
+        assertTrue("the dot's outer half at the end", Color.alpha(end.getPixel(endX + out, y)) > 200)
+    }
+
+    @Test
+    @GraphicsMode(GraphicsMode.Mode.NATIVE)
+    @Config(sdk = [35], qualifiers = "w411dp-h891dp-port-night-xhdpi")
+    fun `upright, the drag dot is whole at the very start and the very end`() = dotWholeAtTheEnds()
+
+    @Test
+    @GraphicsMode(GraphicsMode.Mode.NATIVE)
+    @Config(sdk = [35], qualifiers = "w891dp-h411dp-land-night-xhdpi")
+    fun `sideways, the drag dot is whole at the very start and the very end`() = dotWholeAtTheEnds()
+
+    @Test
+    @GraphicsMode(GraphicsMode.Mode.NATIVE)
+    @Config(sdk = [35], qualifiers = "w1280dp-h800dp-land-night-mdpi")
+    fun `on a tablet, the drag dot is whole at the very start and the very end`() = dotWholeAtTheEnds()
+
+    @Test
+    @GraphicsMode(GraphicsMode.Mode.NATIVE)
+    @Config(sdk = [35], qualifiers = "ar-w411dp-h891dp-port-night-xhdpi")
+    fun `right to left, the drag dot is whole at the very start and the very end`() = dotWholeAtTheEnds()
+
+    /** Only the pieces are the row's: the free picture between them takes the tap that hides the row. */
+    private fun freeSpaceIsPicture() {
+        val (root, controls) = open(tv = false)
+        fun middle(view: View) = rect(view).let { it.exactCenterX() to it.exactCenterY() }
+        fun chrome(at: Pair<Float, Float>) = controls.isOnChrome(at.first, at.second)
+        val back = root.findViewById<View>(R.id.control_back)
+        val play = root.findViewById<View>(R.id.center_play_pause)
+        for (id in listOf(R.id.control_back, R.id.control_more, R.id.center_play_pause, R.id.controls_timebar, R.id.controls_buttons, R.id.control_episodes)) {
+            assertTrue("${root.resources.getResourceEntryName(id)} is the row's", chrome(middle(root.findViewById(id))))
+        }
+        // The top bar's far end, past the card of top actions (the start, right to left).
+        val bar = rect(root.findViewById(R.id.controls_topbar))
+        val farEnd = if (rect(back).centerX() < bar.centerX()) bar.right - 4f * root.resources.displayMetrics.density else bar.left + 4f * root.resources.displayMetrics.density
+        assertFalse("the top bar's free end", chrome(farEnd to middle(back).second))
+        // Between the play disc and the jump beside it.
+        val gap = root.resources.getDimensionPixelSize(R.dimen.player_center_gap)
+        assertTrue(gap > 2)
+        assertFalse("beside the play disc", chrome(rect(play).left - gap / 2f to middle(play).second))
+        // Over the bar, where the name and the times are words, not buttons.
+        val timeBar = rect(root.findViewById(R.id.controls_timebar))
+        assertFalse("over the bar", chrome(timeBar.exactCenterX() to timeBar.top - 4f))
+        // Hidden, nothing is the row's.
+        controls.hideNow()
+        assertFalse(chrome(middle(back)))
+    }
+
+    @Test
+    @Config(sdk = [35], qualifiers = "w411dp-h891dp-port-night-xhdpi")
+    fun `upright, a tap on the free picture between the pieces is not the row's`() = freeSpaceIsPicture()
+
+    @Test
+    @Config(sdk = [35], qualifiers = "w891dp-h411dp-land-night-xhdpi")
+    fun `sideways, a tap on the free picture between the pieces is not the row's`() = freeSpaceIsPicture()
+
+    @Test
+    @Config(sdk = [35], qualifiers = "w1280dp-h800dp-land-night-mdpi")
+    fun `on a tablet, a tap on the free picture between the pieces is not the row's`() = freeSpaceIsPicture()
+
+    @Test
+    @Config(sdk = [35], qualifiers = "ar-w411dp-h891dp-port-night-xhdpi")
+    fun `right to left, a tap on the free picture between the pieces is not the row's`() = freeSpaceIsPicture()
+
+    /** The play disc's buffering spinner, and the bare one that stands in for it with the row down. */
+    private fun spinnersMeet() {
+        val (root, controls) = open(tv = false)
+        val feedback = PlayerFeedback(root, null)
+        controls.setBuffering(true)
+        feedback.buffering(true)
+        feedback.controlsShown(true)
+        val bare = (0 until root.childCount).map { root.getChildAt(it) }.filterIsInstance<ProgressBar>().single()
+        assertEquals("the row up: only the disc's spinner", View.GONE, bare.visibility)
+        // The row going: the bare spinner shows at once, with no beat of nothing between the two.
+        controls.hideNow()
+        feedback.controlsShown(false)
+        assertEquals(View.VISIBLE, bare.visibility)
+        // A frame of layout, with the row still laid out under it for the comparison.
+        root.findViewById<View>(R.id.player_controls).visibility = View.VISIBLE
+        repeat(2) { shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(50)) }
+        val disc = root.findViewById<View>(R.id.center_play_pause)
+        val ring = root.findViewById<View>(R.id.center_buffering)
+        assertEquals("the same disc", rect(disc), rect(bare))
+        val inner = rect(bare).let { Rect(it.left + bare.paddingLeft, it.top + bare.paddingTop, it.right - bare.paddingRight, it.bottom - bare.paddingBottom) }
+        assertEquals("the same ring", rect(ring), inner)
+        // The row coming back: the bare one stays over the disc until the row has faded in.
+        feedback.controlsShown(true)
+        assertEquals(View.VISIBLE, bare.visibility)
+        shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(PlayerControls.FADE_IN_MS))
+        assertEquals(View.GONE, bare.visibility)
+    }
+
+    private fun rect(view: View): Rect = IntArray(2).also { view.getLocationOnScreen(it) }.let { Rect(it[0], it[1], it[0] + view.width, it[1] + view.height) }
+
+    @Test
+    @Config(sdk = [35], qualifiers = "w411dp-h891dp-port-night-xhdpi")
+    fun `upright, the buffering spinner keeps its size and place as the row goes and comes`() = spinnersMeet()
+
+    @Test
+    @Config(sdk = [35], qualifiers = "w891dp-h411dp-land-night-xhdpi")
+    fun `sideways, the buffering spinner keeps its size and place as the row goes and comes`() = spinnersMeet()
+
+    @Test
+    @Config(sdk = [35], qualifiers = "w1280dp-h800dp-land-night-mdpi")
+    fun `on a tablet, the buffering spinner keeps its size and place as the row goes and comes`() = spinnersMeet()
+
+    @Test
+    @Config(sdk = [35], qualifiers = "ar-w411dp-h891dp-port-night-xhdpi")
+    fun `right to left, the buffering spinner keeps its size and place as the row goes and comes`() = spinnersMeet()
 
     @Test
     @Config(sdk = [35], qualifiers = "w891dp-h411dp-land-night-xhdpi")

@@ -564,9 +564,9 @@ internal fun BoxScope.PlayerOverlay(
                     .padding(horizontal = 12.dp, vertical = 10.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                // Close alone in a glass circle, the other top actions in one glass card beside it, as
+                // Back alone in a glass circle, the other top actions in one glass card beside it, as
                 // the phone's (design/player-glass). The title stands over the bar.
-                OverlayButton(TmIcons.Close, s.playerBackHint, onBack, size = 44, tonal = true)
+                OverlayButton(TmIcons.ArrowBack, s.playerBackHint, onBack, size = 44, tonal = true)
                 Spacer(Modifier.width(12.dp))
                 ControlsPill {
                     // The engine chip (T9), as the phone's and the television's: what decodes the picture.
@@ -858,7 +858,7 @@ private fun Tip(text: String, content: @Composable () -> Unit) {
 internal fun OverlayButton(icon: ImageVector, label: String, onClick: () -> Unit, size: Int = 40, tonal: Boolean = false, modifier: Modifier = Modifier) {
     val hover = remember { MutableInteractionSource() }
     val hovered by hover.collectIsHoveredAsState()
-    // A centre button (and close) is a glass disc whether or not the pointer is on it, so it does not
+    // A centre button (and back) is a glass disc whether or not the pointer is on it, so it does not
     // vanish over a light frame; the buttons inside a glass card light up on hover.
     Tip(label) {
         Box(

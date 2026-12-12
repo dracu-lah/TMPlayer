@@ -161,7 +161,7 @@ shows through in the background. They are listed under Selected twins below.
 
 | Drawable | Hugeicons | Mirrored | Size | Used for |
 | --- | --- | --- | --- | --- |
-| `ic_close` | Cancel01 |  | 24 dp | The player's close button, alone in its glass circle. |
+| `ic_arrow_back` | ArrowLeft02 | yes | 24 dp | The player's back button, alone in its glass circle. |
 | `ic_more_vert` | MoreVertical |  | 24 dp | The player's overflow. |
 | `ic_player_next` | Next |  | 24 dp | Next episode on the player row. |
 | `ic_player_previous` | Previous |  | 24 dp | Previous episode on the player row. |

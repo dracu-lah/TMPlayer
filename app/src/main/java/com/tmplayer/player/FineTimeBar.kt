@@ -35,7 +35,9 @@ import androidx.media3.ui.TimeBar
  * what TalkBack's scroll actions move by.
  *
  * Media3 draws the track square-ended; here its two ends are cut round ([onDraw]), the pill of the
- * reference's bar (design/player-glass), and the drag dot stays whole wherever it stands.
+ * reference's bar (design/player-glass), and the drag dot stays whole wherever it stands. The bar
+ * reaches past its parent's side padding (player_timebar_inset) so the track meets the margins, so
+ * that parent must not clip to its padding: a dot at either end stands half in it.
  */
 @UnstableApi
 class FineTimeBar @JvmOverloads constructor(

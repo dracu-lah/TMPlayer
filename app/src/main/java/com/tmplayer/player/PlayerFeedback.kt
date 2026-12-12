@@ -156,17 +156,19 @@ class PlayerFeedback(private val root: FrameLayout, insertBelow: View?) {
     private val level = LevelPill(context)
     private val scrub = ScrubCard(context)
     private val offer = OfferPill(context)
+    /**
+     * The play disc's spinner while the row is down: the same glass disc (bg_glass_disc at rest) at
+     * the same size and place, with the same ring inside it ([fitSpinner]), so the row going or
+     * coming moves nothing.
+     */
     private val spinner = ProgressBar(context).apply {
         isIndeterminate = true
         indeterminateTintList = android.content.res.ColorStateList.valueOf(Color.WHITE)
-        // The same tonal disc as the play button it stands in for, so a white ring still reads
-        // on a bright frame; the ring is drawn inside the padding.
         background = GradientDrawable().apply {
             shape = GradientDrawable.OVAL
-            setColor(ContextCompat.getColor(context, R.color.player_tonal_button))
+            setColor(ContextCompat.getColor(context, R.color.player_glass_fill))
+            setStroke(dp(1f), ContextCompat.getColor(context, R.color.player_glass_edge))
         }
-        val inset = dp(12f)
-        setPadding(inset, inset, inset, inset)
     }
 
     init {
@@ -184,14 +186,40 @@ class PlayerFeedback(private val root: FrameLayout, insertBelow: View?) {
         }
         level.layoutParams = FrameLayout.LayoutParams(dp(GAUGE_WIDTH_DP), dp(196f), Gravity.CENTER_VERTICAL)
         scrub.layoutParams = FrameLayout.LayoutParams(wrap, wrap, Gravity.CENTER)
-        spinner.layoutParams = FrameLayout.LayoutParams(dp(72f), dp(72f), Gravity.CENTER)
+        spinner.layoutParams = FrameLayout.LayoutParams(0, 0, Gravity.CENTER)
+        fitSpinner()
+    }
+
+    /**
+     * The play disc's figures for the screen as it is now (player_play_size, its ring
+     * player_play_spinner, per form factor and turn): read again each time the spinner shows,
+     * since a turn keeps these views. The ring is drawn inside the padding, where the disc's own
+     * spinner stands centred in the disc.
+     */
+    private fun fitSpinner() {
+        val res = spinner.resources
+        val side = res.getDimensionPixelSize(R.dimen.player_play_size)
+        val ring = res.getDimensionPixelSize(R.dimen.player_play_spinner).coerceAtMost(side)
+        val start = (side - ring) / 2
+        val end = side - ring - start
+        spinner.setPadding(start, start, end, end)
+        val lp = spinner.layoutParams
+        if (lp.width != side || lp.height != side) {
+            lp.width = side
+            lp.height = side
+            spinner.layoutParams = lp
+        }
     }
 
     // ---- waiting -----------------------------------------------------------------------------
 
     private var waiting = false
     private var controlsUp = false
-    private val showSpinner = Runnable { spinner.visibility = View.VISIBLE }
+    private val showSpinner = Runnable {
+        fitSpinner()
+        spinner.visibility = View.VISIBLE
+    }
+    private val hideSpinner = Runnable { spinner.visibility = View.GONE }
 
     /** A stall mid-play. Shown a beat late, so the brief wait after each jump does not flicker. */
     fun buffering(on: Boolean) {
@@ -199,19 +227,28 @@ class PlayerFeedback(private val root: FrameLayout, insertBelow: View?) {
         renderSpinner()
     }
 
-    /** While the row is up its play disc spins instead, in the same spot. */
+    /**
+     * While the row is up its play disc spins instead, in the same spot. The two hand over without
+     * a gap: the row going, this one shows at once where the disc was; the row coming, this one
+     * stays over the disc until the row has faded in.
+     */
     fun controlsShown(up: Boolean) {
         controlsUp = up
-        renderSpinner()
+        renderSpinner(handOver = true)
         renderShapeChip()
     }
 
-    private fun renderSpinner() {
+    private fun renderSpinner(handOver: Boolean = false) {
         spinner.removeCallbacks(showSpinner)
-        if (!waiting || controlsUp) {
-            spinner.visibility = View.GONE
-        } else if (spinner.visibility != View.VISIBLE) {
-            spinner.postDelayed(showSpinner, SPINNER_DELAY_MS)
+        spinner.removeCallbacks(hideSpinner)
+        val shown = spinner.visibility == View.VISIBLE
+        when {
+            !waiting -> spinner.visibility = View.GONE
+            controlsUp -> if (handOver && shown) spinner.postDelayed(hideSpinner, PlayerControls.FADE_IN_MS) else spinner.visibility = View.GONE
+            shown -> Unit
+            // The disc was spinning here a moment ago: no beat of nothing between the two.
+            handOver -> showSpinner.run()
+            else -> spinner.postDelayed(showSpinner, SPINNER_DELAY_MS)
         }
     }
 
@@ -590,6 +627,7 @@ class PlayerFeedback(private val root: FrameLayout, insertBelow: View?) {
         swipeScrubbing = false
         waiting = false
         spinner.removeCallbacks(showSpinner)
+        spinner.removeCallbacks(hideSpinner)
         note.removeCallbacks(hideNote)
         zoomChip.removeCallbacks(hideZoom)
         volumeWarning.removeCallbacks(hideVolumeWarning)

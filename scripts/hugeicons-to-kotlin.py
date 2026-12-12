@@ -234,7 +234,7 @@ class Drawable:
 
 
 DRAWABLES: list[Drawable] = [
-    Drawable("ic_close", "Cancel01", "The player's close button, alone in its glass circle."),
+    Drawable("ic_arrow_back", "ArrowLeft02", "The player's back button, alone in its glass circle.", mirror=True),
     Drawable("ic_more_vert", "MoreVertical", "The player's overflow."),
     Drawable("ic_player_next", "Next", "Next episode on the player row."),
     Drawable("ic_player_previous", "Previous", "Previous episode on the player row."),

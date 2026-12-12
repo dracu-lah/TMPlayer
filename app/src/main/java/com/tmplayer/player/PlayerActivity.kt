@@ -6375,6 +6375,8 @@ class PlayerActivity : FragmentActivity(), TrackPickerHost {
 
         override fun onRenderedFirstFrame() {
             pictureShown = true
+            // Also after every seek: a paused picture's glass blurs the frame it moved to.
+            controls?.onFrameShown()
             previewClock.rendered()
             logFirstFrame()
             remedies.firstFrame()
