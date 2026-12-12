@@ -4,6 +4,7 @@ import android.util.Log
 import androidx.media3.common.PlaybackParameters
 import androidx.media3.common.util.UnstableApi
 import androidx.media3.exoplayer.audio.AudioSink
+import androidx.media3.exoplayer.audio.DefaultAudioSink
 import androidx.media3.exoplayer.audio.ForwardingAudioSink
 import kotlin.math.abs
 
@@ -78,4 +79,32 @@ class SpeedCheckedAudioSink(sink: AudioSink) : ForwardingAudioSink(sink) {
     private companion object {
         const val TAG = "AudioSpeedPath"
     }
+}
+
+/**
+ * Sizes the AudioTrack as if it played at 1x, whatever top speed the sink allows it.
+ *
+ * With the speed on the AudioTrack ([AudioSpeedPath]), Media3 multiplies the track's buffer by its
+ * top speed, 8x, so the 1.5 s PCM buffer became 12 s (576,000 frames at 48 kHz). AudioFlinger
+ * starts a flushed track only once its buffer is full or after about a second of waiting, and a
+ * seek cannot gather 12 s of sound that fast: the picture showed the new place, then stood still
+ * for one to two seconds after every jump while the sound's clock waited (phone, 2026-12-12).
+ * At 1x size the track starts as soon as 1.5 s of sound is written, as it did before HX105, and
+ * even at the 4x top ([PlaybackSpeed.MAX]) it holds over a third of a second of playing time,
+ * which a phone refills many times over.
+ */
+@UnstableApi
+internal class OneSpeedTrackBuffer(
+    private val delegate: DefaultAudioSink.AudioTrackBufferSizeProvider,
+) : DefaultAudioSink.AudioTrackBufferSizeProvider {
+
+    override fun getBufferSizeInBytes(
+        minBufferSizeInBytes: Int,
+        encoding: Int,
+        outputMode: Int,
+        pcmFrameSize: Int,
+        sampleRate: Int,
+        bitrate: Int,
+        maxAudioTrackPlaybackSpeed: Double,
+    ): Int = delegate.getBufferSizeInBytes(minBufferSizeInBytes, encoding, outputMode, pcmFrameSize, sampleRate, bitrate, 1.0)
 }

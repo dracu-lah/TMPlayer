@@ -5492,8 +5492,10 @@ class PlayerActivity : FragmentActivity(), TrackPickerHost {
                 // is where Media3 1.11 moved it; otherwise this is the output the sink would build.
                 // On a Fire TV a bitstream track is held under its AudioFlinger's 2 MB line, see
                 // [PassthroughBufferCap]; elsewhere nothing has been seen refusing the larger size.
+                // Sized at 1x even with the speed on the track: see [OneSpeedTrackBuffer].
+                val sized = OneSpeedTrackBuffer(audioBuffers)
                 val output = AudioTrackAudioOutputProvider.Builder(context)
-                    .setAudioTrackBufferSizeProvider(if (fireTv) PassthroughBufferCap(audioBuffers) else audioBuffers)
+                    .setAudioTrackBufferSizeProvider(if (fireTv) PassthroughBufferCap(sized) else sized)
                     .build()
                 val trackSpeed = AudioSpeedPath.useAudioTrackParams(
                     media3Default = enableAudioTrackPlaybackParams,
