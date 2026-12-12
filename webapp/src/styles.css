@@ -92,6 +92,10 @@
   --ease-accelerate: cubic-bezier(.3, 0, 1, 1);
   --ease-emphasized-decelerate: cubic-bezier(.05, .7, .1, 1);
   --ease-emphasized-accelerate: cubic-bezier(.3, 0, .8, .15);
+  --parallax: 0.4;
+  --page-enter: 300ms var(--ease-emphasized-decelerate);
+  --page-exit: 200ms var(--ease-emphasized-accelerate);
+  --hero-turn: 300ms var(--ease-emphasized-decelerate);
   --focus-scale: 1.05;
   --sweep: 1.6s;
   --r-poster: 12px;

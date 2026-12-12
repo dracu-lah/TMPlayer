@@ -91,7 +91,7 @@ import kotlinx.coroutines.launch
  * The phone's featured carousel at the top of Home: the newest five different films, shows and
  * videos in the starred chats ([HomeFeatured]), one full-bleed page each, swiped through. Only the
  * picture and the name move with a swipe: Play and Details stay put at the foot, acting on the page
- * up, and the pages move on by themselves every [ADVANCE_MS]. Over the buttons the name (its
+ * up, and the pages move on by themselves every [Motion.HeroAdvanceMs]. Over the buttons the name (its
  * logo where TMDB has one), a line of facts and two lines of the overview ([FeaturedInfo]); under
  * them the dots ([CarouselDots]) say which page is up.
  *
@@ -168,7 +168,7 @@ internal fun FeaturedCarousel(
             }
             if (!auto || paused) return@LaunchedEffect
             val left = (1f - progress.value).coerceIn(0f, 1f)
-            progress.animateTo(1f, tween((ADVANCE_MS * left).toInt(), easing = LinearEasing))
+            progress.animateTo(1f, tween((Motion.HeroAdvanceMs * left).toInt(), easing = LinearEasing))
             pager.animateScrollToPage((settled + 1) % count)
         }
         Box(
@@ -526,9 +526,6 @@ private val KeepSideways = object : NestedScrollConnection {
 
     override suspend fun onPostFling(consumed: Velocity, available: Velocity): Velocity = Velocity(available.x, 0f)
 }
-
-/** How long a page is up before the carousel moves on. */
-private const val ADVANCE_MS = 6_000
 
 /** The most of the window under the status bar the carousel takes. */
 private const val VIEWPORT_SHARE = 0.7f

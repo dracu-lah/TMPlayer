@@ -1,4 +1,4 @@
-import { reducedMotion } from '../ui/motion'
+import { HERO_ADVANCE_MS, reducedMotion } from '../ui/motion'
 import { createEffect, createSignal, For, on, onCleanup, onMount, Show } from 'solid-js'
 import { A, useNavigate } from '@solidjs/router'
 import { InformationCircleIcon, PauseIcon, PlayIcon } from '@hugeicons/core-free-icons'
@@ -15,8 +15,6 @@ import { detailPath, shortLength, tileCard, useProgress, watchPath } from './Vid
 import type { HomeRow, Tile } from '../tg/types'
 import { onGlobal } from '../ui/globalInput'
 
-/** How long a page is up before the next (FeaturedCarousel), and how many pages there are. */
-const ADVANCE_MS = 7_000
 /** Nobody has touched the page for this long: the carousel stops on the page it is on. */
 const IDLE_MS = 60_000
 /** A touchpad's sideways travel that turns the page, and the quiet that ends one gesture. */
@@ -105,7 +103,7 @@ export function Hero(props: { rows: HomeRow[] | undefined }) {
         const timer = window.setTimeout(() => {
             if (performance.now() - lastTouch() > IDLE_MS) return setAwake(false)
             go(index() + 1)
-        }, ADVANCE_MS)
+        }, HERO_ADVANCE_MS)
         onCleanup(() => clearTimeout(timer))
     })
     // A touch holds the carousel still for a while.

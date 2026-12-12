@@ -105,7 +105,7 @@ import com.tmplayer.ui.theme.rememberReducedMotion
  * - One thing says "the remote is here": the focused button's bright fill. Unfocused, Play is a
  *   calm tint ([HeroPill] `calm`), so it never reads as selected while the remote is in a row.
  *   Where the carousel is stands beside the buttons ([TvCarouselPager]): dots and "2 / 5".
- * - It moves on by itself every [ADVANCE_MS] only while the remote is elsewhere on Home and
+ * - It moves on by itself every [Motion.HeroAdvanceMs] only while the remote is elsewhere on Home and
  *   nothing is over it ([active]), and never with motion off. After [IDLE_MS] with no key pressed
  *   on Home ([idle]) it stops on the page it is on, so a television left on Home is not decoding a
  *   new picture every few seconds for hours, and the next key starts it again.
@@ -299,7 +299,7 @@ internal fun TvCarouselPager(count: Int, current: Int, modifier: Modifier = Modi
 }
 
 /**
- * The carousel's clock: it turns the page every [ADVANCE_MS] while [active] and the remote is not
+ * The carousel's clock: it turns the page every [Motion.HeroAdvanceMs] while [active] and the remote is not
  * on Play or Details ([focusedIn]), and stops once [idle] says nobody has pressed a key for a
  * while. A composable of its own so the remote coming and going composes only this, not the page.
  */
@@ -333,7 +333,7 @@ private fun CarouselTurns(
         if (!auto || paused || resting) return@LaunchedEffect
         val began = System.currentTimeMillis()
         try {
-            kotlinx.coroutines.delay((ADVANCE_MS - spent[0]).coerceAtLeast(0L))
+            kotlinx.coroutines.delay((Motion.HeroAdvanceMs - spent[0]).coerceAtLeast(0L))
         } finally {
             spent[0] += System.currentTimeMillis() - began
         }
@@ -552,9 +552,6 @@ internal fun tvFeaturedHeight(windowHeight: Dp): Dp =
 
 /** Whether a hero this tall has room for three lines of overview, else it shows two. */
 internal fun tvHeroRoomy(height: Dp): Boolean = height >= TV_FEATURED_HEIGHT - 24.dp
-
-/** How long a page is up before the carousel moves on. */
-private const val ADVANCE_MS = 7_000
 
 /** How long without a key on Home before the pages stop moving by themselves: about eight turns. */
 private const val IDLE_MS = 60_000L

@@ -76,11 +76,29 @@ object Motion {
      */
     const val StaggerMax = 5
 
-    /** How long a hero holds one item before it moves on to the next. */
-    const val HeroAdvanceMs = 8_000L
+    /** How long a hero holds one item before it moves on to the next: phone, television, desktop and web. */
+    const val HeroAdvanceMs = 7_000L
 
     /** The first advance waits longer, so a viewer who has just arrived can read the first item. */
     const val HeroFirstAdvanceMs = 12_000L
+
+    /** How far the art layer travels against the page on a hero turn; the words move 1:1. */
+    const val Parallax = 0.4f
+
+    /** How long the words trail the art on a page's entry. */
+    const val ArtLeadMs = 50
+
+    /** A page rising into place: most of the travel in about 200 ms, at rest by about 450 ms, no overshoot. */
+    val PageEnter: SpringSpec<Float> = Springs.slowSpatial()
+
+    /** A page leaving: quicker than it came, on the accelerate curve. */
+    val PageExit: TweenSpec<Float> = tween(Normal, easing = Accelerate)
+
+    /** The carousel's page change (the auto turn and a released fling): a real slide, not a cut. */
+    val HeroTurn: SpringSpec<Float> = Springs.slowSpatial()
+
+    /** A small pill sliding: the nav pill, the carousel's dot pill. */
+    val PillSlide: SpringSpec<Float> = Springs.fastSpatial()
 
     /**
      * The "Reduce motion" setting (CP68), set by the app from the stored choice: every tween made

@@ -4,6 +4,7 @@
 import assert from 'node:assert/strict'
 import { readdirSync, readFileSync } from 'node:fs'
 import { test } from 'node:test'
+import { HERO_ADVANCE_MS } from './motion.ts'
 
 const css = readFileSync(new URL('../styles.css', import.meta.url), 'utf8')
 const theme = new URL('../../../ui/src/shared/kotlin/com/tmplayer/ui/theme/', import.meta.url)
@@ -43,6 +44,15 @@ test('the durations are the Kotlin ones and none is over 300 ms', () => {
     assert.equal(t['--dur-250'], '250ms')
     assert.equal(t['--sweep'], `${kotlinInt(skeletonKt, 'SHIMMER_SWEEP_MS') / 1000}s`)
     assert.equal(t['--focus-scale'], '1.05')
+})
+
+test('the page, parallax and hero turn tokens are the Kotlin ones, tweens within 300 ms', () => {
+    const t = root()
+    assert.equal(t['--parallax'], String(Number(motionKt.match(/const val Parallax = ([\d.]+)f/)![1])))
+    assert.equal(t['--page-enter'], '300ms var(--ease-emphasized-decelerate)')
+    assert.equal(t['--page-exit'], `${kotlinInt(motionKt, 'Normal')}ms var(--ease-emphasized-accelerate)`)
+    assert.equal(t['--hero-turn'], t['--page-enter'])
+    assert.equal(HERO_ADVANCE_MS, kotlinInt(motionKt, 'HeroAdvanceMs'))
 })
 
 test('the easings are Material 3 standard curves and the state layers are its 8 % and 10 %', () => {

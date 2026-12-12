@@ -1,7 +1,9 @@
 package com.tmplayer.ui.theme
 
+import androidx.compose.animation.core.AnimationVector1D
 import androidx.compose.animation.core.FiniteAnimationSpec
 import androidx.compose.animation.core.SpringSpec
+import androidx.compose.animation.core.VectorConverter
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.ui.test.junit4.createComposeRule
 import com.tmplayer.ui.components.SHIMMER_SWEEP_MS
@@ -70,6 +72,33 @@ class MotionRulesTest {
             assertFalse("$bad", Motion.scaleAllowsMotion(bad))
         }
         for (good in listOf(0.5f, 1f, 1.5f, 10f)) assertTrue("$good", Motion.scaleAllowsMotion(good))
+    }
+
+    @Test
+    fun pageAndHeroTokensAreSpringsWithNoOvershootAndTweensStayUnderTheCeiling() {
+        for (spring in listOf(Motion.PageEnter, Motion.HeroTurn, Motion.PillSlide)) {
+            assertTrue(spring.dampingRatio >= 0.9f)
+        }
+        assertEquals(Motion.Springs.SlowSpatialStiffness, Motion.PageEnter.stiffness, 0f)
+        assertEquals(Motion.Springs.SlowSpatialStiffness, Motion.HeroTurn.stiffness, 0f)
+        assertEquals(Motion.Springs.FastSpatialStiffness, Motion.PillSlide.stiffness, 0f)
+        assertTrue(Motion.PageExit.durationMillis <= Motion.MaxMs)
+        assertEquals(0.4f, Motion.Parallax, 0f)
+        assertEquals(50, Motion.ArtLeadMs)
+        assertEquals(7_000L, Motion.HeroAdvanceMs)
+        assertTrue(Motion.HeroFirstAdvanceMs > Motion.HeroAdvanceMs)
+    }
+
+    @Test
+    fun aPageEnterFromOneIsMostlyDoneBy250AndAtRestBy500() {
+        val spec = Motion.PageEnter.vectorize(Float.VectorConverter)
+        fun at(ms: Int): Float {
+            val v = spec.getValueFromNanos(ms * 1_000_000L, AnimationVector1D(1f), AnimationVector1D(0f), AnimationVector1D(0f))
+            return v.value
+        }
+        assertTrue("250 ms ${at(250)}", at(250) <= 0.1f)
+        assertTrue("500 ms ${at(500)}", at(500) <= 0.01f)
+        for (ms in 0..600 step 10) assertTrue("no overshoot at $ms", at(ms) >= -0.005f)
     }
 
     @Test

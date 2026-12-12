@@ -128,7 +128,7 @@ import kotlinx.coroutines.withContext
  * films, shows and videos in the starred chats and what the viewer is part way through
  * ([rememberFeatured]), one wide page each: the name (its logo where TMDB has one), a line
  * of facts and the overview ([FeaturedInfo]), Play and Details, with the dots at the foot of the
- * end ([CarouselDots]), moving on by itself every [ADVANCE_MS]. One picture stands under the
+ * end ([CarouselDots]), moving on by itself every [Motion.HeroAdvanceMs]. One picture stands under the
  * pages and cross-fades as they turn, and the words cross-fade in place over it. It takes Home's title's place: the page has no "Home" heading.
  *
  * A window is not a phone, so the words keep to the start, where they read against the picture's
@@ -210,7 +210,7 @@ internal fun FeaturedCarousel(
             }
             if (!auto || paused) return@LaunchedEffect
             val left = (1f - progress.value).coerceIn(0f, 1f)
-            progress.animateTo(1f, tween((ADVANCE_MS * left).toInt(), easing = LinearEasing))
+            progress.animateTo(1f, tween((Motion.HeroAdvanceMs * left).toInt(), easing = LinearEasing))
             pager.animateScrollToPage((settled + 1) % count)
         }
         val scope = rememberCoroutineScope()
@@ -659,7 +659,6 @@ internal fun featuredHeight(width: Dp, height: Dp): Dp =
 
 internal const val FEATURED_HEIGHT_SHARE = 0.58f
 
-private const val ADVANCE_MS = 6_000
 
 /** How far into the next page a mouse drag has to carry the picture to turn to it. */
 private const val DRAG_TURN = 0.2f
