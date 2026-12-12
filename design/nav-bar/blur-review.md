@@ -34,9 +34,9 @@ selected tab `#E2EDF4` (the accent at about 12 per cent), labels `#1A1D21`, a so
 1. Page background: ours is `#F6FAFD` (light `background` and `surface`), Nekogram's pure white. A white page
    would leave the white floating chrome to its shadow alone, as Nekogram does. It moves every light screen, so
    it wants its own pass with a screenshot of each page.
-2. Hairlines on floating chrome: the chat page's Back, title pill and bar keep the 1 dp `Tone.outline` hairline
-   and the 8 dp `FloatingChrome.Shadow`; the main bar now has neither. Dropping both there (3 dp shadow, no
-   hairline) would make the two bars match.
+2. Done (separate commit): in daylight floating surfaces carry no hairline (`floatingBorder`), and every
+   floating shadow is one soft token, `Floating.Shadow` 3 dp (was 4 to 8 dp). Settings' grouped cards keep
+   their faint `outlineVariant` hairline: on the `#F6FAFD` page their `#F0F4F8` fill alone would not read.
 3. Chips and cards: Nekogram's folder chips and its info card are white with a soft shadow on the white page;
    ours are tonal fills (`surfaceContainerLow`, `High`) with outlines. A white card with a shadow follows from 1.
 4. "Selected" tints: chips ("All chats") use `secondaryContainer`, a stronger blue; the bar's highlight is now

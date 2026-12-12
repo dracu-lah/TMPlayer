@@ -67,7 +67,7 @@ fun TipBubble(label: String, shortcut: String? = null, modifier: Modifier = Modi
     Row(
         modifier
             .tipFadeIn()
-            .shadow(4.dp, RoundedCornerShape(8.dp))
+            .shadow(com.tmplayer.ui.theme.Floating.Shadow, RoundedCornerShape(8.dp))
             .clip(RoundedCornerShape(8.dp))
             .background(FloatingTone.dialog)
             .border(floatingBorder(), RoundedCornerShape(8.dp))

@@ -25,9 +25,10 @@ import androidx.compose.ui.unit.dp
  *
  * The figures are the phone's, which are Material 3's own: a dialog is surfaceContainerHigh, a
  * sheet surfaceContainerLow and a menu one step off the page ([FloatingTone.menu]), the window
- * behind any of them is dimmed by 60 per cent, and each carries a hairline in [Tone.outline] so its
- * edge reads in daylight, where the fill is only a shade off the page. The phone's floating bar is
- * the exception: no hairline, a soft shadow and [Frost] glass, as Telegram's.
+ * behind any of them is dimmed by 60 per cent, and in the dark each carries a hairline in
+ * [Tone.outline] ([floatingBorder]). In daylight they are flat, as Telegram's: no hairline, and
+ * what floats over the page itself (the phone's bar, a pill, a popover) lifts off it by a soft
+ * [Floating.Shadow] (user, 2026-12-12: the hairlines and deep shadows looked heavy there).
  */
 object Floating {
     /** The hairline every floating surface carries, on every platform. */
@@ -38,6 +39,13 @@ object Floating {
      * a panel the app draws itself and a stock Material dialog sit over the same shade.
      */
     const val SCRIM_ALPHA = 0.6f
+
+    /**
+     * The shadow of anything floating over the page (the phone's bar, a pill, a round button, a
+     * popover): a soft lift, about Telegram's, not an elevation. Was 6 to 8 dp, which drew a grey
+     * smudge round every pill on a light page.
+     */
+    val Shadow = 3.dp
 
     /** Dialogs, sheets and the television's centred menus. */
     val DialogShape: Shape = RoundedCornerShape(Corner.ExtraLarge)
@@ -148,13 +156,17 @@ object FloatingTone {
 /**
  * The hairline round a floating surface, in the scheme's outline. On a television in the dark theme
  * there is none: the surface step against the dim already separates it (user, 2026-11-25), and in
- * daylight, where the step is small, it is the television's faint outline.
+ * daylight, where the step is small, it is the television's faint outline. On a phone or a desktop
+ * in daylight there is none either: a sheet or a dialog is set apart by the dim behind it, and the
+ * chrome over the page by its [Floating.Shadow] (user, 2026-12-12).
  */
 @Composable
 @ReadOnlyComposable
-fun floatingBorder(): BorderStroke =
-    if (LocalFocusStyle.current.tv && LocalDarkTheme.current) BorderStroke(0.dp, Color.Transparent)
-    else BorderStroke(Floating.Border, Tone.outline)
+fun floatingBorder(): BorderStroke {
+    val dark = LocalDarkTheme.current
+    val drawn = if (LocalFocusStyle.current.tv) !dark else dark
+    return if (drawn) BorderStroke(Floating.Border, Tone.outline) else BorderStroke(0.dp, Color.Transparent)
+}
 
 /**
  * A panel the app draws itself as a floating surface: clipped to [shape], filled with [fill] and

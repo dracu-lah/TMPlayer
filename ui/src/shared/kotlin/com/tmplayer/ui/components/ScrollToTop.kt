@@ -195,7 +195,7 @@ private fun BoxScope.ScrollToTop(
             Box(
                 Modifier
                     .padding(4.dp)
-                    .shadow(6.dp, CircleShape)
+                    .shadow(com.tmplayer.ui.theme.Floating.Shadow, CircleShape)
                     .clip(CircleShape)
                     .background(FloatingTone.menu)
                     .border(floatingBorder(), CircleShape)

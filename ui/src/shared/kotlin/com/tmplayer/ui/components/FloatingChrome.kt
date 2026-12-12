@@ -118,7 +118,7 @@ object FloatingChrome {
     /** Where the round Back button stands, from the status bar and the screen's start edge. */
     val Inset = 12.dp
 
-    val Shadow = 8.dp
+    val Shadow = com.tmplayer.ui.theme.Floating.Shadow
 
     /** How much a list under a sticky bar pads its end by, the navigation bar not included. */
     fun clearance(compact: Boolean, labelled: Boolean = false): Dp =

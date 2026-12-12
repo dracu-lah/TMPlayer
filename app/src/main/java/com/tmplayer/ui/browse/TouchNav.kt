@@ -1820,8 +1820,7 @@ internal val BAR_ICON = 24.dp
 /** Test tags of the pill and of its Search button. */
 internal const val BAR_PILL_TAG = "bar-pill"
 internal const val BAR_SEARCH_TAG = "bar-search"
-/** The floating chrome's shadow: soft, a lift rather than an elevation (Telegram's is about 3 dp). */
-internal val BAR_SHADOW = 3.dp
+internal val BAR_SHADOW = com.tmplayer.ui.theme.Floating.Shadow
 private val POPOVER_WIDTH = 208.dp
 internal val POPOVER_ROW = 48.dp
 

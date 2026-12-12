@@ -2145,7 +2145,7 @@ private fun TouchRecentSearches(
     Surface(
         shape = RoundedCornerShape(24.dp),
         color = Tone.surfaceHigh,
-        shadowElevation = 6.dp,
+        shadowElevation = com.tmplayer.ui.theme.Floating.Shadow,
         modifier = Modifier.fillMaxWidth().padding(horizontal = TOUCH_EDGE).padding(bottom = 8.dp),
     ) {
     Row(
