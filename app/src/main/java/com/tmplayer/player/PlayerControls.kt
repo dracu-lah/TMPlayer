@@ -3,9 +3,12 @@ package com.tmplayer.player
 import android.graphics.Color
 import android.os.SystemClock
 import android.text.TextUtils
+import android.view.SurfaceView
 import android.view.View
 import android.view.ViewGroup
 import android.widget.ImageButton
+import android.widget.LinearLayout
+import android.widget.Space
 import android.widget.TextView
 import androidx.annotation.OptIn
 import androidx.core.content.ContextCompat
@@ -171,8 +174,6 @@ class PlayerControls(
     private val timeText: TextView = root.findViewById(R.id.controls_time)
     private val tint: View = root.findViewById(R.id.controls_tint)
     private val topBar: View = root.findViewById(R.id.controls_topbar)
-    private val topTitle: TextView = root.findViewById(R.id.topbar_title)
-    private val topSubtitle: TextView = root.findViewById(R.id.topbar_subtitle)
     private val center: View = root.findViewById(R.id.controls_center)
     private val centerPrevious: ImageButton = root.findViewById(R.id.center_previous)
     private val centerNext: ImageButton = root.findViewById(R.id.center_next)
@@ -188,6 +189,16 @@ class PlayerControls(
 
     /** The row's buttons, without the bar and the readout. */
     private val buttons: View = root.findViewById(R.id.controls_buttons)
+
+    /** The blur behind the glass pieces, on Android 12 and up ([PlayerGlass]). */
+    private val glass = PlayerGlass(root) { player()?.isPlaying == true }
+
+    /** The video's surface, which the glass blurs; the activity sets it. */
+    var videoSurface: () -> SurfaceView?
+        get() = glass.surface
+        set(value) {
+            glass.surface = value
+        }
     private val episodesButton: TextView = root.findViewById(R.id.control_episodes)
     private val copyButton: TextView = root.findViewById(R.id.control_copy)
     private val speedButton: ImageButton = root.findViewById(R.id.control_speed)
@@ -436,6 +447,9 @@ class PlayerControls(
         describeFromCatalog(root)
         setShape(VideoScale.Fit)
         if (!isTv) setUpPhone(root) else setUpTv(root)
+        val discs = listOf(R.id.control_back, R.id.center_previous, R.id.center_seek_back, R.id.center_play_pause, R.id.center_seek_forward, R.id.center_next)
+        val pieces = discs + listOf(R.id.controls_top_group, R.id.controls_buttons, R.id.control_copy, R.id.control_episodes, R.id.control_engine_tv)
+        glass.attach(pieces.mapNotNull { root.findViewById(it) }) { it.id in discs }
 
         // TalkBack's scroll actions on the bar move by this much, fixed rather than Media3's
         // twentieth of a film, and a phone keyboard strides by it. A TV remote steps 10 s and ramps, one
@@ -761,7 +775,8 @@ class PlayerControls(
      */
     private fun setUpPhone(root: View) {
         listOf(tint, topBar, center, times).forEach { it.visibility = View.VISIBLE }
-        listOf(timeText, title, subtitle).forEach { it.visibility = View.GONE }
+        timeText.visibility = View.GONE
+        pillsFirst()
 
         wire(centerPlay) { onTogglePlay(); renderPlayPause(animate = true) }
         wire(root.findViewById(R.id.control_back)) { onBack() }
@@ -784,6 +799,65 @@ class PlayerControls(
             if (right - left != oldRight - oldLeft) cluster.post { fitRow() }
         }
         fitRow()
+    }
+
+    /**
+     * Sizes the centre's glass discs for the screen as it is now: an upright phone's, a phone held
+     * sideways (values-land), a tablet's or a television's (dimens_player.xml). The activity handles a
+     * turn itself (configChanges), so the sizes the layout was inflated with would stay the first
+     * orientation's; it calls this after every configuration change.
+     */
+    fun sizeTransport() {
+        val res = container.resources
+        fun px(id: Int) = res.getDimensionPixelSize(id)
+        fun square(view: View, side: Int) {
+            val lp = view.layoutParams
+            if (lp.width == side && lp.height == side) return
+            lp.width = side
+            lp.height = side
+            view.layoutParams = lp
+        }
+        square(centerPlay, px(R.dimen.player_play_size))
+        square(centerIcon, px(R.dimen.player_play_icon))
+        square(centerBuffering, px(R.dimen.player_play_spinner))
+        (centerPlay.layoutParams as? ViewGroup.MarginLayoutParams)?.let {
+            val gap = px(R.dimen.player_center_gap)
+            if (it.marginStart != gap || it.marginEnd != gap) {
+                it.marginStart = gap
+                it.marginEnd = gap
+                centerPlay.layoutParams = it
+            }
+        }
+        val seekPad = px(R.dimen.player_seek_pad)
+        for (jump in listOf(seekBack, seekForward)) square(jump.parent as View, px(R.dimen.player_seek_size))
+        for (view in listOf(seekBack, seekForward, seekBackText, seekForwardText)) view.setPadding(seekPad, seekPad, seekPad, seekPad)
+        val stepPad = px(R.dimen.player_step_pad)
+        for (step in listOf(centerPrevious, centerNext)) {
+            square(step, px(R.dimen.player_step_size))
+            step.setPadding(stepPad, stepPad, stepPad, stepPad)
+            val column = step.parent as View
+            column.layoutParams = column.layoutParams.apply { width = px(R.dimen.player_step_column) }
+        }
+    }
+
+    /**
+     * The phone's row as the reference has it (design/player-glass): the worded glass pills (the copy,
+     * Episodes) at the start, [R.dimen.player_pill_gap] apart, and the glass card of round buttons at
+     * the end. A television keeps the card first, where Down from the bar lands and the remote's walk
+     * along the row begins.
+     */
+    private fun pillsFirst() {
+        row.removeView(buttonsScroll)
+        val gap = row.resources.getDimensionPixelSize(R.dimen.player_pill_gap)
+        for (pill in listOf(copyButton, episodesButton)) {
+            (pill.layoutParams as? ViewGroup.MarginLayoutParams)?.let {
+                it.marginStart = 0
+                it.marginEnd = gap
+                pill.layoutParams = it
+            }
+        }
+        row.addView(Space(row.context), LinearLayout.LayoutParams(0, 0, 1f))
+        row.addView(buttonsScroll, LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT))
     }
 
     /**
@@ -993,7 +1067,7 @@ class PlayerControls(
      */
     private fun describeFromCatalog(root: View) {
         val names = listOf(
-            R.id.control_back to L.commonBack,
+            R.id.control_back to L.commonClose,
             R.id.control_more to L.playerMoreOptions,
             R.id.control_cast to L.castButton,
             R.id.center_previous to L.playerPreviousEpisode,
@@ -1115,16 +1189,11 @@ class PlayerControls(
         }
     }
 
-    /** The line under the title as [setTitle] last wrote it. */
-    private var detail = ""
-
+    /**
+     * The video's name and its second line (the chat, the series), in two lines at the start over
+     * the bar on every device, the second line over the name as the reference has it.
+     */
     fun setTitle(name: String, detail: String) {
-        val tv = isTv
-        this.detail = detail
-        topTitle.text = name
-        topSubtitle.text = detail
-        topSubtitle.visibility = if (detail.isBlank()) View.GONE else View.VISIBLE
-        if (!tv) return
         title.text = name
         title.visibility = if (name.isBlank()) View.GONE else View.VISIBLE
         showDetail(detail)
@@ -1308,6 +1377,7 @@ class PlayerControls(
             container.animate().cancel()
             container.visibility = View.VISIBLE
             container.animate().alpha(1f).setDuration(FADE_IN_MS).start()
+            glass.start()
             slideEdges(showing = true)
             onVisibility(true)
             renderPlayPause()
@@ -1468,6 +1538,7 @@ class PlayerControls(
         if (!shown) return
         rememberSpots()
         shown = false
+        glass.stop()
         // A row put away (by Back) with the reader on one of its parts may send no focus cleared
         // from a gone view: without this every later show would stay up for good (PB-11).
         readerFocusInRow = false
@@ -1521,6 +1592,7 @@ class PlayerControls(
         container.removeCallbacks(tick)
         if (shown) rememberSpots()
         shown = false
+        glass.stop()
         container.animate().cancel()
         container.alpha = 0f
         container.visibility = View.GONE
@@ -1534,7 +1606,18 @@ class PlayerControls(
      */
     fun onPlayingChanged() {
         renderPlayPause(animate = true)
+        glass.playingChanged()
         poke()
+    }
+
+    /** The window in front or put away: the glass copies the picture only while it can be seen. */
+    fun setInForeground(front: Boolean) {
+        if (front && shown) glass.start() else glass.stop()
+    }
+
+    /** The player is closing: the glass lets its frames go. */
+    fun release() {
+        glass.release()
     }
 
     /**

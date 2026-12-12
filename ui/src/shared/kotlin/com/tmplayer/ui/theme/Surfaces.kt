@@ -96,6 +96,29 @@ object Frost {
 }
 
 /**
+ * Glass over a playing video: the player's round buttons, its pills and the cards that group its
+ * buttons, on the phone, the tablet, the television and the desktop (design/player-glass). The
+ * same glass as [Frost] (its [Frost.Blur] behind, where [Frost.allowed]; the [Floating.Border]
+ * hairline), with a fill made for a moving picture rather than a page: measured on the reference,
+ * the glass lifts a dark frame by about 30 levels in 255 and keeps a bright one's colour.
+ *
+ * A mid grey at 45 per cent does both: over a dark frame (40 of 255) it reads 65, the reference's
+ * lift, and over a white frame under the phone's dim (166) it reads 134, where a white glyph still
+ * has 3.6:1. The Android drawables (player_glass_fill and player_glass_edge in colors.xml) carry
+ * the same figures; `PlayerGlassTest` holds them equal.
+ */
+object VideoGlass {
+    /** The fill over the (blurred, where allowed) picture: grey 0x60 at 45 per cent. */
+    val Fill = Color(0x73606060)
+
+    /** The hairline round every piece of glass: white at 20 per cent, as the reference's rim. */
+    val Edge = Color(0x33FFFFFF)
+
+    /** The hairline's width: the one every floating surface has. */
+    val EdgeWidth = Floating.Border
+}
+
+/**
  * The edge that says "this is where the remote, or the keyboard, is".
  *
  * Focus is never carried by colour alone. On a video tile it is three things at once, all over

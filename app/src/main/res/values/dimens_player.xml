@@ -44,12 +44,27 @@
       with the D-pad and keeps the slimmer figure its focus pill was drawn around.
     -->
     <dimen name="player_timebar_touch">48dp</dimen>
-    <!-- The scrub bar's track thickness: Media3's thin line and dot (user, 2026-12-12, back from the Expressive slider). -->
-    <dimen name="player_timebar_height">4dp</dimen>
-    <!-- Space over the scrub bar. A phone's 48dp touch strip already carries its own air. -->
-    <dimen name="player_timebar_gap">-20dp</dimen>
-    <!-- The same overlap under the bar: its 48dp touch strip runs 16dp into the button row, whose buttons sit above it. -->
-    <dimen name="player_timebar_gap_bottom">-16dp</dimen>
+    <!--
+      The scrub bar's track, round at both ends (FineTimeBar), and Media3's drag dot on it (kept, user
+      2026-12-12). The reference's bar is 2 per cent of the screen's short side (10 of 500 px), 8dp on
+      a phone; the dot stands 4dp proud of it either side.
+    -->
+    <dimen name="player_timebar_height">8dp</dimen>
+    <dimen name="player_scrubber">16dp</dimen>
+    <dimen name="player_scrubber_dragged">22dp</dimen>
+    <!--
+      Media3 insets the track by half the dragged dot (11dp) so the dot fits at the ends; the bar runs
+      that far past the side margins, so the track itself starts and ends on them, under the title and
+      the row's edges as in the reference. A television keeps its bar inside the safe area (0dp).
+    -->
+    <dimen name="player_timebar_inset">-11dp</dimen>
+    <!-- Space over the scrub bar: its 48dp touch strip runs up under the times, leaving 4dp of air over the track. -->
+    <dimen name="player_timebar_gap">-16dp</dimen>
+    <!--
+      The same overlap under the bar: the touch strip runs 5dp into the row, whose buttons sit above it,
+      leaving 15dp between the track and the row, the reference's 19 of 500 px.
+    -->
+    <dimen name="player_timebar_gap_bottom">-5dp</dimen>
     <!-- The air between the bar and the button row (the television's; a phone gets it from the overlap). -->
     <dimen name="player_row_gap">0dp</dimen>
     <!-- Vertical padding of the button row, and how far the focus circle is drawn in from the 48dp touch size (44dp shown). -->
@@ -63,6 +78,8 @@
     <dimen name="player_row_slot_gap">-8dp</dimen>
     <dimen name="player_row_first_gap">0dp</dimen>
     <dimen name="player_row_pill_gap">0dp</dimen>
+    <!-- Between the phone's worded glass pills at the start of the row: the reference's 15 of 500 px. -->
+    <dimen name="player_pill_gap">12dp</dimen>
     <dimen name="player_button_inset">2dp</dimen>
     <!--
       The line under each of the phone's episode steps naming where it goes ("S01E05"), and the
@@ -73,21 +90,38 @@
     <dimen name="player_episode_caption_gap">4dp</dimen>
     <!--
       How far the scrims reach in from each edge while the controls are up. The phone's top one
-      clears the status bar plus the 56dp top bar with its title and subtitle.
+      clears the status bar plus the top bar.
     -->
     <dimen name="player_scrim_top">160dp</dimen>
     <dimen name="player_scrim_bottom">260dp</dimen>
     <!--
-      The transport's sizes (WP-37): the play disc, its icon and spinner, the episode steps and the
-      seek buttons beside it, and the row's round buttons. A tablet (values-sw600dp) gets larger
-      ones for a hand held at arm's length; a television keeps these.
+      The phone's top bar (design/player-glass): the close circle and the card of top actions, 48dp
+      tall (the reference's 54 of 500 px is 43, held to Android's 48dp touch size), 12dp apart (15 of
+      500 px), 16dp under the top edge or the status bar.
     -->
-    <dimen name="player_play_size">80dp</dimen>
-    <dimen name="player_play_icon">52dp</dimen>
+    <dimen name="player_top_bar_top">16dp</dimen>
+    <dimen name="player_top_button">48dp</dimen>
+    <dimen name="player_top_gap">12dp</dimen>
+    <!--
+      The transport's sizes (WP-37), each a glass disc: the play disc, its icon and spinner, the
+      jumps beside it with the padding that sizes their ring, the gap between a jump and play, the
+      episode steps outside the jumps, and the row's round buttons. Measured on the reference, held
+      sideways (values-land): play is 22 per cent of the screen's short side, a jump 16 (play 1.4
+      times a jump), the gap 15, the ring half a jump. An upright phone has the steps beside them
+      in its width, so these are smaller and closer; a tablet (values-sw600dp) and a television
+      (values-land-television) have their own.
+    -->
+    <dimen name="player_play_size">78dp</dimen>
+    <!-- 0.7 of the disc: Hugeicons' pause is two thirds of its box, the reference's 47 per cent of the disc. -->
+    <dimen name="player_play_icon">54dp</dimen>
     <dimen name="player_play_spinner">64dp</dimen>
-    <dimen name="player_step_size">56dp</dimen>
-    <dimen name="player_step_column">64dp</dimen>
-    <dimen name="player_seek_size">48dp</dimen>
+    <dimen name="player_seek_size">56dp</dimen>
+    <!-- 0.2 of the jump: the 24 unit ring (radius 10) is then half the disc wide. -->
+    <dimen name="player_seek_pad">11dp</dimen>
+    <dimen name="player_center_gap">12dp</dimen>
+    <dimen name="player_step_size">48dp</dimen>
+    <dimen name="player_step_pad">12dp</dimen>
+    <dimen name="player_step_column">56dp</dimen>
     <dimen name="player_row_button">48dp</dimen>
     <!-- The elapsed and total time over the scrub bar. -->
     <dimen name="player_times_size">13sp</dimen>

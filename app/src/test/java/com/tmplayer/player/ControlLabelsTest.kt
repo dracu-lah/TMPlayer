@@ -397,9 +397,12 @@ class ControlLabelsTest {
         return Layers(arrow, digits)
     }
 
-    /** Where the arrow's circle is, read from its own ink: the open ring's widest span and its lowest point. */
+    /**
+     * Where the arrow's circle is, read from its own ink: the open ring's widest span and its lowest point.
+     * Hugeicons' ring has radius 10 and a 1.75 stroke: 10.875 outside, 9.125 inside.
+     */
     private class Ring(val cx: Float, val cy: Float, val outer: Float) {
-        val inner get() = outer * 8.14f / 9.64f
+        val inner get() = outer * 9.125f / 10.875f
     }
 
     private fun ring(arrow: Bitmap): Ring {

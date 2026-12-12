@@ -135,8 +135,8 @@ class DemoPlayerTest {
     fun `the clip's credit is shown while it loads and on the controls`() {
         val activity = launch(ready = false).get()
         assertEquals(clip.credit, activity.findViewById<TextView>(R.id.status_text).text.toString())
-        assertEquals(clip.credit, activity.findViewById<TextView>(R.id.topbar_subtitle).text.toString())
-        assertEquals(View.VISIBLE, activity.findViewById<View>(R.id.topbar_subtitle).visibility)
+        assertEquals(clip.credit, activity.findViewById<TextView>(R.id.controls_subtitle).text.toString())
+        assertEquals(View.VISIBLE, activity.findViewById<View>(R.id.controls_subtitle).visibility)
     }
 
     @Test

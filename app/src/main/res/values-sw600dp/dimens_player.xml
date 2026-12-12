@@ -6,16 +6,20 @@
   own sizes back.
 -->
 <resources>
-    <dimen name="player_play_size">96dp</dimen>
-    <dimen name="player_play_icon">60dp</dimen>
+    <!-- The glass transport, play 1.4 times a jump (design/player-glass); every one of these, as values-land would win otherwise. -->
+    <dimen name="player_play_size">100dp</dimen>
+    <dimen name="player_play_icon">70dp</dimen>
     <dimen name="player_play_spinner">80dp</dimen>
+    <dimen name="player_seek_size">72dp</dimen>
+    <dimen name="player_seek_pad">14dp</dimen>
+    <dimen name="player_center_gap">40dp</dimen>
     <dimen name="player_step_size">64dp</dimen>
+    <dimen name="player_step_pad">16dp</dimen>
     <dimen name="player_step_column">72dp</dimen>
-    <dimen name="player_seek_size">56dp</dimen>
     <dimen name="player_row_button">56dp</dimen>
     <dimen name="player_timebar_touch">56dp</dimen>
-    <dimen name="player_timebar_gap">-24dp</dimen>
-    <dimen name="player_timebar_gap_bottom">-20dp</dimen>
+    <dimen name="player_timebar_gap">-20dp</dimen>
+    <dimen name="player_timebar_gap_bottom">-9dp</dimen>
     <dimen name="player_times_size">15sp</dimen>
     <dimen name="player_row_slot_gap">4dp</dimen>
     <dimen name="player_row_first_gap">4dp</dimen>

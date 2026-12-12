@@ -73,6 +73,7 @@ import com.tmplayer.desktop.os.OsInfo
 import com.tmplayer.i18n.L
 import com.tmplayer.i18n.Strings
 import com.tmplayer.ui.i18n.LocalStrings
+import com.tmplayer.ui.components.videoGlass
 import com.tmplayer.ui.icons.TmIcons
 import com.tmplayer.ui.theme.Floating
 import com.tmplayer.ui.theme.FloatingTone
@@ -296,13 +297,6 @@ private val BottomScrim = Brush.verticalGradient(
 private val TopScrimHeight = 160.dp
 private val BottomScrimHeight = 260.dp
 
-/**
- * The seat the bar's buttons share: one pill in black at half strength with a faint white edge,
- * so the row reads as one control over any frame instead of glyphs floating on the picture.
- */
-private val ControlsPillFill = Color.Black.copy(alpha = 0.5f)
-private val ControlsPillEdge = Color.White.copy(alpha = 0.16f)
-
 /** The times and the line under the title: white at 72 per cent, as text on art is everywhere. */
 private val OnArtMuted = Color.White.copy(alpha = 0.72f)
 
@@ -311,12 +305,10 @@ private const val FADE_IN_MS = 250
 private const val FADE_OUT_MS = 200
 
 /**
- * The player's tonal surfaces, the Android player's player_tonal and player_tonal_button: a
- * near-black surface container let partly through. The caption tone carries small text (chips,
- * flashes); the button tone sits under the round centre buttons.
+ * The player's tonal surface, the Android player's player_tonal: a near-black surface container let
+ * partly through, under small text (chips, flashes). The buttons are glass ([videoGlass]).
  */
 internal val PlayerTonal = Color(0xB3101014)
-internal val PlayerTonalButton = Color(0x8C101014)
 private val OnPlayerTonal = Color(0xF2FFFFFF)
 
 /** The A-B repeat on the timebar: amber, apart from the played blue and the buffered grey. */
@@ -572,39 +564,36 @@ internal fun BoxScope.PlayerOverlay(
                     .padding(horizontal = 12.dp, vertical = 10.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                OverlayButton(TmIcons.ArrowBack, s.playerBackHint, onBack)
-                Spacer(Modifier.width(8.dp))
-                Column(Modifier.weight(1f)) {
-                    Text(title, color = Color.White, fontSize = 24.sp, lineHeight = 30.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                    if (subtitle.isNotBlank()) {
-                        Text(subtitle, color = OnArtMuted, fontSize = 14.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                // Close alone in a glass circle, the other top actions in one glass card beside it, as
+                // the phone's (design/player-glass). The title stands over the bar.
+                OverlayButton(TmIcons.Close, s.playerBackHint, onBack, size = 44, tonal = true)
+                Spacer(Modifier.width(12.dp))
+                ControlsPill {
+                    // The engine chip (T9), as the phone's and the television's: what decodes the picture.
+                    val engineLabel = if (status.softwareDecoding) "SW" else "HW"
+                    val engineName = if (status.softwareDecoding) s.playerEngineSw else s.playerEngineHw
+                    Tip(s.playerEngineChip(engineName)) {
+                        val chipInteractions = remember { MutableInteractionSource() }
+                        Box(
+                            Modifier.height(36.dp).widthIn(min = 48.dp).clip(CircleShape)
+                                .overlayFocusRing(chipInteractions, CircleShape)
+                                .clickable(interactionSource = chipInteractions, indication = LocalIndication.current, role = Role.Button) {
+                                    onMenuAction(MenuAction.EngineChip)
+                                }
+                                .semantics { contentDescription = s.playerEngineChip(engineName) }
+                                .padding(horizontal = 12.dp),
+                            contentAlignment = Alignment.Center,
+                        ) { Text(engineLabel, color = OnPlayerTonal, fontSize = 14.sp, fontWeight = FontWeight.Medium) }
                     }
+                    // One click opens the side panel at once; a second (or Esc) closes it.
+                    OverlayButton(
+                        TmIcons.MoreVert,
+                        s.commonMore,
+                        onClick = { if (panelOpen) onCloseMenu() else onOpenMenu(MenuAt(MenuPage.Main, MenuAt.Anchor.Overflow)) },
+                        modifier = Modifier.focusRequester(moreFocus),
+                    )
                 }
-                // The engine chip (T9), as the phone's and the television's: what decodes the picture.
-                val engineLabel = if (status.softwareDecoding) "SW" else "HW"
-                val engineName = if (status.softwareDecoding) s.playerEngineSw else s.playerEngineHw
-                Tip(s.playerEngineChip(engineName)) {
-                    val chipInteractions = remember { MutableInteractionSource() }
-                    Box(
-                        Modifier.height(36.dp).widthIn(min = 48.dp).clip(CircleShape)
-                            .background(PlayerTonal)
-                            .overlayFocusRing(chipInteractions, CircleShape)
-                            .clickable(interactionSource = chipInteractions, indication = LocalIndication.current, role = Role.Button) {
-                                onMenuAction(MenuAction.EngineChip)
-                            }
-                            .semantics { contentDescription = s.playerEngineChip(engineName) }
-                            .padding(horizontal = 12.dp),
-                        contentAlignment = Alignment.Center,
-                    ) { Text(engineLabel, color = OnPlayerTonal, fontSize = 14.sp, fontWeight = FontWeight.Medium) }
-                }
-                Spacer(Modifier.width(8.dp))
-                // One click opens the side panel at once; a second (or Esc) closes it.
-                OverlayButton(
-                    TmIcons.MoreVert,
-                    s.commonMore,
-                    onClick = { if (panelOpen) onCloseMenu() else onOpenMenu(MenuAt(MenuPage.Main, MenuAt.Anchor.Overflow)) },
-                    modifier = Modifier.focusRequester(moreFocus),
-                )
+                Spacer(Modifier.weight(1f))
                 if (!fullscreen) WindowControls(onArt = true)
             }
 
@@ -637,6 +626,13 @@ internal fun BoxScope.PlayerOverlay(
                     .hoverReport(onHoverControls)
                     .padding(start = 24.dp, end = 24.dp, top = 32.dp, bottom = 16.dp),
             ) {
+                // The name in two lines at the start over the bar, the second line (the chat, the
+                // series) over the title, as the phone's (design/player-glass).
+                if (subtitle.isNotBlank()) {
+                    Text(subtitle, color = OnArtMuted, fontSize = 14.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                }
+                Text(title, color = Color.White, fontSize = 24.sp, lineHeight = 30.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                Spacer(Modifier.height(4.dp))
                 TimesAndBar(positionMs, bufferedMs, status.durationMs, status.chapters, loop, bookmarks, showRemaining, onToggleRemaining, onSeekTo)
                 Spacer(Modifier.height(4.dp))
                 Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
@@ -818,12 +814,11 @@ private fun ShapeButton(scale: VideoScale, onClick: () -> Unit) {
     }
 }
 
-/** One pill holding a group of the bar's buttons, in [ControlsPillFill] with a [ControlsPillEdge]. */
+/** One glass card holding a group of the bar's buttons ([videoGlass], design/player-glass). */
 @Composable
 private fun ControlsPill(content: @Composable RowScope.() -> Unit) {
     Row(
-        Modifier.height(44.dp).clip(CircleShape).background(ControlsPillFill)
-            .border(1.dp, ControlsPillEdge, CircleShape)
+        Modifier.height(44.dp).videoGlass(CircleShape)
             .padding(horizontal = 2.dp),
         verticalAlignment = Alignment.CenterVertically,
         content = content,
@@ -863,13 +858,11 @@ private fun Tip(text: String, content: @Composable () -> Unit) {
 internal fun OverlayButton(icon: ImageVector, label: String, onClick: () -> Unit, size: Int = 40, tonal: Boolean = false, modifier: Modifier = Modifier) {
     val hover = remember { MutableInteractionSource() }
     val hovered by hover.collectIsHoveredAsState()
-    // A centre button sits on the tonal disc whether or not the pointer is on it, so it does not
-    // vanish over a light frame; the bars' small buttons sit on their scrim and light up on hover.
-    val rest = if (tonal) PlayerTonalButton else Color.Transparent
+    // A centre button (and close) is a glass disc whether or not the pointer is on it, so it does not
+    // vanish over a light frame; the buttons inside a glass card light up on hover.
     Tip(label) {
         Box(
-            modifier.size(size.dp).clip(CircleShape)
-                .background(rest)
+            modifier.size(size.dp).then(if (tonal) Modifier.videoGlass(CircleShape) else Modifier.clip(CircleShape))
                 .background(if (hovered) OverlayHover else Color.Transparent)
                 .overlayFocusRing(hover, CircleShape)
                 .hoverable(hover)
@@ -1963,9 +1956,7 @@ private fun EpisodesButton(onClick: () -> Unit) {
     val hover = remember { MutableInteractionSource() }
     val hovered by hover.collectIsHoveredAsState()
     Row(
-        Modifier.padding(start = 8.dp).height(44.dp).clip(CircleShape)
-            .background(ControlsPillFill)
-            .border(1.dp, ControlsPillEdge, CircleShape)
+        Modifier.padding(start = 8.dp).height(44.dp).videoGlass(CircleShape)
             .background(if (hovered) OverlayHover else Color.Transparent)
             .overlayFocusRing(hover, CircleShape)
             .hoverable(hover)
@@ -2291,7 +2282,9 @@ internal fun PlayerTransport(
             OverlayButton(TmIcons.SkipPrevious, previousHint.orEmpty(), onPrevious, size = TRANSPORT_SIDE, tonal = true, modifier = Modifier.testTag("previous-episode"))
         }
         SkipButton(forward = false, label = "${s.notifySeekBack(seconds)} (J)", seconds = seconds, modifier = Modifier.testTag("skip-back")) { onSkip(-step) }
+        Spacer(Modifier.width(PLAY_GAP - TRANSPORT_GAP))
         PlayPauseButton(status, onTogglePlay)
+        Spacer(Modifier.width(PLAY_GAP - TRANSPORT_GAP))
         SkipButton(forward = true, label = "${s.notifySeekForward(seconds)} (L)", seconds = seconds, modifier = Modifier.testTag("skip-forward")) { onSkip(step) }
         TransportSlot(nextHint != null) {
             OverlayButton(TmIcons.SkipNext, nextHint.orEmpty(), onNext, size = TRANSPORT_SIDE, tonal = true, modifier = Modifier.testTag("next-episode"))
@@ -2307,15 +2300,18 @@ private fun TransportSlot(present: Boolean, content: @Composable () -> Unit) {
     }
 }
 
-/** A skip button: the arrow, the step in seconds under it, on the tonal disc like its neighbours. */
+/**
+ * A skip button: Hugeicons' ring and arrow (its "10 sec" glyph without the 10) with the step drawn
+ * where the 10 stood, on a glass disc like its neighbours (design/player-glass). The ring is half
+ * the disc wide, as the reference's.
+ */
 @Composable
 private fun SkipButton(forward: Boolean, label: String, seconds: Int, modifier: Modifier = Modifier, onClick: () -> Unit) {
     val hover = remember { MutableInteractionSource() }
     val hovered by hover.collectIsHoveredAsState()
     Tip(label) {
         Box(
-            modifier.size(TRANSPORT_SIDE.dp).clip(CircleShape)
-                .background(PlayerTonalButton)
+            modifier.size(TRANSPORT_SIDE.dp).videoGlass(CircleShape)
                 .background(if (hovered) OverlayHover else Color.Transparent)
                 .overlayFocusRing(hover, CircleShape)
                 .hoverable(hover)
@@ -2323,40 +2319,33 @@ private fun SkipButton(forward: Boolean, label: String, seconds: Int, modifier: 
                 .semantics { contentDescription = label },
             contentAlignment = Alignment.Center,
         ) {
-            Box(contentAlignment = Alignment.Center) {
-                // A round arrow turning back (or on), as every player draws its skip, with the step inside it.
-                androidx.compose.foundation.Canvas(Modifier.size(30.dp).graphicsLayer { scaleX = if (forward) -1f else 1f }) {
-                    val stroke = 2.dp.toPx()
-                    val r = size.minDimension / 2 - stroke - 1.dp.toPx()
-                    val c = center
-                    drawArc(
-                        Color.White, startAngle = -80f, sweepAngle = 320f, useCenter = false,
-                        topLeft = androidx.compose.ui.geometry.Offset(c.x - r, c.y - r),
-                        size = androidx.compose.ui.geometry.Size(r * 2, r * 2),
-                        style = androidx.compose.ui.graphics.drawscope.Stroke(stroke, cap = androidx.compose.ui.graphics.StrokeCap.Round),
-                    )
-                    // The head at the start of the arc, pointing the way it turns back.
-                    val a = Math.toRadians(-80.0)
-                    val tip = androidx.compose.ui.geometry.Offset(c.x + r * kotlin.math.cos(a).toFloat(), c.y + r * kotlin.math.sin(a).toFloat())
-                    val dir = androidx.compose.ui.geometry.Offset(kotlin.math.sin(a).toFloat(), -kotlin.math.cos(a).toFloat())
-                    val head = 5.dp.toPx()
-                    fun wing(deg: Double): androidx.compose.ui.geometry.Offset {
-                        val back = Math.atan2((-dir.y).toDouble(), (-dir.x).toDouble()) + Math.toRadians(deg)
-                        return androidx.compose.ui.geometry.Offset(tip.x + head * kotlin.math.cos(back).toFloat(), tip.y + head * kotlin.math.sin(back).toFloat())
-                    }
-                    for (w in listOf(wing(38.0), wing(-38.0))) {
-                        drawLine(Color.White, tip, w, strokeWidth = stroke, cap = androidx.compose.ui.graphics.StrokeCap.Round)
-                    }
-                }
-                Text(seconds.toString(), color = Color.White, fontSize = 11.sp, lineHeight = 11.sp, fontWeight = FontWeight.SemiBold)
+            val glyph = (TRANSPORT_SIDE * SKIP_GLYPH_SHARE).dp
+            Box(Modifier.size(glyph), contentAlignment = Alignment.Center) {
+                Icon(if (forward) TmIcons.JumpForwardRing else TmIcons.JumpBackRing, null, tint = Color.White, modifier = Modifier.size(glyph))
+                // Hugeicons centres its own figure a unit under the ring's centre, clear of the arrowhead.
+                Text(
+                    seconds.toString(),
+                    color = Color.White,
+                    fontSize = 11.sp,
+                    lineHeight = 11.sp,
+                    fontWeight = FontWeight.SemiBold,
+                    modifier = Modifier.offset(y = glyph / 24f),
+                )
             }
         }
     }
 }
 
-/** The transport's side buttons, in dp, and the gap between the five slots. */
+/**
+ * The transport's sizes (design/player-glass): the side buttons in dp, play 1.4 times them, the gap
+ * between the five slots, and the wider one either side of play (the reference's jump-to-play air,
+ * held to a desktop window). The skip glyph's box is this share of its disc.
+ */
 internal const val TRANSPORT_SIDE = 56
+private const val PLAY_SIDE = 78
 private val TRANSPORT_GAP = 16.dp
+private val PLAY_GAP = 40.dp
+private const val SKIP_GLYPH_SHARE = 0.6f
 
 /**
  * The centre play and pause button. Its own change is the only answer to a pause or a resume:
@@ -2370,7 +2359,7 @@ private fun PlayPauseButton(status: PlaybackStatus, onTogglePlay: () -> Unit) {
     Tip("${if (status.playing) s.playerPause else s.playerPlay} (${s.keysSpaceK})") {
         val interactions = remember { MutableInteractionSource() }
         Box(
-            Modifier.size(72.dp).clip(CircleShape).background(PlayerTonalButton)
+            Modifier.size(PLAY_SIDE.dp).videoGlass(CircleShape)
                 .overlayFocusRing(interactions, CircleShape)
                 .clickable(interactionSource = interactions, indication = LocalIndication.current, role = Role.Button, onClick = onTogglePlay)
                 .testTag("play-pause")
@@ -2395,7 +2384,7 @@ private fun PlayPauseButton(status: PlaybackStatus, onTogglePlay: () -> Unit) {
                     },
                     label = "play-pause",
                 ) { playing ->
-                    Icon(if (playing) TmIcons.PauseSolid else TmIcons.PlaySolid, if (playing) s.playerPause else s.playerPlay, tint = Color.White, modifier = Modifier.size(40.dp))
+                    Icon(if (playing) TmIcons.PauseSolid else TmIcons.PlaySolid, if (playing) s.playerPause else s.playerPlay, tint = Color.White, modifier = Modifier.size((PLAY_SIDE * 0.7f).dp))
                 }
             }
         }

@@ -2,10 +2,9 @@
   The transport controls, one design for the thumb and the D-pad.
 
   Everything sits at the bottom of the picture the way the big streaming apps draw it: the name of
-  the video, the scrub bar under it, and a single row of round buttons in one dark pill under
-  that, all read against
-  a gradient that darkens only the bottom of the frame. There is no centre cluster and no top bar;
-  the picture keeps the screen.
+  the video, the scrub bar under it, and a row under that, read against a gradient that darkens
+  only the bottom of the frame. Every control there is glass (design/player-glass, VideoGlass):
+  the round buttons share one glass card, the worded ones (Episodes, the copy) are glass pills.
 
   The same layout serves the phone and the television. On a phone the buttons are pressed; on a
   television they are walked with the D-pad, and the focused one fills with a white circle while
@@ -19,15 +18,17 @@
   rewriting: it already draws the buffered run ahead of the played one, takes a drag on a phone,
   and steps under D-pad left and right when focused, folding a burst of presses into a single
   committed seek. Only its colours are this app's: the played run and the thumb in the accent,
-  the rest in translucent white. FineTimeBar adds the phone's fine scrubbing to it: a finger taken
-  away from the bar travels at half and then a quarter of the speed (FineScrub).
+  the rest in translucent white. FineTimeBar rounds its ends and adds the phone's fine scrubbing:
+  a finger taken away from the bar travels at half and then a quarter of the speed (FineScrub).
 
   One thing floats outside the bottom cluster on a television: the wall clock in the top left
   corner. It is gone by default and only the television shows it.
 
-  A phone gets three more pieces, all gone on a television: a top bar (back, title, the overflow
-  menu), a centre cluster (previous episode, play or pause, next episode) of the kind every phone
-  player draws, and an elapsed and total line over the bar. The bottom row keeps four buttons on
+  A phone gets three more pieces, all gone on a television: a top bar (close in a glass circle,
+  the other top actions in one glass card), a centre cluster (previous episode, back, play or
+  pause, forward, next episode, each a glass disc) of the kind every phone player draws, and an
+  elapsed and total line over the bar. Its row puts the worded pills at the start and the card of
+  round buttons at the end, as the reference does (PlayerControls.setUpPhone). The bottom row keeps four buttons on
   a phone held upright: subtitles, audio, speed and rotate. Given the room (held sideways, a
   tablet) it adds picture shape after speed and the lock at the end. What the row leaves out
   lives in the overflow, and the jumps are the double tap and the keys. A television drops
@@ -82,10 +83,7 @@
         android:layout_gravity="top|end"
         android:layout_marginEnd="@dimen/player_safe_h"
         android:layout_marginTop="@dimen/player_clock_top"
-        android:background="@drawable/bg_control_text"
-        android:shadowColor="#B3000000"
-        android:shadowDy="1"
-        android:shadowRadius="4"
+        android:background="@drawable/bg_glass_pill"
         android:clickable="true"
         android:focusable="true"
         android:fontFamily="sans-serif-medium"
@@ -111,119 +109,104 @@
         android:background="#59000000"
         android:visibility="gone" />
 
-    <!-- Phone only. Padded by the status bar and cutout insets from code. -->
+    <!--
+      Phone only: the close button alone in a glass circle, and beside it one glass card holding the
+      other top actions (cast, picture shape while the row has no room for it, the engine chip, More),
+      as the reference player groups its top buttons (design/player-glass). The title is not here: it
+      sits over the scrub bar at the start. Padded by the status bar and cutout insets from code, on
+      top of the side and top margins here.
+    -->
     <LinearLayout
         android:id="@+id/controls_topbar"
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
         android:layout_gravity="top"
         android:gravity="center_vertical"
-        android:minHeight="56dp"
         android:orientation="horizontal"
-        android:paddingLeft="4dp"
-        android:paddingRight="4dp"
+        android:paddingLeft="@dimen/player_safe_h"
+        android:paddingTop="@dimen/player_top_bar_top"
+        android:paddingRight="@dimen/player_safe_h"
         android:visibility="gone">
 
         <ImageButton
             android:id="@+id/control_back"
-            android:layout_width="48dp"
-            android:layout_height="48dp"
-            android:background="@drawable/bg_control_button"
-            android:contentDescription="Back"
-            android:padding="12dp"
+            android:layout_width="@dimen/player_top_button"
+            android:layout_height="@dimen/player_top_button"
+            android:background="@drawable/bg_glass_disc"
+            android:contentDescription="Close"
+            android:padding="13dp"
             android:scaleType="fitCenter"
-            android:src="@drawable/ic_arrow_back"
+            android:src="@drawable/ic_close"
             android:tint="@color/player_control_icon" />
 
         <LinearLayout
-            android:layout_width="0dp"
-            android:layout_height="wrap_content"
-            android:layout_marginStart="8dp"
-            android:layout_weight="1"
-            android:orientation="vertical">
+            android:id="@+id/controls_top_group"
+            android:layout_width="wrap_content"
+            android:layout_height="@dimen/player_top_button"
+            android:layout_marginStart="@dimen/player_top_gap"
+            android:background="@drawable/bg_glass_card"
+            android:gravity="center_vertical"
+            android:orientation="horizontal">
 
+            <!-- Cast to a TV (CP73): shown only where casting exists, by the activity. -->
+            <ImageButton
+                android:id="@+id/control_cast"
+                android:layout_width="@dimen/player_top_button"
+                android:layout_height="@dimen/player_top_button"
+                android:background="@drawable/bg_control_button"
+                android:contentDescription="Cast to a TV"
+                android:padding="12dp"
+                android:scaleType="fitCenter"
+                android:src="@drawable/ic_cast"
+                android:tint="@color/player_control_icon"
+                android:visibility="gone" />
+
+            <!-- Picture shape (T5), where a thumb finds it on an upright phone: the row has no room for it
+                 there, and the only other way was More. Shown by PlayerControls while the row does not carry it. -->
+            <ImageButton
+                android:id="@+id/control_shape_top"
+                android:layout_width="@dimen/player_top_button"
+                android:layout_height="@dimen/player_top_button"
+                android:background="@drawable/bg_control_button"
+                android:contentDescription="Picture shape"
+                android:padding="12dp"
+                android:scaleType="fitCenter"
+                android:src="@drawable/ic_shape_fit"
+                android:tint="@color/player_control_icon"
+                android:visibility="gone" />
+
+            <!-- The engine chip (T9): what plays and decodes the picture ("EXO HW", "EXO SW", "VLC", "MPV", "SYS"), MX
+                 Player's place for it; a tap opens the engine sheet. Words in the card, no seat of their own. Shown by the activity. -->
             <TextView
-                android:id="@+id/topbar_title"
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:ellipsize="end"
+                android:id="@+id/control_engine"
+                android:layout_width="wrap_content"
+                android:layout_height="36dp"
+                android:layout_marginStart="4dp"
+                android:layout_marginEnd="4dp"
+                android:background="@drawable/bg_control_text"
+                android:clickable="true"
+                android:focusable="true"
                 android:fontFamily="sans-serif-medium"
+                android:gravity="center"
                 android:maxLines="1"
-                android:textColor="#FFFFFFFF"
-                android:textSize="18sp" />
-
-            <TextView
-                android:id="@+id/topbar_subtitle"
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:ellipsize="end"
-                android:maxLines="1"
-                android:textColor="#B8FFFFFF"
+                android:minWidth="48dp"
+                android:paddingStart="12dp"
+                android:paddingEnd="12dp"
+                android:textColor="@color/player_control_icon"
                 android:textSize="14sp"
                 android:visibility="gone" />
+
+            <ImageButton
+                android:id="@+id/control_more"
+                android:layout_width="@dimen/player_top_button"
+                android:layout_height="@dimen/player_top_button"
+                android:background="@drawable/bg_control_button"
+                android:contentDescription="More options"
+                android:padding="12dp"
+                android:scaleType="fitCenter"
+                android:src="@drawable/ic_more_vert"
+                android:tint="@color/player_control_icon" />
         </LinearLayout>
-
-        <!-- Cast to a TV (CP73): shown only where casting exists, by the activity. -->
-        <ImageButton
-            android:id="@+id/control_cast"
-            android:layout_width="48dp"
-            android:layout_height="48dp"
-            android:background="@drawable/bg_control_button"
-            android:contentDescription="Cast to a TV"
-            android:padding="12dp"
-            android:scaleType="fitCenter"
-            android:src="@drawable/ic_cast"
-            android:tint="@color/player_control_icon"
-            android:visibility="gone" />
-
-        <!-- Picture shape (T5), where a thumb finds it on an upright phone: the row has no room for it
-             there, and the only other way was More. Shown by PlayerControls while the row does not carry it. -->
-        <ImageButton
-            android:id="@+id/control_shape_top"
-            android:layout_width="48dp"
-            android:layout_height="48dp"
-            android:background="@drawable/bg_control_button"
-            android:contentDescription="Picture shape"
-            android:padding="12dp"
-            android:scaleType="fitCenter"
-            android:src="@drawable/ic_shape_fit"
-            android:tint="@color/player_control_icon"
-            android:visibility="gone" />
-
-        <!-- The engine chip (T9): what plays and decodes the picture ("EXO HW", "EXO SW", "VLC", "MPV", "SYS"), MX
-             Player's place for it; a tap opens the engine sheet. Shown by the activity. -->
-        <TextView
-            android:id="@+id/control_engine"
-            android:layout_width="wrap_content"
-            android:layout_height="36dp"
-            android:layout_marginStart="4dp"
-            android:layout_marginEnd="4dp"
-            android:background="@drawable/bg_control_text"
-            android:shadowColor="#B3000000"
-            android:shadowDy="1"
-            android:shadowRadius="4"
-            android:clickable="true"
-            android:focusable="true"
-            android:fontFamily="sans-serif-medium"
-            android:gravity="center"
-            android:maxLines="1"
-            android:minWidth="48dp"
-            android:paddingStart="12dp"
-            android:paddingEnd="12dp"
-            android:textColor="@color/player_control_icon"
-            android:textSize="14sp"
-            android:visibility="gone" />
-
-        <ImageButton
-            android:id="@+id/control_more"
-            android:layout_width="48dp"
-            android:layout_height="48dp"
-            android:background="@drawable/bg_control_button"
-            android:contentDescription="More options"
-            android:padding="12dp"
-            android:scaleType="fitCenter"
-            android:src="@drawable/ic_more_vert"
-            android:tint="@color/player_control_icon" />
     </LinearLayout>
 
     <!--
@@ -242,8 +225,10 @@
       stronger scrims, so the code reads on any frame. A spacer of the caption's height above each keeps the buttons level
       with the play disc.
 
-      Every button here sits on the same tonal disc (bg_center_button): the four steps at 56dp,
-      play at 72dp. Bare glyphs beside one backed disc vanished on a light frame.
+      Every button here is a round piece of glass (bg_glass_disc, design/player-glass): play about
+      1.4 times the jumps, which stand a jump's width or so either side of it as in the reference
+      (player_center_gap), and the episode steps a little smaller outside them. The sizes are per
+      form factor in dimens_player.xml.
     -->
     <LinearLayout
         android:id="@+id/controls_center"
@@ -270,9 +255,9 @@
                 android:id="@+id/center_previous"
                 android:layout_width="@dimen/player_step_size"
                 android:layout_height="@dimen/player_step_size"
-                android:background="@drawable/bg_center_button"
+                android:background="@drawable/bg_glass_disc"
                 android:contentDescription="Previous episode"
-                android:padding="14dp"
+                android:padding="@dimen/player_step_pad"
                 android:scaleType="fitCenter"
                 android:src="@drawable/ic_player_previous"
                 android:tint="#FFFFFFFF"
@@ -308,9 +293,9 @@
                 android:id="@+id/center_seek_back"
                 android:layout_width="match_parent"
                 android:layout_height="match_parent"
-                android:background="@drawable/bg_center_button"
+                android:background="@drawable/bg_glass_disc"
                 android:contentDescription="Back 10 seconds"
-                android:padding="10dp"
+                android:padding="@dimen/player_seek_pad"
                 android:scaleType="fitCenter"
                 android:src="@drawable/ic_seek_back"
                 android:tint="#FFFFFFFF" />
@@ -321,7 +306,7 @@
                 android:layout_height="match_parent"
                 android:fontFamily="sans-serif-medium"
                 android:importantForAccessibility="no"
-                android:padding="10dp"
+                android:padding="@dimen/player_seek_pad"
                 android:text="10"
                 android:textColor="#FFFFFFFF" />
         </FrameLayout>
@@ -331,9 +316,9 @@
             android:accessibilityLiveRegion="polite"
             android:layout_width="@dimen/player_play_size"
             android:layout_height="@dimen/player_play_size"
-            android:layout_marginStart="8dp"
-            android:layout_marginEnd="8dp"
-            android:background="@drawable/bg_center_button"
+            android:layout_marginStart="@dimen/player_center_gap"
+            android:layout_marginEnd="@dimen/player_center_gap"
+            android:background="@drawable/bg_glass_disc"
             android:clickable="true"
             android:contentDescription="Pause"
             android:focusable="true">
@@ -365,9 +350,9 @@
                 android:id="@+id/center_seek_forward"
                 android:layout_width="match_parent"
                 android:layout_height="match_parent"
-                android:background="@drawable/bg_center_button"
+                android:background="@drawable/bg_glass_disc"
                 android:contentDescription="Forward 10 seconds"
-                android:padding="10dp"
+                android:padding="@dimen/player_seek_pad"
                 android:scaleType="fitCenter"
                 android:src="@drawable/ic_seek_forward"
                 android:tint="#FFFFFFFF" />
@@ -378,7 +363,7 @@
                 android:layout_height="match_parent"
                 android:fontFamily="sans-serif-medium"
                 android:importantForAccessibility="no"
-                android:padding="10dp"
+                android:padding="@dimen/player_seek_pad"
                 android:text="10"
                 android:textColor="#FFFFFFFF" />
         </FrameLayout>
@@ -398,9 +383,9 @@
                 android:id="@+id/center_next"
                 android:layout_width="@dimen/player_step_size"
                 android:layout_height="@dimen/player_step_size"
-                android:background="@drawable/bg_center_button"
+                android:background="@drawable/bg_glass_disc"
                 android:contentDescription="Next episode"
-                android:padding="14dp"
+                android:padding="@dimen/player_step_pad"
                 android:scaleType="fitCenter"
                 android:src="@drawable/ic_player_next"
                 android:tint="#FFFFFFFF"
@@ -436,6 +421,19 @@
         android:paddingRight="@dimen/player_safe_h"
         android:paddingBottom="@dimen/player_safe_v">
 
+        <!-- The name of the video in two lines at the start, over the bar, as the reference has it:
+             the smaller line (the chat, the series) over the title. -->
+        <TextView
+            android:id="@+id/controls_subtitle"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginBottom="2dp"
+            android:ellipsize="end"
+            android:maxLines="1"
+            android:textColor="#B8FFFFFF"
+            android:textSize="14sp"
+            android:visibility="gone" />
+
         <TextView
             android:id="@+id/controls_title"
             android:layout_width="match_parent"
@@ -445,17 +443,6 @@
             android:maxLines="1"
             android:textColor="#FFFFFFFF"
             android:textSize="24sp" />
-
-        <TextView
-            android:id="@+id/controls_subtitle"
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:layout_marginTop="2dp"
-            android:ellipsize="end"
-            android:maxLines="1"
-            android:textColor="#B8FFFFFF"
-            android:textSize="14sp"
-            android:visibility="gone" />
 
         <!-- Phone only: elapsed on the left, total on the right; a tap on the total flips it to
              the time remaining. -->
@@ -497,7 +484,9 @@
             android:layoutDirection="ltr"
             android:layout_width="match_parent"
             android:layout_height="@dimen/player_timebar_touch"
+            android:layout_marginStart="@dimen/player_timebar_inset"
             android:layout_marginTop="@dimen/player_timebar_gap"
+            android:layout_marginEnd="@dimen/player_timebar_inset"
             android:layout_marginBottom="@dimen/player_timebar_gap_bottom"
             android:background="@drawable/bg_timebar_focus"
             android:focusable="true"
@@ -507,8 +496,8 @@
             app:buffered_color="#592AABEE"
             app:played_color="@color/accent"
             app:scrubber_color="@color/accent"
-            app:scrubber_dragged_size="18dp"
-            app:scrubber_enabled_size="12dp"
+            app:scrubber_dragged_size="@dimen/player_scrubber_dragged"
+            app:scrubber_enabled_size="@dimen/player_scrubber"
             app:touch_target_height="@dimen/player_timebar_touch"
             app:unplayed_color="#4DFFFFFF" />
 
@@ -534,17 +523,19 @@
                 android:overScrollMode="never"
                 android:scrollbars="none">
 
-                <!-- The round buttons are bare icons: no card behind the group. Focus fills the
-                     focused button with a white circle (bg_control_button). -->
+                <!-- The round buttons share one glass card (bg_glass_card), as the reference groups
+                     its subtitle, audio and speed buttons. Focus fills the focused button with a
+                     white circle (bg_control_button), concentric in the card's round ends. -->
                 <LinearLayout
                     android:id="@+id/controls_buttons"
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
+                    android:background="@drawable/bg_glass_card"
                     android:gravity="center_vertical"
                     android:orientation="horizontal"
                     android:paddingStart="0dp"
                     android:paddingTop="@dimen/player_row_pad_v"
-                    android:paddingEnd="4dp"
+                    android:paddingEnd="@dimen/player_row_first_gap"
                     android:paddingBottom="@dimen/player_row_pad_v">
 
                     <!-- One slot per labelled button: the round button, and under it its word, shown for the first
@@ -842,10 +833,7 @@
                 android:layout_height="wrap_content"
                 android:minHeight="48dp"
                 android:layout_marginStart="@dimen/player_row_pill_gap"
-                android:background="@drawable/bg_control_text"
-                android:shadowColor="#B3000000"
-                android:shadowDy="1"
-                android:shadowRadius="4"
+                android:background="@drawable/bg_glass_pill"
                 android:clickable="true"
                 android:drawableStart="@drawable/ic_copies"
                 android:drawablePadding="8dp"
@@ -871,10 +859,7 @@
                 android:layout_height="wrap_content"
                 android:minHeight="48dp"
                 android:layout_marginStart="@dimen/player_row_pill_gap"
-                android:background="@drawable/bg_control_text"
-                android:shadowColor="#B3000000"
-                android:shadowDy="1"
-                android:shadowRadius="4"
+                android:background="@drawable/bg_glass_pill"
                 android:clickable="true"
                 android:drawableStart="@drawable/ic_episodes"
                 android:drawablePadding="8dp"

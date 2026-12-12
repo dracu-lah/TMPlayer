@@ -1,0 +1,155 @@
+package com.tmplayer.player
+
+import android.graphics.Color
+import android.os.Looper
+import android.view.LayoutInflater
+import android.view.View
+import android.view.ViewGroup
+import android.widget.FrameLayout
+import androidx.compose.ui.graphics.toArgb
+import androidx.core.content.ContextCompat
+import androidx.fragment.app.FragmentActivity
+import androidx.media3.common.Player
+import com.tmplayer.R
+import com.tmplayer.ui.theme.VideoGlass
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.Robolectric
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.Shadows.shadowOf
+import org.robolectric.annotation.Config
+import java.lang.reflect.Proxy
+import java.time.Duration
+
+/**
+ * The player's glass (design/player-glass): one set of figures for every platform, the phone's row
+ * in the reference's order (worded pills at the start, the card of round buttons at the end) while a
+ * television keeps the card first for its remote, and the top actions in one card beside close.
+ */
+@RunWith(RobolectricTestRunner::class)
+class PlayerGlassTest {
+
+    private val player = Proxy.newProxyInstance(Player::class.java.classLoader, arrayOf(Player::class.java)) { _, method, _ ->
+        when (method.name) {
+            "getDuration" -> 2_634_000L
+            "getCurrentPosition" -> 1_260_000L
+            else -> when (method.returnType) {
+                java.lang.Boolean.TYPE -> false
+                Integer.TYPE -> 0
+                java.lang.Long.TYPE -> 0L
+                java.lang.Float.TYPE -> 0f
+                else -> null
+            }
+        }
+    } as Player
+
+    private fun open(tv: Boolean): Pair<FrameLayout, PlayerControls> {
+        val activity = Robolectric.buildActivity(FragmentActivity::class.java).setup().get()
+        val root = FrameLayout(activity).apply {
+            id = R.id.player_root
+            setBackgroundColor(Color.BLACK)
+        }
+        LayoutInflater.from(activity).inflate(R.layout.player_controls, root, true)
+        activity.setContentView(root)
+        val controls = PlayerControls(
+            root = root, isTv = tv, player = { player }, onVisibility = {}, onTogglePlay = {}, onPickSubtitles = {},
+            onPickAudio = {}, onPickSpeed = {}, onCycleOrientation = {}, onPlayEpisode = {},
+        )
+        controls.setEpisodesAvailable(true)
+        controls.setCopy("1080p")
+        controls.show()
+        // Two passes: the phone's row fits itself to the first and lays out again.
+        repeat(2) { shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(100)) }
+        return root to controls
+    }
+
+    private fun left(view: View): Int = IntArray(2).also { view.getLocationOnScreen(it) }[0]
+
+    @Test
+    fun `the drawables carry VideoGlass's figures`() {
+        val context = Robolectric.buildActivity(FragmentActivity::class.java).setup().get()
+        assertEquals(VideoGlass.Fill.toArgb(), ContextCompat.getColor(context, R.color.player_glass_fill))
+        assertEquals(VideoGlass.Edge.toArgb(), ContextCompat.getColor(context, R.color.player_glass_edge))
+    }
+
+    @Test
+    @Config(sdk = [35], qualifiers = "w891dp-h411dp-land-night-xhdpi")
+    fun `a phone puts the worded pills at the start and the card of round buttons at the end`() {
+        val (root, _) = open(tv = false)
+        val copy = root.findViewById<View>(R.id.control_copy)
+        val episodes = root.findViewById<View>(R.id.control_episodes)
+        val card = root.findViewById<View>(R.id.controls_buttons)
+        val cluster = root.findViewById<View>(R.id.controls_cluster)
+        assertTrue("copy before Episodes", left(copy) < left(episodes))
+        assertTrue("the pills before the card", left(episodes) + episodes.width <= left(card))
+        // The card ends at the row's end, inside the cluster's padding.
+        val end = left(cluster) + cluster.width - cluster.paddingRight
+        assertEquals("the card ends at the row's end", end.toFloat(), (left(card) + card.width).toFloat(), 2f)
+        val gap = left(episodes) - (left(copy) + copy.width)
+        assertEquals(root.resources.getDimensionPixelSize(R.dimen.player_pill_gap), gap)
+    }
+
+    @Test
+    @Config(sdk = [35], qualifiers = "w960dp-h540dp-land-television-night-xhdpi")
+    fun `a television keeps the card first, where Down from the bar lands`() {
+        val (root, _) = open(tv = true)
+        val card = root.findViewById<View>(R.id.controls_buttons)
+        val episodes = root.findViewById<View>(R.id.control_episodes)
+        assertTrue(left(card) < left(episodes))
+        assertEquals(R.id.control_subtitles, root.findViewById<View>(R.id.controls_timebar).nextFocusDownId)
+    }
+
+    @Test
+    @Config(sdk = [35], qualifiers = "w411dp-h891dp-port-night-xhdpi")
+    fun `close stands alone and the other top actions share one card beside it`() {
+        val (root, _) = open(tv = false)
+        val group = root.findViewById<ViewGroup>(R.id.controls_top_group)
+        val close = root.findViewById<View>(R.id.control_back)
+        assertEquals(R.id.controls_topbar, (close.parent as View).id)
+        assertEquals(group, root.findViewById<View>(R.id.control_more).parent)
+        assertEquals(group, root.findViewById<View>(R.id.control_cast).parent)
+        assertEquals(group, root.findViewById<View>(R.id.control_engine).parent)
+        val gap = left(group) - (left(close) + close.width)
+        assertEquals(root.resources.getDimensionPixelSize(R.dimen.player_top_gap), gap)
+        // The title is over the bar at the start, not in the top bar.
+        assertEquals(R.id.controls_cluster, (root.findViewById<View>(R.id.controls_title).parent as View).id)
+    }
+
+    @Test
+    @Config(sdk = [35], qualifiers = "w891dp-h411dp-land-night-xhdpi")
+    fun `a turn sizes the centre discs from the resources of the screen as it is now`() {
+        // The activity handles a turn itself and keeps the views it inflated, so the sizes left from the
+        // other orientation (here a stand-in 1 px) must give way to this one's on sizeTransport().
+        val (root, controls) = open(tv = false)
+        val res = root.resources
+        val play = root.findViewById<View>(R.id.center_play_pause)
+        val jump = root.findViewById<View>(R.id.center_seek_back_frame)
+        for (view in listOf(play, jump)) view.layoutParams = view.layoutParams.apply { width = 1; height = 1 }
+        (play.layoutParams as ViewGroup.MarginLayoutParams).marginStart = 1
+        controls.sizeTransport()
+        val side = res.getDimensionPixelSize(R.dimen.player_play_size)
+        assertEquals(side, play.layoutParams.width)
+        assertEquals(side, play.layoutParams.height)
+        assertEquals(res.getDimensionPixelSize(R.dimen.player_seek_size), jump.layoutParams.width)
+        assertEquals(res.getDimensionPixelSize(R.dimen.player_center_gap), (play.layoutParams as ViewGroup.MarginLayoutParams).marginStart)
+        // The sideways set, not the upright one: play 90dp at xhdpi.
+        assertEquals(180, side)
+    }
+
+    @Test
+    @Config(sdk = [35], qualifiers = "w891dp-h411dp-land-night-xhdpi")
+    fun `the glass let go stays safe through a pause, a show and a second release`() {
+        val (root, controls) = open(tv = false)
+        controls.release()
+        controls.onPlayingChanged()
+        controls.setInForeground(false)
+        controls.setInForeground(true)
+        controls.show()
+        controls.release()
+        shadowOf(Looper.getMainLooper()).idleFor(Duration.ofSeconds(1))
+        // The pieces keep their glass fill after the blur is let go.
+        assertTrue(root.findViewById<View>(R.id.center_play_pause).background != null)
+    }
+}

@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  A television's transport (every television is landscape, and values-land outranks the television
+  qualifier): the play disc 1.4 times the jumps, as on the phone, at the size the remote's cue has
+  always had, close together in the middle of a picture watched from a sofa.
+-->
+<resources>
+    <dimen name="player_play_size">78dp</dimen>
+    <dimen name="player_play_icon">54dp</dimen>
+    <dimen name="player_play_spinner">64dp</dimen>
+    <dimen name="player_seek_size">56dp</dimen>
+    <dimen name="player_seek_pad">11dp</dimen>
+    <dimen name="player_center_gap">24dp</dimen>
+    <dimen name="player_step_size">56dp</dimen>
+    <dimen name="player_step_pad">14dp</dimen>
+    <dimen name="player_step_column">64dp</dimen>
+</resources>

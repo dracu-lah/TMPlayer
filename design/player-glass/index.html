@@ -1,0 +1,85 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Player glass</title>
+<style>
+  :root {
+    --bg: #f4f5f7;
+    --fg: #16181c;
+    --muted: #5b616b;
+    --card: #ffffff;
+    --line: #dfe2e7;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root { --bg: #101215; --fg: #eceef1; --muted: #9aa1ab; --card: #181b1f; --line: #2a2e34; }
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; padding: 24px 16px 48px; background: var(--bg); color: var(--fg); font: 15px/1.5 system-ui, sans-serif; }
+  main { max-width: 1240px; margin: 0 auto; }
+  h1 { font-size: 22px; margin: 0 0 4px; }
+  p.lead { color: var(--muted); margin: 0 0 24px; }
+  section { margin: 0 0 32px; }
+  h2 { font-size: 16px; margin: 0 0 12px; }
+  .pair { display: grid; grid-template-columns: 1fr; gap: 16px; }
+  @media (min-width: 900px) { .pair { grid-template-columns: 1fr 1fr; } }
+  figure { margin: 0; background: var(--card); border: 1px solid var(--line); border-radius: 12px; padding: 12px; }
+  figure img { display: block; width: 100%; height: auto; border-radius: 6px; }
+  figcaption { color: var(--muted); font-size: 13px; margin-top: 8px; }
+  table { border-collapse: collapse; width: 100%; font-size: 14px; background: var(--card); border: 1px solid var(--line); border-radius: 12px; overflow: hidden; }
+  th, td { text-align: left; padding: 8px 12px; border-bottom: 1px solid var(--line); vertical-align: top; }
+  th { color: var(--muted); font-weight: 600; }
+  .scroll { overflow-x: auto; }
+</style>
+</head>
+<body>
+<main>
+  <h1>Player glass</h1>
+  <p class="lead">The iOS reference beside TMPlayer's rebuilt controls on the phone (387acac9, 1080 x 2400, 393 dp short side), controls up.</p>
+
+  <section>
+    <h2>Landscape, controls up</h2>
+    <div class="pair">
+      <figure><img src="reference.png" alt="Reference: iOS player with glass controls"><figcaption>Reference (iOS, Liquid Glass)</figcaption></figure>
+      <figure><img src="shots/phone-land-1.png" alt="TMPlayer on the phone, first pass"><figcaption>TMPlayer, first pass</figcaption></figure>
+    </div>
+  </section>
+
+  <section>
+    <h2>After the spacing pass</h2>
+    <div class="pair">
+      <figure><img src="reference.png" alt="Reference again for comparison"><figcaption>Reference</figcaption></figure>
+      <figure><img src="shots/phone-land-2.png" alt="TMPlayer on the phone after the spacing pass"><figcaption>TMPlayer, after the spacing pass</figcaption></figure>
+    </div>
+  </section>
+
+  <section>
+    <h2>Upright</h2>
+    <div class="pair">
+      <figure><img src="shots/phone-port.png" alt="TMPlayer upright on the phone"><figcaption>TMPlayer held upright: the same pieces, smaller centre gaps to fit the episode steps</figcaption></figure>
+    </div>
+  </section>
+
+  <section>
+    <h2>Measured on the reference</h2>
+    <div class="scroll">
+    <table>
+      <tr><th>Piece</th><th>Reference (px of a 500 px tall screen)</th><th>Share</th><th>TMPlayer, phone sideways</th></tr>
+      <tr><td>Play disc</td><td>112</td><td>22 %</td><td>90 dp</td></tr>
+      <tr><td>Jump disc</td><td>80</td><td>16 %</td><td>64 dp (play 1.4 x)</td></tr>
+      <tr><td>Jump to play gap</td><td>76</td><td>15 %</td><td>60 dp</td></tr>
+      <tr><td>Jump ring</td><td>40</td><td>half the disc</td><td>32 dp (13 dp padding)</td></tr>
+      <tr><td>Pause glyph height</td><td>53</td><td>47 % of the disc</td><td>63 dp box, glyph two thirds of it</td></tr>
+      <tr><td>Close, top card</td><td>54</td><td>11 %</td><td>48 dp (Android touch size)</td></tr>
+      <tr><td>Close to card, pill to pill</td><td>15</td><td>3 %</td><td>12 dp</td></tr>
+      <tr><td>Bar thickness</td><td>10</td><td>2 %</td><td>8 dp, round ends, drag dot 16 dp</td></tr>
+      <tr><td>Bar to row below</td><td>19</td><td>4 %</td><td>15 dp</td></tr>
+      <tr><td>Glass fill</td><td>dark frame 40 reads 70</td><td></td><td>grey 0x60 at 45 %: 40 reads 65</td></tr>
+      <tr><td>Hairline</td><td>about 1 pt, light</td><td></td><td>1 dp, white 20 %</td></tr>
+    </table>
+    </div>
+  </section>
+</main>
+</body>
+</html>

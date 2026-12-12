@@ -57,6 +57,7 @@ class Icon:
     replaces: str = ""  # what it took over from, for the table
     mirror: bool = False  # flips in right to left layouts
     solid: bool = False  # outline filled in
+    keep: list[int] | None = None  # the shapes drawn, by index; all when None
 
 
 # Grouped by where they are mostly seen. The order is the order of the generated file.
@@ -181,6 +182,10 @@ ICONS: list[tuple[str, list[Icon]]] = [
         Icon("Tv", "Tv01", "A TV in the cast picker."),
         Icon("Rewind", "Backward01", "Skip back, on the cast screen."),
         Icon("FastForward", "Forward01", "Skip forward, on the cast screen."),
+        # The jump buttons beside play: the ring and arrow of Hugeicons' "10 sec" glyphs without
+        # their 10, so the step the viewer set is drawn in the ring instead (5, 10, 30...).
+        Icon("JumpBackRing", "GoBackward10Sec", "The jump back beside play, its figure drawn in the ring.", "a drawn arc", keep=[0]),
+        Icon("JumpForwardRing", "GoForward10Sec", "The jump forward beside play, its figure drawn in the ring.", "a drawn arc", keep=[0]),
     ]),
 ]
 
@@ -225,14 +230,18 @@ class Drawable:
     size: int = 24  # dp, as the layout expects it
     tint: bool = False  # android:tint white, for the ones a notification or an ImageView draws untinted
     mirror: bool = False
+    keep: list[int] | None = None  # the shapes drawn, by index; all when None
 
 
 DRAWABLES: list[Drawable] = [
-    Drawable("ic_arrow_back", "ArrowLeft02", "The player's back button.", mirror=True),
+    Drawable("ic_close", "Cancel01", "The player's close button, alone in its glass circle."),
     Drawable("ic_more_vert", "MoreVertical", "The player's overflow."),
     Drawable("ic_player_next", "Next", "Next episode on the player row."),
     Drawable("ic_player_previous", "Previous", "Previous episode on the player row."),
     Drawable("ic_player_forward", "Forward02", "The seek step setting."),
+    # SeekFigureView draws the step inside the ring (SkipGlyph holds where), so the 10 is left out.
+    Drawable("ic_seek_back", "GoBackward10Sec", "The jump back beside play, without its 10.", keep=[0]),
+    Drawable("ic_seek_forward", "GoForward10Sec", "The jump forward beside play, without its 10.", keep=[0]),
     Drawable("ic_episodes", "ListVideo", "The player's episodes button."),
     Drawable("ic_subtitles", "Subtitle", "Subtitles, on the player row and in settings.", size=36, tint=True),
     Drawable("ic_audio_language", "Headphones", "Audio track, on the player row and in settings.", size=36, tint=True),
@@ -329,6 +338,15 @@ def load(package: Path, name: str, solid: bool = False) -> list[Shape]:
     return shapes
 
 
+def kept(shapes: list[Shape], keep: list[int] | None, name: str) -> list[Shape]:
+    """The shapes [keep] names, in their order; every shape when it is None."""
+    if keep is None:
+        return shapes
+    if any(i < 0 or i >= len(shapes) for i in keep):
+        raise SystemExit(f"{name}Icon has {len(shapes)} shapes, not the ones {keep} names")
+    return [shapes[i] for i in keep]
+
+
 # ---------------------------------------------------------------------------------------------
 # Writing
 
@@ -370,7 +388,7 @@ def kotlin(package: Path, version: str) -> str:
         out.append("")
         out.append(f"    // {area}")
         for icon in icons:
-            shapes = load(package, icon.source, icon.solid)
+            shapes = kept(load(package, icon.source, icon.solid), icon.keep, icon.source)
             out.append("")
             out.append(f"    /** {icon.doc} Hugeicons {icon.source}{', filled' if icon.solid else ''}. */")
             mirror = ", autoMirror = true" if icon.mirror else ""
@@ -491,7 +509,7 @@ def drawable(package: Path, version: str, d: Drawable) -> str:
         out.append('    android:autoMirrored="true"' + ("" if d.tint else ">"))
     if d.tint:
         out.append('    android:tint="#FFFFFFFF">')
-    for s in load(package, d.source):
+    for s in kept(load(package, d.source), d.keep, d.source):
         out.append("    <path")
         out.append(f'        android:pathData="{s.d}"')
         if s.fill:

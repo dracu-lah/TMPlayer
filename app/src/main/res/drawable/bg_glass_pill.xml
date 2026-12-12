@@ -1,0 +1,25 @@
+<!--
+  A worded glass button over the video (design/player-glass): Episodes, the copy, the television's
+  engine chip. The glass pill at rest (bg_glass_card), a solid white pill under D-pad focus with
+  the words turned dark (player_control_icon), and a bounded ripple for a thumb.
+-->
+<ripple xmlns:android="http://schemas.android.com/apk/res/android"
+    android:color="#33FFFFFF">
+    <item android:id="@android:id/mask">
+        <shape android:shape="rectangle">
+            <solid android:color="#FFFFFFFF" />
+            <corners android:radius="100dp" />
+        </shape>
+    </item>
+    <item>
+        <selector>
+            <item android:state_focused="true">
+                <shape android:shape="rectangle">
+                    <solid android:color="#FFFFFFFF" />
+                    <corners android:radius="100dp" />
+                </shape>
+            </item>
+            <item android:drawable="@drawable/bg_glass_card" />
+        </selector>
+    </item>
+</ripple>
