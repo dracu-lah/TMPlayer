@@ -286,11 +286,27 @@ object MetaMatch {
      * again, a found answer stays. Bump it with every change to what [accepts] or the name parsing
      * lets through, and `MATCHER_VERSION` in `webapp/tmdb/match.ts` with it.
      */
-    const val VERSION = 5
+    const val VERSION = 6
 
     private val MARKS = Regex("""\p{M}+""")
     private val NOT_WORD = Regex("""[^\p{L}\p{N}]+""")
     private val ARTICLE = Regex("""^(the|a|an) """)
+
+    private val SUBTITLE = Regex("""^(.+?)(?::\s|\s[-\u2013\u2014]\s)\s*\S.*$""")
+    private const val HEAD_MIN_WORDS = 2
+    private const val HEAD_MIN_LETTERS = 6
+
+    /**
+     * "A" of "A: B" or "A - B", for a second search when the whole title finds nothing; null when
+     * there is no subtitle or "A" is too short to stand alone (under [HEAD_MIN_WORDS] words or
+     * [HEAD_MIN_LETTERS] letters: "Star: Wars" must not become "Star").
+     */
+    fun titleBeforeSubtitle(title: String): String? {
+        val head = SUBTITLE.matchEntire(title.trim())?.groupValues?.get(1)?.trim() ?: return null
+        if (head.split(' ').count { it.isNotBlank() } < HEAD_MIN_WORDS) return null
+        if (head.count { it.isLetter() } < HEAD_MIN_LETTERS) return null
+        return head
+    }
 
     /** Lower case, accents and punctuation gone, "&" as "and", a leading article dropped. */
     fun normalise(title: String): String {

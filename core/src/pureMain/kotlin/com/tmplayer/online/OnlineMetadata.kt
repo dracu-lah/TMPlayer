@@ -515,6 +515,17 @@ class OnlineMetadata(
                     break
                 }
             }
+            // "Title: Subtitle" that nobody lists whole: the title alone, once (T1.21).
+            if (found == null) {
+                val head = MetaMatch.titleBeforeSubtitle(query.title)
+                if (head != null) {
+                    when (val outcome = tmdbSearch(key, query.copy(title = head), lang, film)) {
+                        is SearchOutcome.Found -> found = outcome.candidate
+                        is SearchOutcome.Stopped -> return outcome.outcome
+                        SearchOutcome.None -> Unit
+                    }
+                }
+            }
             found ?: return Outcome.Nothing
         }
         var poster = candidate.posterUrl

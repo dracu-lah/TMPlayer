@@ -330,6 +330,35 @@ class OnlineMetadataTest {
     }
 
     @Test
+    fun aSubtitledTitleThatFindsNothingIsAskedByItsTitleAloneOnce() = runBlocking {
+        http.on("query=Harbour+Notes%3A") { """{"results":[]}""" }
+        http.on("search/tv") { harbourSearch }
+        val info = (metadata().lookup(query("Harbour Notes: The Long Tide S01E01.mkv")) as MetaResult.Found).info
+        assertEquals("Harbour Notes", info.title)
+        assertEquals(2, http.count("search/tv"))
+        val dashed = (metadata().lookup(query("Harbour Notes - The Long Tide S01E02.mkv")) as MetaResult.Found).info
+        assertEquals("555", dashed.id)
+    }
+
+    @Test
+    fun aSubtitleSearchNeverAsksAThirdTimeAndShortHeadsAreNotRetried() = runBlocking {
+        http.on("search/tv") { """{"results":[]}""" }
+        http.on("search/movie") { """{"results":[]}""" }
+        assertTrue(metadata().lookup(query("Harbour Notes: The Long Tide S01E01.mkv")) is MetaResult.NoMatch)
+        assertEquals(2, http.count("search/tv"))
+        http.requests.clear()
+        assertTrue(metadata().lookup(query("Tide: The Long Night S01E01.mkv")) is MetaResult.NoMatch)
+        assertEquals(1, http.count("search/tv"))
+        assertEquals(null, MetaMatch.titleBeforeSubtitle("Star: Wars"))
+        assertEquals(null, MetaMatch.titleBeforeSubtitle("Abcdefgh: Sequel"))
+        assertEquals("Harbour Notes", MetaMatch.titleBeforeSubtitle("Harbour Notes: Tides"))
+        assertEquals("Harbour Notes", MetaMatch.titleBeforeSubtitle("Harbour Notes - Tides"))
+        for (garbage in listOf("", ":", " : ", "Harbour Notes:", "Harbour Notes: ", "- - -", "a: b: c", "\u0000: \u0000", ": ".repeat(2000))) {
+            MetaMatch.titleBeforeSubtitle(garbage)
+        }
+    }
+
+    @Test
     fun aSecondSeasonEpisodeFindsItsShowOnTvMazeToo() = runBlocking {
         http.on("singlesearch/shows") {
             """{"id":44,"name":"Loki","premiered":"2021-06-09","summary":"<p>The god of mischief.</p>","image":{"medium":"https://static.tvmaze.com/l.jpg"}}"""
