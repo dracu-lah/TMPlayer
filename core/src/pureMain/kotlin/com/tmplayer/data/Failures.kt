@@ -21,7 +21,7 @@ object Failures {
 
     fun humanise(message: String?): String {
         val raw = message?.trim().orEmpty()
-        if (raw.isEmpty()) return DEFAULT
+        if (raw.isEmpty() || isPlayerParserText(raw)) return DEFAULT
         return known(raw) ?: run {
             Logger.w(TAG, "Unmapped failure: $raw")
             DEFAULT
@@ -84,6 +84,14 @@ object Failures {
             else -> null
         }
     }
+
+    /**
+     * Media3's own words for bytes its parser could not read (a `ParserException`, whose message
+     * ends in `{contentIsMalformed=..., dataType=...}`): the player's error code says it better, and
+     * it is not a Telegram failure to map (TMP-9USY, "String element size" from garbage bytes).
+     */
+    fun isPlayerParserText(message: String?): Boolean =
+        message?.contains("{contentIsMalformed=") == true
 
     /** TDLib's "File is not inside the cache": the copy on the disk is outside TDLib's folder. */
     fun isOutsideCache(message: String?): Boolean =

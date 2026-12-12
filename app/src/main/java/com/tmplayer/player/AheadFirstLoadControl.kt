@@ -46,16 +46,30 @@ class AheadFirstLoadControl(
     private val aheadFloorUs: Long = rebufferUs,
 ) : LoadControl {
 
+    /** A larger start target for the next start only ([waitForMore]); 0 for none. Set on the main thread, read on the playback thread. */
+    @Volatile
+    private var moreUs = 0L
+
+    /**
+     * The next start waits for [us] buffered instead of the usual target, still no further than the
+     * ceiling: a stream that stopped for bytes (TMP-9USY) plays on with room to spare. Once only.
+     */
+    fun waitForMore(us: Long) {
+        moreUs = us.coerceAtLeast(0L)
+    }
+
     override fun shouldContinueLoading(parameters: LoadControl.Parameters): Boolean {
         if (delegate.shouldContinueLoading(parameters)) return true
-        return parameters.bufferedDurationUs < aheadFloorUs && roomFor(parameters.playerId)
+        return parameters.bufferedDurationUs < maxOf(aheadFloorUs, moreUs) && roomFor(parameters.playerId)
     }
 
     override fun shouldStartPlayback(parameters: LoadControl.Parameters): Boolean {
         if (!delegate.shouldStartPlayback(parameters)) return false
-        val needed = if (parameters.rebuffering) rebufferUs else playbackUs
+        val needed = maxOf(if (parameters.rebuffering) rebufferUs else playbackUs, moreUs)
         // Ready on the byte target alone: wait for time buffered while it can still be loaded.
-        return parameters.bufferedDurationUs >= needed || !roomFor(parameters.playerId)
+        val start = parameters.bufferedDurationUs >= needed || !roomFor(parameters.playerId)
+        if (start) moreUs = 0L
+        return start
     }
 
     private fun roomFor(playerId: PlayerId): Boolean =
