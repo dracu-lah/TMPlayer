@@ -4133,10 +4133,15 @@ internal fun ToggleRow(
      * taking neither the remote nor a press, but still in its place so nothing moves (WP-06).
      */
     enabled: Boolean = true,
+    /**
+     * The press does something other than flip the switch (Notifications while they are off: it opens
+     * the system settings): no switch tick, and the row reads as a button with the line as its state.
+     */
+    asButton: Boolean = false,
 ) {
     // Every switch in Settings answers the thumb (a phone only; nothing on a television).
     val tick = com.tmplayer.ui.components.rememberToggleTick()
-    val toggle = { tick(!checked); onToggle() }
+    val toggle = { if (!asButton) tick(!checked); onToggle() }
     val s = LocalStrings.current
     val onWord = s.commonOn
     val offWord = s.commonOff
@@ -4144,17 +4149,30 @@ internal fun ToggleRow(
         // The phone's real switch says its own state; the television's drawn pill is silent to a
         // screen reader or a switch device, so the row says "On" or "Off" for it.
         modifier = modifier.seekable(title).detailOnFocus(subtitle).then(
-            if (isTouch()) Modifier else Modifier.semantics { stateDescription = if (checked) onWord else offWord },
+            if (asButton) {
+                Modifier.semantics { stateDescription = subtitle }
+            } else if (isTouch()) {
+                Modifier
+            } else {
+                Modifier.semantics { stateDescription = if (checked) onWord else offWord }
+            },
         ),
         onClick = toggle,
-        checked = checked,
+        checked = if (asButton) null else checked,
         enabled = enabled,
         headline = { M3Text(title, maxLines = TITLE_LINES, overflow = TextOverflow.Ellipsis) },
         supporting = { M3Text(subtitle, maxLines = SUPPORTING_LINES, overflow = TextOverflow.Ellipsis) },
         leading = { SettingIconChip(icon, service = service) },
         // A real switch on a phone, not the drawn pill below: it can be dragged as well as
         // tapped, and TalkBack announces it as "switch, on" without being told.
-        trailing = { M3Switch(checked = checked, onCheckedChange = { toggle() }) },
+        trailing = {
+            if (asButton) {
+                // Still drawn, so nothing moves, but silent: the row is the button.
+                Box(Modifier.clearAndSetSemantics {}) { M3Switch(checked = checked, onCheckedChange = null) }
+            } else {
+                M3Switch(checked = checked, onCheckedChange = { toggle() })
+            }
+        },
     ) { focused ->
         // A chip for the same reason ActionRow has one: the two kinds of row are stacked in one
         // column, and without it their titles would start at two different x positions.
@@ -4727,6 +4745,7 @@ private fun NoticeToggleRow(
         subtitle = if (blocked) notificationsOffReason(s.notifyOffTitle, s.notifyOpenSettings) else subtitle,
         icon = TmIcons.Bell,
         checked = on && !blocked,
+        asButton = blocked,
         modifier = modifier,
         onToggle = {
             if (blocked) {
