@@ -40,7 +40,7 @@ import kotlinx.coroutines.sync.withPermit
  *   come from TVmaze and AniList); a 429 pauses that provider for as long as it asks; offline,
  *   whatever is cached keeps showing. No feature of the app waits on any of this.
  * - **Polite.** One request at a time per provider, spaced to its published limit; one lookup per
- *   title at a time; everything kept in [cache] for up to six months, with a purge in Settings.
+ *   title at a time; TVmaze, Jikan and AniList asked through TMPlayer's shared cache first ([MetaProxy]); everything kept in [cache] for up to six months, with a purge in Settings.
  * - **Language.** Overviews in the UI language where the provider has one, English otherwise.
  */
 class OnlineMetadata(
@@ -62,14 +62,17 @@ class OnlineMetadata(
     val health: SourceHealth = SourceHealth(now),
     /** TMPlayer's own way to TMDB for a network that blocks it ([TmdbRoute]); a test points it elsewhere. */
     tmdbRoute: String = TmdbApi.ROUTE,
+    /** TMPlayer's cache for TVmaze, Jikan and AniList, asked before them ([MetaProxy]); blank asks them directly. */
+    metaProxy: String = MetaProxy.BASE,
     /** The reviewer demo's lookups (CP35): its clips have no online match to fix, so no "Why no poster?" line. */
     val demo: Boolean = false,
 ) {
     /**
      * Every call goes through [health]: counted, logged once a minute per host, skipped while its
-     * breaker is open; a TMDB call the network will not let through goes through [TmdbRoute].
+     * breaker is open; a TMDB call the network will not let through goes through [TmdbRoute]; a
+     * TVmaze, Jikan or AniList call asks TMPlayer's cache first ([MetaProxy]).
      */
-    private val net: HttpTransport = TmdbRoute(WatchedTransport(http, health), health, tmdbRoute)
+    private val net = MetaProxy(TmdbRoute(WatchedTransport(http, health), health, tmdbRoute), metaProxy, now)
 
     /**
      * Moves on when an unknown answer is worth asking for again ([MetaEpoch]): [networkChanged], and
@@ -88,6 +91,7 @@ class OnlineMetadata(
      */
     fun networkChanged() {
         health.networkChanged()
+        net.networkChanged()
         epoch.bump()
     }
 

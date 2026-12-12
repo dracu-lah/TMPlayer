@@ -61,6 +61,11 @@ internal object ProviderLog {
         Logger.w(TAG, "Metadata TMPlayer route ${TmdbApi.ROUTE_HOST} answered HTTP $code: left alone ${seconds}s")
     }
 
+    /** TMPlayer's cache route failed [service] ([MetaProxy]): its API is asked directly for [minutes]. */
+    fun metaProxySkipped(service: String, why: String, minutes: Long) {
+        Logger.w(TAG, "Metadata TMPlayer cache ${TmdbApi.ROUTE_HOST} for $service: $why; asking $service directly for ${minutes} min")
+    }
+
     /** The provider a metadata or picture host belongs to, for the log line. */
     fun providerOf(host: String): String = when {
         host == TmdbApi.ROUTE_HOST -> "TMPlayer route"

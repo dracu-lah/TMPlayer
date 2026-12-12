@@ -28,7 +28,7 @@ object UrlConnectionTransport : HttpTransport {
         try {
             connection.requestMethod = request.method
             connection.connectTimeout = request.connectTimeoutMs.takeIf { it > 0 } ?: DEFAULT_CONNECT_MS
-            connection.readTimeout = 20_000
+            connection.readTimeout = request.readTimeoutMs.takeIf { it > 0 } ?: 20_000
             connection.instanceFollowRedirects = true
             request.headers.forEach { (name, value) -> connection.setRequestProperty(name, value) }
             if (request.body != null) connection.doOutput = true

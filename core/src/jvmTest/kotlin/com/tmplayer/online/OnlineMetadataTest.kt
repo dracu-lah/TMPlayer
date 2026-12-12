@@ -60,6 +60,8 @@ class OnlineMetadataTest {
             now = { clock },
             sleep = { clock += it },
             language = { lang },
+            // The APIs' own answers here; MetaProxyTest covers the cache in front of them.
+            metaProxy = "",
         )
     }
 

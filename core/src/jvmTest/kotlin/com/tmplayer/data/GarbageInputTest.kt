@@ -39,6 +39,7 @@ import com.tmplayer.online.SubMakerTranslator
 import com.tmplayer.online.SubMakerUrl
 import com.tmplayer.online.SkipSession
 import com.tmplayer.online.UserSkipMarks
+import com.tmplayer.online.HttpRequest
 import com.tmplayer.online.HttpResponse
 import com.tmplayer.online.HttpTransport
 import com.tmplayer.online.MetaExtras
@@ -1455,5 +1456,24 @@ class GarbageInputTest {
         // OMDb's own words refuse its key, whatever the status.
         val omdbRefusal = HttpTransport { HttpResponse(401, body = """{"Response":"False","Error":"Invalid API key!"}""".encodeToByteArray()) }
         assertEquals(com.tmplayer.online.MetaReply.Refused, OmdbApi(omdbRefusal, limiter, "t").scores("k", "tt1"))
+    }
+
+    /** TMPlayer's cache route (MetaProxy): a marked 200 with any garbage body is never passed on as TVmaze's. */
+    @Test
+    fun metaProxyGarbageGoesDirect() {
+        val direct = HttpResponse(200, body = "{\"direct\":true}".encodeToByteArray())
+        for (body in texts.map { it.encodeToByteArray() } + bytes) {
+            survive("MetaProxy", body.decodeToString()) {
+                val http = HttpTransport { request ->
+                    if ("/tmdb/tvmaze/" in request.url) HttpResponse(200, mapOf(com.tmplayer.online.TmdbRoute.ROUTE_HEADER to "1"), body) else direct
+                }
+                val got = runBlocking {
+                    com.tmplayer.online.MetaProxy(http, com.tmplayer.online.MetaProxy.BASE, { 0L })
+                        .send(HttpRequest("GET", "${com.tmplayer.online.TvMazeApi.BASE}/shows/1"))
+                }
+                check(got === direct || com.tmplayer.online.MetaProxy.wholeJson(got.body)) { "garbage passed on" }
+            }
+        }
+        assertNoFailures()
     }
 }
