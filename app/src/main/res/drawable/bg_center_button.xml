@@ -1,7 +1,7 @@
 <!--
   The seat of every round button in the phone's centre cluster: previous, back, play or pause,
-  forward, next. Nothing at rest but a soft radial dark halo with no edge, so the bare white glyph
-  reads on a light frame without a card; a keyboard or D-pad focus rings the glyph in white, and a
+  forward, next. Nothing at rest (no halo or shadow, user 2026-12-12): the bare white glyph over the
+  scrims; a keyboard or D-pad focus rings the glyph in white, and a
   thumb gets a bounded ripple.
 -->
 <ripple xmlns:android="http://schemas.android.com/apk/res/android"
@@ -21,12 +21,7 @@
             </item>
             <item>
                 <shape android:shape="oval">
-                    <gradient
-                        android:type="radial"
-                        android:gradientRadius="50%"
-                        android:startColor="#59000000"
-                        android:centerColor="#33000000"
-                        android:endColor="#00000000" />
+                    <solid android:color="#00000000" />
                 </shape>
             </item>
         </selector>

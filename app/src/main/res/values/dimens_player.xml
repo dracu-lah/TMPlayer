@@ -44,8 +44,8 @@
       with the D-pad and keeps the slimmer figure its focus pill was drawn around.
     -->
     <dimen name="player_timebar_touch">48dp</dimen>
-    <!-- The scrub bar's track thickness (Material 3 Expressive slider, 16dp); the television's is slimmer (values-television). -->
-    <dimen name="player_timebar_height">12dp</dimen>
+    <!-- The scrub bar's track thickness: Media3's thin line and dot (user, 2026-12-12, back from the Expressive slider). -->
+    <dimen name="player_timebar_height">4dp</dimen>
     <!-- Space over the scrub bar. A phone's 48dp touch strip already carries its own air. -->
     <dimen name="player_timebar_gap">-20dp</dimen>
     <!-- The same overlap under the bar: its 48dp touch strip runs 16dp into the button row, whose buttons sit above it. -->
@@ -82,8 +82,8 @@
       seek buttons beside it, and the row's round buttons. A tablet (values-sw600dp) gets larger
       ones for a hand held at arm's length; a television keeps these.
     -->
-    <dimen name="player_play_size">72dp</dimen>
-    <dimen name="player_play_icon">40dp</dimen>
+    <dimen name="player_play_size">80dp</dimen>
+    <dimen name="player_play_icon">52dp</dimen>
     <dimen name="player_play_spinner">64dp</dimen>
     <dimen name="player_step_size">56dp</dimen>
     <dimen name="player_step_column">64dp</dimen>

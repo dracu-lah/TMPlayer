@@ -507,7 +507,7 @@
             app:buffered_color="#592AABEE"
             app:played_color="@color/accent"
             app:scrubber_color="@color/accent"
-            app:scrubber_dragged_size="12dp"
+            app:scrubber_dragged_size="18dp"
             app:scrubber_enabled_size="12dp"
             app:touch_target_height="@dimen/player_timebar_touch"
             app:unplayed_color="#4DFFFFFF" />

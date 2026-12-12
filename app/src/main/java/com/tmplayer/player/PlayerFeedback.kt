@@ -618,9 +618,9 @@ class PlayerFeedback(private val root: FrameLayout, insertBelow: View?) {
 
     /**
      * YouTube's double tap answer, re-implemented: a pale half-moon over that third of the
-     * picture, a ripple from the finger, two stroked chevrons lighting in turn, and the run's
-     * total ("10s"). There is no backing plate: a soft dark shadow under the strokes and the text
-     * keeps them readable on a bright frame. The side is the time's direction (left is back), so a
+     * picture, Hugeicons Forward02 (stroke rounded, mirrored going back) with its two triangles
+     * lighting in turn, and the run's total ("10s"). No backing plate and no shadow under the
+     * glyph (user, 2026-12-12); the figure keeps a soft text shadow so it reads on a bright frame. The side is the time's direction (left is back), so a
      * right to left layout does not mirror it.
      */
     private inner class SeekRipple(context: Context) : View(context) {
@@ -634,9 +634,14 @@ class PlayerFeedback(private val root: FrameLayout, insertBelow: View?) {
             style = Paint.Style.STROKE
             strokeCap = Paint.Cap.ROUND
             strokeJoin = Paint.Join.ROUND
-            strokeWidth = glyphHeight * STROKE_RATIO
-            setShadowLayer(SHADOW_DP * density * scale, 0f, SHADOW_DY_DP * density * scale, SHADOW_COLOUR)
+            strokeWidth = FORWARD_STROKE
         }
+
+        /** Forward02's two triangles in its 24 unit box: the left (first in time) and the right. */
+        private val triangles = arrayOf(
+            androidx.core.graphics.PathParser.createPathFromPathData(FORWARD_LEFT),
+            androidx.core.graphics.PathParser.createPathFromPathData(FORWARD_RIGHT),
+        )
         private val label = Paint(Paint.ANTI_ALIAS_FLAG).apply {
             color = Color.WHITE
             textAlign = Paint.Align.CENTER
@@ -646,7 +651,6 @@ class PlayerFeedback(private val root: FrameLayout, insertBelow: View?) {
         }
 
         private val oval = RectF()
-        private val path = Path()
 
         private var zone = TapZone.Right
         private var seconds = 0L
@@ -708,33 +712,25 @@ class PlayerFeedback(private val root: FrameLayout, insertBelow: View?) {
 
             canvas.restoreToCount(save)
 
-            // Two chevrons, each lit in turn (left to right going forward, right to left going back).
+            // Forward02, each triangle lit in turn (left to right going forward; mirrored going back).
             val cx = if (left) side * 0.5f else w - side * 0.5f
             val cy = h / 2f - 14f * density * scale
-            val chevronW = glyphHeight / CHEVRON_RATIO
-            val step = chevronW * CHEVRON_OFFSET
-            val start = cx - (chevronW + step) / 2f
-            val moving = !com.tmplayer.ui.theme.Motion.reduced && com.tmplayer.ui.theme.systemAnimatorsEnabled(context)
+            val moving = !Motion.reduced && systemAnimatorsEnabled(context)
             val phase = if (moving) ticker?.animatedValue as? Float ?: 0f else 0f
             val text = seekLabel(seconds, pace, left)
-            val baseline = cy + glyphHeight / 2f + 8f * density * scale + label.textSize
-            for (i in 0 until 2) {
-                val order = if (left) 1 - i else i
+            // Forward02's triangles fill the middle half of its box's height.
+            val baseline = cy + glyphHeight / 4f + 8f * density * scale + label.textSize
+            val unit = glyphHeight / FORWARD_VIEWPORT
+            val glyph = canvas.save()
+            canvas.translate(cx, cy)
+            canvas.scale(if (left) -unit else unit, unit)
+            canvas.translate(-FORWARD_VIEWPORT / 2f, -FORWARD_VIEWPORT / 2f)
+            for (order in 0 until 2) {
                 val lit = if (moving) ((phase * 2f) - order).let { if (it in 0f..1f) 1f - it else 0f } else 1f
                 chevron.alpha = (0x80 + 0x7F * lit).roundToInt().coerceIn(0, 255)
-                val x = start + i * step
-                path.reset()
-                if (left) {
-                    path.moveTo(x + chevronW, cy - glyphHeight / 2f)
-                    path.lineTo(x, cy)
-                    path.lineTo(x + chevronW, cy + glyphHeight / 2f)
-                } else {
-                    path.moveTo(x, cy - glyphHeight / 2f)
-                    path.lineTo(x + chevronW, cy)
-                    path.lineTo(x, cy + glyphHeight / 2f)
-                }
-                canvas.drawPath(path, chevron)
+                canvas.drawPath(triangles[order], chevron)
             }
+            canvas.restoreToCount(glyph)
             canvas.drawText(text, cx, baseline, label)
         }
     }
@@ -1058,15 +1054,16 @@ class PlayerFeedback(private val root: FrameLayout, insertBelow: View?) {
         const val SPINNER_DELAY_MS = 400L
         const val CHEVRON_CYCLE_MS = 750L
 
-        /** The jump glyph: height in dp, tall to wide ratio of one chevron, the second's offset in chevron widths, stroke share of the height. */
-        const val GLYPH_DP = 44f
-        const val CHEVRON_RATIO = 1.25f
-        const val CHEVRON_OFFSET = 0.9f
-        const val STROKE_RATIO = 0.143f
+        /** The jump glyph (Hugeicons Forward02, @hugeicons/core-free-icons 4.3.5, MIT): its box in dp, viewport, stroke and paths. */
+        const val GLYPH_DP = 40f
+        const val FORWARD_VIEWPORT = 24f
+        const val FORWARD_STROKE = 1.75f
+        const val FORWARD_LEFT = "M11.8371 12.9178C11.5547 13.6884 10.7014 14.3047 8.99482 15.5372C6.66769 17.218 5.50413 18.0583 4.5312 17.9969C3.78818 17.9499 3.09758 17.6007 2.62232 17.0315C2 16.2863 2 14.8575 2 12C2 9.14246 2 7.71369 2.62232 6.96846C3.09758 6.39933 3.78818 6.0501 4.5312 6.00315C5.50413 5.94167 6.66769 6.78203 8.99482 8.46275C10.7014 9.6953 11.5547 10.3116 11.8371 11.0822C12.0543 11.675 12.0543 12.325 11.8371 12.9178Z"
+        const val FORWARD_RIGHT = "M21.8371 12.9178C21.5547 13.6884 20.7014 14.3047 18.9948 15.5372C16.6677 17.218 15.5041 18.0583 14.5312 17.9969C13.7882 17.9499 13.0976 17.6007 12.6223 17.0315C12 16.2863 12 14.8575 12 12C12 9.14246 12 7.71369 12.6223 6.96846C13.0976 6.39933 13.7882 6.0501 14.5312 6.00315C15.5041 5.94167 16.6677 6.78203 18.9948 8.46275C20.7014 9.6953 21.5547 10.3116 21.8371 11.0822C22.0543 11.675 22.0543 12.325 21.8371 12.9178Z"
         const val TV_SCALE = 1.4f
-        const val SHADOW_DP = 8f
+        const val SHADOW_DP = 3f
         const val SHADOW_DY_DP = 1f
-        const val SHADOW_COLOUR = 0xCC000000.toInt()
+        const val SHADOW_COLOUR = 0x80000000.toInt()
         const val LINGER_MS = 1_000L
         const val SCRUB_LINGER_MS = 400L
         const val SIDE_MARGIN_DP = 40f
