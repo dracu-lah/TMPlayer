@@ -4,10 +4,11 @@ import com.tmplayer.platform.IOException
 import com.tmplayer.platform.PlainLock
 
 /**
- * TVmaze, Jikan and AniList through TMPlayer's own cache first (T5 of the OMDb proxy plan,
+ * TVmaze and AniList through TMPlayer's own cache first (T5 of the OMDb proxy plan,
  * 2026-12-12): the web player's server (webapp/tmdb/metaproxy.ts) answers a call many viewers make
  * from Cloudflare's edge cache, so a repeat title loads faster and those free APIs get fewer
- * requests. Pictures are not carried.
+ * requests. Pictures are not carried, nor is Jikan: its limit is per address, which Cloudflare's
+ * shared addresses would spend for every viewer at once.
  *
  * The server runs on Cloudflare's free plan (100,000 requests a day, shared with the TMDB route),
  * so the API itself is always the way out:
@@ -16,7 +17,8 @@ import com.tmplayer.platform.PlainLock
  *   that is not whole JSON goes to the API directly, and that service skips the cache for
  *   [SKIP_MS], so a viewer does not wait twice on every call. A network change clears that.
  * - **A refusal is for that call only.** A marked 400 (a call the server does not carry, from a
- *   newer app) goes direct without the pause.
+ *   newer app) or a marked 503 with [BUSY_HEADER] (the server's own allowance or pace, not the
+ *   service's) goes direct without the pause.
  * - **What goes.** The same path and parameters, or the same GraphQL body, with only Accept,
  *   Content-Type and the app's User-Agent; no account, chat or file name.
  * - **An answer is an answer.** A marked 200 or 404 is upstream's, passed on as it came, so the
@@ -30,7 +32,7 @@ internal class MetaProxy(
     private val now: () -> Long,
 ) : HttpTransport {
 
-    enum class Service(val path: String) { TvMaze("tvmaze"), Jikan("jikan"), AniList("anilist") }
+    enum class Service(val path: String) { TvMaze("tvmaze"), AniList("anilist") }
 
     private val lock = PlainLock()
     private val skipUntil = HashMap<Service, Long>()
@@ -51,6 +53,7 @@ internal class MetaProxy(
             response.code == 200 && !wholeJson(response.body) -> "a broken body"
             response.code == 200 || response.code == 404 -> return response
             response.code in 400..499 && response.code != 429 -> return inner.send(request)
+            response.code == 503 && response.header(BUSY_HEADER) == "busy" -> return inner.send(request)
             else -> "HTTP ${response.code}"
         }
         skip(service, why)
@@ -69,7 +72,6 @@ internal class MetaProxy(
 
     private fun serviceOf(request: HttpRequest): Service? = when {
         request.method == "GET" && request.url.startsWith("${TvMazeApi.BASE}/") -> Service.TvMaze
-        request.method == "GET" && request.url.startsWith("${JikanApi.BASE}/") -> Service.Jikan
         request.method == "POST" && request.url == AniListApi.BASE && request.body != null -> Service.AniList
         else -> null
     }
@@ -79,7 +81,6 @@ internal class MetaProxy(
         val root = base.trim().trimEnd('/').takeIf { it.isNotEmpty() } ?: return null
         return when (service) {
             Service.TvMaze -> "$root/tvmaze/" + request.url.removePrefix("${TvMazeApi.BASE}/")
-            Service.Jikan -> "$root/jikan/" + request.url.removePrefix("${JikanApi.BASE}/")
             Service.AniList -> "$root/anilist"
         }
     }
@@ -94,6 +95,9 @@ internal class MetaProxy(
 
         /** How long a service asks its API directly after the route failed it. */
         const val SKIP_MS = 10 * 60_000L
+
+        /** The server's mark on a refusal of its own (metaproxy.ts BUSY_HEADER). */
+        const val BUSY_HEADER = "X-Meta-Proxy"
 
         private val KEPT_HEADERS = listOf("Accept", "Content-Type", "User-Agent")
 

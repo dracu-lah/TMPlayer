@@ -1,28 +1,29 @@
-// The apps' TVmaze, Jikan and AniList lookups (core MetaProxy.kt), answered from the edge cache
+// The apps' TVmaze and AniList lookups (core MetaProxy.kt), answered from the edge cache
 // (caches.default, per data centre, free) so a title many viewers open costs those APIs one call.
-// Pictures are not carried. No KV: the free plan writes 1,000 keys a day.
+// Pictures are not carried. No KV: the free plan writes 1,000 keys a day. Jikan is not carried
+// either: its limit is per address (3 a second, 60 a minute), which Cloudflare's shared addresses
+// would spend for everyone, and an anime's episode pages are rarely asked twice in one data centre.
 //
 //   GET  /tmdb/tvmaze/<path>   singlesearch/shows?q=, shows/<id>, shows/<id>/episodes,
 //                              shows/<id>/episodebynumber?season=&number=
-//   GET  /tmdb/jikan/<path>    anime/<id>/episodes?page=
 //   POST /tmdb/anilist         one of the three GraphQL queries AniListApi sends, kept by a hash
 //                              of the body rebuilt from its checked parts
 //
 // Never an open proxy: only the calls the apps make, with the parameters they send; anything else
 // is a 400 (never a 404, which is upstream's "no such title" and the apps keep it). Upstream's 200
 // and 404 are passed on as they came (JSON only) and kept; its 429 pauses that service in this
-// isolate and is passed on as a 429, kept never; anything else is a 502, kept never. Every answer
-// carries the route's mark, so the apps can tell it from a page something put in the way. The apps
-// call the API directly whenever this answers anything but a marked 200 or 404.
+// isolate and is passed on as a 429, kept never; anything else is a 502, kept never. This server's
+// own allowance or pace answers 503 with X-Meta-Proxy: busy, so the app goes direct for that call
+// alone. Every answer carries the route's mark, so the apps can tell it from a page something put
+// in the way. The apps call the API directly whenever this answers anything but a marked 200 or 404.
 
 const DAY = 24 * 60 * 60
 const HOUR = 60 * 60
 
-export type Service = 'tvmaze' | 'jikan' | 'anilist'
+export type Service = 'tvmaze' | 'anilist'
 
 const UPSTREAM: Record<Service, string> = {
     tvmaze: 'https://api.tvmaze.com',
-    jikan: 'https://api.jikan.moe/v4',
     anilist: 'https://graphql.anilist.co',
 }
 
@@ -47,12 +48,16 @@ export const META_TTL = {
     show: DAY,
     episodes: 3 * DAY,
     episode: 7 * DAY,
-    jikanPage: 3 * DAY,
     anilistExtras: 7 * DAY,
     /** The next episode to air and its time. */
     anilistEpisodes: 6 * HOUR,
     missing: DAY,
 } as const
+
+/** How long upstream gets to answer; the app's own read wait (MetaProxy.READ_MS) is 5 s. */
+export const UPSTREAM_TIMEOUT_MS = 4_000
+/** Marks a refusal of this server's own (allowance, pace), so the app goes direct for that call only (MetaProxy.BUSY_HEADER). */
+export const BUSY_HEADER = 'X-Meta-Proxy'
 
 /** A name longer than any the apps search for (MetaQuery cleans titles well under this). */
 const MAX_SEARCH = 200
@@ -62,20 +67,17 @@ export const MAX_ANILIST_BODY = 4 * 1024
 const MAX_QUERY = 1_024
 /** An answer bigger than any the apps ask for (a long show's episode list is about 1 MB). */
 export const MAX_META_BYTES = 4 * 1024 * 1024
-/** JikanApi.MAX_PAGES. */
-const MAX_JIKAN_PAGE = 30
 const ID = /^[1-9]\d{0,8}$/
 const EMBEDS = new Set(['cast', 'seasons', 'nextepisode'])
-/** The pause after an upstream 429 without Retry-After: TvMazeApi, JikanApi and AniListApi's DEFAULT_WAIT_MS. */
-const DEFAULT_WAIT_S: Record<Service, number> = { tvmaze: 10, jikan: 30, anilist: 60 }
+/** The pause after an upstream 429 without Retry-After: TvMazeApi and AniListApi's DEFAULT_WAIT_MS. */
+const DEFAULT_WAIT_S: Record<Service, number> = { tvmaze: 10, anilist: 60 }
 /**
  * Upstream calls one isolate makes, per service: [capacity] at once, back at [perSecond]. Under the
- * published limits (TVmaze 20 in 10 s, Jikan 3 a second and 60 a minute, AniList 30 to 90 a
+ * published limits (TVmaze 20 in 10 s, AniList 30 to 90 a
  * minute), since every isolate shares Cloudflare's addresses. Above it the viewer asks directly.
  */
 export const UPSTREAM_PACE: Record<Service, { capacity: number; perSecond: number }> = {
     tvmaze: { capacity: 10, perSecond: 1.5 },
-    jikan: { capacity: 2, perSecond: 0.8 },
     anilist: { capacity: 5, perSecond: 0.5 },
 }
 
@@ -134,16 +136,6 @@ export function tvmazeCall(path: string, search: URLSearchParams): Checked {
     const query = embeds.sort().map((e) => `embed%5B%5D=${e}`).join('&')
     const tail = query ? `${path}?${query}` : path
     return { service: 'tvmaze', address: `${base}/${tail}`, key: tail, ttl: META_TTL.show }
-}
-
-/** A Jikan call the apps make (JikanApi), or why it is refused. */
-export function jikanCall(path: string, search: URLSearchParams): Checked {
-    const m = /^anime\/(\d+)\/episodes$/.exec(path)
-    if (!m || !ID.test(m[1])) return refuse('unknown path')
-    const page = only(search, ['page'])?.get('page') ?? ''
-    if (!/^[1-9]\d?$/.test(page) || Number(page) > MAX_JIKAN_PAGE) return refuse('bad parameters')
-    const tail = `${path}?page=${page}`
-    return { service: 'jikan', address: `${UPSTREAM.jikan}/${tail}`, key: tail, ttl: META_TTL.jikanPage }
 }
 
 async function sha256(text: string): Promise<string> {
@@ -212,12 +204,16 @@ function upstreamPace(): (service: Service, nowMs: number) => boolean {
 
 /** The handler for the three routes; `route` answers null for any other path. */
 export function createMetaProxy(deps: MetaDeps) {
-    const pausedUntil: Record<Service, number> = { tvmaze: 0, jikan: 0, anilist: 0 }
+    const pausedUntil: Record<Service, number> = { tvmaze: 0, anilist: 0 }
     const pace = upstreamPace()
     const answer = (body: unknown, status: number, headers: Record<string, string> = {}) =>
         new Response(JSON.stringify(body), { status, headers: { 'Content-Type': 'application/json', 'Cache-Control': 'no-store', [deps.mark]: '1', ...headers } })
     const unavailable = () => answer({ error: 'unavailable' }, 502)
-    const throttled = (seconds: number) => answer({ error: 'throttled' }, 429, { 'Retry-After': String(Math.max(1, Math.ceil(seconds))) })
+    const retryAfter = (seconds: number) => String(Math.max(1, Math.ceil(seconds)))
+    /** Upstream throttled this service: the app skips the route for that service a while. */
+    const throttled = (seconds: number) => answer({ error: 'throttled' }, 429, { 'Retry-After': retryAfter(seconds) })
+    /** This server's own allowance or pace said no: the app asks upstream for this call only. */
+    const busy = (seconds: number) => answer({ error: 'busy' }, 503, { 'Retry-After': retryAfter(seconds), [BUSY_HEADER]: 'busy' })
 
     async function check(request: Request, url: URL): Promise<Checked> {
         if (url.pathname === '/tmdb/anilist') {
@@ -228,15 +224,15 @@ export function createMetaProxy(deps: MetaDeps) {
             return anilistCall(raw)
         }
         if (url.search.length > MAX_QUERY) return refuse('query too long')
-        if (url.pathname.startsWith('/tmdb/tvmaze/')) return tvmazeCall(url.pathname.slice('/tmdb/tvmaze/'.length), url.searchParams)
-        return jikanCall(url.pathname.slice('/tmdb/jikan/'.length), url.searchParams)
+        return tvmazeCall(url.pathname.slice('/tmdb/tvmaze/'.length), url.searchParams)
     }
 
     async function ask(call: MetaCall): Promise<Response> {
         const headers: Record<string, string> = { Accept: 'application/json', 'User-Agent': 'TMPlayer-proxy (+https://tmplayer.org)' }
         if (call.body !== undefined) headers['Content-Type'] = 'application/json'
+        const method = call.body === undefined ? 'GET' : 'POST'
         const upstream = await deps
-            .fetch(new Request(call.address, { method: call.body === undefined ? 'GET' : 'POST', headers, body: call.body }))
+            .fetch(new Request(call.address, { method, headers, body: call.body, signal: AbortSignal.timeout(UPSTREAM_TIMEOUT_MS) }))
             .catch(() => null)
         if (upstream === null) return unavailable()
         if (upstream.status === 429) {
@@ -275,7 +271,7 @@ export function createMetaProxy(deps: MetaDeps) {
         const call = await check(request, url)
         if ('refused' in call) return answer({ error: 'bad request' }, 400)
         const wait = deps.allow(request)
-        if (wait > 0) return throttled(wait)
+        if (wait > 0) return busy(wait)
         const cacheKey = new Request(`${url.origin}/tmdb/meta-cache/v1/${call.service}/${call.key}`)
         const kept = await deps.cache?.match(cacheKey).catch(() => undefined)
         if (kept) {
@@ -285,7 +281,7 @@ export function createMetaProxy(deps: MetaDeps) {
         }
         const now = deps.now()
         if (now < pausedUntil[call.service]) return throttled((pausedUntil[call.service] - now) / 1000)
-        if (!pace(call.service, now)) return throttled(1)
+        if (!pace(call.service, now)) return busy(1)
         const response = await ask(call)
         if (deps.cache && response.headers.get('Cache-Control')?.startsWith('public')) {
             const put = deps.cache.put(cacheKey, response.clone()).catch(() => {})
@@ -298,7 +294,7 @@ export function createMetaProxy(deps: MetaDeps) {
         /** The answer for a meta route, or null when [url] is not one. */
         route(request: Request, url: URL): Promise<Response> | null {
             const p = url.pathname
-            if (p === '/tmdb/anilist' || p.startsWith('/tmdb/tvmaze/') || p.startsWith('/tmdb/jikan/')) return serve(request, url)
+            if (p === '/tmdb/anilist' || p.startsWith('/tmdb/tvmaze/')) return serve(request, url)
             return null
         },
     }

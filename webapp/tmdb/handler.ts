@@ -60,11 +60,12 @@
 //        allowance (RouteLimit, per isolate); above it a quiet 429 with Retry-After. Every answer of
 //        the route and of the picture route carries X-TMPlayer-Route: 1, so the apps can tell it from
 //        a page something else put in the way.
-//   GET /tmdb/tvmaze/<path>, GET /tmdb/jikan/<path>, POST /tmdb/anilist
-//        The apps' TVmaze, Jikan and AniList calls (core MetaProxy), asked first so the edge cache answers
+//   GET /tmdb/tvmaze/<path>, POST /tmdb/anilist
+//        The apps' TVmaze and AniList calls (core MetaProxy), asked first so the edge cache answers
 //        a title many viewers open (metaproxy.ts). Only the calls the apps make pass; a refusal is a 400,
 //        upstream's 200 and 404 are passed on and kept, its 429 pauses that service, anything else is a
-//        502; the apps ask the API directly whenever the answer is not a marked 200 or 404.
+//        502; this server's own allowance or pace answers 503 with X-Meta-Proxy: busy. The apps ask the
+//        API directly whenever the answer is not a marked 200 or 404.
 //
 // The rules are the apps' (OnlineMetadata, MetadataCache): TMDB only, English, the search asked
 // as a film and then as a show for a name with no episode, with the year and then without it,
@@ -213,7 +214,7 @@ export class RouteLimit {
 /** A blocked viewer opening Home is some 40 to 200 calls (the network plan, 2026-12-07). */
 export const RAW_LIMIT = { capacity: 200, perSecond: 1 }
 export const IMAGE_LIMIT = { capacity: 400, perSecond: 4 }
-/** The apps' TVmaze, Jikan and AniList calls (metaproxy.ts): a Home full of new shows is about 100. */
+/** The apps' TVmaze and AniList calls (metaproxy.ts): a Home full of new shows is about 100. */
 export const META_LIMIT = { capacity: 200, perSecond: 2 }
 
 /** Who is asking, for the allowance: Cloudflare's client address, an IPv6 one by its /64. */
@@ -1273,7 +1274,7 @@ export function createHandler(deps: Deps) {
         if (request.headers.get('sec-fetch-site') === 'cross-site') return new Response('Forbidden', { status: 403 })
         // The apps' route has its own rules (GET only).
         if (url.pathname.startsWith('/tmdb/raw/3/')) return raw(request, url, env)
-        // So are the apps' TVmaze, Jikan and AniList calls (AniList's is a POST).
+        // So are the apps' TVmaze and AniList calls (AniList's is a POST).
         const metaAnswer = meta.route(request, url)
         if (metaAnswer) return metaAnswer
         if (request.method !== 'GET' && request.method !== 'HEAD') return new Response('Method not allowed', { status: 405, headers: { Allow: 'GET, HEAD' } })

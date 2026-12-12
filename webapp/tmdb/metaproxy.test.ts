@@ -1,12 +1,12 @@
-// /tmdb/tvmaze, /tmdb/jikan and /tmdb/anilist over mocked upstreams: only the apps' calls pass, the
-// edge cache answers a repeat, a 429 pauses that service and is never kept, failures and garbage are
-// 502 and never kept, AniList bodies are kept by a hash of their checked parts, and the queries stay
+// /tmdb/tvmaze and /tmdb/anilist over mocked upstreams: only the apps' calls pass, the edge cache
+// answers a repeat, a 429 pauses that service and is never kept, this server's own allowance and pace
+// answer a busy 503, failures, garbage and a slow upstream are 502 and never kept, AniList bodies are kept by a hash of their checked parts, and the queries stay
 // word for word the ones core AniListApi sends.
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import { test } from 'node:test'
 import { createHandler, META_LIMIT, ROUTE_HEADER } from './handler.ts'
-import { ANILIST_EPISODES, ANILIST_EXTRAS, ANILIST_SEARCH, MAX_META_BYTES, META_TTL, UPSTREAM_PACE } from './metaproxy.ts'
+import { ANILIST_EPISODES, ANILIST_EXTRAS, ANILIST_SEARCH, BUSY_HEADER, MAX_META_BYTES, META_TTL, UPSTREAM_PACE, UPSTREAM_TIMEOUT_MS } from './metaproxy.ts'
 
 const ORIGIN = 'https://web.example'
 const SHOW = { id: 82, name: 'A show', premiered: '2011-04-17', summary: '<p>Words.</p>' }
@@ -61,7 +61,7 @@ test('a TVmaze search goes to TVmaze as the app asked it, is passed on marked an
     assert.equal(s.calls.length, 1)
 })
 
-test('each TVmaze and Jikan call the apps make passes, with its own cache time', async () => {
+test('each TVmaze call the apps make passes, with its own cache time', async () => {
     const cases: [string, string, number][] = [
         ['/tmdb/tvmaze/shows/82', 'https://api.tvmaze.com/shows/82', META_TTL.show],
         [
@@ -71,7 +71,6 @@ test('each TVmaze and Jikan call the apps make passes, with its own cache time',
         ],
         ['/tmdb/tvmaze/shows/82/episodes', 'https://api.tvmaze.com/shows/82/episodes', META_TTL.episodes],
         ['/tmdb/tvmaze/shows/82/episodebynumber?season=2&number=10', 'https://api.tvmaze.com/shows/82/episodebynumber?season=2&number=10', META_TTL.episode],
-        ['/tmdb/jikan/anime/5114/episodes?page=2', 'https://api.jikan.moe/v4/anime/5114/episodes?page=2', META_TTL.jikanPage],
     ]
     for (const [path, upstream, ttl] of cases) {
         const s = setup(() => j([{ id: 1 }]))
@@ -106,14 +105,6 @@ test('anything the apps do not send is a marked 400, never a 404, and nothing is
         `/tmdb/tvmaze/singlesearch/shows?q=x&${'z'.repeat(1100)}`,
         '/tmdb/tvmaze/',
         '/tmdb/tvmaze/https://evil.example/',
-        '/tmdb/jikan/anime/1/episodes',
-        '/tmdb/jikan/anime/1/episodes?page=0',
-        '/tmdb/jikan/anime/1/episodes?page=31',
-        '/tmdb/jikan/anime/1/episodes?page=1x',
-        '/tmdb/jikan/anime/1/characters',
-        '/tmdb/jikan/anime/1/episodes/1',
-        '/tmdb/jikan/top/anime',
-        '/tmdb/jikan/anime/1/episodes?page=1&page=2',
     ]
     for (const path of refused) {
         const r = await s.get(path)
@@ -124,7 +115,7 @@ test('anything the apps do not send is a marked 400, never a 404, and nothing is
     assert.equal(s.calls.length, 0)
 })
 
-test('the wrong method is a 405: TVmaze and Jikan are GET, AniList is POST', async () => {
+test('the wrong method is a 405: TVmaze is GET, AniList is POST', async () => {
     const s = setup()
     const got = await s.get('/tmdb/anilist')
     assert.equal(got.status, 405)
@@ -147,20 +138,29 @@ test("upstream's 404 is passed on and kept a day; a 404 that is not JSON becomes
 })
 
 test("a 429 is passed on with Retry-After, never kept, and pauses only that service", async () => {
-    let jikan = 0
-    const s = setup((r) => (r.url.includes('jikan') ? (jikan++, j({ status: 429 }, 429)) : j(SHOW)))
-    const r = await s.get('/tmdb/jikan/anime/1/episodes?page=1')
+    let tvmaze = 0
+    const s = setup((r) => (r.url.includes('tvmaze') ? (tvmaze++, j({}, 429)) : j({ data: {} })))
+    const r = await s.get('/tmdb/tvmaze/shows/1')
     assert.equal(r.status, 429)
-    assert.equal(r.headers.get('Retry-After'), '30')
+    assert.equal(r.headers.get('Retry-After'), '10')
     assert.equal(r.headers.get(ROUTE_HEADER), '1')
+    assert.equal(r.headers.get(BUSY_HEADER), null)
     assert.equal(s.edge.size, 0)
-    // Paused: Jikan is not asked again, TVmaze still is.
-    assert.equal((await s.get('/tmdb/jikan/anime/1/episodes?page=2')).status, 429)
-    assert.equal(jikan, 1)
-    assert.equal((await s.get('/tmdb/tvmaze/shows/1')).status, 200)
-    s.advance(31_000)
-    await s.get('/tmdb/jikan/anime/1/episodes?page=2')
-    assert.equal(jikan, 2)
+    // Paused: TVmaze is not asked again, AniList still is.
+    assert.equal((await s.get('/tmdb/tvmaze/shows/2')).status, 429)
+    assert.equal(tvmaze, 1)
+    assert.equal((await s.post({ query: ANILIST_EXTRAS, variables: { id: 1 } })).status, 200)
+    s.advance(11_000)
+    await s.get('/tmdb/tvmaze/shows/2')
+    assert.equal(tvmaze, 2)
+})
+
+test('Jikan is not carried: the apps ask it directly', async () => {
+    const s = setup()
+    const r = await s.get('/tmdb/jikan/anime/1/episodes?page=1')
+    assert.equal(r.status, 404)
+    assert.equal(r.headers.get(ROUTE_HEADER), null)
+    assert.equal(s.calls.length, 0)
 })
 
 test("upstream's own Retry-After is kept to, within ten minutes", async () => {
@@ -258,27 +258,47 @@ test("AniList's 200 with errors is passed on but not kept", async () => {
     assert.equal(s.edge.size, 0)
 })
 
-test('one address above its allowance gets a quiet 429; cached answers count too', async () => {
+test('one address above its allowance gets a busy 503, not a throttle; cached answers count too', async () => {
     const s = setup()
     for (let i = 0; i < META_LIMIT.capacity; i++) assert.equal((await s.get('/tmdb/tvmaze/shows/1')).status, 200)
     const over = await s.get('/tmdb/tvmaze/shows/1')
-    assert.equal(over.status, 429)
+    assert.equal(over.status, 503)
+    assert.equal(over.headers.get(BUSY_HEADER), 'busy')
+    assert.equal(over.headers.get(ROUTE_HEADER), '1')
     assert.ok(Number(over.headers.get('Retry-After')) >= 1)
     assert.equal((await s.get('/tmdb/tvmaze/shows/1', '198.51.100.9')).status, 200)
     assert.equal(s.calls.length, 1)
 })
 
-test('the upstream pace per isolate: above it a 429 without asking, so Jikan is never hammered', async () => {
-    const s = setup(() => j({ data: [] }))
-    const n = UPSTREAM_PACE.jikan.capacity
-    for (let i = 1; i <= n; i++) assert.equal((await s.get(`/tmdb/jikan/anime/1/episodes?page=${i}`)).status, 200)
-    const over = await s.get(`/tmdb/jikan/anime/1/episodes?page=${n + 1}`)
-    assert.equal(over.status, 429)
+test('the upstream pace per isolate: above it a busy 503 without asking, so AniList is never hammered', async () => {
+    const s = setup(() => j({ data: {} }))
+    const n = UPSTREAM_PACE.anilist.capacity
+    for (let id = 1; id <= n; id++) assert.equal((await s.post({ query: ANILIST_EXTRAS, variables: { id } })).status, 200)
+    const over = await s.post({ query: ANILIST_EXTRAS, variables: { id: n + 1 } })
+    assert.equal(over.status, 503)
+    assert.equal(over.headers.get(BUSY_HEADER), 'busy')
     assert.equal(s.calls.length, n)
-    // A cached page still answers.
-    assert.equal((await s.get('/tmdb/jikan/anime/1/episodes?page=1')).status, 200)
+    // A cached answer still comes.
+    assert.equal((await s.post({ query: ANILIST_EXTRAS, variables: { id: 1 } })).status, 200)
     s.advance(2_000)
-    assert.equal((await s.get(`/tmdb/jikan/anime/1/episodes?page=${n + 1}`)).status, 200)
+    assert.equal((await s.post({ query: ANILIST_EXTRAS, variables: { id: n + 1 } })).status, 200)
+})
+
+test('upstream gets a few seconds: the call carries a timeout signal, and a slow answer is a 502 not kept', async () => {
+    assert.ok(UPSTREAM_TIMEOUT_MS <= 4_000)
+    const s = setup(
+        (r) =>
+            new Promise<Response>((_, reject) => {
+                assert.ok(r.signal, 'a signal')
+                assert.equal(r.signal.aborted, false)
+                r.signal.addEventListener('abort', () => reject(r.signal.reason))
+            }),
+    )
+    const started = Date.now()
+    const r = await s.get('/tmdb/tvmaze/shows/1')
+    assert.equal(r.status, 502)
+    assert.ok(Date.now() - started >= UPSTREAM_TIMEOUT_MS - 100)
+    assert.equal(s.edge.size, 0)
 })
 
 test('another site may not use the routes', async () => {
@@ -301,6 +321,4 @@ test('the allowed AniList queries are word for word the ones core AniListApi sen
     assert.equal(kotlinConst(aniList, 'EPISODES_QUERY'), ANILIST_EPISODES)
     assert.equal(kotlinConst(aniList, 'EXTRAS_QUERY'), ANILIST_EXTRAS)
     assert.ok(kotlin.includes('const val BASE = "https://api.tvmaze.com"'))
-    assert.ok(kotlin.includes('const val BASE = "https://api.jikan.moe/v4"'))
-    assert.ok(kotlin.includes('/anime/${enc(malId)}/episodes?page=$page'))
 })

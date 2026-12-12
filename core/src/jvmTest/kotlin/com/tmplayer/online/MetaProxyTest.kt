@@ -9,10 +9,11 @@ import java.net.SocketTimeoutException
 import java.net.UnknownHostException
 
 /**
- * TVmaze, Jikan and AniList through TMPlayer's cache (T5, 2026-12-12) over a fake network: a marked
- * 200 or 404 is the answer; a 429, a 503, a timeout, a garbled or unmarked answer goes to the API
- * directly and that service skips the cache for ten minutes (a network change ends that); a 400 goes
- * direct for that call only; and the call carries nothing but the path, the body and three headers.
+ * TVmaze and AniList through TMPlayer's cache (T5, 2026-12-12) over a fake network: a marked 200 or
+ * 404 is the answer; a 429, a 503, a timeout, a garbled or unmarked answer goes to the API directly
+ * and that service skips the cache for ten minutes (a network change ends that); a 400 or the
+ * server's own busy 503 goes direct for that call only; Jikan is never carried; and the call carries
+ * nothing but the path, the body and three headers.
  */
 class MetaProxyTest {
 
@@ -55,13 +56,9 @@ class MetaProxyTest {
     }
 
     @Test
-    fun jikanAndAniListGoToTheirOwnPaths() {
-        send(jikan)
+    fun aniListGoesToItsOwnPath() {
         send(anilist)
-        assertEquals(
-            listOf("https://web.tmplayer.org/tmdb/jikan/anime/5114/episodes?page=2", "https://web.tmplayer.org/tmdb/anilist"),
-            urls(),
-        )
+        assertEquals(listOf("https://web.tmplayer.org/tmdb/anilist"), urls())
         val posted = requests.last()
         assertEquals("POST", posted.method)
         assertEquals(anilist.body, posted.body)
@@ -80,6 +77,7 @@ class MetaProxyTest {
         val others = listOf(
             HttpRequest("GET", "${TmdbApi.BASE}/search/tv?query=x"),
             HttpRequest("GET", "${KitsuApi.BASE}/anime?filter%5Btext%5D=x"),
+            jikan,
             HttpRequest("GET", "https://static.tvmaze.com/uploads/images/medium_portrait/1/1.jpg"),
             HttpRequest("GET", "https://s4.anilist.co/file/cover.jpg"),
             HttpRequest("HEAD", "${TvMazeApi.BASE}/shows/1"),
@@ -99,8 +97,8 @@ class MetaProxyTest {
         assertEquals(label, search, requests.single())
         // Another service still asks the cache.
         requests.clear()
-        cache = { HttpResponse(200, marked, "[]".encodeToByteArray()) }
-        send(jikan)
+        cache = { HttpResponse(200, marked, "{}".encodeToByteArray()) }
+        send(anilist)
         assertTrue(label, urls().single().startsWith(MetaProxy.BASE))
     }
 
@@ -158,6 +156,24 @@ class MetaProxyTest {
         requests.clear()
         send(search)
         assertEquals(2, requests.size)
+    }
+
+    @Test
+    fun theServersOwnBusyAnswerGoesDirectForThatCallOnly() {
+        cache = { HttpResponse(503, marked + (MetaProxy.BUSY_HEADER to "busy") + ("Retry-After" to "1"), """{"error":"busy"}""".encodeToByteArray()) }
+        assertSame(directAnswer, send(search))
+        assertEquals(listOf("https://web.tmplayer.org/tmdb/tvmaze/singlesearch/shows?q=a+show", search.url), urls())
+        // No pause: the next call asks the cache again.
+        cache = { HttpResponse(200, marked, "{}".encodeToByteArray()) }
+        requests.clear()
+        assertEquals("{}", send(search).text)
+        assertEquals(1, requests.size)
+    }
+
+    @Test
+    fun aBusyWordWithoutTheRouteMarkStillPauses() {
+        cache = { HttpResponse(503, mapOf(MetaProxy.BUSY_HEADER to "busy")) }
+        assertFallsBackAndRemembers("unmarked busy")
     }
 
     @Test
