@@ -209,10 +209,10 @@ internal fun TvFeaturedCarousel(
         val episode = series?.let { showProgress?.next ?: it.episodes.firstOrNull() }
         val playItem = if (series != null && episode != null && showProgress != null) watch.pick(episode, showProgress) else pick.item
         val playLabel = if (series != null && episode != null && showProgress != null) {
-            seriesPlayLabel(episode.code, watch.pointOf(episode), showProgress.watched > 0)
+            seriesPlayLabel(episode.code, watch.pointOf(episode), showProgress.watched > 0, withTimeLeft = false)
         } else if (pick.loneEpisodeCode != null) {
             // A lone episode on its show's page: Resume or Play names the episode, as a show's page does.
-            seriesPlayLabel(pick.loneEpisodeCode.orEmpty(), watch.point(pick.item), anyWatched = false)
+            seriesPlayLabel(pick.loneEpisodeCode.orEmpty(), watch.point(pick.item), anyWatched = false, withTimeLeft = false)
         } else if ((watch.point(pick.item)?.positionMs ?: 0L) > 0L) {
             s.commonResume
         } else {
