@@ -1,12 +1,14 @@
 package com.tmplayer.player
 
 import android.graphics.Color
+import android.graphics.Rect
 import android.os.Looper
 import android.view.LayoutInflater
 import android.view.View
 import android.view.ViewGroup
 import android.widget.FrameLayout
 import android.widget.ImageButton
+import android.widget.ProgressBar
 import androidx.compose.ui.graphics.toArgb
 import androidx.core.content.ContextCompat
 import androidx.fragment.app.FragmentActivity
@@ -157,6 +159,52 @@ class PlayerGlassTest {
         // The sideways set, not the upright one: play 90dp at xhdpi.
         assertEquals(180, side)
     }
+
+    /** The play disc's buffering spinner, and the bare one that stands in for it with the row down. */
+    private fun spinnersMeet() {
+        val (root, controls) = open(tv = false)
+        val feedback = PlayerFeedback(root, null)
+        controls.setBuffering(true)
+        feedback.buffering(true)
+        feedback.controlsShown(true)
+        val bare = (0 until root.childCount).map { root.getChildAt(it) }.filterIsInstance<ProgressBar>().single()
+        assertEquals("the row up: only the disc's spinner", View.GONE, bare.visibility)
+        // The row going: the bare spinner shows at once, with no beat of nothing between the two.
+        controls.hideNow()
+        feedback.controlsShown(false)
+        assertEquals(View.VISIBLE, bare.visibility)
+        // A frame of layout, with the row still laid out under it for the comparison.
+        root.findViewById<View>(R.id.player_controls).visibility = View.VISIBLE
+        repeat(2) { shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(50)) }
+        val disc = root.findViewById<View>(R.id.center_play_pause)
+        val ring = root.findViewById<View>(R.id.center_buffering)
+        assertEquals("the same disc", rect(disc), rect(bare))
+        val inner = rect(bare).let { Rect(it.left + bare.paddingLeft, it.top + bare.paddingTop, it.right - bare.paddingRight, it.bottom - bare.paddingBottom) }
+        assertEquals("the same ring", rect(ring), inner)
+        // The row coming back: the bare one stays over the disc until the row has faded in.
+        feedback.controlsShown(true)
+        assertEquals(View.VISIBLE, bare.visibility)
+        shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(PlayerControls.FADE_IN_MS))
+        assertEquals(View.GONE, bare.visibility)
+    }
+
+    private fun rect(view: View): Rect = IntArray(2).also { view.getLocationOnScreen(it) }.let { Rect(it[0], it[1], it[0] + view.width, it[1] + view.height) }
+
+    @Test
+    @Config(sdk = [35], qualifiers = "w411dp-h891dp-port-night-xhdpi")
+    fun `upright, the buffering spinner keeps its size and place as the row goes and comes`() = spinnersMeet()
+
+    @Test
+    @Config(sdk = [35], qualifiers = "w891dp-h411dp-land-night-xhdpi")
+    fun `sideways, the buffering spinner keeps its size and place as the row goes and comes`() = spinnersMeet()
+
+    @Test
+    @Config(sdk = [35], qualifiers = "w1280dp-h800dp-land-night-mdpi")
+    fun `on a tablet, the buffering spinner keeps its size and place as the row goes and comes`() = spinnersMeet()
+
+    @Test
+    @Config(sdk = [35], qualifiers = "ar-w411dp-h891dp-port-night-xhdpi")
+    fun `right to left, the buffering spinner keeps its size and place as the row goes and comes`() = spinnersMeet()
 
     @Test
     @Config(sdk = [35], qualifiers = "w891dp-h411dp-land-night-xhdpi")

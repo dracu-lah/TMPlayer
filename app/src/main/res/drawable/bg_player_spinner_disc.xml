@@ -1,4 +1,4 @@
-<!-- The disc behind the small buffering spinner: the centre spinner's tonal disc (PlayerFeedback.spinner). -->
+<!-- The tonal disc behind the small buffering spinner in the corner chip (activity_player.xml, rebuffer_chip). -->
 <shape xmlns:android="http://schemas.android.com/apk/res/android"
     android:shape="oval">
     <solid android:color="@color/player_tonal_button" />
