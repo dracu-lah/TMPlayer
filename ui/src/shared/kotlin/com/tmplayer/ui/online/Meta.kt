@@ -237,6 +237,30 @@ private fun logoInMemory(online: OnlineMetadata, meta: MetaInfo): Boolean {
 }
 
 /**
+ * The show [series] is, with whether the answer is in: its cover's own name first (the viewer's
+ * corrections count there), and when that settles with nothing, what [com.tmplayer.data.SeriesShelf.asks]
+ * names in turn (the group's standing title, then up to three other spellings of its members),
+ * one after another, stopping at the first the name backs ([com.tmplayer.online.MetaConfidence.basis]).
+ * A cover named "Indias Got Latent S02E09" no longer leaves a show of "India's Got Latent S02E10" bare.
+ */
+@Composable
+fun rememberSeriesMetaState(series: com.tmplayer.data.Series): MetaState<MetaInfo> {
+    val own = rememberMetaState(series.cover, showOnly = true)
+    var step by remember(series.key, series.cover.id) { mutableIntStateOf(0) }
+    val needed = own.value == null && own.settled
+    // Worked out only once the cover's own name has come back empty: most shows never need it.
+    val asks = remember(series, needed) { if (needed) com.tmplayer.data.SeriesShelf.asks(series) else emptyList() }
+    val ask = asks.getOrNull(step) ?: return own
+    val lookup = rememberLookup(ask.name, ask.caption, showOnly = true)
+    val name = remember(ask) { com.tmplayer.data.MediaName.parse(ask.name, ask.caption) }
+    val found = lookup.value?.takeIf { com.tmplayer.online.MetaConfidence.basis(name, it) != null }
+    LaunchedEffect(step, lookup.settled, found) {
+        if (found == null && lookup.settled && step < asks.lastIndex) step++
+    }
+    return MetaState(found, lookup.settled && step >= asks.lastIndex)
+}
+
+/**
  * [rememberMeta] for a Telegram video: its file name (or the title the viewer gave it), and its
  * caption, gated as [rememberMatched] gates it.
  */

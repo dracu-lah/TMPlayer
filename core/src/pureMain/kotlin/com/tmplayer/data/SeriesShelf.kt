@@ -76,6 +76,9 @@ data class Series(
     val cover: MediaItem get() = episodes.maxBy { it.item.date }.item
 }
 
+/** One question about a show for the providers: a file name to read, and the caption that goes with it. */
+data class SeriesAsk(val name: String, val caption: String?)
+
 /** One thing in a chat's listing once series are folded together: a show, or a file on its own. */
 sealed interface ShelfEntry {
     val key: String
@@ -967,6 +970,33 @@ object SeriesShelf {
         episode.copies.firstOrNull { !finished(it) && position(it) > 0f }?.let { return it }
         // Nothing watched yet in the show: the best picture this device suits ([VideoCopies.bestForDevice]).
         return like?.let { EpisodeCopies.closest(it, episode.copies) } ?: VideoCopies.bestForDevice(episode.copies) ?: episode.item
+    }
+
+    /** How many member titles are asked after the group's own ([asks]). */
+    const val MAX_MEMBER_ASKS = 3
+
+    /**
+     * What to ask the providers about [series] when its cover's own name found nothing: first the
+     * group's standing title ([Series.title], as the first of its files wrote it, with the cover's
+     * episode code so the answer is backed), then up to [MAX_MEMBER_ASKS] more titles that members
+     * spell differently, newest member first. A title the cover already asked, or one asked before,
+     * is not repeated, so a group whose files all spell it one way asks nothing more. A group of
+     * 300 episodes still asks at most [MAX_MEMBER_ASKS] + 1 times.
+     */
+    fun asks(series: Series): List<SeriesAsk> {
+        val episodes = series.episodes
+        val cover = episodes.maxByOrNull { it.item.date } ?: return emptyList()
+        val asked = HashSet<String>()
+        asked += keyOf(cover.item.parsedName.title)
+        val out = ArrayList<SeriesAsk>()
+        val standing = series.title.trim()
+        if (standing.isNotEmpty() && asked.add(keyOf(standing))) out += SeriesAsk("$standing ${cover.code}", null)
+        for (member in episodes.sortedByDescending { it.item.date }) {
+            if (out.size > MAX_MEMBER_ASKS) break
+            val item = member.item
+            if (asked.add(keyOf(item.parsedName.title))) out += SeriesAsk(item.nameForParsing, item.caption.ifBlank { null })
+        }
+        return out
     }
 
     private val NOT_WORD = Regex("""[^\p{L}\p{M}\p{N}]+""")

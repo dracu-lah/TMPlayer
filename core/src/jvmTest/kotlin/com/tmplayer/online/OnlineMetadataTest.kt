@@ -229,6 +229,168 @@ class OnlineMetadataTest {
         assertEquals("https://image.tmdb.org/t/p/w342/loki.jpg", info.posterUrl)
     }
 
+    private fun tvmazeAkas(name: String, akas: String) =
+        """{"id":7,"name":"$name","premiered":"2021-03-01","summary":"<p>x</p>","_embedded":{"akas":$akas}}"""
+
+    @Test
+    fun aTvMazeShowIsAcceptedByOneOfItsOtherNames() = runBlocking {
+        http.on("singlesearch/shows") { tvmazeAkas("Guardian: The Lonely and Great God", """[{"name":"Goblin"},{"name":"Dokkaebi"}]""") }
+        val info = (metadata(key = "").lookup(query("Goblin.S01E01.mkv")) as MetaResult.Found).info
+        assertEquals(MetaProvider.TvMaze, info.provider)
+        assertEquals("Guardian: The Lonely and Great God", info.title)
+        assertTrue("embed=akas" in http.requests.first { "singlesearch" in it.url }.url)
+    }
+
+    @Test
+    fun aTrailingCountryTagIsDroppedBeforeComparing() = runBlocking {
+        http.on("singlesearch/shows") { tvmazeAkas("Shameless (US)", "[]") }
+        val info = (metadata(key = "").lookup(query("Shameless.S01E01.mkv")) as MetaResult.Found).info
+        assertEquals("Shameless (US)", info.title)
+        assertEquals("Shameless", TvMazeApi.withoutCountryTag("Shameless (US)"))
+        assertEquals("Skins UK", TvMazeApi.withoutCountryTag("Skins UK"))
+        assertEquals("Skins Original Cast", TvMazeApi.withoutCountryTag("Skins Original Cast UK"))
+        assertEquals("This Is Us", TvMazeApi.withoutCountryTag("This Is Us"))
+        assertEquals("THIS IS US", TvMazeApi.withoutCountryTag("THIS IS US"))
+        assertEquals("Shameless US", TvMazeApi.withoutCountryTag("Shameless US"))
+        assertEquals("", TvMazeApi.withoutCountryTag(""))
+        assertEquals("   ", TvMazeApi.withoutCountryTag("   "))
+        assertEquals("US", TvMazeApi.withoutCountryTag("US"))
+        assertEquals("(US)", TvMazeApi.withoutCountryTag("(US)"))
+        assertEquals("Focus", TvMazeApi.withoutCountryTag("Focus"))
+    }
+
+    @Test
+    fun garbageOtherNamesFromTvMazeAreSafe() = runBlocking {
+        val huge = (1..500).joinToString(",", "[", "]") { """{"name":"Alias $it"}""" }
+        val cases = listOf(huge, "[]", "null", "\"akas\"", "[1,null,\"x\",[],{}]", """[{"name":null},{"name":""},{"name":"<html>junk</html>"}]""", "<html>nope</html>")
+        for (akas in cases) {
+            val local = FakeHttp()
+            local.on("singlesearch/shows") { tvmazeAkas("Harbour Notes", akas) }
+            val reply = TvMazeApi(local, RateLimiter(0, { clock }, { clock += it }), "test").show("Harbour Notes")
+            if (reply is MetaReply.Ok) {
+                val names = reply.value?.names.orEmpty()
+                assertTrue(names.size <= 2 * (TvMazeApi.MAX_AKAS + 1))
+                assertEquals("Harbour Notes", names.firstOrNull())
+            }
+        }
+        val htmlBody = FakeHttp().apply { on("singlesearch/shows") { "<html>blocked</html>" } }
+        assertTrue(TvMazeApi(htmlBody, RateLimiter(0, { clock }, { clock += it }), "test").show("x") is MetaReply.Failed)
+    }
+
+    private fun tvmazeBridge(premiered: String = "2021-03-01", externals: String = """{"thetvdb":71663,"imdb":"tt0096697"}""") =
+        """{"id":7,"name":"Harbour Notes","premiered":"$premiered","summary":"<p>x</p>","externals":$externals}"""
+
+    private val harbourTmdb = """{"id":555,"name":"Harbour Notes","original_name":"Harbour Notes","first_air_date":"2021-03-01",
+        "overview":"A town by the sea.","poster_path":"/hn.jpg","backdrop_path":"/hn-wide.jpg"}"""
+
+    @Test
+    fun aTvMazeMatchIsAnsweredByTmdbThroughItsImdbIdWithArtAndLogo() = runBlocking {
+        http.on("singlesearch/shows") { tvmazeBridge() }
+        http.on("find/tt0096697") { """{"movie_results":[],"tv_results":[{"id":555}]}""" }
+        http.on("tv/555/images") { """{"logos":[{"file_path":"/logo.png","iso_639_1":"en","width":500,"height":200,"aspect_ratio":2.5,"vote_average":5.0,"vote_count":3}]}""" }
+        http.on("tv/555") { harbourTmdb }
+        val online = metadata()
+        val info = (online.lookup(query("Harbour Notes S01E01.mp4")) as MetaResult.Found).info
+        assertEquals(MetaProvider.Tmdb, info.provider)
+        assertEquals("555", info.id)
+        assertEquals("https://image.tmdb.org/t/p/w780/hn-wide.jpg", info.backdropUrl)
+        assertNotNull(online.logo(info))
+        assertEquals(0, http.count("find/71663"))
+    }
+
+    @Test
+    fun theTvdbNumberBridgesWhenTvMazeListsNoImdbId() = runBlocking {
+        http.on("singlesearch/shows") { tvmazeBridge(externals = """{"thetvdb":71663,"imdb":null}""") }
+        http.on("find/71663") { """{"tv_results":[{"id":555}]}""" }
+        http.on("tv/555") { harbourTmdb }
+        val info = (metadata().lookup(query("Harbour Notes S01E01.mp4")) as MetaResult.Found).info
+        assertEquals(MetaProvider.Tmdb, info.provider)
+        assertTrue("external_source=tvdb_id" in http.requests.first { "find/" in it.url }.url)
+    }
+
+    @Test
+    fun aTvMazeMatchStaysWhenTmdbKnowsNoShowOrHasItFromAnotherYear() = runBlocking {
+        http.on("singlesearch/shows") { tvmazeBridge() }
+        http.on("find/") { """{"movie_results":[],"tv_results":[]}""" }
+        assertEquals(MetaProvider.TvMaze, (metadata().lookup(query("Harbour Notes S01E01.mp4")) as MetaResult.Found).info.provider)
+
+        http.requests.clear()
+        http.rules.clear()
+        http.on("singlesearch/shows") { tvmazeBridge() }
+        http.on("find/tt0096697") { """{"tv_results":[{"id":555}]}""" }
+        http.on("tv/555") { harbourTmdb.replace("2021-03-01", "2009-03-01") }
+        val again = metadata(cache = MetadataCache(File(dir, "cache2"), now = { clock }))
+        assertEquals(MetaProvider.TvMaze, (again.lookup(query("Harbour Notes S01E01.mp4")) as MetaResult.Found).info.provider)
+    }
+
+    @Test
+    fun garbageExternalsFromTvMazeAreNeverAsked() = runBlocking {
+        val garbage = listOf("null", "[]", """{"imdb":"not-an-id","thetvdb":"x"}""", """{"imdb":"tt1","thetvdb":-5}""", """{"imdb":"tt0096697/../../account","thetvdb":99999999999}""", "7", "\"<html>\"")
+        for (externals in garbage) {
+            val local = FakeHttp()
+            local.on("singlesearch/shows") { tvmazeBridge(externals = externals) }
+            val show = (TvMazeApi(local, RateLimiter(0, { clock }, { clock += it }), "test").show("Harbour Notes") as MetaReply.Ok).value
+            assertNull(externals, show?.imdbId)
+            assertNull(externals, show?.tvdbId)
+        }
+    }
+
+    @Test
+    fun aSubtitledTitleThatFindsNothingIsAskedByItsTitleAloneOnce() = runBlocking {
+        http.on("query=Harbour+Notes%3A") { """{"results":[]}""" }
+        http.on("search/tv") { harbourSearch }
+        val info = (metadata().lookup(query("Harbour Notes: The Long Tide S01E01.mkv")) as MetaResult.Found).info
+        assertEquals("Harbour Notes", info.title)
+        assertEquals(2, http.count("search/tv"))
+        val dashed = (metadata().lookup(query("Harbour Notes - The Long Tide S01E02.mkv")) as MetaResult.Found).info
+        assertEquals("555", dashed.id)
+    }
+
+    @Test
+    fun aSubtitleSearchNeverAsksAThirdTimeAndShortHeadsAreNotRetried() = runBlocking {
+        http.on("search/tv") { """{"results":[]}""" }
+        http.on("search/movie") { """{"results":[]}""" }
+        assertTrue(metadata().lookup(query("Harbour Notes: The Long Tide S01E01.mkv")) is MetaResult.NoMatch)
+        assertEquals(2, http.count("search/tv"))
+        http.requests.clear()
+        assertTrue(metadata().lookup(query("Tide: The Long Night S01E01.mkv")) is MetaResult.NoMatch)
+        assertEquals(1, http.count("search/tv"))
+        assertEquals(null, MetaMatch.titleBeforeSubtitle("Star: Wars"))
+        assertEquals(null, MetaMatch.titleBeforeSubtitle("Abcdefgh: Sequel"))
+        assertEquals("Harbour Notes", MetaMatch.titleBeforeSubtitle("Harbour Notes: Tides"))
+        assertEquals("Harbour Notes", MetaMatch.titleBeforeSubtitle("Harbour Notes - Tides"))
+        for (garbage in listOf("", ":", " : ", "Harbour Notes:", "Harbour Notes: ", "- - -", "a: b: c", "\u0000: \u0000", ": ".repeat(2000))) {
+            MetaMatch.titleBeforeSubtitle(garbage)
+        }
+    }
+
+    @Test
+    fun aTitleWithNoLogoAsksTwiceOnceAndNeverAgain() = runBlocking {
+        val show = MetaInfo(MetaProvider.Tmdb, "11", MetaKind.Show, "No Logo", 2024)
+        http.on("tv/11/images") { """{"logos":[]}""" }
+        val online = metadata()
+        assertEquals(null, online.logo(show))
+        assertEquals(null, online.logo(show))
+        assertEquals(2, http.count("tv/11/images"))
+    }
+
+    @Test
+    fun garbageInputsToTheNewTitleParsersAreSafe() {
+        for (g in listOf("", "A: ", ": B", ":", "::::::::", "a:b:c:d:e:f:g:h", "x".repeat(10_000), "Harbour Notes: ".repeat(2_000), "Harbour Notes - ".repeat(2_000))) {
+            val head = MetaMatch.titleBeforeSubtitle(g)
+            assertTrue(head == null || head.length <= g.length)
+            TvMazeApi.withoutCountryTag(g)
+        }
+        assertEquals(null, MetaMatch.titleBeforeSubtitle("A: "))
+        assertEquals(null, MetaMatch.titleBeforeSubtitle(": B"))
+        val base = MetaInfo(MetaProvider.Tmdb, "1", MetaKind.Show, "T")
+        for (bad in listOf("x1", "", "5", "a".repeat(500), "m l")) {
+            assertEquals(bad, "", MetaInfo.fromJson(base.toJson().put("original", bad))?.originalLanguage)
+        }
+        assertEquals("ml", MetaInfo.fromJson(base.copy(originalLanguage = "ml").toJson())?.originalLanguage)
+        assertEquals("", MetaInfo.fromJson(base.toJson().put("original", 12345))?.originalLanguage)
+    }
+
     @Test
     fun aSecondSeasonEpisodeFindsItsShowOnTvMazeToo() = runBlocking {
         http.on("singlesearch/shows") {

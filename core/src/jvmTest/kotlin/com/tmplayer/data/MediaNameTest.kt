@@ -677,4 +677,21 @@ class MediaNameTest {
         assertEquals(6, parse("Ep-06 S2 1080p.mkv").episode)
         assertEquals(1, parse("S01E01 1080p.mkv").episode)
     }
+
+    @Test
+    fun `a bare E-code with a title survives garbage, and a caption never lends anything to garbage`() {
+        for (name in listOf("E0", "E999999", "Show E0 720p", "Show E999999 720p", "Show E09 END junk", "E09", "Show E09 END 720p", "\u0000 E09", "Show E" + "9".repeat(5000))) {
+            MediaName.parse("$name.mkv")
+        }
+        assertNull(MediaName.parse("Show E0 720p.mkv").episode)
+        assertNull(MediaName.parse("Show E999999 720p.mkv").episode)
+        assertNull(MediaName.parse("Show E09 END junk.mkv").episode)
+        for (caption in listOf("", "   ", "\n\n", "\u0000", "S99E999", "E0", "x".repeat(5000), "S02E09 ".repeat(500), "\uD800")) {
+            val parsed = MediaName.parse("Indias Got Latent Episode 9.mp4", caption)
+            assertTrue(parsed.title.length <= MediaName.MAX_NAME_CHARS)
+            MediaName.parse("", caption)
+            MediaName.parse("Jawan.mkv", caption)
+        }
+        assertEquals(2, MediaName.parse("Indias Got Latent Episode 9.mp4", "Indias.Got.Latent.S02E09").season)
+    }
 }

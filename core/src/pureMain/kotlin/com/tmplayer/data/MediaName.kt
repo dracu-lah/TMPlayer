@@ -682,6 +682,14 @@ object MediaName {
      * or "101", stays part of the title. A bare "E05" is left to [looseEpisode], which takes it only
      * where the chat's other files already name the show.
      */
+    private fun unmarkedEpisode(text: String): Episode? {
+        val tagAt = TAGS.find(text)?.range?.first ?: text.length
+        val match = HYPHEN_EPISODE.find(text) ?: return null
+        if (match.range.first == 0 || match.range.first >= tagAt) return null
+        val number = match.groupValues[2].toIntOrNull() ?: return null
+        return Episode(season = match.groupValues[1].toIntOrNull(), number = number, at = match.range.first)
+    }
+
     /**
      * "Heartless City E09 720p", "Show E20 END 720p": a bare E and its number read as an episode
      * where a title stands before it and the name ends or a release tag follows ("Room E4 Lighting
@@ -695,14 +703,6 @@ object MediaName {
         if (rest.isNotEmpty() && HARD_TAGS.find(rest)?.range?.first != 0) return null
         val number = match.groupValues[1].toIntOrNull()?.takeIf { it > 0 } ?: return null
         return Episode(season = null, number = number, at = at)
-    }
-
-    private fun unmarkedEpisode(text: String): Episode? {
-        val tagAt = TAGS.find(text)?.range?.first ?: text.length
-        val match = HYPHEN_EPISODE.find(text) ?: return null
-        if (match.range.first == 0 || match.range.first >= tagAt) return null
-        val number = match.groupValues[2].toIntOrNull() ?: return null
-        return Episode(season = match.groupValues[1].toIntOrNull(), number = number, at = match.range.first)
     }
 
     /**
@@ -762,6 +762,7 @@ object MediaName {
         val end = if (text[MAX_NAME_CHARS - 1].isHighSurrogate()) MAX_NAME_CHARS - 1 else MAX_NAME_CHARS
         return text.substring(0, end)
     }
+
     private const val MIN_SAME_TITLE = 4
     private const val MAX_GUESTS = 8
     private const val MAX_GUEST_CHARS = 60

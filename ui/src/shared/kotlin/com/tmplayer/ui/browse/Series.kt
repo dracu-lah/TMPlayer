@@ -1012,7 +1012,7 @@ fun SeriesPanel(
     val episodeHold = remember(series.key) { mutableStateOf<EpisodeHold?>(null) }
     val progress = watch.progress(series)
     val next = progress.next
-    val metaState = com.tmplayer.ui.online.rememberMetaState(series.cover, showOnly = true)
+    val metaState = com.tmplayer.ui.online.rememberSeriesMetaState(series)
     val meta = metaState.value
     val extrasState = com.tmplayer.ui.online.rememberMetaExtrasState(meta, metaState.settled)
     val extras = extrasState.value

@@ -140,7 +140,7 @@ const RAW_PATHS: readonly RegExp[] = [
     /^(movie|tv)\/\d{1,9}\/(images|videos|external_ids|watch\/providers)$/,
     /^tv\/\d{1,9}\/season\/\d{1,4}$/,
     /^tv\/\d{1,9}\/season\/\d{1,4}\/episode\/\d{1,5}$/,
-    /^find\/tt\d{5,10}$/,
+    /^find\/(tt\d{5,10}|\d{1,10})$/,
     /^tv\/episode_group\/[A-Za-z0-9]{1,64}$/,
 ]
 const LANGUAGES = /^([a-z]{2,3}|null)(,([a-z]{2,3}|null)){0,7}$/
@@ -152,7 +152,7 @@ const RAW_PARAMS: Record<string, (v: string) => boolean> = {
     first_air_date_year: (v) => /^\d{4}$/.test(v),
     language: (v) => /^[a-z]{2,3}(-([A-Z]{2}|\d{3}))?$/.test(v),
     include_adult: (v) => v === 'false',
-    external_source: (v) => v === 'imdb_id',
+    external_source: (v) => v === 'imdb_id' || v === 'tvdb_id',
     include_image_language: (v) => LANGUAGES.test(v),
     include_video_language: (v) => LANGUAGES.test(v),
     // TMDB takes at most 20 pieces (TmdbApi.APPEND_LIMIT).
@@ -1214,6 +1214,10 @@ export function createHandler(deps: Deps) {
             params.set(name, value)
         }
         if (path.startsWith('search/') && !params.has('query')) return new Response('Bad request', { status: 400 })
+        // find: an IMDb id with imdb_id, a TVDB number with tvdb_id (TmdbApi.findByImdb, findByTvdb).
+        if (path.startsWith('find/') && params.get('external_source') !== (path.startsWith('find/tt') ? 'imdb_id' : 'tvdb_id')) {
+            return new Response('Bad request', { status: 400 })
+        }
         const wait = rawLimit.take(clientOf(request), now())
         if (wait > 0) return tooMany(wait)
         const cacheKey = new Request(`${url.origin}/tmdb/raw/3/${path}?v=1&${params}`)

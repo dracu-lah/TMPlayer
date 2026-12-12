@@ -61,6 +61,13 @@ test('a TVmaze search goes to TVmaze as the app asked it, is passed on marked an
     assert.equal(s.calls.length, 1)
 })
 
+test('a TVmaze search with its other names (embed=akas) passes as asked', async () => {
+    const s = setup()
+    const r = await s.get('/tmdb/tvmaze/singlesearch/shows?q=a+show&embed=akas')
+    assert.equal(r.status, 200)
+    assert.equal(s.calls[0].url, 'https://api.tvmaze.com/singlesearch/shows?q=a+show&embed=akas')
+})
+
 test('each TVmaze call the apps make passes, with its own cache time', async () => {
     const cases: [string, string, number][] = [
         ['/tmdb/tvmaze/shows/82', 'https://api.tvmaze.com/shows/82', META_TTL.show],
@@ -102,6 +109,8 @@ test('anything the apps do not send is a marked 400, never a 404, and nothing is
         '/tmdb/tvmaze/singlesearch/shows?q=%20%20',
         `/tmdb/tvmaze/singlesearch/shows?q=${'a'.repeat(201)}`,
         '/tmdb/tvmaze/singlesearch/shows?q=x&embed=episodes',
+        '/tmdb/tvmaze/singlesearch/shows?q=x&embed=akas&embed=akas',
+        '/tmdb/tvmaze/singlesearch/shows?q=x&embed[]=akas',
         `/tmdb/tvmaze/singlesearch/shows?q=x&${'z'.repeat(1100)}`,
         '/tmdb/tvmaze/',
         '/tmdb/tvmaze/https://evil.example/',

@@ -407,7 +407,7 @@ class OnlineMetadata(
         val s = store.now
         return when (provider) {
             MetaProvider.Tmdb -> if (!tmdbUsable(s)) Outcome.Blocked else tmdbLookup(activeKey(s), query, lang)
-            MetaProvider.TvMaze -> tvmazeLookup(query)
+            MetaProvider.TvMaze -> tvmazeLookup(query, lang)
             MetaProvider.AniList -> anilistLookup(query)
         }
     }
@@ -447,11 +447,18 @@ class OnlineMetadata(
     private class LinkedAnswer(val title: TmdbFound?)
 
     /** The TMDB title an IMDb id names, asked once per id per run; null for none, offline or refused. */
-    private suspend fun linkedTitle(key: String, imdbId: String): TmdbFound? {
-        linkedMemory[imdbId]?.let { return it.title }
-        val reply = retrying { tmdb.findByImdb(key, imdbId) }
+    private suspend fun linkedTitle(key: String, imdbId: String): TmdbFound? =
+        bridged(imdbId) { tmdb.findByImdb(key, imdbId) }
+
+    /** The TMDB show a TheTVDB number names, asked once per number per run (the key cannot clash with an IMDb id). */
+    private suspend fun linkedTvdb(key: String, tvdbId: String): TmdbFound? =
+        bridged("tvdb:$tvdbId") { tmdb.findByTvdb(key, tvdbId) }
+
+    private suspend fun bridged(memoryKey: String, ask: suspend () -> MetaReply<TmdbFound?>): TmdbFound? {
+        linkedMemory[memoryKey]?.let { return it.title }
+        val reply = retrying { ask() }
         if (reply !is MetaReply.Ok) return null
-        linkedMemory[imdbId] = LinkedAnswer(reply.value)
+        linkedMemory[memoryKey] = LinkedAnswer(reply.value)
         return reply.value
     }
 
@@ -506,6 +513,17 @@ class OnlineMetadata(
                 if (found != null) {
                     film = asFilm
                     break
+                }
+            }
+            // "Title: Subtitle" that nobody lists whole: the title alone, once (T1.21).
+            if (found == null) {
+                val head = MetaMatch.titleBeforeSubtitle(query.title)
+                if (head != null) {
+                    when (val outcome = tmdbSearch(key, query.copy(title = head), lang, film)) {
+                        is SearchOutcome.Found -> found = outcome.candidate
+                        is SearchOutcome.Stopped -> return outcome.outcome
+                        SearchOutcome.None -> Unit
+                    }
                 }
             }
             found ?: return Outcome.Nothing
@@ -570,6 +588,7 @@ class OnlineMetadata(
         backdropUrl = candidate.backdropUrl,
         language = overviewLang,
         linked = linked,
+        originalLanguage = candidate.originalLanguage.lowercase(),
     )
 
     private sealed interface SearchOutcome {
@@ -599,24 +618,45 @@ class OnlineMetadata(
         return found?.let { SearchOutcome.Found(it) } ?: SearchOutcome.None
     }
 
-    private suspend fun tvmazeLookup(query: MetaQuery): Outcome {
+    private suspend fun tvmazeLookup(query: MetaQuery, lang: String): Outcome {
         if (query.kind != MetaKind.Show) return Outcome.Nothing
         val reply = retrying { tvmaze.show(query.title) }
         trouble(MetaProvider.TvMaze, reply)?.let { return it }
         val show = (reply as MetaReply.Ok).value ?: return Outcome.Nothing
         if (!MetaMatch.accepts(query.title, query.year, show.names, show.year, show = true)) return Outcome.Nothing
+        tmdbBridge(query, show, lang)?.let { return Outcome.Found(it) }
         return Outcome.Found(
             MetaInfo(
                 provider = MetaProvider.TvMaze,
                 id = show.id,
                 kind = MetaKind.Show,
-                title = show.names.first(),
+                title = show.names.firstOrNull() ?: query.title,
                 year = show.year,
                 overview = show.overview,
                 posterUrl = show.posterUrl,
                 language = ENGLISH,
             ),
         )
+    }
+
+    /**
+     * The TMDB answer for a show TVmaze matched, through the ids TVmaze lists (IMDb, else TheTVDB):
+     * TMDB has the art, the logo and the seasons TVmaze lacks. Null, so TVmaze stays the answer,
+     * when TMDB is off or busy, knows no such show, or has it from another year. Each id is asked
+     * once per run ([linkedMemory]).
+     */
+    private suspend fun tmdbBridge(query: MetaQuery, show: MetaCandidate, lang: String): MetaInfo? {
+        if (show.imdbId == null && show.tvdbId == null) return null
+        val s = store.now
+        if (paused(MetaProvider.Tmdb) || !tmdbUsable(s)) return null
+        val key = activeKey(s)
+        val found = show.imdbId?.let { linkedTitle(key, it) }?.takeIf { !it.film }
+            ?: show.tvdbId?.let { linkedTvdb(key, it) }
+            ?: return null
+        val outcome = tmdbLookup(key, query.copy(tmdbId = found.id.toIntOrNull(), kind = MetaKind.Show, imdbId = null, fromLink = false), lang)
+        val info = (outcome as? Outcome.Found)?.info ?: return null
+        val yearsAgree = show.year == null || info.year == null || kotlin.math.abs(show.year - info.year) <= 1
+        return info.takeIf { yearsAgree }
     }
 
     private suspend fun anilistLookup(query: MetaQuery): Outcome {
@@ -1715,6 +1755,9 @@ class OnlineMetadata(
 
     private val logoMemory = LruMap<String, LogoAnswer>(MEMORY_ENTRIES)
 
+    /** Titles whose unfiltered logo call has run this run: a title with no logo costs it once, not at every expired miss. */
+    private val unfilteredAsked = LruMap<String, Boolean>(MEMORY_ENTRIES)
+
     private fun logoKey(info: MetaInfo, lang: String): String =
         listOf("logo", info.provider.name, info.kind.name, info.id, lang).joinToString("|")
 
@@ -1778,8 +1821,15 @@ class OnlineMetadata(
             if (!tmdbUsable(s)) return@withLock null
             val apiKey = activeKey(s)
             val ui = lang.substringBefore('-').lowercase()
-            val languages = MetaRules.logoLanguages(ui)
-            val reply = retrying { tmdb.logos(apiKey, info.kind == MetaKind.Film, info.id, languages) }
+            val film = info.kind == MetaKind.Film
+            var reply = retrying { tmdb.logos(apiKey, film, info.id, MetaRules.logoLanguages(ui, info.originalLanguage)) }
+            // No logo in any of the five languages: one more call without the filter, for the title
+            // whose only logo is in a language nobody guessed (a Korean one on a Malayalam show).
+            val askedBefore = unfilteredAsked[key] == true
+            if (reply is MetaReply.Ok && reply.value.isEmpty() && !askedBefore) {
+                unfilteredAsked[key] = true
+                reply = retrying { tmdb.logos(apiKey, film, info.id, emptyList()) }
+            }
             val answer = when (trouble(MetaProvider.Tmdb, reply, apiKey)) {
                 null -> LogoAnswer(MetaRules.logo((reply as MetaReply.Ok).value, ui)?.let { tmdb.logoUrl(it) })
                 Outcome.Nothing -> LogoAnswer(null)
