@@ -2104,8 +2104,8 @@ fun SettingsScreen(
                 }
                 // Android 13's permission refused for good, or the app's notifications off in the system
                 // settings (WP-38): the card says so and opens them; the switches below are drawn off
-                // and cannot be pressed, since turning one on could never make anything arrive. Read
-                // again on every return, so turning them on there is seen here.
+                // and each says why and opens the system settings when pressed, closed card or not (closing
+                // hides only the card). Read again on every return, so turning them on there is seen here.
                 if (!canNotify) {
                     item(key = "notifications_off") {
                         val card = com.tmplayer.ui.components.rememberCardDismissal(com.tmplayer.data.CardIds.NOTIFICATIONS_OFF, settings)
@@ -2118,9 +2118,8 @@ fun SettingsScreen(
                             notice = notice,
                             title = title,
                             subtitle = detail,
-                            modifier = if (index == 0 && canNotify) Modifier.focusRequester(landing) else Modifier,
+                            modifier = if (index == 0) Modifier.focusRequester(landing) else Modifier,
                             blocked = !canNotify,
-                            onBlocked = { toast(s.notifyBlocked) },
                         )
                     }
                 }
@@ -4712,30 +4711,31 @@ private fun NoticeToggleRow(
     title: String,
     subtitle: String,
     modifier: Modifier = Modifier,
-    /** Notifications cannot reach the person now: drawn off, not pressable (the card above says why). */
+    /**
+     * Notifications cannot reach the person now: drawn off, but still focusable. The row itself says
+     * why and a press opens the system settings, so the reason stays even where the card is not.
+     */
     blocked: Boolean = false,
-    onBlocked: () -> Unit,
 ) {
+    val s = LocalStrings.current
     val context = LocalContext.current
     val settings = remember(context) { SettingsStore(context) }
     val scope = rememberCoroutineScope()
     val on by settings.noticeOn(notice).collectAsStateWithLifecycle(initialValue = notice.defaultOn)
     ToggleRow(
         title = title,
-        subtitle = subtitle,
+        subtitle = if (blocked) notificationsOffReason(s.notifyOffTitle, s.notifyOpenSettings) else subtitle,
         icon = TmIcons.Bell,
         checked = on && !blocked,
-        enabled = !blocked,
         modifier = modifier,
         onToggle = {
+            if (blocked) {
+                com.tmplayer.data.NotificationAsk.openSettings(context)
+                return@ToggleRow
+            }
             val next = !on
             if (next) {
                 com.tmplayer.ui.browse.askForNotifications(context)
-                if (android.os.Build.VERSION.SDK_INT < android.os.Build.VERSION_CODES.TIRAMISU &&
-                    !com.tmplayer.data.BackgroundChecks.canNotify(context)
-                ) {
-                    onBlocked()
-                }
             }
             scope.launch {
                 settings.setNoticeOn(notice, next)

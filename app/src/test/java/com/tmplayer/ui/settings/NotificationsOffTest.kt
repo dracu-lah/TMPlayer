@@ -131,4 +131,12 @@ class NotificationsOffTest {
         rule.onNodeWithText(L.notifyOpenSettings).performClick()
         assertNotNull(shadowOf(rule.activity).nextStartedActivity)
     }
+
+    @Test
+    fun theSwitchLineKeepsTheReasonAndTheActionWithoutTheCard() {
+        assertEquals(
+            "${L.notifyOffTitle}. ${L.notifyOpenSettings}",
+            notificationsOffReason(L.notifyOffTitle, L.notifyOpenSettings),
+        )
+    }
 }
