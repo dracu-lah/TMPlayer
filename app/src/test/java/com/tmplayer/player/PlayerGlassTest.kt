@@ -1,5 +1,7 @@
 package com.tmplayer.player
 
+import android.graphics.Bitmap
+import android.graphics.Canvas
 import android.graphics.Color
 import android.graphics.Rect
 import android.os.Looper
@@ -25,6 +27,7 @@ import org.robolectric.Robolectric
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
+import org.robolectric.annotation.GraphicsMode
 import java.lang.reflect.Proxy
 import java.time.Duration
 
@@ -160,6 +163,58 @@ class PlayerGlassTest {
         // The sideways set, not the upright one: play 90dp at xhdpi.
         assertEquals(180, side)
     }
+
+    /** Draws the foot cluster with the bar's dot at [position] of a 1000 ms video. */
+    private fun drawFoot(root: View, position: Long): Bitmap {
+        val bar = root.findViewById<FineTimeBar>(R.id.controls_timebar)
+        bar.isEnabled = true
+        bar.setDuration(1_000L)
+        bar.setPosition(position)
+        val cluster = root.findViewById<View>(R.id.controls_cluster)
+        return Bitmap.createBitmap(cluster.width, cluster.height, Bitmap.Config.ARGB_8888).also { cluster.draw(Canvas(it)) }
+    }
+
+    /** The dot is whole at the very start and the very end: its outer half lies in the cluster's side padding. */
+    private fun dotWholeAtTheEnds() {
+        val (root, _) = open(tv = false)
+        val cluster = root.findViewById<View>(R.id.controls_cluster)
+        val bar = root.findViewById<View>(R.id.controls_timebar)
+        val res = root.resources
+        val y = bar.top + bar.height / 2
+        // Where Media3 puts the track's ends: in from the bar's sides by half the largest dot.
+        val reach = (res.getDimensionPixelSize(R.dimen.player_scrubber_dragged) + 1) / 2
+        val startX = bar.left + bar.paddingLeft + reach
+        val endX = bar.right - bar.paddingRight - reach
+        // Half the resting dot's radius out from its centre: inside the dot, past the track's end.
+        val out = res.getDimensionPixelSize(R.dimen.player_scrubber) / 4
+        // The point this is about: past the cluster's padding edge, where a clip to the padding cuts.
+        assertTrue(startX - out < cluster.paddingLeft)
+        assertTrue(endX + out >= cluster.width - cluster.paddingRight)
+        val start = drawFoot(root, 0L)
+        assertTrue("the dot's outer half at the start", Color.alpha(start.getPixel(startX - out, y)) > 200)
+        val end = drawFoot(root, 1_000L)
+        assertTrue("the dot's outer half at the end", Color.alpha(end.getPixel(endX + out, y)) > 200)
+    }
+
+    @Test
+    @GraphicsMode(GraphicsMode.Mode.NATIVE)
+    @Config(sdk = [35], qualifiers = "w411dp-h891dp-port-night-xhdpi")
+    fun `upright, the drag dot is whole at the very start and the very end`() = dotWholeAtTheEnds()
+
+    @Test
+    @GraphicsMode(GraphicsMode.Mode.NATIVE)
+    @Config(sdk = [35], qualifiers = "w891dp-h411dp-land-night-xhdpi")
+    fun `sideways, the drag dot is whole at the very start and the very end`() = dotWholeAtTheEnds()
+
+    @Test
+    @GraphicsMode(GraphicsMode.Mode.NATIVE)
+    @Config(sdk = [35], qualifiers = "w1280dp-h800dp-land-night-mdpi")
+    fun `on a tablet, the drag dot is whole at the very start and the very end`() = dotWholeAtTheEnds()
+
+    @Test
+    @GraphicsMode(GraphicsMode.Mode.NATIVE)
+    @Config(sdk = [35], qualifiers = "ar-w411dp-h891dp-port-night-xhdpi")
+    fun `right to left, the drag dot is whole at the very start and the very end`() = dotWholeAtTheEnds()
 
     /** Only the pieces are the row's: the free picture between them takes the tap that hides the row. */
     private fun freeSpaceIsPicture() {
