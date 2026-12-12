@@ -182,6 +182,7 @@ class App : Application() {
             launch { val _ = runCatching { com.tmplayer.ui.theme.primeUiScale(store.uiScale.first()) } }
             launch { store.lighterPictures.collect { Thumbnails.light = it } }
             launch { store.reduceMotion.collect { com.tmplayer.ui.theme.Motion.reduced = it } }
+            launch { store.blur.collect { com.tmplayer.ui.theme.Frost.wanted = it } }
             // "Vibrate on tap" covers the app's toggles as well as the player's.
             launch { store.touchPrefs.collect { com.tmplayer.ui.components.Micro.haptics = it.haptics } }
         }

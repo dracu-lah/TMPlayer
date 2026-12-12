@@ -108,6 +108,8 @@ private val DOWNLOAD_ROOT = stringPreferencesKey("download_root")
 private val DOWNLOAD_ROOT_PENDING = stringPreferencesKey("download_root_pending")
 private val LIGHTER_PICTURES = booleanPreferencesKey("lighter_pictures")
 private val REDUCE_MOTION = booleanPreferencesKey("reduce_motion")
+// The phone's floating bar as frosted glass over the page (user, 2026-12-12); on by default.
+private val BLUR = booleanPreferencesKey("blur")
 // T8: the television's focus ring thicker still with a contrasting outer line (HIGH_CONTRAST_FOCUS).
 private val HIGH_CONTRAST_FOCUS = booleanPreferencesKey("high_contrast_focus")
 private val DEVICE_CARD_DISMISSED = booleanPreferencesKey("device_card_dismissed")
@@ -1140,6 +1142,16 @@ class SettingsStore(private val prefs: DataStore<Preferences>) : AllowedChatsSou
 
     suspend fun setReduceMotion(value: Boolean) {
         prefs.edit { it[REDUCE_MOTION] = value }
+    }
+
+    /**
+     * "Frosted bar": the page shows blurred through the phone's floating bar. On by default; drawn
+     * only on Android 12 and later and never on a low-end device or a television ([com.tmplayer.ui.theme.Frost]).
+     */
+    val blur: Flow<Boolean> = read { it[BLUR] ?: true }
+
+    suspend fun setBlur(value: Boolean) {
+        prefs.edit { it[BLUR] = value }
     }
 
     /**
@@ -3593,9 +3605,10 @@ class SettingsStore(private val prefs: DataStore<Preferences>) : AllowedChatsSou
             before = AppearanceSnapshot(
                 theme = p[THEME_CHOICE], pureBlack = p[PURE_BLACK], accent = p[ACCENT], customAccent = p[ACCENT_CUSTOM]?.toInt(),
                 dynamic = p[DYNAMIC_COLOUR], uiScale = p[UI_SCALE], typeface = p[APP_TYPEFACE], highContrast = p[HIGH_CONTRAST],
+                blur = p[BLUR],
             )
             listOf(THEME_CHOICE, ACCENT, UI_SCALE, UI_SCALE_TENTATIVE, APP_TYPEFACE).forEach { p.remove(it) }
-            listOf(PURE_BLACK, DYNAMIC_COLOUR, HIGH_CONTRAST).forEach { p.remove(it) }
+            listOf(PURE_BLACK, DYNAMIC_COLOUR, HIGH_CONTRAST, BLUR).forEach { p.remove(it) }
             p.remove(ACCENT_CUSTOM)
         }
         return before!!
@@ -3613,6 +3626,7 @@ class SettingsStore(private val prefs: DataStore<Preferences>) : AllowedChatsSou
             put(UI_SCALE, snapshot.uiScale)
             put(APP_TYPEFACE, snapshot.typeface)
             put(HIGH_CONTRAST, snapshot.highContrast)
+            put(BLUR, snapshot.blur)
         }
     }
 

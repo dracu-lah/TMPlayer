@@ -46,7 +46,7 @@ object AccountKeys {
         "player_volume", "skip_silence", "background_audio", "pip_on_leave", "mini_player", "rewind_on_resume_ms",
         "wifi_only_downloads", "pause_downloads_while_playing", "save_mobile_data", "mobile_data",
         "remove_after_watching", "low_storage_mode", "download_root", "download_root_pending", "lighter_pictures",
-        "reduce_motion", "high_contrast_focus", "device_card_dismissed", "device_hint_shown", "trickplay",
+        "reduce_motion", "blur", "high_contrast_focus", "device_card_dismissed", "device_hint_shown", "trickplay",
         "watch_next", "tv_channels", "home_carousel", "home_continue", "home_recent", "home_starred_rows",
         "home_order", "crash_reports", "detailed_logs", "crash_ask_done", "min_size_bytes", "max_size_bytes",
         "chat_filter", "chat_sort", "hide_default_groups", "quality_habit", "decode_memory", "title_ledger",

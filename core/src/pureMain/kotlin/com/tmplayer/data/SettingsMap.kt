@@ -318,6 +318,8 @@ object SettingsMap {
         row("cover_size", a, "interface.cover_size", T, listOf("interface.cover_size_detail"))
         row("lighter_pictures", a, "settings.lighter_pictures", PT, onOff("settings.lighter_pictures"))
         row("reduce_motion", a, "settings.reduce_motion", PTD, onOff("settings.reduce_motion"))
+        // The phone's floating bar as glass (user, 2026-12-12); a television has no such bar.
+        row("blur", a, "settings.blur", P, listOf("settings.blur_detail"))
         row("high_contrast_focus", a, "settings.high_contrast_focus", T, listOf("settings.high_contrast_focus_detail"))
         row("start_fullscreen", a, "settings.start_fullscreen", D, onOff("settings.start_fullscreen"))
         row("compact_nav", a, "settings.compact_nav", D)

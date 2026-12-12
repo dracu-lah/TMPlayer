@@ -529,6 +529,7 @@ fun SettingsScreen(
     var sizeTrialStart by rememberSaveable { mutableStateOf(0L) }
     val lighterPictures by settings.lighterPictures.collectAsStateWithLifecycle(initialValue = false)
     val reduceMotion by settings.reduceMotion.collectAsStateWithLifecycle(initialValue = false)
+    val blur by settings.blur.collectAsStateWithLifecycle(initialValue = true)
     val highContrastFocus by settings.highContrastFocus.collectAsStateWithLifecycle(initialValue = false)
     val crashReports by settings.crashReports.collectAsStateWithLifecycle(initialValue = false)
     // "Keep detailed logs" (L4): the viewer's own choice, else the build's (on in a beta, off in a stable).
@@ -1475,6 +1476,26 @@ fun SettingsScreen(
                         checked = reduceMotion,
                         onToggle = { scope.launch { settings.setReduceMotion(!reduceMotion) } },
                     )
+                }
+                // The phone's floating bar as glass. Greyed out, saying why, where no blur is drawn:
+                // before Android 12 and on a low-end device. A television has no floating bar.
+                if (touch) {
+                    item(key = "blur") {
+                        val drawable = com.tmplayer.ui.theme.Frost.supported && !com.tmplayer.ui.theme.Motion.lowEnd
+                        ToggleRow(
+                            title = s.settingsBlur,
+                            subtitle = when {
+                                !com.tmplayer.ui.theme.Frost.supported -> s.settingsBlurUnavailable
+                                com.tmplayer.ui.theme.Motion.lowEnd -> s.settingsBlurLowEnd
+                                else -> s.settingsBlurDetail
+                            },
+                            // Layers: the bar over the page, not the eye High contrast wears.
+                            icon = TmIcons.Layers,
+                            checked = blur && drawable,
+                            enabled = drawable,
+                            onToggle = { scope.launch { settings.setBlur(!blur) } },
+                        )
+                    }
                 }
                 // T8, television only: the focus ring thicker still, with a line round it (FocusStyle).
                 if (!touch) {
