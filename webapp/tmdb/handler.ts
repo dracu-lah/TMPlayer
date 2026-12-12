@@ -41,6 +41,11 @@
 //        An anime episode's skip times (SkipTimesApi.aniSkip): the opening, ending and recap AniSkip holds for the
 //        MyAnimeList id of the AniList title, matched to the file's length. { segments: [{ kind, start, end }] }
 //        in seconds, empty when nobody timed it; 503 as above when a source was throttled or down. Kept a day.
+//   GET /tmdb/omdb/<imdb id: tt + 7 to 10 digits>
+//        OMDb's scores for one title with the server's key (omdb.ts): { Response, imdbRating, imdbVotes, Ratings,
+//        Metascore } as OmdbApi.read takes them, or { Response: "False", Error } for an unknown title. Edge cache,
+//        then KV (OMDB_CACHE, optional); 30 days found, 7 days unknown. 400 bad id; 503 no or refused key; 502
+//        OMDb down or garbled (never kept); 429 + Retry-After until 00:00 UTC once OMDb's day is spent.
 //   GET /tmdb/img/<w92|w154|w185|w300|w342|w500|w780|w1280>/<file>.<jpg|png|webp>   (and .../al/<cover|banner|character>/... for AniList's)
 //        a picture's bytes from TMDB's image host, same origin so the page can keep them in the
 //        Cache API as it keeps thumbnails. Kept at the edge too (caches.default), so a picture asked
@@ -70,11 +75,16 @@ import { best, accepts, normalise, parseHints, trusted, type Ask, type Candidate
 import * as guide from '../shared/animeGuide.ts'
 import * as src from './anime-sources.ts'
 import * as skipSrc from './skiptimes.ts'
+import { createOmdb, type OmdbKv } from './omdb.ts'
 import { BASE as ANILIST, DEFAULT_WAIT_MS as ANILIST_WAIT, EXTRAS_QUERY, SEARCH_QUERY, candidates as aniCandidates, extrasOf as aniExtras, imageAddress } from './anilist.ts'
 
 export interface Env {
     /** A TMDB v3 key or v4 read token. Absent: every lookup answers 503 and the page keeps its thumbnails. */
     TMDB_API_KEY?: string
+    /** OMDb's key, kept server side (omdb.ts). Absent: /tmdb/omdb answers 503. */
+    OMDB_API_KEY?: string
+    /** KV namespace shared by every data centre. Optional: the edge cache works alone without it. */
+    OMDB_CACHE?: OmdbKv
 }
 
 /** What the handler needs from the platform, so a test can stand in for all of it. */
@@ -227,6 +237,7 @@ export function createHandler(deps: Deps) {
     // Per isolate, like OnlineMetadata's: asking stops until these pass.
     let pausedUntil = 0
     let refusedAt = 0
+    const omdb = createOmdb({ fetch: deps.fetch, cache: deps.cache, now, later: deps.later })
 
     async function call(key: string, path: string, params: string): Promise<Reply> {
         const bearer = key.length > 40
@@ -1252,6 +1263,7 @@ export function createHandler(deps: Deps) {
         if (url.pathname === '/tmdb/season') return seasonAnswer(request, url, env)
         if (url.pathname === '/tmdb/anime') return anime(url, env)
         if (url.pathname === '/tmdb/skip') return skip(url)
+        if (url.pathname.startsWith('/tmdb/omdb/')) return omdb(url, url.pathname.slice('/tmdb/omdb/'.length), env)
         if (url.pathname.startsWith('/tmdb/img/')) return image(request, url)
         return new Response('Not found', { status: 404 })
     }
