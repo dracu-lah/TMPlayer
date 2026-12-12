@@ -388,6 +388,7 @@ private fun StackedLayout(page: DetailPage, holds: Holds, width: Dp, height: Dp)
                 modifier = Modifier.matchParentSize(),
                 // Half the page's speed, so the picture drifts away under the title rather
                 // than leaving with it; the fade stays on the frame.
+                // The strip it leaves above stays off screen: the frame scrolls up at 1x, the strip grows at 0.5x.
                 art = Modifier.graphicsLayer { if (!reduced) translationY = scroll.value * PARALLAX },
             )
             Column(
