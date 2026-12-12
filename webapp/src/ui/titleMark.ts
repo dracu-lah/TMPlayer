@@ -22,7 +22,7 @@ export function markStep(text: string): number {
 
 /** True for scripts that take no negative tracking: joined (Arabic and kin), Indic and Southeast Asian, CJK. */
 export function markPlain(text: string): boolean {
-    return /[֐-ࣿऀ-࿿ᄀ-ᇿ⺀-鿿぀-ヿ가-힯יִ-﷿ﹰ-﻿＀-￯]/.test(text)
+    return /[\u0590-\u08FF\u0900-\u0FFF\u1100-\u11FF\u2E80-\u9FFF\u3040-\u30FF\uAC00-\uD7AF\uFB1D-\uFDFF\uFE70-\uFEFF\uFF00-\uFFEF]/.test(text)
 }
 
 /** True when there is a letter or digit to set; emoji alone is left to the designed cover. */

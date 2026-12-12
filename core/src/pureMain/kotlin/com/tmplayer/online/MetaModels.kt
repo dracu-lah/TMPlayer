@@ -4,6 +4,7 @@ import com.tmplayer.platform.stripCombiningMarks
 import com.tmplayer.data.MediaName
 import com.tmplayer.data.MediaText
 import com.tmplayer.json.JSONObject
+import kotlin.math.abs
 
 /** Where a poster and an overview came from. Each one is credited where its words appear. */
 enum class MetaProvider(val label: String) {
@@ -352,7 +353,7 @@ object MetaMatch {
     fun accepts(wanted: String, wantedYear: Int?, names: List<String>, year: Int?, show: Boolean = false): Boolean {
         val target = normalise(wanted)
         if (target.isEmpty()) return false
-        val yearAgrees = wantedYear != null && year != null && kotlin.math.abs(wantedYear - year) <= 1
+        val yearAgrees = wantedYear != null && year != null && abs(wantedYear - year) <= 1
         val laterSeason = show && wantedYear != null && year != null && wantedYear > year
         if (wantedYear != null && year != null && !yearAgrees && !laterSeason) return false
         return names.filter { it.isNotBlank() }.any { name ->
@@ -386,10 +387,10 @@ object MetaPick {
         var score = 0
         val wanted = query.year
         val year = candidate.year
-        val yearAgrees = wanted != null && year != null && kotlin.math.abs(wanted - year) <= 1
+        val yearAgrees = wanted != null && year != null && abs(wanted - year) <= 1
         if (candidate.names.any { it.isNotBlank() && (MetaMatch.normalise(it) == target || MetaMatch.sameSquashed(query.title, it, yearAgrees)) }) score += EXACT_WORDS
         if (wanted != null && year != null) {
-            if (wanted == year) score += SAME_YEAR else if (kotlin.math.abs(wanted - year) <= 1) score += NEAR_YEAR
+            if (wanted == year) score += SAME_YEAR else if (abs(wanted - year) <= 1) score += NEAR_YEAR
         }
         val original = candidate.originalLanguage.lowercase()
         if (original.isNotEmpty()) {
