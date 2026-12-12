@@ -25,10 +25,11 @@
   corner. It is gone by default and only the television shows it.
 
   A phone gets three more pieces, all gone on a television: a top bar (back in a glass circle,
-  the other top actions in one glass card), a centre cluster (previous episode, back, play or
+  the name of the video and its second line beside it, the other top actions in one glass card at
+  the end), a centre cluster (previous episode, back, play or
   pause, forward, next episode, each a glass disc) of the kind every phone player draws, and an
-  elapsed and total line over the bar. Its row puts the worded pills at the start and the card of
-  round buttons at the end, as the reference does (PlayerControls.setUpPhone). The bottom row keeps four buttons on
+  elapsed and total line over the bar. Its row is the television's way round: the card of round
+  buttons on the left, the worded pills on the right. The bottom row keeps four buttons on
   a phone held upright: subtitles, audio, speed and rotate. Given the room (held sideways, a
   tablet) it adds picture shape after speed and the lock at the end. What the row leaves out
   lives in the overflow, and the jumps are the double tap and the keys. A television drops
@@ -138,6 +139,17 @@
             android:scaleType="fitCenter"
             android:src="@drawable/ic_arrow_back"
             android:tint="@color/player_control_icon" />
+
+        <!-- The name of the video and, under it, its second line (the chat, the series): the
+             phone moves the two lines here from over the bar (PlayerControls.titleOnTop). They take
+             the room between back and the card, which pushes the card to the end. -->
+        <LinearLayout
+            android:id="@+id/controls_top_titles"
+            android:layout_width="0dp"
+            android:layout_height="wrap_content"
+            android:layout_marginStart="@dimen/player_top_gap"
+            android:layout_weight="1"
+            android:orientation="vertical" />
 
         <LinearLayout
             android:id="@+id/controls_top_group"
@@ -422,8 +434,8 @@
         android:paddingRight="@dimen/player_safe_h"
         android:paddingBottom="@dimen/player_safe_v">
 
-        <!-- The name of the video in two lines at the start, over the bar, as the reference has it:
-             the smaller line (the chat, the series) over the title. -->
+        <!-- The name of the video in two lines at the start, over the bar, on a television: the
+             smaller line (the chat, the series) over the title. A phone shows both in its top bar. -->
         <TextView
             android:id="@+id/controls_subtitle"
             android:layout_width="match_parent"

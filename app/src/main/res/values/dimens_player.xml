@@ -80,7 +80,7 @@
     <dimen name="player_row_slot_gap">-8dp</dimen>
     <dimen name="player_row_first_gap">0dp</dimen>
     <dimen name="player_row_pill_gap">0dp</dimen>
-    <!-- Between the phone's worded glass pills at the start of the row: the reference's 15 of 500 px. -->
+    <!-- Before each of the phone's worded glass pills at the end of the row: the reference's 15 of 500 px. -->
     <dimen name="player_pill_gap">12dp</dimen>
     <dimen name="player_button_inset">2dp</dimen>
     <!--
@@ -104,6 +104,9 @@
     <dimen name="player_top_bar_top">16dp</dimen>
     <dimen name="player_top_button">48dp</dimen>
     <dimen name="player_top_gap">12dp</dimen>
+    <!-- The phone's name of the video beside back, and the line under it. -->
+    <dimen name="player_top_title_size">18sp</dimen>
+    <dimen name="player_top_detail_size">13sp</dimen>
     <!--
       The transport's sizes (WP-37), each a glass disc: the play disc, its icon and spinner, the
       jumps beside it with the padding that sizes their ring, the gap between a jump and play, the

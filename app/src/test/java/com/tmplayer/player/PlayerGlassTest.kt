@@ -33,9 +33,9 @@ import java.lang.reflect.Proxy
 import java.time.Duration
 
 /**
- * The player's glass (design/player-glass): one set of figures for every platform, the phone's row
- * in the reference's order (worded pills at the start, the card of round buttons at the end) while a
- * television keeps the card first for its remote, and the top actions in one card beside close.
+ * The player's glass (design/player-glass): one set of figures for every platform, the row with the
+ * card of round buttons first and the worded pills after it, and on a phone a top bar of back, the
+ * name of the video and the top actions in one card at the end.
  */
 @RunWith(RobolectricTestRunner::class)
 class PlayerGlassTest {
@@ -93,17 +93,18 @@ class PlayerGlassTest {
 
     @Test
     @Config(sdk = [35], qualifiers = "w891dp-h411dp-land-night-xhdpi")
-    fun `a phone puts the worded pills at the start and the card of round buttons at the end`() {
+    fun `a phone puts the card of round buttons on the left and the worded pills on the right`() {
         val (root, _) = open(tv = false)
         val copy = root.findViewById<View>(R.id.control_copy)
         val episodes = root.findViewById<View>(R.id.control_episodes)
         val card = root.findViewById<View>(R.id.controls_buttons)
         val cluster = root.findViewById<View>(R.id.controls_cluster)
+        assertEquals("the card starts the row", left(cluster) + cluster.paddingLeft, left(card))
+        assertTrue("the card before the pills", left(card) + card.width <= left(copy))
         assertTrue("copy before Episodes", left(copy) < left(episodes))
-        assertTrue("the pills before the card", left(episodes) + episodes.width <= left(card))
-        // The card ends at the row's end, inside the cluster's padding.
+        // Episodes ends at the row's end, inside the cluster's padding.
         val end = left(cluster) + cluster.width - cluster.paddingRight
-        assertEquals("the card ends at the row's end", end.toFloat(), (left(card) + card.width).toFloat(), 2f)
+        assertEquals("Episodes ends at the row's end", end.toFloat(), (left(episodes) + episodes.width).toFloat(), 2f)
         val gap = left(episodes) - (left(copy) + copy.width)
         assertEquals(root.resources.getDimensionPixelSize(R.dimen.player_pill_gap), gap)
     }
@@ -120,18 +121,42 @@ class PlayerGlassTest {
 
     @Test
     @Config(sdk = [35], qualifiers = "w411dp-h891dp-port-night-xhdpi")
-    fun `back stands alone and the other top actions share one card beside it`() {
-        val (root, _) = open(tv = false)
+    fun `back, then the name with its line under it, then the top actions in one card at the end`() {
+        val (root, controls) = open(tv = false)
+        controls.setTitle("A long walk by the sea", "Holiday clips")
+        shadowOf(Looper.getMainLooper()).idle()
+        root.measure(View.MeasureSpec.makeMeasureSpec(root.width, View.MeasureSpec.EXACTLY), View.MeasureSpec.makeMeasureSpec(root.height, View.MeasureSpec.EXACTLY))
+        root.layout(0, 0, root.width, root.height)
+        val bar = root.findViewById<View>(R.id.controls_topbar)
         val group = root.findViewById<ViewGroup>(R.id.controls_top_group)
         val back = root.findViewById<View>(R.id.control_back)
+        val titles = root.findViewById<View>(R.id.controls_top_titles)
+        val title = root.findViewById<View>(R.id.controls_title)
+        val detail = root.findViewById<View>(R.id.controls_subtitle)
         assertEquals(R.id.controls_topbar, (back.parent as View).id)
         assertEquals(group, root.findViewById<View>(R.id.control_more).parent)
         assertEquals(group, root.findViewById<View>(R.id.control_cast).parent)
         assertEquals(group, root.findViewById<View>(R.id.control_engine).parent)
-        val gap = left(group) - (left(back) + back.width)
-        assertEquals(root.resources.getDimensionPixelSize(R.dimen.player_top_gap), gap)
-        // The title is over the bar at the start, not in the top bar.
-        assertEquals(R.id.controls_cluster, (root.findViewById<View>(R.id.controls_title).parent as View).id)
+        val gap = root.resources.getDimensionPixelSize(R.dimen.player_top_gap)
+        assertEquals("the name starts a gap after back", gap, left(titles) - (left(back) + back.width))
+        assertEquals("the card a gap after the name", gap, left(group) - (left(titles) + titles.width))
+        assertEquals("the card ends the bar", left(bar) + bar.width - bar.paddingRight, left(group) + group.width)
+        // The name and its line are the top bar's on a phone, the line under the name.
+        assertEquals(titles, title.parent)
+        assertEquals(titles, detail.parent)
+        assertTrue("the line under the name", rect(title).bottom <= rect(detail).top)
+        assertTrue("the two lines inside the bar", rect(detail).bottom <= rect(bar).bottom)
+        assertEquals("the name reads from back's side in every language", View.TEXT_ALIGNMENT_VIEW_START, title.textAlignment)
+    }
+
+    @Test
+    @Config(sdk = [35], qualifiers = "w960dp-h540dp-land-television-night-xhdpi")
+    fun `a television keeps the name over the bar with its line above it`() {
+        val (root, controls) = open(tv = true)
+        controls.setTitle("A long walk by the sea", "Holiday clips")
+        val title = root.findViewById<View>(R.id.controls_title)
+        assertEquals(R.id.controls_cluster, (title.parent as View).id)
+        assertEquals(0, root.findViewById<ViewGroup>(R.id.controls_top_titles).childCount)
     }
 
     @Test

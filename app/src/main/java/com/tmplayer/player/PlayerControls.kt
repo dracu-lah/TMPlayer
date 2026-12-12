@@ -8,7 +8,6 @@ import android.view.View
 import android.view.ViewGroup
 import android.widget.ImageButton
 import android.widget.LinearLayout
-import android.widget.Space
 import android.widget.TextView
 import androidx.annotation.OptIn
 import androidx.core.content.ContextCompat
@@ -776,7 +775,7 @@ class PlayerControls(
     private fun setUpPhone(root: View) {
         listOf(tint, topBar, center, times).forEach { it.visibility = View.VISIBLE }
         timeText.visibility = View.GONE
-        pillsFirst()
+        titleOnTop()
 
         wire(centerPlay) { onTogglePlay(); renderPlayPause(animate = true) }
         wire(root.findViewById(R.id.control_back)) { onBack() }
@@ -841,23 +840,34 @@ class PlayerControls(
     }
 
     /**
-     * The phone's row as the reference has it (design/player-glass): the worded glass pills (the copy,
-     * Episodes) at the start, [R.dimen.player_pill_gap] apart, and the glass card of round buttons at
-     * the end. A television keeps the card first, where Down from the bar lands and the remote's walk
-     * along the row begins.
+     * The phone's name of the video: out of the cluster and into the top bar, beside back, the name
+     * first and its second line (the chat, the series) under it, each one line. A television keeps
+     * both over the bar, where its scrub card clears them.
      */
-    private fun pillsFirst() {
-        row.removeView(buttonsScroll)
-        val gap = row.resources.getDimensionPixelSize(R.dimen.player_pill_gap)
-        for (pill in listOf(copyButton, episodesButton)) {
-            (pill.layoutParams as? ViewGroup.MarginLayoutParams)?.let {
-                it.marginStart = 0
-                it.marginEnd = gap
-                pill.layoutParams = it
-            }
+    private fun titleOnTop() {
+        val titles: ViewGroup = container.findViewById(R.id.controls_top_titles)
+        val sizes = listOf(title to R.dimen.player_top_title_size, subtitle to R.dimen.player_top_detail_size)
+        for ((line, size) in sizes) {
+            (line.parent as ViewGroup).removeView(line)
+            line.setTextSize(android.util.TypedValue.COMPLEX_UNIT_PX, line.resources.getDimension(size))
+            // Beside back in every language: a name in Latin letters would otherwise stand at the far end of an Arabic bar.
+            line.textAlignment = View.TEXT_ALIGNMENT_VIEW_START
+            titles.addView(line, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
         }
-        row.addView(Space(row.context), LinearLayout.LayoutParams(0, 0, 1f))
-        row.addView(buttonsScroll, LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT))
+    }
+
+    /**
+     * The phone's row: the glass card of round buttons on the left, as the layout and the television
+     * have it, and the worded glass pills (the copy, Episodes) on the right, each
+     * [gap] from what stands before it ([R.dimen.player_pill_gap], less on the narrowest phones: [fitRow]).
+     */
+    private fun spacePills(gap: Int) {
+        for (pill in listOf(copyButton, episodesButton)) {
+            val margins = pill.layoutParams as? ViewGroup.MarginLayoutParams ?: continue
+            if (margins.marginStart == gap) continue
+            margins.marginStart = gap
+            pill.layoutParams = margins
+        }
     }
 
     /**
@@ -917,10 +927,16 @@ class PlayerControls(
         // The lock stays in the pill at every width; the steps below make room around it.
         slotOf(lockButton).visibility = if (lockAvailable) View.VISIBLE else View.GONE
         val first = if (room / metrics.density >= WIDE_ROW_DP) 0 else 1
+        val gap = row.resources.getDimensionPixelSize(R.dimen.player_pill_gap)
+        spacePills(gap)
         for (step in first..LAST_ROW_STEP) {
             giveUp(step)
             if (step == LAST_ROW_STEP || rowNeeds() <= room) break
         }
+        // The narrowest phones (320dp): with every step taken the row is still a little wide, so the
+        // two pills close up, down to [MIN_PILL_GAP_DP], before the card's last button is cut.
+        val over = rowNeeds() - room
+        if (over > 0) spacePills(maxOf((MIN_PILL_GAP_DP * metrics.density).toInt(), gap - (over + 1) / 2))
         // The shape has one home at a time: the row's, or (when the row had to give it up) the top bar's.
         topShapeButton.visibility = if (slotOf(shapeButton).visibility == View.VISIBLE) View.GONE else View.VISIBLE
         // Measuring left each part at its natural size: the next pass sizes them for the row.
@@ -1197,8 +1213,9 @@ class PlayerControls(
     }
 
     /**
-     * The video's name and its second line (the chat, the series), in two lines at the start over
-     * the bar on every device, the second line over the name as the reference has it.
+     * The video's name and its second line (the chat, the series): on a television in two lines at
+     * the start over the bar, the second line over the name; on a phone in the top bar beside back,
+     * the second line under the name ([titleOnTop]).
      */
     fun setTitle(name: String, detail: String) {
         title.text = name
@@ -1968,6 +1985,9 @@ class PlayerControls(
 
         /** [fitRow]'s last step: both pills as their glyphs alone and speed gone. */
         const val LAST_ROW_STEP = 4
+
+        /** The least the phone's pills stand apart, and from the card, when [fitRow] has to close them up. */
+        const val MIN_PILL_GAP_DP = 4
 
         /** Where the picture shape glyph starts its pop from, and how long the pop takes. */
         const val SHAPE_POP = 0.82f
