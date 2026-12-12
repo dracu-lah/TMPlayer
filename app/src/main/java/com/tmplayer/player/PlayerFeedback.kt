@@ -625,7 +625,6 @@ class PlayerFeedback(private val root: FrameLayout, insertBelow: View?) {
      */
     private inner class SeekRipple(context: Context) : View(context) {
         private val moon = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = 0x38FFFFFF }
-        private val wave = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.WHITE }
 
         /** Television glyphs are drawn larger, for the viewing distance. */
         private val scale = if (com.tmplayer.data.FormFactor.isTv(context)) TV_SCALE else 1f
@@ -652,9 +651,6 @@ class PlayerFeedback(private val root: FrameLayout, insertBelow: View?) {
         private var zone = TapZone.Right
         private var seconds = 0L
         private var pace = 1f
-        private var tapX = 0f
-        private var tapY = 0f
-        private var tappedAt = 0L
         private var ticker: ValueAnimator? = null
         private val hide = Runnable {
             animate().alpha(0f).setDuration(FADE_MS).withEndAction {
@@ -667,9 +663,6 @@ class PlayerFeedback(private val root: FrameLayout, insertBelow: View?) {
             zone = side
             seconds = totalSeconds
             this.pace = pace
-            tapX = x
-            tapY = y
-            tappedAt = SystemClock.uptimeMillis()
             removeCallbacks(hide)
             animate().cancel()
             alpha = 1f
@@ -713,13 +706,6 @@ class PlayerFeedback(private val root: FrameLayout, insertBelow: View?) {
             canvas.drawOval(oval, moon)
             canvas.clipPath(Path().apply { addOval(oval, Path.Direction.CW) })
 
-            // The ripple from the finger, growing out and fading over its first stretch.
-            val age = (SystemClock.uptimeMillis() - tappedAt).coerceAtLeast(0L)
-            if (age < WAVE_MS) {
-                val t = age / WAVE_MS.toFloat()
-                wave.alpha = ((1f - t) * 0x33).roundToInt()
-                canvas.drawCircle(tapX, tapY, side * (0.2f + 0.9f * t), wave)
-            }
             canvas.restoreToCount(save)
 
             // Two chevrons, each lit in turn (left to right going forward, right to left going back).
@@ -735,7 +721,7 @@ class PlayerFeedback(private val root: FrameLayout, insertBelow: View?) {
             for (i in 0 until 2) {
                 val order = if (left) 1 - i else i
                 val lit = if (moving) ((phase * 2f) - order).let { if (it in 0f..1f) 1f - it else 0f } else 1f
-                chevron.alpha = (0x55 + 0xAA * lit).roundToInt().coerceIn(0, 255)
+                chevron.alpha = (0x80 + 0x7F * lit).roundToInt().coerceIn(0, 255)
                 val x = start + i * step
                 path.reset()
                 if (left) {
@@ -1070,18 +1056,17 @@ class PlayerFeedback(private val root: FrameLayout, insertBelow: View?) {
         /** What the offer leaves of the screen's width for its text: the button, the padding and a margin. */
         const val OFFER_SIDE_ROOM_DP = 160f
         const val SPINNER_DELAY_MS = 400L
-        const val WAVE_MS = 650L
         const val CHEVRON_CYCLE_MS = 750L
 
         /** The jump glyph: height in dp, tall to wide ratio of one chevron, the second's offset in chevron widths, stroke share of the height. */
-        const val GLYPH_DP = 38f
-        const val CHEVRON_RATIO = 1.6f
-        const val CHEVRON_OFFSET = 0.45f
-        const val STROKE_RATIO = 0.14f
+        const val GLYPH_DP = 44f
+        const val CHEVRON_RATIO = 1.25f
+        const val CHEVRON_OFFSET = 0.9f
+        const val STROKE_RATIO = 0.143f
         const val TV_SCALE = 1.4f
-        const val SHADOW_DP = 6f
+        const val SHADOW_DP = 8f
         const val SHADOW_DY_DP = 1f
-        const val SHADOW_COLOUR = 0x99000000.toInt()
+        const val SHADOW_COLOUR = 0xCC000000.toInt()
         const val LINGER_MS = 1_000L
         const val SCRUB_LINGER_MS = 400L
         const val SIDE_MARGIN_DP = 40f
