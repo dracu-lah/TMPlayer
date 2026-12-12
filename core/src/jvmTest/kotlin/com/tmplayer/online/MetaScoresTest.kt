@@ -403,6 +403,17 @@ class MetaScoresTest {
     }
 
     @Test
+    fun aKeyProblemInTheProxysAnswerIsNotTheViewersRefusedKey() = runBlocking {
+        http.on("movie/603") { filmPage }
+        http.on("omdb", 200) { """{"Response":"False","Error":"Invalid API key!"}""" }
+        http.on("query.wikidata.org") { wikidataMatrix }
+        val online = metadata()
+        val extras = online.extras(film) ?: error("no extras")
+        assertTrue(extras.scores.none { it.source == ScoreSource.Imdb })
+        assertTrue(online.omdbState() != OmdbState.OwnKeyRefused)
+    }
+
+    @Test
     fun aKeyAddedLaterAsksOmdbForPagesWikidataAnswered() = runBlocking {
         http.on("movie/603") { filmPage }
         http.on("query.wikidata.org") { wikidataMatrix }

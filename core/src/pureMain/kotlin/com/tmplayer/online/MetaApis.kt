@@ -708,6 +708,8 @@ class OmdbApi(
             // The proxy's own spent day; its Retry-After is the time to midnight UTC, which SPENT already means.
             429 -> MetaReply.Throttled(SPENT)
             in 200..299 -> runCatching { read(JSONObject(response.text)) }.getOrElse { MetaReply.Failed(response.code) }
+                // A key problem on the proxy side is the proxy's, never the viewer's refused key.
+                .let { if (it === MetaReply.Refused) MetaReply.Failed(response.code) else it }
             else -> MetaReply.Failed(response.code)
         }
     }
