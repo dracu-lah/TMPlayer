@@ -75,7 +75,10 @@ test version of X.Y.Z sorts after X.Y.(Z-1) and before X.Y.Z, on every platform:
   is above a million, so the first one is an ordinary upgrade. Minor and patch go up to 99, and the
   highest code, 2099.99.99, stays under Google Play's ceiling of 2100000000 and so under an int's.
   A local build gets the code of its name (`-PtmVersionName=1.28.2-dev` is 1280200, below the
-  first test version, so it never blocks one); `-PtmVersionCode` still overrides it.
+  first test version, so it never blocks one); `-PtmVersionCode` still overrides it. Without
+  `-PtmVersionName` the name is the newest release tag in HEAD's history plus one patch, as `-dev`
+  (v1.29.2 gives 1.29.3-dev), or 1.0.0-dev with no tags to read (a shallow CI checkout): nothing
+  to bump at release time, and a build of main never names an older release as its own.
 - **Windows.** Windows Installer compares only the first three fields of a ProductVersion, the
   third up to 65535, so the stage lives inside the third. Test to test, stable to test and test to
   stable are all upgrades under the one upgrade code; nothing relies on a downgrade. The MSI shows
@@ -136,6 +139,8 @@ nor wait: `gh release list` marks them `Pre-release`; count the other rows.
 **F-Droid**, if its recipe comes back (on hold, `docs/distribution/telegram-apps.md`): F-Droid
 builds from tags, so the recipe must skip test versions: `UpdateCheckMode: Tags ^v[0-9]+\.[0-9]+\.[0-9]+$`
 and `AutoUpdateMode: Version`, with `CurrentVersionCode` in the new numbering (1280299 for 1.28.2).
+The build script has no version name written in it, so each build entry passes the tag's own as
+`gradleprops: [tmVersionName=<v>]`.
 
 ## What a release carries
 

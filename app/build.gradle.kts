@@ -107,6 +107,31 @@ fun releaseVersionCode(name: String): Int {
     return code.toInt()
 }
 
+// The version name of a build without -PtmVersionName: a development build of what comes after
+// the newest release tag in HEAD's history, v1.29.2 giving 1.29.3-dev (1290300, above the
+// release's 1290299, so it installs over it). A name written here by hand fell behind the tags:
+// main said 1.28.1 after 1.29.2 was out, so its update window offered 1.29.2 to newer code and
+// said "You have 1.28.1". With no tags to read (a shallow CI checkout, a source archive, no git)
+// it is 1.0.0-dev, like the desktop's: below every release, so nothing takes it for one.
+fun devVersionName(): String {
+    val tags = runCatching {
+        providers.exec {
+            commandLine("git", "tag", "--list", "v*", "--merged", "HEAD")
+            isIgnoreExitValue = true
+        }.standardOutput.asText.get()
+    }.getOrDefault("")
+    val newest = tags.lines()
+        .mapNotNull { Regex("""v(\d+)\.(\d+)\.(\d+)""").matchEntire(it.trim())?.groupValues?.drop(1)?.map(String::toInt) }
+        .maxWithOrNull(compareBy<List<Int>>({ it[0] }, { it[1] }, { it[2] }))
+        ?: return "1.0.0-dev"
+    val (major, minor, patch) = newest
+    return when {
+        patch < 99 -> "$major.$minor.${patch + 1}-dev"
+        minor < 99 -> "$major.${minor + 1}.0-dev"
+        else -> "${major + 1}.0.0-dev"
+    }
+}
+
 // The FFmpeg extension. scripts/build-media3ext.sh builds nextlib-media3ext from its pinned
 // source with TMPlayer's extra decoders (MPEG-4 Part 2, DivX 3, VC-1, Motion JPEG, and in tm3 the old
 // and exotic video, extra audio, PCM and ADPCM ones listed in docs/BUILDING.md), the light video
@@ -149,15 +174,15 @@ android {
         minSdk = 23
         targetSdk = 36
         // A release is cut by pushing a git tag, and the workflow passes the version through as
-        // Gradle properties. The name below is what a local build gets, and it tracks the most
-        // recent tag: leaving it behind means a local build cannot be installed over the release
-        // it is meant to be debugging, since Android refuses the downgrade.
+        // Gradle properties. Any other build is a development one named after the newest tag
+        // (devVersionName above), so it installs over the release it is meant to be debugging
+        // and its updater never offers that release, or an older one, as news.
         // Every APK in a release carries this same code, the universal one and the per-ABI ones
         // alike. A store would want them to differ, so that it can offer the right file as an
         // upgrade of the wrong one; nothing here goes to a store. For sideloading, equal codes are
         // what lets somebody who took the universal file swap to the arm64 one without Android
         // refusing it as a downgrade, which an offset scheme would cause in one direction.
-        val tmVersionName = (findProperty("tmVersionName") as String?) ?: "1.28.1"
+        val tmVersionName = (findProperty("tmVersionName") as String?) ?: devVersionName()
         versionCode = (findProperty("tmVersionCode") as String?)?.toInt() ?: releaseVersionCode(tmVersionName)
         versionName = tmVersionName
 

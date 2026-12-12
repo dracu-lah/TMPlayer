@@ -373,6 +373,30 @@ class UpdateFeedTest {
         assertEquals(UpdateState.Idle, Updates.state.value)
     }
 
+    @Test
+    fun `an offer made to the old version is gone once the newer build runs`() = runBlocking {
+        // 1.28.1 heard of 1.29.2, and its window said "You have 1.28.1".
+        Updates.configure(installedVersion = "1.28.1")
+        Updates.fetch = { Release("1.29.2", "f") }
+        Updates.check(quiet = true)
+        assertEquals("1.29.2", (Updates.state.value as UpdateState.Available).release.version)
+        assertEquals("You have 1.28.1.", UpdateWords.youHave(Updates.installedVersion))
+
+        // A development build of main after that tag (the Gradle default, 1.29.3-dev) is past it,
+        // as is the release itself, so the same answer is no longer news.
+        for (running in listOf("1.29.3-dev", "1.29.2")) {
+            Updates.configure(installedVersion = running)
+            Updates.check(quiet = true)
+            assertEquals(running, UpdateState.Idle, Updates.state.value)
+        }
+
+        // The release that follows the development build is still offered.
+        Updates.fetch = { Release("1.29.3", "f") }
+        Updates.check(quiet = true)
+        assertEquals("1.29.3", (Updates.state.value as UpdateState.Available).release.version)
+        assertEquals("You have 1.29.2.", UpdateWords.youHave(Updates.installedVersion))
+    }
+
     // ---- the state the side bar reads ---------------------------------------------------------
 
     @Test
