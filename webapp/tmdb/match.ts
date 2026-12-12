@@ -46,7 +46,7 @@ export interface Ask {
 }
 
 /** MetaMatch.VERSION: part of a cached miss's key, so a miss made by older rules is asked again. Bump together. */
-export const MATCHER_VERSION = 3
+export const MATCHER_VERSION = 4
 
 /** Lower case, accents and punctuation gone, "&" as "and", a leading article dropped. */
 export function normalise(title: string): string {

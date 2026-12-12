@@ -644,7 +644,7 @@ object MediaName {
             // The forms only an anime's files take: a special, one digit after a fansub's dash, "123v2".
             val anime = AnimeName.find(text, fansub)
             if (anime != null) return Episode(anime.season, anime.number, anime.at, last = rangeAfter(text, anime.end, anime.number))
-            return unmarkedEpisode(text)
+            return unmarkedEpisode(text) ?: titledBareEpisode(text)
         }
         if (season != null && number == null) codedEpisode(text, season)?.let { return it }
         val first = number?.groupValues?.get(1)?.toIntOrNull()
@@ -664,6 +664,21 @@ object MediaName {
      * or "101", stays part of the title. A bare "E05" is left to [looseEpisode], which takes it only
      * where the chat's other files already name the show.
      */
+    /**
+     * "Heartless City E09 720p", "Show E20 END 720p": a bare E and its number read as an episode
+     * where a title stands before it and the name ends or a release tag follows ("Room E4 Lighting
+     * Guide" is a title, "E09" alone too). [looseEpisode] still joins only known shows.
+     */
+    private fun titledBareEpisode(text: String): Episode? {
+        val match = TITLED_BARE_EPISODE.find(text) ?: return null
+        val at = match.range.first
+        if (text.substring(0, at).none { it.isLetter() }) return null
+        val rest = text.substring(match.range.last + 1).trim()
+        if (rest.isNotEmpty() && HARD_TAGS.find(rest)?.range?.first != 0) return null
+        val number = match.groupValues[1].toIntOrNull()?.takeIf { it > 0 } ?: return null
+        return Episode(season = null, number = number, at = at)
+    }
+
     private fun unmarkedEpisode(text: String): Episode? {
         val tagAt = TAGS.find(text)?.range?.first ?: text.length
         val match = HYPHEN_EPISODE.find(text) ?: return null
@@ -1437,6 +1452,8 @@ object MediaName {
     private val SINGLE_DIGIT_X = Regex("""\d{1,2}x\d""", RegexOption.IGNORE_CASE)
 
     private val T_SEASON = Regex("""\bt(\d{1,2})\b""", RegexOption.IGNORE_CASE)
+
+    private val TITLED_BARE_EPISODE = Regex("""\sE(\d{1,3})(?:\s+END)?(?=\s|$)""", RegexOption.IGNORE_CASE)
 
     /** "Harbour Notes 1-03": one digit, a hyphen and a zero padded two. "1-10" is a range of lessons, not an episode. */
     private val HYPHEN_EPISODE = Regex("""(?<![\d-])([1-9])-(0[1-9])(?![\d-])""")

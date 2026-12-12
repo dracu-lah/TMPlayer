@@ -480,6 +480,20 @@ class MediaNameTest {
     }
 
     @Test
+    fun `a bare E and its number after a title is an episode`() {
+        val a = MediaName.parse("Heartless.City.E09.720p.mkv", maxYear = 2027)
+        assertEquals("Heartless City", a.title)
+        assertEquals(9, a.episode)
+        assertEquals(null, a.season)
+        assertEquals(20, MediaName.parse("Heartless.City.E20.END.720p.mkv", maxYear = 2027).episode)
+        assertEquals(9, MediaName.parse("Heartless City E09", maxYear = 2027).episode)
+        assertEquals(null, MediaName.parse("Room E4 Lighting Guide.mp4", maxYear = 2027).episode)
+        assertEquals(null, MediaName.parse("E09.mkv", maxYear = 2027).episode)
+        assertEquals(null, MediaName.parse("Show E0.720p.mkv", maxYear = 2027).episode)
+        assertEquals(null, MediaName.parse("Show E1234.720p.mkv", maxYear = 2027).episode)
+    }
+
+    @Test
     fun `a caption of the same title lends its year`() {
         assertEquals(2023, parse("Jawan.mkv", "Jawan (2023) Hindi").year)
         assertEquals(null, parse("Jawan.mkv", "Pathaan (2023) Hindi").year)
