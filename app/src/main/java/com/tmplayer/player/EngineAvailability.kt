@@ -21,6 +21,13 @@ object EngineAvailability {
     @Volatile
     private var failedThisRun = false
 
+    /**
+     * The other engines are in this build at all: VLC, and with it the system player and mpv, only
+     * with `-PtmVlc=true` (off by default since 2026-12-12). Off, the player offers only Auto, HW
+     * and SW, and a stored pick of another engine reads as Auto ([EngineSwitch.kept]).
+     */
+    val sideEngines: Boolean get() = VlcRuntime.BUNDLED
+
     /** True when Settings may show VLC as a choice, and the selector may pick it. */
     val vlcOffered: Boolean
         get() {

@@ -379,8 +379,9 @@ above 23, nextlib 0.16.0 (the FFmpeg patch needs a rebase) and mediamp 0.5.2 (it
   (`--self-test` tests the script itself with generated 4 KB and 16 KB fixtures); the release job
   runs it on the universal APK, and `docs/RELEASING.md` lists it before tagging. Run it by hand on
   a build that adds or bumps a native package before the PR opens: libVLC (PR2, 3.7.7 and 3.7.8 measured
-  `0x4000` on its 64-bit libraries, `docs/distribution/libvlc-spike.md`) and libmpv (PR2b) are
-  checked this way before they ship, and a desktop bundle folder takes the same call.
+  `0x4000` on its 64-bit libraries, `docs/distribution/libvlc-spike.md`; only in a build made with
+  `-PtmVlc=true`) and libmpv (PR2b) are checked this way before they ship, and a desktop bundle
+  folder takes the same call.
 - **`compileSdk` is 37** because `tdl-coroutines` 14+ declares that minimum in its AAR metadata.
   **`targetSdk` is 36** (T10a, 2026-12-05): Google Play has required it for new apps and updates
   since 2026-08-31. What Android 16 changes for an app that targets it, checked against
@@ -394,7 +395,9 @@ above 23, nextlib 0.16.0 (the FFmpeg patch needs a rebase) and mediamp 0.5.2 (it
   `scheduleAtFixedRate` replays one missed run, not all (unused); the Safer Intents matching is
   opt-in (`intentMatchingFlags`, not set); the local network permission is implicit up to 36 (below).
   `targetSdk` 37 is the next step (see the local network note).
-- **Store builds and their flags.** `-PtmFdroid=true` (F-Droid: no updater, no Cast, no VLC),
+- **Store builds and their flags.** `-PtmFdroid=true` (F-Droid: no updater, no Cast, never VLC),
+  `-PtmVlc=true` (libVLC and the other Android engines, off by default for every variant since
+  2026-12-12; the player offers Auto, HW and SW without it),
   `-PtmPlay=true` (Google Play, built as an AAB: `./gradlew :app:bundleRelease -PtmPlay=true
   -PtmRequireMedia3ext=true -PtmVersionName=<v>`) and neither (GitHub, with its own updater);
   Play and F-Droid together fail the build. The Play build has `UPDATE_CHECK` false,

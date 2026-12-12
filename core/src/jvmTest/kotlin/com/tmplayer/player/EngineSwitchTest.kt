@@ -31,8 +31,8 @@ class EngineSwitchTest {
         assertEquals(EnginePick.Hardware, EnginePick.of(PlayerEngine.ExoPlayer, software = false))
         assertEquals(EnginePick.Software, EnginePick.of(PlayerEngine.ExoPlayer, software = true))
         assertEquals(EnginePick.Vlc, EnginePick.of(PlayerEngine.Vlc, software = true))
-        assertEquals("EXO SW", EngineDecision(PlayerEngine.ExoPlayer, EngineReason.VideoPick, DecoderHint.Software).pick.chip)
-        assertEquals("EXO HW", EngineDecision(PlayerEngine.ExoPlayer, EngineReason.Default).pick.chip)
+        assertEquals("SW", EngineDecision(PlayerEngine.ExoPlayer, EngineReason.VideoPick, DecoderHint.Software).pick.chip)
+        assertEquals("HW", EngineDecision(PlayerEngine.ExoPlayer, EngineReason.Default).pick.chip)
         assertEquals("VLC", EngineDecision(PlayerEngine.Vlc, EngineReason.Default).pick.chip)
         assertEquals("MPV", EngineDecision(PlayerEngine.Mpv, EngineReason.VideoPick).pick.chip)
     }
@@ -92,19 +92,42 @@ class EngineSwitchTest {
         assertEquals(0, VideoKeySet.decode("not;keys").size)
     }
 
-    // ---- what a press stores -----------------------------------------------------------------
+    // ---- the popover, a stored pick in this build, the chip's words ---------------------------
 
     @Test
-    fun `a press stores the video's pick and the device's only when asked`() {
-        assertEquals(EnginePick.Vlc to null, EngineSwitch.store(EnginePick.Vlc, forAll = false, device = null))
-        assertEquals(EnginePick.Vlc to EnginePick.Vlc, EngineSwitch.store(EnginePick.Vlc, forAll = true, device = null))
-        // HW with no device pick is Automatic again for the video.
-        assertEquals(null to null, EngineSwitch.store(EnginePick.Hardware, forAll = false, device = null))
-        // HW over a device pick is kept for the video, so it wins over the device's.
-        assertEquals(EnginePick.Hardware to EnginePick.Software, EngineSwitch.store(EnginePick.Hardware, forAll = false, device = EnginePick.Software))
-        assertEquals(EnginePick.Software, EngineSwitch.resolve(null, EnginePick.Software))
-        assertEquals(EnginePick.Hardware, EngineSwitch.resolve(EnginePick.Hardware, EnginePick.Software))
-        assertNull(EngineSwitch.resolve(null, null))
+    fun `the popover is Auto HW and SW alone without the other engines`() {
+        val facts = EngineSheetFacts(playing = EnginePick.Hardware, vlcInBuild = false, vlcOnDevice = false, mpvInBuild = false, mpvOnDevice = false)
+        assertEquals(listOf(null, EnginePick.Hardware, EnginePick.Software), EngineSwitch.popover(facts))
+        // The system player is behind the same flag as VLC.
+        assertEquals(EngineBlock.NotInBuild, EngineSwitch.options(facts).single { it.pick == EnginePick.System }.block)
+    }
+
+    @Test
+    fun `a build with the other engines adds the ones this video can use`() {
+        val facts = EngineSheetFacts(playing = EnginePick.Hardware, vlcInBuild = true, vlcOnDevice = true, mpvInBuild = false, mpvOnDevice = false)
+        assertEquals(listOf(null, EnginePick.Hardware, EnginePick.Software, EnginePick.Vlc, EnginePick.System), EngineSwitch.popover(facts))
+        // A video only ExoPlayer plays (pieces, a cast, 3D) keeps the three lines.
+        assertEquals(listOf(null, EnginePick.Hardware, EnginePick.Software), EngineSwitch.popover(facts.copy(exoOnly = true)))
+    }
+
+    @Test
+    fun `a stored pick of an engine the build lacks reads as Auto`() {
+        for (pick in listOf(EnginePick.Vlc, EnginePick.Mpv, EnginePick.System)) {
+            assertNull(EngineSwitch.kept(pick, sideEngines = false), "$pick")
+            assertEquals(pick, EngineSwitch.kept(pick, sideEngines = true))
+        }
+        for (pick in listOf(EnginePick.Hardware, EnginePick.Software)) assertEquals(pick, EngineSwitch.kept(pick, sideEngines = false))
+        assertNull(EngineSwitch.kept(null, sideEngines = true))
+    }
+
+    @Test
+    fun `the chip says Auto and what decodes, or the forced pick`() {
+        assertEquals("Auto HW", EngineChip.label(null, EnginePick.Hardware, "Auto"))
+        assertEquals("Auto SW", EngineChip.label(null, EnginePick.Software, "Auto"))
+        assertEquals("HW", EngineChip.label(EnginePick.Hardware, EnginePick.Hardware, "Auto"))
+        // A forced pick wins over what decodes for the moment (SW picked, the frames not back yet).
+        assertEquals("SW", EngineChip.label(EnginePick.Software, EnginePick.Hardware, "Auto"))
+        assertEquals("Automatik SW", EngineChip.label(null, EnginePick.Software, "Automatik"))
     }
 
     // ---- the sheet's lines ------------------------------------------------------------------

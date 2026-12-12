@@ -208,12 +208,14 @@ class RemedyRunnerTest {
 
     @Test
     fun aDecoderWhoseInitFailsIsLeftOutOnceThenTheSheet() {
+        player.softwareTakes = false
         open()
         assertTrue(runner.onPlayerError(decoderError(PlaybackException.ERROR_CODE_DECODER_INIT_FAILED)))
         assertEquals(1, player.reopened.size)
         assertEquals(setOf("OMX.amlogic.hevc.decoder.awesome2"), player.reopened.single().excluded)
         assertEquals(listOf(com.tmplayer.i18n.L.playerRemedyAnotherWay), player.said)
-        // The next decoder fails at once: the probation waits, then nothing at the decoder level is left.
+        // The next decoder fails at once: the probation waits, then nothing at the decoder level is
+        // left (software cannot take this picture here).
         play()
         assertTrue(runner.onPlayerError(decoderError(PlaybackException.ERROR_CODE_DECODER_INIT_FAILED)))
         clock.advance(RemedyLadder.PROBATION_MS)
@@ -224,6 +226,38 @@ class RemedyRunnerTest {
         assertFalse(runner.allowsEngineSwitch())
         val learned = player.saved!!.records.values.single()
         assertEquals(listOf("OMX.amlogic.hevc.decoder.awesome2"), learned.excluded)
+    }
+
+    @Test
+    fun autoGoesToTheOtherHardwareDecoderThenSoftwareThenTheSheet() {
+        // No other engine in this build (-PtmVlc off): HW, the device's other decoder, SW, the sheet.
+        open()
+        assertTrue(runner.onPlayerError(decoderError(PlaybackException.ERROR_CODE_DECODER_INIT_FAILED)))
+        assertEquals(1, player.reopened.size)
+        assertEquals(setOf("OMX.amlogic.hevc.decoder.awesome2"), player.reopened.last().excluded)
+        assertFalse("the first hop stays on the device's decoders", player.reopened.last().softwareVideo)
+        play()
+        clock.advance(RemedyLadder.PROBATION_MS + 500)
+        assertTrue(runner.onPlayerError(decoderError(PlaybackException.ERROR_CODE_DECODING_FAILED)))
+        assertEquals(2, player.reopened.size)
+        assertTrue("then the software decoder", player.reopened.last().softwareVideo)
+        assertTrue("never another engine", player.engines.isEmpty())
+        play()
+        clock.advance(RemedyLadder.PROBATION_MS + 500)
+        assertFalse("then the player's own sheet", runner.onPlayerError(decoderError(PlaybackException.ERROR_CODE_DECODING_FAILED)))
+        assertEquals(2, player.reopened.size)
+    }
+
+    @Test
+    fun backToAutoLetsTheLadderMoveAgainAfterAPick() {
+        open()
+        runner.viewerPickedDecoder(software = false)
+        assertFalse("a picked decoder is not moved by itself", runner.onPlayerError(decoderError(PlaybackException.ERROR_CODE_DECODER_INIT_FAILED)))
+        assertTrue(player.reopened.isEmpty())
+        runner.viewerReleasedDecoder()
+        assertNull(runner.viewerDecoderSoftware)
+        assertTrue("Auto again: the device's other decoder", runner.onPlayerError(decoderError(PlaybackException.ERROR_CODE_DECODER_INIT_FAILED)))
+        assertEquals(setOf("OMX.amlogic.hevc.decoder.awesome2"), player.reopened.single().excluded)
     }
 
     @Test
@@ -243,7 +277,7 @@ class RemedyRunnerTest {
     }
 
     @Test
-    fun aFrozenPictureReloadsOnceThenTheSheet() {
+    fun aFrozenPictureReloadsOnceThenSoftwareThenTheSheet() {
         open()
         clock.advance(5_000)
         assertTrue("a moving picture is left alone", player.reopened.isEmpty())
@@ -252,13 +286,21 @@ class RemedyRunnerTest {
         assertEquals(1, player.reopened.size)
         assertEquals(DecoderPolicy.Default, player.reopened.single())
         assertEquals(listOf(com.tmplayer.i18n.L.playerRemedyPictureRestart), player.said)
-        // The reload shows a picture, which freezes again: the decoder level is spent, no engine here, the sheet.
+        // The reload shows a picture, which freezes again: the software decoder next.
         player.frames = true
         play()
         clock.advance(2_000)
         player.frames = false
         clock.advance(FrozenOutputWatch.FROZEN_MS + 2_000)
-        assertEquals(1, player.reopened.size)
+        assertEquals(2, player.reopened.size)
+        assertTrue(player.reopened.last().softwareVideo)
+        // Frozen on software too: no engine here, the sheet.
+        player.frames = true
+        play()
+        clock.advance(2_000)
+        player.frames = false
+        clock.advance(FrozenOutputWatch.FROZEN_MS + 2_000)
+        assertEquals(2, player.reopened.size)
         assertEquals(listOf(com.tmplayer.i18n.L.playerRemedyPictureStopped), player.sheets)
     }
 

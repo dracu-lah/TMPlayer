@@ -3,17 +3,17 @@ package com.tmplayer.player
 import com.tmplayer.data.PlayerEngine
 
 /**
- * What the viewer picked in the player's engine sheet (T9), MX Player's HW and SW and the other
- * engines: [Hardware] is ExoPlayer on the device's decoder, [Software] ExoPlayer with the app's
- * FFmpeg video decoder first, then libVLC, libmpv and the system's own MediaPlayer.
+ * What the viewer picked for a video in the player's engine popover (T9), MX Player's HW and SW:
+ * [Hardware] is ExoPlayer on the device's decoder, [Software] ExoPlayer with the app's FFmpeg video
+ * decoder first. No pick is Auto. libVLC, libmpv and the system's own MediaPlayer are picks only in
+ * a build with them (`-PtmVlc=true`); elsewhere a stored one reads as Auto ([EngineSwitch.kept]).
  *
- * [key] is what is stored; [chip] the short label the player's chip shows, engine first, because HW and SW
- * are two modes of ExoPlayer and not two players ("EXO HW", "EXO SW", "VLC"; a technical
- * abbreviation, the same in every language, as MX Player's is).
+ * [key] is what is stored; [chip] the short label the player's chip shows ("HW", "SW", "VLC"; a
+ * technical abbreviation, the same in every language, as MX Player's is).
  */
 enum class EnginePick(val key: String, val engine: PlayerEngine, val software: Boolean, val chip: String) {
-    Hardware("hw", PlayerEngine.ExoPlayer, false, "EXO HW"),
-    Software("sw", PlayerEngine.ExoPlayer, true, "EXO SW"),
+    Hardware("hw", PlayerEngine.ExoPlayer, false, "HW"),
+    Software("sw", PlayerEngine.ExoPlayer, true, "SW"),
     Vlc("vlc", PlayerEngine.Vlc, false, "VLC"),
     Mpv("mpv", PlayerEngine.Mpv, false, "MPV"),
     System("system", PlayerEngine.System, false, "SYS"),
@@ -189,6 +189,8 @@ data class EngineSheetFacts(
     val vlcOnDevice: Boolean,
     val mpvInBuild: Boolean,
     val mpvOnDevice: Boolean,
+    /** The system's MediaPlayer is offered: only in a build with the other engines (`-PtmVlc=true`). */
+    val systemInBuild: Boolean = vlcInBuild,
     /** A video in pieces, a cast, the 3D view or a turned picture. */
     val exoOnly: Boolean = false,
     /** The loopback stream can serve this video (downloaded, or a size known in a chat that allows saving). */
@@ -216,24 +218,37 @@ object EngineSwitch {
                 if (!facts.mpvInBuild) return EngineBlock.NotInBuild
                 if (!facts.mpvOnDevice) return EngineBlock.NotOnDevice
             }
-            EnginePick.System -> Unit
+            EnginePick.System -> if (!facts.systemInBuild) return EngineBlock.NotInBuild
         }
         if (facts.exoOnly) return EngineBlock.ExoOnly
         if (!facts.streamable) return EngineBlock.NoStream
         return null
     }
 
-    /** The pick in force for a video: its own, else the device's ("Use for all videos on this device"), else none. */
-    fun resolve(perVideo: EnginePick?, device: EnginePick?): EnginePick? = perVideo ?: device
+    /**
+     * The engine popover's lines, in order: Auto (null), HW and SW always, then each other engine
+     * this build has and this video can use now. Without the other engines (`-PtmVlc` off, the
+     * default) that is the three lines and nothing else.
+     */
+    fun popover(facts: EngineSheetFacts): List<EnginePick?> =
+        listOf(null, EnginePick.Hardware, EnginePick.Software) +
+            options(facts).filter { it.pick.engine != PlayerEngine.ExoPlayer && it.block == null }.map { it.pick }
 
     /**
-     * What a press on [pick] stores: this video's pick always, and the device's too when
-     * [forAll]. Picking [EnginePick.Hardware] with the device default off takes the video's pick
-     * away instead of storing it, so a video goes back to Automatic. Returns (per video, device).
+     * A stored pick as this build reads it: HW and SW always, another engine only when the build
+     * has the other engines ([sideEngines]); else Auto (null), so a VLC, mpv or system player pick
+     * saved by an older version plays in Auto rather than on a fixed fallback.
      */
-    fun store(pick: EnginePick, forAll: Boolean, device: EnginePick?): Pair<EnginePick?, EnginePick?> =
-        if (forAll) pick to pick
-        else (if (pick == EnginePick.Hardware && device == null) null else pick) to device
+    fun kept(pick: EnginePick?, sideEngines: Boolean): EnginePick? =
+        pick?.takeIf { it.engine == PlayerEngine.ExoPlayer || sideEngines }
+}
+
+/**
+ * The engine chip's words: the pick when one is forced for the video ("HW", "SW", or another
+ * engine's), else [auto] and what decodes the picture now ("Auto HW", "Auto SW").
+ */
+object EngineChip {
+    fun label(pick: EnginePick?, playing: EnginePick, auto: String): String = pick?.chip ?: "$auto ${playing.chip}"
 }
 
 /**

@@ -90,8 +90,13 @@ class RemedyLadderTest {
     /** Every row of research 4.4, with the "then" columns reached by what applies or by the class memory's skip. */
     private val table = listOf(
         // Thrown init or decoding error: R1c, then R2, then R3, R4.
-        Row("init error: other name, then engine, then sheet", listOf(DecoderError, DecoderError, DecoderError),
-            listOf("hop:ExcludeDecoder", "hop:OtherEngine", "sheet"), rich),
+        Row("init error: other name, then software, then engine, then sheet", listOf(DecoderError, DecoderError, DecoderError, DecoderError),
+            listOf("hop:ExcludeDecoder", "hop:Software", "hop:OtherEngine", "sheet"), rich),
+        // Auto without the other engines (-PtmVlc off, the default): HW, the other HW decoder, SW, the sheet.
+        Row("Auto without VLC: other name, then software, then sheet", listOf(DecoderError, DecoderError, DecoderError),
+            listOf("hop:ExcludeDecoder", "hop:Software", "sheet"), rich, vlc = false),
+        Row("Auto without VLC, frozen: reload, then software, then sheet", listOf(Frozen, Frozen, Frozen),
+            listOf("hop:Reload", "hop:Software", "sheet"), rich, vlc = false),
         Row("init error, no other name: software", listOf(DecoderError), listOf("hop:Software"), rich.copy(otherDecoder = false)),
         Row("init error, name failed on two videos: software", listOf(DecoderError), listOf("hop:Software"), rich,
             plan = RemedyPlan(skip = setOf(Remedy.ExcludeDecoder))),
@@ -113,8 +118,8 @@ class RemedyLadderTest {
         Row("no first frame again after a hop: sheet", listOf(NoFirstFrame, NoFirstFrame, Frozen),
             listOf("hop:ExcludeDecoder", "sheet", "sheet"), rich),
         // Frozen output: reload, R1c, R2, R3, R4.
-        Row("frozen: reload, then engine, then sheet", listOf(Frozen, Frozen, Frozen),
-            listOf("hop:Reload", "hop:OtherEngine", "sheet"), rich),
+        Row("frozen: reload, then software, then engine, then sheet", listOf(Frozen, Frozen, Frozen, Frozen),
+            listOf("hop:Reload", "hop:Software", "hop:OtherEngine", "sheet"), rich),
         Row("frozen, reload failed on two videos: other name", listOf(Frozen), listOf("hop:ExcludeDecoder"), rich,
             plan = RemedyPlan(skip = setOf(Remedy.Reload))),
         Row("frozen, reload and name skipped: software", listOf(Frozen), listOf("hop:Software"), rich,
@@ -125,11 +130,11 @@ class RemedyLadderTest {
             plan = RemedyPlan(skip = setOf(Remedy.ExcludeDecoder))),
         Row("green frames, name skipped, too slow: engine", listOf(WrongPicture), listOf("hop:OtherEngine"),
             rich.copy(softwareVerdict = Verdict.SOFTWARE_TOO_SLOW), plan = RemedyPlan(skip = setOf(Remedy.ExcludeDecoder))),
-        Row("viewer says the picture is wrong: other name, then engine", listOf(UserReport, UserReport),
-            listOf("hop:ExcludeDecoder", "hop:OtherEngine"), rich),
+        Row("viewer says the picture is wrong: other name, then software", listOf(UserReport, UserReport),
+            listOf("hop:ExcludeDecoder", "hop:Software"), rich),
         // The viewer's press is consent and never ends in the sheet (RL10).
-        Row("viewer reports stutter on API 28: async at once, then the other engine", listOf(UserStutter, UserStutter),
-            listOf("hop:FlipAsync", "hop:OtherEngine"), rich),
+        Row("viewer reports stutter on API 28: async at once, then software", listOf(UserStutter, UserStutter),
+            listOf("hop:FlipAsync", "hop:Software"), rich),
         Row("viewer reports stutter with Never switch by itself: it still acts", listOf(UserStutter), listOf("hop:FlipAsync"),
             rich.copy(autoSwitch = false)),
         Row("viewer says picture is wrong with Never switch by itself: it still acts", listOf(UserReport), listOf("hop:ExcludeDecoder"),
@@ -138,8 +143,8 @@ class RemedyLadderTest {
             plan = RemedyPlan(start = setOf(Remedy.Software))),
         Row("viewer reports and nothing applies: stay, not the sheet", listOf(UserStutter, UserReport),
             listOf("stay", "stay"), rich.copy(sdk = 33, otherDecoder = false, softwareTakes = false), vlc = false),
-        Row("viewer reports after the sheet: stay", listOf(DecoderError, DecoderError, DecoderError, UserReport, UserStutter),
-            listOf("hop:ExcludeDecoder", "hop:OtherEngine", "sheet", "stay", "stay"), rich),
+        Row("viewer reports after the sheet: stay", listOf(DecoderError, DecoderError, DecoderError, DecoderError, UserReport, UserStutter),
+            listOf("hop:ExcludeDecoder", "hop:Software", "hop:OtherEngine", "sheet", "stay", "stay"), rich),
         // Stutter on hardware below API 31: offer R1a (auto on a second video of the class), R1b, R2 or R3.
         Row("stutter, API 28: offer async once", listOf(Stutter, Stutter), listOf("offer:FlipAsync", "stay"), rich),
         Row("stutter, API 28, class stuttered before: async by itself", listOf(Stutter), listOf("hop:FlipAsync"), rich,
@@ -160,13 +165,13 @@ class RemedyLadderTest {
             rich.copy(audioSoftwareTakes = false)),
         Row("audio failed, neither: engine", listOf(AudioFailed), listOf("hop:OtherEngine"),
             rich.copy(audioSoftwareTakes = false, passthrough = false)),
-        Row("audio and picture each get their step", listOf(AudioFailed, Frozen, Frozen),
-            listOf("hop:AudioSoftware", "hop:Reload", "sheet"), rich),
+        Row("audio and picture each get their step", listOf(AudioFailed, Frozen, Frozen, Frozen),
+            listOf("hop:AudioSoftware", "hop:Reload", "hop:Software", "sheet"), rich),
         // Previous run crashed natively in the class: start at R2, then R3, R4 (start rows below).
         Row("after a crash, started on software: engine next", listOf(DecoderError, DecoderError), listOf("hop:OtherEngine", "sheet"), rich,
             plan = RemedyPlan(start = setOf(Remedy.Software))),
         // The viewer's choices win.
-        Row("viewer picked ExoPlayer: no engine hop", listOf(Frozen, Frozen), listOf("hop:Reload", "sheet"), rich,
+        Row("viewer picked ExoPlayer: no engine hop", listOf(Frozen, Frozen, Frozen), listOf("hop:Reload", "hop:Software", "sheet"), rich,
             choice = EngineChoice.ExoPlayer),
         Row("viewer picked the decoder: no decoder hop", listOf(DecoderError), listOf("hop:OtherEngine"), rich.copy(decoderPicked = true)),
         Row("never switch by itself: offer, then sheet", listOf(DecoderError, DecoderError), listOf("offer:ExcludeDecoder", "sheet"),

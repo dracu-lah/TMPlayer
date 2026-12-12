@@ -198,10 +198,10 @@ export const faqLd = {
     },
     {
       "@type": "Question",
-      "name": "Video stutters? Try another player or the VLC engine",
+      "name": "Video stutters? Try another decoder or another player",
       "acceptedAnswer": {
         "@type": "Answer",
-        "text": "Try these in order. In the player's menu choose Try the other decoder, or turn on Prefer software video under Settings, Playback: on some chips the hardware decoder draws green, blocky or frozen frames without any error, and the app's own decoder does not. If it still stutters, choose Open in another app and play the video in VLC or MX Player (on a phone or TV; a video still downloading goes over as far as it has got, and videos from chats that do not allow saving stay in TMPlayer). A version of TMPlayer with the VLC engine also offers it inside the app, under Settings, Playback, Player engine. If it keeps happening, Send logs tells the developer which device and codec it was, which is what lets a stutter be fixed."
+        "text": "Try these in order. In the player, press the engine chip and choose SW (the app's own software decoders; Auto starts on the device's hardware decoder and moves to software by itself when it fails), or set Settings, Playback, Video decoder to SW: on some chips the hardware decoder draws green, blocky or frozen frames without any error, and the app's own decoder does not. If it still stutters, choose Open in another app and play the video in VLC or MX Player (on a phone or TV; a video still downloading goes over as far as it has got, and videos from chats that do not allow saving stay in TMPlayer). If it keeps happening, Send logs tells the developer which device and codec it was, which is what lets a stutter be fixed."
       }
     },
     {

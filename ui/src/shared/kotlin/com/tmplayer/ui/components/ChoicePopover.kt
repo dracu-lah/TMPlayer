@@ -34,7 +34,15 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.ripple
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.snapshotFlow
+import androidx.compose.runtime.withFrameNanos
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.platform.LocalWindowInfo
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.withTimeoutOrNull
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -68,13 +76,19 @@ class PopoverChoice<T>(val value: T, val label: String, val icon: ImageVector? =
 
 /**
  * Where a [ChoicePopover] grows from: the bounds of the button that opens it, in the window.
- * Put [modifier] on that button; [bounds] is read when the popover opens.
+ * Put [modifier] on that button; [bounds] is read when the popover opens. A button that is a
+ * View outside the popover's composition (the player's engine chip) is placed with [pin].
  */
 class PopoverAnchor {
     var bounds by mutableStateOf<Rect?>(null)
         private set
 
     val modifier: Modifier = Modifier.onGloballyPositioned { bounds = it.boundsInWindow() }
+
+    /** The button's bounds, measured by the caller in the popover's window. */
+    fun pin(rect: Rect) {
+        bounds = rect
+    }
 }
 
 @Composable
@@ -98,11 +112,29 @@ fun <T> ChoicePopover(
     onPick: (T) -> Unit,
     onDismiss: () -> Unit,
     title: String? = null,
+    /** Put the focus on the chosen line as the card opens: a remote starts where the choice is. */
+    focusChosen: Boolean = false,
 ) {
+    val window = LocalWindowInfo.current
     PopoverCard(open, anchor, onDismiss) {
         if (title != null) PopoverHeading(title)
         choices.forEach { choice ->
-            ChoiceRow(choice.label, choice.icon, chosen = choice.value == selected) { onPick(choice.value) }
+            val takesFocus = focusChosen && choice.value == selected
+            val focus = remember { FocusRequester() }
+            ChoiceRow(
+                choice.label,
+                choice.icon,
+                chosen = choice.value == selected,
+                modifier = if (takesFocus) Modifier.focusRequester(focus) else Modifier,
+            ) { onPick(choice.value) }
+            LaunchedEffect(takesFocus) {
+                if (!takesFocus) return@LaunchedEffect
+                // A window that gains focus puts it on its first line: wait for that, then a frame
+                // so the line is placed, then move it to the chosen one.
+                withTimeoutOrNull(WINDOW_FOCUS_WAIT_MS) { snapshotFlow { window.isWindowFocused }.first { it } }
+                withFrameNanos { }
+                val _ = runCatching { focus.requestFocus() }
+            }
         }
     }
 }
@@ -287,3 +319,6 @@ private val POPOVER_MAX = 280.dp
 private val POPOVER_SHAPE = RoundedCornerShape(20.dp)
 private val ROW_HEIGHT = 44.dp
 private val ROW_SHAPE = RoundedCornerShape(14.dp)
+
+/** How long a popover waits for its window to take the focus before it places its own. */
+private const val WINDOW_FOCUS_WAIT_MS = 600L

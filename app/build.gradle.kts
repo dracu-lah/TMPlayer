@@ -68,20 +68,17 @@ val fdroidBuild: Boolean = (findProperty("tmFdroid") as String?)?.trim()?.toBool
 // changes.
 val playBuild: Boolean = (findProperty("tmPlay") as String?)?.trim()?.toBoolean() ?: false
 
-// libVLC as a second engine (PR2). Since T9 (user, 2026-12-05) every release, preview and Play
-// build carries it, in both release ABIs, so the player's engine sheet can offer VLC; a debug build
-// leaves it out unless asked for, as it adds 100 MB across a debug build's four ABIs:
+// libVLC as a second engine (PR2), with the system player and mpv beside it: off in every build
+// since 2026-12-12 (user: "remove vlc from next releases"), so the player offers only Auto, HW and
+// SW and no build carries libVLC's 20 to 24 MB per architecture. The code stays and still compiles
+// both ways; a build with the other engines is asked for:
 //
-//     ./gradlew :app:assembleDebug -PtmVlc=true      (and -PtmVlc=false drops it from a release)
+//     ./gradlew :app:assembleDebug -PtmVlc=true
 //
-// It adds 20 to 24 MB per architecture (45 MB to the universal APK) and is a prebuilt native
-// binary, which F-Droid does not take, so the F-Droid build never has it whatever is passed. Off,
-// the VLC code is a stand-in that offers nothing (src/novlc) and Settings shows no VLC. See
-// docs/distribution/libvlc-spike.md.
-val shippingBuild: Boolean = gradle.startParameter.taskNames.any { name ->
-    listOf("Release", "Preview", "bundle").any { name.contains(it, ignoreCase = it == "bundle") }
-}
-val vlcBuild: Boolean = !fdroidBuild && ((findProperty("tmVlc") as String?)?.trim()?.toBoolean() ?: shippingBuild)
+// It is a prebuilt native binary, which F-Droid does not take, so the F-Droid build never has it
+// whatever is passed. Off, the VLC code is a stand-in that offers nothing (src/novlc), Settings
+// shows no VLC and the player no other engine. See docs/distribution/libvlc-spike.md.
+val vlcBuild: Boolean = !fdroidBuild && ((findProperty("tmVlc") as String?)?.trim()?.toBoolean() ?: false)
 
 if (playBuild && fdroidBuild) throw GradleException("-PtmPlay and -PtmFdroid are different stores: pass one")
 

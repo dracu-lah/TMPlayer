@@ -17,8 +17,8 @@ class PhoneMenuGroupsTest {
         pictureInPicture = true, openInAnotherApp = true, saveToDownloads = true, markWatched = true,
         paused = true, bookmarks = true, chapters = true, chapterList = true, saveFrame = true,
         pictureShape = true, stereo = true, zoomed = true, reportStutter = true, copyLinkAtTime = true,
-        otherEngine = true, repeatVideo = true, markIntro = true, removeIntroMark = true, rotatePicture = true,
-        playerVolume = true, brightness = true, addToList = true, airPlay = true, decoder = true,
+        repeatVideo = true, markIntro = true, removeIntroMark = true, rotatePicture = true,
+        playerVolume = true, brightness = true, addToList = true, airPlay = true,
         passthroughOff = true, speedOnRow = speedOnRow, shapeOnBar = shapeOnBar,
     )
 

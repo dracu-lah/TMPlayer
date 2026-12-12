@@ -46,7 +46,8 @@ class RemedyMemory private constructor(val records: Map<String, RemedyRecord>) {
         val v = cleanVersion(version)
         val skip = record.fails.filter { (_, fail) -> fail.count >= DEMOTE_AFTER && fail.version == v }.keys
         val start = when {
-            record.crashes >= 2 -> setOf(Remedy.OtherEngine)
+            // The other engine where the build has one, else software: never the path that crashed twice.
+            record.crashes >= 2 -> setOf(Remedy.Software, Remedy.OtherEngine)
             record.crashes == 1 -> setOf(Remedy.Software)
             else -> record.working
         } - skip
@@ -82,8 +83,8 @@ class RemedyMemory private constructor(val records: Map<String, RemedyRecord>) {
     /** A video of [key] played [com.tmplayer.player.RemedyLadder.WORKED_MS] clean with [taken] in effect. */
     fun worked(key: String, taken: Collection<Remedy>, day: Int): RemedyMemory = touch(key, day) { record ->
         val kept = taken.filter { it != Remedy.LighterCopy }
-        val byLevel = kept.groupBy { it.level }.mapValues { (_, list) -> list.last() }
-        val working = record.working.filter { it.level !in byLevel }.toSet() + byLevel.values
+        val byFamily = kept.groupBy { it.family }.mapValues { (_, list) -> list.last() }
+        val working = record.working.filter { it.family !in byFamily }.toSet() + byFamily.values
         record.copy(working = working, fails = record.fails - kept.toSet(), crashes = 0)
     }
 
@@ -94,7 +95,7 @@ class RemedyMemory private constructor(val records: Map<String, RemedyRecord>) {
      */
     fun learned(key: String, remedy: Remedy, day: Int): RemedyMemory = touch(key, day) { record ->
         if (remedy == Remedy.LighterCopy) return@touch record
-        record.copy(working = record.working.filter { it.level != remedy.level }.toSet() + remedy, fails = record.fails - remedy)
+        record.copy(working = record.working.filter { it.family != remedy.family }.toSet() + remedy, fails = record.fails - remedy)
     }
 
     /**
@@ -177,7 +178,7 @@ class RemedyMemory private constructor(val records: Map<String, RemedyRecord>) {
             }
             return RemedyRecord(
                 working = fields[0].split(',').mapNotNull { Remedy.ofCode(it.trim()) }
-                    .filter { it != Remedy.LighterCopy }.distinctBy { it.level }.toSet(),
+                    .filter { it != Remedy.LighterCopy }.distinctBy { it.family }.toSet(),
                 excluded = fields[1].split(',').map(::cleanName).filter { it.isNotEmpty() }.distinct().take(MAX_EXCLUDED),
                 fails = fails,
                 hops = count(2),

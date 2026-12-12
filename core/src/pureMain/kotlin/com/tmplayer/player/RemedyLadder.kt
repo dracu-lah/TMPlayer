@@ -126,8 +126,8 @@ sealed interface RemedyAction {
  * picks the next remedy for its class, and never loops. Pure, no Android types.
  *
  * The rules ("never loops", 4.2):
- * - At most [MAX_HOPS] automatic hops per video, one per level: decoder (R1 or R2), audio (A1 or
- *   A2), engine (R3). The engine hop is [EngineSelector.afterFailure]'s, never a policy of its own.
+ * - At most [MAX_HOPS] automatic hops per video, one per level: device decoder (R1), software
+ *   (R2), audio (A1 or A2), engine (R3, only in a build with the other engines). The engine hop is [EngineSelector.afterFailure]'s, never a policy of its own.
  * - A hop to a path already visited is refused.
  * - No hop within [PROBATION_MS] of the last one ([RemedyAction.Later]), none on [RemedyEvidence.Source].
  * - Soft evidence offers once per video; only a class that stuttered before takes a stutter step by itself.
@@ -352,8 +352,11 @@ class RemedyLadder(
     }
 
     companion object {
-        /** Automatic hops per video: one decoder, audio or engine level each, two in all (4.2). */
-        const val MAX_HOPS = 2
+        /**
+         * Automatic hops per video, one per level, three in all (4.2): room for the device's other
+         * decoder and then software, with one left for the sound.
+         */
+        const val MAX_HOPS = 3
 
         /** No hop this soon after another: the new path's probation. */
         const val PROBATION_MS = 1_500L

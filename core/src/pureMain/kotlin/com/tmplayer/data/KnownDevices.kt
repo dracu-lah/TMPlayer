@@ -244,7 +244,7 @@ object KnownDevices {
      */
     fun plan(memory: RemedyPlan, known: KnownRemedies): RemedyPlan {
         val start = memory.start.toMutableSet()
-        known.start?.let { listed -> if (start.none { it.level == listed.level }) start += listed }
+        known.start?.let { listed -> if (start.none { it.family == listed.family }) start += listed }
         if (known.async == true) start += Remedy.FlipAsync
         val exclude = (memory.exclude + known.exclude).take(RemedyLadder.MAX_EXCLUDED).toSet()
         return memory.copy(start = start - memory.skip, exclude = exclude)

@@ -98,17 +98,6 @@ enum class PlayerMenuEntry {
      */
     AddToList,
     PictureInPicture,
-    /**
-     * "Try the other decoder" while the video plays (WP-25): a picture with green or choppy frames
-     * and no error moves to the device's decoder or the app's FFmpeg one, at the same place with
-     * the same tracks. Only when the other side decodes the picture's format ([DecoderSwitch.planForPicture]).
-     */
-    Decoder,
-    /**
-     * The same video in the other engine (PR2), at the same place with the same tracks: ExoPlayer
-     * to VLC or back. Only where the VLC library loads, never for 3D or a cast.
-     */
-    OtherEngine,
     OpenInAnotherApp,
     /** The video's Telegram link with the time playing (U9); not for a protected chat or a video of pieces. */
     CopyLinkAtTime,
@@ -192,10 +181,6 @@ enum class PhoneMenuEntry {
     /** Two presses: where the intro starts, then where it ends, as on the television. */
     MarkIntro,
     RemoveIntroMark,
-    /** The other decoder while the video plays (WP-25), as on the television. */
-    Decoder,
-    /** The other engine, as on the television. */
-    OtherEngine,
     OpenInAnotherApp,
     /** The video's Telegram link with the time playing (U9), as the television's. */
     CopyLinkAtTime,
@@ -249,8 +234,6 @@ fun PhoneMenuEntry.label(
     PhoneMenuEntry.NextFrame -> L.playerFrameNext
     PhoneMenuEntry.PreviousFrame -> L.playerFramePrevious
     PhoneMenuEntry.SaveFrame -> L.playerSaveFrame
-    PhoneMenuEntry.Decoder -> L.playerDecoderOther
-    PhoneMenuEntry.OtherEngine -> L.playerEngineOther
     PhoneMenuEntry.OpenInAnotherApp -> L.playerOpenInAnotherApp
     PhoneMenuEntry.CopyLinkAtTime -> L.playerCopyLinkAtTime
     PhoneMenuEntry.LoadSubtitleFile -> L.playerLoadSubtitleFile
@@ -311,14 +294,6 @@ object PlayerMenu {
      * [stereo] is whether 3D video is offered: not while a cast plays it, and
      * [pictureShape] the same for the shapes' page. [reportStutter] is false on a cast. [copyLinkAtTime] is false for a chat that restricts saving, a video with no message and one built from pieces.
      *
-     * [otherEngine] is whether the video can move to the other engine (PR2): a build whose VLC
-     * library loads here, a picture that is not 3D, no cast. It sits just above Open in another
-     * app, the other way to a different player.
-     *
-     * [decoder] is whether the picture can move to the other decoder while it plays (WP-25,
-     * [DecoderSwitch.planForPicture]): ExoPlayer's picture, no cast, the other side able to decode
-     * it. It sits just above the other engine, the next step out.
-     *
      * [markIntro] is whether the video is an episode of a show, which has a season to share a
      * mark with; [removeIntroMark] whether this episode has a mark of its own to take off.
      *
@@ -347,14 +322,12 @@ object PlayerMenu {
         zoomed: Boolean = false,
         reportStutter: Boolean = false,
         copyLinkAtTime: Boolean = false,
-        otherEngine: Boolean = false,
         repeatVideo: Boolean = false,
         markIntro: Boolean = false,
         removeIntroMark: Boolean = false,
         rotatePicture: Boolean = false,
         playerVolume: Boolean = false,
         addToList: Boolean = false,
-        decoder: Boolean = false,
         loadSubtitleFile: Boolean = false,
         passthroughOff: Boolean = false,
     ): List<PlayerMenuEntry> = buildList {
@@ -393,8 +366,6 @@ object PlayerMenu {
             add(PlayerMenuEntry.NextFrame)
             add(PlayerMenuEntry.PreviousFrame)
         }
-        if (decoder) add(PlayerMenuEntry.Decoder)
-        if (otherEngine) add(PlayerMenuEntry.OtherEngine)
         add(PlayerMenuEntry.StartOver)
         if (loadSubtitleFile) add(PlayerMenuEntry.LoadSubtitleFile)
         if (bookmarks) {
@@ -430,7 +401,7 @@ object PlayerMenu {
         -> PlayerMenuGroup.Sound
         PlayerMenuEntry.RepeatVideo, PlayerMenuEntry.AbLoop, PlayerMenuEntry.Chapters, PlayerMenuEntry.NextChapter,
         PlayerMenuEntry.PreviousChapter, PlayerMenuEntry.NextFrame, PlayerMenuEntry.PreviousFrame,
-        PlayerMenuEntry.Decoder, PlayerMenuEntry.OtherEngine, PlayerMenuEntry.StartOver, PlayerMenuEntry.AddBookmark,
+        PlayerMenuEntry.StartOver, PlayerMenuEntry.AddBookmark,
         PlayerMenuEntry.Bookmarks, PlayerMenuEntry.MarkIntro, PlayerMenuEntry.RemoveIntroMark,
         PlayerMenuEntry.LoadSubtitleFile,
         -> PlayerMenuGroup.Playback
@@ -470,8 +441,7 @@ object PlayerMenu {
      * [stereo] offers 3D video beside it; Speed follows them. [reportStutter] adds Report stutter
      * (false on a cast, which plays on the other screen). [copyLinkAtTime] is false for a chat that
      * restricts saving, a video with no message and one built from pieces. [zoomed] adds Reset zoom under the
-     * shape while a pinch has the picture enlarged. [otherEngine] adds Try the other engine, as on
-     * the television, and [decoder] Try the other decoder above it (WP-25). [repeatVideo] adds Repeat this video under the A-B repeat (a video, not sound
+     * shape while a pinch has the picture enlarged. [repeatVideo] adds Repeat this video under the A-B repeat (a video, not sound
      * alone, which has its own repeat in the list). [addToList] offers "Add to a list" under Mark as
      * watched (a video from a message; see [tvEntries]). [airPlay] is iOS's AirPlay line, after
      * picture in picture (never on Android; a chat that restricts saving leaves it out). The lock stays first: the line people come here for.
@@ -495,7 +465,6 @@ object PlayerMenu {
         zoomed: Boolean = false,
         reportStutter: Boolean = false,
         copyLinkAtTime: Boolean = false,
-        otherEngine: Boolean = false,
         repeatVideo: Boolean = false,
         markIntro: Boolean = false,
         removeIntroMark: Boolean = false,
@@ -504,7 +473,6 @@ object PlayerMenu {
         brightness: Boolean = false,
         addToList: Boolean = false,
         airPlay: Boolean = false,
-        decoder: Boolean = false,
         passthroughOff: Boolean = false,
         speedOnRow: Boolean = false,
         shapeOnBar: Boolean = false,
@@ -550,8 +518,6 @@ object PlayerMenu {
         if (markIntro) add(PhoneMenuEntry.MarkIntro)
         if (removeIntroMark) add(PhoneMenuEntry.RemoveIntroMark)
         add(PhoneMenuEntry.LoadSubtitleFile)
-        if (decoder) add(PhoneMenuEntry.Decoder)
-        if (otherEngine) add(PhoneMenuEntry.OtherEngine)
         // Library
         if (saveFrame) add(PhoneMenuEntry.SaveFrame)
         if (saveToDownloads) add(PhoneMenuEntry.SaveToDownloads)
@@ -579,7 +545,7 @@ object PlayerMenu {
         PhoneMenuEntry.Speed, PhoneMenuEntry.SleepTimer, PhoneMenuEntry.AbLoop, PhoneMenuEntry.RepeatVideo,
         PhoneMenuEntry.Chapters, PhoneMenuEntry.NextChapter, PhoneMenuEntry.PreviousChapter, PhoneMenuEntry.NextFrame,
         PhoneMenuEntry.PreviousFrame, PhoneMenuEntry.AddBookmark, PhoneMenuEntry.Bookmarks, PhoneMenuEntry.MarkIntro,
-        PhoneMenuEntry.RemoveIntroMark, PhoneMenuEntry.LoadSubtitleFile, PhoneMenuEntry.Decoder, PhoneMenuEntry.OtherEngine,
+        PhoneMenuEntry.RemoveIntroMark, PhoneMenuEntry.LoadSubtitleFile,
         -> PlayerMenuGroup.Playback
         PhoneMenuEntry.SaveFrame, PhoneMenuEntry.SaveToDownloads, PhoneMenuEntry.OpenInAnotherApp,
         PhoneMenuEntry.CopyLinkAtTime, PhoneMenuEntry.MarkWatched, PhoneMenuEntry.AddToList,

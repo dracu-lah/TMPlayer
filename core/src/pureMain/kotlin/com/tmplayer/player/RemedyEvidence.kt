@@ -73,8 +73,9 @@ enum class Rung {
 
 /**
  * One change the ladder can make, with the short [code] [com.tmplayer.data.RemedyMemory] stores it as.
- * The decoder level ([Rung.R1], [Rung.R2]), the audio level ([Rung.A1], [Rung.A2]) and the engine
- * level ([Rung.R3]) each get at most one automatic hop per video.
+ * The device decoder level ([Rung.R1]), the software level ([Rung.R2]), the audio level ([Rung.A1],
+ * [Rung.A2]) and the engine level ([Rung.R3]) each get at most one automatic hop per video, so Auto
+ * goes from the device's decoder to its other one, then to software, then to the sheet.
  */
 enum class Remedy(val code: String, val rung: Rung) {
     /** Re-prepare at the same position on the same path (frees a stalled decoder). */
@@ -107,6 +108,20 @@ enum class Remedy(val code: String, val rung: Rung) {
 
     /** Which budget the remedy spends: one hop per level per video. */
     internal val level: Int
+        get() = when (rung) {
+            Rung.R1 -> 0
+            Rung.R2 -> 1
+            Rung.A1, Rung.A2 -> 2
+            Rung.R3 -> 3
+            Rung.R4 -> 4
+        }
+
+    /**
+     * What a class remembers one of ([com.tmplayer.data.RemedyMemory], the device list's start):
+     * the picture's decoder (R1 or R2, one way of decoding it), the sound, the engine, the copy. The
+     * ladder spends R1 and R2 as two hops ([level]); a class keeps only the last that worked.
+     */
+    internal val family: Int
         get() = when (rung) {
             Rung.R1, Rung.R2 -> 0
             Rung.A1, Rung.A2 -> 1

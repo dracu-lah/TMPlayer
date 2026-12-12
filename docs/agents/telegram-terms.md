@@ -46,8 +46,8 @@ change touches sign in, what is shown from a chat, the manifest, the updater or 
   log or crash report (`ApiSecretScrub`), and a pair is whole or not used at all (`ApiPairRules`).
 - **Telegram's own restrictions stay on.** Never set TDLib's `ignore_platform_restrictions`, and
   keep `MediaMapper` skipping messages with a restriction reason.
-- **The loopback hand-off stays on the device.** The external player hand-off and the VLC engine
-  (PR2) read a video from `LoopbackStream`: 127.0.0.1 only, a token per session, loopback clients
+- **The loopback hand-off stays on the device.** The external player hand-off (to an app such as VLC)
+  and the VLC engine (PR2, only in a build made with `-PtmVlc=true`, off by default) read a video from `LoopbackStream`: 127.0.0.1 only, a token per session, loopback clients
   only, closed when playback ends. The bytes are the same TDLib download the built-in player
   reads, for the signed in user, of a message they can open; nothing is relayed off the device,
   and a chat known to restrict saving is never served (it gets no hand-off, and its videos stream
