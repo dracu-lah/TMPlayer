@@ -547,17 +547,15 @@ internal fun PhonePageFrame(
             }
         },
     ) { padding ->
-        // Home runs up under the status bar, and is told how far (LocalUnderStatusBar).
+        // Home runs up under the status bar, and is told how far (LocalUnderStatusBar). Every page
+        // runs down under the floating bar and the navigation bar to the window's foot, as
+        // Telegram's lists do; its lists end clear of both (BrowseScreen's insets).
         val direction = androidx.compose.ui.platform.LocalLayoutDirection.current
-        val framePadding = if (section.isHome) {
-            PaddingValues(
-                start = padding.calculateStartPadding(direction),
-                end = padding.calculateEndPadding(direction),
-                bottom = padding.calculateBottomPadding(),
-            )
-        } else {
-            padding
-        }
+        val framePadding = PaddingValues(
+            start = padding.calculateStartPadding(direction),
+            top = if (section.isHome) 0.dp else padding.calculateTopPadding(),
+            end = padding.calculateEndPadding(direction),
+        )
         // Never less than the status bar's own height, whatever the Scaffold reports for a frame (an
         // inset a closing sheet or dialog left unread, or one an ancestor consumed): the name and the
         // carousel's top must not be drawn under the clock and the system icons.
