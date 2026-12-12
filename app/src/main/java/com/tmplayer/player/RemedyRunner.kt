@@ -22,8 +22,8 @@ import com.tmplayer.i18n.L
  * only when the ladder says no step is left. What a class learned goes to [RemedyMemory].
  *
  * Bounds, so it never loops and never costs a paused player anything:
- * - At most [RemedyLadder.MAX_HOPS] automatic hops per video, one per level (decoder, sound,
- *   engine); the player's older one-time switches ask [allowsDecoderSwitch] and [allowsEngineSwitch]
+ * - At most [RemedyLadder.MAX_HOPS] automatic hops per video, one per level (device decoder,
+ *   software, sound, engine); the player's older one-time switches ask [allowsDecoderSwitch] and [allowsEngineSwitch]
  *   first and say when they acted, so they share the same budget.
  * - The tick runs only while the player plays a picture someone can see, and stops by itself once
  *   the first frame came and the path played [RemedyLadder.WORKED_MS] clean; a seek watches for a
@@ -163,6 +163,9 @@ class RemedyRunner(private val host: Host, private val clock: Clock) {
     /** The viewer's software pick is too heavy for software here: never taught to the class (PB2-09). */
     private var viewerSoftwareHeavy = false
 
+    /** Whether the player's own decoder switch had acted before the viewer's first pick, for [viewerReleasedDecoder]. */
+    private var switchedBeforePick = false
+
     /** The viewer turned passthrough off for this video (WP-24): for this video only, never taught to the class (PB2-05). */
     private var viewerPassthrough = false
     private var engineSwitchedByItself = false
@@ -209,6 +212,7 @@ class RemedyRunner(private val host: Host, private val clock: Clock) {
         decoderSwitchedByItself = false
         viewerSoftware = null
         viewerSoftwareHeavy = false
+        switchedBeforePick = false
         viewerPassthrough = false
         engineSwitchedByItself = false
         codecErrors = 0
@@ -402,6 +406,7 @@ class RemedyRunner(private val host: Host, private val clock: Clock) {
      * usual way: the decoder level is spent, so it ends in the status sheet.
      */
     fun viewerPickedDecoder(software: Boolean, heavy: Boolean = false) {
+        if (viewerSoftware == null) switchedBeforePick = decoderSwitchedByItself
         viewerSoftware = software
         viewerSoftwareHeavy = software && heavy
         decoderSwitchedByItself = true
@@ -415,6 +420,23 @@ class RemedyRunner(private val host: Host, private val clock: Clock) {
         if (software) return
         memory = memory.unlearned(k, Remedy.Software, host.today())
         host.saveMemory(memory)
+    }
+
+    /**
+     * The viewer went back to Auto in the engine popover: the decoder pick of this video is gone, so
+     * the ladder decides again ([facts] no longer counts the decoder as picked). The levels the
+     * ladder already spent stay spent, so nothing hops back and forth by itself.
+     */
+    fun viewerReleasedDecoder() {
+        if (viewerSoftware == null) return
+        viewerSoftware = null
+        viewerSoftwareHeavy = false
+        decoderSwitchedByItself = switchedBeforePick
+        later?.let(clock::cancel)
+        later = null
+        replacingUntilMs = -1L
+        rearm()
+        host.log("Remedy: viewer went back to Auto${key?.let { ", class $it" }.orEmpty()}")
     }
 
     /**

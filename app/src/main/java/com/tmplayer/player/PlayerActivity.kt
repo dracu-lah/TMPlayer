@@ -195,15 +195,20 @@ class PlayerActivity : FragmentActivity(), TrackPickerHost {
      */
     private var sideEngine: BackendEngine? = null
 
-    /** The engine sheet's pick for this video and for the device (T9), read with [readEngineInput]. */
+    /**
+     * The engine popover's pick for this video (T9), read with [readEngineInput]: null is Auto. A
+     * pick of an engine this build does not have reads as Auto ([EngineSwitch.kept]).
+     */
     private var enginePickVideo: EnginePick? = null
-    private var enginePickDevice: EnginePick? = null
 
     /**
-     * ExoPlayer's picture decoder as picked in the engine sheet: true SW (FFmpeg first), false HW,
+     * ExoPlayer's picture decoder as picked in the engine popover: true SW (FFmpeg first), false HW,
      * null for no pick (Settings' Video decoder and the remedy ladder decide).
      */
     private var pickSoftware: Boolean? = null
+
+    /** The picture decoder forced for this video: the popover's pick, else Settings' Video decoder; null is Auto. */
+    private fun forcedSoftware(): Boolean? = pickSoftware ?: videoDecoder.forcesSoftware
 
     /** The lag offer's watch for this video (T9); quiet when the offer was dismissed for it before. */
     private var lagWatch = LagWatch()
@@ -3112,24 +3117,26 @@ class PlayerActivity : FragmentActivity(), TrackPickerHost {
         enginePickVideo = null
         lagQuietVideo = false
         if (hasMessage()) {
-            enginePickVideo = runCatching { store.enginePickNow(chatId, messageId) }.getOrNull()
+            val stored = runCatching { store.enginePickNow(chatId, messageId) }.getOrNull()
+            enginePickVideo = EngineSwitch.kept(stored, EngineAvailability.sideEngines)
             lagQuietVideo = runCatching { store.lagQuietNow(chatId, messageId) }.getOrDefault(false)
         }
-        enginePickDevice = runCatching { store.engineDevicePickNow() }.getOrNull()
-        val pick = EngineSwitch.resolve(enginePickVideo, enginePickDevice)
+        val pick = enginePickVideo
         val vlc = EngineAvailability.vlcOffered
         if (!vlc && pick == null) return null
         engineSwitchOnError = runCatching { store.switchEngineOnErrorNow() }.getOrDefault(true)
+        // A VLC choice in Settings from a build that had it is Auto in one without.
+        val choice = runCatching { store.engineChoiceNow() }.getOrDefault(EngineChoice.Automatic)
         return EngineInput(
-            choice = runCatching { store.engineChoiceNow() }.getOrDefault(EngineChoice.Automatic),
+            choice = if (choice == EngineChoice.Vlc && !EngineAvailability.sideEngines) EngineChoice.Automatic else choice,
             device = EngineDevice.facts(),
             history = runCatching { store.engineHistoryNow() }.getOrDefault(EngineHistory.None),
             video = VideoFacts(mime = mediaMime.ifBlank { null }),
             vlcAvailable = vlc,
             vlcCrashes = EngineCrashWatch.crashes(this).count,
             pick = pick,
-            pickFromDevice = pick != null && enginePickVideo == null,
             mpvAvailable = MpvRuntime.onDevice(),
+            systemAvailable = EngineAvailability.sideEngines,
             pickCrashes = pick?.let { EngineCrashWatch.crashCount(this, it.engine) } ?: 0,
         )
     }
@@ -3350,7 +3357,7 @@ class PlayerActivity : FragmentActivity(), TrackPickerHost {
         val target = EngineSelector.toOffer(input.copy(stereo3d = stereo != Stereo3d.OFF), running) ?: return
         if (target == com.tmplayer.data.PlayerEngine.Vlc && !vlcCanTake()) return
         // Under an engine sheet pick the way out is a pick too, so the next start does not fail the same way (T9).
-        if (input.pick != null) return applyEnginePick(EnginePick.of(target, software = false), forAll = false)
+        if (input.pick != null) return applyEnginePick(EnginePick.of(target, software = false))
         moveToEngine(target, EngineReason.UserChoice)
     }
 
@@ -3532,7 +3539,7 @@ class PlayerActivity : FragmentActivity(), TrackPickerHost {
     private fun enginePlaying(): EnginePick {
         sideEngine?.let { return EnginePick.of(it.kind, software = false) }
         val exo = player
-        val software = if (exo?.videoFormat != null) DecoderSwitch.softwareVideoChosen(exo) else pickSoftware ?: (videoDecoder == com.tmplayer.data.VideoDecoder.Software)
+        val software = if (exo?.videoFormat != null) DecoderSwitch.softwareVideoChosen(exo) else forcedSoftware() == true
         return EnginePick.of(com.tmplayer.data.PlayerEngine.ExoPlayer, software)
     }
 
@@ -3546,8 +3553,9 @@ class PlayerActivity : FragmentActivity(), TrackPickerHost {
     }
 
     /**
-     * The chip on the top bar (the television's top right corner) says what decodes the picture.
-     * Hidden while a cast runs: the TV at the other end decodes then.
+     * The chip on the top bar (the television's top right corner): the video's pick ("HW", "SW"),
+     * else Auto and what decodes the picture now ("Auto HW", "Auto SW"). Hidden while a cast runs:
+     * the TV at the other end decodes then.
      */
     private fun refreshEngineChip() {
         val chips = controls ?: return
@@ -3555,91 +3563,95 @@ class PlayerActivity : FragmentActivity(), TrackPickerHost {
             chips.setEngineChip(null, "") {}
             return
         }
-        val pick = enginePlaying()
-        chips.setEngineChip(pick.chip, L.playerEngineChip(engine = engineName(pick))) { openEngineSheet() }
+        val pick = enginePickVideo
+        val playing = enginePlaying()
+        val label = EngineChip.label(pick, playing, L.playerEngineAuto)
+        val spoken = if (pick == null) "${L.playerEngineAuto}, ${engineName(playing)}" else engineName(pick)
+        chips.setEngineChip(label, L.playerEngineChip(engine = spoken)) { openEnginePopover() }
     }
 
-    /** What the engine sheet is drawn from: this build, this device and this video. */
+    /** What the popover's other engines are drawn from: this build, this device and this video. */
     private fun engineSheetFacts(): EngineSheetFacts = EngineSheetFacts(
         playing = enginePlaying(),
         vlcInBuild = VlcRuntime.BUNDLED,
         vlcOnDevice = EngineAvailability.vlcOffered,
         mpvInBuild = MpvRuntime.BUNDLED,
         mpvOnDevice = MpvRuntime.onDevice(),
+        systemInBuild = EngineAvailability.sideEngines,
         exoOnly = joinedSource != null || castUp() || fileId <= 0 || stereo != Stereo3d.OFF || pictureRotation != PictureRotation.NONE,
         streamable = downloadedVideo != null || (fileSizeBytes > 0 && savable != false),
         crashed = com.tmplayer.data.PlayerEngine.entries
             .filter { EngineCrashWatch.crashCount(this, it) >= EngineCrashes.AUTOMATIC_LIMIT }.toSet(),
     )
 
-    /** The engine sheet is up, so closing it puts the remote back on the chip. */
+    /** The engine popover is up, so closing it puts the remote back on the chip. */
     private var engineSheetOpen = false
 
-    private fun openEngineSheet() {
+    /** The chip's popover ([EnginePopover]): Auto, HW and SW for this video, grown out of the chip. */
+    private fun openEnginePopover() {
         if (castClient == null) return
         engineSheetOpen = true
         controls?.poke()
-        val facts = engineSheetFacts()
-        // Under the kids lock the device's settings stay as they are: no "for all videos" line.
-        val locked = com.tmplayer.data.ChatGate.allowed.value != null
         sheets?.showEngine(
-            options = EngineSwitch.options(facts),
-            forAll = enginePickDevice != null,
-            forAllOffered = !locked,
-            onForAll = { on -> setEngineForAll(on) },
-            onPick = { pick, forAll -> applyEnginePick(pick, forAll && !locked) },
+            choices = EngineSwitch.popover(engineSheetFacts()),
+            current = enginePickVideo,
+            chip = engineChipOnScreen(),
+            onPick = ::applyEnginePick,
         )
     }
 
-    /** The sheet's "Use for all videos on this device" turned [on]: the engine playing becomes the device's, or the device's goes. */
-    private fun setEngineForAll(on: Boolean) {
-        val device = if (on) enginePlaying() else null
-        enginePickDevice = device
-        val store = settings
-        val video = enginePickVideo
-        val chat = chatId
-        val message = messageId
-        com.tmplayer.App.backgroundScope.launch { val _ = runCatching { store.setEnginePick(chat, message, video, device) } }
-        engineInput = engineInput?.copy(pick = EngineSwitch.resolve(video, device), pickFromDevice = video == null && device != null)
+    /** The engine chip's bounds on the screen, the phone's or the television's, whichever shows; null when neither does. */
+    private fun engineChipOnScreen(): androidx.compose.ui.geometry.Rect? {
+        val chip = listOf(R.id.control_engine_tv, R.id.control_engine)
+            .firstNotNullOfOrNull { id -> findViewById<View>(id)?.takeIf { it.isShown && it.width > 0 } } ?: return null
+        val at = IntArray(2).also { chip.getLocationOnScreen(it) }
+        return androidx.compose.ui.geometry.Rect(at[0].toFloat(), at[1].toFloat(), (at[0] + chip.width).toFloat(), (at[1] + chip.height).toFloat())
     }
 
     /**
-     * A line of the engine sheet, or the lag offer's button: stored for this video (and the
-     * device when [forAll]), then applied at once from the same moment ([moveToEngine] carries
-     * the place, the tracks, the speed and the volume). HW and SW rebuild ExoPlayer with the
-     * device's decoder or FFmpeg's first, so the pick holds whole.
+     * A line of the engine popover, or the lag offer's button: stored for this video (null is Auto),
+     * then applied at once from the same moment ([moveToEngine] carries the place, the tracks, the
+     * speed and the volume). HW and SW rebuild ExoPlayer with the device's decoder or FFmpeg's
+     * first, so the pick holds whole; Auto rebuilds only when a pick was forcing the picture before.
      */
-    private fun applyEnginePick(pick: EnginePick, forAll: Boolean) {
+    private fun applyEnginePick(pick: EnginePick?) {
         if (castClient == null || castUp()) return
-        val (video, device) = EngineSwitch.store(pick, forAll, enginePickDevice)
-        enginePickVideo = video
-        enginePickDevice = device
+        val before = enginePlaying()
+        enginePickVideo = pick
         if (hasMessage()) {
             val store = settings
             val chat = chatId
             val message = messageId
-            com.tmplayer.App.backgroundScope.launch { val _ = runCatching { store.setEnginePick(chat, message, video, device) } }
+            com.tmplayer.App.backgroundScope.launch { val _ = runCatching { store.setVideoEnginePick(chat, message, pick) } }
         }
-        val resolved = EngineSwitch.resolve(video, device) ?: pick
         val base = engineInput ?: EngineInput(choice = EngineChoice.Automatic, device = EngineDevice.facts(), vlcAvailable = EngineAvailability.vlcOffered)
         engineInput = base.copy(
-            pick = resolved,
-            pickFromDevice = video == null,
+            pick = pick,
             mpvAvailable = MpvRuntime.onDevice(),
-            pickCrashes = EngineCrashWatch.crashCount(this, resolved.engine),
+            systemAvailable = EngineAvailability.sideEngines,
+            pickCrashes = pick?.let { EngineCrashWatch.crashCount(this, it.engine) } ?: 0,
         )
-        if (pick == enginePlaying()) {
-            feedback?.message(L.playerEngineNow(engine = engineName(pick)), holdMs = SEEK_NOTICE_MS)
+        Log.i(START_TAG, "Engine popover: ${pick?.key ?: "auto"} at file $fileId")
+        if (pick == null) {
+            val pickedBefore = pickSoftware
+            pickSoftware = null
+            remedies.viewerReleasedDecoder()
+            // Nothing was forced for this video: the picture already plays the way Auto has it.
+            if (sideEngine == null && pickedBefore == null) return refreshEngineChip()
+            moveToEngine(com.tmplayer.data.PlayerEngine.ExoPlayer, EngineReason.VideoPick, L.playerEngineNow(engine = L.playerEngineAuto))
             return
         }
-        Log.i(START_TAG, "Engine sheet: ${pick.key}${if (forAll) " for every video" else ""} at file $fileId")
         if (pick.engine == com.tmplayer.data.PlayerEngine.ExoPlayer) {
             pickSoftware = pick.software
             remedies.viewerPickedDecoder(pick.software, heavy = pick.software && pictureHeavyInSoftware())
+            if (pick == before) {
+                feedback?.message(L.playerEngineNow(engine = engineName(pick)), holdMs = SEEK_NOTICE_MS)
+                return refreshEngineChip()
+            }
             moveToEngine(com.tmplayer.data.PlayerEngine.ExoPlayer, EngineReason.VideoPick, L.playerEngineNow(engine = engineName(pick)))
             return
         }
-        if (!vlcCanTake()) return
+        if (pick == before || !vlcCanTake()) return refreshEngineChip()
         pickSoftware = null
         moveToEngine(pick.engine, EngineReason.VideoPick, L.playerEngineNow(engine = engineName(pick)))
     }
@@ -3694,7 +3706,7 @@ class PlayerActivity : FragmentActivity(), TrackPickerHost {
             com.tmplayer.App.backgroundScope.launch { val _ = runCatching { store.quietLag(chat, message) } }
         }
         feedback?.offer(L.playerLagOffer, L.playerLagSwitch, holdMs = LagWatch.TOAST_MS, focus = FormFactor.isTv(this)) {
-            applyEnginePick(EnginePick.Software, forAll = false)
+            applyEnginePick(EnginePick.Software)
         }
     }
 
@@ -5342,8 +5354,8 @@ class PlayerActivity : FragmentActivity(), TrackPickerHost {
 
     /** The path the next player is built on ([DecoderPolicy]): the remedy ladder's, else the known device list's. */
     private fun decoderPolicyForBuild(): DecoderPolicy = remedies.policyForBuild().allowingPassthrough(audioPassthrough)
-        // The engine sheet's HW holds whatever the ladder moved to before (T9).
-        .let { if (pickSoftware == false) it.copy(softwareVideo = false) else it }
+        // HW, picked for the video or in Settings, holds whatever the ladder moved to before (T9).
+        .let { if (forcedSoftware() == false) it.copy(softwareVideo = false) else it }
 
     /** The policy the player now playing was built on, for the stutter report's "why this decoder". */
     private var builtPolicy: DecoderPolicy? = null
@@ -5596,7 +5608,7 @@ class PlayerActivity : FragmentActivity(), TrackPickerHost {
         }
             // Prefer software video puts the app's FFmpeg video decoder ahead of the device's;
             // a format FFmpeg has no decoder for still goes to the device's.
-            .setExtensionRendererMode(policy.extensionMode(preferSoftwareVideo = pickSoftware ?: (videoDecoder == com.tmplayer.data.VideoDecoder.Software)))
+            .setExtensionRendererMode(policy.extensionMode(preferSoftwareVideo = forcedSoftware() == true))
             // Decoder fallback on, the codec list without the decoders that failed, the queueing mode.
             .let(policy::applyTo)
 
@@ -9511,8 +9523,6 @@ class PlayerActivity : FragmentActivity(), TrackPickerHost {
             zoomed = zoom.changed,
             reportStutter = stutterReportable(),
             copyLinkAtTime = linkAtTimeOffered(),
-            otherEngine = otherEngineOffered(),
-            decoder = menuDecoderPlan() != null,
             repeatVideo = true,
             markIntro = skipCtl.canMark,
             removeIntroMark = skipCtl.canMark && skipCtl.hasOwnMark,
@@ -9546,8 +9556,6 @@ class PlayerActivity : FragmentActivity(), TrackPickerHost {
             zoomed = zoom.changed,
             reportStutter = stutterReportable(),
             copyLinkAtTime = linkAtTimeOffered(),
-            otherEngine = otherEngineOffered(),
-            decoder = menuDecoderPlan() != null,
             repeatVideo = true,
             markIntro = skipCtl.canMark,
             removeIntroMark = skipCtl.canMark && skipCtl.hasOwnMark,
@@ -9588,8 +9596,6 @@ class PlayerActivity : FragmentActivity(), TrackPickerHost {
         }
         override fun jumpToChapter(startMs: Long) = jumpToChapterStart(startMs)
         override fun watched() = onWatchedList
-        override fun engineNow(): String? = engineName(enginePlaying())
-        override fun decoderDetail(): String? = menuDecoderDetail()
         override fun bookmarks() = if (hasMessage()) bookmarkActions() else null
         override fun addToList() = listTarget()
         override fun playbackDetails() = this@PlayerActivity.playbackDetails()
@@ -9643,8 +9649,6 @@ class PlayerActivity : FragmentActivity(), TrackPickerHost {
             PhoneMenuEntry.NextFrame -> frameStep(forward = true)
             PhoneMenuEntry.PreviousFrame -> frameStep(forward = false)
             PhoneMenuEntry.SaveFrame -> saveFrame()
-            PhoneMenuEntry.Decoder -> switchDecoderFromMenu()
-            PhoneMenuEntry.OtherEngine -> switchEngine()
             PhoneMenuEntry.OpenInAnotherApp -> openInAnotherApp()
             PhoneMenuEntry.LoadSubtitleFile -> subtitleFiles.pick()
             PhoneMenuEntry.SaveToDownloads -> saveToDownloads()
@@ -9672,8 +9676,6 @@ class PlayerActivity : FragmentActivity(), TrackPickerHost {
             PlayerMenuEntry.StartOver -> startOver()
             PlayerMenuEntry.Stereo -> showStereo()
             PlayerMenuEntry.PictureInPicture -> enterPictureInPictureNow()
-            PlayerMenuEntry.Decoder -> switchDecoderFromMenu()
-            PlayerMenuEntry.OtherEngine -> switchEngine()
             PlayerMenuEntry.OpenInAnotherApp -> openInAnotherApp()
             PlayerMenuEntry.SaveToDownloads -> saveToDownloads()
             PlayerMenuEntry.MarkWatched -> toggleWatched()
@@ -12020,74 +12022,6 @@ class PlayerActivity : FragmentActivity(), TrackPickerHost {
         showStatus(if (plan.toFfmpeg) L.playerDecoderSoftwareNow else L.playerDecoderDeviceNow)
         exo.prepare()
         exo.playWhenReady = true
-    }
-
-    /**
-     * The More menu's Try the other decoder while the video plays (WP-25): the switch for the
-     * picture on screen, or null where there is none to make: VLC or a cast plays it, no picture
-     * yet, or the other side has no decoder for its format ([DecoderSwitch.planForPicture]).
-     */
-    private fun menuDecoderPlan(): DecoderSwitch.Plan? {
-        if (sideEngine != null || castUp()) return null
-        return runCatching { DecoderSwitch.planForPicture(player) }.getOrNull()
-    }
-
-    /**
-     * The decoder line's detail (WP-25): which decoder shows the picture now, or, before a move to
-     * software, what it costs: an HDR picture shown as SDR, or a large picture a weak device may
-     * not decode in time (the could-not-keep-up warning, said before rather than after).
-     */
-    private fun menuDecoderDetail(): String? {
-        val plan = menuDecoderPlan() ?: return null
-        if (!plan.toFfmpeg) return L.playerDecoderSoftwareNow
-        val format = player?.videoFormat
-        if (format != null) {
-            val color = format.colorInfo
-            if (color != null && androidx.media3.common.ColorInfo.isTransferHdr(color)) return L.playerDecoderSoftwareHdr
-            if (com.tmplayer.data.SoftwareDecode.heavy(format.sampleMimeType, format.width, format.height, hardware = false, weak = weakDevice)) {
-                return L.playerDecoderSoftwareSlow
-            }
-        }
-        return L.playerDecoderDeviceNow
-    }
-
-    /**
-     * The menu's Try the other decoder (WP-25), for a picture that plays wrong without an error
-     * (green or choppy frames): the same [DecoderSwitch] the failure sheet uses, the player
-     * stopped and prepared again where it stood, with the same tracks (the selector keeps them) and
-     * the same play or pause. It is the viewer's pick ([RemedyRunner.viewerPickedDecoder]): it
-     * spends this video's decoder level, so neither the ladder nor the player's own one-time switch
-     * moves the picture back by itself, and the class starts there next time. A second press goes
-     * back, the viewer's choice again; it never loops by itself.
-     */
-    private fun switchDecoderFromMenu() {
-        val plan = menuDecoderPlan() ?: return
-        val exo = player ?: return
-        val position = exo.currentPosition
-        val wasPlaying = exo.playWhenReady
-        // The gate moves the track (PB2-01); a player without one has nothing to switch.
-        if (!DecoderSwitch.apply(exo, plan)) {
-            Log.w(START_TAG, "Decoder: this player has no decoder gate, the menu's switch changes nothing")
-            return
-        }
-        decoderPlan = null
-        if (plan.trackType == C.TRACK_TYPE_VIDEO) videoSwitchedToSoftware = plan.toFfmpeg
-        decodersSwitched += plan.trackType
-        // Software is learned for the class only after a clean minute on it, and never for a
-        // picture too heavy to decode in software here (PB2-09).
-        val format = exo.videoFormat
-        val heavy = plan.toFfmpeg && format != null && com.tmplayer.data.SoftwareDecode.heavy(
-            format.sampleMimeType, format.width, format.height, hardware = false, weak = weakDevice,
-        )
-        remedies.viewerPickedDecoder(plan.toFfmpeg, heavy = heavy)
-        Log.i(START_TAG, "Decoder: the viewer moved the picture to the ${if (plan.toFfmpeg) "FFmpeg" else "device"} decoder at $position ms")
-        runCatching {
-            exo.stop()
-            exo.seekTo(position)
-            exo.prepare()
-            exo.playWhenReady = wasPlaying
-        }.onFailure { Log.w(START_TAG, "Decoder: the switch could not prepare the player again", it) }
-        showStatus(if (plan.toFfmpeg) L.playerDecoderSoftwareNow else L.playerDecoderDeviceNow)
     }
 
     /**

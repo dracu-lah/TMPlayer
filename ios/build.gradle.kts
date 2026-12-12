@@ -346,6 +346,8 @@ val androidPlayerForIos = tasks.register<Sync>("androidPlayerForIos") {
             // that never runs on iOS, where the video engine reads the container.
             "VolumeSwipe", "HiddenTap", "LevelEdges", "PlayerSponsor", "PlayerEndHost", "PictureColourCodec",
             "AudioSpeedPath", "SeekFigureView",
+            // The engine chip's popover (Auto, HW, SW), which replaced the engine sheet (2026-12-12).
+            "EnginePopover",
             "browse/SubtitleBrowser", "browse/SubtitleBrowserSheet", "browse/StorageRoots",
         )
             .forEach { include("com/tmplayer/player/$it.kt") }

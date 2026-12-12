@@ -496,9 +496,11 @@ fun SettingsScreen(
     val learntLanguages by settings.learntLanguages.collectAsStateWithLifecycle(initialValue = emptyList())
     val history by settings.continueWatching.collectAsStateWithLifecycle(initialValue = emptyList())
     val videoDecoder by settings.videoDecoder.collectAsStateWithLifecycle(initialValue = com.tmplayer.data.VideoDecoder.Automatic)
-    // The engine rows only where there is a second engine, or VLC is the stored choice (U20).
+    // The engine rows only in a build with the other engines (-PtmVlc=true), where VLC loads or is
+    // the stored choice (U20). Without them a stored VLC choice plays as Auto, so nothing is shown.
     val engineStored by settings.engineChoice.collectAsStateWithLifecycle(initialValue = com.tmplayer.player.EngineChoice.Automatic)
-    val vlcShown = com.tmplayer.player.EngineAvailability.vlcOffered || engineStored == com.tmplayer.player.EngineChoice.Vlc
+    val vlcShown = com.tmplayer.player.EngineAvailability.sideEngines &&
+        (com.tmplayer.player.EngineAvailability.vlcOffered || engineStored == com.tmplayer.player.EngineChoice.Vlc)
     val watchedStore = remember { WatchedStore(context) }
     val watchedList by watchedStore.history.collectAsStateWithLifecycle(initialValue = emptyList())
     val historyRemoval = com.tmplayer.ui.browse.rememberHistoryRemoval()

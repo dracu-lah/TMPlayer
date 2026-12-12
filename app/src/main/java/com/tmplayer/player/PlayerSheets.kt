@@ -102,13 +102,12 @@ class PlayerSheets(
         /** A note for a new bookmark at [positionMs] ([editing] null), or for [editing]. */
         class Note(val positionMs: Long, val editing: Bookmark?, val actions: BookmarkSheetActions, val fromList: Boolean) : Sheet
 
-        /** The engine sheet (T9): [options] in the sheet's order, and "Use for all videos on this device". */
+        /** The engine chip's popover: [choices] in order (null is Auto), [current] ticked, grown out of [chip]. */
         class Engine(
-            val options: List<EngineOption>,
-            val forAll: Boolean,
-            val forAllOffered: Boolean,
-            val onForAll: (Boolean) -> Unit,
-            val onPick: (EnginePick, Boolean) -> Unit,
+            val choices: List<EnginePick?>,
+            val current: EnginePick?,
+            val chip: androidx.compose.ui.geometry.Rect?,
+            val onPick: (EnginePick?) -> Unit,
         ) : Sheet
 
         /** The video does not fit, but would in Low storage mode: switch to it, or not. */
@@ -164,19 +163,17 @@ class PlayerSheets(
     }
 
     /**
-     * The engine sheet (T9): every engine, the one playing ticked, the ones this video cannot use
-     * greyed with why, and "Use for all videos on this device" under them. A line picked closes the
-     * sheet and plays from the same moment ([onPick] gets the switch's state); the switch acts at
-     * once and leaves the sheet up ([onForAll]).
+     * The engine chip's popover ([EnginePopover]): Auto, HW and SW for this video, [current] ticked,
+     * by the chip ([chip], its bounds on the screen). A line picked closes it and plays from the same
+     * moment.
      */
     fun showEngine(
-        options: List<EngineOption>,
-        forAll: Boolean,
-        forAllOffered: Boolean,
-        onForAll: (Boolean) -> Unit,
-        onPick: (EnginePick, Boolean) -> Unit,
+        choices: List<EnginePick?>,
+        current: EnginePick?,
+        chip: androidx.compose.ui.geometry.Rect?,
+        onPick: (EnginePick?) -> Unit,
     ) {
-        sheet.value = Sheet.Engine(options, forAll, forAllOffered, onForAll, onPick)
+        sheet.value = Sheet.Engine(choices, current, chip, onPick)
     }
 
     fun showShape(current: VideoScale, onPick: (VideoScale) -> Unit) {
@@ -285,21 +282,13 @@ class PlayerSheets(
                     onClose = ::close,
                 )
             }
-            is Sheet.Engine -> {
-                var forAll by remember(shown) { mutableStateOf(shown.forAll) }
-                EngineSheet(
-                    options = shown.options,
-                    forAll = forAll,
-                    forAllOffered = shown.forAllOffered,
-                    onForAll = { on ->
-                        forAll = on
-                        shown.onForAll(on)
-                    },
-                    onPick = { close(); shown.onPick(it, forAll) },
-                    onDismiss = ::close,
-                    onClose = ::close,
-                )
-            }
+            is Sheet.Engine -> EnginePopover(
+                choices = shown.choices,
+                current = shown.current,
+                chipOnScreen = shown.chip,
+                onPick = { close(); shown.onPick(it) },
+                onDismiss = ::close,
+            )
             is Sheet.Shape -> ShapeSheet(
                 current = shown.current,
                 onPick = { close(); shown.onPick(it) },
@@ -665,88 +654,6 @@ internal fun ShapeSheet(current: VideoScale, onPick: (VideoScale) -> Unit, onDis
                     selected = choice == current,
                     modifier = if (choice == current) Modifier.focusRequester(focus) else Modifier,
                 ) { onPick(choice) }
-            }
-        }
-        FocusOnOpen(focus)
-    }
-}
-
-/** An engine's line title in the engine sheet (T9). */
-@Composable
-internal fun engineTitle(pick: EnginePick): String {
-    val s = LocalStrings.current
-    return when (pick) {
-        EnginePick.Hardware -> s.playerEngineHwRow
-        EnginePick.Software -> s.playerEngineSwRow
-        EnginePick.Vlc -> s.playerEngineVlcRow
-        EnginePick.Mpv -> s.playerEngineMpv
-        EnginePick.System -> s.playerEngineSystemRow
-    }
-}
-
-/** An engine's line detail: why it cannot be picked, that it crashed here, or what it gives and gives up. */
-@Composable
-internal fun engineDetail(option: EngineOption): String? {
-    val s = LocalStrings.current
-    return when (option.block) {
-        EngineBlock.NotInBuild -> s.playerEngineBlockedBuild
-        EngineBlock.NotOnDevice -> s.playerEngineBlockedDevice
-        EngineBlock.ExoOnly -> s.playerEngineBlockedExoOnly
-        EngineBlock.NoStream -> s.playerEngineBlockedStream
-        null -> when {
-            option.crashedHere -> s.playerEngineCrashedHere
-            else -> when (option.pick) {
-                EnginePick.Hardware -> s.playerEngineHwDetail
-                EnginePick.Software -> s.playerEngineSwDetail
-                // VLC and the system player say what they are on their group's heading, so the line says only why not.
-                EnginePick.Vlc, EnginePick.System -> null
-                EnginePick.Mpv -> s.playerEngineMpvDetail
-            }
-        }
-    }
-}
-
-/**
- * The engine sheet (T9), MX Player's HW / SW choice and the other engines: one line each, grouped
- * under ExoPlayer (Hardware decoder, Software decoder), VLC and the system player, each with its one line, the one
- * playing ticked and where the remote starts, a greyed line saying why it cannot be picked here.
- * "Use for all videos on this device" sits under the lines, a tick that acts at once. Back is
- * [onDismiss], Close is [onClose].
- */
-@Composable
-internal fun EngineSheet(
-    options: List<EngineOption>,
-    forAll: Boolean,
-    forAllOffered: Boolean,
-    onForAll: (Boolean) -> Unit,
-    onPick: (EnginePick) -> Unit,
-    onDismiss: () -> Unit,
-    onClose: () -> Unit,
-) {
-    val s = LocalStrings.current
-    val touch = isTouch()
-    val focus = remember { FocusRequester() }
-    ChoiceSheet(title = s.playerEngineSheetTitle, note = s.playerEngineSheetNote, onDismiss = onDismiss, onClose = onClose, ignoreRelease = !touch, fullScreen = true) {
-        ChoiceList {
-            // mpv is for the desktop and iPhone: this build has no mpv, so there is no greyed line for it.
-            options.filter { it.pick != EnginePick.Mpv }.forEach { option ->
-                // HW and SW are two modes of ExoPlayer, so they sit under its name; VLC and the system's own player are groups of one.
-                when (option.pick) {
-                    EnginePick.Hardware -> com.tmplayer.ui.components.ChoiceSection(s.playerEngineGroupExo, s.playerEngineGroupExoDetail)
-                    EnginePick.Vlc -> com.tmplayer.ui.components.ChoiceSection(s.playerEngineVlcLine, s.playerEngineVlcLineDetail)
-                    EnginePick.System -> com.tmplayer.ui.components.ChoiceSection(s.playerEngineSystem, s.playerEngineSystemDetail)
-                    else -> Unit
-                }
-                ChoiceLine(
-                    title = engineTitle(option.pick),
-                    detail = engineDetail(option),
-                    selected = option.playing,
-                    enabled = option.block == null,
-                    modifier = if (option.playing) Modifier.focusRequester(focus) else Modifier,
-                ) { onPick(option.pick) }
-            }
-            if (forAllOffered) {
-                com.tmplayer.ui.settings.TickRow(s.playerEngineForAll, forAll) { onForAll(!forAll) }
             }
         }
         FocusOnOpen(focus)
