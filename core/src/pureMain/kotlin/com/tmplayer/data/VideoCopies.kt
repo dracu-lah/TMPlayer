@@ -138,12 +138,20 @@ object VideoCopies {
     }
 
     /**
-     * Whether [record] was written for a copy of [item]: the same message, the same Telegram file
-     * (a forward shares it, the strongest evidence there is), or the same video by [keyOf].
+     * Whether [record] was written for a copy of [item]: the same message, the same file (a
+     * forward keeps its name and size), or the same video by [keyOf].
+     *
+     * Never by TDLib file id: the record keeps the id of the run that wrote it, and a later run
+     * gives that number to another file ([FileIdScope]). Matched by it, another video's newer
+     * place opened this one at the wrong moment, the next heartbeat saved over its own place, and
+     * finishing this one cleared the other's (2026-12-12).
      */
     fun sameVideo(item: MediaItem, record: ResumeRecord): Boolean {
         if (record.chatId == item.chatId && record.messageId == item.messageId) return true
-        if (item.fileId > 0 && record.fileId == item.fileId) return true
+        val name = record.fileName
+        // A length on both sides must agree too: two phones' "video.mp4" can share a size.
+        val sameLength = item.durationSec <= 0 || record.durationSec <= 0 || item.durationSec == record.durationSec
+        if (!name.isNullOrBlank() && name == item.fileName && item.sizeBytes > 0 && record.sizeBytes == item.sizeBytes && sameLength) return true
         val key = keyOf(item)
         if (key != null && key == keyOf(record)) return true
         // An old record against a live video: both read the cautious way.
