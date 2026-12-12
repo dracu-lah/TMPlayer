@@ -249,7 +249,7 @@ class EnginePopoverFocusTest {
         controls.setEngineChip("HW", "Player engine: ExoPlayer, hardware decoder") { pressed++ }
         val chip = root.findViewById<TextView>(R.id.control_engine)
         assertEquals(View.VISIBLE, chip.visibility)
-        assertEquals(R.id.controls_topbar, (chip.parent as View).id)
+        assertEquals(R.id.controls_top_group, (chip.parent as View).id)
         val bar = chip.parent as android.view.ViewGroup
         assertEquals("right before More", bar.indexOfChild(root.findViewById(R.id.control_more)) - 1, bar.indexOfChild(chip))
         assertEquals(View.GONE, root.findViewById<View>(R.id.control_engine_tv).visibility)

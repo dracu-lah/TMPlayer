@@ -74,10 +74,10 @@ class TabletPlayerControlsTest {
     @Config(sdk = [35], qualifiers = "w1280dp-h800dp-land-night-xhdpi")
     fun aTabletGetsTheLargerTransport() {
         val s = open()
-        assertEquals((88 * s.density).toInt(), s.width(R.id.center_play_pause))
-        assertEquals((48 * s.density).toInt(), s.width(R.id.center_play_icon))
+        assertEquals((100 * s.density).toInt(), s.width(R.id.center_play_pause))
+        assertEquals((70 * s.density).toInt(), s.width(R.id.center_play_icon))
         assertEquals((64 * s.density).toInt(), s.width(R.id.center_previous))
-        assertEquals((56 * s.density).toInt(), s.width(R.id.center_seek_back_frame))
+        assertEquals((72 * s.density).toInt(), s.width(R.id.center_seek_back_frame))
         assertEquals((56 * s.density).toInt(), s.height(R.id.controls_timebar))
         assertEquals((56 * s.density).toInt(), s.width(R.id.control_audio))
         assertEquals(s.root.resources.getDimension(R.dimen.player_times_size), s.root.findViewById<android.widget.TextView>(R.id.times_position).textSize, 0.5f)
@@ -88,11 +88,28 @@ class TabletPlayerControlsTest {
     @Config(sdk = [35], qualifiers = "w411dp-h891dp-port-night-xhdpi")
     fun aPhoneKeepsItsSizes() {
         val s = open()
-        assertEquals((72 * s.density).toInt(), s.width(R.id.center_play_pause))
-        assertEquals((56 * s.density).toInt(), s.width(R.id.center_previous))
-        assertEquals((48 * s.density).toInt(), s.width(R.id.center_seek_back_frame))
+        assertEquals((78 * s.density).toInt(), s.width(R.id.center_play_pause))
+        assertEquals((48 * s.density).toInt(), s.width(R.id.center_previous))
+        assertEquals((56 * s.density).toInt(), s.width(R.id.center_seek_back_frame))
         assertEquals((48 * s.density).toInt(), s.height(R.id.controls_timebar))
         assertEquals((48 * s.density).toInt(), s.width(R.id.control_audio))
+    }
+
+    /**
+     * Held sideways, the transport is the reference's (design/player-glass): play 1.4 times a jump,
+     * and a jump's width or so of air between them.
+     */
+    @Test
+    @Config(sdk = [35], qualifiers = "w891dp-h411dp-land-night-xhdpi")
+    fun aPhoneHeldSidewaysGetsTheReferenceTransport() {
+        val s = open()
+        val play = s.width(R.id.center_play_pause)
+        val jump = s.width(R.id.center_seek_back_frame)
+        assertEquals((90 * s.density).toInt(), play)
+        assertEquals((64 * s.density).toInt(), jump)
+        assertEquals(1.4f, play.toFloat() / jump, 0.03f)
+        val gap = (s.root.findViewById<View>(R.id.center_play_pause).layoutParams as android.view.ViewGroup.MarginLayoutParams).marginStart
+        assertEquals((60 * s.density).toInt(), gap)
     }
 
     /** A television is wider than 600 dp and smallest width outranks the television qualifier: it must not turn into a tablet. */
@@ -100,7 +117,8 @@ class TabletPlayerControlsTest {
     @Config(sdk = [35], qualifiers = "w960dp-h540dp-land-television-night-xhdpi")
     fun aTelevisionKeepsItsOwnSizes() {
         val s = open(tv = true)
-        assertEquals((72 * s.density).toInt(), s.width(R.id.center_play_pause))
+        assertEquals((78 * s.density).toInt(), s.width(R.id.center_play_pause))
+        assertEquals((56 * s.density).toInt(), s.width(R.id.center_seek_back_frame))
         assertEquals((26 * s.density).toInt(), s.height(R.id.controls_timebar))
         assertEquals((48 * s.density).toInt(), s.width(R.id.control_audio))
         assertEquals(14 * s.density, s.root.findViewById<android.widget.TextView>(R.id.times_position).textSize, 1f)
