@@ -271,6 +271,64 @@ class OnlineMetadataTest {
         assertTrue(TvMazeApi(htmlBody, RateLimiter(0, { clock }, { clock += it }), "test").show("x") is MetaReply.Failed)
     }
 
+    private fun tvmazeBridge(premiered: String = "2021-03-01", externals: String = """{"thetvdb":71663,"imdb":"tt0096697"}""") =
+        """{"id":7,"name":"Harbour Notes","premiered":"$premiered","summary":"<p>x</p>","externals":$externals}"""
+
+    private val harbourTmdb = """{"id":555,"name":"Harbour Notes","original_name":"Harbour Notes","first_air_date":"2021-03-01",
+        "overview":"A town by the sea.","poster_path":"/hn.jpg","backdrop_path":"/hn-wide.jpg"}"""
+
+    @Test
+    fun aTvMazeMatchIsAnsweredByTmdbThroughItsImdbIdWithArtAndLogo() = runBlocking {
+        http.on("singlesearch/shows") { tvmazeBridge() }
+        http.on("find/tt0096697") { """{"movie_results":[],"tv_results":[{"id":555}]}""" }
+        http.on("tv/555/images") { """{"logos":[{"file_path":"/logo.png","iso_639_1":"en","width":500,"height":200,"aspect_ratio":2.5,"vote_average":5.0,"vote_count":3}]}""" }
+        http.on("tv/555") { harbourTmdb }
+        val online = metadata()
+        val info = (online.lookup(query("Harbour Notes S01E01.mp4")) as MetaResult.Found).info
+        assertEquals(MetaProvider.Tmdb, info.provider)
+        assertEquals("555", info.id)
+        assertEquals("https://image.tmdb.org/t/p/w780/hn-wide.jpg", info.backdropUrl)
+        assertNotNull(online.logo(info))
+        assertEquals(0, http.count("find/71663"))
+    }
+
+    @Test
+    fun theTvdbNumberBridgesWhenTvMazeListsNoImdbId() = runBlocking {
+        http.on("singlesearch/shows") { tvmazeBridge(externals = """{"thetvdb":71663,"imdb":null}""") }
+        http.on("find/71663") { """{"tv_results":[{"id":555}]}""" }
+        http.on("tv/555") { harbourTmdb }
+        val info = (metadata().lookup(query("Harbour Notes S01E01.mp4")) as MetaResult.Found).info
+        assertEquals(MetaProvider.Tmdb, info.provider)
+        assertTrue("external_source=tvdb_id" in http.requests.first { "find/" in it.url }.url)
+    }
+
+    @Test
+    fun aTvMazeMatchStaysWhenTmdbKnowsNoShowOrHasItFromAnotherYear() = runBlocking {
+        http.on("singlesearch/shows") { tvmazeBridge() }
+        http.on("find/") { """{"movie_results":[],"tv_results":[]}""" }
+        assertEquals(MetaProvider.TvMaze, (metadata().lookup(query("Harbour Notes S01E01.mp4")) as MetaResult.Found).info.provider)
+
+        http.requests.clear()
+        http.rules.clear()
+        http.on("singlesearch/shows") { tvmazeBridge() }
+        http.on("find/tt0096697") { """{"tv_results":[{"id":555}]}""" }
+        http.on("tv/555") { harbourTmdb.replace("2021-03-01", "2009-03-01") }
+        val again = metadata(cache = MetadataCache(File(dir, "cache2"), now = { clock }))
+        assertEquals(MetaProvider.TvMaze, (again.lookup(query("Harbour Notes S01E01.mp4")) as MetaResult.Found).info.provider)
+    }
+
+    @Test
+    fun garbageExternalsFromTvMazeAreNeverAsked() = runBlocking {
+        val garbage = listOf("null", "[]", """{"imdb":"not-an-id","thetvdb":"x"}""", """{"imdb":"tt1","thetvdb":-5}""", """{"imdb":"tt0096697/../../account","thetvdb":99999999999}""", "7", "\"<html>\"")
+        for (externals in garbage) {
+            val local = FakeHttp()
+            local.on("singlesearch/shows") { tvmazeBridge(externals = externals) }
+            val show = (TvMazeApi(local, RateLimiter(0, { clock }, { clock += it }), "test").show("Harbour Notes") as MetaReply.Ok).value
+            assertNull(externals, show?.imdbId)
+            assertNull(externals, show?.tvdbId)
+        }
+    }
+
     @Test
     fun aSecondSeasonEpisodeFindsItsShowOnTvMazeToo() = runBlocking {
         http.on("singlesearch/shows") {

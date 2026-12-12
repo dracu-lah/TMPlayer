@@ -407,7 +407,7 @@ class OnlineMetadata(
         val s = store.now
         return when (provider) {
             MetaProvider.Tmdb -> if (!tmdbUsable(s)) Outcome.Blocked else tmdbLookup(activeKey(s), query, lang)
-            MetaProvider.TvMaze -> tvmazeLookup(query)
+            MetaProvider.TvMaze -> tvmazeLookup(query, lang)
             MetaProvider.AniList -> anilistLookup(query)
         }
     }
@@ -447,11 +447,18 @@ class OnlineMetadata(
     private class LinkedAnswer(val title: TmdbFound?)
 
     /** The TMDB title an IMDb id names, asked once per id per run; null for none, offline or refused. */
-    private suspend fun linkedTitle(key: String, imdbId: String): TmdbFound? {
-        linkedMemory[imdbId]?.let { return it.title }
-        val reply = retrying { tmdb.findByImdb(key, imdbId) }
+    private suspend fun linkedTitle(key: String, imdbId: String): TmdbFound? =
+        bridged(imdbId) { tmdb.findByImdb(key, imdbId) }
+
+    /** The TMDB show a TheTVDB number names, asked once per number per run (the key cannot clash with an IMDb id). */
+    private suspend fun linkedTvdb(key: String, tvdbId: String): TmdbFound? =
+        bridged("tvdb:$tvdbId") { tmdb.findByTvdb(key, tvdbId) }
+
+    private suspend fun bridged(memoryKey: String, ask: suspend () -> MetaReply<TmdbFound?>): TmdbFound? {
+        linkedMemory[memoryKey]?.let { return it.title }
+        val reply = retrying { ask() }
         if (reply !is MetaReply.Ok) return null
-        linkedMemory[imdbId] = LinkedAnswer(reply.value)
+        linkedMemory[memoryKey] = LinkedAnswer(reply.value)
         return reply.value
     }
 
@@ -599,12 +606,13 @@ class OnlineMetadata(
         return found?.let { SearchOutcome.Found(it) } ?: SearchOutcome.None
     }
 
-    private suspend fun tvmazeLookup(query: MetaQuery): Outcome {
+    private suspend fun tvmazeLookup(query: MetaQuery, lang: String): Outcome {
         if (query.kind != MetaKind.Show) return Outcome.Nothing
         val reply = retrying { tvmaze.show(query.title) }
         trouble(MetaProvider.TvMaze, reply)?.let { return it }
         val show = (reply as MetaReply.Ok).value ?: return Outcome.Nothing
         if (!MetaMatch.accepts(query.title, query.year, show.names, show.year, show = true)) return Outcome.Nothing
+        tmdbBridge(query, show, lang)?.let { return Outcome.Found(it) }
         return Outcome.Found(
             MetaInfo(
                 provider = MetaProvider.TvMaze,
@@ -617,6 +625,26 @@ class OnlineMetadata(
                 language = ENGLISH,
             ),
         )
+    }
+
+    /**
+     * The TMDB answer for a show TVmaze matched, through the ids TVmaze lists (IMDb, else TheTVDB):
+     * TMDB has the art, the logo and the seasons TVmaze lacks. Null, so TVmaze stays the answer,
+     * when TMDB is off or busy, knows no such show, or has it from another year. Each id is asked
+     * once per run ([linkedMemory]).
+     */
+    private suspend fun tmdbBridge(query: MetaQuery, show: MetaCandidate, lang: String): MetaInfo? {
+        if (show.imdbId == null && show.tvdbId == null) return null
+        val s = store.now
+        if (paused(MetaProvider.Tmdb) || !tmdbUsable(s)) return null
+        val key = activeKey(s)
+        val found = show.imdbId?.let { linkedTitle(key, it) }?.takeIf { !it.film }
+            ?: show.tvdbId?.let { linkedTvdb(key, it) }
+            ?: return null
+        val outcome = tmdbLookup(key, query.copy(tmdbId = found.id.toIntOrNull(), kind = MetaKind.Show, imdbId = null, fromLink = false), lang)
+        val info = (outcome as? Outcome.Found)?.info ?: return null
+        val yearsAgree = show.year == null || info.year == null || kotlin.math.abs(show.year - info.year) <= 1
+        return info.takeIf { yearsAgree }
     }
 
     private suspend fun anilistLookup(query: MetaQuery): Outcome {

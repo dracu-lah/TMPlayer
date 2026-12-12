@@ -62,6 +62,9 @@ data class MetaCandidate(
     val format: String = "",
     /** TMDB's `original_language`, ISO 639-1: the language the title was made in. */
     val originalLanguage: String = "",
+    /** The ids TVmaze lists for a show, for a bridge to TMDB (`tt0096697`, TheTVDB's number); null when absent or malformed. */
+    val imdbId: String? = null,
+    val tvdbId: String? = null,
 )
 
 private fun enc(text: String): String = formEncode(text)
@@ -151,6 +154,13 @@ class TmdbApi(
                 show != null -> TmdbFound(show.toString(), film = false)
                 else -> null
             }
+        }
+
+    /** The show a TheTVDB number names, through TMDB's `find`: one call. Null when TMDB knows none. */
+    suspend fun findByTvdb(key: String, tvdbId: String): MetaReply<TmdbFound?> =
+        get(key, "find/$tvdbId", "external_source=tvdb_id") { json ->
+            objects(json.optJSONArray("tv_results")).firstNotNullOfOrNull { it.optInt("id").takeIf { id -> id > 0 } }
+                ?.let { TmdbFound(it.toString(), film = false) }
         }
 
     /**
@@ -554,6 +564,8 @@ class TvMazeApi(
                 overview = metaPlain(json.optString("summary")),
                 posterUrl = json.optJSONObject("image")?.optString("medium")?.ifBlank { null },
                 backdropUrl = null,
+                imdbId = json.optJSONObject("externals")?.optString("imdb")?.trim()?.takeIf { IMDB_ID.matches(it) },
+                tvdbId = json.optJSONObject("externals")?.optInt("thetvdb")?.takeIf { it in 1..MAX_TVDB }?.toString(),
             )
         }
     }
@@ -670,6 +682,8 @@ class TvMazeApi(
         /** More other names than any show has, and the longest one kept. */
         const val MAX_AKAS = 100
         const val MAX_NAME = 200
+        private const val MAX_TVDB = 999_999_999
+        private val IMDB_ID = Regex("tt\\d{5,10}")
 
         private val COUNTRY_TAG = Regex("""^(.*\S)\s*(?:\((?:US|UK|AU|CA|NZ|IN)\)|\b(?:US|UK|AU|CA|NZ|IN))$""")
 
