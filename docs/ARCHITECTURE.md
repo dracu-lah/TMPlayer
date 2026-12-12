@@ -22,14 +22,14 @@ decoder for the picture, refuses it or fails to start it: then the FFmpeg extens
 itself (see "Decoder fallback" below). The extension carries software decoders for old and exotic
 formats too (docs/BUILDING.md lists them).
 
-Every release, preview and Play build (since T9; a debug build with `-PtmVlc=true`; never
-F-Droid's) adds libVLC as a second engine (PR2): the
-`Engine` interface (`ExoEngine`, `VlcEngine`) behind the same overlay, with `VlcEngine` also a
-Media3 `Player` (`VlcPlayer`) so the controls, the track picker and the media session drive it
-unchanged. `EngineSelector` (core) picks the engine; VLC reads a stream from `LoopbackStream` on
-127.0.0.1 and a download by path. libVLC is loaded by the first video that plays in it, never at
-start, and `EngineCrashWatch` marks the time it plays so a native crash is known at the next start
-(PR6). See `docs/distribution/libvlc-spike.md`.
+The Android player (phone, tablet, TV) plays everything in Media3 (ExoPlayer). libVLC was the
+second in-app engine from T9; since 2026-12-12 it is off by default, not deleted. The Gradle
+property `-PtmVlc` defaults to false for every variant (release, preview, Play, debug) and
+`-PtmVlc=true` brings it back; F-Droid never has it, and no published build carries it from the
+next release on. The VLC, system MediaPlayer and mpv engines on Android all sit behind that flag:
+the code compiles both ways, and with it off no player UI and no Settings row shows them (see
+`docs/distribution/libvlc-spike.md`). Handing a video to the external VLC app is a different thing
+and stays. Desktop plays through libmpv and never shipped libVLC; iOS is unchanged.
 
 ### Decoder fallback
 
@@ -72,18 +72,18 @@ two watches' tests); `RemedyRunner` and `DecoderPolicy` in `:app` are the glue.
 - **Rungs and remedies** (`Rung`, `Remedy`). One remedy changes one thing, so a result can be
   blamed on it. R1 keeps the chip: reload at the same place, leave the failing decoder's name out
   of the codec list, turn MediaCodec async queueing on, turn tunneled playback off. R2 is the app's
-  FFmpeg video decoder. R3 is the other engine, and only as `EngineSelector.afterFailure` allows it.
+  FFmpeg video decoder. R3 is the other engine (VLC), only in a build made with `-PtmVlc=true`; without the flag the ladder ends in the status sheet instead.
   A1 is the app's FFmpeg audio decoder (PCM out), A2 passthrough off. R4 asks the person: the status
   sheet, or a lighter Telegram copy, which is only ever offered. Each failure kind has its own
   order (`RemedyLadder.ladderFor`); a decoder error goes to the next decoder, then software, then
-  the other engine.
-- **Never loops.** At most two automatic hops per video (`MAX_HOPS`), one per level (decoder,
-  sound, engine). A hop to a path already played on is refused, the next hop waits 1.5 s
+  (with the flag on) VLC, otherwise the status sheet.
+- **Never loops.** At most three automatic hops per video (`MAX_HOPS`), one per level (decoder,
+  software, sound, engine). A hop to a path already played on is refused, the next hop waits 1.5 s
   (`PROBATION_MS`), and after the status sheet only the sheet is left. The viewer's choices win:
   a picked engine, a picked decoder, a set tunneling mode, and Settings "Never switch by itself"
   (then hard evidence offers instead, except a press, which is its own consent). A video with no
   picture after a hop ends in the sheet, never in sound over black. The older one-time switches
-  (`switchDecoderByItself`, the engine sheet) ask `RemedyRunner.allowsDecoderSwitch` and
+  (`switchDecoderByItself`) ask `RemedyRunner.allowsDecoderSwitch` and
   `allowsEngineSwitch` first, so they share that budget.
 - **The path.** `RemedyPath` is where a video plays (engine, software, excluded names, async,
   tunneling, reloaded, audio software, passthrough off); a hop only moves away from the default,
@@ -109,71 +109,86 @@ two watches' tests); `RemedyRunner` and `DecoderPolicy` in `:app` are the glue.
   file. The presses are not offered while a cast session runs.
   A real device is the only proof that a remedy fixes a given chip: `private/PLAYBACK-TEST-MATRIX.md`.
 
-### Engine switch (T9)
+### Engine switch (T9, Auto, HW, SW since 2026-12-12)
 
 The viewer can change how a video is decoded while it plays, the way MX Player's HW / HW+ / SW
-chip does. The pieces are pure and tested in `core` (`EngineSwitch.kt`: `EnginePick`,
-`EnginePicks`, `EngineCaps`, `LagWatch`; `EngineSelector` reads the pick); the player only wires
-them.
+chip does. With the flag off (the default) there is one engine, Media3, and three choices per video:
 
-- **The chip.** A short label of what plays (`HW`, `SW`, `VLC`, `MPV`, `SYS`) on the phone's top
-  bar beside More; on a TV in the top right corner, reached with Up from the scrub bar (after the
-  skip pill when that is up) and left with Down; on the desktop in the player's top bar (mpv
-  there: `HW` or `SW`, mpv's `hwdec`). Hidden while a cast runs (the TV decodes then); for a
-  video in pieces, which only ExoPlayer joins, the sheet offers HW and SW only.
-- **The sheet.** One line per engine with what it is and what it gives up (`EngineCaps`), the one
-  playing ticked; an engine this build or device does not have stays listed, greyed, with why
-  (not in this build, not for this processor, stopped here before). Under the lines, "Use for all
-  videos on this device". Picking applies at once from the same moment (`moveToEngine` with
-  `EngineCarry`: position, play or pause, audio and subtitle language, speed, volume); the HW and
-  SW lines rebuild ExoPlayer with the FFmpeg video renderer first or last
-  (`DecoderPolicy.extensionMode`), so a pick is honoured whole, not through the decoder gate.
-- **Which engine plays** (`EngineSelector.choose`, first that applies): the 3D view keeps
-  ExoPlayer; this video's pick; the device pick ("Use for all videos on this device"); Settings'
-  engine (Automatic, ExoPlayer, VLC, which travels in a backup as before); the automatic rules. A
-  picked engine that is missing here, failed to load, or crashed natively here
-  (`EngineCrashes.AUTOMATIC_LIMIT`, counted per engine by `EngineCrashWatch`) plays in ExoPlayer
-  with the reason said on the chip's sheet, and the pick stays stored for a device that gains it.
-- **What is stored.** Three device keys, never synced and left out of backups
-  (`BackupCoverageTest`, `AccountKeys.DEVICE`): `engine_picks`, one bounded line of
-  `<chat>_<message>=<pick>` for the last 300 videos picked (oldest dropped, a bad entry skipped);
-  `engine_device_pick`; `lag_quiet`, the last 300 videos whose lag offer was dismissed. A device's
+- **Auto** (the default): starts on HW, the device's hardware decoder. When it fails or cannot
+  take the format, the player tries the phone's other hardware decoder, then SW (FFmpeg), one hop
+  at a time and never back to a path it left (the remedy ladder above gives SW its own level and
+  allows 3 automatic hops per video). When none can play the file, the player shows its failure
+  sheet ("can't play"): Open in another app, Try again, Send logs, and its Try the other decoder
+  button. With the flag off Auto never goes to VLC, the system player or mpv; with it on, VLC
+  comes after SW.
+- **HW**: the device's hardware decoders first, the FFmpeg extension last.
+- **SW**: the app's FFmpeg software decoders first (`DecoderPolicy.extensionMode`).
+
+Settings, Playback, Video decoder (Auto, HW or SW) is the device-wide default; the chip's pick is
+per video. A stored "Use for all videos on this device" pick moved into it once on launch (HW or SW
+to the decoder setting, VLC to the Settings engine choice, system or mpv to Auto). A saved
+per-video VLC, system or mpv pick reads as Auto in a build without the flag. The old engine sheet
+(groups, notes, "Use for all videos on this device") and the More menu's Try the other decoder and
+Try the other engine lines are gone: the popover is the one place in the player. The Settings
+engine choice rows (Player engine, Switch engine on decoder error) appear only in a build made
+with `-PtmVlc=true`.
+
+- **The chip.** A short label on the phone's top bar beside More, on a TV in the top right corner,
+  reached with Up from the play disc: `Auto HW`, `Auto SW` (Auto, and which side plays now), `HW`
+  or `SW` (a pick). OK or a tap opens a small popover with Auto, HW and SW, the current one
+  ticked. On the desktop the player's top bar has `HW` or `SW` (mpv's `hwdec`). Hidden while a cast
+  runs (the TV decodes then). The key rules are in `docs/agents/tv-keys.md`
+  (`EnginePopoverFocusTest`).
+- **Picking** applies at once from the same moment, with position, play or pause, audio and
+  subtitle language, speed and volume carried over, by rebuilding ExoPlayer with the FFmpeg video
+  renderer first or last. The pieces are pure and tested in `core` (`EngineSwitch.kt`, `LagWatch`).
+- **What is stored.** Device keys, never synced and left out of backups (`BackupCoverageTest`,
+  `AccountKeys.DEVICE`): the per video picks (one bounded line of `<chat>_<message>=<pick>`, the
+  last 300 videos) and `lag_quiet`, the last 300 videos whose lag offer was dismissed. A device's
   decoders say what plays well, so another device must decide afresh.
-- **The lag offer** (`LagWatch`). While a picture plays in ExoPlayer on the device decoder: 30 or
-  more dropped frames within 10 s, in two windows in a row, or one stall (playing, ready, not
-  buffering, the position still for 4 s; Media3's own `STUCK_PLAYING_NOT_PROGRESSING` at 10 s is
-  the late backstop) raises one toast, "Choppy? Try software decoder", with a one tap button that
-  moves this video to SW. Never silent (it is a toast with a button, on TV focused), at most once
-  per video per session, and never again for a video once dismissed (`lag_quiet`). Not on SW (the
-  stutter offer of a lighter copy covers that), not during a seek's first 3 s, not while hidden.
-- **Fallback when an engine fails.** Missing library: not offered. Load failure
-  (`VlcRuntime.backend` null): marked for this version, the video goes on in
-  ExoPlayer HW with a toast. Native crash: the mark (`EngineMark`) is read at the next start, counted
-  per engine, and the next video starts on ExoPlayer. Decoding error in a picked engine: the status
-  sheet offers ExoPlayer HW. The remedy ladder and the automatic switch to VLC stay as they were and
-  never override a pick.
+- **The lag offer** (`LagWatch`). While a picture plays on the device decoder: 30 or more dropped
+  frames within 10 s, in two windows in a row, or one stall (playing, ready, not buffering, the
+  position still for 4 s) raises one toast, "Choppy? Try software decoder", with a one tap button
+  that moves this video to SW. Never silent (a toast with a button, on TV focused), at most once
+  per video per session, and never again for a video once dismissed. Not on SW, not during a
+  seek's first 3 s, not while hidden.
+- **Every video is Media3's**, so a video still downloading reads through `TdDataSource` and a
+  video in pieces, 3D, picture turn, the remedy ladder, the stutter report, the app's subtitle
+  styles, HDR10 (device decoder; shown as SDR on SW), Dolby Vision (device decoder only) and
+  passthrough all work the same on every choice.
 
-Engine matrix (what each can do in TMPlayer; "device" means as the TV or phone can):
+**Formats only VLC could play.** What only libVLC could play and Media3 HW plus the app's
+FFmpeg software decoders cannot; with the flag off they end in the can't play sheet (a build made
+with `-PtmVlc=true` can still use VLC). The base is `docs/BUILDING.md` (the decoder list and the container
+reader). Where this list infers, it says unverified.
 
-| | ExoPlayer HW | ExoPlayer SW | libVLC | libmpv (arm64) | System MediaPlayer |
-| --- | --- | --- | --- | --- | --- |
-| Builds | all | all | GitHub, Play (not F-Droid) | none yet (`MpvRuntime`: FFmpeg library names clash with NextLib's) | all |
-| Subtitles | the app's (styles, lift, offsets) | the app's | libass draws, offsets yes, the app's styles no | libass draws, offsets yes, the app's styles no | none in this pass |
-| Audio tracks | yes | yes | yes | yes | yes (`getTrackInfo`) |
-| Speed | yes | yes | yes | yes | yes (API 23 `PlaybackParams`) |
-| Seek | exact | exact | yes | yes | yes (to a key frame below API 26) |
-| HDR10 | device | shown as SDR | MediaCodec, unverified | `hwdec=mediacodec`, unverified | device |
-| Dolby Vision | device | no | no (base layer) | no | device |
-| Passthrough | yes | yes | yes | no in this pass | no |
-| Picture in picture | yes | yes | yes | yes | yes |
-| Casting | hands over | hands over | hands over | hands over | hands over |
-| A video not all downloaded | `TdDataSource` | `TdDataSource` | `LoopbackStream` | `LoopbackStream` | `LoopbackStream` |
-| A video in pieces, 3D, picture turn, remedy ladder, stutter report | yes | yes | no | no | no |
-
-A video still downloading reaches VLC, mpv and the system player through `LoopbackStream` on
-127.0.0.1, so it needs a known size and a chat that allows saving (`vlcCanTake`); otherwise those
-lines are greyed with that reason. What ships where is in `docs/distribution/libvlc-spike.md`
-(each channel) and `THIRD_PARTY_NOTICES.md`.
+- **Codecs the FFmpeg build does not have.** Anything outside the decoder list in BUILDING.md.
+  The list already covers H.264, HEVC, AV1, VP6 to VP9, MPEG-1, 2 and 4, DivX 3, VC-1, WMV 1 to 3,
+  RealVideo 1 to 4, Cinepak, Sorenson, Theora, DV, SVQ1 and 3, ProRes, FFV1 and Huffyuv, so those
+  are not lost. Not on it, so lost: Indeo (IV31 to IV50), QuickTime's Animation, RPZA and Video,
+  Microsoft Video 1, TrueMotion, Bink and Smacker, screen capture codecs, Dirac, JPEG 2000, and
+  any video codec not named there (unverified for each name: it is "not on the list", not tested
+  against a sample).
+- **Audio.** DTS-HD Master Audio and DTS:X play as their DTS core at most, because the build's
+  `dts` decoder is FFmpeg's core decoder (unverified on the exact streams; passthrough to a
+  receiver is separate). Audio codecs outside the list (Indeo audio, DSP Group TrueSpeech, Musepack,
+  MIDI and tracker modules) are lost (unverified).
+- **Containers.** Playable are Media3's extractors (MP4, MKV and WebM, MPEG-TS, MPEG-PS and VOB,
+  AVI, FLV, Ogg, WAV, FLAC, AMR, MP3, AAC, AC-3 and others) and the container reader's demuxers
+  (ASF/WMV/WMA, RealMedia, DV, NUT, MXF, NSV, WTV, Monkey's Audio, TTA, WavPack, AIFF, AU, CAF, VOC,
+  Wave64, Ogg Theora, MPEG-1 system streams, SMJPEG, Vivo). A container in neither is lost:
+  DVD and Blu-ray images or folders (ISO, VIDEO_TS, BDMV), Matroska-like and QuickTime variants
+  Media3 does not sniff, GXF, MTV, Bink and Smacker files, tracker and MIDI music, playlists and
+  network protocols (no protocol is compiled in the reader).
+- **A track dropped inside a container Media3 owns.** AVI, FLV and Matroska files are Media3's
+  even when its extractor drops the track: WMV in AVI and RealVideo in Matroska play without that
+  video track (BUILDING.md says so). By the same rule an AVI or FLV holding a codec Media3's
+  extractor does not map (for example Cinepak or Sorenson in AVI, VP6 in FLV) probably plays without
+  that track too (unverified: the container reader never gets a file Media3 sniffs).
+- **Not formats, also lost without the flag.** libass drawing of ASS styles (the app draws subtitles with its own
+  styles), VLC's deinterlacing and its own audio filters, and playing a video through the system
+  MediaPlayer (all three only with the flag). Open in another app (the external VLC app, for one)
+  is the way out for any file the failure sheet gives up on.
 
 ### Container reader
 
@@ -326,7 +341,7 @@ in a release yet: keep this table in step with the code when it ships.
 | | Phone | Android TV and Fire TV | Desktop | Web app | Tizen and webOS |
 | --- | --- | --- | --- | --- | --- |
 | Player | Media3 ExoPlayer, NextLib for audio the chip cannot decode | the same player, one overlay walked with the remote | libmpv through mediamp | the browser's own player | no app: the web app opens in the TV's browser (beta) |
-| Second engine (VLC) | built with `-PtmVlc=true` only, off in released builds and in F-Droid (see `docs/distribution/libvlc-spike.md`), chosen per device, ExoPlayer stays the default; never run on a real device yet | the same as the phone | not applicable, mpv is already the second family | not applicable | not applicable |
+| Engine choice | Auto (default), HW, SW per video from the engine chip's popover; Settings, Playback, Video decoder is the device default | the same, the popover walked with the remote (`EnginePopoverFocusTest`) | libmpv only, `HW` or `SW` on the chip | not applicable | not applicable |
 | Open in another app | player menu: a downloaded video, or a partial one as far as it has got; a video still downloading streams to the other app through a loopback server (Settings, Playback, Default player) | hold OK on a video, same hand over | open a downloaded video in the computer's default player | not applicable | not applicable |
 | Software video fallback | automatic: the device's decoder first, the FFmpeg extension when it is missing, refuses the picture or fails to start (no setting); Settings, Playback, Prefer software video puts the extension first; Try the other decoder on the failure sheet, and in the More menu while the video plays (WP-25, `DecoderSwitch.planForPicture`), only when the other side decodes the picture's format: the same position and tracks, recorded as the viewer's pick (`RemedyRunner.viewerPickedDecoder`: it spends the video's decoder level, holds through a re-open, and is the class's start next time: back to the device at once, software only after a clean minute on it and never for a picture too heavy for software here, PB2-09; errors right after it reach the sheet, PB2-02), so neither the ladder nor the one-time switch moves it back by itself; the line warns before software for an HDR picture (shown as SDR) or a large one on a weak device | the same, in the Playback group | mpv decides (`hwdec=auto-safe`, its own fallback per stream); the player menu's Options has Force software decoding, mpv's runtime `hwdec` applied in place and kept as the setting | not applicable | not applicable |
 | Software decoders in the app | FFmpeg extension: H.264, HEVC, AV1, VP8, VP9, MPEG-1, 2 and 4, DivX 3, VC-1, Motion JPEG, WMV 1 to 3, H.263, Sorenson, Theora, DV, SVQ1, SVQ3, VP6, RealVideo 1 to 4, Cinepak, ProRes, FFV1, Huffyuv, Ut Video, MJPEG-B; audio from DTS and TrueHD to WMA, RealAudio, GSM, G.723.1, Siren, ATRAC3, Speex, WavPack, TTA, Monkey's Audio and every PCM and ADPCM kind (a container Media3 cannot read is C2) | the same | mpv's own | not applicable | not applicable |

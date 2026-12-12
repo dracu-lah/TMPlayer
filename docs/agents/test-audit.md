@@ -1,5 +1,7 @@
 # Test audit (T1 of the test trim, 2026-12-07)
 
+> Note 2026-12-12: libVLC is off by default (`-PtmVlc`, true brings it back). The VLC tests named below (`VlcSurfaceTest`, `VlcAudioOutputTest`, `VlcSoundCheckTest`) run only in a build made with the flag, and the engine sheet tests are history; the chip's popover test is `EnginePopoverFocusTest`.
+
 Task T1 of `private/plans/2026-12-07-test-trim.md` (F0 of [CI-FAST-PLAN.md](CI-FAST-PLAN.md), with the
 user's answers of 2026-12-07 over F0 where they differ). Read only: nothing was deleted or edited.
 T2 workers take the worklist below, one module each; every removal is its own commit named

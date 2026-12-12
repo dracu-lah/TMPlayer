@@ -1,5 +1,23 @@
 # libVLC as a second Android engine: spike (PR2, 2026-11-15)
 
+> **History. libVLC has been off by default since 2026-12-12; it is not removed.** It was the
+> user's call. The code stays and compiles both ways: the Gradle property `-PtmVlc` now defaults to
+> false for every variant (release, preview, Play, debug) and `-PtmVlc=true` brings VLC back;
+> F-Droid never has it. The VLC, system MediaPlayer and mpv engines on Android sit behind that
+> same flag, so with it off no player UI and no Settings row shows them, and no published build
+> carries libVLC from the next release on. The player's engine chip offers Auto (default), HW and
+> SW per video. This file stays as the record of what was measured, which still applies to a build
+> made with the flag. Handing a video to the external VLC app is not affected.
+>
+> What only libVLC could play and Media3 HW plus the app's FFmpeg software decoders cannot (the
+> full list with its "unverified" marks is in `docs/ARCHITECTURE.md`, "Engine switch"): codecs
+> outside the FFmpeg decoder list in `docs/BUILDING.md` (for example Indeo, QuickTime's Animation
+> and Video, Microsoft Video 1, TrueMotion, Bink, Smacker, Dirac, JPEG 2000), DTS-HD Master Audio
+> beyond its DTS core, containers neither Media3's extractors nor the app's libavformat reader
+> take (DVD and Blu-ray images and folders, GXF, tracker and MIDI music), and codecs inside AVI or
+> FLV that Media3's extractor drops (unverified). In a build without the flag the failure sheet's
+> Open in another app is the way out for those.
+
 What was checked before any libVLC code went in, how, and what it means for each store. "Measured"
 is something read off the real artefact on this machine; "from docs" is a claim not yet checked on
 a device and is marked unverified.

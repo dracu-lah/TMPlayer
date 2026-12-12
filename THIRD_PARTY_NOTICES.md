@@ -67,11 +67,12 @@ Because the OpenSSL License is not compatible with the GPL, TMPlayer's own code 
 additional permission to be combined with it; see
 [LICENSE-OPENSSL-EXCEPTION.md](LICENSE-OPENSSL-EXCEPTION.md).
 
-### libVLC for Android 3.7.8 (in every release, preview and Play build; never F-Droid's)
+### libVLC for Android 3.7.8 (only in a build made with `-PtmVlc=true`; no published build carries it)
 
-The second playback engine (PR2), offered in the player's engine sheet (T9). Since 2026-12-05
-every release, preview and Play build carries it in both release ABIs (armeabi-v7a and
-arm64-v8a); a debug build only with `-PtmVlc=true`, and the F-Droid build never.
+An optional second playback engine, off by default since 2026-12-12. It applies only to a build made
+with `-PtmVlc=true` (both release ABIs, armeabi-v7a and arm64-v8a); the F-Droid build never has it.
+No published TMPlayer release, preview or Play build carries libVLC from the next release on, and
+none of the text below applies to them.
 
 - Author: VideoLAN and the VLC authors
 - Artifact: `org.videolan.android:libvlc-all:3.7.8` from Maven Central, unmodified
@@ -84,15 +85,15 @@ arm64-v8a); a debug build only with `-PtmVlc=true`, and the F-Droid build never.
   builds, <https://code.videolan.org/videolan/vlc/-/tree/3.0.25>; the contribs' versions are in that
   tree's `contrib/src/*/rules.mak`.
 
-Relinking: TMPlayer loads libVLC as separate shared libraries by name and calls it only through
+Relinking (for a build made with the flag): TMPlayer loads libVLC as separate shared libraries by name and calls it only through
 its public Java binding, so a modified libVLC built from the source above can replace the three
-`.so` files in the APK (re-signed with your own key) without any change to TMPlayer. A release
+`.so` files in the APK (re-signed with your own key) without any change to TMPlayer. A build
 that carries libVLC links its corresponding source archive from its notes, as for NextLib.
 
-### libmpv on Android (not shipped)
+### libmpv on Android (not shipped; only behind `-PtmVlc=true`)
 
-The engine sheet lists mpv (T9), greyed "Not in this version of TMPlayer": no Android build
-carries libmpv yet. The prebuilt that was checked, `dev.jdtech.mpv:libmpv:1.1.0` (Maven Central,
+Behind the same `-PtmVlc` flag the Android code has an mpv engine entry, which no build carries: no
+Android build includes libmpv. The prebuilt that was checked, `dev.jdtech.mpv:libmpv:1.1.0` (Maven Central,
 <https://github.com/jarnedemeulemeester/libmpv-android/tree/v1.1.0>, mpv 0.42.0 with FFmpeg built
 `--enable-gpl --enable-version3`, so GPL-3.0-or-later as shipped; arm64 libraries 16 KB aligned,
 about 27 MB), ships FFmpeg under the same library names as NextLib above, so it cannot share an

@@ -79,10 +79,11 @@ Found while pinning the table (WP-69):
   `PlayerSponsorTest`). While the shared end screen (HX107, below) is up, the card is not offered on
   a television: its rows need Right and Down (2026-12-07 integration of the 3 Dec batch; a place
   for the card inside the end screen is the owner's call).
-- **Engine chip (T9).** Row up: the chip in the top right corner ("HW", "SW", "VLC", "SYS") is
-  reached with Up from the play disc (two Ups from the scrub bar; while a skip pill is up the bar's
-  Up is the pill's, as above), Down goes back to the disc, OK opens the engine sheet, and Back from the sheet lands on
-  the chip again (`EngineSheetFocusTest`). Up from the disc is the chip's even while "Back to" or a
+- **Engine chip (T9, popover 2026-12-12).** Row up: the chip in the top right corner ("Auto HW",
+  "Auto SW", "HW", "SW") is reached with Up from the play disc (two Ups from the scrub bar; while a
+  skip pill is up the bar's Up is the pill's, as above) and Down goes back to the disc. OK opens a
+  small popover with Auto, HW and SW; focus starts on the current row, Up and Down move, OK picks,
+  and Back closes it and returns focus to the chip (`EnginePopoverFocusTest`). Up from the disc is the chip's even while "Back to" or a
   subtitle offer stands, which take Up everywhere else (`PlayerControls.upReachesEngineChip`, Mi TV 2026-12-06). The lag offer ("Choppy? Try software
   decoder") takes the remote like any offer: OK takes it, Back puts it away.
 - **Panels.** Only the More panel closes on Menu (where the quirk says so); the track pickers hand

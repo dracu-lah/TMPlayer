@@ -45,11 +45,10 @@ security, About and help, Redo setup choices.
 | Row | Title | Detail | Stored | Forms |
 | --- | --- | --- | --- | --- |
 | Autoplay | `settings.autoplay` | `_on/_off` | `autoplay_next` | P T |
-| Decoder | `settings.decoder` | decoder label | `video_decoder` | P T |
+| Decoder (Auto, HW, SW) | `settings.decoder` | decoder label | `video_decoder` | P T |
 | Default player | `settings.default_player` | `defaultPlayerSummary` | `default_player` | P T |
-| Player engine | `settings.engine` | engine label, `settings.engine_vlc_unavailable` | `player_engine` | P T |
-| Switch engine on decoder error | `settings.engine_switch` | `_on/_off` | `engine_switch_on_error` | P T |
-| Suggest VLC | `settings.engine_suggest_vlc` | `_on/_off` | `suggest_vlc` | P T |
+| Player engine (only with `-PtmVlc=true`) | `settings.engine` | engine label, `settings.engine_vlc_unavailable` | `player_engine` | P T |
+| Switch engine on decoder error (only with `-PtmVlc=true`) | `settings.engine_switch` | `_on/_off` | `engine_switch_on_error` | P T |
 | Advanced (expander) | `settings.advanced` | `settings.advanced_detail` | none | P T |
 | Frame-rate matching | `settings.frame_rate_matching` | `_on/_off` | `frame_rate_matching` | T, Android 12+, under Advanced |
 | Tunneled playback | `settings.tunneled` | `settings.tunneled_detail` | `tunneled_playback` | T, under Advanced |
@@ -284,10 +283,9 @@ row per platform already, in the same place; nothing to merge.
 - **Suggest VLC when playback cannot keep up** (`suggest_vlc`): stored and written by its switch,
   read by nothing (`suggestVlcNow` has no caller). Removed from Settings; the key keeps being read
   so a backup with it restores, and nothing writes it now.
-- **Player engine** and **Switch engine on decoder error** in a build without libVLC (every
-  released build, PR2): Automatic and ExoPlayer are the same engine there, and there is nothing to
-  switch to. Hidden while VLC is not offered, unless VLC is the stored choice (so the row can say
-  it is unavailable and be put back).
+- **Player engine** and **Switch engine on decoder error**: behind `-PtmVlc` since 2026-12-12
+  (off by default for every variant), so no default build shows them. The player's engine chip
+  (Auto, HW, SW) is per video; Playback, Decoder is the device-wide default.
 
 ### Detail text that repeats the title
 
@@ -306,7 +304,7 @@ row per platform already, in the same place; nothing to merge.
 | Row | Home |
 | --- | --- |
 | Default player | Playback |
-| Player engine | Playback (hidden without VLC) |
+| Player engine | Playback (only with `-PtmVlc=true`) |
 | Pause downloads while playing | Downloads and storage |
 | Sync across my devices | Privacy and lock (the Account page), Signed in |
 | Find subtitles for me | Subtitles and audio, Online subtitles |
@@ -394,8 +392,8 @@ box: its pages are a few D-pad presses apart and typing with a remote costs more
 | Download the whole video first | Playback | Storage and downloads, under the location |
 | Privacy (the privacy page) | About and help, Help | Privacy and lock, Privacy |
 | Send crash reports | About and help, Help | Privacy and lock, Privacy |
-| Decoder | Playback, first | Playback, beside the player engine |
-| Player engine, Switch engine on decoder error | Playback | Playback, only where VLC is offered or chosen |
+| Decoder | Playback, first | Playback, now Auto, HW and SW |
+| Player engine, Switch engine on decoder error | Playback | Playback, only in a build made with `-PtmVlc=true` (off by default since 2026-12-12; the engine chip has Auto, HW, SW) |
 | Suggest VLC when playback cannot keep up | Playback | removed (read by nothing) |
 | Page list | Appearance first | Playback first, the groups' order on every form |
 | Subtitles | "Subtitles" | "Subtitles and audio" |
@@ -424,7 +422,7 @@ a line of help text naming "Settings, <place>").
 | Tell me when a new version is out (`update_notify`) | Reads as the same job as the Update ready notification (`notify_update`) | It is the in-app check, the other is the system notification; merging changes behaviour |
 | Clear posters and details, Clear online subtitles | Storage's Free up space already reviews the posters | Different stores (the details' answers, the subtitle files); Free up space does not clear them |
 | Thumbnails while seeking | Never drawn while `Trickplay.PICTURES_SHOWN` is false | The player still reads it; turning the pictures back on brings the row back |
-| Player engine, Switch engine on decoder error | Hidden in every released build (no libVLC) | A `-PtmVlc=true` build uses them |
+| Player engine, Switch engine on decoder error | Off by default since 2026-12-12 (`-PtmVlc`) | A `-PtmVlc=true` build uses them; the engine chip has Auto, HW and SW per video |
 | Playback stats overlay | Most viewers never need it | It is the one way to see the decoder and dropped frames; already folded under Advanced |
 | Desktop Preview card titled "Preview" | The phone's and the TV's have no title | Harmless; kept so the desktop's page reads the same |
 | The unused settings strings above (about 130 before U20) | No code reads them | In all 21 other catalogs: remove from all 22 at once |

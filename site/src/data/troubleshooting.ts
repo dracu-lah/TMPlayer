@@ -67,8 +67,8 @@ export const GUIDES: Guide[] = [
     whyH: 'What TMPlayer does by itself',
     why: [
       'It warns before you press Play when a copy uses a format this device can only decode slowly ("May stutter on this phone"), and suggests a smoother one.',
-      'When the picture freezes while the sound goes on, or a seek leaves a frozen frame, it starts that video again with another decoder, and if that fails, another player. It changes at most twice per video, says so when it does, and remembers what worked on this kind of device so the next video starts that way.',
-      'Settings, Switch engine on decoder error, keeps this on. You do not need to find it unless you want it off.',
+      'When the picture freezes while the sound goes on, or a seek leaves a frozen frame, it starts that video again with another decoder, and if that fails, shows the can\'t play sheet with Open in another app. It changes at most three times per video, says so when it does, and remembers what worked on this kind of device so the next video starts that way.',
+      'The player\'s engine chip starts on Auto, which does this by itself. Pick HW or SW there only to force one side for a video.',
     ],
     stillH: 'When to send logs',
     still: 'If it stutters on the same video again after those steps, press Report stutter right at the moment it happens, then open Settings, Send logs. The report holds the decoder, the format and the dropped frames of that last minute, with names and file names taken out, and nothing is sent until you press Send. Say the device model in the Telegram group or on GitHub.',
@@ -85,7 +85,7 @@ export const GUIDES: Guide[] = [
     card: 'Black or frozen picture with sound, or silence over a good picture: the quickest fixes.',
     steps: [
       { h: 'Wait a moment, then press Try it', p: 'TMPlayer notices when the picture did not start ("the picture did not start on this device, only the sound") or when the sound did not, and starts the video again another way by itself. If it shows Try it instead, press it.' },
-      { h: 'Try the other decoder', p: 'In the player\'s menu choose Try the other decoder. For a picture that is green, blocky or frozen, you can also set Decoder to Prefer software video in Settings, Playback, so the app\'s own decoder draws it.' },
+      { h: 'Try the other decoder', p: 'In the player, press the engine chip and choose SW. For a picture that is green, blocky or frozen, you can also set Video decoder to SW in Settings, Playback, so the app\'s own decoder draws it.' },
       { h: 'For silence, pick another sound track', p: 'Open the sound track picker (the headphones) and choose another track: some videos carry a sound format the device cannot play as the first track, and a second track plays. Check the volume too.' },
     ],
     whyH: 'What TMPlayer does by itself',
