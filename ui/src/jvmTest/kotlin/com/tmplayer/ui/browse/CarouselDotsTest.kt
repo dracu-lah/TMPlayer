@@ -1,0 +1,72 @@
+package com.tmplayer.ui.browse
+
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.test.assertWidthIsEqualTo
+import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.onAllNodesWithTag
+import androidx.compose.ui.unit.dp
+import com.tmplayer.ui.theme.Motion
+import org.junit.After
+import org.junit.Assert.assertEquals
+import org.junit.Rule
+import org.junit.Test
+
+/** The active dot is a pill that fills with the dwell (T0.16); whole where nothing moves. */
+class CarouselDotsTest {
+
+    @get:Rule
+    val compose = createComposeRule()
+
+    @After
+    fun reset() {
+        Motion.reduced = false
+    }
+
+    @Test
+    fun theFillIsTheProgressHeldToZeroAndOne() {
+        assertEquals(0.25f, dotFill(0.25f, moving = true), 0f)
+        assertEquals(0f, dotFill(-3f, moving = true), 0f)
+        assertEquals(1f, dotFill(9f, moving = true), 0f)
+        assertEquals(1f, dotFill(Float.NaN, moving = true), 0f)
+    }
+
+    @Test
+    fun theFillIsWholeWhereMotionIsOff() {
+        assertEquals(1f, dotFill(0.1f, moving = false), 0f)
+    }
+
+    @Test
+    fun theFillFollowsAFakeProgress() {
+        var progress by mutableFloatStateOf(0.25f)
+        compose.setContent { CarouselDots(count = 3, current = 1, progress = { progress }) }
+        compose.waitForIdle()
+        compose.onNodeWithTag(DOT_FILL_TAG, useUnmergedTree = true).assertWidthIsEqualTo(6.dp)
+        progress = 0.5f
+        compose.waitForIdle()
+        compose.onNodeWithTag(DOT_FILL_TAG, useUnmergedTree = true).assertWidthIsEqualTo(12.dp)
+        progress = 1f
+        compose.waitForIdle()
+        compose.onNodeWithTag(DOT_FILL_TAG, useUnmergedTree = true).assertWidthIsEqualTo(24.dp)
+    }
+
+    @Test
+    fun theFillIsWholeUnderReducedMotion() {
+        Motion.reduced = true
+        compose.setContent { CarouselDots(count = 3, current = 0, progress = { 0.1f }) }
+        compose.waitForIdle()
+        compose.onNodeWithTag(DOT_FILL_TAG, useUnmergedTree = true).assertWidthIsEqualTo(24.dp)
+    }
+
+    @Test
+    fun withoutProgressThereIsNoFillAndOneSlideHasNoDots() {
+        compose.setContent {
+            CarouselDots(count = 3, current = 0)
+            CarouselDots(count = 1, current = 0, progress = { 0.5f })
+        }
+        compose.waitForIdle()
+        assertEquals(0, compose.onAllNodesWithTag(DOT_FILL_TAG, useUnmergedTree = true).fetchSemanticsNodes().size)
+    }
+}

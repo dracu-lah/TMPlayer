@@ -96,6 +96,7 @@ export function Hero(props: { rows: HomeRow[] | undefined }) {
     onCleanup(() => motion.removeEventListener?.('change', onMotion))
     const still = () => (reduced(), reducedMotion())
     const paused = () => over() || within() || held() || touchStill()
+    const filling = () => (picks()?.length ?? 0) > 1 && !still() && !stopped() && !paused() && seen() && awake()
     createEffect(() => {
         const n = picks()?.length ?? 0
         if (n < 2 || still() || stopped() || paused() || !seen() || !awake()) return
@@ -280,7 +281,7 @@ export function Hero(props: { rows: HomeRow[] | undefined }) {
                                             role="tab"
                                             aria-selected={i() === index()}
                                             aria-label={t('home.featured_page', { index: i() + 1, count: picks()!.length })}
-                                            classList={{ on: i() === index() }}
+                                            classList={{ on: i() === index(), filling: i() === index() && filling() }}
                                             onClick={() => go(i())}
                                         />
                                     )}

@@ -54,6 +54,7 @@ test('the page, parallax and hero turn tokens are the Kotlin ones, tweens within
     assert.equal(t['--page-exit'], `${kotlinInt(motionKt, 'Normal')}ms var(--ease-emphasized-accelerate)`)
     assert.equal(t['--hero-turn'], t['--page-enter'])
     assert.equal(HERO_ADVANCE_MS, kotlinInt(motionKt, 'HeroAdvanceMs'))
+    assert.equal(t['--hero-advance'], `${HERO_ADVANCE_MS / 1000}s`)
 })
 
 test('the easings are Material 3 standard curves and the state layers are its 8 % and 10 %', () => {

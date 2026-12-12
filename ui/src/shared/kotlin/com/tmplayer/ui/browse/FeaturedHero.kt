@@ -31,9 +31,11 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import kotlin.math.roundToInt
 import com.tmplayer.data.FeaturedPick
 import com.tmplayer.data.SeriesShelf
 import com.tmplayer.i18n.Messages
@@ -44,6 +46,7 @@ import com.tmplayer.ui.online.MetaScoresRow
 import com.tmplayer.ui.online.rememberMetaExtras
 import com.tmplayer.ui.theme.Motion
 import com.tmplayer.ui.theme.Tone
+import com.tmplayer.ui.theme.rememberMotionAllowed
 import com.tmplayer.ui.theme.rememberReducedMotion
 
 /*
@@ -182,6 +185,10 @@ internal fun Modifier.wholeLinesOnly(style: androidx.compose.ui.text.TextStyle, 
  * sliding from one to the next as the pages turn. With [onPick] each mark is a button for its page
  * (a pointer's click, and the keyboard on a desktop where [focusable]); without it the row is only
  * a picture, the page's own description saying which page it is.
+ *
+ * With [progress] (0 to 1, read as the marks are laid out, so a frame of it recomposes nothing) the
+ * page up is a pill whose fill grows with the time the hero has held it. Without it, or where motion
+ * is off, the pill is whole.
  */
 @Composable
 fun CarouselDots(
@@ -192,6 +199,7 @@ fun CarouselDots(
     focusable: Boolean = true,
     /** Ten-foot marks for a television, where a 6 dp dot is lost: 10 dp dots, a 36 dp pill, the others clearer. */
     large: Boolean = false,
+    progress: (() -> Float)? = null,
 ) {
     if (count < 2) return
     val s = LocalStrings.current
@@ -207,13 +215,14 @@ fun CarouselDots(
                 onClick = onPick?.let { pick -> { pick(page) } },
                 focusable = focusable,
                 large = large,
+                progress = progress.takeIf { page == current },
             )
         }
     }
 }
 
 @Composable
-private fun Dot(on: Boolean, label: String, onClick: (() -> Unit)?, focusable: Boolean, large: Boolean) {
+private fun Dot(on: Boolean, label: String, onClick: (() -> Unit)?, focusable: Boolean, large: Boolean, progress: (() -> Float)?) {
     val size = if (large) TV_DOT_SIZE else DOT_SIZE
     val pill = if (large) TV_PILL_WIDTH else PILL_WIDTH
     val still = rememberReducedMotion() || Motion.reduced
@@ -254,14 +263,46 @@ private fun Dot(on: Boolean, label: String, onClick: (() -> Unit)?, focusable: B
             .padding(horizontal = DOT_GAP / 2, vertical = TARGET_PAD),
         contentAlignment = Alignment.Center,
     ) {
-        Box(
-            Modifier
-                .width(width)
-                .height(size)
-                .clip(CircleShape)
-                .background(ink),
-        )
+        val moving = rememberMotionAllowed()
+        if (progress != null) {
+            Box(
+                Modifier
+                    .width(width)
+                    .height(size)
+                    .clip(CircleShape)
+                    .background(Tone.text.copy(alpha = if (large) TV_OFF_ALPHA else OFF_ALPHA)),
+                contentAlignment = Alignment.CenterStart,
+            ) {
+                Box(
+                    Modifier
+                        .testTag(DOT_FILL_TAG)
+                        .fillAmount { dotFill(progress(), moving) }
+                        .height(size)
+                        .background(ink),
+                )
+            }
+        } else {
+            Box(
+                Modifier
+                    .width(width)
+                    .height(size)
+                    .clip(CircleShape)
+                    .background(ink),
+            )
+        }
     }
+}
+
+/** The share of the active pill that is filled: all of it where motion is off or [progress] is not a number, else [progress] held to 0..1. */
+internal fun dotFill(progress: Float, moving: Boolean): Float =
+    if (!moving || progress.isNaN()) 1f else progress.coerceIn(0f, 1f)
+
+internal const val DOT_FILL_TAG = "carouselDotFill"
+
+private fun Modifier.fillAmount(fraction: () -> Float): Modifier = layout { measurable, constraints ->
+    val w = (constraints.maxWidth * fraction()).roundToInt()
+    val placeable = measurable.measure(constraints.copy(minWidth = w, maxWidth = w))
+    layout(w, placeable.height) { placeable.place(0, 0) }
 }
 
 private const val FACTS_SEPARATOR = "  ·  "
