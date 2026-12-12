@@ -1822,6 +1822,34 @@ class PlayerActivity : FragmentActivity(), TrackPickerHost {
     /** When the latest seek began, for its "seek to ready" log; 0 when none is pending. */
     private var seekStartedAt = 0L
 
+    /**
+     * After a seek is ready, how long until the clock moves on from the place it landed: a seek can
+     * be ready at once and still stand still while the sound waits to start (the 12 s AudioTrack,
+     * [OneSpeedTrackBuffer]). Logged as "seek to moving" beside "seek to ready" for the device pass.
+     */
+    private val seekMotion = object : Runnable {
+        var began = 0L
+        var landedMs = 0L
+
+        fun start(seekBegan: Long) {
+            loopHandler.removeCallbacks(this)
+            val exo = player ?: return
+            began = seekBegan
+            landedMs = exo.currentPosition
+            loopHandler.postDelayed(this, SEEK_MOTION_POLL_MS)
+        }
+
+        override fun run() {
+            val exo = player ?: return
+            val waited = SystemClock.elapsedRealtime() - began
+            when {
+                !exo.playWhenReady || exo.playbackState != Player.STATE_READY -> return
+                exo.currentPosition > landedMs -> Log.i(START_TAG, "seek to moving $waited ms (file $fileId)")
+                waited < SEEK_MOTION_GIVE_UP_MS -> loopHandler.postDelayed(this, SEEK_MOTION_POLL_MS)
+            }
+        }
+    }
+
     /** Logs press (or open) to first frame once per video, for the device pass to compare. */
     private fun logFirstFrame() {
         if (openedAt == 0L) return
@@ -5514,8 +5542,11 @@ class PlayerActivity : FragmentActivity(), TrackPickerHost {
                     // player back on the processor ([AudioSpeedPath]).
                     .setEnableAudioOutputPlaybackParameters(trackSpeed)
                     .setAudioProcessors(processors)
-                    // Passthrough off (A2, or Settings): the output takes PCM only.
-                    .setAudioOutputProvider(PcmOnlyOutputProvider.of(output, policy.passthroughOff))
+                    // Passthrough off (A2, or Settings): the output takes PCM only. Off a TV a
+                    // PCM track starts as soon as a little sound is in, see [QuickStartOutputProvider].
+                    .setAudioOutputProvider(
+                        PcmOnlyOutputProvider.of(QuickStartOutputProvider.of(output, FormFactor.isTv(context)), policy.passthroughOff),
+                    )
                     .build()
                 return if (trackSpeed) SpeedCheckedAudioSink(sink) else sink
             }
@@ -6422,6 +6453,7 @@ class PlayerActivity : FragmentActivity(), TrackPickerHost {
                     vlcOutputTry = null
                     if (seekStartedAt > 0) {
                         Log.i(START_TAG, "seek to ready ${SystemClock.elapsedRealtime() - seekStartedAt} ms (file $fileId)")
+                        seekMotion.start(seekStartedAt)
                         seekStartedAt = 0L
                         // A frame of the place the seek landed at, once the picture is drawn.
                         previewReadyAt = SystemClock.elapsedRealtime()
@@ -13076,6 +13108,10 @@ class PlayerActivity : FragmentActivity(), TrackPickerHost {
          * practice was the length every PCM track got.
          */
         private const val PCM_BUFFER_US = 1_500_000
+
+        /** How often, and for how long, a ready seek is watched for its clock moving on. */
+        private const val SEEK_MOTION_POLL_MS = 10L
+        private const val SEEK_MOTION_GIVE_UP_MS = 5_000L
 
         /** Dropped frames in one Media3 report that count as a stutter (it reports at fifty). */
         private const val STUTTER_FRAMES = 30
