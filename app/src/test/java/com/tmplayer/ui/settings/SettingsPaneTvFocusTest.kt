@@ -331,6 +331,14 @@ class SettingsPaneTvFocusTest {
     }
 
     @Test
+    fun `Settings opened straight onto Downloads and data with something to free lands on Free up space (back from the sheet)`() {
+        somethingToFree()
+        show(SettingsPage.Storage)
+        settle(1_500)
+        assertTrue("the return lands on Free up space: ${focusedText()}", focusedText().contains("Free up space"))
+    }
+
+    @Test
     fun `Downloads and data with something to free, Right lands on Free up space on every visit, Up and Down walk it and Storage location in order`() {
         // Mi TV, 2026-12-07: on later visits Right landed on Storage location (the row used last) and Up from Storage
         // location skipped the enabled Free up space and went to Find a setting.

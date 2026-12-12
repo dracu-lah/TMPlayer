@@ -89,6 +89,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -215,6 +216,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeoutOrNull
 
 /**
  * Settings in the reviewer demo (CP35, Google Play build): Account says Demo mode and offers
@@ -374,6 +376,9 @@ internal const val TITLE_LINES = 4
 private const val OFFLINE_LINE_AFTER_MS = 2_000L
 
 /** How many items a television's page moves at a time while it looks for the row a sub-page opened from. */
+
+/** How long landing on Storage waits for its measurement, so Free up space is the row that exists. */
+private const val STORAGE_READ_WAIT_MS = 1_500L
 private const val OPENER_STEP = 4
 
 /** The title of the category list: the app's own tile, then "Settings" (user, 2026-11-25). */
@@ -912,6 +917,13 @@ fun SettingsScreen(
                 false
             }
             if (!openerFound) {
+                // Storage opened straight onto (back from the Free up space sheet): the measurement is
+                // still out, so the landing row is Storage location until it returns and Free up space
+                // takes the requester. Wait for it, briefly, so the remote lands on the row it came from.
+                if (open == SettingsPage.Storage && !splitRead) {
+                    withTimeoutOrNull(STORAGE_READ_WAIT_MS) { snapshotFlow { splitRead }.first { it } }
+                    withFrameNanos { }
+                }
                 // A page whose landing row is not there gives the remote back to the rail
                 // rather than to nothing.
                 val remembered = restore && enterRemembered(open)
