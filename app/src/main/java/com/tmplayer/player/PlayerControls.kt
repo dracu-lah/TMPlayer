@@ -1175,18 +1175,25 @@ class PlayerControls(
     }
 
     /**
-     * True when a touch at these window coordinates lands on something the controls own, so the
-     * picture's gestures should leave it alone. Only meaningful while the row is up.
+     * True when a touch at these window coordinates lands on something the controls own (a button,
+     * the bar, a glass card or pill), so the picture's gestures should leave it alone. The free
+     * picture between them is not theirs: the top bar, the centre row and the cluster at the foot
+     * span the screen, and a tap there hides the row like a tap anywhere else on the picture. Only
+     * meaningful while the row is up.
      */
     fun isOnChrome(rawX: Float, rawY: Float): Boolean {
         if (!visible) return false
         val views = if (isTv) listOf(cluster) else listOf(topBar, center, cluster)
         val at = IntArray(2)
-        return views.any { view ->
-            if (view.visibility != View.VISIBLE) return@any false
+        fun hit(view: View): Boolean {
+            if (view.visibility != View.VISIBLE) return false
             view.getLocationInWindow(at)
-            rawX >= at[0] && rawX < at[0] + view.width && rawY >= at[1] && rawY < at[1] + view.height
+            if (rawX < at[0] || rawX >= at[0] + view.width || rawY < at[1] || rawY >= at[1] + view.height) return false
+            // A group that only holds or scrolls its pieces (a scroll view is focusable) is not one itself.
+            if (view.isClickable || view.background != null || (view.isFocusable && view !is ViewGroup)) return true
+            return view is ViewGroup && (0 until view.childCount).any { hit(view.getChildAt(it)) }
         }
+        return views.any(::hit)
     }
 
     /**

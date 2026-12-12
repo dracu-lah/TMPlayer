@@ -17,6 +17,7 @@ import com.tmplayer.R
 import com.tmplayer.i18n.L
 import com.tmplayer.ui.theme.VideoGlass
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -159,6 +160,48 @@ class PlayerGlassTest {
         // The sideways set, not the upright one: play 90dp at xhdpi.
         assertEquals(180, side)
     }
+
+    /** Only the pieces are the row's: the free picture between them takes the tap that hides the row. */
+    private fun freeSpaceIsPicture() {
+        val (root, controls) = open(tv = false)
+        fun middle(view: View) = rect(view).let { it.exactCenterX() to it.exactCenterY() }
+        fun chrome(at: Pair<Float, Float>) = controls.isOnChrome(at.first, at.second)
+        val back = root.findViewById<View>(R.id.control_back)
+        val play = root.findViewById<View>(R.id.center_play_pause)
+        for (id in listOf(R.id.control_back, R.id.control_more, R.id.center_play_pause, R.id.controls_timebar, R.id.controls_buttons, R.id.control_episodes)) {
+            assertTrue("${root.resources.getResourceEntryName(id)} is the row's", chrome(middle(root.findViewById(id))))
+        }
+        // The top bar's far end, past the card of top actions (the start, right to left).
+        val bar = rect(root.findViewById(R.id.controls_topbar))
+        val farEnd = if (rect(back).centerX() < bar.centerX()) bar.right - 4f * root.resources.displayMetrics.density else bar.left + 4f * root.resources.displayMetrics.density
+        assertFalse("the top bar's free end", chrome(farEnd to middle(back).second))
+        // Between the play disc and the jump beside it.
+        val gap = root.resources.getDimensionPixelSize(R.dimen.player_center_gap)
+        assertTrue(gap > 2)
+        assertFalse("beside the play disc", chrome(rect(play).left - gap / 2f to middle(play).second))
+        // Over the bar, where the name and the times are words, not buttons.
+        val timeBar = rect(root.findViewById(R.id.controls_timebar))
+        assertFalse("over the bar", chrome(timeBar.exactCenterX() to timeBar.top - 4f))
+        // Hidden, nothing is the row's.
+        controls.hideNow()
+        assertFalse(chrome(middle(back)))
+    }
+
+    @Test
+    @Config(sdk = [35], qualifiers = "w411dp-h891dp-port-night-xhdpi")
+    fun `upright, a tap on the free picture between the pieces is not the row's`() = freeSpaceIsPicture()
+
+    @Test
+    @Config(sdk = [35], qualifiers = "w891dp-h411dp-land-night-xhdpi")
+    fun `sideways, a tap on the free picture between the pieces is not the row's`() = freeSpaceIsPicture()
+
+    @Test
+    @Config(sdk = [35], qualifiers = "w1280dp-h800dp-land-night-mdpi")
+    fun `on a tablet, a tap on the free picture between the pieces is not the row's`() = freeSpaceIsPicture()
+
+    @Test
+    @Config(sdk = [35], qualifiers = "ar-w411dp-h891dp-port-night-xhdpi")
+    fun `right to left, a tap on the free picture between the pieces is not the row's`() = freeSpaceIsPicture()
 
     /** The play disc's buffering spinner, and the bare one that stands in for it with the row down. */
     private fun spinnersMeet() {
