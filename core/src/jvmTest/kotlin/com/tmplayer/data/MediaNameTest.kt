@@ -480,6 +480,17 @@ class MediaNameTest {
     }
 
     @Test
+    fun `the guests after Ft are read, and garbage gives none`() {
+        assertEquals(listOf("Huma Qureshi", "Krushna Abhishek"), MediaName.guests("Exclusive Episode 9 Ft. Huma Qureshi, Krushna Abhishek...mp4"))
+        assertEquals(listOf("A", "B"), MediaName.guests("Show.S01E02.feat.A.&.B.720p.mkv"))
+        assertEquals(emptyList<String>(), MediaName.guests("Show.S01E02.720p.mkv"))
+        assertEquals(emptyList<String>(), MediaName.guests("Ft. "))
+        assertEquals(emptyList<String>(), MediaName.guests(""))
+        assertTrue(MediaName.guests("Ft. " + "a, ".repeat(5000)).size <= 8)
+        assertEquals(listOf("\u05E9"), MediaName.guests("Ft. \uD83D\uDE00, \u05E9"))
+    }
+
+    @Test
     fun `a bare E and its number after a title is an episode`() {
         val a = MediaName.parse("Heartless.City.E09.720p.mkv", maxYear = 2027)
         assertEquals("Heartless City", a.title)

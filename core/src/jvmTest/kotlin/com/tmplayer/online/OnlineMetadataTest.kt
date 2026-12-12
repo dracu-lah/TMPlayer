@@ -102,6 +102,25 @@ class OnlineMetadataTest {
     }
 
     @Test
+    fun anEpisodeWhoseNameHoldsNoneOfTheFilesGuestsLosesItsWords() = runBlocking {
+        val igl = """{"results":[{"id":777,"name":"India's Got Latent","original_name":"India's Got Latent",
+            "first_air_date":"2024-01-01","overview":"A comedy show.","poster_path":"/igl.jpg"}]}"""
+        http.on("search/tv") { igl }
+        http.on("tv/777/season/2/episode/9") { """{"name":"Ft. Raftaar, Balraj Ghai","overview":"Other guests.","still_path":"/s.jpg"}""" }
+        val other = (metadata().lookup(query("Indias.Got.Latent.S02E09.Exclusive.Ft.Huma.Qureshi.Krushna.Abhishek.720p.mkv")) as MetaResult.Found).info
+        assertEquals("India's Got Latent", other.title)
+        assertEquals("A comedy show.", other.overview)
+        assertEquals("", other.episode?.name)
+        assertEquals("", other.episode?.overview)
+        assertEquals(null, other.episode?.stillUrl)
+        assertEquals(9, other.episode?.number)
+        val same = (metadata().lookup(query("Indias.Got.Latent.S02E09.Ft.Raftaar.Balraj.Ghai.720p.mkv")) as MetaResult.Found).info
+        assertEquals("Ft. Raftaar, Balraj Ghai", same.episode?.name)
+        val plain = (metadata().lookup(query("Indias.Got.Latent.S02E09.720p.mkv")) as MetaResult.Found).info
+        assertEquals("Ft. Raftaar, Balraj Ghai", plain.episode?.name)
+    }
+
+    @Test
     fun aReadTokenTravelsAsABearerHeaderNotInTheAddress() = runBlocking {
         http.on("search/movie") { bunnySearch }
         val token = "eyJ" + "a".repeat(60)

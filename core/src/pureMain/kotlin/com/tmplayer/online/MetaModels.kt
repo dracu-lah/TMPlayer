@@ -56,6 +56,12 @@ data class MetaQuery(
      * [cacheKey] when not empty, so a chat with no such word keeps the keys it had.
      */
     val hints: List<String> = emptyList(),
+    /**
+     * The guests the file names after "Ft." ([MediaName.guests]): a provider's episode N whose name
+     * holds none of them is another episode, so [OnlineMetadata] hides its words. Part of [cacheKey]
+     * when not empty.
+     */
+    val guests: List<String> = emptyList(),
 ) {
     /** The same question with the chat's language [hints] ([ChatLanguageHints.of]); this one when there are none. */
     fun withHints(hints: List<String>): MetaQuery = if (hints.isEmpty() || hints == this.hints) this else copy(hints = hints)
@@ -85,6 +91,7 @@ data class MetaQuery(
         imdbId?.let { "imdb:$it" },
         if (fromLink) "link" else null,
         hints.takeIf { it.isNotEmpty() }?.sorted()?.joinToString("-", prefix = "hint:"),
+        guests.takeIf { it.isNotEmpty() }?.map { MetaMatch.squash(it) }?.sorted()?.joinToString("-", prefix = "guests:"),
     ).joinToString("|")
 
     companion object {
@@ -143,6 +150,7 @@ data class MetaQuery(
                 languages = (MediaName.languages(name) + (caption?.let { MediaName.languages(it.replace(FORCED, " ")) } ?: emptyList())).distinct(),
                 imdbId = link.imdbId.takeIf { forced == null && link.tmdbId == null },
                 fromLink = forced == null && link.any,
+                guests = if (parsed.episode != null) MediaName.guests(name) else emptyList(),
             )
         }
     }
@@ -274,7 +282,7 @@ object MetaMatch {
      * again, a found answer stays. Bump it with every change to what [accepts] or the name parsing
      * lets through, and `MATCHER_VERSION` in `webapp/tmdb/match.ts` with it.
      */
-    const val VERSION = 4
+    const val VERSION = 5
 
     private val MARKS = Regex("""\p{M}+""")
     private val NOT_WORD = Regex("""[^\p{L}\p{N}]+""")

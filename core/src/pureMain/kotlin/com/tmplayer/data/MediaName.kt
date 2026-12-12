@@ -239,6 +239,24 @@ object MediaName {
     const val MIN_FOLDED_LETTERS = 5
 
     /**
+     * The guests a file names after "Ft.": "Exclusive Episode 9 Ft. Huma Qureshi, Krushna Abhishek"
+     * gives both. Read up to the first release tag or bracket, split at commas, "&", "and" and "|";
+     * at most [MAX_GUESTS] of at most [MAX_GUEST_CHARS] characters. Empty for a name with no "Ft.".
+     * Any text is safe; one over 300 characters is read to its first 300.
+     */
+    fun guests(fileName: String): List<String> {
+        val text = spaced(stripExtension(fileName.take(300))).trim()
+        val start = GUESTS_FROM.find(text) ?: return emptyList()
+        val tail = text.substring(start.range.last + 1)
+        val end = listOfNotNull(HARD_TAGS.find(tail)?.range?.first, tail.indexOfAny(charArrayOf('(', '[', '{')).takeIf { it >= 0 }).minOrNull() ?: tail.length
+        return tail.substring(0, end).split(GUEST_SPLIT)
+            .map { it.trim().trim('.', '-', ',', ' ') }
+            .filter { name -> name.any { it.isLetter() } }
+            .map { it.take(MAX_GUEST_CHARS) }
+            .take(MAX_GUESTS)
+    }
+
+    /**
      * The lenient reading of [text], for a file whose chat has already established the show: a
      * bare "E05" or "E5" after the title, which [parse] turns down because, with nothing else to
      * go on, it is too easy to find inside a title. Null unless there is a title before it and an
@@ -745,6 +763,10 @@ object MediaName {
         return text.substring(0, end)
     }
     private const val MIN_SAME_TITLE = 4
+    private const val MAX_GUESTS = 8
+    private const val MAX_GUEST_CHARS = 60
+    private val GUESTS_FROM = Regex("""\b(?:ft|feat|featuring)\.?\s+""", RegexOption.IGNORE_CASE)
+    private val GUEST_SPLIT = Regex("""\s*(?:,|&|\|)\s*|\s+and\s+""", RegexOption.IGNORE_CASE)
     private const val MAX_RANGE_STEPS = 60
     private const val RANGE_WINDOW = 40
     private const val MAX_EPISODE = 999

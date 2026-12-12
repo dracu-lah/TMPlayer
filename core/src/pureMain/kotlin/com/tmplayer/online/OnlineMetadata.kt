@@ -375,7 +375,7 @@ class OnlineMetadata(
             val show = lookup(query.showOnly())
             if (show !is MetaResult.Found) return show to (show is MetaResult.NoMatch)
             val (episode, complete) = episodeFor(show.info, query, lang)
-            return MetaResult.Found(show.info.copy(episode = episode)) to complete
+            return MetaResult.Found(show.info.copy(episode = episode?.let { withoutForeignWords(it, query.guests) })) to complete
         }
         var blocked = false
         val order = when {
@@ -641,6 +641,18 @@ class OnlineMetadata(
                 aliases = found.names.filter { it.isNotBlank() }.distinct().take(ALIASES),
             ),
         )
+    }
+
+    /**
+     * [episode] with its name, overview and still hidden when the file names guests and none is in
+     * the provider's episode name: the provider's episode N is then another episode, and the show's
+     * words are all that is known (squashed compare, so a transliterated name still agrees).
+     */
+    private fun withoutForeignWords(episode: MetaEpisode, guests: List<String>): MetaEpisode {
+        if (guests.isEmpty()) return episode
+        val name = MetaMatch.squash(episode.name)
+        val named = guests.any { guest -> MetaMatch.squash(guest).let { it.length >= MIN_GUEST_LETTERS && it in name } }
+        return if (named) episode else episode.copy(name = "", overview = "", stillUrl = null)
     }
 
     /** The episode from the provider the show came from, and whether that answer is final. */
@@ -1845,6 +1857,7 @@ class OnlineMetadata(
 
         /** An episode number past this that a TMDB show lacks is tried as an anime numbered straight through. */
         private const val ABSOLUTE_FROM = 24
+        private const val MIN_GUEST_LETTERS = 3
 
         /** Episode guides kept for this run: a few shows opened by hand, a few hundred rows each. */
         private const val GUIDE_MEMORY_ENTRIES = 8
