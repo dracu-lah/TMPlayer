@@ -1610,6 +1610,11 @@ class PlayerControls(
         poke()
     }
 
+    /** A new frame is on the screen (a seek or a step while paused): the glass takes it in. */
+    fun onFrameShown() {
+        glass.frameShown()
+    }
+
     /** The window in front or put away: the glass copies the picture only while it can be seen. */
     fun setInForeground(front: Boolean) {
         if (front && shown) glass.start() else glass.stop()

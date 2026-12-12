@@ -31,14 +31,17 @@ import com.tmplayer.ui.theme.Frost
  * behind that fill, as the phone's frosted bar blurs the page under it.
  *
  * The video goes to a SurfaceView, whose pixels never pass through the views over it, so nothing
- * over it can blur it as it draws. Instead, while the controls are up, the picture is copied
- * ([PixelCopy]) at an eighth of its size every [EVERY_MS] into one small frame of the window (black
- * where the video is not), and each glass piece draws its own patch of that frame through a
- * [RenderEffect] blur of [Frost.Blur]. Scaled up eightfold and blurred, a copy a quarter second old
- * reads the same as a live one. The copies run only while the video plays (a pause takes one last
- * copy, so the glass matches the still frame) and stop the moment the controls go or the window is
- * put away. Below Android 12, where a blur is not allowed or its radius is 0, the glass is its fill
- * alone.
+ * over it can blur it as it draws: a [RenderEffect] only reaches what the window itself draws, and
+ * the platform's blur of what lies behind (a window's background blur) blurs a whole window, not a
+ * button. Instead, while the controls are up, the picture is copied ([PixelCopy]) at an eighth of
+ * its size into one small frame of the window (black where the video is not), and each glass piece
+ * draws its own patch of that frame through a [RenderEffect] blur of [Frost.Blur]. While the video
+ * plays the copies follow it at about the video's own pace: the next is asked for [FRAME_MS] after
+ * the last landed, one at a time, so a slow copy only spaces them out and never queues them (a copy
+ * a quarter second old lagged visibly behind a moving picture). Paused, a copy is taken when a new
+ * frame is shown ([frameShown]: a seek, a step), so the glass matches the still frame. The copies
+ * stop the moment the controls go or the window is put away. Below Android 12, where a blur is not
+ * allowed or its radius is 0, the glass is its fill alone.
  */
 internal class PlayerGlass(private val root: View, private val playing: () -> Boolean) {
 
@@ -49,6 +52,12 @@ internal class PlayerGlass(private val root: View, private val playing: () -> Bo
     private val layers = ArrayList<BlurBehind>()
     private val main = Handler(Looper.getMainLooper())
     private var running = false
+
+    /** A copy asked for and not landed yet: the next waits for it. */
+    private var pending = false
+
+    /** A copy was asked for while one was under way: another follows when it lands. */
+    private var again = false
 
     /** The window at 1/[SCALE], black where there is no video; null until the first copy lands. */
     internal var shot: Bitmap? = null
@@ -64,10 +73,21 @@ internal class PlayerGlass(private val root: View, private val playing: () -> Bo
     private val capture = object : Runnable {
         override fun run() {
             if (!running) return
-            copy()
-            // Paused: this copy is the still frame, and [playingChanged] starts the copies again.
-            if (playing()) main.postDelayed(this, EVERY_MS)
+            if (pending) {
+                again = true
+                return
+            }
+            // No surface to copy yet (or a copy that could not be asked for): try again a little later.
+            if (!copy() && playing()) main.postDelayed(this, RETRY_MS)
         }
+    }
+
+    /** A copy landed (or failed): while the video plays the next follows; paused, this was the still frame. */
+    private fun landed() {
+        pending = false
+        val more = again || playing()
+        again = false
+        if (running && more) main.postDelayed(capture, FRAME_MS)
     }
 
     /** Whether this device draws the blur at all: Android 12 and up, [Frost.allowed] and a radius. */
@@ -98,7 +118,7 @@ internal class PlayerGlass(private val root: View, private val playing: () -> Bo
         }
     }
 
-    /** The controls came up: copy the picture now and every [EVERY_MS] while they stay. */
+    /** The controls came up: copy the picture now and, while it plays, again after each copy lands. */
     fun start() {
         if (running || !enabled || hosts.isEmpty()) return
         running = true
@@ -108,12 +128,24 @@ internal class PlayerGlass(private val root: View, private val playing: () -> Bo
     /** The controls went, or the window was put away: no more copies. The last frame stays for the fade out. */
     fun stop() {
         running = false
+        pending = false
+        again = false
         main.removeCallbacks(capture)
     }
 
     /** The video started or stopped: copies again while it plays, one last copy when it stops. */
     fun playingChanged() {
         if (!running) return
+        main.removeCallbacks(capture)
+        main.post(capture)
+    }
+
+    /**
+     * A new frame is on the screen while the controls are up: after a seek or a step while paused,
+     * when no copies run. While playing the running copies already follow it.
+     */
+    fun frameShown() {
+        if (!running || playing()) return
         main.removeCallbacks(capture)
         main.post(capture)
     }
@@ -132,13 +164,14 @@ internal class PlayerGlass(private val root: View, private val playing: () -> Bo
         hosts.clear()
     }
 
-    private fun copy() {
-        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.S) return
-        val view = surface() ?: return
-        val holder = view.holder?.surface?.takeIf { it.isValid } ?: return
-        if (view.width <= 0 || view.height <= 0 || !view.isShown) return
+    /** Asks for one copy of the picture; false when there is nothing to copy now. */
+    private fun copy(): Boolean {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.S) return false
+        val view = surface() ?: return false
+        val holder = view.holder?.surface?.takeIf { it.isValid } ?: return false
+        if (view.width <= 0 || view.height <= 0 || !view.isShown) return false
         val window = root.rootView
-        if (window.width <= 0 || window.height <= 0) return
+        if (window.width <= 0 || window.height <= 0) return false
         val small = reuse(frame, view.width / SCALE, view.height / SCALE).also { frame = it }
         // Where the picture stands in the window, through every scale and move on the surface and
         // its parents (the zoom and the shapes scale it): the same window space the pieces place
@@ -153,17 +186,24 @@ internal class PlayerGlass(private val root: View, private val playing: () -> Bo
         val at = RectF(placed)
         try {
             PixelCopy.request(holder, small, { result ->
-                if (result != PixelCopy.SUCCESS || !running) return@request
-                val target = reuse(shot, window.width / SCALE, window.height / SCALE)
-                if (target !== shot) painter.setBitmap(target)
-                painter.drawColor(Color.BLACK)
-                painter.drawBitmap(small, null, at, FILTER)
-                shot = target
-                for (host in hosts) host.invalidate()
+                // Let go or stopped while the copy was under way: [stop] already cleared [pending].
+                if (!running) return@request
+                if (result == PixelCopy.SUCCESS) {
+                    val target = reuse(shot, window.width / SCALE, window.height / SCALE)
+                    if (target !== shot) painter.setBitmap(target)
+                    painter.drawColor(Color.BLACK)
+                    painter.drawBitmap(small, null, at, FILTER)
+                    shot = target
+                    for (host in hosts) host.invalidate()
+                }
+                landed()
             }, main)
         } catch (_: IllegalArgumentException) {
-            // A surface released between the check and the copy: the next tick tries again.
+            // A surface released between the check and the copy: the next try asks again.
+            return false
         }
+        pending = true
+        return true
     }
 
     private fun reuse(old: Bitmap?, width: Int, height: Int): Bitmap {
@@ -176,8 +216,14 @@ internal class PlayerGlass(private val root: View, private val playing: () -> Bo
         /** How much smaller than the screen the copy is. */
         const val SCALE = 8
 
-        /** How often the picture is copied while the controls are up. */
-        const val EVERY_MS = 250L
+        /**
+         * The rest between one copy landing and the next being asked for while the video plays:
+         * about 30 copies a second, a video's own pace, so the blur moves with the picture.
+         */
+        const val FRAME_MS = 33L
+
+        /** How soon a copy is tried again when there was no surface to copy. */
+        const val RETRY_MS = 250L
 
         val FILTER = Paint(Paint.FILTER_BITMAP_FLAG)
     }
