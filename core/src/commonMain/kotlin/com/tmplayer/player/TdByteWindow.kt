@@ -921,7 +921,8 @@ class TdByteWindow(private val td: TdlClient) {
      * Deletes the file ahead of a request from [offset] in Low storage mode.
      *
      * The window is dropped first, under the lock reads take, so nothing is read from a file that
-     * is going; updates about it are ignored until TDLib has been asked for the next one.
+     * is going; updates about it are ignored until TDLib has been asked for the next one. The
+     * running download is cancelled before the delete ([FreshDelete]).
      */
     private suspend fun deleteForLowStorage(offset: Long) {
         synchronized(this) {
@@ -931,7 +932,11 @@ class TdByteWindow(private val td: TdlClient) {
         }
         try {
             Logger.i(TAG, "Low storage: deleting file $fileId to restart at $offset")
-            val _ = runCatching { td.deleteFile(fileId) }
+            FreshDelete.run(
+                // A download the viewer asked to keep is not ours to cancel (tapped between plan and here).
+                cancel = { if (!OfflineDownloads.isDownloading(fileId)) td.cancelDownloadFile(fileId, onlyIfPending = false) },
+                delete = { td.deleteFile(fileId) },
+            )
         } finally {
             deleting = false
         }
