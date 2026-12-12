@@ -274,7 +274,7 @@ object MetaMatch {
      * again, a found answer stays. Bump it with every change to what [accepts] or the name parsing
      * lets through, and `MATCHER_VERSION` in `webapp/tmdb/match.ts` with it.
      */
-    const val VERSION = 1
+    const val VERSION = 2
 
     private val MARKS = Regex("""\p{M}+""")
     private val NOT_WORD = Regex("""[^\p{L}\p{N}]+""")
@@ -286,6 +286,22 @@ object MetaMatch {
         // Plain ASCII has no marks to strip: skips the platform normaliser and the regex pass.
         val plain = if (lower.all { it.code < 0x80 }) lower else stripCombiningMarks(lower).replace(MARKS, "")
         return plain.replace("&", " and ").replace(NOT_WORD, " ").trim().replace(ARTICLE, "")
+    }
+
+    /**
+     * [normalise] with the spaces gone too, so an apostrophe, a hyphen, dotted initials or a glued
+     * number ("Indias", "Spiderman", "KGF", "Stree2") read as the provider's spelling. U+02BC, the
+     * modifier apostrophe, is a letter to Unicode, so it goes here as well.
+     */
+    fun squash(title: String): String = normalise(title.replace("\u02BC", "")).replace(" ", "")
+
+    /**
+     * The same words once squashed. Short titles collide too easily ("Bat Man" and "Batman"), so
+     * it takes 7 letters and digits, or 6 when [yearAgrees].
+     */
+    fun sameSquashed(a: String, b: String, yearAgrees: Boolean): Boolean {
+        val x = squash(a)
+        return x.length >= (if (yearAgrees) 6 else 7) && x == squash(b)
     }
 
     /** Share of words the two titles have in common, 0 to 1. */
@@ -312,7 +328,7 @@ object MetaMatch {
         val laterSeason = show && wantedYear != null && year != null && wantedYear > year
         if (wantedYear != null && year != null && !yearAgrees && !laterSeason) return false
         return names.filter { it.isNotBlank() }.any { name ->
-            normalise(name) == target || (yearAgrees && overlap(wanted, name) >= 0.6)
+            normalise(name) == target || sameSquashed(wanted, name, yearAgrees) || (yearAgrees && overlap(wanted, name) >= 0.6)
         }
     }
 }
@@ -340,9 +356,10 @@ object MetaPick {
     fun score(query: MetaQuery, candidate: MetaCandidate): Int {
         val target = MetaMatch.normalise(query.title)
         var score = 0
-        if (candidate.names.any { it.isNotBlank() && MetaMatch.normalise(it) == target }) score += EXACT_WORDS
         val wanted = query.year
         val year = candidate.year
+        val yearAgrees = wanted != null && year != null && kotlin.math.abs(wanted - year) <= 1
+        if (candidate.names.any { it.isNotBlank() && (MetaMatch.normalise(it) == target || MetaMatch.sameSquashed(query.title, it, yearAgrees)) }) score += EXACT_WORDS
         if (wanted != null && year != null) {
             if (wanted == year) score += SAME_YEAR else if (kotlin.math.abs(wanted - year) <= 1) score += NEAR_YEAR
         }

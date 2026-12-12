@@ -237,6 +237,28 @@ class OnlineMetadataTest {
     }
 
     @Test
+    fun squashedWordsMatchAcrossApostrophesHyphensInitialsAndGluedNumbers() {
+        fun ok(a: String, b: String, year: Int? = null) = MetaMatch.accepts(a, year, listOf(b), year)
+        assertTrue(ok("Indias Got Latent", "India's Got Latent"))
+        assertTrue(ok("Indias Got Latent", "India\u2019s Got Latent"))
+        assertTrue(ok("Indias Got Latent", "India\u02BCs Got Latent"))
+        assertTrue(ok("The Queens Gambit", "The Queen's Gambit"))
+        assertTrue(ok("Spiderman No Way Home", "Spider-Man: No Way Home"))
+        assertTrue(ok("KGF Chapter 2", "K.G.F: Chapter 2"))
+        assertTrue(ok("Stree2", "Stree 2", 2024))
+        assertTrue(ok("dAmelie", "d'Amelie"))
+        assertFalse(ok("Indias Got Latent", "India's Got Talent"))
+        assertFalse(ok("A B", "AB"))
+        assertFalse(ok("Bat Man", "Batman"))
+        assertTrue("a year agreeing lowers the bar to 6", ok("Bat Man", "Batman", 1989))
+        assertFalse(ok("x".repeat(300), "y".repeat(300)))
+        assertFalse(ok("\uD83D\uDE00\uD83D\uDE00", "\uD83D\uDE00"))
+        val q = MetaQuery(title = "Indias Got Latent", kind = MetaKind.Show)
+        val c = MetaCandidate("1", listOf("India's Got Latent"), null, "", null, null)
+        assertEquals(16, MetaPick.score(q, c))
+    }
+
+    @Test
     fun matchingIsStrict() {
         assertTrue(MetaMatch.accepts("Big Buck Bunny", 2008, listOf("Big Buck Bunny"), 2008))
         assertTrue(MetaMatch.accepts("the office", null, listOf("The Office"), 2005))
