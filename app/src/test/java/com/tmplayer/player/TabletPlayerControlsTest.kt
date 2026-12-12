@@ -167,30 +167,29 @@ class TabletPlayerControlsTest {
 
     @Test
     @Config(sdk = [35], qualifiers = "w320dp-h693dp-port-night-xhdpi")
-    fun theLockIsOnTheRightEdgeWhateverTheRowsRoom() {
+    fun theLockIsInTheRowWhateverTheRowsRoom() {
         val s = open()
-        assertTrue(s.controls.lockOnEdge)
-        assertEquals(View.VISIBLE, s.root.findViewById<View>(R.id.control_lock_edge).visibility)
+        assertTrue(s.controls.lockOnRow)
+        assertEquals(View.VISIBLE, s.root.findViewById<View>(R.id.control_lock).visibility)
     }
 
     @Test
     @Config(sdk = [35], qualifiers = "w891dp-h411dp-land-night-xhdpi")
-    fun theLockIsOnTheRightEdgeAtItsCentreAndAFingerWide() {
+    fun theLockIsInTheBottomRowAndAFingerWide() {
         val s = open()
-        assertTrue(s.controls.lockOnEdge)
-        val lock = s.root.findViewById<View>(R.id.control_lock_edge)
-        val params = lock.layoutParams as android.widget.FrameLayout.LayoutParams
+        assertTrue(s.controls.lockOnRow)
+        val lock = s.root.findViewById<View>(R.id.control_lock)
+        assertEquals(R.id.controls_buttons, (lock.parent.parent as View).id)
         val density = lock.resources.displayMetrics.density
-        assertEquals(android.view.Gravity.RIGHT or android.view.Gravity.CENTER_VERTICAL, params.gravity)
-        assertTrue("48dp at least", params.width >= 48 * density && params.height >= 48 * density)
+        assertTrue("48dp at least", lock.layoutParams.width >= 48 * density && lock.layoutParams.height >= 48 * density)
     }
 
     @Test
     @Config(sdk = [35], qualifiers = "w891dp-h411dp-land-night-xhdpi")
-    fun theEdgeLockPressesTheLock() {
+    fun theRowLockPressesTheLock() {
         var locked = 0
         val s = open(onLock = { locked++ })
-        s.root.findViewById<View>(R.id.control_lock_edge).performClick()
+        s.root.findViewById<View>(R.id.control_lock).performClick()
         assertEquals(1, locked)
     }
 }
