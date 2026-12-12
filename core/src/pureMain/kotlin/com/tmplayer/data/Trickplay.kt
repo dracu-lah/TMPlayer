@@ -24,6 +24,14 @@ object Trickplay {
     const val PICTURES_SHOWN = true
 
     /**
+     * Seek thumbnails on Android (phone, tablet, television), off by user decision 2026-12-12: the
+     * scrub shows a small time bubble over the handle and no picture, no frame is decoded and no
+     * storyboard is fetched, whatever the Settings value says, and the Settings row is hidden. The
+     * code stays; true brings it all back. The desktop has its own [PICTURES_SHOWN].
+     */
+    const val ANDROID_PICTURES_SHOWN = false
+
+    /**
      * Devices with less memory than this get no thumbnails. A "1 GB" device reports a little under
      * a gigabyte to apps and a "1.5 GB" one a little under that, so the line sits between them.
      */

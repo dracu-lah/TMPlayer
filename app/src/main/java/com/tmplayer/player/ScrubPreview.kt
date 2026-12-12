@@ -105,8 +105,17 @@ internal class ScrubPreviewCard(
     private val density = parent.resources.displayMetrics.density
     private fun px(dp: Float) = (dp * density).toInt()
 
-    val widthPx = px(if (isTv) TV_WIDTH_DP else PHONE_WIDTH_DP)
-    val heightPx = widthPx * 9 / 16
+    private val boxWidthPx = px(if (isTv) TV_WIDTH_DP else PHONE_WIDTH_DP)
+    private val boxHeightPx = boxWidthPx * 9 / 16
+
+    /**
+     * True while the card is only a small time bubble over the handle, with no picture: whenever
+     * there is no source (seek pictures are off on Android, a scan on a television shows none).
+     */
+    private var bubble = false
+
+    val widthPx: Int get() = if (bubble) chip.measuredWidth else boxWidthPx
+    val heightPx: Int get() = if (bubble) chip.measuredHeight else boxHeightPx
     private val corner = (if (isTv) 12f else 10f) * density
 
     private val shimmer = ShimmerDrawable(corner)
@@ -207,7 +216,7 @@ internal class ScrubPreviewCard(
             },
         )
         addView(outline, fill())
-        parent.addView(this, FrameLayout.LayoutParams(widthPx, heightPx))
+        parent.addView(this, FrameLayout.LayoutParams(boxWidthPx, boxHeightPx))
     }
 
     init {
@@ -230,6 +239,9 @@ internal class ScrubPreviewCard(
 
     val isShown: Boolean get() = view.visibility == View.VISIBLE
 
+    /** True while only the time bubble is up. */
+    val isBubble: Boolean get() = bubble
+
     /**
      * Shows the card for [positionMs] and asks [source] for its picture; [live] says whether the
      * scrub is still on when an answer lands. A null [source] (no storyboard, no frames on this
@@ -239,6 +251,7 @@ internal class ScrubPreviewCard(
         wanted = positionMs
         chip.text = label
         fallbackTime.text = label
+        setBubble(source == null)
         view.visibility = View.VISIBLE
         val showing = face == Face.Frame || face == Face.Nearest
         when {
@@ -296,6 +309,42 @@ internal class ScrubPreviewCard(
         view.postDelayed(giveUp, ScrubPreviewRules.WAIT_MS)
     }
 
+    /**
+     * The bubble: the card's box, cover and hairline give way to the time chip alone, dark enough
+     * to read over any frame, sized to its text. A picture or the large time brings the box back.
+     */
+    private fun setBubble(on: Boolean) {
+        if (on == bubble && (!on || chip.measuredWidth > 0)) {
+            if (on) measureChip()
+            return
+        }
+        bubble = on
+        view.background = if (on) null else GradientDrawable().apply {
+            cornerRadius = corner
+            setColor(Color.BLACK)
+        }
+        view.clipToOutline = !on
+        outline.visibility = if (on) View.GONE else View.VISIBLE
+        (chip.layoutParams as FrameLayout.LayoutParams).bottomMargin = if (on) 0 else px(6f)
+        if (on) measureChip()
+        val lp = view.layoutParams
+        lp.width = if (on) chip.measuredWidth else boxWidthPx
+        lp.height = if (on) chip.measuredHeight else boxHeightPx
+        view.layoutParams = lp
+    }
+
+    /** The chip's size for the time it shows now, so the view and its placement follow the text. */
+    private fun measureChip() {
+        val unspecified = View.MeasureSpec.makeMeasureSpec(0, View.MeasureSpec.UNSPECIFIED)
+        chip.measure(unspecified, unspecified)
+        val lp = view.layoutParams
+        if (lp.width != chip.measuredWidth || lp.height != chip.measuredHeight) {
+            lp.width = chip.measuredWidth
+            lp.height = chip.measuredHeight
+            view.layoutParams = lp
+        }
+    }
+
     private fun toTimeOnly() {
         view.removeCallbacks(giveUp)
         shimmer.stop()
@@ -306,10 +355,10 @@ internal class ScrubPreviewCard(
         frame.visibility = View.GONE
         hint.visibility = View.GONE
         skeleton.visibility = View.GONE
-        cover.visibility = View.VISIBLE
-        fallbackTime.visibility = View.VISIBLE
-        // The time is already large in the middle.
-        chip.visibility = View.GONE
+        cover.visibility = if (bubble) View.GONE else View.VISIBLE
+        fallbackTime.visibility = if (bubble) View.GONE else View.VISIBLE
+        // The time is already large in the middle, unless the card is only the bubble.
+        chip.visibility = if (bubble) View.VISIBLE else View.GONE
     }
 
     /**

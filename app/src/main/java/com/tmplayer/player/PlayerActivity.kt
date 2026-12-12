@@ -9040,11 +9040,11 @@ class PlayerActivity : FragmentActivity(), TrackPickerHost {
      */
     private fun startTrickplay() {
         lifecycleScope.launch {
-            val on = Trickplay.PICTURES_SHOWN && runCatching { settings.trickplayNow() }.getOrDefault(true)
+            val on = Trickplay.ANDROID_PICTURES_SHOWN && runCatching { settings.trickplayNow() }.getOrDefault(true)
             controls?.previewsOff = !on
             if (!on) stopTrickplaySpans()
         }
-        if (!Trickplay.PICTURES_SHOWN || !PreviewFrames.decodes(on = true, tv = FormFactor.isTv(this), memoryAllows = DeviceQuirks.trickplayMemory(this))) {
+        if (!Trickplay.ANDROID_PICTURES_SHOWN || !PreviewFrames.decodes(on = true, tv = FormFactor.isTv(this), memoryAllows = DeviceQuirks.trickplayMemory(this))) {
             stopTrickplaySpans()
             return
         }
@@ -9136,7 +9136,7 @@ class PlayerActivity : FragmentActivity(), TrackPickerHost {
      * [TrickplayFrames], else asked before them. Its two small files are fetched at once.
      */
     private fun startStoryboard(fresh: MediaItem) {
-        if (!Trickplay.PICTURES_SHOWN) return
+        if (!Trickplay.ANDROID_PICTURES_SHOWN) return
         val board = fresh.storyboard ?: return
         if (storyboardFrames != null) return
         lifecycleScope.launch {
