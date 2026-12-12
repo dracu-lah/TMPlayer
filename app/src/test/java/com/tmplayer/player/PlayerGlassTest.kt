@@ -137,4 +137,19 @@ class PlayerGlassTest {
         // The sideways set, not the upright one: play 90dp at xhdpi.
         assertEquals(180, side)
     }
+
+    @Test
+    @Config(sdk = [35], qualifiers = "w891dp-h411dp-land-night-xhdpi")
+    fun `the glass let go stays safe through a pause, a show and a second release`() {
+        val (root, controls) = open(tv = false)
+        controls.release()
+        controls.onPlayingChanged()
+        controls.setInForeground(false)
+        controls.setInForeground(true)
+        controls.show()
+        controls.release()
+        shadowOf(Looper.getMainLooper()).idleFor(Duration.ofSeconds(1))
+        // The pieces keep their glass fill after the blur is let go.
+        assertTrue(root.findViewById<View>(R.id.center_play_pause).background != null)
+    }
 }

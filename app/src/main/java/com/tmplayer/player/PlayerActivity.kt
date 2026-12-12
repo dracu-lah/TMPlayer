@@ -12568,6 +12568,7 @@ class PlayerActivity : FragmentActivity(), TrackPickerHost {
         endBackgroundAudio()
         OnlineSubtitles.current?.translations?.setForeground(true)
         showVideoAgain()
+        controls?.setInForeground(true)
         PlaybackService.clearStopped(this)
         // It stopped out of sight for a reason that was not the viewer's ([stopUnseen]), and the
         // notification promised a tap would carry on: a failure is tried again, a pause plays.
@@ -12602,6 +12603,7 @@ class PlayerActivity : FragmentActivity(), TrackPickerHost {
         // The pause mark's timers never run in the background (WP-21), and a scan that was not let go
         // lands nowhere: nothing was sought, so there is nothing to save (WP-79).
         controls?.stopPauseDim()
+        controls?.setInForeground(false)
         cancelScan()
         // A key or a finger that was held when the window went away never reports its release.
         cancelHolds()
@@ -12641,6 +12643,7 @@ class PlayerActivity : FragmentActivity(), TrackPickerHost {
         cast?.release()
         cast = null
         controls?.thumbnails = null
+        controls?.release()
         trickplay?.release()
         trickplay = null
         storyboardFrames?.release()

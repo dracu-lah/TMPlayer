@@ -4,6 +4,7 @@ import android.graphics.Bitmap
 import android.graphics.Canvas
 import android.graphics.Color
 import android.graphics.ColorFilter
+import android.graphics.Matrix
 import android.graphics.Paint
 import android.graphics.Path
 import android.graphics.PixelFormat
@@ -34,15 +35,18 @@ import com.tmplayer.ui.theme.Frost
  * ([PixelCopy]) at an eighth of its size every [EVERY_MS] into one small frame of the window (black
  * where the video is not), and each glass piece draws its own patch of that frame through a
  * [RenderEffect] blur of [Frost.Blur]. Scaled up eightfold and blurred, a copy a quarter second old
- * reads the same as a live one; the copies stop the moment the controls go. Below Android 12, or
- * where a blur is not allowed, the glass is its fill alone.
+ * reads the same as a live one. The copies run only while the video plays (a pause takes one last
+ * copy, so the glass matches the still frame) and stop the moment the controls go or the window is
+ * put away. Below Android 12, where a blur is not allowed or its radius is 0, the glass is its fill
+ * alone.
  */
-internal class PlayerGlass(private val root: View) {
+internal class PlayerGlass(private val root: View, private val playing: () -> Boolean) {
 
     /** The video's surface, from the activity; null while there is none (a cast, an error). */
     var surface: () -> SurfaceView? = { null }
 
     private val hosts = ArrayList<View>()
+    private val layers = ArrayList<BlurBehind>()
     private val main = Handler(Looper.getMainLooper())
     private var running = false
 
@@ -51,16 +55,33 @@ internal class PlayerGlass(private val root: View) {
         private set
     private var frame: Bitmap? = null
 
+    // One canvas over [shot], pointed at a new bitmap only when the window's size changes.
+    private val painter = Canvas()
+    private val toWindow = Matrix()
+    private val placed = RectF()
+    private val origin = IntArray(2)
+
     private val capture = object : Runnable {
         override fun run() {
             if (!running) return
             copy()
-            main.postDelayed(this, EVERY_MS)
+            // Paused: this copy is the still frame, and [playingChanged] starts the copies again.
+            if (playing()) main.postDelayed(this, EVERY_MS)
         }
     }
 
-    /** Whether this device draws the blur at all: Android 12 and up, and [Frost.allowed]. */
-    private val enabled: Boolean get() = Build.VERSION.SDK_INT >= Build.VERSION_CODES.S && Frost.allowed
+    /** Whether this device draws the blur at all: Android 12 and up, [Frost.allowed] and a radius. */
+    private val enabled: Boolean
+        get() = Build.VERSION.SDK_INT >= Build.VERSION_CODES.S && Frost.allowed && Frost.Blur.value > 0f
+
+    init {
+        // The window gone (the activity destroyed): its bitmaps and render nodes go with it.
+        root.addOnAttachStateChangeListener(object : View.OnAttachStateChangeListener {
+            override fun onViewAttachedToWindow(v: View) = Unit
+
+            override fun onViewDetachedFromWindow(v: View) = release()
+        })
+    }
 
     /**
      * Puts a blur layer under each view's own glass background. [oval] views are round buttons; the
@@ -70,8 +91,10 @@ internal class PlayerGlass(private val root: View) {
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.S) return
         for (view in views) {
             val own = view.background ?: continue
-            view.background = LayerDrawable(arrayOf(BlurBehind(view, this, oval(view)), own))
+            val layer = BlurBehind(view, this, oval(view))
+            view.background = LayerDrawable(arrayOf(layer, own))
             hosts += view
+            layers += layer
         }
     }
 
@@ -82,10 +105,31 @@ internal class PlayerGlass(private val root: View) {
         main.post(capture)
     }
 
-    /** The controls went: no more copies. The last frame stays for the fade out. */
+    /** The controls went, or the window was put away: no more copies. The last frame stays for the fade out. */
     fun stop() {
         running = false
         main.removeCallbacks(capture)
+    }
+
+    /** The video started or stopped: copies again while it plays, one last copy when it stops. */
+    fun playingChanged() {
+        if (!running) return
+        main.removeCallbacks(capture)
+        main.post(capture)
+    }
+
+    /**
+     * For good: no more copies, the frames and each piece's render node let go. The pieces keep
+     * their fill, and their blur layer draws nothing from here on.
+     */
+    fun release() {
+        stop()
+        shot = null
+        frame = null
+        painter.setBitmap(null)
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) for (layer in layers) layer.discard()
+        layers.clear()
+        hosts.clear()
     }
 
     private fun copy() {
@@ -96,22 +140,24 @@ internal class PlayerGlass(private val root: View) {
         val window = root.rootView
         if (window.width <= 0 || window.height <= 0) return
         val small = reuse(frame, view.width / SCALE, view.height / SCALE).also { frame = it }
-        val at = IntArray(2)
-        view.getLocationInWindow(at)
-        val placed = RectF(
-            at[0].toFloat() / SCALE,
-            at[1].toFloat() / SCALE,
-            (at[0] + view.width * view.scaleX) / SCALE,
-            (at[1] + view.height * view.scaleY) / SCALE,
-        )
+        // Where the picture stands in the window, through every scale and move on the surface and
+        // its parents (the zoom and the shapes scale it): the same window space the pieces place
+        // their patches in with getLocationInWindow.
+        toWindow.reset()
+        view.transformMatrixToGlobal(toWindow)
+        window.getLocationOnScreen(origin)
+        toWindow.postTranslate(-origin[0].toFloat(), -origin[1].toFloat())
+        toWindow.postScale(1f / SCALE, 1f / SCALE)
+        placed.set(0f, 0f, view.width.toFloat(), view.height.toFloat())
+        toWindow.mapRect(placed)
+        val at = RectF(placed)
         try {
             PixelCopy.request(holder, small, { result ->
                 if (result != PixelCopy.SUCCESS || !running) return@request
                 val target = reuse(shot, window.width / SCALE, window.height / SCALE)
-                Canvas(target).apply {
-                    drawColor(Color.BLACK)
-                    drawBitmap(small, null, placed, FILTER)
-                }
+                if (target !== shot) painter.setBitmap(target)
+                painter.drawColor(Color.BLACK)
+                painter.drawBitmap(small, null, at, FILTER)
                 shot = target
                 for (host in hosts) host.invalidate()
             }, main)
@@ -151,11 +197,19 @@ private class BlurBehind(private val host: View, private val glass: PlayerGlass,
     private val at = IntArray(2)
     private var radius = -1f
 
+    /** Lets the render node and the frame it recorded go ([PlayerGlass.release]). */
+    fun discard() {
+        node?.discardDisplayList()
+        node = null
+    }
+
     override fun draw(canvas: Canvas) {
         val shot = glass.shot ?: return
         val b = bounds
         if (!canvas.isHardwareAccelerated || b.isEmpty) return
         val blur = Frost.Blur.value * host.resources.displayMetrics.density
+        // No radius (Blur at 0): the fill alone, as below Android 12.
+        if (blur <= 0f) return
         // The patch reaches a blur's width past the piece, so its edge blurs the picture beside it.
         val reach = blur.toInt()
         val width = b.width() + 2 * reach

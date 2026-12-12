@@ -191,7 +191,7 @@ class PlayerControls(
     private val buttons: View = root.findViewById(R.id.controls_buttons)
 
     /** The blur behind the glass pieces, on Android 12 and up ([PlayerGlass]). */
-    private val glass = PlayerGlass(root)
+    private val glass = PlayerGlass(root) { player()?.isPlaying == true }
 
     /** The video's surface, which the glass blurs; the activity sets it. */
     var videoSurface: () -> SurfaceView?
@@ -1606,7 +1606,18 @@ class PlayerControls(
      */
     fun onPlayingChanged() {
         renderPlayPause(animate = true)
+        glass.playingChanged()
         poke()
+    }
+
+    /** The window in front or put away: the glass copies the picture only while it can be seen. */
+    fun setInForeground(front: Boolean) {
+        if (front && shown) glass.start() else glass.stop()
+    }
+
+    /** The player is closing: the glass lets its frames go. */
+    fun release() {
+        glass.release()
     }
 
     /**
