@@ -933,7 +933,8 @@ class TdByteWindow(private val td: TdlClient) {
         try {
             Logger.i(TAG, "Low storage: deleting file $fileId to restart at $offset")
             FreshDelete.run(
-                cancel = { td.cancelDownloadFile(fileId, onlyIfPending = false) },
+                // A download the viewer asked to keep is not ours to cancel (tapped between plan and here).
+                cancel = { if (!OfflineDownloads.isDownloading(fileId)) td.cancelDownloadFile(fileId, onlyIfPending = false) },
                 delete = { td.deleteFile(fileId) },
             )
         } finally {
