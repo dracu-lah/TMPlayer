@@ -1,6 +1,7 @@
 package com.tmplayer.data
 
 
+import com.tmplayer.online.MetaMatch
 import com.tmplayer.platform.appendCodePointValue
 import com.tmplayer.platform.charCountOf
 import com.tmplayer.platform.codePointAtIndex
@@ -119,16 +120,36 @@ object MediaName {
      */
     fun parse(fileName: String, caption: String?, maxYear: Int = thisYear() + 1): ParsedName {
         val fromName = parse(fileName, maxYear)
-        if (fromName.isEpisode) return fromName
         val line = caption?.lineSequence()?.map { it.trim() }?.firstOrNull { it.isNotEmpty() }
             ?: return fromName
         val fromCaption = read(bounded(line), maxYear).parsed
-        if (!fromCaption.isEpisode) return titledByCaption(fromName, fromCaption)
+        if (fromName.isEpisode) return borrowed(fromName, fromCaption)
+        if (!fromCaption.isEpisode) return borrowed(titledByCaption(fromName, fromCaption), fromCaption)
         val nameTitle = fromName.title.takeIf { fileName.isNotBlank() }.orEmpty()
         return fromCaption.copy(
             title = fromCaption.title.ifEmpty { nameTitle },
             year = fromCaption.year ?: fromName.year,
         )
+    }
+
+    /**
+     * [name] with the caption's year when it has none, and the caption's season when it has an
+     * episode and no season, provided the caption's first line reads to the same title (squashed, or
+     * the name's title is the head of the caption's) and, for a season, to the same episode:
+     * "Jawan.mkv" under "Jawan (2023) Hindi" is 2023, "Indias Got Latent Episode 9.mp4" under
+     * "Indias.Got.Latent.S02E09" is S02E09. Another show's caption, or another episode's, lends nothing.
+     */
+    private fun borrowed(name: ParsedName, caption: ParsedName): ParsedName {
+        if (!sameTitle(name.title, caption.title)) return name
+        val year = name.year ?: caption.year
+        val season = if (name.episode != null && name.season == null && caption.episode == name.episode) caption.season else name.season
+        return if (year == name.year && season == name.season) name else name.copy(year = year, season = season)
+    }
+
+    private fun sameTitle(name: String, caption: String): Boolean {
+        val a = MetaMatch.squash(name)
+        val b = MetaMatch.squash(caption)
+        return a.length >= MIN_SAME_TITLE && (a == b || b.startsWith(a))
     }
 
     /**
@@ -708,6 +729,7 @@ object MediaName {
         val end = if (text[MAX_NAME_CHARS - 1].isHighSurrogate()) MAX_NAME_CHARS - 1 else MAX_NAME_CHARS
         return text.substring(0, end)
     }
+    private const val MIN_SAME_TITLE = 4
     private const val MAX_RANGE_STEPS = 60
     private const val RANGE_WINDOW = 40
     private const val MAX_EPISODE = 999

@@ -480,6 +480,33 @@ class MediaNameTest {
     }
 
     @Test
+    fun `a caption of the same title lends its year`() {
+        assertEquals(2023, parse("Jawan.mkv", "Jawan (2023) Hindi").year)
+        assertEquals(null, parse("Jawan.mkv", "Pathaan (2023) Hindi").year)
+        assertEquals(2019, parse("Jawan (2019).mkv", "Jawan (2023) Hindi").year)
+    }
+
+    @Test
+    fun `a caption of the same show and episode lends its season`() {
+        val parsed = parse("Indias Got Latent Episode 9.mp4", "Indias.Got.Latent.S02E09.1080p")
+        assertEquals(2, parsed.season)
+        assertEquals(9, parsed.episode)
+        assertEquals("a spelling with an apostrophe", 2, parse("Indias Got Latent Episode 9.mp4", "India's Got Latent S02E09").season)
+        assertEquals("another show", null, parse("Indias Got Latent Episode 9.mp4", "Other.Show.S02E09").season)
+        assertEquals("another episode", null, parse("Indias Got Latent Episode 9.mp4", "Indias.Got.Latent.S02E10").season)
+    }
+
+    @Test
+    fun `a caption read as garbage lends nothing and does not crash`() {
+        val dots = ".".repeat(5000)
+        for (caption in listOf(dots, "\uD83D\uDE00\uD83D\uDE00", "\u05E9\u05DC\u05D5\u05DD S02E09", "Indias.Got.Latent.S99E9999", "S99E9999")) {
+            val parsed = parse("Indias Got Latent Episode 9.mp4", caption)
+            assertEquals(9, parsed.episode)
+            assertEquals(null, parsed.season)
+        }
+    }
+
+    @Test
     fun `a caption with no episode changes nothing`() {
         val plain = parse("City.Archive.1999.1080p.mkv")
         assertEquals(plain, parse("City.Archive.1999.1080p.mkv", "Watch in HD, link in bio"))
