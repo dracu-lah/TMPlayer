@@ -84,6 +84,13 @@ class PlayerControlsShotsRenderTest {
         controls.show()
         repeat(10) { shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(100)) }
         root.findViewById<View>(R.id.player_controls).alpha = 1f
+        // The bottom block: the top of the times line to the bottom of the button row, in dp.
+        val times = root.findViewById<View>(R.id.controls_times)
+        val rowView = root.findViewById<View>(R.id.controls_buttons).parent.parent as View
+        val topAt = IntArray(2).also { (if (tv) root.findViewById<View>(R.id.controls_timebar) else times).getLocationInWindow(it) }
+        val bottomAt = IntArray(2).also { rowView.getLocationInWindow(it) }
+        val dp = (bottomAt[1] + rowView.height - topAt[1]) / root.resources.displayMetrics.density
+        File("../build/device-test/review").absoluteFile.apply { mkdirs() }.resolve(name.removeSuffix(".png") + "-bottom-dp.txt").writeText("$dp")
         val bitmap = Bitmap.createBitmap(root.width, root.height, Bitmap.Config.ARGB_8888)
         activity.window.decorView.draw(Canvas(bitmap))
         val dirs = listOfNotNull(

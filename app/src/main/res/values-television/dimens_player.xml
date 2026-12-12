@@ -29,6 +29,10 @@
     <dimen name="player_timebar_height">10dp</dimen>
     <!-- Space over the scrub bar. A phone's 48dp touch strip already carries its own air. -->
     <dimen name="player_timebar_gap">10dp</dimen>
+    <dimen name="player_timebar_gap_bottom">0dp</dimen>
+    <dimen name="player_row_gap">2dp</dimen>
+    <dimen name="player_row_pad_v">4dp</dimen>
+    <dimen name="player_button_inset">0dp</dimen>
     <!--
       The television's cluster carries the title and its second line over the bar, so the bottom
       scrim reaches higher than the phone's; the top one only has the clock to hold.

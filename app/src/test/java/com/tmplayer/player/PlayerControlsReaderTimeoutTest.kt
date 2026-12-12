@@ -137,12 +137,12 @@ class PlayerControlsReaderTimeoutTest {
 
     @Test
     @Config(sdk = [35], qualifiers = "w360dp-h740dp-port-night-xhdpi")
-    fun `the total is 48 dp tall at the system font and at twice it`() {
+    fun `the total is at least 32 dp tall at the system font and at twice it`() {
         for (scale in listOf(1f, 2f)) {
             val shown = open(touchExploration = false, fontScale = scale)
             val total = shown.root.findViewById<TextView>(R.id.times_duration)
             val dp = shown.root.resources.displayMetrics.density
-            assertTrue("total is ${total.height} px at $scale", total.height >= (48 * dp).toInt())
+            assertTrue("total is ${total.height} px at $scale", total.height >= (32 * dp).toInt())
         }
     }
 

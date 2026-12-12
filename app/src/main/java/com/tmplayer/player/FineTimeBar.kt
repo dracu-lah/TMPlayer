@@ -362,7 +362,7 @@ class FineTimeBar @JvmOverloads constructor(
 private const val GAP_DP = 6f
 private const val HANDLE_DP = 4f
 private const val HANDLE_PRESSED_DP = 2f
-private const val HANDLE_HEIGHT_DP = 44f
+private const val HANDLE_HEIGHT_DP = 32f
 private const val INNER_DP = 2f
 private const val DOT_DP = 4f
 private const val MARK_DP = 2f

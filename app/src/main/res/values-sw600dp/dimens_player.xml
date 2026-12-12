@@ -14,5 +14,7 @@
     <dimen name="player_seek_size">56dp</dimen>
     <dimen name="player_row_button">56dp</dimen>
     <dimen name="player_timebar_touch">56dp</dimen>
+    <dimen name="player_timebar_gap">-24dp</dimen>
+    <dimen name="player_timebar_gap_bottom">-20dp</dimen>
     <dimen name="player_times_size">15sp</dimen>
 </resources>

@@ -468,8 +468,9 @@
             android:layoutDirection="ltr"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:layout_marginTop="8dp"
+            android:layout_marginTop="4dp"
             android:orientation="horizontal"
+            android:translationZ="1dp"
             android:visibility="gone">
 
             <TextView
@@ -488,7 +489,7 @@
                 android:background="?android:attr/selectableItemBackground"
                 android:contentDescription="Show the time remaining"
                 android:minWidth="48dp"
-                android:minHeight="48dp"
+                android:minHeight="32dp"
                 android:gravity="center_vertical|end"
                 android:paddingStart="8dp"
                 android:textColor="#B8FFFFFF"
@@ -501,6 +502,7 @@
             android:layout_width="match_parent"
             android:layout_height="@dimen/player_timebar_touch"
             android:layout_marginTop="@dimen/player_timebar_gap"
+            android:layout_marginBottom="@dimen/player_timebar_gap_bottom"
             android:background="@drawable/bg_timebar_focus"
             android:focusable="true"
             android:nextFocusDown="@+id/control_play_pause"
@@ -518,7 +520,7 @@
             android:layout_width="match_parent"
             android:layoutDirection="ltr"
             android:layout_height="wrap_content"
-            android:layout_marginTop="2dp"
+            android:layout_marginTop="@dimen/player_row_gap"
             android:gravity="center_vertical"
             android:orientation="horizontal">
 
@@ -545,9 +547,9 @@
                     android:gravity="center_vertical"
                     android:orientation="horizontal"
                     android:paddingStart="0dp"
-                    android:paddingTop="4dp"
+                    android:paddingTop="@dimen/player_row_pad_v"
                     android:paddingEnd="4dp"
-                    android:paddingBottom="4dp">
+                    android:paddingBottom="@dimen/player_row_pad_v">
 
                     <!-- One slot per labelled button: the round button, and under it its word, shown for the first
                          sessions only (PlayerControls.setLabelsShown). The slot is what the row shows and hides. -->
