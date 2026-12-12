@@ -86,19 +86,38 @@ fun Modifier.frosted(fill: Color, shape: Shape): Modifier {
     val backdrop = LocalBackdrop.current ?: return clip(shape).background(fill)
     val blur = rememberGraphicsLayer()
     val radius = with(LocalDensity.current) { Frost.Blur.toPx() }
-    val at = remember { arrayOf(Offset.Zero) }
+    val glass = remember { Glass() }
     return this
-        .onGloballyPositioned { at[0] = it.positionInRoot() }
+        .onGloballyPositioned { glass.at = it.positionInRoot() }
         .clip(shape)
         .drawBehind {
             // Read, so the surface redraws with every frame of the page under it.
-            backdrop.frame
-            blur.renderEffect = BlurEffect(radius, radius, TileMode.Clamp)
-            blur.record {
-                val shift = backdrop.origin - at[0]
-                translate(shift.x, shift.y) { drawLayer(backdrop.layer) }
+            val frame = backdrop.frame
+            val shift = backdrop.origin - glass.at
+            // The blur is recorded again only when the page under it, or this surface's place on
+            // it, has moved: a press or a ripple on the surface redraws it over the same glass.
+            if (glass.stale(frame, shift, radius)) {
+                blur.renderEffect = BlurEffect(radius, radius, TileMode.Clamp)
+                blur.record { translate(shift.x, shift.y) { drawLayer(backdrop.layer) } }
             }
             drawLayer(blur)
             drawRect(fill.copy(alpha = fill.alpha * Frost.FILL_ALPHA))
         }
+}
+
+/** Where a frosted surface stands, and what its blur was last recorded from. */
+internal class Glass {
+    var at = Offset.Zero
+    private var frame = -1
+    private var shift = Offset.Unspecified
+    private var radius = -1f
+
+    /** True, and remembered, when the page's [frame], the [shift] onto it or the [radius] changed. */
+    fun stale(frame: Int, shift: Offset, radius: Float): Boolean {
+        if (frame == this.frame && shift == this.shift && radius == this.radius) return false
+        this.frame = frame
+        this.shift = shift
+        this.radius = radius
+        return true
+    }
 }
