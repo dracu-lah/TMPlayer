@@ -182,6 +182,8 @@ internal fun FeaturedCarousel(
             progress.animateTo(1f, tween((Motion.HeroAdvanceMs * left).toInt(), easing = LinearEasing))
             pager.animateScrollToPage((settled + 1) % count, animationSpec = turn)
         }
+        // The page up's dot fills with its time; whole while a finger holds the carousel or it is not running.
+        val dotProgress: (() -> Float)? = if (auto && !paused) ({ progress.value }) else null
         Box(
             Modifier
                 .fillMaxSize()
@@ -233,6 +235,7 @@ internal fun FeaturedCarousel(
                 CarouselDots(
                     count = count,
                     current = pager.currentPage,
+                    progress = dotProgress,
                     modifier = Modifier
                         .align(Alignment.BottomEnd)
                         .padding(end = end, bottom = WIDE_FOOT + (HERO_PILL_HEIGHT - DOTS_ROOM) / 2),
@@ -248,7 +251,7 @@ internal fun FeaturedCarousel(
                         FeaturedControls(pick, watch, chatTitle, onPlay, onDetails)
                     }
                     // Which page is up, under Play: a swipe turns the pages, so the dots are a mark only.
-                    CarouselDots(count = count, current = pager.currentPage)
+                    CarouselDots(count = count, current = pager.currentPage, progress = dotProgress)
                 }
             }
         }

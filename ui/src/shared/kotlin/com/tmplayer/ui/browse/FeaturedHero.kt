@@ -297,7 +297,7 @@ private fun Dot(on: Boolean, label: String, onClick: (() -> Unit)?, focusable: B
 internal fun dotFill(progress: Float, moving: Boolean): Float =
     if (!moving || progress.isNaN()) 1f else progress.coerceIn(0f, 1f)
 
-internal const val DOT_FILL_TAG = "carouselDotFill"
+const val DOT_FILL_TAG = "carouselDotFill"
 
 private fun Modifier.fillAmount(fraction: () -> Float): Modifier = layout { measurable, constraints ->
     val w = (constraints.maxWidth * fraction()).roundToInt()

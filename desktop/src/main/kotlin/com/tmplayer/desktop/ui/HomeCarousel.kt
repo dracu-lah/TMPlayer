@@ -367,6 +367,7 @@ internal fun FeaturedCarousel(
             CarouselDots(
                 count = count,
                 current = pager.currentPage,
+                progress = if (auto && !paused) ({ progress.value }) else null,
                 onPick = { page -> go(page) },
                 modifier = Modifier
                     .align(Alignment.BottomEnd)
