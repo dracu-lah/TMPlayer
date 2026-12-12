@@ -208,11 +208,15 @@ class HomeAutoFillTest {
         val langs = MetaRules.logoLanguages("ml-IN")
         assertEquals(listOf("ml", "en", "null"), langs.take(3))
         assertEquals(langs.size, langs.distinct().size)
-        assertTrue("hi" in langs && "te" in langs)
+        assertEquals(listOf("ml", "en", "null", "ta"), MetaRules.logoLanguages("ml-IN", "ml"))
         // The TMDB helper (webapp/tmdb/handler.ts LANGUAGES) takes 1 to 8 codes of 2 to 3 letters or "null".
         val helper = Regex("^([a-z]{2,3}|null)(,([a-z]{2,3}|null)){0,7}$")
         for (ui in listOf("en", "ml-IN", "hi", "de", "", "pt-BR", "zh-CN")) {
             assertTrue(ui, helper.matches(MetaRules.logoLanguages(ui).joinToString(",")))
+            for (original in listOf("ml", "ta", "ko", "xx", "", "zz-ZZ", "english")) {
+                val asked = MetaRules.logoLanguages(ui, original)
+                assertTrue("$ui $original $asked", asked.size <= MetaRules.LOGO_LANGUAGES && asked.size == asked.distinct().size)
+            }
         }
     }
 

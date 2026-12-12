@@ -186,9 +186,9 @@ class TmdbApi(
             candidate to posters
         }
 
-    /** A film's or show's title logos in [imageLanguages] (ISO 639-1, `null` for none), for [MetaRules.logo]. */
+    /** A film's or show's title logos in [imageLanguages] (ISO 639-1, `null` for none; none listed asks for every language), for [MetaRules.logo]. */
     suspend fun logos(key: String, film: Boolean, id: String, imageLanguages: List<String>): MetaReply<List<MetaPoster>> =
-        get(key, if (film) "movie/$id/images" else "tv/$id/images", "include_image_language=${imageLanguages.joinToString(",")}") { json ->
+        get(key, if (film) "movie/$id/images" else "tv/$id/images", if (imageLanguages.isEmpty()) "" else "include_image_language=${imageLanguages.joinToString(",")}") { json ->
             objects(json.optJSONArray("logos")).mapNotNull { p ->
                 val path = p.optString("file_path").takeIf { it.startsWith("/") } ?: return@mapNotNull null
                 val width = p.optInt("width")

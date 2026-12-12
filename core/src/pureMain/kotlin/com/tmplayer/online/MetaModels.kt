@@ -202,6 +202,8 @@ data class MetaInfo(
      * year to agree with.
      */
     val linked: Boolean = false,
+    /** TMDB's `original_language` of the title (ISO 639-1), for the logo languages to ask; empty when unknown or from another provider. */
+    val originalLanguage: String = "",
 ) {
     /** The best picture for a 16:9 tile: the episode's own still, the show's backdrop, its poster. */
     val wideUrl: String? get() = episode?.stillUrl ?: backdropUrl
@@ -218,6 +220,7 @@ data class MetaInfo(
         .put("language", language)
         .apply { if (aliases.isNotEmpty()) put("aliases", com.tmplayer.json.JSONArray(aliases)) }
         .apply { if (linked) put("linked", true) }
+        .apply { if (originalLanguage.isNotEmpty()) put("original", originalLanguage) }
         .apply {
             episode?.let {
                 put(
@@ -241,6 +244,7 @@ data class MetaInfo(
                 backdropUrl = json.optString("backdrop").ifBlank { null },
                 language = json.optString("language", "en"),
                 linked = json.optBoolean("linked", false),
+                originalLanguage = json.optString("original").lowercase().takeIf { it.length in 2..3 && it.all { c -> c in 'a'..'z' } }.orEmpty(),
                 aliases = json.optJSONArray("aliases")?.let { list -> (0 until minOf(list.length(), 16)).map { list.optString(it) }.filter { it.isNotBlank() } }.orEmpty(),
                 episode = json.optJSONObject("episode")?.let {
                     MetaEpisode(

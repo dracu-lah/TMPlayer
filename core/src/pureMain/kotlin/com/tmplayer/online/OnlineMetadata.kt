@@ -577,6 +577,7 @@ class OnlineMetadata(
         backdropUrl = candidate.backdropUrl,
         language = overviewLang,
         linked = linked,
+        originalLanguage = candidate.originalLanguage.lowercase(),
     )
 
     private sealed interface SearchOutcome {
@@ -1806,8 +1807,11 @@ class OnlineMetadata(
             if (!tmdbUsable(s)) return@withLock null
             val apiKey = activeKey(s)
             val ui = lang.substringBefore('-').lowercase()
-            val languages = MetaRules.logoLanguages(ui)
-            val reply = retrying { tmdb.logos(apiKey, info.kind == MetaKind.Film, info.id, languages) }
+            val film = info.kind == MetaKind.Film
+            var reply = retrying { tmdb.logos(apiKey, film, info.id, MetaRules.logoLanguages(ui, info.originalLanguage)) }
+            // No logo in any of the five languages: one more call without the filter, for the title
+            // whose only logo is in a language nobody guessed (a Korean one on a Malayalam show).
+            if (reply is MetaReply.Ok && reply.value.isEmpty()) reply = retrying { tmdb.logos(apiKey, film, info.id, emptyList()) }
             val answer = when (trouble(MetaProvider.Tmdb, reply, apiKey)) {
                 null -> LogoAnswer(MetaRules.logo((reply as MetaReply.Ok).value, ui)?.let { tmdb.logoUrl(it) })
                 Outcome.Nothing -> LogoAnswer(null)

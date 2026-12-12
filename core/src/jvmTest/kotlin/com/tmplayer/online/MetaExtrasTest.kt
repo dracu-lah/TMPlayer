@@ -379,4 +379,62 @@ class MetaExtrasTest {
         assertNull(online.matched(longer, name, film))
         assertEquals(1, http.requests.size)
     }
+
+    private fun logoJson(path: String, lang: String?) =
+        """{"file_path":"$path","iso_639_1":${if (lang == null) "null" else "\"$lang\""},"width":500,"height":200,"aspect_ratio":2.5,"vote_average":5.0,"vote_count":3}"""
+
+    @Test
+    fun theLogoRequestNamesAtMostFiveLanguagesAndABoumaMalayalamLogoIsFound() = runBlocking {
+        val bouma = MetaInfo(MetaProvider.Tmdb, "1733518", MetaKind.Show, "Bouma", 2025, originalLanguage = "ml")
+        http.on("tv/1733518/images") { """{"logos":[${logoJson("/ml.png", "ml")}]}""" }
+        assertEquals("https://image.tmdb.org/t/p/w500/ml.png", metadata().logo(bouma))
+        val asked = http.requests.single().url.substringAfter("include_image_language=").substringBefore("&").split(",")
+        assertEquals(listOf("en", "null", "ml", "ta"), asked)
+        assertEquals(1, http.requests.size)
+    }
+
+    @Test
+    fun aTitleWithNoLogoInTheFiveLanguagesIsAskedOnceMoreWithoutTheFilter() = runBlocking {
+        val show = MetaInfo(MetaProvider.Tmdb, "9", MetaKind.Show, "Seoul Nights", 2024, originalLanguage = "ml")
+        http.on("tv/9/images") { """{"logos":[]}""" }
+        assertNull(metadata().logo(show))
+        assertEquals(2, http.requests.size)
+        assertTrue(http.requests[0].url.contains("include_image_language="))
+        assertTrue(http.requests[1].url, !http.requests[1].url.contains("include_image_language"))
+    }
+
+    @Test
+    fun aKoreanOnlyLogoIsFoundByTheUnfilteredCall() = runBlocking {
+        val show = MetaInfo(MetaProvider.Tmdb, "10", MetaKind.Show, "Seoul Nights", 2024, originalLanguage = "ml")
+        val ko = """{"logos":[${logoJson("/ko.png", "ko")}]}"""
+        val local = object : HttpTransport {
+            val urls = mutableListOf<String>()
+            override suspend fun send(request: HttpRequest): HttpResponse {
+                urls += request.url
+                val body = if ("include_image_language" in request.url) """{"logos":[]}""" else ko
+                return HttpResponse(200, body = body.toByteArray())
+            }
+        }
+        val online = OnlineMetadata(
+            buildKey = "build-key",
+            store = MetadataStore(File(dir, "m2.properties")).also { s -> s.update { it.copy(enabled = true) } },
+            cache = MetadataCache(File(dir, "cache2"), now = { clock }),
+            appVersion = "test",
+            http = local,
+            now = { clock },
+            sleep = { clock += it },
+            language = { "en" },
+            metaProxy = "",
+        )
+        assertEquals("https://image.tmdb.org/t/p/w500/ko.png", online.logo(show))
+        assertEquals(2, local.urls.size)
+    }
+
+    @Test
+    fun theLogoLanguageListSurvivesGarbageOriginals() {
+        for (original in listOf(null, "", " ", "x", "ml-IN", "MALAYALAM", "\u0000", "null", "en", "zh-CN")) {
+            val asked = MetaRules.logoLanguages("ml-IN", original)
+            assertTrue("$original $asked", asked.size <= 5 && asked.size == asked.distinct().size && asked.all { Regex("^([a-z]{2,3}|null)$").matches(it) })
+        }
+    }
 }

@@ -1345,6 +1345,7 @@ class GarbageInputTest {
                     tmdb.tv("k", "1", "en")
                     tmdb.localized("k", true, "1", "en", listOf("en", "null"))
                     tmdb.logos("k", false, "1", listOf("en"))
+                    tmdb.logos("k", true, "1", emptyList())
                     tmdb.episode("k", "1", 1, 1, "en")
                     tmdb.season("k", "1", 1, "en")
                     tmdb.extras("k", true, "1", "en", "GB")
