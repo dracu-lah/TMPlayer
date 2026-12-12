@@ -6550,6 +6550,7 @@ class PlayerActivity : FragmentActivity(), TrackPickerHost {
             stallMarkMs = seekStartedAt
             arrival.seeked(seekStartedAt)
             noteSeek(oldPosition.positionMs, newPosition.positionMs)
+            controls?.refreshProgress()
         }
 
         override fun onPlayerError(error: PlaybackException) {

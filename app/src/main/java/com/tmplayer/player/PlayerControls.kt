@@ -1713,6 +1713,11 @@ class PlayerControls(
         if (ViewCompat.getStateDescription(centerPlay) != state) ViewCompat.setStateDescription(centerPlay, state)
     }
 
+    /** The bar and the time at once after a seek from anywhere (a double tap, a key), not on the next tick. */
+    fun refreshProgress() {
+        if (visible) renderProgress()
+    }
+
     private fun renderProgress() {
         val exo = player() ?: return
         val duration = exo.duration.takeIf { it > 0 } ?: 0L
