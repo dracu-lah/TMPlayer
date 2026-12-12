@@ -8,7 +8,8 @@ object EpisodeLabel {
     private const val MAX_SPAN = 100
 
     /** [last] is [ParsedName.lastEpisode]: null, not above [episode], or a huge span all read as the one episode. */
-    fun of(s: Messages, season: Int, episode: Int, last: Int?): String =
+    fun of(s: Messages, season: Int, episode: Int, last: Int?, half: String = ""): String =
+        // A range holds whole episodes, so the half letter of a split one ("E6b") has no place after it.
         if (last != null && last > episode && last - episode <= MAX_SPAN) s.seriesEpisodeRange(season, episode, last)
-        else s.seriesEpisodeShort(season, episode)
+        else s.seriesEpisodeShort(season, episode) + half
 }

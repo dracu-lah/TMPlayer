@@ -5,9 +5,11 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import com.tmplayer.data.EpisodeLabel
 import com.tmplayer.data.MediaItem
 import com.tmplayer.data.Series
 import com.tmplayer.data.SeriesEpisode
+import com.tmplayer.data.SeriesShelf
 import com.tmplayer.data.ShowMarks
 import com.tmplayer.ui.components.isTouch
 import com.tmplayer.ui.i18n.LocalStrings
@@ -63,7 +65,7 @@ fun EpisodeMarksMenu(
         onMore?.let { more -> add(MenuLine(s.commonMoreOptions, TmIcons.Info, null) { onDismiss(); more() }) }
     }
     MenuCard(
-        title = s.seriesEpisodeShort(episode.season, episode.episode) + episode.partLetter,
+        title = EpisodeLabel.of(s, episode.season, episode.episode, SeriesShelf.episodeOf(episode.item).lastEpisode, episode.partLetter),
         subtitle = series.title,
         lines = lines,
         empty = null,

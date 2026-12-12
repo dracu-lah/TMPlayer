@@ -405,7 +405,7 @@ export function ContinueCard(props: { item: VideoItem; left?: Left }) {
         onCleanup(() => live && setWide(null))
     })
     // An episode is a card for its show (HX109): the show's name, and "S2 E4" first on the facts line.
-    const words = () => continueWords(props.item.name, t('series.episode_short', { season: 0, episode: 0 }))
+    const words = () => continueWords(props.item.name, t('series.episode_short', { season: 0, episode: 0 }), t('series.episode_range', { season: 0, first: 0, last: 0 }))
     const facts = () => [words().line, props.item.chat, size(props.item.size)].filter(Boolean).join(dot)
     return (
         <A class="card continue-card" {...cardLink(props.item, true, false, form() !== 'tv', undefined, props.item.name.includes(dot) ? null : props.item.name)}>

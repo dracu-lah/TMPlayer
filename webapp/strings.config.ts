@@ -1028,6 +1028,7 @@ export const PAGE_STRINGS = [
     'detail.not_in_chat',
     'detail.not_in_chat_hint',
     'series.episode',
+    'series.episode_range',
     'series.episode_short',
     'series.gap_not_in_chat',
     'series.gap_spoken_missing',
