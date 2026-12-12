@@ -7,6 +7,9 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme as M3
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.ReadOnlyComposable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -21,9 +24,10 @@ import androidx.compose.ui.unit.dp
  * panels with their own fill, scrim and border, and it looked like a different app.
  *
  * The figures are the phone's, which are Material 3's own: a dialog is surfaceContainerHigh, a
- * sheet surfaceContainerLow and a menu surfaceContainer, the window behind any of them is dimmed
- * by 60 per cent, and each carries a hairline in [Tone.outline] so its edge reads in daylight,
- * where the fill is only a shade off the page.
+ * sheet surfaceContainerLow and a menu one step off the page ([FloatingTone.menu]), the window
+ * behind any of them is dimmed by 60 per cent, and each carries a hairline in [Tone.outline] so its
+ * edge reads in daylight, where the fill is only a shade off the page. The phone's floating bar is
+ * the exception: no hairline, a soft shadow and [Frost] glass, as Telegram's.
  */
 object Floating {
     /** The hairline every floating surface carries, on every platform. */
@@ -43,6 +47,34 @@ object Floating {
 
     /** A menu hanging off a pointer or a button: Material's own menu corner. */
     val MenuShape: Shape = RoundedCornerShape(Corner.ExtraSmall)
+}
+
+/**
+ * Frosted glass: the floating chrome over a page (the phone's bar and its pills) drawn over the page
+ * blurred, as Telegram's floating bar is (measured on Nekogram, 2026-12-12: about 90 per cent fill
+ * over a heavy blur, so the page shows through as colour only, never as words). Drawn by
+ * [com.tmplayer.ui.components.frosted].
+ */
+object Frost {
+    /** How far the page under the glass is blurred. */
+    val Blur = 20.dp
+
+    /** How much of the surface's own fill lies over the blurred page. */
+    const val FILL_ALPHA = 0.86f
+
+    /** The viewer's Blur switch (Settings, Appearance), set by the app from its settings. */
+    var wanted: Boolean by mutableStateOf(true)
+
+    /**
+     * Whether a blur is drawn at all: the viewer wants it, the platform can draw one (Android 12 and
+     * later, the desktop), and the device is neither low-end nor a television, where a blur over a
+     * moving page costs frames a stick does not have.
+     */
+    val allowed: Boolean
+        get() = wanted && supported && !Motion.lowEnd && !Motion.television
+
+    /** Whether this platform can draw the blur at all: Android 12 and later, the desktop. */
+    val supported: Boolean get() = blurSupported
 }
 
 /**
@@ -86,9 +118,19 @@ object FloatingTone {
     val sheet: Color
         @Composable @ReadOnlyComposable get() = M3.colorScheme.surfaceContainerLow
 
-    /** A menu hanging off a pointer or a button. */
+    /**
+     * A menu hanging off a pointer or a button, and the floating chrome over a page (the phone's
+     * bar, its pills, a toast). Close to the page, as Telegram's floating bar is (user, 2026-12-12:
+     * the grey step read as a different colour from the page): in daylight the lightest step, white
+     * over the page with a soft shadow; in the dark one step over the page, and two on pure black,
+     * where one step would be lost against the black.
+     */
     val menu: Color
-        @Composable @ReadOnlyComposable get() = M3.colorScheme.surfaceContainer
+        @Composable @ReadOnlyComposable get() = when {
+            !LocalDarkTheme.current -> M3.colorScheme.surfaceContainerLowest
+            LocalPureBlack.current -> M3.colorScheme.surfaceContainer
+            else -> M3.colorScheme.surfaceContainerLow
+        }
 
     /** The dim behind a dialog. */
     val scrim: Color
