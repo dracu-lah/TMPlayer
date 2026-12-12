@@ -199,7 +199,6 @@ jobs:
           TG_API_ID: ${{ secrets.TG_API_ID }}
           TG_API_HASH: ${{ secrets.TG_API_HASH }}
           TMDB_API_KEY: ${{ secrets.TMDB_API_KEY }}
-          OMDB_API_KEY: ${{ secrets.OMDB_API_KEY }}
           OPENSUBTITLES_API_KEY: ${{ secrets.OPENSUBTITLES_API_KEY }}
         run: |
           if [ -z "$TG_API_ID" ] || [ -z "$TG_API_HASH" ]; then
@@ -212,7 +211,7 @@ jobs:
             echo "sdk.dir=${ANDROID_HOME:-$ANDROID_SDK_ROOT}"
             echo "TG_API_ID=$TG_API_ID"
             echo "TG_API_HASH=$TG_API_HASH"
-            for key in TMDB_API_KEY OMDB_API_KEY OPENSUBTITLES_API_KEY; do
+            for key in TMDB_API_KEY OPENSUBTITLES_API_KEY; do
               if [ -n "${!key}" ]; then echo "$key=${!key}"; fi
             done
           } > local.properties

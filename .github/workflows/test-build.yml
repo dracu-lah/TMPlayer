@@ -47,7 +47,6 @@ jobs:
           MSONE_GATEWAY_KEY: ${{ secrets.MSONE_GATEWAY_KEY }}
           TMDB_API_KEY: ${{ secrets.TMDB_API_KEY }}
           # Optional: without it a detail page shows the provider's own score alone.
-          OMDB_API_KEY: ${{ secrets.OMDB_API_KEY }}
         run: |
           if [ -z "$TG_API_ID" ]; then
             echo "::error::TG_API_ID is not set, so the test build would not be able to sign in"
@@ -59,7 +58,6 @@ jobs:
           OPENSUBTITLES_API_KEY=$OPENSUBTITLES_API_KEY
           MSONE_GATEWAY_KEY=$MSONE_GATEWAY_KEY
           TMDB_API_KEY=$TMDB_API_KEY
-          OMDB_API_KEY=$OMDB_API_KEY
           EOF
 
       - name: Package and self-test

@@ -198,7 +198,6 @@ places disagree.
    TG_API_HASH=0123456789abcdef0123456789abcdef
    # Optional, as on Android:
    TMDB_API_KEY=
-   OMDB_API_KEY=
    OPENSUBTITLES_API_KEY=
    ```
 
@@ -374,7 +373,7 @@ The user tags and approves; nothing here is done by an agent (AGENTS.md, publish
 2. Put iPhone and iPad pictures, if there are new ones, in `iosApp/screenshots/iphone/` and `/ipad/`
    as PNG or JPEG (see "Pictures for the source" in "The AltStore source"); the release lists them in
    the source by name order.
-3. Repository secrets: `TG_API_ID`, `TG_API_HASH` (required), `TMDB_API_KEY`, `OMDB_API_KEY`,
+3. Repository secrets: `TG_API_ID`, `TG_API_HASH` (required), `TMDB_API_KEY`,
    `OPENSUBTITLES_API_KEY` (optional). Variables, all optional: `APPLE_RELEASE_RUNNER` (a runner
    label, `macos-26` when unset), `APPLE_RELEASE_KOTLIN_HEAP` (`6000m` when unset),
    `APPLE_DEVELOPER_NAME` (the developer name AltStore shows, `TMPlayer` when unset),

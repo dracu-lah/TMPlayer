@@ -99,7 +99,7 @@ else
   for k in TG_API_ID TG_API_HASH; do
     [ -n "$(prop local.properties "$k")" ] || problem "local.properties has no $k, so the app could not sign in"
   done
-  optional=(SENTRY_DSN OPENSUBTITLES_API_KEY MSONE_GATEWAY_KEY TMDB_API_KEY OMDB_API_KEY)
+  optional=(SENTRY_DSN OPENSUBTITLES_API_KEY MSONE_GATEWAY_KEY TMDB_API_KEY)
   [ "$linux" = 1 ] && optional+=(SENTRY_DSN_DESKTOP)
   missing=()
   for k in "${optional[@]}"; do

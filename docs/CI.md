@@ -36,6 +36,13 @@ follow its `object.sha` to the commit).
 | `site-rebuild.yml` | **cron 05:17 UTC every day**, manual | POSTs the Vercel deploy hook | **tmplayer.org rebuild** (ends green if the secret is missing) | `gh workflow run site-rebuild.yml` |
 | `indexnow.yml` | **push to main touching `site/**`** | Waits up to 20 min for Vercel's commit status, then pings Bing | **IndexNow ping** | none |
 
+## OMDb proxy secrets (Cloudflare Pages, not GitHub)
+
+The app builds hold no OMDb key. `webapp/tmdb` serves `/tmdb/omdb/:imdbId` and needs, on the Pages
+project `tmplayer-webapp` (Settings, Production and Preview): the secret `OMDB_API_KEY` and the KV
+binding `OMDB_CACHE` (namespace `tmplayer-omdb-cache`). Set in the dashboard; the production web deploy
+carries them. Without the binding the route falls back to the edge cache alone.
+
 ## Things that happen without anyone clicking
 
 These are easy to miss because they are not in a file called "deploy":
