@@ -9,6 +9,7 @@ import { HERO_ADVANCE_MS } from './motion.ts'
 const css = readFileSync(new URL('../styles.css', import.meta.url), 'utf8')
 const theme = new URL('../../../ui/src/shared/kotlin/com/tmplayer/ui/theme/', import.meta.url)
 const motionKt = readFileSync(new URL('Motion.kt', theme), 'utf8')
+const scrimsKt = readFileSync(new URL('Scrims.kt', theme), 'utf8')
 const tokensKt = readFileSync(new URL('Tokens.kt', theme), 'utf8')
 const paletteKt = readFileSync(new URL('Palette.kt', theme), 'utf8')
 const skeletonKt = readFileSync(new URL('../components/Skeleton.kt', theme), 'utf8')
@@ -140,4 +141,15 @@ test('reduced motion, from the system or from Settings, zeroes the motion and st
 test('the shared pieces use logical properties, so a right-to-left page mirrors', () => {
     const tail = css.slice(css.indexOf('.skeleton {'))
     assert.doesNotMatch(tail.replace(/\/\*[\s\S]*?\*\//g, ''), /(margin|padding)-(left|right)|\b(left|right)\s*:/)
+})
+
+test('the scrim foot is the eight Kotlin stops, and the top is capped at 0.45', () => {
+    const t = root()
+    const stops = [[10, 20], [30, 38], [52, 52], [72, 66], [86, 78], [95, 90]]
+    for (const [alpha, at] of stops) {
+        assert.match(t['--scrim-hero-foot']!, new RegExp(`${alpha}%, transparent\\) ${at}%`))
+        assert.ok(scrimsKt.includes(`${at / 100}f to ${alpha / 100}f`) || scrimsKt.includes(`0.${at}f to 0.${alpha}f`), `${at} to ${alpha}`)
+    }
+    assert.match(t['--scrim-hero-top']!, /rgba\(0, 0, 0, \.45\)/)
+    assert.match(scrimsKt, /HERO_TOP_CAP = 0\.45f/)
 })
