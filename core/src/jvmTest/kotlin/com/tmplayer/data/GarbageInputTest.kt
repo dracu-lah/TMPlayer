@@ -784,6 +784,17 @@ class GarbageInputTest {
                 GlobalSearch.titles(choices, groups, query, { text }, { listOf(text) })
                 GlobalSearch.titleQuery(query)
             }
+            // F4: results named like pieces of a cut video, out of order and over two pages, fold or stay apart, never throw.
+            survive("GlobalSearch.merge pieces", text) {
+                fun copy(id: Long, name: String, size: Long) = MediaItem(
+                    chatId = 1, messageId = id, fileId = id.toInt(), title = name, sizeBytes = size, durationSec = 0, mimeType = "",
+                    thumbnailFileId = 0, miniThumbnail = null, date = id.toInt(), fileName = name,
+                )
+                val query = GlobalSearch.parse(text)
+                val first = GlobalSearch.merge(emptyList(), listOf(copy(3, "$text.003", 5), copy(1, "$text.mkv.001", -1), copy(4, "$text.part4", 0)), query)
+                val next = GlobalSearch.merge(first, listOf(copy(2, "$text.002", 10), copy(5, "$text.zip.00", 10), copy(1, text, 1)), query)
+                check(next.flatMap { g -> g.copies.flatMap { it.pieces.ifEmpty { listOf(it) } } }.map { it.id }.let { it.size == it.toSet().size })
+            }
             survive("ByteRange.parse", text) { ByteRange.parse(text, 1_000); ByteRange.parse("bytes=$text", 0) }
             survive("PostStart.parse", text) { PostStart.parse(text) }
             survive("Decimal.parse", text) { Decimal.parse(text) }
