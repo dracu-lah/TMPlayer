@@ -339,7 +339,9 @@ fun TMPlayerTheme(content: @Composable () -> Unit) {
                     if (touch) FocusStyle.Standard else FocusStyle.tv(focusContrast)
                 },
             ) {
-                UiScaled(scale, keepTextSize = !touch) { ProvideStrings(content) }
+                UiScaled(scale, keepTextSize = !touch) {
+                    ProvideStrings { com.tmplayer.ui.components.ProvideNotes(settings, content) }
+                }
             }
         }
     }

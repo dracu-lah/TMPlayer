@@ -230,6 +230,21 @@ class PlayerActivity : FragmentActivity(), TrackPickerHost {
     /** The engines that failed to decode this video: both failing brings the last sheet. */
     private val enginesFailed = mutableSetOf<com.tmplayer.data.PlayerEngine>()
 
+    /** The player's load control, for a larger start after a starved stop ([answerStarvedStall]). */
+    private var loadGate: AheadFirstLoadControl? = null
+
+    /** When the player was last ready or sought: a stall's waits are counted from here ([StarvedStall.windowStart]). */
+    private var stallMarkMs = 0L
+
+    /** Stuck-playing stops in this video while the reader waited for bytes ([StarvedStall.nextStop]). */
+    private var starvedStops = 0
+
+    /** Where the last starved stop happened: a minute played past it forgives it. */
+    private var starvedAtPositionMs = 0L
+
+    /** The slow-line sheet is up for a starved stop: bytes trickling in do not take it down. */
+    private var starvedSheetUp = false
+
     /** The engine the failure sheet offers ([showFailureActions]), set by [showEngineFailure]. */
     private var engineOffer: com.tmplayer.data.PlayerEngine? = null
 
@@ -2161,6 +2176,11 @@ class PlayerActivity : FragmentActivity(), TrackPickerHost {
     private val arrival = com.tmplayer.data.ArrivalClock()
     private var lastProgressBytes = -1L
     private var slowStartUp = false
+        set(value) {
+            field = value
+            // Whichever way the slow sheet goes, a starved stop's flag goes with it.
+            if (!value) starvedSheetUp = false
+        }
 
     /**
      * The same watch for a stall once playback has begun ([watchRebuffering]): a spinner over the
@@ -2176,6 +2196,15 @@ class PlayerActivity : FragmentActivity(), TrackPickerHost {
      * new place, and a burst of jumps does it each time, so that wait is not the opening's.
      */
     private var lastSeekAtMs = 0L
+
+    /** Where the last seek left from, -1 before any: where [backBeforePastEnd] goes back to. */
+    private var beforeLastSeekMs = -1L
+
+    /** The place [backBeforePastEnd] last went back to, -1 when none. */
+    private var pastEndBackTo = -1L
+
+    /** [backBeforePastEnd]'s seek is under way, so its discontinuity is not a viewer's seek. */
+    private var goingBack = false
 
     /** Times a try that brought bytes in again refilled the retry budget, and what had been read at the last try ([SeekWait.progressed]). */
     private var recoveryRefills = 0
@@ -3677,16 +3706,16 @@ class PlayerActivity : FragmentActivity(), TrackPickerHost {
      * ways out ([engineOffer]). VLC failing offers ExoPlayer; both failing brings the last sheet
      * ([showBothEnginesFailed]). True when the failure was dealt with here.
      */
-    private fun handleEngineError(error: PlaybackException): Boolean {
+    private fun handleEngineError(error: PlaybackException, starved: Boolean): Boolean {
         val input = engineInput ?: return false
         val vlcRunning = sideEngine != null
         val running = sideEngine?.kind ?: com.tmplayer.data.PlayerEngine.ExoPlayer
         val failure = if (vlcRunning) {
             if (vlcStreamFailed) EngineFailure.Source else EngineFailure.Decoder
         } else {
-            EngineFailures.of(error)
+            EngineFailures.of(error, starved)
         }
-        Log.w(START_TAG, "Engine ${running.key} failed (${failure.name}, ${error.errorCodeName}) on file $fileId")
+        Log.w(START_TAG, "Engine ${running.key} failed (${failure.name}, ${error.errorCodeName}) on ${fileNote()}")
         if (failure == EngineFailure.Decoder) {
             enginesFailed += running
             engineInput = input.copy(history = input.history.failed(running))
@@ -3715,6 +3744,49 @@ class PlayerActivity : FragmentActivity(), TrackPickerHost {
         showError(if (failure == EngineFailure.Source) friendlyError(error) else L.playerEngineVlcFailed, retryable = true)
         return true
     }
+
+    /**
+     * Whether [error] is Media3's stuck-playing stop while the reader waited for bytes at least half
+     * of the stall ([EngineFailures.isStarvedStall]). The waits are counted from the last ready or
+     * seek, never more than the stuck window back. Only ExoPlayer's: VLC, desktop and web stall as
+     * buffering. A downloaded file, or one with every byte on disk, waits for nothing and stays the
+     * decoder's (TMP-8H4B).
+     */
+    private fun starvedStall(error: PlaybackException): Boolean {
+        if (sideEngine != null || !EngineFailures.isStuckPlaying(error)) return false
+        val now = SystemClock.elapsedRealtime()
+        val from = StarvedStall.windowStart(stallMarkMs, now)
+        val waited = TdReadCounters.waitedWithin(from, now)
+        val starved = EngineFailures.isStarvedStall(error, waited, now - from)
+        Log.w(START_TAG, "Stuck playing: the reader waited $waited of ${now - from} ms (${if (starved) "a slow line" else "not the line"}) on ${fileNote()}")
+        return starved
+    }
+
+    /**
+     * A starved stop (TMP-9USY): the first in a video waits at the same place for a larger buffer
+     * ([StarvedStall.REBUFFER_TARGET_MS], no further than the load control's ceiling) and plays on;
+     * a repeat brings the slow-line sheet. Nothing is written to the engine history, no decoder or
+     * engine is tried, and Automatic stays on ExoPlayer. False without a player to answer for.
+     */
+    private fun answerStarvedStall(): Boolean {
+        val exo = player ?: return false
+        val position = exo.currentPosition.coerceAtLeast(0)
+        starvedStops = StarvedStall.nextStop(starvedStops, position - starvedAtPositionMs)
+        starvedAtPositionMs = position
+        if (StarvedStall.answer(starvedStops) == StarvedStall.Answer.SlowSheet) {
+            showSlowStart(starved = true)
+            return true
+        }
+        loadGate?.waitForMore(StarvedStall.REBUFFER_TARGET_MS * 1000L)
+        showRebuffering()
+        // No seek: a failed player keeps its place, and a seek here would read as the viewer's own.
+        exo.prepare()
+        exo.playWhenReady = true
+        return true
+    }
+
+    /** The file for a failure's log line: the item, and for a joined video the piece being read ([StarvedStall.fileNote]). */
+    private fun fileNote(): String = StarvedStall.fileNote(fileId, joinedSource != null, TdReadCounters.lastWaitFileId())
 
     /** Neither engine could decode this video: Try again, Send logs and Open in another app. */
     private fun showBothEnginesFailed(): Boolean {
@@ -5556,6 +5628,7 @@ class PlayerActivity : FragmentActivity(), TrackPickerHost {
             rebufferUs = BUFFER_REBUFFER_MS * 1000L,
             ceilingBytes = com.tmplayer.data.MemoryBudget.playerBufferCeiling(bufferBytes, Runtime.getRuntime().maxMemory()),
         )
+        loadGate = aheadFirst
 
         val plan = trackPlan
         val subtitles = plan.subtitles
@@ -6121,6 +6194,7 @@ class PlayerActivity : FragmentActivity(), TrackPickerHost {
         recoveryJob = null
         recoveryAttempts = 0
         reSourced = false
+        starvedStops = 0
         downloadedVideo = null
         downloadComplete = false
         downloadedFraction = 0f
@@ -6148,6 +6222,9 @@ class PlayerActivity : FragmentActivity(), TrackPickerHost {
         nextUpShown = false
         nextUpDismissed = false
         firstFrameReady = false
+        beforeLastSeekMs = -1L
+        pastEndBackTo = -1L
+        goingBack = false
         startOverOffered = false
         abLoop = null
         loopHandler.removeCallbacks(loopWatch)
@@ -6323,6 +6400,7 @@ class PlayerActivity : FragmentActivity(), TrackPickerHost {
                 // refilled here rather than when the retry is issued.
                 Player.STATE_READY -> {
                     readySinceSwitch = true
+                    stallMarkMs = SystemClock.elapsedRealtime()
                     // Ready is not sound: libVLC can play the picture while its audio output failed.
                     watchVlcSound()
                     // A start that needed the other audio output keeps it for this device.
@@ -6409,6 +6487,9 @@ class PlayerActivity : FragmentActivity(), TrackPickerHost {
             seekStartedAt = SystemClock.elapsedRealtime()
             // The wait that follows is the seek's, and each seek of a burst starts its count again.
             lastSeekAtMs = seekStartedAt
+            // The go-back's own seek leaves from the place past the end: never one to go back to.
+            if (goingBack) goingBack = false else beforeLastSeekMs = oldPosition.positionMs
+            stallMarkMs = seekStartedAt
             arrival.seeked(seekStartedAt)
             noteSeek(oldPosition.positionMs, newPosition.positionMs)
         }
@@ -6437,12 +6518,25 @@ class PlayerActivity : FragmentActivity(), TrackPickerHost {
                 leaveForSignIn()
                 return
             }
+            // The container points past the last byte there is: no decoder, engine or retry
+            // reads bytes the file does not have, so the sheet says which part is wanting (TMP-5XBU).
+            if (EngineFailures.isReadPastEnd(error)) {
+                val parts = if (joinedSource != null) pieces.size else 0
+                val reason = com.tmplayer.data.SplitPieces.pastEndReason(parts, piecesIncomplete)
+                Log.w(START_TAG, "Read past the end of file $fileId (${error.cause?.message}), $parts parts, missing=$piecesIncomplete")
+                if (backBeforePastEnd(reason)) return
+                showError(reason, retryable = false)
+                return
+            }
+            // Stuck playing while the stream waited for bytes: the line, so no decoder or engine step (TMP-9USY).
+            val starved = starvedStall(error)
+            if (starved && answerStarvedStall()) return
             if (retryWithoutTunneling(error)) return
             // The remedy ladder first (RL6): another decoder, the app's, the other engine, once each.
             if (remedies.onPlayerError(error)) return
             if (switchDecoderByItself(error)) return
             // With a second engine here (PR2): VLC by itself, or its button on the sheet below.
-            if (handleEngineError(error)) return
+            if (handleEngineError(error, starved)) return
             // Waited with nothing to play and no room to load more ([AheadFirstLoadControl]): the
             // file, not the line or the decoder, so "Can't play this" would send nobody anywhere.
             if (AheadFirstLoadControl.isStuckAtCeiling(error)) {
@@ -6858,16 +6952,24 @@ class PlayerActivity : FragmentActivity(), TrackPickerHost {
         finish()
     }
 
-    private fun isRecoverable(error: PlaybackException): Boolean = when (error.errorCode) {
-        PlaybackException.ERROR_CODE_IO_UNSPECIFIED,
-        PlaybackException.ERROR_CODE_IO_NETWORK_CONNECTION_FAILED,
-        PlaybackException.ERROR_CODE_IO_NETWORK_CONNECTION_TIMEOUT,
-        PlaybackException.ERROR_CODE_IO_BAD_HTTP_STATUS,
-        PlaybackException.ERROR_CODE_IO_READ_POSITION_OUT_OF_RANGE,
-        PlaybackException.ERROR_CODE_PARSING_CONTAINER_MALFORMED,
-        -> true
+    private fun isRecoverable(error: PlaybackException): Boolean = EngineFailures.isRecoverable(error)
 
-        else -> false
+    /**
+     * A seek past the bytes there are (a part not in the chat) with the video already playing:
+     * back to where it was before that seek, paused, with [reason] on screen, so the part before
+     * the gap can still be watched. False for a start that fails there, or a place already gone
+     * back to once, which end on the sheet ([SeekWait.backBeforePastEnd]).
+     */
+    private fun backBeforePastEnd(reason: String): Boolean {
+        val live = player ?: return false
+        val back = SeekWait.backBeforePastEnd(firstFrameReady, beforeLastSeekMs, pastEndBackTo) ?: return false
+        pastEndBackTo = back
+        goingBack = true
+        feedback?.message(reason, holdMs = PIECES_NOTICE_MS)
+        live.seekTo(back)
+        live.prepare()
+        live.playWhenReady = false
+        return true
     }
 
     /**
@@ -6882,6 +6984,10 @@ class PlayerActivity : FragmentActivity(), TrackPickerHost {
         // went to the log as an unmapped failure each time (TMP-8H4B).
         if (EngineFailures.isStuckPlaying(error)) L.playerErrorStuck else specificCause(error) ?: byErrorCode(error)
 
+    /**
+     * The sentence a cause in the chain carries ([Failures.humanise]), or null. Media3's parser
+     * text is none ([Failures.isPlayerParserText]): the error code answers it ([byErrorCode]).
+     */
     private fun specificCause(error: PlaybackException): String? {
         var cause: Throwable? = error.cause
         var hops = 0
@@ -7277,9 +7383,9 @@ class PlayerActivity : FragmentActivity(), TrackPickerHost {
         }
     }
 
-    /** Whether the video may be one cut into byte pieces: the grid said so, or its name does. */
+    /** Whether the video may be one cut into byte pieces: the grid said so, or its name does ([SplitPieces.worthLookingUp]). */
     private fun mayBeJoined(): Boolean =
-        hasMessage() && (pieces.isNotEmpty() || com.tmplayer.data.SplitPieces.pieceOf(mediaFileName)?.certain == true || isZipName(mediaFileName))
+        hasMessage() && (com.tmplayer.data.SplitPieces.worthLookingUp(mediaFileName, handed = pieces) || isZipName(mediaFileName))
 
     /** A video kept in a ZIP or a RAR: the one file, or the pieces of a split one ([ZipArchive], [com.tmplayer.data.RarArchive]). */
     private fun isZipName(name: String): Boolean = com.tmplayer.data.Archives.opensAsContainer(name)
@@ -7306,7 +7412,8 @@ class PlayerActivity : FragmentActivity(), TrackPickerHost {
             val kept = com.tmplayer.data.runCatchingCancellable {
                 com.tmplayer.data.SplitPieces.among(currentItem(), settings.downloadsNow().map { it.toMediaItem() })
             }.getOrNull()?.takeIf { it.size > 1 }
-            pieces = com.tmplayer.data.SplitPieces.best(given, found, kept)
+            // A "Name.001" with no fellow piece cut alike plays as the one file it is.
+            pieces = com.tmplayer.data.SplitPieces.forPlayer(com.tmplayer.data.SplitPieces.best(given, found, kept))
         }
         // A ZIP that is not split plays through the same stream, as a set of one.
         if (pieces.isEmpty() && isZipName(mediaFileName)) pieces = listOf(currentItem())
@@ -7340,9 +7447,12 @@ class PlayerActivity : FragmentActivity(), TrackPickerHost {
         val streamed = ArrayList<MediaItem>()
         var local = true
         for (piece in playable) {
+            // A downloaded piece whose length the disk cannot say streams instead: counted as 0 it
+            // would shift every later piece and cut the video short.
             val video = LocalDownloads.videoFor(settings, piece.chatId, piece.messageId)
-            if (video != null) {
-                sources += video.uri() to (video.length() ?: 0L)
+            val length = PieceMap.knownSize(video?.length())
+            if (video != null && length != null) {
+                sources += video.uri() to length
                 continue
             }
             val id = runCatching { Td.currentFileId(piece.chatId, piece.messageId, piece.fileId) }.getOrDefault(piece.fileId)
@@ -7372,14 +7482,16 @@ class PlayerActivity : FragmentActivity(), TrackPickerHost {
         }
         boundPieces(streamed)
         if (isZipName(all.first().fileName)) {
-            // The zip's directory is in its last piece: a missing piece means it cannot be read.
-            if (notice != null) {
+            // A ZIP's directory is in its last piece: a missing piece means it cannot be read. A RAR
+            // set's volumes each carry their own headers, so its video plays up to the first one missing.
+            val volumes = com.tmplayer.data.ArchiveWindows.isRarVolume(all.first().fileName)
+            if (notice != null && !volumes) {
                 showError(notice, retryable = false)
                 return false
             }
-            val window = zipWindow(client, sources) ?: return false
-            fileSizeBytes = window.second
-            joinedSource = joinedUri(sources, window)
+            val windows = archiveWindows(client, sources, volumes) ?: return false
+            fileSizeBytes = windows.sumOf { it.length }
+            joinedSource = joinedUri(sources, windows)
             return true
         }
         joinedSource = joinedUri(sources)
@@ -7387,12 +7499,13 @@ class PlayerActivity : FragmentActivity(), TrackPickerHost {
     }
 
     /**
-     * Reads the ZIP's directory from the end of the joined pieces and finds the stored video in it:
-     * its start and length in the joined bytes, which [joinedUri] shows to the player as the whole
-     * file. Null with the reason on screen when the archive cannot be read, holds no video, or its
-     * video is compressed or locked and so cannot stream.
+     * Reads the archive's headers through the joined pieces and finds the stored video in it: where
+     * its bytes are in them ([com.tmplayer.data.ArchiveWindows]), one window for a ZIP or a RAR, one a
+     * volume for a RAR set ([volumes]), which [joinedUri] shows to the player as the whole file. Null
+     * with the reason on screen when the archive cannot be read, holds no video, or its video is
+     * compressed or locked and so cannot stream. A RAR set short of a volume plays up to it, and says so.
      */
-    private suspend fun zipWindow(client: TdlClient, sources: List<Pair<android.net.Uri, Long>>): Pair<Long, Long>? {
+    private suspend fun archiveWindows(client: TdlClient, sources: List<Pair<android.net.Uri, Long>>, volumes: Boolean): List<com.tmplayer.data.ArchiveSlice>? {
         val whole = joinedUri(sources)
         val total = sources.sumOf { it.second }
         val factory = JoinedDataSource.Factory(
@@ -7425,18 +7538,19 @@ class PlayerActivity : FragmentActivity(), TrackPickerHost {
                 }
             }
         }
-        val verdict = com.tmplayer.data.ZipArchive.inspect(archive)
-        val video = verdict.entry?.takeIf { verdict.kind == com.tmplayer.data.ZipVerdict.Kind.Playable }
-        if (video == null) {
-            showError(verdict.reason.orEmpty(), retryable = verdict.retryable)
-            return null
+        return when (val opened = com.tmplayer.data.ArchiveWindows.open(archive, if (volumes) sources.map { it.second } else null)) {
+            is com.tmplayer.data.ArchiveWindows.Opened.Refused -> {
+                showError(opened.reason, retryable = opened.retryable)
+                null
+            }
+            is com.tmplayer.data.ArchiveWindows.Opened.Plays -> {
+                if (piecesNotice == null && opened.notice != null) {
+                    piecesNotice = opened.notice
+                    piecesIncomplete = true
+                }
+                opened.windows
+            }
         }
-        val start = com.tmplayer.data.ZipArchive.dataOffset(archive, video)
-        if (start == null) {
-            showError(L.playerZipUnreadable, retryable = true)
-            return null
-        }
-        return start to video.uncompressedSize
     }
 
     private fun holdPieces(ids: List<Int>) {
@@ -12264,6 +12378,8 @@ class PlayerActivity : FragmentActivity(), TrackPickerHost {
     /** A byte arrived: the count starts again, and a sheet that said nothing was arriving goes. */
     private fun noteOpeningProgress() {
         arrival.arrived(SystemClock.elapsedRealtime())
+        // Bytes trickling in are what a starved stop already had: its sheet waits for the viewer.
+        if (slowStartUp && starvedSheetUp) return
         if (slowStartUp && stalledMidPlay) {
             // Bytes again in the middle of a video: back to the small spinner, not "Starting".
             stalledMidPlay = false
@@ -12282,7 +12398,7 @@ class PlayerActivity : FragmentActivity(), TrackPickerHost {
      * where the chat allows keeping a copy, and Back. Bytes arriving after all, or the first frame,
      * put the ordinary flow back.
      */
-    private fun showSlowStart() {
+    private fun showSlowStart(starved: Boolean = false) {
         // A picture has been up: this is a video that stopped arriving, never one that has not started.
         stalledMidPlay = SeekWait.midPlay(firstFrameReady, stalledMidPlay)
         leaveEndScreen()
@@ -12296,15 +12412,25 @@ class PlayerActivity : FragmentActivity(), TrackPickerHost {
         statusRetry?.visibility = View.GONE
         hideFailureActions()
         slowStartUp = true
+        starvedSheetUp = starved
         layOutSheetForThisScreen()
         statusName?.apply {
             text = mediaTitle
             visibility = if (mediaTitle.isBlank()) View.GONE else View.VISIBLE
         }
-        statusTitle.text = if (stalledMidPlay) L.playerStalledMidTitle else L.playerStalledTitle
+        statusTitle.text = when {
+            starved -> L.playerStalledStarvedTitle
+            stalledMidPlay -> L.playerStalledMidTitle
+            else -> L.playerStalledTitle
+        }
         statusText.text = when (OpeningStall.reason(Td.link.value)) {
             OpeningStall.Reason.NoLine -> L.playerStalledNoLinePlain
-            OpeningStall.Reason.Slow -> if (stalledMidPlay) L.playerStalledMidSlow else L.playerStalledSlow
+            // Bytes do arrive, only slower than the video plays (TMP-9USY).
+            OpeningStall.Reason.Slow -> when {
+                starved -> L.playerStalledStarved
+                stalledMidPlay -> L.playerStalledMidSlow
+                else -> L.playerStalledSlow
+            }
         }
         // Telegram's lighter copy (CP80), said where it applies. Not Telegram's cap on an account
         // without Premium (CP83): the cap slows a download and never stops it, and this sheet is
@@ -12352,6 +12478,8 @@ class PlayerActivity : FragmentActivity(), TrackPickerHost {
      * for the bytes once more, from where the player stands.
      */
     private fun tryOpeningAgain() {
+        // After a starved stop the try waits for a larger buffer again, as the first stop did.
+        if (starvedSheetUp) loadGate?.waitForMore(StarvedStall.REBUFFER_TARGET_MS * 1000L)
         slowStartUp = false
         stalledMidPlay = false
         recoveryAttempts = 0

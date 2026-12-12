@@ -51,6 +51,7 @@ import com.tmplayer.ui.theme.focusRing
 @Composable
 fun rememberPosterWhy(item: MediaItem, matched: Boolean, settled: Boolean): PosterWhy.Why? {
     val online = OnlineMetadata.current ?: return null
+    if (online.demo) return null
     val lookupsOn = rememberMetaSettings(online).value.enabled
     val correction = rememberCorrection(item.id)
     return remember(item.id, matched, settled, lookupsOn, correction) {

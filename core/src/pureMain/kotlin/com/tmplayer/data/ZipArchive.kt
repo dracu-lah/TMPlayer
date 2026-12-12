@@ -25,10 +25,15 @@ data class ZipEntry(
      * block headers, [RarArchive]); -1 for a ZIP, whose local header has to be read for it.
      */
     val dataStart: Long = -1,
-    /** A RAR entry that carries on in another volume: its bytes here are only a part. */
-    val split: Boolean = false,
+    /** A RAR entry whose first bytes are in the volume before this one. */
+    val splitBefore: Boolean = false,
+    /** A RAR entry that carries on in the next volume: its bytes here are only a part. */
+    val splitAfter: Boolean = false,
 ) {
     val isDirectory: Boolean get() = name.endsWith('/')
+
+    /** A RAR entry cut over volumes, either way. */
+    val split: Boolean get() = splitBefore || splitAfter
 
     /** Plays as a slice of the archive: stored as it is, not locked. */
     val streamable: Boolean get() = method == 0 && !encrypted && !isDirectory && compressedSize == uncompressedSize
@@ -46,10 +51,26 @@ data class ZipEntry(
 enum class ZipBlocker { Compressed, Encrypted }
 
 /**
+ * One run of a video's bytes: [length] bytes from [start]. For a video stored over a RAR's volumes
+ * ([RarArchive.inspectVolumes]) there is one a volume, [start] counted in the volumes joined end to end.
+ */
+data class ArchiveSlice(val start: Long, val length: Long)
+
+/**
  * The answer [ZipArchive.inspect] gives: [entry] is the video to play for [Kind.Playable], and the
  * entry that would have been (the reason) for a compressed or locked archive.
+ *
+ * A RAR's video says where its bytes are itself: [slices], in order, one a volume. [missingPart] is
+ * the first volume (counted from 1) that the video goes on into and is not in hand: the video then
+ * plays up to it, and [notice] says so.
  */
-data class ZipVerdict(val kind: Kind, val entry: ZipEntry? = null, val rar: Boolean = false) {
+data class ZipVerdict(
+    val kind: Kind,
+    val entry: ZipEntry? = null,
+    val rar: Boolean = false,
+    val slices: List<ArchiveSlice> = emptyList(),
+    val missingPart: Int = 0,
+) {
     enum class Kind {
         /** A stored video: it plays straight out of the archive. */
         Playable,
@@ -69,7 +90,7 @@ data class ZipVerdict(val kind: Kind, val entry: ZipEntry? = null, val rar: Bool
         /** Not a ZIP, cut short, a piece missing or the bytes unreachable. */
         Unreadable,
 
-        /** A RAR whose video is cut over several volumes: no player reads through their headers. */
+        /** A later volume of a RAR set without the first: the video's start is in a volume not in hand. */
         Volumes,
     }
 
@@ -83,9 +104,13 @@ data class ZipVerdict(val kind: Kind, val entry: ZipEntry? = null, val rar: Bool
                 Kind.TooLarge -> if (rar) playerRarTooLarge else playerZipTooLarge
                 Kind.NoVideo -> if (rar) playerRarNoVideo else playerZipNoVideo
                 Kind.Unreadable -> if (rar) playerRarUnreadable else playerZipUnreadable
-                Kind.Volumes -> playerRarVolumes
+                Kind.Volumes -> playerRarFirstMissing
             }
         }
+
+    /** What the player says over a video that plays only up to a volume not in hand, or null. */
+    val notice: String?
+        get() = if (kind == Kind.Playable && missingPart > 1) com.tmplayer.i18n.L.playerRarPartMissing(missingPart) else null
 
     /** Whether trying again could change the answer: only a directory that could not be read. */
     val retryable: Boolean get() = kind == Kind.Unreadable
@@ -286,10 +311,19 @@ object ZipArchive {
         return start
     }
 
-    /** The one video to play out of an archive: the largest stored entry that is a video. */
-    fun bestVideo(entries: List<ZipEntry>): ZipEntry? =
-        entries.filter { it.streamable && isVideoName(it.name) }
-            .maxByOrNull { it.uncompressedSize }
+    /**
+     * The one video to play out of an archive: the largest stored entry that is a video. A stored
+     * one far smaller than a compressed video beside it ([SAMPLE_SHARE]) is a sample or a trailer,
+     * not what was posted, so there is none: the archive is named for the compressed one.
+     */
+    fun bestVideo(entries: List<ZipEntry>): ZipEntry? {
+        val stored = entries.filter { it.streamable && isVideoName(it.name) }.maxByOrNull { it.uncompressedSize } ?: return null
+        val blocked = blockedVideo(entries) ?: return stored
+        return stored.takeIf { blocked.uncompressedSize / SAMPLE_SHARE <= stored.uncompressedSize }
+    }
+
+    /** A stored video under this share of a compressed one beside it is that one's sample. */
+    const val SAMPLE_SHARE = 4L
 
     /** The largest entry that would be a video but cannot stream, to say why. */
     fun blockedVideo(entries: List<ZipEntry>): ZipEntry? =

@@ -38,13 +38,49 @@ object EngineFailures {
     }
 
     /**
+     * Whether a failure may pass when the stream is put back on its feet in place: the line
+     * dropping, or a read landing on bytes Telegram has since moved away from. A read past the end
+     * of TMPlayer's own stream is not one ([isReadPastEnd]): retrying it looped a dozen times on
+     * one video (TMP-5XBU).
+     */
+    fun isRecoverable(error: PlaybackException): Boolean = !isReadPastEnd(error) && isRecoverable(error.errorCode)
+
+    fun isRecoverable(errorCode: Int): Boolean = when (errorCode) {
+        PlaybackException.ERROR_CODE_IO_UNSPECIFIED,
+        PlaybackException.ERROR_CODE_IO_NETWORK_CONNECTION_FAILED,
+        PlaybackException.ERROR_CODE_IO_NETWORK_CONNECTION_TIMEOUT,
+        PlaybackException.ERROR_CODE_IO_BAD_HTTP_STATUS,
+        PlaybackException.ERROR_CODE_IO_READ_POSITION_OUT_OF_RANGE,
+        PlaybackException.ERROR_CODE_PARSING_CONTAINER_MALFORMED,
+        -> true
+
+        else -> false
+    }
+
+    /** Whether the failure is an open past the end of TMPlayer's own stream ([ReadPastEnd]). */
+    fun isReadPastEnd(error: Throwable?): Boolean =
+        generateSequence(error) { it.cause }.take(MAX_CAUSE_HOPS).any { it is ReadPastEnd }
+
+    /**
      * [of] the error's code, except a player Media3 found playing with no progress
-     * ([isStuckPlaying]): that is the render path's failure, so the engine choice counts it as the
-     * decoder's and the other engine is tried or offered.
+     * ([isStuckPlaying]): with bytes to play that is the render path's failure, so the engine
+     * choice counts it as the decoder's and the other engine is tried or offered. [starved] (the
+     * reader waited for bytes through the stall, [isStarvedStall]) makes it the source's: a slow
+     * line, which no engine plays faster (TMP-9USY).
      */
     @androidx.annotation.OptIn(androidx.media3.common.util.UnstableApi::class)
-    fun of(error: PlaybackException): EngineFailure =
-        if (isStuckPlaying(error)) EngineFailure.Decoder else of(error.errorCode)
+    fun of(error: PlaybackException, starved: Boolean = false): EngineFailure = when {
+        !isStuckPlaying(error) -> of(error.errorCode)
+        starved -> EngineFailure.Source
+        else -> EngineFailure.Decoder
+    }
+
+    /**
+     * Whether [error] is a stuck-playing stop while the reader waited for bytes for at least half of
+     * the [windowMs] before it ([StarvedStall.starved]).
+     */
+    fun isStarvedStall(error: Throwable?, waitedMs: Long, windowMs: Long): Boolean =
+        isStuckPlaying(error) && StarvedStall.starved(waitedMs, windowMs)
 
     /**
      * Media3's "Player stuck playing with no progress" (`STUCK_PLAYING_NO_PROGRESS`, after 10 s):

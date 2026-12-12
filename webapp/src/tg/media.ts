@@ -49,7 +49,7 @@ function alternatives(msg: Message, media: tl.TypeMessageMedia | undefined): { c
     return { copies, storyboard: sprite && map ? { sprite, map } : null }
 }
 
-/** A ZIP's or a RAR's name, or one piece of a split one ("Name.1080p.zip.001"); a RAR's real volumes ("Name.part1.rar") are not. */
+/** A ZIP's or a RAR's name, or one piece of a split one ("Name.1080p.zip.001"). A RAR set's volume ("Name.part1.rar") is not: its set is told by its own headers (mountZip). */
 const ZIP_NAME = /\.(?:zip|rar)(?:\.[^.]{0,8})?$/i
 const RAR_VOLUME = /\.part\d{1,4}\.rar$/i
 

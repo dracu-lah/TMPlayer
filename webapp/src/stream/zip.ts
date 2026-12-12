@@ -72,8 +72,14 @@ export function isVideoName(name: string): boolean {
 export function bestVideo(entries: ZipEntry[]): ZipEntry | null {
     let best: ZipEntry | null = null
     for (const e of entries) if (isStreamable(e) && isVideoName(e.name) && (!best || e.uncompressedSize > best.uncompressedSize)) best = e
-    return best
+    if (!best) return null
+    // A stored video far smaller than a compressed one beside it is that one's sample or trailer (core's SAMPLE_SHARE).
+    const blocked = blockedVideo(entries)
+    return blocked && blocked.uncompressedSize / SAMPLE_SHARE > best.uncompressedSize ? null : best
 }
+
+/** A stored video under this share of a compressed one beside it is that one's sample. */
+export const SAMPLE_SHARE = 4
 
 /** The largest entry that would be a video but cannot stream, to say why. */
 export function blockedVideo(entries: ZipEntry[]): ZipEntry | null {

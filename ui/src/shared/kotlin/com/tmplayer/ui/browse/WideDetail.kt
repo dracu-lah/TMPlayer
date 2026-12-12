@@ -247,7 +247,7 @@ fun WideDetailPanel(
                     style = MaterialTheme.typography.titleSmall,
                 )
                 // The picture and the sound the file declares (resolution first, then what a player saw): FormatFacts.
-                com.tmplayer.ui.components.FormatBadgeRow(com.tmplayer.ui.components.rememberFormatTags(item))
+                com.tmplayer.ui.components.FormatBadgeRow(com.tmplayer.ui.components.rememberFormatTags(item), explain = true)
                 DetailMetaLines(
                     extrasState,
                     year = matchYear.takeIf { !yearInFacts },

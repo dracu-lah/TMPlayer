@@ -217,8 +217,11 @@ class WatchCacheRules(
         return freed
     }
 
-    /** One file on disk nothing in the app has a name for. */
-    data class Stray(val path: String, val bytes: Long, val modifiedAt: Long) {
+    /**
+     * One file on disk nothing in the app has a name for. [bytes] is what it takes on the disk
+     * ([StorageLedger.sizeOf]), [length] its length, which is what Telegram's size is matched with.
+     */
+    data class Stray(val path: String, val bytes: Long, val modifiedAt: Long, val length: Long = bytes) {
 
         /** The file's own name, which is the only identifying thing about it. */
         val fileName: String get() = File(path).name
@@ -406,7 +409,7 @@ class WatchCacheRules(
                 .filter { it.isDirectory }
                 .flatMap { directory -> directory.walkTopDown().maxDepth(3).toList() }
                 .filter { it.isFile && it.length() > 0 && canonical(it.absolutePath) !in known }
-                .map { Stray(it.absolutePath, it.length(), it.lastModified()) }
+                .map { Stray(it.absolutePath, StorageLedger.sizeOf(it), it.lastModified(), it.length()) }
                 .sortedByDescending { it.bytes }
         }
 

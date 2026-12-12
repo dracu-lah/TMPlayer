@@ -532,7 +532,8 @@ internal fun PhonePageFrame(
                 TopAppBar(
                     title = { Text(s.browseTabChats, maxLines = 1, overflow = TextOverflow.Ellipsis) },
                     actions = {
-                        com.tmplayer.ui.components.ChooseChatsButton(labelled = true)
+                        // The demo has no Telegram contacts to add (CP35).
+                        if (!com.tmplayer.data.DataSandbox.active) com.tmplayer.ui.components.ChooseChatsButton(labelled = true)
                         // The account's picture is the shell's, over this corner: its room, so nothing sits under it.
                         androidx.compose.foundation.layout.Spacer(Modifier.width(ACCOUNT_ROOM))
                     },

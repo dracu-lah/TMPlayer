@@ -106,8 +106,10 @@ buyer's currency beside it, and outside India that is not a rupee number):
   back). Only `supporter` restores.
 
 Then **Activate** the purchase option and the product. A product that is not active is answered as
-"not offered": a step without a price is drawn as not offered, and with no step offered the app
-says "Google Play is not offering the Supporter purchase right now".
+"not offered": a step without a price is drawn as not offered, and with no step offered (and the
+account not yet a Supporter) the app hides the Supporter row in Settings, Settings search and About,
+and shows it again as soon as a later ask finds a price. Network and service problems keep the row
+with Retry.
 
 Wording rules for the name and description (and any promo): "thank you", "one-time", "nothing is
 locked"; never "premium", "unlock", "ad-free", "remove ads", "limited", or a countdown. No word
@@ -187,16 +189,56 @@ image, so none of this was run by Claude; the app's states are covered by `Suppo
 | Section | Answer |
 | --- | --- |
 | Privacy policy | https://tmplayer.org/privacy/ |
-| App access | Restricted: a Telegram sign in. Give the reviewers the demo mode steps (CP35) or a test account with demo chats only, never a real account (see [play.md](play.md)). Required before the first review. |
+| App access | Restricted: a Telegram sign in, with a demo mode that needs no account. Paste the text under "App access text" below (play.md has the background). Required before the first review. |
 | Ads | **Yes, contains ads.** Telegram's own sponsored messages show in public channels (Telegram API terms 3.3). TMPlayer has no ad SDK of its own. The store page then shows "Contains ads". |
 | Content rating | IARC questionnaire, category "All other app types" (a utility, not a game or a social network). Answer: users can see content from other people (videos in Telegram chats and channels): Yes; users can interact or exchange content: Yes, through Telegram; shares the user's location: No; digital purchases: Yes (the optional Supporter product); unrestricted internet access: No browser (Yes only if the questionnaire counts the YouTube trailer player). Expect a teen or higher rating. |
 | Target audience | **18 and over** only. Not designed for children; nothing in the listing appeals to them. This keeps the app out of the Families policy. |
 | News app | No. |
 | Data safety | See step 8. |
 | Government apps, financial features, health | No, none. |
-| Foreground service permissions | Data sync (downloads) and media playback (background audio, DLNA cast): describe each and add a short video of the feature (play.md). |
+| Foreground service permissions | Data sync (downloads) and media playback (background audio, DLNA cast): paste the two descriptions under "Foreground service declarations" below and add a short video of each (play.md). |
 | Photo and video permissions | None requested (the app reads only its own and Telegram's files). `READ_EXTERNAL_STORAGE` (up to Android 12, the TV subtitle file browser) is not a photo and video permission declaration on Android 13 and later; answer the question if the console asks. |
 | Advertising ID | No, unless the manifest check in step 2 showed `AD_ID`. |
+
+#### App access text
+
+Paste into App access, "All or some functionality is restricted", instruction name "Demo mode, no
+account needed" (under 500 characters; this is 423):
+
+```text
+No account needed. On the first screen choose "Try a demo" under the sign in.
+Phone: tap it. TV: Right, Right (to More), Down (Try a demo), OK.
+Open "Open video samples": Big Buck Bunny, Sintel and Tears of Steel play (CC BY 3.0); other
+cards are browse only. Download shows progress in the notification. Background audio: Settings,
+Playback, Picture in picture off, play, press Home. Sign in on the banner leaves the demo.
+```
+
+#### Foreground service declarations
+
+Policy, App content, Foreground service permissions. One description and one video each (record
+the videos in the demo, as `play.md` says).
+
+**Data sync** (`FOREGROUND_SERVICE_DATA_SYNC`):
+
+```text
+What the user does: taps Download on a video (in the demo, one of the three sample videos; in the
+app, a video from their own Telegram chats) and may leave the app while it saves.
+Why a foreground service: the file is copied to the device, which can take minutes. It must go on
+when the user switches app or turns the screen off, and the system would otherwise stop it. The
+service shows a notification with progress and a Cancel button, runs only while a download is
+active, and stops when it ends, is cancelled, or Android reaches the time limit.
+```
+
+**Media playback** (`FOREGROUND_SERVICE_MEDIA_PLAYBACK`):
+
+```text
+What the user does: plays a video, then switches app, turns the screen off or uses picture in
+picture, and keeps listening. A setting (Settings, Playback) controls it.
+Why a foreground service: audio must keep playing when the activity is not visible. The service
+holds the media session and shows a playback notification with play, pause and seek controls. It
+runs only while something plays and stops when playback ends or the user closes it. The same
+service type carries the optional DLNA cast to a TV on the user's network.
+```
 
 ### 8. Data safety form
 
@@ -233,6 +275,10 @@ both before every submission. "Collected" means it leaves the device.
   developer; the privacy page lists them under "What TMPlayer does to your Telegram" and
   `TelegramWritesPolicyTest` keeps the list closed. Do not describe the app as "read only" in any
   answer or text.
+- **Demo mode (Google Play build): no change.** The demo fetches its three sample videos from a
+  Cloudflare R2 public URL (`r2.dev`). That request carries an IP address and the request itself, no
+  account data and nothing the user typed. It is the same kind
+  of request as the update check, so no new data type is collected. The privacy page says so.
 - **YouTube trailers:** loaded only when the viewer opens one; YouTube sees what an embedded player
   sees. Read the form's question on third party SDKs and embedded content before submitting
   ([play.md](play.md), Data safety after S1).
@@ -262,6 +308,7 @@ changelog. Run the release cadence guard first (`gh release list --limit 10`,
 - [ ] Licence testers added; approve, decline, slow approve and refund tested on a phone
 - [ ] Supporter row and Play's sheet tested on a TV with Play by remote
 - [ ] A device or TV without Play shows no Supporter row and no error
+- [ ] While no product is active (before step 3 is done) the Supporter row is hidden, not shown as "not offering"
 - [ ] Store listing: title, short and full description (play-full-description.txt), graphics, TV banner
 - [ ] App content: privacy URL, app access steps, ads Yes, content rating, target audience 18+, foreground service videos
 - [ ] Data safety form filled as in step 8 and matching the privacy page

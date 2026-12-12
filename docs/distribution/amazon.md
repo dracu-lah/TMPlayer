@@ -166,7 +166,7 @@ not commit them. A script that builds every file below is kept outside the repo;
 | --- | --- | --- | --- |
 | Small icon | 114 x 114 | PNG, transparent | `site/public/icon-512.png`, resampled |
 | Large icon | 512 x 512 | PNG, transparent | `site/public/icon-512.png` as is |
-| Fire TV app icon | 1280 x 720 | PNG, no transparency | the TV banner (`tv_banner.xml`) with the name under it |
+| Fire TV app icon | 1280 x 720 | PNG, no transparency | the TV banner (`design/play-store/tv-banner.png`, the source of `tv_banner_art.webp`) |
 | Fire TV background | 1920 x 1080 | JPG or 24-bit PNG, no transparency, required | dark backdrop with the player mark |
 | Fire TV screenshots | 1920 x 1080, 3 to 10 | JPG or 24-bit PNG, no transparency | `site/public/screenshots/tv-*.webp` |
 | Tablet screenshots | 3 to 10, one of Amazon's listed sizes | PNG or JPG | the same 1920 x 1080 TV shots (1920 x 1080 is on the tablet list; the 1080 x 2400 phone shots are not) |
@@ -191,7 +191,7 @@ cp site/public/icon-512.png $D/icon-large-512.png
 magick site/public/icon-512.png -filter Lanczos -resize 114x114 $D/icon-small-114.png
 ```
 
-The 1280 x 720 icon and the 1920 x 1080 background are drawn from the `tv_banner.xml` paths and
+The 1280 x 720 icon and the 1920 x 1080 background are drawn from the TV banner and
 rendered with headless Chromium (Poppins 600 from `site/public/fonts/` for the name). A version with only
 the mark, no name, is beside it in case Amazon's preview crops the text.
 

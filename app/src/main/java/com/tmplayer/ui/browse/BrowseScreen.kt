@@ -165,6 +165,7 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.foundation.horizontalScroll
 import kotlinx.coroutines.flow.map
 import com.tmplayer.player.StreamStats
@@ -224,6 +225,14 @@ internal fun BrowseScreen(
     favorites: Set<Long>,
     continueWatching: List<ResumeRecord>,
     onRetry: () -> Unit,
+    /** The viewer's Telegram folders, chips on the Chats page beside TMPlayer's filters. Empty until TDLib says. */
+    folders: List<com.tmplayer.data.ChatFolderSummary> = emptyList(),
+    /** How reading the folders' members went, for a folder chip's empty page (HX32). */
+    folderStatus: FolderStatus = FolderStatus(),
+    /** True while a folder chip is chosen on the Chats page, so its members are read; false once it is left. */
+    onFolderMembers: (Boolean) -> Unit = {},
+    /** Reads the folders' members again, from a folder chip that could not be read (HX32). */
+    onRetryFolders: () -> Unit = {},
     /**
      * Fetches the chat list again without clearing the screen first. The list keeps itself live
      * on its own now (HX44), so this is no longer a button anywhere: only the phone's pull to
@@ -340,6 +349,13 @@ internal fun BrowseScreen(
     namedLists: List<com.tmplayer.data.VisibleList>? = null,
     /** Where they are kept; null leaves the lists' page out (a preview, a test). */
     listsStore: com.tmplayer.data.ListsStore? = null,
+    /** A line over Home's rows (the reviewer demo's banner, CP35); null in the app. See [HomePane]. */
+    homeNotice: (@Composable () -> Unit)? = null,
+    /**
+     * Download on a video's page, in place of Telegram's queue: the reviewer demo's own (CP35),
+     * which also leaves out a show's Download season. Null in the app.
+     */
+    onDownloadMedia: ((MediaItem, String) -> Unit)? = null,
 ) {
     val s = LocalStrings.current
     // The lists' page, by the list it opens on ("" for the first); null while it is closed.
@@ -355,6 +371,8 @@ internal fun BrowseScreen(
     var query by remember { mutableStateOf("") }
     // What the viewer held OK on. Only ever one at a time, so two nullable slots cover both lists.
     var chatMenu by remember { mutableStateOf<ChatSummary?>(null) }
+    // The chat being reported to Telegram from its menu (CP35 DM14).
+    var reportingChat by remember { mutableStateOf<ReportTarget?>(null) }
     // The chat just starred from its menu, whose row's star pops in rather than simply appearing.
     var justStarred by remember { mutableStateOf<Long?>(null) }
     // Home's "Choose favourites" (phone): the chat list answers a tap with a star until Done.
@@ -448,13 +466,17 @@ internal fun BrowseScreen(
     LaunchedEffect(search) {
         com.tmplayer.online.OnlineMetadata.current?.settings?.collect { search.setOnlyMyChats(it.searchOnlyMine) }
     }
-    val chatFilter by remember(browseSettings) { browseSettings.chatFilter.map(ChatFilter::decode) }
-        .collectAsState(initial = ChatFilter.All)
+    val chatChoice by remember(browseSettings) { browseSettings.chatFilter.map(ChatPageChoice::decode) }
+        .collectAsState(initial = ChatPageChoice())
+    val chatFilter = chatChoice.filter
+    // The folder chip chosen, while Telegram still has that folder.
+    val chatFolder = chatChoice.folderIn(folders)
     val chatSort by remember(browseSettings) { browseSettings.chatSort.map(ChatSort::decode) }
         .collectAsState(initial = ChatSort.Recent)
     val historyTab by remember(browseSettings) { browseSettings.historyTab.map(HistoryTab::decode) }
         .collectAsState(initial = HistoryTab.Continue)
-    val pickFilter: (ChatFilter) -> Unit = { panelScope.launch { browseSettings.setChatFilter(it.name) } }
+    val pickChatChip: (ChatPageChoice) -> Unit = { panelScope.launch { browseSettings.setChatFilter(it.key) } }
+    val pickFilter: (ChatFilter) -> Unit = { pickChatChip(ChatPageChoice(it)) }
     val pickSort: (ChatSort) -> Unit = { panelScope.launch { browseSettings.setChatSort(it.name) } }
     val pickHistory: (HistoryTab) -> Unit = { panelScope.launch { browseSettings.setHistoryTab(it.name) } }
     // History's order, one for its three lists: most recent first, or by title (ChatSort's two).
@@ -591,8 +613,8 @@ internal fun BrowseScreen(
     // while the carousel is on screen.
     val tvPlayFocus = remember { FocusRequester() }
     val listMayTakeFocus: () -> Boolean = { !chipsFocused && !tvBarHasFocus }
-    // The Chats page's chips: the order, then TMPlayer's own filters. Telegram's folders are not
-    // here: they filter Add chats now (HX29), and this page lists the chats that were chosen.
+    // The Chats page's chips: the order, All chats, the viewer's Telegram folders, then TMPlayer's
+    // own filters (chatPageChips). A folder chip narrows the chats this page lists to that folder.
     val chatChips: @Composable (BrowseSection) -> Unit = { section ->
         ChipRow(
             insets = insets,
@@ -609,10 +631,10 @@ internal fun BrowseScreen(
                         ) { pickSort(chatSort.toggled) },
                     )
                 }
-                ChatFilter.entries.forEach { filter ->
+                chatPageChips(folders).forEach { chip ->
                     add(
-                        ChipSpec(filter.name, filter.chipLabel, filter.icon, selected = section.isChats && filter == chatFilter) {
-                            pickFilter(filter)
+                        ChipSpec(chip.key, chip.label, chip.icon, selected = chip.isSelected(section.isChats, chatFilter, chatFolder)) {
+                            pickChatChip(chip.choice)
                             onPickTab(BrowseSection.of(BrowseTab.Chats))
                         },
                     )
@@ -659,6 +681,8 @@ internal fun BrowseScreen(
     // The chat the television's list was left for is put back only on the way back from it: a
     // page with no chat list in between (Home, History) means the viewer moved on.
     LaunchedEffect(tab) { if (tab.isHome || tab.listsVideos) ChatListReturn.forget() }
+    // A folder chip reads its folder's members while it is the one shown, as Add chats does (HX29).
+    ChatPageFolderReads(active = tab.isChats && chatFolder != null, folderIds = folders.map { it.id }, onWant = onFolderMembers)
     val goToChats: () -> Unit = {
         pickFilter(ChatFilter.All)
         onPickTab(BrowseSection.of(BrowseTab.Chats))
@@ -687,8 +711,8 @@ internal fun BrowseScreen(
             // "No chats added" offers Choose chats: the picker, not a reload that finds the same empty list.
             onAction = { action -> action.runOnChatsList(onRetry) },
         ) { data ->
-            val visible = remember(data, tab, favorites, query, chatFilter, chatSort) {
-                filterChats(data.chatsFor(tab), tab, favorites, query, chatFilter, chatSort)
+            val visible = remember(data, tab, favorites, query, chatFilter, chatSort, chatFolder) {
+                filterChats(data.chatsFor(tab), tab, favorites, query, chatFilter, chatSort, chatFolder)
             }
 
             // The signed in account, for the picture in the heading's top right corner.
@@ -759,7 +783,7 @@ internal fun BrowseScreen(
                                     onPickTab(BrowseSection.of(BrowseTab.History))
                                     query = ""
                                 },
-                                onDownloadSeason = { request ->
+                                onDownloadSeason = if (onDownloadMedia != null) null else { request ->
                                     panelScope.launch {
                                         queueSeason(panelContext, SettingsStore(panelContext), request, byPress = true) { titles[it.chatId].orEmpty() }?.let(onMessage)
                                     }
@@ -773,6 +797,7 @@ internal fun BrowseScreen(
                                 stalled = homeStalled,
                                 onRetryRows = onRetryHomeRows,
                                 onRefresh = onRefreshHome,
+                                topNotice = homeNotice,
                             )
                             }
                         }
@@ -905,6 +930,8 @@ internal fun BrowseScreen(
                                 tab,
                                 query,
                                 chatFilter,
+                                folderRead = chatFolder?.let { folderStatus.read(it) },
+                                onRetryFolders = onRetryFolders,
                                 onGoToChats = goToChats,
                             )
                         } else {
@@ -925,6 +952,7 @@ internal fun BrowseScreen(
                                 recentChats = if (
                                     tab.isChats &&
                                     chatFilter == ChatFilter.All &&
+                                    chatFolder == null &&
                                     chatSort == ChatSort.Recent &&
                                     query.isBlank()
                                 ) {
@@ -965,8 +993,12 @@ internal fun BrowseScreen(
                 onPlay = { onPlayMedia(item, title) },
                 onSetWatched = { onSetMediaWatched(item, title, it) },
                 onDownload = {
-                    panelScope.launch {
-                        queueDownloads(panelContext, SettingsStore(panelContext), listOf(item), byPress = true) { title }?.let(onMessage)
+                    if (onDownloadMedia != null) {
+                        onDownloadMedia(item, title)
+                    } else {
+                        panelScope.launch {
+                            queueDownloads(panelContext, SettingsStore(panelContext), listOf(item), byPress = true) { title }?.let(onMessage)
+                        }
                     }
                 },
                 onOpenChat = chatsNow.firstOrNull { it.id == item.chatId }?.let { chat -> { onOpenChat(chat) } },
@@ -986,8 +1018,12 @@ internal fun BrowseScreen(
                 onPlay = { onPlayMedia(item, title) },
                 onSetWatched = { onSetMediaWatched(item, title, it) },
                 onDownload = {
-                    panelScope.launch {
-                        queueDownloads(panelContext, SettingsStore(panelContext), listOf(item), byPress = true) { title }?.let(onMessage)
+                    if (onDownloadMedia != null) {
+                        onDownloadMedia(item, title)
+                    } else {
+                        panelScope.launch {
+                            queueDownloads(panelContext, SettingsStore(panelContext), listOf(item), byPress = true) { title }?.let(onMessage)
+                        }
                     }
                 },
                 onOpenChat = chatsNow.firstOrNull { it.id == item.chatId }?.let { chat -> { onOpenChat(chat) } },
@@ -1055,7 +1091,7 @@ internal fun BrowseScreen(
                         HistoryTab.Watched -> watchedHistory.size
                         HistoryTab.WatchLater -> watchLater.size
                     }
-                    else -> chats?.let { filterChats(it, section, favorites, query, chatFilter, chatSort).size } ?: 0
+                    else -> chats?.let { filterChats(it, section, favorites, query, chatFilter, chatSort, chatFolder).size } ?: 0
                 }
             },
             // Home refreshes with a pull, and a page with nothing to offer has no pill at all.
@@ -1284,7 +1320,7 @@ internal fun BrowseScreen(
                 onDown = { homeShown && runCatching { tvPlayFocus.requestFocus(FocusDirection.Enter) }.getOrDefault(false) },
                 profileFocus = profileFocus,
                 // Only on Chats (and in Settings): Home and the other pages do not carry it.
-                onChooseChats = if (tab.onChatsPage) ({ AddChatsRequest.ask() }) else null,
+                onChooseChats = if (tab.onChatsPage && !com.tmplayer.data.DataSandbox.active) ({ AddChatsRequest.ask() }) else null,
                 chooseChatsFocus = chooseChatsFocus,
             )
         }
@@ -1339,9 +1375,20 @@ internal fun BrowseScreen(
                         },
                     ),
                 )
+                // Last, so the remote's order above stays. Telegram takes no report of the
+                // viewer's own Saved Messages.
+                if (chat.kind != ChatKind.Saved) {
+                    add(
+                        MenuAction(s.reportLabel, TmIcons.Warning, s.reportChatDetail) {
+                            chatMenu = null
+                            reportingChat = ReportTarget(chat.id)
+                        },
+                    )
+                }
             },
         )
     }
+    reportingChat?.let { target -> ReportFlow(target) { reportingChat = null } }
 
     if (confirmClearFavorites) {
         TvConfirm(
@@ -1429,7 +1476,7 @@ internal fun BrowseScreen(
             onPlay = { onPlayMedia(it, title) },
             onDismiss = { laterShow = null },
             onLongClick = { held = it to title },
-            onDownload = { request ->
+            onDownload = if (onDownloadMedia != null) null else { request ->
                 panelScope.launch { queueSeason(panelContext, SettingsStore(panelContext), request, byPress = true) { title }?.let(onMessage) }
             },
             chatTitle = title,
@@ -2285,6 +2332,16 @@ private fun ChipRowItems(
     rtl: Boolean,
     modifier: Modifier,
 ) {
+    // A chip taken away under the remote (a folder deleted in Telegram) hands the focus to the
+    // chip in use rather than to nowhere, where the next key press would start from the top.
+    var focusedKey by remember { mutableStateOf<String?>(null) }
+    val keys = chips.map { it.key }
+    val keysNow by rememberUpdatedState(keys)
+    LaunchedEffect(keys) {
+        if (focusedKey == null || focusedKey in keys) return@LaunchedEffect
+        focusedKey = null
+        if (!touch) runCatching { chosen.requestFocus() }
+    }
     Row(
         modifier,
         horizontalArrangement = Arrangement.spacedBy(if (touch) 8.dp else 12.dp),
@@ -2309,6 +2366,10 @@ private fun ChipRowItems(
                     Modifier
                         .bringIntoViewRequester(view)
                         .onSizeChanged { size = it }
+                        .onFocusChanged { state ->
+                            // Kept when the chip itself went (keysNow no longer has it), so the effect above moves the focus on.
+                            if (state.hasFocus) focusedKey = chip.key else if (focusedKey == chip.key && chip.key in keysNow) focusedKey = null
+                        }
                         .then(if (chip.selected) Modifier.focusRequester(chosen) else Modifier)
                         // The row stops at its end (Right, or Left in a right-to-left language) rather than
                         // jumping up to the heading.
@@ -3229,6 +3290,10 @@ private fun EmptyTab(
     query: String,
     filter: ChatFilter = ChatFilter.All,
     history: HistoryTab? = null,
+    /** How the chosen folder chip's members were read, or null when no folder chip is chosen. */
+    folderRead: FolderRead? = null,
+    /** Reads the folders again, offered when the folder could not be read. */
+    onRetryFolders: () -> Unit = {},
     /**
      * Back to every chat, with Telegram's filters cleared: the way on from a tab that fills from
      * the chats (Favourites, Unread, Archived, the History tabs), which on a television saves a
@@ -3248,6 +3313,10 @@ private fun EmptyTab(
             s.browseEmptyWatchLater
         tab == BrowseSection.of(BrowseTab.Favorites) ->
             if (isTouch()) s.browseEmptyFavouritesTouch else s.browseEmptyFavourites
+        // Folders are made and filled in Telegram itself, so a read empty one says where to go.
+        tab.isChats && folderRead == FolderRead.Loading -> s.browseFolderLoading
+        tab.isChats && folderRead == FolderRead.NotLoaded -> s.browseFolderNotLoaded
+        tab.isChats && folderRead != null -> s.browseEmptyFolder
         tab.isChats && filter == ChatFilter.Unread -> s.browseEmptyUnread
         tab.isChats && filter == ChatFilter.Archived -> s.browseEmptyArchived
         tab == BrowseSection.of(BrowseTab.Saved) ->
@@ -3257,12 +3326,14 @@ private fun EmptyTab(
     // A search that came back empty is a different situation from a tab with nothing in it yet, so
     // the glyph follows whichever one the viewer is looking at, drawn for the empty page where the
     // tab's own icon would say less (a ticked bubble for nothing unread).
-    val icon = emptyTabIcon(tab, query, filter, history)
+    val icon = emptyTabIcon(tab, query, filter, history, folder = folderRead != null)
     // One decision for the three platforms (emptyTabNext): Search all chats for a search, Go to
     // Chats for every other tab that fills from them.
-    when (com.tmplayer.ui.browse.emptyTabNext(tab, query, filter, history)) {
+    when (com.tmplayer.ui.browse.emptyTabNext(tab, query, filter, history, folderRead)) {
         com.tmplayer.ui.browse.EmptyTabNext.SearchAllChats ->
             BigEmpty(message, icon = icon, actionLabel = s.searchAllChats, onAction = { SearchRequest.ask(query) })
+        com.tmplayer.ui.browse.EmptyTabNext.ReadFoldersAgain ->
+            BigEmpty(message, icon = icon, actionLabel = s.commonTryAgain, onAction = onRetryFolders)
         com.tmplayer.ui.browse.EmptyTabNext.GoToChats ->
             BigEmpty(message, icon = icon, actionLabel = onGoToChats?.let { s.browseGoToChats }, onAction = onGoToChats)
         com.tmplayer.ui.browse.EmptyTabNext.None -> BigEmpty(message, icon = icon)

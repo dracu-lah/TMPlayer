@@ -12,7 +12,7 @@ change touches sign in, what is shown from a chat, the manifest, the updater or 
   user's behalf without them knowing, and read state is never faked or hidden.
 - **What TMPlayer writes to Telegram (user, 2026-12-05): a closed allow list.** TMPlayer does not
   manipulate the user's Telegram: it never sends a message of its own, forwards, joins, leaves,
-  reports a chat or person, marks anything read, posts a live stream or changes chats, folders or
+  marks anything read, posts a live stream or changes chats, folders or
   contacts. The only writes, all on purpose, all on the public pages (privacy page, section "What
   TMPlayer does to your Telegram"):
   1. the opt in sync file in Saved Messages, or in the one private channel the user turned on or had
@@ -23,7 +23,10 @@ change touches sign in, what is shown from a chat, the manifest, the updater or 
   4. `openChat` and `closeChat` for the chat on screen, so Telegram delivers its updates and media
      (`Td.watchChat`; never a read mark);
   5. sponsored message seen, click and report signals (`SponsoredMessageRepository`, web
-     `tg/sponsored.ts`), which Telegram's terms require.
+     `tg/sponsored.ts`), which Telegram's terms require;
+  6. a report of a chat or a video to Telegram's moderators, Android only, from the chat's menu or the
+     video's details, filed only once the user picks one of Telegram's reasons (`ChatReports`, CP35
+     DM14, Google Play's user generated content policy).
   The list is enforced by `TelegramWritesPolicyTest` (core, TDLib methods by reflection) and
   `webapp/src/tg/writesPolicy.test.ts` (mtcute calls and raw TL methods). A new write fails them
   until it is added there on purpose, and then it must be added to the privacy page, the legal page,

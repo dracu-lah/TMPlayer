@@ -194,7 +194,10 @@ object Cast {
      * F-Droid build gets the Cast button for the first time.
      */
     private fun phoneSupport(context: Context): CastSupport {
-        val google = runCatching { CastBuild.create(context) }.getOrDefault(NoCastSupport)
+        val google = KeepAliveCastSupport(
+            runCatching { CastBuild.create(context) }.getOrDefault(NoCastSupport),
+            AndroidKeepAlive(context, CastKind.GoogleCast),
+        )
         val dlna = DlnaCastSupport.create(context)
         return MergedCastSupport(google, dlna)
     }

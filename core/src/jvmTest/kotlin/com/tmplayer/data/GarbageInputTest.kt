@@ -426,6 +426,14 @@ class GarbageInputTest {
                 val out = AlbumPosts.fold(listOf(video(11, 7, "video.mp4"), video(12, 7, text, text)), AlbumPosts.pick(ten))
                 out.forEach { it.searchText; it.parsedName }
             }
+            survive("AlbumPosts.said and complete", text) {
+                val window = AlbumWindow(listOf(video(11, 7, text, text), video(-1, 0, text)), ten.firstOrNull(), AlbumPosts.pick(ten))
+                AlbumPosts.said(window, 1, 7)
+                AlbumPosts.said(window, -1, 0)
+                kotlinx.coroutines.runBlocking {
+                    AlbumPosts.complete(listOf(video(12, 7, ""), video(13, 9, text)), { _, _ -> window }, AlbumMemo(), text)
+                }
+            }
             survive("AlbumPosts.pick albumless and negative", text) {
                 AlbumPosts.pick(listOf(AlbumPhoto(0, 0, -1, -5, byteArrayOf(), text), AlbumPhoto(1, -3, Long.MAX_VALUE, Int.MIN_VALUE, null, text)))
             }
@@ -982,6 +990,22 @@ class GarbageInputTest {
                         })
                     }
                     RarArchive.looksLikeRar(data)
+                }
+            }
+            // The same bytes as a RAR set's volumes, cut anywhere, with sizes that fit and sizes that do not (Q8).
+            survive("RarArchive.inspectVolumes", shown) {
+                runBlocking {
+                    val all = byteArrayOf(0x52, 0x61, 0x72, 0x21, 0x1A, 0x07, 0x01, 0x00) + data
+                    val source = object : ZipSource {
+                        override val size get() = all.size.toLong()
+                        override suspend fun read(offset: Long, length: Int): ByteArray? =
+                            if (offset < 0 || offset > all.size) null else all.copyOfRange(offset.toInt(), minOf(all.size.toLong(), offset + length).toInt())
+                    }
+                    val half = all.size / 2L
+                    for (sizes in listOf(listOf(all.size.toLong()), listOf(half, all.size - half), listOf(half, all.size.toLong()), listOf(Long.MAX_VALUE, 1L), listOf(0L))) {
+                        RarArchive.inspectVolumes(source, sizes)
+                        ArchiveWindows.open(source, sizes)
+                    }
                 }
             }
         }

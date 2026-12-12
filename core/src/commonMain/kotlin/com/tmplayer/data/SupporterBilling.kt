@@ -443,6 +443,7 @@ class SupporterBilling(
             it.copy(
                 steps = steps,
                 price = steps.firstOrNull { step -> step.id == DEFAULT_STEP }?.price,
+                offered = !none || it.status == SupporterStatus.Supporter,
                 problem = when {
                     none && it.status != SupporterStatus.Supporter -> BillingProblem.Product
                     it.problem == BillingProblem.Product -> null

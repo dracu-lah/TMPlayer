@@ -122,7 +122,7 @@ object ExternalStreams {
 
 /**
  * Keeps the process in the foreground while [ExternalStreams] serves a video to another app, as
- * [com.tmplayer.cast.DlnaCastService] does for a cast: a media playback service with one
+ * [com.tmplayer.cast.CastKeepAliveService] does for a cast: a media playback service with one
  * notification that says what is happening and has a Stop button. Stops itself when the stream is
  * gone, checked every few seconds, and sees to it that a stream nobody reads after TMPlayer came
  * back is closed. Not exported.

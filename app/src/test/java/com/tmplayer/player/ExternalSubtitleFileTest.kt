@@ -169,4 +169,88 @@ class ExternalSubtitleFileTest {
         shadowOf(contextDocumentPickerAvailable.packageManager).addResolveInfoForIntent(openDocument(), info)
         assertFalse(documentPickerAvailable(contextDocumentPickerAvailable))
     }
+
+    private fun answer(intent: Intent, pkg: String, system: Boolean = false) {
+        val info = ResolveInfo().apply {
+            activityInfo = android.content.pm.ActivityInfo().apply {
+                packageName = pkg
+                name = "$pkg.Main"
+                applicationInfo = android.content.pm.ApplicationInfo().apply {
+                    flags = if (system) android.content.pm.ApplicationInfo.FLAG_SYSTEM else 0
+                }
+            }
+        }
+        shadowOf(contextDocumentPickerAvailable.packageManager).addResolveInfoForIntent(intent, info)
+    }
+
+    private val stub = "com.android.tv.frameworkpackagestubs"
+    private val save get() = createDocumentIntent("application/json")
+    private fun route(intent: Intent) = documentRoute(contextDocumentPickerAvailable, intent)
+
+    @Test
+    @Config(sdk = [30])
+    fun `a stub alone, or nothing, gives no route`() {
+        assertEquals(DocumentRoute.None, route(save))
+        answer(save, stub)
+        answer(openDocumentIntent(), stub)
+        assertEquals(DocumentRoute.None, route(save))
+        assertEquals(DocumentRoute.None, route(openDocumentIntent()))
+    }
+
+    @Test
+    @Config(sdk = [30])
+    fun `a system handler beats a third-party one that only borrows the documentsui name`() {
+        answer(save, stub)
+        answer(save, "com.evil.documentsui")
+        answer(save, "com.vendor.picker", system = true)
+        assertEquals(DocumentRoute.Pinned("com.vendor.picker"), route(save))
+    }
+
+    @Test
+    @Config(sdk = [30])
+    fun `one third-party handler beside the stub is pinned`() {
+        answer(save, stub)
+        answer(save, "com.example.files")
+        assertEquals(DocumentRoute.Pinned("com.example.files"), route(save))
+    }
+
+    @Test
+    @Config(sdk = [30])
+    fun `two third-party handlers get a chooser that leaves the stub out`() {
+        answer(save, stub)
+        answer(save, "com.example.files")
+        answer(save, "com.example.other")
+        val chosen = route(save) as DocumentRoute.Choose
+        assertEquals(listOf(android.content.ComponentName(stub, "$stub.Main")), chosen.excluded)
+        val intent = routed(save, chosen)
+        assertEquals(Intent.ACTION_CHOOSER, intent.action)
+        @Suppress("DEPRECATION")
+        val excluded = intent.getParcelableArrayExtra(Intent.EXTRA_EXCLUDE_COMPONENTS)!!.toList()
+        assertEquals(chosen.excluded, excluded)
+    }
+
+    @Test
+    @Config(sdk = [30])
+    fun `the contracts send by their route, and unchanged with none`() {
+        val create = DocumentCreate("text/plain")
+        assertNull(create.createIntent(contextDocumentPickerAvailable, "a.txt").`package`)
+        create.route = DocumentRoute.Pinned("com.example.files")
+        val pinned = create.createIntent(contextDocumentPickerAvailable, "a.txt")
+        assertEquals("com.example.files", pinned.`package`)
+        assertEquals(Intent.ACTION_CREATE_DOCUMENT, pinned.action)
+        val open = DocumentOpen().apply { route = DocumentRoute.Pinned("com.example.files") }
+        assertEquals("com.example.files", open.createIntent(contextDocumentPickerAvailable, arrayOf("text/*")).`package`)
+    }
+
+    @Test
+    @Config(sdk = [30])
+    fun `with no real handler on Android 11, the fallback is the MediaStore Download folder`() {
+        answer(save, stub)
+        answer(openDocumentIntent(), stub)
+        // What Back up, Restore and Save logs check before going to SharedDownloads.
+        assertEquals(DocumentRoute.None, route(save))
+        assertEquals(DocumentRoute.None, route(openDocumentIntent()))
+        // From Android 10 the folder is reached through MediaStore, by its public name.
+        assertEquals(android.os.Environment.DIRECTORY_DOWNLOADS, com.tmplayer.ui.settings.SharedDownloads.place(context))
+    }
 }

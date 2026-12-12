@@ -297,7 +297,8 @@ object MetaRules {
      */
     /**
      * The title logo to draw for a film or show from TMDB's `logos`: one in the UI language, else
-     * English, else one with no words, PNG only (an SVG would not decode), wide rather than tall
+     * English, else one with no words, else one in another language, the UI language's script first (an Indian film's logo is
+     * often only in `hi`, `te` or `ml`), PNG only (an SVG would not decode), wide rather than tall
      * (a logo set in a carousel's corner is a line of type), then by votes and width. Null when
      * there is none worth drawing, and the carousel sets the name as text.
      */
@@ -309,7 +310,8 @@ object MetaRules {
                 lang != null && lang == ui -> 0
                 lang == "en" -> 1
                 lang == null -> 2
-                else -> null
+                latin(lang) == latin(ui) -> 3
+                else -> 4
             }
         }
         return logos
@@ -324,6 +326,23 @@ object MetaRules {
             .firstOrNull()
             ?.second
     }
+
+    /**
+     * The languages asked of TMDB for logos, at most 8 (the TMDB helper's limit): the UI language,
+     * English and none, then the Indian languages whose films most often carry only their own logo.
+     */
+    fun logoLanguages(uiLanguage: String): List<String> {
+        val ui = uiLanguage.substringBefore('-').lowercase()
+        return (listOf(ui, "en", "null") + listOf("hi", "te", "ta", "ml", "kn")).filter { it.isNotBlank() }.distinct().take(8)
+    }
+
+    /** Whether [lang] is written in the Latin alphabet; the logo tiers prefer the UI language's script. */
+    private fun latin(lang: String): Boolean = lang !in NON_LATIN
+
+    private val NON_LATIN = setOf(
+        "hi", "te", "ta", "ml", "kn", "bn", "mr", "pa", "gu", "ur", "ne", "si", "ko", "ja", "zh", "cn", "th",
+        "ru", "uk", "bg", "sr", "el", "ar", "fa", "he", "hy", "ka",
+    )
 
     /** A logo narrower than this for its height is a stacked badge that would tower over the buttons. */
     const val LOGO_MIN_ASPECT = 1.2

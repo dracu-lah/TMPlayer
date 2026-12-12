@@ -3,7 +3,9 @@ package com.tmplayer
 import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
+import android.content.pm.ActivityInfo
 import android.content.pm.PackageManager
+import org.junit.Assert.assertNotEquals
 import android.content.pm.ServiceInfo
 import androidx.test.core.app.ApplicationProvider
 import com.tmplayer.data.DownloadRelocationService
@@ -30,6 +32,8 @@ import com.tmplayer.data.Store
 import com.tmplayer.data.createStoreBilling
 import org.junit.Assert.assertSame
 import org.junit.Assume.assumeFalse
+import org.junit.Assume.assumeTrue
+import org.junit.Assert.assertNull
 import com.tmplayer.data.BillingPort
 import com.tmplayer.data.PortStoreBilling
 import com.tmplayer.data.ProductsAnswer
@@ -322,5 +326,54 @@ class ManifestCrashGuardsTest {
         } finally {
             com.tmplayer.data.Entitlements.reset()
         }
+    }
+
+    /**
+     * The reviewer demo (CP35) is the Google Play build's alone: every other build has no demo
+     * entry, no demo activity or service in its merged manifest, and no shipped source that names
+     * one (src/demo is compiled into those builds' unit tests only).
+     */
+    @Test
+    @Config(sdk = [34])
+    fun `a build without Play ships no demo`() {
+        assumeFalse("the Google Play build carries the demo on purpose", BuildConfig.STORE_UPDATES)
+        assertNull(com.tmplayer.data.createDemoEntry())
+        assertNull(Store.demo)
+        val info = context.packageManager.getPackageInfo(
+            context.packageName,
+            PackageManager.GET_ACTIVITIES or PackageManager.GET_SERVICES,
+        )
+        val components = info.activities.orEmpty().map { it.name } + info.services.orEmpty().map { it.name }
+        assertTrue(components.toString(), components.none { it.startsWith("com.tmplayer.demo.") })
+        val shipped = listOf(File("src/main"), File("src/noplay/java"), File("src/fdroid"))
+            .filter { it.isDirectory }
+            .flatMap { dir -> dir.walk().filter { it.isFile && (it.extension == "kt" || it.extension == "java" || it.extension == "xml") }.toList() }
+        assertTrue("found the sources", shipped.size > 100)
+        val named = Regex("""com\.tmplayer\.demo|\bDemo(Session|Activity|PlayerActivity|DownloadService|Downloads|Clip)\b""")
+        val offenders = shipped.filter { named.containsMatchIn(it.readText()) }
+        assertTrue(offenders.toString(), offenders.isEmpty())
+    }
+
+    @Test
+    @Config(sdk = [34])
+    fun `the Play build declares the demo's screens and download service, none exported`() {
+        assumeTrue("only the Google Play build has the demo", BuildConfig.STORE_UPDATES)
+        assertSame(com.tmplayer.demo.DemoSession, com.tmplayer.data.createDemoEntry())
+        assertSame(com.tmplayer.demo.DemoSession, Store.demo)
+        val pm = context.packageManager
+        for (type in listOf(com.tmplayer.demo.DemoActivity::class.java, com.tmplayer.demo.DemoPlayerActivity::class.java)) {
+            assertFalse(type.name, pm.getActivityInfo(ComponentName(context, type), 0).exported)
+        }
+        assertEquals(R.style.Theme_TMPlayer_Player, pm.getActivityInfo(ComponentName(context, com.tmplayer.demo.DemoPlayerActivity::class.java), 0).theme)
+        // Its own task and singleTask, so a tap on the launcher icon (MainActivity is singleTask) cannot clear it.
+        val demo = pm.getActivityInfo(ComponentName(context, com.tmplayer.demo.DemoActivity::class.java), 0)
+        val main = pm.getActivityInfo(ComponentName(context, com.tmplayer.MainActivity::class.java), 0)
+        assertEquals(ActivityInfo.LAUNCH_SINGLE_TASK, demo.launchMode)
+        assertNotEquals(main.taskAffinity, demo.taskAffinity)
+        // A left demo must not stay in Recents: its card would start a new demo from the sign in's back.
+        assertTrue(demo.flags and ActivityInfo.FLAG_AUTO_REMOVE_FROM_RECENTS != 0)
+        val service = pm.getServiceInfo(ComponentName(context, com.tmplayer.demo.DemoDownloadService::class.java), 0)
+        assertFalse(service.exported)
+        assertEquals(ServiceInfo.FOREGROUND_SERVICE_TYPE_DATA_SYNC, service.foregroundServiceType)
     }
 }

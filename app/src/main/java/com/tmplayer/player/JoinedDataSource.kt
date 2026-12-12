@@ -2,12 +2,28 @@ package com.tmplayer.player
 
 import android.net.Uri
 import androidx.media3.common.C
+import androidx.media3.common.PlaybackException
 import androidx.media3.common.util.UnstableApi
 import androidx.media3.datasource.DataSource
 import androidx.media3.datasource.DataSourceException
 import androidx.media3.datasource.DataSpec
 import androidx.media3.datasource.TransferListener
 import java.io.IOException
+
+/**
+ * An open past the last byte one of TMPlayer's own streams has ([TdDataSource], [JoinedDataSource]):
+ * the container points at bytes the file does not have, an index in a part not in the chat or a
+ * file cut short, and every try fails alike, so the player says why instead of retrying (TMP-5XBU).
+ * A past-end from anywhere else (a download replaced on the disk, a proxy's 416) keeps its retry.
+ */
+class ReadPastEnd(position: Long, size: Long, what: String) :
+    DataSourceException("Read at $position past the end of $what of $size bytes", PlaybackException.ERROR_CODE_IO_READ_POSITION_OUT_OF_RANGE) {
+    companion object {
+        fun check(position: Long, size: Long, what: String) {
+            if (position > size) throw ReadPastEnd(position, size, what)
+        }
+    }
+}
 
 /** The scheme of a video joined from byte pieces: see [joinedUri]. */
 const val JOINED_SCHEME = "tdjoin"
@@ -16,17 +32,18 @@ const val JOINED_SCHEME = "tdjoin"
  * One URI for a video cut into raw byte pieces ([com.tmplayer.data.SplitPieces]): each piece's
  * own URI (`tdfile://<id>` for a stream, `file://` for a download) with its exact length, in order.
  */
-fun joinedUri(pieces: List<Pair<Uri, Long>>, window: Pair<Long, Long>? = null): Uri {
+fun joinedUri(pieces: List<Pair<Uri, Long>>, windows: List<com.tmplayer.data.ArchiveSlice> = emptyList()): Uri {
     val builder = Uri.Builder().scheme(JOINED_SCHEME).authority("pieces")
     pieces.forEach { (uri, size) ->
         builder.appendQueryParameter("p", uri.toString())
         builder.appendQueryParameter("s", size.toString())
     }
-    // A stored video inside a ZIP: the stream seen through a window of its start and length, so the
-    // player meets the video's own bytes as if it were the whole file ([ZipArchive]).
-    window?.let { (start, length) ->
-        builder.appendQueryParameter("zo", start.toString())
-        builder.appendQueryParameter("zl", length.toString())
+    // A stored video inside a ZIP or a RAR: the stream seen through the windows that hold its bytes
+    // (one, or one a volume of a RAR set), end to end, so the player meets the video's own bytes as if
+    // they were the whole file ([com.tmplayer.data.ArchiveWindows]).
+    windows.forEach { window ->
+        builder.appendQueryParameter("zo", window.start.toString())
+        builder.appendQueryParameter("zl", window.length.toString())
     }
     return builder.build()
 }
@@ -61,11 +78,25 @@ class JoinedDataSource(
     /** The piece read last, kept across a close and a reopen, which is how Media3 seeks. */
     private var lastIndex = -1
 
+    /** Where the next byte is read in the pieces joined, and where that is in the file shown. */
     private var position = 0L
+    private var shown = 0L
     private var bytesRemaining = 0L
 
-    /** [windowStart] and [windowLength] are the slice of the joined bytes shown as the whole file, or 0 and the total. */
-    private class Joined(val uris: List<Uri>, val map: PieceMap, val windowStart: Long, val windowLength: Long)
+    /** Bytes left before the window being read ends: the next window starts somewhere else in the pieces. */
+    private var windowLeft = 0L
+
+    /**
+     * [windowStarts] are where in the joined bytes each window of the file shown begins, and
+     * [windows] their lengths laid end to end: the file shown. One window of the whole without an archive.
+     */
+    private class Joined(val uris: List<Uri>, val map: PieceMap, val windowStarts: List<Long>, val windows: PieceMap) {
+        /** Where [shownAt] of the file shown is in the joined bytes, and how much of its window is left, or null past the end. */
+        fun place(shownAt: Long): Pair<Long, Long>? {
+            val spot = windows.locate(shownAt) ?: return null
+            return (windowStarts[spot.index] + spot.offset) to (windows.sizes[spot.index] - spot.offset)
+        }
+    }
 
     override fun addTransferListener(transferListener: TransferListener) {
         direct.addTransferListener(transferListener)
@@ -80,11 +111,16 @@ class JoinedDataSource(
         }
         val video = parse(dataSpec.uri)
         joined = video
-        // Positions asked for are in the window; the pieces are read at the window's start plus that.
-        val total = video.windowLength
-        if (dataSpec.position > total) throw DataSourceException(androidx.media3.common.PlaybackException.ERROR_CODE_IO_READ_POSITION_OUT_OF_RANGE)
-        position = video.windowStart + dataSpec.position
+        // Positions asked for are in the windows; the pieces are read where the window holding one says.
+        val total = video.windows.total
+        ReadPastEnd.check(dataSpec.position, total, "a joined video")
+        shown = dataSpec.position
         bytesRemaining = if (dataSpec.length == C.LENGTH_UNSET.toLong()) total - dataSpec.position else minOf(dataSpec.length, total - dataSpec.position)
+        windowLeft = 0
+        video.place(shown)?.let { (at, left) ->
+            position = at
+            windowLeft = left
+        }
         if (bytesRemaining > 0) openPieceAt(position)
         return bytesRemaining
     }
@@ -94,8 +130,15 @@ class JoinedDataSource(
         if (length == 0) return 0
         while (true) {
             if (bytesRemaining == 0L) return C.RESULT_END_OF_INPUT
+            if (windowLeft == 0L) {
+                // The end of a window: the next one (a RAR set's next volume) starts elsewhere in the pieces.
+                closePiece()
+                val (at, left) = joined!!.place(shown) ?: return C.RESULT_END_OF_INPUT
+                position = at
+                windowLeft = left
+            }
             val source = current ?: openPieceAt(position) ?: return C.RESULT_END_OF_INPUT
-            val wanted = minOf(length.toLong(), bytesRemaining).toInt()
+            val wanted = minOf(length.toLong(), bytesRemaining, windowLeft).toInt()
             val read = source.read(buffer, offset, wanted)
             if (read == C.RESULT_END_OF_INPUT) {
                 // The end of this piece: the next one carries on from its first byte.
@@ -106,7 +149,9 @@ class JoinedDataSource(
                 continue
             }
             position += read
+            shown += read
             bytesRemaining -= read
+            windowLeft -= read
             return read
         }
     }
@@ -164,11 +209,15 @@ class JoinedDataSource(
         val sizes = uri.getQueryParameters("s").map { it.toLongOrNull() ?: throw IOException("Bad piece size in $uri") }
         if (uris.isEmpty() || uris.size != sizes.size) throw IOException("Not a joined video: $uri")
         val map = PieceMap(sizes)
-        val start = uri.getQueryParameter("zo")?.let { it.toLongOrNull() ?: throw IOException("Bad window in $uri") } ?: 0L
-        val length = uri.getQueryParameter("zl")?.let { it.toLongOrNull() ?: throw IOException("Bad window in $uri") } ?: map.total
+        val starts = uri.getQueryParameters("zo").map { it.toLongOrNull() ?: throw IOException("Bad window in $uri") }
+        val lengths = uri.getQueryParameters("zl").map { it.toLongOrNull() ?: throw IOException("Bad window in $uri") }
+        if (starts.size != lengths.size) throw IOException("Bad window in $uri")
         // A window that leaves the pieces is a bad archive, not something to read past the end of.
-        if (start < 0 || length < 0 || start + length > map.total) throw IOException("Window outside the pieces in $uri")
-        return Joined(uris, map, start, length)
+        starts.zip(lengths).forEach { (start, length) ->
+            if (start < 0 || length < 0 || length > map.total - start) throw IOException("Window outside the pieces in $uri")
+        }
+        if (starts.isEmpty()) return Joined(uris, map, listOf(0L), PieceMap(listOf(map.total)))
+        return Joined(uris, map, starts, PieceMap(lengths))
     }
 
     class Factory(

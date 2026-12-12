@@ -48,6 +48,15 @@ class PieceMap(sizes: List<Long>) {
     /** Where piece [index] starts in the joined stream. */
     fun startOf(index: Int): Long = starts[index]
 
+    companion object {
+        /**
+         * A downloaded piece's length as the disk says it, or null when it cannot say (a document
+         * provider with no size, a file gone): such a piece streams instead, as counted 0 it would
+         * shift every later piece and cut the video short (TMP-5XBU).
+         */
+        fun knownSize(length: Long?): Long? = length?.takeIf { it > 0 }
+    }
+
     /** How many bytes from [position] to the end of the piece it is in, 0 at the end of the stream. */
     fun leftInPiece(position: Long): Long {
         val spot = locate(position) ?: return 0

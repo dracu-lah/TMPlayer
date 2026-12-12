@@ -81,13 +81,17 @@ object NoStoreUpdates : StoreUpdates {
     override fun openStorePage(context: Context): Boolean = false
 }
 
-/** The one [StoreUpdates] and [StoreBilling] of this process, set by `App.onCreate`. */
+/** The one [StoreUpdates], [StoreBilling] and [DemoEntry] of this process, set by `App.onCreate`. */
 object Store {
     @Volatile
     var updates: StoreUpdates = NoStoreUpdates
 
     @Volatile
     var billing: StoreBilling = NoStoreBilling
+
+    /** The reviewer demo, in the Google Play build only: null in every other ([createDemoEntry]). */
+    @Volatile
+    var demo: DemoEntry? = null
 }
 
 /**

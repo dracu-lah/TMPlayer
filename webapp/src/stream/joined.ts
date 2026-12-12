@@ -6,8 +6,8 @@
 //
 // No imports of reader.ts but its types, so a Node test can run it against in-memory pieces.
 import type { MediaFile } from './reader'
-import { bestVideo, blockedVideo, blockerOf, dataOffset, isVideoName, looksLikeZip, zipEntries, type ZipSource } from './zip.ts'
-import { looksLikeRar, rarWalk } from './rar.ts'
+import { bestVideo, blockedVideo, blockerOf, dataOffset, looksLikeZip, zipEntries, type ZipSource } from './zip.ts'
+import { followVolumes, looksLikeRar, MAX_VOLUMES, rarWalk, splitVideo, volumeOf, type RarEntry } from './rar.ts'
 
 const KiB = 1024
 const MiB = 1024 * KiB
@@ -30,6 +30,11 @@ interface Slot {
     used: number
 }
 
+/** One volume of a RAR set ("Name.part2.rar"), whose pieces mountZip walks one by one (core's ArchiveWindows.isRarVolume). */
+export function isRarSetName(fileName: string): boolean {
+    return /\.part\d{1,4}\.rar$/i.test(fileName.trim())
+}
+
 /** A name that may be one piece of a cut video ("Name.mkv.001", "Name.part3", "Name.part001.mkv"), the cheap look before asking the chat for the rest. */
 export function looksSplit(fileName: string): boolean {
     return /(?:\.\d{1,4}|[._ -]part\s?\d+)$|part\s?\d+\.\w{2,4}$/i.test(fileName.trim())
@@ -38,8 +43,9 @@ export function looksSplit(fileName: string): boolean {
 /**
  * The pieces read as one file, in order, opened lazily: a piece is a Telegram file (`open`) made
  * when a read first needs it, and the least recently used one goes when more than MAX_OPEN would
- * be open, so a seek far away leaves its old place behind. Optionally a window (see `window`)
- * shows a part of the joined bytes, the video stored inside a ZIP, as the whole file.
+ * be open, so a seek far away leaves its old place behind. Optionally windows (see `windows`)
+ * show parts of the joined bytes end to end, the video stored inside a ZIP or a RAR (one window, or
+ * one a volume of a RAR set), as the whole file.
  */
 export class JoinedFile implements MediaFile {
     readonly chunk = 512 * KiB
@@ -47,7 +53,8 @@ export class JoinedFile implements MediaFile {
     /** Where each piece starts in the joined bytes. */
     private readonly starts: number[]
     private readonly total: number
-    private base = 0
+    /** The windows shown end to end: where each starts in the joined bytes, how long it is, and where it starts in the file shown. */
+    private shown: { start: number; length: number; at: number }[]
     private length: number
     private slots = new Map<number, Slot>()
     private tick = 0
@@ -72,8 +79,17 @@ export class JoinedFile implements MediaFile {
         }
         this.total = at
         this.length = at
+        this.shown = [{ start: 0, length: at, at: 0 }]
         this.loadedClosed = this.sizes.map(() => 0)
     }
+
+    /** Each piece's length, in order: a RAR set's volumes. */
+    get pieceSizes(): readonly number[] {
+        return this.sizes
+    }
+
+    /** The first volume of a RAR set the video goes on into and that is not here (counted from 1), set by mountZip; 0 for none. */
+    missingPart = 0
 
     /** Every piece's bytes added up, whatever the window shows. */
     get joinedSize(): number {
@@ -87,7 +103,8 @@ export class JoinedFile implements MediaFile {
 
     /** The same for the same pieces and window, and different for any other, so the Service Worker's address names this stream alone. */
     get key(): string {
-        return `join:${this.pieces.map((p) => p.key).join('~')}${this.base || this.length !== this.total ? `@${this.base}-${this.length}` : ''}`
+        const whole = this.shown.length === 1 && this.shown[0].start === 0 && this.length === this.total
+        return `join:${this.pieces.map((p) => p.key).join('~')}${whole ? '' : `@${this.shown.map((w) => `${w.start}-${w.length}`).join(',')}`}`
     }
 
     /**
@@ -95,11 +112,36 @@ export class JoinedFile implements MediaFile {
      * served from it. A window outside the pieces is refused.
      */
     window(start: number, length: number) {
-        if (!Number.isSafeInteger(start) || !Number.isSafeInteger(length) || start < 0 || length <= 0 || start + length > this.total) {
-            throw new RangeError('window outside the pieces')
+        this.windows([{ start, length }])
+    }
+
+    /** Shows these runs of the joined bytes end to end as the whole file (a RAR set's video, one a volume). */
+    windows(list: readonly { start: number; length: number }[]) {
+        if (!list.length) throw new RangeError('no window')
+        const shown: { start: number; length: number; at: number }[] = []
+        let at = 0
+        for (const { start, length } of list) {
+            if (!Number.isSafeInteger(start) || !Number.isSafeInteger(length) || start < 0 || length <= 0 || start + length > this.total) {
+                throw new RangeError('window outside the pieces')
+            }
+            shown.push({ start, length, at })
+            at += length
         }
-        this.base = start
-        this.length = length
+        this.shown = shown
+        this.length = at
+    }
+
+    /** Where byte `at` of the file shown is in the joined bytes. */
+    private joinedAt(at: number): number {
+        let lo = 0
+        let hi = this.shown.length - 1
+        while (lo < hi) {
+            const mid = (lo + hi + 1) >> 1
+            if (this.shown[mid].at <= at) lo = mid
+            else hi = mid - 1
+        }
+        const w = this.shown[lo]
+        return w.start + (at - w.at)
     }
 
     get searched(): boolean {
@@ -151,8 +193,8 @@ export class JoinedFile implements MediaFile {
     /** The first piece the window shows and the last: their heads and tails are what an index asks for first. */
     warmUp() {
         if (this.closed || !this.length) return
-        const first = this.pieceAt(this.base)
-        const last = this.pieceAt(this.base + this.length - 1)
+        const first = this.pieceAt(this.joinedAt(0))
+        const last = this.pieceAt(this.joinedAt(this.length - 1))
         this.slot(first).file.warmUp()
         if (last !== first) this.slot(last).file.warmUp()
     }
@@ -163,8 +205,26 @@ export class JoinedFile implements MediaFile {
         end = Math.min(end, this.length)
         start = Math.max(0, start)
         if (!(start < end)) return new Uint8Array(0)
-        const a = this.base + start
-        const b = this.base + end
+        if (this.shown.length === 1) return this.readJoined(this.shown[0].start + start, this.shown[0].start + end)
+        // Across windows: each window's share read from where it is in the pieces, then put end to end.
+        const parts: Uint8Array[] = []
+        for (const w of this.shown) {
+            const from = Math.max(start, w.at)
+            const to = Math.min(end, w.at + w.length)
+            if (to > from) parts.push(await this.readJoined(w.start + (from - w.at), w.start + (to - w.at)))
+        }
+        if (parts.length === 1) return parts[0]
+        const out = new Uint8Array(end - start)
+        let at = 0
+        for (const part of parts) {
+            out.set(part, at)
+            at += part.length
+        }
+        return out
+    }
+
+    /** Bytes [a, b) of the pieces joined. */
+    private async readJoined(a: number, b: number): Promise<Uint8Array> {
         const first = this.pieceAt(a)
         const last = this.pieceAt(b - 1)
         const jobs: Promise<Uint8Array>[] = []
@@ -177,7 +237,7 @@ export class JoinedFile implements MediaFile {
         if (this.closed) throw new DOMException('closed', 'AbortError')
         this.seam(last, b)
         if (parts.length === 1) return parts[0]
-        const out = new Uint8Array(end - start)
+        const out = new Uint8Array(b - a)
         let at = 0
         for (const part of parts) {
             out.set(part, at)
@@ -239,7 +299,8 @@ export class JoinedFile implements MediaFile {
     private seam(last: number, end: number) {
         const next = last + 1
         if (!this.ahead || this.closed || next >= this.pieces.length || this.slots.has(next)) return
-        if (this.starts[next] >= this.base + this.length || this.starts[last] + this.sizes[last] - end > SEAM_AHEAD) return
+        const shownEnd = this.shown[this.shown.length - 1]
+        if (this.starts[next] >= shownEnd.start + shownEnd.length || this.starts[last] + this.sizes[last] - end > SEAM_AHEAD) return
         const slot = this.slot(next)
         slot.busy++
         // One byte: the first chunk, and the piece's own read-ahead goes on from there.
@@ -300,7 +361,8 @@ const RAR_KEYS = {
     no_video: 'player.rar_no_video',
     unreadable: 'player.rar_unreadable',
     too_large: 'player.rar_too_large',
-    volumes: 'player.rar_volumes',
+    // A later volume of a set without the first: the video's start is not here.
+    volumes: 'player.rar_first_missing',
 } as const
 
 /** Pieces of a video missing from the chat: with the first gone nothing starts, a later gap plays up to it (core's player.pieces_*). */
@@ -340,7 +402,7 @@ function sourceOf(file: JoinedFile): ZipSource {
  * and not a video to try as it is. Throws ZipProblem with the reason when the archive cannot be
  * read, holds no video, or its video is compressed, locked or cut over volumes.
  */
-export async function mountZip(file: JoinedFile, expectZip: boolean): Promise<boolean> {
+export async function mountZip(file: JoinedFile, expectZip: boolean, volumes = false): Promise<boolean> {
     let head: Uint8Array | null = null
     try {
         head = await file.read(0, 8)
@@ -348,7 +410,7 @@ export async function mountZip(file: JoinedFile, expectZip: boolean): Promise<bo
         if (expectZip) throw new ZipProblem('unreadable', e)
         return false
     }
-    if (looksLikeRar(head)) return mountRar(file)
+    if (looksLikeRar(head)) return mountRar(file, volumes)
     if (!looksLikeZip(head)) {
         if (expectZip) throw new ZipProblem('unreadable')
         return false
@@ -372,8 +434,12 @@ export async function mountZip(file: JoinedFile, expectZip: boolean): Promise<bo
     return true
 }
 
-/** The RAR case of [mountZip]: the block headers say where the stored video's bytes are, no directory at the end. */
-async function mountRar(file: JoinedFile): Promise<boolean> {
+/**
+ * The RAR case of [mountZip]: the block headers say where the stored video's bytes are, no directory
+ * at the end. `volumes`: the pieces are a RAR set's volumes (isRarSetName), each with its own
+ * headers; otherwise they are raw bytes of one RAR, read as one.
+ */
+async function mountRar(file: JoinedFile, volumes: boolean): Promise<boolean> {
     const problem = (kind: ZipFailure, cause?: unknown) => new ZipProblem(kind, cause, true)
     const source = sourceOf(file)
     const walked = await rarWalk(source)
@@ -381,9 +447,39 @@ async function mountRar(file: JoinedFile): Promise<boolean> {
     if (walked.kind === 'locked') throw problem('encrypted')
     if (walked.kind !== 'entries') throw problem('unreadable')
     const entries = walked.entries
-    // The video lies across volumes: stored or not, the bytes after this archive are in others.
-    const volumes = entries.filter((e) => e.split && isVideoName(e.name))
-    if (volumes.length) throw problem('volumes')
+    // The video lies across volumes: a set's (`Name.part1.rar`, one piece a volume, each with its own
+    // headers) is followed through them; a volume alone plays its part. It plays up to a volume not here.
+    const split = splitVideo(entries)
+    if (split) {
+        // A volume of unknown size ends the set there, as a gap does: it plays up to it.
+        const known = file.pieceSizes.findIndex((size) => !(size > 0))
+        const sizes = volumes ? file.pieceSizes.slice(0, known < 0 ? undefined : known) : [file.joinedSize]
+        if (!sizes.length) throw problem('unreadable')
+        if (sizes.length > MAX_VOLUMES) throw problem('unreadable')
+        const starts: number[] = []
+        let at = 0
+        for (const size of sizes) {
+            starts.push(at)
+            at += size
+        }
+        const walks: RarEntry[][] = []
+        for (let i = 0; i < sizes.length; i++) {
+            const one = await rarWalk(volumeOf(source, starts[i], sizes[i]))
+            if (one.kind === 'locked') throw problem('encrypted')
+            if (one.kind !== 'entries') throw problem('unreadable')
+            walks.push(one.entries)
+        }
+        const first = splitVideo(walks[0])
+        const followed = first ? followVolumes(first, walks, starts, sizes) : ({ kind: 'unreadable' } as const)
+        if (followed.kind !== 'plays') throw problem(followed.kind)
+        try {
+            file.windows(followed.slices)
+        } catch (e) {
+            throw problem('unreadable', e)
+        }
+        file.missingPart = followed.missingPart
+        return true
+    }
     const video = bestVideo(entries)
     if (!video || video.uncompressedSize <= 0) {
         const blocked = blockedVideo(entries)

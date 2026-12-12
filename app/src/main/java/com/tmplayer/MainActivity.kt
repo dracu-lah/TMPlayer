@@ -542,6 +542,8 @@ class MainActivity : FragmentActivity() {
         com.tmplayer.data.Store.billing.attach(this)
         // Back from the player (or never left): no press of Play is still on its way.
         com.tmplayer.ui.components.PlayPress.end()
+        // A tap on the launcher icon while the reviewer demo is open: the demo, not this sign in.
+        com.tmplayer.data.Store.demo?.bringBack(this)
         lifecycleScope.launch {
             val store = SettingsStore(this@MainActivity)
             val _ = runCatching { AppLocales.adopt(this@MainActivity, store.language.first())?.let { store.setLanguage(it) } }
@@ -1163,6 +1165,9 @@ private fun Root() {
         }
     }
     val accountHeader by chatsViewModel.accountHeader.collectAsStateWithLifecycle()
+    // The account's Telegram folders, chips on the Chats page; they arrive on TDLib's schedule.
+    val chatFolders by Td.folders.collectAsStateWithLifecycle()
+    val chatFolderStatus by chatsViewModel.folderStatus.collectAsStateWithLifecycle()
     // The profiles (HX88): Switch profile in the account's menu with two or more.
     val profileFlow = remember { com.tmplayer.ui.profiles.AndroidProfiles.flow(context) }
     val profileList by remember(profileFlow) {
@@ -1975,6 +1980,17 @@ private fun Root() {
         var earlyShown by remember { mutableStateOf(false) }
         LaunchedEffect(earlyHome) { if (earlyHome) earlyShown = true }
         val holdForHome = reached && !earlyShown && !setupPending && !gateUp && !(appLock?.onOpen == true && !appUnlocked) && !homeHoldOver && !com.tmplayer.ui.browse.HomeFirstPaint.ready
+        // The reviewer demo (CP35): Google Play build only (Store.demo is null elsewhere), and only
+        // while no profile is signed in.
+        val demoBook = com.tmplayer.data.Accounts.book
+        val demoProfiles by (demoBook?.list ?: remember { kotlinx.coroutines.flow.MutableStateFlow<com.tmplayer.data.AccountList?>(null) })
+            .collectAsStateWithLifecycle(initialValue = null)
+        val demoEntry = com.tmplayer.data.Store.demo
+        val tryDemo: (() -> Unit)? = if (demoEntry != null && com.tmplayer.ui.auth.demoLinkShown(demoProfiles?.profiles)) {
+            { (context as? android.app.Activity)?.let(demoEntry::open) }
+        } else {
+            null
+        }
         com.tmplayer.ui.components.BrandLoaderHandOff(
             label = if (earlyHome) {
                 null
@@ -1992,6 +2008,9 @@ private fun Root() {
                 onOpenProxies = { com.tmplayer.ui.connect.ProxyScreenState.open = true },
                 sendLogs = { com.tmplayer.ui.settings.SendLogsButton(Modifier.padding(top = 8.dp)) },
             )
+            // A sign in that never connects must not leave the reviewer with nothing to look at.
+            val loaderStalled by Td.signInStalled.collectAsStateWithLifecycle()
+            com.tmplayer.ui.auth.StalledDemoLink(loaderStalled, tryDemo)
         }
         // "Updating", a thin line along the top, while the rows on screen are the last run's and
         // Telegram has not answered for one yet: no spinner, no words (a screen reader says it).
@@ -2076,7 +2095,7 @@ private fun Root() {
                         },
                     )
                 }
-                if (!keyboard) com.tmplayer.ui.auth.SignInFooter()
+                if (!keyboard) com.tmplayer.ui.auth.SignInFooter(onTryDemo = tryDemo)
             }
             // Telegram ended the session (HX23): why the sign in is back, where a banner about the
             // line would otherwise go.
@@ -2420,6 +2439,16 @@ private fun Root() {
                     favorites = favorites,
                     continueWatching = continueWatching,
                     onRetry = chatsViewModel::retry,
+                    folders = chatFolders,
+                    folderStatus = chatFolderStatus,
+                    onFolderMembers = { wanted ->
+                        if (wanted) {
+                            chatsViewModel.wantFolders(com.tmplayer.ui.browse.FolderReader.ChatsPage)
+                        } else {
+                            chatsViewModel.unwantFolders(com.tmplayer.ui.browse.FolderReader.ChatsPage)
+                        }
+                    },
+                    onRetryFolders = chatsViewModel::retryFolders,
                     onRefresh = {
                         // Telegram answers a request made during a flood wait by extending it, so
                         // the button holds off and says how long rather than digging deeper.

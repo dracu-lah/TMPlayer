@@ -1,6 +1,7 @@
 package com.tmplayer.ui.browse
 
 import androidx.compose.ui.graphics.vector.ImageVector
+import com.tmplayer.data.ChatFolderSummary
 import com.tmplayer.data.ChatKind
 import com.tmplayer.data.ChatSummary
 import com.tmplayer.data.Fuzzy
@@ -229,8 +230,8 @@ sealed interface BrowseSection {
 /**
  * Every place the browser can show, Home first. The sidebar offers the fixed entries
  * ([navGroups]): Home, History, Favourites and Chats. Saved Messages has no entry of its own: it
- * is a chat among the others, and the People chip lists it. Telegram's folders are not here:
- * they filter Add chats (HX29).
+ * is a chat among the others, and the People chip lists it. Telegram's folders are not pages:
+ * they are chips on the Chats page ([chatPageChips]) and filters of Add chats (HX29).
  */
 fun browseSections(): List<BrowseSection> = buildList {
     add(BrowseSection.of(BrowseTab.Home))
@@ -252,6 +253,87 @@ val ChatFilter.chipLabel: String
     get() = if (this == ChatFilter.All) L.browseFilterAllChats else label
 
 /**
+ * What the Chats page's chips stand on: one of TMPlayer's filters, or one of the viewer's own
+ * Telegram folders ([folder], with [filter] All). Written down as [key] in the one setting the
+ * filter always used, so a build that knows no folder chip reads it back as All.
+ */
+@androidx.compose.runtime.Immutable
+data class ChatPageChoice(val filter: ChatFilter = ChatFilter.All, val folder: Int? = null) {
+    val key: String get() = folder?.let(::folderKey) ?: filter.name
+
+    /** [folder] while it is still one of [folders]; a folder deleted in Telegram leaves the page on All. */
+    fun folderIn(folders: List<ChatFolderSummary>): Int? = folder?.takeIf { id -> folders.any { it.id == id } }
+
+    companion object {
+        private const val FOLDER_KEY = "folder:"
+
+        /** What [com.tmplayer.data.SettingsStore.chatFilter] holds, read back; All for anything else. */
+        fun decode(stored: String?): ChatPageChoice {
+            val folder = stored?.takeIf { it.startsWith(FOLDER_KEY) }?.removePrefix(FOLDER_KEY)?.toIntOrNull()
+            return if (folder != null) ChatPageChoice(folder = folder) else ChatPageChoice(ChatFilter.decode(stored))
+        }
+
+        fun folderKey(id: Int): String = FOLDER_KEY + id
+    }
+}
+
+/** One chip over the Chats page: "All chats" or one of TMPlayer's own filters, or one of the viewer's Telegram folders. */
+@androidx.compose.runtime.Immutable
+sealed interface ChatPageChip {
+    val key: String
+    val label: String
+    val icon: ImageVector
+
+    /** The choice picking this chip makes. */
+    val choice: ChatPageChoice
+
+    data class Filter(val filter: ChatFilter) : ChatPageChip {
+        override val key: String get() = filter.name
+        override val label: String get() = filter.chipLabel
+        override val icon: ImageVector get() = filter.icon
+        override val choice: ChatPageChoice get() = ChatPageChoice(filter)
+    }
+
+    data class Folder(val folder: ChatFolderSummary) : ChatPageChip {
+        override val key: String get() = ChatPageChoice.folderKey(folder.id)
+        override val label: String get() = folder.title
+        override val icon: ImageVector get() = folderIcon(folder.icon)
+        override val choice: ChatPageChoice get() = ChatPageChoice(folder = folder.id)
+    }
+}
+
+/** Whether [this] chip is the one lit on the Chats page, [folder] being the chosen folder still there ([ChatPageChoice.folderIn]). */
+fun ChatPageChip.isSelected(onChats: Boolean, filter: ChatFilter, folder: Int?): Boolean = onChats && when (this) {
+    is ChatPageChip.Filter -> folder == null && this.filter == filter
+    is ChatPageChip.Folder -> this.folder.id == folder
+}
+
+/** The one of TMPlayer's filters a Telegram folder already is, by its icon or its name. */
+private fun filterOf(folder: ChatFolderSummary): ChatFilter? {
+    val byIcon = when (folder.icon) {
+        "Unread" -> ChatFilter.Unread
+        "Channels" -> ChatFilter.Channels
+        "Groups" -> ChatFilter.Groups
+        "Private" -> ChatFilter.People
+        else -> null
+    }
+    return byIcon ?: ChatFilter.entries.firstOrNull { it != ChatFilter.All && it.label.equals(folder.title.trim(), ignoreCase = true) }
+}
+
+/**
+ * The chips over the Chats page: "All chats", then the viewer's own Telegram folders in Telegram's
+ * order, as Telegram's tab bar and Add chats have them, then TMPlayer's own filters. A folder that
+ * already is one of those filters (Telegram's suggested Unread, Channels, Groups or Personal) is
+ * left out, so there is never a second "Channels". HX29 had moved the folders into Add chats only,
+ * and the viewer's own folders went missing from this page (user, 2026-12-11).
+ */
+fun chatPageChips(folders: List<ChatFolderSummary>): List<ChatPageChip> = buildList {
+    add(ChatPageChip.Filter(ChatFilter.All))
+    folders.distinctBy { it.id }.filter { filterOf(it) == null }.forEach { add(ChatPageChip.Folder(it)) }
+    ChatFilter.entries.filter { it != ChatFilter.All }.forEach { add(ChatPageChip.Filter(it)) }
+}
+
+/**
  * The glyph for a Telegram folder's icon name: the four Telegram suggests for its own folders
  * (Unread, Channels, Groups, Private) and a star for Favorite get the app's own icons for the same
  * things; every other name, the emoji-like ones a person picks, is a folder.
@@ -269,7 +351,8 @@ fun folderIcon(name: String): ImageVector = when (name) {
  * The chats [section] lists, ranked against [query].
  *
  * [filter] and [sort] are the chips over the Chats list and apply to that section only: Saved
- * Messages and Favourites are already narrow, and keep Telegram's order.
+ * Messages and Favourites are already narrow, and keep Telegram's order. [folder], a Telegram
+ * folder's chip, stands in place of [filter]: the chats of the list Telegram puts in that folder.
  */
 fun filterChats(
     chats: List<ChatSummary>,
@@ -278,21 +361,24 @@ fun filterChats(
     query: String,
     filter: ChatFilter = ChatFilter.All,
     sort: ChatSort = ChatSort.Recent,
+    folder: Int? = null,
 ): List<ChatSummary> {
+    val inFolder = folder.takeIf { section.isChats }
     // Archived chats are hidden everywhere except the chip that exists to show them. Favourites is
     // the exception: starring is this app's own act, and a deliberately starred chat should not
-    // vanish because it was archived in Telegram.
-    val archived = section.isChats && filter == ChatFilter.Archived
+    // vanish because it was archived in Telegram. A folder lists what Telegram puts in it,
+    // archived chats included (HX32).
+    val archived = section.isChats && inFolder == null && filter == ChatFilter.Archived
     val listed = when {
         archived -> chats.filter { it.isArchived }
-        section == BrowseSection.of(BrowseTab.Favorites) -> chats
+        section == BrowseSection.of(BrowseTab.Favorites) || inFolder != null -> chats
         else -> chats.filterNot { it.isArchived }
     }
     val bySection = when (section) {
         is BrowseSection.Tab -> when (section.tab) {
             BrowseTab.Favorites -> listed.filter { it.id in favorites }
             BrowseTab.Saved -> listed.filter { it.kind == ChatKind.Saved }
-            BrowseTab.Chats -> when (filter) {
+            BrowseTab.Chats -> if (inFolder != null) listed.filter { inFolder in it.folderIds } else when (filter) {
                 ChatFilter.All, ChatFilter.Archived -> listed
                 ChatFilter.Unread -> listed.filter { it.unreadCount > 0 }
                 ChatFilter.Channels -> listed.filter { it.kind == ChatKind.Channel }
@@ -319,16 +405,18 @@ fun filterChats(
 
 /**
  * The picture over an empty tab, the same on the phone, the television and the desktop: a search
- * that found nothing, an open folder, or the section's own glyph.
+ * that found nothing, an open folder ([folder], a folder chip on Chats), or the section's own glyph.
  */
 fun emptyTabIcon(
     tab: BrowseSection,
     query: String,
     filter: ChatFilter = ChatFilter.All,
     history: HistoryTab? = null,
+    folder: Boolean = false,
 ): ImageVector = when {
     query.isNotBlank() -> TmIcons.SearchRemove
     history != null -> history.emptyIcon
+    tab.isChats && folder -> TmIcons.FolderOpen
     tab.isChats -> filter.emptyIcon
     else -> tab.icon
 }
@@ -341,23 +429,33 @@ enum class EmptyTabNext {
     /** The same words across every chat ([SearchRequest]); also asks Telegram for that @username. */
     SearchAllChats,
 
+    /** A folder whose members could not be read is not an empty one: read the folders again. */
+    ReadFoldersAgain,
+
     /** Back to every chat, with Telegram's filters cleared. */
     GoToChats,
 }
 
 /**
- * What an empty tab offers (U18): a search that found nothing offers Search all chats, every other
- * empty tab (Favourites, Watch later, Unread, Archived, Saved, the History tabs) offers Go to
- * Chats, and a page that is already every chat offers nothing.
+ * What an empty tab offers (U18): a search that found nothing offers Search all chats, a folder
+ * chip whose members could not be read offers Try again and one still reading offers nothing,
+ * every other empty tab (Favourites, Watch later, Unread, Archived, Saved, a read folder, the
+ * History tabs) offers Go to Chats, and a page that is already every chat offers nothing.
+ *
+ * @param folderRead how the chosen folder chip's members were read, or null when no folder is chosen.
  */
 fun emptyTabNext(
     tab: BrowseSection,
     query: String,
     filter: ChatFilter = ChatFilter.All,
     history: HistoryTab? = null,
+    folderRead: FolderRead? = null,
 ): EmptyTabNext = when {
     query.isNotBlank() -> EmptyTabNext.SearchAllChats
     history != null -> EmptyTabNext.GoToChats
+    tab.isChats && folderRead == FolderRead.NotLoaded -> EmptyTabNext.ReadFoldersAgain
+    tab.isChats && folderRead == FolderRead.Loading -> EmptyTabNext.None
+    tab.isChats && folderRead != null -> EmptyTabNext.GoToChats
     tab.isChats && filter == ChatFilter.All -> EmptyTabNext.None
     else -> EmptyTabNext.GoToChats
 }

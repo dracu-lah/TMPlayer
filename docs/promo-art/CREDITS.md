@@ -19,3 +19,19 @@ Everything else in the demo (Neon Tiffin, Last Light at Kestrel Point, Wild Coas
 course, the clips and the chat avatars) has no picture on purpose and shows the app's own generated
 cover, as a real Telegram file without one does. The `promo_bbb_*.webp` Big Buck Bunny art, which
 the desktop render tests use, is credited in `THIRD_PARTY_NOTICES.md`.
+
+## Demo mode clips (Google Play build)
+
+The three videos that play in the demo are 60 second re-encoded excerpts of the Blender
+Foundation's open videos, CC BY 3.0 (<https://creativecommons.org/licenses/by/3.0/>). They are
+served from the `tmplayer-media` R2 bucket, not shipped in the app.
+
+| Video | Credit | Source |
+| --- | --- | --- |
+| Big Buck Bunny | (c) 2008 Blender Foundation | <https://peach.blender.org> |
+| Sintel | (c) Blender Foundation | <https://durian.blender.org> |
+| Tears of Steel | (CC) Blender Foundation | <https://mango.blender.org> |
+
+The two backdrops in `app/src/demo/res` (`demo_clip_sintel_backdrop.webp`,
+`demo_clip_tears_backdrop.webp`) are stills from Sintel and Tears of Steel, scaled down, under the
+same licence. The Big Buck Bunny art is `promo_bbb_*.webp`, credited above.

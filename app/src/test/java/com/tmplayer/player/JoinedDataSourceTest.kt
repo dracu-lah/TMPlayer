@@ -113,8 +113,30 @@ class JoinedDataSourceTest {
         source.close()
     }
 
-    private fun windowed(start: Long, length: Long) =
-        joinedUri(uris.mapIndexed { i, uri -> uri to cuts[i].count().toLong() }, start to length)
+    private fun windowed(vararg windows: Pair<Long, Long>) =
+        joinedUri(uris.mapIndexed { i, uri -> uri to cuts[i].count().toLong() }, windows.map { (start, length) -> com.tmplayer.data.ArchiveSlice(start, length) })
+
+    private fun windowed(start: Long, length: Long) = windowed(start to length)
+
+    @Test
+    fun `windows one a volume show a RAR set's video end to end, seeks included`() {
+        // Each piece a volume: its part of the video sits after headers and before an end block.
+        val parts = listOf(10L to 80L, 105L to 90L, 207L to 30L)
+        val video = parts.fold(ByteArray(0)) { out, (start, length) -> out + whole.copyOfRange(start.toInt(), (start + length).toInt()) }
+        val uri = windowed(*parts.toTypedArray())
+        val source = source()
+        assertEquals(200L, source.open(DataSpec(uri)))
+        assertArrayEquals(video, readAll(source))
+        source.close()
+        // A seek lands in the second window, and reading runs on into the third.
+        assertEquals(130L, source.open(DataSpec.Builder().setUri(uri).setPosition(70).build()))
+        assertArrayEquals(video.copyOfRange(70, 200), readAll(source))
+        source.close()
+        // A bounded read across a window's end.
+        assertEquals(20L, source.open(DataSpec.Builder().setUri(uri).setPosition(160).setLength(20).build()))
+        assertArrayEquals(video.copyOfRange(160, 180), readAll(source))
+        source.close()
+    }
 
     @Test
     fun `a window shows the bytes inside it as the whole file, across a seam`() {
@@ -136,6 +158,74 @@ class JoinedDataSourceTest {
     @Test(expected = java.io.IOException::class)
     fun `a window that leaves the pieces is refused`() {
         source().open(DataSpec(windowed(200, 100)))
+    }
+
+    /** An MP4 box: its size, its type, its payload. */
+    private fun box(type: String, payload: ByteArray): ByteArray =
+        java.nio.ByteBuffer.allocate(8 + payload.size).putInt(8 + payload.size).put(type.toByteArray()).put(payload).array()
+
+    /**
+     * TMP-5XBU: an MP4 cut into parts, the last one (its moov) not in the chat. The pieces up to the
+     * gap play as the whole; the reader finds a mdat running on past them and asks for the byte after
+     * it, the way ProgressiveMediaPeriod reopens on a seek. That open fails the same way every time.
+     */
+    @Test
+    fun `an MP4 whose index is in a part not in the chat asks past the joined end, and that is not retried`() {
+        val ftyp = box("ftyp", "isom".toByteArray() + byteArrayOf(0, 0, 2, 0) + "isommp41".toByteArray())
+        val mdatHeader = java.nio.ByteBuffer.allocate(8).putInt(8 + 400_000).put("mdat".toByteArray()).array()
+        val first = ftyp + mdatHeader + ByteArray(1_000)
+        val uri = joinedUri(listOf(Uri.parse("tdfile://1") to first.size.toLong()))
+        val source = JoinedDataSource(
+            direct = ByteArrayDataSource(byteArrayOf(9)),
+            pieces = DataSource.Factory { ByteArrayDataSource(first) },
+        )
+        val extractor = androidx.media3.extractor.mp4.Mp4Extractor(androidx.media3.extractor.text.SubtitleParser.Factory.UNSUPPORTED)
+        extractor.init(object : androidx.media3.extractor.ExtractorOutput {
+            override fun track(id: Int, type: Int) = androidx.media3.extractor.DiscardingTrackOutput()
+            override fun endTracks() = Unit
+            override fun seekMap(seekMap: androidx.media3.extractor.SeekMap) = Unit
+        })
+        val holder = androidx.media3.extractor.PositionHolder()
+        var position = 0L
+        val failure = runCatching {
+            repeat(4) {
+                val length = source.open(DataSpec.Builder().setUri(uri).setPosition(position).build())
+                val input = androidx.media3.extractor.DefaultExtractorInput(source, position, position + length)
+                var result = androidx.media3.extractor.Extractor.RESULT_CONTINUE
+                while (result == androidx.media3.extractor.Extractor.RESULT_CONTINUE) result = extractor.read(input, holder)
+                source.close()
+                if (result != androidx.media3.extractor.Extractor.RESULT_SEEK) return@runCatching
+                position = holder.position
+            }
+        }.exceptionOrNull()
+        assertEquals(ftyp.size + 8L + 400_000, position)
+        assertTrue(failure is ReadPastEnd)
+        val error = PlaybackException("Source error", failure, PlaybackException.ERROR_CODE_IO_READ_POSITION_OUT_OF_RANGE)
+        // The code alone, the rule 1.29.2 went by, retried it: the cause says it is past our own end.
+        assertTrue(EngineFailures.isRecoverable(error.errorCode))
+        assertTrue(EngineFailures.isReadPastEnd(error))
+        assertFalse(EngineFailures.isRecoverable(error))
+    }
+
+    @Test
+    fun `a past-end from elsewhere keeps its retry, a dropped line too`() {
+        // A download replaced on the disk, a proxy's 416: not TMPlayer's stream saying it ends there.
+        val replaced = androidx.media3.datasource.DataSourceException("shorter now", PlaybackException.ERROR_CODE_IO_READ_POSITION_OUT_OF_RANGE)
+        val error = PlaybackException("Source error", replaced, PlaybackException.ERROR_CODE_IO_READ_POSITION_OUT_OF_RANGE)
+        assertFalse(EngineFailures.isReadPastEnd(error))
+        assertTrue(EngineFailures.isRecoverable(error))
+        assertTrue(EngineFailures.isRecoverable(PlaybackException("Source error", java.io.IOException("reset"), PlaybackException.ERROR_CODE_IO_NETWORK_CONNECTION_FAILED)))
+    }
+
+    /** TdDataSource's open runs this against the file's size from TDLib (it needs a live client itself). */
+    @Test
+    fun `an open past a Telegram file's size is a past-end with Media3's code, at the size is not`() {
+        ReadPastEnd.check(position = 100, size = 100, what = "file 7")
+        val past = runCatching { ReadPastEnd.check(position = 101, size = 100, what = "file 7") }.exceptionOrNull()
+        assertTrue(past is ReadPastEnd)
+        assertEquals(PlaybackException.ERROR_CODE_IO_READ_POSITION_OUT_OF_RANGE, (past as ReadPastEnd).reason)
+        // A size of 0 is never opened: TdByteWindow.lookUp refuses it as unknown first.
+        assertTrue(runCatching { ReadPastEnd.check(position = 1, size = 0, what = "file 7") }.exceptionOrNull() is ReadPastEnd)
     }
 
     // From AheadFirstLoadControlTest.
@@ -244,6 +334,24 @@ class JoinedDataSourceTest {
     fun `under the target the start is Media3's own`() {
         assertFalse(control.shouldStartPlayback(at(600_000)))
         assertTrue(control.shouldStartPlayback(at(1_000_000)))
+    }
+
+    @Test
+    fun `after a starved stop the next start waits for more, once, and never past the ceiling`() {
+        // TMP-9USY: ten seconds before playing on, where a rebuffer asks four.
+        hold(2L * target)
+        control.waitForMore(10_000_000)
+        assertTrue(control.shouldContinueLoading(at(4_000_000)))
+        assertFalse(control.shouldStartPlayback(at(4_000_000, rebuffering = true)))
+        assertTrue(control.shouldStartPlayback(at(10_000_000)))
+        // Spent: the next stall is an ordinary one.
+        assertTrue(control.shouldStartPlayback(at(4_000_000, rebuffering = true)))
+        assertFalse(control.shouldContinueLoading(at(4_000_000)))
+        // A low-RAM stick at its ceiling starts on what it holds.
+        control.waitForMore(10_000_000)
+        hold(ceiling)
+        assertFalse(control.shouldContinueLoading(at(2_000_000)))
+        assertTrue(control.shouldStartPlayback(at(2_000_000)))
     }
 
     @Test

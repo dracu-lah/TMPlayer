@@ -237,3 +237,15 @@ test('ten thousand headers end at the block cap, in RAR 4 and 5', async () => {
         assert.ok(Date.now() - started < 3000)
     }
 })
+
+test('a small stored sample beside a large compressed video is not what plays (core SAMPLE_SHARE)', async () => {
+    const archive = rar5([
+        { name: 'Sample/sample.mkv', packed: bytes(3_000, 4) },
+        { name: 'Release.2160p.mkv', packed: bytes(9_000, 5), unpacked: 400_000, method: 3 },
+    ])
+    const walked = await rarWalk(source(archive))
+    assert.equal(walked.kind, 'entries')
+    if (walked.kind !== 'entries') return
+    assert.equal(bestVideo(walked.entries), null)
+    assert.equal(blockedVideo(walked.entries)?.name, 'Release.2160p.mkv')
+})

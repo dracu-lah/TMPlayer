@@ -12,8 +12,8 @@ import kotlinx.coroutines.withContext
  *
  * One split, and it is by ownership, because that is the question somebody looking at these panels
  * is actually asking: how much of this did I ask for, how much of it merely happened, and how much
- * is neither. [otherBytes] is the remainder rather than a measurement, so the three always add up
- * to [totalBytes] exactly.
+ * is neither. Every part is measured on the disk ([StorageLedger]), so each figure is what
+ * clearing it gives back.
  */
 data class StorageSplit(
     /** Videos the viewer ticked, which nothing removes but the viewer. */
@@ -22,9 +22,9 @@ data class StorageSplit(
     val cachedBytes: Long,
     /** How many of those there are, so a row can say "4 videos" rather than name one of them. */
     val cachedCount: Int,
-    /** Thumbnails, previews, the database: everything that is not a video. */
+    /** TDLib's picture folders: what clearing its pictures deletes ([StorageLedger.pictureBytes]). */
     val otherBytes: Long,
-    /** What TDLib says the whole of it comes to, which is the figure the device agrees with. */
+    /** Every part added up. */
     val totalBytes: Long,
     /**
      * The video files on the disk that no record names, counted in [cachedBytes]: listed on their
@@ -67,9 +67,6 @@ data class StorageSplit(
          */
         suspend fun measure(context: Context): StorageSplit = withContext(Dispatchers.IO) {
             val settings = SettingsStore(context)
-            // TDLib's figure is its own files directory: the cache, the pictures, and the downloads
-            // from before they had a folder. The Downloads folder is beside it and measured apart.
-            val total = runCatching { Td.storageUsedBytes() }.getOrDefault(0L)
             val history = runCatching { settings.downloadHistory.first() }.getOrDefault(emptyList())
             val indexedBytes = LocalDownloads.indexedBytes(settings)
             val kept = history.filter { it.localPath == null }.distinctBy { it.fileId }
@@ -89,7 +86,6 @@ data class StorageSplit(
             val unfinishedIds = unfinished.map { it.fileId }.toSet()
             val cachedRecords = runCatching { settings.cachedVideosNow() }.getOrDefault(emptyList())
                 .filter { it.fileId !in keptIds && (it.chatId to it.messageId) !in keptMessages }
-                .distinctBy { it.fileId }
 
             // Every stored id resolved against this session before anything is measured from it,
             // and all of them at once rather than one after another.
@@ -106,17 +102,19 @@ data class StorageSplit(
             val cachedBytesEach = cachedNow.map { (_, id) ->
                 async { runCatching { Td.localDownloadedBytes(id) }.getOrDefault(0L) }
             }
-            val legacyDownloads = keptBytes.awaitAll().sumOf { it.coerceAtLeast(0L) }
+            val legacyDownloads = StorageLedger.oncePerFile(keptNow.map { it.second }.zip(keptBytes.awaitAll()), { it.first }, { it.second })
+                .sumOf { it.second }
             val downloads = legacyDownloads + indexedBytes
-            var cached = 0L
-            var count = 0
-            for ((index, held) in cachedBytesEach.awaitAll().withIndex()) {
-                if (held <= 0) continue
-                // A recently played video being saved to Downloads is counted there, once.
-                if (cachedNow[index].second in unfinishedIds) continue
-                cached += held
-                count++
-            }
+            // One file once, however many records name it, by the id this session knows it by:
+            // a stored id can be stale, so two records of one file can carry two ids. A recently
+            // played video being saved to Downloads is counted there, once.
+            val held = StorageLedger.oncePerFile(
+                cachedNow.map { it.second }.zip(cachedBytesEach.awaitAll()).filter { (id, _) -> id !in unfinishedIds },
+                fileId = { it.first },
+                bytes = { it.second },
+            )
+            var cached = held.sumOf { it.second }
+            var count = held.size
 
             // And the videos on the disk that no record names, or the panels quote a couple of
             // hundred megabytes on a device Android reports as weighing two gigabytes.
@@ -141,24 +139,23 @@ data class StorageSplit(
                 (cachedRecords + kept).map { it.sizeBytes }.filter { it > 0 }.toSet()
             val strays = runCatching { WatchCache.strays(context, accounted.toSet()) }
                 .getOrDefault(emptyList())
-                .filterNot { stray -> unanswered.any { size -> sameSize(stray.bytes, size) } }
+                .filterNot { stray -> unanswered.any { size -> sameSize(stray.length, size) } }
             cached += strays.sumOf { it.bytes }
             count += strays.size
 
             val unfinishedBytes = unfinished.sumOf { it.downloadedBytes }
-            // The online posters and Home's kept thumbnails (HomeThumbs): both pictures, both freed with Pictures.
-            val posters = runCatching { com.tmplayer.online.OnlineMetadata.current?.imageBytes() ?: 0L }.getOrDefault(0L) +
-                runCatching { HomeThumbs.bytes() }.getOrDefault(0L) +
-                runCatching { PreviewStore.bytes() }.getOrDefault(0L)
+            // TDLib's picture folders, measured rather than taken as what is left of TDLib's quick
+            // estimate once the videos are out: that remainder held stray videos and the estimate's
+            // own drift, which clearing pictures never deletes (Q2).
+            val tdPictures = StorageLedger.tdPictures()
+            val posters = StorageLedger.ownPictures()
 
             StorageSplit(
                 downloadBytes = downloads,
                 cachedBytes = cached,
                 cachedCount = count,
-                // The remainder, floored: TDLib's total and a walk of the disk are taken a moment
-                // apart, and a negative band is worse than a missing one.
-                otherBytes = (total - legacyDownloads - cached - unfinishedBytes).coerceAtLeast(0L),
-                totalBytes = maxOf(total, legacyDownloads + cached + unfinishedBytes) + indexedBytes + posters,
+                otherBytes = tdPictures,
+                totalBytes = downloads + cached + unfinishedBytes + tdPictures + posters,
                 strays = strays,
                 unfinishedBytes = unfinishedBytes,
                 unfinishedCount = unfinished.size,

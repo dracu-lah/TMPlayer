@@ -196,9 +196,13 @@ class ChatRepository(private val td: TdlClient) {
                 results.map { result -> result?.let { PageHorizon.Read(it.items, it.next, it.done) } },
             )
             val found = settled.items
-            // Search hits only: one read of each album's neighbourhood, a few a page, never per item
-            // of a listing.
-            val items = (if (query.isBlank()) found else AlbumPosts.enrich(found, photoResult?.photos.orEmpty(), albumReader))
+            // One read of an album's neighbourhood, a few a page, never per item: a search reads its
+            // hits' albums, a listing only those of videos that would show as nothing (Q6: a
+            // captionless video posted under a captioned poster listed as "Video", with no picture).
+            val items = (
+                if (query.isBlank()) AlbumPosts.complete(found, albumReader, albumMemo, FileIdScope.token)
+                else AlbumPosts.enrich(found, photoResult?.photos.orEmpty(), albumReader)
+                )
                 .distinctBy { it.messageId }.sortedByDescending { it.messageId }
                 // An album's videos without a caption of their own read as the album's.
                 .let(MediaMapper::shareAlbumCaptions)
@@ -236,7 +240,9 @@ class ChatRepository(private val td: TdlClient) {
             // TDLib leaves a hole for a message it could not read: skipped, and counted as read.
             val read = found.messages.size
             val messages = found.messages.filterNotNull()
-            val items = MediaMapper.screen(messages, chatProtected).items.let(MediaMapper::shareAlbumCaptions)
+            // The window's own photos are folded by screen; an album read by a listing before is folded too, with no read.
+            val items = AlbumPosts.complete(MediaMapper.screen(messages, chatProtected).items, albumReader, albumMemo, FileIdScope.token, maxReads = 0)
+                .let(MediaMapper::shareAlbumCaptions)
             ChatHistoryPage(items, read, messages.minOfOrNull { it.id } ?: 0L, messages.mapNotNull(MediaMapper::albumPhotoOf))
         }
 
@@ -278,7 +284,8 @@ class ChatRepository(private val td: TdlClient) {
                     ).value().messages.toList()
                 }
             }.awaitAll()
-            val items = MediaMapper.screen(answers.flatten(), chatProtected).items
+            // Named as the grid names them where a listing read their album before; no read of its own.
+            val items = AlbumPosts.complete(MediaMapper.screen(answers.flatten(), chatProtected).items, albumReader, albumMemo, FileIdScope.token, maxReads = 0)
             // Each search that still has posts on this side ends where it stopped; the page after
             // starts where the first of them did, so none is passed over.
             val edges = answers.mapNotNull { messages ->
@@ -304,8 +311,10 @@ class ChatRepository(private val td: TdlClient) {
             val chatProtected = td.getChat(chatId).valueOrNull?.hasProtectedContent ?: false
             val found = td.getChatHistory(chatId, anchorMessageId, -AlbumPosts.MAX_MEMBERS, AlbumPosts.WINDOW, false).value()
             val messages = found.messages.filterNotNull()
-            val photo = AlbumPosts.pick(messages.mapNotNull(MediaMapper::albumPhotoOf)).values.firstOrNull()
-            AlbumWindow(MediaMapper.screen(messages, chatProtected).items, photo)
+            val photos = AlbumPosts.pick(messages.mapNotNull(MediaMapper::albumPhotoOf))
+            // The anchor's own album: the window may hold the photos of the albums around it too.
+            val album = messages.firstOrNull { it.id == anchorMessageId }?.mediaAlbumId ?: 0L
+            AlbumWindow(MediaMapper.screen(messages, chatProtected).items, photos[album], photos)
         }
     }
 
@@ -898,6 +907,9 @@ class ChatRepository(private val td: TdlClient) {
 
     companion object {
         const val PAGE_SIZE = 40
+
+        /** What listings learned of albums, shared by every repository (each screen makes its own) of the live client. */
+        private val albumMemo = AlbumMemo()
 
         /** Added chats searched side by side in [searchAddedChats]: three calls each, so nine in flight. */
         const val CHATS_AT_ONCE = 3

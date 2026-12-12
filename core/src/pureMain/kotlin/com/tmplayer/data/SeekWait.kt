@@ -43,6 +43,15 @@ object SeekWait {
     /** How many times a try that brought bytes in again may refill the budget before the failure is final. */
     const val MAX_REFILLS = 3
 
+    /**
+     * Where a player whose seek went past the bytes there are (a part not in the chat, TMP-5XBU)
+     * goes back to: [beforeSeekMs], where that seek left from, once the video has shown a frame.
+     * Null for a start that fails there, no seek yet, or the place it already went back to
+     * ([lastBackMs]), so a stream failing there too ends on the sheet instead of looping.
+     */
+    fun backBeforePastEnd(playing: Boolean, beforeSeekMs: Long, lastBackMs: Long): Long? =
+        beforeSeekMs.takeIf { playing && it >= 0 && it != lastBackMs }
+
     /** Whether the wait now is a seek's: a seek was made within [GRACE_MS]. */
     fun isSeekWait(lastSeekAtMs: Long, nowMs: Long): Boolean =
         lastSeekAtMs > 0 && nowMs >= lastSeekAtMs && nowMs - lastSeekAtMs <= GRACE_MS

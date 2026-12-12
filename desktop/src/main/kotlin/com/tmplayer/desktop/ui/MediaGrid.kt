@@ -511,10 +511,10 @@ fun MediaGridPage(state: ShellState, chat: ChatSummary) {
                                 }
                             }
                             if (sortedLoaded) {
-                                Text(s.gridSortLoadedNote(content.items.size), style = MaterialTheme.typography.bodySmall, color = Tone.muted)
+                                com.tmplayer.ui.components.DismissibleNote(com.tmplayer.data.CardIds.NOTE_SORT_LOADED, s.gridSortLoadedNote(content.items.size))
                             }
                             if (selfDestructNote) {
-                                Text(s.gridSelfDestructingHidden(selfDestructing), style = MaterialTheme.typography.bodySmall, color = Tone.muted)
+                                com.tmplayer.ui.components.DismissibleNote(com.tmplayer.data.CardIds.NOTE_SELF_DESTRUCT, s.gridSelfDestructingHidden(selfDestructing))
                             }
                             course?.let { CourseHeader(it, topicBar?.let { bar -> bar.nameOf(bar.selected) } ?: chat.title, onPlay = { item -> state.openPlayer(item, startFromBeginning = false) }) }
                             ad?.let { SponsoredCard(it, model) }

@@ -63,8 +63,6 @@ class PartsAndArchivesTest {
     @Test
     fun `volumes of an archive are archives, never videos`() {
         listOf(
-            "Darkness.2024.1080p.part1.rar",
-            "Darkness.2024.1080p.part02.rar",
             "Darkness.2024.1080p.r00",
             "Darkness.2024.1080p.r12",
             "Darkness.2024.1080p.z01",
@@ -75,6 +73,11 @@ class PartsAndArchivesTest {
             assertNotNull(name, Archives.kindOf(name))
             assertTrue(name, Archives.worthListing(name, 2_000 * MB))
             assertNull(name, SplitPieces.pieceOf(name))
+        }
+        // A RAR set's volume is never a video by itself either, though it is a piece of its set (Q8).
+        for (name in listOf("Darkness.2024.1080p.part1.rar", "Darkness.2024.1080p.part02.rar")) {
+            assertFalse(name, MediaText.looksLikeVideo(name, "application/octet-stream"))
+            assertEquals(name, true, SplitPieces.pieceOf(name)?.rarVolume)
         }
     }
 

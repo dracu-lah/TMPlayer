@@ -113,6 +113,9 @@ internal fun MediaDetailOpened(
     val scope = rememberCoroutineScope()
     val touch = isTouch()
     val downloads by OfflineDownloads.active.collectAsStateWithLifecycle()
+    // The demo's own downloader (CP35): its clips are not on the app's queue or in its index.
+    val demoDownloads = LocalDemoDownloads.current
+    val demoState = demoDownloads?.state?.invoke(item)
     // Another copy of the same film on the queue counts too: the film is coming down, and a second
     // size of it is not what anybody asked for. Its Cancel then acts on that copy.
     val downloading = downloads[item.fileId]
@@ -144,7 +147,7 @@ internal fun MediaDetailOpened(
             Kept(own, if (own) null else item.versions.firstOrNull { it.id != item.id && present(it) })
         }
     }
-    val inDownloads = kept.here
+    val inDownloads = kept.here || demoState is DemoDetailDownloads.State.Saved
     val cachedHere by produceState(initialValue = false, item.fileId, downloading) {
         value = runCatching { Td.isFileCached(item.fileId) }.getOrDefault(false)
     }
@@ -265,6 +268,15 @@ internal fun MediaDetailOpened(
         )
     }
 
+    // Report to Telegram (CP35 DM14): a window over the page or the hold menu, as Fix this video is.
+    var reporting by remember { mutableStateOf<ReportTarget?>(null) }
+    reporting?.let { target ->
+        ReportFlow(target) {
+            reporting = null
+            if (asMenu) onDismiss()
+        }
+    }
+
     // The comments under a channel post (CP81).
     val comments = rememberCommentCount(item)
     var commentsOpen by remember { mutableStateOf(false) }
@@ -298,7 +310,7 @@ internal fun MediaDetailOpened(
             inDownloads = inDownloads,
             copyInDownloads = kept.copy != null,
             cached = cachedHere,
-            downloading = downloading != null,
+            downloading = downloading != null || demoState is DemoDetailDownloads.State.Coming,
             canSelect = onSelectVideos != null,
             // A television has no other app to hand a file to and no clipboard worth a link.
             canHandOff = touch,
@@ -306,6 +318,9 @@ internal fun MediaDetailOpened(
             outsideChat = onOpenChat != null,
             canCorrect = true,
             canReportTitle = com.tmplayer.data.TitleReports.canReport(item),
+            canReport = item.chatId != 0L && item.messageId > 0,
+            // The demo's ids are made up: nothing that needs a Telegram message is offered (CP35).
+            demo = com.tmplayer.data.DataSandbox.active,
             grouped = item.versions.size > 1,
             separated = correction?.separate == true,
             matched = matched,
@@ -333,6 +348,7 @@ internal fun MediaDetailOpened(
             // The saved position goes first, so the player opening a moment later finds nothing
             // to resume from.
             DetailAction.StartOver -> { {
+                demoDownloads?.startOver?.invoke(item)
                 scope.launch {
                     val _ = runCatching { settings.clearResumePosition(item.chatId, item.messageId, item) }
                     if (asMenu) onDismiss()
@@ -395,7 +411,7 @@ internal fun MediaDetailOpened(
                 if (coming != null) {
                     stopDownload(coming)
                 } else {
-                    OfflineDownloads.cancel(context, item.fileId)
+                    if (demoDownloads != null) demoDownloads.cancel(item) else OfflineDownloads.cancel(context, item.fileId)
                     if (asMenu) onDismiss()
                 }
             } }
@@ -416,6 +432,7 @@ internal fun MediaDetailOpened(
             } }
             DetailAction.FixVideo -> { { fixing = true } }
             DetailAction.CommentVideos -> { { commentsOpen = true } }
+            DetailAction.Report -> { { reporting = ReportTarget(item.chatId, longArrayOf(item.messageId)) } }
             DetailAction.ExportCopy -> { {
                 // A second press while this video is copying is the same press again.
                 if (exportKey !in exporting.keys) {
@@ -452,6 +469,13 @@ internal fun MediaDetailOpened(
                     enabled = false,
                     // The page's big button ignores `enabled`: a press must not start what cannot start.
                     onSelect = {},
+                )
+            // The demo's clip coming down: the ring and its share, Stop to cancel.
+            action == DetailAction.CancelDownload && demoState is DemoDetailDownloads.State.Coming ->
+                detailRow(action, s, null, "", run).copy(
+                    label = s.gridCancelRunning,
+                    detail = s.gridProgressKept(s.formatter.percent(demoState.fraction.toDouble())),
+                    progress = demoState.fraction,
                 )
             action == DetailAction.CancelDownload && downloading != null -> cancelRow(s, downloading, run)
             // Being copied to the gallery: the button's ring fills as it goes.

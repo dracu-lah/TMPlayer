@@ -728,7 +728,7 @@ private fun BelowTheFold(
         Text(s.detailAbout, style = MaterialTheme.typography.titleSmall, color = Tone.text)
         // Who made it, here with the credits rather than over Play, where it arrived late.
         MetaPeopleLine(extras)
-        DetailFacts(item, facts, s, overview = null, showSynopsis = false)
+        DetailFacts(item, facts, s, overview = null, showSynopsis = false, noBadges = true)
         meta?.let { MetaCredit(it) }
     }
 }

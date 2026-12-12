@@ -568,6 +568,18 @@ class WebRulesTest {
     }
 
     @Test
+    fun `a chat page reads the album of a nameless or pictureless video only`() {
+        // Q6 (Tyciol): a 3.9 GB mp4 with no name or caption under a captioned poster photo.
+        val nameless = video(raw(11, "", albumId = "14375426182474020", kind = "video", mime = "video/mp4"))!!
+        assertTrue(wantsAlbum(nameless, hasPicture = true))
+        val named = video(raw(12, "The.New.World.2005.1080p.mkv", albumId = "7"))!!
+        assertFalse(wantsAlbum(named, hasPicture = true))
+        assertTrue(wantsAlbum(named, hasPicture = false))
+        assertFalse(wantsAlbum(video(raw(13, "", kind = "video", mime = "video/mp4"))!!, hasPicture = false))
+        assertFalse(wantsAlbum(video(raw(14, "", albumId = "7", caption = "Harbour Notes", kind = "video", mime = "video/mp4"))!!, hasPicture = true))
+    }
+
+    @Test
     fun `garbage photos never throw`() {
         val big = "x".repeat(4096)
         val photos = arrayOf(photo(1, "", big), photo(2, "not a number", null), photo(3, "-5", "\u0000"), photo(4, "9223372036854775807", big, hasPicture = false))

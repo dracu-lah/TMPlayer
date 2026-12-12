@@ -100,6 +100,8 @@ interface ChatState {
     archives: Map<number, ArchiveRow>
     /** The first photo message of each album met so far (by album id), drawn as its videos' picture; bounded. */
     albumPhotos: Map<string, Message>
+    /** When each album read for a chat page found no photo (by album id), so paging and a refresh do not read it again soon; bounded. */
+    albumsWithout: Map<string, number>
     selfDestructing: number
     /** A forum chat read through one of its topics (`ChatView.topic`): its pages are the topic's own, by thread. */
     topic: { id: number; name: string } | null
@@ -167,6 +169,7 @@ async function openState(tg: TelegramClient, chatId: number, topic = 0): Promise
         searches: new Map(),
         archives: new Map(),
         albumPhotos: new Map(),
+        albumsWithout: new Map(),
         selfDestructing: 0,
         topic: topic ? { id: topic, name: await topicName(tg, chatId, topic) } : null,
         version: 0,
@@ -195,9 +198,64 @@ async function loadPage(tg: TelegramClient, s: ChatState): Promise<void> {
                 return res as Message[]
             }),
     )
-    absorb(r, s, pages.flat(), s.videos)
+    const messages = pages.flat()
+    absorb(r, s, [...messages, ...(await albumPhotosFor(tg, r, s, messages))], s.videos)
     s.version++
 }
+
+/**
+ * The photos of the albums a page of the chat holds (AlbumPosts.complete in core): those already
+ * read, and a history window for each album whose video would list as nothing (no name and no
+ * caption, or no picture: a captionless video posted under a captioned poster), newest first, six a
+ * page and three at once. A window often holds the albums posted around it too, which then need no
+ * read of their own. An album read with no photo found is not read again for ten minutes (its photo
+ * may still be on its way). Photos only: the album's other videos come with their own page.
+ */
+async function albumPhotosFor(tg: TelegramClient, r: Rules, s: ChatState, messages: Message[]): Promise<Message[]> {
+    const out: Message[] = []
+    const settled = new Set<string>()
+    const anchors = new Map<string, Message>()
+    for (const msg of [...messages].sort((a, b) => b.id - a.id)) {
+        const album = msg.groupedId?.toString()
+        if (!album || settled.has(album) || anchors.has(album)) continue
+        const known = s.albumPhotos.get(album)
+        if (known) {
+            settled.add(album)
+            out.push(known)
+            continue
+        }
+        if (Date.now() - (s.albumsWithout.get(album) ?? -Infinity) < ALBUM_RETRY_MS) continue
+        const raw = rawOf(msg, s.protected)
+        const v = raw ? r.video(raw) : null
+        const m = msg.media
+        const framed = !!m && (m.type === 'video' || m.type === 'document') && m.thumbnails.length > 0
+        if (v && r.wantsAlbum(v, framed)) anchors.set(album, msg)
+    }
+    let reads = 0
+    while (reads < ALBUM_READS) {
+        const round = [...anchors].filter(([album]) => !settled.has(album)).slice(0, Math.min(ALBUM_AT_ONCE, ALBUM_READS - reads))
+        if (!round.length) break
+        reads += round.length
+        const found = await Promise.all(round.map(([, anchor]) => albumWindow(tg, anchor, true)))
+        const pictured = new Set<string>()
+        for (const m of found.flatMap((members) => members ?? [])) {
+            if (m.media?.type !== 'photo' || !m.groupedId) continue
+            pictured.add(m.groupedId.toString())
+            out.push(m)
+        }
+        for (const album of pictured) settled.add(album)
+        for (const [index, [album]] of round.entries()) {
+            settled.add(album)
+            // A failed read is asked again on a later page; one that found no photo waits a while.
+            if (found[index] && !pictured.has(album)) s.albumsWithout.set(album, Date.now())
+        }
+        while (s.albumsWithout.size > KEEP_ALBUM_PHOTOS) s.albumsWithout.delete(s.albumsWithout.keys().next().value!)
+    }
+    return out
+}
+
+/** How long an album read with no photo is taken at its word (AlbumMemo.PARTIAL_MS in core). */
+const ALBUM_RETRY_MS = 10 * 60 * 1000
 
 /**
  * Messages Telegram sent for the chat, through the rules, into `into` (and their items into the chat's). Returns the videos added.
@@ -259,13 +317,13 @@ export async function albumNeighbours(tg: TelegramClient, photoHits: Message[], 
     const out: Message[] = []
     for (let i = 0; i < reads.length; i += ALBUM_AT_ONCE) {
         const chunk = await Promise.all(reads.slice(i, i + ALBUM_AT_ONCE).map((m) => albumWindow(tg, m)))
-        out.push(...chunk.flat())
+        for (const members of chunk) out.push(...(members ?? []))
     }
     return out
 }
 
-/** One album's members around `anchor`: the ten before and after it, kept to its own album. */
-async function albumWindow(tg: TelegramClient, anchor: Message): Promise<Message[]> {
+/** One album's members around `anchor`: the ten before and after it, kept to its own album (or, with `everyAlbum`, to any album); null when the read failed. */
+async function albumWindow(tg: TelegramClient, anchor: Message, everyAlbum = false): Promise<Message[] | null> {
     for (let attempt = 0; attempt < 2; attempt++) {
         try {
             const around = await tg.getHistory(anchor.chat.id, {
@@ -273,15 +331,16 @@ async function albumWindow(tg: TelegramClient, anchor: Message): Promise<Message
                 addOffset: -ALBUM_MEMBERS,
                 limit: ALBUM_MEMBERS * 2 + 1,
             })
+            if (everyAlbum) return around.filter((m) => m.groupedId)
             const album = anchor.groupedId!.toString()
             return around.filter((m) => m.groupedId?.toString() === album).slice(0, ALBUM_MEMBERS)
         } catch (e) {
             const seconds = floodSeconds(e)
-            if (seconds === null || seconds > ALBUM_FLOOD_MAX_S || attempt > 0) return []
+            if (seconds === null || seconds > ALBUM_FLOOD_MAX_S || attempt > 0) return null
             await new Promise((resolve) => setTimeout(resolve, seconds * 1000 + 250))
         }
     }
-    return []
+    return null
 }
 
 /** The seconds a FLOOD_WAIT asks for, or null for any other failure. */

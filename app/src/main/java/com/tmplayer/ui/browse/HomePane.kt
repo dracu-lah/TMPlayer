@@ -227,6 +227,12 @@ internal fun HomePane(
     onRefresh: () -> Unit = {},
     /** Whether the device has no network at all: only then does an empty Home stop waiting for its rows ([HomeWait]). */
     noNetwork: kotlinx.coroutines.flow.Flow<Boolean> = HomeWait.noNetwork,
+    /**
+     * A line over Home's rows, the reviewer demo's banner (CP35), on Home's gutters: on a phone under
+     * the carousel, on a television above it, under the top bar, so Up from the carousel reaches it
+     * before the bar. Null in the app, which draws nothing there.
+     */
+    topNotice: (@Composable () -> Unit)? = null,
 ) {
     val s = LocalStrings.current
     val touch = isTouch()
@@ -644,6 +650,12 @@ internal fun HomePane(
                 ),
                 verticalArrangement = Arrangement.spacedBy(if (touch) ROW_GAP_TOUCH else ROW_GAP_TV),
             ) {
+                if (!touch && topNotice != null) {
+                    item(key = NOTICE_KEY, contentType = NOTICE_KEY) {
+                        // The bar stands over the list's top while the carousel's picture is there.
+                        Box(Modifier.padding(start = start, end = end, top = if (headerOnArt) TV_BAR_HEIGHT else 0.dp)) { topNotice() }
+                    }
+                }
                 if (carousel) {
                     if (!touch) item(key = FEATURED_KEY, contentType = FEATURED_KEY) {
                         TvFeaturedCarousel(
@@ -659,7 +671,8 @@ internal fun HomePane(
                                 val series = pick.series
                                 if (series != null) opened.open(series) else onDetails(pick.item, chatTitle(pick.item.chatId))
                             },
-                            header = tvHeader?.let { heading -> { heading(true) } },
+                            // With a notice above it, the notice keeps the bar's room instead.
+                            header = tvHeader?.takeIf { topNotice == null }?.let { heading -> { heading(true) } },
                             playFocus = tvPlayFocus,
                             detailsFocus = bannerDetails,
                             spot = bannerSpot,
@@ -714,21 +727,16 @@ internal fun HomePane(
                     }
                 }
 
-                if (touch) {
+                if (touch && topNotice != null) {
+                    item(key = NOTICE_KEY, contentType = NOTICE_KEY) {
+                        // On Home's gutters, where the migration card sits in the GitHub build.
+                        Box(Modifier.padding(start = start, end = end, top = 8.dp, bottom = 8.dp)) { topNotice() }
+                    }
+                }
+                // Never under the demo's notice: the demo is no install to move.
+                if (topNotice == null && migrationBannerShown(touch, com.tmplayer.BuildConfig.UPDATE_CHECK)) {
                     item(key = "migration-banner", contentType = "migration-banner") {
-                        com.tmplayer.ui.components.UpdateCard(
-                            title = "TMPlayer is moving to org.tmplayer",
-                            installed = null,
-                            points = listOf(
-                                "This app will no longer receive updates.",
-                                "Back up your settings in Settings -> About and help -> Back up, then download the new org.tmplayer app from GitHub to restore them.",
-                                "If you have Sync turned on, your data is already safe in your Telegram Saved Messages."
-                            ),
-                            status = null,
-                            tv = false,
-                            modifier = Modifier.padding(start = start, end = end, bottom = 16.dp, top = 8.dp),
-                            actions = {}
-                        )
+                        MigrationCard(Modifier.padding(start = start, end = end, bottom = 16.dp, top = 8.dp))
                     }
                 }
                 items(listed, key = { it.key }, contentType = { it::class }) { row ->
@@ -947,11 +955,14 @@ internal fun HomePane(
                 }
                 // Where the starred chats' rows would be, a card saying how to get them; otherwise a
                 // Home of Continue watching alone gives no clue that it could hold more. Never
-                // focusable: the remote has nothing to do here, and the way to star a chat is in
-                // the chat list, which the hint names.
+                // focusable but for its close button, and the way to star a chat is in the chat
+                // list, which the hint names.
                 if (noFavourites) {
                     item(key = "favourites-hint", contentType = "favourites-hint") {
-                        if (touch && onChooseFavourites != null) {
+                        val context = androidx.compose.ui.platform.LocalContext.current
+                        val settings = remember { SettingsStore(context.applicationContext) }
+                        val card = com.tmplayer.ui.components.rememberCardDismissal(com.tmplayer.data.CardIds.FAVOURITES_HINT, settings)
+                        if (card.shown && touch && onChooseFavourites != null) {
                             // A phone's card has a button: "press and hold" in a card was an
                             // instruction to find a gesture (Raju 4.4).
                             FavouritesHintCard(
@@ -960,9 +971,10 @@ internal fun HomePane(
                                 end = end,
                                 buttonLabel = s.homeFavouritesChoose,
                                 onChoose = onChooseFavourites,
+                                onDismiss = card.dismiss,
                             )
-                        } else {
-                            FavouritesHintCard(s.homeFavouritesHint(if (touch) "phone" else "tv"), start = start, end = end)
+                        } else if (card.shown) {
+                            FavouritesHintCard(s.homeFavouritesHint(if (touch) "phone" else "tv"), start = start, end = end, onDismiss = card.dismiss)
                         }
                     }
                 }
@@ -1672,6 +1684,9 @@ private val STRIP_GAP = 12.dp
 /** The lazy key of the phone's featured carousel at the top of Home. */
 private const val FEATURED_KEY = "featured"
 
+/** The list key of Home's [HomePane] topNotice. */
+private const val NOTICE_KEY = "top-notice"
+
 /** How far Home moves down on a television when Down finds no row on screen below the remote. */
 private val TV_DOWN_STEP = 200.dp
 
@@ -1872,6 +1887,12 @@ private const val RESTORE_SETTLED_FRAMES = 3
 /** The list key of the name over Home's rows when there is no carousel. */
 private const val BRAND_KEY = "brand"
 
+/**
+ * The one switch for the phone Home card that tells GitHub users to move from com.tmplayer to
+ * org.tmplayer. Off (user, 2026-12-12: "do not migrate GitHub users for now"); turn it on to bring it back.
+ */
+internal const val SHOW_ORG_MIGRATION_BANNER = false
+
 /** The name's distance below the status bar on a phone's Home. */
 internal val BRAND_TOP = 12.dp
 
@@ -1946,3 +1967,27 @@ internal fun HoldPlaceWhileWorking(listState: androidx.compose.foundation.lazy.L
         }
     }
 }
+
+/**
+ * "TMPlayer is moving to org.tmplayer" on the GitHub build's phone Home, with a close button: closed
+ * once, it stays closed (the card's own words are in en.json, `home.migration_*`).
+ */
+@Composable
+internal fun MigrationCard(modifier: Modifier = Modifier) {
+    val s = LocalStrings.current
+    val context = androidx.compose.ui.platform.LocalContext.current
+    val settings = remember { SettingsStore(context.applicationContext) }
+    com.tmplayer.ui.components.DismissibleCard(com.tmplayer.data.CardIds.MIGRATION, settings, modifier) {
+        com.tmplayer.ui.components.UpdateCard(
+            title = s.homeMigrationTitle,
+            installed = null,
+            points = listOf(s.homeMigrationNoUpdates, s.homeMigrationBackup, s.homeMigrationSync),
+            status = null,
+            tv = false,
+            actions = {},
+        )
+    }
+}
+
+/** The "moving to org.tmplayer" card is for GitHub build users only: Play and F-Droid (UPDATE_CHECK false) never draw it. */
+internal fun migrationBannerShown(touch: Boolean, updateCheck: Boolean): Boolean = SHOW_ORG_MIGRATION_BANNER && touch && updateCheck

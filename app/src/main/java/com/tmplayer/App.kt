@@ -94,6 +94,10 @@ class App : Application() {
         // Play is asked in the background.
         com.tmplayer.data.Store.billing = com.tmplayer.data.createStoreBilling(this)
         com.tmplayer.data.Store.billing.start()
+        // The reviewer demo (CP35), Google Play only: anything a demo left on disk when the process
+        // ended inside it goes before any screen can open.
+        com.tmplayer.data.Store.demo = com.tmplayer.data.createDemoEntry()
+        com.tmplayer.data.Store.demo?.sweep(this)
         // The sponsor flow's three gates (S1): every build may ask (Play through its own billing);
         // only the GitHub and F-Droid builds link out (UPI, Buy Me a Coffee) or post the reminder
         // notification, whose Play policy is not verified.
@@ -275,6 +279,11 @@ class App : Application() {
         com.tmplayer.data.HomeThumbs.capBytes = if (com.tmplayer.ui.theme.Motion.television) com.tmplayer.data.HomeThumbs.CAP_BYTES_TV else com.tmplayer.data.HomeThumbs.CAP_BYTES
         // The seek bar's own storyboard frames, kept while videos play (TP1): the cache folder too.
         com.tmplayer.data.PreviewStore.dir = cacheDir
+        // Free up space's walks count what a file takes on the disk (Q2): a streamed video with
+        // holes in it is as long as the whole video but holds only what was fetched.
+        com.tmplayer.data.StorageLedger.allocated = { file -> android.system.Os.stat(file.path).st_blocks * 512L }
+        // Sizes as the device's own settings write them, so the two can be compared (Q2).
+        com.tmplayer.data.AndroidSizeText.install(this)
         // The lists from before a destructive sync answer, kept 30 days (HX96 review).
         com.tmplayer.data.SyncAnswerBackup.file = java.io.File(filesDir, "sync/before-answer.json")
         if (!safe) backgroundScope.launch { val _ = runCatching { com.tmplayer.data.HomeCache.preload() } }
@@ -394,6 +403,8 @@ class App : Application() {
             if (started == 0) com.tmplayer.data.ProfileUnlock.onForeground()
             started++
             inFront = true
+            // A cast's keep-alive Android refused to start while the app was away starts now (Q4).
+            com.tmplayer.cast.AndroidKeepAlive.holders.onForeground()
             // The automatic update's wait for an idle app is called off (HX5).
             com.tmplayer.data.AutoUpdater.onForeground()
             // Back in view: TDLib reopens a line it lost in the background at once (Td).

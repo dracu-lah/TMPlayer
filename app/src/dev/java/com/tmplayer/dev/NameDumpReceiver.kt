@@ -7,6 +7,7 @@ import android.os.PowerManager
 import android.util.Log
 import com.tmplayer.data.AddedChats
 import com.tmplayer.data.AddedMode
+import com.tmplayer.data.ArchiveFile
 import com.tmplayer.data.ChatKind
 import com.tmplayer.data.ChatRepository
 import com.tmplayer.data.ChatSummary
@@ -46,7 +47,7 @@ import java.util.concurrent.atomic.AtomicBoolean
  * [--es chats "Title A,Title B"] [--ez all true] [--ei cap 3000]`, then pull
  * `/sdcard/Android/data/com.tmplayer.test/files/dump/`. See docs/BUILDING.md.
  *
- * The work runs under [NameDumpService], in the foreground, so it is not frozen with the app out
+ * The work runs under [DumpService], in the foreground, so it is not frozen with the app out
  * of sight. Read only: it pages each chat the way the chat screen does ([ChatRepository.mediaPage]) and
  * writes files under the app's own external folder, nothing else. Guarded by the DUMP permission
  * in the manifest, which the adb shell holds and no ordinary app does.
@@ -55,17 +56,7 @@ class NameDumpReceiver : BroadcastReceiver() {
 
     override fun onReceive(context: Context, intent: Intent) {
         if (intent.action != ACTION) return
-        val app = context.applicationContext
-        // A foreground service keeps the process from being frozen while it reads, screen off or
-        // app out of sight; goAsync's few seconds are far short of a big chat. Where Android
-        // refuses the service, the dump runs in the process anyway and needs the app kept open.
-        val started = runCatching {
-            androidx.core.content.ContextCompat.startForegroundService(app, Intent(app, NameDumpService::class.java).putExtras(intent))
-        }
-        started.exceptionOrNull()?.let { refused ->
-            Log.w(TAG, "foreground service refused (${refused.javaClass.simpleName}); running in the app, keep it open")
-            start(app, intent) {}
-        }
+        DumpService.launch(context.applicationContext, intent) { app -> start(app, intent) {} }
     }
 
     private class Request(val names: List<String>?, val all: Boolean, val cap: Int)
@@ -75,13 +66,12 @@ class NameDumpReceiver : BroadcastReceiver() {
     private class Dump(private val context: Context, private val request: Request) {
 
         suspend fun run() {
-            val dir = outDir(context)
-            File(dir, "done").delete()
-            dir.listFiles()?.filter { it.name.endsWith(".tmp") }?.forEach { it.delete() }
+            val dir = DumpFiles.dir(context)
+            DumpFiles.clearUnfinished(dir)
             val session = withTimeoutOrNull(SIGN_IN_WAIT_MS) { Td.awaitAuthorizedSession() }
             if (session == null) {
                 Log.w(TAG, "not signed in after ${SIGN_IN_WAIT_MS / 1000} s; nothing dumped")
-                writeAtomically(File(dir, "done"), "failed: not signed in\n")
+                DumpFiles.writeAtomically(File(dir, "done"), "failed: not signed in\n")
                 return
             }
             val repository = ChatRepository(session.client)
@@ -96,9 +86,13 @@ class NameDumpReceiver : BroadcastReceiver() {
             var videos = 0
             val linkLines = File(dir, "links.jsonl.tmp").bufferedWriter()
             var linkTotal = 0
+            val archiveLines = File(dir, "archives.jsonl.tmp").bufferedWriter()
+            val probes = RarProbe(session.client)
             names.bufferedWriter().use { out ->
                 targets.forEachIndexed { index, target ->
-                    val (items, complete) = read(repository, target)
+                    val archives = ArrayList<ArchiveFile>()
+                    val (items, complete) = read(repository, target, archives)
+                    probes.write(clean(target.title), items, archives, archiveLines)
                     val entries = SeriesShelf.arrange(items)
                     val placed = NameDump.placements(items, entries)
                     for (item in items) {
@@ -117,14 +111,16 @@ class NameDumpReceiver : BroadcastReceiver() {
                 }
             }
             linkLines.close()
-            moveInto(File(dir, "links.jsonl.tmp"), File(dir, "links.jsonl"))
+            archiveLines.close()
+            DumpFiles.moveInto(File(dir, "links.jsonl.tmp"), File(dir, "links.jsonl"))
+            DumpFiles.moveInto(File(dir, "archives.jsonl.tmp"), File(dir, "archives.jsonl"))
             summary.append("\nLINKS: $linkTotal in the chats' link search, see links.jsonl (host, file extension, shape; never the whole address)\n")
             summary.append("\nLEFTOVERS (${leftovers.size}): files with a 1 to 3 digit number that is not a resolution, year or codec\n")
             leftovers.forEach { summary.append(it).append('\n') }
 
-            moveInto(names, File(dir, "names.jsonl"))
-            writeAtomically(File(dir, "summary.txt"), summary.toString())
-            writeAtomically(File(dir, "done"), "ok chats=${targets.size} videos=$videos leftovers=${leftovers.size}\n")
+            DumpFiles.moveInto(names, File(dir, "names.jsonl"))
+            DumpFiles.writeAtomically(File(dir, "summary.txt"), summary.toString())
+            DumpFiles.writeAtomically(File(dir, "done"), "ok chats=${targets.size} videos=$videos leftovers=${leftovers.size}\n")
             Log.i(TAG, "done: chats=${targets.size} videos=$videos leftovers=${leftovers.size}")
         }
 
@@ -203,7 +199,7 @@ class NameDumpReceiver : BroadcastReceiver() {
         }
 
         /** The chat's videos, newest first, up to the cap, and whether its end was reached. */
-        private suspend fun read(repository: ChatRepository, target: Target): Pair<List<MediaItem>, Boolean> {
+        private suspend fun read(repository: ChatRepository, target: Target, archives: MutableList<ArchiveFile>): Pair<List<MediaItem>, Boolean> {
             val seen = HashSet<Long>()
             val items = ArrayList<MediaItem>()
             var cursors = MediaCursors()
@@ -211,6 +207,7 @@ class NameDumpReceiver : BroadcastReceiver() {
             while (items.size < request.cap) {
                 val page = page(repository, target.id, cursors) ?: return items to false
                 for (item in page.items) if (seen.add(item.messageId)) items += item
+                archives += page.archives
                 if (page.endReached || page.cursors.allDone) return items.take(request.cap) to (items.size <= request.cap)
                 // One search failing keeps its cursor and the page comes back empty; a few in a row is the end of it.
                 empty = if (page.items.isEmpty()) empty + 1 else 0
@@ -292,7 +289,7 @@ class NameDumpReceiver : BroadcastReceiver() {
                     throw e
                 } catch (e: Exception) {
                     JobFailures.handle("NameDump", e)
-                    val _ = runCatching { writeAtomically(File(outDir(app), "done"), "failed: ${e.javaClass.simpleName}\n") }
+                    val _ = runCatching { DumpFiles.writeAtomically(File(DumpFiles.dir(app), "done"), "failed: ${e.javaClass.simpleName}\n") }
                 } finally {
                     val _ = runCatching { if (lock?.isHeld == true) lock.release() }
                     running.set(false)
@@ -300,23 +297,6 @@ class NameDumpReceiver : BroadcastReceiver() {
                 }
             }
             return true
-        }
-
-        private fun outDir(context: Context): File =
-            File(context.getExternalFilesDir(null) ?: context.filesDir, "dump").apply { mkdirs() }
-
-        /** [text] into [target] through a temporary file beside it, so a reader never sees half of it. */
-        private fun writeAtomically(target: File, text: String) {
-            val temp = File(target.parentFile, target.name + ".tmp")
-            temp.writeText(text)
-            moveInto(temp, target)
-        }
-
-        private fun moveInto(temp: File, target: File) {
-            if (!temp.renameTo(target)) {
-                target.delete()
-                if (!temp.renameTo(target)) throw java.io.IOException("could not move ${temp.name} into place")
-            }
         }
     }
 }

@@ -199,11 +199,10 @@ internal fun SelectionBar(
             }) { Text(s.browseDownloadSelected) }
         }
         if (mixNote != null) {
-            Text(
+            com.tmplayer.ui.components.DismissibleNote(
+                com.tmplayer.data.CardIds.NOTE_SELECTION_MIX,
                 mixNote,
-                style = MaterialTheme.typography.bodySmall,
-                color = Tone.muted,
-                modifier = Modifier.padding(start = 16.dp, end = 16.dp, bottom = 8.dp),
+                Modifier.padding(start = 16.dp, end = 16.dp, bottom = 8.dp),
             )
         }
       }

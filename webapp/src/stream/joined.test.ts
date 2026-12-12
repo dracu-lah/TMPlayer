@@ -612,14 +612,14 @@ test('every name that is, and is not, a piece of a cut video the chat can be ask
 })
 
 /** A RAR 4 holding `name` stored: signature, main header, one file header and its bytes, end block. */
-function rar4Of(name: string, data: Uint8Array, opts: { method?: number; flags?: number } = {}): Uint8Array {
+function rar4Of(name: string, data: Uint8Array, opts: { method?: number; flags?: number; unpacked?: number } = {}): Uint8Array {
     const le16 = (v: number) => [v & 0xff, (v >> 8) & 0xff]
     const le32 = (v: number) => [v & 0xff, (v >>> 8) & 0xff, (v >>> 16) & 0xff, (v >>> 24) & 0xff]
     const label = [...new TextEncoder().encode(name)]
     return Uint8Array.from([
         0x52, 0x61, 0x72, 0x21, 0x1a, 0x07, 0x00,
         0, 0, 0x73, ...le16(0), ...le16(13), 0, 0, 0, 0, 0, 0,
-        0, 0, 0x74, ...le16(0x8000 | (opts.flags ?? 0)), ...le16(32 + label.length), ...le32(data.length), ...le32(data.length), 0, ...le32(0), ...le32(0), 29, 0x30 + (opts.method ?? 0), ...le16(label.length), ...le32(0), ...label,
+        0, 0, 0x74, ...le16(0x8000 | (opts.flags ?? 0)), ...le16(32 + label.length), ...le32(data.length), ...le32(opts.unpacked ?? data.length), 0, ...le32(0), ...le32(0), 29, 0x30 + (opts.method ?? 0), ...le16(label.length), ...le32(0), ...label,
         ...data,
         0, 0, 0x7b, ...le16(0x4000), ...le16(7),
     ])
@@ -647,9 +647,100 @@ test('a stored video in a RAR cut into pieces plays as the video itself, and a c
     const locked = whole('Film.mkv', { flags: 4 })
     await assert.rejects(mountZip(locked, true), (e: unknown) => e instanceof ZipProblem && e.kind === 'encrypted' && e.key === 'player.rar_encrypted')
     locked.close()
-    const volumes = whole('Film.mkv', { flags: 2 })
-    await assert.rejects(mountZip(volumes, true), (e: unknown) => e instanceof ZipProblem && e.kind === 'volumes')
-    volumes.close()
+    // A later volume alone has no start to play.
+    const later = whole('Film.mkv', { flags: 1 })
+    await assert.rejects(mountZip(later, true), (e: unknown) => e instanceof ZipProblem && e.kind === 'volumes' && e.key === 'player.rar_first_missing')
+    later.close()
     // A ZIP's problem still speaks of a ZIP.
     assert.equal(new ZipProblem('compressed').key, 'player.zip_compressed')
+})
+
+test('a stored video over a RAR set\'s volumes plays joined, seeks and all, and up to a volume not here (Q8)', async () => {
+    const film = video(36_000, 8)
+    const cuts = [0, 15_000, 30_000, film.length]
+    const volumes = [0, 1, 2].map((i) =>
+        rar4Of('Film.2026.2160p.mkv', film.subarray(cuts[i], cuts[i + 1]), { unpacked: film.length, flags: (i > 0 ? 1 : 0) | (i < 2 ? 2 : 0) }),
+    )
+    const joined = new Uint8Array(volumes.reduce((n, v) => n + v.length, 0))
+    let at = 0
+    for (const v of volumes) {
+        joined.set(v, at)
+        at += v.length
+    }
+    const file = cut(joined, volumes.map((v) => v.length)).joined()
+    assert.equal(await mountZip(file, false, true), true)
+    assert.equal(file.size, film.length)
+    assert.equal(file.missingPart, 0)
+    sameBytes(await file.read(0, film.length), heldBytes(film), 0, film.length)
+    // Reads that straddle the seams between volumes, where each volume's headers sit.
+    sameBytes(await file.read(14_990, 15_020), heldBytes(film), 14_990, 15_020)
+    sameBytes(await file.read(29_000, 31_000), heldBytes(film), 29_000, 31_000)
+    file.close()
+
+    // The first two volumes: it plays up to the third, and says so.
+    const two = cut(joined.subarray(0, volumes[0].length + volumes[1].length), [volumes[0].length, volumes[1].length]).joined()
+    assert.equal(await mountZip(two, false, true), true)
+    assert.equal(two.size, 30_000)
+    assert.equal(two.missingPart, 3)
+    sameBytes(await two.read(0, 30_000), heldBytes(film), 0, 30_000)
+    two.close()
+
+    // A compressed set is named.
+    const packed = [0, 1].map((i) => rar4Of('Film.mkv', video(1_000, i), { unpacked: 2_000, method: 3, flags: i === 0 ? 2 : 1 }))
+    const both = new Uint8Array(packed[0].length + packed[1].length)
+    both.set(packed[0], 0)
+    both.set(packed[1], packed[0].length)
+    const compressed = cut(both, [packed[0].length, packed[1].length]).joined()
+    await assert.rejects(mountZip(compressed, false, true), (e: unknown) => e instanceof ZipProblem && e.kind === 'compressed')
+    compressed.close()
+})
+
+test('raw byte pieces of a RAR (".rar.001") are one archive, never walked as volumes, even when its video goes on elsewhere', async () => {
+    const film = video(20_000, 11)
+    // A set's first volume, then cut into raw pieces: no headers at the second piece's start.
+    const first = rar4Of('Film.2026.1080p.mkv', film.subarray(0, 12_000), { unpacked: film.length, flags: 2 })
+    const raw = cut(first, [5_000, first.length - 5_000]).joined()
+    assert.equal(await mountZip(raw, true, false), true)
+    assert.equal(raw.size, 12_000)
+    assert.equal(raw.missingPart, 2)
+    sameBytes(await raw.read(0, 12_000), heldBytes(film), 0, 12_000)
+    raw.close()
+})
+
+test('a whole stored video beats a small split sample beside it', async () => {
+    const film = video(30_000, 12)
+    const enc = new TextEncoder()
+    const le16 = (v: number) => [v & 0xff, (v >> 8) & 0xff]
+    const le32 = (v: number) => [v & 0xff, (v >>> 8) & 0xff, (v >>> 16) & 0xff, (v >>> 24) & 0xff]
+    const file4 = (name: string, data: Uint8Array, unpacked: number, flags: number) => {
+        const label = [...enc.encode(name)]
+        return [0, 0, 0x74, ...le16(0x8000 | flags), ...le16(32 + label.length), ...le32(data.length), ...le32(unpacked), 0, ...le32(0), ...le32(0), 29, 0x30, ...le16(label.length), ...le32(0), ...label, ...data]
+    }
+    const archive = Uint8Array.from([
+        0x52, 0x61, 0x72, 0x21, 0x1a, 0x07, 0x00,
+        0, 0, 0x73, ...le16(0), ...le16(13), 0, 0, 0, 0, 0, 0,
+        ...file4('Sample/sample.mkv', video(500, 13), 2_000, 2),
+        ...file4('Film.2026.2160p.mkv', film, film.length, 0),
+        0, 0, 0x7b, ...le16(0x4000), ...le16(7),
+    ])
+    const file = cut(archive, [archive.length]).joined()
+    assert.equal(await mountZip(file, true), true)
+    assert.equal(file.size, film.length)
+    assert.equal(file.missingPart, 0)
+    sameBytes(await file.read(0, film.length), heldBytes(film), 0, film.length)
+    file.close()
+})
+
+test('a RAR set whose third volume has no known size plays up to it', async () => {
+    const film = video(30_000, 14)
+    const volumes = [0, 1, 2].map((i) => rar4Of('Film.mkv', film.subarray(i * 10_000, (i + 1) * 10_000), { unpacked: film.length, flags: (i > 0 ? 1 : 0) | (i < 2 ? 2 : 0) }))
+    const joined = new Uint8Array(volumes[0].length + volumes[1].length)
+    joined.set(volumes[0], 0)
+    joined.set(volumes[1], volumes[0].length)
+    const world = new World(heldBytes(joined), [volumes[0].length, volumes[1].length])
+    const file = new JoinedFile([...world.pieces, { key: 'p2', size: 0 }], world.opener)
+    assert.equal(await mountZip(file, false, true), true)
+    assert.equal(file.size, 20_000)
+    assert.equal(file.missingPart, 3)
+    file.close()
 })

@@ -62,6 +62,8 @@ class OnlineMetadata(
     val health: SourceHealth = SourceHealth(now),
     /** TMPlayer's own way to TMDB for a network that blocks it ([TmdbRoute]); a test points it elsewhere. */
     tmdbRoute: String = TmdbApi.ROUTE,
+    /** The reviewer demo's lookups (CP35): its clips have no online match to fix, so no "Why no poster?" line. */
+    val demo: Boolean = false,
 ) {
     /**
      * Every call goes through [health]: counted, logged once a minute per host, skipped while its
@@ -1702,6 +1704,12 @@ class OnlineMetadata(
     private fun logoKey(info: MetaInfo, lang: String): String =
         listOf("logo", info.provider.name, info.kind.name, info.id, lang).joinToString("|")
 
+    /**
+     * Where a title with no logo is kept on disk. Misses made before logos were searched in more
+     * languages sit under [logoKey] and are ignored; hits keep [logoKey], so they stay valid.
+     */
+    private fun missKey(key: String): String = "logo2" + key.removePrefix("logo")
+
     /** Whether [warmLogos] has run, so it reads the disk once a run. */
     private var logosWarm = false
 
@@ -1714,7 +1722,12 @@ class OnlineMetadata(
     fun warmLogos() {
         if (logosWarm) return
         logosWarm = true
-        runCatching { cache.logos(MEMORY_ENTRIES) }.getOrNull()?.asReversed()?.forEach { (key, answer) ->
+        runCatching { cache.logos(MEMORY_ENTRIES) }.getOrNull()?.asReversed()?.forEach { (stored, answer) ->
+            val key = when {
+                stored.startsWith("logo2|") -> if (answer.url == null) "logo" + stored.removePrefix("logo2") else return@forEach
+                answer.url == null -> return@forEach
+                else -> stored
+            }
             logoMemory.locked { if (this[key] == null) this[key] = answer }
         }
     }
@@ -1740,7 +1753,7 @@ class OnlineMetadata(
         peekLogo(info)?.let { return it.url }
         val lang = tmdbLanguage()
         val key = logoKey(info, lang)
-        cache.logo(key)?.let { stored ->
+        (cache.logo(key)?.takeIf { it.url != null } ?: cache.logo(missKey(key))?.takeIf { it.url == null })?.let { stored ->
             logoMemory[key] = stored
             return stored.url
         }
@@ -1751,14 +1764,14 @@ class OnlineMetadata(
             if (!tmdbUsable(s)) return@withLock null
             val apiKey = activeKey(s)
             val ui = lang.substringBefore('-').lowercase()
-            val languages = listOf(ui, "en", "null").distinct()
+            val languages = MetaRules.logoLanguages(ui)
             val reply = retrying { tmdb.logos(apiKey, info.kind == MetaKind.Film, info.id, languages) }
             val answer = when (trouble(MetaProvider.Tmdb, reply, apiKey)) {
                 null -> LogoAnswer(MetaRules.logo((reply as MetaReply.Ok).value, ui)?.let { tmdb.logoUrl(it) })
                 Outcome.Nothing -> LogoAnswer(null)
                 else -> return@withLock null
             }
-            cache.putLogo(key, answer)
+            cache.putLogo(if (answer.url == null) missKey(key) else key, answer)
             logoMemory[key] = answer
             answer.url
         }

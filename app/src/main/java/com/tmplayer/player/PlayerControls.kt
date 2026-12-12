@@ -111,6 +111,13 @@ class PlayerControls(
     /** The lock, at the centre of the phone's right edge (HX104). Phone only; a television has it in More. */
     private val lockButton: ImageButton = root.findViewById(R.id.control_lock_edge)
 
+    /** False for a player with no lock to offer (the reviewer demo's): the edge stays empty. */
+    var lockAvailable = true
+        set(value) {
+            field = value
+            fitRow()
+        }
+
     /** The picture shape in the phone's top bar, shown while the row has no room for its own (T5). */
     private val topShapeButton: ImageButton = root.findViewById(R.id.control_shape_top)
 
@@ -836,7 +843,7 @@ class PlayerControls(
             if (step == LAST_ROW_STEP || rowNeeds() <= room) break
         }
         // The lock lives on the right edge whatever the row's width (HX104).
-        lockButton.visibility = View.VISIBLE
+        lockButton.visibility = if (lockAvailable) View.VISIBLE else View.GONE
         // The shape has one home at a time: the row's, or (when the row had to give it up) the top bar's.
         topShapeButton.visibility = if (slotOf(shapeButton).visibility == View.VISIBLE) View.GONE else View.VISIBLE
         // Measuring left each part at its natural size: the next pass sizes them for the row.

@@ -203,6 +203,7 @@ fun detailRow(
         DetailAction.FixVideo -> DetailRow(action, s.fixTitle, TmIcons.Edit, s.fixDetail, onSelect = onSelect)
         DetailAction.CommentVideos -> DetailRow(action, s.detailCommentsVideos, TmIcons.Chats, onSelect = onSelect)
         DetailAction.ExportCopy -> DetailRow(action, s.keepExportGallery, TmIcons.Image, s.keepExportGalleryDetail, onSelect = onSelect)
+        DetailAction.Report -> DetailRow(action, s.reportLabel, TmIcons.Warning, s.reportVideoDetail, onSelect = onSelect)
     }
 }
 
@@ -373,7 +374,7 @@ fun MediaDetailPanel(
                 ),
             )
             // The picture and the sound the file declares (resolution first, then what a player saw): FormatFacts.
-            com.tmplayer.ui.components.FormatBadgeRow(com.tmplayer.ui.components.rememberFormatTags(item))
+            com.tmplayer.ui.components.FormatBadgeRow(com.tmplayer.ui.components.rememberFormatTags(item), explain = true)
             // The file's own length is on the facts line already.
             MetaFactsLines(extras, runtime = item.durationSec <= 0)
             ResumeLine(watched, finished, item.durationSec)
@@ -497,6 +498,8 @@ internal fun DetailFacts(
     large: Boolean = false,
     /** A long file name may run to more lines, breaking anywhere, rather than be cut at three (a wide page's About block). */
     wrapName: Boolean = false,
+    /** No badge row sits on this page (the phone's About block), so the file-name note has no tooltip to live in. */
+    noBadges: Boolean = false,
 ) {
     val factStyle = if (large) MaterialTheme.typography.bodyMedium else MaterialTheme.typography.bodySmall
     val interactions = remember { MutableInteractionSource() }
@@ -538,7 +541,10 @@ internal fun DetailFacts(
     }
     val synopsis = (overview?.takeIf { it.isNotBlank() } ?: com.tmplayer.data.MediaText.overviewOf(item))
         ?.takeIf { showSynopsis }
-    val fromName = facts.videoCodec != null || facts.audio != null || facts.tracks.isNotEmpty()
+    // Some of it read from the file name: the hollow badge's tooltip says so, which a remote cannot
+    // open and a page without badges does not have, so there the note is a closable line.
+    val fromName = (facts.videoCodec != null || facts.audio != null || facts.tracks.isNotEmpty()) &&
+        (noBadges || com.tmplayer.ui.components.deviceForm() == com.tmplayer.data.DeviceForm.Tv)
 
     Column(
         Modifier
@@ -586,7 +592,7 @@ internal fun DetailFacts(
             }
         }
         if (fromName) {
-            Text(s.detailFromNameNote, style = MaterialTheme.typography.labelSmall, color = Tone.muted)
+            com.tmplayer.ui.components.DismissibleNote(com.tmplayer.data.CardIds.NOTE_FROM_NAME, s.detailFromNameNote, style = MaterialTheme.typography.labelSmall)
         }
         if (synopsis != null) {
             Spacer(Modifier.height(4.dp))

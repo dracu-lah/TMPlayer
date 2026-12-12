@@ -564,25 +564,26 @@ class ChatListViewModel(
 
     /**
      * True once the picker has asked for the folders (HX29). Their members are read for the picker
-     * alone: on a database TDLib has not filled yet that asks Telegram for every chat of the
-     * account, so nothing reads them ahead of it, and a list read later keeps them current only
-     * once they have been asked for.
+     * and a chosen folder chip alone: on a database TDLib has not filled yet that asks Telegram for
+     * every chat of the account, so nothing reads them ahead of it, and a list read later keeps them
+     * current only once they have been asked for.
      */
     private fun folderIds(): List<Int> = Td.folders.value.map { it.id }
 
     /**
-     * The picker is open: reads the folders' members unless they are already read, and again when
-     * a folder has appeared since (an unread folder is loading, never an empty one).
+     * The picker is open, or the Chats page shows a folder chip ([by]): reads the folders' members
+     * unless they are already read, and again when a folder has appeared since (an unread folder
+     * is loading, never an empty one).
      */
-    fun wantFolders() {
-        folderReads.want()
+    fun wantFolders(by: FolderReader = FolderReader.Picker) {
+        folderReads.want(by)
         if (folderReads.readOnWant(folderIds())) retryFolders() else publish()
     }
 
-    /** The picker left: loads stop reading the folders, and a read in flight is cancelled. */
-    fun unwantFolders() {
-        folderReads.unwant()
-        foldersJob?.cancel()
+    /** [by] left: once no screen wants them, loads stop reading the folders and a read in flight is cancelled. */
+    fun unwantFolders(by: FolderReader = FolderReader.Picker) {
+        folderReads.unwant(by)
+        if (!folderReads.wanted) foldersJob?.cancel()
     }
 
     /** Reads the folders' members again, from the picker's Try again (HX32). */

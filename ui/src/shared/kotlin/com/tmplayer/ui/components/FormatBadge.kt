@@ -22,6 +22,8 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.tmplayer.data.FormatFacts
@@ -63,8 +65,19 @@ fun FormatBadge(
     icons: Boolean = !onArt,
     /** The pill's own colour where the page's text colour would not read (a focused row's fill); null is the page's. */
     ink: Color? = null,
+    /** A hollow pill says why it is hollow (read from the file name): a tooltip, and the accessibility label. */
+    explain: Boolean = false,
 ) {
     val hollow = tag.fromName
+    if (explain && hollow) {
+        val note = LocalStrings.current.detailFromNameNote
+        val label = (if (tag.text == FormatFacts.STEREO) LocalStrings.current.tracksStereo else tag.text) + ", " + note
+        // The pill itself takes no focus, so on a television the label is what a screen reader says.
+        IconTip(note, modifier) {
+            FormatBadge(tag, Modifier.semantics { contentDescription = label }, onArt, icons, ink)
+        }
+        return
+    }
     val shape = if (onArt) CircleShape else RoundedCornerShape(Corner.ExtraSmall)
     val tone = ink ?: when {
         onArt -> Color.White
@@ -113,6 +126,8 @@ fun FormatBadgeRow(
     tags: List<FormatFacts.Tag>,
     modifier: Modifier = Modifier,
     ink: Color? = null,
+    /** Every hollow pill says why it is hollow: on by default, so no row shows one without its tooltip and label. */
+    explain: Boolean = true,
 ) {
     if (tags.isEmpty()) return
     FlowRow(
@@ -120,7 +135,7 @@ fun FormatBadgeRow(
         horizontalArrangement = Arrangement.spacedBy(6.dp),
         verticalArrangement = Arrangement.spacedBy(6.dp),
     ) {
-        tags.forEach { FormatBadge(it, ink = ink) }
+        tags.forEach { FormatBadge(it, ink = ink, explain = explain) }
     }
 }
 

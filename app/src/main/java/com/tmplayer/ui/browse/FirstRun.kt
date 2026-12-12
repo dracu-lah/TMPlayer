@@ -94,8 +94,8 @@ object FirstVideoTipOverride {
 
 /**
  * The chat list's first-run tip: forward a video to Saved Messages. Shown above the chats until
- * anything has been played ([nothingPlayed] false) or, on a phone, until it is closed. On a
- * television it is a line of text the D-pad passes over, and playing a first video retires it.
+ * anything has been played ([nothingPlayed] false) or until it is closed, with the close button
+ * on a phone and a television alike (the remote reaches it, and OK closes it).
  */
 @Composable
 internal fun FirstVideoTip(nothingPlayed: Boolean, start: Dp, end: Dp) {
@@ -139,6 +139,15 @@ internal fun FirstVideoTip(nothingPlayed: Boolean, start: Dp, end: Dp) {
                     Icon(TmIcons.Close, contentDescription = s.commonDismiss, tint = Tone.muted)
                 }
             }
+        } else {
+            // The remote reaches it with Up from the first chat and presses OK; Back keeps its own job.
+            val focus = androidx.compose.ui.platform.LocalFocusManager.current
+            com.tmplayer.ui.components.CardCloseButton(
+                onClick = {
+                    focus.moveFocus(androidx.compose.ui.focus.FocusDirection.Down)
+                    scope.launch { val _ = runCatching { settings.setFirstVideoTipDismissed() } }
+                },
+            )
         }
     }
 }

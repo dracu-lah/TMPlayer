@@ -89,6 +89,19 @@ class ZipArchiveTest {
     }
 
     @Test
+    fun `a small stored sample beside a large deflated video is not what plays`() = runBlocking {
+        val archive = zip {
+            stored("Sample/sample.mkv", payload(2_000), it)
+            it.putNextEntry(JdkEntry("Movie.2160p.mkv"))
+            it.write(ByteArray(200_000))
+            it.closeEntry()
+        }
+        val verdict = ZipArchive.inspect(Bytes(archive))
+        assertEquals(ZipVerdict.Kind.Compressed, verdict.kind)
+        assertEquals("Movie.2160p.mkv", verdict.entry?.name)
+    }
+
+    @Test
     fun `pieces joined end to end are one archive`() = runBlocking {
         val video = payload(250_000)
         val archive = zip { stored("v.mkv", video, it) }

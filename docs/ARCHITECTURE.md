@@ -289,8 +289,12 @@ TMPlayer is the control point and serves only the chosen video and its subtitle,
 - **Phone (`app/.../cast/`).** `CastSupport` is the interface `PlayerCast`, `CastRemoteScreen` and
   `CastPickerSheet` drive. `MergedCastSupport(google, dlna)` joins the lists (ids `gc:` and
   `dlna:`; Cast wins one row per address). `DlnaCastSupport` discovers only while a picker is
-  open or a screen's 15 s `CastPresenceScan` runs, and holds a multicast lock only then. `DlnaCastService` keeps a DLNA cast alive with the
-  screen off (foreground, media session, Wi-Fi and wake locks). The F-Droid build has DLNA alone.
+  open or a screen's 15 s `CastPresenceScan` runs, and holds a multicast lock only then. `CastKeepAliveService` keeps a cast alive with the
+  screen off (foreground, Wi-Fi and wake locks), held from a load the TV took until the video stops
+  or the session ends (`KeepAliveHolders`: each kind holds and lets go on its own). Google's Cast
+  framework 22.x runs no foreground service, so a Google Cast needs it too (`KeepAliveCastSupport`,
+  Q4 2026-12-11: casts stopped a while after the screen went off); a DLNA cast also gets the
+  service's own media session and Play or Pause, a Google Cast keeps the framework's. The F-Droid build has DLNA alone.
 - **Desktop.** `DesktopCast` holds a `Receiver` (Cast or DLNA), `CastFinder` lists both (its
   search counted, like the phone's), `CastPlaybackEngine` plays on it.
 - **The button (FQ8).** Core `CastPresence` decides when the Cast button is drawn: only once a TV
@@ -399,6 +403,33 @@ Telegram's sponsored messages stay on for everyone (API terms 3.3). The layers:
 - The Settings row (About page, `SettingsNeed.StoreBilling`, `supporterRowModel`) and
   `SupporterThanks` (phone dialog, TV floating panel with Close focused). The row is drawn only
   once Play answered, so a TV without Play never shows it.
+
+### Demo mode (Google Play build only, CP35)
+
+A reviewer cannot get a Telegram code, so the Play build has a "Try a demo" link under the sign in.
+It opens a sample library with no Telegram and no TDLib.
+
+- **The switch.** `-PtmPlay=true` compiles `src/demo/java`, `src/demo/res`, `src/promo/shared` and
+  `src/promo/res` into `main` and merges `src/demo/AndroidManifest.xml`. `Store.demo` (beside
+  `Store.billing`) is the one entry: `createDemoEntry()` is real in `src/play` and null in
+  `src/noplay`, so every other build ships no demo class (`ManifestCrashGuardsTest` scans for it).
+- **Two activities and a service.** `DemoActivity` (the shell: Home, chats, grid, detail, search,
+  Settings, Downloads page), `DemoPlayerActivity` (an ExoPlayer over HTTPS or a downloaded
+  `file://`, PiP, background audio through `PlaybackService`, the remote) and `DemoDownloadService`
+  (`dataSync`, one clip at a time, SHA-256 and a 30 MB cap). They never touch `Td`,
+  `OfflineDownloads`, `Accounts`, `ResumeSync`, `PreviewStore`, TV channels or Watch Next.
+  `PlayerActivity`, `DownloadService` and `MainActivity`'s `Root` have no demo branch.
+- **The sandbox.** `DataSandbox` answers `SettingsStore`, `WatchedStore` and `BookmarkStore` from
+  in-memory copies (device keys kept, account keys dropped) while `DemoSession` is active, so the
+  real files are never written and a crash leaves nothing behind. Files go only to `cacheDir/demo/`.
+  `leave` stops the services, restores `OnlineMetadata`, clears the sandbox, deletes the cache and
+  finishes the demo activities; `App.onCreate` sweeps what a killed process left.
+- **The library.** `DemoLibrary` has the same members as `PromoCatalog.Library`. Three videos play
+  (60 s excerpts of Big Buck Bunny, Sintel and Tears of Steel, CC BY 3.0, Blender Foundation) from
+  `DemoClips.BASE`, today the public r2.dev URL of the `tmplayer-media` R2 bucket; the other cards
+  are browse only. Posters and overviews come from `PromoCatalog.Canned`: the demo never asks TMDB.
+- **One host.** The demo's only network traffic is the clip fetch from Cloudflare R2. The privacy
+  page names the host and what it sees: an IP address and a request, no account data.
 
 ## Constraints the design answers to
 

@@ -132,4 +132,33 @@ class FailuresTest {
         assertFalse(Failures.needsFreshFileReference("Canceled by another downloadFile request"))
         assertFalse(Failures.needsFreshFileReference("No space left on device"))
     }
+
+    @Test
+    fun `Media3's parser text is not logged as an unmapped Telegram failure (TMP-9USY)`() {
+        val lines = mutableListOf<String>()
+        val before = com.tmplayer.platform.Logger.sink
+        com.tmplayer.platform.Logger.sink = object : com.tmplayer.platform.LogSink {
+            override fun i(tag: String, message: String) { lines += message }
+            override fun w(tag: String, message: String, error: Throwable?) { lines += message }
+        }
+        try {
+            // As the 2026-12-11 log had it: garbage bytes read as a Matroska string's size.
+            val parser = "String element size: 2147483649 {contentIsMalformed=true, dataType=1}"
+            assertTrue(Failures.isPlayerParserText(parser))
+            assertEquals(Failures.DEFAULT, Failures.humanise(parser))
+            assertEquals(Failures.DEFAULT, Failures.humanise(RuntimeException(parser)))
+            // Garbage near it: cut short, doubled, alone, null.
+            for (raw in listOf("{contentIsMalformed=", "{contentIsMalformed".repeat(3), "contentIsMalformed=true", "{", "", null)) {
+                Failures.humanise(raw)
+                Failures.isPlayerParserText(raw)
+            }
+            assertFalse(Failures.isPlayerParserText("String element size: 2147483649"))
+            assertFalse(Failures.isPlayerParserText(null))
+        } finally {
+            com.tmplayer.platform.Logger.sink = before
+        }
+        assertTrue(lines.joinToString(), lines.none { "String element size" in it })
+        // A Telegram failure nobody mapped still goes to the log.
+        assertTrue(lines.joinToString(), lines.any { it.startsWith("Unmapped failure: contentIsMalformed=true") })
+    }
 }

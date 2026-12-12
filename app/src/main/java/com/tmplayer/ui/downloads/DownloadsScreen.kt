@@ -705,7 +705,7 @@ fun DownloadsScreen(
     val reviewSections = remember(rows, cachedRows, split, unfinished) {
         val coming = unfinished.map { it.fileId }.toSet()
         fun playing(fileId: Int) = if (com.tmplayer.data.WatchCache.isPlaying(fileId)) FreeUpReview.Lock.Playing else null
-        val recent = cachedRows.filter { it.fileId !in coming && it.bytes > 0 }
+        val recent = com.tmplayer.data.StorageLedger.oncePerFile(cachedRows.filter { it.fileId !in coming }, { it.fileId }, { it.bytes })
         val kept = rows.filter { !it.missing && it.bytes > 0 }.sortedByDescending { it.bytes }
         listOf(
             FreeUpReview.Section(
@@ -769,7 +769,9 @@ fun DownloadsScreen(
                                 now.stage == OfflineDownloads.Stage.Running || now.stage == OfflineDownloads.Stage.Moving -> skipped++
                                 else -> {
                                     dropUnfinished(now.fileId)
-                                    freed += item.bytes
+                                    // Counted once its bytes are gone: a part file that is also the
+                                    // recently played video is kept for that, and frees nothing.
+                                    if (runCatching { Td.localDownloadedBytes(now.fileId) }.getOrDefault(0L) > 0) skipped++ else freed += item.bytes
                                 }
                             }
                         }
@@ -788,11 +790,9 @@ fun DownloadsScreen(
                             val stray = strays.firstOrNull { it.path == item.key } ?: return@forEach
                             if (runCatching { com.tmplayer.data.WatchCache.forget(context, stray) }.getOrDefault(false)) freed += item.bytes else skipped++
                         }
+                        // What the clear really gave back, measured again after it (Q2).
                         FreeUpReview.Group.Pictures -> if (FreeUpReview.wholePicked(picks, section)) {
-                            if (runCatching { Td.clearPicturesAndPreviews() }.isSuccess) freed += section.bytes
-                            val _ = runCatching { com.tmplayer.online.OnlineMetadata.current?.purgeImages() }
-                            val _ = runCatching { com.tmplayer.data.HomeThumbs.clearAll() }
-                            val _ = runCatching { com.tmplayer.data.PreviewStore.clearAll() }
+                            freed += runCatching { com.tmplayer.data.StorageLedger.clearPictures() }.getOrDefault(0L)
                         }
                     }
                 }
@@ -1056,12 +1056,14 @@ fun DownloadsScreen(
         )
     } }
     // What "Auto-saved" means, once, over the list that has such a video in it.
+    // Closable for good; a closed note takes no list item at all.
+    val autoSavedState = com.tmplayer.ui.components.rememberNoteDismissal(com.tmplayer.data.CardIds.NOTE_AUTO_SAVED)
     val autoSavedNote: @Composable () -> Unit = {
-        Text(
+        com.tmplayer.ui.components.DismissibleNote(
+            com.tmplayer.data.CardIds.NOTE_AUTO_SAVED,
             L.downloadsAutoSavedNote,
-            style = MaterialTheme.typography.bodySmall,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-            modifier = Modifier.padding(start = TEXT_EDGE, end = TEXT_EDGE, top = 4.dp, bottom = 4.dp),
+            Modifier.padding(start = TEXT_EDGE, end = TEXT_EDGE, top = 4.dp, bottom = 4.dp),
+            dismissal = autoSavedState,
         )
     }
     // The top of the page: what TMPlayer uses and what is free, and the one Free up space. Every
@@ -1144,7 +1146,7 @@ fun DownloadsScreen(
         // Free up space first, then the list: the remote steps down from the tabs onto the button.
         item(key = "storage") { storageCard() }
         if (everything.size > 1) item(key = "sort") { sortChips() }
-        if (cachedRows.isNotEmpty()) item(key = "auto-note") { autoSavedNote() }
+        if (cachedRows.isNotEmpty() && autoSavedState.shown) item(key = "auto-note") { autoSavedNote() }
         // Grouped by show as the phone's page is, so the two read as one list. The headings take
         // no focus: the remote steps from card to card and each heading scrolls in with its first.
         shelf.forEach { entry ->
@@ -1229,7 +1231,7 @@ fun DownloadsScreen(
         if (everything.size > 1) {
             item(key = "sort") { sortChips() }
         }
-        if (cachedRows.isNotEmpty()) item(key = "auto-note") { autoSavedNote() }
+        if (cachedRows.isNotEmpty() && autoSavedState.shown) item(key = "auto-note") { autoSavedNote() }
         shelf.forEach { entry ->
             when (entry) {
                 is com.tmplayer.data.DownloadShelf.Entry.Single -> {
@@ -1965,7 +1967,8 @@ internal fun DownloadCard(
     picking: Boolean,
     checked: Boolean,
     onPlay: () -> Unit,
-    onShare: () -> Unit,
+    /** Share; null where a file is not shared (the demo's samples). */
+    onShare: (() -> Unit)?,
     /** Delete; null for a recently played video, which Free up space's review clears. */
     onDelete: (() -> Unit)?,
     onToggle: () -> Unit,
@@ -2092,14 +2095,16 @@ internal fun DownloadCard(
                                 },
                             )
                         }
-                        androidx.compose.material3.DropdownMenuItem(
-                            text = { Text(s.commonShare) },
-                            leadingIcon = { Icon(TmIcons.Share, contentDescription = null) },
-                            onClick = {
-                                menuOpen = false
-                                onShare()
-                            },
-                        )
+                        if (onShare != null) {
+                            androidx.compose.material3.DropdownMenuItem(
+                                text = { Text(s.commonShare) },
+                                leadingIcon = { Icon(TmIcons.Share, contentDescription = null) },
+                                onClick = {
+                                    menuOpen = false
+                                    onShare()
+                                },
+                            )
+                        }
                         if (onSaveToFolder != null) {
                             androidx.compose.material3.DropdownMenuItem(
                                 text = { Text(s.downloadsSaveToFolder) },
@@ -2160,9 +2165,9 @@ internal fun DownloadCard(
                         // With Save to folder beside it there is no room for two words on a
                         // phone: both "Watch" and "Share" were cut to a letter. Share goes to an icon.
                         if (onSaveToFolder != null) {
-                            IconOnlyAction(s.commonShare, TmIcons.Share, onShare)
+                            if (onShare != null) IconOnlyAction(s.commonShare, TmIcons.Share, onShare)
                             IconOnlyAction(s.downloadsSaveToFolder, TmIcons.Folder, onSaveToFolder)
-                        } else {
+                        } else if (onShare != null) {
                             SecondaryAction(s.commonShare, TmIcons.Share, onShare)
                         }
                         if (onDelete != null) IconOnlyAction(s.commonDelete, TmIcons.Delete, onDelete, danger = true)

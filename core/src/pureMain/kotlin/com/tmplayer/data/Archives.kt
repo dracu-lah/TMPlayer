@@ -47,7 +47,16 @@ enum class ArchiveKind(val label: String) {
 
 object Archives {
 
-    /** The kind [fileName] (or, without a telling name, [mimeType]) is, or null for no archive. */
+    /**
+     * The kind [fileName] (or, without a telling name, [mimeType]) is, or null for no archive. A
+     * name that reads as a video ([MediaText.looksLikeVideo]) is never one, whatever its type says:
+     * a sender's client types a raw piece of an MKV ("Name.HEVC.001") application/zip (TMP-5XBU).
+     *
+     * The cost, taken knowingly: a ZIP cut into pieces that drop the ".zip" ("Name.2160p.001") is
+     * taken for a cut video, and its joined stream fails to open as one, where it was listed as a
+     * ZIP that cannot be played. A ZIP's own signature would tell them apart, but it is in the
+     * first piece's bytes, which a listing never reads. A name with ".zip" in it is a ZIP as before.
+     */
     fun kindOf(fileName: String, mimeType: String = ""): ArchiveKind? {
         val name = fileName.trim().lowercase()
         return when {
@@ -55,6 +64,8 @@ object Archives {
             RAR.containsMatchIn(name) -> ArchiveKind.Rar
             SEVEN_ZIP.containsMatchIn(name) -> ArchiveKind.SevenZip
             OTHER.containsMatchIn(name) -> ArchiveKind.Other
+            // A name that reads as a video or a piece of one is believed over the type (see above).
+            MediaText.looksLikeVideo(fileName.trim(), "") -> null
             mimeType.lowercase() in ZIP_TYPES -> ArchiveKind.Zip
             mimeType.lowercase() in RAR_TYPES -> ArchiveKind.Rar
             mimeType.lowercase() == "application/x-7z-compressed" -> ArchiveKind.SevenZip
@@ -75,7 +86,8 @@ object Archives {
     fun badge(fileName: String, total: Int? = null): String? {
         val name = fileName.trim()
         if (name.isEmpty()) return null
-        SplitPieces.pieceOf(name)?.let { return partMark(it.number, total ?: ofTotal(name)) }
+        // A RAR set's volume is named by its kind, as any archive is: its set is what the grid counts.
+        SplitPieces.pieceOf(name)?.takeUnless { it.rarVolume }?.let { return partMark(it.number, total ?: ofTotal(name)) }
         kindOf(name)?.let { return label(it) }
         // "Name.Part 2 of 5.mkv": a film posted in parts, each a whole video with its own header.
         OF_TOTAL.find(name)?.let { match ->
@@ -165,26 +177,26 @@ object Archives {
      * Why a file handed to the player (a link, Continue watching, another app) is an archive it
      * cannot play, in the same sentence the listing carries ([reason]), or null when there is
      * nothing to say: not an archive, or a ZIP or a RAR the player opens and inspects itself
-     * ([ZipArchive.inspect]). A RAR volume, a 7z, a tarball and a ZIP volume (`.z01`) are told apart
-     * from a video by name, so the player says what the file is rather than failing to decode it.
+     * ([ZipArchive.inspect], a RAR set's volume with its set, [RarArchive.inspectVolumes]). An old
+     * style RAR volume (`.r00`), a 7z, a tarball and a ZIP volume (`.z01`) are told apart from a
+     * video by name, so the player says what the file is rather than failing to decode it.
      */
     fun blockedOnOpen(fileName: String, mimeType: String = "", sizeBytes: Long = 0, caption: String? = null): String? {
         val kind = kindOf(fileName, mimeType) ?: return null
-        // A ZIP, or a RAR whole or cut as raw bytes (`.rar.001`), opens in the player; real volumes (`.part1.rar`) do not.
+        // A ZIP, or a RAR whole, cut as raw bytes (`.rar.001`) or one of a set (`.part1.rar`), opens in the player.
         if ((kind == ArchiveKind.Zip || kind == ArchiveKind.Rar) && opensAsContainer(fileName)) return null
         return reason(ArchiveFile(0, 0, 0, fileName, sizeBytes, 0, kind, volume = isVolume(fileName), locked = looksLocked(fileName, caption)))
     }
 
     /**
-     * Whether [fileName] is a ZIP or a RAR the player opens to find a stored video in it: whole, or
-     * cut into raw byte pieces (`.zip.001`, `.rar.001`). A RAR's real volumes (`.part1.rar`,
-     * `.r00`) and every other archive are not. One rule for the phone, the television and the desktop.
+     * Whether [fileName] is a ZIP or a RAR the player opens to find a stored video in it: whole, cut
+     * into raw byte pieces (`.zip.001`, `.rar.001`), or one volume of a RAR set (`.part1.rar`), which
+     * plays with its set. Old style RAR volumes (`.r00`) and every other archive are not. One rule
+     * for the phone, the television and the desktop.
      */
     fun opensAsContainer(fileName: String): Boolean {
-        val name = fileName.trim()
-        val base = SplitPieces.baseOf(name)
-        return base.endsWith(".zip", ignoreCase = true) ||
-            (base.endsWith(".rar", ignoreCase = true) && !PART_RAR.containsMatchIn(name))
+        val base = SplitPieces.baseOf(fileName.trim())
+        return base.endsWith(".zip", ignoreCase = true) || base.endsWith(".rar", ignoreCase = true)
     }
 
     /** Whether a name or a caption says a password is needed. */
@@ -219,7 +231,6 @@ object Archives {
         """(\.(7z|zip|rar|tar|gz|tgz|bz2|xz|zst)(\.\d{1,4})?|\.part\d{1,4}\.rar|\.[rz]\d{2})$""",
         RegexOption.IGNORE_CASE,
     )
-    private val PART_RAR = Regex("""\.part\d{1,4}\.rar$""", RegexOption.IGNORE_CASE)
     private val PASSWORD = Regex("""\b(password|passwd|pwd|pass\s*[:=])""", RegexOption.IGNORE_CASE)
 
     private val ZIP = Regex("""\.zip$|\.zip\.\d{1,4}$|\.z\d{2}$""")

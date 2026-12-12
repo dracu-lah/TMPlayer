@@ -297,7 +297,7 @@ private fun MobileDataArt(choice: SetupChoice, modifier: Modifier) {
  * its own; a desktop window's arrow keys do not, and Tab alone is a poor way across two cards.
  */
 @Composable
-internal fun Modifier.arrowsMoveFocus(): Modifier {
+fun Modifier.arrowsMoveFocus(): Modifier {
     val focusManager = LocalFocusManager.current
     return onPreviewKeyEvent { event ->
         if (event.type != KeyEventType.KeyDown) return@onPreviewKeyEvent false

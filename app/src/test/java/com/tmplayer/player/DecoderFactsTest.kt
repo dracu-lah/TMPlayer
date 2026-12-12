@@ -259,4 +259,32 @@ class DecoderFactsTest {
         assertEquals(EngineFailure.Source, EngineFailures.of(network))
         assertFalse(EngineFailures.isStuckPlaying(null))
     }
+
+    // TMP-9USY: the same stop with the reader waiting for bytes through it is a slow line, so it never
+    // counts against ExoPlayer or sends Automatic to VLC.
+
+    @Test
+    fun `playing with no progress while the reader starved is the source's`() {
+        val error = stuck(StuckPlayerException.STUCK_PLAYING_NO_PROGRESS, 10_000)
+        assertTrue(EngineFailures.isStarvedStall(error, waitedMs = 9_800, windowMs = 10_000))
+        assertEquals(EngineFailure.Source, EngineFailures.of(error, starved = true))
+        // The boundary: half the window waited is starved, a millisecond less is not.
+        assertTrue(EngineFailures.isStarvedStall(error, waitedMs = 5_000, windowMs = 10_000))
+        assertFalse(EngineFailures.isStarvedStall(error, waitedMs = 4_999, windowMs = 10_000))
+    }
+
+    @Test
+    fun `playing with no progress and no waits stays the decoder's`() {
+        // TMP-8H4B: eleven seconds loaded, the clock still, nothing waited for. A download or a file:// alike.
+        val error = stuck(StuckPlayerException.STUCK_PLAYING_NO_PROGRESS, 10_000)
+        assertFalse(EngineFailures.isStarvedStall(error, waitedMs = 0, windowMs = 10_000))
+        assertEquals(EngineFailure.Decoder, EngineFailures.of(error, starved = false))
+        // Only the stuck-playing kind can be starved: the rest keep their code's verdict.
+        val notLoading = stuck(StuckPlayerException.STUCK_BUFFERING_NOT_LOADING, 4_000)
+        assertFalse(EngineFailures.isStarvedStall(notLoading, waitedMs = 4_000, windowMs = 4_000))
+        assertEquals(EngineFailure.Other, EngineFailures.of(notLoading, starved = true))
+        val network = ExoPlaybackException.createForSource(java.io.IOException("cut"), PlaybackException.ERROR_CODE_IO_NETWORK_CONNECTION_FAILED)
+        assertEquals(EngineFailure.Source, EngineFailures.of(network, starved = false))
+        assertFalse(EngineFailures.isStarvedStall(null, waitedMs = 10_000, windowMs = 10_000))
+    }
 }
