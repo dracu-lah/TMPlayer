@@ -1899,7 +1899,7 @@ class PlayerControls(
         android.text.format.DateFormat.getTimeFormat(container.context)
             .format(java.util.Date(atMillis))
 
-    private companion object {
+    internal companion object {
         /** After this long paused with no press, a television's row goes and the mark takes its place (WP-21). */
         const val PAUSE_DIM_MS = 10_000L
 
