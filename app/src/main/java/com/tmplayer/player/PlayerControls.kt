@@ -1036,6 +1036,18 @@ class PlayerControls(
             word.setTextSize(android.util.TypedValue.COMPLEX_UNIT_PX, px)
             word.visibility = if (show) View.VISIBLE else View.GONE
         }
+        // Words under the buttons need the slots' own width: the narrow row's overlap (player_row_slot_gap < 0)
+        // gives way while they show, so "Subtitles" and "Sound" never run into each other.
+        val gap = container.resources.getDimensionPixelSize(R.dimen.player_row_slot_gap)
+        if (gap < 0) {
+            for (button in labelViews.keys) {
+                if (button.id == R.id.control_subtitles) continue
+                val slot = slotOf(button)
+                val lp = slot.layoutParams as? ViewGroup.MarginLayoutParams ?: continue
+                lp.marginStart = if (show) 0 else gap
+                slot.layoutParams = lp
+            }
+        }
         if (show) hideTip()
     }
 

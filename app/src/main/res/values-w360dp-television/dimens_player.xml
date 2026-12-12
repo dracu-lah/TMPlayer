@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Width outranks the television qualifier: a television keeps its gap. -->
+    <dimen name="player_row_slot_gap">4dp</dimen>
+</resources>

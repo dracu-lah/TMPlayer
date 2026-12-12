@@ -39,4 +39,7 @@
     -->
     <dimen name="player_scrim_top">120dp</dimen>
     <dimen name="player_scrim_bottom">300dp</dimen>
+    <dimen name="player_row_slot_gap">4dp</dimen>
+    <dimen name="player_row_first_gap">4dp</dimen>
+    <dimen name="player_row_pill_gap">8dp</dimen>
 </resources>

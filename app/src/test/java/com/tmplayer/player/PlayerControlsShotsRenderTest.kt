@@ -53,10 +53,14 @@ class PlayerControlsShotsRenderTest {
     private fun item(id: Long) = MediaItem(1L, id, id.toInt(), "Episode", 1L, 2634, "video/mp4", 0, null, 0)
 
     @After
-    fun tearDown() = FormFactor.override(false)
+    fun tearDown() {
+        FormFactor.override(false)
+        org.robolectric.RuntimeEnvironment.setFontScale(1f)
+    }
 
-    private fun shot(name: String, tv: Boolean, rtl: Boolean = false) {
+    private fun shot(name: String, tv: Boolean, rtl: Boolean = false, font: Float = 1f, labels: Boolean = false) {
         FormFactor.override(tv)
+        org.robolectric.RuntimeEnvironment.setFontScale(font)
         val activity = Robolectric.buildActivity(FragmentActivity::class.java).setup().get()
         val root = FrameLayout(activity).apply {
             id = R.id.player_root
@@ -81,6 +85,7 @@ class PlayerControlsShotsRenderTest {
         controls.setTitle("Season 5, Episode 7", "S05E07")
         controls.setEpisodesAvailable(true)
         controls.setEpisodes(item(1), item(2), "Previous", "Next", "S05E06", "S05E08")
+        if (labels) controls.setLabelsShown(true)
         controls.show()
         repeat(10) { shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(100)) }
         root.findViewById<View>(R.id.player_controls).alpha = 1f
@@ -123,4 +128,12 @@ class PlayerControlsShotsRenderTest {
     @Test
     @Config(sdk = [35], qualifiers = "w891dp-h411dp-land-night-xhdpi")
     fun phoneRtl() = shot("player-controls-phone-rtl.png", tv = false, rtl = true)
+
+    @Test
+    @Config(sdk = [35], qualifiers = "w360dp-h800dp-port-night-xhdpi")
+    fun phonePortFont13() = shot("player-controls-phone-port-font13.png", tv = false, font = 1.3f, labels = true)
+
+    @Test
+    @Config(sdk = [35], qualifiers = "w891dp-h411dp-land-night-xhdpi")
+    fun phoneLandFont13() = shot("player-controls-phone-land-font13.png", tv = false, font = 1.3f, labels = true)
 }

@@ -54,6 +54,15 @@
     <dimen name="player_row_gap">0dp</dimen>
     <!-- Vertical padding of the button row, and how far the focus circle is drawn in from the 48dp touch size (44dp shown). -->
     <dimen name="player_row_pad_v">0dp</dimen>
+    <!--
+      The round buttons of the bottom row have no pill behind them, so a phone sets them 40dp apart (44 from 360dp wide)
+      with each 48dp touch area running under its neighbour's (the later button wins the
+      overlap; 8dp under 360dp, values-w360dp), which is what lets the row keep every button on a narrow upright phone. The first
+      button and the Episodes and Copy words sit flush. A tablet and a television keep their gaps.
+    -->
+    <dimen name="player_row_slot_gap">-8dp</dimen>
+    <dimen name="player_row_first_gap">0dp</dimen>
+    <dimen name="player_row_pill_gap">0dp</dimen>
     <dimen name="player_button_inset">2dp</dimen>
     <!--
       The line under each of the phone's episode steps naming where it goes ("S01E05"), and the
