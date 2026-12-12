@@ -2387,6 +2387,8 @@ class PlayerActivity : FragmentActivity(), TrackPickerHost {
         rebufferChip = findViewById(R.id.rebuffer_chip)
         rebufferText = findViewById(R.id.rebuffer_text)
         downloadChip = findViewById(R.id.download_chip)
+        rebufferText.bareShadow()
+        downloadChip.bareShadow()
         controls = PlayerControls(
             root = findViewById(R.id.player_root),
             isTv = FormFactor.isTv(this),
