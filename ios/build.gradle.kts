@@ -29,9 +29,13 @@ val generateBuildInfo = tasks.register("generateBuildInfo") {
     val apiHash = localProps.getProperty("TG_API_HASH")?.trim()?.takeIf { it.matches(Regex("[0-9a-f]{32}")) } ?: ""
     // The optional service keys, read as :app reads them (local.properties, then the environment).
     // Only letters, digits, '_' and '-' reach the generated source; anything else is left out.
-    val keys = listOf("OPENSUBTITLES_API_KEY", "MSONE_GATEWAY_KEY", "TMDB_API_KEY", "OMDB_API_KEY").associateWith { name ->
+    val keys = listOf("OPENSUBTITLES_API_KEY", "MSONE_GATEWAY_KEY", "TMDB_API_KEY").associateWith { name ->
         (localProps.getProperty(name) ?: System.getenv(name) ?: "").trim().takeIf { it.matches(Regex("[A-Za-z0-9_-]{0,128}")) } ?: ""
     }
+    // The web proxy for a detail page's other scores (as :app reads it); a blank value turns them off.
+    val omdbProxyUrl = (localProps.getProperty("OMDB_PROXY_URL") ?: System.getenv("OMDB_PROXY_URL") ?: "https://web.tmplayer.org/tmdb/omdb")
+        .trim().takeIf { it.matches(Regex("[A-Za-z0-9:/._~-]{0,200}")) } ?: ""
+    inputs.property("omdbProxyUrl", omdbProxyUrl)
     // :app's drawables, one id each, so its screens' R.drawable names resolve; the Xcode project
     // copies the folders into the bundle, where vectorResource and painterResource read them.
     val drawableDirs = listOf("drawable", "drawable-nodpi").map { rootProject.file("app/src/main/res/$it") } +
@@ -82,7 +86,8 @@ val generateBuildInfo = tasks.register("generateBuildInfo") {
             |}
             |""".trimMargin(),
         )
-        val keyLines = keys.entries.joinToString("") { (name, value) -> "|    const val $name = \"$value\"\n" }
+        val keyLines = keys.entries.joinToString("") { (name, value) -> "|    const val $name = \"$value\"\n" } +
+            "|    const val OMDB_PROXY_URL = \"$omdbProxyUrl\"\n"
         out.get().asFile.resolve("com/tmplayer").apply { mkdirs() }.resolve("R.kt").writeText(
             buildString {
                 appendLine("package com.tmplayer")

@@ -74,7 +74,7 @@ class SeriesGuideTest {
             store = store,
             cache = MetadataCache(File(dir, "cache")),
             appVersion = "test",
-            omdbKey = "",
+            omdbProxyUrl = "",
             http = Canned(seasons, season1, asked),
         )
         OnlineMetadata.current = online

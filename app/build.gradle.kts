@@ -204,13 +204,14 @@ android {
             ?: System.getenv("TMDB_API_KEY")
             ?: ""
         buildConfigField("String", "TMDB_API_KEY", "\"$tmdbKey\"")
-        // The OMDb key for IMDb's, Rotten Tomatoes' and Metacritic's scores on a detail page.
-        // Optional: without it the page shows the provider's own score alone. Set OMDB_API_KEY in
-        // local.properties or the environment; CI takes it from the secret.
-        val omdbKey = localProps.getProperty("OMDB_API_KEY")
-            ?: System.getenv("OMDB_API_KEY")
-            ?: ""
-        buildConfigField("String", "OMDB_API_KEY", "\"$omdbKey\"")
+        // The web proxy that asks OMDb for IMDb's, Rotten Tomatoes' and Metacritic's scores on a
+        // detail page; the OMDb key lives on the server, never in the app. Set OMDB_PROXY_URL in
+        // local.properties or the environment to point at another one; a blank value turns the
+        // scores off (the page shows the provider's own score alone, or the viewer's own key's).
+        val omdbProxyUrl = localProps.getProperty("OMDB_PROXY_URL")
+            ?: System.getenv("OMDB_PROXY_URL")
+            ?: "https://web.tmplayer.org/tmdb/omdb"
+        buildConfigField("String", "OMDB_PROXY_URL", "\"${omdbProxyUrl.trim()}\"")
 
         // Donation links, the support window and the reminder notification (SupportReminder.links, .notify).
         // The Google Play build (-PtmPlay=true, see playBuild above) sets this to false: Play does

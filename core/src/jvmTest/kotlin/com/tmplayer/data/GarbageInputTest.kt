@@ -1456,4 +1456,37 @@ class GarbageInputTest {
         val omdbRefusal = HttpTransport { HttpResponse(401, body = """{"Response":"False","Error":"Invalid API key!"}""".encodeToByteArray()) }
         assertEquals(com.tmplayer.online.MetaReply.Refused, OmdbApi(omdbRefusal, limiter, "t").scores("k", "tt1"))
     }
+
+    /** The web proxy's answers (webapp/tmdb/omdb.ts) with no key of the viewer's own: 429 spent day, 503, 502, garbage. */
+    @Test
+    fun omdbProxyAnswersAreSortedAndNeverRefuseAKey() = runBlocking {
+        val limiter = RateLimiter(0L, { 0L }, {})
+        val seen = mutableListOf<String>()
+        suspend fun proxy(code: Int, body: String, headers: Map<String, String> = emptyMap()) = OmdbApi(
+            HttpTransport { seen += it.url; HttpResponse(code, headers, body.encodeToByteArray()) }, limiter, "t", "https://p.test/tmdb/omdb/",
+        ).scores("", "tt0111161")
+
+        // A spent day waits for the next UTC day, whatever Retry-After says.
+        assertEquals(
+            com.tmplayer.online.MetaReply.Throttled(OmdbApi.SPENT),
+            proxy(429, """{"error":"daily limit reached"}""", mapOf("Retry-After" to "3600")),
+        )
+        assertEquals(com.tmplayer.online.MetaReply.Throttled(OmdbApi.SPENT), proxy(429, "garbage"))
+        // An outage or a key problem on the server is a failure, never a refused key.
+        assertEquals(com.tmplayer.online.MetaReply.Failed(503), proxy(503, """{"error":"not configured"}""", mapOf("Retry-After" to "3600")))
+        assertEquals(com.tmplayer.online.MetaReply.Failed(502), proxy(502, """{"error":"bad upstream"}"""))
+        assertEquals(com.tmplayer.online.MetaReply.Failed(400), proxy(400, """{"error":"bad request"}"""))
+        // Nonsense with a 200 is a failure too.
+        for (body in listOf("", "<html>blocked</html>", "[]", "null", "{", "\u0000\u0001")) {
+            assertEquals(com.tmplayer.online.MetaReply.Failed(200), proxy(200, body), "garbage ${body.take(10)}")
+        }
+        // The slim answer reads as scores, and the route has the id and no key.
+        val ok = proxy(200, """{"Response":"True","imdbRating":"9.3","imdbVotes":"2,900,000"}""") as com.tmplayer.online.MetaReply.Ok
+        assertEquals(1, ok.value.size)
+        assertTrue(seen.all { it == "https://p.test/tmdb/omdb/tt0111161" }, seen.toString())
+        // No connection, and no proxy at all.
+        val down = HttpTransport { throw com.tmplayer.platform.IOException("down") }
+        assertEquals(com.tmplayer.online.MetaReply.Failed(0), OmdbApi(down, limiter, "t", "https://p.test/tmdb/omdb").scores("", "tt1"))
+        assertEquals(com.tmplayer.online.MetaReply.Failed(0), OmdbApi(HttpTransport { error("never asked") }, limiter, "t").scores("", "tt1"))
+    }
 }

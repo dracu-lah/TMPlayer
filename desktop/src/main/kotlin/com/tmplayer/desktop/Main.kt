@@ -721,5 +721,5 @@ internal fun desktopOnlineMetadata(): OnlineMetadata = OnlineMetadata(
     store = MetadataStore(java.io.File(DesktopPaths.dataDir, "online-metadata.properties")),
     cache = MetadataCache(java.io.File(DesktopPaths.cacheDir, "online-metadata")),
     appVersion = BuildInfo.VERSION,
-    omdbKey = BuildInfo.OMDB_API_KEY,
+    omdbProxyUrl = BuildInfo.OMDB_PROXY_URL,
 ).also { metadata -> Background.scope.launch { val _ = runCatching { metadata.warmUp() }; val _ = runCatching { metadata.cache.prune() } } }

@@ -39,7 +39,7 @@ class MetaScoresTest {
     private val http = FakeHttp()
     private val dir: File = Files.createTempDirectory("tm-scores").toFile()
 
-    private fun metadata(omdbKey: String = "omdb-key", ownOmdbKey: String = "") = OnlineMetadata(
+    private fun metadata(omdbProxy: String = OmdbApi.PROXY_URL, ownOmdbKey: String = "") = OnlineMetadata(
         buildKey = "build-key",
         store = MetadataStore(File(dir, "metadata.properties")).also { s -> s.update { it.copy(enabled = true, omdbKey = ownOmdbKey) } },
         cache = MetadataCache(File(dir, "cache"), now = { clock }),
@@ -49,7 +49,7 @@ class MetaScoresTest {
         sleep = { clock += it },
         language = { "en" },
         region = { "US" },
-        omdbKey = omdbKey,
+        omdbProxyUrl = omdbProxy,
     )
 
     private val film = MetaInfo(MetaProvider.Tmdb, "603", MetaKind.Film, "The Matrix", 1999)
@@ -58,7 +58,7 @@ class MetaScoresTest {
         "Ratings":[{"Source":"Internet Movie Database","Value":"8.7/10"},{"Source":"Rotten Tomatoes","Value":"83%"},
         {"Source":"Metacritic","Value":"73/100"}],"Response":"True"}"""
 
-    private fun omdbRequests() = http.requests.count { "omdbapi.com" in it.url }
+    private fun omdbRequests() = http.requests.count { "omdb" in it.url }
     private fun wikidataRequests() = http.requests.count { "query.wikidata.org" in it.url }
 
     /** One review score as the Query Service binds it. */
@@ -159,7 +159,7 @@ class MetaScoresTest {
     @Test
     fun omdbScoresGoInFrontOfTheProvidersAndAreAskedOnce() = runBlocking {
         http.on("movie/603") { filmPage }
-        http.on("omdbapi.com") { omdbPage }
+        http.on("omdb") { omdbPage }
         val online = metadata()
         val extras = online.extras(film) ?: error("no extras")
         assertEquals(
@@ -167,7 +167,9 @@ class MetaScoresTest {
             extras.scores.map { it.source },
         )
         assertTrue(extras.scoresAsked)
-        assertTrue(http.requests.first { "omdbapi.com" in it.url }.url.contains("i=tt0133093"))
+        val proxied = http.requests.first { "omdb" in it.url }.url
+        assertEquals("https://web.tmplayer.org/tmdb/omdb/tt0133093", proxied)
+        assertFalse("apikey" in proxied)
         online.extras(film)
         // A fresh instance reads the cached answer, scores and all, and asks nobody.
         val again = metadata().extras(film) ?: error("no extras")
@@ -179,7 +181,7 @@ class MetaScoresTest {
     @Test
     fun aTitleOmdbDoesNotKnowIsMarkedAskedWithTheProvidersScore() = runBlocking {
         http.on("movie/603") { filmPage }
-        http.on("omdbapi.com") { """{"Response":"False","Error":"Incorrect IMDb ID."}""" }
+        http.on("omdb") { """{"Response":"False","Error":"Incorrect IMDb ID."}""" }
         val extras = metadata().extras(film) ?: error("no extras")
         assertEquals(listOf(MetaScore(ScoreSource.Tmdb, 8.2)), extras.scores)
         assertTrue(extras.scoresAsked)
@@ -188,7 +190,7 @@ class MetaScoresTest {
     @Test
     fun aSpentDayLeavesTheTitleUnaskedAndOmdbAloneUntilTomorrow() = runBlocking {
         http.on("movie/603") { filmPage }
-        http.on("omdbapi.com", 401) { """{"Response":"False","Error":"Request limit reached!"}""" }
+        http.on("omdb", 429) { """{"Response":"False","Error":"Request limit reached!"}""" }
         val online = metadata()
         val extras = online.extras(film) ?: error("no extras")
         assertFalse(extras.scoresAsked)
@@ -197,7 +199,7 @@ class MetaScoresTest {
         assertEquals(1, omdbRequests())
         // The next UTC day it is asked again, and the kept answer gains its scores.
         clock += 24L * 60 * 60 * 1000
-        http.on("omdbapi.com") { omdbPage }
+        http.on("omdb") { omdbPage }
         val later = online.extras(film) ?: error("no extras")
         assertTrue(later.scoresAsked)
         assertEquals(4, later.scores.size)
@@ -207,7 +209,7 @@ class MetaScoresTest {
     @Test
     fun noKeyAsksOmdbNothing() = runBlocking {
         http.on("movie/603") { filmPage }
-        val extras = metadata(omdbKey = "").extras(film) ?: error("no extras")
+        val extras = metadata(omdbProxy = "").extras(film) ?: error("no extras")
         assertFalse(extras.scoresAsked)
         assertEquals(0, omdbRequests())
     }
@@ -218,7 +220,7 @@ class MetaScoresTest {
         val old = MetaExtras(rating = 8.2, imdbId = "tt0133093")
         val cache = MetadataCache(File(dir, "cache"), now = { clock })
         cache.putExtras(listOf("extras2", "Tmdb", "Film", "603", "en-US", "US").joinToString("|"), old)
-        http.on("omdbapi.com") { omdbPage }
+        http.on("omdb") { omdbPage }
         val extras = metadata().extras(film) ?: error("no extras")
         assertEquals(
             listOf(ScoreSource.Imdb, ScoreSource.RottenTomatoes, ScoreSource.Metacritic, ScoreSource.Tmdb),
@@ -291,7 +293,7 @@ class MetaScoresTest {
     fun withoutAnOmdbKeyWikidataAnswersOnceAndThePageStopsAsking() = runBlocking {
         http.on("movie/603") { filmPage }
         http.on("query.wikidata.org") { wikidataMatrix }
-        val online = metadata(omdbKey = "")
+        val online = metadata(omdbProxy = "")
         assertEquals(OmdbState.NoKey, online.omdbState())
         val extras = online.extras(film) ?: error("no extras")
         assertEquals(
@@ -302,7 +304,7 @@ class MetaScoresTest {
         assertFalse(extras.scoresFromOmdb)
         assertTrue("no IMDb score is made up", extras.scores.none { it.source == ScoreSource.Imdb })
         online.extras(film)
-        metadata(omdbKey = "").extras(film)
+        metadata(omdbProxy = "").extras(film)
         assertEquals(1, wikidataRequests())
         assertEquals(0, omdbRequests())
     }
@@ -310,7 +312,7 @@ class MetaScoresTest {
     @Test
     fun omdbsScoresWinAndWikidataFillsWhatOmdbLacks() = runBlocking {
         http.on("movie/603") { filmPage }
-        http.on("omdbapi.com") { """{"imdbRating":"8.7","imdbVotes":"2,000,000","Ratings":[{"Source":"Rotten Tomatoes","Value":"84%"}],"Response":"True"}""" }
+        http.on("omdb") { """{"imdbRating":"8.7","imdbVotes":"2,000,000","Ratings":[{"Source":"Rotten Tomatoes","Value":"84%"}],"Response":"True"}""" }
         http.on("query.wikidata.org") { wikidataMatrix }
         val extras = metadata().extras(film) ?: error("no extras")
         assertEquals(
@@ -329,7 +331,7 @@ class MetaScoresTest {
     @Test
     fun aSpentOmdbDayFallsBackToWikidataAndAsksOmdbTheNextDay() = runBlocking {
         http.on("movie/603") { filmPage }
-        http.on("omdbapi.com", 401) { """{"Response":"False","Error":"Request limit reached!"}""" }
+        http.on("omdb", 429) { """{"Response":"False","Error":"Request limit reached!"}""" }
         http.on("query.wikidata.org") { wikidataMatrix }
         val online = metadata()
         val extras = online.extras(film) ?: error("no extras")
@@ -339,7 +341,7 @@ class MetaScoresTest {
         assertEquals(1, omdbRequests())
         assertEquals(1, wikidataRequests())
         clock += 24L * 60 * 60 * 1000
-        http.on("omdbapi.com") { omdbPage }
+        http.on("omdb") { omdbPage }
         val later = online.extras(film) ?: error("no extras")
         assertEquals(MetaScore(ScoreSource.Imdb, 8.7), later.scores.first())
         assertTrue(later.scoresFromOmdb)
@@ -350,14 +352,14 @@ class MetaScoresTest {
     @Test
     fun scoresAreKeptThirtyDaysThenAskedAgain() = runBlocking {
         http.on("movie/603") { filmPage }
-        http.on("omdbapi.com") { omdbPage }
+        http.on("omdb") { omdbPage }
         val online = metadata()
         online.extras(film)
         clock += 29L * 24 * 60 * 60 * 1000
         online.extras(film)
         assertEquals(1, omdbRequests())
         clock += 2L * 24 * 60 * 60 * 1000
-        http.on("omdbapi.com") { omdbPage.replace("8.7", "8.8") }
+        http.on("omdb") { omdbPage.replace("8.7", "8.8") }
         val later = metadata().extras(film) ?: error("no extras")
         assertEquals(2, omdbRequests())
         assertEquals(MetaScore(ScoreSource.Imdb, 8.8), later.scores.first())
@@ -369,11 +371,11 @@ class MetaScoresTest {
     @Test
     fun theViewersOwnKeyIsUsedBeforeTheBuilds() = runBlocking {
         http.on("movie/603") { filmPage }
-        http.on("omdbapi.com") { omdbPage }
+        http.on("omdb") { omdbPage }
         val online = metadata(ownOmdbKey = "mine")
         assertEquals(OmdbState.OwnKey, online.omdbState())
         online.extras(film)
-        val url = http.requests.single { "omdbapi.com" in it.url }.url
+        val url = http.requests.single { "omdb" in it.url }.url
         assertTrue(url.contains("apikey=mine"))
         assertFalse(url.contains("omdb-key"))
     }
@@ -381,7 +383,7 @@ class MetaScoresTest {
     @Test
     fun aRefusedOwnKeyIsShownAndLeftAloneUntilItChanges() = runBlocking {
         http.on("movie/603") { filmPage }
-        http.on("omdbapi.com", 401) { """{"Response":"False","Error":"Invalid API key!"}""" }
+        http.on("omdb", 401) { """{"Response":"False","Error":"Invalid API key!"}""" }
         http.on("query.wikidata.org") { wikidataMatrix }
         val online = metadata(ownOmdbKey = "wrong")
         val extras = online.extras(film) ?: error("no extras")
@@ -391,21 +393,21 @@ class MetaScoresTest {
         online.extras(film)
         assertEquals(1, omdbRequests())
         // A new key: OMDb is asked on the next visit, and the page gains IMDb's score.
-        http.on("omdbapi.com") { omdbPage }
+        http.on("omdb") { omdbPage }
         online.setOmdbKey("right")
         assertEquals(OmdbState.OwnKey, online.omdbState())
         val later = online.extras(film) ?: error("no extras")
         assertEquals(2, omdbRequests())
         assertEquals(MetaScore(ScoreSource.Imdb, 8.7), later.scores.first())
-        assertTrue(http.requests.last { "omdbapi.com" in it.url }.url.contains("apikey=right"))
+        assertTrue(http.requests.last { "omdb" in it.url }.url.contains("apikey=right"))
     }
 
     @Test
     fun aKeyAddedLaterAsksOmdbForPagesWikidataAnswered() = runBlocking {
         http.on("movie/603") { filmPage }
         http.on("query.wikidata.org") { wikidataMatrix }
-        http.on("omdbapi.com") { omdbPage }
-        val online = metadata(omdbKey = "")
+        http.on("omdb") { omdbPage }
+        val online = metadata(omdbProxy = "")
         online.extras(film)
         assertEquals(0, omdbRequests())
         online.setOmdbKey("mine")

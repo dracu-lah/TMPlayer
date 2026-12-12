@@ -316,7 +316,7 @@ class App : Application() {
             store = MetadataStore(java.io.File(filesDir, "online/metadata.properties")),
             cache = MetadataCache(java.io.File(cacheDir, "online-metadata")),
             appVersion = BuildConfig.VERSION_NAME,
-            omdbKey = BuildConfig.OMDB_API_KEY,
+            omdbProxyUrl = BuildConfig.OMDB_PROXY_URL,
         ).also { metadata -> if (!safe) backgroundScope.launch { val _ = runCatching { metadata.warmUp() }; val _ = runCatching { metadata.cache.prune() } } }
         // The intros the viewer marked in the player, kept here and sent nowhere.
         com.tmplayer.online.UserSkipMarks.open(com.tmplayer.online.FileSkipMarks(java.io.File(filesDir, "online/skip-marks.json")))

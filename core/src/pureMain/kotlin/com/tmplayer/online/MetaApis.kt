@@ -662,6 +662,11 @@ class TvMazeApi(
  * and Metacritic's, asked by IMDb id. A free key allows 1,000 requests a day; its data is
  * CC BY-NC 4.0. https://www.omdbapi.com
  *
+ * With no key of the viewer's own the scores come from TMPlayer's web proxy ([proxyUrl], which
+ * holds the build's key server side and caches each title): `<proxyUrl>/<imdbId>` answers the
+ * same slim JSON, 429 for a spent day ([SPENT]), 503 or 502 for anything else ([MetaReply.Failed],
+ * never [MetaReply.Refused], so a proxy outage cannot turn a viewer's key off).
+ *
  * [MetaReply.Refused] means the key was refused (`"Error":"Invalid API key!"`); a spent day
  * (`"Error":"Request limit reached!"`, with a 401 or a 200) is [MetaReply.Throttled] with
  * [SPENT], which waits for the next UTC day; a title OMDb does not know is an empty list.
@@ -670,8 +675,11 @@ class OmdbApi(
     private val http: HttpTransport,
     private val limiter: RateLimiter,
     private val userAgent: String,
+    /** The web proxy's route, without the id; blank has no proxy, so a blank key asks nothing. */
+    private val proxyUrl: String = "",
 ) {
     suspend fun scores(key: String, imdbId: String): MetaReply<List<MetaScore>> {
+        if (key.isBlank()) return viaProxy(imdbId)
         limiter.acquire()
         val url = "$BASE/?i=${enc(imdbId)}&apikey=${enc(key)}"
         val request = HttpRequest("GET", url, mapOf("Accept" to "application/json", "User-Agent" to userAgent))
@@ -687,8 +695,27 @@ class OmdbApi(
         return MetaReply.Failed(response.code)
     }
 
+    private suspend fun viaProxy(imdbId: String): MetaReply<List<MetaScore>> {
+        if (proxyUrl.isBlank()) return MetaReply.Failed(0)
+        limiter.acquire()
+        val request = HttpRequest("GET", "${proxyUrl.trimEnd('/')}/${enc(imdbId)}", mapOf("Accept" to "application/json", "User-Agent" to userAgent))
+        val response = try {
+            http.send(request)
+        } catch (e: IOException) {
+            return MetaReply.Failed(0)
+        }
+        return when (response.code) {
+            // The proxy's own spent day; its Retry-After is the time to midnight UTC, which SPENT already means.
+            429 -> MetaReply.Throttled(SPENT)
+            in 200..299 -> runCatching { read(JSONObject(response.text)) }.getOrElse { MetaReply.Failed(response.code) }
+            else -> MetaReply.Failed(response.code)
+        }
+    }
+
     companion object {
         const val BASE = "https://www.omdbapi.com"
+        /** The web proxy's route in a release build; the id goes after it. */
+        const val PROXY_URL = "https://web.tmplayer.org/tmdb/omdb"
         /** OMDb publishes no rate, only the daily allowance; a small gap keeps a burst polite. */
         const val GAP_MS = 200L
         const val DEFAULT_WAIT_MS = 60_000L

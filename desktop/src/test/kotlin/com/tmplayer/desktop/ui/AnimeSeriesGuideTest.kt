@@ -85,7 +85,7 @@ class AnimeSeriesGuideTest {
         val store = MetadataStore(File(dir, "metadata.properties"))
         store.update { it.copy(enabled = true) }
         OnlineMetadata.current = OnlineMetadata(
-            buildKey = "", store = store, cache = MetadataCache(File(dir, "cache")), appVersion = "test", omdbKey = "", http = aniList,
+            buildKey = "", store = store, cache = MetadataCache(File(dir, "cache")), appVersion = "test", omdbProxyUrl = "", http = aniList,
             // No waiting between AniList calls: the page is what is under test, not its rate limit.
             sleep = {},
         )
