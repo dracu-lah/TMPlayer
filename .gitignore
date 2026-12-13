@@ -46,6 +46,7 @@ private/
 
 # Local scratch, never committed
 /40.raw
+/notes.txt
 /issue-images/
 /seo-data/
 /.playwright-mcp/

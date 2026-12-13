@@ -1,0 +1,83 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Floating bar vs Nekogram</title>
+<style>
+  :root { --bg: #f6f7f9; --fg: #15181b; --muted: #5b646b; --card: #fff; --line: #dfe3e7; }
+  @media (prefers-color-scheme: dark) { :root { --bg: #0c0e10; --fg: #f2f4f5; --muted: #aeb5bb; --card: #15181b; --line: #2e3337; } }
+  body { margin: 0; padding: 24px 16px 64px; background: var(--bg); color: var(--fg); font: 15px/1.5 system-ui, sans-serif; }
+  h1 { font-size: 24px; margin: 0 0 4px; }
+  h2 { font-size: 18px; margin: 40px 0 12px; }
+  p, li { color: var(--muted); max-width: 70ch; }
+  .row { display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: 16px; }
+  figure { margin: 0; background: var(--card); border: 1px solid var(--line); border-radius: 12px; padding: 8px; }
+  figure img { width: 100%; height: auto; display: block; border-radius: 6px; }
+  figcaption { font-size: 13px; margin-top: 6px; color: var(--muted); }
+  figcaption b { color: var(--fg); font-weight: 600; }
+  table { border-collapse: collapse; margin-top: 8px; font-size: 14px; }
+  th, td { text-align: left; padding: 6px 12px 6px 0; border-bottom: 1px solid var(--line); }
+  th { font-weight: 600; }
+  .crop img { object-fit: cover; object-position: bottom; aspect-ratio: 1080 / 700; }
+</style>
+</head>
+<body>
+<h1>Floating bar: ours vs Nekogram</h1>
+<p>Phone 387acac9, 1080 x 2400, 440 dpi (2.75 px per dp). Nekogram is the reference for the bar and for the light theme. Screenshots stay out of git: they show real chats.</p>
+
+<h2>Measured (dp)</h2>
+<table>
+  <tr><th>What</th><th>Nekogram</th><th>Ours before</th><th>Ours now</th></tr>
+  <tr><td>Pill height</td><td>56</td><td>64</td><td>56</td></tr>
+  <tr><td>Pill width (393 dp phone)</td><td>328, centred</td><td>about 323</td><td>about 327</td></tr>
+  <tr><td>Selected highlight</td><td>48 high, 4 inside, full round</td><td>52 high, 6 inside</td><td>48 high, 4 inside</td></tr>
+  <tr><td>Over the gesture bar</td><td>8</td><td>12</td><td>8</td></tr>
+  <tr><td>Icon</td><td>24 box, 2 stroke</td><td>24</td><td>24</td></tr>
+  <tr><td>Label</td><td>cap 9.1 (about 13 sp Roboto), text colour</td><td>12 sp, muted</td><td>12 sp (same cap height in our face), text colour</td></tr>
+  <tr><td>Highlight tint</td><td>accent 9 % dark, 12 % light</td><td>accent 16 %</td><td>accent 11 %</td></tr>
+  <tr><td>Edge</td><td>no hairline, shadow about 2 to 3</td><td>1 dp hairline, 8 dp shadow</td><td>no hairline, 3 dp shadow</td></tr>
+  <tr><td>Fill</td><td>dark #202E3D on page #1D2733; light #FFFFFF on #FFFFFF; about 88 to 90 % over a heavy blur</td><td>#1A1D20 / #EAEEF2, opaque</td><td>#15181B / #FFFFFF at 86 % over a 20 dp blur</td></tr>
+  <tr><td>On scroll</td><td>stays</td><td>slid away</td><td>stays</td></tr>
+</table>
+
+<h2>Dark: Home</h2>
+<div class="row">
+  <figure><img src="shots/nk_dark_top.png" alt="Nekogram dark, chat list at the top"><figcaption><b>Nekogram</b> dark, top</figcaption></figure>
+  <figure><img src="shots/nk_dark_scrolled.png" alt="Nekogram dark, contacts list scrolled under the bar"><figcaption><b>Nekogram</b> dark, list under the bar</figcaption></figure>
+  <figure><img src="shots/ours_before_dark.png" alt="TMPlayer Home before the change"><figcaption><b>Ours before</b>: 64 dp, hairline, page cut at the gesture bar</figcaption></figure>
+  <figure><img src="shots/after_dark_home.png" alt="TMPlayer Home after, at the top"><figcaption><b>Ours now</b>, top</figcaption></figure>
+  <figure><img src="shots/after_dark_home_scrolled.png" alt="TMPlayer Home after, scrolled, posters under the bar"><figcaption><b>Ours now</b>, scrolled: frosted, stays put</figcaption></figure>
+  <figure><img src="shots/after_dark_home_bluroff.png" alt="TMPlayer Home with Frosted bar off"><figcaption><b>Frosted bar off</b>: the opaque fallback (also below Android 12 and on low-end)</figcaption></figure>
+</div>
+
+<h2>Light: Home</h2>
+<div class="row">
+  <figure><img src="shots/nk_light_top.png" alt="Nekogram light, chat list"><figcaption><b>Nekogram</b> light</figcaption></figure>
+  <figure><img src="shots/after_light_home.png" alt="TMPlayer light Home at the top"><figcaption><b>Ours now</b> light, top</figcaption></figure>
+  <figure><img src="shots/after_light_home_scrolled.png" alt="TMPlayer light Home scrolled"><figcaption><b>Ours now</b> light, scrolled</figcaption></figure>
+  <figure><img src="shots/after_light_chats.png" alt="TMPlayer light Chats page"><figcaption><b>Ours now</b> light, Chats</figcaption></figure>
+  <figure><img src="shots/after_dark_chats.png" alt="TMPlayer dark Chats page"><figcaption><b>Ours now</b> dark, Chats</figcaption></figure>
+</div>
+
+<h2>Other places the floating fill and the shadow reach</h2>
+<div class="row">
+  <figure><img src="shots/light_chatgrid.png" alt="Chat page light before"><figcaption><b>Chat page light, before</b>: hairlines, 8 dp shadows</figcaption></figure>
+  <figure><img src="shots/after_light_chatgrid.png" alt="Chat page light after"><figcaption><b>Chat page light, now</b>: flat, 3 dp shadow, frosted</figcaption></figure>
+  <figure><img src="shots/after_dark_chatgrid.png" alt="Chat page dark after"><figcaption><b>Chat page dark, now</b></figcaption></figure>
+  <figure><img src="shots/light_sheet.png" alt="Video sheet light before"><figcaption><b>Sheet light, before</b>: grey hairline round the sheet</figcaption></figure>
+  <figure><img src="shots/after_light_sheet.png" alt="Video sheet light after"><figcaption><b>Sheet light, now</b>: no hairline</figcaption></figure>
+  <figure><img src="shots/ours_light_downloads.png" alt="Downloads light, earlier build"><figcaption><b>Downloads light</b>, bar build</figcaption></figure>
+  <figure><img src="shots/after_light_downloads.png" alt="Downloads light after"><figcaption><b>Downloads light, now</b>: pill and bar, soft shadow</figcaption></figure>
+  <figure><img src="shots/after_dark_downloads.png" alt="Downloads dark after"><figcaption><b>Downloads dark, now</b></figcaption></figure>
+  <figure><img src="shots/ours_light_settings.png" alt="Appearance settings light, Frosted bar row"><figcaption><b>Settings, Appearance</b>: Frosted bar (light)</figcaption></figure>
+  <figure><img src="shots/after_dark_settings.png" alt="Appearance settings dark, Frosted bar row"><figcaption><b>Settings, Appearance</b>: Frosted bar (dark)</figcaption></figure>
+  <figure><img src="shots/after_light_chat_sheet.png" alt="Chat sheet over the chat cards, light"><figcaption><b>Chat cards and a sheet, light</b>: no resting shadow, tonal steps only</figcaption></figure>
+  <figure><img src="shots/after_light_downloads_sheet.png" alt="Downloads cards, light"><figcaption><b>Downloads cards, light</b>: flat cards, no shadow</figcaption></figure>
+  <figure><img src="shots/desktop_light_chatgrid.png" alt="Desktop chat page, light"><figcaption><b>Desktop light</b>: keeps its hairline and menu step (phone-only change)</figcaption></figure>
+</div>
+
+<h2>Review</h2>
+<p>Where else a blur fits, ranked, and the light theme follow-ups: <a href="blur-review.md">blur-review.md</a>.</p>
+</body>
+</html>
