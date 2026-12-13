@@ -3,7 +3,6 @@
 // network, or the phone is full. English only, in literal English from src/data/troubleshooting.ts
 // (no catalog strings, so a new guide never lowers a language's share).
 import Base from '../../layouts/Base.astro';
-import BgArt from '../../components/BgArt.astro';
 import Header from '../../components/Header.astro';
 import Footer from '../../components/Footer.astro';
 import ToTop from '../../components/ToTop.astro';
@@ -44,7 +43,6 @@ const howTo = {
     <JsonLd data={breadcrumb(['Troubleshooting', '/troubleshooting/'], [g.crumb, path])} />
     <JsonLd data={howTo} />
   </Fragment>
-<BgArt />
 
 <Header page="guides" />
 

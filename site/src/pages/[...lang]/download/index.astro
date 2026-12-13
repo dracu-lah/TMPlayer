@@ -2,7 +2,6 @@
 // The stored theme, applied before the first paint. With no stored choice nothing is set and the stylesheet follows prefers-color-scheme, which is the system theme.
 
 import Base from '../../../layouts/Base.astro';
-import BgArt from '../../../components/BgArt.astro';
 import Header from '../../../components/Header.astro';
 import Footer from '../../../components/Footer.astro';
 import ToTop from '../../../components/ToTop.astro';
@@ -18,7 +17,6 @@ import Device from '../../../components/Device.astro';
 import DeviceShot from '../../../components/DeviceShot.astro';
 import { SHOT_DL_TV, SHOT_DL_PHONE } from '../../../components/shot-sizes';
 import Platform from '../../../components/download/Platform.astro';
-import SupportSlim from '../../../components/support/SupportSlim.astro';
 import ClayCut from '../../../components/ClayCut.astro';
 import AbiRow from '../../../components/download/AbiRow.astro';
 import NextSteps from '../../../components/download/NextSteps.astro';
@@ -101,7 +99,6 @@ const IOS_GUIDE = 'https://github.com/dracu-lah/TMPlayer/blob/main/docs/IOS.md';
     </script>
   </Fragment>
 {/* Decorative background art, hidden from assistive technology and still under reduced motion. */}
-<BgArt />
 
 <Header page="download" />
 
@@ -116,7 +113,7 @@ const IOS_GUIDE = 'https://github.com/dracu-lah/TMPlayer/blob/main/docs/IOS.md';
       picked one before the first paint (html[data-dl-tab]) and the stylesheet shows only that
       card; app.js adds the tab roles and keys and follows the address's #id.
     */}
-    <nav class="dl-tabs" id="dl-tabs" aria-label={t('download.platforms')}>
+    <nav class="dl-tabs" id="dl-tabs" data-glide aria-label={t('download.platforms')}>
       <a href="#android-tv" data-tab="android-tv"><Icon name="tv-card" /><span class="dl-tab-name">{t('download.tab_tv')}</span></a>
       <a href="#android" data-tab="android"><Icon name="android" /><span class="dl-tab-name">{t('download.tab_phone')}</span></a>
       <a href="#windows" data-tab="windows"><Icon name="windows-panel" /><span class="dl-tab-name">Windows</span></a>
@@ -351,7 +348,7 @@ const IOS_GUIDE = 'https://github.com/dracu-lah/TMPlayer/blob/main/docs/IOS.md';
         */}
         <section class="web-app" id="web" aria-labelledby="web-h">
           <div class="platform-head">
-            <ClayCut name="web" size={64} motion="settle" frame="platform-art" />
+            <ClayCut name="web" size={64} frame="platform-art" />
             <div class="platform-title">
               <h3 id="web-h">{t('download.web_title')}</h3>
               <p class="platform-req">{t('download.web_req')}</p>
@@ -360,9 +357,6 @@ const IOS_GUIDE = 'https://github.com/dracu-lah/TMPlayer/blob/main/docs/IOS.md';
           <p>{t('download.web_note')}</p>
           <p class="web-app-go"><a class="btn btn-outline" href="https://web.tmplayer.org/" rel="noopener">{t('download.web_open')}</a></p>
         </section>
-
-        {/* The slim support card, after the devices and before the technical part. */}
-        <SupportSlim />
 
         {/* The technical part, folded: checksums, the release notes and the older releases. */}
         <details class="code-fold dl-files">

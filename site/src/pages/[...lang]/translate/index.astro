@@ -2,7 +2,6 @@
 // /translate/ in every published language: who translates, how to fix a word, and the rules.
 // The links to tree/main/site/i18n must keep working, so the catalogs stay in site/i18n/.
 import Base from '../../../layouts/Base.astro';
-import BgArt from '../../../components/BgArt.astro';
 import Header from '../../../components/Header.astro';
 import Footer from '../../../components/Footer.astro';
 import ToTop from '../../../components/ToTop.astro';
@@ -46,7 +45,6 @@ const webPage = {
     <JsonLd data={webPage} />
   </Fragment>
 {/* Decorative background art, hidden from assistive technology and still under reduced motion. */}
-<BgArt />
 
 <Header page="translate" />
 

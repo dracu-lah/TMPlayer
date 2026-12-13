@@ -1,6 +1,5 @@
 ---
 import Base from '../../../layouts/Base.astro';
-import BgArt from '../../../components/BgArt.astro';
 import Header from '../../../components/Header.astro';
 import Footer from '../../../components/Footer.astro';
 import ToTop from '../../../components/ToTop.astro';
@@ -17,6 +16,9 @@ import KeysRow from '../../../components/formats/KeysRow.astro';
 import StarBand from '../../../components/StarBand.astro';
 import GiveBand from '../../../components/GiveBand.astro';
 import DownloadCard from '../../../components/DownloadCard.astro';
+import LinkCard from '../../../components/LinkCard.astro';
+import { artName } from '../../../components/article/art';
+import { FORMATS } from '../../../data/articles/formats';
 import { langPaths } from '../../../i18n/paths';
 import { text } from '../../../i18n/t';
 import { l as link } from '../../../i18n/links';
@@ -40,7 +42,6 @@ const listed = [
     <JsonLd data={breadcrumb(['Formats', '/formats/'])} />
   </Fragment>
 {/* Decorative background art, hidden from assistive technology and still under reduced motion. */}
-<BgArt />
 
 <Header page="formats" />
 
@@ -49,7 +50,7 @@ const listed = [
   <PageHead lede={t('formats.on_android_tv_and_phones')}>
     <Fragment slot="crumbs"><T k="formats.formats"><a href={l('/')} slot="a1">{t('formats.formats__a1')}</a><span aria-hidden="true" slot="span1">/</span></T></Fragment>
     <Fragment slot="title"><T k="formats.the_formats_it"><em slot="em1">{t('formats.the_formats_it__em1')}</em></T></Fragment>
-    <nav class="platform-jump" aria-label={t('fire_tv.on_this_page')}>
+    <nav class="platform-jump" data-glide aria-label={t('fire_tv.on_this_page')}>
       <a href="#listed">{t('formats.which_files_show_up')}</a>
       <a href="#android">{t('formats.android_tv_and_phones')}</a>
       <a href="#desktop">{t('formats.windows_and_linux')}</a>
@@ -106,6 +107,14 @@ const listed = [
 
     <DownloadCard />
   </Band>
+
+  {lang.path === '' && (
+    <Band wave id="one-at-a-time" title="Formats, one at a time" sub="Five questions people ask about a video that will not play as it should.">
+      <Cards>
+        {FORMATS.map((a) => <LinkCard href={a.path} art={a.art} vt={artName(a.path)} title={a.crumb} body={a.description} go="Read the page" />)}
+      </Cards>
+    </Band>
+  )}
 
   <GiveBand wave tonal />
 

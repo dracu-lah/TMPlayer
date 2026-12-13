@@ -1,0 +1,106 @@
+---
+// An English-only article from its data (types.ts): the head (trail, h1, lede, the "Updated"
+// line, the clay picture), an "On this page" list beside the text from 1100 px (above it under
+// that), the sections with one mid-page call to action, the questions as an accordion with their
+// FAQPage JSON-LD, three "Keep reading" cards and the one quiet sponsor ask. The picture shares
+// its view-transition name with the page's card on the hub, so it morphs across the navigation.
+import Base from '../../layouts/Base.astro';
+import Header from '../Header.astro';
+import Footer from '../Footer.astro';
+import ToTop from '../ToTop.astro';
+import JsonLd from '../JsonLd.astro';
+import ClayCut from '../ClayCut.astro';
+import Updated from '../Updated.astro';
+import FaqItem from '../FaqItem.astro';
+import Icon from '../Icon.astro';
+import Cards from '../Cards.astro';
+import LinkCard from '../LinkCard.astro';
+import GiveBand from '../GiveBand.astro';
+import Blocks from './Blocks.astro';
+import { articleLd } from './ld';
+import { artName } from './art';
+import { ENGLISH, type PageId } from '../../i18n/langs';
+import { text } from '../../i18n/t';
+import type { Article } from './types';
+
+interface Props { a: Article; page?: PageId }
+const { a, page } = Astro.props;
+Astro.locals.lang = ENGLISH;
+const t = (k: string) => text(ENGLISH, k);
+const toc = [...a.sections.map((s) => ({ id: s.id, h: s.h })), ...(a.faq.length ? [{ id: 'questions', h: 'Questions' }] : [])];
+---
+<Base path={a.path} title={a.title} description={a.description} ogType="article" getBar>
+  <Fragment slot="head">
+    {articleLd(a).map((data) => <JsonLd data={data} />)}
+  </Fragment>
+  <Header page={page} />
+
+  <main id="main">
+    <section class="art-head">
+      <div class="wrap art-head-grid">
+        <div class="art-head-text">
+          <p class="crumbs"><a href="/">{t('common.home')}</a><span aria-hidden="true">/</span><a href={a.hub.path}>{a.hub.name}</a><span aria-hidden="true">/</span>{a.crumb}</p>
+          <h1>{a.h1}{a.em && <>{' '}<em>{a.em}</em></>}</h1>
+          <p class="page-lede" set:html={a.lede} />
+          <div class="art-meta"><Updated path={a.path} /><span class="art-by">By the TMPlayer project</span></div>
+        </div>
+        <div class="art-head-art">
+          <ClayCut name={a.art} size={240} lazy={false} vt={artName(a.path)} />
+        </div>
+      </div>
+    </section>
+
+    <div class="wrap art-layout">
+      <nav class="toc" aria-label="On this page" data-toc>
+        <p class="toc-head">On this page</p>
+        <ol data-glide>
+          {toc.map((s) => <li><a href={`#${s.id}`} set:html={s.h} /></li>)}
+        </ol>
+      </nav>
+
+      <article class="art-body">
+        {a.sections.map((s) => (
+          <>
+            <section class="art-section" id={s.id} aria-labelledby={`${s.id}-h`}>
+              <h2 id={`${s.id}-h`} set:html={s.h} />
+              <Blocks blocks={s.blocks} section={s.id} />
+            </section>
+            {a.cta && a.cta.after === s.id && (
+              <aside class="cta-card" aria-label={a.cta.title}>
+                <ClayCut name="tv" size={88} frame="cta-art" />
+                <div class="cta-text">
+                  <p class="cta-title">{a.cta.title}</p>
+                  <p class="cta-body" set:html={a.cta.body} />
+                </div>
+                <a class="btn btn-filled" href={a.cta.href}>{a.cta.label} <Icon name="arrow-right-sm" /></a>
+              </aside>
+            )}
+          </>
+        ))}
+
+        {a.faq.length > 0 && (
+          <section class="art-section" id="questions" aria-labelledby="questions-h">
+            <h2 id="questions-h">Questions</h2>
+            <div class="faq">
+              {a.faq.map((f) => <FaqItem q={f.q} name="art-faq"><Fragment set:html={f.a} /></FaqItem>)}
+            </div>
+          </section>
+        )}
+      </article>
+    </div>
+
+    <section class="band band-tonal" id="keep-reading" aria-labelledby="keep-reading-h">
+      <div class="wrap">
+        <div class="section-head"><div class="section-title"><h2 id="keep-reading-h">Keep reading</h2></div></div>
+        <Cards>
+          {a.more.map((c) => <LinkCard href={c.href} title={c.title} body={c.body} go="Read it" art={c.art} />)}
+        </Cards>
+      </div>
+    </section>
+
+    <GiveBand />
+  </main>
+
+  <ToTop />
+  <Footer />
+</Base>

@@ -69,7 +69,7 @@
   },
   {
     "path": "/features/",
-    "lastmod": "2026-12-05",
+    "lastmod": "2026-12-10",
     "changefreq": "monthly",
     "priority": "0.9",
     "images": [
@@ -187,7 +187,7 @@
   },
   {
     "path": "/install/",
-    "lastmod": "2026-12-07",
+    "lastmod": "2026-12-10",
     "changefreq": "monthly",
     "priority": "0.8",
     "images": [
@@ -391,7 +391,37 @@
   },
   {
     "path": "/formats/",
-    "lastmod": "2026-10-29",
+    "lastmod": "2026-12-10",
+    "changefreq": "monthly",
+    "priority": "0.6"
+  },
+  {
+    "path": "/formats/mkv/",
+    "lastmod": "2026-12-10",
+    "changefreq": "monthly",
+    "priority": "0.6"
+  },
+  {
+    "path": "/formats/hevc/",
+    "lastmod": "2026-12-10",
+    "changefreq": "monthly",
+    "priority": "0.6"
+  },
+  {
+    "path": "/formats/dolby-dts-sound/",
+    "lastmod": "2026-12-10",
+    "changefreq": "monthly",
+    "priority": "0.6"
+  },
+  {
+    "path": "/formats/audio-tracks/",
+    "lastmod": "2026-12-10",
+    "changefreq": "monthly",
+    "priority": "0.6"
+  },
+  {
+    "path": "/formats/subtitles/",
+    "lastmod": "2026-12-10",
     "changefreq": "monthly",
     "priority": "0.6"
   },
@@ -403,15 +433,63 @@
   },
   {
     "path": "/security/",
-    "lastmod": "2026-10-29",
+    "lastmod": "2026-12-10",
     "changefreq": "monthly",
     "priority": "0.6"
   },
   {
+    "path": "/about/",
+    "lastmod": "2026-12-10",
+    "changefreq": "monthly",
+    "priority": "0.5"
+  },
+  {
     "path": "/guides/",
-    "lastmod": "2026-10-29",
+    "lastmod": "2026-12-10",
     "changefreq": "monthly",
     "priority": "0.6"
+  },
+  {
+    "path": "/guides/telegram-video-not-playing/",
+    "lastmod": "2026-12-10",
+    "changefreq": "monthly",
+    "priority": "0.7"
+  },
+  {
+    "path": "/guides/telegram-web-video-cannot-be-played/",
+    "lastmod": "2026-12-10",
+    "changefreq": "monthly",
+    "priority": "0.7"
+  },
+  {
+    "path": "/guides/watch-telegram-videos-without-downloading/",
+    "lastmod": "2026-12-10",
+    "changefreq": "monthly",
+    "priority": "0.7"
+  },
+  {
+    "path": "/guides/telegram-download-speed/",
+    "lastmod": "2026-12-10",
+    "changefreq": "monthly",
+    "priority": "0.7"
+  },
+  {
+    "path": "/guides/save-telegram-videos/",
+    "lastmod": "2026-12-10",
+    "changefreq": "monthly",
+    "priority": "0.7"
+  },
+  {
+    "path": "/guides/keep-videos-in-telegram/",
+    "lastmod": "2026-12-10",
+    "changefreq": "monthly",
+    "priority": "0.7"
+  },
+  {
+    "path": "/guides/telegram-course-lectures/",
+    "lastmod": "2026-12-10",
+    "changefreq": "monthly",
+    "priority": "0.7"
   },
   {
     "path": "/guides/telegram-videos-on-android-tv/",
@@ -485,7 +563,7 @@
   },
   {
     "path": "/alternatives/",
-    "lastmod": "2026-12-05",
+    "lastmod": "2026-12-10",
     "changefreq": "monthly",
     "priority": "0.7",
     "images": [
@@ -566,6 +644,30 @@
         "title": "The TMPlayer desktop app on Windows or Linux: a chat's demo videos as posters, each with its year, size and resolution, with the chat's name floating at the top and its bar of actions at the foot."
       }
     ]
+  },
+  {
+    "path": "/alternatives/telegram-web/",
+    "lastmod": "2026-12-10",
+    "changefreq": "monthly",
+    "priority": "0.6"
+  },
+  {
+    "path": "/alternatives/telegram-desktop/",
+    "lastmod": "2026-12-10",
+    "changefreq": "monthly",
+    "priority": "0.6"
+  },
+  {
+    "path": "/alternatives/vlc/",
+    "lastmod": "2026-12-10",
+    "changefreq": "monthly",
+    "priority": "0.6"
+  },
+  {
+    "path": "/alternatives/stream-bots/",
+    "lastmod": "2026-12-10",
+    "changefreq": "monthly",
+    "priority": "0.6"
   },
   {
     "path": "/translate/",

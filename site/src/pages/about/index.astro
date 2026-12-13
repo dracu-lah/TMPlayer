@@ -1,0 +1,84 @@
+---
+// /about/: a short, factual page, English only. What TMPlayer is, that it is open source and
+// independent, and where to go for the code and for help. No personal details about whoever
+// builds it, and nothing about who copied what (that is not for the site).
+import Base from '../../layouts/Base.astro';
+import ToTop from '../../components/ToTop.astro';
+import Icon from '../../components/Icon.astro';
+import PageHead from '../../components/PageHead.astro';
+import JsonLd from '../../components/JsonLd.astro';
+import HeaderPlain from '../../components/plain/HeaderPlain.astro';
+import FooterPlain from '../../components/plain/FooterPlain.astro';
+import { breadcrumb } from '../../components/breadcrumb';
+import Band from '../../components/Band.astro';
+import Cards from '../../components/Cards.astro';
+import Card from '../../components/Card.astro';
+import { ENGLISH } from '../../i18n/langs';
+
+Astro.locals.lang = ENGLISH;
+
+const org = {
+  '@context': 'https://schema.org',
+  '@type': 'Organization',
+  '@id': 'https://tmplayer.org/#org',
+  name: 'TMPlayer',
+  url: 'https://tmplayer.org/',
+  logo: 'https://tmplayer.org/icon-512.png',
+  email: 'hello@tmplayer.org',
+  description: 'TMPlayer is a free, open source player for the videos in your own Telegram chats. It is independent and not made by or affiliated with Telegram.',
+  sameAs: ['https://github.com/dracu-lah/TMPlayer', 'https://t.me/tmplayer_chat'],
+};
+---
+<Base path="/about/" title="About TMPlayer: free, open source and independent" description="TMPlayer is a free, open source player for the videos in your own Telegram chats, licensed GPL-3.0. Independent: not made by or affiliated with Telegram.">
+  <Fragment slot="head">
+    <JsonLd data={breadcrumb(['About', '/about/'])} />
+    <JsonLd data={org} />
+  </Fragment>
+  <HeaderPlain />
+
+  <main id="main">
+    <PageHead lede="TMPlayer plays the videos already in your own Telegram chats, on a TV, a phone or a computer. It is free, open source and independent of Telegram." updated="/about/">
+      <Fragment slot="crumbs"><a href="/">Home</a><span aria-hidden="true">/</span>About</Fragment>
+      <Fragment slot="title">About <em>TMPlayer</em></Fragment>
+      <Fragment slot="actions">
+        <a class="btn btn-filled" href="https://github.com/dracu-lah/TMPlayer" rel="noopener"><Icon name="code-btn" /> The source on GitHub</a>
+        <a class="btn btn-outline" href="/support/">Support the project <Icon name="arrow-right-sm" /></a>
+      </Fragment>
+    </PageHead>
+
+    <Band tonal id="what" title="What it is">
+      <Cards>
+        <Card title="A player, not a chat app">You sign in with your own Telegram account and it shows the videos in your chats as a library you can watch. It does not send messages or change your chats.</Card>
+        <Card title="Free, with nothing locked">Every feature is free for everyone. Sponsoring the project is a thank-you and unlocks nothing.</Card>
+        <Card title="No TMPlayer server in the middle">Videos come from Telegram to your device. There is no TMPlayer account, and the app has no analytics. <a href="/privacy/">The privacy page</a> says what it does send.</Card>
+      </Cards>
+    </Band>
+
+    <Band id="open" title="Open source, GPL-3.0">
+      <div class="section-body prose-band" data-reveal>
+        <p>All of TMPlayer's code is public on <a href="https://github.com/dracu-lah/TMPlayer" rel="noopener">GitHub</a>, under the GNU General Public License, version 3. You can read it, build it yourself, and see how each release is made. <a href="/security/">The security page</a> shows how to check that a download is the file GitHub built.</p>
+        <p>Found a bug or want a feature? Open an issue on GitHub, or write to <a href="mailto:hello@tmplayer.org">hello@tmplayer.org</a>. There is also a <a href="https://t.me/tmplayer_chat" rel="noopener">community chat on Telegram</a>.</p>
+      </div>
+    </Band>
+
+    <Band tonal id="independent" title="Independent of Telegram">
+      <div class="section-body prose-band" data-reveal>
+        <p>TMPlayer is not made, endorsed or sponsored by Telegram, and has no connection with it beyond using Telegram's public client library to sign in to your own account. It is for the videos you can already see in your own chats. The <a href="/legal/">legal page</a> has the full wording.</p>
+      </div>
+    </Band>
+
+    <Band id="help" title="Ways to help">
+      <div class="section-body prose-band" data-reveal>
+        <ul class="fact-list">
+          <li>Star the repository, or tell one person who watches videos in Telegram.</li>
+          <li>Report what breaks, with the app's <em>Report a problem</em> screen or a GitHub issue.</li>
+          <li>Help with a <a href="/translate/">translation</a>.</li>
+          <li>Sponsor the project, on the <a href="/support/">support page</a>, if you want to. It is always optional.</li>
+        </ul>
+      </div>
+    </Band>
+  </main>
+
+  <ToTop />
+  <FooterPlain />
+</Base>

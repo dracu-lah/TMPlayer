@@ -2,8 +2,7 @@
 // One page per release, so a search for "TMPlayer 1.25.0" lands on its notes.
 import Shell from '../../../components/changelog/Shell.astro';
 import PageHead from '../../../components/PageHead.astro';
-import SponsorOffer from '../../../components/SponsorOffer.astro';
-import StarBand from '../../../components/StarBand.astro';
+import GiveBand from '../../../components/GiveBand.astro';
 import Icon from '../../../components/Icon.astro';
 import JsonLd from '../../../components/JsonLd.astro';
 import { breadcrumb } from '../../../components/breadcrumb';
@@ -67,7 +66,6 @@ const get = latest
     <Fragment slot="lede">Released <time datetime={r.day}>{humanDate(r.date)}</time>, for Android TV, Android phones, Windows{hasMac(v) ? ', macOS' : ''} and Linux.</Fragment>
   </PageHead>
 
-<Icon name="wave" />
 
   <section class="band band-tonal" aria-label="Release notes">
     <div class="wrap">
@@ -79,9 +77,6 @@ const get = latest
         {story && <p class="muted small release-story"><a href={story}>The story behind this release, on the developer's blog</a></p>}
       </article>
 
-      {/* The star between the notes and the files; the release's own offer stays further down. */}
-      <StarBand inset title="Star it if it helped" lede="If this release was worth the update, a star tells the next person." />
-
       <div class="changelog-entry release-get">
         <h2 class="release-notes-h">Get it</h2>
         <p class="changelog-notes">{get}</p>
@@ -91,7 +86,6 @@ const get = latest
           <a class="btn btn-outline" href="/changelog/feed.xml" type="application/rss+xml"><Icon name="rss" /> Follow by RSS</a>
         </div>
       </div>
-<SponsorOffer release lede={`Glad ${v} reached you.`} />
 {(older || newer) && (
       <nav class="release-nav" aria-label="Other releases">
         {older && <a class="release-nav-older" href={`/changelog/${older.version}`} rel="prev"><span class="muted small">Older</span>TMPlayer {older.version}</a>}
@@ -102,4 +96,6 @@ const get = latest
       <p class="muted small section-note changelog-foot"><a href="/changelog/">Every release</a>, newest first.</p>
     </div>
   </section>
+
+  <GiveBand />
 </Shell>

@@ -1,21 +1,26 @@
 ---
-// /guides/ in every published language: the six guides, one line each. The crumbs on each guide
-// lead back here.
-import StarBand from '../../../components/StarBand.astro';
+// /guides/ in every published language. In English it is the one grouped hub (2026-12-10): fix a
+// video, stream and save, library and courses, on your TV, each card with its clay picture; the
+// troubleshooting pages are linked from "Fix a video" at their own addresses. The new guides and
+// the troubleshooting pages are English only, so a translated hub keeps its TV guides alone, in
+// its own language, as before. The crumbs on each guide lead back here.
 import Base from '../../../layouts/Base.astro';
-import BgArt from '../../../components/BgArt.astro';
 import Header from '../../../components/Header.astro';
 import Footer from '../../../components/Footer.astro';
 import ToTop from '../../../components/ToTop.astro';
 import T from '../../../components/T.astro';
+import Icon from '../../../components/Icon.astro';
 import PageHead from '../../../components/PageHead.astro';
 import JsonLd from '../../../components/JsonLd.astro';
 import { breadcrumb } from '../../../components/breadcrumb';
 import Band from '../../../components/Band.astro';
 import Cards from '../../../components/Cards.astro';
 import LinkCard from '../../../components/LinkCard.astro';
+import GiveBand from '../../../components/GiveBand.astro';
 import Action from '../../../components/guides/Action.astro';
-import MoreHelp from '../../../components/guides/MoreHelp.astro';
+import { artName } from '../../../components/article/art';
+import { GUIDES as ARTICLES } from '../../../data/articles/guides';
+import { GUIDES as TROUBLE } from '../../../data/troubleshooting';
 import { langPaths } from '../../../i18n/paths';
 import { text } from '../../../i18n/t';
 import { l as link } from '../../../i18n/links';
@@ -25,66 +30,123 @@ const { lang } = Astro.props;
 Astro.locals.lang = lang;
 const t = (k: string) => text(lang, k);
 const l = (href: string) => link(lang, href);
+const english = !lang.path;
 
-// Each guide: its address, the name its own breadcrumb gives it (for the ItemList), the card.
-const guides = [
-  { path: '/guides/telegram-videos-on-android-tv/', crumb: 'Telegram videos on Android TV', icon: 'tv-card',
+// The localized TV guides: address, breadcrumb name (for the ItemList), card strings, picture.
+const tv = [
+  { path: '/guides/telegram-videos-on-android-tv/', crumb: 'Telegram videos on Android TV', art: 'guide-android-tv',
     title: 'common.telegram_on_android_tv', body: 'guides.install_tmplayer_on_an_android', go: 'features.read_the_steps' },
-  { path: '/guides/telegram-videos-on-fire-tv/', crumb: 'Telegram videos on Fire TV', icon: 'tv-card',
+  { path: '/guides/telegram-videos-on-fire-tv/', crumb: 'Telegram videos on Fire TV', art: 'fire-tv',
     title: 'common.telegram_on_fire_tv', body: 'guides.install_tmplayer_on_a_fire', go: 'features.read_the_steps' },
-  { path: '/guides/telegram-on-tv-without-casting/', crumb: 'Telegram on TV without casting', icon: 'play-card',
+  { path: '/guides/telegram-on-tv-without-casting/', crumb: 'Telegram on TV without casting', art: 'guide-no-cast',
     title: 'common.telegram_without_casting', body: 'guides.casting_screen_mirroring_telegram_s', go: 'guide_no_casting.compare_the_options' },
-  { path: '/guides/cast-telegram-videos-to-chromecast/', crumb: 'Cast to Chromecast', icon: 'play-card',
+  { path: '/guides/cast-telegram-videos-to-chromecast/', crumb: 'Cast to Chromecast', art: 'guide-chromecast',
     title: 'common.cast_to_chromecast', body: 'guides.cast_card', go: 'features.read_the_steps' },
-  { path: '/guides/telegram-on-samsung-or-lg-tv/', crumb: 'Samsung or LG TV', icon: 'tv-card',
+  { path: '/guides/telegram-on-samsung-or-lg-tv/', crumb: 'Samsung or LG TV', art: 'smart-tv',
     title: 'common.telegram_on_samsung_or_lg', body: 'guides.samsung_lg_card', go: 'guide_no_casting.compare_the_options' },
-  { path: '/guides/external-player-for-telegram/', crumb: 'External player', icon: 'play-card',
-    title: 'common.external_player', body: 'guides.external_card', go: 'features.read_the_steps' },
+];
+const external = { path: '/guides/external-player-for-telegram/', crumb: 'External player', art: 'guide-external-player',
+  title: 'common.external_player', body: 'guides.external_card', go: 'features.read_the_steps' };
+
+const art = (path: string) => ARTICLES.find((a) => a.path === path)!;
+// One line for each new guide's card, shorter than its lede.
+const card = (path: string, body: string) => ({ a: art(path), body });
+const fix = [
+  card('/guides/telegram-video-not-playing/', 'Black screen, no sound, an error or endless loading: pick what you see and go to its fix.'),
+  card('/guides/telegram-web-video-cannot-be-played/', 'Why the browser refuses some videos, and four ways to watch them anyway.'),
+];
+const stream = [
+  card('/guides/watch-telegram-videos-without-downloading/', 'Start in seconds, stream files Telegram will not, and keep the cache small.'),
+  card('/guides/telegram-download-speed/', 'The limit for accounts without Premium, the other causes, and what helps.'),
+  card('/guides/save-telegram-videos/', 'The menus and folders on Android, iPhone, computers and the web.'),
+];
+const library = [
+  card('/guides/keep-videos-in-telegram/', 'Saved Messages or a private channel, limits, naming, and keeping it safe.'),
+  card('/guides/telegram-course-lectures/', 'In order, faster, and picked up where you stopped on any device.'),
 ];
 
+const listed = english
+  ? [...[...fix, ...stream].map((c) => ({ name: c.a.crumb, path: c.a.path })), { name: external.crumb, path: external.path },
+     ...library.map((c) => ({ name: c.a.crumb, path: c.a.path })), ...tv.map((g) => ({ name: g.crumb, path: g.path })),
+     ...TROUBLE.map((g) => ({ name: g.crumb, path: `/troubleshooting/${g.slug}/` }))]
+  : [...tv, external].map((g) => ({ name: g.crumb, path: g.path }));
 const itemList = {
   '@context': 'https://schema.org',
   '@type': 'ItemList',
-  itemListElement: guides.map((g, i) => ({
-    '@type': 'ListItem',
-    position: i + 1,
-    name: g.crumb,
-    url: `https://tmplayer.org${g.path}`,
-  })),
+  itemListElement: listed.map((g, i) => ({ '@type': 'ListItem', position: i + 1, name: g.name, url: `https://tmplayer.org${g.path}` })),
 };
+const title = english ? 'Telegram video guides: play, stream, save, TV' : t('guides.guides_to_telegram_on_your');
+const description = english
+  ? 'Guides for the videos in your own Telegram chats: fix one that will not play, stream or save it, keep a library, watch courses, and get it on your TV.'
+  : t('guides.how_to_watch_the_videos');
 ---
-<Base page="guides" title={t('guides.guides_to_telegram_on_your')} description={t('guides.how_to_watch_the_videos')}>
+<Base page="guides" title={title} description={description}>
   <Fragment slot="head">
     <JsonLd data={breadcrumb(['Guides', '/guides/'])} />
     <JsonLd data={itemList} />
   </Fragment>
-{/* Decorative background art, hidden from assistive technology and still under reduced motion. */}
-<BgArt />
 
 <Header page="guides" />
 
 <main id="main">
 
-  <PageHead lede={t('guides.lede')} updated="/guides/">
-    <Fragment slot="crumbs"><a href={l('/')}>{t('common.home')}</a><span aria-hidden="true">/</span>{t('common.guides')}</Fragment>
-    <T slot="title" k="guides.telegram_on_the_tv"><em slot="em1">{t('guides.telegram_on_the_tv__em1')}</em></T>
-    <Fragment slot="actions">
-      <Action filled href={l('/download/')}>{t('home.download_tmplayer')}</Action>
-    </Fragment>
-  </PageHead>
+  {english ? (
+    <PageHead lede="Plain steps for the videos already in your Telegram chats: what Telegram's own apps do first, then where TMPlayer helps." updated="/guides/">
+      <Fragment slot="crumbs"><a href="/">{t('common.home')}</a><span aria-hidden="true">/</span>{t('common.guides')}</Fragment>
+      <Fragment slot="title">Guides for your <em>Telegram videos</em></Fragment>
+      <nav class="hub-jump" data-glide aria-label="Sections">
+        <a href="#fix">Fix a video</a><a href="#stream">Stream and save</a><a href="#library">Library and courses</a><a href="#tv">On your TV</a>
+      </nav>
+    </PageHead>
+  ) : (
+    <PageHead lede={t('guides.lede')} updated="/guides/">
+      <Fragment slot="crumbs"><a href={l('/')}>{t('common.home')}</a><span aria-hidden="true">/</span>{t('common.guides')}</Fragment>
+      <T slot="title" k="guides.telegram_on_the_tv"><em slot="em1">{t('guides.telegram_on_the_tv__em1')}</em></T>
+      <Fragment slot="actions">
+        <Action filled href={l('/download/')}>{t('home.download_tmplayer')}</Action>
+      </Fragment>
+    </PageHead>
+  )}
 
-  <Band wave tonal id="guides" title={t('guides.pick_a_guide')}>
+  {english && (
+    <Band tonal id="fix" title="Fix a video" sub="Start from what you see on the screen.">
+      <div class="card-grid" data-reveal>
+        {fix.map((c) => <LinkCard href={c.a.path} title={c.a.crumb} body={c.body} go="Read the guide" art={c.a.art} vt={artName(c.a.path)} />)}
+      </div>
+      <h3 class="hub-sub">In TMPlayer</h3>
+      <ul class="art-symptoms hub-trouble">
+        {TROUBLE.map((g) => (
+          <li><a class="symptom" href={`/troubleshooting/${g.slug}/`}><span class="symptom-see">{g.crumb}</span><span class="symptom-why">{g.card}</span><span class="symptom-fix">Steps <Icon name="arrow-right-sm" /></span></a></li>
+        ))}
+      </ul>
+    </Band>
+  )}
+
+  {english && (
+    <Band id="stream" title="Stream and save" sub="Play without filling the device, keep a copy when you want one.">
+      <div class="card-grid card-grid-4" data-reveal>
+        {stream.map((c) => <LinkCard href={c.a.path} title={c.a.crumb} body={c.body} go="Read the guide" art={c.a.art} vt={artName(c.a.path)} />)}
+        <LinkCard href={external.path} title={t(external.title)} body={t(external.body)} go={t(external.go)} art={external.art} />
+      </div>
+    </Band>
+  )}
+
+  {english && (
+    <Band tonal id="library" title="Library and courses" sub="Your own videos, kept and watched in order.">
+      <div class="card-grid" data-reveal>
+        {library.map((c) => <LinkCard href={c.a.path} title={c.a.crumb} body={c.body} go="Read the guide" art={c.a.art} vt={artName(c.a.path)} />)}
+      </div>
+    </Band>
+  )}
+
+  <Band id="tv" title={english ? 'On your TV' : t('guides.pick_a_guide')} sub={english ? 'TMPlayer on the TV itself, casting, and the TVs that cannot run it.' : undefined}>
     <Cards>
-      {guides.map((g) => <LinkCard href={l(g.path)} icon={g.icon} title={t(g.title)} body={t(g.body)} go={t(g.go)} />)}
+      {(english ? tv : [...tv, external]).map((g) => <LinkCard href={l(g.path)} title={t(g.title)} body={t(g.body)} go={t(g.go)} art={g.art} />)}
     </Cards>
     <p class="muted small section-note" data-reveal><T k="guides.looking_at_other_apps"><a href={l('/alternatives/')} slot="a1">{t('common.telegram_tv_apps_compared')}</a></T></p>
   </Band>
 
-  <StarBand lede={t('features.every_feature_here_started_as')} />
-
-  <MoreHelp>
-    <T k="guide_no_casting.tmplayer_does_not_provide_media"><a href={l('/faq/')} slot="a1">{t('guide_no_casting.tmplayer_does_not_provide_media__a1')}</a></T>
-  </MoreHelp>
+  <GiveBand />
 
 </main>
 

@@ -8,10 +8,9 @@
    near-black in dark, muted card grounds, large radii, pill controls, hairline
    borders in place of rules, and pastel-leaning accents.
 
-   Type: Poppins, four static weights served from /fonts. Nothing is fetched
-   from a network. Google Sans is not redistributable and neither Inter nor
-   Outfit is present in /fonts, so Poppins carries the geometric voice, with
-   Roboto and the platform UI face behind it. One family for the whole page:
+   Type: Google Sans Flex (2026-12-10, see the Fonts block), served from
+   /fonts, with Roboto and the platform UI face behind it. Nothing is fetched
+   from a network. One family for the whole page:
    monospace is left to the two places that are genuinely code, which are the
    shell block in the install steps and an inline <code> span. Everything the
    user agent would otherwise style for itself, buttons and form controls
@@ -26,50 +25,54 @@
    data-theme="dark", so the header toggle can win in both directions and a
    reader who has chosen nothing gets their system theme. */
 
-/* ---------- Fonts ---------- */
+/* ---------- Fonts ----------
+
+   Google Sans Flex (SIL OFL 1.1, on Google Fonts since 2025-11), self-hosted: one variable file
+   per subset with the weight axis 400 to 700, so every weight the page sets is the same download.
+   Scripts it does not cover (Arabic, Persian, Bengali, Hindi, Malayalam, Chinese, Japanese,
+   Korean, Cyrillic) fall back to the system UI face. Poppins stays in /fonts for the social cards. */
 
 @font-face {
-  font-family: "Poppins";
-  src: url("/fonts/poppins-400.woff2") format("woff2");
-  font-weight: 400;
+  font-family: "Google Sans Flex";
+  src: url("/fonts/google-sans-flex-latin.woff2") format("woff2");
+  font-weight: 400 700;
   font-style: normal;
   font-display: swap;
+  unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD;
 }
 @font-face {
-  font-family: "Poppins";
-  src: url("/fonts/poppins-500.woff2") format("woff2");
-  font-weight: 500;
+  font-family: "Google Sans Flex";
+  src: url("/fonts/google-sans-flex-latin-ext.woff2") format("woff2");
+  font-weight: 400 700;
   font-style: normal;
   font-display: swap;
+  unicode-range: U+0100-02BA, U+02BD-02C5, U+02C7-02CC, U+02CE-02D7, U+02DD-02FF, U+0304, U+0308, U+0329, U+1D00-1DBF, U+1E00-1E9F, U+1EF2-1EFF, U+2020, U+20A0-20AB, U+20AD-20C4, U+2113, U+2C60-2C7F, U+A720-A7FF;
 }
 @font-face {
-  font-family: "Poppins";
-  src: url("/fonts/poppins-600.woff2") format("woff2");
-  font-weight: 600;
+  font-family: "Google Sans Flex";
+  src: url("/fonts/google-sans-flex-vietnamese.woff2") format("woff2");
+  font-weight: 400 700;
   font-style: normal;
   font-display: swap;
-}
-@font-face {
-  font-family: "Poppins";
-  src: url("/fonts/poppins-700.woff2") format("woff2");
-  font-weight: 700;
-  font-style: normal;
-  font-display: swap;
+  unicode-range: U+0102-0103, U+0110-0111, U+0128-0129, U+0168-0169, U+01A0-01A1, U+01AF-01B0, U+0300-0301, U+0303-0304, U+0308-0309, U+0323, U+0329, U+1EA0-1EF9, U+20AB;
 }
 
 /* ---------- Tokens: shape, type, motion ---------- */
 
 :root {
-  --sans: "Poppins", Roboto, "Helvetica Neue", ui-sans-serif, system-ui, "Segoe UI", Arial, sans-serif;
+  --sans: "Google Sans Flex", "Google Sans", Roboto, "Helvetica Neue", ui-sans-serif, system-ui, "Segoe UI", Arial, sans-serif;
   --mono: ui-monospace, SFMono-Regular, Menlo, Consolas, "Liberation Mono", monospace;
 
-  /* Corner scale. Everything on the page picks one of these. */
-  --shape-xs: 6px;
-  --shape-s: 10px;
-  --shape-m: 14px;
-  --shape-l: 20px;
+  /* Corner scale: Material 3's shape scale (m3.material.io, styles/shape), nothing in between.
+     The old names keep their places: xs 4, s 8, m 12, l 16, xl 28, xxl 48. */
+  --shape-xs: 4px;
+  --shape-s: 8px;
+  --shape-m: 12px;
+  --shape-l: 16px;
+  --shape-li: 20px;
   --shape-xl: 28px;
-  --shape-xxl: 40px;
+  --shape-xli: 32px;
+  --shape-xxl: 48px;
   --shape-full: 999px;
 
   /* One container and one gutter for the whole page. Every section is a .wrap
@@ -95,8 +98,32 @@
   --glyph-tick: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath fill='%23000' d='M9.8 16.8 5.6 12.6a1 1 0 0 1 1.4-1.4l2.8 2.8 6.8-6.8a1 1 0 0 1 1.4 1.4l-8.2 8.2Z'/%3E%3C/svg%3E");
   --glyph-cross: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath fill='%23000' d='M18.3 7.1 13.4 12l4.9 4.9a1 1 0 0 1-1.4 1.4L12 13.4l-4.9 4.9a1 1 0 0 1-1.4-1.4l4.9-4.9-4.9-4.9a1 1 0 0 1 1.4-1.4l4.9 4.9 4.9-4.9a1 1 0 0 1 1.4 1.4Z'/%3E%3C/svg%3E");
 
+  /* Motion: Material 3's tokens (m3.material.io, styles/motion, read 2026-12-10) and the
+     Expressive springs written out as linear() curves (design/guides-2026-12-10/springs.py). The
+     rules for using them are in docs/agents/motion.md. */
+  --dur-50: 50ms;
+  --dur-100: 100ms;
+  --dur-150: 150ms;
+  --dur-200: 200ms;
+  --dur-300: 300ms;
+  --dur-400: 400ms;
+  --dur-500: 500ms;
+  --dur-700: 700ms;
   --ease-standard: cubic-bezier(0.2, 0, 0, 1);
+  --ease-standard-decel: cubic-bezier(0, 0, 0, 1);
+  --ease-standard-accel: cubic-bezier(0.3, 0, 1, 1);
   --ease-emphasised: cubic-bezier(0.05, 0.7, 0.1, 1);
+  --ease-decel: cubic-bezier(0.05, 0.7, 0.1, 1);
+  --ease-accel: cubic-bezier(0.3, 0, 0.8, 0.15);
+  --ease-emphasized: linear(0, 0.014 4.167%, 0.061 8.333%, 0.162 12.5%, 0.4 16.667%, 0.669 20.833%, 0.773 25%, 0.832 29.167%, 0.871 33.333%, 0.899 37.5%, 0.92 41.667%, 0.937 45.833%, 0.95 50%, 0.962 54.167%, 0.97 58.333%, 0.977 62.5%, 0.983 66.667%, 0.988 70.833%, 0.991 75%, 0.994 79.167%, 0.996 83.333%, 0.998 87.5%, 0.999 91.667%, 1 95.833%, 1);
+  /* Expressive spatial springs: fast (damping 0.6, stiffness 800) overshoots a little and settles
+     in about 450 ms; default (0.8, 380) in about 600 ms. Effects (1.0, 1600) never overshoot. */
+  --spring-fast: linear(0, 0.075, 0.249, 0.458, 0.659, 0.827, 0.952, 1.034, 1.078, 1.094, 1.091, 1.076, 1.056, 1.037, 1.02, 1.007, 0.998, 0.993, 0.991, 0.991, 0.992, 0.994, 0.996, 0.998, 0.999, 1, 1.001, 1.001, 1.001, 1.001, 1);
+  --spring-fast-dur: 450ms;
+  --spring-default: linear(0, 0.062, 0.199, 0.363, 0.521, 0.66, 0.772, 0.858, 0.919, 0.961, 0.988, 1.004, 1.012, 1.015, 1.015, 1.013, 1.011, 1.008, 1.006, 1.004, 1.003, 1.002, 1.001, 1, 1, 1, 1, 1, 1, 1, 1);
+  --spring-default-dur: 600ms;
+  --spring-effects: linear(0, 0.203, 0.496, 0.713, 0.845, 0.92, 0.96, 0.98, 0.99, 0.995, 0.998, 0.999, 1);
+  --spring-effects-dur: 250ms;
 }
 
 /* ---------- Tokens: colour, light ---------- */
@@ -105,58 +132,51 @@
 :root[data-theme="light"] {
   color-scheme: light;
 
-  --primary: #1b64da;
+  --primary: #00677f;
   --on-primary: #ffffff;
-  --primary-container: #d9e6ff;
-  --on-primary-container: #06305f;
+  --primary-container: #b6eaff;
+  --on-primary-container: #001f28;
 
-  --secondary: #056b58;
+  --secondary: #4c616b;
   --on-secondary: #ffffff;
-  --secondary-container: #bdf3e4;
-  --on-secondary-container: #04352c;
+  --secondary-container: #cfe6f1;
+  --on-secondary-container: #071e26;
 
-  --tertiary: #7a5600;
+  --tertiary: #5d5b7d;
   --on-tertiary: #ffffff;
-  --tertiary-container: #ffe6b0;
-  --on-tertiary-container: #3d2b00;
+  --tertiary-container: #e3dfff;
+  --on-tertiary-container: #1a1836;
 
-  --quaternary: #a63f68;
-  --quaternary-container: #ffd9e6;
-  --on-quaternary-container: #4d112e;
 
   /* Pure white ground. Separation is carried by a hairline border and a muted
      card ground, never by a tinted page or a hard rule. */
-  --surface: #ffffff;
-  --surface-bright: #ffffff;
+  --surface: #f6fafd;
+  --surface-bright: #f6fafd;
   --surface-container-lowest: #ffffff;
-  --surface-container-low: #f6f8fc;
-  --surface-container: #f0f3f8;
-  --surface-container-high: #e8ecf4;
-  --surface-container-highest: #dfe5ef;
+  --surface-container-low: #f0f4f8;
+  --surface-container: #eaeef2;
+  --surface-container-high: #e4e9ec;
+  --surface-container-highest: #dee3e7;
 
-  --on-surface: #101216;
-  --on-surface-variant: #545a64;
-  --outline: #8b919b;
-  --outline-variant: rgba(16, 18, 22, 0.08);
+  --on-surface: #171c1f;
+  --on-surface-variant: #40484c;
+  --outline: #70787d;
+  --outline-variant: rgba(64, 72, 76, 0.16);
 
-  --shadow-1: 0 1px 2px rgba(15, 23, 42, 0.05), 0 4px 12px rgba(15, 23, 42, 0.05);
-  --shadow-2: 0 2px 6px rgba(15, 23, 42, 0.06), 0 10px 30px rgba(15, 23, 42, 0.08);
-  --shadow-3: 0 6px 16px rgba(15, 23, 42, 0.08), 0 24px 60px rgba(15, 23, 42, 0.14);
-  --shadow-accent: 0 8px 26px rgba(27, 100, 218, 0.28);
+  --shadow-1: none;
+  --shadow-2: none;
+  --shadow-3: none;
+  --shadow-accent: none;
 
-  --device-shell: #202429;
+  --device-shell: #2b3134;
   --device-edge: rgba(15, 23, 42, 0.24);
   --device-inner: rgba(255, 255, 255, 0.16);
-  --device-key: #202429;
+  --device-key: #2b3134;
   /* The app's own window colour, sampled from the screenshots themselves. It is
      what sits behind the picture in a device frame, so the seam the browser
      leaves at a rounded corner is the same colour as the picture it borders. */
   --screen-fill: #f6fafd;
 
-  --doodle-a: rgba(27, 100, 218, 0.13);
-  --doodle-b: rgba(5, 107, 88, 0.12);
-  --doodle-c: rgba(190, 140, 0, 0.15);
-  --doodle-d: rgba(166, 63, 104, 0.12);
 }
 
 /* ---------- Tokens: colour, dark ---------- */
@@ -165,53 +185,46 @@
   :root:not([data-theme="light"]) {
     color-scheme: dark;
 
-    --primary: #9dc4ff;
-    --on-primary: #06294f;
-    --primary-container: #1b3a5f;
-    --on-primary-container: #d9e6ff;
+    --primary: #79d0f5;
+    --on-primary: #003546;
+    --primary-container: #004d64;
+    --on-primary-container: #bee9ff;
 
-    --secondary: #86e0c8;
-    --on-secondary: #00382d;
-    --secondary-container: #0f3d33;
-    --on-secondary-container: #bdf3e4;
+    --secondary: #b4cad6;
+    --on-secondary: #1f333c;
+    --secondary-container: #354a53;
+    --on-secondary-container: #d0e6f2;
 
-    --tertiary: #f2c775;
-    --on-tertiary: #422f00;
-    --tertiary-container: #453208;
-    --on-tertiary-container: #ffe6b0;
+    --tertiary: #c6c2ea;
+    --on-tertiary: #2f2d4d;
+    --tertiary-container: #464364;
+    --on-tertiary-container: #e3dfff;
 
-    --quaternary: #ffb0cd;
-    --quaternary-container: #4a2233;
-    --on-quaternary-container: #ffd9e6;
 
-    --surface: #0b0c0e;
-    --surface-bright: #343a41;
-    --surface-container-lowest: #070809;
-    --surface-container-low: #141619;
-    --surface-container: #191c20;
-    --surface-container-high: #22262b;
-    --surface-container-highest: #2c3138;
+    --surface: #0c0e10;
+    --surface-bright: #33373a;
+    --surface-container-lowest: #08090a;
+    --surface-container-low: #15181b;
+    --surface-container: #1a1d20;
+    --surface-container-high: #23272a;
+    --surface-container-highest: #2d3134;
 
-    --on-surface: #f0f1f4;
-    --on-surface-variant: #a8aeb8;
-    --outline: #7b828c;
-    --outline-variant: rgba(255, 255, 255, 0.09);
+    --on-surface: #f2f4f5;
+    --on-surface-variant: #aeb5bb;
+    --outline: #8a9297;
+    --outline-variant: rgba(255, 255, 255, 0.10);
 
-    --shadow-1: 0 1px 2px rgba(0, 0, 0, 0.5);
-    --shadow-2: 0 4px 14px rgba(0, 0, 0, 0.5);
-    --shadow-3: 0 12px 40px rgba(0, 0, 0, 0.6);
-    --shadow-accent: 0 8px 26px rgba(157, 196, 255, 0.18);
+    --shadow-1: none;
+    --shadow-2: none;
+    --shadow-3: none;
+    --shadow-accent: none;
 
-    --device-shell: #3a4049;
-    --device-edge: #737b86;
+    --device-shell: #33373a;
+    --device-edge: #8a9297;
     --device-inner: rgba(255, 255, 255, 0.2);
-    --device-key: #8a929d;
-    --screen-fill: #0f1317;
+    --device-key: #8a9297;
+    --screen-fill: #0c0e10;
 
-    --doodle-a: rgba(157, 196, 255, 0.14);
-    --doodle-b: rgba(134, 224, 200, 0.12);
-    --doodle-c: rgba(242, 199, 117, 0.11);
-    --doodle-d: rgba(255, 176, 205, 0.11);
   }
 }
 
@@ -221,53 +234,46 @@
 :root[data-theme="dark"] {
   color-scheme: dark;
 
-  --primary: #9dc4ff;
-  --on-primary: #06294f;
-  --primary-container: #1b3a5f;
-  --on-primary-container: #d9e6ff;
+  --primary: #79d0f5;
+  --on-primary: #003546;
+  --primary-container: #004d64;
+  --on-primary-container: #bee9ff;
 
-  --secondary: #86e0c8;
-  --on-secondary: #00382d;
-  --secondary-container: #0f3d33;
-  --on-secondary-container: #bdf3e4;
+  --secondary: #b4cad6;
+  --on-secondary: #1f333c;
+  --secondary-container: #354a53;
+  --on-secondary-container: #d0e6f2;
 
-  --tertiary: #f2c775;
-  --on-tertiary: #422f00;
-  --tertiary-container: #453208;
-  --on-tertiary-container: #ffe6b0;
+  --tertiary: #c6c2ea;
+  --on-tertiary: #2f2d4d;
+  --tertiary-container: #464364;
+  --on-tertiary-container: #e3dfff;
 
-  --quaternary: #ffb0cd;
-  --quaternary-container: #4a2233;
-  --on-quaternary-container: #ffd9e6;
 
-  --surface: #0b0c0e;
-  --surface-bright: #343a41;
-  --surface-container-lowest: #070809;
-  --surface-container-low: #141619;
-  --surface-container: #191c20;
-  --surface-container-high: #22262b;
-  --surface-container-highest: #2c3138;
+  --surface: #0c0e10;
+  --surface-bright: #33373a;
+  --surface-container-lowest: #08090a;
+  --surface-container-low: #15181b;
+  --surface-container: #1a1d20;
+  --surface-container-high: #23272a;
+  --surface-container-highest: #2d3134;
 
-  --on-surface: #f0f1f4;
-  --on-surface-variant: #a8aeb8;
-  --outline: #7b828c;
-  --outline-variant: rgba(255, 255, 255, 0.09);
+  --on-surface: #f2f4f5;
+  --on-surface-variant: #aeb5bb;
+  --outline: #8a9297;
+  --outline-variant: rgba(255, 255, 255, 0.10);
 
-  --shadow-1: 0 1px 2px rgba(0, 0, 0, 0.5);
-  --shadow-2: 0 4px 14px rgba(0, 0, 0, 0.5);
-  --shadow-3: 0 12px 40px rgba(0, 0, 0, 0.6);
-  --shadow-accent: 0 8px 26px rgba(157, 196, 255, 0.18);
+  --shadow-1: none;
+  --shadow-2: none;
+  --shadow-3: none;
+  --shadow-accent: none;
 
-  --device-shell: #3a4049;
-  --device-edge: #737b86;
+  --device-shell: #33373a;
+  --device-edge: #8a9297;
   --device-inner: rgba(255, 255, 255, 0.2);
-  --device-key: #8a929d;
-  --screen-fill: #0f1317;
+  --device-key: #8a9297;
+  --screen-fill: #0c0e10;
 
-  --doodle-a: rgba(157, 196, 255, 0.14);
-  --doodle-b: rgba(134, 224, 200, 0.12);
-  --doodle-c: rgba(242, 199, 117, 0.11);
-  --doodle-d: rgba(255, 176, 205, 0.11);
 }
 
 /* ---------- Base ---------- */
@@ -344,57 +350,6 @@ code {
   color: var(--on-surface);
   word-break: break-word;
 }
-
-/* ---------- Background art ----------
-
-   Four soft shapes, one per accent role, anchored to the corners of the
-   viewport and allowed to run off the edges, so the page is framed by shape
-   rather than decorated with it. Drawn as inline SVG in the markup. */
-
-.bg-art {
-  position: fixed;
-  inset: 0;
-  z-index: -1;
-  pointer-events: none;
-  overflow: hidden;
-  contain: strict;
-}
-.bg-art svg { position: absolute; display: block; }
-.bg-blob { will-change: transform; }
-/* Four corners, matched in weight. The pair on the left used to be the larger
-   pair and sat closer in, which tipped the whole frame that way and pulled the
-   eye off a headline that is centred. Each one now sits mostly outside its own
-   corner, so what shows is an arc rather than a shape. */
-.blob-a { top: -19vh; left: -16vw; width: min(40vw, 440px); color: var(--doodle-a); animation: drift-a 96s -11s linear infinite; }
-.blob-b { top: -17vh; right: -16vw; width: min(40vw, 440px); color: var(--doodle-b); animation: drift-b 124s -47s linear infinite; }
-.blob-c { bottom: -21vh; left: -17vw; width: min(38vw, 420px); color: var(--doodle-c); animation: drift-a 138s -83s linear infinite reverse; }
-.blob-d { bottom: -19vh; right: -17vw; width: min(38vw, 420px); color: var(--doodle-d); animation: drift-b 112s -29s linear infinite reverse; }
-
-/* Two paths, four shapes, no two of them in step. Each blob gets a different
-   duration and a negative delay, so it starts part way through its own cycle
-   and the four never line up: the periods are 34, 42, 38 and 30 seconds, which
-   share no small common multiple. Drift, rotation and scale are all in the one
-   transform, which is the only property here that animates, so nothing is laid
-   out twice and nothing can reach an edge: the layer is fixed, inset 0 and
-   overflow hidden, and every shape is anchored outside its own corner.
-
-   The motion is self-contained: the shapes breathe where they are and do not
-   answer the scroll. A blob that slides with the page reads as a parallax
-   trick and drags the eye down the screen, which is the opposite of what a
-   background is for. */
-@keyframes drift-a {
-  0% { transform: translate3d(0, 0, 0) rotate(0deg) scale(1); }
-  33% { transform: translate3d(-3%, 4%, 0) rotate(120deg) scale(1.05); }
-  66% { transform: translate3d(2%, 6%, 0) rotate(240deg) scale(0.97); }
-  100% { transform: translate3d(0, 0, 0) rotate(360deg) scale(1); }
-}
-@keyframes drift-b {
-  0% { transform: translate3d(0, 0, 0) rotate(0deg) scale(1); }
-  30% { transform: translate3d(4%, -3%, 0) rotate(-108deg) scale(0.96); }
-  70% { transform: translate3d(-2%, -5%, 0) rotate(-252deg) scale(1.06); }
-  100% { transform: translate3d(0, 0, 0) rotate(-360deg) scale(1); }
-}
-
 
 /* ---------- Type ---------- */
 
@@ -844,26 +799,20 @@ summary {
 .stat-ghost { visibility: hidden; }
 .stat-label { color: var(--on-surface-variant); font-size: 0.86rem; font-weight: 500; }
 
-/* Side by side, from 1080 px: the figures are three equal, centred columns with a hairline between
-   them, exactly as wide as the download box under them, so the two read as one block (user,
-   2026-10-20). */
+/* Side by side, from 1080 px: the column has one width (28rem) and the figures and the download box
+   fill it, so their outer edges meet the headline's on both sides. The figures are three equal
+   columns, each flush to its start, with a hairline and the same 20 px before each of the next two
+   (user, 2026-12-10: the first figure on the headline's x). The pill and the box align their outer
+   edge to the column; their text sits in by their own padding, as M3 containers do. */
 @media (min-width: 1080px) {
-  .hero .stats, .hero .palette { width: min(100%, 448px); max-width: none; }
+  .hero .stats, .hero .palette { width: 100%; max-width: none; }
   .hero .stats { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 0; }
-  .hero .stats li { align-items: center; text-align: center; }
-  .hero .stats li + li { border-inline-start: 1px solid var(--outline-variant); }
-  .hero .stat-n > span { text-align: center; }
+  .hero .stats li { align-items: flex-start; text-align: start; }
+  .hero .stats li + li { padding-inline-start: 20px; border-inline-start: 1px solid var(--outline-variant); }
 }
 
-/* Stacked, under 1080 px, the words sit centred over the devices and the centred facts, so the
-   single column has one axis. The download box keeps its own left-aligned label. */
-@media (max-width: 1079px) {
-  .hero-inner { align-items: center; text-align: center; }
-  .hero .lede { margin-inline: auto; }
-  .stats { justify-content: center; }
-  .stats li { align-items: center; }
-  .stat-n > span { text-align: center; }
-}
+/* Stacked, under 1080 px, the words keep the page's start edge, the same x as the logo, the
+   sections below and the footer (user, 2026-12-10: one content edge), with the devices under them. */
 
 /* The one primary control: a command box rather than a plain button. The whole
    surface is the link, and the pill on the right is where the eye lands. */
@@ -1578,7 +1527,7 @@ kbd {
   --screen-radius: 0px;
   position: relative;
   overflow: hidden;
-  /* Not the page's lowest surface: that is #070809 in dark and pure white in
+  /* Not the page's lowest surface: that is #08090a in dark and pure white in
      light, and the screenshots are neither. Wherever the browser's rounding
      leaves the picture a fraction short of the box that clips it, that gap was
      painted in a colour the screenshot does not contain, so a device frame had
@@ -1860,7 +1809,7 @@ kbd {
 .icon-play { background: var(--primary-container); color: var(--on-primary-container); }
 .icon-browse { background: var(--tertiary-container); color: var(--on-tertiary-container); }
 .icon-yes { background: var(--secondary-container); color: var(--on-secondary-container); }
-.icon-no { background: var(--quaternary-container); color: var(--on-quaternary-container); }
+.icon-no { background: var(--error-container); color: var(--on-error-container); }
 
 .panel ul { list-style: none; margin: 0; padding: 0; display: grid; gap: 18px; }
 .panel li { color: var(--on-surface-variant); font-size: 0.98rem; padding-left: 36px; position: relative; }
@@ -2263,7 +2212,7 @@ kbd {
 .footer-icon:hover { background: var(--surface-container-high); color: var(--on-surface); text-decoration: none; }
 
 .footer-icon svg { width: 18px; height: 18px; }
-/* The support link under the profiles: a quiet pill, the heart in the quaternary accent. */
+/* The support link under the profiles: a quiet pill, the heart in the tertiary accent. */
 .footer-support {
   display: inline-flex;
   align-items: center;
@@ -2280,7 +2229,7 @@ kbd {
   max-width: 100%;
 }
 .footer-support:hover { background: var(--surface-container); color: var(--on-surface); text-decoration: none; }
-.footer-support svg { flex: none; width: 18px; height: 18px; color: var(--quaternary); }
+.footer-support svg { flex: none; width: 18px; height: 18px; color: var(--tertiary); }
 
 .footer-cols { display: grid; gap: 32px 24px; grid-template-columns: repeat(2, minmax(0, 1fr)); }
 @media (min-width: 700px) { .footer-cols { grid-template-columns: repeat(4, minmax(0, 1fr)); } }
@@ -2450,7 +2399,7 @@ a.card:active,
   [data-reveal].reveal-wait { opacity: 1; transform: none; }
   .showcase .device-tv,
   .showcase .device-phone { transform: none; }
-  .bg-blob, .scroll-cue { animation: none; }
+  .scroll-cue { animation: none; }
 }
 
 /* ---------- Narrow screens ---------- */
@@ -3623,12 +3572,9 @@ button.btn { font: inherit; font-weight: 600; font-size: 0.98rem; cursor: pointe
 :root {
   --bmc-yellow: #FFDD00;
   --bmc-ink: #0D0C22;
-  --bmc-glow: 0 8px 24px rgba(204, 170, 0, 0.32);
 }
 @media (prefers-color-scheme: dark) {
-  :root:not([data-theme="light"]) { --bmc-glow: 0 8px 26px rgba(255, 221, 0, 0.16); }
 }
-:root[data-theme="dark"] { --bmc-glow: 0 8px 26px rgba(255, 221, 0, 0.16); }
 
 .btn-bmc {
   background: var(--bmc-yellow);
@@ -3646,11 +3592,11 @@ button.btn { font: inherit; font-weight: 600; font-size: 0.98rem; cursor: pointe
    the border carries the edge in light mode, where the page is white too. */
 .btn-upi {
   background: #ffffff;
-  color: #1f2430;
+  color: #171c1f;
   border-color: rgba(15, 20, 30, 0.14);
   justify-content: center;
 }
-.btn-upi:hover { background: #ffffff; color: #1f2430; border-color: rgba(15, 20, 30, 0.28); }
+.btn-upi:hover { background: #ffffff; color: #171c1f; border-color: rgba(15, 20, 30, 0.28); }
 .btn-upi .upi-mark { flex: none; width: 24px; height: 24px; }
 .btn-upi-lg { min-height: 64px; padding: 16px 36px; gap: 14px; font-size: 1.16rem; }
 .btn-upi-lg .upi-mark { width: 30px; height: 30px; }
@@ -3674,7 +3620,7 @@ button.btn { font: inherit; font-weight: 600; font-size: 0.98rem; cursor: pointe
   padding: 3px; border-radius: var(--shape-full); background: #ffffff;
   box-shadow: 0 0 0 1px rgba(15, 20, 30, 0.12);
 }
-.upi-box h2 { margin: 0; font-size: 1.1rem; font-weight: 600; color: var(--on-surface); }
+.upi-box .upi-title { margin: 0; font-size: 1.1rem; font-weight: 600; color: var(--on-surface); }
 .upi-note { margin: 0; color: var(--on-surface-variant); font-size: 0.88rem; line-height: 1.4; text-align: start; }
 .upi-open { display: flex; width: 100%; justify-content: center; min-height: 44px; }
 .upi-open[hidden] { display: none; }
@@ -3708,7 +3654,7 @@ button.btn { font: inherit; font-weight: 600; font-size: 0.98rem; cursor: pointe
   font-weight: 500;
   transition: color 0.2s var(--ease-standard), background-color 0.2s var(--ease-standard);
 }
-.support-alt svg { flex: none; width: 18px; height: 18px; color: var(--quaternary); }
+.support-alt svg { flex: none; width: 18px; height: 18px; color: var(--tertiary); }
 .support-alt:hover { color: var(--on-surface); background: var(--surface-container); text-decoration: none; }
 
 /* The offer's own row: the coffee button wide enough to lead, the sponsor link under it. */
@@ -3792,85 +3738,8 @@ button.btn { font: inherit; font-weight: 600; font-size: 0.98rem; cursor: pointe
   .bmc-dialog[open] { animation: none; }
 }
 
-/* The floating support card: the question and the x on top, the two ways to chip in under it
-   (UPI and Buy Me a Coffee, each in its own brand colours). Above the page and the download bar,
-   under the back to top button. One radius family: the card is --shape-xl, the buttons --shape-l. */
-.bmc-float {
-  position: fixed;
-  inset-inline-start: clamp(12px, 2.5vw, 32px);
-  bottom: clamp(16px, 3vw, 32px);
-  z-index: 38;
-  display: grid;
-  gap: 12px;
-  /* Clear of the back to top button on the other side. */
-  width: min(340px, calc(100% - 96px));
-  padding: 14px;
-  border: 1px solid var(--outline-variant);
-  border-radius: var(--shape-xl);
-  background: var(--surface-container-low);
-  color: var(--on-surface);
-  opacity: 0;
-  visibility: hidden;
-  transform: translate3d(0, 18px, 0);
-  transition: opacity 0.3s var(--ease-standard),
-              transform 0.45s var(--ease-emphasised),
-              visibility 0s linear 0.45s,
-              border-color 0.2s var(--ease-standard),
-              bottom 0.3s var(--ease-emphasised);
-}
-.bmc-float[hidden] { display: none; }
-.bmc-float.is-on:not(.is-away) { opacity: 1; visibility: visible; transform: none; transition-delay: 0s; }
-.bmc-float:hover { border-color: var(--outline); }
-.bmc-float-head { display: flex; align-items: flex-start; gap: 8px; }
-.bmc-float-text { display: grid; gap: 2px; min-width: 0; flex: 1; padding-inline-start: 2px; padding-top: 2px; }
-.bmc-float-title { margin: 0; font-size: 1.05rem; font-weight: 600; line-height: 1.3; color: var(--on-surface); }
-.bmc-float-line { margin: 0; font-size: 0.88rem; font-weight: 500; line-height: 1.4; color: var(--on-surface-variant); }
-.bmc-float-close {
-  flex: none;
-  display: inline-grid;
-  place-items: center;
-  width: 40px;
-  height: 40px;
-  margin-block: -8px;
-  margin-inline-end: -8px;
-  padding: 0;
-  border: 0;
-  border-radius: var(--shape-full);
-  background: transparent;
-  color: var(--on-surface-variant);
-  cursor: pointer;
-}
-.bmc-float-close svg { width: 16px; height: 16px; }
-.bmc-float-close:hover { background: var(--surface-container-high); color: var(--on-surface); }
-.bmc-float-actions { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
-.bmc-float.is-single .bmc-float-actions { grid-template-columns: 1fr; }
-.bmc-float [data-upi][hidden] { display: none; }
-.bmc-float-actions .btn {
-  min-height: 44px;
-  padding: 8px 10px;
-  gap: 8px;
-  border-radius: var(--shape-l);
-  font-size: 0.9rem;
-  white-space: nowrap;
-}
-.bmc-float-actions .btn span { overflow: hidden; text-overflow: ellipsis; }
-.bmc-float-actions .btn-upi .upi-mark { width: 22px; height: 22px; }
-.bmc-float-actions .btn:active { transform: scale(0.98); }
-/* Above the download bar while it shows, as the back to top button does. */
-@media (max-width: 699px) {
-  .get-bar-on .bmc-float { bottom: calc(76px + env(safe-area-inset-bottom, 0px)); }
-}
-/* Narrow phones: the buttons stack so a long translation still fits. */
-@media (max-width: 460px) {
-  .bmc-float-actions { grid-template-columns: 1fr; }
-}
-@media (prefers-reduced-motion: reduce) {
-  .bmc-float { transform: none; transition: opacity 0.2s linear, visibility 0s linear 0.2s; }
-  .bmc-float-actions .btn:active { transform: none; }
-}
 @media (hover: none) {
   .btn-bmc:hover { box-shadow: none; }
-  .bmc-float:hover { border-color: var(--outline-variant); }
   .support-alt:hover { background: transparent; color: var(--on-surface-variant); }
 }
 
@@ -3900,13 +3769,12 @@ button.btn { font: inherit; font-weight: 600; font-size: 0.98rem; cursor: pointe
   border-radius: var(--shape-xxl);
   text-align: center;
 }
-.lcard::after { content: ""; position: absolute; inset: 0; border-radius: inherit; pointer-events: none; background: radial-gradient(600px 300px at 100% 0%, rgba(255, 255, 255, 0.16), transparent 65%); }
 .lcard > * { position: relative; z-index: 1; }
 .lcard-star { background: var(--primary); color: var(--on-primary); }
 .lcard-give { background: var(--bmc-ink, #0d0c22); color: #ffffff; }
 .lcard-talk { border: 1px solid var(--outline-variant); background: var(--surface-container-low); }
 .lcard-talk::after { display: none; }
-.lcard h2, .lcard h3 { margin: 0 0 6px; color: inherit; font-size: clamp(1.4rem, 2.5vw, 1.9rem); letter-spacing: -0.025em; line-height: 1.2; text-wrap: balance; }
+.lcard h2, .lcard h3, .lcard-title { margin: 0 0 6px; color: inherit; font-size: clamp(1.4rem, 2.5vw, 1.9rem); letter-spacing: -0.025em; line-height: 1.2; text-wrap: balance; }
 .lcard p { margin: 0; max-width: 54ch; color: inherit; opacity: 0.82; text-wrap: pretty; }
 .lcard-talk p { color: var(--on-surface-variant); opacity: 1; }
 .lcard-text { display: grid; justify-items: inherit; }
@@ -3971,83 +3839,12 @@ button.btn { font: inherit; font-weight: 600; font-size: 0.98rem; cursor: pointe
 .hbento-band .section-sub, .trust .section-sub, .setup .section-sub,
 .hcell-text p, .trust-list p, .htimeline p, .trust-note { text-wrap: pretty; }
 
-/* ---------- Hero stage: the television and three fanned phones ----------
-
-   One box with a fixed shape, so nothing inside it can move the page while pictures load. The
-   television sits at the back, centred; the phones stand on the stage's floor in front of it,
-   centred too, each turning about its own foot, the middle one in front. Percentages are of the stage's width, so the
-   picture keeps its proportions from a 320 px phone to a 1440 px screen. */
-.hstage {
-  position: relative;
-  width: 100%;
-  max-width: 640px;
-  margin: 0 auto;
-  aspect-ratio: 100 / 84;
-  perspective: 1600px;
-}
-.hstage-tilt {
-  position: absolute;
-  inset: 0;
-}
-.hstage-tv {
-  position: absolute;
-  top: 0;
-  inset-inline-start: 8%;
-  width: 84%;
-  animation: hero-rise 0.7s cubic-bezier(0.16, 1, 0.3, 1) 0.2s both;
-}
-.fan-slot {
-  position: absolute;
-  bottom: 0;
-  width: 24%;
-  transform-origin: 50% 100%;
-}
-.fan-l { inset-inline-start: 24.5%; rotate: -9deg; scale: 0.9; z-index: 1; --from: 56%; }
-.fan-r { inset-inline-start: 51.5%; rotate: 9deg; scale: 0.9; z-index: 1; --from: -56%; }
-.fan-c { inset-inline-start: 38%; z-index: 2; }
-[dir="rtl"] .fan-l { --from: -56%; }
-[dir="rtl"] .fan-r { --from: 56%; }
-
-/* Smaller phones get squarer corners, as everywhere else on the site. */
-.hstage .device-phone { border-radius: 18px; padding: 4px; }
-.hstage .device-phone .screen { --screen-radius: 14px; }
-
-/* The one authored moment on the page: the phones arrive stacked behind the middle one and open
-   into the fan. Only position moves; every picture is fully drawn from the first frame, so the
-   largest paint never waits on it. */
-@keyframes fan-open {
-  from { translate: var(--from, 0) 3%; rotate: 0deg; scale: 1; }
-}
-@keyframes fan-lift {
-  from { translate: 0 5%; }
-}
-.fan-l, .fan-r { animation: fan-open 0.7s cubic-bezier(0.16, 1, 0.3, 1) 0.35s both; }
-.fan-r { animation-delay: 0.41s; }
-.fan-c { animation: fan-lift 0.6s cubic-bezier(0.16, 1, 0.3, 1) 0.25s both; }
-
-/* On a phone the television takes the full width and the phones are a larger share of a smaller
-   stage, leaning less. Each outer phone tucks about a third of its width behind the middle one. */
-@media (max-width: 699px) {
-  .hstage { aspect-ratio: 100 / 106; max-width: 460px; }
-  .hstage-tv { inset-inline-start: 0; width: 100%; }
-  .fan-slot { width: 30%; }
-  .fan-l { inset-inline-start: 14%; rotate: -7deg; scale: 0.88; --from: 70%; }
-  .fan-r { inset-inline-start: 56%; rotate: 7deg; scale: 0.88; --from: -70%; }
-  .fan-c { inset-inline-start: 35%; }
-  [dir="rtl"] .fan-l { --from: -70%; }
-  [dir="rtl"] .fan-r { --from: 70%; }
-  .hstage .device-phone { border-radius: 11px; padding: 3px; }
-  .hstage .device-phone .screen { --screen-radius: 8px; }
-}
-
-/* The hero's words and television rise 12 px once, a shorter, quicker version of the site's opening
-   rise, and the page's background shapes hold still here: nothing on this page moves on its own
-   once it has arrived. */
+/* The hero's words rise 12 px once, a shorter, quicker version of the site's opening rise. Nothing
+   on this page moves on its own once it has arrived; the devices move only with the scroll. */
 @keyframes hero-rise {
   from { transform: translate3d(0, 12px, 0); }
 }
 .hero-inner > * { animation-name: hero-rise; animation-duration: 0.7s; animation-timing-function: cubic-bezier(0.16, 1, 0.3, 1); }
-body:has(.hstage) .bg-blob { animation: none; }
 
 /* ---------- Runs on ----------
 
@@ -4055,55 +3852,39 @@ body:has(.hstage) .bg-blob { animation: none; }
    and its platforms as plain links in the muted colour, with a thin rule between the kinds. No
    panel and no extra words, so it reads as the hero's footnote rather than a section. On a phone
    the kinds stack as three short centred rows with full-size targets. */
-.runs { padding: 0 0 var(--space-band); }
-.runs-in {
-  display: flex;
-  flex-wrap: wrap;
-  justify-content: center;
-  align-items: center;
-  gap: 8px 20px;
-}
-.runs-h {
-  margin: 0;
-  font-size: 0.9rem;
-  font-weight: 500;
-  letter-spacing: 0;
-  color: var(--on-surface-variant);
-}
-.runs-list {
-  list-style: none;
-  margin: 0;
-  padding: 0;
-  display: flex;
-  flex-wrap: wrap;
-  justify-content: center;
-  align-items: center;
-}
-.runs-group {
-  display: flex;
-  align-items: center;
-  gap: 0 10px;
-  padding-inline: 16px;
-}
-.runs-group + .runs-group { border-inline-start: 1px solid var(--outline-variant); }
-.runs-icon { display: grid; place-items: center; color: var(--on-surface-variant); opacity: 0.8; }
-.runs-icon svg { width: 20px; height: 20px; }
-.runs-link {
+/* Runs on: the eight platform chips under the hero, still, in two rows of four across the
+   content's width (two columns on a phone), equal columns from the page's start edge to its end
+   edge (user, 2026-12-10). */
+.runs { padding: 0 0 clamp(8px, 2vw, 24px); }
+.runs + section { padding-top: clamp(40px, 5vw, 72px); }
+/* The hero's sentence fills the column's width instead of balancing into a narrower block. */
+.hero .lede { text-wrap: pretty; }
+.runs-list { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 10px; margin: 0; padding: 0; list-style: none; }
+.runs-list > li { display: flex; min-width: 0; }
+.runs-chip {
   display: inline-flex;
   align-items: center;
-  min-height: 32px;
-  color: var(--on-surface-variant);
-  font-size: 0.95rem;
-  font-weight: 500;
-  transition: color 0.15s var(--ease-standard);
+  gap: 10px;
+  flex: 1 1 auto;
+  min-width: 0;
+  min-height: 56px;
+  padding: 0 22px 0 18px;
+  border-radius: var(--shape-full);
+  background: var(--surface-container);
+  color: var(--on-surface);
+  font-size: 1.125rem;
+  font-weight: 520;
+  line-height: 1.2;
+  transition: background-color var(--dur-200) var(--ease-standard), border-radius var(--spring-fast-dur) var(--spring-fast);
 }
-.runs-link:hover { color: var(--on-surface); text-decoration: none; }
+.runs-chip:hover { text-decoration: none; background: var(--surface-container-high); }
+.runs-chip:active { border-radius: var(--shape-l); }
+.runs-chip:focus-visible { border-radius: var(--shape-full); outline-offset: -3px; }
+.runs-icon { display: grid; place-items: center; color: var(--primary); }
+.runs-icon svg { width: 22px; height: 22px; }
 @media (max-width: 699px) {
-  .runs-in { flex-direction: column; gap: 4px; }
-  .runs-list { flex-direction: column; }
-  .runs-group { padding-inline: 0; }
-  .runs-group + .runs-group { border-inline-start: 0; }
-  .runs-link { min-height: 44px; }
+  .runs-list { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
+  .runs-chip { min-height: 48px; padding: 0 16px 0 14px; font-size: 1rem; }
 }
 
 /* ---------- Bento: what happens after you press play ----------
@@ -4154,7 +3935,7 @@ body:has(.hstage) .bg-blob { animation: none; }
   width: 58%;
   border-radius: var(--shape-m);
   overflow: hidden;
-  background: #050607;
+  background: #0c0e10;
   box-shadow: 0 0 0 2px var(--primary);
 }
 .hloupe img { display: block; width: 100%; height: auto; }
@@ -4317,21 +4098,10 @@ body:has(.hstage) .bg-blob { animation: none; }
   .htimeline { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 24px; }
 }
 /* Toy clay cut-outs (ClayCut.astro): a transparent picture straight on the page or a card, in a
-   square box sized by --clay-size, so nothing shifts while it loads. One gentle idle each, from the
-   motion notes in design/clay/PROMPTS.md: clay-float bobs 6 px over 3.6 s, clay-settle lands once
-   (0.92 to 1.04 to 1). Both wait, paused, until app.js marks the box clay-live (in view), pause
-   again off screen, and stop entirely under reduced motion. Only transform moves, never layout. */
+   square box sized by --clay-size, so nothing shifts while it loads. They never move on their own
+   (user, 2026-12-10): only the scroll moves them (the scroll-linked block below). */
 .clay-cut { display: block; flex: none; width: var(--clay-size); height: var(--clay-size); }
 .clay-cut img { display: block; width: 100%; height: 100%; object-fit: contain; }
-@keyframes clay-float { 0%, 100% { transform: translateY(0); } 50% { transform: translateY(-6px); } }
-@keyframes clay-settle { 0% { transform: scale(0.92); } 60% { transform: scale(1.04); } 100% { transform: scale(1); } }
-.clay-float img { animation: clay-float 3.6s ease-in-out infinite; }
-.clay-settle img { animation: clay-settle 0.42s var(--ease-emphasised) both; }
-/* With scripting off nothing marks a box live, so the pause applies only where app.js runs. */
-.js .clay-cut:not(.clay-live) img { animation-play-state: paused; }
-@media (prefers-reduced-motion: reduce) {
-  .clay-float img, .clay-settle img { animation: none; }
-}
 
 /* Where the cut-outs sit. */
 .platform-art.clay-cut { width: 64px; height: 64px; }
@@ -4384,19 +4154,16 @@ body:has(.hstage) .bg-blob { animation: none; }
    block that starts off screen (never with scripting off, never with reduced motion), so the page
    is complete without them. Transform and opacity only, no overshoot, and the whole of any one
    sequence is short. A container that carries data-reveal stays put; its parts do the moving. */
-.runs-in[data-reveal].reveal-wait,
 .trust-words[data-reveal].reveal-wait,
 .trust-shot[data-reveal].reveal-wait,
 .htimeline[data-reveal].reveal-wait,
 .faq-teaser-list[data-reveal].reveal-wait { opacity: 1; transform: none; }
 
-.runs-in.reveal-wait .runs-group,
 .trust-words.reveal-wait .trust-list > li,
 .htimeline.reveal-wait > li,
 .faq-teaser-list.reveal-wait > .faq-item { opacity: 0; transform: translate3d(0, 12px, 0); }
 .trust-words.reveal-wait .trust-icon { transform: scale(0.9); }
 
-.runs-in.reveal-wait.is-in .runs-group,
 .trust-words.reveal-wait.is-in .trust-list > li,
 .trust-words.reveal-wait.is-in .trust-icon,
 .htimeline.reveal-wait.is-in > li,
@@ -4405,23 +4172,9 @@ body:has(.hstage) .bg-blob { animation: none; }
   transform: none;
   transition: opacity 0.6s cubic-bezier(0.16, 1, 0.3, 1), transform 0.6s cubic-bezier(0.16, 1, 0.3, 1);
 }
-.runs-in.reveal-wait.is-in .runs-group:nth-child(2) { transition-delay: 50ms; }
-.runs-in.reveal-wait.is-in .runs-group:nth-child(3) { transition-delay: 100ms; }
-.runs-in.reveal-wait.is-in .runs-group:nth-child(4) { transition-delay: 150ms; }
-.runs-in.reveal-wait.is-in .runs-group:nth-child(5) { transition-delay: 200ms; }
-.runs-in.reveal-wait.is-in .runs-group:nth-child(6) { transition-delay: 250ms; }
-.runs-in.reveal-wait.is-in .runs-group:nth-child(7) { transition-delay: 300ms; }
 
-/* The heading is simply there; the Chats screen slides in from the end side and the four answers
-   follow, each icon settling as its line lands. At rest the screen still runs past the panel's
-   edge. */
-.trust-shot.reveal-wait .device { opacity: 0; transform: translate3d(56px, 0, 0); }
-[dir="rtl"] .trust-shot.reveal-wait .device { transform: translate3d(-56px, 0, 0); }
-.trust-shot.reveal-wait.is-in .device {
-  opacity: 1;
-  transform: none;
-  transition: opacity 0.7s cubic-bezier(0.16, 1, 0.3, 1), transform 0.7s cubic-bezier(0.16, 1, 0.3, 1);
-}
+/* The heading is simply there and the four answers follow, each icon settling as its line lands.
+   The Chats screen moves only with the scroll (2026-12-10: no picture moves on its own). */
 .trust-words.reveal-wait.is-in .trust-list > li:nth-child(1),
 .trust-words.reveal-wait.is-in .trust-list > li:nth-child(1) .trust-icon { transition-delay: 140ms; }
 .trust-words.reveal-wait.is-in .trust-list > li:nth-child(2),
@@ -4439,48 +4192,242 @@ body:has(.hstage) .bg-blob { animation: none; }
 .faq-teaser-list.reveal-wait.is-in > .faq-item:nth-child(3) { transition-delay: 120ms; }
 .faq-teaser-list.reveal-wait.is-in > .faq-item:nth-child(4) { transition-delay: 180ms; }
 
-/* The site's usual reveal rises 26 px; on this page every block rises 12 px, and the privacy
-   screen, the one sideways move, travels 56 px on a wide screen and 16 px on a phone. */
-.runs [data-reveal].reveal-wait:not(.is-in),
+/* The site's usual reveal rises 26 px; on this page every block rises 12 px. */
 .hbento-band [data-reveal].reveal-wait:not(.is-in),
 .trust [data-reveal].reveal-wait:not(.is-in),
 .setup [data-reveal].reveal-wait:not(.is-in),
 .faq-teaser [data-reveal].reveal-wait:not(.is-in) { transform: translate3d(0, 12px, 0); }
-.runs-in[data-reveal].reveal-wait:not(.is-in),
 .trust-words[data-reveal].reveal-wait:not(.is-in),
 .trust-shot[data-reveal].reveal-wait:not(.is-in),
 .htimeline[data-reveal].reveal-wait:not(.is-in),
 .faq-teaser-list[data-reveal].reveal-wait:not(.is-in),
 .hbento[data-reveal].reveal-wait:not(.is-in) { transform: none; }
-@media (max-width: 699px) {
-  .trust-shot.reveal-wait .device { transform: translate3d(16px, 0, 0); }
-  [dir="rtl"] .trust-shot.reveal-wait .device { transform: translate3d(-16px, 0, 0); }
-}
 
 /* ---------- Motion off ----------
 
-   The fan is drawn open, nothing floats, leans or tilts, and the tiles and the timeline line are
-   simply there. */
+   The tiles and the timeline line are simply there (the hero's own rules are in Home hero). */
 @media (prefers-reduced-motion: reduce) {
-  .hstage-tv, .fan-slot { animation: none !important; }
-  .hstage-tilt { transform: none !important; transition: none; }
   .hbento.reveal-wait > .hcell { opacity: 1; transform: none; }
 }
 
 /* ==== end Home page sections ==== */
+
+/* ---------- Home hero (2026-12-10) ----------
+
+   Main's hero (the words, the figures and the download box on the start side) with five devices
+   from one drawn family on the end side, around real screenshots. The devices never move on their
+   own, only a few pixels with the scroll (the scroll-linked block below). Flat, in the app's scheme: no mesh, no glow, no shadow. */
+
+/* The device family in the scheme's own roles: an inverse-surface slab with a light rim, keys and
+   base a tone away from it. */
+.hdev-stage {
+  --hd-shell: #2b3134;
+  --hd-rim: rgba(255, 255, 255, 0.12);
+  --hd-key: #40484c;
+  --hd-base: #d6dbdf;
+  --hd-base-edge: #c0c8cd;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) .hdev-stage {
+    --hd-shell: #33373a;
+    --hd-rim: rgba(255, 255, 255, 0.2);
+    --hd-key: #40484c;
+    --hd-base: #2d3134;
+    --hd-base-edge: #23272a;
+  }
+}
+:root[data-theme="dark"] .hdev-stage {
+  --hd-shell: #33373a;
+  --hd-rim: rgba(255, 255, 255, 0.2);
+  --hd-key: #40484c;
+  --hd-base: #2d3134;
+  --hd-base-edge: #23272a;
+}
+
+
+/* The stage, in main's arrangement: one box with a fixed shape, so nothing inside it can move the
+   page while pictures load. The television sits at the back, centred; the phones stand on the
+   stage's floor in front of it, each turned about its own foot, the middle one in front.
+   Percentages are of the stage's width, so the picture keeps its proportions from a 320 px phone
+   to a 1440 px screen. */
+.hero-visual { position: relative; min-width: 0; }
+.hdev-stage {
+  position: relative;
+  width: 100%;
+  max-width: 640px;
+  margin: 0 auto;
+  aspect-ratio: 100 / 84;
+}
+.hdev { position: absolute; }
+.hdev-tv { top: 0; inset-inline-start: 8%; width: 84%; }
+.fan-slot { bottom: 0; width: 24%; transform-origin: 50% 100%; }
+.fan-l { inset-inline-start: 24.5%; rotate: -9deg; scale: 0.9; z-index: 1; }
+.fan-r { inset-inline-start: 51.5%; rotate: 9deg; scale: 0.9; z-index: 1; }
+.fan-c { inset-inline-start: 38%; z-index: 2; }
+[dir="rtl"] .fan-l { rotate: 9deg; }
+[dir="rtl"] .fan-r { rotate: -9deg; }
+
+/* Depth: with the scroll each device settles a few pixels at its own rate (--z, 1 to 5), the outer
+   phones the other way, so the stack separates a little as the page moves (the scroll-linked block
+   below) and comes back to this arrangement. */
+.fan-l, .fan-r { --dir: -1; }
+
+/* The frame family. Every size is a share of the device's own width, so one rule draws it from a
+   90 px phone to a 400 px television: the slab, a 1 px rim inside it, the one shadow, the screen
+   inset by the bezel with its corner the slab's corner less the bezel. No marks, no logos. */
+.hd { position: relative; }
+.hd-phone, .hd-tablet, .hd-panel, .hd-lid {
+  background: var(--hd-shell);
+  box-shadow: inset 0 0 0 1px var(--hd-rim);
+}
+.hd-screen { position: relative; overflow: hidden; background: var(--screen-fill); }
+.hd-screen > picture, .hd-screen img { display: block; width: 100%; height: 100%; }
+.hd-screen img { object-fit: cover; object-position: 50% 0; border-radius: inherit; }
+
+/* A phone: radius 15 per cent of its width, a 3.2 per cent bezel, a round punch hole, and the
+   power key and volume rocker on one side as a single drawn strip. */
+.hd-phone { padding: 3.2%; border-radius: 15% / 7%; }
+.hd-phone .hd-screen { aspect-ratio: 1080 / 2400; border-radius: 12.6% / 5.7%; }
+.hd-phone .hd-screen::after {
+  content: "";
+  position: absolute;
+  top: 1.4%;
+  left: 50%;
+  width: 6%;
+  aspect-ratio: 1;
+  border-radius: 50%;
+  background: #0c0e10;
+  transform: translateX(-50%);
+}
+.hd-phone::before {
+  content: "";
+  position: absolute;
+  right: -1.8%;
+  top: 19%;
+  width: 1.8%;
+  height: 24%;
+  border-radius: 0 3px 3px 0;
+  background: linear-gradient(var(--hd-key) 0 30%, transparent 30% 42%, var(--hd-key) 42% 100%);
+}
+/* The taller phone of the pair: rounder corners, an even bezel, a pill cut-out instead of the
+   hole, and its keys on the other side. Same slab, same rim, no marks. */
+.hd-phone-tall { padding: 3.8%; border-radius: 19% / 8.8%; }
+.hd-phone-tall .hd-screen { border-radius: 16% / 7.2%; }
+.hd-phone-tall .hd-screen::after { width: 30%; aspect-ratio: 3.4; border-radius: var(--shape-full); top: 1.6%; }
+.hd-phone-tall::before {
+  right: auto;
+  left: -1.8%;
+  top: 17%;
+  height: 26%;
+  border-radius: 3px 0 0 3px;
+  background: linear-gradient(var(--hd-key) 0 14%, transparent 14% 28%, var(--hd-key) 28% 62%, transparent 62% 70%, var(--hd-key) 70% 100%);
+}
+
+/* A tablet on its side: the same slab with a 3.4 per cent bezel and a camera dot on the long edge. */
+.hd-tablet { padding: 3.4%; border-radius: 6% / 9.2%; }
+.hd-tablet .hd-screen { aspect-ratio: 16 / 10; border-radius: 2.8% / 4.5%; }
+.hd-tablet::after {
+  content: "";
+  position: absolute;
+  top: 2%;
+  left: 50%;
+  width: 1.3%;
+  aspect-ratio: 1;
+  border-radius: 50%;
+  background: #0c0e10;
+  box-shadow: 0 0 0 1px var(--hd-rim);
+  transform: translateX(-50%);
+}
+
+/* A laptop: a lid with a thin bezel and a deeper chin, a camera dot, and a slim base a little wider
+   than the lid with the opening notch at its front edge. */
+.hd-lid { position: relative; padding: 2.6% 2.6% 3.6%; border-radius: 3.4% 3.4% 1% 1% / 5.2% 5.2% 1.6% 1.6%; }
+.hd-lid .hd-screen { aspect-ratio: 16 / 10; border-radius: 1.2% / 1.9%; }
+.hd-lid::after {
+  content: "";
+  position: absolute;
+  top: 0.9%;
+  left: 50%;
+  width: 0.9%;
+  aspect-ratio: 1;
+  border-radius: 50%;
+  background: #0c0e10;
+  box-shadow: 0 0 0 1px var(--hd-rim);
+  transform: translateX(-50%);
+}
+.hd-base {
+  position: relative;
+  width: 112%;
+  margin-inline-start: -6%;
+  aspect-ratio: 100 / 3;
+  border-radius: 0 0 50% 50% / 0 0 100% 100%;
+  background: linear-gradient(var(--hd-base) 0 45%, var(--hd-base-edge));
+}
+.hd-base::before {
+  content: "";
+  position: absolute;
+  top: 0;
+  left: 50%;
+  width: 14%;
+  height: 40%;
+  border-radius: 0 0 6px 6px;
+  background: var(--hd-base-edge);
+  transform: translateX(-50%);
+}
+
+/* A television: a 1.4 per cent bezel, barely rounded, on a slim centre pedestal. */
+.hd-panel { padding: 1.4%; border-radius: 1.4% / 2.5%; }
+.hd-panel .hd-screen { aspect-ratio: 16 / 9; border-radius: 0.6% / 1.1%; }
+.hd-stand {
+  width: 26%;
+  margin: 0 auto;
+  aspect-ratio: 100 / 14;
+  background: var(--hd-shell);
+  clip-path: polygon(44% 0, 56% 0, 56% 64%, 100% 76%, 100% 100%, 0 100%, 0 76%, 44% 64%);
+}
+
+/* On a phone the television takes the full width and the phones are a larger share of a smaller
+   stage, leaning less. Each outer phone tucks about a third of its width behind the middle one. */
+@media (max-width: 699px) {
+  .hdev-stage { aspect-ratio: 100 / 106; max-width: 460px; }
+  .hdev-tv { inset-inline-start: 0; width: 100%; }
+  .fan-slot { width: 30%; }
+  .fan-l { inset-inline-start: 14%; rotate: -7deg; scale: 0.88; }
+  .fan-r { inset-inline-start: 56%; rotate: 7deg; scale: 0.88; }
+  .fan-c { inset-inline-start: 35%; }
+  [dir="rtl"] .fan-l { rotate: 7deg; }
+  [dir="rtl"] .fan-r { rotate: -7deg; }
+}
+
+/* The bento below the hero (Bento.astro) as an M3 bento: the tiles keep their spans and their
+   words, and take tonal surfaces in turn (the player in the primary tone, the show's page in the
+   tertiary, the search in the secondary, the other two on the plain container), so the grid reads
+   as one set of panels rather than five equal cards. The lead tile's title steps up to title-l. */
+.hcell-stream { background: color-mix(in srgb, var(--primary-container) 50%, var(--surface-container-low)); }
+.hcell-series { background: color-mix(in srgb, var(--tertiary-container) 50%, var(--surface-container-low)); }
+.hcell-search { background: color-mix(in srgb, var(--secondary-container) 50%, var(--surface-container-low)); }
+.hcell-files, .hcell-resume { background: var(--surface-container); }
+/* The star band that stood between the bento and the privacy section is gone (one ask per page),
+   so the two bands meet across one band's gap, not two. */
+.hbento-band + .trust { padding-top: 0; }
+.hcell-pic img { border-radius: var(--shape-li); }
+@media (min-width: 700px) {
+  .hcell { padding: 20px; }
+  .hcell-stream .hcell-text h3 { font-size: 1.375rem; line-height: 1.28; }
+}
+
 
 /* ==== Header pages: features, install, faq, download (2026-10-20 revamp) ==== */
 
 /* ---------- Header: menu icons, the GitHub row, the hover pill ----------
 
    The icons and the GitHub row belong to the phone's menu card; on a wide bar the links stay
-   words. Over 1080 px app.js adds a pill behind the links that slides to the one under the
-   pointer (.nav-pill), so moving along the bar reads as one control. */
+   words. The hover pill that slides along the bar is the shared Glide highlight (data-glide on
+   the nav, next block). */
 .nav-links .nav-ico { display: none; }
 .nav-links a.nav-gh { display: none; }
 .nav-gh-count { display: inline-flex; align-items: center; gap: 4px; }
 .nav-gh-count svg { width: 13px; height: 13px; color: var(--primary); }
-.nav-pill { display: none; }
 
 /* Once the bar lifts into its card the mark grows a little (32 to 38 px), so it holds its own
    beside the 46 px round buttons; the card keeps its height. */
@@ -4497,24 +4444,6 @@ body:has(.hstage) .bg-blob { animation: none; }
   .header-inner { display: grid; grid-template-columns: minmax(max-content, 1fr) auto minmax(max-content, 1fr); }
   .header-inner > .nav-links { margin: 0; }
   .header-inner > .nav { justify-self: end; }
-  .nav-links { position: relative; }
-  .nav-links > a, .nav-links > .nav-more { position: relative; z-index: 1; }
-  .nav-pill {
-    display: block;
-    position: absolute;
-    left: 0;
-    top: 0;
-    z-index: 0;
-    border-radius: var(--shape-full);
-    background: var(--surface-container);
-    opacity: 0;
-    pointer-events: none;
-    transition: transform 0.32s var(--ease-emphasised), width 0.32s var(--ease-emphasised), opacity 0.2s var(--ease-standard);
-  }
-  .nav-pill.is-on { opacity: 1; }
-  .nav-links.has-pill > a:hover { background: transparent; }
-  .nav-links.has-pill > .nav-more > summary:hover, .nav-links.has-pill > .nav-more:not([open]) > summary:hover { background: transparent; }
-  .nav-links.has-pill > a[aria-current="page"] { background: var(--surface-container); }
 }
 
 @media (max-width: 1080px) {
@@ -4550,6 +4479,118 @@ body:has(.hstage) .bg-blob { animation: none; }
     font-size: 0.86rem;
     font-weight: 600;
     font-variant-numeric: tabular-nums;
+  }
+}
+
+/* ---------- Glide: one sliding highlight per group (2026-12-10) ----------
+
+   A group of links or buttons marked data-glide (the header's links, its More card, the language
+   menu, the download tabs, the install tiles, the jump chips, the FAQ topics, an article's
+   contents, the footer's columns) has one highlight that slides from item to item under the mouse
+   and with keyboard or remote focus (app.js, "Glide"), instead of each item fading its own fill in.
+   It is the M3 hover state layer, 8 per cent on-surface laid over the item, so a selected item
+   keeps its own colour under it and the focus ring, drawn outside the item, stays in view. It
+   moves on the default spatial spring, appears in place rather than flying in, and fades out when
+   the pointer leaves the group. A finger draws none; under reduced motion the global block makes
+   it jump; without script the items keep their own hover. Only the highlight's own box is laid out
+   while it moves (contain: strict), so a move never reflows the group. */
+:where([data-glide]) { position: relative; }
+.glide-ind {
+  position: absolute;
+  left: 0;
+  top: 0;
+  z-index: 1;
+  width: 0;
+  height: 0;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  border-radius: var(--glide-r, var(--shape-full));
+  background: color-mix(in srgb, var(--on-surface) 8%, transparent);
+  opacity: 0;
+  pointer-events: none;
+  contain: strict;
+  transition:
+    transform var(--spring-default-dur) var(--spring-default),
+    width var(--spring-default-dur) var(--spring-default),
+    height var(--spring-default-dur) var(--spring-default),
+    border-radius var(--spring-fast-dur) var(--spring-fast),
+    opacity var(--dur-200) var(--ease-standard);
+}
+.glide-ind.is-on { opacity: 1; }
+.glide-ind.is-snap { transition-property: opacity; }
+.glide-ind.is-press[data-pill="true"] { border-radius: var(--shape-m); }
+@media (forced-colors: active) { .glide-ind { display: none; } }
+
+/* While the highlight runs, an item's own hover fill stays as it rests (its text colour still
+   answers), so only one thing moves. Selected items keep their selected look. */
+.nav-links.glide-live > a:not([aria-current]):not(.nav-dl):hover,
+.nav-links.glide-live > .nav-more:not([open]) > summary:hover,
+.nav-more-panel.glide-live > a:not([aria-current]):hover,
+.lang-picker-menu.glide-live a:not([aria-current]):hover { background: transparent; }
+.platform-jump.glide-live a:hover { background: var(--surface-container-low); border-color: var(--outline-variant); }
+.dl-tabs.glide-live a:hover { border-color: var(--outline-variant); }
+.install-pick-row.glide-live a:not(.is-yours):hover { background: var(--surface-container-low); border-color: var(--outline-variant); }
+.install-pick-row.glide-live a:hover { transform: none; }
+.hub-jump.glide-live a:hover { background: var(--secondary-container); }
+.faq-topics.glide-live a:hover { background: transparent; }
+@media (max-width: 959px) { .faq-topics.glide-live a:hover { background: var(--surface-container-lowest); } }
+/* An article's contents: the highlight hugs the rail on its start edge. */
+.toc ol > .glide-ind { border-radius: 0; border-start-end-radius: var(--shape-s); border-end-end-radius: var(--shape-s); }
+/* Footer links are bare words: a little room around each for the highlight, cancelled by a
+   negative margin so the columns do not move. */
+.footer-cols ul.glide-live a, .footer-policy.glide-live a { padding: 3px 8px; margin-inline: -8px; border-radius: var(--shape-s); }
+
+/* Press: a pill's corners pull in to the medium shape and spring back on the fast spatial spring,
+   the buttons' own morph (Buttons block); tabs and tiles go from 16 to 12. Nothing scales. */
+.nav-links > a, .nav-more > summary {
+  transition: background-color var(--dur-200) var(--ease-standard), color var(--dur-200) var(--ease-standard), border-radius var(--spring-fast-dur) var(--spring-fast);
+}
+.nav .nav-icon, .nav .theme-toggle, .nav .menu-btn, .lang-picker-btn {
+  transition: background-color var(--dur-200) var(--ease-standard), color var(--dur-200) var(--ease-standard), border-radius var(--spring-fast-dur) var(--spring-fast);
+}
+.platform-jump a, .faq-topics a {
+  transition: background-color var(--dur-200) var(--ease-standard), border-color var(--dur-200) var(--ease-standard), color var(--dur-200) var(--ease-standard), border-radius var(--spring-fast-dur) var(--spring-fast);
+}
+.dl-tabs a, .install-pick-row a {
+  transition: background-color var(--dur-200) var(--ease-standard), border-color var(--dur-200) var(--ease-standard), transform var(--dur-200) var(--ease-standard), border-radius var(--spring-fast-dur) var(--spring-fast);
+}
+.nav-links > a:active, .nav-more > summary:active,
+.nav .nav-icon:active, .nav .theme-toggle:active, .nav .menu-btn:active, .lang-picker-btn:active,
+.platform-jump a:active, .faq-topics a:active, .dl-tabs a:active, .install-pick-row a:active { border-radius: var(--shape-m); }
+
+/* Menus: M3 menu motion. The language menu, and the More card on a wide bar, open from the corner
+   under their button (a scale from 0.9 and a fade on the emphasized decelerate curve, the rows
+   following 20 ms apart) and close faster on the accelerate curve. ::details-content keeps a
+   closing menu drawn for those 150 ms; a browser without it closes at once. A tonal surface with
+   a 1 px outline, no shadow. */
+@keyframes menu-scale-in { from { opacity: 0; transform: scale(0.9); } }
+.site-header .lang-picker-menu { border: 1px solid var(--outline-variant); box-shadow: none; }
+.lang-picker::details-content { transition: content-visibility var(--dur-150) allow-discrete; }
+.lang-picker-menu {
+  transform-origin: top right;
+  transition: opacity var(--dur-150) var(--ease-accel), transform var(--dur-150) var(--ease-accel);
+}
+[dir="rtl"] .lang-picker-menu { transform-origin: top left; }
+.lang-picker:not([open]) .lang-picker-menu { opacity: 0; transform: scale(0.95); }
+.lang-picker[open] .lang-picker-menu { animation: menu-scale-in var(--dur-300) var(--ease-decel); }
+.lang-picker[open] .lang-picker-menu > li:not(.glide-ind) {
+  animation: menu-row var(--dur-200) var(--ease-decel) both;
+  animation-delay: calc(min(var(--i, 0), 8) * 20ms);
+}
+@media (min-width: 1081px) {
+  .site-header .nav-more-panel { border: 1px solid var(--outline-variant); box-shadow: none; }
+  .nav-more::details-content { transition: content-visibility var(--dur-150) allow-discrete; }
+  .nav-more-panel {
+    transform-origin: top right;
+    transition: opacity var(--dur-150) var(--ease-accel), transform var(--dur-150) var(--ease-accel);
+  }
+  [dir="rtl"] .nav-more-panel { transform-origin: top left; }
+  .nav-more:not([open]) .nav-more-panel { opacity: 0; transform: scale(0.95); }
+  .nav-more[open] .nav-more-panel { animation: menu-scale-in var(--dur-300) var(--ease-decel); }
+  .nav-more[open] .nav-more-panel > a {
+    animation: menu-row var(--dur-200) var(--ease-decel) both;
+    animation-delay: calc(var(--i, 0) * 20ms);
   }
 }
 
@@ -5050,7 +5091,7 @@ html.dl-tabs-live[data-dl-tab] .platforms > .platform { animation: dl-tab-in 0.2
   bottom: calc(8px - 16px - var(--pad));
   width: 2px;
   border-radius: 2px;
-  background: linear-gradient(var(--primary), color-mix(in srgb, var(--primary) 25%, transparent));
+  background: color-mix(in srgb, var(--primary) 40%, transparent);
   transform-origin: top;
 }
 [dir="rtl"] .steps-rail > li:not(:last-child)::after { left: auto; right: calc(var(--pad) + 23px); }
@@ -5160,7 +5201,6 @@ html.dl-tabs-live[data-dl-tab] .platforms > .platform { animation: dl-tab-in 0.2
 .faq-item > summary { min-height: 52px; }
 
 @media (prefers-reduced-motion: reduce) {
-  .nav-pill { transition: opacity 0.2s linear; }
   .bento-tile, .feat, .install-pick-row a { transition: none; }
   .bento-tile:hover, .install-pick-row a:hover { transform: none; }
   .tour-shot.reveal-wait .tour-marks span { opacity: 1; animation: none; }
@@ -5453,7 +5493,6 @@ html.dl-tabs-live[data-dl-tab] .platforms > .platform { animation: dl-tab-in 0.2
   .sup-slim-art.clay-cut { width: 56px; height: 56px; }
 }
 /* Someone who supported or asked not to be asked: the floating card stays away too. */
-.sup-quiet .bmc-float { display: none !important; }
 
 @media (prefers-reduced-motion: reduce) {
   .sup-dialog[open], .sup-dialog[open]::backdrop { animation: none; }
@@ -5510,3 +5549,475 @@ html.dl-tabs-live[data-dl-tab] .platforms > .platform { animation: dl-tab-in 0.2
 .mock-btn.mock-target { background: var(--primary); color: var(--on-primary); border-color: var(--primary); }
 .warn-cmd { overflow-x: auto; }
 .steps-rail + .two-col, .steps-rail + .panel { margin-top: 32px; }
+
+/* ===========================================================================
+   Refresh, 2026-12-10: Material 3 Expressive in the app's own colours.
+
+   Read design/guides-2026-12-10/STYLE.md first: the references (m3.material.io, pixelos.net and
+   six more), the values taken from them and what we do not do. This layer comes last on purpose:
+   it restyles the shared parts (type, bands, buttons, cards, header, footer, focus) through the
+   tokens at the top, so every page changes together and no page forks its own copy.
+   =========================================================================== */
+
+/* ---------- Type: Google Sans Flex on the M3 scale ---------- */
+
+body { font-size: 16px; line-height: 1.6; font-optical-sizing: auto; }
+h1, h2, h3 { text-wrap: balance; }
+h1 { font-size: clamp(2.75rem, 7vw, 5.5rem); font-weight: 560; line-height: 1.04; letter-spacing: -0.025em; }
+h2 { font-size: clamp(1.75rem, 3.4vw, 2.8rem); font-weight: 520; line-height: 1.15; letter-spacing: -0.015em; }
+h3 { font-size: 1.375rem; font-weight: 520; line-height: 1.28; letter-spacing: 0; }
+p, li { text-wrap: pretty; }
+.page-head h1 { font-size: clamp(2.25rem, 5vw, 3.55rem); font-weight: 540; line-height: 1.1; letter-spacing: -0.02em; }
+.page-lede { font-size: clamp(1.125rem, 1.6vw, 1.375rem); line-height: 1.5; }
+.section-sub { font-size: 1.125rem; line-height: 1.55; }
+/* The label style keeps its job and drops the shouting: sentence case, as M3's labels. */
+.release-label, .badge, .previous h3, .alt-head, .shot figcaption b, .action-kind, .eyebrow {
+  text-transform: none;
+  letter-spacing: 0.01em;
+  font-weight: 560;
+}
+summary { text-transform: none; letter-spacing: 0; }
+
+/* ---------- Focus: always drawn outside, never under motion ---------- */
+
+:focus-visible {
+  outline: 3px solid var(--primary);
+  outline-offset: 2px;
+  border-radius: inherit;
+}
+.btn:focus-visible, .nav-cta:focus-visible, .nav-links > a:focus-visible, .nav-more > summary:focus-visible,
+.hub-jump a:focus-visible, .lang-picker-menu a:focus-visible { border-radius: var(--shape-full); }
+
+/* ---------- Bands: inset tonal panels instead of waves ---------- */
+
+.wave { display: none; }
+.band { padding: clamp(64px, 8vw, 120px) 0; }
+.band-tonal {
+  margin-inline: clamp(8px, 1.2vw, 16px);
+  border-radius: clamp(32px, 4vw, 48px);
+  background: var(--surface-container-low);
+}
+.band-tonal + .band-tonal { margin-top: clamp(8px, 1.2vw, 16px); }
+/* An inset panel keeps its words on the page's one start edge (the logo's x): its container gives
+   back the panel's own inset, at every width (user, 2026-12-10, one content grid). */
+.band-tonal > .wrap, .site-footer > .wrap {
+  max-width: calc(var(--wrap) - 2 * clamp(8px, 1.2vw, 16px));
+  padding-inline: calc(var(--gutter) - clamp(8px, 1.2vw, 16px));
+}
+.band-ask { padding-block: clamp(32px, 4vw, 56px); }
+.band-ask .sup-slim { margin: 0; }
+.ask-talk { display: flex; flex-wrap: wrap; gap: 8px 20px; margin: 16px 0 0; }
+.ask-talk a { display: inline-flex; align-items: center; gap: 6px; color: var(--on-surface-variant); }
+.ask-talk svg { width: 18px; height: 18px; }
+
+/* ---------- Buttons: M3 pills with the Expressive shape morph ---------- */
+
+.btn {
+  min-height: 48px;
+  padding: 12px 24px;
+  font-size: 0.9375rem;
+  font-weight: 560;
+  letter-spacing: 0.005em;
+  transition:
+    background-color var(--dur-200) var(--ease-standard),
+    color var(--dur-200) var(--ease-standard),
+    border-color var(--dur-200) var(--ease-standard),
+    border-radius var(--spring-fast-dur) var(--spring-fast);
+}
+.btn-filled:hover { background: color-mix(in srgb, var(--primary) 90%, var(--on-primary)); }
+.btn-outline { background: transparent; border-color: var(--outline); color: var(--primary); }
+.btn-outline:hover { background: color-mix(in srgb, var(--primary) 8%, transparent); border-color: var(--outline); color: var(--primary); }
+.band-tonal .btn-outline { background: transparent; }
+.btn-tonal { background: var(--secondary-container); color: var(--on-secondary-container); }
+.btn-tonal:hover { background: color-mix(in srgb, var(--secondary-container) 90%, var(--on-secondary-container)); color: var(--on-secondary-container); }
+/* Press: the pill's corners pull in to the medium shape and spring back on release, as
+   Material 3 Expressive buttons do. Nothing scales, so the layout and the label stay put. */
+.btn:active, .nav-cta:active { border-radius: var(--shape-m); opacity: 1; transition-duration: var(--dur-150), var(--dur-150), var(--dur-150), var(--dur-150); }
+
+/* ---------- Cards: M3 filled cards with a state layer ---------- */
+
+.card {
+  position: relative;
+  isolation: isolate;
+  border: 0;
+  border-radius: var(--shape-xl);
+  background: var(--surface-container);
+  transition:
+    transform var(--spring-default-dur) var(--spring-default),
+    border-radius var(--spring-default-dur) var(--spring-default),
+    background-color var(--dur-200) var(--ease-standard);
+}
+.band-tonal .card { background: var(--surface-container-lowest); }
+:root[data-theme="dark"] .band-tonal .card { background: var(--surface-container-high); }
+@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) .band-tonal .card { background: var(--surface-container-high); } }
+a.card::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  border-radius: inherit;
+  background: var(--on-surface);
+  opacity: 0;
+  transition: opacity var(--dur-200) var(--ease-standard);
+}
+a.card:hover::after { opacity: 0.06; }
+a.card:active::after { opacity: 0.1; }
+a.card:hover { border-color: transparent; }
+@media (hover: hover) and (pointer: fine) {
+  a.card:hover { transform: translate3d(0, -3px, 0); border-radius: var(--shape-xli); }
+  a.card:hover .card-go svg { transform: translate3d(4px, 0, 0); }
+  [dir="rtl"] a.card:hover .card-go svg { transform: translate3d(-4px, 0, 0) scaleX(-1); }
+}
+a.card:active { opacity: 1; }
+.card h3 { font-size: 1.25rem; font-weight: 540; letter-spacing: -0.005em; }
+.card p { font-size: 0.9688rem; line-height: 1.55; }
+.card-go { font-weight: 560; }
+.card-icon { border-radius: var(--shape-l); }
+
+/* A card led by its clay picture: a tonal stage the picture floats on, with a little parallax on
+   hover (the picture rises more than the card). */
+.card-art { padding: 8px 8px clamp(20px, 2.4vw, 26px); gap: 10px; }
+.card-art > :not(.card-stage) { margin-inline: clamp(12px, 1.6vw, 18px); }
+.card-stage {
+  display: grid;
+  place-items: center;
+  aspect-ratio: 16 / 10;
+  max-height: 232px;
+  width: 100%;
+  border-radius: calc(var(--shape-xl) - 8px);
+  background: var(--primary-container);
+  overflow: hidden;
+  margin-bottom: 8px;
+}
+.card-art:nth-child(3n + 2) .card-stage { background: var(--secondary-container); }
+.card-art:nth-child(3n + 3) .card-stage { background: var(--tertiary-container); }
+.card-stage .clay-cut { width: min(56%, 168px); height: auto; aspect-ratio: 1; }
+
+/* ---------- Header: a 64 px bar, tonal on scroll ---------- */
+
+.nav-links a, .nav-more > summary { font-weight: 520; }
+.nav-cta, .nav-dl { font-weight: 560; }
+
+/* ---------- Footer: one rounded panel ---------- */
+
+.site-footer {
+  margin: clamp(24px, 4vw, 48px) clamp(8px, 1.2vw, 16px) clamp(8px, 1.2vw, 16px);
+  border-radius: clamp(32px, 4vw, 48px);
+  background: var(--surface-container-low);
+  border-top: 0;
+}
+.footer-head { font-weight: 560; letter-spacing: 0.01em; text-transform: none; }
+.footer-cols { gap: clamp(20px, 3vw, 40px); }
+
+/* ---------- Article pages (components/article) ---------- */
+
+.art-head { padding: clamp(24px, 4vw, 56px) 0 clamp(24px, 3vw, 40px); }
+.art-head-grid { display: grid; gap: 24px; align-items: center; }
+@media (min-width: 860px) { .art-head-grid { grid-template-columns: minmax(0, 1fr) auto; gap: 48px; } }
+.art-head h1 { font-size: clamp(2.25rem, 5vw, 3.55rem); font-weight: 540; line-height: 1.1; letter-spacing: -0.02em; margin: 0 0 18px; }
+.art-head h1 em { font-style: normal; color: var(--primary); }
+.art-head .page-lede { margin: 0; max-width: 60ch; }
+.art-head-art { display: none; }
+@media (min-width: 860px) {
+  .art-head-art {
+    display: grid;
+    place-items: center;
+    width: 300px;
+    aspect-ratio: 1;
+    border-radius: var(--shape-xxl);
+    background: var(--primary-container);
+  }
+}
+.art-meta { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 14px; margin-top: 18px; color: var(--on-surface-variant); font-size: 0.875rem; }
+.art-meta .page-updated { margin: 0; }
+.art-by::before { content: ""; display: inline-block; width: 4px; height: 4px; margin-inline-end: 14px; vertical-align: middle; border-radius: 50%; background: currentColor; opacity: 0.5; }
+@media (max-width: 479px) { .art-meta { flex-direction: column; align-items: flex-start; } .art-by::before { display: none; } }
+
+/* One column under 1100 px, held to the viewport: a wide table scrolls in its own box instead of
+   widening the column (an auto track grows to the table's min-width). */
+.art-layout { display: grid; grid-template-columns: minmax(0, 1fr); gap: 32px; padding-bottom: clamp(48px, 6vw, 96px); }
+@media (min-width: 1100px) {
+  .art-layout { grid-template-columns: 240px minmax(0, 1fr); gap: 64px; align-items: start; }
+  .toc { position: sticky; top: 96px; }
+}
+.toc { font-size: 0.9375rem; }
+.toc-head { margin: 0 0 10px; font-weight: 560; color: var(--on-surface); }
+.toc ol { list-style: none; margin: 0; padding: 0; display: grid; gap: 2px; border-inline-start: 2px solid var(--outline-variant); }
+.toc a {
+  position: relative;
+  display: block;
+  padding: 6px 14px;
+  margin-inline-start: -2px;
+  border-inline-start: 2px solid transparent;
+  color: var(--on-surface-variant);
+  transition: color var(--dur-200) var(--ease-standard), border-color var(--dur-200) var(--ease-standard);
+}
+.toc a:hover { color: var(--on-surface); text-decoration: none; }
+.toc a[aria-current="true"] { color: var(--primary); border-inline-start-color: var(--primary); font-weight: 560; }
+@media (max-width: 1099px) {
+  .toc { padding: 20px 24px; border-radius: var(--shape-xl); background: var(--surface-container-low); }
+}
+
+.art-body { max-width: 72ch; font-size: 1.0625rem; line-height: 1.65; }
+.art-section { scroll-margin-top: 96px; }
+.art-section + .art-section { margin-top: clamp(40px, 5vw, 64px); }
+.art-section h2 { font-size: clamp(1.6rem, 2.6vw, 2.1rem); margin: 0 0 16px; }
+.art-section h3 { font-size: 1.1875rem; margin: 28px 0 8px; }
+.art-section ul, .art-section ol { padding-inline-start: 1.3em; margin: 0 0 1rem; }
+.art-section li + li { margin-top: 6px; }
+.art-section a:not(.btn):not(.symptom) { text-decoration: underline; text-decoration-thickness: 1px; text-underline-offset: 3px; }
+
+.art-note {
+  display: flex;
+  gap: 12px;
+  padding: 16px 20px;
+  border-radius: var(--shape-l);
+  background: var(--secondary-container);
+  color: var(--on-secondary-container);
+}
+.art-note svg { flex: none; width: 22px; height: 22px; margin-top: 2px; }
+
+.art-steps { list-style: none; padding: 0 !important; counter-reset: step; display: grid; gap: 12px; }
+.art-steps > li {
+  counter-increment: step;
+  position: relative;
+  margin: 0 !important;
+  padding: 20px 24px 20px 72px;
+  border-radius: var(--shape-li);
+  background: var(--surface-container-low);
+  scroll-margin-top: 96px;
+}
+.art-steps > li::before {
+  content: counter(step);
+  position: absolute;
+  inset-inline-start: 20px;
+  top: 18px;
+  display: grid;
+  place-items: center;
+  width: 36px;
+  height: 36px;
+  border-radius: var(--shape-m);
+  background: var(--primary-container);
+  color: var(--on-primary-container);
+  font-weight: 600;
+}
+[dir="rtl"] .art-steps > li { padding: 20px 72px 20px 24px; }
+.art-steps h3 { margin: 0 0 6px !important; font-size: 1.0625rem; }
+.art-steps p { margin: 0; color: var(--on-surface-variant); }
+
+.art-table {
+  overflow-x: auto;
+  margin: 8px 0 20px;
+  border-radius: var(--shape-l);
+  background: var(--surface-container-low);
+  overscroll-behavior-x: contain;
+}
+.art-table table { width: 100%; border-collapse: collapse; font-size: 0.9375rem; min-width: 520px; }
+.art-table caption { text-align: start; padding: 14px 16px 0; color: var(--on-surface-variant); font-size: 0.875rem; }
+.art-table th, .art-table td { padding: 12px 16px; text-align: start; vertical-align: top; border-bottom: 1px solid var(--outline-variant); }
+.art-table thead th { font-weight: 560; color: var(--on-surface); background: var(--surface-container); }
+.art-table tbody th { font-weight: 560; position: sticky; inset-inline-start: 0; background: var(--surface-container-low); }
+.art-table tr:last-child > * { border-bottom: 0; }
+
+.art-symptoms { list-style: none; padding: 0 !important; display: grid; gap: 10px; }
+.art-symptoms > li { margin: 0 !important; }
+.symptom {
+  position: relative;
+  isolation: isolate;
+  display: grid;
+  gap: 4px 16px;
+  padding: 18px 22px;
+  border-radius: var(--shape-li);
+  background: var(--surface-container-low);
+  color: var(--on-surface);
+  transition: border-radius var(--spring-default-dur) var(--spring-default);
+}
+@media (min-width: 700px) { .symptom { grid-template-columns: minmax(0, 1.1fr) minmax(0, 1.4fr) auto; align-items: center; } }
+.symptom::after { content: ""; position: absolute; inset: 0; z-index: -1; border-radius: inherit; background: var(--on-surface); opacity: 0; transition: opacity var(--dur-200) var(--ease-standard); }
+.symptom:hover { text-decoration: none; color: var(--on-surface); border-radius: var(--shape-xl); }
+.symptom:hover::after { opacity: 0.06; }
+.symptom-see { font-weight: 560; }
+.symptom-why { color: var(--on-surface-variant); font-size: 0.9375rem; }
+.symptom-fix { display: inline-flex; align-items: center; gap: 6px; color: var(--primary); font-weight: 560; font-size: 0.9375rem; }
+
+.cta-card {
+  display: grid;
+  gap: 16px 24px;
+  align-items: center;
+  margin: clamp(40px, 5vw, 56px) 0 0;
+  padding: 24px;
+  border-radius: var(--shape-xl);
+  background: var(--primary-container);
+  color: var(--on-primary-container);
+}
+@media (min-width: 700px) { .cta-card { grid-template-columns: auto minmax(0, 1fr) auto; padding: 24px 28px; } }
+.cta-card .cta-art { width: 88px; height: 88px; }
+.cta-title { margin: 0 0 4px; font-size: 1.25rem; font-weight: 560; }
+.cta-body { margin: 0; font-size: 0.9688rem; }
+.cta-card .btn { justify-self: start; }
+
+/* ---------- Accordion: the answer's height animates where the browser can ---------- */
+
+@supports (interpolate-size: allow-keywords) {
+  :root { interpolate-size: allow-keywords; }
+  .faq-item::details-content {
+    height: 0;
+    overflow: clip;
+    transition: height var(--dur-300) var(--ease-standard), content-visibility var(--dur-300) allow-discrete;
+  }
+  .faq-item[open]::details-content { height: auto; }
+  .faq-body { display: block; }
+  .faq-body > p { opacity: 1; padding-bottom: 24px; }
+}
+
+/* ---------- Motion: pictures move with the scroll, never on their own (2026-12-10) ----------
+
+   A clay picture (or any .sfx box) sits a little low and soft as it enters, rises past its place
+   and leaves a little high; each hero device drifts at its own depth (--z, the tablet the other
+   way). Tied to the scroll position, so scrolling back runs it backwards and a still page is a
+   still picture. Where the browser has view timelines it runs on the compositor; elsewhere app.js
+   writes --sfx-p (0 entering, 1 leaving) once a frame while the box is on screen. */
+.clay-cut img, .sfx, .trust-shot .device { --sfx-y: 18px; }
+@media (prefers-reduced-motion: no-preference) {
+  @supports (animation-timeline: view()) {
+    .clay-cut img, .sfx, .trust-shot .device { animation: sfx-rise linear both; animation-timeline: view(); }
+    .hdev-depth { animation: sfx-depth linear both; animation-timeline: view(); }
+  }
+  @supports not (animation-timeline: view()) {
+    .clay-cut img, .sfx, .trust-shot .device { transform: translate3d(0, calc((1 - 2 * var(--sfx-p, 0.5)) * var(--sfx-y)), 0); }
+    .hdev-depth { transform: translate3d(0, calc((1 - 2 * var(--sfx-p, 0.5)) * var(--z, 0) * var(--dir, 1) * 3px), 0); }
+  }
+}
+@keyframes sfx-rise {
+  0% { transform: translate3d(0, var(--sfx-y), 0) scale(0.96); opacity: 0.5; }
+  35% { opacity: 1; }
+  100% { transform: translate3d(0, calc(var(--sfx-y) * -1), 0) scale(1); opacity: 1; }
+}
+@keyframes sfx-depth {
+  from { transform: translate3d(0, calc(var(--z, 0) * var(--dir, 1) * 3px), 0); }
+  to { transform: translate3d(0, calc(var(--z, 0) * var(--dir, 1) * -3px), 0); }
+}
+
+/* ---------- Motion: scroll reveals on the compositor ----------
+
+   Where the browser runs scroll-driven animations, a revealed block rises on its own view timeline
+   (no script, nothing on the main thread); elsewhere app.js's IntersectionObserver does it as
+   before. Opacity starts at 0.01, not 0, so a block is never counted as absent. */
+@supports (animation-timeline: view()) {
+  @media (prefers-reduced-motion: no-preference) {
+    [data-reveal].reveal-wait, [data-reveal].reveal-wait.is-in { opacity: 1; transform: none; transition: none; }
+    [data-reveal] {
+      animation: reveal-rise linear both;
+      animation-timeline: view();
+      animation-range: entry 0% entry 60%;
+    }
+  }
+}
+@keyframes reveal-rise {
+  from { opacity: 0.01; transform: translate3d(0, 24px, 0); }
+  to { opacity: 1; transform: none; }
+}
+
+/* ---------- Page to page: cross-document view transitions ---------- */
+
+@view-transition { navigation: auto; }
+::view-transition-old(root) { animation: vt-out var(--dur-200) var(--ease-accel) both; }
+::view-transition-new(root) { animation: vt-in var(--dur-300) var(--ease-decel) both; }
+::view-transition-group(*) { animation-duration: var(--spring-default-dur); animation-timing-function: var(--spring-default); }
+@keyframes vt-out { to { opacity: 0; } }
+@keyframes vt-in { from { opacity: 0; transform: translate3d(0, 12px, 0); } }
+@media (prefers-reduced-motion: reduce) {
+  @view-transition { navigation: none; }
+  [data-reveal] { animation: none !important; }
+  .btn, .card, .symptom { transition: none !important; }
+}
+
+/* ---------- The guides hub (pages/[...lang]/guides) ---------- */
+
+@media (min-width: 1100px) { .card-grid-4 { grid-template-columns: repeat(4, minmax(0, 1fr)); } }
+.hub-jump { display: flex; flex-wrap: wrap; justify-content: center; gap: 8px; margin-top: clamp(22px, 3vw, 32px); }
+.hub-jump a {
+  display: inline-flex;
+  align-items: center;
+  min-height: 40px;
+  padding: 8px 18px;
+  border-radius: var(--shape-full);
+  background: var(--secondary-container);
+  color: var(--on-secondary-container);
+  font-weight: 560;
+  font-size: 0.9375rem;
+  transition: border-radius var(--spring-fast-dur) var(--spring-fast), background-color var(--dur-200) var(--ease-standard);
+}
+.hub-jump a:hover { text-decoration: none; background: color-mix(in srgb, var(--secondary-container) 88%, var(--on-secondary-container)); }
+.hub-jump a:active { border-radius: var(--shape-m); }
+.hub-sub { margin: clamp(32px, 4vw, 48px) 0 14px; font-size: 1.125rem; }
+.hub-trouble { margin: 0; }
+.band-tonal .symptom { background: var(--surface-container-lowest); }
+:root[data-theme="dark"] .band-tonal .symptom { background: var(--surface-container-high); }
+@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) .band-tonal .symptom { background: var(--surface-container-high); } }
+
+/* The rows of a symptom list share one set of columns (subgrid), so the causes and the fixes line
+   up down the list whatever each row's words. */
+@media (min-width: 700px) {
+  .art-symptoms { grid-template-columns: minmax(10rem, 0.9fr) minmax(0, 1.4fr) max-content; column-gap: 0; }
+  .art-symptoms > li { grid-column: 1 / -1; display: grid; grid-template-columns: subgrid; }
+  .art-symptoms .symptom { grid-column: 1 / -1; grid-template-columns: subgrid; column-gap: 24px; }
+  .symptom-fix { justify-self: end; }
+}
+
+/* The English footer: six topical columns (U3, 2026-12-10). */
+@media (min-width: 700px) { .footer-cols-6 { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
+@media (min-width: 1200px) { .footer-cols-6 { grid-template-columns: repeat(6, minmax(0, 1fr)); } }
+@media (min-width: 1200px) { .footer-top:has(.footer-cols-6) { grid-template-columns: minmax(0, 0.7fr) minmax(0, 3.6fr); } }
+
+/* ---------- Page review (2026-12-10) ----------
+
+   Fixes from the page-by-page review after the refresh (design/guides-2026-12-10/REVIEW.md).
+   Each rule restyles a shared part, so every page that uses it changes together. */
+
+/* Two plain bands in a row keep one band's gap between them, not two (STYLE.md: bands 96 to 128
+   apart on a desktop, 64 on a phone); so does the closing sponsor band after a plain one. A tonal
+   panel keeps its own padding. The home page spaces its own bands. */
+main:not(:has(.hero)) > .band:not(.band-tonal):not(.band-ask) + .band:not(.band-tonal) { padding-top: 0; }
+
+/* Menus: M3 menus are a tonal surface on the one shadow level, never a border plus a shadow. */
+.lang-picker-menu, .nav-more-panel { border: 1px solid var(--outline-variant); background: var(--surface-container); box-shadow: none; }
+
+/* Policy pages and the 404: the page h1 of the scale, not the hero's display size, and sections as
+   filled cards (tone, no outline). */
+.policy-wrap > h1, .notfound .policy-wrap > h1 { font-size: clamp(2.25rem, 5vw, 3.55rem); font-weight: 540; line-height: 1.1; letter-spacing: -0.02em; }
+.policy-wrap section { border: 0; }
+/* The eyebrow pill above those h1s: the small label of the scale (12/16), not 11.5 px. */
+.eyebrow:not(.notfound-code) { font-size: 0.75rem; line-height: 1rem; }
+/* The policy text colour (.policy-wrap p) is not the pill's: on-surface-variant on the dark
+   secondary container is 4.49:1, its own on-secondary-container is over 7. */
+.policy-wrap .eyebrow { color: var(--on-secondary-container); }
+
+/* Labels in sentence case at the label size, as the refresh's label rule does for the rest. */
+.bento-tile figcaption b, .abi-list-label { text-transform: none; letter-spacing: 0.01em; font-size: 0.8125rem; font-weight: 560; }
+.alt-head { font-size: 0.875rem; line-height: 1.43; letter-spacing: 0.01em; }
+
+/* A panel's or a device card's heading is a title-l h3 (22/28 at 520), as every other h3 of the
+   scale. */
+.panel h3, .platform-title h3 { font-weight: 520; letter-spacing: 0; line-height: 1.28; }
+
+/* Article pages: the section after a call-to-action card keeps a section's gap, so its h2 does not
+   sit on the card. */
+.cta-card + .art-section { margin-top: clamp(40px, 5vw, 64px); }
+
+/* Chip rows that scroll sideways on a phone clip what is drawn outside them: room above and below
+   for the 3 px focus ring and its 2 px offset. */
+@media (max-width: 640px) { .platform-jump { padding-block: 6px 8px; } }
+@media (max-width: 959px) { .faq-topics { padding-block: 6px 8px; } }
+
+/* The sign-in picture inside a TV guide's step: the small TV on the step's own ground with its
+   caption under it as one sentence ("<b>label</b>: the rest"), not the showcase's two halves in an
+   outlined grey box (the old home page rule for .step-shot). */
+.step-shot { overflow: visible; border: 0; border-radius: 0; background: none; }
+.step-shot .shot, .dl-sign-in-shot .shot { grid-template-columns: minmax(0, 1fr); }
+.step-shot .shot > .device, .dl-sign-in-shot .shot > .device { justify-self: start; }
+.step-shot figcaption b, .dl-sign-in-shot figcaption b { display: inline; margin: 0; font-size: inherit; letter-spacing: 0; color: var(--on-surface); }
+
+/* Panels that used to float on a shadow are separated by a hairline (flat M3, 2026-12-10). */
+.bmc-dialog, .lang-picker-menu { border: 1px solid var(--outline-variant); }
+@media (max-width: 1080px) { .js .nav-links { border: 1px solid var(--outline-variant); } }

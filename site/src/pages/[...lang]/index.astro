@@ -5,7 +5,6 @@
 
 import { LATEST_VERSION } from '../../lib/app-ld';
 import Base from '../../layouts/Base.astro';
-import BgArt from '../../components/BgArt.astro';
 import Header from '../../components/Header.astro';
 import Footer from '../../components/Footer.astro';
 import ToTop from '../../components/ToTop.astro';
@@ -18,9 +17,7 @@ import Trust from '../../components/home/Trust.astro';
 import SetupSteps from '../../components/home/SetupSteps.astro';
 import FaqTeaser from '../../components/home/FaqTeaser.astro';
 import JsonLd from '../../components/JsonLd.astro';
-import StarBand from '../../components/StarBand.astro';
 import GiveBand from '../../components/GiveBand.astro';
-import SupportSlim from '../../components/support/SupportSlim.astro';
 import { langPaths } from '../../i18n/paths';
 import { format, text } from '../../i18n/t';
 import { DOWNLOADS, LANGUAGES, LATEST, PLATFORMS, compact } from '../../lib/stats';
@@ -34,6 +31,7 @@ const l = (href: string) => link(lang, href);
 // A headline longer than the English one (German, Russian, Arabic, Malayalam and others) is set a
 // step smaller, so it keeps to two or three lines in the hero's column.
 const heroTitleLength = t('home.your_telegram_videos').replace('{svg1} ', '').replace('{em1}', t('home.your_telegram_videos__em1')).length;
+
 
 const ld0 = {
   "@context": "https://schema.org",
@@ -180,17 +178,16 @@ const ld2 = {
   to the corners of the viewport and drifting very slowly. Decorative, hidden from assistive
   technology, and completely still under prefers-reduced-motion.
 -->
-<BgArt />
 
 <Header page="home" brandSvg />
 
 <main id="main">
 
   <!--
-    The opening section is a split: the words and the one control on the start side, the
-    television and three phones on the end side, so a visitor sees the app on the first screen
-    instead of a column of text with the screenshots below the fold. Under 1080 px the stage drops
-    beneath the words.
+    The opening section is a split: the words and the one control on the start side, the five
+    floating devices on the end side, so a visitor sees the app on the first screen instead of a
+    column of text with the screenshots below the fold. Under 1080 px the stage drops beneath the
+    words.
   -->
   <section class="hero" id="showcase" aria-labelledby="hero-h">
     <div class="wrap">
@@ -226,34 +223,22 @@ const ld2 = {
       </a>
     </div>
 
-      <HeroStage />
+    <div class="hero-visual"><HeroStage /></div>
     </div>
     </div>
   </section>
 
-  <!-- The slim support card (the app's Home card), under the hero and never over it: shown only
-       while the support ladder allows an ask, decided before the first paint (SupportSlim). -->
-  <div class="wrap"><SupportSlim /></div>
-
   <!--
     Below the hero the page answers, in order, what someone about to sideload an app checks: does
     it run on my device, what does it do once I press play, what does it do with my account, how
-    long does setup take, and the doubts left over. Then the star.
+    long does setup take, and the doubts left over. One quiet ask after the setup steps.
   -->
   <RunsOn />
   <Bento />
-  <!-- The star, between what the app does and what it does with your account: a stranger's
-       sideloaded APK asks for trust, and the star count is the evidence others already gave it. -->
-  <StarBand id="support" between title={t('home.if_it_earned_its_place')} lede={t('home.a_star_takes_one_click')}>
-    <p class="support-links" slot="links">
-      <a href="https://t.me/tmplayer_chat/1376" rel="noopener"><Icon name="telegram-btn" /> {t('home.telegram_channel')}</a>
-      <a href="https://github.com/dracu-lah/TMPlayer/issues" rel="noopener"><Icon name="bug-btn" /> {t('home.report_a_problem')}</a>
-    </p>
-  </StarBand>
   <Trust />
   <SetupSteps />
-  <!-- The support offer, once the reader has seen what setting it up takes (user, 2026-10-20: the
-       star and the offer as separate cards between the sections, not one block at the end). -->
+  <!-- The page's one quiet ask, once the reader has seen what setting it up takes (user,
+       2026-12-10: one ask per page, no star band partway down). -->
   <GiveBand between />
   <FaqTeaser />
 

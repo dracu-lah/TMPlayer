@@ -288,6 +288,16 @@
       "permanent": false
     },
     {
+      "source": "/login",
+      "destination": "https://web.tmplayer.org/",
+      "permanent": false
+    },
+    {
+      "source": "/login/",
+      "destination": "https://web.tmplayer.org/",
+      "permanent": false
+    },
+    {
       "source": "/",
       "has": [
         {

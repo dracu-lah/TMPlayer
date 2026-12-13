@@ -44,8 +44,8 @@ const start = NOTCHES.indexOf(DEFAULT_NOTCH);
 
   <div class="sup-state" data-sup-state="ask">
     {dialog && <p class="sup-eyebrow" data-sup-download hidden>{t('sponsor.download_started')}</p>}
-    <ClayCut name="sponsor" size={dialog ? 96 : 140} motion="settle" frame="sup-art" lazy={dialog} />
-    <h2 class="sup-title" id={`${id}-ask-h`}>{t('sponsor.title')}</h2>
+    <ClayCut name="sponsor" size={dialog ? 96 : 140} frame="sup-art" lazy={dialog} />
+    <p class="sup-title" id={`${id}-ask-h`}>{t('sponsor.title')}</p>
     <p class="sup-body">{t('sponsor.body')}</p>
 
     <div class="sup-amount" data-sup-amount hidden>
@@ -77,8 +77,8 @@ const start = NOTCHES.indexOf(DEFAULT_NOTCH);
   </div>
 
   <div class="sup-state" data-sup-state="return" hidden>
-    <ClayCut name="scan" size={dialog ? 96 : 120} motion="settle" frame="sup-art" />
-    <h2 class="sup-title" id={`${id}-return-h`} tabindex="-1">{t('sponsor.return_title')}</h2>
+    <ClayCut name="scan" size={dialog ? 96 : 120} frame="sup-art" />
+    <p class="sup-title" id={`${id}-return-h`} tabindex="-1">{t('sponsor.return_title')}</p>
     <div class="sup-actions">
       <button type="button" class="btn btn-filled" data-sup-yes>{t('sponsor.return_yes')}</button>
       <button type="button" class="btn sup-skip" data-sup-no>{t('sponsor.return_no')}</button>
@@ -86,8 +86,8 @@ const start = NOTCHES.indexOf(DEFAULT_NOTCH);
   </div>
 
   <div class="sup-state" data-sup-state="thanks" hidden>
-    <ClayCut name="medal" size={dialog ? 96 : 140} motion="settle" frame="sup-art" />
-    <h2 class="sup-title" id={`${id}-thanks-h`} tabindex="-1">{t('sponsor.thanks_headline')}</h2>
+    <ClayCut name="medal" size={dialog ? 96 : 140} frame="sup-art" />
+    <p class="sup-title" id={`${id}-thanks-h`} tabindex="-1">{t('sponsor.thanks_headline')}</p>
     <p class="sup-body">{t('sponsor.thanks_note')} <a href="mailto:hello@tmplayer.org">{t('sponsor.thanks_write')}</a></p>
     <p class="sup-since" data-sup-since hidden></p>
     <p class="sup-note">{t('sponsor.thanks_free')}</p>

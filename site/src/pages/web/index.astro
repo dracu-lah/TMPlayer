@@ -12,7 +12,6 @@
 // sign in is a QR code or the phone number, code and two-step password (screens/SignIn.tsx);
 // install.ts adds it to the home screen. It has no downloads to keep. Update it with the code.
 import Base from '../../layouts/Base.astro';
-import BgArt from '../../components/BgArt.astro';
 import Header from '../../components/Header.astro';
 import Footer from '../../components/Footer.astro';
 import ToTop from '../../components/ToTop.astro';
@@ -72,7 +71,6 @@ const webAppLd = {
     <JsonLd data={webAppLd} />
     <JsonLd data={faqLd} />
   </Fragment>
-<BgArt />
 <Header />
 
 <main id="main">
@@ -84,7 +82,7 @@ const webAppLd = {
       <a class="btn btn-filled" href={APP} rel="noopener"><Icon name="play-card" /> Open web.tmplayer.org</a>
       <a class="btn btn-outline" href="/download/">Apps for other devices <Icon name="arrow-right-sm" /></a>
     </Fragment>
-    <nav class="platform-jump" aria-label="On this page">
+    <nav class="platform-jump" data-glide aria-label="On this page">
       <a href="#does">What it does</a>
       <a href="#home-screen">Add to Home Screen</a>
       <a href="#fit">Will it play yours</a>

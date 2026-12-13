@@ -18,7 +18,7 @@ const t = (k: string) => text(Astro.locals.lang, k);
 ---
 <aside class:list={['sup-slim', extra]} aria-label={t('sponsor.title')} data-sup-slim
   data-t-later-days={t('sponsor.decline_later_days')} data-t-later={t('sponsor.decline_later')}>
-  <ClayCut name="sponsor" size={72} motion="float" frame="sup-slim-art" />
+  <ClayCut name="sponsor" size={72} frame="sup-slim-art" />
   <div class="sup-slim-text">
     <p class="sup-slim-title">{t('sponsor.title')}</p>
     <p class="sup-slim-line" data-sup-slim-line aria-live="polite">{t('sponsor.place_card')}</p>

@@ -1634,68 +1634,6 @@ function tmIsIndia() {
   return false;
 }
 
-/* The Buy Me a Coffee card (src/components/CoffeeCard.astro), a link straight to the page. It comes in
-   shortly after the page has loaded, so it is never part of the first paint, and then stays on screen
-   (user, 2026-10-20: shown always, no longer stepping aside for the footer or the page's own offer);
-   it is fixed, so it shifts nothing. The x hides it for this page view only: nothing is stored, so
-   the next page or a reload shows it again (user, 2026-10-18). */
-(function () {
-  'use strict';
-
-  var card = document.getElementById('bmc-float');
-  if (!card) { return; }
-  // Outside India there is no UPI: one button, Buy Me a Coffee, like the support sheet.
-  if (!tmIsIndia()) {
-    var upi = card.querySelector('[data-upi]');
-    if (upi) { upi.hidden = true; }
-    card.classList.add('is-single');
-  }
-  var reduced = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
-  var gone = false;
-
-  function show() {
-    if (gone) { return; }
-    card.hidden = false;
-    // One frame with the card in place and still transparent, so the slide and fade run.
-    requestAnimationFrame(function () {
-      requestAnimationFrame(function () { card.classList.add('is-on'); });
-    });
-  }
-
-  // Steps away while the footer or the page's own support offer is on screen, so it never covers
-  // them (the CSS has always had .is-away for this; nothing set it).
-  function awayFrom() {
-    if (typeof IntersectionObserver !== 'function') { return; }
-    var seen = new Set();
-    var io = new IntersectionObserver(function (entries) {
-      entries.forEach(function (e) { if (e.isIntersecting) { seen.add(e.target); } else { seen.delete(e.target); } });
-      card.classList.toggle('is-away', seen.size > 0);
-    });
-    document.querySelectorAll('footer, [data-sup-sheet], [data-sup-slim]').forEach(function (el) { io.observe(el); });
-  }
-  awayFrom();
-
-  function whenLoaded() {
-    // Not the window's load event: on a slow page it comes only after the images, and the card
-    // then seemed to wait for the first scroll (user, 2026-11-03). The page being parsed is enough.
-    var go = function () { setTimeout(show, reduced ? 300 : 700); };
-    if (document.readyState !== 'loading') { go(); } else { document.addEventListener('DOMContentLoaded', go); }
-  }
-
-  card.querySelector('[data-bmc-hide]').addEventListener('click', function () {
-    gone = true;
-    card.classList.remove('is-on');
-    setTimeout(function () { card.hidden = true; }, reduced ? 200 : 450);
-    var main = document.getElementById('main');
-    if (main) {
-      main.setAttribute('tabindex', '-1');
-      main.focus({ preventScroll: true });
-    }
-  });
-
-  whenLoaded();
-})();
-
 /* The downloads figure is final in the HTML as of the last site build. This asks the download
    mirror for the live total (GitHub's count plus the mirror's own hits, cached 15 minutes at the
    edge) and raises the figure to it, so the page follows the downloads between builds without a
@@ -1838,39 +1776,106 @@ function tmIsIndia() {
 })();
 
 
-/* The header's hover pill, over 1080 px: one pill behind the page links that slides to the link
-   under the pointer and fades when the pointer leaves the bar. The boxes are read on the pointer's
-   arrival, never while the page is being built. Without it the links keep their own hover. */
+/* Glide: one highlight per group of links or buttons ([data-glide]) that slides from item to item
+   under the mouse and with keyboard or remote focus, and fades out when the pointer leaves the
+   group (an M3 state layer, drawn over the items so their own selected style shows through). The
+   items are the group's own links, buttons and summaries; data-glide="<selector>" names others,
+   and a group inside a group keeps its own. Layout is read only when the pointer reaches an item or
+   focus moves, in the next frame, never while the page is built. A finger draws nothing: a tap's
+   feedback is the item's own press. The stylesheet's Glide block holds the motion. */
 (function () {
   'use strict';
 
-  var nav = document.getElementById('site-nav');
-  if (!nav || !window.matchMedia || !nav.classList) { return; }
-  var wide = window.matchMedia('(min-width: 1081px)');
-  var pill = document.createElement('span');
-  pill.className = 'nav-pill';
-  pill.setAttribute('aria-hidden', 'true');
-  nav.insertBefore(pill, nav.firstChild);
+  var groups = document.querySelectorAll('[data-glide]');
+  if (!groups.length || !window.requestAnimationFrame) { return; }
+  var ITEMS = ':scope > a, :scope > button, :scope > details > summary, :scope > li > a, :scope > li > button';
 
-  function moveTo(link) {
-    if (!wide.matches) { return; }
-    nav.classList.add('has-pill');
-    pill.style.width = link.offsetWidth + 'px';
-    pill.style.height = link.offsetHeight + 'px';
-    pill.style.transform = 'translate(' + link.offsetLeft + 'px, ' + link.offsetTop + 'px)';
-    pill.classList.add('is-on');
+  function keyed(node) {
+    try { return node.matches(':focus-visible'); } catch (e) { return false; }
   }
 
-  /* The bar's own entries: the page links and the More button (its summary, boxed by the details
-     around it). The links inside the More card are not in the bar and do not move the pill. */
-  Array.prototype.forEach.call(nav.querySelectorAll(':scope > a, :scope > .nav-more > summary'), function (link) {
-    var box = link.parentNode === nav ? link : link.parentNode;
-    link.addEventListener('pointerenter', function (event) { if (event.pointerType === 'mouse') { moveTo(box); } });
-    link.addEventListener('focus', function () { moveTo(box); });
-  });
-  nav.addEventListener('pointerleave', function () { pill.classList.remove('is-on'); });
-  nav.addEventListener('focusout', function (event) {
-    if (!nav.contains(event.relatedTarget)) { pill.classList.remove('is-on'); }
+  Array.prototype.forEach.call(groups, function (group) {
+    var items;
+    try { items = Array.prototype.slice.call(group.querySelectorAll(group.getAttribute('data-glide') || ITEMS)); } catch (e) { return; }
+    if (!items.length) { return; }
+    var list = group.tagName === 'UL' || group.tagName === 'OL';
+    var ind = document.createElement(list ? 'li' : 'span');
+    ind.className = 'glide-ind';
+    ind.setAttribute('aria-hidden', 'true');
+    if (list) { ind.setAttribute('role', 'presentation'); }
+    // Last, so the items' :nth-child rules still count from the first item.
+    group.appendChild(ind);
+    group.classList.add('glide-live');
+    var target = null;
+    var shown = false;
+    var frame = 0;
+
+    function itemOf(node) {
+      for (; node && node !== group; node = node.parentNode) {
+        if (items.indexOf(node) >= 0) { return node; }
+      }
+      return null;
+    }
+
+    function draw() {
+      frame = 0;
+      if (!target) { return; }
+      var box = ind.offsetParent || group;
+      var b = box.getBoundingClientRect();
+      var r = target.getBoundingClientRect();
+      var radius = window.getComputedStyle(target).borderRadius;
+      var x = r.left - b.left - box.clientLeft + box.scrollLeft;
+      var y = r.top - b.top - box.clientTop + box.scrollTop;
+      // Arriving from nothing it appears in place; only a move between items slides.
+      if (!shown) { ind.classList.add('is-snap'); }
+      ind.style.width = r.width + 'px';
+      ind.style.height = r.height + 'px';
+      ind.style.transform = 'translate(' + x + 'px, ' + y + 'px)';
+      ind.style.setProperty('--glide-r', radius);
+      ind.setAttribute('data-pill', parseFloat(radius) * 2 >= r.height ? 'true' : 'false');
+      ind.classList.add('is-on');
+      if (!shown) {
+        shown = true;
+        requestAnimationFrame(function () { ind.classList.remove('is-snap'); });
+      }
+    }
+
+    function go(item) {
+      if (!item || (item === target && shown)) { return; }
+      target = item;
+      if (!frame) { frame = requestAnimationFrame(draw); }
+    }
+
+    function hide() {
+      target = null;
+      shown = false;
+      ind.classList.remove('is-on', 'is-press');
+    }
+
+    group.addEventListener('pointerover', function (event) {
+      if (event.pointerType === 'mouse') { go(itemOf(event.target)); }
+    });
+    group.addEventListener('pointerleave', function (event) {
+      if (event.pointerType !== 'mouse') { return; }
+      // Keyboard focus still in the group takes the highlight back.
+      var focused = itemOf(document.activeElement);
+      if (focused && keyed(focused)) { target = null; go(focused); } else { hide(); }
+    });
+    group.addEventListener('focusin', function (event) {
+      var item = itemOf(event.target);
+      if (item && keyed(item)) { go(item); }
+    });
+    group.addEventListener('focusout', function (event) {
+      if (!group.contains(event.relatedTarget) && !group.matches(':hover')) { hide(); }
+    });
+    // The press: a pill's highlight pulls its corners in with the item's own shape morph.
+    group.addEventListener('pointerdown', function (event) {
+      if (event.pointerType === 'mouse' && shown && itemOf(event.target) === target) { ind.classList.add('is-press'); }
+    });
+    function release() { ind.classList.remove('is-press'); }
+    group.addEventListener('pointerup', release);
+    group.addEventListener('pointercancel', release);
+    window.addEventListener('resize', function () { if (shown) { hide(); } }, { passive: true });
   });
 })();
 
@@ -2060,23 +2065,48 @@ function tmIsIndia() {
   });
 })();
 
-/* The clay cut-outs' idle (ClayCut.astro, styles.css clay-float and clay-settle) runs only while
-   the picture is on screen: a box gets clay-live when it comes into view and loses it when it
-   leaves, so a picture below the fold has not finished its motion before anyone sees it and none
-   keeps animating out of sight. Reduced motion is handled in the stylesheet. */
+/* Pictures that move with the scroll (styles.css, "pictures move with the scroll"), for a browser
+   without view timelines; with them the stylesheet does it all and this returns at once. While a
+   box is on screen (an IntersectionObserver keeps the list), each scroll writes --sfx-p, its place
+   from 0 (entering at the bottom) to 1 (leaving at the top), at most once a frame. Layout is read
+   only then, never while the page is built: the first write waits for the load event. Nothing runs
+   while the page is still, and nothing at all under reduced motion. */
 (function () {
   'use strict';
 
-  var boxes = document.querySelectorAll('.clay-cut');
+  if (!window.CSS || !CSS.supports || CSS.supports('animation-timeline: view()')) { return; }
+  if (typeof IntersectionObserver !== 'function' || !window.matchMedia) { return; }
+  if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) { return; }
+  var boxes = document.querySelectorAll('.clay-cut img, .sfx, .hdev-depth, .trust-shot .device');
   if (!boxes.length) { return; }
-  if (typeof IntersectionObserver !== 'function') {
-    Array.prototype.forEach.call(boxes, function (box) { box.classList.add('clay-live'); });
-    return;
+  var live = [];
+  var queued = false;
+  function write() {
+    queued = false;
+    var h = window.innerHeight;
+    live.forEach(function (box) {
+      var r = box.getBoundingClientRect();
+      var p = (h - r.top) / (h + r.height);
+      box.style.setProperty('--sfx-p', Math.min(1, Math.max(0, p)).toFixed(3));
+    });
+  }
+  function queue() {
+    if (!queued && live.length) { queued = true; requestAnimationFrame(write); }
   }
   var watch = new IntersectionObserver(function (entries) {
-    entries.forEach(function (entry) { entry.target.classList.toggle('clay-live', entry.isIntersecting); });
+    entries.forEach(function (entry) {
+      var at = live.indexOf(entry.target);
+      if (entry.isIntersecting && at < 0) { live.push(entry.target); }
+      if (!entry.isIntersecting && at >= 0) { live.splice(at, 1); }
+    });
+    queue();
   });
-  Array.prototype.forEach.call(boxes, function (box) { watch.observe(box); });
+  function start() {
+    Array.prototype.forEach.call(boxes, function (box) { watch.observe(box); });
+    window.addEventListener('scroll', queue, { passive: true });
+    window.addEventListener('resize', queue, { passive: true });
+  }
+  if (document.readyState === 'complete') { start(); } else { window.addEventListener('load', start); }
 })();
 
 /* Support: the sheet, the slim cards and the download interstitial (support/SupportSheet.astro,
@@ -2409,4 +2439,35 @@ function tmIsIndia() {
   });
 
   sync();
+})();
+
+/* An article's "On this page" list (components/article/ArticlePage.astro) marks the section being
+   read: the last section whose top has passed a line a third of the way down the screen. Observed,
+   never measured on scroll, so it costs nothing while the reader scrolls. */
+(function () {
+  'use strict';
+
+  var toc = document.querySelector('[data-toc]');
+  if (!toc || typeof IntersectionObserver !== 'function') { return; }
+  var links = {};
+  Array.prototype.forEach.call(toc.querySelectorAll('a[href^="#"]'), function (a) {
+    links[a.getAttribute('href').slice(1)] = a;
+  });
+  var sections = Array.prototype.filter.call(document.querySelectorAll('.art-section[id]'), function (s) { return links[s.id]; });
+  if (!sections.length) { return; }
+  var reached = {};
+  function mark() {
+    var current = sections[0].id;
+    sections.forEach(function (s) { if (reached[s.id]) { current = s.id; } });
+    Object.keys(links).forEach(function (id) {
+      if (id === current) { links[id].setAttribute('aria-current', 'true'); } else { links[id].removeAttribute('aria-current'); }
+    });
+  }
+  var watch = new IntersectionObserver(function (entries) {
+    entries.forEach(function (entry) {
+      reached[entry.target.id] = entry.isIntersecting || entry.boundingClientRect.top < 0;
+    });
+    mark();
+  }, { rootMargin: '0px 0px -66% 0px' });
+  sections.forEach(function (s) { watch.observe(s); });
 })();

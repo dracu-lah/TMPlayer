@@ -43,7 +43,7 @@ const list = Astro.props.list ?? (kind && (yes ? 'ticks' : 'crosses'));
 ) : (
   <div class:list={['panel', 'panel-prose', { 'panel-wide': wide }]} id={id}>
     {art ? (
-      <div class="panel-art-head"><ClayCut name={art} size={56} motion="settle" /><h3>{title}</h3></div>
+      <div class="panel-art-head"><ClayCut name={art} size={56} /><h3>{title}</h3></div>
     ) : <h3>{title}</h3>}
     <slot />
   </div>

@@ -43,14 +43,32 @@ UNUSED_OK |= {"home.go_to_the_download_page", "home.read_the_install_steps",
 # the old translation under this key. Drop it from en.json and every catalog at the next sync, then
 # this line.
 UNUSED_OK |= {"ld.yes_once_you_turn_9ec7"}
+# The old FAQ question and answer naming the VLC engine, replaced when libVLC moved off by default
+# (-PtmVlc) under ld.video_stutters_try_another_aac3 and ld.try_these_in_order_a746 (2026-12-12).
+# Drop them from en.json and every catalog at the next sync, then this line.
+UNUSED_OK |= {"ld.video_stutters_try_another_51f8", "ld.try_these_in_order_16b3"}
 # The old support popup (SupportPopup.astro, off since 2026-11-03) was replaced by the support sheet
 # (components/support/, sponsor.* strings) on 2026-12-07. The catalogs still hold its four strings;
 # drop them from en.json and every catalog at the next sync, then these lines.
 UNUSED_OK |= {"home.bmc_pop_title", "home.bmc_pop_line", "home.bmc_pop_note", "home.bmc_pop_later"}
+# The floating coffee card (CoffeeCard.astro) and the closing "Support TMPlayer" band were dropped
+# for one quiet ask per page (user, 2026-12-10). The catalogs still hold their strings; drop them
+# from en.json and every catalog at the next sync, then these lines.
+UNUSED_OK |= {"home.bmc_card_coffee", "home.bmc_card_line", "home.bmc_card_title", "home.bmc_card_upi",
+              "home.bmc_hide", "home.come_and_talk", "home.support_line", "home.support_no_ads"}
+# The info button's label on the large offer (SponsorOffer), whose last user was the release page
+# until it took the slim card (page review, 2026-12-10). Drop it from en.json and every catalog at
+# the next sync, then this line.
+UNUSED_OK |= {"home.support_why"}
 # The "no iPhone app" lines, replaced when the iPhone and iPad app (apple-v releases) reached the
 # site on 2026-12-07 (ld.yes_windows_10_and_3710, desktop.iphone_own_app, js.os_note_ios). The
 # catalogs still hold them; drop them from en.json and every catalog at the next sync, then this line.
 UNUSED_OK |= {"ld.yes_windows_10_and_cb16", "desktop.no_iphone", "js.os_note_ios_only"}
+# The home page's star band, dropped when the page kept one quiet ask further down
+# (2026-12-10). The catalogs still hold their strings; drop
+# them from en.json and every catalog at the next sync, then these lines.
+UNUSED_OK |= {"home.a_star_takes_one_click", "home.if_it_earned_its_place",
+              "home.report_a_problem"}
 # Keys of the English-only pages that read their text from en.json (the one-app comparisons under
 # /alternatives/). They do not count towards a language's share, as in site/src/i18n/t.ts.
 # sponsor.* (the support sheet, 2026-12-07) is English first: 38 strings at once would take every

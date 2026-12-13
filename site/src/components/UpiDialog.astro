@@ -24,7 +24,7 @@ const qr = versioned(UPI_QR);
     <button type="button" class="upi-close" data-upi-close aria-label={close} title={close}><Icon name="close" /></button>
     <div class="upi-head">
       <img class="upi-dialog-mark" src={versioned('/brand/gpay-mark.png')} alt="" width="40" height="40" loading="lazy" decoding="async">
-      <h2 id="upi-dialog-h">{t('home.pay_by_upi')}</h2>
+      <p class="upi-title" id="upi-dialog-h">{t('home.pay_by_upi')}</p>
     </div>
     <p class="upi-note">{t('home.upi_any_amount')}</p>
     <a class="btn btn-filled upi-open js-only" href={UPI_LINK} data-upi-open hidden>{t('home.upi_open_app')}</a>

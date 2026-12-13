@@ -11,7 +11,6 @@ import cssUrl from '../styles/styles.css?url';
 import appUrl from '../scripts/app.js?url';
 import KaoNotice from '../components/KaoNotice.astro';
 import GetBar from '../components/GetBar.astro';
-import CoffeeCard from '../components/CoffeeCard.astro';
 import SupportDialog from '../components/support/SupportDialog.astro';
 import CoffeeDialog from '../components/CoffeeDialog.astro';
 import UpiDialog from '../components/UpiDialog.astro';
@@ -86,8 +85,8 @@ const strings = lang.path ? jsStrings(lang) : {};
 <meta name="robots" content="index, follow, max-image-preview:large, max-snippet:-1">
 <meta name="author" content="dracu-lah">
 </Fragment>}
-<meta name="theme-color" content="#FFFFFF" media="(prefers-color-scheme: light)">
-<meta name="theme-color" content="#0B0C0E" media="(prefers-color-scheme: dark)">
+<meta name="theme-color" content="#F6FAFD" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#0C0E10" media="(prefers-color-scheme: dark)">
 <meta name="color-scheme" content="light dark">
 {!notFound && <Fragment>
 <meta property="og:type" content={ogType}>
@@ -118,12 +117,10 @@ const strings = lang.path ? jsStrings(lang) : {};
 <link rel="apple-touch-icon" href="/icon-512.png">
 <link rel="manifest" href="/site.webmanifest">
 </Fragment>}
-{/* The three weights every page sets above the fold: 500 is the header's links and the download
-    page's jump row, and arriving after the first paint it rewrapped that row and pushed the page
-    down (a 0.13 layout shift on a phone). 700 is only the star count, which comes later anyway. */}
-<link rel="preload" href="/fonts/poppins-400.woff2" as="font" type="font/woff2" crossorigin>
-<link rel="preload" href="/fonts/poppins-500.woff2" as="font" type="font/woff2" crossorigin>
-<link rel="preload" href="/fonts/poppins-600.woff2" as="font" type="font/woff2" crossorigin>
+{/* Google Sans Flex is one variable file per script subset, so the Latin file carries every
+    weight above the fold: preloaded, a late face cannot rewrap the header or the download page's
+    jump row after the first paint (that was a 0.13 layout shift on a phone with Poppins). */}
+<link rel="preload" href="/fonts/google-sans-flex-latin.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="stylesheet" href={cssUrl}>
 {feed && <link rel="alternate" type="application/rss+xml" title="TMPlayer releases" href="/changelog/feed.xml">}
 <slot name="preconnect" />
@@ -160,11 +157,6 @@ const strings = lang.path ? jsStrings(lang) : {};
 {notice && <KaoNotice />}
 <slot />
 {getBar && <GetBar />}
-{/* The Buy Me a Coffee card, everywhere but the support page (which is the offer itself) and the
-    404. The download and install pages carry it too (user, 2026-11-01): they are the busiest pages
-    and the moment somebody gets the app is the moment the offer makes sense. On a phone it stands
-    above the download bar (.get-bar-on .bmc-float). */}
-{!notFound && path !== '/support/' && <CoffeeCard />}
 {/* The support sheet over the page (SupportDialog): opened by app.js only after a press on a
     download or a slim card's Sponsor, under the shared snooze ladder. The timed popup it replaces
     stays retired (user, 2026-11-03: it could read as a paid project). */}

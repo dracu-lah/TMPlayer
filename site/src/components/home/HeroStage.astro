@@ -1,37 +1,45 @@
 ---
 // The hero's picture: Home on the television at the back, and three phones fanned over its lower
-// edge (the chat list, a chat's posters, a show's page), so the first screen shows the same
-// account on both and more of the app than one frame can.
+// edge (the chat list, a show's page, a chat's posters), in main's arrangement, drawn in the
+// 2026-12-10 device family (CSS frames, Pixel-like, no brand marks; styles.css, "Home hero").
+//
+// Two boxes per device: the slot places it (and turns a phone about its foot), the depth box moves
+// with the scroll only, a few pixels at its own rate (styles.css, scroll-linked block). Nothing
+// moves on its own, and reduced motion draws it still.
 //
 // The television is the largest paint, so it alone asks for priority. The phones are on the first
-// screen too and load eagerly, without it. The fan opens once as the page arrives and then the
-// phones stay still; with a mouse, app.js turns the stage a few degrees toward the pointer. Under
-// reduced motion the phones are drawn already fanned and nothing moves (styles.css, home block).
-import Device from '../Device.astro';
+// screen too and load eagerly, without it.
 import Shot from '../Shot.astro';
 import { SHOT_HERO_TV, SHOT_HERO_PHONE } from '../shot-sizes';
 import { text } from '../../i18n/t';
 
 const t = (k: string) => text(Astro.locals.lang, k);
 const phones = [
-  { cls: 'fan-l', src: 'phone-chats', alt: t('home.phone_chats_alt') },
-  { cls: 'fan-r', src: 'phone-grid', alt: t('home.phone_grid_alt') },
-  { cls: 'fan-c', src: 'phone-show', alt: t('home.phone_show_page_alt') },
+  { cls: 'fan-l', z: 3, src: 'phone-chats', alt: t('home.phone_chats_alt'), tall: false },
+  { cls: 'fan-r', z: 4, src: 'phone-grid', alt: t('home.phone_grid_alt'), tall: false },
+  { cls: 'fan-c', z: 5, src: 'phone-show', alt: t('home.phone_show_page_alt'), tall: true },
 ];
 ---
-<figure class="hstage" data-stage>
-  <div class="hstage-tilt">
-    <div class="hstage-tv">
-      <Device kind="tv">
-        <Shot src="/screenshots/tv-home.webp" light="/screenshots/tv-home-light.webp" alt={t('home.tv_home_hero_alt')} width="1920" height="1080" sizes={SHOT_HERO_TV} fetchpriority="high" lazy={false} />
-      </Device>
-    </div>
-    {phones.map((p) => (
-      <div class:list={['fan-slot', p.cls]}>
-        <Device kind="phone">
-          <Shot src={`/screenshots/${p.src}.webp`} light={`/screenshots/${p.src}-light.webp`} alt={p.alt} width="1080" height="2400" sizes={SHOT_HERO_PHONE} lazy={false} />
-        </Device>
+<figure class="hdev-stage">
+  <div class="hdev hdev-tv" style="--z: 1">
+    <div class="hdev-depth">
+      <div class="hd hd-tv">
+        <div class="hd-panel"><div class="hd-screen">
+          <Shot src="/screenshots/tv-home.webp" light="/screenshots/tv-home-light.webp" alt={t('home.tv_home_hero_alt')} width="1920" height="1080" sizes={SHOT_HERO_TV} fetchpriority="high" lazy={false} />
+        </div></div>
+        <div class="hd-stand" aria-hidden="true"></div>
       </div>
-    ))}
+    </div>
   </div>
+  {phones.map((p) => (
+    <div class:list={['hdev', 'fan-slot', p.cls]} style={`--z: ${p.z}`}>
+      <div class="hdev-depth">
+        <div class:list={['hd', 'hd-phone', { 'hd-phone-tall': p.tall }]}>
+          <div class="hd-screen">
+            <Shot src={`/screenshots/${p.src}.webp`} light={`/screenshots/${p.src}-light.webp`} alt={p.alt} width="1080" height="2400" sizes={SHOT_HERO_PHONE} lazy={false} />
+          </div>
+        </div>
+      </div>
+    </div>
+  ))}
 </figure>

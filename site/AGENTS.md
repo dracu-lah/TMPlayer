@@ -66,6 +66,8 @@ drawn by `python3 scripts/build-social-card.py --downloads <count>`, which write
 (`scripts/social-card-*.html`) and renders it with headless Chromium at 1200x630, so a card can be
 redrawn when the figures move. A card stays in the site's language: Poppins, the site's blue, one
 radius family, the real platform marks from `site/src/icons`, and the site's own screenshots.
+The site itself moved to Google Sans Flex and the app's colours on 2026-12-10
+(design/guides-2026-12-10/STYLE.md); the cards keep Poppins until they are redrawn.
 
 A shot that points at one thing is cropped and zoomed, and its arrows, circles and underlines are
 drawn by `scripts/annotate-shot.py` from a spec in `scripts/annotations/` (user, 2026-10-14). No
@@ -74,26 +76,18 @@ numbered HTML markers matched by a numbered list.
 
 ## Sponsoring
 
-- Every content page ends with the "Support TMPlayer" offer, through the shared `SponsorOffer`
-  component (it carries the `home.support_*`, `home.sponsor_on_github` and
-  `home.buy_me_a_coffee` keys): in the page's star band (`StarCard`) where it has one, otherwise as
-  a `support-slim` card in the last band. The home page sets `StarLCard` after its bento and
-  `GiveLCard` after its setup steps (user, 2026-10-20).
-- The line about ads (`home.support_no_ads`) sits behind an info button beside the heading, a
-  native `<details>`, so the words stay in the HTML. The release cards and the support page keep
-  it in the open (user, 2026-10-18).
+- One quiet sponsor ask per page (user, 2026-12-10): the slim support card (`SupportSlim`, through
+  `GiveBand`) near the end of a content page, with no heading, so a page's outline is only its own
+  topics; plus the footer's "Keep TMPlayer going" link. No floating coffee card (CoffeeCard, retired)
+  and no star band partway down a page (`StarBand` draws nothing unless `inset`). Dialog and sheet
+  titles are styled paragraphs that the dialog's `aria-labelledby` names, never headings.
+- The line about ads (`home.support_no_ads`) and the landscape offer cards (`StarLCard`, `GiveLCard`)
+  stay for the support page and the changelog's list; elsewhere the slim card is the ask.
 - Buy Me a Coffee is the primary way to chip in (user, 2026-10-18): wherever it stands beside
   GitHub Sponsors it is the larger button in their own brand (`CoffeeButton`: `#FFDD00`, their
   near-black text and their official cup from `public/brand/`, never redrawn or recoloured), and
   GitHub Sponsors is the quieter link under it. Links live in `src/lib/support.ts`; the page is
   `buymeacoffee.com/nevil.dev` (`/nevil` is somebody else).
-- Every page but support and the 404 has the floating `CoffeeCard` (a pill on a
-  phone, a card wider up, bottom of the start edge), shown shortly after load and then always on
-  screen, above the phone's download bar (user, 2026-10-20). The download and install pages carry
-  it as well since 2026-11-01 (user: the card was missing where most readers go). No scan code on it. The support page
-  dropped its own QR codes too (user, 2026-11-01, "remove the scan option": two buttons already
-  say where to go); `GiveBand`'s star card is the only place they still show. Its x hides it for
-  that page view only, nothing stored.
 - Every Buy Me a Coffee link (`data-bmc`) opens their widget in `CoffeeDialog`, a native
   `<dialog>` whose iframe app.js loads ahead of the click on the visitor's first scroll, touch, key
   or pointing at a support link (never for a runner that does not touch the page, nor with

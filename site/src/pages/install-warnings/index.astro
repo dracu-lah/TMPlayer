@@ -4,7 +4,6 @@
 // funded). English only. The windows in the steps are drawn stand-ins in the site's style
 // (components/warnings/Mock.astro), not screenshots of an operating system.
 import Base from '../../layouts/Base.astro';
-import BgArt from '../../components/BgArt.astro';
 import Header from '../../components/Header.astro';
 import Footer from '../../components/Footer.astro';
 import ToTop from '../../components/ToTop.astro';
@@ -25,7 +24,6 @@ Astro.locals.lang = ENGLISH;
 ---
 <Base path="/install-warnings/" title="Windows or macOS warns about TMPlayer: how to open it" description="Windows SmartScreen says Windows protected your PC, macOS says TMPlayer was not opened. What it means and the steps to open the installer, one time.">
   <JsonLd slot="head" data={breadcrumb(['Install warnings', '/install-warnings/'])} />
-  <BgArt />
   <Header />
 
   <main id="main">
@@ -36,7 +34,7 @@ Astro.locals.lang = ENGLISH;
         <a class="btn btn-filled" href="/download/"><Icon name="download-btn" /> {text(ENGLISH, 'home.download_tmplayer')}</a>
         <a class="btn btn-outline" href="/security/">Check the file first <Icon name="arrow-right-sm" /></a>
       </Fragment>
-      <nav class="platform-jump" aria-label="On this page">
+      <nav class="platform-jump" data-glide aria-label="On this page">
         <a href="#why">What the warning means</a>
         <a href="#windows">Windows</a>
         <a href="#macos">Mac</a>

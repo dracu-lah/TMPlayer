@@ -28,7 +28,7 @@ const t = (k: string) => text(Astro.locals.lang, k);
 ---
 <section class="platform" id={id} data-os={id} aria-labelledby={`${id}-h`} hidden={hidden}>
             <div class="platform-head">
-              {art ? <ClayCut name={art} size={64} motion="settle" frame="platform-art" /> : (
+              {art ? <ClayCut name={art} size={64} frame="platform-art" /> : (
               <span class={`panel-icon icon-${tone}`} aria-hidden="true">
                 <Icon name={icon} />
               </span>

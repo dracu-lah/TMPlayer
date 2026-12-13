@@ -1,21 +1,22 @@
 ---
 // A toy clay cut-out (design/clay/out/cutout, true alpha, webp in public/clay/cutout/): decorative,
 // so its alt is empty and the words beside it say the same. `size` is the drawn width in CSS px
-// (the box is square and sized here, so nothing shifts while it loads); `motion` picks one gentle
-// idle from styles.css: `float` bobs it a few pixels, `settle` lands it once, `none` keeps it still.
-// The idle runs only while the picture is in view (app.js sets clay-live) and never under reduced
-// motion. `frame` is an extra class on the box.
+// (the box is square and sized here, so nothing shifts while it loads). It never moves on its own:
+// only the scroll moves it (styles.css, scroll-linked block), never under reduced motion. `frame`
+// is an extra class on the box. `vt` names it for a cross-document view transition,
+// so the same picture on a hub card and on the page it opens morphs from one to the other.
 import Shot from './Shot.astro';
 
 interface Props {
   name: string;
   size: number;
-  motion?: 'float' | 'settle' | 'none';
   frame?: string;
   lazy?: boolean;
+  vt?: string;
 }
-const { name, size, motion = 'float', frame, lazy = true } = Astro.props;
+const { name, size, frame, lazy = true, vt } = Astro.props;
+const style = `--clay-size: ${size}px` + (vt ? `; view-transition-name: ${vt}` : '');
 ---
-<span class:list={['clay-cut', motion !== 'none' && `clay-${motion}`, frame]} style={`--clay-size: ${size}px`} aria-hidden="true">
+<span class:list={['clay-cut', frame]} style={style} aria-hidden="true">
   <Shot src={`/clay/cutout/${name}.webp`} alt="" width="320" height="320" sizes={`${size}px`} lazy={lazy} />
 </span>

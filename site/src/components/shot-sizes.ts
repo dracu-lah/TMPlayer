@@ -19,9 +19,9 @@ export const SHOT_CARD = '(min-width: 1180px) 280px, (min-width: 1000px) 24vw, (
 // The QR sign-in under a step on the home page, at most 360 px (`.step-shot`).
 export const SHOT_STEP = '(min-width: 450px) 360px, calc(100vw - 88px)';
 
-// The home page's hero stage (`.hstage`): from 1080 px it is the hero's end column, under that it is
-// the container's width up to 640 px. The television takes 84 per cent of it, all of it on a phone,
-// and each of the three fanned phones a quarter, or 30 per cent on a phone.
+// The home page's stage (`.hdev-stage`): the television at 84 per cent of the stage and three phones
+// at 24 (30 on a phone), the stage being the hero's end column from 1080 px, 640 px under that, and
+// 460 px or the container's width on a phone.
 export const SHOT_HERO_TV = '(min-width: 1180px) 480px, (min-width: 1080px) calc(84vw - 500px), (min-width: 700px) 540px, calc(100vw - 48px)';
 export const SHOT_HERO_PHONE = '(min-width: 1180px) 136px, (min-width: 1080px) calc(24vw - 140px), (min-width: 700px) 154px, 30vw';
 

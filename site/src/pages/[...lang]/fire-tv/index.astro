@@ -3,7 +3,6 @@
 // it, what it is like with the remote, and the download. The install itself, step by step with its
 // troubleshooting and the HowTo JSON-LD, is the Fire TV guide's, so the two pages do not compete.
 import Base from '../../../layouts/Base.astro';
-import BgArt from '../../../components/BgArt.astro';
 import Header from '../../../components/Header.astro';
 import Footer from '../../../components/Footer.astro';
 import ToTop from '../../../components/ToTop.astro';
@@ -37,7 +36,6 @@ const l = (href: string) => link(lang, href);
     <JsonLd data={appLd()} />
   </Fragment>
 {/* Decorative background art, hidden from assistive technology and still under reduced motion. */}
-<BgArt />
 
 <Header page="fire_tv" />
 

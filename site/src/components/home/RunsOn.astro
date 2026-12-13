@@ -1,14 +1,17 @@
 ---
-// Where it runs, in one quiet line under the hero: the first thing a visitor checks is whether
-// their own television, phone or computer is on the list. Each platform gets its own real mark
-// (nominative "works with" use, the same fair-use category as the GitHub mark in the header: never
-// redrawn or recoloured) rather than one generic device icon shared by several names, so Android
-// TV reads apart from Fire TV and Windows apart from macOS. Two names stay on a plain device shape:
-// Fire TV (Amazon's own mark is excluded on purpose, see below) and Windows (Microsoft is one of
-// the few brands even Simple Icons, built for exactly this "works with" use, refuses to carry,
-// because Amazon and Microsoft are both named on its own forbidden-brands list for how
-// aggressively they enforce their marks; TMPlayer follows that same caution here). On a phone the
-// list stacks as short centred rows.
+// Where it runs, under the hero, with no visible label (the strip is named "Runs on" for screen
+// readers): the first thing a visitor checks is whether their own
+// television, phone or computer is on the list. Each platform gets its own real mark (nominative
+// "works with" use, the same fair-use category as the GitHub mark in the header: never redrawn or
+// recoloured) rather than one generic device icon shared by several names, so Android TV reads
+// apart from Fire TV and Windows apart from macOS. Two names stay on a plain device shape: Fire TV
+// (Amazon's own mark is excluded on purpose) and Windows (Microsoft is one of the few brands even
+// Simple Icons, built for exactly this "works with" use, refuses to carry, because Amazon and
+// Microsoft are both named on its own forbidden-brands list for how aggressively they enforce their
+// marks; TMPlayer follows that same caution here).
+//
+// The eight chips stand still in two rows of four (two columns of four on a phone), across the
+// content's width (user, 2026-12-10).
 import Icon from '../Icon.astro';
 import { text } from '../../i18n/t';
 import { l as link } from '../../i18n/links';
@@ -27,18 +30,16 @@ const platforms = [
   { icon: 'globe', name: t('home.platform_web'), href: '/web/' },
 ];
 ---
-<section class="runs" aria-labelledby="runs-h">
+<section class="runs" aria-label={t('home.runs_on')}>
   <div class="wrap">
-    <div class="runs-in" data-reveal>
-      <h2 id="runs-h" class="runs-h">{t('home.runs_on')}</h2>
-      <ul class="runs-list">
-        {platforms.map((p) => (
-          <li class="runs-group">
-            <span class="runs-icon" aria-hidden="true"><Icon name={p.icon} /></span>
-            <a class="runs-link" href={l(p.href)} title={p.title}>{p.name}</a>
-          </li>
-        ))}
-      </ul>
-    </div>
+    <ul class="runs-list" data-glide>
+      {platforms.map((p) => (
+        <li>
+          <a class="runs-chip" href={l(p.href)} title={p.title}>
+            <span class="runs-icon" aria-hidden="true"><Icon name={p.icon} /></span>{p.name}
+          </a>
+        </li>
+      ))}
+    </ul>
   </div>
 </section>

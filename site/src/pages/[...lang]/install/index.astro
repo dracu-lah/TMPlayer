@@ -2,7 +2,6 @@
 // The stored theme, applied before the first paint. With no stored choice nothing is set and the stylesheet follows prefers-color-scheme, which is the system theme.
 
 import Base from '../../../layouts/Base.astro';
-import BgArt from '../../../components/BgArt.astro';
 import Header from '../../../components/Header.astro';
 import Footer from '../../../components/Footer.astro';
 import ToTop from '../../../components/ToTop.astro';
@@ -86,7 +85,6 @@ const ld1 = {
     <JsonLd data={ld1} />
   </Fragment>
 {/* Decorative background art, hidden from assistive technology and still under reduced motion. */}
-<BgArt />
 
 <Header page="install" />
 
@@ -102,7 +100,7 @@ const ld1 = {
     {/* One tile per platform, the visitor's own marked by app.js (a class only, so nothing moves). */}
     <nav class="install-pick" aria-label={t('download.platforms')}>
       <p class="install-pick-h">{t('install.pick_h')}</p>
-      <div class="install-pick-row">
+      <div class="install-pick-row" data-glide>
         <a href="#android-tv" data-os="android-tv"><Icon name="tv-card" /><span>Android TV</span></a>
         <a href="#android" data-os="android"><Icon name="android" /><span>{t('download.android_phone')}</span></a>
         <a href="#windows" data-os="windows"><Icon name="windows-panel" /><span>Windows</span></a>
@@ -151,7 +149,6 @@ adb install <span data-name="android-universal">TMPlayer-&lt;version&gt;-univers
         </div>
   </Band>
 
-  <Icon name="wave-flip" />
 
   <StarBand lede={t('install.if_these_steps_got_your')} />
 
