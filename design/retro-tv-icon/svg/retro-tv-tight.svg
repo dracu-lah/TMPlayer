@@ -1,0 +1,10 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="132 149.5 957 957" width="957" height="957">
+<defs><linearGradient id="gBack" gradientUnits="userSpaceOnUse" x1="700" y1="193" x2="700" y2="1002"><stop offset="0" stop-color="#E9E0D0"/><stop offset="1" stop-color="#C9BCA6"/></linearGradient><linearGradient id="gBody" gradientUnits="userSpaceOnUse" x1="500" y1="200" x2="600" y2="1012"><stop offset="0" stop-color="#FBF6EC"/><stop offset="1" stop-color="#E4D9C7"/></linearGradient><linearGradient id="gScr" gradientUnits="userSpaceOnUse" x1="300" y1="313" x2="700" y2="912"><stop offset="0" stop-color="#1B222B"/><stop offset="1" stop-color="#0B1017"/></linearGradient><linearGradient id="gTri" gradientUnits="userSpaceOnUse" x1="458" y1="452" x2="700" y2="782"><stop offset="0" stop-color="#8AD6F3"/><stop offset="1" stop-color="#62B9E2"/></linearGradient></defs>
+  <path fill="url(#gBack)" d="M465,193 L829,193 C967.08,193,1079,304.92,1079,443 L1079,752 C1079,890.08,967.08,1002,829,1002 L465,1002 C326.92,1002,215,890.08,215,752 L215,443 C215,304.92,326.92,193,465,193 Z"/>
+  <path fill="#CFC3AF" d="M303,985 L418,985 L418,1020 C418,1043.2,399.2,1062,376,1062 L345,1062 C321.8,1062,303,1043.2,303,1020 Z"/>
+  <path fill="#CFC3AF" d="M788,985 L905,985 L905,1020 C905,1043.2,886.2,1062,863,1062 L830,1062 C806.8,1062,788,1043.2,788,1020 Z"/>
+  <path fill="url(#gBody)" d="M412,200 L740,200 C889.12,200,1010,320.88,1010,470 L1010,742 C1010,891.12,889.12,1012,740,1012 L412,1012 C262.88,1012,142,891.12,142,742 L142,470 C142,320.88,262.88,200,412,200 Z"/>
+  <path fill="url(#gScr)" d="M403,313 L745,313 C841.65,313,920,391.35,920,488 L920,737 C920,833.65,841.65,912,745,912 L403,912 C306.35,912,228,833.65,228,737 L228,488 C228,391.35,306.35,313,403,313 Z"/>
+  <path fill="url(#gTri)" d="M458,504 Q458,452,502.8,478.4 L693.2,590.6 Q738,617,693.2,643.4 L502.8,755.6 Q458,782,458,730 Z"/>
+  <path fill="#D9F3FD" d="M486.65,495.53 Q478,498,484.36,491.64 L491.64,484.36 Q498,478,506.46,481.08 L511.54,482.92 Q520,486,511.35,488.47 Z"/>
+</svg>

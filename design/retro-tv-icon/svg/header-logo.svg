@@ -1,0 +1,12 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 108 108" width="108" height="108">
+<defs><linearGradient id="gBack" gradientUnits="userSpaceOnUse" x1="58.7793" y1="30.7977" x2="58.7793" y2="73.9983"><stop offset="0" stop-color="#E9E0D0"/><stop offset="1" stop-color="#C9BCA6"/></linearGradient><linearGradient id="gBody" gradientUnits="userSpaceOnUse" x1="48.0993" y1="31.171499999999998" x2="53.4393" y2="74.5323"><stop offset="0" stop-color="#FBF6EC"/><stop offset="1" stop-color="#E4D9C7"/></linearGradient><linearGradient id="gScr" gradientUnits="userSpaceOnUse" x1="37.4193" y1="37.2057" x2="58.7793" y2="69.1923"><stop offset="0" stop-color="#1B222B"/><stop offset="1" stop-color="#0B1017"/></linearGradient><linearGradient id="gTri" gradientUnits="userSpaceOnUse" x1="45.8565" y1="44.628299999999996" x2="58.7793" y2="62.2503"><stop offset="0" stop-color="#8AD6F3"/><stop offset="1" stop-color="#62B9E2"/></linearGradient></defs>
+<rect width="108" height="108" rx="24" fill="#ADE1F6"/>
+<g transform="translate(-13.5 -13.5) scale(1.25)">
+  <path fill="url(#gBack)" d="M46.23,30.8 L65.67,30.8 C73.04,30.8,79.02,36.77,79.02,44.15 L79.02,60.65 C79.02,68.02,73.04,74,65.67,74 L46.23,74 C38.86,74,32.88,68.02,32.88,60.65 L32.88,44.15 C32.88,36.77,38.86,30.8,46.23,30.8 Z"/>
+  <path fill="#CFC3AF" d="M37.58,73.09 L43.72,73.09 L43.72,74.96 C43.72,76.2,42.72,77.2,41.48,77.2 L39.82,77.2 C38.58,77.2,37.58,76.2,37.58,74.96 Z"/>
+  <path fill="#CFC3AF" d="M63.48,73.09 L69.73,73.09 L69.73,74.96 C69.73,76.2,68.72,77.2,67.48,77.2 L65.72,77.2 C64.48,77.2,63.48,76.2,63.48,74.96 Z"/>
+  <path fill="url(#gBody)" d="M43.4,31.17 L60.92,31.17 C68.88,31.17,75.33,37.63,75.33,45.59 L75.33,60.11 C75.33,68.08,68.88,74.53,60.92,74.53 L43.4,74.53 C35.44,74.53,28.98,68.08,28.98,60.11 L28.98,45.59 C28.98,37.63,35.44,31.17,43.4,31.17 Z"/>
+  <path fill="url(#gScr)" d="M42.92,37.21 L61.18,37.21 C66.34,37.21,70.53,41.39,70.53,46.55 L70.53,59.85 C70.53,65.01,66.34,69.19,61.18,69.19 L42.92,69.19 C37.76,69.19,33.57,65.01,33.57,59.85 L33.57,46.55 C33.57,41.39,37.76,37.21,42.92,37.21 Z"/>
+  <path fill="url(#gTri)" d="M45.86,47.41 Q45.86,44.63,48.25,46.04 L58.42,52.03 Q60.81,53.44,58.42,54.85 L48.25,60.84 Q45.86,62.25,45.86,59.47 Z"/>
+  <path fill="#D9F3FD" d="M47.39,46.95 Q46.92,47.08,47.26,46.74 L47.65,46.36 Q47.99,46.02,48.44,46.18 L48.72,46.28 Q49.17,46.44,48.71,46.58 Z"/>
+</g></svg>
