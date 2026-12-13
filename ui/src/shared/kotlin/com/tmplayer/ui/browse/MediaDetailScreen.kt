@@ -30,6 +30,7 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.relocation.BringIntoViewRequester
 import androidx.compose.foundation.relocation.bringIntoViewRequester
+import androidx.compose.foundation.ScrollState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -168,14 +169,44 @@ fun MediaDetailScreen(
     val page = DetailPage(item, chatTitle, watched, finished, rows, meta, extras, source, firstAction, onOpenItem, bookmarks, onOpenBookmark, onPickCopy, copyStarted, metaState, extrasState)
     // Decided on the first frame and kept for the visit, the phone turned included.
     val holds = rememberHolds(page, firstPaint)
+    val scroll = rememberScrollState()
+    val tv = !isTouch() || com.tmplayer.ui.theme.LocalFocusStyle.current.tv || com.tmplayer.ui.theme.Motion.television
     BoxWithConstraints(modifier.fillMaxSize().background(Tone.background)) {
         val wide = maxWidth > maxHeight
+        val density = LocalDensity.current
+        val chromeInsets = com.tmplayer.ui.components.topChromeInsets()
+        val topInsetPx = chromeInsets.getTop(density)
+        val barPx = with(density) { com.tmplayer.ui.components.FloatingChrome.Bar.roundToPx() }
+        val artHeight = if (wide) maxHeight * 0.68f else tallBackdropHeight(maxWidth, maxHeight, online = holds.onlineBackdrop)
+        val artThresholdPx = (with(density) { artHeight.roundToPx() } - topInsetPx - barPx).coerceAtLeast(1)
+        val barVisible by remember(scroll, artThresholdPx, tv, firstPaint) {
+            androidx.compose.runtime.derivedStateOf {
+                !tv && firstPaint && scroll.value >= artThresholdPx
+            }
+        }
+        val title = remember(page.item, page.meta) { headingOf(page.item, page.meta) }
         // Until the first frame only the page's own ground and its way out, while the caches are asked.
         if (firstPaint) {
-            if (wide) CinemaLayout(page, holds, maxHeight) else StackedLayout(page, holds, maxWidth, maxHeight)
+            if (wide) CinemaLayout(page, holds, maxHeight, scroll) else StackedLayout(page, holds, maxWidth, maxHeight, scroll)
         }
         if (com.tmplayer.ui.components.usesFloatingChrome()) {
-            DetailClockFade(visible = true, modifier = Modifier.align(Alignment.TopCenter))
+            DetailClockFade(
+                visible = !barVisible,
+                topInset = with(density) { topInsetPx.toDp() },
+                modifier = Modifier.align(Alignment.TopCenter),
+            )
+            if (!tv) {
+                com.tmplayer.ui.components.CollapsingTopBar(
+                    title = title,
+                    visible = barVisible,
+                    endClearance = if (topEndAction != null) {
+                        com.tmplayer.ui.components.CollapsingTopBarDefaults.StartClearance
+                    } else {
+                        com.tmplayer.ui.components.FloatingChrome.Inset
+                    },
+                    modifier = Modifier.align(Alignment.TopCenter),
+                )
+            }
             // A phone's pages all leave by the round Back at the top start, so this one does too.
             // A size up here, the page's picture behind it, and matched by the action opposite.
             com.tmplayer.ui.components.FloatingBackButton(
@@ -190,15 +221,27 @@ fun MediaDetailScreen(
                 Box(
                     Modifier
                         .align(Alignment.TopEnd)
-                        .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Top + WindowInsetsSides.Horizontal))
+                        .windowInsetsPadding(chromeInsets)
                         .padding(end = com.tmplayer.ui.components.FloatingChrome.Inset, top = 10.dp),
                 ) { action() }
             }
         } else {
+            if (!tv) {
+                val closeEndClearance = com.tmplayer.ui.components.CollapsingTopBarDefaults.StartClearance +
+                    (if (topEndAction != null) 56.dp else 0.dp) +
+                    com.tmplayer.ui.components.LocalWindowControlsInset.current
+                com.tmplayer.ui.components.CollapsingTopBar(
+                    title = title,
+                    visible = barVisible,
+                    startClearance = com.tmplayer.ui.components.FloatingChrome.Inset,
+                    endClearance = closeEndClearance,
+                    modifier = Modifier.align(Alignment.TopCenter),
+                )
+            }
             Row(
                 Modifier
                     .align(Alignment.TopEnd)
-                    .windowInsetsPadding(WindowInsets.safeDrawing)
+                    .windowInsetsPadding(chromeInsets)
                     .padding(if (wide && !isTouch()) 24.dp else 12.dp),
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
                 verticalAlignment = Alignment.CenterVertically,
@@ -293,9 +336,8 @@ private fun rememberHolds(page: DetailPage, firstPaint: Boolean): Holds {
 }
 
 @Composable
-private fun CinemaLayout(page: DetailPage, holds: Holds, height: Dp) {
+private fun CinemaLayout(page: DetailPage, holds: Holds, height: Dp, scroll: ScrollState) {
     val tv = !isTouch()
-    val scroll = rememberScrollState()
     val episodes = remember { BringIntoViewRequester() }
     // A bit more than before (user, 2026-11-01): the backdrop now runs full width behind the
     // title and the buttons, where the old inset read as crowded against it.
@@ -377,8 +419,7 @@ private fun CinemaLayout(page: DetailPage, holds: Holds, height: Dp) {
 }
 
 @Composable
-private fun StackedLayout(page: DetailPage, holds: Holds, width: Dp, height: Dp) {
-    val scroll = rememberScrollState()
+private fun StackedLayout(page: DetailPage, holds: Holds, width: Dp, height: Dp, scroll: ScrollState) {
     val episodes = remember { BringIntoViewRequester() }
     val reduced = rememberReducedMotion()
     val touch = isTouch()
@@ -443,6 +484,12 @@ private fun StackedLayout(page: DetailPage, holds: Holds, width: Dp, height: Dp)
     }
 }
 
+private fun headingOf(item: MediaItem, meta: MetaInfo?): String {
+    val parsed = item.parsedName
+    return meta?.title?.takeIf { it.isNotBlank() }
+        ?: parsed.title.ifBlank { item.title }.let { if (' ' in it) it else it.replace(JOINERS, " ") }
+}
+
 /** The episode or part over the title in the accent, then the title in the page's display size. */
 @Composable
 private fun TitleBlock(page: DetailPage, holds: Holds) {
@@ -450,8 +497,7 @@ private fun TitleBlock(page: DetailPage, holds: Holds) {
     val meta = page.meta
     val parsed = remember(item) { item.parsedName }
     // A match's own title, in the UI language; else the name as read, its joiners made spaces.
-    val heading = meta?.title?.takeIf { it.isNotBlank() }
-        ?: parsed.title.ifBlank { item.title }.let { if (' ' in it) it else it.replace(JOINERS, " ") }
+    val heading = remember(item, meta) { headingOf(item, meta) }
     val eyebrow = listOfNotNull(
         parsed.episodeCode,
         meta?.episode?.name?.takeIf { it.isNotBlank() },
@@ -818,32 +864,4 @@ internal fun episodesButton(item: MediaItem, meta: MetaInfo?, target: BringIntoV
 }
 
 private const val FOCUS_SETTLE_MS = 120L
-private val DETAIL_CLOCK_FADE = 72.dp
 private val JOINERS = Regex("[-_.]+")
-
-/** Soft top fade under the phone status bar while the art sits at the top of the page. */
-@Composable
-private fun DetailClockFade(visible: Boolean, modifier: Modifier = Modifier) {
-    val motionAllowed = com.tmplayer.ui.theme.rememberMotionAllowed()
-    val alpha by androidx.compose.animation.core.animateFloatAsState(
-        targetValue = if (visible) 1f else 0f,
-        animationSpec = if (motionAllowed) {
-            com.tmplayer.ui.theme.Motion.standard(com.tmplayer.ui.theme.Motion.Fast)
-        } else {
-            androidx.compose.animation.core.snap()
-        },
-        label = "detailClockFade",
-    )
-    val density = LocalDensity.current
-    val statusTop = with(density) { WindowInsets.statusBars.getTop(this).toDp() }
-    Box(
-        modifier
-            .fillMaxWidth()
-            .height(statusTop + DETAIL_CLOCK_FADE)
-            .graphicsLayer { this.alpha = alpha }
-            .drawWithCache {
-                val brush = com.tmplayer.ui.theme.Scrims.heroTop(size.height)
-                onDrawBehind { drawRect(brush) }
-            },
-    )
-}

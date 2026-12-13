@@ -42,6 +42,7 @@ import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.disabled
@@ -429,7 +430,33 @@ fun WideDetailPanel(
                 }
             }
         }
-        PageDiscButton(TmIcons.ArrowBack, s.commonBack, onClose, Modifier.align(Alignment.TopStart).padding(16.dp))
+        val tv = !com.tmplayer.ui.components.isTouch() ||
+            com.tmplayer.ui.theme.LocalFocusStyle.current.tv ||
+            com.tmplayer.ui.theme.Motion.television
+        val density = LocalDensity.current
+        val barThresholdPx = (with(density) { (heroHeight - com.tmplayer.ui.components.FloatingChrome.Bar).roundToPx() }).coerceAtLeast(1)
+        val barVisible by remember(scroll, barThresholdPx, tv, firstPaint) {
+            androidx.compose.runtime.derivedStateOf {
+                !tv && firstPaint && scroll.value >= barThresholdPx
+            }
+        }
+        if (!tv) {
+            com.tmplayer.ui.components.CollapsingTopBar(
+                title = heading,
+                visible = barVisible,
+                applyStatusInsets = false,
+                endClearance = com.tmplayer.ui.components.FloatingChrome.Inset + com.tmplayer.ui.components.LocalWindowControlsInset.current,
+                modifier = Modifier.align(Alignment.TopCenter),
+            )
+        }
+        PageDiscButton(
+            TmIcons.ArrowBack,
+            s.commonBack,
+            onClose,
+            Modifier
+                .align(Alignment.TopStart)
+                .padding(start = com.tmplayer.ui.components.FloatingChrome.Inset, top = 4.dp),
+        )
     }
     // Play is composed once the first frame is drawn, which the caches may hold back a moment:
     // focus is asked for again then, so a held page still opens on Play.
