@@ -2007,6 +2007,8 @@ class PlayerActivity : FragmentActivity(), TrackPickerHost {
      * How this video's soundtrack and subtitles are decided: its saved tracks, the series, the
      * languages in Settings, the file's defaults. See [TrackRules].
      */
+    /** The Settings track languages, read at open, for the online and chat subtitle searches. */
+    private var trackPrefsNow = TrackPreferences()
     private var trackPlan = TrackRules.plan(null, TrackChoice(), TrackPreferences(), Languages.ENGLISH)
 
     /**
@@ -3014,6 +3016,7 @@ class PlayerActivity : FragmentActivity(), TrackPickerHost {
             // the wrong language.
             tracks = tracksRead.await()
             val trackPrefs = trackPrefsRead.await()
+            trackPrefsNow = trackPrefs
             trackPlan = TrackRules.plan(resumed, tracks, trackPrefs, Translator.messages.tag)
             resetSuggestions(trackPlan, trackPrefs)
             settingsSubtitlesPending = trackPlan.subtitleSource == TrackSource.Settings &&
@@ -8205,7 +8208,7 @@ class PlayerActivity : FragmentActivity(), TrackPickerHost {
             fileName = mediaTitle,
             sizeBytes = size,
             hash = hash,
-            languages = OnlineSubtitles.languagesFor(tracks.textLanguage),
+            languages = OnlineSubtitles.languagesFor(tracks.textLanguage, trackPrefsNow.subtitleLanguages),
             imdb = ids.imdb,
             tmdb = ids.tmdb,
             durationMs = player?.duration?.takeIf { it > 0 && it != C.TIME_UNSET },
@@ -8268,7 +8271,7 @@ class PlayerActivity : FragmentActivity(), TrackPickerHost {
     /** "In this chat" (EG-F48): the subtitle files posted next to this video, from one search, kept for the video. */
     override suspend fun chatSubtitles(): List<ChatSubtitles.Hit> {
         if (!hasMessage()) return emptyList()
-        return chatSubtitleLoader.find(chatId, messageId, mediaFileName.ifBlank { mediaTitle }, mediaCaption, OnlineSubtitles.languagesFor(tracks.textLanguage))
+        return chatSubtitleLoader.find(chatId, messageId, mediaFileName.ifBlank { mediaTitle }, mediaCaption, OnlineSubtitles.languagesFor(tracks.textLanguage, trackPrefsNow.subtitleLanguages))
     }
 
     override suspend fun attachChatSubtitle(hit: ChatSubtitles.Hit): String? =
