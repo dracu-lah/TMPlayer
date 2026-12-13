@@ -93,27 +93,14 @@ val appleVariant: Map<String, Map<String, List<Replacement>>> = mapOf(
                 "scrolled = listMoved) },\n" +
                 "                contentWindowInsets = WindowInsets.statusBars,\n            ) { padding ->\n",
         ),
-        // Home and the chat lists: the frame stops leaving the home indicator's strip under them,
-        // and the lists keep that strip after their last row instead (homeIndicatorInset in :ios).
+        // Compose for iOS has no statusBarsIgnoringVisibility (the Android-only insets API that keeps
+        // the status bar's height while it is hidden); iOS's status bar height is the plain
+        // statusBars inset, which the clock and the home name are kept clear of the same way.
         "com/tmplayer/ui/browse/PhoneBrowse.kt" to listOf(
-            // Compose for iOS has no statusBarsIgnoringVisibility (the Android-only insets API that keeps
-            // the status bar's height while it is hidden); iOS's status bar height is the plain
-            // statusBars inset, which the clock and the home name are kept clear of the same way.
             "import androidx.compose.foundation.layout.statusBarsIgnoringVisibility\n" becomes
                 "import androidx.compose.foundation.layout.statusBars\n",
             "androidx.compose.foundation.layout.WindowInsets.statusBarsIgnoringVisibility.getTop(this)" becomes
                 "androidx.compose.foundation.layout.WindowInsets.statusBars.getTop(this)",
-            "                bottom = padding.calculateBottomPadding(),\n            )\n        } else {\n            padding\n        }\n" becomes
-                "                bottom = 0.dp,\n            )\n        } else {\n" +
-                "            PaddingValues(\n" +
-                "                start = padding.calculateStartPadding(direction),\n" +
-                "                top = padding.calculateTopPadding(),\n" +
-                "                end = padding.calculateEndPadding(direction),\n" +
-                "            )\n        }\n",
-        ),
-        "com/tmplayer/ui/browse/BrowseScreen.kt" to listOf(
-            "rail = LocalTouchRail.current) + com.tmplayer.ui.components.LocalBannerRoom.current)" becomes
-                "rail = LocalTouchRail.current) + com.tmplayer.ui.components.LocalBannerRoom.current + com.tmplayer.ios.homeIndicatorInset())",
         ),
     ),
     // :ios, Android's player as copied for iOS (androidPlayerForIos). A video kept in Downloads

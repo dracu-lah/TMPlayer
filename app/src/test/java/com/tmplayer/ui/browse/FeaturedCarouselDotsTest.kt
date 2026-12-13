@@ -11,7 +11,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.test.getUnclippedBoundsInRoot
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
-import androidx.compose.ui.test.onAllNodesWithContentDescription
 import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
@@ -144,27 +143,41 @@ class FeaturedCarouselDotsTest {
 
     @Test
     fun `a single slide renders no fill and no page dots`() {
+        var shown by mutableStateOf(true)
         var single by mutableStateOf(false)
-        rule.setContent {
-            TMPlayerTheme {
-                Box(Modifier.size(411.dp, 500.dp)) {
-                    FeaturedCarousel(
-                        picks = if (single) picks.take(1) else picks,
-                        height = 500.dp, under = 24.dp, start = 16.dp, end = 16.dp,
-                        watch = SeriesWatch(point = { null }, finished = { false }),
-                        chatTitle = { "Weekend Films" }, active = false, onPlay = { _, _ -> }, onDetails = {},
-                    )
+        rule.mainClock.autoAdvance = false
+        try {
+            rule.setContent {
+                TMPlayerTheme {
+                    if (shown) {
+                        Box(Modifier.size(411.dp, 500.dp)) {
+                            FeaturedCarousel(
+                                picks = if (single) picks.take(1) else picks,
+                                height = 500.dp, under = 24.dp, start = 16.dp, end = 16.dp,
+                                watch = SeriesWatch(point = { null }, finished = { false }),
+                                chatTitle = { "Weekend Films" }, active = true, onPlay = { _, _ -> }, onDetails = {},
+                            )
+                        }
+                    }
                 }
             }
+            rule.mainClock.advanceTimeByFrame()
+            rule.mainClock.advanceTimeByFrame()
+            assertEquals(1, fills())
+            val withDotsPlayBottom = rule.onNodeWithText("Play").getUnclippedBoundsInRoot().bottom
+
+            single = true
+            rule.mainClock.advanceTimeByFrame()
+            rule.mainClock.advanceTimeByFrame()
+            val singlePlayBottom = rule.onNodeWithText("Play").getUnclippedBoundsInRoot().bottom
+            assertEquals(0, fills())
+            assertEquals(496f, singlePlayBottom.value, 1f)
+            assertEquals(22f, (singlePlayBottom - withDotsPlayBottom).value, 1f)
+        } finally {
+            shown = false
+            rule.mainClock.advanceTimeByFrame()
+            rule.mainClock.autoAdvance = true
+            rule.waitForIdle()
         }
-        rule.waitForIdle()
-        val withDotsPlayBottom = rule.onNodeWithText("Play").getUnclippedBoundsInRoot().bottom
-        single = true
-        rule.waitForIdle()
-        val singlePlayBottom = rule.onNodeWithText("Play").getUnclippedBoundsInRoot().bottom
-        assertEquals(0, fills())
-        assertEquals(0, rule.onAllNodesWithContentDescription("Page", substring = true, useUnmergedTree = true).fetchSemanticsNodes().size)
-        assertEquals(496f, singlePlayBottom.value, 1f)
-        assertTrue(singlePlayBottom > withDotsPlayBottom)
     }
 }

@@ -1304,7 +1304,7 @@ fun SeriesPanel(
                     extrasState,
                     year = meta?.year?.takeIf { !yearInFacts },
                     hold = holdMetaLines,
-                    yearPending = !yearInFacts && !metaState.settled,
+                    yearPending = !yearInFacts && !metaState.settled && !expired,
                     // The facts line above already counts the seasons.
                     seasons = false,
                 )

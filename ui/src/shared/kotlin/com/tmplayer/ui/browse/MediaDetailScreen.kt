@@ -517,7 +517,7 @@ private fun FactsBlock(page: DetailPage, holds: Holds) {
             page.extrasState,
             year = matchYear.takeIf { !holds.yearInFacts },
             hold = holds.metaLines,
-            yearPending = !holds.yearInFacts && parsedYear == null && !page.metaState.settled,
+            yearPending = !holds.yearInFacts && parsedYear == null && !page.metaState.settled && !holds.expired,
             // The file's own length is on the facts line already.
             runtime = page.item.durationSec <= 0,
         )

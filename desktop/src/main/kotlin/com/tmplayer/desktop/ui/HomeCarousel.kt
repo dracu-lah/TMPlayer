@@ -115,7 +115,9 @@ import com.tmplayer.ui.theme.Motion
 import com.tmplayer.ui.theme.Tone
 import com.tmplayer.ui.theme.floatingBorder
 import com.tmplayer.ui.theme.rememberReducedMotion
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.NonCancellable
 import androidx.compose.runtime.collectAsState
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -201,14 +203,21 @@ internal fun FeaturedCarousel(
         var progressPage by remember { mutableIntStateOf(-1) }
         val settled = pager.settledPage
         LaunchedEffect(settled, paused, auto, count) {
-            if (progressPage != settled) {
+            if (progressPage != settled || progress.value >= 1f) {
                 progress.snapTo(0f)
                 progressPage = settled
             }
             if (!auto || paused) return@LaunchedEffect
             val left = (1f - progress.value).coerceIn(0f, 1f)
             progress.animateTo(1f, tween((Motion.HeroAdvanceMs * left).toInt(), easing = LinearEasing))
-            pager.animateScrollToPage((settled + 1) % count, animationSpec = Motion.HeroTurn)
+            try {
+                pager.animateScrollToPage((settled + 1) % count, animationSpec = Motion.HeroTurn)
+            } catch (e: CancellationException) {
+                if (pager.settledPage == settled) {
+                    withContext(NonCancellable) { progress.snapTo(0f) }
+                }
+                throw e
+            }
         }
         val scope = rememberCoroutineScope()
         // Where the last turn is headed, so a second press before the first has landed goes one
@@ -364,7 +373,11 @@ internal fun FeaturedCarousel(
             CarouselDots(
                 count = count,
                 current = pager.currentPage,
-                progress = if (auto && !paused) ({ progress.value }) else null,
+                progress = if (auto && !paused) {
+                    { if (pager.currentPage == pager.settledPage && progressPage == pager.settledPage) progress.value else 0f }
+                } else {
+                    null
+                },
                 onPick = { page -> go(page) },
                 modifier = Modifier
                     .align(Alignment.BottomEnd)
