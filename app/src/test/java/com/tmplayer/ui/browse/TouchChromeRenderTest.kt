@@ -48,6 +48,7 @@ import androidx.core.graphics.Insets
 import androidx.core.view.ViewCompat
 import androidx.core.view.WindowInsetsCompat
 import com.tmplayer.ui.components.LocalBottomChrome
+import kotlinx.coroutines.flow.first
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 
 /**
@@ -427,24 +428,60 @@ class TouchChromeRenderTest {
 
     @Test
     @Config(sdk = [35], qualifiers = "w891dp-h411dp-land-night-xhdpi")
-    fun `Chats top bar in landscape has a 48 dp search action and places Chats group above Best match`() {
+    fun `Chats top bar in landscape has a 48 dp search action and places filtered Chats group above Best match`() {
         val search = openChatsBrowse(chatFilter = ChatFilter.Channels)
         assertTopBarChatsSearchAndOpen(search)
         rule.onNodeWithTag(CHATS_SEARCH_TAG).performClick()
         rule.waitForIdle()
         assertTrue(search.state.value.chatsFirst)
         assertEquals(com.tmplayer.data.SearchChatType.Channels, search.state.value.filters.chatType)
-        // Type a word matching both a chat and a best-match video: Chats group comes first.
+        // Type a word matching both chats and a best-match video: only the Channel chat matches, above Best match.
         rule.onNode(androidx.compose.ui.test.hasSetTextAction()).performTextInput("harbour")
         rule.waitUntil(3_000) {
-            rule.onAllNodes(androidx.compose.ui.test.hasText("Harbour Fans")).fetchSemanticsNodes().isNotEmpty() &&
+            rule.onAllNodes(androidx.compose.ui.test.hasText("Harbour Channel")).fetchSemanticsNodes().isNotEmpty() &&
                 rule.onAllNodes(androidx.compose.ui.test.hasText(com.tmplayer.i18n.L.searchSortBest)).fetchSemanticsNodes().isNotEmpty()
         }
-        val chatTop = rule.onNode(androidx.compose.ui.test.hasText("Harbour Fans")).fetchSemanticsNode().boundsInRoot.top
+        assertEquals(
+            "Group chat excluded while scoped to Channels",
+            0,
+            rule.onAllNodes(androidx.compose.ui.test.hasText("Harbour Fans")).fetchSemanticsNodes().size,
+        )
+        val chatTop = rule.onNode(androidx.compose.ui.test.hasText("Harbour Channel")).fetchSemanticsNode().boundsInRoot.top
         val bestTop = rule.onAllNodes(androidx.compose.ui.test.hasText(com.tmplayer.i18n.L.searchSortBest))
             .fetchSemanticsNodes()
             .minOf { it.boundsInRoot.top }
         assertTrue("Chats group leads Best match ($chatTop < $bestTop)", chatTop < bestTop)
+    }
+
+    @Test
+    @Config(sdk = [35], qualifiers = "w411dp-h891dp-port-night-xhdpi")
+    fun `opening Chats search on Channels then closing and opening global search restores prior chatType without overwriting settings`() {
+        val store = com.tmplayer.data.SettingsStore(rule.activity)
+        try {
+            kotlinx.coroutines.runBlocking {
+                store.setSearchFilters(com.tmplayer.data.SearchFilters(chatType = com.tmplayer.data.SearchChatType.People))
+            }
+            val search = openChatsBrowse(chatFilter = ChatFilter.Channels)
+            rule.waitUntil(3_000) { search.state.value.filters.chatType == com.tmplayer.data.SearchChatType.People }
+
+            // Open Chats search on Channels: active filter scopes to Channels, persisted setting stays People.
+            rule.onNodeWithTag(CHATS_SEARCH_TAG).performClick()
+            rule.waitForIdle()
+            assertTrue(search.state.value.chatsFirst)
+            assertEquals(com.tmplayer.data.SearchChatType.Channels, search.state.value.filters.chatType)
+            val onDisk = kotlinx.coroutines.runBlocking { store.searchFilters.first() }
+            assertEquals(com.tmplayer.data.SearchChatType.People, onDisk.chatType)
+
+            // Close Chats search and open normal global search from the floating bar: People is restored.
+            rule.runOnUiThread { rule.activity.onBackPressedDispatcher.onBackPressed() }
+            rule.waitForIdle()
+            rule.onNodeWithTag(BAR_SEARCH_TAG).performClick()
+            rule.waitForIdle()
+            assertFalse(search.state.value.chatsFirst)
+            assertEquals(com.tmplayer.data.SearchChatType.People, search.state.value.filters.chatType)
+        } finally {
+            kotlinx.coroutines.runBlocking { store.setSearchFilters(com.tmplayer.data.SearchFilters()) }
+        }
     }
 
     @Test

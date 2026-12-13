@@ -551,6 +551,58 @@ class PhoneSearchTest {
     @Test
     fun `typing a query under reduce motion swaps without overlapping bounds at 400 ms`() =
         checkTypingSwapsWithoutOverlap(reduced = true)
+
+    @Test
+    fun `matching chats obey chatType and includeArchived filters`() {
+        Motion.reduced = true
+        val chats = listOf(
+            ChatSummary(1, "Harbour Channel", null, 0, ChatKind.Channel),
+            ChatSummary(2, "Harbour Archived", null, 0, ChatKind.Channel, isArchived = true),
+            ChatSummary(3, "Harbour Group", null, 0, ChatKind.Group),
+            ChatSummary(4, "Harbour Friend", null, 0, ChatKind.Direct),
+        )
+        var filters by mutableStateOf(SearchFilters(chatType = com.tmplayer.data.SearchChatType.Channels, includeArchived = false))
+        rule.setContent {
+            TMPlayerTheme {
+                PhoneSearchScreen(
+                    state = GlobalSearchState(query = GlobalSearch.parse("harbour"), filters = filters, chatsFirst = true),
+                    text = TextFieldValue("harbour", TextRange(7)),
+                    onText = {},
+                    onSubmit = {},
+                    onClose = {},
+                    fieldModifier = Modifier,
+                    chats = chats,
+                    favourites = emptySet(),
+                    recentSearches = emptyList(),
+                    continueWatching = emptyList(),
+                    continueArt = { it.toMediaItem() },
+                    progress = { null },
+                    onOpenChat = {},
+                    onOpenGroup = {},
+                    onResume = {},
+                    onFilters = { filters = it },
+                    onSort = {},
+                    onLoadMore = {},
+                    onRetry = {},
+                    onRemoveRecent = {},
+                    onClearRecent = { emptyList() },
+                    onRestoreRecent = {},
+                    onVoice = null,
+                    listState = rememberLazyListState(),
+                )
+            }
+        }
+        rule.waitUntil(3_000) { rule.onAllNodesWithText("Harbour Channel").fetchSemanticsNodes().isNotEmpty() }
+        rule.onNodeWithText("Harbour Channel").assertIsDisplayed()
+        rule.onNodeWithText("Harbour Archived").assertDoesNotExist()
+        rule.onNodeWithText("Harbour Group").assertDoesNotExist()
+        rule.onNodeWithText("Harbour Friend").assertDoesNotExist()
+
+        filters = filters.copy(includeArchived = true)
+        rule.waitUntil(3_000) { rule.onAllNodesWithText("Harbour Archived").fetchSemanticsNodes().isNotEmpty() }
+        rule.onNodeWithText("Harbour Archived").assertIsDisplayed()
+        rule.onNodeWithText("Harbour Group").assertDoesNotExist()
+    }
 }
 
 /** The clear button's look, read off the pixels: a soft disc about 28 dp wide round the cross, nothing in the corners of its 48 dp target. */

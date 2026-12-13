@@ -490,9 +490,21 @@ class GlobalSearchViewModel(
 
     /**
      * Told the filters each time the viewer changes them ([setFilters]), so the screen keeps them
-     * in this device's settings; not told when [restoreFilters] puts kept ones back.
+     * in this device's settings; not told when [restoreFilters] puts kept ones back or when
+     * [setChatsFirst] applies a temporary Chats-page scope.
      */
     var onFiltersChanged: ((SearchFilters) -> Unit)? = null
+
+    /**
+     * The viewer's own [SearchFilters.chatType] before [setChatsFirst] temporarily scoped search
+     * to a Chats-page chip; restored when leaving that scope unless the viewer explicitly changed
+     * [SearchFilters.chatType] or cleared filters inside search.
+     */
+    private var priorChatType: SearchChatType? = null
+
+    /** The viewer's persisted filters, without any temporary [setChatsFirst] chat-type override. */
+    val persistedFilters: SearchFilters
+        get() = priorChatType?.let { _state.value.filters.copy(chatType = it) } ?: _state.value.filters
 
     private var suggestJob: Job? = null
 
@@ -859,13 +871,28 @@ class GlobalSearchViewModel(
     }
 
     fun setFilters(filters: SearchFilters) {
-        val before = _state.value.filters
+        val beforePersisted = persistedFilters
+        val before = _state.value
+        if (filters.isDefault || filters.chatType != before.filters.chatType) {
+            priorChatType = null
+        }
         applyFilters(filters)
-        if (filters != before) onFiltersChanged?.let { tell -> val _ = runCatching { tell(filters) } }
+        val afterPersisted = persistedFilters
+        if (afterPersisted != beforePersisted) {
+            onFiltersChanged?.let { tell -> val _ = runCatching { tell(afterPersisted) } }
+        }
     }
 
     /** The filters this device kept ([onFiltersChanged]), put back as the page opens; nothing is told back. */
-    fun restoreFilters(filters: SearchFilters) = applyFilters(filters)
+    fun restoreFilters(filters: SearchFilters) {
+        val now = _state.value
+        if (now.chatsFirst && priorChatType != null) {
+            priorChatType = filters.chatType
+            applyFilters(filters.copy(chatType = now.filters.chatType))
+        } else {
+            applyFilters(filters)
+        }
+    }
 
     private fun applyFilters(filters: SearchFilters) {
         val before = _state.value
@@ -878,11 +905,19 @@ class GlobalSearchViewModel(
     /**
      * Scopes the search to chats ([chatsFirst] = true, with [chatType] when the Chats page was
      * already narrowed to Channels, Groups or People), or clears that scope ([chatsFirst] = false)
-     * when global search opens from the bar or filters are cleared.
+     * and restores the viewer's prior [SearchFilters.chatType] without writing the temporary scope
+     * to disk.
      */
     fun setChatsFirst(chatsFirst: Boolean, chatType: SearchChatType? = null) {
         val before = _state.value
-        val nextFilters = if (chatType != null) before.filters.copy(chatType = chatType) else before.filters
+        val nextFilters = if (chatsFirst) {
+            if (priorChatType == null) priorChatType = before.filters.chatType
+            if (chatType != null) before.filters.copy(chatType = chatType) else before.filters
+        } else {
+            val restored = priorChatType
+            priorChatType = null
+            if (restored != null) before.filters.copy(chatType = restored) else before.filters
+        }
         if (before.chatsFirst == chatsFirst && nextFilters == before.filters) return
         _state.update { it.copy(chatsFirst = chatsFirst, filters = nextFilters) }
         if (nextFilters.serverSide != before.filters.serverSide && !_state.value.query.isEmpty) {

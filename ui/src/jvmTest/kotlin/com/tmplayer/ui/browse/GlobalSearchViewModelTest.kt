@@ -352,4 +352,37 @@ class GlobalSearchViewModelTest {
         assertEquals(15, model.state.value.groups.size)
         assertTrue(model.state.value.endReached)
     }
+
+    @Test
+    fun `temporary Chats scope restores prior chatType and does not persist unless a filter chip is tapped`() = runTest(dispatcher) {
+        val persistedWrites = mutableListOf<SearchFilters>()
+        val model = GlobalSearchViewModel(
+            source = { _, cursor, _ -> AllChatsPage(emptyList(), cursor.copy(videoDone = true, documentDone = true)) },
+            known = { emptyList() },
+            settleMs = 0,
+            work = dispatcher,
+        )
+        model.restoreFilters(SearchFilters(chatType = SearchChatType.People))
+        model.onFiltersChanged = { persistedWrites += it }
+
+        // Temporary scope to Channels from the Chats top bar: active state changes, nothing written to disk.
+        model.setChatsFirst(true, SearchChatType.Channels)
+        assertTrue(model.state.value.chatsFirst)
+        assertEquals(SearchChatType.Channels, model.state.value.filters.chatType)
+        assertEquals(SearchChatType.People, model.persistedFilters.chatType)
+        assertTrue(persistedWrites.isEmpty())
+
+        // Leaving Chats scope for global search restores the viewer's prior People filter without disk churn.
+        model.setChatsFirst(false)
+        assertFalse(model.state.value.chatsFirst)
+        assertEquals(SearchChatType.People, model.state.value.filters.chatType)
+        assertTrue(persistedWrites.isEmpty())
+
+        // Explicitly changing chatType inside search persists the viewer's choice and keeps it after leaving scope.
+        model.setChatsFirst(true, SearchChatType.Channels)
+        model.setFilters(model.state.value.filters.copy(chatType = SearchChatType.Groups))
+        assertEquals(listOf(SearchFilters(chatType = SearchChatType.Groups)), persistedWrites)
+        model.setChatsFirst(false)
+        assertEquals(SearchChatType.Groups, model.state.value.filters.chatType)
+    }
 }

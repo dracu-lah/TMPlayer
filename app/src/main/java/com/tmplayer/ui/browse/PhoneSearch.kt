@@ -215,17 +215,25 @@ internal fun PhoneSearchScreen(
     }
 
     val query = text.text
+    val chatType = state.filters.chatType
+    val includeArchived = state.filters.includeArchived
+    val filteredChats = remember(chats, chatType, includeArchived) {
+        chats.filter { matchesSearchChatFilters(it, chatType, includeArchived) }
+    }
     // Every chat's name matched off the main thread, the last answer kept up meanwhile, so the
     // field never waits for it between letters.
     var localChats by remember { mutableStateOf(emptyList<ChatSummary>()) }
-    LaunchedEffect(chats, query, favourites) {
-        localChats = if (query.isBlank()) emptyList() else withContext(Dispatchers.Default) { GlobalSearch.localChats(chats, query, favourites) }
+    LaunchedEffect(filteredChats, query, favourites) {
+        localChats = if (query.isBlank()) emptyList() else withContext(Dispatchers.Default) { GlobalSearch.localChats(filteredChats, query, favourites) }
     }
     // The viewer's own chats only (HX62): no username is looked up on Telegram.
     val chatMatches = localChats
     // A pasted post or invite link (CP79).
     val offer = rememberLinkOffer(query)
-    val recentChats = remember(chats, favourites) { GlobalSearch.recentChats(chats, favourites) }
+    val recentChats = remember(chats, filteredChats, state.chatsFirst, chatType, includeArchived, favourites) {
+        val pool = if (state.chatsFirst || chatType != com.tmplayer.data.SearchChatType.All || !includeArchived) filteredChats else chats
+        GlobalSearch.recentChats(pool, favourites)
+    }
     val briefs = remember(state.chats, chats) { state.chats + chats.associate { it.id to ChatBrief.of(it) } }
     val titleOf: (Long) -> String = { id -> briefs[id]?.title.orEmpty() }
 
@@ -574,6 +582,21 @@ private fun androidx.compose.foundation.lazy.LazyListScope.emptySearch(
 /** What a Continue watching line calls the video: the tile's name ([SeriesShelf.tileTitle]), the stored title when that reads blank. */
 internal fun continueTitle(record: ResumeRecord): String =
     com.tmplayer.data.SeriesShelf.tileTitle(record.toMediaItem()).ifBlank { record.title }
+
+internal fun matchesSearchChatFilters(
+    chat: ChatSummary,
+    chatType: com.tmplayer.data.SearchChatType,
+    includeArchived: Boolean,
+): Boolean {
+    if (!includeArchived && chat.isArchived) return false
+    return when (chatType) {
+        com.tmplayer.data.SearchChatType.All -> true
+        com.tmplayer.data.SearchChatType.Channels -> chat.kind == com.tmplayer.data.ChatKind.Channel
+        com.tmplayer.data.SearchChatType.Groups -> chat.kind == com.tmplayer.data.ChatKind.Group
+        com.tmplayer.data.SearchChatType.People ->
+            chat.kind == com.tmplayer.data.ChatKind.Direct || chat.kind == com.tmplayer.data.ChatKind.Saved
+    }
+}
 
 private fun ResumeRecord.fraction(): Float? =
     if (durationMs <= 0) null else (positionMs.toFloat() / durationMs).coerceIn(0f, 1f)

@@ -162,21 +162,27 @@ internal fun PhoneBrowse(
     // The filters this device kept, put back once, and kept again as they change.
     LaunchedEffect(search) {
         val kept = runCatching { settings.searchFilters.first() }.getOrNull()
-        if (kept != null && search.state.value.filters.isDefault) search.restoreFilters(kept)
+        if (kept != null && (search.state.value.filters.isDefault || search.state.value.chatsFirst)) search.restoreFilters(kept)
         search.onFiltersChanged = { chosen -> scope.launch { val _ = runCatching { settings.setSearchFilters(chosen) } } }
     }
 
     // Back after the process was stopped: the model is new, the saved filters are not.
     LaunchedEffect(Unit) {
-        decodeFilters(savedFilters)?.let { (filters, sort, chatsFirst) ->
-            if (searchState.filters.isDefault) search.setFilters(filters)
-            if (searchState.sort == SearchSort.BestMatch) search.setSort(sort)
-            if (chatsFirst) search.setChatsFirst(true)
+        decodeFilters(savedFilters)?.let { saved ->
+            if (searchState.filters.isDefault) search.restoreFilters(saved.persisted)
+            if (searchState.sort == SearchSort.BestMatch) search.setSort(saved.sort)
+            if (saved.chatsFirst) search.setChatsFirst(true, saved.scopedChatType)
         }
     }
     LaunchedEffect(Unit) {
-        snapshotFlow { Triple(searchState.filters, searchState.sort, searchState.chatsFirst) }
-            .collect { (filters, sort, chatsFirst) -> savedFilters = encodeFilters(filters, sort, chatsFirst) }
+        snapshotFlow {
+            SavedSearchFilters(
+                persisted = search.persistedFilters,
+                sort = searchState.sort,
+                chatsFirst = searchState.chatsFirst,
+                scopedChatType = searchState.filters.chatType.takeIf { searchState.chatsFirst },
+            )
+        }.collect { saved -> savedFilters = encodeFilters(saved) }
     }
     LaunchedEffect(Unit) { snapshotFlow { searchText.text }.collect { search.type(it) } }
     // "Search all chats" from a chat whose listing matched nothing: the search page, on those words.
@@ -400,23 +406,41 @@ internal fun PhoneBrowse(
     }
 }
 
-/** The search's filters, order and Chats-page scope, written down for the saved state. */
-private fun encodeFilters(filters: SearchFilters, sort: SearchSort, chatsFirst: Boolean): String =
-    listOf(filters.chatType.name, filters.quality.name, filters.hideSmall, filters.includeArchived, sort.name, chatsFirst).joinToString(",")
+private data class SavedSearchFilters(
+    val persisted: SearchFilters,
+    val sort: SearchSort,
+    val chatsFirst: Boolean,
+    val scopedChatType: SearchChatType?,
+)
 
-private fun decodeFilters(raw: String): Triple<SearchFilters, SearchSort, Boolean>? {
+/** The search's persisted filters, order and temporary Chats-page scope, written down for the saved state. */
+private fun encodeFilters(saved: SavedSearchFilters): String = listOf(
+    saved.persisted.chatType.name,
+    saved.persisted.quality.name,
+    saved.persisted.hideSmall,
+    saved.persisted.includeArchived,
+    saved.sort.name,
+    saved.chatsFirst,
+    saved.scopedChatType?.name.orEmpty(),
+).joinToString(",")
+
+private fun decodeFilters(raw: String): SavedSearchFilters? {
     val parts = raw.split(',')
-    if (parts.size != 5 && parts.size != 6) return null
+    if (parts.size !in 5..7) return null
     return runCatching {
-        Triple(
-            SearchFilters(
-                chatType = SearchChatType.valueOf(parts[0]),
-                quality = SearchQuality.valueOf(parts[1]),
-                hideSmall = parts[2].toBoolean(),
-                includeArchived = parts[3].toBoolean(),
+        val chatType = SearchChatType.valueOf(parts.getOrNull(0).orEmpty())
+        val chatsFirst = parts.getOrNull(5)?.toBoolean() == true
+        val scoped = parts.getOrNull(6)?.takeIf { it.isNotEmpty() }?.let(SearchChatType::valueOf)
+        SavedSearchFilters(
+            persisted = SearchFilters(
+                chatType = chatType,
+                quality = SearchQuality.valueOf(parts.getOrNull(1).orEmpty()),
+                hideSmall = parts.getOrNull(2)?.toBoolean() == true,
+                includeArchived = parts.getOrNull(3)?.toBoolean() != false,
             ),
-            SearchSort.valueOf(parts[4]),
-            parts.getOrNull(5)?.toBoolean() == true,
+            sort = SearchSort.valueOf(parts.getOrNull(4).orEmpty()),
+            chatsFirst = chatsFirst,
+            scopedChatType = if (chatsFirst) scoped ?: chatType else null,
         )
     }.getOrNull()
 }
