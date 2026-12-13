@@ -638,9 +638,10 @@ class PlayerActivity : FragmentActivity(), TrackPickerHost {
     private var downloadsHeldForTheCard: List<Int> = emptyList()
 
     /**
-     * Which way up the picture is held: sideways unless the rotate button said otherwise.
+     * Which way up the picture is held: sideways for a video the viewer opened, and what the rotate
+     * button said in the last episode for one reached from it ([CarriedOrientation]).
      */
-    private var orientation = lastOrientation
+    private var orientation = CarriedOrientation.take()
 
     /** The video surface, on every device. Null until playback starts. */
     private var touchSurface: PlayerView? = null
@@ -4921,9 +4922,6 @@ class PlayerActivity : FragmentActivity(), TrackPickerHost {
     /** The button: the next state along, applied and said out loud. */
     private fun cycleOrientation() {
         orientation = orientation.next()
-        // A press is carried to the next episode and to the next launch.
-        lastOrientation = orientation
-        lifecycleScope.launch { val _ = runCatching { settings.setScreenOrientation(orientation.name) } }
         applyOrientation()
         renderOrientationButton()
         layOutSheetForThisScreen()
@@ -7742,6 +7740,8 @@ class PlayerActivity : FragmentActivity(), TrackPickerHost {
         handingOver = true
         // A scan left waiting lands nowhere: the next video is another screen (PB2-15).
         cancelScan()
+        // The next episode keeps the way this one was held; a video opened any other way starts sideways.
+        CarriedOrientation.hand(orientation)
         val started = runCatching {
             startActivity(
                 carryPlayAll(
@@ -7756,6 +7756,7 @@ class PlayerActivity : FragmentActivity(), TrackPickerHost {
         if (started.isFailure) {
             // Nothing took over: this player stays, and Next and Previous work again.
             handingOver = false
+            val _ = CarriedOrientation.take()
             showGestureFeedback(L.playerOpenFailed)
             return
         }
@@ -13229,15 +13230,6 @@ class PlayerActivity : FragmentActivity(), TrackPickerHost {
         private var meteredWarningAccepted = false
 
         /**
-         * The rotation lock the viewer last chose, for the length of the process.
-         *
-         * Process-wide for the same reason the metered warning is: stepping through a series builds
-         * a new activity per episode, and a lock that had to be set again at every one is useless.
-         * Disk persistence comes in through [primeOrientation].
-         */
-        private var lastOrientation = ScreenOrientation.DEFAULT
-
-        /**
          * What "Still watching?" counts, for the length of the process: autoplay starts a new
          * activity per episode, and a count that began again with each one would never reach the
          * limit. [openedByAutoplay] tells the next activity it is one of those hops; any other way
@@ -13257,19 +13249,6 @@ class PlayerActivity : FragmentActivity(), TrackPickerHost {
 
         /** The minutes the running timer was started with, for its tick in the sleep timer's sheet. */
         private var sleepMinutes = 0
-
-        /**
-         * The lock read back off disk at startup, so it survives more than one process.
-         *
-         * Set from the application rather than read here, because the orientation has to be applied
-         * before the activity lays anything out and there is no room in front of that for a disk
-         * read. Anything unrecognised leaves the default alone: this is a remembered preference,
-         * not a source of truth.
-         */
-        fun primeOrientation(name: String?) {
-            val remembered = ScreenOrientation.entries.firstOrNull { it.name == name } ?: return
-            lastOrientation = remembered
-        }
 
         fun intent(context: Context, picked: MediaItem, chatTitle: String = ""): Intent =
             Intent(context, PlayerActivity::class.java).apply {

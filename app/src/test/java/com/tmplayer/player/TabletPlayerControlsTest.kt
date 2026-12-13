@@ -96,8 +96,9 @@ class TabletPlayerControlsTest {
     }
 
     /**
-     * Held sideways, the transport is the reference's (design/player-glass): play 1.4 times a jump,
-     * and a jump's width or so of air between them.
+     * Held sideways, the discs are the reference's sizes (design/player-glass): play 1.4 times a
+     * jump. The gap is 28dp and the same along the cluster (user, 2026-12-13): the reference's 60dp
+     * left the jumps far from play while the steps stood against the jumps.
      */
     @Test
     @Config(sdk = [35], qualifiers = "w891dp-h411dp-land-night-xhdpi")
@@ -109,7 +110,11 @@ class TabletPlayerControlsTest {
         assertEquals((64 * s.density).toInt(), jump)
         assertEquals(1.4f, play.toFloat() / jump, 0.03f)
         val gap = (s.root.findViewById<View>(R.id.center_play_pause).layoutParams as android.view.ViewGroup.MarginLayoutParams).marginStart
-        assertEquals((60 * s.density).toInt(), gap)
+        assertEquals((28 * s.density).toInt(), gap)
+        val stepSide = s.width(R.id.center_previous)
+        val column = s.root.findViewById<View>(R.id.center_previous).parent as View
+        val stepMargin = (s.root.findViewById<View>(R.id.center_seek_back_frame).layoutParams as android.view.ViewGroup.MarginLayoutParams).marginStart
+        assertEquals(gap, (column.layoutParams.width - stepSide) / 2 + stepMargin)
     }
 
     /** A television is wider than 600 dp and smallest width outranks the television qualifier: it must not turn into a tablet. */

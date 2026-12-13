@@ -2,7 +2,8 @@
 <!--
   A phone held sideways (design/player-glass): the transport as the reference measures it, on a
   screen whose short side is about 400dp. Play 22 per cent of it (90dp), a jump 16 (64dp, play 1.4
-  times a jump), the gap between them 15 (60dp), the jump's ring half its disc. Orientation outranks
+  times a jump), the jump's ring half its disc. The gap between the discs is 28dp, the same from a step
+  to its jump as from a jump to play (user, 2026-12-13: the reference's 60dp read as too far apart). Orientation outranks
   the television qualifier, so values-land-television puts the television's back; a tablet's
   values-sw600dp outranks this.
 -->
@@ -12,7 +13,7 @@
     <dimen name="player_play_spinner">72dp</dimen>
     <dimen name="player_seek_size">64dp</dimen>
     <dimen name="player_seek_pad">13dp</dimen>
-    <dimen name="player_center_gap">60dp</dimen>
+    <dimen name="player_center_gap">28dp</dimen>
     <dimen name="player_step_size">56dp</dimen>
     <dimen name="player_step_pad">14dp</dimen>
     <dimen name="player_step_column">64dp</dimen>

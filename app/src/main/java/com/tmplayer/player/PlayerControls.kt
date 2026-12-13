@@ -493,6 +493,8 @@ class PlayerControls(
                 poke()
             }
         })
+        // The steps' gap is worked out, not written in the layout, so the first screen needs it too.
+        sizeTransport()
     }
 
     // ---- trickplay ---------------------------------------------------------------------------
@@ -836,6 +838,17 @@ class PlayerControls(
             step.setPadding(stepPad, stepPad, stepPad, stepPad)
             val column = step.parent as View
             column.layoutParams = column.layoutParams.apply { width = px(R.dimen.player_step_column) }
+        }
+        // One gap along the whole cluster (user, 2026-12-13): a step's disc stands as far from its jump
+        // as the jump does from play. The step is centred in a wider column, which is part of that gap.
+        val stepGap = (px(R.dimen.player_center_gap) - (px(R.dimen.player_step_column) - px(R.dimen.player_step_size)) / 2).coerceAtLeast(0)
+        (seekBack.parent as View).let { frame ->
+            val margins = frame.layoutParams as ViewGroup.MarginLayoutParams
+            if (margins.marginStart != stepGap) frame.layoutParams = margins.apply { marginStart = stepGap }
+        }
+        (seekForward.parent as View).let { frame ->
+            val margins = frame.layoutParams as ViewGroup.MarginLayoutParams
+            if (margins.marginEnd != stepGap) frame.layoutParams = margins.apply { marginEnd = stepGap }
         }
     }
 

@@ -45,6 +45,9 @@ enum class ScreenOrientation(val requested: Int) {
          * decoder reports a picture and playback does not begin by throwing the screen around.
          * Always sideways (user, 2026-12-07): a tall clip no longer turns the window by itself,
          * the rotate button does that, and the loader turns with the player from its first frame.
+         * The button's choice is never saved (user, 2026-12-13): a press of it once left every
+         * later video following the phone. It lasts for the video and the episodes reached from
+         * it ([CarriedOrientation]).
          */
         val DEFAULT = Landscape
 
@@ -66,4 +69,21 @@ enum class ScreenOrientation(val requested: Int) {
         /** Android 16 (API 36), the first release that ignores an app's orientation request on a large screen. */
         const val ANDROID_16_SDK = 36
     }
+}
+
+/**
+ * The rotate button's choice on its way from one episode to the next.
+ *
+ * Stepping through a series builds a new activity per episode, and a lock that had to be set again
+ * at every one is useless: the episode being left hands its choice over, and the next one takes it.
+ * Taken once, so a video the viewer opens afterwards starts at [ScreenOrientation.DEFAULT].
+ */
+object CarriedOrientation {
+    private var carried: ScreenOrientation? = null
+
+    fun hand(orientation: ScreenOrientation) {
+        carried = orientation
+    }
+
+    fun take(): ScreenOrientation = (carried ?: ScreenOrientation.DEFAULT).also { carried = null }
 }
