@@ -21,6 +21,7 @@ import androidx.compose.runtime.State
 import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -35,7 +36,7 @@ import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
 import androidx.compose.ui.input.nestedscroll.NestedScrollSource
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.input.pointer.PointerEventPass
-import androidx.compose.ui.input.pointer.changedToDownIgnoreConsumed
+import androidx.compose.ui.input.pointer.PointerId
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.input.pointer.util.VelocityTracker
 import androidx.compose.ui.input.pointer.util.addPointerInputChange
@@ -175,7 +176,7 @@ class SlideUpPageState internal constructor(
     private var settleJob: Job? = null
 
     /** Measured pixel height of the sheet container, updated during layout. */
-    var sheetHeightPx: Int = 0
+    var sheetHeightPx: Int by mutableIntStateOf(0)
         private set
 
     /** True once [requestClose] or a drag release past threshold has started dismissing the page. */
@@ -472,9 +473,14 @@ fun SlideUpPage(
         state.runEntrance()
     }
 
-    // Track finger velocity in the stationary outer frame: an inner scrollable sits inside the
-    // moving sheet layer, so its own local coordinates stand still while the sheet follows the finger.
+    // Track the primary pointer and finger velocity in the stationary outer frame: an inner
+    // scrollable sits inside the moving sheet layer, and pull-to-close may only start when the
+    // gesture began at the top of the inner list with no prior inner scroll consumption.
     val velocityTracker = remember { VelocityTracker() }
+    val dragGate = remember(state) { SlideUpDragGate() }
+
+    fun canPullSheetDown(): Boolean =
+        state.dragOffsetPx > 0f || (dragGate.startedAtTop && !dragGate.innerScrolled && latestAtTop())
 
     fun resolveVerticalVelocity(reportedVelocityY: Float): Float {
         val tracked = velocityTracker.calculateVelocity().y
@@ -502,9 +508,11 @@ fun SlideUpPage(
                 source: NestedScrollSource,
             ): Offset {
                 if (!canDrag || source != NestedScrollSource.UserInput) return Offset.Zero
-                // Only user finger input at the top of the inner list pulls the sheet down; list
-                // fling inertia hitting the top never dismisses the page.
-                if (available.y > 0f && (state.dragOffsetPx > 0f || latestAtTop())) {
+                if (state.dragOffsetPx == 0f && (consumed.y != 0f || consumed.x != 0f)) {
+                    dragGate.innerScrolled = true
+                }
+                // Only pull the sheet when the touch started at the top without scrolling the list.
+                if (available.y > 0f && canPullSheetDown()) {
                     return Offset(0f, state.onDragDelta(available.y))
                 }
                 return Offset.Zero
@@ -520,7 +528,7 @@ fun SlideUpPage(
 
     val draggableState = rememberDraggableState { delta ->
         if (!canDrag) return@rememberDraggableState
-        if (delta > 0f && (state.dragOffsetPx > 0f || latestAtTop())) {
+        if (delta > 0f && canPullSheetDown()) {
             state.onDragDelta(delta)
         } else if (delta < 0f && state.dragOffsetPx > 0f) {
             state.onDragDelta(delta)
@@ -533,16 +541,40 @@ fun SlideUpPage(
         modifier
             .fillMaxSize()
             .onSizeChanged { state.onHeightChanged(it.height) }
-            .pointerInput(canDrag) {
+            .pointerInput(canDrag, state) {
                 if (!canDrag) return@pointerInput
                 awaitPointerEventScope {
                     while (true) {
                         val event = awaitPointerEvent(PointerEventPass.Initial)
-                        val primary = event.changes.firstOrNull() ?: continue
-                        if (primary.changedToDownIgnoreConsumed()) {
+                        val activeId = dragGate.activePointerId
+                        if (activeId == null) {
+                            val firstPressed = event.changes.firstOrNull { it.pressed } ?: continue
+                            dragGate.activePointerId = firstPressed.id
+                            dragGate.startedAtTop = latestAtTop() || state.dragOffsetPx > 0f
+                            dragGate.innerScrolled = false
                             velocityTracker.resetTracking()
+                            velocityTracker.addPointerInputChange(firstPressed)
+                        } else {
+                            val tracked = event.changes.firstOrNull { it.id == activeId }
+                            if (tracked != null) {
+                                velocityTracker.addPointerInputChange(tracked)
+                                if (!tracked.pressed) {
+                                    val nextPressed = event.changes.firstOrNull { it.pressed && it.id != activeId }
+                                    dragGate.activePointerId = nextPressed?.id
+                                    if (nextPressed != null) {
+                                        velocityTracker.resetTracking()
+                                        velocityTracker.addPointerInputChange(nextPressed)
+                                    }
+                                }
+                            } else {
+                                val nextPressed = event.changes.firstOrNull { it.pressed }
+                                dragGate.activePointerId = nextPressed?.id
+                                velocityTracker.resetTracking()
+                                if (nextPressed != null) {
+                                    velocityTracker.addPointerInputChange(nextPressed)
+                                }
+                            }
                         }
-                        velocityTracker.addPointerInputChange(primary)
                     }
                 }
             }
@@ -610,6 +642,12 @@ fun SlideUpPage(
             }
         }
     }
+}
+
+private class SlideUpDragGate {
+    var activePointerId: PointerId? = null
+    var startedAtTop: Boolean = true
+    var innerScrolled: Boolean = false
 }
 
 private class SlideUpScopeImpl(

@@ -17,7 +17,10 @@ import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.graphicsLayer
@@ -74,13 +77,18 @@ fun CollapsingTopBar(
 ) {
     val motionAllowed = rememberMotionAllowed()
     val targetAlpha = if (visible) 1f else 0f
-    val animatedAlpha by animateFloatAsState(
+    val alphaState = animateFloatAsState(
         targetValue = targetAlpha,
         animationSpec = if (motionAllowed) Motion.standard(Motion.Fast) else snap(),
         label = "collapsingTopBarAlpha",
     )
-    val barAlpha = if (motionAllowed) animatedAlpha else targetAlpha
-    val hidden = !visible && barAlpha == 0f
+    val visibleState = rememberUpdatedState(visible)
+    val motionAllowedState = rememberUpdatedState(motionAllowed)
+    val hidden by remember {
+        derivedStateOf {
+            !visibleState.value && (!motionAllowedState.value || alphaState.value == 0f)
+        }
+    }
 
     // Use Manrope on titleMedium while still letting a viewer's Serif or Typewriter choice win.
     val inheritedHeadingFamily = MaterialTheme.typography.titleLarge.fontFamily
@@ -106,7 +114,13 @@ fun CollapsingTopBar(
     Box(
         modifier
             .fillMaxWidth()
-            .graphicsLayer { alpha = barAlpha }
+            .graphicsLayer {
+                alpha = if (motionAllowedState.value) {
+                    alphaState.value
+                } else {
+                    if (visibleState.value) 1f else 0f
+                }
+            }
             .then(
                 if (hidden) {
                     Modifier.clearAndSetSemantics { hideFromAccessibility() }

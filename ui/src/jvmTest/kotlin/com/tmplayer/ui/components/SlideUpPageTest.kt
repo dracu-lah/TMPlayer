@@ -217,7 +217,7 @@ class SlideUpPageTest {
 
         compose.setContent {
             TmMaterialTheme(dark = true) {
-                Box(Modifier.size(400.dp, 600.dp).testTag("stage")) {
+                Box(Modifier.size(400.dp, 600.dp)) {
                     androidx.compose.runtime.key(generation) {
                         scrollState = rememberScrollState()
                         horizontalState = rememberScrollState()
@@ -293,12 +293,25 @@ class SlideUpPageTest {
         assertEquals(0f, sheetState.currentTranslationY(), 0.5f)
         assertEquals(0, dismissed)
 
-        // Scroll back to the very top of the list.
+        // 3b. Fast mid-list downward flick that overshoots past scroll 0 stops at top without pulling
+        // or dismissing the sheet.
         compose.runOnIdle {
-            kotlinx.coroutines.runBlocking { scrollState.scrollTo(0) }
+            kotlinx.coroutines.runBlocking { scrollState.scrollTo(80) }
+        }
+        compose.waitForIdle()
+        assertEquals(80, scrollState.value)
+        compose.onNodeWithTag("list").performTouchInput {
+            down(Offset(200f, 100f))
+            moveTo(Offset(200f, 210f), delayMillis = 16L)
+            moveTo(Offset(200f, 330f), delayMillis = 16L)
+            moveTo(Offset(200f, 450f), delayMillis = 16L)
+            up()
         }
         compose.waitForIdle()
         assertEquals(0, scrollState.value)
+        assertEquals(0f, sheetState.dragOffsetPx, 0.5f)
+        assertEquals(0f, sheetState.currentTranslationY(), 0.5f)
+        assertEquals(0, dismissed)
 
         // 4. Drag down 10% of height (60 px net after ~18 px touch slop) slowly and pause before release:
         // springs back to 0 without invoking onDismiss.
@@ -337,17 +350,23 @@ class SlideUpPageTest {
         compose.waitForIdle()
         assertEquals(1, dismissed)
 
-        // 6. Multi-frame fast downward fling under 25% distance also closes via stationary velocity tracking.
+        // 6. Multi-frame fast downward fling on "list" under 25% distance closes via stationary velocity tracking.
         generation = 1
         compose.waitForIdle()
-        compose.onNodeWithTag("stage").performTouchInput { down(Offset(200f, 100f)) }
+        compose.onNodeWithTag("list").performTouchInput { down(Offset(200f, 100f)) }
         compose.waitForIdle()
-        compose.onNodeWithTag("stage").performTouchInput { moveTo(Offset(200f, 130f), delayMillis = 16L) }
+        compose.onNodeWithTag("list").performTouchInput { moveTo(Offset(200f, 130f), delayMillis = 16L) }
         compose.waitForIdle()
-        compose.onNodeWithTag("stage").performTouchInput { moveTo(Offset(200f, 165f), delayMillis = 16L) }
+        compose.onNodeWithTag("list").performTouchInput { moveTo(Offset(200f, 160f), delayMillis = 16L) }
         compose.waitForIdle()
-        compose.onNodeWithTag("stage").performTouchInput {
-            moveTo(Offset(200f, 200f), delayMillis = 16L)
+        compose.onNodeWithTag("list").performTouchInput { moveTo(Offset(200f, 190f), delayMillis = 16L) }
+        compose.waitForIdle()
+        assertTrue(
+            "drag distance (${sheetState.dragFraction}) stays below 25% threshold",
+            sheetState.dragFraction in 0.05f..<SlideUpDefaults.CloseDragFraction,
+        )
+        compose.onNodeWithTag("list").performTouchInput {
+            moveTo(Offset(200f, 220f), delayMillis = 16L)
             up()
         }
         compose.waitForIdle()
