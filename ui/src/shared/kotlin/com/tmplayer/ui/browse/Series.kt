@@ -1893,6 +1893,9 @@ private fun SeriesTopChrome(
     modifier: Modifier,
 ) {
     val reallyTv = tv || com.tmplayer.ui.theme.LocalFocusStyle.current.tv || com.tmplayer.ui.theme.Motion.television
+    com.tmplayer.ui.components.BindSlideUpAtTop {
+        list.firstVisibleItemIndex == 0 && list.firstVisibleItemScrollOffset == 0
+    }
     if (reallyTv && onBack == null) return
     val s = LocalStrings.current
     val density = androidx.compose.ui.platform.LocalDensity.current

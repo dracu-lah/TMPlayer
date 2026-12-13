@@ -170,6 +170,7 @@ fun MediaDetailScreen(
     // Decided on the first frame and kept for the visit, the phone turned included.
     val holds = rememberHolds(page, firstPaint)
     val scroll = rememberScrollState()
+    com.tmplayer.ui.components.BindSlideUpAtTop { scroll.value == 0 }
     val tv = !isTouch() || com.tmplayer.ui.theme.LocalFocusStyle.current.tv || com.tmplayer.ui.theme.Motion.television
     BoxWithConstraints(modifier.fillMaxSize().background(Tone.background)) {
         val wide = maxWidth > maxHeight

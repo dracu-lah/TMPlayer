@@ -34,11 +34,13 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.Layout
@@ -560,12 +562,44 @@ internal fun PiecesMissingLine(item: com.tmplayer.data.MediaItem, modifier: Modi
  * a hard edge above the rows.
  */
 @Composable
-internal fun PageBackdrop(source: BackdropSource, modifier: Modifier = Modifier, fromStart: Boolean = false, fade: Dp = BACKDROP_FADE, art: Modifier = Modifier) {
-    Box(modifier) {
-        ArtBackdrop(source, art.fillMaxSize())
+internal fun PageBackdrop(
+    source: BackdropSource,
+    modifier: Modifier = Modifier,
+    fromStart: Boolean = false,
+    fade: Dp = BACKDROP_FADE,
+    art: Modifier = Modifier,
+) {
+    val slideUp = com.tmplayer.ui.components.LocalSlideUpScope.current
+    val motionAllowed = com.tmplayer.ui.theme.rememberMotionAllowed()
+    val tv = !isTouch() || com.tmplayer.ui.theme.LocalFocusStyle.current.tv || Motion.television
+    val allowStretchState = androidx.compose.runtime.rememberUpdatedState(motionAllowed && !tv)
+    val dragStretch = if (slideUp != null) {
+        Modifier.graphicsLayer {
+            val scale = detailArtDragScale(slideUp.dragFraction(), allowStretchState.value)
+            scaleX = scale
+            scaleY = scale
+            transformOrigin = TransformOrigin(0.5f, 0f)
+        }
+    } else {
+        Modifier
+    }
+    Box(modifier.clipToBounds()) {
+        ArtBackdrop(source, art.then(dragStretch).testTag(DETAIL_ART_LAYER_TAG).fillMaxSize())
         if (fromStart) Box(Modifier.fillMaxSize().background(Scrims.startLong()))
         Box(Modifier.fillMaxSize().background(Scrims.bottomLong(fade)))
     }
+}
+
+/** Tag for the backdrop's art layer inside [PageBackdrop], after its parallax and drag-stretch layers. */
+const val DETAIL_ART_LAYER_TAG = "detail-art-layer"
+
+/** Gentle over-stretch added to [PageBackdrop]'s art at full downward sheet pull. */
+internal const val ART_DRAG_OVERSTRETCH = 0.08f
+
+/** Art scale (`1f`..`1.08f`) while pulling a [com.tmplayer.ui.components.SlideUpPage] down; `1f` when motion is off or on TV. */
+internal fun detailArtDragScale(dragFraction: Float, motionAllowed: Boolean, tv: Boolean = false): Float {
+    if (!motionAllowed || tv || !dragFraction.isFinite()) return 1f
+    return 1f + dragFraction.coerceIn(0f, 1f) * ART_DRAG_OVERSTRETCH
 }
 
 /**
