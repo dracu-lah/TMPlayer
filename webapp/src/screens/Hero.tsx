@@ -321,8 +321,12 @@ function HeroPicture(props: { tile: Tile; first?: boolean }) {
             gotBackdrop = true
             setSrc(u)
         })
-        void loadPoster(ask, 'w342', { priority: true }).then((u) => {
-            if (live && !gotBackdrop && u) setSrc(u)
+        void answer(ask).then((a) => {
+            if (live && !gotBackdrop && !a.backdrop && a.poster) {
+                void loadPoster(ask, 'w342', { priority: true }).then((u) => {
+                    if (live && !gotBackdrop && u) setSrc(u)
+                }, () => {})
+            }
         }, () => {})
         onCleanup(() => {
             live = false

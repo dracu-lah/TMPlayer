@@ -1774,9 +1774,11 @@ private fun rememberFeatured(
     }
     val resumeKeys = remember(resumable) { resumable.map { it.key } }
     val latestResumable by androidx.compose.runtime.rememberUpdatedState(resumable)
+    val corrections by com.tmplayer.data.VideoCorrections.state.collectAsState()
+    val hasOwnPosters = remember(corrections) { corrections.values.any { it.ownPoster } }
     var decided by remember { mutableStateOf<List<com.tmplayer.data.FeaturedPick>?>(null) }
-    LaunchedEffect(candidates, resumeKeys, online, enabled) {
-        if (!enabled) {
+    LaunchedEffect(candidates, resumeKeys, online, enabled, corrections) {
+        if (!enabled && !hasOwnPosters) {
             decided = emptyList()
             return@LaunchedEffect
         }
@@ -1784,7 +1786,7 @@ private fun rememberFeatured(
         if (recent != null && candidates == null) return@LaunchedEffect
         decided = com.tmplayer.ui.online.mixedFeatured(candidates.orEmpty(), latestResumable, resumeFirst = true, scope = this)
     }
-    return if (!enabled) emptyList() else decided
+    return if (!enabled && !hasOwnPosters) emptyList() else decided
 }
 
 /**
