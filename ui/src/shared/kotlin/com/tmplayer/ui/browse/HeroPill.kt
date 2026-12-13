@@ -5,6 +5,7 @@ import com.tmplayer.ui.theme.collectIsFocusVisibleAsState
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsHoveredAsState
 import androidx.compose.foundation.layout.Arrangement
@@ -34,7 +35,9 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.tmplayer.ui.components.Haptic
+import com.tmplayer.ui.components.Micro
 import com.tmplayer.ui.components.isTouch
+import com.tmplayer.ui.components.pressScale
 import com.tmplayer.ui.components.rememberHaptics
 import com.tmplayer.ui.icons.TmIcons
 import com.tmplayer.ui.theme.Motion
@@ -61,6 +64,15 @@ fun HeroPill(
      * is the only thing on the page that says "the remote is here".
      */
     calm: Boolean = false,
+    /**
+     * Compact touch sizing for the phone hero carousel: hugs its label instead of stretching across
+     * the frame, 48 dp tall, always one line.
+     */
+    compact: Boolean = false,
+    /** Optional long-press action (e.g. opening the info and quick-actions sheet on the phone hero). */
+    onLongClick: (() -> Unit)? = null,
+    /** Spoken action label for TalkBack when [onLongClick] is present. */
+    onLongClickLabel: String? = null,
 ) {
     val interactions = remember { MutableInteractionSource() }
     val play = rememberHaptics()
@@ -85,20 +97,51 @@ fun HeroPill(
         Motion.standard(Motion.Fast),
         label = "heroPillInk",
     )
+    val widthModifier = when {
+        stretch -> Modifier.widthIn(max = HERO_PILL_MAX).fillMaxWidth()
+        compact -> Modifier.widthIn(min = HERO_COMPACT_MIN, max = HERO_COMPACT_MAX)
+        else -> Modifier.widthIn(min = 160.dp, max = HERO_PILL_MAX)
+    }
+    val indication = if (isTouch()) androidx.compose.foundation.LocalIndication.current else null
+    val clickModifier = if (onLongClick != null) {
+        Modifier.combinedClickable(
+            interactionSource = interactions,
+            indication = indication,
+            role = Role.Button,
+            onClick = { play(Haptic.Tap); onClick() },
+            onLongClickLabel = onLongClickLabel,
+            onLongClick = { play(Haptic.LongPress); onLongClick() },
+        )
+    } else {
+        Modifier.clickable(
+            interactionSource = interactions,
+            indication = indication,
+            role = Role.Button,
+            onClick = { play(Haptic.Tap); onClick() },
+        )
+    }
     Row(
         modifier
-            .then(if (stretch) Modifier.widthIn(max = HERO_PILL_MAX).fillMaxWidth() else Modifier.widthIn(min = 160.dp, max = HERO_PILL_MAX))
-            .heightIn(min = HERO_PILL_HEIGHT)
+            .then(widthModifier)
+            .heightIn(min = if (compact) HERO_COMPACT_HEIGHT else HERO_PILL_HEIGHT)
             .then(if (focus != null) Modifier.focusRequester(focus) else Modifier)
+            .pressScale(interactions, Micro.PillPressScale)
             .clip(CircleShape)
             .background(fill)
             .focusRingOnHighContrast(focused, CircleShape)
-            .clickable(interactionSource = interactions, indication = if (isTouch()) androidx.compose.foundation.LocalIndication.current else null, role = Role.Button, onClick = { play(Haptic.Tap); onClick() })
-            .padding(horizontal = 28.dp, vertical = 8.dp),
+            .then(clickModifier)
+            .padding(horizontal = if (compact) 20.dp else 28.dp, vertical = if (compact) 6.dp else 8.dp),
         horizontalArrangement = Arrangement.Center,
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        if (icon != null) Icon(icon, contentDescription = null, tint = ink, modifier = Modifier.size(26.dp).padding(end = 2.dp))
+        if (icon != null) {
+            Icon(
+                icon,
+                contentDescription = null,
+                tint = ink,
+                modifier = Modifier.size(if (compact) 22.dp else 26.dp).padding(end = 2.dp),
+            )
+        }
         // A control's words stop growing at 1.3 times the font, as the bar's captions do: at twice the font
         // "Play S01E01" took two lines and the pill grew over the text above it (phone audit, 2026-11-25).
         val density = androidx.compose.ui.platform.LocalDensity.current
@@ -109,7 +152,7 @@ fun HeroPill(
                 label,
                 style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.SemiBold),
                 color = ink,
-                maxLines = 2,
+                maxLines = if (compact) 1 else 2,
                 overflow = TextOverflow.Ellipsis,
                 textAlign = TextAlign.Center,
                 modifier = Modifier.padding(start = if (icon != null) 6.dp else 0.dp),
@@ -123,6 +166,12 @@ private const val HERO_PILL_MAX_SCALE = 1.3f
 
 /** As tall as a thumb wants and a remote can find. */
 val HERO_PILL_HEIGHT = 52.dp
+
+/** Compact touch height for the phone hero carousel's Play and Resume pill. */
+val HERO_COMPACT_HEIGHT = 48.dp
+
+private val HERO_COMPACT_MIN = 132.dp
+private val HERO_COMPACT_MAX = 280.dp
 
 /** On a tablet or a phone on its side, a full-width pill would be a bar; this is its widest. */
 private val HERO_PILL_MAX = 420.dp

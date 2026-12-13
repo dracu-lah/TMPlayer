@@ -7,19 +7,13 @@ import androidx.compose.animation.core.FiniteAnimationSpec
 import androidx.compose.animation.core.snap
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
-import androidx.compose.foundation.clickable
-import androidx.compose.foundation.gestures.Orientation
-import androidx.compose.foundation.gestures.ScrollableDefaults
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
-import androidx.compose.foundation.gestures.scrollable
 import androidx.compose.foundation.interaction.collectIsDraggedAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -30,7 +24,6 @@ import androidx.compose.foundation.pager.PagerDefaults
 import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.Icon
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
@@ -44,10 +37,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.draw.drawWithContent
-import androidx.compose.ui.focus.focusProperties
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.graphics.drawscope.clipRect
@@ -61,10 +51,8 @@ import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.unit.Velocity
 import androidx.compose.ui.input.pointer.pointerInput
-import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
-import androidx.compose.ui.semantics.role
-import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.Dp
@@ -81,14 +69,12 @@ import com.tmplayer.ui.components.SkeletonBox
 import com.tmplayer.ui.components.rememberCover
 import com.tmplayer.ui.components.rememberShimmer
 import com.tmplayer.ui.i18n.LocalStrings
-import com.tmplayer.ui.icons.TmIcons
 import com.tmplayer.ui.components.MarkBox
 import com.tmplayer.ui.online.rememberFeaturedMetaState
 import com.tmplayer.ui.components.warmUpOnIntent
 import com.tmplayer.ui.theme.LocalDarkTheme
 import com.tmplayer.ui.theme.Motion
 import com.tmplayer.ui.theme.Scrims
-import com.tmplayer.ui.theme.Tone
 import com.tmplayer.ui.theme.rememberMotionAllowed
 import com.tmplayer.ui.theme.rememberReducedMotion
 import kotlinx.coroutines.CancellationException
@@ -98,27 +84,25 @@ import kotlinx.coroutines.withContext
 import kotlin.math.abs
 
 /**
- * The phone's featured carousel at the top of Home: the newest five different films, shows and
- * videos in the starred chats ([HomeFeatured]), one full-bleed page each, swiped through. Only the
- * picture and the name move with a swipe: Play and Details stay put at the foot, acting on the page
- * up, and the pages move on by themselves every [Motion.HeroAdvanceMs]. Over the buttons the name (its
- * logo where TMDB has one), a line of facts and two lines of the overview ([FeaturedInfo]); under
- * them the dots ([CarouselDots]) say which page is up.
+ * The phone's featured carousel at the top of Home: the newest five different titles in the starred
+ * chats ([HomeFeatured]), one full-bleed page each, scrolled continuously in either direction. Each
+ * slide carries its backdrop, its name (logo where TMDB has one, else [MarkBox.Hero]), a line of
+ * facts, two lines of the overview ([FeaturedInfo]), and a compact Play or Resume pill ([HeroPill]):
+ * a tap plays or resumes, and a long press opens the title's info and quick-actions sheet ([onHold]).
+ * Under the pages, clickable dots ([CarouselDots]) mark and jump to any slide.
  *
  * On its side (a frame wider than [WIDE_RATIO] times its height: a phone held sideways, a tablet
  * lying down) it takes the television's and the desktop's arrangement instead: the picture stands
- * at the end and melts into the page towards the start ([EdgeBackdrop]), the words and the buttons
- * sit at the start on about half the width (Play at its own width, Details round beside it), and
- * the dots stand at the end, level with Play. Centred words over a stretched Play read as a phone
- * screen blown up across a frame three times as wide as it is tall.
+ * at the end and melts into the page towards the start ([EdgeBackdrop]), the words and the compact
+ * Play pill sit at the start on about half the width, and the dots stand at the end, level with Play.
  *
  * It is [height] tall from its first frame, whatever has arrived: while [picks] is null (the
  * starred chats are still being asked) the same frame holds a shimmering stand-in, so nothing on
  * Home moves when the pages land. The pictures run up under the status bar ([under]).
  *
- * The pages move on by themselves only while nobody is touching them, Home is [active] (on screen,
- * with no sheet or dialog over it), motion is on, and TalkBack is off. Only the page up and its
- * neighbours are composed, so only they fetch pictures.
+ * The pages move on by themselves every [Motion.HeroAdvanceMs] only while nobody is touching them,
+ * Home is [active] (on screen, with no sheet or dialog over it), motion is on, and TalkBack is off.
+ * Only the page up and its neighbours are composed, so only they fetch pictures.
  */
 @Composable
 internal fun FeaturedCarousel(
@@ -132,6 +116,7 @@ internal fun FeaturedCarousel(
     active: Boolean,
     onPlay: (MediaItem, String) -> Unit,
     onDetails: (FeaturedPick) -> Unit,
+    onHold: (FeaturedPick) -> Unit = onDetails,
     modifier: Modifier = Modifier,
 ) {
     BoxWithConstraints(modifier.fillMaxWidth().height(height)) {
@@ -144,22 +129,36 @@ internal fun FeaturedCarousel(
             FeaturedSkeleton(start, end, wide)
             return@BoxWithConstraints
         }
-        val s = LocalStrings.current
         val count = picks.size
         val latest by rememberUpdatedState(picks)
         // The page up, by key, so a carousel that refills stays on the page being looked at.
         var currentKey by remember { mutableStateOf(picks.first().key) }
-        val pager = rememberPagerState(initialPage = picks.indexOfFirst { it.key == currentKey }.coerceAtLeast(0)) { count }
+        val initialActual = picks.indexOfFirst { it.key == currentKey }.coerceAtLeast(0)
+        val pager = rememberPagerState(initialPage = loopStartPage(count, initialActual)) { loopPageCount(count) }
+        val currentActual = actualSlideIndex(pager.currentPage, count)
         LaunchedEffect(pager) {
-            snapshotFlow { pager.settledPage }.collect { page -> latest.getOrNull(page)?.let { currentKey = it.key } }
+            snapshotFlow { pager.settledPage }.collect { page ->
+                val list = latest
+                if (list.isNotEmpty()) {
+                    list.getOrNull(actualSlideIndex(page, list.size))?.let { currentKey = it.key }
+                }
+            }
         }
         LaunchedEffect(picks) {
-            val wanted = picks.indexOfFirst { it.key == currentKey }
-            if (wanted >= 0 && wanted != pager.currentPage) pager.scrollToPage(wanted)
+            val size = picks.size
+            val wanted = picks.indexOfFirst { it.key == currentKey }.coerceAtLeast(0)
+            if (size <= 1) {
+                if (pager.currentPage != 0) pager.scrollToPage(0)
+            } else {
+                val nearMiddle = pager.currentPage in (size * 10)..(size * (LOOP_CYCLES - 10))
+                if (!nearMiddle || actualSlideIndex(pager.currentPage, size) != wanted) {
+                    pager.scrollToPage(loopStartPage(size, wanted))
+                }
+            }
         }
         // Every page's title logo looked up, fetched and decoded ahead, from the page up on, so a
         // turn shows the next page's logo at once.
-        com.tmplayer.ui.online.PrefetchTitleLogos(remember(picks) { picks.map { it.item to it.isShow } }, pager.currentPage)
+        com.tmplayer.ui.online.PrefetchTitleLogos(remember(picks) { picks.map { it.item to it.isShow } }, currentActual)
 
         val still = rememberReducedMotion() || Motion.reduced
         val talkBack = rememberTouchExploration()
@@ -184,7 +183,8 @@ internal fun FeaturedCarousel(
             val left = (1f - progress.value).coerceIn(0f, 1f)
             progress.animateTo(1f, tween((Motion.HeroAdvanceMs * left).toInt(), easing = LinearEasing))
             try {
-                pager.animateScrollToPage((settled + 1) % count, animationSpec = turn)
+                val next = if (settled + 1 < pager.pageCount) settled + 1 else loopStartPage(count, actualSlideIndex(settled + 1, count))
+                pager.animateScrollToPage(next, animationSpec = turn)
             } catch (e: CancellationException) {
                 if (pager.settledPage == settled) {
                     withContext(NonCancellable) { progress.snapTo(0f) }
@@ -199,22 +199,24 @@ internal fun FeaturedCarousel(
         } else {
             null
         }
+        val scope = rememberCoroutineScope()
+        val pickDot: (Int) -> Unit = { wanted ->
+            val step = shortestLoopStep(actualSlideIndex(pager.currentPage, count), wanted, count)
+            if (step != 0) {
+                val target = (pager.currentPage + step).coerceIn(0, pager.pageCount - 1)
+                scope.launch {
+                    if (moving) pager.animateScrollToPage(target, animationSpec = turn) else pager.scrollToPage(target)
+                }
+            }
+        }
         val fling = PagerDefaults.flingBehavior(pager, snapAnimationSpec = turn)
-        val controlsSwipe = Modifier.scrollable(
-            state = pager,
-            orientation = Orientation.Horizontal,
-            reverseDirection = ScrollableDefaults.reverseDirection(
-                LocalLayoutDirection.current,
-                Orientation.Horizontal,
-                reverseScrolling = false,
-            ),
-            flingBehavior = fling,
-        )
+        val uprightBottomPad = 4.dp + if (count > 1) DOTS_ROOM else 0.dp
+        val uprightControlsRoom = uprightBottomPad + HERO_COMPACT_HEIGHT
         Box(
             Modifier
                 .fillMaxSize()
-                // Every sideways drag that starts anywhere on the carousel, Play and Details
-                // included, stays with it rather than turning the outer Home and Chats pager.
+                // Every sideways drag that starts anywhere on the carousel, Play included, stays
+                // with it rather than turning the outer Home and Chats pager.
                 .nestedScroll(KeepSideways)
                 // Watched without consuming anything, so the pager and the buttons get every touch.
                 .pointerInput(Unit) {
@@ -237,57 +239,74 @@ internal fun FeaturedCarousel(
                 flingBehavior = fling,
                 // The page up and its neighbours, and no further: only they fetch pictures.
                 beyondViewportPageCount = 1,
-                key = { latest.getOrNull(it)?.key ?: it },
+                key = { page ->
+                    val list = latest
+                    if (list.isEmpty()) page else "${list[actualSlideIndex(page, list.size)].key}#$page"
+                },
             ) { page ->
-                val pick = latest.getOrNull(page) ?: return@HorizontalPager
+                val list = latest
+                val pick = list.getOrNull(actualSlideIndex(page, list.size)) ?: return@HorizontalPager
                 FeaturedPage(
-                    pick, height, under, start, end, chatTitle, watch,
-                    footRoom = if (wide) WIDE_CONTROLS_ROOM else CONTROLS_ROOM,
+                    pick = pick,
+                    height = height,
+                    under = under,
+                    start = start,
+                    end = end,
+                    chatTitle = chatTitle,
+                    watch = watch,
+                    footRoom = if (wide) WIDE_CONTROLS_ROOM else uprightControlsRoom,
+                    bottomPad = if (wide) WIDE_FOOT else uprightBottomPad,
                     wide = wide,
                     overviewLines = overviewLines,
+                    isCurrent = page == pager.currentPage,
                     offset = { (page - pager.currentPage) - pager.currentPageOffsetFraction },
                     moving = moving,
+                    onPlay = onPlay,
+                    onHold = onHold,
                 )
             }
             if (wide) {
-                // Play and Details at the start's foot, under the words; the dots at the end, level
-                // with Play, a mark only as upright.
-                latest.getOrNull(pager.currentPage)?.let { pick ->
-                    FeaturedControls(
-                        pick, watch, chatTitle, onPlay, onDetails,
-                        wide = true,
-                        modifier = Modifier
-                            .align(Alignment.BottomStart)
-                            .padding(start = start + HERO_START_EXTRA, bottom = WIDE_FOOT)
-                            .then(controlsSwipe),
-                    )
-                }
                 CarouselDots(
                     count = count,
-                    current = pager.currentPage,
+                    current = currentActual,
+                    onPick = pickDot,
+                    focusable = false,
                     progress = dotProgress,
                     modifier = Modifier
                         .align(Alignment.BottomEnd)
-                        .padding(end = end, bottom = WIDE_FOOT + (HERO_PILL_HEIGHT - DOTS_ROOM) / 2)
-                        .then(controlsSwipe),
+                        .padding(end = end, bottom = WIDE_FOOT + (HERO_COMPACT_HEIGHT - DOTS_ROOM) / 2),
                 )
-            } else Box(
-                Modifier
-                    .align(Alignment.BottomCenter)
-                    .fillMaxWidth()
-                    .padding(start = start, end = end, bottom = 4.dp)
-                    .then(controlsSwipe),
-            ) {
-                Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                    latest.getOrNull(pager.currentPage)?.let { pick ->
-                        FeaturedControls(pick, watch, chatTitle, onPlay, onDetails)
-                    }
-                    // Which page is up, under Play: a swipe turns the pages, so the dots are a mark only.
-                    CarouselDots(count = count, current = pager.currentPage, progress = dotProgress)
-                }
+            } else {
+                CarouselDots(
+                    count = count,
+                    current = currentActual,
+                    onPick = pickDot,
+                    focusable = false,
+                    progress = dotProgress,
+                    modifier = Modifier
+                        .align(Alignment.BottomCenter)
+                        .padding(bottom = 4.dp),
+                )
             }
         }
     }
+}
+
+private const val LOOP_CYCLES = 400
+
+internal fun loopPageCount(count: Int): Int = if (count > 1) count * LOOP_CYCLES else count.coerceAtLeast(1)
+
+internal fun loopStartPage(count: Int, index: Int): Int =
+    if (count > 1) (LOOP_CYCLES / 2) * count + index.mod(count) else 0
+
+internal fun actualSlideIndex(virtualPage: Int, count: Int): Int =
+    if (count <= 1) 0 else virtualPage.mod(count)
+
+internal fun shortestLoopStep(fromActual: Int, toActual: Int, count: Int): Int {
+    if (count <= 1) return 0
+    val forward = (toActual - fromActual).mod(count)
+    val backward = forward - count
+    return if (forward <= -backward) forward else backward
 }
 
 /**
@@ -309,11 +328,8 @@ internal fun heroWordsAlpha(offset: Float, moving: Boolean): Float {
 
 private const val HERO_WORDS_FADE = 0.3f
 
-/** The row of dots under Play: a 6 dp mark with room above and below. Before [CONTROLS_ROOM], which reads it. */
+/** The row of dots under Play: a 6 dp mark with room above and below. */
 private val DOTS_ROOM: Dp = 22.dp
-
-/** What the controls at the carousel's foot take, which a page keeps its name clear of. */
-private val CONTROLS_ROOM: Dp = 4.dp + HERO_PILL_HEIGHT + DOTS_ROOM
 
 /** Under Play on its side, where the dots stand beside it rather than under it. */
 private val WIDE_FOOT: Dp = 14.dp
@@ -325,12 +341,12 @@ private val WIDE_FOOT: Dp = 14.dp
  */
 private val HERO_START_EXTRA: Dp = 10.dp
 
-/** What Play and Details take at the foot on its side, which a page keeps its name clear of. */
-private val WIDE_CONTROLS_ROOM: Dp = WIDE_FOOT + HERO_PILL_HEIGHT
+/** What Play takes at the foot on its side, which a page keeps its name clear of. */
+private val WIDE_CONTROLS_ROOM: Dp = WIDE_FOOT + HERO_COMPACT_HEIGHT
 
 /**
- * One page: the picture under its fades and the name, clear of the controls ([footRoom]), centred
- * upright and at the start on its side ([wide]).
+ * One page: the picture under its fades, the name and facts, and the compact Play or Resume pill,
+ * centred upright and at the start on its side ([wide]).
  */
 @Composable
 private fun FeaturedPage(
@@ -342,10 +358,14 @@ private fun FeaturedPage(
     chatTitle: (Long) -> String,
     watch: SeriesWatch,
     footRoom: Dp,
+    bottomPad: Dp,
     wide: Boolean,
     overviewLines: Int,
+    isCurrent: Boolean,
     offset: () -> Float,
     moving: Boolean,
+    onPlay: (MediaItem, String) -> Unit,
+    onHold: (FeaturedPick) -> Unit,
 ) {
     val s = LocalStrings.current
     val rtl = LocalLayoutDirection.current == LayoutDirection.Rtl
@@ -393,7 +413,14 @@ private fun FeaturedPage(
                     this@drawWithContent.drawContent()
                 }
             }
-            .semantics { contentDescription = listOf(title, facts).filter { it.isNotBlank() }.joinToString(". ") },
+            .then(
+                if (isCurrent) {
+                    Modifier.semantics { contentDescription = listOf(title, facts).filter { it.isNotBlank() }.joinToString(". ") }
+                } else {
+                    // Neighbour pages composed ahead stay out of TalkBack and semantics lookups until on screen.
+                    Modifier.clearAndSetSemantics { }
+                },
+            ),
     ) {
         // Upright the picture spans the width and melts into the page at its foot; on its side
         // it stands at the end as on a television, and the words sit on the page.
@@ -404,16 +431,16 @@ private fun FeaturedPage(
             overhang = com.tmplayer.ui.components.EDGE_OVERHANG,
             onPictured = HomeFirstPaint::markReady,
         )
-        // Close over the buttons: the title's logo where TMDB has one (the name in type until then
-        // and otherwise), the facts line and two lines of the overview, centred; on its side at
-        // the start, on the page's own ground where the picture has faded out.
+        // Close over the dots: the title's logo where TMDB has one (the name in type until then
+        // and otherwise), the facts line, two lines of the overview, and the compact Play pill,
+        // centred upright and at the start on its side.
         if (wide) {
             Column(
                 Modifier
                     .align(Alignment.BottomStart)
                     .fillMaxWidth(WIDE_WORDS_SHARE)
                     .graphicsLayer { alpha = heroWordsAlpha(offset(), moving) }
-                    .padding(start = start + HERO_START_EXTRA, bottom = footRoom + TEXT_GAP),
+                    .padding(start = start + HERO_START_EXTRA, bottom = bottomPad),
                 verticalArrangement = Arrangement.spacedBy(8.dp),
             ) {
                 com.tmplayer.ui.online.TitleArt(
@@ -426,6 +453,7 @@ private fun FeaturedPage(
                     maxLines = titleLines,
                 )
                 if (showInfo) FeaturedInfo(pick, meta, Modifier.fillMaxWidth(), overviewLines = shownOverview, leftSec = leftSec)
+                FeaturedPlayButton(pick, watch, chatTitle, onPlay, onHold, isCurrent, Modifier.padding(top = 2.dp))
             }
             return@Box
         }
@@ -434,7 +462,7 @@ private fun FeaturedPage(
                 .align(Alignment.BottomCenter)
                 .fillMaxWidth()
                 .graphicsLayer { alpha = heroWordsAlpha(offset(), moving) }
-                .padding(start = start, end = end, bottom = footRoom + TEXT_GAP),
+                .padding(start = start, end = end, bottom = bottomPad),
             horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.spacedBy(8.dp),
         ) {
@@ -449,22 +477,23 @@ private fun FeaturedPage(
                 maxLines = titleLines,
             )
             if (showInfo) FeaturedInfo(pick, meta, Modifier.fillMaxWidth(), overviewLines = minOf(2, shownOverview), textAlign = TextAlign.Center, leftSec = leftSec)
+            FeaturedPlayButton(pick, watch, chatTitle, onPlay, onHold, isCurrent, Modifier.padding(top = 2.dp))
         }
     }
 }
 
 /**
- * Play and Details at the carousel's foot, for the page up; they stay put while the pages move.
- * Upright Play stretches across the foot; on its side ([wide]) it keeps its own width at the start.
+ * Compact Play or Resume pill inside each carousel page: tap plays or resumes, long press opens
+ * the title's info and quick-actions popup ([onHold]).
  */
 @Composable
-private fun FeaturedControls(
+private fun FeaturedPlayButton(
     pick: FeaturedPick,
     watch: SeriesWatch,
     chatTitle: (Long) -> String,
     onPlay: (MediaItem, String) -> Unit,
-    onDetails: (FeaturedPick) -> Unit,
-    wide: Boolean = false,
+    onHold: (FeaturedPick) -> Unit,
+    isCurrent: Boolean,
     modifier: Modifier = Modifier,
 ) {
     val s = LocalStrings.current
@@ -487,33 +516,16 @@ private fun FeaturedControls(
         s.commonPlay
     }
 
-    Row(
-        if (wide) modifier else modifier.fillMaxWidth(),
-        horizontalArrangement = if (wide) Arrangement.spacedBy(12.dp) else Arrangement.spacedBy(12.dp, Alignment.CenterHorizontally),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        HeroPill(
-            label = playLabel,
-            onClick = { onPlay(playItem, chatTitle(playItem.chatId)) },
-            stretch = !wide,
-            modifier = (if (wide) Modifier.warmUpOnIntent(playItem) else Modifier.weight(1f, fill = false).then(Modifier.warmUpOnIntent(playItem)))
-                .testTag(HERO_PLAY_TAG),
-        )
-        com.tmplayer.ui.components.IconTip(s.detailOpenDetails) {
-            Box(
-                Modifier
-                    .size(HERO_PILL_HEIGHT)
-                    .clip(CircleShape)
-                    .background(Tone.surfaceHigh.copy(alpha = 0.72f))
-                    .border(1.dp, Tone.outline, CircleShape)
-                    .clickable(role = Role.Button) { onDetails(pick) }
-                    .semantics { contentDescription = s.detailOpenDetails },
-                contentAlignment = Alignment.Center,
-            ) {
-                Icon(TmIcons.Info, contentDescription = null, tint = Tone.text, modifier = Modifier.size(24.dp))
-            }
-        }
-    }
+    HeroPill(
+        label = playLabel,
+        onClick = { onPlay(playItem, chatTitle(playItem.chatId)) },
+        compact = true,
+        onLongClick = { onHold(pick) },
+        onLongClickLabel = s.detailOpenDetails,
+        modifier = modifier
+            .warmUpOnIntent(playItem)
+            .then(if (isCurrent) Modifier.testTag(HERO_PLAY_TAG) else Modifier),
+    )
 }
 
 /**
@@ -551,7 +563,7 @@ private fun FeaturedSkeleton(start: Dp, end: Dp, wide: Boolean) {
             ) {
                 SkeletonBox(shimmer, Modifier.fillMaxWidth(0.7f).height(30.dp), RoundedCornerShape(8.dp))
                 SkeletonBox(shimmer, Modifier.fillMaxWidth(0.5f).height(14.dp), RoundedCornerShape(7.dp))
-                SkeletonBox(shimmer, Modifier.padding(top = 4.dp).size(width = 160.dp, height = HERO_PILL_HEIGHT), CircleShape)
+                SkeletonBox(shimmer, Modifier.padding(top = 4.dp).size(width = 148.dp, height = HERO_COMPACT_HEIGHT), CircleShape)
             }
             return@Box
         }
@@ -564,7 +576,7 @@ private fun FeaturedSkeleton(start: Dp, end: Dp, wide: Boolean) {
             verticalArrangement = Arrangement.spacedBy(10.dp),
         ) {
             SkeletonBox(shimmer, Modifier.fillMaxWidth(0.6f).height(30.dp), RoundedCornerShape(8.dp))
-            SkeletonBox(shimmer, Modifier.padding(top = 4.dp).fillMaxWidth(0.7f).height(HERO_PILL_HEIGHT), CircleShape)
+            SkeletonBox(shimmer, Modifier.padding(top = 4.dp).size(width = 148.dp, height = HERO_COMPACT_HEIGHT), CircleShape)
         }
     }
 }

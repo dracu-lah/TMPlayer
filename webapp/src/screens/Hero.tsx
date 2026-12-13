@@ -13,6 +13,7 @@ import { coverBackground } from './cover'
 import { pagePlayLabel, pageTitle, useFeatured } from './featured'
 import { featuredFactsLine } from './featuredFacts'
 import { detailPath, shortLength, tileCard, useProgress, watchPath } from './VideoList'
+import { cardMenu } from '../ui/CardMenu'
 import type { HomeRow, Tile } from '../tg/types'
 import { onGlobal } from '../ui/globalInput'
 
@@ -408,7 +409,7 @@ function HeroWords(props: { tile: Tile; leaving: boolean; swapping: boolean; pro
                 <p class="hero-overview">{overview()}</p>
             </Show>
             <div class="hero-actions">
-                <A class="hero-play" draggable={false} href={watchPath(props.tile.item)} state={{ video: props.tile.item }}>
+                <A class="hero-play" draggable={false} href={watchPath(props.tile.item)} state={{ video: props.tile.item }} {...cardMenu(props.tile.item, false, 1, card().title)}>
                     <Icon icon={PlayIcon} size={22} />
                     {pagePlayLabel(props.tile, resumed())}
                 </A>

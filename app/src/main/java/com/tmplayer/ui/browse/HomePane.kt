@@ -714,6 +714,7 @@ internal fun HomePane(
                             },
                         )
                     } else item(key = FEATURED_KEY, contentType = FEATURED_KEY) {
+                      val holdShow = LocalSeriesHold.current
                       Box {
                         FeaturedCarousel(
                             picks = featured,
@@ -727,7 +728,11 @@ internal fun HomePane(
                             onPlay = onPlayNow,
                             onDetails = { pick ->
                                 val series = pick.series
-                                if (series != null) opened.open(series) else onHoldMedia(pick.item, chatTitle(pick.item.chatId))
+                                if (series != null) opened.open(series) else onDetails(pick.item, chatTitle(pick.item.chatId))
+                            },
+                            onHold = { pick ->
+                                val series = pick.series
+                                if (series != null) (holdShow ?: opened::open)(series) else onHoldMedia(pick.item, chatTitle(pick.item.chatId))
                             },
                         )
                         // The app's mark and name in the picture's top start corner, under the

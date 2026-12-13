@@ -1559,15 +1559,17 @@ html[data-motion="reduce"] .home-updating::after { animation: none; width: 100%;
 .hero-facts { margin: 0; max-width: 100%; font-size: 0.875rem; line-height: 1.25rem; color: var(--fg); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .hero-score { margin: 0; display: inline-flex; align-items: center; gap: 8px; font-size: 0.875rem; line-height: 1.25rem; font-weight: 500; }
 .hero-overview { margin: 0; max-width: 560px; font-size: 0.875rem; line-height: 1.25rem; color: color-mix(in srgb, var(--fg) 80%, transparent); display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; }
-.hero-actions { display: flex; align-items: center; gap: 12px; width: 100%; margin-top: 6px; }
+.hero-actions { display: flex; align-items: center; justify-content: center; gap: 12px; width: 100%; margin-top: 6px; }
 .hero-play {
-  flex: 1; height: 52px; display: inline-flex; align-items: center; justify-content: center; gap: 10px; border-radius: 999px;
+  flex: none; min-width: 132px; max-width: min(280px, 100%); height: 48px; padding: 0 20px;
+  display: inline-flex; align-items: center; justify-content: center; gap: 8px; border-radius: 999px;
   background: var(--fg); color: var(--bg); text-decoration: none; font-size: 1rem; line-height: 1.25rem; font-weight: 600;
+  white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
 }
 .hero-play:hover { background: color-mix(in srgb, var(--fg) 88%, transparent); }
 .hero-play:active { transform: scale(.97); }
 .hero-info {
-  width: 52px; height: 52px; flex: none; display: grid; place-items: center; border-radius: 50%; color: var(--fg); text-decoration: none;
+  width: 52px; height: 52px; flex: none; display: none; place-items: center; border-radius: 50%; color: var(--fg); text-decoration: none;
   background: color-mix(in srgb, var(--surface-high) 80%, transparent); border: 1px solid var(--line);
 }
 .hero-info:hover { background: var(--surface-high); }
@@ -1594,8 +1596,9 @@ html[data-motion="reduce"] .home-updating::after { animation: none; width: 100%;
 :root[data-form="desktop"] .hero-text { inset-inline: calc(var(--gutter) + 10px + env(safe-area-inset-left)) auto; width: min(640px, 55%); align-items: flex-start; text-align: start; bottom: 12px; gap: 8px; }
 :root[data-form="desktop"] .hero-text .hero-facts, :root[data-form="desktop"] .hero-text .hero-overview { max-width: 560px; }
 :root[data-form="desktop"] .hero-title { font-size: 2.25rem; line-height: 2.75rem; font-weight: 600; }
-:root[data-form="desktop"] .hero-actions { width: auto; }
-:root[data-form="desktop"] .hero-play { flex: none; padding: 0 28px; }
+:root[data-form="desktop"] .hero-actions { width: auto; justify-content: flex-start; }
+:root[data-form="desktop"] .hero-play { flex: none; height: 52px; padding: 0 28px; }
+:root[data-form="desktop"] .hero-info { display: grid; }
 :root[data-form="desktop"] .hero-nav { inset-inline: auto calc(var(--gutter) + env(safe-area-inset-right)); bottom: 16px; gap: 0; }
 /* No arrow buttons on any form (HX65, D1): the dots are the mouse's way, so on the desktop they are a little larger than the phone's. */
 :root[data-form="desktop"] .hero-dots { gap: 8px; }

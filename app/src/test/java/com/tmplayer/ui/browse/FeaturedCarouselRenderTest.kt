@@ -29,7 +29,10 @@ import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.getAllSemanticsNodes
 import androidx.compose.ui.semantics.getOrNull
+import androidx.compose.ui.test.getUnclippedBoundsInRoot
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
+import androidx.compose.ui.test.longClick
+import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performTouchInput
@@ -545,4 +548,80 @@ class FeaturedCarouselRenderTest {
     @Config(sdk = [35], qualifiers = "ldrtl-w411dp-h891dp-port-night-xhdpi")
     fun `horizontal drag starting on Play in RTL moves the hero carousel and not the tab pager (T2_8)`() =
         checkSwipeOnPlayMovesHeroNotOuterTab(rtl = true)
+
+    @Test
+    @Config(sdk = [35], qualifiers = "w411dp-h891dp-port-night-xhdpi")
+    fun `phone carousel removes Details button, shrinks Play width, opens info on long press, and loops both ways`() {
+        FormFactor.override(false)
+        Motion.reduced = false
+        val slides = HomeFeatured.pick(
+            SeriesShelf.arrange(
+                listOf(
+                    video("Night.Train.2019.1080p.WEB-DL.mkv"),
+                    video("Paper.Moons.2018.1080p.BluRay.mkv", chatId = 8),
+                    video("Mountains.2021.2160p.HDR.mkv"),
+                ),
+            ),
+        )
+        val played = mutableListOf<String>()
+        val heldInfo = mutableListOf<String>()
+        rule.setContent {
+            TMPlayerTheme {
+                Box(Modifier.fillMaxSize().background(Tone.background)) {
+                    FeaturedCarousel(
+                        picks = slides,
+                        height = 480.dp,
+                        under = 24.dp,
+                        start = 16.dp,
+                        end = 16.dp,
+                        watch = SeriesWatch(point = { null }, finished = { false }),
+                        chatTitle = { "Film Club" },
+                        active = false,
+                        onPlay = { item, _ -> played += item.title },
+                        onDetails = {},
+                        onHold = { pick -> heldInfo += pick.item.title },
+                    )
+                }
+            }
+        }
+        rule.waitForIdle()
+
+        // 1. No separate (i) Details circle button exists.
+        assertEquals(0, rule.onAllNodes(androidx.compose.ui.test.hasContentDescription("Details")).fetchSemanticsNodes().size)
+
+        // 2. Play pill is compact (well under half the 411 dp phone width) and centred horizontally.
+        val bounds = rule.onNodeWithTag(HERO_PLAY_TAG).getUnclippedBoundsInRoot()
+        val widthDp = bounds.right - bounds.left
+        assertTrue("Play pill width $widthDp is compact (<= 220.dp)", widthDp <= 220.dp)
+        assertEquals("Play pill is centred in 411 dp portrait frame", 205.5f, (bounds.left.value + bounds.right.value) / 2f, 2f)
+
+        // 3. Long press on Play opens the info popup (onHold) without playing, and exposes OnLongClick for TalkBack.
+        val pillSemantics = rule.onNodeWithTag(HERO_PLAY_TAG).fetchSemanticsNode()
+        assertEquals("Details", pillSemantics.config.getOrNull(SemanticsActions.OnLongClick)?.label)
+        rule.onNodeWithTag(HERO_PLAY_TAG).performTouchInput { longClick() }
+        rule.waitForIdle()
+        assertEquals(listOf(slides[0].item.title), heldInfo)
+        assertTrue("long press did not trigger play", played.isEmpty())
+
+        // 4. Swiping right from the very first slide wraps backward to the last slide; tapping a dot jumps cleanly.
+        rule.onNodeWithTag(HERO_PLAY_TAG).performTouchInput { swipeRight() }
+        rule.waitForIdle()
+        rule.onNodeWithTag(HERO_PLAY_TAG).performClick()
+        rule.waitForIdle()
+        assertEquals("wrapped backward from slide 0 to last slide", listOf(slides.last().item.title), played)
+
+        // Swiping left from the last slide wraps forward back to slide 0.
+        rule.onNodeWithTag(HERO_PLAY_TAG).performTouchInput { swipeLeft() }
+        rule.waitForIdle()
+        rule.onNodeWithTag(HERO_PLAY_TAG).performTouchInput { longClick() }
+        rule.waitForIdle()
+        assertEquals("wrapped forward back to slide 0", slides[0].item.title, heldInfo.last())
+
+        // Tapping dot 3 ("Page 3 of 3") scrolls directly to slide 2.
+        rule.onNodeWithContentDescription("Page 3 of 3").performClick()
+        rule.waitForIdle()
+        rule.onNodeWithTag(HERO_PLAY_TAG).performClick()
+        rule.waitForIdle()
+        assertEquals("dot tap scrolled to slide 2", slides[2].item.title, played.last())
+    }
 }

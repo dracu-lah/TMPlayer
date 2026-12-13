@@ -42,7 +42,7 @@ per form factor: `design/ux-system/index.html`.
 | `Motion.HeroAdvanceMs` | 7 s (first advance 12 s) | the one dwell on phone, television, desktop and web |
 
   The carousel's active dot is a pill that fills over the dwell (`CarouselDots`); still on a television, when paused or when motion is off.
-  The phone Home carousel wraps from the last slide back to the first via `animateScrollToPage(0)` on `Motion.HeroTurn`.
+  The phone Home carousel loops continuously in both directions via virtual page cycles on `Motion.HeroTurn`.
   Web: `--parallax`, `--page-enter`, `--page-exit`, `--hero-turn` (a tween standing in for the spring) and `HERO_ADVANCE_MS`.
 - **Television.** Minimal: focus scale and ring, page fades only when allowed, a still shimmer always
   (`Motion.television`). No hover or touch-only motion.
