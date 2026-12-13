@@ -1,5 +1,7 @@
 package com.tmplayer.ui.browse
 
+import androidx.compose.foundation.lazy.LazyListState
+import androidx.compose.ui.platform.testTag
 import com.tmplayer.ui.theme.focusScale
 import com.tmplayer.ui.theme.focusEdge
 import androidx.compose.animation.core.snap
@@ -2655,6 +2657,7 @@ internal fun ChatSection(
     starMode: Boolean = false,
     onStar: (ChatSummary) -> Unit = {},
     onStarDone: () -> Unit = {},
+    listState: LazyListState = com.tmplayer.ui.components.rememberAheadListState(column = true),
 ) {
     val s = LocalStrings.current
     val rowsAreFullBleed = isTouch()
@@ -2697,7 +2700,6 @@ internal fun ChatSection(
     val startIndex = if (back != null) ChatListReturn.firstIndex else 0
     val startOffset = if (back != null) ChatListReturn.firstOffset else 0
 
-    val listState = com.tmplayer.ui.components.rememberAheadListState(column = true)
     val rowsState = com.tmplayer.ui.components.rememberAheadGridState(
         initialFirstVisibleItemIndex = if (twoColumns) startIndex else 0,
         initialFirstVisibleItemScrollOffset = if (twoColumns) startOffset else 0,
@@ -2780,8 +2782,9 @@ internal fun ChatSection(
             )
         }
     }
-    // On a phone a chip, a sort or a search moves the rows to their new places and fades newcomers
-    // in. Not past a few hundred chats, where the bookkeeping costs more than the motion is worth.
+    // On a phone a chip, a sort or a search fades newcomers in and leaving rows out without
+    // sliding placement: placement travel carried rows in from stale offsets after paging appended
+    // during a fast fling (I10). Not past a few hundred chats, where the bookkeeping costs more.
     val animateRows = rowsAreFullBleed && !(rememberReducedMotion() || Motion.reduced) && chats.size <= ANIMATED_ROWS_MAX
     androidx.compose.foundation.layout.BoxWithConstraints(Modifier.fillMaxSize()) {
         // A tablet's or an open foldable's chat list stands in a centred column (U17); zero on a
@@ -2818,7 +2821,7 @@ internal fun ChatSection(
             }
 
             else -> LazyColumn(
-                Modifier.fillMaxSize().keepTopInSight(listState, enabled = !isTouch()).pageKeys(listState, pageTiles),
+                Modifier.fillMaxSize().keepTopInSight(listState, enabled = !isTouch()).pageKeys(listState, pageTiles).testTag("chat-list"),
                 state = listState,
                 // Rows carry their own side padding on a phone so the ripple reaches both edges, and
                 // they sit against each other with no gap: the list is one surface, not a stack of
@@ -2851,7 +2854,8 @@ internal fun ChatSection(
                         onHold = { onHold(chat) },
                         modifier = focusOf(chat, inStrip = false)
                             .pageTile(pageTiles, chat.id)
-                            .then(if (animateRows) Modifier.animateItem() else Modifier),
+                            .testTag("chat-row-${chat.id}")
+                            .then(if (animateRows) Modifier.animateItem(placementSpec = null) else Modifier),
                     )
                 }
                 if (paging.loading || paging.failure != null) {
