@@ -128,9 +128,12 @@ object FloatingChrome {
         Margin + (if (compact) CompactBar else if (labelled) LabelledBar else Bar) + Gap
 }
 
+/** Test override for [usesFloatingChrome] on JVM where [deviceForm] is fixed to desktop; null in the app. */
+internal val LocalFloatingChromeOverride = androidx.compose.runtime.staticCompositionLocalOf<Boolean?> { null }
+
 /** True on a phone, where pages carry the floating chrome; the television and the desktop keep their own. */
 @Composable
-fun usesFloatingChrome(): Boolean = deviceForm() == DeviceForm.Phone
+fun usesFloatingChrome(): Boolean = LocalFloatingChromeOverride.current ?: (deviceForm() == DeviceForm.Phone)
 
 /**
  * A round floating button: the page's Back, or Close while a selection is on. Over the content, so

@@ -262,4 +262,106 @@ class FeaturedCarouselRenderTest {
         assertEquals(0f, heroWordsAlpha(1f, moving = true), 0f)
         assertEquals(1f, heroWordsAlpha(0.9f, moving = false), 0f)
     }
+
+    private fun solidPicture(rgb: Int): ByteArray {
+        val bitmap = Bitmap.createBitmap(64, 36, Bitmap.Config.ARGB_8888)
+        Canvas(bitmap).drawColor(rgb)
+        return ByteArrayOutputStream().also { bitmap.compress(Bitmap.CompressFormat.JPEG, 98, it) }.toByteArray()
+    }
+
+    @Test
+    @Config(sdk = [35], qualifiers = "w411dp-h891dp-port-night-xhdpi")
+    fun `neighboring page backdrop does not bleed onto the settled page when parallax motion is on`() {
+        FormFactor.override(false)
+        Motion.reduced = false
+        val redItem = MediaItem(
+            chatId = 7,
+            messageId = 901L,
+            fileId = 901,
+            title = "Crimson.Harbour.2024.1080p.mkv",
+            sizeBytes = 800_000_000,
+            durationSec = 2_400,
+            mimeType = "video/x-matroska",
+            thumbnailFileId = 0,
+            miniThumbnail = solidPicture(Color.rgb(240, 20, 20)),
+            date = 2_000,
+            fileName = "Crimson.Harbour.2024.1080p.mkv",
+        )
+        val greenItem = MediaItem(
+            chatId = 8,
+            messageId = 902L,
+            fileId = 902,
+            title = "Emerald.Meadow.2023.1080p.mkv",
+            sizeBytes = 750_000_000,
+            durationSec = 2_200,
+            mimeType = "video/x-matroska",
+            thumbnailFileId = 0,
+            miniThumbnail = solidPicture(Color.rgb(20, 235, 35)),
+            date = 1_999,
+            fileName = "Emerald.Meadow.2023.1080p.mkv",
+        )
+        val twoSlides = HomeFeatured.pick(SeriesShelf.arrange(listOf(redItem, greenItem)))
+        assertEquals(2, twoSlides.size)
+
+        val (activity, _) = compose(twoSlides, rtl = false, tv = false)
+        val root = activity.window.decorView
+        val bitmap = Bitmap.createBitmap(root.width, root.height, Bitmap.Config.ARGB_8888)
+        root.draw(Canvas(bitmap))
+
+        val sampleY = (root.height * 0.22f).toInt()
+        val leftPixel = bitmap.getPixel((root.width * 0.25f).toInt(), sampleY)
+        val rightPixel = bitmap.getPixel((root.width * 0.78f).toInt(), sampleY)
+        val farRightPixel = bitmap.getPixel((root.width * 0.90f).toInt(), sampleY)
+
+        assertTrue(
+            "left side of page 0 is red (r=${Color.red(leftPixel)}, g=${Color.green(leftPixel)})",
+            Color.red(leftPixel) > Color.green(leftPixel) + 80,
+        )
+        assertTrue(
+            "right 40% of page 0 has zero green bleed from page 1 (r=${Color.red(rightPixel)}, g=${Color.green(rightPixel)})",
+            Color.red(rightPixel) > Color.green(rightPixel) + 80,
+        )
+        assertTrue(
+            "far right of page 0 has zero green bleed from page 1 (r=${Color.red(farRightPixel)}, g=${Color.green(farRightPixel)})",
+            Color.red(farRightPixel) > Color.green(farRightPixel) + 80,
+        )
+    }
+
+    @Test
+    @Config(sdk = [35], qualifiers = "w411dp-h891dp-port-night-xhdpi")
+    fun `top 48 dp of phone carousel over light art has no hard alpha step`() {
+        FormFactor.override(false)
+        Motion.reduced = true
+        val lightItem = MediaItem(
+            chatId = 7,
+            messageId = 903L,
+            fileId = 903,
+            title = "Snowline.2024.1080p.mkv",
+            sizeBytes = 700_000_000,
+            durationSec = 2_100,
+            mimeType = "video/x-matroska",
+            thumbnailFileId = 0,
+            miniThumbnail = solidPicture(Color.rgb(250, 250, 250)),
+            date = 2_010,
+            fileName = "Snowline.2024.1080p.mkv",
+        )
+        val slides = HomeFeatured.pick(SeriesShelf.arrange(listOf(lightItem)))
+        val (activity, _) = compose(slides, rtl = false, tv = false)
+        val root = activity.window.decorView
+        val bitmap = Bitmap.createBitmap(root.width, root.height, Bitmap.Config.ARGB_8888)
+        root.draw(Canvas(bitmap))
+
+        val density = activity.resources.displayMetrics.density
+        val top48Px = (48f * density).toInt()
+        val x = bitmap.width / 2
+        fun lum(y: Int): Float {
+            val px = bitmap.getPixel(x, y)
+            return (0.2126f * Color.red(px) + 0.7152f * Color.green(px) + 0.0722f * Color.blue(px)) / 255f
+        }
+        assertTrue("top of light art stays visible under capped heroTop (lum=${lum(2)})", lum(2) >= 0.35f)
+        for (y in 0 until top48Px) {
+            val step = kotlin.math.abs(lum(y + 1) - lum(y))
+            assertTrue("hard alpha step $step between y=$y and y=${y + 1}", step <= 0.05f)
+        }
+    }
 }

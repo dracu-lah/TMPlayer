@@ -42,14 +42,12 @@ import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.draw.drawWithCache
+import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.focus.focusProperties
-import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.geometry.Size
-import androidx.compose.ui.graphics.Brush
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.RectangleShape
+import androidx.compose.ui.graphics.drawscope.clipRect
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.unit.LayoutDirection
@@ -362,6 +360,18 @@ private fun FeaturedPage(
     Box(
         Modifier
             .fillMaxSize()
+            // Keep an adjacent off-screen page's parallax-shifted backdrop inside its own page
+            // horizontally while letting a wide frame's EDGE_OVERHANG run below the foot.
+            .drawWithContent {
+                clipRect(
+                    left = 0f,
+                    top = 0f,
+                    right = size.width,
+                    bottom = size.height * (1f + com.tmplayer.ui.components.EDGE_OVERHANG),
+                ) {
+                    this@drawWithContent.drawContent()
+                }
+            }
             .semantics { contentDescription = listOf(title, facts).filter { it.isNotBlank() }.joinToString(". ") },
     ) {
         // Upright the picture spans the width and melts into the page at its foot; on its side
@@ -373,12 +383,15 @@ private fun FeaturedPage(
             overhang = com.tmplayer.ui.components.EDGE_OVERHANG,
             onPictured = HomeFirstPaint::markReady,
         )
-        // The top darkened under the status bar, light in either theme.
+        // The top darkened under the status bar, light in either theme, capped at Scrims.HERO_TOP_CAP.
         Box(
             Modifier
                 .fillMaxWidth()
                 .height(under + TOP_SCRIM)
-                .background(Brush.verticalGradient(listOf(Color.Black.copy(alpha = 0.55f), Color.Transparent))),
+                .drawWithCache {
+                    val brush = Scrims.heroTop(size.height)
+                    onDrawBehind { drawRect(brush) }
+                },
         )
         // Close over the buttons: the title's logo where TMDB has one (the name in type until then
         // and otherwise), the facts line and two lines of the overview, centred; on its side at

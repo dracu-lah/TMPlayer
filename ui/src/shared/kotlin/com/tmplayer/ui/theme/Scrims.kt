@@ -197,6 +197,20 @@ object Scrims {
     )
 
     /**
+     * [SoftFootCurve] mirrored from top (`1f`) to bottom (`0f`), for a status-bar ground once a
+     * hero's art has scrolled away, so the bar's ground melts out with no hard line in the top 48 dp.
+     */
+    internal val StatusTopCurve: List<Pair<Float, Float>> =
+        SoftFootCurve.asReversed().map { (at, alpha) -> (1f - at) to alpha }
+
+    /** Soft status-bar ground in [color] fading smoothly to clear at [height] px. */
+    fun statusTop(color: Color, height: Float): Brush = Brush.verticalGradient(
+        colorStops = StatusTopCurve.map { (at, alpha) -> at to color.copy(alpha = alpha) }.toTypedArray(),
+        startY = 0f,
+        endY = height,
+    )
+
+    /**
      * The top of a hero's picture where a page header sits over it, as (position, alpha) pairs
      * of black from the top edge down. The header fills the first [HEADER_SHARE] of the height,
      * where the black never drops under 0.66: enough for [Tone.onArtMuted] at 4.5:1 over a white

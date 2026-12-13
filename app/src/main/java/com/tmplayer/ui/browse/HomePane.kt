@@ -57,6 +57,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusProperties
 import androidx.compose.foundation.focusGroup
@@ -995,12 +996,16 @@ internal fun HomePane(
                 com.tmplayer.ui.theme.Motion.standard(com.tmplayer.ui.theme.Motion.Fast),
                 label = "statusGround",
             )
+            val background = Tone.background
             Box(
                 Modifier
                     .fillMaxWidth()
-                    .height(under)
+                    .height(under + 48.dp)
                     .graphicsLayer { alpha = ground }
-                    .background(Tone.background),
+                    .drawWithCache {
+                        val brush = com.tmplayer.ui.theme.Scrims.statusTop(background, size.height)
+                        onDrawBehind { drawRect(brush) }
+                    },
             )
         }
         ScrollToTop(listState)

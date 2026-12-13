@@ -10,7 +10,6 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.statusBars
-import androidx.compose.foundation.layout.windowInsetsTopHeight
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
@@ -48,6 +47,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.clipToBounds
+import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
@@ -175,19 +175,7 @@ fun MediaDetailScreen(
             if (wide) CinemaLayout(page, holds, maxHeight) else StackedLayout(page, holds, maxWidth, maxHeight)
         }
         if (com.tmplayer.ui.components.usesFloatingChrome()) {
-            // The page scrolls up under the status bar; a fade there keeps the clock and the
-            // text beneath it from being drawn over each other once the backdrop has gone by.
-            Box(
-                Modifier
-                    .align(Alignment.TopCenter)
-                    .fillMaxWidth()
-                    .windowInsetsTopHeight(WindowInsets.statusBars)
-                    .background(
-                        androidx.compose.ui.graphics.Brush.verticalGradient(
-                            listOf(Tone.background, Tone.background.copy(alpha = 0.6f)),
-                        ),
-                    ),
-            )
+            DetailClockFade(visible = true, modifier = Modifier.align(Alignment.TopCenter))
             // A phone's pages all leave by the round Back at the top start, so this one does too.
             // A size up here, the page's picture behind it, and matched by the action opposite.
             com.tmplayer.ui.components.FloatingBackButton(
@@ -830,4 +818,32 @@ internal fun episodesButton(item: MediaItem, meta: MetaInfo?, target: BringIntoV
 }
 
 private const val FOCUS_SETTLE_MS = 120L
+private val DETAIL_CLOCK_FADE = 72.dp
 private val JOINERS = Regex("[-_.]+")
+
+/** Soft top fade under the phone status bar while the art sits at the top of the page. */
+@Composable
+private fun DetailClockFade(visible: Boolean, modifier: Modifier = Modifier) {
+    val motionAllowed = com.tmplayer.ui.theme.rememberMotionAllowed()
+    val alpha by androidx.compose.animation.core.animateFloatAsState(
+        targetValue = if (visible) 1f else 0f,
+        animationSpec = if (motionAllowed) {
+            com.tmplayer.ui.theme.Motion.standard(com.tmplayer.ui.theme.Motion.Fast)
+        } else {
+            androidx.compose.animation.core.snap()
+        },
+        label = "detailClockFade",
+    )
+    val density = LocalDensity.current
+    val statusTop = with(density) { WindowInsets.statusBars.getTop(this).toDp() }
+    Box(
+        modifier
+            .fillMaxWidth()
+            .height(statusTop + DETAIL_CLOCK_FADE)
+            .graphicsLayer { this.alpha = alpha }
+            .drawWithCache {
+                val brush = com.tmplayer.ui.theme.Scrims.heroTop(size.height)
+                onDrawBehind { drawRect(brush) }
+            },
+    )
+}
