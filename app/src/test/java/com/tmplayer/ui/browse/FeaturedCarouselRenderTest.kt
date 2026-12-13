@@ -23,12 +23,29 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.positionInRoot
+import androidx.compose.foundation.pager.HorizontalPager
+import androidx.compose.foundation.pager.rememberPagerState
+import androidx.compose.ui.semantics.SemanticsActions
+import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.semantics.getAllSemanticsNodes
+import androidx.compose.ui.semantics.getOrNull
+import androidx.compose.ui.test.junit4.createAndroidComposeRule
+import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performTouchInput
+import androidx.compose.ui.test.swipeLeft
+import androidx.compose.ui.test.swipeRight
+import androidx.compose.ui.text.TextLayoutResult
+import androidx.compose.ui.unit.Density
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import com.tmplayer.data.FeaturedPick
 import com.tmplayer.data.FormFactor
 import com.tmplayer.data.HomeFeatured
 import com.tmplayer.data.MediaItem
 import com.tmplayer.data.SeriesShelf
+import com.tmplayer.data.ShelfEntry
+import com.tmplayer.data.WatchPoint
 import com.tmplayer.ui.DrainMainLooperRule
 import com.tmplayer.ui.theme.Motion
 import com.tmplayer.ui.theme.TMPlayerTheme
@@ -59,6 +76,9 @@ class FeaturedCarouselRenderTest {
     /** A state write left on the looper must not silence Compose for the next test (HX92). */
     @get:Rule
     val drain = DrainMainLooperRule()
+
+    @get:Rule
+    val rule = createAndroidComposeRule<ComponentActivity>()
 
     private var nextId = 1L
 
@@ -176,6 +196,9 @@ class FeaturedCarouselRenderTest {
         }
         }
         repeat(10) { shadowOf(Looper.getMainLooper()).idleFor(java.time.Duration.ofMillis(100)) }
+        rule.waitForIdle()
+        rule.mainClock.advanceTimeBy(1_000)
+        rule.waitForIdle()
         return activity to rowTop
     }
 
@@ -364,4 +387,162 @@ class FeaturedCarouselRenderTest {
             assertTrue("hard alpha step $step between y=$y and y=${y + 1}", step <= 0.05f)
         }
     }
+
+    private fun assertHeroPlayPillOneLine(
+        pick: FeaturedPick,
+        rtl: Boolean,
+        fontScale: Float = 1.3f,
+    ) {
+        val point = WatchPoint(positionMs = 900_000L, durationMs = 2_400_000L)
+        val watch = SeriesWatch(point = { point }, finished = { false })
+        val activity = Robolectric.buildActivity(ComponentActivity::class.java).setup().get()
+        activity.setContent {
+            TMPlayerTheme {
+                val base = androidx.compose.ui.platform.LocalDensity.current
+                androidx.compose.runtime.CompositionLocalProvider(
+                    androidx.compose.ui.platform.LocalDensity provides Density(base.density, fontScale),
+                    androidx.compose.ui.platform.LocalLayoutDirection provides if (rtl) LayoutDirection.Rtl else LayoutDirection.Ltr,
+                ) {
+                    Box(Modifier.fillMaxSize().background(Tone.background)) {
+                        FeaturedCarousel(
+                            picks = listOf(pick),
+                            height = 480.dp,
+                            under = 24.dp,
+                            start = 16.dp,
+                            end = 16.dp,
+                            watch = watch,
+                            chatTitle = { "Film Club" },
+                            active = false,
+                            onPlay = { _, _ -> },
+                            onDetails = {},
+                        )
+                    }
+                }
+            }
+        }
+        repeat(10) { shadowOf(Looper.getMainLooper()).idleFor(java.time.Duration.ofMillis(100)) }
+        val nodes = mutableListOf<androidx.compose.ui.semantics.SemanticsNode>()
+        fun walk(view: android.view.View) {
+            if (view is androidx.compose.ui.platform.ViewRootForTest) {
+                nodes += view.semanticsOwner.getAllSemanticsNodes(mergingEnabled = false)
+            }
+            if (view is android.view.ViewGroup) for (i in 0 until view.childCount) walk(view.getChildAt(i))
+        }
+        walk(activity.window.decorView)
+        val pill = checkNotNull(nodes.firstOrNull { it.config.getOrNull(SemanticsProperties.TestTag) == HERO_PLAY_TAG }) {
+            "hero play pill present"
+        }
+        val textNode = checkNotNull(
+            pill.children.firstOrNull { it.config.getOrNull(SemanticsProperties.Text) != null }
+                ?: nodes.firstOrNull { n ->
+                    n.config.getOrNull(SemanticsProperties.Text) != null &&
+                        pill.boundsInRoot.contains(n.boundsInRoot.center)
+                },
+        ) { "hero play pill label present" }
+        val layouts = ArrayList<TextLayoutResult>()
+        val _ = textNode.config.getOrNull(SemanticsActions.GetTextLayoutResult)?.action?.invoke(layouts)
+        val layout = layouts.single()
+        assertEquals("hero Play pill stays one line (text=${layout.layoutInput.text})", 1, layout.lineCount)
+        assertEquals("hero Play pill is not ellipsized (text=${layout.layoutInput.text})", false, layout.isLineEllipsized(0))
+    }
+
+    @Test
+    @Config(sdk = [35], qualifiers = "w360dp-h800dp-port-night-xhdpi")
+    fun `hero Play pill stays one line at font 1_3 and in RTL without time left (T2_1)`() {
+        FormFactor.override(false)
+        Motion.reduced = true
+        val showSlides = HomeFeatured.pick(
+            SeriesShelf.arrange(
+                listOf(
+                    video("Harbour.Lights.S02E06.720p.mkv"),
+                    video("Harbour.Lights.S02E05.720p.mkv"),
+                ),
+            ),
+        )
+        val lonePick = FeaturedPick(ShelfEntry.File(video("Quiet.Coast.S01E04.1080p.mkv")))
+        val filmPick = FeaturedPick(ShelfEntry.File(video("Night.Train.2019.1080p.mkv")))
+        for (pick in listOf(showSlides.single(), lonePick, filmPick)) {
+            assertHeroPlayPillOneLine(pick, rtl = false, fontScale = 1.3f)
+            assertHeroPlayPillOneLine(pick, rtl = true, fontScale = 1.3f)
+        }
+        com.tmplayer.i18n.Translator.use("ar")
+        try {
+            assertHeroPlayPillOneLine(lonePick, rtl = true, fontScale = 1.3f)
+        } finally {
+            com.tmplayer.i18n.Translator.use(com.tmplayer.i18n.Languages.ENGLISH)
+        }
+    }
+
+    private fun checkSwipeOnPlayMovesHeroNotOuterTab(rtl: Boolean) {
+        FormFactor.override(false)
+        Motion.reduced = false
+        val slides = HomeFeatured.pick(
+            SeriesShelf.arrange(
+                listOf(
+                    video("Night.Train.2019.1080p.WEB-DL.mkv"),
+                    video("Paper.Moons.2018.1080p.BluRay.mkv", chatId = 8),
+                    video("Mountains.2021.2160p.HDR.mkv"),
+                ),
+            ),
+        )
+        val played = mutableListOf<String>()
+        var outerPage = -1
+        var outerOffset = -1f
+        rule.setContent {
+            TMPlayerTheme {
+                androidx.compose.runtime.CompositionLocalProvider(
+                    androidx.compose.ui.platform.LocalLayoutDirection provides if (rtl) LayoutDirection.Rtl else LayoutDirection.Ltr,
+                ) {
+                    val outerPager = rememberPagerState(initialPage = 0) { 2 }
+                    outerPage = outerPager.currentPage
+                    outerOffset = outerPager.currentPageOffsetFraction
+                    HorizontalPager(state = outerPager, modifier = Modifier.fillMaxSize()) { tabPage ->
+                        if (tabPage == 0) {
+                            Column(Modifier.fillMaxSize()) {
+                                FeaturedCarousel(
+                                    picks = slides,
+                                    height = 480.dp,
+                                    under = 24.dp,
+                                    start = 16.dp,
+                                    end = 16.dp,
+                                    watch = SeriesWatch(point = { null }, finished = { false }),
+                                    chatTitle = { "Film Club" },
+                                    active = false,
+                                    onPlay = { item, _ -> played += item.title },
+                                    onDetails = {},
+                                )
+                            }
+                        } else {
+                            Box(Modifier.fillMaxSize())
+                        }
+                    }
+                }
+            }
+        }
+        rule.waitForIdle()
+
+        // Horizontal drag starting directly on the Play pill turns the hero carousel, never the outer tab pager.
+        rule.onNodeWithTag(HERO_PLAY_TAG).performTouchInput {
+            if (rtl) swipeRight() else swipeLeft()
+        }
+        rule.waitForIdle()
+        assertEquals("outer tab pager did not turn (rtl=$rtl)", 0, outerPage)
+        assertEquals("outer tab pager offset stayed 0 (rtl=$rtl)", 0f, outerOffset, 0.01f)
+        assertTrue("swipe on Play did not trigger onPlay", played.isEmpty())
+
+        // Tapping Play now plays the second hero slide, confirming the hero carousel advanced to page 1.
+        rule.onNodeWithTag(HERO_PLAY_TAG).performClick()
+        rule.waitForIdle()
+        assertEquals("hero carousel moved to slide 1 (rtl=$rtl)", listOf(slides[1].item.title), played)
+    }
+
+    @Test
+    @Config(sdk = [35], qualifiers = "w411dp-h891dp-port-night-xhdpi")
+    fun `horizontal drag starting on Play moves the hero carousel and not the tab pager (T2_8)`() =
+        checkSwipeOnPlayMovesHeroNotOuterTab(rtl = false)
+
+    @Test
+    @Config(sdk = [35], qualifiers = "ldrtl-w411dp-h891dp-port-night-xhdpi")
+    fun `horizontal drag starting on Play in RTL moves the hero carousel and not the tab pager (T2_8)`() =
+        checkSwipeOnPlayMovesHeroNotOuterTab(rtl = true)
 }

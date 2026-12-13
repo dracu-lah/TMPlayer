@@ -9,8 +9,11 @@ import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.Orientation
+import androidx.compose.foundation.gestures.ScrollableDefaults
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.foundation.gestures.scrollable
 import androidx.compose.foundation.interaction.collectIsDraggedAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -50,6 +53,7 @@ import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.graphics.drawscope.clipRect
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalLayoutDirection
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
 import androidx.compose.ui.input.nestedscroll.NestedScrollSource
@@ -195,9 +199,23 @@ internal fun FeaturedCarousel(
         } else {
             null
         }
+        val fling = PagerDefaults.flingBehavior(pager, snapAnimationSpec = turn)
+        val controlsSwipe = Modifier.scrollable(
+            state = pager,
+            orientation = Orientation.Horizontal,
+            reverseDirection = ScrollableDefaults.reverseDirection(
+                LocalLayoutDirection.current,
+                Orientation.Horizontal,
+                reverseScrolling = false,
+            ),
+            flingBehavior = fling,
+        )
         Box(
             Modifier
                 .fillMaxSize()
+                // Every sideways drag that starts anywhere on the carousel, Play and Details
+                // included, stays with it rather than turning the outer Home and Chats pager.
+                .nestedScroll(KeepSideways)
                 // Watched without consuming anything, so the pager and the buttons get every touch.
                 .pointerInput(Unit) {
                     awaitEachGesture {
@@ -215,10 +233,8 @@ internal fun FeaturedCarousel(
         ) {
             HorizontalPager(
                 state = pager,
-                // Every sideways drag that starts on the carousel stays with it: one past the last
-                // page does not carry on into the Home and Chats pager and turn Home over to Chats.
-                modifier = Modifier.fillMaxSize().nestedScroll(KeepSideways),
-                flingBehavior = PagerDefaults.flingBehavior(pager, snapAnimationSpec = turn),
+                modifier = Modifier.fillMaxSize(),
+                flingBehavior = fling,
                 // The page up and its neighbours, and no further: only they fetch pictures.
                 beyondViewportPageCount = 1,
                 key = { latest.getOrNull(it)?.key ?: it },
@@ -240,7 +256,10 @@ internal fun FeaturedCarousel(
                     FeaturedControls(
                         pick, watch, chatTitle, onPlay, onDetails,
                         wide = true,
-                        modifier = Modifier.align(Alignment.BottomStart).padding(start = start + HERO_START_EXTRA, bottom = WIDE_FOOT),
+                        modifier = Modifier
+                            .align(Alignment.BottomStart)
+                            .padding(start = start + HERO_START_EXTRA, bottom = WIDE_FOOT)
+                            .then(controlsSwipe),
                     )
                 }
                 CarouselDots(
@@ -249,13 +268,15 @@ internal fun FeaturedCarousel(
                     progress = dotProgress,
                     modifier = Modifier
                         .align(Alignment.BottomEnd)
-                        .padding(end = end, bottom = WIDE_FOOT + (HERO_PILL_HEIGHT - DOTS_ROOM) / 2),
+                        .padding(end = end, bottom = WIDE_FOOT + (HERO_PILL_HEIGHT - DOTS_ROOM) / 2)
+                        .then(controlsSwipe),
                 )
             } else Box(
                 Modifier
                     .align(Alignment.BottomCenter)
                     .fillMaxWidth()
-                    .padding(start = start, end = end, bottom = 4.dp),
+                    .padding(start = start, end = end, bottom = 4.dp)
+                    .then(controlsSwipe),
             ) {
                 Column(horizontalAlignment = Alignment.CenterHorizontally) {
                     latest.getOrNull(pager.currentPage)?.let { pick ->
@@ -475,7 +496,8 @@ private fun FeaturedControls(
             label = playLabel,
             onClick = { onPlay(playItem, chatTitle(playItem.chatId)) },
             stretch = !wide,
-            modifier = if (wide) Modifier.warmUpOnIntent(playItem) else Modifier.weight(1f, fill = false).then(Modifier.warmUpOnIntent(playItem)),
+            modifier = (if (wide) Modifier.warmUpOnIntent(playItem) else Modifier.weight(1f, fill = false).then(Modifier.warmUpOnIntent(playItem)))
+                .testTag(HERO_PLAY_TAG),
         )
         com.tmplayer.ui.components.IconTip(s.detailOpenDetails) {
             Box(
@@ -621,3 +643,5 @@ private val LOGO_MAX_HEIGHT = 84.dp
 
 /** A logo on its side, where the height is short: about one line and a half of the name. */
 private val WIDE_LOGO_MAX_HEIGHT = 64.dp
+
+internal const val HERO_PLAY_TAG = "hero-play-pill"
