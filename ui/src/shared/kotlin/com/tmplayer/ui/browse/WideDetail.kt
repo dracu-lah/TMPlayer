@@ -66,6 +66,7 @@ import com.tmplayer.ui.components.deviceForm
 import com.tmplayer.ui.components.IconTip
 import com.tmplayer.ui.components.SwapIcon
 import com.tmplayer.ui.components.TipSide
+import com.tmplayer.ui.components.detailTrailing
 import com.tmplayer.ui.components.pressScale
 import com.tmplayer.ui.components.rememberCover
 import com.tmplayer.ui.i18n.LocalStrings
@@ -355,7 +356,8 @@ fun WideDetailPanel(
                         .align(Alignment.BottomStart)
                         .fillMaxWidth()
                         .padding(start = gutter, end = gutter, top = HERO_TOP, bottom = 12.dp)
-                        .widthIn(max = HERO_TEXT),
+                        .widthIn(max = HERO_TEXT)
+                        .detailTrailing(),
                     verticalArrangement = Arrangement.spacedBy(10.dp),
                 ) {
                     titleBlock()
@@ -367,7 +369,10 @@ fun WideDetailPanel(
             }
 
             Column(
-                Modifier.fillMaxWidth().padding(start = gutter, end = gutter, top = 24.dp, bottom = 40.dp),
+                Modifier
+                    .fillMaxWidth()
+                    .padding(start = gutter, end = gutter, top = 24.dp, bottom = 40.dp)
+                    .detailTrailing(),
                 verticalArrangement = Arrangement.spacedBy(36.dp),
             ) {
                 if (twoColumn) {

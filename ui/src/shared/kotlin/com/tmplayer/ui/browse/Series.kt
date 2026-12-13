@@ -43,6 +43,7 @@ import com.tmplayer.ui.components.BackdropSource
 import com.tmplayer.ui.components.CoverArt
 import com.tmplayer.ui.components.ScrollToTop
 import com.tmplayer.ui.components.TileBadgeInset
+import com.tmplayer.ui.components.detailTrailing
 import com.tmplayer.ui.components.rememberCover
 import com.tmplayer.ui.icons.TmIcons
 import com.tmplayer.ui.online.TrailerIcon
@@ -1650,7 +1651,8 @@ fun SeriesPanel(
                                 .padding(pad)
                                 .padding(top = heroHeight * 0.35f, bottom = if (wide) 8.dp else 0.dp)
                                 // A large window's words stop at a reading measure past the poster.
-                                .then(if (large) Modifier.widthIn(max = LARGE_HERO_TEXT) else Modifier),
+                                .then(if (large) Modifier.widthIn(max = LARGE_HERO_TEXT) else Modifier)
+                                .detailTrailing(),
                             horizontalArrangement = Arrangement.spacedBy(if (tv || large) 24.dp else 16.dp),
                             verticalAlignment = Alignment.Bottom,
                         ) {
@@ -1665,16 +1667,27 @@ fun SeriesPanel(
                         }
                         Box(Modifier.align(Alignment.TopEnd)) { trailing() }
                     }
-                    if (!wide) {
-                        Column(Modifier.padding(pad), verticalArrangement = Arrangement.spacedBy(12.dp)) { facts() }
+                    Column(
+                        Modifier.detailTrailing(),
+                        verticalArrangement = Arrangement.spacedBy(if (large) 24.dp else 16.dp),
+                    ) {
+                        if (!wide) {
+                            Column(Modifier.padding(pad), verticalArrangement = Arrangement.spacedBy(12.dp)) { facts() }
+                        }
+                        actions()
+                        if (!wide) Box(Modifier.padding(pad)) { overview() }
                     }
-                    actions()
-                    if (!wide) Box(Modifier.padding(pad)) { overview() }
                     Spacer(Modifier.height(4.dp))
                 }
             }
             item(key = "seasons") {
-                Column(Modifier.fillMaxWidth().padding(pad), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Column(
+                    Modifier
+                        .fillMaxWidth()
+                        .padding(pad)
+                        .detailTrailing(),
+                    verticalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
                     seasonPicker(stops, shown.number, guide != null) { season = it }
                     if (guide != null && shown.episodes.isEmpty()) {
                         val stop = stops.firstOrNull { it.number == shown.number }

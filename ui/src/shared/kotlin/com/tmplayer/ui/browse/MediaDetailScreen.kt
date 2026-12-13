@@ -1,7 +1,7 @@
 package com.tmplayer.ui.browse
 
 import com.tmplayer.ui.theme.collectIsFocusVisibleAsState
-import com.tmplayer.ui.components.riseIn
+import com.tmplayer.ui.components.detailTrailing
 import androidx.compose.foundation.background
 import com.tmplayer.ui.theme.trackedFor
 import androidx.compose.foundation.clickable
@@ -363,7 +363,8 @@ private fun CinemaLayout(page: DetailPage, holds: Holds, height: Dp, scroll: Scr
                 .fillMaxSize()
                 .verticalScroll(scroll)
                 .windowInsetsPadding(WindowInsets.safeDrawing)
-                .padding(horizontal = side),
+                .padding(horizontal = side)
+                .detailTrailing(),
             verticalArrangement = Arrangement.spacedBy(20.dp),
         ) {
             // The title block fills the first screen and sits at its foot, under the picture's
@@ -377,8 +378,8 @@ private fun CinemaLayout(page: DetailPage, holds: Holds, height: Dp, scroll: Scr
                 Spacer(Modifier.height(if (tv) 24.dp else 12.dp))
                 // The words keep to the faded half; the buttons may run on under the picture.
                 Column(Modifier.fillMaxWidth(0.55f), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                    Box(Modifier.riseIn(0, enabled = !tv)) { TitleBlock(page, holds) }
-                    Box(Modifier.riseIn(1, enabled = !tv)) { FactsBlock(page, holds) }
+                    TitleBlock(page, holds)
+                    FactsBlock(page, holds)
                     SynopsisSlot(
                         synopsisOf(page),
                         waiting = !page.metaState.settled && !holds.expired,
@@ -388,7 +389,7 @@ private fun CinemaLayout(page: DetailPage, holds: Holds, height: Dp, scroll: Scr
                     )
                     ProtectedNote(page.item)
                 }
-                Column(Modifier.riseIn(2, enabled = !tv), verticalArrangement = Arrangement.spacedBy(14.dp)) {
+                Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
                     // A television keeps the everyday buttons beside Play and the rest at the foot
                     // of the page, as a phone does; Right walks along the first, Down reaches the rest.
                     Actions(page, holds, onEpisodes = episodesButton(page.item, page.meta, episodes), headlineOnly = tv)
@@ -423,7 +424,6 @@ private fun CinemaLayout(page: DetailPage, holds: Holds, height: Dp, scroll: Scr
 private fun StackedLayout(page: DetailPage, holds: Holds, width: Dp, height: Dp, scroll: ScrollState) {
     val episodes = remember { BringIntoViewRequester() }
     val reduced = rememberReducedMotion()
-    val touch = isTouch()
     // The frame's height is chosen once: an online picture arriving fades into it rather than
     // making the frame taller and pushing the title, the facts and Play down.
     val backdrop = tallBackdropHeight(width, height, online = holds.onlineBackdrop)
@@ -443,7 +443,7 @@ private fun StackedLayout(page: DetailPage, holds: Holds, width: Dp, height: Dp,
                     .align(Alignment.BottomStart)
                     .windowInsetsPadding(WindowInsets.safeDrawing)
                     .padding(start = 16.dp, end = 16.dp, top = backdrop * 0.4f)
-                    .riseIn(0, enabled = touch),
+                    .detailTrailing(),
                 verticalArrangement = Arrangement.spacedBy(8.dp),
             ) {
                 TitleBlock(page, holds)
@@ -452,28 +452,21 @@ private fun StackedLayout(page: DetailPage, holds: Holds, width: Dp, height: Dp,
         Column(
             Modifier
                 .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal))
-                .padding(horizontal = 16.dp),
+                .padding(horizontal = 16.dp)
+                .detailTrailing(),
             verticalArrangement = Arrangement.spacedBy(16.dp),
         ) {
             Spacer(Modifier.height(0.dp))
             // Back up on the buttons from below with a remote or keys, the title above them shows too.
-            // The page arrives in reading order: the title, then the facts, Play and its buttons,
-            // the copies line and the overview, each a beat after the one above.
             Column(Modifier.revealFromTop(), verticalArrangement = Arrangement.spacedBy(16.dp)) {
-                Box(Modifier.riseIn(1, enabled = touch)) { FactsBlock(page, holds) }
-                Box(Modifier.riseIn(2, enabled = touch)) {
-                    Actions(page, holds, primaryFullWidth = true, onEpisodes = episodesButton(page.item, page.meta, episodes), headlineOnly = true)
-                }
-                Box(Modifier.riseIn(3, enabled = touch)) {
-                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                        Versions(page.item, page.onPickCopy, page.chatTitle, page.copyStarted)
-                        TelegramQualityLine(page.item)
-                    }
+                FactsBlock(page, holds)
+                Actions(page, holds, primaryFullWidth = true, onEpisodes = episodesButton(page.item, page.meta, episodes), headlineOnly = true)
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Versions(page.item, page.onPickCopy, page.chatTitle, page.copyStarted)
+                    TelegramQualityLine(page.item)
                 }
                 if (synopsisOf(page) != null || holds.synopsis) {
-                    Box(Modifier.riseIn(4, enabled = touch)) {
-                        SynopsisSlot(synopsisOf(page), waiting = !page.metaState.settled && !holds.expired, hold = holds.synopsis)
-                    }
+                    SynopsisSlot(synopsisOf(page), waiting = !page.metaState.settled && !holds.expired, hold = holds.synopsis)
                 }
                 ProtectedNote(page.item)
                 DetailBookmarks(page.bookmarks, page.onOpenBookmark)
