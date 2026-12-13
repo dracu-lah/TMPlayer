@@ -954,16 +954,18 @@ internal fun BrowseScreen(
                                 chats = visible,
                                 favorites = favorites,
                                 sort = chatSort,
-                                // Recency order comes straight from Telegram, so the top of the
-                                // unfiltered list already is "recent".
+                                // Telegram's own list is ordered by recency: when the list below
+                                // is reordered (sorted by name), the recent non-archived chats
+                                // differ from its first rows and the strip brings them to the top;
+                                // when already in recency order, [jumpBackInShown] hides the strip
+                                // so the first rows are never listed twice (T2.11).
                                 recentChats = if (
                                     tab.isChats &&
                                     chatFilter == ChatFilter.All &&
                                     chatFolder == null &&
-                                    chatSort == ChatSort.Recent &&
                                     query.isBlank()
                                 ) {
-                                    visible.take(RECENT_COUNT)
+                                    remember(data, tab) { data.chatsFor(tab).filterNot { it.isArchived }.take(RECENT_COUNT) }
                                 } else {
                                     emptyList()
                                 },
@@ -2661,7 +2663,7 @@ internal fun ChatSection(
 ) {
     val s = LocalStrings.current
     val rowsAreFullBleed = isTouch()
-    val recent = if (jumpBackInShown(chats.size)) recentChats else emptyList()
+    val recent = if (jumpBackInShown(chats, recentChats)) recentChats else emptyList()
     val starring = starMode && rowsAreFullBleed
     // Around the strip's tiles, for the television's focus scale. A phone does not grow them.
     val clearance = if (rowsAreFullBleed) 0.dp else Tv.FocusClearance
@@ -2732,6 +2734,15 @@ internal fun ChatSection(
     // Chats pressed again on the bar: back to the top of the list.
     ScrollToTopOnReselect(TouchDestination.Chats) { animate ->
         if (twoColumns) rowsState.toTop(animate) else listState.toTop(animate)
+    }
+    // Changing the sort order starts at the top of the new order rather than following the old
+    // top chat's key down into the middle of the alphabet.
+    var lastSort by remember { mutableStateOf(sort) }
+    LaunchedEffect(sort) {
+        if (sort != lastSort) {
+            lastSort = sort
+            if (twoColumns) rowsState.scrollToItem(0) else listState.scrollToItem(0)
+        }
     }
     // The strip of recent chats, over the list on either device.
     val strip: @Composable () -> Unit = {
@@ -3353,11 +3364,15 @@ private fun EmptyTab(
 private const val RECENT_COUNT = 8
 
 /**
- * Whether the "Jump back in" strip is worth its place over a list of [chatCount] chats. A strip
- * that is the list's first [RECENT_COUNT] chats shows the same chats twice when the list is no
- * longer than that, so it appears only once the list has chats the strip leaves out (Raju 4.2).
+ * Whether the "Jump back in" strip is worth its place over [chats]: only when the list is longer
+ * than [RECENT_COUNT] and [recentChats] are not already the list's own first rows (recency sort
+ * already puts them first, so the strip repeated More chats; sorting by name reorders the list
+ * below and makes the strip useful again, T2.11).
  */
-internal fun jumpBackInShown(chatCount: Int): Boolean = chatCount > RECENT_COUNT
+internal fun jumpBackInShown(chats: List<ChatSummary>, recentChats: List<ChatSummary>): Boolean =
+    recentChats.isNotEmpty() &&
+        chats.size > RECENT_COUNT &&
+        recentChats.map { it.id } != chats.take(recentChats.size).map { it.id }
 
 /**
  * Shown on the focused row only.
