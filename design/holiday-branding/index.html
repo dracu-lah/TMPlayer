@@ -1,0 +1,968 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>TMPlayer x Cinejoy Holiday Branding</title>
+  <style>
+    :root {
+      --bg: #090a0f;
+      --card-bg: rgba(22, 24, 34, 0.75);
+      --card-border: rgba(255, 255, 255, 0.08);
+      --cinejoy-green: #95FF50;
+      --cinejoy-dark: #0c0c0c;
+      --xmas-red: #e8384f;
+      --xmas-red-dark: #a3203a;
+      --xmas-gold: #ffc93c;
+      --xmas-green: #3ba55c;
+      --xmas-blue: #3d9cff;
+      --snow-white: #ffffff;
+      --snow-shadow: #bcd4ee;
+      --tmplayer-blue: #2AABEE;
+      --font-sans: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Inter", sans-serif;
+      --font-mono: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+    }
+
+    * {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+    }
+
+    body {
+      background-color: var(--bg);
+      color: #EDEDF2;
+      font-family: var(--font-sans);
+      min-height: 100vh;
+      overflow-x: hidden;
+      position: relative;
+      line-height: 1.5;
+    }
+
+    /* Ambient festive background glows */
+    .glow-top-left {
+      position: absolute;
+      top: -120px;
+      left: -100px;
+      width: 500px;
+      height: 500px;
+      background: radial-gradient(circle, rgba(149, 255, 80, 0.08) 0%, transparent 70%);
+      pointer-events: none;
+      z-index: 0;
+    }
+
+    .glow-top-right {
+      position: absolute;
+      top: -100px;
+      right: -80px;
+      width: 550px;
+      height: 550px;
+      background: radial-gradient(circle, rgba(232, 56, 79, 0.1) 0%, transparent 70%);
+      pointer-events: none;
+      z-index: 0;
+    }
+
+    /* Snowfall Canvas */
+    #snow-canvas {
+      position: fixed;
+      top: 0;
+      left: 0;
+      width: 100%;
+      height: 100%;
+      pointer-events: none;
+      z-index: 20;
+    }
+
+    /* Top Festive Header Bar */
+    header {
+      position: relative;
+      z-index: 30;
+      padding: 24px 32px 12px;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+    }
+
+    .header-content {
+      width: 100%;
+      max-width: 1180px;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      position: relative;
+    }
+
+    .brand-group {
+      display: flex;
+      align-items: center;
+      gap: 16px;
+    }
+
+    .logo-container {
+      position: relative;
+      display: inline-flex;
+      align-items: center;
+    }
+
+    .logo-badge {
+      width: 44px;
+      height: 44px;
+      border-radius: 12px;
+      transition: transform 0.25s ease;
+    }
+
+    .logo-badge:hover {
+      transform: scale(1.08);
+    }
+
+    /* Cinejoy Style Santa Hat applied to logo */
+    .santa-hat-icon {
+      position: absolute;
+      top: -11px;
+      right: -10px;
+      transform: rotate(20deg);
+      pointer-events: none;
+      filter: drop-shadow(0 2px 4px rgba(0, 0, 0, 0.5));
+      image-rendering: pixelated;
+    }
+
+    /* Cinejoy Glass Nav Pill */
+    .glass-nav-pill {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      background: rgba(255, 255, 255, 0.06);
+      backdrop-filter: blur(20px);
+      -webkit-backdrop-filter: blur(20px);
+      border: 1px solid rgba(255, 255, 255, 0.1);
+      padding: 4px 8px;
+      border-radius: 9999px;
+      box-shadow: 0 8px 32px rgba(0, 0, 0, 0.35);
+      position: relative;
+    }
+
+    .nav-item {
+      padding: 8px 18px;
+      border-radius: 9999px;
+      font-size: 13.5px;
+      font-weight: 600;
+      color: rgba(255, 255, 255, 0.7);
+      text-decoration: none;
+      transition: all 0.2s ease;
+      display: flex;
+      align-items: center;
+      gap: 6px;
+    }
+
+    .nav-item.active {
+      background: var(--cinejoy-green);
+      color: #0c0c0c;
+    }
+
+    .nav-item:not(.active):hover {
+      color: #fff;
+      background: rgba(255, 255, 255, 0.08);
+    }
+
+    /* Hanging Lights Garland under Nav */
+    .garland-wrapper {
+      position: absolute;
+      top: calc(100% - 2px);
+      left: 50%;
+      transform: translateX(-50%);
+      width: 420px;
+      pointer-events: none;
+      z-index: 10;
+    }
+
+    /* Twinkle animation from Cinejoy */
+    @keyframes twinkle-a {
+      0%, 100% { opacity: 1; filter: drop-shadow(0 0 6px currentColor); }
+      50% { opacity: 0.25; filter: none; }
+    }
+    @keyframes twinkle-b {
+      0%, 100% { opacity: 0.3; filter: none; }
+      50% { opacity: 1; filter: drop-shadow(0 0 6px currentColor); }
+    }
+    @keyframes twinkle-c {
+      0%, 80%, 100% { opacity: 1; filter: drop-shadow(0 0 7px currentColor); }
+      40% { opacity: 0.2; filter: none; }
+    }
+
+    .bulb-red { fill: #e8384f; color: #e8384f; animation: twinkle-a 1.8s step-end infinite; }
+    .bulb-yellow { fill: #ffc93c; color: #ffc93c; animation: twinkle-b 1.4s step-end infinite 0.3s; }
+    .bulb-green { fill: #3ba55c; color: #3ba55c; animation: twinkle-c 2.1s step-end infinite 0.7s; }
+    .bulb-blue { fill: #3d9cff; color: #3d9cff; animation: twinkle-a 1.6s step-end infinite 0.5s; }
+
+    /* Page Container */
+    main {
+      position: relative;
+      z-index: 10;
+      max-width: 1180px;
+      margin: 28px auto 80px;
+      padding: 0 24px;
+    }
+
+    /* Title Block */
+    .hero-title-area {
+      text-align: center;
+      margin-bottom: 40px;
+    }
+
+    .tag-pill {
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+      background: rgba(149, 255, 80, 0.12);
+      border: 1px solid rgba(149, 255, 80, 0.28);
+      color: var(--cinejoy-green);
+      font-size: 12px;
+      font-weight: 700;
+      letter-spacing: 0.05em;
+      text-transform: uppercase;
+      padding: 6px 16px;
+      border-radius: 9999px;
+      margin-bottom: 14px;
+    }
+
+    h1 {
+      font-size: 38px;
+      font-weight: 800;
+      letter-spacing: -0.02em;
+      color: #FFFFFF;
+      margin-bottom: 10px;
+    }
+
+    h1 span.highlight {
+      background: linear-gradient(135deg, #FFFFFF 20%, var(--cinejoy-green) 100%);
+      -webkit-background-clip: text;
+      -webkit-text-fill-color: transparent;
+    }
+
+    p.subtitle {
+      font-size: 16px;
+      color: rgba(255, 255, 255, 0.65);
+      max-width: 680px;
+      margin: 0 auto;
+    }
+
+    /* Bento Grid */
+    .bento-grid {
+      display: grid;
+      grid-template-columns: 1fr 1.25fr;
+      gap: 24px;
+      margin-bottom: 32px;
+    }
+
+    @media (max-width: 860px) {
+      .bento-grid {
+        grid-template-columns: 1fr;
+      }
+    }
+
+    .card {
+      background: var(--card-bg);
+      border: 1px solid var(--card-border);
+      border-radius: 24px;
+      padding: 28px;
+      box-shadow: 0 16px 40px rgba(0, 0, 0, 0.4), inset 0 1px 0 rgba(255, 255, 255, 0.08);
+      backdrop-filter: blur(24px);
+      -webkit-backdrop-filter: blur(24px);
+      position: relative;
+      overflow: hidden;
+    }
+
+    .card-header {
+      display: flex;
+      justify-content: space-between;
+      align-items: flex-start;
+      margin-bottom: 20px;
+    }
+
+    .card-title {
+      font-size: 19px;
+      font-weight: 700;
+      color: #FFFFFF;
+      display: flex;
+      align-items: center;
+      gap: 10px;
+    }
+
+    .card-desc {
+      font-size: 13.5px;
+      color: rgba(255, 255, 255, 0.55);
+      margin-top: 4px;
+    }
+
+    .card-badge {
+      font-size: 11px;
+      font-family: var(--font-mono);
+      padding: 3px 9px;
+      border-radius: 6px;
+      background: rgba(255, 255, 255, 0.08);
+      color: rgba(255, 255, 255, 0.7);
+    }
+
+    /* Showcase Stage */
+    .showcase-stage {
+      background: rgba(10, 11, 16, 0.85);
+      border: 1px solid rgba(255, 255, 255, 0.06);
+      border-radius: 18px;
+      padding: 32px;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      position: relative;
+      min-height: 220px;
+    }
+
+    /* Logo Comparison Row */
+    .compare-row {
+      display: grid;
+      grid-template-columns: repeat(2, 1fr);
+      gap: 16px;
+      width: 100%;
+    }
+
+    .compare-item {
+      background: rgba(14, 15, 22, 0.75);
+      border: 1px solid rgba(255, 255, 255, 0.05);
+      border-radius: 14px;
+      padding: 20px 14px;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 12px;
+    }
+
+    .item-label {
+      font-size: 12px;
+      font-weight: 600;
+      color: rgba(255, 255, 255, 0.6);
+      text-transform: uppercase;
+      letter-spacing: 0.04em;
+    }
+
+    /* Interactive Color Switcher & Placement Switcher for TMPlayer */
+    .placement-controls {
+      display: flex;
+      gap: 6px;
+      margin-top: 14px;
+      background: rgba(255, 255, 255, 0.04);
+      padding: 4px;
+      border-radius: 9999px;
+      border: 1px solid rgba(255, 255, 255, 0.08);
+    }
+
+    .placement-btn {
+      background: transparent;
+      border: none;
+      border-radius: 9999px;
+      padding: 5px 14px;
+      font-size: 11.5px;
+      font-weight: 600;
+      color: rgba(255, 255, 255, 0.6);
+      cursor: pointer;
+      transition: all 0.2s ease;
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+    }
+
+    .placement-btn:hover {
+      color: #fff;
+    }
+
+    .placement-btn.active {
+      background: rgba(255, 255, 255, 0.12);
+      color: #FFFFFF;
+      box-shadow: 0 2px 8px rgba(0, 0, 0, 0.3);
+    }
+
+    .palette-controls {
+      display: flex;
+      gap: 8px;
+      margin-top: 14px;
+      flex-wrap: wrap;
+      justify-content: center;
+    }
+
+    .palette-btn {
+      background: rgba(255, 255, 255, 0.06);
+      border: 1px solid rgba(255, 255, 255, 0.1);
+      border-radius: 20px;
+      padding: 6px 14px;
+      font-size: 12px;
+      font-weight: 600;
+      color: rgba(255, 255, 255, 0.8);
+      cursor: pointer;
+      transition: all 0.2s ease;
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+    }
+
+    .palette-btn:hover {
+      background: rgba(255, 255, 255, 0.12);
+      color: #fff;
+    }
+
+    .palette-btn.active {
+      border-color: var(--cinejoy-green);
+      background: rgba(149, 255, 80, 0.15);
+      color: var(--cinejoy-green);
+    }
+
+    .color-dot {
+      width: 10px;
+      height: 10px;
+      border-radius: 50%;
+      display: inline-block;
+    }
+
+    /* Scale Strip */
+    .scale-strip {
+      display: flex;
+      align-items: flex-end;
+      gap: 20px;
+      margin-top: 24px;
+      padding: 16px 20px;
+      background: rgba(14, 15, 22, 0.6);
+      border-radius: 14px;
+      border: 1px solid rgba(255, 255, 255, 0.04);
+      width: 100%;
+      justify-content: space-around;
+    }
+
+    .scale-item {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 8px;
+    }
+
+    .scale-caption {
+      font-size: 11px;
+      font-family: var(--font-mono);
+      color: rgba(255, 255, 255, 0.4);
+    }
+
+    /* Pixel Spec Grid */
+    .spec-grid {
+      display: grid;
+      grid-template-columns: repeat(4, 1fr);
+      gap: 12px;
+      margin-top: 18px;
+      width: 100%;
+    }
+
+    .spec-box {
+      background: rgba(255, 255, 255, 0.03);
+      border: 1px solid rgba(255, 255, 255, 0.06);
+      border-radius: 12px;
+      padding: 12px;
+      text-align: center;
+    }
+
+    .spec-val {
+      font-family: var(--font-mono);
+      font-size: 13px;
+      font-weight: 700;
+      color: #fff;
+    }
+
+    .spec-name {
+      font-size: 11px;
+      color: rgba(255, 255, 255, 0.45);
+      margin-top: 2px;
+    }
+
+    /* Footer Pixel Art Landscape from Cinejoy */
+    .footer-landscape {
+      margin-top: 48px;
+      padding: 32px 24px 20px;
+      background: linear-gradient(180deg, rgba(22, 24, 34, 0.4) 0%, rgba(12, 13, 18, 0.95) 100%);
+      border: 1px solid var(--card-border);
+      border-radius: 24px;
+      position: relative;
+      overflow: hidden;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+    }
+
+    .landscape-scene {
+      display: flex;
+      align-items: flex-end;
+      justify-content: center;
+      gap: 32px;
+      margin-bottom: 2px;
+      width: 100%;
+      max-width: 760px;
+    }
+
+    .ground-line {
+      width: 100%;
+      max-width: 760px;
+      height: 12px;
+      margin-bottom: 20px;
+    }
+
+    .footer-note {
+      font-size: 13px;
+      color: rgba(255, 255, 255, 0.4);
+      text-align: center;
+      margin-top: 10px;
+    }
+  </style>
+</head>
+<body>
+  <div class="glow-top-left"></div>
+  <div class="glow-top-right"></div>
+  <canvas id="snow-canvas"></canvas>
+
+  <!-- Cinejoy-style Festive Navigation Header -->
+  <header>
+    <div class="header-content">
+      <!-- TMPlayer Holiday Brand Mark in Top-Left -->
+      <div class="brand-group">
+        <div class="logo-container">
+          <svg id="header-logo-svg" class="logo-badge" viewBox="0 0 108 108">
+            <rect x="0" y="0" width="108" height="108" rx="24" ry="24" fill="#1E1E28"/>
+            <path fill="#3A3A46" d="M36,33 H72 A5,5 0 0 1 77,38 V60 A5,5 0 0 1 72,65 H36 A5,5 0 0 1 31,60 V38 A5,5 0 0 1 36,33 Z"/>
+            <path fill="#0E0E12" d="M36,34.5 H72 A3.5,3.5 0 0 1 75.5,38 V60 A3.5,3.5 0 0 1 72,63.5 H36 A3.5,3.5 0 0 1 32.5,60 V38 A3.5,3.5 0 0 1 36,34.5 Z"/>
+            <path fill="#EDEDF2" d="M48,40.5 L65,49 L48,57.5 Z"/>
+            <path id="header-accent-strip" fill="#2AABEE" d="M36.5,70 H55.5 A2.5,2.5 0 0 1 55.5,75 H36.5 A2.5,2.5 0 0 1 36.5,70 Z"/>
+            <path fill="#3A3A46" d="M66.5,70 H71.5 A2.5,2.5 0 0 1 71.5,75 H66.5 A2.5,2.5 0 0 1 66.5,70 Z"/>
+            <circle cx="62" cy="72.5" r="5.5" fill="#EDEDF2"/>
+            <!-- Perched Santa Hat seated flush on top of TV bezel -->
+            <g transform="translate(52, 11) rotate(4) scale(2.2)" style="filter: drop-shadow(0 2px 3px rgba(0,0,0,0.5));">
+              <path fill="#1a1424" shape-rendering="crispEdges" d="M5 0h3v1h-3zM4 1h1v1h-1zM8 1h2v1h-2zM3 2h1v1h-1zM10 2h2v1h-2zM2 3h1v1h-1zM12 3h1v1h-1zM2 4h1v1h-1zM8 4h2v1h-2zM13 4h1v1h-1zM1 5h1v1h-1zM8 5h1v1h-1zM10 5h1v1h-1zM14 5h1v1h-1zM1 6h1v1h-1zM9 6h3v1h-3zM13 6h1v1h-1zM0 7h1v1h-1zM11 7h2v1h-2zM0 8h1v1h-1zM12 8h1v1h-1zM0 9h1v1h-1zM12 9h1v1h-1zM1 10h11v1h-11z"/>
+              <path fill="#e8384f" shape-rendering="crispEdges" d="M5 1h3v1h-3zM4 2h6v1h-6zM4 3h8v1h-8zM4 4h4v1h-4zM10 4h2v1h-2zM4 5h4v1h-4zM4 6h5v1h-5z"/>
+              <path fill="#a3203a" shape-rendering="crispEdges" d="M3 3h1v1h-1zM3 4h1v1h-1zM2 5h2v1h-2zM2 6h2v1h-2z"/>
+              <path fill="#ffffff" shape-rendering="crispEdges" d="M12 4h1v1h-1zM11 5h3v1h-3zM12 6h1v1h-1zM1 7h10v1h-10zM1 8h11v1h-11z"/>
+              <path fill="#bcd4ee" shape-rendering="crispEdges" d="M1 9h11v1h-11z"/>
+            </g>
+          </svg>
+        </div>
+        <div style="font-weight: 700; font-size: 16px; letter-spacing: -0.01em;">TMPlayer <span style="color: var(--cinejoy-green); font-size: 12px; font-weight: 600; padding-left: 4px;">x Cinejoy</span></div>
+      </div>
+
+      <!-- Frosted Nav Pill with Hanging Christmas Lights -->
+      <div style="position: relative;">
+        <nav class="glass-nav-pill">
+          <a href="#showcase" class="nav-item active">Holiday Logo</a>
+          <a href="#comparison" class="nav-item">Cinejoy Extraction</a>
+          <a href="#landscape" class="nav-item">Winter Elements</a>
+        </nav>
+
+        <!-- Hanging Pixel Garland of Twinkling Lights (from cinejoy.pk) -->
+        <div class="garland-wrapper">
+          <svg width="420" height="18" viewBox="0 0 210 9" shape-rendering="crispEdges">
+            <!-- Wire -->
+            <path fill="#1a3a2a" d="M0 0h2v1h-2zM2 1h3v1h-3zM5 2h5v1h-5zM10 2h5v1h-5zM15 1h3v1h-3zM18 0h3v1h-3zM21 1h3v1h-3zM24 2h5v1h-5zM29 2h5v1h-5zM34 1h3v1h-3zM37 0h3v1h-3zM40 1h3v1h-3zM43 2h5v1h-5zM48 2h5v1h-5zM53 1h3v1h-3zM56 0h3v1h-3zM59 1h3v1h-3zM62 2h5v1h-5zM67 2h5v1h-5zM72 1h3v1h-3zM75 0h3v1h-3zM78 1h3v1h-3zM81 2h5v1h-5zM86 2h5v1h-5zM91 1h3v1h-3zM94 0h3v1h-3zM97 1h3v1h-3zM100 2h5v1h-5zM105 2h5v1h-5zM110 1h3v1h-3zM113 0h3v1h-3zM116 1h3v1h-3zM119 2h5v1h-5zM124 2h5v1h-5zM129 1h3v1h-3zM132 0h3v1h-3zM135 1h3v1h-3zM138 2h5v1h-5zM143 2h5v1h-5zM148 1h3v1h-3zM151 0h3v1h-3zM154 1h3v1h-3zM157 2h5v1h-5zM162 2h5v1h-5zM167 1h3v1h-3zM170 0h3v1h-3zM173 1h3v1h-3zM176 2h5v1h-5zM181 2h5v1h-5zM186 1h3v1h-3zM189 0h3v1h-3zM192 1h3v1h-3zM195 2h5v1h-5zM200 2h5v1h-5zM205 1h3v1h-3zM208 0h2v1h-2z"/>
+            <!-- Bulb Mounts -->
+            <path fill="#14101c" d="M12 2h2v1h-2zM32 2h2v1h-2zM52 2h2v1h-2zM72 2h2v1h-2zM92 2h2v1h-2zM112 2h2v1h-2zM132 2h2v1h-2zM152 2h2v1h-2zM172 2h2v1h-2zM192 2h2v1h-2z"/>
+            <!-- Bulbs: Red, Gold, Green, Blue alternating with twinkle classes -->
+            <rect class="bulb-red" x="11" y="3" width="4" height="4" rx="1"/>
+            <rect class="bulb-yellow" x="31" y="3" width="4" height="4" rx="1"/>
+            <rect class="bulb-green" x="51" y="3" width="4" height="4" rx="1"/>
+            <rect class="bulb-blue" x="71" y="3" width="4" height="4" rx="1"/>
+            <rect class="bulb-red" x="91" y="3" width="4" height="4" rx="1"/>
+            <rect class="bulb-yellow" x="111" y="3" width="4" height="4" rx="1"/>
+            <rect class="bulb-green" x="131" y="3" width="4" height="4" rx="1"/>
+            <rect class="bulb-blue" x="151" y="3" width="4" height="4" rx="1"/>
+            <rect class="bulb-red" x="171" y="3" width="4" height="4" rx="1"/>
+            <rect class="bulb-yellow" x="191" y="3" width="4" height="4" rx="1"/>
+          </svg>
+        </div>
+      </div>
+
+      <!-- Holiday Status Badge -->
+      <div style="font-size: 13px; font-weight: 600; color: rgba(255, 255, 255, 0.7); display: flex; align-items: center; gap: 8px;">
+        <span style="display: inline-block; width: 8px; height: 8px; border-radius: 50%; background: var(--cinejoy-green); box-shadow: 0 0 10px var(--cinejoy-green);"></span>
+        Holiday Season 2026
+      </div>
+    </div>
+  </header>
+
+  <main>
+    <!-- Hero Title -->
+    <section class="hero-title-area">
+      <div class="tag-pill">
+        <span>✨</span> Christmas Edition Brand Assets
+      </div>
+      <h1>Cinejoy Santa Cap <span class="highlight">Applied to TMPlayer</span></h1>
+      <p class="subtitle">
+        Extracted directly from Cinejoy's live site: the crisp pixel Santa hat, neon lime & holiday palette, animated twinkling garland, and snowy pixel elements applied seamlessly to our logo.
+      </p>
+    </section>
+
+    <!-- Main Bento Grid -->
+    <div class="bento-grid" id="showcase">
+      <!-- Card 1: Our TMPlayer Logo With Santa Cap -->
+      <div class="card">
+        <div class="card-header">
+          <div>
+            <div class="card-title">
+              <span>🎅</span> TMPlayer Holiday Logo
+            </div>
+            <div class="card-desc">Santa cap seated flush on top of the TV bezel (or app tile corner)</div>
+          </div>
+          <span class="card-badge">SVG Vector</span>
+        </div>
+
+        <div class="showcase-stage">
+          <!-- Big TMPlayer Christmas Logo -->
+          <svg id="hero-logo-svg" width="160" height="160" viewBox="0 0 120 120" style="overflow: visible; filter: drop-shadow(0 14px 28px rgba(0,0,0,0.6));">
+            <g id="hero-tile-group" transform="translate(6, 6)">
+              <rect id="hero-badge-bg" x="0" y="0" width="108" height="108" rx="24" ry="24" fill="#1E1E28"/>
+              <!-- Bezel -->
+              <path id="hero-bezel" fill="#3A3A46" d="M36,33 H72 A5,5 0 0 1 77,38 V60 A5,5 0 0 1 72,65 H36 A5,5 0 0 1 31,60 V38 A5,5 0 0 1 36,33 Z"/>
+              <!-- Screen -->
+              <path id="hero-screen" fill="#0E0E12" d="M36,34.5 H72 A3.5,3.5 0 0 1 75.5,38 V60 A3.5,3.5 0 0 1 72,63.5 H36 A3.5,3.5 0 0 1 32.5,60 V38 A3.5,3.5 0 0 1 36,34.5 Z"/>
+              <!-- Play Triangle -->
+              <path id="hero-play" fill="#EDEDF2" d="M48,40.5 L65,49 L48,57.5 Z"/>
+              <!-- Accent Indicator -->
+              <path id="hero-strip" fill="#2AABEE" d="M36.5,70 H55.5 A2.5,2.5 0 0 1 55.5,75 H36.5 A2.5,2.5 0 0 1 36.5,70 Z"/>
+              <!-- Dial Frame -->
+              <path id="hero-dial" fill="#3A3A46" d="M66.5,70 H71.5 A2.5,2.5 0 0 1 71.5,75 H66.5 A2.5,2.5 0 0 1 66.5,70 Z"/>
+              <!-- Knob -->
+              <circle cx="62" cy="72.5" r="5.5" fill="#EDEDF2"/>
+
+              <!-- Perched Cinejoy Santa Hat seated flush on TV bezel -->
+              <g id="hero-hat-group" transform="translate(52, 11) rotate(4) scale(2.2)" style="filter: drop-shadow(0 3px 6px rgba(0,0,0,0.6)); transition: transform 0.25s ease;">
+                <path fill="#1a1424" shape-rendering="crispEdges" d="M5 0h3v1h-3zM4 1h1v1h-1zM8 1h2v1h-2zM3 2h1v1h-1zM10 2h2v1h-2zM2 3h1v1h-1zM12 3h1v1h-1zM2 4h1v1h-1zM8 4h2v1h-2zM13 4h1v1h-1zM1 5h1v1h-1zM8 5h1v1h-1zM10 5h1v1h-1zM14 5h1v1h-1zM1 6h1v1h-1zM9 6h3v1h-3zM13 6h1v1h-1zM0 7h1v1h-1zM11 7h2v1h-2zM0 8h1v1h-1zM12 8h1v1h-1zM0 9h1v1h-1zM12 9h1v1h-1zM1 10h11v1h-11z"/>
+                <path fill="#e8384f" shape-rendering="crispEdges" d="M5 1h3v1h-3zM4 2h6v1h-6zM4 3h8v1h-8zM4 4h4v1h-4zM10 4h2v1h-2zM4 5h4v1h-4zM4 6h5v1h-5z"/>
+                <path fill="#a3203a" shape-rendering="crispEdges" d="M3 3h1v1h-1zM3 4h1v1h-1zM2 5h2v1h-2zM2 6h2v1h-2z"/>
+                <path fill="#ffffff" shape-rendering="crispEdges" d="M12 4h1v1h-1zM11 5h3v1h-3zM12 6h1v1h-1zM1 7h10v1h-10zM1 8h11v1h-11z"/>
+                <path fill="#bcd4ee" shape-rendering="crispEdges" d="M1 9h11v1h-11z"/>
+              </g>
+            </g>
+          </svg>
+
+          <!-- Placement Switcher -->
+          <div class="placement-controls">
+            <button id="pos-btn-tv" class="placement-btn active" onclick="setHatPosition('tv')">
+              📺 TV Bezel Rest
+            </button>
+            <button id="pos-btn-tile" class="placement-btn" onclick="setHatPosition('tile')">
+              📱 App Tile Corner
+            </button>
+          </div>
+
+          <!-- Interactive Color Swatches -->
+          <div class="palette-controls">
+            <button class="palette-btn active" onclick="setPalette('classic', this)">
+              <span class="color-dot" style="background: #2AABEE;"></span> Classic Retro
+            </button>
+            <button class="palette-btn" onclick="setPalette('cinejoy', this)">
+              <span class="color-dot" style="background: #95FF50;"></span> Cinejoy Lime
+            </button>
+            <button class="palette-btn" onclick="setPalette('winter', this)">
+              <span class="color-dot" style="background: #ffc93c;"></span> Pine & Gold
+            </button>
+            <button class="palette-btn" onclick="setPalette('velvet', this)">
+              <span class="color-dot" style="background: #e8384f;"></span> Velvet Red
+            </button>
+          </div>
+        </div>
+
+        <!-- Pixel Scale Test -->
+        <div class="scale-strip">
+          <div class="scale-item">
+            <svg width="24" height="24" viewBox="0 0 120 120">
+              <use href="#hero-logo-svg"/>
+            </svg>
+            <span class="scale-caption">24px</span>
+          </div>
+          <div class="scale-item">
+            <svg width="36" height="36" viewBox="0 0 120 120">
+              <use href="#hero-logo-svg"/>
+            </svg>
+            <span class="scale-caption">36px</span>
+          </div>
+          <div class="scale-item">
+            <svg width="56" height="56" viewBox="0 0 120 120">
+              <use href="#hero-logo-svg"/>
+            </svg>
+            <span class="scale-caption">56px</span>
+          </div>
+          <div class="scale-item">
+            <svg width="84" height="84" viewBox="0 0 120 120">
+              <use href="#hero-logo-svg"/>
+            </svg>
+            <span class="scale-caption">84px</span>
+          </div>
+        </div>
+      </div>
+
+      <!-- Card 2: Extracted Assets & Cinejoy Brand -->
+      <div class="card" id="comparison">
+        <div class="card-header">
+          <div>
+            <div class="card-title">
+              <span>🎁</span> Extracted Assets from Cinejoy.pk
+            </div>
+            <div class="card-desc">logomark-white.svg, pixel Santa hat, and brand color pairing</div>
+          </div>
+          <span class="card-badge">cinejoy.pk/brand</span>
+        </div>
+
+        <div class="compare-row">
+          <!-- Cinejoy Logomark + Cap -->
+          <div class="compare-item">
+            <span class="item-label">Cinejoy Logomark (White)</span>
+            <div style="position: relative; display: inline-flex; padding: 16px 0;">
+              <!-- Extracted logomark-white.svg -->
+              <svg width="80" height="85" viewBox="0 0 1634.4 1748.1" style="fill: #ffffff;">
+                <path d="M72.1,577c10.7,45.9,72.3,54.6,95.3,13.5l174.7-311.2c22-39.2-13-85.7-56.8-75.6l-234.7,54.8c-27.8,6.5-45,34.3-38.5,62l60,256.5Z"/>
+                <path d="M1351.2,518.7l233.8-59.9c27.5-7.1,44.2-34.9,37.2-62.5l-62.4-249.9c-11.4-45.5-72.6-53.5-95.3-12.4l-171.3,309.8c-21.9,39.6,14.1,86.2,58,75Z"/>
+                <path d="M545,720.9l208.5-56.3,65.7-17.7c13.5-3.6,25-12.7,31.8-25L1150.4,76.6c21.7-39.5-14.1-85.9-57.9-75l-267.7,67.4c-13.8,3.5-25.5,12.5-32.5,25.1l-305.9,551.9c-3.3,6.1-5.4,12.4-6.1,18.6-4.6,34.3,27.4,66.3,64.7,56.3Z"/>
+                <path d="M1521.5,664.6h-310.9c17.3,23.1,19.9,55.2,4.1,81.5l-123.3,204.7,208-35.9c39.8-7,77.6,19.8,84.5,59.6,6.9,39.8-19.9,77.6-59.6,84.5l-365.6,63.1c-4.2.7-8.3,1-12.4,1-23.9,0-46.5-11.7-60.4-31.8-16.2-23.7-17-54.5-2.2-79l205.7-341.7c1.3-2.1,2.6-4.1,4.1-6h-138.8l-6,11c-21.3,38.6-57.9,67.3-100.4,78.9l-274.2,74.1c-14,3.8-28.5,5.8-42.9,5.8-57.2,0-111-30.9-140.3-80.6-16.3-27.7-23.8-58.4-22.5-89.1h-116.8c-30.5,39.8-78.1,63.7-129,63.7s-65.8-10.2-92-28.1c-18.9,20.2-30.6,47.4-30.6,77.3v857.6c0,62.4,50.6,112.9,112.9,112.9h436.2c-29.4-14.6-57.2-31.7-83.3-51-20-14.8-30-37.1-30-59.4s9.8-43.8,29.4-58.4c25.7-19.2,61.1-19.3,86.9-.2,68.8,50.9,153.9,81.1,245.9,81.1,207.4,0,379.8-153.2,409.8-352.4,5.4-35.7,36.1-62,72.2-62h.2c45,0,78.9,40.2,72.2,84.7-28,183.3-145,337.8-305.5,417.6h474.6c62.4,0,112.9-50.5,112.9-112.9v-857.6c0-62.4-50.5-112.9-112.9-112.9ZM460.7,1301.5c-116.7,0-211.1-94.6-211.1-211.1s94.5-211.2,211.1-211.2,211.1,94.6,211.1,211.2-94.6,211.1-211.1,211.1Z"/>
+              </svg>
+              <!-- Perched Santa Hat -->
+              <svg style="position: absolute; top: 0px; right: -12px; transform: rotate(20deg); filter: drop-shadow(0 2px 5px rgba(0,0,0,0.5));" width="36" height="26" viewBox="0 0 15 11" shape-rendering="crispEdges">
+                <path fill="#1a1424" d="M5 0h3v1h-3zM4 1h1v1h-1zM8 1h2v1h-2zM3 2h1v1h-1zM10 2h2v1h-2zM2 3h1v1h-1zM12 3h1v1h-1zM2 4h1v1h-1zM8 4h2v1h-2zM13 4h1v1h-1zM1 5h1v1h-1zM8 5h1v1h-1zM10 5h1v1h-1zM14 5h1v1h-1zM1 6h1v1h-1zM9 6h3v1h-3zM13 6h1v1h-1zM0 7h1v1h-1zM11 7h2v1h-2zM0 8h1v1h-1zM12 8h1v1h-1zM0 9h1v1h-1zM12 9h1v1h-1zM1 10h11v1h-11z"/>
+                <path fill="#e8384f" d="M5 1h3v1h-3zM4 2h6v1h-6zM4 3h8v1h-8zM4 4h4v1h-4zM10 4h2v1h-2zM4 5h4v1h-4zM4 6h5v1h-5z"/>
+                <path fill="#a3203a" d="M3 3h1v1h-1zM3 4h1v1h-1zM2 5h2v1h-2zM2 6h2v1h-2z"/>
+                <path fill="#ffffff" d="M12 4h1v1h-1zM11 5h3v1h-3zM12 6h1v1h-1zM1 7h10v1h-10zM1 8h11v1h-11z"/>
+                <path fill="#bcd4ee" d="M1 9h11v1h-11z"/>
+              </svg>
+            </div>
+            <div style="font-size: 11.5px; color: rgba(255, 255, 255, 0.45);">Official White Mark</div>
+          </div>
+
+          <!-- Cinejoy Logomark + Cap (Electric Lime) -->
+          <div class="compare-item">
+            <span class="item-label">Cinejoy Logomark (Lime)</span>
+            <div style="position: relative; display: inline-flex; padding: 16px 0;">
+              <!-- Extracted logomark in #95FF50 -->
+              <svg width="80" height="85" viewBox="0 0 1634.4 1748.1" style="fill: #95FF50;">
+                <path d="M72.1,577c10.7,45.9,72.3,54.6,95.3,13.5l174.7-311.2c22-39.2-13-85.7-56.8-75.6l-234.7,54.8c-27.8,6.5-45,34.3-38.5,62l60,256.5Z"/>
+                <path d="M1351.2,518.7l233.8-59.9c27.5-7.1,44.2-34.9,37.2-62.5l-62.4-249.9c-11.4-45.5-72.6-53.5-95.3-12.4l-171.3,309.8c-21.9,39.6,14.1,86.2,58,75Z"/>
+                <path d="M545,720.9l208.5-56.3,65.7-17.7c13.5-3.6,25-12.7,31.8-25L1150.4,76.6c21.7-39.5-14.1-85.9-57.9-75l-267.7,67.4c-13.8,3.5-25.5,12.5-32.5,25.1l-305.9,551.9c-3.3,6.1-5.4,12.4-6.1,18.6-4.6,34.3,27.4,66.3,64.7,56.3Z"/>
+                <path d="M1521.5,664.6h-310.9c17.3,23.1,19.9,55.2,4.1,81.5l-123.3,204.7,208-35.9c39.8-7,77.6,19.8,84.5,59.6,6.9,39.8-19.9,77.6-59.6,84.5l-365.6,63.1c-4.2.7-8.3,1-12.4,1-23.9,0-46.5-11.7-60.4-31.8-16.2-23.7-17-54.5-2.2-79l205.7-341.7c1.3-2.1,2.6-4.1,4.1-6h-138.8l-6,11c-21.3,38.6-57.9,67.3-100.4,78.9l-274.2,74.1c-14,3.8-28.5,5.8-42.9,5.8-57.2,0-111-30.9-140.3-80.6-16.3-27.7-23.8-58.4-22.5-89.1h-116.8c-30.5,39.8-78.1,63.7-129,63.7s-65.8-10.2-92-28.1c-18.9,20.2-30.6,47.4-30.6,77.3v857.6c0,62.4,50.6,112.9,112.9,112.9h436.2c-29.4-14.6-57.2-31.7-83.3-51-20-14.8-30-37.1-30-59.4s9.8-43.8,29.4-58.4c25.7-19.2,61.1-19.3,86.9-.2,68.8,50.9,153.9,81.1,245.9,81.1,207.4,0,379.8-153.2,409.8-352.4,5.4-35.7,36.1-62,72.2-62h.2c45,0,78.9,40.2,72.2,84.7-28,183.3-145,337.8-305.5,417.6h474.6c62.4,0,112.9-50.5,112.9-112.9v-857.6c0-62.4-50.5-112.9-112.9-112.9ZM460.7,1301.5c-116.7,0-211.1-94.6-211.1-211.1s94.5-211.2,211.1-211.2,211.1,94.6,211.1,211.2-94.6,211.1-211.1,211.1Z"/>
+              </svg>
+              <!-- Perched Santa Hat -->
+              <svg style="position: absolute; top: 0px; right: -12px; transform: rotate(20deg); filter: drop-shadow(0 2px 5px rgba(0,0,0,0.5));" width="36" height="26" viewBox="0 0 15 11" shape-rendering="crispEdges">
+                <path fill="#1a1424" d="M5 0h3v1h-3zM4 1h1v1h-1zM8 1h2v1h-2zM3 2h1v1h-1zM10 2h2v1h-2zM2 3h1v1h-1zM12 3h1v1h-1zM2 4h1v1h-1zM8 4h2v1h-2zM13 4h1v1h-1zM1 5h1v1h-1zM8 5h1v1h-1zM10 5h1v1h-1zM14 5h1v1h-1zM1 6h1v1h-1zM9 6h3v1h-3zM13 6h1v1h-1zM0 7h1v1h-1zM11 7h2v1h-2zM0 8h1v1h-1zM12 8h1v1h-1zM0 9h1v1h-1zM12 9h1v1h-1zM1 10h11v1h-11z"/>
+                <path fill="#e8384f" d="M5 1h3v1h-3zM4 2h6v1h-6zM4 3h8v1h-8zM4 4h4v1h-4zM10 4h2v1h-2zM4 5h4v1h-4zM4 6h5v1h-5z"/>
+                <path fill="#a3203a" d="M3 3h1v1h-1zM3 4h1v1h-1zM2 5h2v1h-2zM2 6h2v1h-2z"/>
+                <path fill="#ffffff" d="M12 4h1v1h-1zM11 5h3v1h-3zM12 6h1v1h-1zM1 7h10v1h-10zM1 8h11v1h-11z"/>
+                <path fill="#bcd4ee" d="M1 9h11v1h-11z"/>
+              </svg>
+            </div>
+            <div style="font-size: 11.5px; color: var(--cinejoy-green); font-weight: 600;">Theme Accent #95FF50</div>
+          </div>
+        </div>
+
+        <!-- Color Token Palette Spec -->
+        <div class="spec-grid">
+          <div class="spec-box">
+            <div class="spec-val" style="color: #95FF50;">#95FF50</div>
+            <div class="spec-name">Cinejoy Lime</div>
+          </div>
+          <div class="spec-box">
+            <div class="spec-val" style="color: #e8384f;">#e8384f</div>
+            <div class="spec-name">Santa Red</div>
+          </div>
+          <div class="spec-box">
+            <div class="spec-val" style="color: #ffc93c;">#ffc93c</div>
+            <div class="spec-name">Holiday Gold</div>
+          </div>
+          <div class="spec-box">
+            <div class="spec-val" style="color: #2AABEE;">#2AABEE</div>
+            <div class="spec-name">TMPlayer Cyan</div>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- Footer Scene: Pixel Landscape from Cinejoy.pk -->
+    <div class="footer-landscape" id="landscape">
+      <div style="font-size: 11px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.08em; color: rgba(255, 255, 255, 0.4); margin-bottom: 24px;">
+        Extracted Cinejoy Winter Footer Elements
+      </div>
+
+      <div class="landscape-scene">
+        <!-- Pixel Christmas Tree (Left) -->
+        <svg width="40" height="52" viewBox="0 0 15 19" shape-rendering="crispEdges">
+          <path fill="#1a1424" d="M7 0h1v1h-1zM6 1h1v1h-1zM8 1h1v1h-1zM5 2h1v1h-1zM9 2h1v1h-1zM6 3h1v1h-1zM8 3h1v1h-1zM5 4h1v1h-1zM9 4h1v1h-1zM4 5h1v1h-1zM10 5h1v1h-1zM3 6h1v1h-1zM11 6h1v1h-1zM3 7h1v1h-1zM11 7h1v1h-1zM4 8h1v1h-1zM10 8h1v1h-1zM3 9h1v1h-1zM11 9h1v1h-1zM2 10h1v1h-1zM12 10h1v1h-1zM2 11h1v1h-1zM12 11h1v1h-1zM3 12h1v1h-1zM11 12h1v1h-1zM2 13h1v1h-1zM12 13h1v1h-1zM1 14h1v1h-1zM13 14h1v1h-1zM1 15h1v1h-1zM13 15h1v1h-1zM2 16h5v1h-5zM9 16h4v1h-4zM6 17h1v1h-1zM9 17h1v1h-1zM7 18h2v1h-2z"/>
+          <path fill="#ffc93c" d="M7 1h1v1h-1zM6 2h3v1h-3zM7 3h1v1h-1zM7 9h1v1h-1z"/>
+          <path fill="#3ba55c" d="M6 4h2v1h-2zM5 5h4v1h-4zM5 6h1v1h-1zM7 6h3v1h-3zM7 7h1v1h-1zM5 8h4v1h-4zM4 9h3v1h-3zM8 9h2v1h-2zM3 10h8v1h-8zM6 11h2v1h-2zM4 12h6v1h-6zM3 13h1v1h-1zM5 13h4v1h-4zM10 13h1v1h-1zM2 14h10v1h-10zM6 15h2v1h-2z"/>
+          <path fill="#1f6b43" d="M8 4h1v1h-1zM9 5h1v1h-1zM10 6h1v1h-1zM9 8h1v1h-1zM10 9h1v1h-1zM11 10h1v1h-1zM10 12h1v1h-1zM11 13h1v1h-1zM12 14h1v1h-1z"/>
+          <path fill="#ffffff" d="M4 6h1v1h-1zM4 7h3v1h-3zM8 7h3v1h-3zM3 11h3v1h-3zM8 11h4v1h-4zM2 15h4v1h-4zM8 15h5v1h-5z"/>
+          <path fill="#e8384f" d="M6 6h1v1h-1zM9 13h1v1h-1z"/>
+          <path fill="#3d9cff" d="M4 13h1v1h-1z"/>
+          <path fill="#a8683c" d="M7 16h1v1h-1zM7 17h1v1h-1z"/>
+          <path fill="#6e3f22" d="M8 16h1v1h-1zM8 17h1v1h-1z"/>
+        </svg>
+
+        <!-- Pixel Snowman (Middle-Left) -->
+        <svg width="34" height="48" viewBox="0 0 13 18" shape-rendering="crispEdges">
+          <path fill="#1a1424" d="M5 1h3v1h-3zM5 2h3v1h-3zM4 3h1v1h-1zM8 3h1v1h-1zM4 4h5v1h-5zM3 5h1v1h-1zM9 5h1v1h-1zM3 6h1v1h-1zM5 6h1v1h-1zM7 6h1v1h-1zM9 6h1v1h-1zM3 7h1v1h-1zM9 7h1v1h-1zM3 8h1v1h-1zM9 8h1v1h-1zM2 9h1v1h-1zM10 9h1v1h-1zM2 10h1v1h-1zM10 10h1v1h-1zM1 11h1v1h-1zM11 11h1v1h-1zM0 12h1v1h-1zM6 12h1v1h-1zM12 12h1v1h-1zM0 13h1v1h-1zM12 13h1v1h-1zM0 14h1v1h-1zM6 14h1v1h-1zM12 14h1v1h-1zM0 15h1v1h-1zM12 15h1v1h-1zM1 16h1v1h-1zM11 16h1v1h-1zM2 17h9v1h-9z"/>
+          <path fill="#e8384f" d="M5 3h3v1h-3zM3 9h7v1h-7zM4 10h2v1h-2zM4 11h2v1h-2z"/>
+          <path fill="#ffffff" d="M4 5h5v1h-5zM4 6h1v1h-1zM6 6h1v1h-1zM8 6h1v1h-1zM4 7h2v1h-2zM5 8h3v1h-3zM3 10h1v1h-1zM6 10h4v1h-4zM2 11h2v1h-2zM6 11h4v1h-4zM1 12h5v1h-5zM7 12h4v1h-4zM1 13h10v1h-10zM1 14h5v1h-5zM7 14h4v1h-4zM2 15h8v1h-8z"/>
+          <path fill="#ff8a2a" d="M6 7h3v1h-3z"/>
+          <path fill="#bcd4ee" d="M4 8h1v1h-1zM8 8h1v1h-1zM10 11h1v1h-1zM11 12h1v1h-1zM11 13h1v1h-1zM11 14h1v1h-1zM1 15h1v1h-1zM10 15h2v1h-2zM2 16h9v1h-9z"/>
+        </svg>
+
+        <!-- Center Wordmark / Holiday Badge -->
+        <div style="display: flex; flex-direction: column; align-items: center; gap: 6px; padding: 0 16px;">
+          <div style="font-weight: 800; font-size: 20px; letter-spacing: -0.02em; color: #fff;">
+            TMPlayer <span style="color: var(--cinejoy-green);">Holiday Edition</span>
+          </div>
+          <div style="font-size: 12px; color: rgba(255, 255, 255, 0.45); font-family: var(--font-mono);">
+            logomark-white.svg + Santa Hat Pixel Precision
+          </div>
+        </div>
+
+        <!-- Pixel Gift Box (Middle-Right) -->
+        <svg width="28" height="24" viewBox="0 0 11 9" shape-rendering="crispEdges">
+          <path fill="#1a1424" d="M3 0h1v1h-1zM7 0h1v1h-1zM2 1h1v1h-1zM4 1h3v1h-3zM8 1h1v1h-1zM1 2h3v1h-3zM7 2h3v1h-3zM0 3h1v1h-1zM10 3h1v1h-1zM0 4h1v1h-1zM10 4h1v1h-1zM0 5h1v1h-1zM10 5h1v1h-1zM0 6h1v1h-1zM10 6h1v1h-1zM0 7h1v1h-1zM10 7h1v1h-1zM1 8h9v1h-9z"/>
+          <path fill="#ffc93c" d="M3 1h1v1h-1zM7 1h1v1h-1zM4 2h3v1h-3zM5 3h1v1h-1zM1 4h9v1h-9zM5 5h1v1h-1zM5 6h1v1h-1zM5 7h1v1h-1z"/>
+          <path fill="#e8384f" d="M1 3h4v1h-4zM6 3h3v1h-3zM1 5h4v1h-4zM6 5h3v1h-3zM1 6h4v1h-4zM6 6h3v1h-3z"/>
+          <path fill="#a3203a" d="M9 3h1v1h-1zM9 5h1v1h-1zM9 6h1v1h-1zM1 7h4v1h-4zM6 7h4v1h-4z"/>
+        </svg>
+
+        <!-- Pixel Christmas Tree (Right) -->
+        <svg width="40" height="52" viewBox="0 0 15 19" shape-rendering="crispEdges">
+          <path fill="#1a1424" d="M7 0h1v1h-1zM6 1h1v1h-1zM8 1h1v1h-1zM5 2h1v1h-1zM9 2h1v1h-1zM6 3h1v1h-1zM8 3h1v1h-1zM5 4h1v1h-1zM9 4h1v1h-1zM4 5h1v1h-1zM10 5h1v1h-1zM3 6h1v1h-1zM11 6h1v1h-1zM3 7h1v1h-1zM11 7h1v1h-1zM4 8h1v1h-1zM10 8h1v1h-1zM3 9h1v1h-1zM11 9h1v1h-1zM2 10h1v1h-1zM12 10h1v1h-1zM2 11h1v1h-1zM12 11h1v1h-1zM3 12h1v1h-1zM11 12h1v1h-1zM2 13h1v1h-1zM12 13h1v1h-1zM1 14h1v1h-1zM13 14h1v1h-1zM1 15h1v1h-1zM13 15h1v1h-1zM2 16h5v1h-5zM9 16h4v1h-4zM6 17h1v1h-1zM9 17h1v1h-1zM7 18h2v1h-2z"/>
+          <path fill="#ffc93c" d="M7 1h1v1h-1zM6 2h3v1h-3zM7 3h1v1h-1zM7 9h1v1h-1z"/>
+          <path fill="#3ba55c" d="M6 4h2v1h-2zM5 5h4v1h-4zM5 6h1v1h-1zM7 6h3v1h-3zM7 7h1v1h-1zM5 8h4v1h-4zM4 9h3v1h-3zM8 9h2v1h-2zM3 10h8v1h-8zM6 11h2v1h-2zM4 12h6v1h-6zM3 13h1v1h-1zM5 13h4v1h-4zM10 13h1v1h-1zM2 14h10v1h-10zM6 15h2v1h-2z"/>
+          <path fill="#1f6b43" d="M8 4h1v1h-1zM9 5h1v1h-1zM10 6h1v1h-1zM9 8h1v1h-1zM10 9h1v1h-1zM11 10h1v1h-1zM10 12h1v1h-1zM11 13h1v1h-1zM12 14h1v1h-1z"/>
+          <path fill="#ffffff" d="M4 6h1v1h-1zM4 7h3v1h-3zM8 7h3v1h-3zM3 11h3v1h-3zM8 11h4v1h-4zM2 15h4v1h-4zM8 15h5v1h-5z"/>
+          <path fill="#e8384f" d="M6 6h1v1h-1zM9 13h1v1h-1z"/>
+          <path fill="#3d9cff" d="M4 13h1v1h-1z"/>
+          <path fill="#a8683c" d="M7 16h1v1h-1zM7 17h1v1h-1z"/>
+          <path fill="#6e3f22" d="M8 16h1v1h-1zM8 17h1v1h-1z"/>
+        </svg>
+      </div>
+
+      <!-- Snowy Ground Drifts from Cinejoy -->
+      <svg class="ground-line" viewBox="0 0 310 6" shape-rendering="crispEdges">
+        <path fill="#ffffff" d="M0 1h5v5h-5zM5 0h7v6h-7zM12 1h6v5h-6zM18 2h18v4h-18zM36 1h9v5h-9zM45 2h5v4h-5zM50 3h7v3h-7zM57 4h4v2h-4zM61 3h7v3h-7zM68 2h14v4h-14zM82 3h15v3h-15zM97 2h5v4h-5zM102 1h15v5h-15zM117 2h14v4h-14zM131 1h7v5h-7zM138 0h5v6h-5zM143 1h6v5h-6zM149 2h6v4h-6zM155 3h8v3h-8zM163 2h19v4h-19zM182 3h6v3h-6zM188 4h6v2h-6zM194 3h6v3h-6zM200 2h16v4h-16zM216 3h12v3h-12zM228 2h5v4h-5zM233 1h17v5h-17zM250 2h14v4h-14zM264 1h17v5h-17zM281 2h5v4h-5zM286 3h11v3h-11zM297 2h13v4h-13z"/>
+        <path fill="#bcd4ee" d="M0 5h310v1h-310z"/>
+      </svg>
+
+      <div class="footer-note">
+        All pixel assets, palette tokens, and animation timings faithful to Cinejoy brand system.
+      </div>
+    </div>
+  </main>
+
+  <script>
+    // Live Palette Switcher for TMPlayer Logo
+    const palettes = {
+      classic: {
+        bg: '#1E1E28',
+        bezel: '#3A3A46',
+        screen: '#0E0E12',
+        play: '#EDEDF2',
+        strip: '#2AABEE',
+        dial: '#3A3A46',
+      },
+      cinejoy: {
+        bg: '#0C0C0C',
+        bezel: '#222226',
+        screen: '#141418',
+        play: '#FFFFFF',
+        strip: '#95FF50',
+        dial: '#222226',
+      },
+      winter: {
+        bg: '#0E1D16',
+        bezel: '#1F382B',
+        screen: '#09130E',
+        play: '#FFC93C',
+        strip: '#3BA55C',
+        dial: '#1F382B',
+      },
+      velvet: {
+        bg: '#1A0E12',
+        bezel: '#33171E',
+        screen: '#10070A',
+        play: '#FFFFFF',
+        strip: '#E8384F',
+        dial: '#33171E',
+      }
+    };
+
+    function setPalette(name, activeBtn) {
+      const p = palettes[name];
+      if (!p) return;
+      document.getElementById('hero-badge-bg').setAttribute('fill', p.bg);
+      document.getElementById('hero-bezel').setAttribute('fill', p.bezel);
+      document.getElementById('hero-screen').setAttribute('fill', p.screen);
+      document.getElementById('hero-play').setAttribute('fill', p.play);
+      document.getElementById('hero-strip').setAttribute('fill', p.strip);
+      document.getElementById('hero-dial').setAttribute('fill', p.dial);
+
+      document.querySelectorAll('.palette-btn').forEach(btn => btn.classList.remove('active'));
+      if (activeBtn) activeBtn.classList.add('active');
+    }
+
+    // Toggle Hat Placement: TV Bezel vs App Tile Corner
+    function setHatPosition(pos) {
+      const hat = document.getElementById('hero-hat-group');
+      if (pos === 'tv') {
+        hat.setAttribute('transform', 'translate(52, 11) rotate(4) scale(2.2)');
+        document.getElementById('pos-btn-tv').classList.add('active');
+        document.getElementById('pos-btn-tile').classList.remove('active');
+      } else if (pos === 'tile') {
+        hat.setAttribute('transform', 'translate(74, -4) rotate(20) scale(2.7)');
+        document.getElementById('pos-btn-tile').classList.add('active');
+        document.getElementById('pos-btn-tv').classList.remove('active');
+      }
+    }
+
+    // Snowfall particle animation (faithful to cinejoy.pk snowfall canvas)
+    const canvas = document.getElementById('snow-canvas');
+    const ctx = canvas.getContext('2d');
+    let width = canvas.width = window.innerWidth;
+    let height = canvas.height = window.innerHeight;
+
+    window.addEventListener('resize', () => {
+      width = canvas.width = window.innerWidth;
+      height = canvas.height = window.innerHeight;
+    });
+
+    const flakes = [];
+    const FLAKE_COUNT = 75;
+
+    for (let i = 0; i < FLAKE_COUNT; i++) {
+      flakes.push({
+        x: Math.random() * width,
+        y: Math.random() * height,
+        size: Math.random() < 0.2 ? 3 : (Math.random() < 0.5 ? 2 : 1),
+        speedY: 0.6 + Math.random() * 1.2,
+        speedX: -0.3 + Math.random() * 0.6,
+        opacity: 0.3 + Math.random() * 0.6
+      });
+    }
+
+    function renderSnow() {
+      ctx.clearRect(0, 0, width, height);
+      for (let i = 0; i < FLAKE_COUNT; i++) {
+        const f = flakes[i];
+        f.y += f.speedY;
+        f.x += f.speedX;
+
+        if (f.y > height) {
+          f.y = -5;
+          f.x = Math.random() * width;
+        }
+        if (f.x > width) f.x = 0;
+        if (f.x < 0) f.x = width;
+
+        ctx.fillStyle = `rgba(255, 255, 255, ${f.opacity})`;
+        ctx.fillRect(Math.floor(f.x), Math.floor(f.y), f.size, f.size);
+      }
+      requestAnimationFrame(renderSnow);
+    }
+    renderSnow();
+  </script>
+</body>
+</html>
