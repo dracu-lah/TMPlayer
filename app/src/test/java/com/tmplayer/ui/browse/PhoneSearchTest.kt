@@ -26,6 +26,7 @@ import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.platform.testTag
@@ -394,6 +395,162 @@ class PhoneSearchTest {
         rule.onNodeWithText(L.searchTitlesHeading, substring = true).assertIsDisplayed()
         assertTrue(current.titleHits.size <= GlobalSearch.TITLES_SHOWN)
     }
+
+    private fun assertNoVisibleItemsOrTextsIntersect(step: String) {
+        val listNodes = rule.onAllNodes(androidx.compose.ui.test.hasTestTag("phone-search-results"), useUnmergedTree = true)
+            .fetchSemanticsNodes()
+        if (listNodes.isNotEmpty()) {
+            val children = listNodes.single().children.filter { it.boundsInRoot.width > 0.5f && it.boundsInRoot.height > 0.5f }
+            for (i in children.indices) {
+                for (j in i + 1 until children.size) {
+                    val a = children[i].boundsInRoot
+                    val b = children[j].boundsInRoot
+                    val overlapX = minOf(a.right, b.right) - maxOf(a.left, b.left)
+                    val overlapY = minOf(a.bottom, b.bottom) - maxOf(a.top, b.top)
+                    assertTrue(
+                        "$step: list items intersect ($a vs $b)",
+                        overlapX <= 0.5f || overlapY <= 0.5f,
+                    )
+                }
+            }
+        }
+        val texts = rule.onRoot(useUnmergedTree = true).fetchSemanticsNode().let { root ->
+            val all = mutableListOf<androidx.compose.ui.semantics.SemanticsNode>()
+            fun walk(n: androidx.compose.ui.semantics.SemanticsNode) {
+                if (androidx.compose.ui.semantics.SemanticsProperties.Text in n.config &&
+                    n.boundsInRoot.width > 0.5f && n.boundsInRoot.height > 0.5f
+                ) {
+                    all += n
+                }
+                n.children.forEach(::walk)
+            }
+            walk(root)
+            all
+        }
+        for (i in texts.indices) {
+            for (j in i + 1 until texts.size) {
+                val a = texts[i].boundsInRoot
+                val b = texts[j].boundsInRoot
+                val overlapX = minOf(a.right, b.right) - maxOf(a.left, b.left)
+                val overlapY = minOf(a.bottom, b.bottom) - maxOf(a.top, b.top)
+                val textA = texts[i].config[androidx.compose.ui.semantics.SemanticsProperties.Text].joinToString { it.text }
+                val textB = texts[j].config[androidx.compose.ui.semantics.SemanticsProperties.Text].joinToString { it.text }
+                assertTrue(
+                    "$step: text '$textA' ($a) intersects '$textB' ($b)",
+                    overlapX <= 0.5f || overlapY <= 0.5f,
+                )
+            }
+        }
+    }
+
+    private fun checkTypingSwapsWithoutOverlap(reduced: Boolean) {
+        Motion.reduced = reduced
+        val chats = listOf(
+            ChatSummary(1, "Saved Messages", null, 0, ChatKind.Saved),
+            ChatSummary(2, "TMPlayer Chat", null, 0, ChatKind.Group),
+            ChatSummary(3, "LATENT BACKUP", null, 0, ChatKind.Channel),
+            ChatSummary(4, "IMDb REVIEWS", null, 0, ChatKind.Group),
+        )
+        val resume = com.tmplayer.data.ResumeRecord(
+            chatId = 3, messageId = 10, fileId = 10,
+            title = "Indias.Got.Latent.S02E09.1080p.mkv", chatTitle = "LATENT BACKUP",
+            sizeBytes = 900_000_000, durationSec = 2_220, positionMs = 720_000, durationMs = 2_220_000, updatedAt = 1,
+        )
+        val latentGroup = ResultGroup(
+            "latent",
+            listOf(
+                video(10, "Indias Got Latent 1080p.mkv", 3),
+                video(11, "Indias Got Latent 720p.mkv", 2),
+            ),
+        )
+        val topicHit = com.tmplayer.data.TopicHit(
+            chatId = 4,
+            chatTitle = "IMDb REVIEWS",
+            topic = com.tmplayer.data.ForumTopicSummary(id = 99, name = "Latest Trailers", hasVideos = true),
+            score = 1,
+        )
+        var searchState by mutableStateOf(GlobalSearchState())
+        var textValue by mutableStateOf(TextFieldValue(""))
+        rule.setContent {
+            TMPlayerTheme {
+                PhoneSearchScreen(
+                    state = searchState,
+                    text = textValue,
+                    onText = {
+                        textValue = it
+                        val q = GlobalSearch.parse(it.text)
+                        searchState = if (q.isEmpty) {
+                            GlobalSearchState()
+                        } else {
+                            GlobalSearchState(
+                                query = q,
+                                groups = listOf(latentGroup),
+                                chats = chats.associate { c -> c.id to ChatBrief.of(c) },
+                                settling = true,
+                                fromRecent = setOf(latentGroup.lead.id, latentGroup.copies.last().id),
+                                suggestions = listOf("latent", "Indias Got Latent"),
+                            )
+                        }
+                    },
+                    onSubmit = {},
+                    onClose = {},
+                    fieldModifier = Modifier.testTag("search-input-box"),
+                    chats = chats,
+                    favourites = setOf(1L),
+                    recentSearches = listOf("latent", "john", "pelicula"),
+                    continueWatching = listOf(resume),
+                    continueArt = { it.toMediaItem() },
+                    progress = { if (it.messageId == 10L) 0.35f else null },
+                    onOpenChat = {},
+                    onOpenGroup = {},
+                    onResume = {},
+                    onFilters = {},
+                    onSort = {},
+                    onLoadMore = {},
+                    onRetry = {},
+                    onRemoveRecent = {},
+                    onClearRecent = { emptyList() },
+                    onRestoreRecent = {},
+                    onVoice = {},
+                    listState = rememberLazyListState(),
+                )
+            }
+        }
+        rule.waitForIdle()
+        rule.onNodeWithText("Saved Messages").assertIsDisplayed()
+
+        rule.mainClock.autoAdvance = false
+        try {
+            // Result arrives before the keyboard / typing settles, then topics and Still searching insert above it.
+            rule.onNode(androidx.compose.ui.test.hasSetTextAction()).performTextInput("lat")
+            rule.mainClock.advanceTimeBy(100)
+            assertNoVisibleItemsOrTextsIntersect("reduced=$reduced at 100ms")
+
+            // At 250 ms typing settles: Topics and "Still searching..." arrive above the video card.
+            searchState = searchState.copy(
+                settling = false,
+                stillSearching = true,
+                topics = listOf(topicHit),
+            )
+            rule.mainClock.advanceTimeBy(150)
+            assertNoVisibleItemsOrTextsIntersect("reduced=$reduced at 250ms")
+
+            // Advance to 400 ms of typing (I15 tm-typing-lat-0_4s.png): no card sits over Recent chats or Still searching.
+            rule.mainClock.advanceTimeBy(150)
+            assertNoVisibleItemsOrTextsIntersect("reduced=$reduced at 400ms")
+            assertEquals(0, rule.onAllNodesWithText(L.browseRecentSearches).fetchSemanticsNodes().size)
+        } finally {
+            rule.mainClock.autoAdvance = true
+        }
+    }
+
+    @Test
+    fun `typing a query swaps the empty page and streams sections without overlapping bounds at 400 ms`() =
+        checkTypingSwapsWithoutOverlap(reduced = false)
+
+    @Test
+    fun `typing a query under reduce motion swaps without overlapping bounds at 400 ms`() =
+        checkTypingSwapsWithoutOverlap(reduced = true)
 }
 
 /** The clear button's look, read off the pixels: a soft disc about 28 dp wide round the cross, nothing in the corners of its 48 dp target. */
