@@ -400,4 +400,60 @@ class HomeRowsTest {
         assertEquals(2, show.series.episodeCount)
         assertTrue(rows.drop(1).none { row -> row is HomeRow.Recent && row.entries.any { it is ShelfEntry.File && it.item.messageId == e1.messageId } })
     }
+
+    @Test
+    fun `unmatched videos without real art stay in Home rows while the hero hides (T2_9)`() {
+        val unmatchedFilm = MediaItem(
+            chatId = 1,
+            messageId = nextId++,
+            fileId = 101,
+            title = "Unmatched.Home.Recording.2024.1080p.mkv",
+            sizeBytes = 1_200_000_000L,
+            durationSec = 5_400,
+            mimeType = "video/x-matroska",
+            thumbnailFileId = 1,
+            miniThumbnail = null,
+            date = 500,
+            fileName = "Unmatched.Home.Recording.2024.1080p.mkv",
+        )
+        val unmatchedResume = MediaItem(
+            chatId = 1,
+            messageId = nextId++,
+            fileId = 102,
+            title = "Local.Play.2023.1080p.mkv",
+            sizeBytes = 950_000_000L,
+            durationSec = 4_800,
+            mimeType = "video/x-matroska",
+            thumbnailFileId = 0,
+            miniThumbnail = null,
+            date = 490,
+            fileName = "Local.Play.2023.1080p.mkv",
+        )
+        val rows = HomeRows.build(
+            continueWatching = listOf(resume(unmatchedResume, updatedAt = 30)),
+            favourites = listOf(chat(1), chat(2)),
+            loaded = mapOf(1L to listOf(unmatchedFilm, unmatchedResume), 2L to emptyList()),
+            recent = listOf(unmatchedFilm, unmatchedResume),
+        )
+        val recentRow = rows.filterIsInstance<HomeRow.Recent>().single()
+        val candidates = HomeFeatured.pick(recentRow.entries)
+        val heroPicks = HomeFeatured.mix(
+            recent = candidates,
+            resume = listOf(unmatchedResume),
+            resumeFirst = true,
+            complete = { HomeFeatured.isComplete(info = null, ownPoster = false) },
+        )
+        assertTrue("hero hides when no video has real art", heroPicks.isEmpty())
+        assertEquals(listOf(unmatchedResume.messageId), rows.filterIsInstance<HomeRow.Continue>().single().records.map { it.messageId })
+        assertTrue(unmatchedFilm.messageId in ids(recentRow))
+
+        // Giving one video an own poster admits only that video to the hero while the other stays in rows.
+        val withOwnPoster = HomeFeatured.mix(
+            recent = candidates,
+            resume = listOf(unmatchedResume),
+            resumeFirst = true,
+            complete = { pick -> HomeFeatured.isComplete(info = null, ownPoster = pick.item.id == unmatchedFilm.id) },
+        )
+        assertEquals(listOf(unmatchedFilm.id), withOwnPoster.map { it.item.id })
+    }
 }

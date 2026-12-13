@@ -4,7 +4,8 @@ import { A, useNavigate } from '@solidjs/router'
 import { InformationCircleIcon, PauseIcon, PlayIcon } from '@hugeicons/core-free-icons'
 import { t } from '../i18n'
 import { Icon } from '../ui/Icon'
-import { answer, askOf, loadBackdropLightFirst, loadExtras, loadLogo, type Answer, type Extras } from './posters'
+import { answer, askOf, loadBackdropLightFirst, loadExtras, loadLogo, loadPoster, type Answer, type Extras } from './posters'
+import { hasOwnPoster, ownPosterUrl } from '../store/ownPoster'
 import { settings } from '../store'
 import { TitleLogo } from '../ui/TitleLogo'
 import { TmdbMark } from '../ui/TmdbMark'
@@ -305,10 +306,28 @@ function HeroPicture(props: { tile: Tile; first?: boolean }) {
     if (eager) seenOne = true
     const [src, setSrc] = createSignal<string | null>(null)
     createEffect(() => {
-        const ask = askOf(props.tile.item)
+        setSrc(null)
+        let live = true
+        const item = props.tile.item
+        if (props.tile.kind === 'file' && hasOwnPoster(item.chatId, item.messageId)) {
+            void ownPosterUrl(item.chatId, item.messageId).then((u) => live && u && setSrc(u))
+            onCleanup(() => (live = false))
+            return
+        }
+        const ask = askOf(item)
         if (!ask) return
-        const stop = loadBackdropLightFirst(ask, setSrc)
-        onCleanup(stop)
+        let gotBackdrop = false
+        const stop = loadBackdropLightFirst(ask, (u) => {
+            gotBackdrop = true
+            setSrc(u)
+        })
+        void loadPoster(ask, 'w342', { priority: true }).then((u) => {
+            if (live && !gotBackdrop && u) setSrc(u)
+        }, () => {})
+        onCleanup(() => {
+            live = false
+            stop()
+        })
     })
     return (
         <div class="hero-pic" style={{ background: src() ? undefined : coverBackground(tileCard(props.tile, true).title) }}>

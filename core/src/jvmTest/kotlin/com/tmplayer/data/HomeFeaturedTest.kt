@@ -132,7 +132,7 @@ class HomeFeaturedTest {
     }
 
     @Test
-    fun `a complete page has a wide picture and an overview`() {
+    fun `a complete page has real art (backdrop, poster, or own poster) and an overview for online matches`() {
         val full = com.tmplayer.online.MetaInfo(
             provider = com.tmplayer.online.MetaProvider.Tmdb, id = "1", kind = com.tmplayer.online.MetaKind.Film,
             title = "Night Train", year = 2019, overview = "A night on a train.",
@@ -140,8 +140,11 @@ class HomeFeaturedTest {
         )
         assertTrue(HomeFeatured.isComplete(full))
         assertTrue(!HomeFeatured.isComplete(null))
-        // A poster alone is not a wide picture.
-        assertTrue(!HomeFeatured.isComplete(full.copy(backdropUrl = null)))
+        // A matched poster counts as real art when no backdrop exists; neither backdrop nor poster does not.
+        assertTrue(HomeFeatured.isComplete(full.copy(backdropUrl = null)))
+        assertTrue(!HomeFeatured.isComplete(full.copy(backdropUrl = null, posterUrl = null)))
+        // Viewer's own poster qualifies even without an online match.
+        assertTrue(HomeFeatured.isComplete(null, ownPoster = true))
         assertTrue(!HomeFeatured.isComplete(full.copy(overview = " ")))
     }
 

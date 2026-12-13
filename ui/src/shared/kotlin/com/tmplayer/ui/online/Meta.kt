@@ -911,12 +911,24 @@ suspend fun completeFeatured(
     scope: kotlinx.coroutines.CoroutineScope,
     limit: Int = com.tmplayer.data.HomeFeatured.LIMIT,
 ): Set<String> {
-    val online = OnlineMetadata.current ?: return emptySet()
-    if (!online.settings.value.enabled || candidates.isEmpty()) return emptySet()
+    if (candidates.isEmpty()) return emptySet()
     val began = kotlin.time.TimeSource.Monotonic.markNow()
+    val online = OnlineMetadata.current
+    val onlineEnabled = online?.settings?.value?.enabled == true
     val corrections = com.tmplayer.data.VideoCorrections.state.value
+    val ownPosters = candidates.asSequence()
+        .filter { pick ->
+            !pick.isShow &&
+                corrections[pick.item.id]?.ownPoster == true &&
+                com.tmplayer.data.CustomPosters.urlOf(pick.item.id) != null
+        }
+        .mapTo(HashSet()) { it.key }
+    if (online == null || !onlineEnabled) {
+        return candidates.asSequence().map { it.key }.filter { it in ownPosters }.take(limit).toSet()
+    }
     val targets = candidates.associate { pick -> pick.key to featuredTarget(pick, corrections[pick.item.id]) }
     fun known(pick: com.tmplayer.data.FeaturedPick): Boolean? {
+        if (pick.key in ownPosters) return true
         val target = targets[pick.key] ?: return false
         if (target.refused) return false
         val query = target.query ?: return false
@@ -936,6 +948,7 @@ suspend fun completeFeatured(
         }
     }
     suspend fun ask(pick: com.tmplayer.data.FeaturedPick): Boolean? {
+        if (pick.key in ownPosters) return true
         val target = targets[pick.key] ?: return false
         val query = target.query ?: return false
         val info = when (val answer = online.lookup(query)) {
@@ -969,12 +982,11 @@ suspend fun completeFeatured(
 
 /**
  * The carousel's pages for one fill: the Recently added picks [fresh] mixed with the videos being
- * watched [resume] ([com.tmplayer.data.HomeFeatured.mix]), the new pages only where
- * [completeFeatured] says they are complete, a video being watched even with no match or picture
- * (its page is drawn on its generated cover), empty when none is. [resumeFirst] puts a video being watched on the first page
- * (phone and TV Home); the lookups then start from it, so its logo is the one fetched ahead. Off
- * the main thread: the copies' online keys read the metadata cache. A lookup that fails leaves
- * the pages without that candidate, never the carousel down.
+ * watched [resume] ([com.tmplayer.data.HomeFeatured.mix]), keeping only pages with real art
+ * ([completeFeatured]: a matched backdrop or poster, or the viewer's own poster; unmatched videos
+ * stay in the rows and an empty hero hides, T2.9 / Q1). [resumeFirst] puts a qualifying video being
+ * watched on the first page (phone and TV Home); the lookups then start from it, so its logo is
+ * fetched ahead. Off the main thread: the copies' online keys read the metadata cache.
  */
 suspend fun mixedFeatured(
     fresh: List<com.tmplayer.data.FeaturedPick>,
@@ -992,7 +1004,7 @@ suspend fun mixedFeatured(
         emptySet()
     }
     return withContext(Dispatchers.IO) {
-        com.tmplayer.data.HomeFeatured.mix(fresh, resume.map { it.item }, resumeFirst = resumeFirst, complete = { it.key in keys }, resumeComplete = { true })
+        com.tmplayer.data.HomeFeatured.mix(fresh, resume.map { it.item }, resumeFirst = resumeFirst, complete = { it.key in keys })
     }
 }
 
