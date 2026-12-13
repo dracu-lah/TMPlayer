@@ -92,7 +92,10 @@ import com.tmplayer.ui.theme.Scrims
 import com.tmplayer.ui.theme.Tone
 import com.tmplayer.ui.theme.rememberMotionAllowed
 import com.tmplayer.ui.theme.rememberReducedMotion
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import kotlin.math.abs
 
 /**
@@ -172,18 +175,31 @@ internal fun FeaturedCarousel(
         var progressPage by remember { mutableIntStateOf(-1) }
         val settled = pager.settledPage
         LaunchedEffect(settled, paused, auto, count) {
-            // A new page starts its time from empty; a pause keeps it where it stopped.
-            if (progressPage != settled) {
+            // A new page starts its time from empty, as does a turn interrupted after the dwell finished;
+            // a pause during the dwell keeps it where it stopped.
+            if (progressPage != settled || progress.value >= 1f) {
                 progress.snapTo(0f)
                 progressPage = settled
             }
             if (!auto || paused) return@LaunchedEffect
             val left = (1f - progress.value).coerceIn(0f, 1f)
             progress.animateTo(1f, tween((Motion.HeroAdvanceMs * left).toInt(), easing = LinearEasing))
-            pager.animateScrollToPage((settled + 1) % count, animationSpec = turn)
+            try {
+                pager.animateScrollToPage((settled + 1) % count, animationSpec = turn)
+            } catch (e: CancellationException) {
+                if (pager.settledPage == settled) {
+                    withContext(NonCancellable) { progress.snapTo(0f) }
+                }
+                throw e
+            }
         }
-        // The page up's dot fills with its time; whole while a finger holds the carousel or it is not running.
-        val dotProgress: (() -> Float)? = if (auto && !paused) ({ progress.value }) else null
+        // The page up's dot fills with its time; empty on the incoming dot until the turn settles,
+        // whole while a finger holds the carousel or it is not running.
+        val dotProgress: (() -> Float)? = if (auto && !paused) {
+            { if (pager.currentPage == pager.settledPage) progress.value else 0f }
+        } else {
+            null
+        }
         Box(
             Modifier
                 .fillMaxSize()

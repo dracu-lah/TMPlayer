@@ -3,12 +3,19 @@ package com.tmplayer.ui.browse
 import androidx.activity.ComponentActivity
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.size
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalLayoutDirection
+import androidx.compose.ui.test.getUnclippedBoundsInRoot
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
+import androidx.compose.ui.test.onAllNodesWithContentDescription
 import androidx.compose.ui.test.onAllNodesWithTag
+import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import com.tmplayer.data.FeaturedPick
 import com.tmplayer.data.FormFactor
@@ -19,6 +26,7 @@ import com.tmplayer.ui.theme.Motion
 import com.tmplayer.ui.theme.TMPlayerTheme
 import org.junit.After
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -96,5 +104,67 @@ class FeaturedCarouselDotsTest {
         }
         rule.waitForIdle()
         assertEquals(0, fills())
+    }
+
+    @Test
+    fun `in right to left the active dot fills from its right edge`() {
+        var shown by mutableStateOf(true)
+        rule.mainClock.autoAdvance = false
+        try {
+            rule.setContent {
+                TMPlayerTheme {
+                    CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Rtl) {
+                        if (shown) {
+                            Box(Modifier.size(411.dp, 500.dp)) {
+                                FeaturedCarousel(
+                                    picks = picks, height = 500.dp, under = 24.dp, start = 16.dp, end = 16.dp,
+                                    watch = SeriesWatch(point = { null }, finished = { false }),
+                                    chatTitle = { "Weekend Films" }, active = true, onPlay = { _, _ -> }, onDetails = {},
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+            rule.mainClock.advanceTimeBy(Motion.HeroAdvanceMs / 4L)
+            val quarter = rule.onNodeWithTag(DOT_FILL_TAG, useUnmergedTree = true).fetchSemanticsNode().boundsInRoot
+            rule.mainClock.advanceTimeBy(Motion.HeroAdvanceMs / 4L)
+            val half = rule.onNodeWithTag(DOT_FILL_TAG, useUnmergedTree = true).fetchSemanticsNode().boundsInRoot
+            assertTrue(quarter.width > 0f)
+            assertTrue(half.width > quarter.width)
+            assertEquals(quarter.right, half.right, 0.5f)
+            assertTrue(half.left < quarter.left)
+        } finally {
+            shown = false
+            rule.mainClock.advanceTimeByFrame()
+            rule.mainClock.autoAdvance = true
+            rule.waitForIdle()
+        }
+    }
+
+    @Test
+    fun `a single slide renders no fill and no page dots`() {
+        var single by mutableStateOf(false)
+        rule.setContent {
+            TMPlayerTheme {
+                Box(Modifier.size(411.dp, 500.dp)) {
+                    FeaturedCarousel(
+                        picks = if (single) picks.take(1) else picks,
+                        height = 500.dp, under = 24.dp, start = 16.dp, end = 16.dp,
+                        watch = SeriesWatch(point = { null }, finished = { false }),
+                        chatTitle = { "Weekend Films" }, active = false, onPlay = { _, _ -> }, onDetails = {},
+                    )
+                }
+            }
+        }
+        rule.waitForIdle()
+        val withDotsPlayBottom = rule.onNodeWithText("Play").getUnclippedBoundsInRoot().bottom
+        single = true
+        rule.waitForIdle()
+        val singlePlayBottom = rule.onNodeWithText("Play").getUnclippedBoundsInRoot().bottom
+        assertEquals(0, fills())
+        assertEquals(0, rule.onAllNodesWithContentDescription("Page", substring = true, useUnmergedTree = true).fetchSemanticsNodes().size)
+        assertEquals(496f, singlePlayBottom.value, 1f)
+        assertTrue(singlePlayBottom > withDotsPlayBottom)
     }
 }
