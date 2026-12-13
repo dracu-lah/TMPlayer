@@ -12,7 +12,9 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.platform.SoftwareKeyboardController
+import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.hasScrollAction
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onNodeWithTag
@@ -206,6 +208,72 @@ class DetailSlideUpTest {
         }
         rule.waitForIdle()
         assertEquals(1, dismissed)
+    }
+
+    @Test
+    @Config(sdk = [35], qualifiers = "w360dp-h520dp-port-notnight-xhdpi")
+    fun midListDownwardDragScrollsDetailContentAndKeepsSheetOpen() {
+        val video = sampleItem(title = "Long Harbour Chronicle").copy(
+            caption = List(25) { "Chapter note $it describing the harbour chronicle in full." }.joinToString("\n"),
+        )
+        var dismissed = 0
+
+        rule.setContent {
+            TMPlayerTheme {
+                MediaDetailOpened(
+                    item = video,
+                    chatTitle = "Archive",
+                    watched = null,
+                    finished = false,
+                    onPlay = {},
+                    onSetWatched = {},
+                    onDownload = {},
+                    onDismiss = { dismissed++ },
+                )
+            }
+        }
+        rule.waitForIdle()
+
+        fun currentScrollPx(): Float =
+            rule.onNode(hasScrollAction())
+                .fetchSemanticsNode()
+                .config[SemanticsProperties.VerticalScrollAxisRange]
+                .value()
+
+        val sheetNode = rule.onNodeWithTag(SLIDE_UP_PAGE_TAG).fetchSemanticsNode()
+        val centerX = sheetNode.size.width * 0.5f
+        val height = sheetNode.size.height.toFloat()
+
+        // Scroll down into the detail body so the inner scroll is away from the top.
+        rule.onNodeWithTag(SLIDE_UP_PAGE_TAG).performTouchInput {
+            down(Offset(centerX, height * 0.80f))
+            moveTo(Offset(centerX, height * 0.20f), delayMillis = 240L)
+            advanceEventTime(120L)
+            up()
+        }
+        rule.waitForIdle()
+        val midScroll = currentScrollPx()
+        assertTrue("expected detail content scrolled > 100 px, got $midScroll", midScroll > 100f)
+
+        // Drag downward while mid-list: scrolls content back toward top without pulling or closing the sheet.
+        rule.onNodeWithTag(SLIDE_UP_PAGE_TAG).performTouchInput {
+            down(Offset(centerX, height * 0.25f))
+            moveTo(Offset(centerX, height * 0.45f), delayMillis = 240L)
+            advanceEventTime(120L)
+            up()
+        }
+        rule.waitForIdle()
+        val afterDownDrag = currentScrollPx()
+        assertTrue(
+            "expected downward drag to scroll content ($afterDownDrag < $midScroll)",
+            afterDownDrag < midScroll,
+        )
+        assertEquals(0, dismissed)
+        assertEquals(
+            0f,
+            rule.onNodeWithTag(SLIDE_UP_PAGE_TAG).fetchSemanticsNode().boundsInRoot.top,
+            1f,
+        )
     }
 
     @Test

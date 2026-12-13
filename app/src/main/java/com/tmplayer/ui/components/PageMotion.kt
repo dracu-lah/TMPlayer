@@ -92,11 +92,13 @@ internal fun rememberPageMotion(onDismiss: () -> Unit): PageMotion {
 @Composable
 private fun HideKeyboardOnOpen() {
     val keyboard = LocalSoftwareKeyboardController.current
-    val hidden = remember { booleanArrayOf(false) }
+    val hidden = remember { OnceFlag() }
     SideEffect {
-        if (!hidden[0]) {
-            hidden[0] = true
+        if (!hidden.set) {
+            hidden.set = true
             keyboard?.hide()
         }
     }
 }
+
+private class OnceFlag(var set: Boolean = false)
