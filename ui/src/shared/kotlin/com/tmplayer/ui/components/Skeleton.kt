@@ -43,6 +43,7 @@ import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.drawOutline
 import androidx.compose.ui.semantics.ProgressBarRangeInfo
+import androidx.compose.ui.semantics.SemanticsPropertyKey
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.progressBarRangeInfo
 import androidx.compose.ui.semantics.semantics
@@ -166,6 +167,9 @@ fun rememberShimmer(raised: Boolean = false): Shimmer {
     return remember(progress, base, band) { Shimmer(progress, colors) }
 }
 
+/** Marks every [SkeletonBox] in the semantics tree, without touching a caller's own `testTag`. */
+val IsSkeletonBox = SemanticsPropertyKey<Boolean>("SkeletonBox")
+
 /**
  * A single grey placeholder block.
  *
@@ -181,11 +185,13 @@ fun SkeletonBox(
     shape: Shape = RoundedCornerShape(Corner.Small),
 ) {
     Box(
-        modifier.drawWithCache {
-            val outline = shape.createOutline(size, layoutDirection, this)
-            val still = if (shimmer.moving) null else shimmer.brush(size.width)
-            onDrawBehind { drawOutline(outline, still ?: shimmer.brush(size.width)) }
-        },
+        modifier
+            .semantics { this[IsSkeletonBox] = true }
+            .drawWithCache {
+                val outline = shape.createOutline(size, layoutDirection, this)
+                val still = if (shimmer.moving) null else shimmer.brush(size.width)
+                onDrawBehind { drawOutline(outline, still ?: shimmer.brush(size.width)) }
+            },
     )
 }
 

@@ -158,16 +158,19 @@ fun WideDetailPanel(
     val onEpisodes = episodesButton(item, meta, episodesAt)
 
     val primary = rows.firstOrNull()
-    // What the page holds places for, decided on its first frame (see DetailSlots.kt).
+    // What the page holds places for, decided on its first frame and released on a settled no-match or hold cap.
+    val expired = rememberHoldExpired(item.id)
+    val releaseMeta = (metaState.settled || expired) && meta == null
+    val releaseExtras = releaseMeta || (expired && !extrasState.settled && extras == null)
     val titleHold = logoMayCome(metaState)
-    val holdsTitle = remember(item.id, firstPaint) { titleHold }
-    val metaComing = !metaState.settled
-    val extrasComing = !extrasState.settled
-    val holdMetaLines = remember(item.id, firstPaint) { extrasComing }
-    val holdSynopsis = remember(item.id, firstPaint) { metaComing }
-    val holdTrailer = remember(item.id, firstPaint) { extras?.trailer != null || extrasComing }
-    val holdCast = remember(item.id, firstPaint) { extrasComing }
-    val yearInFacts = remember(item.id, firstPaint) { !metaComing }
+    val holdsTitle = remember(item.id, firstPaint) { titleHold } && !releaseMeta
+    val metaComing = !metaState.settled && !expired
+    val extrasComing = !extrasState.settled && !expired
+    val holdMetaLines = remember(item.id, firstPaint) { !extrasState.settled } && !releaseExtras
+    val holdSynopsis = remember(item.id, firstPaint) { !metaState.settled } && !releaseMeta
+    val holdTrailer = extras?.trailer != null || (remember(item.id, firstPaint) { !extrasState.settled } && !releaseExtras)
+    val holdCast = remember(item.id, firstPaint) { !extrasState.settled } && !releaseExtras
+    val yearInFacts = remember(item.id, firstPaint) { metaState.settled }
     val episodesFirst = remember(item.id, firstPaint) { parsed.episode != null || meta?.kind == com.tmplayer.online.MetaKind.Show }
     // Beside Play: the episodes, the everyday switches and the trailer, whose place is held
     // (unseen) while the extras are on their way.

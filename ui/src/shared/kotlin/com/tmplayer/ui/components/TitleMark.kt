@@ -82,6 +82,7 @@ fun TitleMark(
     maxWidth: Dp = Dp.Unspecified,
     alignment: Alignment = Alignment.BottomStart,
     color: Color = Tone.text,
+    maxLines: Int = TitleMarkRules.MAX_LINES,
 ) {
     if (!TitleMarkRules.markable(name)) return
     val text = TitleMarkRules.cleaned(name)
@@ -96,6 +97,6 @@ fun TitleMark(
         textAlign = if (alignment == Alignment.BottomCenter || alignment == Alignment.Center) TextAlign.Center else TextAlign.Start,
     )
     Box(modifier.then(if (maxWidth.isSpecified) Modifier.widthIn(max = maxWidth) else Modifier), contentAlignment = alignment) {
-        BasicText(text, style = style, maxLines = TitleMarkRules.MAX_LINES, overflow = TextOverflow.Ellipsis)
+        BasicText(text, style = style, maxLines = maxLines.coerceAtLeast(1), overflow = TextOverflow.Ellipsis)
     }
 }

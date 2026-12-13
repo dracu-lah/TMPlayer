@@ -1,10 +1,9 @@
 import { createEffect, createSignal, on, onCleanup, Show } from 'solid-js'
 import { Dynamic } from 'solid-js/web'
 import { loadLogo, type Extras } from '../screens/posters'
+import { createLogoSlot, type LogoSlotView } from './titleLogoSlot'
 import { markable, markPlain, markStep, markText } from './titleMark'
 
-/** How long the name's place is held for a logo still on its way: the apps' LOGO_WAIT_MS. */
-const CEILING_MS = 2_500
 /** Above this mean luminance a logo is white or near it, and vanishes on a light page (BRIGHT_LOGO). */
 const BRIGHT = 0.72
 /** Below this one it is black or near it (a dark red, a navy), and sinks into a dark page. */
@@ -14,42 +13,33 @@ const DARK = 0.15
  * A film's or show's name as its title logo from TMDB where it has one, the apps' TitleArt: a
  * logo shaped placeholder while the answer or the picture is on its way, the logo once it has
  * loaded, and the name in type once it is clear there is none (no match, TMDB has none, it would
- * not load) or after CEILING_MS. With `pending` false and no logo known (lookups off, no match)
- * the name is there at once and no placeholder is ever drawn. A white logo is set in the page's
- * ink on a light theme, as the apps do; a near black one is marked `dark`, for a dark page to lift
- * it off its ground (the TV carousel does). The heading always reads out as the name.
+ * not load) or after CEILING_MS (keeping `.title-logo-slot` reserved while a late logo may still
+ * arrive). With `pending` false and no logo known (lookups off, no match) the name is there at
+ * once and no placeholder is ever drawn. Reused across slides, a new `name` starts its own wait.
+ * A white logo is set in the page's ink on a light theme, as the apps do; a near black one is
+ * marked `dark`, for a dark page to lift it off its ground (the TV carousel does). The heading
+ * always reads out as the name.
  */
 export function TitleLogo(props: { name: string; pending: boolean; extras: Extras | null | undefined; class: string; level: 1 | 2 }) {
-    const [src, setSrc] = createSignal<string | null>(null)
-    const [settled, setSettled] = createSignal(false)
     const [tone, setTone] = createSignal<number | null>(null)
-    const [late, setLate] = createSignal(false)
-    const timer = setTimeout(() => setLate(true), CEILING_MS)
-    onCleanup(() => clearTimeout(timer))
+    const [state, setState] = createSignal<LogoSlotView>({ src: null, waiting: false, slot: false })
+    const controller = createLogoSlot<Extras>(setState, loadLogo)
+    onCleanup(() => controller.dispose())
+    createEffect(() => {
+        controller.update({ name: props.name, pending: props.pending, extras: props.extras })
+    })
     createEffect(
         on(
-            () => props.extras?.logo ?? null,
-            (path) => {
-                setSrc(null)
-                setTone(null)
-                setSettled(!path)
-                if (!path || !props.extras) return
-                let live = true
-                loadLogo(props.extras).then(
-                    (u) => live && (setSrc(u), setSettled(!u)),
-                    () => live && setSettled(true),
-                )
-                onCleanup(() => (live = false))
-            },
+            () => state().src,
+            () => setTone(null),
         ),
     )
-    const waiting = () => !src() && !late() && (props.pending || !settled())
     return (
-        <Dynamic component={props.level === 1 ? 'h1' : 'h2'} class={props.class} classList={{ 'title-logo-slot': !!src() || waiting() }} aria-label={props.name}>
+        <Dynamic component={props.level === 1 ? 'h1' : 'h2'} class={props.class} classList={{ 'title-logo-slot': state().slot }} aria-label={props.name}>
             <Show
-                when={src()}
+                when={state().src}
                 fallback={
-                    <Show when={waiting()} fallback={<NameMark name={props.name} />}>
+                    <Show when={state().waiting} fallback={<NameMark name={props.name} />}>
                         <span class="title-logo-skeleton" aria-hidden="true" />
                     </Show>
                 }
@@ -57,11 +47,11 @@ export function TitleLogo(props: { name: string; pending: boolean; extras: Extra
                 <img
                     class="title-logo"
                     classList={{ bright: (tone() ?? 0) > BRIGHT, dark: (tone() ?? 1) < DARK }}
-                    src={src()!}
+                    src={state().src!}
                     alt=""
                     decoding="async"
                     onLoad={(e) => setTone(luminance(e.currentTarget))}
-                    onError={() => (setSrc(null), setSettled(true))}
+                    onError={() => controller.fail()}
                 />
             </Show>
         </Dynamic>

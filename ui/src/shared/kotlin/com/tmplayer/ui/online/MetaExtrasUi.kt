@@ -124,25 +124,35 @@ fun rememberMetaExtrasState(info: MetaInfo?, infoSettled: Boolean): MetaState<Me
     val extras by produceState(MetaState(peeked, done && (!anime || online.peekAnimeGuide(info) != null)), info.provider, info.kind, info.id, language.tag) {
         value = MetaState(peeked, done && (!anime || online.peekAnimeGuide(info) != null))
         // An answer kept from before the scores were asked for is shown at once, then refreshed with them.
-        val base = if (done) known else withContext(Dispatchers.IO) { runCatching { online.extras(info) }.getOrNull() } ?: known
-        if (!anime || base == null) {
-            if (!done) value = MetaState(base, true)
-            return@produceState
+        // An unavailable answer counts as settled for layout while waiting for the next network epoch.
+        var base: MetaExtras? = if (done) known else null
+        if (!done) {
+            online.epoch.untilKnown(
+                ask = { withContext(Dispatchers.IO) { runCatching { online.extras(info) }.getOrNull() } },
+                unknown = { it == null },
+                answer = { got ->
+                    val candidate = got ?: known
+                    base = candidate
+                    if (!anime || candidate == null) value = MetaState(candidate, true)
+                },
+            )
         }
+        val resolved = base ?: return@produceState
+        if (!anime) return@produceState
         if (online.peekAnimeGuide(info) != null) {
-            value = MetaState(online.peekAnimeExtras(info, base), true)
+            value = MetaState(online.peekAnimeExtras(info, resolved), true)
             return@produceState
         }
         // The page waits a moment for the guide so its first paint already lists the run; a slow
         // answer lands when it comes, and each source asked so far is kept, so nothing is asked twice.
-        value = MetaState(base, false)
-        val quick = withTimeoutOrNull(ANIME_GUIDE_WAIT_MS) { withContext(Dispatchers.IO) { runCatching { online.animeExtras(info, base) }.getOrNull() } }
+        value = MetaState(resolved, false)
+        val quick = withTimeoutOrNull(ANIME_GUIDE_WAIT_MS) { withContext(Dispatchers.IO) { runCatching { online.animeExtras(info, resolved) }.getOrNull() } }
         if (quick != null) {
             value = MetaState(quick, true)
             return@produceState
         }
-        value = MetaState(base, true)
-        value = MetaState(withContext(Dispatchers.IO) { runCatching { online.animeExtras(info, base) }.getOrNull() } ?: base, true)
+        value = MetaState(resolved, true)
+        value = MetaState(withContext(Dispatchers.IO) { runCatching { online.animeExtras(info, resolved) }.getOrNull() } ?: resolved, true)
     }
     return extras
 }

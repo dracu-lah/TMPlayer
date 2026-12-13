@@ -1,16 +1,20 @@
 package com.tmplayer.ui.browse
 
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.test.assertWidthIsEqualTo
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onAllNodesWithTag
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import com.tmplayer.ui.theme.Motion
 import org.junit.After
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 
@@ -68,5 +72,22 @@ class CarouselDotsTest {
         }
         compose.waitForIdle()
         assertEquals(0, compose.onAllNodesWithTag(DOT_FILL_TAG, useUnmergedTree = true).fetchSemanticsNodes().size)
+    }
+
+    @Test
+    fun inRightToLeftTheFillGrowsFromTheRightEdge() {
+        var progress by mutableFloatStateOf(0.25f)
+        compose.setContent {
+            CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Rtl) {
+                CarouselDots(count = 3, current = 0, progress = { progress })
+            }
+        }
+        compose.waitForIdle()
+        val quarter = compose.onNodeWithTag(DOT_FILL_TAG, useUnmergedTree = true).fetchSemanticsNode().boundsInRoot
+        progress = 1f
+        compose.waitForIdle()
+        val whole = compose.onNodeWithTag(DOT_FILL_TAG, useUnmergedTree = true).fetchSemanticsNode().boundsInRoot
+        assertEquals(whole.right, quarter.right, 0.5f)
+        assertTrue(quarter.left > whole.left)
     }
 }

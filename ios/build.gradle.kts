@@ -169,7 +169,7 @@ val generateBuildInfo = tasks.register("generateBuildInfo") {
 // them, against the stand ins for the Android APIs they touch (src/iosStandIns). Copied at build
 // time so they never drift from upstream (docs/IOS.md, "Android's phone screens on iOS").
 /** Upstream's Home carousel page timer, as written in HomeCarousel.kt (see the rewrite below). */
-val CAROUSEL_TIMER = "progress.animateTo(1f, tween((ADVANCE_MS * left).toInt(), easing = LinearEasing))"
+val CAROUSEL_TIMER = "progress.animateTo(1f, tween((Motion.HeroAdvanceMs * left).toInt(), easing = LinearEasing))"
 
 // The Apple variant's own links in three of those screens (gradle/ios-apple-variant.gradle.kts).
 apply(from = rootProject.file("gradle/ios-apple-variant.gradle.kts"))
@@ -243,10 +243,10 @@ val androidScreensForIos = tasks.register<Sync>("androidScreensForIos") {
     // timer, an animation nothing draws, waits out the same time with a timer instead, since on iOS
     // each frame an animation waits for is a frame drawn whole (com.tmplayer.ios.QuietTimer).
     // Gradle does not see inside the filter: this names its rewrites, so a change to them reruns it.
-    inputs.property("rewrites", "decorFitsSystemWindows to usePlatformInsets; ViewModel factories to KClass; Dialog with Back; carousel timer")
+    inputs.property("rewrites", "decorFitsSystemWindows to usePlatformInsets; ViewModel factories to KClass; Dialog with Back; carousel timer Motion.HeroAdvanceMs")
     filter { line ->
         line.replace("decorFitsSystemWindows = ", "usePlatformInsets = ")
-            .replace(CAROUSEL_TIMER, "com.tmplayer.ios.QuietTimer.run(progress, (ADVANCE_MS * left).toLong())")
+            .replace(CAROUSEL_TIMER, "com.tmplayer.ios.QuietTimer.run(progress, (Motion.HeroAdvanceMs * left).toLong())")
             .replace(Regex("^import androidx\\.compose\\.ui\\.window\\.Dialog$"), "import com.tmplayer.ios.DialogWithBack as Dialog")
             .replace(
             Regex("override fun <T : ((?:androidx\\.lifecycle\\.)?ViewModel)> create\\(modelClass: Class<T>\\): T"),
