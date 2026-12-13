@@ -1655,7 +1655,7 @@ fun SeriesPanel(
                                 .align(Alignment.BottomStart)
                                 .fillMaxWidth(if (large) TEXT_SHARE_LARGE else if (wide) TEXT_SHARE else 1f)
                                 .padding(pad)
-                                .padding(top = heroHeight * 0.35f, bottom = if (wide) 8.dp else 0.dp)
+                                .padding(top = maxOf(heroHeight * 0.35f, com.tmplayer.ui.components.FloatingChrome.TopClearance), bottom = if (wide) 8.dp else 0.dp)
                                 // A large window's words stop at a reading measure past the poster.
                                 .then(if (large) Modifier.widthIn(max = LARGE_HERO_TEXT) else Modifier)
                                 .detailTrailing(trailingProgress),

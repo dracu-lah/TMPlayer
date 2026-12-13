@@ -335,6 +335,8 @@ private fun rememberHolds(page: DetailPage, firstPaint: Boolean): Holds {
 @Composable
 private fun CinemaLayout(page: DetailPage, holds: Holds, height: Dp, scroll: ScrollState) {
     val tv = !isTouch()
+    val floatingChrome = com.tmplayer.ui.components.usesFloatingChrome()
+    val safeInsets = com.tmplayer.ui.components.LocalTopChromeInsetsOverride.current ?: WindowInsets.safeDrawing
     val episodes = remember { BringIntoViewRequester() }
     // A bit more than before (user, 2026-11-01): the backdrop now runs full width behind the
     // title and the buttons, where the old inset read as crowded against it.
@@ -358,20 +360,22 @@ private fun CinemaLayout(page: DetailPage, holds: Holds, height: Dp, scroll: Scr
             Modifier
                 .fillMaxSize()
                 .verticalScroll(scroll)
-                .windowInsetsPadding(WindowInsets.safeDrawing)
+                .windowInsetsPadding(safeInsets)
                 .padding(horizontal = side)
                 .detailTrailing(),
             verticalArrangement = Arrangement.spacedBy(20.dp),
         ) {
             // The title block fills the first screen and sits at its foot, under the picture's
-            // fade, so the picture has the top of the screen to itself. Focus landing on any of
-            // its buttons, coming back up from below the fold, shows all of it again: the
-            // picture and the title, not only the button at its foot.
+            // fade, so the picture has the top of the screen to itself; on a phone it always leaves
+            // FloatingChrome.TopClearance below the top inset so floating Back never overlaps the eyebrow.
             Column(
-                Modifier.fillMaxWidth().heightIn(min = height * 0.68f).revealFromTop(),
+                Modifier
+                    .fillMaxWidth()
+                    .heightIn(min = height * 0.68f)
+                    .padding(top = if (floatingChrome) com.tmplayer.ui.components.FloatingChrome.TopClearance else if (tv) 40.dp else 28.dp)
+                    .revealFromTop(),
                 verticalArrangement = Arrangement.spacedBy(16.dp, Alignment.Bottom),
             ) {
-                Spacer(Modifier.height(if (tv) 24.dp else 12.dp))
                 // The words keep to the faded half; the buttons may run on under the picture.
                 Column(Modifier.fillMaxWidth(0.55f), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                     TitleBlock(page, holds)
@@ -386,9 +390,9 @@ private fun CinemaLayout(page: DetailPage, holds: Holds, height: Dp, scroll: Scr
                     ProtectedNote(page.item)
                 }
                 Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
-                    // A television keeps the everyday buttons beside Play and the rest at the foot
-                    // of the page, as a phone does; Right walks along the first, Down reaches the rest.
-                    Actions(page, holds, onEpisodes = episodesButton(page.item, page.meta, episodes), headlineOnly = tv)
+                    // Both TV and touch landscape keep the everyday buttons beside Play on one row
+                    // and place the rest at the foot of the page ([MoreActions]).
+                    Actions(page, holds, onEpisodes = episodesButton(page.item, page.meta, episodes), headlineOnly = true)
                     Versions(page.item, page.onPickCopy, page.chatTitle, page.copyStarted)
                     TelegramQualityLine(page.item)
                 }
@@ -397,7 +401,7 @@ private fun CinemaLayout(page: DetailPage, holds: Holds, height: Dp, scroll: Scr
             // Just under the first screen, so a long list never pushes the title off the top.
             Box(Modifier.widthIn(max = 720.dp)) { DetailBookmarks(page.bookmarks, page.onOpenBookmark) }
             BelowTheFold(page, holds, Modifier.bringIntoViewRequester(episodes))
-            if (tv) MoreActions(page)
+            MoreActions(page)
             Spacer(Modifier.height(24.dp))
         }
     }
@@ -439,8 +443,8 @@ private fun StackedLayout(page: DetailPage, holds: Holds, width: Dp, height: Dp,
             Column(
                 Modifier
                     .align(Alignment.BottomStart)
-                    .windowInsetsPadding(WindowInsets.safeDrawing)
-                    .padding(start = 16.dp, end = 16.dp, top = backdrop * 0.4f)
+                    .windowInsetsPadding(com.tmplayer.ui.components.LocalTopChromeInsetsOverride.current ?: WindowInsets.safeDrawing)
+                    .padding(start = 16.dp, end = 16.dp, top = maxOf(backdrop * 0.4f, com.tmplayer.ui.components.FloatingChrome.TopClearance))
                     .detailTrailing(),
                 verticalArrangement = Arrangement.spacedBy(8.dp),
             ) {
@@ -647,8 +651,8 @@ private fun Actions(
             // A phone on its side: the round buttons in Play's row, after it, wrapping only when
             // they do not fit, rather than a row of their own under a short Play. Play comes
             // first at the start, so a trailer arriving later never moves it.
-            FlowRow(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                hero(Modifier)
+            FlowRow(horizontalArrangement = Arrangement.spacedBy(4.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                hero(Modifier.padding(end = 8.dp))
                 others.forEach { androidx.compose.runtime.key(slotOf(it)) { RoundAction(it.label, it.roundIcon, it.onSelect, destructive = it.destructive, detail = it.detail, short = roundLabel(it, s), toggles = togglesOn(it.action), on = it.on, progress = it.progress, enabled = it.enabled, ghost = it.placeholder, waiting = it.placeholder && extrasWaiting) } }
             }
         } else {

@@ -959,7 +959,7 @@ html[data-motion="reduce"] .loader { animation-duration: 2s; }
  */
 .page.bleed { padding: 0; }
 .detail { min-height: 100dvh; padding-bottom: calc(32px + env(safe-area-inset-bottom)); }
-.detail-hero { position: relative; height: min(58dvh, 520px); overflow: hidden; background: var(--surface); }
+.detail-hero { position: relative; height: min(58dvh, 520px); min-height: calc(154px + env(safe-area-inset-top)); overflow: hidden; background: var(--surface); }
 .detail-hero.blank { background: var(--bg); }
 .detail-pic { position: absolute; inset: 0; }
 .detail-art { position: absolute; inset: -10%; width: 120%; height: 120%; object-fit: cover; filter: blur(22px) brightness(.72); transform: translateZ(0); }

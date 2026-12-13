@@ -119,7 +119,7 @@ object FloatingChrome {
     val Inset = 12.dp
 
     /** Clear room below the top inset for a 48 dp [PageButton] standing 10 dp down, plus [Gap] under it. */
-    val TopClearance = 66.dp
+    val TopClearance = 10.dp + PageButton + Gap
 
     val Shadow = com.tmplayer.ui.theme.Floating.Shadow
 
