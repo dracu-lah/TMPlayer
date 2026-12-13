@@ -30,8 +30,6 @@ import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Icon
-import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -87,8 +85,6 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.tmplayer.data.FeaturedPick
@@ -111,7 +107,8 @@ import com.tmplayer.ui.components.rememberCover
 import com.tmplayer.ui.components.rememberShimmer
 import com.tmplayer.ui.i18n.LocalStrings
 import com.tmplayer.ui.icons.TmIcons
-import com.tmplayer.ui.online.rememberMeta
+import com.tmplayer.ui.components.MarkBox
+import com.tmplayer.ui.online.rememberFeaturedMetaState
 import com.tmplayer.ui.components.warmUpOnIntent
 import com.tmplayer.ui.theme.FloatingTone
 import com.tmplayer.ui.theme.Motion
@@ -423,7 +420,7 @@ private fun playTarget(pick: FeaturedPick, watch: SeriesWatch): MediaItem {
 @Composable
 private fun FeaturedBackdrop(pick: FeaturedPick, chatTitle: (Long) -> String, topFade: Dp) {
     val item = pick.item
-    val meta = rememberMeta(item, showOnly = pick.isShow)
+    val meta = rememberFeaturedMetaState(pick).value
     val cover = rememberCover(item, chatTitle(item.chatId))
     // The picture the viewer chose for this video ("Fix this video"), where there is no wide one.
     val ownPoster = com.tmplayer.ui.browse.rememberOwnPosterUrl(item).takeIf { !pick.isShow }
@@ -489,7 +486,8 @@ private fun FeaturedPage(
     val item = pick.item
     val series = pick.series
     val chat = chatTitle(item.chatId)
-    val meta = rememberMeta(item, showOnly = pick.isShow)
+    val metaState = rememberFeaturedMetaState(pick)
+    val meta = metaState.value
     val title = remember(pick) { series?.title?.ifBlank { null } ?: pick.loneEpisode?.title ?: SeriesShelf.tileTitle(item) }
     val facts = remember(pick, chat, s) { featuredFacts(pick, title, chat, s) }
     val showProgress = remember(series, watch) { series?.let { watch.progress(it) } }
@@ -520,15 +518,14 @@ private fun FeaturedPage(
             verticalArrangement = Arrangement.spacedBy(WORDS_GAP),
         ) {
             // The title's logo where TMDB has one, the name in type until then and otherwise.
-            com.tmplayer.ui.online.TitleArt(meta, maxWidth = DESKTOP_LOGO_MAX_WIDTH, maxHeight = DESKTOP_LOGO_MAX_HEIGHT) {
-                Text(
-                    title,
-                    style = MaterialTheme.typography.displaySmall.copy(fontWeight = FontWeight.SemiBold),
-                    color = Tone.text,
-                    maxLines = 2,
-                    overflow = TextOverflow.Ellipsis,
-                )
-            }
+            com.tmplayer.ui.online.TitleArt(
+                meta,
+                maxWidth = DESKTOP_LOGO_MAX_WIDTH,
+                maxHeight = DESKTOP_LOGO_MAX_HEIGHT,
+                settled = metaState.settled,
+                name = title,
+                markBox = MarkBox.Hero,
+            )
             FeaturedInfo(pick, meta, Modifier.widthIn(max = INFO_WIDTH), overviewLines = 3, scoreLogoHeight = 22.dp, scoreLines = 2, leftSec = remember(pick, watch) { watch.leftSec(pick) })
             Spacer(Modifier.height(6.dp))
             Row(

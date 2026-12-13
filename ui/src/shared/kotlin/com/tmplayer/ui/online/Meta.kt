@@ -33,6 +33,7 @@ import androidx.compose.ui.graphics.luminance
 import androidx.compose.animation.core.Animatable
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.blur
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.unit.dp
@@ -53,6 +54,7 @@ import com.tmplayer.online.MetaWords
 import com.tmplayer.online.OnlineMetadata
 import com.tmplayer.online.MetaProvider
 import androidx.compose.foundation.layout.padding
+import com.tmplayer.ui.browse.neverShrink
 import com.tmplayer.ui.theme.Tone
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -180,22 +182,25 @@ private fun rememberLookup(
     val known = (peeked as? MetaResult.Found)?.info
     val found by produceState(MetaState(known, peeked != null), query, language.tag, settings.ownKey) {
         value = MetaState(known, peeked != null)
-        if (known == null) askUntilKnown(online, query) { value = it }
+        if (peeked == null || peeked == MetaResult.Unavailable) askUntilKnown(online, query) { value = it }
     }
     return found
 }
 
 /**
  * Asks for [query] and, while the answer is unknown (a blocked or dropped network, a host skipped by
- * its breaker), asks again on each [OnlineMetadata.epoch]: a new network, or the host answering
- * again (2026-12-07). Only as long as the tile that asks is on screen; an answer, "nothing matched"
- * included, ends it.
+ * its breaker), marks layout as settled with `null` at once and asks again on each
+ * [OnlineMetadata.epoch]: a new network, or the host answering again (2026-12-07). Only as long as
+ * the tile that asks is on screen; an answer, "nothing matched" included, ends it.
  */
 internal suspend fun askUntilKnown(online: OnlineMetadata, query: MetaQuery, answer: (MetaState<MetaInfo>) -> Unit) {
     online.epoch.untilKnown(
         ask = { withContext(Dispatchers.IO) { runCatching { online.lookup(query) }.getOrNull() } },
         unknown = { it == null || it == MetaResult.Unavailable },
-        answer = { answer(MetaState((it as? MetaResult.Found)?.info, true)) },
+        answer = { got ->
+            val info = (got as? MetaResult.Found)?.info
+            answer(MetaState(info, true))
+        },
     )
 }
 
@@ -257,7 +262,18 @@ fun rememberSeriesMetaState(series: com.tmplayer.data.Series): MetaState<MetaInf
     LaunchedEffect(step, lookup.settled, found) {
         if (found == null && lookup.settled && step < asks.lastIndex) step++
     }
-    return MetaState(found, lookup.settled && step >= asks.lastIndex)
+    return MetaState(found, lookup.settled && (found != null || step >= asks.lastIndex))
+}
+
+/**
+ * The match for a Home carousel page, with whether its answer is in: a whole show goes through
+ * [rememberSeriesMetaState] so alternate member spellings are tried too; a film or lone episode
+ * goes through [rememberMetaState].
+ */
+@Composable
+fun rememberFeaturedMetaState(pick: com.tmplayer.data.FeaturedPick): MetaState<MetaInfo> {
+    val series = pick.series
+    return if (series != null) rememberSeriesMetaState(series) else rememberMetaState(pick.item, showOnly = pick.isShow)
 }
 
 /**
@@ -607,22 +623,44 @@ fun TitleArt(
     skeletonHeight: androidx.compose.ui.unit.Dp = androidx.compose.ui.unit.Dp.Unspecified,
     name: String? = null,
     markBox: com.tmplayer.ui.components.MarkBox = com.tmplayer.ui.components.MarkBox.Detail,
+    maxLines: Int = com.tmplayer.ui.components.TitleMarkRules.MAX_LINES,
     text: (@Composable () -> Unit)? = null,
 ) {
-    // Where the caller sets the name itself, its slot; otherwise the name as a TitleMark, in the same
-    // box the logo would take, so the place does not move.
-    val nameSlot: @Composable () -> Unit = text ?: {
-        Box(
-            Modifier.fillMaxWidth().then(if (skeletonHeight.isSpecified) Modifier.heightIn(min = skeletonHeight) else Modifier),
-            contentAlignment = alignment,
-        ) {
-            com.tmplayer.ui.components.TitleMark(name ?: meta?.title.orEmpty(), markBox, maxWidth = maxWidth, alignment = alignment)
-        }
-    }
     val online = OnlineMetadata.current
     val enabled = online?.settings?.collectAsState()?.value?.enabled == true
+    val reserveBox = !skeletonHeight.isSpecified && online != null && enabled
+    val minBoxHeight = if (reserveBox) maxHeight else androidx.compose.ui.unit.Dp.Unspecified
+    val fallbackTitle = name ?: meta?.title.orEmpty()
+    // Where the caller sets the name itself, its slot; otherwise the name as a TitleMark, in the same
+    // box the logo would take, so the place does not move.
+    val rawNameSlot: @Composable () -> Unit = text ?: {
+        if (com.tmplayer.ui.components.TitleMarkRules.markable(fallbackTitle)) {
+            com.tmplayer.ui.components.TitleMark(fallbackTitle, markBox, maxWidth = maxWidth, alignment = alignment, maxLines = maxLines)
+        } else if (fallbackTitle.isNotBlank()) {
+            Text(
+                fallbackTitle,
+                style = MaterialTheme.typography.headlineMedium,
+                color = Tone.text,
+                maxLines = maxLines.coerceAtLeast(1),
+                overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
+                textAlign = if (alignment == Alignment.BottomCenter || alignment == Alignment.Center) androidx.compose.ui.text.style.TextAlign.Center else androidx.compose.ui.text.style.TextAlign.Start,
+            )
+        }
+    }
+    val nameSlot: @Composable () -> Unit = {
+        if (text != null && !minBoxHeight.isSpecified) {
+            rawNameSlot()
+        } else {
+            Box(
+                Modifier.fillMaxWidth().then(if (minBoxHeight.isSpecified) Modifier.heightIn(min = minBoxHeight) else Modifier),
+                contentAlignment = alignment,
+            ) {
+                rawNameSlot()
+            }
+        }
+    }
     var answer by remember(meta, enabled) {
-        mutableStateOf(if (meta != null && enabled) online?.peekLogo(meta) else null)
+        mutableStateOf(if (meta != null && online != null && enabled) online.peekLogo(meta) else null)
     }
     LaunchedEffect(meta, enabled) {
         if (answer != null || meta == null || online == null || !enabled) return@LaunchedEffect
@@ -647,9 +685,15 @@ fun TitleArt(
         if (url == null || shown == null || bright != null) return@LaunchedEffect
         bright = withContext(Dispatchers.Default) { LogoTone.of(url, shown) }
     }
-    // How long the place is held for a logo still on its way, from when the page is first drawn.
-    var waited by remember { mutableStateOf(waitMs <= 0L) }
-    LaunchedEffect(Unit) {
+    // How long the place is held for a logo still on its way, per title; a match arriving later for
+    // the same title keeps the elapsed wait so the placeholder never flashes back over the name.
+    var waited by remember(name, waitMs) { mutableStateOf(waitMs <= 0L) }
+    var lastMetaId by remember(name) { mutableStateOf(meta?.id) }
+    if (meta != null && lastMetaId != null && meta.id != lastMetaId) {
+        waited = waitMs <= 0L
+    }
+    if (meta != null) lastMetaId = meta.id
+    LaunchedEffect(name, lastMetaId, waitMs) {
         if (waited) return@LaunchedEffect
         kotlinx.coroutines.delay(waitMs)
         waited = true
@@ -662,21 +706,32 @@ fun TitleArt(
         // On a light page a logo waits the few milliseconds for its verdict, so a white one is
         // never drawn white first.
         shown != null && (!light || bright != null) -> shown
-        shown == null && (noLogo || waited) -> TitleStep.Name
+        noLogo || waited -> TitleStep.Name
         else -> TitleStep.Held
     }
-    androidx.compose.animation.Crossfade(targetState = step, animationSpec = com.tmplayer.ui.theme.Motion.standard(), modifier = modifier, label = "titleArt") { picture ->
+    val isBottom = alignment == Alignment.BottomStart || alignment == Alignment.BottomCenter || alignment == Alignment.BottomEnd
+    val slotModifier = modifier.then(
+        if (reserveBox) Modifier.fillMaxWidth().heightIn(min = maxHeight).neverShrink(bottom = isBottom, key = name) else Modifier,
+    )
+    androidx.compose.animation.Crossfade(targetState = step, animationSpec = com.tmplayer.ui.theme.Motion.standard(), modifier = slotModifier, label = "titleArt") { picture ->
         when (picture) {
-            is ImageBitmap -> LogoImage(picture, tint, maxWidth, maxHeight, alignment)
+            is ImageBitmap -> LogoImage(picture, tint, maxWidth, maxHeight, alignment, minHeight = minBoxHeight)
             TitleStep.Name -> nameSlot()
             // The name laid out and not drawn, the place it would take, with a logo shaped
             // placeholder over it; nothing a screen reader reads twice.
-            else -> Box(
-                Modifier.fillMaxWidth().then(if (skeletonHeight.isSpecified) Modifier.heightIn(min = skeletonHeight) else Modifier),
-                contentAlignment = alignment,
-            ) {
-                Box(Modifier.alpha(0f).clearAndSetSemantics {}) { nameSlot() }
-                LogoSkeleton(maxWidth, alignment, Modifier.matchParentSize())
+            else -> {
+                val heldMin = when {
+                    skeletonHeight.isSpecified -> skeletonHeight
+                    minBoxHeight.isSpecified -> minBoxHeight
+                    else -> androidx.compose.ui.unit.Dp.Unspecified
+                }
+                Box(
+                    Modifier.fillMaxWidth().then(if (heldMin.isSpecified) Modifier.heightIn(min = heldMin) else Modifier),
+                    contentAlignment = alignment,
+                ) {
+                    Box(Modifier.alpha(0f).clearAndSetSemantics {}) { nameSlot() }
+                    LogoSkeleton(maxWidth, alignment, Modifier.matchParentSize(), share = if (skeletonHeight.isSpecified) 0.86f else 0.62f)
+                }
             }
         }
     }
@@ -688,12 +743,16 @@ fun TitleArt(
  * with reduced motion, as every [rememberShimmer] is; gone with the slot when it scrolls away.
  */
 @Composable
-private fun LogoSkeleton(maxWidth: androidx.compose.ui.unit.Dp, alignment: Alignment, modifier: Modifier) {
+private fun LogoSkeleton(maxWidth: androidx.compose.ui.unit.Dp, alignment: Alignment, modifier: Modifier, share: Float = 0.86f) {
     val shimmer = com.tmplayer.ui.components.rememberShimmer()
     Box(modifier, contentAlignment = alignment) {
         com.tmplayer.ui.components.SkeletonBox(
             shimmer,
-            Modifier.fillMaxWidth(LOGO_SKELETON_SHARE).widthIn(max = maxWidth * LOGO_SKELETON_SHARE).fillMaxHeight(0.86f),
+            Modifier
+                .testTag(LOGO_SKELETON_TAG)
+                .fillMaxWidth(LOGO_SKELETON_SHARE)
+                .widthIn(max = maxWidth * LOGO_SKELETON_SHARE)
+                .fillMaxHeight(share),
             shape = androidx.compose.foundation.shape.RoundedCornerShape(com.tmplayer.ui.theme.Corner.Medium),
         )
     }
@@ -707,9 +766,13 @@ private fun LogoImage(
     maxWidth: androidx.compose.ui.unit.Dp,
     maxHeight: androidx.compose.ui.unit.Dp,
     alignment: Alignment,
+    minHeight: androidx.compose.ui.unit.Dp = androidx.compose.ui.unit.Dp.Unspecified,
 ) {
     val ratio = picture.width.toFloat() / picture.height.coerceAtLeast(1)
-    Box(Modifier.fillMaxWidth(), contentAlignment = alignment) {
+    Box(
+        Modifier.fillMaxWidth().then(if (minHeight.isSpecified) Modifier.heightIn(min = minHeight) else Modifier),
+        contentAlignment = alignment,
+    ) {
         Box(Modifier.sizeIn(maxWidth = maxWidth, maxHeight = maxHeight), contentAlignment = alignment) {
             Image(
                 picture,
@@ -963,8 +1026,8 @@ private object LogoTone {
 
     fun known(url: String): Boolean? = verdicts.get(url)
 
-    fun of(url: String, picture: ImageBitmap): Boolean? =
-        verdicts.get(url) ?: runCatching { isBrightLogo(picture) }.getOrNull()?.also { verdicts.put(url, it) }
+    fun of(url: String, picture: ImageBitmap): Boolean =
+        verdicts.get(url) ?: runCatching { isBrightLogo(picture) }.getOrDefault(false).also { verdicts.put(url, it) }
 }
 
 /** Logos whose tone [LogoTone] keeps: a byte each, many carousels' worth. */
@@ -975,7 +1038,9 @@ private const val LOGO_TONES = 512
  * it, before setting the name in type: a logo known on this device is decoded well within it, one
  * fetched in the time a page is read.
  */
-private const val LOGO_WAIT_MS = 2_500L
+internal const val LOGO_WAIT_MS = 2_500L
+
+internal const val LOGO_SKELETON_TAG = "logoSkeleton"
 
 /** How wide the logo placeholder is, of the slot and of the widest logo. */
 private const val LOGO_SKELETON_SHARE = 0.66f

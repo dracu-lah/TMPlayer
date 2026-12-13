@@ -1100,17 +1100,21 @@ fun SeriesPanel(
     val namesSettled = meta == null || meta.kind != com.tmplayer.online.MetaKind.Show || names != null
     val logoReady = com.tmplayer.ui.online.rememberTitleLogoReady(meta, metaState.settled)
     val firstPaint = rememberFirstPaint(series.key, metaState.settled && extrasState.settled && logoReady && namesSettled)
+    val expired = rememberHoldExpired(series.key)
+    val releaseMeta = (metaState.settled || expired) && meta == null
+    val releaseExtras = releaseMeta || (expired && !extrasState.settled && extras == null)
     val titleHold = logoMayCome(metaState)
-    val holdTitle = remember(series.key, firstPaint) { titleHold }
-    val holdMetaLines = remember(series.key, firstPaint) { !extrasState.settled }
-    val holdOverview = remember(series.key, firstPaint) { !metaState.settled }
-    val holdPoster = remember(series.key, firstPaint) { meta?.posterUrl != null || !metaState.settled }
-    val holdTrailer = remember(series.key, firstPaint) { extras?.trailer != null || !extrasState.settled }
+    val holdTitle = remember(series.key, firstPaint) { titleHold } && !releaseMeta
+    val holdMetaLines = remember(series.key, firstPaint) { !extrasState.settled } && !releaseExtras
+    val holdOverview = remember(series.key, firstPaint) { !metaState.settled } && !releaseMeta
+    val holdPoster = meta?.posterUrl != null || (remember(series.key, firstPaint) { !metaState.settled } && !releaseMeta)
+    val holdTrailer = extras?.trailer != null || (remember(series.key, firstPaint) { !extrasState.settled } && !releaseExtras)
     val yearInFacts = remember(series.key, firstPaint) { metaState.settled }
     val onlineBackdrop = remember(series.key, firstPaint) { meta?.backdropUrl != null || !metaState.settled }
     // A season's episode words held per season: from its first frame while its listing comes.
-    val namesComing = !metaState.settled || (meta?.kind == com.tmplayer.online.MetaKind.Show && names == null)
-    val holdEpisodeWords = remember(series.key, shown.number, firstPaint) { namesComing }
+    val seasonExpired = rememberHoldExpired(series.key to shown.number)
+    val namesComing = !seasonExpired && (!metaState.settled || (meta?.kind == com.tmplayer.online.MetaKind.Show && names == null))
+    val holdEpisodeWords = remember(series.key, shown.number, firstPaint) { namesComing } && !releaseMeta && !seasonExpired
     val trailers = rememberTrailerLauncher()
     // The trailer's player, once for the page and outside its list: placed in the list's first
     // item it was composed twice while the first paint's list handed over to the live one, and
@@ -1277,7 +1281,7 @@ fun SeriesPanel(
                 ) {
                     when {
                         url != null -> MetaPicture(url, Modifier.fillMaxSize(), maxWidth = 342, contentDescription = s.metadataPoster)
-                        !metaState.settled -> PosterPlaceholder()
+                        !metaState.settled && !expired -> PosterPlaceholder()
                         else -> MediaArt(art.miniThumbnail, art.thumbnailFileId, Modifier.fillMaxSize(), cover = cover, compactCover = true, showCoverTitle = false)
                     }
                 }
@@ -1314,7 +1318,7 @@ fun SeriesPanel(
                 Column(Modifier.then(if (large) Modifier.widthIn(max = LARGE_READING) else Modifier), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                     SynopsisSlot(
                         text,
-                        waiting = !metaState.settled,
+                        waiting = !metaState.settled && !expired,
                         hold = holdOverview,
                         style = if (large) MaterialTheme.typography.bodyLarge else MaterialTheme.typography.bodyMedium,
                         lines = if (large) LARGE_OVERVIEW_LINES else if (wide) 3 else null,
@@ -1432,7 +1436,7 @@ fun SeriesPanel(
                             WideIconAction(
                                 action.label, action.icon, action.run,
                                 ghost = trailerSlot,
-                                waiting = trailerSlot && !extrasState.settled,
+                                waiting = trailerSlot && !extrasState.settled && !expired,
                                 progress = action.progress,
                                 enabled = action.enabled,
                                 short = action.short ?: roundLabel(action.label, s),
@@ -1449,7 +1453,7 @@ fun SeriesPanel(
                                 toggles = action.toggles,
                                 on = action.on,
                                 ghost = trailerGhost && action.label == s.metadataTrailer,
-                                waiting = trailerGhost && action.label == s.metadataTrailer && !extrasState.settled,
+                                waiting = trailerGhost && action.label == s.metadataTrailer && !extrasState.settled && !expired,
                                 progress = action.progress,
                                 enabled = action.enabled,
                             )
@@ -1468,7 +1472,7 @@ fun SeriesPanel(
                                 toggles = action.toggles,
                                 on = action.on,
                                 ghost = trailerGhost && action.label == s.metadataTrailer,
-                                waiting = trailerGhost && action.label == s.metadataTrailer && !extrasState.settled,
+                                waiting = trailerGhost && action.label == s.metadataTrailer && !extrasState.settled && !expired,
                                 progress = action.progress,
                                 enabled = action.enabled,
                             )
@@ -1490,7 +1494,7 @@ fun SeriesPanel(
                                 toggles = action.toggles,
                                 on = action.on,
                                 ghost = trailerGhost && action.label == s.metadataTrailer,
-                                waiting = trailerGhost && action.label == s.metadataTrailer && !extrasState.settled,
+                                waiting = trailerGhost && action.label == s.metadataTrailer && !extrasState.settled && !expired,
                                 progress = action.progress,
                                 enabled = action.enabled,
                             )

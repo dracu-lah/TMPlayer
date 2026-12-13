@@ -28,8 +28,6 @@ import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Icon
-import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
@@ -66,9 +64,7 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.min
@@ -84,7 +80,8 @@ import com.tmplayer.ui.components.rememberCover
 import com.tmplayer.ui.components.rememberShimmer
 import com.tmplayer.ui.i18n.LocalStrings
 import com.tmplayer.ui.icons.TmIcons
-import com.tmplayer.ui.online.rememberMeta
+import com.tmplayer.ui.components.MarkBox
+import com.tmplayer.ui.online.rememberFeaturedMetaState
 import com.tmplayer.ui.components.warmUpOnIntent
 import com.tmplayer.ui.theme.LocalDarkTheme
 import com.tmplayer.ui.theme.Motion
@@ -339,7 +336,8 @@ private fun FeaturedPage(
     val series = pick.series
     val chat = chatTitle(item.chatId)
     // A show's backdrop rather than one episode's still: the page stands for the whole show.
-    val meta = rememberMeta(item, showOnly = pick.isShow)
+    val metaState = rememberFeaturedMetaState(pick)
+    val meta = metaState.value
     val cover = rememberCover(item, chat)
     // An uploader's advert on the cover is not the hero's picture: the generated cover stands in, and a provider's art still wins.
     val promo = com.tmplayer.ui.components.rememberIsPromoCover(item.miniThumbnail)
@@ -394,15 +392,15 @@ private fun FeaturedPage(
                     .padding(start = start + HERO_START_EXTRA, bottom = footRoom + TEXT_GAP),
                 verticalArrangement = Arrangement.spacedBy(8.dp),
             ) {
-                com.tmplayer.ui.online.TitleArt(meta, maxWidth = LOGO_MAX_WIDTH, maxHeight = WIDE_LOGO_MAX_HEIGHT) {
-                    Text(
-                        title,
-                        style = MaterialTheme.typography.headlineMedium.copy(fontWeight = FontWeight.SemiBold),
-                        color = Tone.text,
-                        maxLines = titleLines,
-                        overflow = TextOverflow.Ellipsis,
-                    )
-                }
+                com.tmplayer.ui.online.TitleArt(
+                    meta,
+                    maxWidth = LOGO_MAX_WIDTH,
+                    maxHeight = WIDE_LOGO_MAX_HEIGHT,
+                    settled = metaState.settled,
+                    name = title,
+                    markBox = MarkBox.Hero,
+                    maxLines = titleLines,
+                )
                 if (showInfo) FeaturedInfo(pick, meta, Modifier.fillMaxWidth(), overviewLines = shownOverview, leftSec = leftSec)
             }
             return@Box
@@ -421,17 +419,11 @@ private fun FeaturedPage(
                 maxWidth = LOGO_MAX_WIDTH,
                 maxHeight = LOGO_MAX_HEIGHT,
                 alignment = Alignment.BottomCenter,
-            ) {
-                Text(
-                    title,
-                    style = MaterialTheme.typography.headlineMedium.copy(fontWeight = FontWeight.SemiBold),
-                    color = Tone.text,
-                    maxLines = titleLines,
-                    overflow = TextOverflow.Ellipsis,
-                    textAlign = TextAlign.Center,
-                    modifier = Modifier.fillMaxWidth(),
-                )
-            }
+                settled = metaState.settled,
+                name = title,
+                markBox = MarkBox.Hero,
+                maxLines = titleLines,
+            )
             if (showInfo) FeaturedInfo(pick, meta, Modifier.fillMaxWidth(), overviewLines = minOf(2, shownOverview), textAlign = TextAlign.Center, leftSec = leftSec)
         }
     }

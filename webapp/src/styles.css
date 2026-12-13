@@ -1627,7 +1627,8 @@ html[data-motion="reduce"] .hero-wait, html[data-motion="reduce"] .hero-fill, ht
 .title-mark[data-step="0"] { font-size: 1.2em; }
 .title-mark[data-step="2"] { font-size: .85em; }
 .title-mark[data-step="3"] { font-size: .72em; }
-:is(.hero-title, .detail-title, .tv-hero-title):has(> .title-mark) { display: block; -webkit-line-clamp: unset; overflow: visible; font-weight: 800; }
+:is(.hero-title, .detail-title, .tv-hero-title):not(.title-logo-slot):has(> .title-mark) { display: block; -webkit-line-clamp: unset; overflow: visible; font-weight: 800; }
+:is(.hero-title, .detail-title, .tv-hero-title).title-logo-slot:has(> .title-mark) { -webkit-line-clamp: unset; overflow: visible; font-weight: 800; }
 .detail-title { --logo-h: 120px; --logo-w: 380px; }
 .hero-title { --logo-h: 96px; --logo-w: 360px; }
 :root[data-form="desktop"] .detail-title { --logo-h: 150px; --logo-w: 460px; }

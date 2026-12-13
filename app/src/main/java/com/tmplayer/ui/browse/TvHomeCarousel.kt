@@ -67,8 +67,6 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
@@ -82,7 +80,8 @@ import com.tmplayer.ui.components.rememberCover
 import com.tmplayer.ui.components.rememberShimmer
 import com.tmplayer.ui.i18n.LocalStrings
 import com.tmplayer.ui.icons.TmIcons
-import com.tmplayer.ui.online.rememberMeta
+import com.tmplayer.ui.components.MarkBox
+import com.tmplayer.ui.online.rememberFeaturedMetaState
 import com.tmplayer.ui.components.warmUpOnIntent
 import com.tmplayer.ui.theme.Corner
 import com.tmplayer.ui.theme.Motion
@@ -357,7 +356,8 @@ private fun TvFeaturedArt(pick: FeaturedPick, chatTitle: (Long) -> String, watch
     val series = pick.series
     val chat = chatTitle(item.chatId)
     // A show's backdrop rather than one episode's still: the page stands for the whole show.
-    val meta = rememberMeta(item, showOnly = pick.isShow)
+    val metaState = rememberFeaturedMetaState(pick)
+    val meta = metaState.value
     val cover = rememberCover(item, chat)
     // An uploader's advert on the cover is not the hero's picture: the generated cover stands in, and a provider's art still wins.
     val promo = com.tmplayer.ui.components.rememberIsPromoCover(item.miniThumbnail)
@@ -390,6 +390,7 @@ private fun TvFeaturedArt(pick: FeaturedPick, chatTitle: (Long) -> String, watch
         TvHeroWords(
             pick, meta, title, leftSec, start, headerFade, roomy,
             Modifier.align(Alignment.BottomStart),
+            settled = metaState.settled,
         )
     }
 }
@@ -415,6 +416,7 @@ internal fun TvHeroWords(
     roomy: Boolean,
     modifier: Modifier = Modifier,
     extras: com.tmplayer.online.MetaExtras? = com.tmplayer.ui.online.rememberMetaExtras(meta),
+    settled: Boolean = meta != null,
 ) {
     // The words stop growing at 1.3 times the font, as the pills' do ([HeroPill]): the hero is a
     // fixed share of the window, and a title and a description at twice the size had no room.
@@ -436,15 +438,15 @@ internal fun TvHeroWords(
             },
         verticalArrangement = Arrangement.spacedBy(8.dp, Alignment.Bottom),
     ) {
-        com.tmplayer.ui.online.TitleArt(meta, maxWidth = TV_LOGO_MAX_WIDTH, maxHeight = if (roomy) TV_LOGO_MAX_HEIGHT else TV_LOGO_SHORT_HEIGHT) {
-            Text(
-                title,
-                style = MaterialTheme.typography.headlineMedium.copy(fontWeight = FontWeight.SemiBold),
-                color = Tone.text,
-                maxLines = if (roomy) 2 else 1,
-                overflow = TextOverflow.Ellipsis,
-            )
-        }
+        com.tmplayer.ui.online.TitleArt(
+            meta,
+            maxWidth = TV_LOGO_MAX_WIDTH,
+            maxHeight = if (roomy) TV_LOGO_MAX_HEIGHT else TV_LOGO_SHORT_HEIGHT,
+            settled = settled,
+            name = title,
+            markBox = if (roomy) MarkBox.Hero else MarkBox.Detail,
+            maxLines = if (roomy) 2 else 1,
+        )
         // Ten-foot sizes: the marks at 24 dp (16 dp is a phone's), two lines for them so none is
         // clipped, three of the overview where the hero has the room for them.
         FeaturedInfo(pick, meta, overviewLines = if (roomy) 3 else 2, scoreLogoHeight = 24.dp, scoreLines = if (roomy) 2 else 1, leftSec = leftSec, extras = extras)

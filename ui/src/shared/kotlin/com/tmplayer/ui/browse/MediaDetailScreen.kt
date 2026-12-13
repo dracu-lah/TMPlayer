@@ -248,7 +248,7 @@ private class DetailPage(
  * The places a page holds from its first frame for what is still on its way, decided then and kept
  * for the visit: see DetailSlots.kt.
  */
-private class Holds(
+private data class Holds(
     /** The title area at the logo's height. */
     val title: Boolean,
     /** Two lines for the genres and the scores. */
@@ -265,13 +265,18 @@ private class Holds(
     val onlineBackdrop: Boolean,
     /** The cast row's placeholder below the first screen. */
     val cast: Boolean,
+    /** Whether the hold ceiling ([HOLD_CAP_MS]) has expired without an answer. */
+    val expired: Boolean = false,
 )
 
 @Composable
 private fun rememberHolds(page: DetailPage, firstPaint: Boolean): Holds {
+    val expired = rememberHoldExpired(page.item.id)
+    val releaseMeta = (page.metaState.settled || expired) && page.meta == null
+    val releaseExtras = releaseMeta || (expired && !page.extrasState.settled && page.extras == null)
     val titleHold = logoMayCome(page.metaState)
     val episode = remember(page.item.id) { SeriesShelf.episodeOf(page.item).episode != null }
-    return remember(page.item.id, firstPaint) {
+    val initial = remember(page.item.id, firstPaint) {
         val metaComing = !page.metaState.settled
         val extrasComing = !page.extrasState.settled
         Holds(
@@ -283,6 +288,18 @@ private fun rememberHolds(page: DetailPage, firstPaint: Boolean): Holds {
             episodesFirst = episode || page.meta?.kind == MetaKind.Show,
             onlineBackdrop = page.meta?.wideUrl != null || metaComing,
             cast = extrasComing,
+        )
+    }
+    return if (!releaseMeta && !releaseExtras && !expired) {
+        initial
+    } else {
+        initial.copy(
+            title = initial.title && !releaseMeta,
+            metaLines = initial.metaLines && !releaseExtras,
+            synopsis = initial.synopsis && !releaseMeta,
+            trailer = page.extras?.trailer != null || (initial.trailer && !releaseExtras),
+            cast = initial.cast && !releaseExtras,
+            expired = expired,
         )
     }
 }
@@ -333,7 +350,7 @@ private fun CinemaLayout(page: DetailPage, holds: Holds, height: Dp) {
                     Box(Modifier.riseIn(1, enabled = !tv)) { FactsBlock(page, holds) }
                     SynopsisSlot(
                         synopsisOf(page),
-                        waiting = !page.metaState.settled,
+                        waiting = !page.metaState.settled && !holds.expired,
                         hold = holds.synopsis,
                         style = MaterialTheme.typography.bodyLarge,
                         lines = if (tv) 3 else 2,
@@ -425,7 +442,7 @@ private fun StackedLayout(page: DetailPage, holds: Holds, width: Dp, height: Dp)
                 }
                 if (synopsisOf(page) != null || holds.synopsis) {
                     Box(Modifier.riseIn(4, enabled = touch)) {
-                        SynopsisSlot(synopsisOf(page), waiting = !page.metaState.settled, hold = holds.synopsis)
+                        SynopsisSlot(synopsisOf(page), waiting = !page.metaState.settled && !holds.expired, hold = holds.synopsis)
                     }
                 }
                 ProtectedNote(page.item)
@@ -594,10 +611,11 @@ private fun Actions(
         if (primary != null) HeroPill(primary.label, primary.icon, primary.onSelect, modifier, focusRequester = page.firstAction)
     }
     Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        val extrasWaiting = !page.extrasState.settled && !holds.expired
         if (tv) {
             FlowRow(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 hero(Modifier)
-                others.forEach { androidx.compose.runtime.key(slotOf(it)) { RoundAction(it.label, it.roundIcon, it.onSelect, destructive = it.destructive, detail = it.detail, short = roundLabel(it, s), toggles = togglesOn(it.action), on = it.on, progress = it.progress, enabled = it.enabled, ghost = it.placeholder, waiting = it.placeholder && !page.extrasState.settled) } }
+                others.forEach { androidx.compose.runtime.key(slotOf(it)) { RoundAction(it.label, it.roundIcon, it.onSelect, destructive = it.destructive, detail = it.detail, short = roundLabel(it, s), toggles = togglesOn(it.action), on = it.on, progress = it.progress, enabled = it.enabled, ghost = it.placeholder, waiting = it.placeholder && extrasWaiting) } }
             }
         } else if (!primaryFullWidth) {
             // A phone on its side: the round buttons in Play's row, after it, wrapping only when
@@ -605,7 +623,7 @@ private fun Actions(
             // first at the start, so a trailer arriving later never moves it.
             FlowRow(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 hero(Modifier)
-                others.forEach { androidx.compose.runtime.key(slotOf(it)) { RoundAction(it.label, it.roundIcon, it.onSelect, destructive = it.destructive, detail = it.detail, short = roundLabel(it, s), toggles = togglesOn(it.action), on = it.on, progress = it.progress, enabled = it.enabled, ghost = it.placeholder, waiting = it.placeholder && !page.extrasState.settled) } }
+                others.forEach { androidx.compose.runtime.key(slotOf(it)) { RoundAction(it.label, it.roundIcon, it.onSelect, destructive = it.destructive, detail = it.detail, short = roundLabel(it, s), toggles = togglesOn(it.action), on = it.on, progress = it.progress, enabled = it.enabled, ghost = it.placeholder, waiting = it.placeholder && extrasWaiting) } }
             }
         } else {
             hero(Modifier.fillMaxWidth())
@@ -614,7 +632,7 @@ private fun Actions(
                 horizontalArrangement = Arrangement.spacedBy(4.dp, if (headlineOnly) Alignment.CenterHorizontally else Alignment.Start),
                 verticalArrangement = Arrangement.spacedBy(8.dp),
             ) {
-                others.forEach { androidx.compose.runtime.key(slotOf(it)) { RoundAction(it.label, it.roundIcon, it.onSelect, destructive = it.destructive, detail = it.detail, short = roundLabel(it, s), toggles = togglesOn(it.action), on = it.on, progress = it.progress, enabled = it.enabled, ghost = it.placeholder, waiting = it.placeholder && !page.extrasState.settled) } }
+                others.forEach { androidx.compose.runtime.key(slotOf(it)) { RoundAction(it.label, it.roundIcon, it.onSelect, destructive = it.destructive, detail = it.detail, short = roundLabel(it, s), toggles = togglesOn(it.action), on = it.on, progress = it.progress, enabled = it.enabled, ghost = it.placeholder, waiting = it.placeholder && extrasWaiting) } }
             }
         }
         // The live line of a download under way, under the buttons (Raju 5.2): a number, not only a ring.
@@ -720,7 +738,7 @@ private fun BelowTheFold(
     // the cast's place shows soft faces.
     when {
         meta != null && extras != null -> MetaCastRow(extras.cast)
-        holds.cast && !page.extrasState.settled -> com.tmplayer.ui.online.MetaCastPlaceholder()
+        holds.cast && !page.extrasState.settled && !holds.expired -> com.tmplayer.ui.online.MetaCastPlaceholder()
     }
     SeasonsSection(item, meta, extras, onOpenItem, episodesModifier)
     if (meta != null && extras != null) MoreLikeThisRow(meta, extras, onOpenItem)
