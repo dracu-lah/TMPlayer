@@ -537,7 +537,7 @@ private fun HoldMenu(
         chatTitle.ifBlank { null },
     ).joinToString("  ·  ").ifBlank { null }
     val details = onOpenDetails?.let { open ->
-        MenuAction(s.detailOpenDetails, TmIcons.Info, s.detailOpenDetailsDetail) { onDismiss(); open() }
+        MenuAction(s.detailOpenDetails, TmIcons.Info, s.detailOpenDetailsDetail) { open(); onDismiss() }
     }
     val actions = rows.map { MenuAction(it.label, it.icon, it.detail, it.destructive, it.onSelect) }
     TvMenu(
@@ -601,18 +601,27 @@ private fun DetailScreen(
 ) {
     val touch = isTouch()
     val first = remember { FocusRequester() }
-    // On a phone the page grows out of the tile that was tapped, and folds back towards it.
+    // On a touch screen the page rises from the bottom on the tap frame and drags down to close.
     val motion = com.tmplayer.ui.components.rememberPageMotion(onDismiss)
-    // With a page under this one, Back turns straight to it, in the same window: the fold back
-    // towards the tile is for leaving the last page.
-    val back = onBack ?: motion.close
+    var poppedThisItem by remember(item.id) { mutableStateOf(false) }
+    val stackedBack: (() -> Unit)? = onBack?.let { goBack ->
+        {
+            if (!poppedThisItem) {
+                poppedThisItem = true
+                goBack()
+            }
+        }
+    }
+    // With a page under this one, Back turns straight to it in the same window; leaving the root
+    // page slides the sheet down and closes the window.
+    val back = stackedBack ?: motion.close
     Dialog(
         onDismissRequest = back,
         properties = DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false),
     ) {
         // Only the screenshot fixture sets this (ScreenshotBarsOverride); the app never does.
         if (ScreenshotBarsOverride.hidden) HideDialogBars()
-        motion.Frame {
+        motion.Frame(onBack = stackedBack) {
         androidx.compose.foundation.layout.Box(Modifier.fillMaxSize()) {
         // Keyed by the video, so one opened from "More like this" starts at its top, and the one
         // Back comes down to starts afresh, its focus on the tile it was left by.
