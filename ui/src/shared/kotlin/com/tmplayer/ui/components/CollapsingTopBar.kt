@@ -73,6 +73,8 @@ fun CollapsingTopBar(
     visible: Boolean,
     modifier: Modifier = Modifier,
     applyStatusInsets: Boolean = true,
+    insets: WindowInsets? = null,
+    startClearance: Dp = CollapsingTopBarDefaults.StartClearance,
     endClearance: Dp = FloatingChrome.Inset,
 ) {
     val motionAllowed = rememberMotionAllowed()
@@ -103,12 +105,10 @@ fun CollapsingTopBar(
     }
     val titleStyle = MaterialTheme.typography.titleMedium.copy(fontFamily = titleFamily)
 
-    val insetModifier = if (applyStatusInsets) {
-        Modifier.windowInsetsPadding(
-            WindowInsets.safeDrawing.only(WindowInsetsSides.Top + WindowInsetsSides.Horizontal),
-        )
-    } else {
-        Modifier
+    val insetModifier = when {
+        insets != null -> Modifier.windowInsetsPadding(insets)
+        applyStatusInsets -> Modifier.windowInsetsPadding(topChromeInsets())
+        else -> Modifier
     }
 
     Box(
@@ -143,7 +143,7 @@ fun CollapsingTopBar(
                 insetModifier
                     .fillMaxWidth()
                     .height(FloatingChrome.Bar)
-                    .padding(start = CollapsingTopBarDefaults.StartClearance, end = endClearance),
+                    .padding(start = startClearance, end = endClearance),
                 contentAlignment = Alignment.CenterStart,
             ) {
                 Text(

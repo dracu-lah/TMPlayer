@@ -30,7 +30,6 @@ import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.runtime.derivedStateOf
-import androidx.compose.ui.draw.drawBehind
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
@@ -44,12 +43,13 @@ import com.tmplayer.ui.components.BackdropSource
 import com.tmplayer.ui.components.CoverArt
 import com.tmplayer.ui.components.ScrollToTop
 import com.tmplayer.ui.components.TileBadgeInset
+import com.tmplayer.ui.components.detailTrailing
 import com.tmplayer.ui.components.rememberCover
 import com.tmplayer.ui.icons.TmIcons
 import com.tmplayer.ui.online.TrailerIcon
 import com.tmplayer.ui.theme.Focus
 import com.tmplayer.ui.theme.Scrims
-import com.tmplayer.ui.theme.rememberReducedMotion
+import com.tmplayer.ui.theme.rememberMotionAllowed
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -1123,7 +1123,9 @@ fun SeriesPanel(
     val target = next ?: series.episodes.first()
     val art = next?.item ?: target.item
     val (cover, source) = rememberSeriesArt(art, series.title, meta?.backdropUrl)
-    val reduced = rememberReducedMotion()
+    val allowParallax = androidx.compose.runtime.rememberUpdatedState(
+        rememberMotionAllowed() && !tv && !com.tmplayer.ui.theme.LocalFocusStyle.current.tv && !com.tmplayer.ui.theme.Motion.television,
+    )
     val pad = contentPadding.horizontalOnly()
 
     // An anime season runs to hundreds of episodes, and scrolling to the 850th is no way to find
@@ -1636,11 +1638,14 @@ fun SeriesPanel(
                                     .align(Alignment.TopEnd)
                                     .fillMaxWidth(if (wide) BACKDROP_SHARE else 1f)
                                     .fillMaxHeight(),
-                                // Half the list's speed while the hero is on screen; none with animations off.
+                                // Motion.Parallax of the list's speed while the hero is on screen; none with motion off.
                                 // The picture alone moves, so its fade stays on the frame.
-                                // The strip it leaves above stays off screen: the frame scrolls up at 1x, the strip grows at 0.5x.
                                 art = Modifier.graphicsLayer {
-                                    if (!reduced && list.firstVisibleItemIndex == 0) translationY = list.firstVisibleItemScrollOffset * PARALLAX
+                                    translationY = if (list.firstVisibleItemIndex == 0) {
+                                        detailParallaxY(list.firstVisibleItemScrollOffset, allowParallax.value)
+                                    } else {
+                                        0f
+                                    }
                                 },
                             )
                         }
@@ -1651,7 +1656,8 @@ fun SeriesPanel(
                                 .padding(pad)
                                 .padding(top = heroHeight * 0.35f, bottom = if (wide) 8.dp else 0.dp)
                                 // A large window's words stop at a reading measure past the poster.
-                                .then(if (large) Modifier.widthIn(max = LARGE_HERO_TEXT) else Modifier),
+                                .then(if (large) Modifier.widthIn(max = LARGE_HERO_TEXT) else Modifier)
+                                .detailTrailing(),
                             horizontalArrangement = Arrangement.spacedBy(if (tv || large) 24.dp else 16.dp),
                             verticalAlignment = Alignment.Bottom,
                         ) {
@@ -1666,16 +1672,27 @@ fun SeriesPanel(
                         }
                         Box(Modifier.align(Alignment.TopEnd)) { trailing() }
                     }
-                    if (!wide) {
-                        Column(Modifier.padding(pad), verticalArrangement = Arrangement.spacedBy(12.dp)) { facts() }
+                    Column(
+                        Modifier.detailTrailing(),
+                        verticalArrangement = Arrangement.spacedBy(if (large) 24.dp else 16.dp),
+                    ) {
+                        if (!wide) {
+                            Column(Modifier.padding(pad), verticalArrangement = Arrangement.spacedBy(12.dp)) { facts() }
+                        }
+                        actions()
+                        if (!wide) Box(Modifier.padding(pad)) { overview() }
                     }
-                    actions()
-                    if (!wide) Box(Modifier.padding(pad)) { overview() }
                     Spacer(Modifier.height(4.dp))
                 }
             }
             item(key = "seasons") {
-                Column(Modifier.fillMaxWidth().padding(pad), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Column(
+                    Modifier
+                        .fillMaxWidth()
+                        .padding(pad)
+                        .detailTrailing(),
+                    verticalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
                     seasonPicker(stops, shown.number, guide != null) { season = it }
                     if (guide != null && shown.episodes.isEmpty()) {
                         val stop = stops.firstOrNull { it.number == shown.number }
@@ -1727,9 +1744,16 @@ fun SeriesPanel(
             }
             FastScroller(list, label = { key -> episodeLabels[key] })
         }
-        onBack?.let { back ->
-            PageBackBand(list, meta?.title?.takeIf { it.isNotBlank() } ?: series.title, back, barInsets, Modifier.align(Alignment.TopStart))
-        }
+        SeriesTopChrome(
+            list = list,
+            heroHeight = heroHeight,
+            title = meta?.title?.takeIf { it.isNotBlank() } ?: series.title,
+            tv = tv,
+            firstPaint = firstPaint,
+            onBack = onBack,
+            insets = barInsets,
+            modifier = Modifier.align(Alignment.TopCenter),
+        )
     }
     GapPromptHost(gapPrompt, series.title, onFindElsewhere)
     if (showActions != null && marking.value) {
@@ -1872,46 +1896,72 @@ private fun rememberSeasonButtons(
 }
 
 /**
- * The page's back button, in a band across the top that fills with the page's colour over the
- * first [BAND_FILL] of scrolling and then names the show. At the top of the page only the round
- * button shows, over the backdrop; scrolled, the hero, Play and the episodes pass under a solid
- * band instead of under the button, and the status bar keeps a quiet field behind its icons.
+ * Floating Back over the show's backdrop at rest, and [com.tmplayer.ui.components.CollapsingTopBar]
+ * naming the show once the hero art has scrolled past; hidden on a television.
  */
 @Composable
-private fun PageBackBand(list: LazyListState, title: String, onBack: () -> Unit, insets: WindowInsets, modifier: Modifier) {
+private fun SeriesTopChrome(
+    list: LazyListState,
+    heroHeight: Dp,
+    title: String,
+    tv: Boolean,
+    firstPaint: Boolean,
+    onBack: (() -> Unit)?,
+    insets: WindowInsets,
+    modifier: Modifier,
+) {
+    val reallyTv = tv || com.tmplayer.ui.theme.LocalFocusStyle.current.tv || com.tmplayer.ui.theme.Motion.television
+    com.tmplayer.ui.components.BindSlideUpAtTop {
+        list.firstVisibleItemIndex == 0 && list.firstVisibleItemScrollOffset == 0
+    }
+    if (reallyTv && onBack == null) return
     val s = LocalStrings.current
     val density = androidx.compose.ui.platform.LocalDensity.current
-    val fillPx = with(density) { BAND_FILL.toPx() }
-    val field = Tone.background
-    val fill by remember(list, fillPx) {
+    val topInsetPx = insets.getTop(density)
+    val barPx = with(density) { com.tmplayer.ui.components.FloatingChrome.Bar.roundToPx() }
+    val thresholdPx = (with(density) { heroHeight.roundToPx() } - topInsetPx - barPx).coerceAtLeast(1)
+    val barVisible by remember(list, thresholdPx, reallyTv, firstPaint) {
         derivedStateOf {
-            if (list.firstVisibleItemIndex > 0) 1f else (list.firstVisibleItemScrollOffset / fillPx).coerceIn(0f, 1f)
+            !reallyTv && firstPaint &&
+                (list.firstVisibleItemIndex > 0 || list.firstVisibleItemScrollOffset >= thresholdPx)
         }
     }
-    Row(
-        modifier
-            .fillMaxWidth()
-            .drawBehind { drawRect(field.copy(alpha = fill)) }
-            .windowInsetsPadding(insets)
-            .padding(12.dp),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(12.dp),
-    ) {
-        PageDiscButton(TmIcons.ArrowBack, s.seriesBack, onBack)
-        Text(
-            title,
-            style = MaterialTheme.typography.titleMedium,
-            fontWeight = FontWeight.SemiBold,
-            color = Tone.text,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
-            modifier = Modifier.weight(1f).graphicsLayer { alpha = fill },
-        )
+    Box(modifier.fillMaxWidth()) {
+        if (!reallyTv && com.tmplayer.ui.components.usesFloatingChrome()) {
+            DetailClockFade(
+                visible = !barVisible,
+                topInset = with(density) { topInsetPx.toDp() },
+                modifier = Modifier.align(Alignment.TopCenter),
+            )
+        }
+        if (!reallyTv) {
+            com.tmplayer.ui.components.CollapsingTopBar(
+                title = title,
+                visible = barVisible,
+                insets = insets,
+                startClearance = if (onBack != null) {
+                    com.tmplayer.ui.components.CollapsingTopBarDefaults.StartClearance
+                } else {
+                    com.tmplayer.ui.components.FloatingChrome.Inset
+                },
+                endClearance = com.tmplayer.ui.components.FloatingChrome.Inset + com.tmplayer.ui.components.LocalWindowControlsInset.current,
+                modifier = Modifier.align(Alignment.TopCenter),
+            )
+        }
+        onBack?.let { back ->
+            PageDiscButton(
+                TmIcons.ArrowBack,
+                s.seriesBack,
+                back,
+                Modifier
+                    .align(Alignment.TopStart)
+                    .windowInsetsPadding(insets)
+                    .padding(start = com.tmplayer.ui.components.FloatingChrome.Inset, top = 10.dp),
+                prominent = true,
+            )
+        }
     }
 }
-
-/** How far the page scrolls before the back band is solid. */
-private val BAND_FILL = 72.dp
 
 /**
  * A long season's episodes in ranges of [EPISODE_RANGE], "1-100", "101-200", drawn like the

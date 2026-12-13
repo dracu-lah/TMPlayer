@@ -15,6 +15,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.Stable
 import androidx.compose.runtime.State
@@ -139,6 +140,23 @@ val LocalSlideUpScope = compositionLocalOf<SlideUpScope?> { null }
 fun Modifier.slideUpTrailing(): Modifier {
     val scope = LocalSlideUpScope.current ?: return this
     return with(scope) { this@slideUpTrailing.slideUpTrailing() }
+}
+
+/**
+ * Binds an inner detail or show page's scroll-at-top predicate to an enclosing [SlideUpPage], so
+ * touching a sticky overlay (such as [CollapsingTopBar]) mid-list never pulls the sheet down.
+ */
+@Composable
+internal fun BindSlideUpAtTop(atTop: () -> Boolean) {
+    val scope = LocalSlideUpScope.current as? SlideUpScopeImpl ?: return
+    val current by rememberUpdatedState(atTop)
+    DisposableEffect(scope) {
+        val check: () -> Boolean = { current() }
+        scope.innerAtTop = check
+        onDispose {
+            if (scope.innerAtTop === check) scope.innerAtTop = null
+        }
+    }
 }
 
 /**
@@ -478,9 +496,13 @@ fun SlideUpPage(
     // gesture began at the top of the inner list with no prior inner scroll consumption.
     val velocityTracker = remember { VelocityTracker() }
     val dragGate = remember(state) { SlideUpDragGate() }
+    val slideScope = remember(state) { SlideUpScopeImpl(state) }
+
+    fun isCurrentlyAtTop(): Boolean =
+        latestAtTop() && (slideScope.innerAtTop?.invoke() != false)
 
     fun canPullSheetDown(): Boolean =
-        state.dragOffsetPx > 0f || (dragGate.startedAtTop && !dragGate.innerScrolled && latestAtTop())
+        state.dragOffsetPx > 0f || (dragGate.startedAtTop && !dragGate.innerScrolled && isCurrentlyAtTop())
 
     fun resolveVerticalVelocity(reportedVelocityY: Float): Float {
         val tracked = velocityTracker.calculateVelocity().y
@@ -535,8 +557,6 @@ fun SlideUpPage(
         }
     }
 
-    val slideScope = remember(state) { SlideUpScopeImpl(state) }
-
     Box(
         modifier
             .fillMaxSize()
@@ -550,7 +570,7 @@ fun SlideUpPage(
                         if (activeId == null) {
                             val firstPressed = event.changes.firstOrNull { it.pressed } ?: continue
                             dragGate.activePointerId = firstPressed.id
-                            dragGate.startedAtTop = latestAtTop() || state.dragOffsetPx > 0f
+                            dragGate.startedAtTop = isCurrentlyAtTop() || state.dragOffsetPx > 0f
                             dragGate.innerScrolled = false
                             velocityTracker.resetTracking()
                             velocityTracker.addPointerInputChange(firstPressed)
@@ -653,6 +673,7 @@ private class SlideUpDragGate {
 private class SlideUpScopeImpl(
     private val state: SlideUpPageState,
 ) : SlideUpScope {
+    var innerAtTop: (() -> Boolean)? = null
     override val progress: () -> Float = { state.openProgress }
     override val trailingProgress: () -> Float = { state.trailingProgress }
     override val dragFraction: () -> Float = { state.dragFraction }
