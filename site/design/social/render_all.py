@@ -20,7 +20,7 @@ r(d5,"slide-1","How<br><span>it works.</span>","Three steps, from sign in to pla
 r(d5,"slide-2","Sign in with your<br><span>Telegram account.</span>","<b>Step 1.</b> Scan a QR code from your phone, or use your phone number.","s1.png",art_top=500,art_size=820,h1_size=76,sub_top=370,counter="2/4")
 r(d5,"slide-3","Pick<br><span>a chat.</span>","<b>Step 2.</b> Open a chat or channel with videos in it. TMPlayer lists them for you.","s2.png",art_top=500,art_size=820,sub_top=400,counter="3/4")
 r(d5,"slide-4","Press play,<br><span>on any screen.</span>","<b>Step 3.</b> TV, phone, computer or web. The video starts while it is still arriving.","s3.png",art_top=500,art_size=820,sub_top=400,counter="4/4")
-r("post-06-open-source","post","Free. Open source.<br><span>Private.</span>","GPL-3.0 licence<br>No account with us<br>No ads of our own<br>13 languages<br>282 stars on GitHub","illustration.png",art_top=560,art_size=780,sub_size=34)
+r("post-06-open-source","post","Free. Open source.<br><span>Private.</span>","GPL-3.0 licence<br>No account with us<br>No ads of our own<br>22 languages<br>289 stars on GitHub","illustration.png",art_top=560,art_size=780,sub_size=34)
 for out,top,size,art,a in R:
     if top is None: continue
     left=(1080-size)//2
