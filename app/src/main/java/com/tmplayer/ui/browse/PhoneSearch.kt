@@ -322,7 +322,7 @@ internal fun PhoneSearchScreen(
                     contentPadding = PaddingValues(horizontal = 16.dp + gutter),
                 )
             }
-            if (query.isNotBlank() && (state.groups.isNotEmpty() || !state.filters.isDefault || state.sort != SearchSort.BestMatch)) {
+            if (state.chatsFirst || (query.isNotBlank() && (state.groups.isNotEmpty() || !state.filters.isDefault || state.sort != SearchSort.BestMatch))) {
                 SearchFilterChips(
                     filters = state.filters,
                     sort = state.sort,
@@ -330,6 +330,7 @@ internal fun PhoneSearchScreen(
                     onSort = onSort,
                     modifier = Modifier.padding(top = 6.dp),
                     contentPadding = PaddingValues(horizontal = 16.dp + gutter),
+                    chatsFirst = state.chatsFirst,
                 )
             }
 
@@ -591,32 +592,44 @@ private fun androidx.compose.foundation.lazy.LazyListScope.results(
     linkOnly: Boolean = false,
 ) {
     // Results first (SRCH): the best match over everything, then the chats, topics and titles,
-    // then the rest of the videos, which page on at the foot of the list.
+    // then the rest of the videos, which page on at the foot of the list. Opened from the Chats
+    // page ([GlobalSearchState.chatsFirst]), the Chats group leads instead.
     val sections = resultSections(state)
-    sections.best?.let { best ->
-        item(key = "best-h") { ResultGroupHeader(LocalStrings.current.searchSortBest) }
-        item(key = "best-${best.key}") { ResultCardRow(best, briefs, progress, onOpenGroup, onPlayCopy, animate = false) }
-    }
-    if (chatMatches.isNotEmpty()) {
-        item(key = "chats-h") { Heading(LocalStrings.current.searchChatsHeading) }
-        val shown = if (allChats) chatMatches else chatMatches.take(GlobalSearch.CHAT_PREVIEW)
-        items(shown, key = { "chat-${it.id}" }) { chat ->
-            Row(
-                Modifier.fillMaxWidth().clickable { onOpenChat(chat) }.padding(horizontal = 16.dp, vertical = 8.dp),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(14.dp),
-            ) {
-                ChatAvatar(ChatBrief.of(chat), 40.dp)
-                Text(chat.title, style = MaterialTheme.typography.bodyLarge, color = Tone.text, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
-            }
+    fun bestGroup() {
+        sections.best?.let { best ->
+            item(key = "best-h") { ResultGroupHeader(LocalStrings.current.searchSortBest) }
+            item(key = "best-${best.key}") { ResultCardRow(best, briefs, progress, onOpenGroup, onPlayCopy, animate = false) }
         }
-        if (!allChats && chatMatches.size > GlobalSearch.CHAT_PREVIEW) {
-            item(key = "chats-all") {
-                TextButton(onClick = onShowAllChats, modifier = Modifier.padding(start = 8.dp)) {
-                    Text(LocalStrings.current.searchShowAllChats(chatMatches.size))
+    }
+    fun chatsGroup() {
+        if (chatMatches.isNotEmpty()) {
+            item(key = "chats-h") { Heading(LocalStrings.current.searchChatsHeading) }
+            val shown = if (allChats || state.chatsFirst) chatMatches else chatMatches.take(GlobalSearch.CHAT_PREVIEW)
+            items(shown, key = { "chat-${it.id}" }) { chat ->
+                Row(
+                    Modifier.fillMaxWidth().clickable { onOpenChat(chat) }.padding(horizontal = 16.dp, vertical = 8.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(14.dp),
+                ) {
+                    ChatAvatar(ChatBrief.of(chat), 40.dp)
+                    Text(chat.title, style = MaterialTheme.typography.bodyLarge, color = Tone.text, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
+                }
+            }
+            if (!allChats && !state.chatsFirst && chatMatches.size > GlobalSearch.CHAT_PREVIEW) {
+                item(key = "chats-all") {
+                    TextButton(onClick = onShowAllChats, modifier = Modifier.padding(start = 8.dp)) {
+                        Text(LocalStrings.current.searchShowAllChats(chatMatches.size))
+                    }
                 }
             }
         }
+    }
+    if (state.chatsFirst) {
+        chatsGroup()
+        bestGroup()
+    } else {
+        bestGroup()
+        chatsGroup()
     }
     topicResults(state, allTopics, onShowAllTopics, briefs, onOpenTopic, onRetryTopics)
     titleResults(state, briefs, onOpenGroup, onWhereToWatch, onRetryTitles)

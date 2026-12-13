@@ -37,6 +37,8 @@ import java.io.File
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.swipeDown
 import androidx.compose.ui.test.swipeUp
@@ -65,6 +67,7 @@ class TouchChromeRenderTest {
     @After
     fun tearDown() {
         FormFactor.override(false)
+        com.tmplayer.ui.theme.Motion.reduced = false
     }
 
     private val nav = TouchNav(
@@ -293,4 +296,192 @@ class TouchChromeRenderTest {
     @Test
     @Config(sdk = [35], qualifiers = "w360dp-h800dp-xhdpi")
     fun `over three buttons the bar and the page's room sit 48 dp up`() = clearsTheNavigationBar(48)
+
+    private fun openChatsBrowse(
+        chatFilter: ChatFilter = ChatFilter.All,
+        fontScale: Float = 1f,
+        direction: androidx.compose.ui.unit.LayoutDirection = androidx.compose.ui.unit.LayoutDirection.Ltr,
+    ): GlobalSearchViewModel {
+        FormFactor.override(false)
+        com.tmplayer.ui.theme.Motion.reduced = true
+        val chats = listOf(
+            com.tmplayer.data.ChatSummary(1, "Harbour Fans", null, 0, com.tmplayer.data.ChatKind.Group),
+            com.tmplayer.data.ChatSummary(2, "Harbour Channel", null, 0, com.tmplayer.data.ChatKind.Channel),
+        )
+        val known = listOf(
+            com.tmplayer.data.MediaItem(
+                chatId = 2,
+                messageId = 10,
+                fileId = 10,
+                title = "Harbour.2020.1080p.mkv",
+                sizeBytes = 900_000_000,
+                durationSec = 5_400,
+                mimeType = "video/mp4",
+                thumbnailFileId = 0,
+                miniThumbnail = null,
+                date = 990,
+                fileName = "Harbour.2020.1080p.mkv",
+            ),
+            com.tmplayer.data.MediaItem(
+                chatId = 2,
+                messageId = 11,
+                fileId = 11,
+                title = "Night.Harbour.2021.1080p.mkv",
+                sizeBytes = 900_000_000,
+                durationSec = 5_400,
+                mimeType = "video/mp4",
+                thumbnailFileId = 0,
+                miniThumbnail = null,
+                date = 980,
+                fileName = "Night.Harbour.2021.1080p.mkv",
+            ),
+        )
+        val search = GlobalSearchViewModel(
+            source = { _, cursor, _ -> com.tmplayer.data.AllChatsPage(emptyList(), cursor.copy(videoDone = true, documentDone = true)) },
+            known = { known },
+            settleMs = 0,
+        )
+        rule.setContent {
+            TMPlayerTheme {
+                val base = androidx.compose.ui.platform.LocalDensity.current
+                CompositionLocalProvider(
+                    androidx.compose.ui.platform.LocalDensity provides androidx.compose.ui.unit.Density(base.density, fontScale),
+                    androidx.compose.ui.platform.LocalLayoutDirection provides direction,
+                ) {
+                    PhoneBrowse(
+                        tab = BrowseSection.of(BrowseTab.Chats),
+                        account = null,
+                        pane = { rows()() },
+                        countOf = { chats.size },
+                        actions = null,
+                        sections = browseSections(),
+                        chatFilter = chatFilter,
+                        favourites = emptySet(),
+                        downloadCount = 0,
+                        updateVersion = null,
+                        onPickTab = {},
+                        onHistory = {},
+                        onOpenDownloads = {},
+                        onOpenSettings = {},
+                        onUpdate = {},
+                        search = search,
+                        chats = chats,
+                        continueWatching = emptyList(),
+                        watchLater = emptyList(),
+                        homeArt = emptyMap(),
+                        watch = SeriesWatch(point = { null }, finished = { false }),
+                        onOpenChat = {},
+                        onOpenMedia = { _, _ -> },
+                        onPlayMedia = { _, _ -> },
+                        onResume = {},
+                        onMessage = {},
+                    )
+                }
+            }
+        }
+        rule.waitForIdle()
+        return search
+    }
+
+    private fun assertTopBarChatsSearchAndOpen(
+        search: GlobalSearchViewModel,
+        rtl: Boolean = false,
+        expectChooseChats: Boolean = true,
+    ) {
+        val density = rule.activity.resources.displayMetrics.density
+        val topSearch = rule.onNodeWithTag(CHATS_SEARCH_TAG)
+        topSearch.assertIsDisplayed()
+        val node = topSearch.fetchSemanticsNode()
+        assertEquals(
+            listOf(com.tmplayer.i18n.L.commonSearch),
+            node.config[androidx.compose.ui.semantics.SemanticsProperties.ContentDescription],
+        )
+        val bounds = node.boundsInRoot
+        assertTrue("top bar search is in the top bar: $bounds", bounds.bottom <= 120f * density)
+        assertTrue("at least 48 dp wide: ${bounds.width / density}", bounds.width >= 48f * density - 1f)
+        assertTrue("at least 48 dp tall: ${bounds.height / density}", bounds.height >= 48f * density - 1f)
+        if (expectChooseChats) {
+            val choose = rule.onNode(androidx.compose.ui.test.hasContentDescription(com.tmplayer.i18n.L.pickerChooseChats)).fetchSemanticsNode().boundsInRoot
+            if (rtl) {
+                assertTrue("RTL places search before Choose chats (to its right): $bounds vs $choose", bounds.left >= choose.right - 1f)
+            } else {
+                assertTrue("LTR places search before Choose chats (to its left): $bounds vs $choose", bounds.right <= choose.left + 1f)
+            }
+        } else {
+            assertEquals(0, rule.onAllNodes(androidx.compose.ui.test.hasContentDescription(com.tmplayer.i18n.L.pickerChooseChats)).fetchSemanticsNodes().size)
+        }
+    }
+
+    @Test
+    @Config(sdk = [35], qualifiers = "w411dp-h891dp-port-night-xhdpi")
+    fun `Chats top bar in portrait has a 48 dp search action before Choose chats that opens search scoped to chats`() {
+        val search = openChatsBrowse()
+        assertTopBarChatsSearchAndOpen(search)
+        rule.onNodeWithTag(CHATS_SEARCH_TAG).performClick()
+        rule.waitForIdle()
+        assertTrue("search opened scoped to chats", search.state.value.chatsFirst)
+        val filterChip = rule.onNodeWithTag("search-filter-chats")
+        filterChip.assertIsDisplayed()
+        assertEquals(true, filterChip.fetchSemanticsNode().config[androidx.compose.ui.semantics.SemanticsProperties.Selected])
+    }
+
+    @Test
+    @Config(sdk = [35], qualifiers = "w891dp-h411dp-land-night-xhdpi")
+    fun `Chats top bar in landscape has a 48 dp search action and places Chats group above Best match`() {
+        val search = openChatsBrowse(chatFilter = ChatFilter.Channels)
+        assertTopBarChatsSearchAndOpen(search)
+        rule.onNodeWithTag(CHATS_SEARCH_TAG).performClick()
+        rule.waitForIdle()
+        assertTrue(search.state.value.chatsFirst)
+        assertEquals(com.tmplayer.data.SearchChatType.Channels, search.state.value.filters.chatType)
+        // Type a word matching both a chat and a best-match video: Chats group comes first.
+        rule.onNode(androidx.compose.ui.test.hasSetTextAction()).performTextInput("harbour")
+        rule.waitUntil(3_000) {
+            rule.onAllNodes(androidx.compose.ui.test.hasText("Harbour Fans")).fetchSemanticsNodes().isNotEmpty() &&
+                rule.onAllNodes(androidx.compose.ui.test.hasText(com.tmplayer.i18n.L.searchSortBest)).fetchSemanticsNodes().isNotEmpty()
+        }
+        val chatTop = rule.onNode(androidx.compose.ui.test.hasText("Harbour Fans")).fetchSemanticsNode().boundsInRoot.top
+        val bestTop = rule.onAllNodes(androidx.compose.ui.test.hasText(com.tmplayer.i18n.L.searchSortBest))
+            .fetchSemanticsNodes()
+            .minOf { it.boundsInRoot.top }
+        assertTrue("Chats group leads Best match ($chatTop < $bestTop)", chatTop < bestTop)
+    }
+
+    @Test
+    @Config(sdk = [35], qualifiers = "w360dp-h800dp-port-night-xhdpi")
+    fun `Chats top bar keeps search in demo mode, mirrors in RTL, and folds Choose chats at large font before truncating title`() {
+        try {
+            kotlinx.coroutines.runBlocking { com.tmplayer.data.DataSandbox.fill(rule.activity) }
+            val demoSearch = openChatsBrowse()
+            assertTopBarChatsSearchAndOpen(demoSearch, expectChooseChats = false)
+            rule.onNodeWithTag(CHATS_SEARCH_TAG).performClick()
+            rule.waitForIdle()
+            assertTrue(demoSearch.state.value.chatsFirst)
+        } finally {
+            com.tmplayer.data.DataSandbox.clear()
+        }
+    }
+
+    @Test
+    @Config(sdk = [35], qualifiers = "ar-ldrtl-w360dp-h800dp-port-night-xhdpi")
+    fun `Chats top bar mirrors search and Choose chats in RTL and folds label at large font`() {
+        val search = openChatsBrowse(
+            fontScale = 1.4f,
+            direction = androidx.compose.ui.unit.LayoutDirection.Rtl,
+        )
+        assertTopBarChatsSearchAndOpen(search, rtl = true)
+        val titleNode = rule.onAllNodes(androidx.compose.ui.test.hasText(com.tmplayer.i18n.L.browseTabChats), useUnmergedTree = true)
+            .fetchSemanticsNodes()
+            .minBy { it.boundsInRoot.top }
+        val layouts = ArrayList<androidx.compose.ui.text.TextLayoutResult>()
+        val _ = titleNode.config[androidx.compose.ui.semantics.SemanticsActions.GetTextLayoutResult].action?.invoke(layouts)
+        val layout = layouts.single()
+        assertFalse("Chats title is not ellipsized at large font", layout.isLineEllipsized(0))
+        assertEquals(com.tmplayer.i18n.L.browseTabChats.length, layout.getLineEnd(0, visibleEnd = true))
+        assertEquals(
+            "Choose chats folded to icon-only at large font",
+            0,
+            rule.onAllNodes(androidx.compose.ui.test.hasText(com.tmplayer.i18n.L.pickerChooseChats), useUnmergedTree = true).fetchSemanticsNodes().size,
+        )
+    }
 }

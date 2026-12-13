@@ -28,6 +28,7 @@ import com.tmplayer.data.PageQueries
 import com.tmplayer.data.QueryCache
 import com.tmplayer.data.QueryKey
 import com.tmplayer.data.ResultGroup
+import com.tmplayer.data.SearchChatType
 import com.tmplayer.data.SearchFilters
 import com.tmplayer.data.SearchIdentity
 import com.tmplayer.data.SearchQuery
@@ -295,6 +296,12 @@ data class GlobalSearchState(
      * watching, downloads) that Telegram has not listed yet, by video id.
      */
     val fromRecent: Set<String> = emptySet(),
+    /**
+     * Opened from the Chats page (T2.4): the Chats group leads the results (over Best match) and
+     * the chat-type filter chip stands lit. Cleared when global search opens from elsewhere or
+     * Clear filters is pressed.
+     */
+    val chatsFirst: Boolean = false,
 ) {
     /**
      * "Nothing found" may be said: the list is empty and every chat was read. Never while a chat
@@ -861,10 +868,26 @@ class GlobalSearchViewModel(
     fun restoreFilters(filters: SearchFilters) = applyFilters(filters)
 
     private fun applyFilters(filters: SearchFilters) {
-        val before = _state.value.filters
-        if (filters == before) return
-        _state.update { it.copy(filters = filters) }
-        if (filters.serverSide != before.serverSide && !_state.value.query.isEmpty) start(_state.value.query.text, settle = 0, force = true)
+        val before = _state.value
+        val nextChatsFirst = if (filters.isDefault) false else before.chatsFirst
+        if (filters == before.filters && nextChatsFirst == before.chatsFirst) return
+        _state.update { it.copy(filters = filters, chatsFirst = nextChatsFirst) }
+        if (filters.serverSide != before.filters.serverSide && !_state.value.query.isEmpty) start(_state.value.query.text, settle = 0, force = true)
+    }
+
+    /**
+     * Scopes the search to chats ([chatsFirst] = true, with [chatType] when the Chats page was
+     * already narrowed to Channels, Groups or People), or clears that scope ([chatsFirst] = false)
+     * when global search opens from the bar or filters are cleared.
+     */
+    fun setChatsFirst(chatsFirst: Boolean, chatType: SearchChatType? = null) {
+        val before = _state.value
+        val nextFilters = if (chatType != null) before.filters.copy(chatType = chatType) else before.filters
+        if (before.chatsFirst == chatsFirst && nextFilters == before.filters) return
+        _state.update { it.copy(chatsFirst = chatsFirst, filters = nextFilters) }
+        if (nextFilters.serverSide != before.filters.serverSide && !_state.value.query.isEmpty) {
+            start(_state.value.query.text, settle = 0, force = true)
+        }
     }
 
     fun setSort(sort: SearchSort) {
@@ -1128,6 +1151,7 @@ class GlobalSearchViewModel(
                 topics = now.topics, topicsSearching = now.topicsSearching, topicsError = now.topicsError, topicsPartial = now.topicsPartial,
                 addedOnly = addedOnlyNow(),
                 allChatsOn = allChatsNow(),
+                chatsFirst = now.chatsFirst,
             )
             return
         }
@@ -1155,6 +1179,7 @@ class GlobalSearchViewModel(
             // Kept until the new words' own suggestions replace them, so the row never blinks out between letters.
             suggestions = now.suggestions,
             watching = now.watching,
+            chatsFirst = now.chatsFirst,
         )
         val key = keyOf(query, now.filters)
         val kept = cache?.peek<Answer>(key, PageQueries.SEARCH_STALE_MS)

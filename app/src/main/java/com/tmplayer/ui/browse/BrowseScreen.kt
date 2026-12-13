@@ -1123,6 +1123,7 @@ internal fun BrowseScreen(
                 }
             },
             sections = sections,
+            chatFilter = chatFilter,
             favourites = favorites,
             downloadCount = downloadCount,
             updateVersion = updateVersion,
