@@ -112,7 +112,8 @@
       jumps beside it with the padding that sizes their ring, the gap between a jump and play, the
       episode steps outside the jumps, and the row's round buttons. Measured on the reference, held
       sideways (values-land): play is 22 per cent of the screen's short side, a jump 16 (play 1.4
-      times a jump), the gap 15, the ring half a jump. An upright phone has the steps beside them
+      times a jump), the ring half a jump. One gap (player_center_gap) stands between every two discs
+      of the cluster: PlayerControls.sizeTransport gives the steps the same one. An upright phone has the steps beside them
       in its width, so these are smaller and closer; a tablet (values-sw600dp) and a television
       (values-land-television) have their own.
     -->

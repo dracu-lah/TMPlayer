@@ -188,6 +188,11 @@ class PlayerGlassTest {
         assertEquals(res.getDimensionPixelSize(R.dimen.player_center_gap), (play.layoutParams as ViewGroup.MarginLayoutParams).marginStart)
         // The sideways set, not the upright one: play 90dp at xhdpi.
         assertEquals(180, side)
+        // One gap along the cluster: a step's disc as far from its jump as the jump from play.
+        val column = res.getDimensionPixelSize(R.dimen.player_step_column)
+        val step = res.getDimensionPixelSize(R.dimen.player_step_size)
+        val stepToJump = (column - step) / 2 + (jump.layoutParams as ViewGroup.MarginLayoutParams).marginStart
+        assertEquals(res.getDimensionPixelSize(R.dimen.player_center_gap), stepToJump)
     }
 
     /** Draws the foot cluster with the bar's dot at [position] of a 1000 ms video. */

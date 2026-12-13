@@ -212,7 +212,6 @@ object Backups {
         "rewind_on_resume_ms" to Kind.LONG,
         "mobile_data" to Kind.TEXT,
         "save_mobile_data" to Kind.BOOL,
-        "screen_orientation" to Kind.TEXT,
         "show_remaining_time" to Kind.BOOL,
         "skip_silence" to Kind.BOOL,
         "sponsor_reminders" to Kind.BOOL,

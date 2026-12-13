@@ -238,8 +238,8 @@
       with the play disc.
 
       Every button here is a round piece of glass (bg_glass_disc, design/player-glass): play about
-      1.4 times the jumps, which stand a jump's width or so either side of it as in the reference
-      (player_center_gap), and the episode steps a little smaller outside them. The sizes are per
+      1.4 times the jumps, and the episode steps a little smaller outside them, one gap
+      (player_center_gap) between every two discs: sizeTransport sets the steps' from it. The sizes are per
       form factor in dimens_player.xml.
     -->
     <LinearLayout

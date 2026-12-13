@@ -1,8 +1,6 @@
 package com.tmplayer
 
 import android.app.Application
-import androidx.annotation.OptIn
-import androidx.media3.common.util.UnstableApi
 import com.tmplayer.data.AndroidLogSink
 import com.tmplayer.data.AndroidStorage
 import com.tmplayer.data.AppLockSession
@@ -32,7 +30,6 @@ import com.tmplayer.online.MetadataCache
 import com.tmplayer.online.MetadataStore
 import com.tmplayer.online.OnlineMetadata
 import com.tmplayer.platform.Logger
-import com.tmplayer.player.PlayerActivity
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.first
@@ -43,8 +40,6 @@ import com.tmplayer.online.SubtitleCache
 
 class App : Application() {
 
-    // The player activity is Media3 unstable API; priming its orientation is only a static call.
-    @OptIn(UnstableApi::class)
     override fun onCreate() {
         super.onCreate()
         // The layout switch's own process only reopens the app (HX78): nothing to start there.
@@ -352,14 +347,6 @@ class App : Application() {
         Td.start(this)
         // Which pictures this device plays smoothly (HX2): the copy chooser and the player ask it.
         com.tmplayer.player.DeviceDecode.start(this)
-        // Which way up the player opens, fetched now so it is in hand before anybody reaches a
-        // video. The player has to set its orientation before it lays anything out, which leaves
-        // no room for a disk read there. Anyone quick enough to beat this gets the default.
-        backgroundScope.launch {
-            val _ = runCatching {
-                PlayerActivity.primeOrientation(SettingsStore(this@App).screenOrientationNow())
-            }
-        }
         // Settings, Playback, Advanced, frame-rate matching: followed for the life of the process, so
         // the player (which cannot wait for a disk read) and a backup restore both see the setting.
         backgroundScope.launch {
