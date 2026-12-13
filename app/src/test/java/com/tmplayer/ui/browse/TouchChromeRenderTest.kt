@@ -36,11 +36,14 @@ import org.robolectric.annotation.GraphicsMode
 import java.io.File
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.onFirst
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.swipeDown
+import androidx.compose.ui.test.swipeLeft
+import androidx.compose.ui.test.swipeRight
 import androidx.compose.ui.test.swipeUp
 import android.view.View
 import android.view.ViewGroup
@@ -521,4 +524,148 @@ class TouchChromeRenderTest {
             rule.onAllNodes(androidx.compose.ui.test.hasText(com.tmplayer.i18n.L.pickerChooseChats), useUnmergedTree = true).fetchSemanticsNodes().size,
         )
     }
+
+    @Test
+    fun `home status ground stays off at rest over hero art and turns on halfway through the carousel`() {
+        assertTrue(homeStatusOverArt(pictureShown = true, firstVisibleIndex = 0, scrollOffsetPx = 0, carouselPx = 500))
+        assertTrue(homeStatusOverArt(pictureShown = true, firstVisibleIndex = 0, scrollOffsetPx = 249, carouselPx = 500))
+        assertFalse(homeStatusOverArt(pictureShown = true, firstVisibleIndex = 0, scrollOffsetPx = 250, carouselPx = 500))
+        assertFalse(homeStatusOverArt(pictureShown = true, firstVisibleIndex = 1, scrollOffsetPx = 0, carouselPx = 500))
+        assertFalse(homeStatusOverArt(pictureShown = false, firstVisibleIndex = 0, scrollOffsetPx = 0, carouselPx = 500))
+    }
+
+    private fun checkLandscapeHomeAccountClearsCards(rtl: Boolean) {
+        FormFactor.override(false)
+        com.tmplayer.ui.theme.Motion.reduced = true
+        val entries = (1L..10L).map { id ->
+            com.tmplayer.data.ShelfEntry.File(
+                com.tmplayer.data.MediaItem(
+                    chatId = 1,
+                    messageId = id,
+                    fileId = id.toInt(),
+                    title = "LandscapeCard$id 2024 1080p.mkv",
+                    sizeBytes = 900_000_000L,
+                    durationSec = 5_400,
+                    mimeType = "video/mp4",
+                    thumbnailFileId = 0,
+                    miniThumbnail = null,
+                    date = (2_000 - id).toInt(),
+                    fileName = "LandscapeCard$id 2024 1080p.mkv",
+                ),
+            )
+        }
+        val recentRow = com.tmplayer.data.HomeRow.Recent(entries = entries, loaded = true)
+        val extraChatRows = (1L..3L).map { chatId ->
+            com.tmplayer.data.HomeRow.Chat(chatId = chatId, title = "Chat $chatId", entries = entries, loaded = true)
+        }
+        val search = GlobalSearchViewModel(
+            source = { _, cursor, _ -> com.tmplayer.data.AllChatsPage(emptyList(), cursor.copy(videoDone = true, documentDone = true)) },
+            known = { emptyList() },
+            settleMs = 0,
+        )
+        val direction = if (rtl) androidx.compose.ui.unit.LayoutDirection.Rtl else androidx.compose.ui.unit.LayoutDirection.Ltr
+        rule.setContent {
+            TMPlayerTheme {
+                CompositionLocalProvider(androidx.compose.ui.platform.LocalLayoutDirection provides direction) {
+                    PhoneBrowse(
+                        tab = BrowseSection.of(BrowseTab.Home),
+                        account = com.tmplayer.data.Account(name = "Asha", username = "asha", miniThumbnail = null, photoFileId = 0),
+                        pane = {
+                            HomePane(
+                                rows = listOf(recentRow) + extraChatRows,
+                                watch = SeriesWatch(point = { null }, finished = { false }),
+                                art = emptyMap(),
+                                chatTitle = { "Film Club" },
+                                start = 16.dp,
+                                end = 16.dp,
+                                bottom = 16.dp,
+                                carouselOn = false,
+                                onRowShown = {},
+                                onArtWanted = {},
+                                onResume = {},
+                                onPlay = { _, _ -> },
+                                onHoldMedia = { _, _ -> },
+                                onSeeContinue = {},
+                                onOpenChat = {},
+                            )
+                        },
+                        countOf = { 0 },
+                        actions = null,
+                        sections = browseSections(),
+                        favourites = emptySet(),
+                        downloadCount = 0,
+                        updateVersion = null,
+                        onPickTab = {},
+                        onHistory = {},
+                        onOpenDownloads = {},
+                        onOpenSettings = {},
+                        onUpdate = {},
+                        search = search,
+                        chats = emptyList(),
+                        continueWatching = emptyList(),
+                        watchLater = emptyList(),
+                        homeArt = emptyMap(),
+                        watch = SeriesWatch(point = { null }, finished = { false }),
+                        onOpenChat = {},
+                        onOpenMedia = { _, _ -> },
+                        onPlayMedia = { _, _ -> },
+                        onResume = {},
+                        onMessage = {},
+                    )
+                }
+            }
+        }
+        rule.waitForIdle()
+
+        fun assertAccountIntersectsNoCard(step: String) {
+            val accountBounds = rule.onNodeWithTag(ACCOUNT_BUTTON_TAG).assertIsDisplayed().fetchSemanticsNode().boundsInRoot
+            val cards = (1..10).flatMap { n ->
+                rule.onAllNodes(androidx.compose.ui.test.hasText("LandscapeCard$n", substring = true))
+                    .fetchSemanticsNodes()
+            }
+            assertTrue("$step: visible cards present", cards.isNotEmpty())
+            for (card in cards) {
+                val b = card.boundsInRoot
+                if (b.width <= 0.5f || b.height <= 0.5f) continue
+                assertFalse(
+                    "$step: account picture ($accountBounds) must not intersect card ($b)",
+                    accountBounds.overlaps(b),
+                )
+            }
+        }
+
+        assertAccountIntersectsNoCard("at start (rtl=$rtl)")
+
+        // Scroll Home vertically so the first row's cards align directly across the floating account picture's Y band.
+        val firstRow = rule.onAllNodes(
+            androidx.compose.ui.test.hasScrollAction() and
+                androidx.compose.ui.test.hasAnyDescendant(androidx.compose.ui.test.hasText("LandscapeCard1", substring = true)),
+        ).onFirst()
+        firstRow.performTouchInput { swipeUp(startY = bottom - 10f, endY = top + 10f) }
+        rule.waitForIdle()
+        assertAccountIntersectsNoCard("scrolled vertically (rtl=$rtl)")
+
+        // Scroll the row horizontally to its last card and verify again.
+        val targetRow = rule.onAllNodes(
+            androidx.compose.ui.test.hasScrollAction() and
+                androidx.compose.ui.test.hasAnyDescendant(androidx.compose.ui.test.hasText("LandscapeCard", substring = true)),
+        ).onFirst()
+        repeat(3) {
+            targetRow.performTouchInput {
+                if (rtl) swipeRight() else swipeLeft()
+            }
+            rule.waitForIdle()
+            assertAccountIntersectsNoCard("scrolled horizontally $it (rtl=$rtl)")
+        }
+    }
+
+    @Test
+    @Config(sdk = [35], qualifiers = "w914dp-h411dp-land-night-xhdpi")
+    fun `at 914x411 landscape the floating account picture intersects no row card (T2_12)`() =
+        checkLandscapeHomeAccountClearsCards(rtl = false)
+
+    @Test
+    @Config(sdk = [35], qualifiers = "ar-ldrtl-w914dp-h411dp-land-night-xhdpi")
+    fun `at 914x411 landscape RTL the floating account picture at start intersects no row card (T2_12)`() =
+        checkLandscapeHomeAccountClearsCards(rtl = true)
 }
