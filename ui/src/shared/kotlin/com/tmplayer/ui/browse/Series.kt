@@ -49,7 +49,7 @@ import com.tmplayer.ui.icons.TmIcons
 import com.tmplayer.ui.online.TrailerIcon
 import com.tmplayer.ui.theme.Focus
 import com.tmplayer.ui.theme.Scrims
-import com.tmplayer.ui.theme.rememberReducedMotion
+import com.tmplayer.ui.theme.rememberMotionAllowed
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -1123,7 +1123,9 @@ fun SeriesPanel(
     val target = next ?: series.episodes.first()
     val art = next?.item ?: target.item
     val (cover, source) = rememberSeriesArt(art, series.title, meta?.backdropUrl)
-    val reduced = rememberReducedMotion()
+    val allowParallax = androidx.compose.runtime.rememberUpdatedState(
+        rememberMotionAllowed() && !tv && !com.tmplayer.ui.theme.LocalFocusStyle.current.tv && !com.tmplayer.ui.theme.Motion.television,
+    )
     val pad = contentPadding.horizontalOnly()
 
     // An anime season runs to hundreds of episodes, and scrolling to the 850th is no way to find
@@ -1636,11 +1638,14 @@ fun SeriesPanel(
                                     .align(Alignment.TopEnd)
                                     .fillMaxWidth(if (wide) BACKDROP_SHARE else 1f)
                                     .fillMaxHeight(),
-                                // Half the list's speed while the hero is on screen; none with animations off.
+                                // Motion.Parallax of the list's speed while the hero is on screen; none with motion off.
                                 // The picture alone moves, so its fade stays on the frame.
-                                // The strip it leaves above stays off screen: the frame scrolls up at 1x, the strip grows at 0.5x.
                                 art = Modifier.graphicsLayer {
-                                    if (!reduced && list.firstVisibleItemIndex == 0) translationY = list.firstVisibleItemScrollOffset * PARALLAX
+                                    translationY = if (list.firstVisibleItemIndex == 0) {
+                                        detailParallaxY(list.firstVisibleItemScrollOffset, allowParallax.value)
+                                    } else {
+                                        0f
+                                    }
                                 },
                             )
                         }

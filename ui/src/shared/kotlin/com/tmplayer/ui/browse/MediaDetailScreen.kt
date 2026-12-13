@@ -98,7 +98,7 @@ import com.tmplayer.ui.online.rememberTitleLogoReady
 import com.tmplayer.ui.online.rememberTrailerLauncher
 import com.tmplayer.ui.theme.Corner
 import com.tmplayer.ui.theme.Tone
-import com.tmplayer.ui.theme.rememberReducedMotion
+import com.tmplayer.ui.theme.rememberMotionAllowed
 import kotlinx.coroutines.launch
 
 /**
@@ -110,7 +110,8 @@ import kotlinx.coroutines.launch
  * title, the facts and the actions over the faded part. The backdrop stays where it is while the
  * page scrolls up over it to the cast, "More like this" and the file's facts, and dims as it goes.
  * A tall screen runs the backdrop across the top, under the status bar, with the title at its
- * foot, and the backdrop scrolls away at half the page's speed (pinned with animations off).
+ * foot, and the backdrop drifts away at [com.tmplayer.ui.theme.Motion.Parallax] of the page's speed
+ * (pinned when motion is off).
  *
  * The backdrop is the online picture when posters and overviews have one, else the Telegram
  * thumbnail as a soft field ([com.tmplayer.ui.components.ArtBackdrop]), else the video's
@@ -423,7 +424,8 @@ private fun CinemaLayout(page: DetailPage, holds: Holds, height: Dp, scroll: Scr
 @Composable
 private fun StackedLayout(page: DetailPage, holds: Holds, width: Dp, height: Dp, scroll: ScrollState) {
     val episodes = remember { BringIntoViewRequester() }
-    val reduced = rememberReducedMotion()
+    val tv = !isTouch() || com.tmplayer.ui.theme.LocalFocusStyle.current.tv || com.tmplayer.ui.theme.Motion.television
+    val allowParallax = androidx.compose.runtime.rememberUpdatedState(rememberMotionAllowed() && !tv)
     // The frame's height is chosen once: an online picture arriving fades into it rather than
     // making the frame taller and pushing the title, the facts and Play down.
     val backdrop = tallBackdropHeight(width, height, online = holds.onlineBackdrop)
@@ -433,10 +435,11 @@ private fun StackedLayout(page: DetailPage, holds: Holds, width: Dp, height: Dp,
             PageBackdrop(
                 page.source,
                 modifier = Modifier.matchParentSize(),
-                // Half the page's speed, so the picture drifts away under the title rather
-                // than leaving with it; the fade stays on the frame.
-                // The strip it leaves above stays off screen: the frame scrolls up at 1x, the strip grows at 0.5x.
-                art = Modifier.graphicsLayer { if (!reduced) translationY = scroll.value * PARALLAX },
+                // Motion.Parallax of the page's speed, so the picture drifts away under the title
+                // rather than leaving with it; the fade stays on the frame.
+                art = Modifier.graphicsLayer {
+                    translationY = detailParallaxY(scroll.value, allowParallax.value, maxScrollPx = scroll.maxValue)
+                },
             )
             Column(
                 Modifier

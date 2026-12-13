@@ -85,7 +85,7 @@ import com.tmplayer.ui.theme.Corner
 import com.tmplayer.ui.theme.Danger
 import com.tmplayer.ui.theme.Tone
 import com.tmplayer.ui.theme.collectIsFocusVisibleAsState
-import com.tmplayer.ui.theme.rememberReducedMotion
+import com.tmplayer.ui.theme.rememberMotionAllowed
 import com.tmplayer.ui.theme.trackedFor
 
 /*
@@ -155,7 +155,7 @@ fun WideDetailPanel(
     val lookupsOn = online?.settings?.collectAsState()?.value?.enabled == true
     val metadataOff = online != null && !lookupsOn
     val scroll = rememberScrollState()
-    val reduced = rememberReducedMotion()
+    val motionAllowed = rememberMotionAllowed()
     val episodesAt = remember { BringIntoViewRequester() }
     val onEpisodes = episodesButton(item, meta, episodesAt)
 
@@ -331,12 +331,15 @@ fun WideDetailPanel(
             TelegramQualityLine(item)
             DetailBookmarks(bookmarks, onOpenBookmark)
         }
+        val tv = !com.tmplayer.ui.components.isTouch() ||
+            com.tmplayer.ui.theme.LocalFocusStyle.current.tv ||
+            com.tmplayer.ui.theme.Motion.television
+        val allowParallax = androidx.compose.runtime.rememberUpdatedState(motionAllowed && !tv)
         // The sheet's own ground and Close, for the moment the caches are asked.
         if (firstPaint) Column(Modifier.fillMaxSize().verticalScroll(scroll)) {
             Box(Modifier.fillMaxWidth().heightIn(min = heroHeight)) {
-                // Half the page's speed, so the picture drifts away under the title.
-                // The picture alone moves; its fades stay on the frame. The strip it leaves above
-                // is off screen: the frame scrolls up at 1x, the strip grows at 0.5x.
+                // Motion.Parallax of the page's speed, so the picture drifts away under the title.
+                // The picture alone moves; its fades stay on the frame.
                 // The same full-bleed hero as the Home carousel ([com.tmplayer.ui.components.EdgeBackdrop]):
                 // almost any desktop window is wider than 16:9 at this height, so a plain crop
                 // across the middle used to show only a slice of the picture; EdgeBackdrop instead
@@ -347,7 +350,9 @@ fun WideDetailPanel(
                     source,
                     Modifier.matchParentSize(),
                     overhang = DETAIL_OVERHANG,
-                    drift = { if (!reduced) translationY = scroll.value * PARALLAX },
+                    drift = {
+                        translationY = detailParallaxY(scroll.value, allowParallax.value, maxScrollPx = scroll.maxValue)
+                    },
                 )
                 // Laid from the hero's foot up, so what is held above Play (the logo, the genres
                 // line) never moves it; kept clear of the Back button at the top.
@@ -435,9 +440,6 @@ fun WideDetailPanel(
                 }
             }
         }
-        val tv = !com.tmplayer.ui.components.isTouch() ||
-            com.tmplayer.ui.theme.LocalFocusStyle.current.tv ||
-            com.tmplayer.ui.theme.Motion.television
         val density = LocalDensity.current
         val barThresholdPx = (with(density) { (heroHeight - com.tmplayer.ui.components.FloatingChrome.Bar).roundToPx() }).coerceAtLeast(1)
         val barVisible by remember(scroll, barThresholdPx, tv, firstPaint) {

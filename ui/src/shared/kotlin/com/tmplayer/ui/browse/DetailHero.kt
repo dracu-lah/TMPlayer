@@ -621,8 +621,26 @@ internal fun tallBackdropHeight(width: Dp, height: Dp, online: Boolean): Dp {
  */
 internal const val BACKDROP_SHARE = 1f
 
-/** How fast a tall page's backdrop moves against the page's own scroll. */
-internal const val PARALLAX = 0.5f
+/**
+ * Vertical parallax offset in px for a detail or show backdrop scrolled by [scrollPx]:
+ * [Motion.Parallax] (`0.4f`) of upward scroll, clamped at `0f` on negative overscroll and at
+ * `[maxScrollPx] * [Motion.Parallax]` when [maxScrollPx] is bounded, and `0f` when motion is off
+ * or on a television.
+ */
+internal fun detailParallaxY(
+    scrollPx: Int,
+    motionAllowed: Boolean,
+    tv: Boolean = false,
+    maxScrollPx: Int = Int.MAX_VALUE,
+): Float {
+    if (!motionAllowed || tv || scrollPx <= 0) return 0f
+    val clamped = if (maxScrollPx in 0 until Int.MAX_VALUE) {
+        scrollPx.coerceIn(0, maxScrollPx)
+    } else {
+        scrollPx.coerceAtLeast(0)
+    }
+    return clamped * Motion.Parallax
+}
 
 /** The Play pill's tag, for the tests that check it stays where it was first drawn. */
 const val PLAY_PILL_TAG = "play-pill"
