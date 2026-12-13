@@ -17,14 +17,13 @@ import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
-import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.layout.layout
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.style.TextOverflow
@@ -40,8 +39,6 @@ import com.tmplayer.ui.online.MetaState
 import com.tmplayer.ui.online.metaFactsLine
 import com.tmplayer.ui.online.metaPeopleLine
 import com.tmplayer.ui.theme.Tone
-import kotlinx.coroutines.flow.first
-import kotlinx.coroutines.withTimeoutOrNull
 
 /*
  * How a title page (a video's, a show's) comes together without anything moving once it is drawn.
@@ -70,13 +67,13 @@ import kotlinx.coroutines.withTimeoutOrNull
 @Composable
 internal fun rememberFirstPaint(key: Any, ready: Boolean): Boolean {
     var open by remember(key) { mutableStateOf(ready) }
-    val latest by rememberUpdatedState(ready)
-    LaunchedEffect(key) {
+    if (ready && !open) open = true
+    LaunchedEffect(key, open) {
         if (open) return@LaunchedEffect
-        withTimeoutOrNull(FIRST_PAINT_HOLD_MS) { snapshotFlow { latest }.first { it } }
+        kotlinx.coroutines.delay(FIRST_PAINT_HOLD_MS)
         open = true
     }
-    return open || ready
+    return open
 }
 
 /**
@@ -86,8 +83,8 @@ internal fun rememberFirstPaint(key: Any, ready: Boolean): Boolean {
  * backdrop), else at its top. A new width (a phone turned) starts afresh.
  */
 @Composable
-internal fun Modifier.neverShrink(bottom: Boolean = false): Modifier {
-    val held = remember { HeldHeight() }
+internal fun Modifier.neverShrink(bottom: Boolean = false, key: Any? = Unit): Modifier {
+    val held = remember(key) { HeldHeight() }
     return this.layout { measurable, constraints ->
         val placeable = measurable.measure(constraints)
         if (constraints.maxWidth != held.width) {
@@ -109,17 +106,33 @@ private class HeldHeight {
 }
 
 /**
+ * Longest a title page holds empty places or placeholders for an answer that never comes:
+ * the same ceiling as [com.tmplayer.ui.online.TitleArt]'s logo wait.
+ */
+internal const val HOLD_CAP_MS = com.tmplayer.ui.online.LOGO_WAIT_MS
+
+/** True once [HOLD_CAP_MS] has passed for [key], so a hung lookup stops holding placeholders. */
+@Composable
+internal fun rememberHoldExpired(key: Any): Boolean {
+    var expired by remember(key) { mutableStateOf(false) }
+    LaunchedEffect(key) {
+        kotlinx.coroutines.delay(HOLD_CAP_MS)
+        expired = true
+    }
+    return expired
+}
+
+/**
  * The title area of a title page: at least [height] tall when a logo may come into it (the
- * logo's own box), its content on its foot, and never shorter than it has been, so the name
- * giving way to the logo (or a second line of the name) moves nothing else.
+ * logo's own box), its content on its foot, and never shorter than it has been while held, so the
+ * name giving way to the logo (or a second line of the name) moves nothing else.
  */
 @Composable
 internal fun TitleSlot(height: Dp, hold: Boolean, modifier: Modifier = Modifier, content: @Composable () -> Unit) {
     Box(
         modifier
             .fillMaxWidth()
-            .then(if (hold) Modifier.heightIn(min = height) else Modifier)
-            .neverShrink(bottom = true),
+            .then(if (hold) Modifier.heightIn(min = height).neverShrink(bottom = true) else Modifier),
         contentAlignment = Alignment.BottomStart,
     ) { content() }
 }
@@ -148,8 +161,18 @@ internal fun DetailMetaLines(
     val value = extras.value
     val facts = listOfNotNull(year?.toString(), value?.let { metaFactsLine(it, s, runtime = runtime, seasons = seasons) }).joinToString("  ·  ").ifBlank { null }
     val scored = value != null && (value.scores.isNotEmpty() || value.rating != null)
-    val waiting = !extras.settled || yearPending
-    if (!hold && facts == null && !scored) return
+    val rawWaiting = !extras.settled || yearPending
+    var timedOut by remember { mutableStateOf(false) }
+    LaunchedEffect(rawWaiting) {
+        if (!rawWaiting) {
+            timedOut = false
+            return@LaunchedEffect
+        }
+        kotlinx.coroutines.delay(HOLD_CAP_MS)
+        timedOut = true
+    }
+    val waiting = rawWaiting && !timedOut
+    if ((!hold || timedOut) && !waiting && facts == null && !scored) return
     val lineHeight = lineHeightOf(style)
     // While the answer is on its way the lines keep their order, a placeholder where each will
     // be; once it is in, what there is comes first and an empty line stays at the foot.
@@ -158,19 +181,57 @@ internal fun DetailMetaLines(
     } else {
         listOfNotNull(MetaLine.Facts.takeIf { facts != null }, MetaLine.Scores.takeIf { scored })
     }
-    val count = if (hold) 2 else lines.size
-    val shimmer = if (lines.any { it is MetaLine.Waiting }) rememberShimmer() else null
+    val count = if (hold && !timedOut) 2 else lines.size
+    val fadeSpec = com.tmplayer.ui.theme.Motion.standard<Float>(
+        com.tmplayer.ui.theme.Motion.duration(
+            com.tmplayer.ui.theme.Motion.Normal,
+            com.tmplayer.ui.theme.rememberMotionAllowed(),
+        ),
+    )
     Column(modifier, verticalArrangement = Arrangement.spacedBy(META_LINE_GAP)) {
         repeat(count) { at ->
             val line = lines.getOrNull(at) ?: MetaLine.Empty
-            Box(Modifier.fillMaxWidth().height(lineHeight), contentAlignment = Alignment.CenterStart) {
-                Crossfade(targetState = line, animationSpec = com.tmplayer.ui.theme.Motion.standard(), label = "metaLine") { shown ->
-                    Box(Modifier.fillMaxWidth().wrapContentHeight(unbounded = true), contentAlignment = Alignment.CenterStart) {
+            Box(
+                Modifier
+                    .fillMaxWidth()
+                    .height(lineHeight)
+                    .testTag("$DETAIL_META_LINE_TAG_PREFIX$at"),
+                contentAlignment = Alignment.CenterStart,
+            ) {
+                Crossfade(
+                    targetState = line,
+                    modifier = Modifier.fillMaxSize(),
+                    animationSpec = fadeSpec,
+                    label = "metaLine",
+                ) { shown ->
+                    Box(Modifier.fillMaxSize(), contentAlignment = Alignment.CenterStart) {
                         when (shown) {
-                            MetaLine.Facts -> facts?.let { Text(it, style = style, color = Tone.muted, maxLines = 1, overflow = TextOverflow.Ellipsis) }
-                            MetaLine.Scores -> value?.let { MetaScoresRow(it, maxLines = 1) }
-                            is MetaLine.Waiting -> shimmer?.let {
-                                SkeletonBox(it, Modifier.fillMaxWidth(shown.share).height(lineHeight * 0.6f))
+                            MetaLine.Facts -> facts?.let {
+                                Text(
+                                    it,
+                                    style = style,
+                                    color = Tone.muted,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                    modifier = Modifier.wrapContentHeight(unbounded = true),
+                                )
+                            }
+                            MetaLine.Scores -> value?.let {
+                                MetaScoresRow(
+                                    it,
+                                    maxLines = 1,
+                                    modifier = Modifier.wrapContentHeight(unbounded = true),
+                                )
+                            }
+                            is MetaLine.Waiting -> {
+                                val shimmer = rememberShimmer()
+                                SkeletonBox(
+                                    shimmer,
+                                    Modifier
+                                        .fillMaxWidth(shown.share)
+                                        .height(lineHeight * 0.6f)
+                                        .testTag("$DETAIL_META_PLACEHOLDER_TAG_PREFIX$at"),
+                                )
                             }
                             MetaLine.Empty -> Unit
                         }
@@ -212,13 +273,37 @@ internal fun SynopsisSlot(
     style: TextStyle = MaterialTheme.typography.bodyMedium,
     lines: Int? = null,
 ) {
-    if (text == null && !hold) return
-    val shimmer = if (text == null && waiting) rememberShimmer() else null
-    Box(modifier.neverShrink()) {
-        Crossfade(targetState = text, animationSpec = com.tmplayer.ui.theme.Motion.standard(), label = "synopsis") { shown ->
+    var timedOut by remember { mutableStateOf(false) }
+    LaunchedEffect(waiting) {
+        if (!waiting) {
+            timedOut = false
+            return@LaunchedEffect
+        }
+        kotlinx.coroutines.delay(HOLD_CAP_MS)
+        timedOut = true
+    }
+    val stillWaiting = waiting && !timedOut
+    val keepHold = hold && (!timedOut || text != null)
+    if (text == null && !keepHold) return
+    var hadWaitingPlaceholder by remember { mutableStateOf(stillWaiting) }
+    if (stillWaiting) hadWaitingPlaceholder = true
+    val fadeSpec = com.tmplayer.ui.theme.Motion.standard<Float>(
+        com.tmplayer.ui.theme.Motion.duration(
+            com.tmplayer.ui.theme.Motion.Normal,
+            com.tmplayer.ui.theme.rememberMotionAllowed(),
+        ),
+    )
+    Box(
+        modifier
+            .testTag(DETAIL_SYNOPSIS_SLOT_TAG)
+            .then(if (keepHold || text != null) Modifier.neverShrink() else Modifier),
+    ) {
+        Crossfade(targetState = text, animationSpec = fadeSpec, label = "synopsis") { shown ->
             if (shown != null) {
-                Synopsis(shown, style = style, lines = lines, holdLines = hold)
+                Synopsis(shown, style = style, lines = lines, holdLines = keepHold)
             } else {
+                val showSkeleton = stillWaiting || (hadWaitingPlaceholder && text != null)
+                val shimmer = if (showSkeleton) rememberShimmer() else null
                 Box(Modifier.fillMaxWidth()) {
                     // The place a synopsis takes, laid out and not drawn, so the placeholders fill
                     // exactly the room the words will.
@@ -272,5 +357,9 @@ internal fun PosterPlaceholder(modifier: Modifier = Modifier) {
  * answer kept on the disk, too short to read as a wait.
  */
 internal const val FIRST_PAINT_HOLD_MS = 200L
+
+internal const val DETAIL_META_LINE_TAG_PREFIX = "detail-meta-line-"
+internal const val DETAIL_META_PLACEHOLDER_TAG_PREFIX = "detail-meta-placeholder-"
+internal const val DETAIL_SYNOPSIS_SLOT_TAG = "detail-synopsis-slot"
 
 private val META_LINE_GAP = 4.dp

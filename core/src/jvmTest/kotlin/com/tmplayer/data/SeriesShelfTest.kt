@@ -227,15 +227,15 @@ class SeriesShelfTest {
     @Test
     fun `a bare E number without an established show stays a file, and one word never joins`() {
         val items = listOf(
-            video("Harbour E05.mkv"),
+            video("Harbour E05 Lighthouse.mkv"),
             video("Harbour Notes S01E01.mkv"),
             video("Harbour Notes S01E02.mkv"),
             video("Harbour Ep 3.mkv"),
-            video("Kitchen Journal E04.mkv"),
+            video("Kitchen Journal E04 Pasta Night.mkv"),
         )
         val entries = SeriesShelf.arrange(items)
         assertEquals(listOf(1, 2), shows(entries).single().episodes.map { it.episode })
-        assertEquals(listOf("Harbour E05.mkv", "Harbour Ep 3.mkv", "Kitchen Journal E04.mkv"), files(entries))
+        assertEquals(listOf("Harbour E05 Lighthouse.mkv", "Harbour Ep 3.mkv", "Kitchen Journal E04 Pasta Night.mkv"), files(entries))
     }
 
     @Test
@@ -432,5 +432,29 @@ class SeriesShelfTest {
         assertEquals("amelie", SeriesShelf.foldAccents("am\u00e9lie"))
         // Another script is left alone.
         assertEquals("\u0b87\u0b9f\u0bbf\u0baf\u0b9f\u0bcd", SeriesShelf.foldAccents("\u0b87\u0b9f\u0bbf\u0baf\u0b9f\u0bcd"))
+    }
+
+    @Test
+    fun `a group is asked by its standing title after its cover, capped at three more`() {
+        val standing = video("India's Got Latent S02E10 720p.mkv")
+        val cover = video("Indias Got Latent S02E09 720p.mkv")
+        val series = shows(SeriesShelf.arrange(listOf(cover, standing))).single()
+        assertEquals(cover.id, series.cover.id)
+        val asks = SeriesShelf.asks(series)
+        assertEquals(1, asks.size)
+        assertEquals("India's Got Latent", MediaName.parse(asks.single().name).title)
+        assertEquals(10, MediaName.parse(asks.single().name).episode)
+    }
+
+    @Test
+    fun `a group that spells its title one way, or is huge or empty, asks little`() {
+        val one = shows(SeriesShelf.arrange((1..6).map { video("Harbour.Notes.S01E0$it.720p.mkv") })).single()
+        assertTrue(SeriesShelf.asks(one).isEmpty())
+        val spellings = listOf("Harbour Notes", "Harbour-Notes", "Harbor Notes", "Harbour Note", "Harbours Notes", "Harbour Notess")
+        val many = (1..300).map { video("${spellings[it % spellings.size]}.S01E${it.toString().padStart(3, '0')}.720p.mkv") }
+        val series = shows(SeriesShelf.arrange(many)).firstOrNull()
+        if (series != null) assertTrue(SeriesShelf.asks(series).size <= SeriesShelf.MAX_MEMBER_ASKS + 1)
+        assertTrue(SeriesShelf.asks(Series("k", "", emptyList())).isEmpty())
+        assertTrue(SeriesShelf.asks(Series("k", "   ", listOf(SeriesSeason(1, emptyList())))).isEmpty())
     }
 }

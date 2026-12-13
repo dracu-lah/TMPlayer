@@ -67,8 +67,6 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
@@ -82,7 +80,8 @@ import com.tmplayer.ui.components.rememberCover
 import com.tmplayer.ui.components.rememberShimmer
 import com.tmplayer.ui.i18n.LocalStrings
 import com.tmplayer.ui.icons.TmIcons
-import com.tmplayer.ui.online.rememberMeta
+import com.tmplayer.ui.components.MarkBox
+import com.tmplayer.ui.online.rememberFeaturedMetaState
 import com.tmplayer.ui.components.warmUpOnIntent
 import com.tmplayer.ui.theme.Corner
 import com.tmplayer.ui.theme.Motion
@@ -105,7 +104,7 @@ import com.tmplayer.ui.theme.rememberReducedMotion
  * - One thing says "the remote is here": the focused button's bright fill. Unfocused, Play is a
  *   calm tint ([HeroPill] `calm`), so it never reads as selected while the remote is in a row.
  *   Where the carousel is stands beside the buttons ([TvCarouselPager]): dots and "2 / 5".
- * - It moves on by itself every [ADVANCE_MS] only while the remote is elsewhere on Home and
+ * - It moves on by itself every [Motion.HeroAdvanceMs] only while the remote is elsewhere on Home and
  *   nothing is over it ([active]), and never with motion off. After [IDLE_MS] with no key pressed
  *   on Home ([idle]) it stops on the page it is on, so a television left on Home is not decoding a
  *   new picture every few seconds for hours, and the next key starts it again.
@@ -299,7 +298,7 @@ internal fun TvCarouselPager(count: Int, current: Int, modifier: Modifier = Modi
 }
 
 /**
- * The carousel's clock: it turns the page every [ADVANCE_MS] while [active] and the remote is not
+ * The carousel's clock: it turns the page every [Motion.HeroAdvanceMs] while [active] and the remote is not
  * on Play or Details ([focusedIn]), and stops once [idle] says nobody has pressed a key for a
  * while. A composable of its own so the remote coming and going composes only this, not the page.
  */
@@ -333,7 +332,7 @@ private fun CarouselTurns(
         if (!auto || paused || resting) return@LaunchedEffect
         val began = System.currentTimeMillis()
         try {
-            kotlinx.coroutines.delay((ADVANCE_MS - spent[0]).coerceAtLeast(0L))
+            kotlinx.coroutines.delay((Motion.HeroAdvanceMs - spent[0]).coerceAtLeast(0L))
         } finally {
             spent[0] += System.currentTimeMillis() - began
         }
@@ -357,7 +356,8 @@ private fun TvFeaturedArt(pick: FeaturedPick, chatTitle: (Long) -> String, watch
     val series = pick.series
     val chat = chatTitle(item.chatId)
     // A show's backdrop rather than one episode's still: the page stands for the whole show.
-    val meta = rememberMeta(item, showOnly = pick.isShow)
+    val metaState = rememberFeaturedMetaState(pick)
+    val meta = metaState.value
     val cover = rememberCover(item, chat)
     // An uploader's advert on the cover is not the hero's picture: the generated cover stands in, and a provider's art still wins.
     val promo = com.tmplayer.ui.components.rememberIsPromoCover(item.miniThumbnail)
@@ -390,6 +390,7 @@ private fun TvFeaturedArt(pick: FeaturedPick, chatTitle: (Long) -> String, watch
         TvHeroWords(
             pick, meta, title, leftSec, start, headerFade, roomy,
             Modifier.align(Alignment.BottomStart),
+            settled = metaState.settled,
         )
     }
 }
@@ -415,6 +416,7 @@ internal fun TvHeroWords(
     roomy: Boolean,
     modifier: Modifier = Modifier,
     extras: com.tmplayer.online.MetaExtras? = com.tmplayer.ui.online.rememberMetaExtras(meta),
+    settled: Boolean = meta != null,
 ) {
     // The words stop growing at 1.3 times the font, as the pills' do ([HeroPill]): the hero is a
     // fixed share of the window, and a title and a description at twice the size had no room.
@@ -436,15 +438,15 @@ internal fun TvHeroWords(
             },
         verticalArrangement = Arrangement.spacedBy(8.dp, Alignment.Bottom),
     ) {
-        com.tmplayer.ui.online.TitleArt(meta, maxWidth = TV_LOGO_MAX_WIDTH, maxHeight = if (roomy) TV_LOGO_MAX_HEIGHT else TV_LOGO_SHORT_HEIGHT) {
-            Text(
-                title,
-                style = MaterialTheme.typography.headlineMedium.copy(fontWeight = FontWeight.SemiBold),
-                color = Tone.text,
-                maxLines = if (roomy) 2 else 1,
-                overflow = TextOverflow.Ellipsis,
-            )
-        }
+        com.tmplayer.ui.online.TitleArt(
+            meta,
+            maxWidth = TV_LOGO_MAX_WIDTH,
+            maxHeight = if (roomy) TV_LOGO_MAX_HEIGHT else TV_LOGO_SHORT_HEIGHT,
+            settled = settled,
+            name = title,
+            markBox = if (roomy) MarkBox.Hero else MarkBox.Detail,
+            maxLines = if (roomy) 2 else 1,
+        )
         // Ten-foot sizes: the marks at 24 dp (16 dp is a phone's), two lines for them so none is
         // clipped, three of the overview where the hero has the room for them.
         FeaturedInfo(pick, meta, overviewLines = if (roomy) 3 else 2, scoreLogoHeight = 24.dp, scoreLines = if (roomy) 2 else 1, leftSec = leftSec, extras = extras)
@@ -552,9 +554,6 @@ internal fun tvFeaturedHeight(windowHeight: Dp): Dp =
 
 /** Whether a hero this tall has room for three lines of overview, else it shows two. */
 internal fun tvHeroRoomy(height: Dp): Boolean = height >= TV_FEATURED_HEIGHT - 24.dp
-
-/** How long a page is up before the carousel moves on. */
-private const val ADVANCE_MS = 7_000
 
 /** How long without a key on Home before the pages stop moving by themselves: about eight turns. */
 private const val IDLE_MS = 60_000L

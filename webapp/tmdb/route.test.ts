@@ -48,6 +48,7 @@ test('every call the apps make passes, with the server key added and the answer 
         '/tmdb/raw/3/tv/2/season/1?language=en-US',
         '/tmdb/raw/3/tv/2/season/1/episode/3?language=en-US',
         '/tmdb/raw/3/find/tt0111161?external_source=imdb_id',
+        '/tmdb/raw/3/find/71663?external_source=tvdb_id',
         '/tmdb/raw/3/tv/episode_group/5b11ba820e0a265b3b001234?language=en-US',
         '/tmdb/raw/3/movie/2?language=en-US&include_video_language=en,en,null&append_to_response=credits,videos,release_dates,recommendations,similar',
         '/tmdb/raw/3/tv/2?language=en-US&include_video_language=ta,en,null&append_to_response=aggregate_credits,videos,content_ratings,recommendations,similar,external_ids,episode_groups',
@@ -215,6 +216,10 @@ test('garbage is turned away before TMDB is asked: unknown paths, path tricks, b
         ['/tmdb/raw/3/movie/2?append_to_response=' + Array.from({ length: 21 }, (_, i) => `season/${i}`).join(','), 400],
         ['/tmdb/raw/3/movie/2?include_image_language=<script>', 400],
         ['/tmdb/raw/3/find/tt0111161?external_source=tvdb_id', 400],
+        ['/tmdb/raw/3/find/71663?external_source=imdb_id', 400],
+        ['/tmdb/raw/3/find/71663', 400],
+        ['/tmdb/raw/3/find/12345678901?external_source=tvdb_id', 404],
+        ['/tmdb/raw/3/find/-1?external_source=tvdb_id', 404],
         ['/tmdb/raw/3/search/movie?query=x&pad=' + 'b'.repeat(5_000), 414],
     ]
     for (const [path, status] of refused) {

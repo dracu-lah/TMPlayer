@@ -4,10 +4,12 @@
 import assert from 'node:assert/strict'
 import { readdirSync, readFileSync } from 'node:fs'
 import { test } from 'node:test'
+import { HERO_ADVANCE_MS } from './motion.ts'
 
 const css = readFileSync(new URL('../styles.css', import.meta.url), 'utf8')
 const theme = new URL('../../../ui/src/shared/kotlin/com/tmplayer/ui/theme/', import.meta.url)
 const motionKt = readFileSync(new URL('Motion.kt', theme), 'utf8')
+const scrimsKt = readFileSync(new URL('Scrims.kt', theme), 'utf8')
 const tokensKt = readFileSync(new URL('Tokens.kt', theme), 'utf8')
 const paletteKt = readFileSync(new URL('Palette.kt', theme), 'utf8')
 const skeletonKt = readFileSync(new URL('../components/Skeleton.kt', theme), 'utf8')
@@ -43,6 +45,16 @@ test('the durations are the Kotlin ones and none is over 300 ms', () => {
     assert.equal(t['--dur-250'], '250ms')
     assert.equal(t['--sweep'], `${kotlinInt(skeletonKt, 'SHIMMER_SWEEP_MS') / 1000}s`)
     assert.equal(t['--focus-scale'], '1.05')
+})
+
+test('the page, parallax and hero turn tokens are the Kotlin ones, tweens within 300 ms', () => {
+    const t = root()
+    assert.equal(t['--parallax'], String(Number(motionKt.match(/const val Parallax = ([\d.]+)f/)![1])))
+    assert.equal(t['--page-enter'], '300ms var(--ease-emphasized-decelerate)')
+    assert.equal(t['--page-exit'], `${kotlinInt(motionKt, 'Normal')}ms var(--ease-emphasized-accelerate)`)
+    assert.equal(t['--hero-turn'], t['--page-enter'])
+    assert.equal(HERO_ADVANCE_MS, kotlinInt(motionKt, 'HeroAdvanceMs'))
+    assert.equal(t['--hero-advance'], `${HERO_ADVANCE_MS / 1000}s`)
 })
 
 test('the easings are Material 3 standard curves and the state layers are its 8 % and 10 %', () => {
@@ -130,4 +142,15 @@ test('reduced motion, from the system or from Settings, zeroes the motion and st
 test('the shared pieces use logical properties, so a right-to-left page mirrors', () => {
     const tail = css.slice(css.indexOf('.skeleton {'))
     assert.doesNotMatch(tail.replace(/\/\*[\s\S]*?\*\//g, ''), /(margin|padding)-(left|right)|\b(left|right)\s*:/)
+})
+
+test('the scrim foot is the eight Kotlin stops, and the top is capped at 0.45', () => {
+    const t = root()
+    const stops = [[10, 20], [30, 38], [52, 52], [72, 66], [86, 78], [95, 90]]
+    for (const [alpha, at] of stops) {
+        assert.match(t['--scrim-hero-foot']!, new RegExp(`${alpha}%, transparent\\) ${at}%`))
+        assert.ok(scrimsKt.includes(`${at / 100}f to ${alpha / 100}f`) || scrimsKt.includes(`0.${at}f to 0.${alpha}f`), `${at} to ${alpha}`)
+    }
+    assert.match(t['--scrim-hero-top']!, /rgba\(0, 0, 0, \.45\)/)
+    assert.match(scrimsKt, /HERO_TOP_CAP = 0\.45f/)
 })

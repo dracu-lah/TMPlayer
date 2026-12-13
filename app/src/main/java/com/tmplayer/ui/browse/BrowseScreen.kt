@@ -1,5 +1,7 @@
 package com.tmplayer.ui.browse
 
+import androidx.compose.foundation.lazy.LazyListState
+import androidx.compose.ui.platform.testTag
 import com.tmplayer.ui.theme.focusScale
 import com.tmplayer.ui.theme.focusEdge
 import androidx.compose.animation.core.snap
@@ -952,16 +954,18 @@ internal fun BrowseScreen(
                                 chats = visible,
                                 favorites = favorites,
                                 sort = chatSort,
-                                // Recency order comes straight from Telegram, so the top of the
-                                // unfiltered list already is "recent".
+                                // Telegram's own list is ordered by recency: when the list below
+                                // is reordered (sorted by name), the recent non-archived chats
+                                // differ from its first rows and the strip brings them to the top;
+                                // when already in recency order, [jumpBackInShown] hides the strip
+                                // so the first rows are never listed twice (T2.11).
                                 recentChats = if (
                                     tab.isChats &&
                                     chatFilter == ChatFilter.All &&
                                     chatFolder == null &&
-                                    chatSort == ChatSort.Recent &&
                                     query.isBlank()
                                 ) {
-                                    visible.take(RECENT_COUNT)
+                                    remember(data, tab) { data.chatsFor(tab).filterNot { it.isArchived }.take(RECENT_COUNT) }
                                 } else {
                                     emptyList()
                                 },
@@ -1123,6 +1127,7 @@ internal fun BrowseScreen(
                 }
             },
             sections = sections,
+            chatFilter = chatFilter,
             favourites = favorites,
             downloadCount = downloadCount,
             updateVersion = updateVersion,
@@ -2654,10 +2659,11 @@ internal fun ChatSection(
     starMode: Boolean = false,
     onStar: (ChatSummary) -> Unit = {},
     onStarDone: () -> Unit = {},
+    listState: LazyListState = com.tmplayer.ui.components.rememberAheadListState(column = true),
 ) {
     val s = LocalStrings.current
     val rowsAreFullBleed = isTouch()
-    val recent = if (jumpBackInShown(chats.size)) recentChats else emptyList()
+    val recent = if (jumpBackInShown(chats, recentChats)) recentChats else emptyList()
     val starring = starMode && rowsAreFullBleed
     // Around the strip's tiles, for the television's focus scale. A phone does not grow them.
     val clearance = if (rowsAreFullBleed) 0.dp else Tv.FocusClearance
@@ -2696,7 +2702,6 @@ internal fun ChatSection(
     val startIndex = if (back != null) ChatListReturn.firstIndex else 0
     val startOffset = if (back != null) ChatListReturn.firstOffset else 0
 
-    val listState = com.tmplayer.ui.components.rememberAheadListState(column = true)
     val rowsState = com.tmplayer.ui.components.rememberAheadGridState(
         initialFirstVisibleItemIndex = if (twoColumns) startIndex else 0,
         initialFirstVisibleItemScrollOffset = if (twoColumns) startOffset else 0,
@@ -2729,6 +2734,15 @@ internal fun ChatSection(
     // Chats pressed again on the bar: back to the top of the list.
     ScrollToTopOnReselect(TouchDestination.Chats) { animate ->
         if (twoColumns) rowsState.toTop(animate) else listState.toTop(animate)
+    }
+    // Changing the sort order starts at the top of the new order rather than following the old
+    // top chat's key down into the middle of the alphabet.
+    var lastSort by remember { mutableStateOf(sort) }
+    LaunchedEffect(sort) {
+        if (sort != lastSort) {
+            lastSort = sort
+            if (twoColumns) rowsState.scrollToItem(0) else listState.scrollToItem(0)
+        }
     }
     // The strip of recent chats, over the list on either device.
     val strip: @Composable () -> Unit = {
@@ -2779,8 +2793,9 @@ internal fun ChatSection(
             )
         }
     }
-    // On a phone a chip, a sort or a search moves the rows to their new places and fades newcomers
-    // in. Not past a few hundred chats, where the bookkeeping costs more than the motion is worth.
+    // On a phone a chip, a sort or a search fades newcomers in and leaving rows out without
+    // sliding placement: placement travel carried rows in from stale offsets after paging appended
+    // during a fast fling (I10). Not past a few hundred chats, where the bookkeeping costs more.
     val animateRows = rowsAreFullBleed && !(rememberReducedMotion() || Motion.reduced) && chats.size <= ANIMATED_ROWS_MAX
     androidx.compose.foundation.layout.BoxWithConstraints(Modifier.fillMaxSize()) {
         // A tablet's or an open foldable's chat list stands in a centred column (U17); zero on a
@@ -2817,7 +2832,7 @@ internal fun ChatSection(
             }
 
             else -> LazyColumn(
-                Modifier.fillMaxSize().keepTopInSight(listState, enabled = !isTouch()).pageKeys(listState, pageTiles),
+                Modifier.fillMaxSize().keepTopInSight(listState, enabled = !isTouch()).pageKeys(listState, pageTiles).testTag("chat-list"),
                 state = listState,
                 // Rows carry their own side padding on a phone so the ripple reaches both edges, and
                 // they sit against each other with no gap: the list is one surface, not a stack of
@@ -2850,7 +2865,8 @@ internal fun ChatSection(
                         onHold = { onHold(chat) },
                         modifier = focusOf(chat, inStrip = false)
                             .pageTile(pageTiles, chat.id)
-                            .then(if (animateRows) Modifier.animateItem() else Modifier),
+                            .testTag("chat-row-${chat.id}")
+                            .then(if (animateRows) Modifier.animateItem(placementSpec = null) else Modifier),
                     )
                 }
                 if (paging.loading || paging.failure != null) {
@@ -3348,11 +3364,15 @@ private fun EmptyTab(
 private const val RECENT_COUNT = 8
 
 /**
- * Whether the "Jump back in" strip is worth its place over a list of [chatCount] chats. A strip
- * that is the list's first [RECENT_COUNT] chats shows the same chats twice when the list is no
- * longer than that, so it appears only once the list has chats the strip leaves out (Raju 4.2).
+ * Whether the "Jump back in" strip is worth its place over [chats]: only when the list is longer
+ * than [RECENT_COUNT] and [recentChats] are not already the list's own first rows (recency sort
+ * already puts them first, so the strip repeated More chats; sorting by name reorders the list
+ * below and makes the strip useful again, T2.11).
  */
-internal fun jumpBackInShown(chatCount: Int): Boolean = chatCount > RECENT_COUNT
+internal fun jumpBackInShown(chats: List<ChatSummary>, recentChats: List<ChatSummary>): Boolean =
+    recentChats.isNotEmpty() &&
+        chats.size > RECENT_COUNT &&
+        recentChats.map { it.id } != chats.take(recentChats.size).map { it.id }
 
 /**
  * Shown on the focused row only.

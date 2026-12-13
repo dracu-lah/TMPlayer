@@ -30,7 +30,9 @@ import com.tmplayer.data.SettingsStore
 import com.tmplayer.data.Accent
 import com.tmplayer.data.ThemeChoice
 import com.tmplayer.data.pureBlackGround
+import com.tmplayer.ui.theme.displayFamily
 import com.tmplayer.ui.theme.family
+import com.tmplayer.ui.theme.withDisplayFamily
 import com.tmplayer.ui.theme.highContrast
 import com.tmplayer.ui.theme.withCustomAccent
 import com.tmplayer.ui.theme.withFamily
@@ -298,6 +300,7 @@ fun TMPlayerTheme(content: @Composable () -> Unit) {
     // The television's focus ring with its contrasting outer line (T8); a phone has no such switch.
     val focusContrast by settings.highContrastFocus.collectAsState(initial = false)
     val family = typeface.family()
+    val display = displayFamily()
     // A picked accent washes in over a moment rather than snapping (animateAccentRoles).
     val scheme = animateAccentRoles(
         (if (touch) phoneScheme(dark, dynamic, black, accent) else TmSchemes.of(dark, black, accent))
@@ -320,11 +323,11 @@ fun TMPlayerTheme(content: @Composable () -> Unit) {
             TmTouchTypography
         } else {
             TvTypeScale.tvM3Typography()
-        }.withFamily(family),
+        }.withDisplayFamily(display).withFamily(family),
     ) {
         MaterialTheme(
             colorScheme = tvColors(scheme, dark),
-            typography = (if (touch) phoneTypography else TvTypeScale.tvTypography()).withTvFamily(family),
+            typography = (if (touch) phoneTypography else TvTypeScale.tvTypography()).withTvDisplay(display).withTvFamily(family),
         ) {
             CompositionLocalProvider(
                 // Without this the root content colour is undefined and every unstyled Text
@@ -345,6 +348,16 @@ fun TMPlayerTheme(content: @Composable () -> Unit) {
             }
         }
     }
+}
+
+/** The tv-material scale with Manrope on display, headline and titleLarge (see [withDisplayFamily]). */
+private fun Typography.withTvDisplay(display: androidx.compose.ui.text.font.FontFamily): Typography {
+    fun TextStyle.d() = copy(fontFamily = display)
+    return copy(
+        displayLarge = displayLarge.d(), displayMedium = displayMedium.d(), displaySmall = displaySmall.d(),
+        headlineLarge = headlineLarge.d(), headlineMedium = headlineMedium.d(), headlineSmall = headlineSmall.d(),
+        titleLarge = titleLarge.d(),
+    )
 }
 
 /** The television's and the phone's tv-material type scale set in [family]; itself when null. */

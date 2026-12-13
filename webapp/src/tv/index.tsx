@@ -15,6 +15,7 @@ import { addAccount } from '../accountFlows'
 import { locked, many, openPicker } from '../accounts'
 import { askSignOut } from '../screens/settings/SignOut'
 import { t } from '../i18n'
+import { HERO_ADVANCE_MS } from '../ui/motion'
 import { loadThumb } from '../screens/thumbs'
 import { answer, askOf, loadBackdropLightFirst, loadExtras, loadLogo, type Answer, type Extras } from '../screens/posters'
 import { coverBackground } from '../screens/cover'
@@ -277,8 +278,6 @@ function TvAccountMenu(props: { onClose: () => void }) {
  */
 const [heroPage, setHeroPage] = createSignal<string | null>(null)
 
-/** How long a page of the carousel is up before it moves on. */
-const ADVANCE_MS = 7_000
 /** How long a page is up before the next one's answers and logo are asked for, so a turn finds them kept. */
 const AHEAD_MS = 1_500
 
@@ -338,7 +337,7 @@ export function TvHero(props: { rows: HomeRow[] | undefined }) {
         const n = picks()?.length ?? 0
         if (n < 2 || still || resting() || focusedIn() || !seen() || !inSight()) return
         index()
-        const timer = window.setTimeout(() => go(index() + 1), ADVANCE_MS)
+        const timer = window.setTimeout(() => go(index() + 1), HERO_ADVANCE_MS)
         onCleanup(() => clearTimeout(timer))
     })
 

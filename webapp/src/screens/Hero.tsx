@@ -1,10 +1,11 @@
-import { reducedMotion } from '../ui/motion'
+import { HERO_ADVANCE_MS, reducedMotion } from '../ui/motion'
 import { createEffect, createSignal, For, on, onCleanup, onMount, Show } from 'solid-js'
 import { A, useNavigate } from '@solidjs/router'
 import { InformationCircleIcon, PauseIcon, PlayIcon } from '@hugeicons/core-free-icons'
 import { t } from '../i18n'
 import { Icon } from '../ui/Icon'
-import { answer, askOf, loadBackdropLightFirst, loadExtras, loadLogo, type Answer, type Extras } from './posters'
+import { answer, askOf, loadBackdropLightFirst, loadExtras, loadLogo, loadPoster, type Answer, type Extras } from './posters'
+import { hasOwnPoster, ownPosterUrl } from '../store/ownPoster'
 import { settings } from '../store'
 import { TitleLogo } from '../ui/TitleLogo'
 import { TmdbMark } from '../ui/TmdbMark'
@@ -15,8 +16,6 @@ import { detailPath, shortLength, tileCard, useProgress, watchPath } from './Vid
 import type { HomeRow, Tile } from '../tg/types'
 import { onGlobal } from '../ui/globalInput'
 
-/** How long a page is up before the next (FeaturedCarousel), and how many pages there are. */
-const ADVANCE_MS = 7_000
 /** Nobody has touched the page for this long: the carousel stops on the page it is on. */
 const IDLE_MS = 60_000
 /** A touchpad's sideways travel that turns the page, and the quiet that ends one gesture. */
@@ -98,6 +97,7 @@ export function Hero(props: { rows: HomeRow[] | undefined }) {
     onCleanup(() => motion.removeEventListener?.('change', onMotion))
     const still = () => (reduced(), reducedMotion())
     const paused = () => over() || within() || held() || touchStill()
+    const filling = () => (picks()?.length ?? 0) > 1 && !still() && !stopped() && !paused() && seen() && awake()
     createEffect(() => {
         const n = picks()?.length ?? 0
         if (n < 2 || still() || stopped() || paused() || !seen() || !awake()) return
@@ -105,7 +105,7 @@ export function Hero(props: { rows: HomeRow[] | undefined }) {
         const timer = window.setTimeout(() => {
             if (performance.now() - lastTouch() > IDLE_MS) return setAwake(false)
             go(index() + 1)
-        }, ADVANCE_MS)
+        }, HERO_ADVANCE_MS)
         onCleanup(() => clearTimeout(timer))
     })
     // A touch holds the carousel still for a while.
@@ -282,7 +282,7 @@ export function Hero(props: { rows: HomeRow[] | undefined }) {
                                             role="tab"
                                             aria-selected={i() === index()}
                                             aria-label={t('home.featured_page', { index: i() + 1, count: picks()!.length })}
-                                            classList={{ on: i() === index() }}
+                                            classList={{ on: i() === index(), filling: i() === index() && filling() }}
                                             onClick={() => go(i())}
                                         />
                                     )}
@@ -306,10 +306,32 @@ function HeroPicture(props: { tile: Tile; first?: boolean }) {
     if (eager) seenOne = true
     const [src, setSrc] = createSignal<string | null>(null)
     createEffect(() => {
-        const ask = askOf(props.tile.item)
+        setSrc(null)
+        let live = true
+        const item = props.tile.item
+        if (props.tile.kind === 'file' && hasOwnPoster(item.chatId, item.messageId)) {
+            void ownPosterUrl(item.chatId, item.messageId).then((u) => live && u && setSrc(u))
+            onCleanup(() => (live = false))
+            return
+        }
+        const ask = askOf(item)
         if (!ask) return
-        const stop = loadBackdropLightFirst(ask, setSrc)
-        onCleanup(stop)
+        let gotBackdrop = false
+        const stop = loadBackdropLightFirst(ask, (u) => {
+            gotBackdrop = true
+            setSrc(u)
+        })
+        void answer(ask).then((a) => {
+            if (live && !gotBackdrop && !a.backdrop && a.poster) {
+                void loadPoster(ask, 'w342', { priority: true }).then((u) => {
+                    if (live && !gotBackdrop && u) setSrc(u)
+                }, () => {})
+            }
+        }, () => {})
+        onCleanup(() => {
+            live = false
+            stop()
+        })
     })
     return (
         <div class="hero-pic" style={{ background: src() ? undefined : coverBackground(tileCard(props.tile, true).title) }}>

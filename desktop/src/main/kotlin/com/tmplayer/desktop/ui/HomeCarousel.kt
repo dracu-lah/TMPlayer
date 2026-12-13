@@ -30,8 +30,6 @@ import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Icon
-import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -87,8 +85,6 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.tmplayer.data.FeaturedPick
@@ -111,14 +107,17 @@ import com.tmplayer.ui.components.rememberCover
 import com.tmplayer.ui.components.rememberShimmer
 import com.tmplayer.ui.i18n.LocalStrings
 import com.tmplayer.ui.icons.TmIcons
-import com.tmplayer.ui.online.rememberMeta
+import com.tmplayer.ui.components.MarkBox
+import com.tmplayer.ui.online.rememberFeaturedMetaState
 import com.tmplayer.ui.components.warmUpOnIntent
 import com.tmplayer.ui.theme.FloatingTone
 import com.tmplayer.ui.theme.Motion
 import com.tmplayer.ui.theme.Tone
 import com.tmplayer.ui.theme.floatingBorder
 import com.tmplayer.ui.theme.rememberReducedMotion
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.NonCancellable
 import androidx.compose.runtime.collectAsState
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -128,7 +127,7 @@ import kotlinx.coroutines.withContext
  * films, shows and videos in the starred chats and what the viewer is part way through
  * ([rememberFeatured]), one wide page each: the name (its logo where TMDB has one), a line
  * of facts and the overview ([FeaturedInfo]), Play and Details, with the dots at the foot of the
- * end ([CarouselDots]), moving on by itself every [ADVANCE_MS]. One picture stands under the
+ * end ([CarouselDots]), moving on by itself every [Motion.HeroAdvanceMs]. One picture stands under the
  * pages and cross-fades as they turn, and the words cross-fade in place over it. It takes Home's title's place: the page has no "Home" heading.
  *
  * A window is not a phone, so the words keep to the start, where they read against the picture's
@@ -204,14 +203,21 @@ internal fun FeaturedCarousel(
         var progressPage by remember { mutableIntStateOf(-1) }
         val settled = pager.settledPage
         LaunchedEffect(settled, paused, auto, count) {
-            if (progressPage != settled) {
+            if (progressPage != settled || progress.value >= 1f) {
                 progress.snapTo(0f)
                 progressPage = settled
             }
             if (!auto || paused) return@LaunchedEffect
             val left = (1f - progress.value).coerceIn(0f, 1f)
-            progress.animateTo(1f, tween((ADVANCE_MS * left).toInt(), easing = LinearEasing))
-            pager.animateScrollToPage((settled + 1) % count)
+            progress.animateTo(1f, tween((Motion.HeroAdvanceMs * left).toInt(), easing = LinearEasing))
+            try {
+                pager.animateScrollToPage((settled + 1) % count, animationSpec = Motion.HeroTurn)
+            } catch (e: CancellationException) {
+                if (pager.settledPage == settled) {
+                    withContext(NonCancellable) { progress.snapTo(0f) }
+                }
+                throw e
+            }
         }
         val scope = rememberCoroutineScope()
         // Where the last turn is headed, so a second press before the first has landed goes one
@@ -221,7 +227,7 @@ internal fun FeaturedCarousel(
         val go: (Int) -> Unit = { page ->
             val next = (page + count) % count
             target = next
-            scope.launch { if (still) pager.scrollToPage(next) else pager.animateScrollToPage(next) }
+            scope.launch { if (still) pager.scrollToPage(next) else pager.animateScrollToPage(next, animationSpec = Motion.HeroTurn) }
         }
         val rtl = LocalLayoutDirection.current == LayoutDirection.Rtl
         val steps = remember { SwipeSteps() }
@@ -332,7 +338,7 @@ internal fun FeaturedCarousel(
                 modifier = Modifier.fillMaxSize(),
                 label = "featuredBackdrop",
             ) { shown ->
-                if (shown != null) FeaturedBackdrop(shown, chatTitle, topFade ?: TOP_FADE)
+                if (shown != null) FeaturedBackdrop(shown, chatTitle, topFade ?: 0.dp)
             }
             // The picture keeps its right side; its left side and its foot go into the page's colour
             // under the words, as Netflix's, Plex's and Disney+'s heroes do, so the words read on
@@ -367,6 +373,11 @@ internal fun FeaturedCarousel(
             CarouselDots(
                 count = count,
                 current = pager.currentPage,
+                progress = if (auto && !paused) {
+                    { if (pager.currentPage == pager.settledPage && progressPage == pager.settledPage) progress.value else 0f }
+                } else {
+                    null
+                },
                 onPick = { page -> go(page) },
                 modifier = Modifier
                     .align(Alignment.BottomEnd)
@@ -422,7 +433,7 @@ private fun playTarget(pick: FeaturedPick, watch: SeriesWatch): MediaItem {
 @Composable
 private fun FeaturedBackdrop(pick: FeaturedPick, chatTitle: (Long) -> String, topFade: Dp) {
     val item = pick.item
-    val meta = rememberMeta(item, showOnly = pick.isShow)
+    val meta = rememberFeaturedMetaState(pick).value
     val cover = rememberCover(item, chatTitle(item.chatId))
     // The picture the viewer chose for this video ("Fix this video"), where there is no wide one.
     val ownPoster = com.tmplayer.ui.browse.rememberOwnPosterUrl(item).takeIf { !pick.isShow }
@@ -488,7 +499,8 @@ private fun FeaturedPage(
     val item = pick.item
     val series = pick.series
     val chat = chatTitle(item.chatId)
-    val meta = rememberMeta(item, showOnly = pick.isShow)
+    val metaState = rememberFeaturedMetaState(pick)
+    val meta = metaState.value
     val title = remember(pick) { series?.title?.ifBlank { null } ?: pick.loneEpisode?.title ?: SeriesShelf.tileTitle(item) }
     val facts = remember(pick, chat, s) { featuredFacts(pick, title, chat, s) }
     val showProgress = remember(series, watch) { series?.let { watch.progress(it) } }
@@ -519,15 +531,14 @@ private fun FeaturedPage(
             verticalArrangement = Arrangement.spacedBy(WORDS_GAP),
         ) {
             // The title's logo where TMDB has one, the name in type until then and otherwise.
-            com.tmplayer.ui.online.TitleArt(meta, maxWidth = DESKTOP_LOGO_MAX_WIDTH, maxHeight = DESKTOP_LOGO_MAX_HEIGHT) {
-                Text(
-                    title,
-                    style = MaterialTheme.typography.displaySmall.copy(fontWeight = FontWeight.SemiBold),
-                    color = Tone.text,
-                    maxLines = 2,
-                    overflow = TextOverflow.Ellipsis,
-                )
-            }
+            com.tmplayer.ui.online.TitleArt(
+                meta,
+                maxWidth = DESKTOP_LOGO_MAX_WIDTH,
+                maxHeight = DESKTOP_LOGO_MAX_HEIGHT,
+                settled = metaState.settled,
+                name = title,
+                markBox = MarkBox.Hero,
+            )
             FeaturedInfo(pick, meta, Modifier.widthIn(max = INFO_WIDTH), overviewLines = 3, scoreLogoHeight = 22.dp, scoreLines = 2, leftSec = remember(pick, watch) { watch.leftSec(pick) })
             Spacer(Modifier.height(6.dp))
             Row(
@@ -622,10 +633,12 @@ internal fun rememberFeatured(recent: HomeRow.Recent?, resume: HomeRow.Continue?
     }
     val resumeKeys = remember(resumable) { resumable.map { it.key } }
     val latestResumable by androidx.compose.runtime.rememberUpdatedState(resumable)
+    val corrections by com.tmplayer.data.VideoCorrections.state.collectAsState()
+    val hasOwnPosters = remember(corrections) { corrections.values.any { it.ownPoster } }
     var decided by remember { mutableStateOf<List<FeaturedPick>?>(null) }
-    LaunchedEffect(fresh, resumeKeys, online, enabled) {
+    LaunchedEffect(fresh, resumeKeys, online, enabled, corrections) {
         val resumable = latestResumable
-        if (!enabled) {
+        if (!enabled && !hasOwnPosters) {
             decided = emptyList()
             return@LaunchedEffect
         }
@@ -641,7 +654,7 @@ internal fun rememberFeatured(recent: HomeRow.Recent?, resume: HomeRow.Continue?
         }
         decided = com.tmplayer.ui.online.mixedFeatured(fresh.orEmpty(), resumable, resumeFirst = false, scope = this)
     }
-    return if (!enabled) emptyList() else decided
+    return if (!enabled && !hasOwnPosters) emptyList() else decided
 }
 
 /**
@@ -659,7 +672,6 @@ internal fun featuredHeight(width: Dp, height: Dp): Dp =
 
 internal const val FEATURED_HEIGHT_SHARE = 0.58f
 
-private const val ADVANCE_MS = 6_000
 
 /** How far into the next page a mouse drag has to carry the picture to turn to it. */
 private const val DRAG_TURN = 0.2f

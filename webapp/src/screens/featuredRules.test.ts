@@ -35,9 +35,11 @@ test('generic titles', () => {
     for (const t of ['300', 'Harbour Notes']) assert.ok(!isGenericTitle(t), t)
 })
 
-test('a complete page has a match, a wide picture and an overview', () => {
+test('a complete page has real art (matched backdrop, matched poster, or own poster) and an overview for matches', () => {
     assert.ok(isComplete({ match: true, backdrop: '/b.jpg', overview: 'Text' }))
-    assert.ok(!isComplete({ match: true, backdrop: null, overview: 'Text' }))
+    assert.ok(isComplete({ match: true, backdrop: null, poster: '/p.jpg', overview: 'Text' }))
+    assert.ok(!isComplete({ match: true, backdrop: null, poster: null, overview: 'Text' }))
     assert.ok(!isComplete({ match: true, backdrop: '/b.jpg', overview: ' ' }))
     assert.ok(!isComplete({ match: false, backdrop: '/b.jpg', overview: 'Text' }))
+    assert.ok(isComplete({ match: false, ownPoster: true }))
 })

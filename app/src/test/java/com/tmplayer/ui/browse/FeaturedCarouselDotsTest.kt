@@ -1,0 +1,183 @@
+package com.tmplayer.ui.browse
+
+import androidx.activity.ComponentActivity
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.size
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalLayoutDirection
+import androidx.compose.ui.test.getUnclippedBoundsInRoot
+import androidx.compose.ui.test.junit4.createAndroidComposeRule
+import androidx.compose.ui.test.onAllNodesWithTag
+import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.unit.LayoutDirection
+import androidx.compose.ui.unit.dp
+import com.tmplayer.data.FeaturedPick
+import com.tmplayer.data.FormFactor
+import com.tmplayer.data.MediaItem
+import com.tmplayer.data.ShelfEntry
+import com.tmplayer.ui.DrainMainLooperRule
+import com.tmplayer.ui.theme.Motion
+import com.tmplayer.ui.theme.TMPlayerTheme
+import org.junit.After
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
+import org.junit.Rule
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.Config
+import org.robolectric.annotation.GraphicsMode
+
+/** The phone's carousel shows the page up's dot filling with the dwell (T3.9), and none where nothing runs. */
+@RunWith(RobolectricTestRunner::class)
+@GraphicsMode(GraphicsMode.Mode.NATIVE)
+@Config(sdk = [35], qualifiers = "w411dp-h891dp-port-night-xhdpi")
+class FeaturedCarouselDotsTest {
+
+    @get:Rule
+    val rule = createAndroidComposeRule<ComponentActivity>()
+
+    @get:Rule
+    val drain = DrainMainLooperRule()
+
+    @After
+    fun tearDown() {
+        FormFactor.override(false)
+        Motion.reduced = false
+    }
+
+    private fun clip(id: Long, name: String) = MediaItem(
+        chatId = 7, messageId = id, fileId = 0, title = name, sizeBytes = 100L * 1024 * 1024,
+        durationSec = 5400, mimeType = "video/mp4", thumbnailFileId = 0, miniThumbnail = null,
+        date = 1_780_000_000 - id.toInt(), fileName = name,
+    )
+
+    private val picks = listOf("First.Clip.2019.mp4", "Second.Clip.2020.mp4", "Third.Clip.2021.mp4")
+        .mapIndexed { at, n -> FeaturedPick(ShelfEntry.File(clip(10L + at, n))) }
+
+    private fun fills() = rule.onAllNodesWithTag(DOT_FILL_TAG, useUnmergedTree = true).fetchSemanticsNodes().size
+
+    @Test
+    fun `the page up has a dot that fills while the carousel runs`() {
+        var shown by mutableStateOf(true)
+        rule.mainClock.autoAdvance = false
+        rule.setContent {
+            TMPlayerTheme {
+                if (shown) {
+                    Box(Modifier.size(411.dp, 500.dp)) {
+                        FeaturedCarousel(
+                            picks = picks, height = 500.dp, under = 24.dp, start = 16.dp, end = 16.dp,
+                            watch = SeriesWatch(point = { null }, finished = { false }),
+                            chatTitle = { "Weekend Films" }, active = true, onPlay = { _, _ -> }, onDetails = {},
+                        )
+                    }
+                }
+            }
+        }
+        rule.mainClock.advanceTimeByFrame()
+        rule.mainClock.advanceTimeByFrame()
+        assertEquals(1, fills())
+        shown = false
+        rule.mainClock.advanceTimeByFrame()
+        rule.mainClock.autoAdvance = true
+        rule.waitForIdle()
+    }
+
+    @Test
+    fun `the dot is whole when the carousel is not active`() {
+        rule.setContent {
+            TMPlayerTheme {
+                Box(Modifier.size(411.dp, 500.dp)) {
+                    FeaturedCarousel(
+                        picks = picks, height = 500.dp, under = 24.dp, start = 16.dp, end = 16.dp,
+                        watch = SeriesWatch(point = { null }, finished = { false }),
+                        chatTitle = { "Weekend Films" }, active = false, onPlay = { _, _ -> }, onDetails = {},
+                    )
+                }
+            }
+        }
+        rule.waitForIdle()
+        assertEquals(0, fills())
+    }
+
+    @Test
+    fun `in right to left the active dot fills from its right edge`() {
+        var shown by mutableStateOf(true)
+        rule.mainClock.autoAdvance = false
+        try {
+            rule.setContent {
+                TMPlayerTheme {
+                    CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Rtl) {
+                        if (shown) {
+                            Box(Modifier.size(411.dp, 500.dp)) {
+                                FeaturedCarousel(
+                                    picks = picks, height = 500.dp, under = 24.dp, start = 16.dp, end = 16.dp,
+                                    watch = SeriesWatch(point = { null }, finished = { false }),
+                                    chatTitle = { "Weekend Films" }, active = true, onPlay = { _, _ -> }, onDetails = {},
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+            rule.mainClock.advanceTimeBy(Motion.HeroAdvanceMs / 4L)
+            val quarter = rule.onNodeWithTag(DOT_FILL_TAG, useUnmergedTree = true).fetchSemanticsNode().boundsInRoot
+            rule.mainClock.advanceTimeBy(Motion.HeroAdvanceMs / 4L)
+            val half = rule.onNodeWithTag(DOT_FILL_TAG, useUnmergedTree = true).fetchSemanticsNode().boundsInRoot
+            assertTrue(quarter.width > 0f)
+            assertTrue(half.width > quarter.width)
+            assertEquals(quarter.right, half.right, 0.5f)
+            assertTrue(half.left < quarter.left)
+        } finally {
+            shown = false
+            rule.mainClock.advanceTimeByFrame()
+            rule.mainClock.autoAdvance = true
+            rule.waitForIdle()
+        }
+    }
+
+    @Test
+    fun `a single slide renders no fill and no page dots`() {
+        var shown by mutableStateOf(true)
+        var single by mutableStateOf(false)
+        rule.mainClock.autoAdvance = false
+        try {
+            rule.setContent {
+                TMPlayerTheme {
+                    if (shown) {
+                        Box(Modifier.size(411.dp, 500.dp)) {
+                            FeaturedCarousel(
+                                picks = if (single) picks.take(1) else picks,
+                                height = 500.dp, under = 24.dp, start = 16.dp, end = 16.dp,
+                                watch = SeriesWatch(point = { null }, finished = { false }),
+                                chatTitle = { "Weekend Films" }, active = true, onPlay = { _, _ -> }, onDetails = {},
+                            )
+                        }
+                    }
+                }
+            }
+            rule.mainClock.advanceTimeByFrame()
+            rule.mainClock.advanceTimeByFrame()
+            assertEquals(1, fills())
+            val withDotsPlayBottom = rule.onNodeWithText("Play").getUnclippedBoundsInRoot().bottom
+
+            single = true
+            rule.mainClock.advanceTimeByFrame()
+            rule.mainClock.advanceTimeByFrame()
+            val singlePlayBottom = rule.onNodeWithText("Play").getUnclippedBoundsInRoot().bottom
+            assertEquals(0, fills())
+            assertEquals(496f, singlePlayBottom.value, 1f)
+            assertEquals(22f, (singlePlayBottom - withDotsPlayBottom).value, 1f)
+        } finally {
+            shown = false
+            rule.mainClock.advanceTimeByFrame()
+            rule.mainClock.autoAdvance = true
+            rule.waitForIdle()
+        }
+    }
+}

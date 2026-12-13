@@ -50,6 +50,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
@@ -109,6 +110,8 @@ internal fun PhoneBrowse(
     countOf: (BrowseSection) -> Int,
     actions: (@Composable RowScope.() -> Unit)?,
     sections: List<BrowseSection>,
+    /** The active filter chip on the Chats page, carried into search when opened from its top bar (T2.4). */
+    chatFilter: ChatFilter = ChatFilter.All,
     favourites: Set<Long>,
     downloadCount: Int,
     updateVersion: String?,
@@ -152,31 +155,41 @@ internal fun PhoneBrowse(
         searchOpen = false
         searchText = TextFieldValue()
         savedFilters = ""
+        search.setChatsFirst(false)
         search.setSort(SearchSort.BestMatch)
         search.type("")
     }
     // The filters this device kept, put back once, and kept again as they change.
     LaunchedEffect(search) {
         val kept = runCatching { settings.searchFilters.first() }.getOrNull()
-        if (kept != null && search.state.value.filters.isDefault) search.restoreFilters(kept)
+        if (kept != null && (search.state.value.filters.isDefault || search.state.value.chatsFirst)) search.restoreFilters(kept)
         search.onFiltersChanged = { chosen -> scope.launch { val _ = runCatching { settings.setSearchFilters(chosen) } } }
     }
 
     // Back after the process was stopped: the model is new, the saved filters are not.
     LaunchedEffect(Unit) {
-        decodeFilters(savedFilters)?.let { (filters, sort) ->
-            if (searchState.filters.isDefault) search.setFilters(filters)
-            if (searchState.sort == SearchSort.BestMatch) search.setSort(sort)
+        decodeFilters(savedFilters)?.let { saved ->
+            if (searchState.filters.isDefault) search.restoreFilters(saved.persisted)
+            if (searchState.sort == SearchSort.BestMatch) search.setSort(saved.sort)
+            if (saved.chatsFirst) search.setChatsFirst(true, saved.scopedChatType)
         }
     }
     LaunchedEffect(Unit) {
-        snapshotFlow { searchState.filters to searchState.sort }.collect { (filters, sort) -> savedFilters = encodeFilters(filters, sort) }
+        snapshotFlow {
+            SavedSearchFilters(
+                persisted = search.persistedFilters,
+                sort = searchState.sort,
+                chatsFirst = searchState.chatsFirst,
+                scopedChatType = searchState.filters.chatType.takeIf { searchState.chatsFirst },
+            )
+        }.collect { saved -> savedFilters = encodeFilters(saved) }
     }
     LaunchedEffect(Unit) { snapshotFlow { searchText.text }.collect { search.type(it) } }
     // "Search all chats" from a chat whose listing matched nothing: the search page, on those words.
     val asked by SearchRequest.pending.collectAsState()
     LaunchedEffect(asked) {
         val text = SearchRequest.take() ?: return@LaunchedEffect
+        search.setChatsFirst(false)
         searchText = TextFieldValue(text, TextRange(text.length))
         search.submit(text)
         searchOpen = true
@@ -251,6 +264,14 @@ internal fun PhoneBrowse(
 
     val openSearch = {
         // Back with the last query, all of it selected, so typing replaces it and the arrow keeps it.
+        // Global search from the bar clears any Chats-page scope.
+        search.setChatsFirst(false)
+        searchText = searchText.copy(selection = TextRange(0, searchText.text.length))
+        searchOpen = true
+    }
+    val currentChatFilter by rememberUpdatedState(chatFilter)
+    val openChatsSearch = {
+        search.setChatsFirst(true, searchChatTypeOf(currentChatFilter))
         searchText = searchText.copy(selection = TextRange(0, searchText.text.length))
         searchOpen = true
     }
@@ -355,6 +376,7 @@ internal fun PhoneBrowse(
                     refresh = refreshOf(section),
                     refreshing = refreshingOf(section),
                     refreshStatus = refreshStatusOf(section),
+                    onSearch = if (section.onChatsPage) openChatsSearch else null,
                     pane = pane,
                 )
             }
@@ -384,21 +406,50 @@ internal fun PhoneBrowse(
     }
 }
 
-/** The search's filters and order, written down for the saved state. */
-private fun encodeFilters(filters: SearchFilters, sort: SearchSort): String =
-    listOf(filters.chatType.name, filters.quality.name, filters.hideSmall, filters.includeArchived, sort.name).joinToString(",")
+private data class SavedSearchFilters(
+    val persisted: SearchFilters,
+    val sort: SearchSort,
+    val chatsFirst: Boolean,
+    val scopedChatType: SearchChatType?,
+)
 
-private fun decodeFilters(raw: String): Pair<SearchFilters, SearchSort>? {
+/** The search's persisted filters, order and temporary Chats-page scope, written down for the saved state. */
+private fun encodeFilters(saved: SavedSearchFilters): String = listOf(
+    saved.persisted.chatType.name,
+    saved.persisted.quality.name,
+    saved.persisted.hideSmall,
+    saved.persisted.includeArchived,
+    saved.sort.name,
+    saved.chatsFirst,
+    saved.scopedChatType?.name.orEmpty(),
+).joinToString(",")
+
+private fun decodeFilters(raw: String): SavedSearchFilters? {
     val parts = raw.split(',')
-    if (parts.size != 5) return null
+    if (parts.size !in 5..7) return null
     return runCatching {
-        SearchFilters(
-            chatType = SearchChatType.valueOf(parts[0]),
-            quality = SearchQuality.valueOf(parts[1]),
-            hideSmall = parts[2].toBoolean(),
-            includeArchived = parts[3].toBoolean(),
-        ) to SearchSort.valueOf(parts[4])
+        val chatType = SearchChatType.valueOf(parts.getOrNull(0).orEmpty())
+        val chatsFirst = parts.getOrNull(5)?.toBoolean() == true
+        val scoped = parts.getOrNull(6)?.takeIf { it.isNotEmpty() }?.let(SearchChatType::valueOf)
+        SavedSearchFilters(
+            persisted = SearchFilters(
+                chatType = chatType,
+                quality = SearchQuality.valueOf(parts.getOrNull(1).orEmpty()),
+                hideSmall = parts.getOrNull(2)?.toBoolean() == true,
+                includeArchived = parts.getOrNull(3)?.toBoolean() != false,
+            ),
+            sort = SearchSort.valueOf(parts.getOrNull(4).orEmpty()),
+            chatsFirst = chatsFirst,
+            scopedChatType = if (chatsFirst) scoped ?: chatType else null,
+        )
     }.getOrNull()
+}
+
+internal fun searchChatTypeOf(filter: ChatFilter): SearchChatType = when (filter) {
+    ChatFilter.Channels -> SearchChatType.Channels
+    ChatFilter.Groups -> SearchChatType.Groups
+    ChatFilter.People -> SearchChatType.People
+    ChatFilter.All, ChatFilter.Unread, ChatFilter.Archived -> SearchChatType.All
 }
 
 /** Which page of the Home and Chats pager [section] is: 0 for Home, 1 for Chats or a folder, null for neither. */
@@ -504,11 +555,28 @@ internal fun PhonePageFrame(
     refreshing: Boolean = false,
     /** What the asked refresh is doing: the line's words ("Updating…", "Up to date", Telegram's wait). */
     refreshStatus: WorkStatus = WorkStatus.Idle,
+    /** Opens search scoped to chats from the pinned Chats top bar (T2.4); null elsewhere. */
+    onSearch: (() -> Unit)? = null,
     pane: @Composable (BrowseSection) -> Unit,
 ) {
     val s = LocalStrings.current
     val pinned = section.onChatsPage
     val scrollBehavior = if (pinned) TopAppBarDefaults.pinnedScrollBehavior() else TopAppBarDefaults.enterAlwaysScrollBehavior()
+    val density = androidx.compose.ui.platform.LocalDensity.current
+    val measurer = androidx.compose.ui.text.rememberTextMeasurer()
+    val titleStyle = MaterialTheme.typography.titleLarge
+    val pillStyle = MaterialTheme.typography.labelLarge
+    androidx.compose.foundation.layout.BoxWithConstraints(Modifier.fillMaxSize()) {
+    val chooseChatsLabelled = remember(maxWidth, density, s.browseTabChats, s.pickerChooseChats, titleStyle, pillStyle, onSearch != null) {
+        if (!pinned || density.fontScale > 1.15f) {
+            false
+        } else {
+            val titleDp = with(density) { measurer.measure(s.browseTabChats, style = titleStyle, maxLines = 1).size.width.toDp() }
+            val pillTextDp = with(density) { measurer.measure(s.pickerChooseChats, style = pillStyle, maxLines = 1).size.width.toDp() }
+            val searchRoom = if (onSearch != null) 48.dp else 0.dp
+            maxWidth >= titleDp + searchRoom + pillTextDp + ACCOUNT_ROOM + 92.dp
+        }
+    }
     Scaffold(
         // Home has no top bar to collapse: the behaviour's limit is never measured there, so it
         // would take every drag for itself and the page would not scroll.
@@ -528,12 +596,26 @@ internal fun PhonePageFrame(
                 // No title: Home's featured carousel is the top of the page.
             } else if (pinned) {
                 // From the start, in the same bar and type as Settings' title.
-                // Choose chats at its end: add or remove chats in one tap from the list they fill.
+                // Search before Choose chats, then the account picture's room at the end.
                 TopAppBar(
                     title = { Text(s.browseTabChats, maxLines = 1, overflow = TextOverflow.Ellipsis) },
                     actions = {
+                        if (onSearch != null) {
+                            com.tmplayer.ui.components.IconTip(s.commonSearch) {
+                                com.tmplayer.ui.components.PressIconButton(
+                                    onClick = onSearch,
+                                    modifier = Modifier.size(48.dp).testTag(CHATS_SEARCH_TAG),
+                                ) {
+                                    androidx.compose.material3.Icon(
+                                        com.tmplayer.ui.icons.TmIcons.Search,
+                                        contentDescription = s.commonSearch,
+                                        tint = Tone.text,
+                                    )
+                                }
+                            }
+                        }
                         // The demo has no Telegram contacts to add (CP35).
-                        if (!com.tmplayer.data.DataSandbox.active) com.tmplayer.ui.components.ChooseChatsButton(labelled = true)
+                        if (!com.tmplayer.data.DataSandbox.active) com.tmplayer.ui.components.ChooseChatsButton(labelled = chooseChatsLabelled)
                         // The account's picture is the shell's, over this corner: its room, so nothing sits under it.
                         androidx.compose.foundation.layout.Spacer(Modifier.width(ACCOUNT_ROOM))
                     },
@@ -633,7 +715,11 @@ internal fun PhonePageFrame(
         }
         }
     }
+    }
 }
+
+/** The test tag of the Chats top bar's search button. */
+internal const val CHATS_SEARCH_TAG = "chats-top-search"
 
 /**
  * How far the asked refresh's line stands from the top of the page's frame: on Home ([under] is the

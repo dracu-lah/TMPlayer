@@ -328,13 +328,25 @@ object MetaRules {
     }
 
     /**
-     * The languages asked of TMDB for logos, at most 8 (the TMDB helper's limit): the UI language,
-     * English and none, then the Indian languages whose films most often carry only their own logo.
+     * The languages asked of TMDB for logos, at most [LOGO_LANGUAGES]: the UI language, English,
+     * none, the title's original language and one language that shares its script or audience
+     * ([SIBLINGS]), so a Malayalam show's `ml` logo is asked for and a Tamil one's `ml` sibling too.
+     * Not the whole list of Indian languages: a long list was one slow call for every title.
      */
-    fun logoLanguages(uiLanguage: String): List<String> {
+    fun logoLanguages(uiLanguage: String, original: String? = null): List<String> {
         val ui = uiLanguage.substringBefore('-').lowercase()
-        return (listOf(ui, "en", "null") + listOf("hi", "te", "ta", "ml", "kn")).filter { it.isNotBlank() }.distinct().take(8)
+        val first = original?.substringBefore('-')?.lowercase()?.takeIf { it.length in 2..3 }
+        return listOfNotNull(ui, "en", "null", first, first?.let { SIBLINGS[it] })
+            .filter { it.isNotBlank() }.distinct().take(LOGO_LANGUAGES)
     }
+
+    const val LOGO_LANGUAGES = 5
+
+    /** The language whose logos a title of the key is most often given instead (a shared script or a shared market). */
+    private val SIBLINGS = mapOf(
+        "hi" to "te", "te" to "ta", "ta" to "ml", "ml" to "ta", "kn" to "te", "mr" to "hi", "bn" to "hi", "pa" to "hi", "gu" to "hi",
+        "ne" to "hi", "ur" to "hi", "ja" to "ko", "ko" to "ja", "zh" to "ja", "cn" to "zh",
+    )
 
     /** Whether [lang] is written in the Latin alphabet; the logo tiers prefer the UI language's script. */
     private fun latin(lang: String): Boolean = lang !in NON_LATIN

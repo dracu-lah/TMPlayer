@@ -28,6 +28,22 @@ per form factor: `design/ux-system/index.html`.
   macOS, Windows), a low-end device (`Motion.lowEnd`, set from `LowEndProbe` in `App`). When false:
   no shimmer sweep, no scale, no slide, fades land at once. A garbage animator scale (negative, NaN,
   infinite) reads as off (`Motion.scaleAllowsMotion`).
+- **Input first.** Motion starts on the input frame: open first, fill later.
+- **Pages and the hero** (springs hold no overshoot, every one snaps where motion is not allowed):
+
+| Token | Figure | Used for |
+| --- | --- | --- |
+| `Motion.PageEnter` | `Springs.slowSpatial`: most of the travel by 200 ms, at rest by 450 ms | a page rising into place |
+| `Motion.PageExit` | `Motion.Normal` on `Motion.Accelerate` | a page leaving, faster than it came |
+| `Motion.HeroTurn` | `Springs.slowSpatial` | the carousel's page change, auto and after a fling |
+| `Motion.Parallax` | 0.4 | the art layer against the page; the words move 1:1 |
+| `Motion.ArtLeadMs` | 50 | the words trail the art on a page's entry |
+| `Motion.PillSlide` | `Springs.fastSpatial` | the nav pill, the carousel's dot pill |
+| `Motion.HeroAdvanceMs` | 7 s (first advance 12 s) | the one dwell on phone, television, desktop and web |
+
+  The carousel's active dot is a pill that fills over the dwell (`CarouselDots`); still on a television, when paused or when motion is off.
+  The phone Home carousel wraps from the last slide back to the first via `animateScrollToPage(0)` on `Motion.HeroTurn`.
+  Web: `--parallax`, `--page-enter`, `--page-exit`, `--hero-turn` (a tween standing in for the spring) and `HERO_ADVANCE_MS`.
 - **Television.** Minimal: focus scale and ring, page fades only when allowed, a still shimmer always
   (`Motion.television`). No hover or touch-only motion.
 

@@ -53,3 +53,14 @@ test("the chat bar's cells take the main bar's width and gap: no rule gives one 
     const cells = rules((s) => s === '.nav-cells')[0]!.body
     assert.ok(decl(cells, 'gap') === 'var(--gap)', 'one gap between every cell')
 })
+
+test('detail floating Back leaves at least FloatingChrome.TopClearance (66px) above the eyebrow', () => {
+    const close = rules((s) => s === '.detail-close')[0]!.body
+    assert.equal(px(decl(close, 'width')), 48)
+    assert.equal(px(decl(close, 'height')), 48)
+    const hero = rules((s) => s === '.detail-hero')[0]!.body
+    const body = rules((s) => s === '.detail-body')[0]!.body
+    const minHero = Number(/(\d+)px/.exec(decl(hero, 'min-height') ?? '')?.[1])
+    const overlap = Number(/-(\d+)px/.exec(decl(body, 'margin-top') ?? '')?.[1])
+    assert.ok(minHero - overlap >= 66, `expected >= 66px top clearance, got ${minHero} - ${overlap}`)
+})

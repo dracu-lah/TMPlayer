@@ -108,10 +108,10 @@ class EpisodeFormatsTest {
         "Sleep 7.mkv",
         "Area E51 Files.mkv",
         "Room E5 (2004).mkv",
-        "Harbour Notes E5.mkv",
-        // A bare E number is an episode only where the chat already names the show (looseEpisode, below).
-        "Harbour Notes E05.mkv",
-        "Harbour Notes E05 720p.mkv",
+        // A bare E number is an episode when the name ends or a release tag follows ("Harbour Notes E05",
+        // "Harbour Notes E05 720p"); with words after it, only where the chat names the show (looseEpisode, below).
+        "Harbour Notes E5 Lighthouse.mkv",
+        "Harbour Notes E05 Lighthouse 720p.mkv",
         "Harbour Notes Cap 2024.mkv",
         "Harbour Notes 12 Monkeys.mkv",
         "Harbour Notes Chapter 3 (2021).mkv",
@@ -140,7 +140,7 @@ class EpisodeFormatsTest {
 
     @Test
     fun `a bare E number reads loosely with the show name whole, and the other shapes keep the name too`() {
-        val loose = MediaName.looseEpisode("Harbour Notes E05.mkv", 2027)
+        val loose = MediaName.looseEpisode("Harbour Notes E05 Lighthouse.mkv", 2027)
         assertEquals(5, loose?.episode)
         assertEquals("Harbour Notes", loose?.title)
         assertEquals(9, MediaName.looseEpisode("Harbour.Notes.E09.720p.mkv", 2027)?.episode)

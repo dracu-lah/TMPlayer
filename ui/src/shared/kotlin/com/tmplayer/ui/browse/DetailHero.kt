@@ -2,6 +2,7 @@ package com.tmplayer.ui.browse
 
 import com.tmplayer.ui.theme.collectIsFocusVisibleAsState
 import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.snap
 import androidx.compose.foundation.LocalIndication
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -12,6 +13,8 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -31,10 +34,13 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.clipToBounds
+import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.Layout
@@ -556,12 +562,44 @@ internal fun PiecesMissingLine(item: com.tmplayer.data.MediaItem, modifier: Modi
  * a hard edge above the rows.
  */
 @Composable
-internal fun PageBackdrop(source: BackdropSource, modifier: Modifier = Modifier, fromStart: Boolean = false, fade: Dp = BACKDROP_FADE, art: Modifier = Modifier) {
-    Box(modifier) {
-        ArtBackdrop(source, art.fillMaxSize())
+internal fun PageBackdrop(
+    source: BackdropSource,
+    modifier: Modifier = Modifier,
+    fromStart: Boolean = false,
+    fade: Dp = BACKDROP_FADE,
+    art: Modifier = Modifier,
+) {
+    val slideUp = com.tmplayer.ui.components.LocalSlideUpScope.current
+    val motionAllowed = com.tmplayer.ui.theme.rememberMotionAllowed()
+    val tv = !isTouch() || com.tmplayer.ui.theme.LocalFocusStyle.current.tv || Motion.television
+    val allowStretchState = androidx.compose.runtime.rememberUpdatedState(motionAllowed && !tv)
+    val dragStretch = if (slideUp != null) {
+        Modifier.graphicsLayer {
+            val scale = detailArtDragScale(slideUp.dragFraction(), allowStretchState.value)
+            scaleX = scale
+            scaleY = scale
+            transformOrigin = TransformOrigin(0.5f, 0f)
+        }
+    } else {
+        Modifier
+    }
+    Box(modifier.clipToBounds()) {
+        ArtBackdrop(source, art.then(dragStretch).testTag(DETAIL_ART_LAYER_TAG).fillMaxSize())
         if (fromStart) Box(Modifier.fillMaxSize().background(Scrims.startLong()))
         Box(Modifier.fillMaxSize().background(Scrims.bottomLong(fade)))
     }
+}
+
+/** Tag for the backdrop's art layer inside [PageBackdrop], after its parallax and drag-stretch layers. */
+const val DETAIL_ART_LAYER_TAG = "detail-art-layer"
+
+/** Gentle over-stretch added to [PageBackdrop]'s art at full downward sheet pull. */
+internal const val ART_DRAG_OVERSTRETCH = 0.08f
+
+/** Art scale (`1f`..`1.08f`) while pulling a [com.tmplayer.ui.components.SlideUpPage] down; `1f` when motion is off or on TV. */
+internal fun detailArtDragScale(dragFraction: Float, motionAllowed: Boolean, tv: Boolean = false): Float {
+    if (!motionAllowed || tv || !dragFraction.isFinite()) return 1f
+    return 1f + dragFraction.coerceIn(0f, 1f) * ART_DRAG_OVERSTRETCH
 }
 
 /**
@@ -583,8 +621,26 @@ internal fun tallBackdropHeight(width: Dp, height: Dp, online: Boolean): Dp {
  */
 internal const val BACKDROP_SHARE = 1f
 
-/** How fast a tall page's backdrop moves against the page's own scroll. */
-internal const val PARALLAX = 0.5f
+/**
+ * Vertical parallax offset in px for a detail or show backdrop scrolled by [scrollPx]:
+ * [Motion.Parallax] (`0.4f`) of upward scroll, clamped at `0f` on negative overscroll and at
+ * `[maxScrollPx] * [Motion.Parallax]` when [maxScrollPx] is bounded, and `0f` when motion is off
+ * or on a television.
+ */
+internal fun detailParallaxY(
+    scrollPx: Int,
+    motionAllowed: Boolean,
+    tv: Boolean = false,
+    maxScrollPx: Int = Int.MAX_VALUE,
+): Float {
+    if (!motionAllowed || tv || scrollPx <= 0) return 0f
+    val clamped = if (maxScrollPx in 0 until Int.MAX_VALUE) {
+        scrollPx.coerceIn(0, maxScrollPx)
+    } else {
+        scrollPx.coerceAtLeast(0)
+    }
+    return clamped * Motion.Parallax
+}
 
 /** The Play pill's tag, for the tests that check it stays where it was first drawn. */
 const val PLAY_PILL_TAG = "play-pill"

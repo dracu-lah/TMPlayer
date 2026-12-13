@@ -4,12 +4,16 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.size
 import androidx.compose.material3.Surface
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.hasClickAction
 import androidx.compose.ui.test.hasContentDescription
+import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onAllNodesWithContentDescription
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.ScrollWheel
@@ -23,6 +27,7 @@ import androidx.compose.ui.unit.dp
 import com.tmplayer.data.FeaturedPick
 import com.tmplayer.data.MediaItem
 import com.tmplayer.data.ShelfEntry
+import com.tmplayer.ui.browse.DOT_FILL_TAG
 import com.tmplayer.ui.browse.SeriesWatch
 import com.tmplayer.ui.theme.Motion
 import com.tmplayer.ui.theme.TmMaterialTheme
@@ -88,6 +93,35 @@ class HomeCarouselPagesTest {
         // The dots stay: one clickable mark per page.
         val dots = onAllNodesWithContentDescription("Page", substring = true).fetchSemanticsNodes()
         assertTrue("dots missing: ${dots.size}", dots.size >= 3)
+    }
+
+    @Test
+    fun `the page up has a dot that fills while the carousel runs`() = runComposeUiTest {
+        Motion.reduced = false
+        var shown by mutableStateOf(true)
+        mainClock.autoAdvance = false
+        setContent {
+            CompositionLocalProvider(LocalDensity provides Density(1f)) {
+                TmMaterialTheme(dark = true) {
+                    if (shown) {
+                        Box(Modifier.size(1280.dp, 800.dp)) {
+                            FeaturedCarousel(
+                                picks = picks, height = featuredHeight(1280.dp, 800.dp), side = 24.dp, watch = SeriesWatch.None,
+                                chatTitle = { "Film Club" }, onPlay = {}, onDetails = {},
+                            )
+                        }
+                    }
+                }
+            }
+        }
+        mainClock.advanceTimeByFrame()
+        mainClock.advanceTimeByFrame()
+        assertEquals(1, onAllNodesWithTag(DOT_FILL_TAG, useUnmergedTree = true).fetchSemanticsNodes().size)
+        // Taken off screen, so its clock ends and the test can finish.
+        shown = false
+        mainClock.advanceTimeByFrame()
+        mainClock.autoAdvance = true
+        waitForIdle()
     }
 
     @Test

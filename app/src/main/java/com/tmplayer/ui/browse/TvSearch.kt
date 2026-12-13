@@ -110,7 +110,7 @@ import com.tmplayer.ui.components.SlowAnswerNotice
  * instead), then the field, which opens the system keyboard on OK. Before anything is typed the
  * row under them offers the recent searches, or failing those, titles from the starred chats'
  * newest videos; once results are in it holds the filters. Then the chats whose names match, as
- * avatar cards, and the videos five across as posters, each one card however many chats it was
+ * avatar cards, and the videos three across as posters, each one card however many chats it was
  * posted in. They all scroll as one list, which brings a focused poster in whole. Under it a strip
  * of fixed height says more about the poster the remote is on.
  */
@@ -412,6 +412,22 @@ internal fun TvSearchScreen(
                     }
                 }
 
+                // Said under the filters across the full column width so matching chat cards below
+                // never push the note down into the details strip's clip edge (T2.7).
+                if (text.isNotBlank() && state.everyChatNote) {
+                    item(span = full, key = "every-chat-note") {
+                        Text(
+                            s.searchEveryChatNote,
+                            style = MaterialTheme.typography.bodyLarge,
+                            color = Tone.muted,
+                            modifier = Modifier
+                                .bleedEnd(Tv.SafeH - Tv.FocusClearance)
+                                .fillMaxWidth()
+                                .testTag("search-every-chat-note"),
+                        )
+                    }
+                }
+
                 if (chatMatches.isNotEmpty()) {
                     item(span = full, key = "chats") {
                         LazyRow(
@@ -536,21 +552,21 @@ internal fun TvSearchScreen(
                     }
                 }
 
-                // The count line, the way to the chats that were not added, and what was covered
-                // when nothing was added (HX62): one row the remote walks to like the pills.
+                // The count line, the way to the chats that were not added, and Add more chats when
+                // nothing was added (HX62): one row over the posters that wraps at large font.
                 if (text.isNotBlank()) {
                     val count = searchCountLine(state)
                     if (count != null || state.everyChatNote) {
                         item(span = full, key = "count") {
-                            Column(Modifier.testTag("search-count-row"), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                            // The note on a line of its own: beside the pill and the count it was
-                            // squeezed into a column two words wide and cut off (SRCH, 1080p shot).
-                            if (state.everyChatNote) {
-                                Text(s.searchEveryChatNote, style = MaterialTheme.typography.bodyLarge, color = Tone.muted)
-                            }
-                            Row(
-                                verticalAlignment = Alignment.CenterVertically,
+                            @OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
+                            androidx.compose.foundation.layout.FlowRow(
+                                modifier = Modifier
+                                    .bleedEnd(Tv.SafeH - Tv.FocusClearance)
+                                    .fillMaxWidth()
+                                    .testTag("search-count-row"),
                                 horizontalArrangement = Arrangement.spacedBy(16.dp),
+                                verticalArrangement = Arrangement.spacedBy(8.dp),
+                                itemVerticalAlignment = Alignment.CenterVertically,
                             ) {
                                 // The pill leads the row, over the first poster, so Up from the posters lands on it.
                                 if (state.canSearchOthers) {
@@ -567,7 +583,6 @@ internal fun TvSearchScreen(
                                         modifier = Modifier.testTag("search-count").semantics { liveRegion = androidx.compose.ui.semantics.LiveRegionMode.Polite },
                                     )
                                 }
-                            }
                             }
                         }
                     }

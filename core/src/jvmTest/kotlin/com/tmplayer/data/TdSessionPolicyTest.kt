@@ -57,7 +57,7 @@ class TdSessionPolicyTest {
         "core/src/commonMain/kotlin/com/tmplayer/data/Td.kt" to (6 to "the waits themselves, and sessionFor over them"),
         "core/src/commonMain/kotlin/com/tmplayer/data/WatchCacheRules.kt" to (4 to "the watch cache's claims, sweep and clear over the open profile's own folder; a sweep or clear stops when the open profile changes (stamp checked before the walk and each delete)"),
         "core/src/commonMain/kotlin/com/tmplayer/player/StreamWarmup.kt" to (3 to "warming the next video's bytes, a read the player's closing stops"),
-        "core/src/commonMain/kotlin/com/tmplayer/player/TdByteWindow.kt" to (4 to "the player's byte window on its own client, a read that closes with the player"),
+        "core/src/commonMain/kotlin/com/tmplayer/player/TdByteWindow.kt" to (5 to "the player's byte window on its own client, a read and fresh-delete cancel that close with the player"),
         "desktop/src/main/kotlin/com/tmplayer/desktop/DesktopDownloads.kt" to (11 to "the desktop's download queue: each request carries its stamp and rows (DownloadStamps), its fetch takes Td.sessionFor, its cancels and byte reads are of rows a switch stops (stopForSwitch), and TDLib's copy is deleted only while its owner may act"),
         "desktop/src/main/kotlin/com/tmplayer/desktop/DesktopStorage.kt" to (1 to "the housekeeping trim after sign in, of the open profile's own cache; a switch builds the window that runs it again"),
         "desktop/src/main/kotlin/com/tmplayer/desktop/DownloadIndex.kt" to (5 to "a download's delete, its bytes and whether it is still on disk, pressed on the Downloads page of the open profile, or Remove after watching for the profile the mark was made for"),

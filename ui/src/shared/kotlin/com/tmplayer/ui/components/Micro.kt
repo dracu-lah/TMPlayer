@@ -115,7 +115,8 @@ fun rememberStepTick(): () -> Unit {
  */
 @Composable
 fun Modifier.riseIn(index: Int = 0, enabled: Boolean = true): Modifier {
-    val still = rememberLessMotion() || !enabled
+    val tv = !isTouch() || LocalFocusStyle.current.tv || Motion.television
+    val still = !rememberMotionAllowed() || tv || LocalSlideUpScope.current != null || !enabled
     val progress = remember { Animatable(if (still) 1f else 0f) }
     LaunchedEffect(still) {
         if (still) {
@@ -129,6 +130,56 @@ fun Modifier.riseIn(index: Int = 0, enabled: Boolean = true): Modifier {
     val rise = with(LocalDensity.current) { Micro.Rise.toPx() }
     return graphicsLayer {
         val p = progress.value
+        alpha = p
+        translationY = (1f - p) * rise
+    }
+}
+
+/**
+ * Hoists the standalone desktop [detailTrailing] progress outside a `LazyColumn` so items that
+ * scroll off screen and come back do not replay their entrance. Null inside a [SlideUpPage] or
+ * when motion is off.
+ */
+@Composable
+fun rememberDetailTrailingProgress(): androidx.compose.runtime.State<Float>? {
+    val tv = !isTouch() || LocalFocusStyle.current.tv || Motion.television
+    val motionAllowed = rememberMotionAllowed()
+    if (LocalSlideUpScope.current != null || !motionAllowed || tv) return null
+    val progress = remember { Animatable(0f) }
+    LaunchedEffect(Unit) {
+        delay(Motion.ArtLeadMs.toLong())
+        progress.animateTo(1f, tween(Motion.Normal, easing = Motion.Standard))
+    }
+    return progress.asState()
+}
+
+/**
+ * Lags a title page's foreground text and actions behind its art by [Motion.ArtLeadMs] on entry:
+ * inside a [SlideUpPage] ([LocalSlideUpScope]) it reads the sheet's own trailing offset with zero
+ * recomposition; on a standalone desktop panel it waits [Motion.ArtLeadMs] and rises [Micro.Rise]
+ * once over [Motion.Normal]. Still on a television or where motion is not allowed.
+ */
+@Composable
+fun Modifier.detailTrailing(hoistedProgress: androidx.compose.runtime.State<Float>? = null): Modifier {
+    val tv = !isTouch() || LocalFocusStyle.current.tv || Motion.television
+    val motionAllowed = rememberMotionAllowed()
+    val slideScope = LocalSlideUpScope.current
+    if (slideScope != null) {
+        return if (!motionAllowed || tv) this else with(slideScope) { this@detailTrailing.slideUpTrailing() }
+    }
+    val still = !motionAllowed || tv
+    if (still) return this
+    val progressState = hoistedProgress ?: run {
+        val progress = remember { Animatable(0f) }
+        LaunchedEffect(Unit) {
+            delay(Motion.ArtLeadMs.toLong())
+            progress.animateTo(1f, tween(Motion.Normal, easing = Motion.Standard))
+        }
+        progress.asState()
+    }
+    val rise = with(LocalDensity.current) { Micro.Rise.toPx() }
+    return graphicsLayer {
+        val p = progressState.value
         alpha = p
         translationY = (1f - p) * rise
     }

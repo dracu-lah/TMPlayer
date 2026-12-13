@@ -235,7 +235,7 @@ private fun SeriesPage(
     versions: EpisodeVersionChoice? = null,
 ) {
     val touch = isTouch()
-    // On a phone the page grows out of the show's tile, and folds back towards it.
+    // On a touch screen the show's page rises from the bottom on the tap frame and drags down to close.
     val motion = com.tmplayer.ui.components.rememberPageMotion(onDismiss)
     Dialog(
         onDismissRequest = motion.close,

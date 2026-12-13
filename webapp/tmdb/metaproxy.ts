@@ -108,10 +108,12 @@ function only(search: URLSearchParams, allowed: string[]): Map<string, string> |
 export function tvmazeCall(path: string, search: URLSearchParams): Checked {
     const base = UPSTREAM.tvmaze
     if (path === 'singlesearch/shows') {
-        const p = only(search, ['q'])
+        const p = only(search, ['q', 'embed'])
         const q = p?.get('q')
         if (q === undefined || q.trim() === '' || q.length > MAX_SEARCH) return refuse('bad search')
-        const query = new URLSearchParams({ q }).toString()
+        const embed = p?.get('embed')
+        if (embed !== undefined && embed !== 'akas') return refuse('bad search')
+        const query = new URLSearchParams(embed === undefined ? { q } : { q, embed }).toString()
         return { service: 'tvmaze', address: `${base}/${path}?${query}`, key: `${path}?${query}`, ttl: META_TTL.search }
     }
     const show = /^shows\/(\d+)(\/episodes|\/episodebynumber)?$/.exec(path)

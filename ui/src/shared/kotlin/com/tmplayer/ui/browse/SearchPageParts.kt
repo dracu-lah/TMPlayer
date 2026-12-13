@@ -66,6 +66,8 @@ fun SearchFilterChips(
     onSort: (SearchSort) -> Unit,
     modifier: Modifier = Modifier,
     contentPadding: PaddingValues = PaddingValues(horizontal = Space.X4),
+    /** Opened from the Chats page (T2.4): the chat-type chip stands lit and Clear filters resets it. */
+    chatsFirst: Boolean = false,
 ) {
     val s = LocalStrings.current
     val tick = rememberToggleTick()
@@ -74,7 +76,7 @@ fun SearchFilterChips(
         horizontalArrangement = Arrangement.spacedBy(Space.X2),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        if (!filters.isDefault) {
+        if (!filters.isDefault || chatsFirst) {
             FilterChip(
                 selected = false,
                 onClick = { tick(false); onFilters(SearchFilters()) },
@@ -83,6 +85,17 @@ fun SearchFilterChips(
                 modifier = Modifier.testTag("search-clear-filters"),
             )
         }
+        val chatTypeChip: @Composable () -> Unit = {
+            MenuChip(
+                label = if (filters.chatType == SearchChatType.All) s.searchChatsHeading else filters.chatType.label,
+                selected = chatsFirst || filters.chatType != SearchChatType.All || !filters.includeArchived,
+                choices = SearchChatType.entries.map { type -> Choice(type.label, filters.chatType == type) { onFilters(filters.copy(chatType = type)) } } +
+                    Choice(s.searchFilterIncludeArchived, filters.includeArchived) { onFilters(filters.copy(includeArchived = !filters.includeArchived)) },
+                icon = TmIcons.ChatsMany,
+                modifier = Modifier.testTag("search-filter-chats"),
+            )
+        }
+        if (chatsFirst) chatTypeChip()
         SearchKind.entries.forEach { kind ->
             FilterChip(
                 selected = filters.kind == kind,
@@ -99,13 +112,7 @@ fun SearchFilterChips(
             selected = filters.quality != SearchQuality.Any,
             choices = SearchQuality.entries.map { quality -> Choice(quality.label, filters.quality == quality) { onFilters(filters.copy(quality = quality)) } },
         )
-        MenuChip(
-            label = if (filters.chatType == SearchChatType.All) s.searchChatsHeading else filters.chatType.label,
-            selected = filters.chatType != SearchChatType.All || !filters.includeArchived,
-            choices = SearchChatType.entries.map { type -> Choice(type.label, filters.chatType == type) { onFilters(filters.copy(chatType = type)) } } +
-                Choice(s.searchFilterIncludeArchived, filters.includeArchived) { onFilters(filters.copy(includeArchived = !filters.includeArchived)) },
-            icon = TmIcons.ChatsMany,
-        )
+        if (!chatsFirst) chatTypeChip()
         FilterChip(
             selected = filters.hideSmall,
             onClick = { tick(!filters.hideSmall); onFilters(filters.copy(hideSmall = !filters.hideSmall)) },
@@ -124,7 +131,7 @@ private class Choice(val label: String, val chosen: Boolean, val pick: () -> Uni
 
 /** A chip that opens a short menu; the chosen line carries a tick, which a screen reader reads as selected. */
 @Composable
-private fun MenuChip(label: String, selected: Boolean, choices: List<Choice>, icon: ImageVector = TmIcons.FilterHorizontal) {
+private fun MenuChip(label: String, selected: Boolean, choices: List<Choice>, icon: ImageVector = TmIcons.FilterHorizontal, modifier: Modifier = Modifier) {
     var open by remember { mutableStateOf(false) }
     Box {
         FilterChip(
@@ -133,6 +140,7 @@ private fun MenuChip(label: String, selected: Boolean, choices: List<Choice>, ic
             label = { Text(label, maxLines = 1) },
             leadingIcon = { Icon(icon, contentDescription = null, modifier = Modifier.size(IconSize.Small)) },
             trailingIcon = { Icon(TmIcons.ChevronDown, contentDescription = null, modifier = Modifier.size(IconSize.Small)) },
+            modifier = modifier,
         )
         TmDropdownMenu(expanded = open, onDismissRequest = { open = false }) {
             choices.forEach { choice ->

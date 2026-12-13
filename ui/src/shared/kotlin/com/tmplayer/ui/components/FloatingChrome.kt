@@ -118,6 +118,9 @@ object FloatingChrome {
     /** Where the round Back button stands, from the status bar and the screen's start edge. */
     val Inset = 12.dp
 
+    /** Clear room below the top inset for a 48 dp [PageButton] standing 10 dp down, plus [Gap] under it. */
+    val TopClearance = 10.dp + PageButton + Gap
+
     val Shadow = com.tmplayer.ui.theme.Floating.Shadow
 
     /** How much a list under a sticky bar pads its end by, the navigation bar not included. */
@@ -125,9 +128,21 @@ object FloatingChrome {
         Margin + (if (compact) CompactBar else if (labelled) LabelledBar else Bar) + Gap
 }
 
+/** Test override for [usesFloatingChrome] on JVM where [deviceForm] is fixed to desktop; null in the app. */
+internal val LocalFloatingChromeOverride = androidx.compose.runtime.staticCompositionLocalOf<Boolean?> { null }
+
+/** Test override for top and horizontal status/cutout insets on JVM; null in the app. */
+internal val LocalTopChromeInsetsOverride = androidx.compose.runtime.staticCompositionLocalOf<WindowInsets?> { null }
+
+/** Top and horizontal safe-drawing insets for floating top chrome, honouring [LocalTopChromeInsetsOverride] in tests. */
+@Composable
+internal fun topChromeInsets(): WindowInsets =
+    LocalTopChromeInsetsOverride.current
+        ?: WindowInsets.safeDrawing.only(WindowInsetsSides.Top + WindowInsetsSides.Horizontal)
+
 /** True on a phone, where pages carry the floating chrome; the television and the desktop keep their own. */
 @Composable
-fun usesFloatingChrome(): Boolean = deviceForm() == DeviceForm.Phone
+fun usesFloatingChrome(): Boolean = LocalFloatingChromeOverride.current ?: (deviceForm() == DeviceForm.Phone)
 
 /**
  * A round floating button: the page's Back, or Close while a selection is on. Over the content, so
@@ -191,7 +206,7 @@ fun FloatingBackButton(
         label = label,
         onClick = onClick,
         modifier = modifier
-            .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Top + WindowInsetsSides.Horizontal))
+            .windowInsetsPadding(topChromeInsets())
             .padding(start = FloatingChrome.Inset, top = 10.dp),
         size = size,
         iconSize = iconSize,

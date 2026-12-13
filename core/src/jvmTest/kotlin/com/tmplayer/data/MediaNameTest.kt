@@ -480,6 +480,58 @@ class MediaNameTest {
     }
 
     @Test
+    fun `the guests after Ft are read, and garbage gives none`() {
+        assertEquals(listOf("Huma Qureshi", "Krushna Abhishek"), MediaName.guests("Exclusive Episode 9 Ft. Huma Qureshi, Krushna Abhishek...mp4"))
+        assertEquals(listOf("A", "B"), MediaName.guests("Show.S01E02.feat.A.&.B.720p.mkv"))
+        assertEquals(emptyList<String>(), MediaName.guests("Show.S01E02.720p.mkv"))
+        assertEquals(emptyList<String>(), MediaName.guests("Ft. "))
+        assertEquals(emptyList<String>(), MediaName.guests(""))
+        assertTrue(MediaName.guests("Ft. " + "a, ".repeat(5000)).size <= 8)
+        assertEquals(listOf("\u05E9"), MediaName.guests("Ft. \uD83D\uDE00, \u05E9"))
+    }
+
+    @Test
+    fun `a bare E and its number after a title is an episode`() {
+        val a = MediaName.parse("Heartless.City.E09.720p.mkv", maxYear = 2027)
+        assertEquals("Heartless City", a.title)
+        assertEquals(9, a.episode)
+        assertEquals(null, a.season)
+        assertEquals(20, MediaName.parse("Heartless.City.E20.END.720p.mkv", maxYear = 2027).episode)
+        assertEquals(9, MediaName.parse("Heartless City E09", maxYear = 2027).episode)
+        assertEquals(null, MediaName.parse("Room E4 Lighting Guide.mp4", maxYear = 2027).episode)
+        assertEquals(null, MediaName.parse("E09.mkv", maxYear = 2027).episode)
+        assertEquals(null, MediaName.parse("Show E0.720p.mkv", maxYear = 2027).episode)
+        assertEquals(null, MediaName.parse("Show E1234.720p.mkv", maxYear = 2027).episode)
+    }
+
+    @Test
+    fun `a caption of the same title lends its year`() {
+        assertEquals(2023, parse("Jawan.mkv", "Jawan (2023) Hindi").year)
+        assertEquals(null, parse("Jawan.mkv", "Pathaan (2023) Hindi").year)
+        assertEquals(2019, parse("Jawan (2019).mkv", "Jawan (2023) Hindi").year)
+    }
+
+    @Test
+    fun `a caption of the same show and episode lends its season`() {
+        val parsed = parse("Indias Got Latent Episode 9.mp4", "Indias.Got.Latent.S02E09.1080p")
+        assertEquals(2, parsed.season)
+        assertEquals(9, parsed.episode)
+        assertEquals("a spelling with an apostrophe", 2, parse("Indias Got Latent Episode 9.mp4", "India's Got Latent S02E09").season)
+        assertEquals("another show", null, parse("Indias Got Latent Episode 9.mp4", "Other.Show.S02E09").season)
+        assertEquals("another episode", null, parse("Indias Got Latent Episode 9.mp4", "Indias.Got.Latent.S02E10").season)
+    }
+
+    @Test
+    fun `a caption read as garbage lends nothing and does not crash`() {
+        val dots = ".".repeat(5000)
+        for (caption in listOf(dots, "\uD83D\uDE00\uD83D\uDE00", "\u05E9\u05DC\u05D5\u05DD S02E09", "Indias.Got.Latent.S99E9999", "S99E9999")) {
+            val parsed = parse("Indias Got Latent Episode 9.mp4", caption)
+            assertEquals(9, parsed.episode)
+            assertEquals(null, parsed.season)
+        }
+    }
+
+    @Test
     fun `a caption with no episode changes nothing`() {
         val plain = parse("City.Archive.1999.1080p.mkv")
         assertEquals(plain, parse("City.Archive.1999.1080p.mkv", "Watch in HD, link in bio"))
@@ -624,5 +676,22 @@ class MediaNameTest {
         assertEquals(1, parse("Episode 1.mkv").episode)
         assertEquals(6, parse("Ep-06 S2 1080p.mkv").episode)
         assertEquals(1, parse("S01E01 1080p.mkv").episode)
+    }
+
+    @Test
+    fun `a bare E-code with a title survives garbage, and a caption never lends anything to garbage`() {
+        for (name in listOf("E0", "E999999", "Show E0 720p", "Show E999999 720p", "Show E09 END junk", "E09", "Show E09 END 720p", "\u0000 E09", "Show E" + "9".repeat(5000))) {
+            MediaName.parse("$name.mkv")
+        }
+        assertNull(MediaName.parse("Show E0 720p.mkv").episode)
+        assertNull(MediaName.parse("Show E999999 720p.mkv").episode)
+        assertNull(MediaName.parse("Show E09 END junk.mkv").episode)
+        for (caption in listOf("", "   ", "\n\n", "\u0000", "S99E999", "E0", "x".repeat(5000), "S02E09 ".repeat(500), "\uD800")) {
+            val parsed = MediaName.parse("Indias Got Latent Episode 9.mp4", caption)
+            assertTrue(parsed.title.length <= MediaName.MAX_NAME_CHARS)
+            MediaName.parse("", caption)
+            MediaName.parse("Jawan.mkv", caption)
+        }
+        assertEquals(2, MediaName.parse("Indias Got Latent Episode 9.mp4", "Indias.Got.Latent.S02E09").season)
     }
 }

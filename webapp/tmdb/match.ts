@@ -45,6 +45,9 @@ export interface Ask {
     anime?: boolean
 }
 
+/** MetaMatch.VERSION: part of a cached miss's key, so a miss made by older rules is asked again. Bump together. */
+export const MATCHER_VERSION = 6
+
 /** Lower case, accents and punctuation gone, "&" as "and", a leading article dropped. */
 export function normalise(title: string): string {
     const plain = title.toLowerCase().normalize('NFD').replace(/\p{M}+/gu, '')
@@ -53,6 +56,17 @@ export function normalise(title: string): string {
         .replace(/[^\p{L}\p{N}]+/gu, ' ')
         .trim()
         .replace(/^(the|a|an) /, '')
+}
+
+/** MetaMatch.squash: `normalise` with the spaces gone too (apostrophes, hyphens, initials, glued numbers); U+02BC is a letter to Unicode, so it goes first. */
+export function squash(title: string): string {
+    return normalise(title.replaceAll('\u02BC', '')).replaceAll(' ', '')
+}
+
+/** MetaMatch.sameSquashed: the same words once squashed, 7 letters and digits at least (6 when the year agrees). */
+export function sameSquashed(a: string, b: string, yearAgrees: boolean): boolean {
+    const x = squash(a)
+    return x.length >= (yearAgrees ? 6 : 7) && x === squash(b)
 }
 
 const words = (title: string) => new Set(normalise(title).split(' ').filter(Boolean))
@@ -78,7 +92,7 @@ export function accepts(wanted: string, wantedYear: number | null, names: string
     const yearAgrees = wantedYear !== null && year !== null && Math.abs(wantedYear - year) <= 1
     const laterSeason = show && wantedYear !== null && year !== null && wantedYear > year
     if (wantedYear !== null && year !== null && !yearAgrees && !laterSeason) return false
-    return names.filter((n) => n.trim()).some((name) => normalise(name) === target || (yearAgrees && overlap(wanted, name) >= 0.6))
+    return names.filter((n) => n.trim()).some((name) => normalise(name) === target || sameSquashed(wanted, name, yearAgrees) || (yearAgrees && overlap(wanted, name) >= 0.6))
 }
 
 // MetaPick's weights: the hint is 1 and every other step is 2 or more, so it decides only between
@@ -93,7 +107,8 @@ const HINT = 1
 export function score(ask: Ask, c: Candidate): number {
     const target = normalise(ask.title)
     let s = 0
-    if (c.names.some((n) => n.trim() && normalise(n) === target)) s += EXACT_WORDS
+    const yearAgrees = ask.year !== null && c.year !== null && Math.abs(ask.year - c.year) <= 1
+    if (c.names.some((n) => n.trim() && (normalise(n) === target || sameSquashed(ask.title, n, yearAgrees)))) s += EXACT_WORDS
     if (ask.year !== null && c.year !== null) {
         if (ask.year === c.year) s += SAME_YEAR
         else if (Math.abs(ask.year - c.year) <= 1) s += NEAR_YEAR

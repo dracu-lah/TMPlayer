@@ -28,6 +28,7 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalLayoutDirection
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
@@ -212,6 +213,7 @@ fun EdgeBackdropOf(
                     }
                 val place = Modifier.align(if (small) Alignment.CenterEnd else Alignment.TopEnd).then(spill).then(sized).then(fades)
                     .then(if (drift != null) Modifier.graphicsLayer(drift) else Modifier)
+                    .testTag(EDGE_BACKDROP_ART_TAG)
                 if (picture != null && upright) {
                     Box(place) {
                         // Not on a television: a blur that size is a full screen pass on a stick's GPU.
@@ -476,6 +478,9 @@ internal fun edgeSize(
  * strictly from the foot, which kept the very top (sky, black bars) and lost the subject's torso.
  */
 private val CROP_ANCHOR = androidx.compose.ui.BiasAlignment(0f, -0.5f)
+
+/** Tag for the art layer inside [EdgeBackdropOf], placed after its optional [drift] layer. */
+const val EDGE_BACKDROP_ART_TAG = "edge-backdrop-art"
 
 /** The soft copy behind an upright picture: blurred past any detail, and dimmed so the picture leads. */
 private val UPRIGHT_FIELD_BLUR = 48.dp

@@ -77,7 +77,7 @@
 // that leaves for TMDB: no chat, file or account.
 import { GROUP_ID, applySplit, buildSplit, chooseGroup, episodeGroups, extras, splitEpisode, type Extras, type SeasonStop } from './extras.ts'
 import { mergeChoices } from './choices.ts'
-import { best, accepts, normalise, parseHints, trusted, type Ask, type Candidate } from './match.ts'
+import { best, accepts, normalise, MATCHER_VERSION, parseHints, trusted, type Ask, type Candidate } from './match.ts'
 import * as guide from '../shared/animeGuide.ts'
 import * as src from './anime-sources.ts'
 import * as skipSrc from './skiptimes.ts'
@@ -140,7 +140,7 @@ const RAW_PATHS: readonly RegExp[] = [
     /^(movie|tv)\/\d{1,9}\/(images|videos|external_ids|watch\/providers)$/,
     /^tv\/\d{1,9}\/season\/\d{1,4}$/,
     /^tv\/\d{1,9}\/season\/\d{1,4}\/episode\/\d{1,5}$/,
-    /^find\/tt\d{5,10}$/,
+    /^find\/(tt\d{5,10}|\d{1,10})$/,
     /^tv\/episode_group\/[A-Za-z0-9]{1,64}$/,
 ]
 const LANGUAGES = /^([a-z]{2,3}|null)(,([a-z]{2,3}|null)){0,7}$/
@@ -152,7 +152,7 @@ const RAW_PARAMS: Record<string, (v: string) => boolean> = {
     first_air_date_year: (v) => /^\d{4}$/.test(v),
     language: (v) => /^[a-z]{2,3}(-([A-Z]{2}|\d{3}))?$/.test(v),
     include_adult: (v) => v === 'false',
-    external_source: (v) => v === 'imdb_id',
+    external_source: (v) => v === 'imdb_id' || v === 'tvdb_id',
     include_image_language: (v) => LANGUAGES.test(v),
     include_video_language: (v) => LANGUAGES.test(v),
     // TMDB takes at most 20 pieces (TmdbApi.APPEND_LIMIT).
@@ -486,8 +486,8 @@ export function createHandler(deps: Deps) {
     }
 
     /** What the cache files an answer under: the cleaned title, as MetaQuery.cacheKey does, never the raw one. */
-    function cacheRequest(origin: string, ask: Ask): Request {
-        const q = new URLSearchParams({ k: ask.kind, t: normalise(ask.title), y: String(ask.year ?? ''), id: String(ask.tmdbId ?? ''), s: ask.series ? '1' : '0', l: ask.languages.join(','), p: ask.picked ? '1' : '0', ...(ask.hints?.length && ask.tmdbId === null ? { h: [...ask.hints].sort().join(',') } : {}), ...(ask.imdbId ? { i: ask.imdbId } : {}), ...(ask.anime ? { a: '1' } : {}) })
+    function cacheRequest(origin: string, ask: Ask, miss = false): Request {
+        const q = new URLSearchParams({ k: ask.kind, t: normalise(ask.title), y: String(ask.year ?? ''), id: String(ask.tmdbId ?? ''), s: ask.series ? '1' : '0', l: ask.languages.join(','), p: ask.picked ? '1' : '0', ...(ask.hints?.length && ask.tmdbId === null ? { h: [...ask.hints].sort().join(',') } : {}), ...(ask.imdbId ? { i: ask.imdbId } : {}), ...(ask.anime ? { a: '1' } : {}), ...(miss ? { m: String(MATCHER_VERSION) } : {}) })
         return new Request(`${origin}/tmdb/poster?${q}`)
     }
 
@@ -496,8 +496,10 @@ export function createHandler(deps: Deps) {
         if (!ask) return json({ error: 'bad request' }, 400)
         const key = env.TMDB_API_KEY?.trim() || null
         if (!key && !ask.anime) return unavailable('no key', 300)
-        const cacheKey = cacheRequest(url.origin, ask)
-        const kept = await deps.cache?.match(cacheKey).catch(() => undefined)
+        // A found answer is kept under the plain key; a miss under a key that carries the matcher's version, so one made by older rules is asked again.
+        const foundKey = cacheRequest(url.origin, ask)
+        const missKey = cacheRequest(url.origin, ask, true)
+        const kept = (await deps.cache?.match(foundKey).catch(() => undefined)) ?? (await deps.cache?.match(missKey).catch(() => undefined))
         if (kept) {
             const headers = new Headers(kept.headers)
             headers.set('X-Poster-Cache', 'hit')
@@ -520,7 +522,7 @@ export function createHandler(deps: Deps) {
         }
         const response = json(body, 200, { 'Cache-Control': `public, max-age=3600, s-maxage=${ttl}`, 'X-Poster-Cache': 'miss' })
         if (deps.cache) {
-            const put = deps.cache.put(cacheKey, response.clone()).catch(() => {})
+            const put = deps.cache.put(ttl === FOUND_TTL ? foundKey : missKey, response.clone()).catch(() => {})
             deps.later?.(put)
         }
         return response
@@ -1212,6 +1214,10 @@ export function createHandler(deps: Deps) {
             params.set(name, value)
         }
         if (path.startsWith('search/') && !params.has('query')) return new Response('Bad request', { status: 400 })
+        // find: an IMDb id with imdb_id, a TVDB number with tvdb_id (TmdbApi.findByImdb, findByTvdb).
+        if (path.startsWith('find/') && params.get('external_source') !== (path.startsWith('find/tt') ? 'imdb_id' : 'tvdb_id')) {
+            return new Response('Bad request', { status: 400 })
+        }
         const wait = rawLimit.take(clientOf(request), now())
         if (wait > 0) return tooMany(wait)
         const cacheKey = new Request(`${url.origin}/tmdb/raw/3/${path}?v=1&${params}`)

@@ -5,6 +5,7 @@
 // qualifying hides the carousel.
 import { createEffect, createMemo, createSignal, on } from 'solid-js'
 import { settings } from '../store'
+import { hasOwnPoster } from '../store/ownPoster'
 import { answer, askOf } from './posters'
 import { candidatesOf, FEATURED_LIMIT, isComplete, type Candidate } from './featuredRules'
 import { t } from '../i18n'
@@ -44,11 +45,11 @@ const asCandidate = (t: Tile): Candidate & { tile: Tile } => ({
     extra: t.extra,
     size: t.item.size,
     duration: t.item.duration,
-    asked: !!askOf(t.item),
+    asked: !!askOf(t.item) || (t.kind === 'file' && hasOwnPoster(t.item.chatId, t.item.messageId)),
 })
 
 /** The keys of `list` that are complete, in order, at most the carousel's pages. */
-async function completeKeys(list: Tile[], gone: { dead: boolean }): Promise<string[]> {
+async function completeKeys(list: Tile[], gone: { dead: boolean }, online: boolean): Promise<string[]> {
     const verdict = new Map<string, boolean | null>(list.map((t) => [t.key, null]))
     const settled = () => {
         let n = 0
@@ -65,7 +66,15 @@ async function completeKeys(list: Tile[], gone: { dead: boolean }): Promise<stri
         while (!gone.dead && next < list.length) {
             const tile = list[next++]
             try {
-                verdict.set(tile.key, isComplete(await answer(askOf(tile.item)!)))
+                const own = tile.kind === 'file' && hasOwnPoster(tile.item.chatId, tile.item.messageId)
+                if (own) {
+                    verdict.set(tile.key, isComplete({ match: false, ownPoster: true }))
+                } else if (online) {
+                    const ask = askOf(tile.item)
+                    verdict.set(tile.key, ask ? isComplete(await answer(ask)) : false)
+                } else {
+                    verdict.set(tile.key, false)
+                }
             } catch {
                 verdict.set(tile.key, false)
             }
@@ -117,7 +126,8 @@ export function useFeatured(rows: () => HomeRow[] | undefined): () => Tile[] | n
                 state.dead = true
                 if (sig === null) return
                 const tiles = list()!
-                if (!online || !tiles.length) return void setPicks([])
+                const anyOwn = tiles.some((t) => t.kind === 'file' && hasOwnPoster(t.item.chatId, t.item.messageId))
+                if ((!online && !anyOwn) || !tiles.length) return void setPicks([])
                 // Home come back to keeps the pages it had (and at once) while every one of them is
                 // still a candidate and nothing newer has come in: a fill made again could pick
                 // others while the remote is on one of them, and Recently added reading on (more of
@@ -128,7 +138,7 @@ export function useFeatured(rows: () => HomeRow[] | undefined): () => Tile[] | n
                 }
                 state = { dead: false }
                 const mineState = state
-                void completeKeys(tiles, mineState).then((keys) => {
+                void completeKeys(tiles, mineState, online).then((keys) => {
                     if (mine !== run) return
                     lastFill = { newest: tiles[0]?.key ?? null, keys }
                     setPicks(keys.map((k) => tiles.find((t) => t.key === k)!))

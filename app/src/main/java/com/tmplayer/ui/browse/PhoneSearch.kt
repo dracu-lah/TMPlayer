@@ -215,32 +215,44 @@ internal fun PhoneSearchScreen(
     }
 
     val query = text.text
+    val chatType = state.filters.chatType
+    val includeArchived = state.filters.includeArchived
+    val filteredChats = remember(chats, chatType, includeArchived) {
+        chats.filter { matchesSearchChatFilters(it, chatType, includeArchived) }
+    }
     // Every chat's name matched off the main thread, the last answer kept up meanwhile, so the
     // field never waits for it between letters.
     var localChats by remember { mutableStateOf(emptyList<ChatSummary>()) }
-    LaunchedEffect(chats, query, favourites) {
-        localChats = if (query.isBlank()) emptyList() else withContext(Dispatchers.Default) { GlobalSearch.localChats(chats, query, favourites) }
+    LaunchedEffect(filteredChats, query, favourites) {
+        localChats = if (query.isBlank()) emptyList() else withContext(Dispatchers.Default) { GlobalSearch.localChats(filteredChats, query, favourites) }
     }
     // The viewer's own chats only (HX62): no username is looked up on Telegram.
     val chatMatches = localChats
     // A pasted post or invite link (CP79).
     val offer = rememberLinkOffer(query)
-    val recentChats = remember(chats, favourites) { GlobalSearch.recentChats(chats, favourites) }
+    val recentChats = remember(chats, filteredChats, state.chatsFirst, chatType, includeArchived, favourites) {
+        val pool = if (state.chatsFirst || chatType != com.tmplayer.data.SearchChatType.All || !includeArchived) filteredChats else chats
+        GlobalSearch.recentChats(pool, favourites)
+    }
     val briefs = remember(state.chats, chats) { state.chats + chats.associate { it.id to ChatBrief.of(it) } }
     val titleOf: (Long) -> String = { id -> briefs[id]?.title.orEmpty() }
 
+    val emptyListState = androidx.compose.foundation.lazy.rememberLazyListState()
+    val activeList = if (query.isBlank()) emptyListState else listState
     androidx.compose.foundation.layout.BoxWithConstraints(Modifier.fillMaxSize().background(Tone.background)) {
         // A tablet's or an open foldable's results and field stand in a centred column (U17); zero on a phone.
         val gutter = com.tmplayer.ui.components.largePaneGutter(maxWidth)
         Column(Modifier.fillMaxSize().imePadding()) {
-            Box(Modifier.weight(1f).fillMaxWidth().bottomFade({ listState.canScrollForward }, 20.dp, Tone.background)) {
-            LazyColumn(
-                state = listState,
-                modifier = Modifier.fillMaxSize(),
-                contentPadding = PaddingValues(start = gutter, end = gutter, bottom = 8.dp),
-            ) {
-                item(key = "top") { Spacer(Modifier.windowInsetsPadding(WindowInsets.statusBars).height(8.dp)) }
-                if (query.isBlank()) {
+            Box(Modifier.weight(1f).fillMaxWidth().bottomFade({ activeList.canScrollForward }, 20.dp, Tone.background)) {
+            if (query.isBlank()) {
+                LazyColumn(
+                    state = emptyListState,
+                    modifier = Modifier.fillMaxSize().testTag("phone-search-empty"),
+                    contentPadding = PaddingValues(start = gutter, end = gutter, bottom = 8.dp),
+                ) {
+                    item(key = "empty-top", contentType = "empty-top") {
+                        Spacer(Modifier.windowInsetsPadding(WindowInsets.statusBars).height(8.dp))
+                    }
                     emptySearch(
                         chats = recentChats,
                         recent = recentSearches.take(GlobalSearch.RECENT_SHOWN),
@@ -262,9 +274,18 @@ internal fun PhoneSearchScreen(
                         },
                         onResume = onResume,
                     )
-                } else {
+                }
+            } else {
+                LazyColumn(
+                    state = listState,
+                    modifier = Modifier.fillMaxSize().testTag("phone-search-results"),
+                    contentPadding = PaddingValues(start = gutter, end = gutter, bottom = 8.dp),
+                ) {
+                    item(key = "res-top", contentType = "res-top") {
+                        Spacer(Modifier.windowInsetsPadding(WindowInsets.statusBars).height(8.dp))
+                    }
                     offer?.let { found ->
-                        item(key = "link-offer") {
+                        item(key = "res-link-offer", contentType = "res-link-offer") {
                             com.tmplayer.ui.components.ChoiceLine(found.label, detail = found.detail, icon = TmIcons.Send) {
                                 keyboard?.hide()
                                 onClose()
@@ -297,9 +318,9 @@ internal fun PhoneSearchScreen(
                         linkOnly = GlobalSearch.isLinkOnly(query),
                     )
                 }
+                // A long run of results is one hold away from its end.
+                FastScroller(listState)
             }
-            // A long run of results is one hold away from its end.
-            FastScroller(listState)
             }
             state.watching?.let { (title, answer) ->
                 WhereToWatchDialog(
@@ -322,7 +343,7 @@ internal fun PhoneSearchScreen(
                     contentPadding = PaddingValues(horizontal = 16.dp + gutter),
                 )
             }
-            if (query.isNotBlank() && (state.groups.isNotEmpty() || !state.filters.isDefault || state.sort != SearchSort.BestMatch)) {
+            if (state.chatsFirst || (query.isNotBlank() && (state.groups.isNotEmpty() || !state.filters.isDefault || state.sort != SearchSort.BestMatch))) {
                 SearchFilterChips(
                     filters = state.filters,
                     sort = state.sort,
@@ -330,6 +351,7 @@ internal fun PhoneSearchScreen(
                     onSort = onSort,
                     modifier = Modifier.padding(top = 6.dp),
                     contentPadding = PaddingValues(horizontal = 16.dp + gutter),
+                    chatsFirst = state.chatsFirst,
                 )
             }
 
@@ -467,8 +489,8 @@ private fun androidx.compose.foundation.lazy.LazyListScope.emptySearch(
     onResume: (ResumeRecord) -> Unit,
 ) {
     if (chats.isNotEmpty()) {
-        item(key = "chats-h") { Heading(LocalStrings.current.searchChatsHeading) }
-        item(key = "chats") {
+        item(key = "empty-chats-h", contentType = "empty-heading") { Heading(LocalStrings.current.searchChatsHeading) }
+        item(key = "empty-chats", contentType = "empty-chats-row") {
             // The label grows with the font, and wraps to two lines before it is cut: at twice the font a
             // fixed 64 dp left "Wee..." and "Harb..." for names (phone audit, 2026-11-25).
             val labelWidth = (64f * androidx.compose.ui.platform.LocalDensity.current.fontScale.coerceIn(1f, 1.75f)).dp
@@ -493,7 +515,7 @@ private fun androidx.compose.foundation.lazy.LazyListScope.emptySearch(
         }
     }
     if (recent.isNotEmpty()) {
-        item(key = "recent-h") {
+        item(key = "empty-recent-h", contentType = "empty-recent-h") {
             val s = LocalStrings.current
             Row(
                 Modifier
@@ -506,7 +528,7 @@ private fun androidx.compose.foundation.lazy.LazyListScope.emptySearch(
                 TextButton(onClick = onClearAll) { Text(s.searchClearRecent) }
             }
         }
-        items(recent, key = { "r-$it" }) { entry ->
+        items(recent, key = { "empty-r-$it" }, contentType = { "empty-recent" }) { entry ->
             val s = LocalStrings.current
             Row(
                 Modifier
@@ -536,8 +558,8 @@ private fun androidx.compose.foundation.lazy.LazyListScope.emptySearch(
         }
     }
     if (continueWatching.isNotEmpty()) {
-        item(key = "continue-h") { Heading(LocalStrings.current.homeRowContinue) }
-        items(continueWatching, key = { "c-${it.chatId}_${it.messageId}" }) { record ->
+        item(key = "empty-continue-h", contentType = "empty-heading") { Heading(LocalStrings.current.homeRowContinue) }
+        items(continueWatching, key = { "empty-c-${it.chatId}_${it.messageId}" }, contentType = { "empty-continue" }) { record ->
             val item = continueArt(record)
             Row(
                 Modifier.fillMaxWidth().clickable { onResume(record) }.padding(horizontal = 16.dp, vertical = 6.dp),
@@ -560,6 +582,21 @@ private fun androidx.compose.foundation.lazy.LazyListScope.emptySearch(
 /** What a Continue watching line calls the video: the tile's name ([SeriesShelf.tileTitle]), the stored title when that reads blank. */
 internal fun continueTitle(record: ResumeRecord): String =
     com.tmplayer.data.SeriesShelf.tileTitle(record.toMediaItem()).ifBlank { record.title }
+
+internal fun matchesSearchChatFilters(
+    chat: ChatSummary,
+    chatType: com.tmplayer.data.SearchChatType,
+    includeArchived: Boolean,
+): Boolean {
+    if (!includeArchived && chat.isArchived) return false
+    return when (chatType) {
+        com.tmplayer.data.SearchChatType.All -> true
+        com.tmplayer.data.SearchChatType.Channels -> chat.kind == com.tmplayer.data.ChatKind.Channel
+        com.tmplayer.data.SearchChatType.Groups -> chat.kind == com.tmplayer.data.ChatKind.Group
+        com.tmplayer.data.SearchChatType.People ->
+            chat.kind == com.tmplayer.data.ChatKind.Direct || chat.kind == com.tmplayer.data.ChatKind.Saved
+    }
+}
 
 private fun ResumeRecord.fraction(): Float? =
     if (durationMs <= 0) null else (positionMs.toFloat() / durationMs).coerceIn(0f, 1f)
@@ -591,40 +628,52 @@ private fun androidx.compose.foundation.lazy.LazyListScope.results(
     linkOnly: Boolean = false,
 ) {
     // Results first (SRCH): the best match over everything, then the chats, topics and titles,
-    // then the rest of the videos, which page on at the foot of the list.
+    // then the rest of the videos, which page on at the foot of the list. Opened from the Chats
+    // page ([GlobalSearchState.chatsFirst]), the Chats group leads instead.
     val sections = resultSections(state)
-    sections.best?.let { best ->
-        item(key = "best-h") { ResultGroupHeader(LocalStrings.current.searchSortBest) }
-        item(key = "best-${best.key}") { ResultCardRow(best, briefs, progress, onOpenGroup, onPlayCopy, animate = false) }
-    }
-    if (chatMatches.isNotEmpty()) {
-        item(key = "chats-h") { Heading(LocalStrings.current.searchChatsHeading) }
-        val shown = if (allChats) chatMatches else chatMatches.take(GlobalSearch.CHAT_PREVIEW)
-        items(shown, key = { "chat-${it.id}" }) { chat ->
-            Row(
-                Modifier.fillMaxWidth().clickable { onOpenChat(chat) }.padding(horizontal = 16.dp, vertical = 8.dp),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(14.dp),
-            ) {
-                ChatAvatar(ChatBrief.of(chat), 40.dp)
-                Text(chat.title, style = MaterialTheme.typography.bodyLarge, color = Tone.text, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
-            }
+    fun bestGroup() {
+        sections.best?.let { best ->
+            item(key = "res-best-h", contentType = "res-group-header") { ResultGroupHeader(LocalStrings.current.searchSortBest) }
+            item(key = "res-best-${best.key}", contentType = "res-card") { ResultCardRow(best, briefs, progress, onOpenGroup, onPlayCopy, animate = false) }
         }
-        if (!allChats && chatMatches.size > GlobalSearch.CHAT_PREVIEW) {
-            item(key = "chats-all") {
-                TextButton(onClick = onShowAllChats, modifier = Modifier.padding(start = 8.dp)) {
-                    Text(LocalStrings.current.searchShowAllChats(chatMatches.size))
+    }
+    fun chatsGroup() {
+        if (chatMatches.isNotEmpty()) {
+            item(key = "res-chats-h", contentType = "res-heading") { Heading(LocalStrings.current.searchChatsHeading) }
+            val shown = if (allChats || state.chatsFirst) chatMatches else chatMatches.take(GlobalSearch.CHAT_PREVIEW)
+            items(shown, key = { "res-chat-${it.id}" }, contentType = { "res-chat" }) { chat ->
+                Row(
+                    Modifier.fillMaxWidth().clickable { onOpenChat(chat) }.padding(horizontal = 16.dp, vertical = 8.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(14.dp),
+                ) {
+                    ChatAvatar(ChatBrief.of(chat), 40.dp)
+                    Text(chat.title, style = MaterialTheme.typography.bodyLarge, color = Tone.text, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
+                }
+            }
+            if (!allChats && !state.chatsFirst && chatMatches.size > GlobalSearch.CHAT_PREVIEW) {
+                item(key = "res-chats-all", contentType = "res-chats-all") {
+                    TextButton(onClick = onShowAllChats, modifier = Modifier.padding(start = 8.dp)) {
+                        Text(LocalStrings.current.searchShowAllChats(chatMatches.size))
+                    }
                 }
             }
         }
     }
+    if (state.chatsFirst) {
+        chatsGroup()
+        bestGroup()
+    } else {
+        bestGroup()
+        chatsGroup()
+    }
     topicResults(state, allTopics, onShowAllTopics, briefs, onOpenTopic, onRetryTopics)
     titleResults(state, briefs, onOpenGroup, onWhereToWatch, onRetryTitles)
-    item(key = "videos-h") {
+    item(key = "res-videos-h", contentType = "res-group-header") {
         ResultGroupHeader(if (state.shown.isEmpty()) LocalStrings.current.searchVideosHeading else videosHeading(sections.rest.size), busy = state.busy)
     }
     searchStatus(state)?.let { status ->
-        item(key = "status") {
+        item(key = "res-status", contentType = "res-status") {
             Column(Modifier.semantics { liveRegion = androidx.compose.ui.semantics.LiveRegionMode.Polite }) {
                 // Chats streamed one by one: a thin bar over the cards that are already listed, no
                 // spinner over them; the line's words change at most once a second.
@@ -647,7 +696,7 @@ private fun androidx.compose.foundation.lazy.LazyListScope.results(
     // What the search covered: said once, with the way to choose chats (HX62) and, over the
     // added chats, the one-off button for the others.
     if (state.everyChatNote) {
-        item(key = "every-chat") {
+        item(key = "res-every-chat", contentType = "res-note") {
             Note(LocalStrings.current.searchEveryChatNote) {
                 TmSecondaryButton(onClick = onAddChats) { Text(LocalStrings.current.pickerAddMore) }
             }
@@ -655,7 +704,7 @@ private fun androidx.compose.foundation.lazy.LazyListScope.results(
     }
     val shown = state.shown
     searchCountLine(state)?.let { count ->
-        item(key = "count") {
+        item(key = "res-count", contentType = "res-count") {
             // A row that wraps: at twice the font "4 videos in 3 chats" was split into "video" and "s in 3 chats"
             // by the button beside it (phone audit, 2026-11-25); the button goes under the line when there is no room.
             @OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
@@ -684,16 +733,16 @@ private fun androidx.compose.foundation.lazy.LazyListScope.results(
         // and while later chats are still read after the first ones found nothing: never an empty
         // page that only says "Still searching" (2026-12-06).
         shown.isEmpty() && state.busy -> {
-            items(SKELETONS, key = { "sk-$it" }) {
+            items(SKELETONS, key = { "res-sk-$it" }, contentType = { "res-skeleton" }) {
                 SearchResultSkeleton(Modifier.padding(horizontal = 8.dp))
             }
             // A first page that will not come: Telegram is slow, with Retry, after the usual wait.
             // Not while chats are counted off one by one: the count says it is moving.
             if ((state.searching || state.stillSearching) && state.progress == null) {
-                item(key = "slow") { SlowAnswerNotice(key = state.query, onRetry = onRetry, modifier = Modifier.padding(horizontal = 8.dp, vertical = 12.dp)) }
+                item(key = "res-slow", contentType = "res-slow") { SlowAnswerNotice(key = state.query, onRetry = onRetry, modifier = Modifier.padding(horizontal = 8.dp, vertical = 12.dp)) }
             }
         }
-        state.nothingFound -> item(key = "none") {
+        state.nothingFound -> item(key = "res-none", contentType = "res-none") {
             val s = LocalStrings.current
             // Rises in a beat after the search settles, rather than snapping in over the skeletons,
             // under the empty pages' picture ([EmptyArt]) drawing itself in.
@@ -732,15 +781,15 @@ private fun androidx.compose.foundation.lazy.LazyListScope.results(
                 }
             }
         }
-        else -> items(sections.rest, key = { it.key }) { group ->
+        else -> items(sections.rest, key = { "res-card-${it.key}" }, contentType = { "res-card" }) { group ->
             ResultCardRow(group, briefs, progress, onOpenGroup, onPlayCopy, animate = shown.size <= ANIMATED_RESULTS_MAX)
         }
     }
-    if (state.loadingMore) item(key = "more") { Note(LocalStrings.current.gridLoadingMore, spinner = true) }
+    if (state.loadingMore) item(key = "res-more", contentType = "res-note") { Note(LocalStrings.current.gridLoadingMore, spinner = true) }
     // The last page failed: said where the spinner was, with Try again, rather than the list
     // quietly stopping short (the chat grid's row, MediaGridScreen).
     if (state.moreFailed && !state.loadingMore) {
-        item(key = "more-failed") {
+        item(key = "res-more-failed", contentType = "res-note") {
             Note(LocalStrings.current.gridMoreFailed) {
                 TmSecondaryButton(onClick = onRetryMore) { Text(LocalStrings.current.commonTryAgain) }
             }
@@ -768,10 +817,11 @@ private fun androidx.compose.foundation.lazy.LazyItemScope.ResultCardRow(
         group = group,
         chats = briefs,
         progress = progress,
-        // Results fade in as they arrive and slide to their places when the order or a filter
-        // changes, rather than the list redrawing at once.
+        // Results fade in as they arrive without placement travel or ghost fade-out: sliding
+        // placement carried cards over "Still searching..." and "From your recent chats" as rows
+        // arrived above them (T2.10, I15).
         modifier = Modifier
-            .then(if (animate && !com.tmplayer.ui.theme.Motion.reduced) Modifier.animateItem() else Modifier)
+            .then(if (animate && !com.tmplayer.ui.theme.Motion.reduced) Modifier.animateItem(placementSpec = null, fadeOutSpec = null) else Modifier)
             .padding(horizontal = 8.dp)
             .clip(RoundedCornerShape(12.dp))
             .clickable { onOpenGroup(group) },
@@ -801,15 +851,15 @@ private fun androidx.compose.foundation.lazy.LazyListScope.titleResults(
 ) {
     val hits = state.titleHits
     if (hits.isEmpty() && state.titleLookup != TitleLookup.Unavailable) return
-    item(key = "titles-h") { ResultGroupHeader(if (hits.isEmpty()) LocalStrings.current.searchTitlesHeading else titlesHeading(hits.size)) }
+    item(key = "res-titles-h", contentType = "res-group-header") { ResultGroupHeader(if (hits.isEmpty()) LocalStrings.current.searchTitlesHeading else titlesHeading(hits.size)) }
     if (state.titleLookup == TitleLookup.Unavailable) {
-        item(key = "titles-failed") {
+        item(key = "res-titles-failed", contentType = "res-note") {
             Note(LocalStrings.current.searchTitlesUnavailable) {
                 TmSecondaryButton(onClick = onRetryTitles) { Text(LocalStrings.current.searchTitlesRetry) }
             }
         }
     }
-    items(hits, key = { "title-${it.title.onlineKey}" }) { hit ->
+    items(hits, key = { "title-${it.title.onlineKey}" }, contentType = { "res-title" }) { hit ->
         val best = hit.best
         SearchTitleCard(
             hit = hit,
@@ -843,20 +893,20 @@ private fun androidx.compose.foundation.lazy.LazyListScope.topicResults(
     val hits = state.topics
     val failed = state.topicsError
     if (hits.isEmpty() && failed == null) return
-    item(key = "topics-h") { Heading(LocalStrings.current.searchTopicsHeading) }
+    item(key = "res-topics-h", contentType = "res-heading") { Heading(LocalStrings.current.searchTopicsHeading) }
     val shown = if (allTopics) hits else hits.take(TOPIC_PREVIEW)
-    items(shown, key = { "topic-${it.key}" }) { hit -> TopicRow(hit, briefs[hit.chatId]) { onOpenTopic(hit) } }
+    items(shown, key = { "res-topic-${it.key}" }, contentType = { "res-topic" }) { hit -> TopicRow(hit, briefs[hit.chatId]) { onOpenTopic(hit) } }
     if (!allTopics && hits.size > TOPIC_PREVIEW) {
-        item(key = "topics-all") {
+        item(key = "res-topics-all", contentType = "res-topics-all") {
             TextButton(onClick = onShowAllTopics, modifier = Modifier.padding(start = 8.dp)) {
                 Text(LocalStrings.current.searchShowAllTopics(hits.size))
             }
         }
     }
     when {
-        failed != null -> item(key = "topics-failed") { TopicsFailed(failed, onRetryTopics) }
-        state.topicsSearching -> item(key = "topics-busy") { Note(LocalStrings.current.searchStillSearching, spinner = true) }
-        state.topicsPartial -> item(key = "topics-partial") {
+        failed != null -> item(key = "res-topics-failed", contentType = "res-note") { TopicsFailed(failed, onRetryTopics) }
+        state.topicsSearching -> item(key = "res-topics-busy", contentType = "res-note") { Note(LocalStrings.current.searchStillSearching, spinner = true) }
+        state.topicsPartial -> item(key = "res-topics-partial", contentType = "res-note") {
             Note(LocalStrings.current.searchTopicsPartial(com.tmplayer.data.TopicSearch.CHATS_PER_SEARCH))
         }
     }

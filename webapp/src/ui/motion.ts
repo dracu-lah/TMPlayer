@@ -15,3 +15,6 @@ export const reducedMotion = () => {
 
 /** `behavior` for a scroll the page starts itself: it glides, or jumps where motion is reduced. */
 export const scrollBehavior = (): ScrollBehavior => (reducedMotion() ? 'auto' : 'smooth')
+
+/** How long a hero holds one page before the next (Motion.HeroAdvanceMs): the web's carousel and its television. */
+export const HERO_ADVANCE_MS = 7_000

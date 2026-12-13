@@ -134,13 +134,21 @@ object HomeFeatured {
     }
 
     /**
-     * Whether the online match [info] makes a complete page: a wide picture (the backdrop, or an
-     * episode's still) and an overview. A poster alone does not count: the television, the desktop
-     * and a phone on its side draw a 16:9 frame, which cuts a 2:3 poster down to a soft strip.
-     * Whether the match is the right title is for the caller to say (the page's own check).
+     * Whether [info] or the viewer's [ownPoster] supplies real art for a hero page (T2.9, Q1):
+     * a matched backdrop or still ([MetaInfo.wideUrl]), a matched poster ([MetaInfo.posterUrl]),
+     * or an own poster chosen in Fix this video.
      */
-    fun isComplete(info: MetaInfo?): Boolean =
-        info != null && !info.wideUrl.isNullOrBlank() && info.overview.isNotBlank()
+    fun hasRealArt(info: MetaInfo?, ownPoster: Boolean = false): Boolean =
+        ownPoster || (info != null && (!info.wideUrl.isNullOrBlank() || !info.posterUrl.isNullOrBlank()))
+
+    /**
+     * Whether [info] (or the viewer's [ownPoster]) makes a complete hero page (T2.9, Q1): an own
+     * poster always counts, and an online match counts when it carries real art ([hasRealArt]) and
+     * an overview. Unmatched videos without an own poster stay in the rows rather than standing on
+     * a generated cover in the hero.
+     */
+    fun isComplete(info: MetaInfo?, ownPoster: Boolean = false): Boolean =
+        ownPoster || (hasRealArt(info) && info != null && info.overview.isNotBlank())
 
     /**
      * The keys of [candidates] that are complete pages, worked out once for a fill. [known]

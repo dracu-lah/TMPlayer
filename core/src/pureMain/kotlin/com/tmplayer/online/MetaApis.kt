@@ -62,6 +62,9 @@ data class MetaCandidate(
     val format: String = "",
     /** TMDB's `original_language`, ISO 639-1: the language the title was made in. */
     val originalLanguage: String = "",
+    /** The ids TVmaze lists for a show, for a bridge to TMDB (`tt0096697`, TheTVDB's number); null when absent or malformed. */
+    val imdbId: String? = null,
+    val tvdbId: String? = null,
 )
 
 private fun enc(text: String): String = formEncode(text)
@@ -153,6 +156,13 @@ class TmdbApi(
             }
         }
 
+    /** The show a TheTVDB number names, through TMDB's `find`: one call. Null when TMDB knows none. */
+    suspend fun findByTvdb(key: String, tvdbId: String): MetaReply<TmdbFound?> =
+        get(key, "find/$tvdbId", "external_source=tvdb_id") { json ->
+            objects(json.optJSONArray("tv_results")).firstNotNullOfOrNull { it.optInt("id").takeIf { id -> id > 0 } }
+                ?.let { TmdbFound(it.toString(), film = false) }
+        }
+
     /**
      * A film or show in [language] with its posters in [imageLanguages] appended (ISO 639-1
      * codes, `null` for posters with no words), for [MetaRules.poster] to choose from.
@@ -176,9 +186,9 @@ class TmdbApi(
             candidate to posters
         }
 
-    /** A film's or show's title logos in [imageLanguages] (ISO 639-1, `null` for none), for [MetaRules.logo]. */
+    /** A film's or show's title logos in [imageLanguages] (ISO 639-1, `null` for none; none listed asks for every language), for [MetaRules.logo]. */
     suspend fun logos(key: String, film: Boolean, id: String, imageLanguages: List<String>): MetaReply<List<MetaPoster>> =
-        get(key, if (film) "movie/$id/images" else "tv/$id/images", "include_image_language=${imageLanguages.joinToString(",")}") { json ->
+        get(key, if (film) "movie/$id/images" else "tv/$id/images", if (imageLanguages.isEmpty()) "" else "include_image_language=${imageLanguages.joinToString(",")}") { json ->
             objects(json.optJSONArray("logos")).mapNotNull { p ->
                 val path = p.optString("file_path").takeIf { it.startsWith("/") } ?: return@mapNotNull null
                 val width = p.optInt("width")
@@ -533,10 +543,13 @@ class TvMazeApi(
     private val limiter: RateLimiter,
     private val userAgent: String,
 ) {
-    /** The best match TVmaze has for [name], or Ok(null) when it has none (a 404). */
+    /**
+     * The best match TVmaze has for [name], or Ok(null) when it has none (a 404). Its other names
+     * (`embed=akas`) join [MetaCandidate.names], each also without a trailing country tag.
+     */
     suspend fun show(name: String): MetaReply<MetaCandidate?> {
         limiter.acquire()
-        val request = HttpRequest("GET", "$BASE/singlesearch/shows?q=${enc(name)}", headers())
+        val request = HttpRequest("GET", "$BASE/singlesearch/shows?q=${enc(name)}&embed=akas", headers())
         val response = try {
             http.send(request)
         } catch (e: IOException) {
@@ -546,13 +559,25 @@ class TvMazeApi(
         return sort(response, DEFAULT_WAIT_MS) { json ->
             MetaCandidate(
                 id = json.get("id").toString(),
-                names = listOf(json.optString("name")),
+                names = showNames(json),
                 year = yearOf(json.optString("premiered")),
                 overview = metaPlain(json.optString("summary")),
                 posterUrl = json.optJSONObject("image")?.optString("medium")?.ifBlank { null },
                 backdropUrl = null,
+                imdbId = json.optJSONObject("externals")?.optString("imdb")?.trim()?.takeIf { IMDB_ID.matches(it) },
+                tvdbId = json.optJSONObject("externals")?.optInt("thetvdb")?.takeIf { it in 1..MAX_TVDB }?.toString(),
             )
         }
+    }
+
+    private fun showNames(json: JSONObject): List<String> {
+        val akas = objects(json.optJSONObject("_embedded")?.optJSONArray("akas"))
+            .take(MAX_AKAS)
+            .map { it.optString("name").take(MAX_NAME) }
+        return (listOf(json.optString("name").take(MAX_NAME)) + akas)
+            .filter { it.isNotBlank() }
+            .flatMap { listOf(it, withoutCountryTag(it)) }
+            .distinct()
     }
 
     suspend fun episode(showId: String, season: Int, number: Int): MetaReply<MetaEpisode?> {
@@ -653,6 +678,28 @@ class TvMazeApi(
     companion object {
         const val BASE = "https://api.tvmaze.com"
         const val GAP_MS = 500L
+
+        /** More other names than any show has, and the longest one kept. */
+        const val MAX_AKAS = 100
+        const val MAX_NAME = 200
+        private const val MAX_TVDB = 999_999_999
+        private val IMDB_ID = Regex("tt\\d{5,10}")
+
+        private val PAREN_TAG = Regex("""^(.*\S)\s*\((?:US|UK|AU|CA|NZ|IN)\)$""")
+        private val BARE_TAG = Regex("""^(.*\S)\s+(?:US|UK|AU|CA|NZ|IN)$""")
+        private const val BARE_TAG_MIN_WORDS = 3
+
+        /**
+         * "Shameless (US)" is "Shameless"; a bare tag goes only from a name that keeps three words
+         * ("Skins Original Cast UK"), so "This Is Us", "Shameless US" and "US" stay as they are.
+         */
+        internal fun withoutCountryTag(name: String): String {
+            val text = name.trim()
+            PAREN_TAG.matchEntire(text)?.groupValues?.get(1)?.trim()?.ifBlank { null }?.let { return it }
+            BARE_TAG.matchEntire(text)?.groupValues?.get(1)?.trim()
+                ?.takeIf { head -> head.split(' ').count { it.isNotBlank() } >= BARE_TAG_MIN_WORDS }?.let { return it }
+            return name
+        }
         const val DEFAULT_WAIT_MS = 10_000L
     }
 }

@@ -63,7 +63,18 @@ export function candidatesOf<T extends Candidate>(tiles: T[]): T[] {
     return out
 }
 
-/** Whether an online answer makes a complete page: a match with a wide picture and an overview. */
-export function isComplete(a: { match: boolean; backdrop?: string | null; overview?: string }): boolean {
-    return a.match && !!a.backdrop && !!a.overview?.trim()
+/**
+ * Whether an online answer (or a viewer's own poster) makes a complete hero page with real art
+ * (T2.9, Q1): an own poster always counts, and an online match counts when it has a backdrop or a
+ * poster and an overview. Unmatched videos without an own poster stay in the rows.
+ */
+export function isComplete(a: {
+    match: boolean
+    backdrop?: string | null
+    poster?: string | null
+    overview?: string
+    ownPoster?: boolean
+}): boolean {
+    if (a.ownPoster) return true
+    return a.match && (!!a.backdrop || !!a.poster) && !!a.overview?.trim()
 }

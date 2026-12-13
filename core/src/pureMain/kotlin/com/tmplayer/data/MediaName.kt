@@ -1,6 +1,7 @@
 package com.tmplayer.data
 
 
+import com.tmplayer.online.MetaMatch
 import com.tmplayer.platform.appendCodePointValue
 import com.tmplayer.platform.charCountOf
 import com.tmplayer.platform.codePointAtIndex
@@ -119,16 +120,36 @@ object MediaName {
      */
     fun parse(fileName: String, caption: String?, maxYear: Int = thisYear() + 1): ParsedName {
         val fromName = parse(fileName, maxYear)
-        if (fromName.isEpisode) return fromName
         val line = caption?.lineSequence()?.map { it.trim() }?.firstOrNull { it.isNotEmpty() }
             ?: return fromName
         val fromCaption = read(bounded(line), maxYear).parsed
-        if (!fromCaption.isEpisode) return titledByCaption(fromName, fromCaption)
+        if (fromName.isEpisode) return borrowed(fromName, fromCaption)
+        if (!fromCaption.isEpisode) return borrowed(titledByCaption(fromName, fromCaption), fromCaption)
         val nameTitle = fromName.title.takeIf { fileName.isNotBlank() }.orEmpty()
         return fromCaption.copy(
             title = fromCaption.title.ifEmpty { nameTitle },
             year = fromCaption.year ?: fromName.year,
         )
+    }
+
+    /**
+     * [name] with the caption's year when it has none, and the caption's season when it has an
+     * episode and no season, provided the caption's first line reads to the same title (squashed, or
+     * the name's title is the head of the caption's) and, for a season, to the same episode:
+     * "Jawan.mkv" under "Jawan (2023) Hindi" is 2023, "Indias Got Latent Episode 9.mp4" under
+     * "Indias.Got.Latent.S02E09" is S02E09. Another show's caption, or another episode's, lends nothing.
+     */
+    private fun borrowed(name: ParsedName, caption: ParsedName): ParsedName {
+        if (!sameTitle(name.title, caption.title)) return name
+        val year = name.year ?: caption.year
+        val season = if (name.episode != null && name.season == null && caption.episode == name.episode) caption.season else name.season
+        return if (year == name.year && season == name.season) name else name.copy(year = year, season = season)
+    }
+
+    private fun sameTitle(name: String, caption: String): Boolean {
+        val a = MetaMatch.squash(name)
+        val b = MetaMatch.squash(caption)
+        return a.length >= MIN_SAME_TITLE && (a == b || b.startsWith(a))
     }
 
     /**
@@ -216,6 +237,24 @@ object MediaName {
 
     /** Fewer letters than this and [spellingKey] folds nothing: "Bad" and "Pad" are two titles. */
     const val MIN_FOLDED_LETTERS = 5
+
+    /**
+     * The guests a file names after "Ft.": "Exclusive Episode 9 Ft. Huma Qureshi, Krushna Abhishek"
+     * gives both. Read up to the first release tag or bracket, split at commas, "&", "and" and "|";
+     * at most [MAX_GUESTS] of at most [MAX_GUEST_CHARS] characters. Empty for a name with no "Ft.".
+     * Any text is safe; one over 300 characters is read to its first 300.
+     */
+    fun guests(fileName: String): List<String> {
+        val text = spaced(stripExtension(fileName.take(300))).trim()
+        val start = GUESTS_FROM.find(text) ?: return emptyList()
+        val tail = text.substring(start.range.last + 1)
+        val end = listOfNotNull(HARD_TAGS.find(tail)?.range?.first, tail.indexOfAny(charArrayOf('(', '[', '{')).takeIf { it >= 0 }).minOrNull() ?: tail.length
+        return tail.substring(0, end).split(GUEST_SPLIT)
+            .map { it.trim().trim('.', '-', ',', ' ') }
+            .filter { name -> name.any { it.isLetter() } }
+            .map { it.take(MAX_GUEST_CHARS) }
+            .take(MAX_GUESTS)
+    }
 
     /**
      * The lenient reading of [text], for a file whose chat has already established the show: a
@@ -623,7 +662,7 @@ object MediaName {
             // The forms only an anime's files take: a special, one digit after a fansub's dash, "123v2".
             val anime = AnimeName.find(text, fansub)
             if (anime != null) return Episode(anime.season, anime.number, anime.at, last = rangeAfter(text, anime.end, anime.number))
-            return unmarkedEpisode(text)
+            return unmarkedEpisode(text) ?: titledBareEpisode(text)
         }
         if (season != null && number == null) codedEpisode(text, season)?.let { return it }
         val first = number?.groupValues?.get(1)?.toIntOrNull()
@@ -649,6 +688,21 @@ object MediaName {
         if (match.range.first == 0 || match.range.first >= tagAt) return null
         val number = match.groupValues[2].toIntOrNull() ?: return null
         return Episode(season = match.groupValues[1].toIntOrNull(), number = number, at = match.range.first)
+    }
+
+    /**
+     * "Heartless City E09 720p", "Show E20 END 720p": a bare E and its number read as an episode
+     * where a title stands before it and the name ends or a release tag follows ("Room E4 Lighting
+     * Guide" is a title, "E09" alone too). [looseEpisode] still joins only known shows.
+     */
+    private fun titledBareEpisode(text: String): Episode? {
+        val match = TITLED_BARE_EPISODE.find(text) ?: return null
+        val at = match.range.first
+        if (text.substring(0, at).none { it.isLetter() }) return null
+        val rest = text.substring(match.range.last + 1).trim()
+        if (rest.isNotEmpty() && HARD_TAGS.find(rest)?.range?.first != 0) return null
+        val number = match.groupValues[1].toIntOrNull()?.takeIf { it > 0 } ?: return null
+        return Episode(season = null, number = number, at = at)
     }
 
     /**
@@ -708,6 +762,12 @@ object MediaName {
         val end = if (text[MAX_NAME_CHARS - 1].isHighSurrogate()) MAX_NAME_CHARS - 1 else MAX_NAME_CHARS
         return text.substring(0, end)
     }
+
+    private const val MIN_SAME_TITLE = 4
+    private const val MAX_GUESTS = 8
+    private const val MAX_GUEST_CHARS = 60
+    private val GUESTS_FROM = Regex("""\b(?:ft|feat|featuring)\.?\s+""", RegexOption.IGNORE_CASE)
+    private val GUEST_SPLIT = Regex("""\s*(?:,|&|\|)\s*|\s+and\s+""", RegexOption.IGNORE_CASE)
     private const val MAX_RANGE_STEPS = 60
     private const val RANGE_WINDOW = 40
     private const val MAX_EPISODE = 999
@@ -1415,6 +1475,8 @@ object MediaName {
     private val SINGLE_DIGIT_X = Regex("""\d{1,2}x\d""", RegexOption.IGNORE_CASE)
 
     private val T_SEASON = Regex("""\bt(\d{1,2})\b""", RegexOption.IGNORE_CASE)
+
+    private val TITLED_BARE_EPISODE = Regex("""\sE(\d{1,3})(?:\s+END)?(?=\s|$)""", RegexOption.IGNORE_CASE)
 
     /** "Harbour Notes 1-03": one digit, a hyphen and a zero padded two. "1-10" is a range of lessons, not an episode. */
     private val HYPHEN_EPISODE = Regex("""(?<![\d-])([1-9])-(0[1-9])(?![\d-])""")

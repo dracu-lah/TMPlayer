@@ -1,0 +1,306 @@
+package com.tmplayer.ui.browse
+
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.size
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalLayoutDirection
+import androidx.compose.ui.semantics.SemanticsActions
+import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.test.SemanticsMatcher
+import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.onNodeWithContentDescription
+import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.text.TextLayoutResult
+import androidx.compose.ui.unit.LayoutDirection
+import androidx.compose.ui.unit.dp
+import com.tmplayer.data.DetailAction
+import com.tmplayer.data.MediaItem
+import com.tmplayer.data.SeriesShelf
+import com.tmplayer.data.ShelfEntry
+import com.tmplayer.i18n.L
+import com.tmplayer.ui.components.COLLAPSING_TOP_BAR_HAIRLINE_TAG
+import com.tmplayer.ui.components.COLLAPSING_TOP_BAR_TAG
+import com.tmplayer.ui.components.COLLAPSING_TOP_BAR_TITLE_TAG
+import com.tmplayer.ui.components.LocalFloatingChromeOverride
+import com.tmplayer.ui.components.LocalTopChromeInsetsOverride
+import com.tmplayer.ui.icons.TmIcons
+import com.tmplayer.ui.theme.FocusStyle
+import com.tmplayer.ui.theme.LocalFocusStyle
+import com.tmplayer.ui.theme.Motion
+import com.tmplayer.ui.theme.TmMaterialTheme
+import org.junit.After
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
+import org.junit.Rule
+import org.junit.Test
+
+/**
+ * Verifies [com.tmplayer.ui.components.CollapsingTopBar] on detail and show pages (T3.28):
+ * hidden at rest, shown once scrolled past the art, single-line ellipsized, never clipped under
+ * the status bar, clear of floating Back and top-end Cast/Close in LTR and RTL, and absent on TV.
+ */
+class DetailCollapsingTopBarTest {
+
+    @get:Rule
+    val compose = createComposeRule()
+
+    @After
+    fun tearDown() {
+        Motion.reduced = false
+        Motion.television = false
+    }
+
+    private fun longCaption(): String =
+        List(45) { "Line $it with detailed production notes so the page scrolls well past its hero art." }.joinToString("\n")
+
+    private fun sampleVideo(title: String): MediaItem =
+        MediaItem(
+            chatId = 11L,
+            messageId = 201L,
+            fileId = 0,
+            title = title,
+            sizeBytes = 920L * 1024 * 1024,
+            durationSec = 5_400,
+            mimeType = "video/x-matroska",
+            thumbnailFileId = 0,
+            miniThumbnail = null,
+            date = 1_710_000_000,
+            fileName = "$title.mkv",
+            width = 1920,
+            height = 1080,
+            caption = longCaption(),
+        )
+
+    private val detailRows = listOf(
+        DetailRow(DetailAction.Play, "Play", TmIcons.Play, onSelect = {}),
+        DetailRow(DetailAction.MarkWatched, "Mark as watched", TmIcons.Check, onSelect = {}),
+        DetailRow(DetailAction.AddWatchLater, "Add to Watch later", TmIcons.Clock, onSelect = {}),
+        DetailRow(DetailAction.Download, "Download", TmIcons.Download, onSelect = {}),
+    )
+
+    private fun scrollVerticallyByPx(dy: Float) {
+        val verticalScroller = SemanticsMatcher.keyIsDefined(SemanticsProperties.VerticalScrollAxisRange)
+        val node = compose.onNode(verticalScroller).fetchSemanticsNode()
+        val action = checkNotNull(node.config[SemanticsActions.ScrollBy].action)
+        compose.runOnIdle { action(0f, dy) }
+    }
+
+    @Test
+    fun mediaDetailCollapsingTopBarIsHiddenAtRestShownPastArtNeverUnderStatusBarAndClearInLtrAndRtl() {
+        val longTitle = "The Extraordinary Voyage Across Seven Stormy Northern Archipelagos"
+        val video = sampleVideo(longTitle)
+        var direction by mutableStateOf(LayoutDirection.Ltr)
+        val statusBarHeight = 28.dp
+
+        compose.setContent {
+            TmMaterialTheme(dark = true) {
+                CompositionLocalProvider(
+                    LocalFloatingChromeOverride provides true,
+                    LocalTopChromeInsetsOverride provides WindowInsets(top = statusBarHeight),
+                    LocalLayoutDirection provides direction,
+                ) {
+                    Box(Modifier.size(360.dp, 640.dp)) {
+                        MediaDetailScreen(
+                            item = video,
+                            chatTitle = "Film Club",
+                            watched = null,
+                            finished = false,
+                            rows = detailRows,
+                            onClose = {},
+                            modifier = Modifier.fillMaxSize(),
+                            topEndAction = {
+                                PageDiscButton(
+                                    TmIcons.Cast,
+                                    "Cast",
+                                    onClick = {},
+                                    prominent = true,
+                                )
+                            },
+                        )
+                    }
+                }
+            }
+        }
+        compose.waitForIdle()
+
+        // Hidden at rest, while floating Back and Cast are already in place below the status bar.
+        compose.onNodeWithTag(COLLAPSING_TOP_BAR_TAG).assertDoesNotExist()
+        val initialBackBounds = compose.onNodeWithContentDescription(L.commonBack).fetchSemanticsNode().boundsInRoot
+        assertTrue("floating Back (${initialBackBounds.top}) sits below 28 dp status bar", initialBackBounds.top >= 28f)
+
+        // Scroll past the art: CollapsingTopBar fades in while Back stays at the exact same bounds.
+        scrollVerticallyByPx(700f)
+        compose.waitForIdle()
+
+        compose.onNodeWithTag(COLLAPSING_TOP_BAR_TAG).assertIsDisplayed()
+        compose.onNodeWithTag(COLLAPSING_TOP_BAR_TITLE_TAG).assertIsDisplayed()
+        compose.onNodeWithTag(COLLAPSING_TOP_BAR_HAIRLINE_TAG).assertIsDisplayed()
+
+        val scrolledBackBounds = compose.onNodeWithContentDescription(L.commonBack).fetchSemanticsNode().boundsInRoot
+        assertEquals("floating Back stays in place on scroll", initialBackBounds, scrolledBackBounds)
+
+        val titleNode = compose.onNodeWithTag(COLLAPSING_TOP_BAR_TITLE_TAG).fetchSemanticsNode()
+        val castBounds = compose.onNodeWithContentDescription("Cast").fetchSemanticsNode().boundsInRoot
+        val titleBounds = titleNode.boundsInRoot
+
+        // Title is never clipped under the 28 dp status bar.
+        assertTrue(
+            "title top (${titleBounds.top}) must sit below 28 dp status bar",
+            titleBounds.top >= 28f,
+        )
+
+        // Single-line and ellipsized on overflow.
+        val layouts = mutableListOf<TextLayoutResult>()
+        assertEquals(true, titleNode.config[SemanticsActions.GetTextLayoutResult].action?.invoke(layouts))
+        assertEquals(1, layouts.single().lineCount)
+        assertTrue(layouts.single().hasVisualOverflow)
+
+        // LTR: clear of floating Back on the left and Cast on the right.
+        assertFalse(titleBounds.overlaps(scrolledBackBounds))
+        assertFalse(titleBounds.overlaps(castBounds))
+        assertTrue(titleBounds.left >= scrolledBackBounds.right + 11.5f)
+        assertTrue(titleBounds.right <= castBounds.left - 11.5f)
+
+        // RTL: Back mirrors to right, Cast mirrors to left; title clears both without overlap.
+        direction = LayoutDirection.Rtl
+        compose.waitForIdle()
+        val rtlBack = compose.onNodeWithContentDescription(L.commonBack).fetchSemanticsNode().boundsInRoot
+        val rtlCast = compose.onNodeWithContentDescription("Cast").fetchSemanticsNode().boundsInRoot
+        val rtlTitle = compose.onNodeWithTag(COLLAPSING_TOP_BAR_TITLE_TAG).fetchSemanticsNode().boundsInRoot
+        assertTrue("RTL title top (${rtlTitle.top}) sits below status bar", rtlTitle.top >= 28f)
+        assertFalse(rtlTitle.overlaps(rtlBack))
+        assertFalse(rtlTitle.overlaps(rtlCast))
+        assertTrue(rtlTitle.right <= rtlBack.left - 11.5f)
+        assertTrue(rtlTitle.left >= rtlCast.right + 11.5f)
+
+        // Scrolling back to the top hides CollapsingTopBar again.
+        scrollVerticallyByPx(-1_000f)
+        compose.waitForIdle()
+        compose.onNodeWithTag(COLLAPSING_TOP_BAR_TAG).assertDoesNotExist()
+    }
+
+    @Test
+    fun seriesShowsCollapsingTopBarPastArtClearOfBackInLtrAndRtl() {
+        val episodes = (1..14).map { n ->
+            sampleVideo("Chronicles.of.the.Long.Northern.Coastline.S01E%02d.1080p.WEB-DL".format(n)).copy(
+                messageId = 300L + n,
+                fileName = "Chronicles.of.the.Long.Northern.Coastline.S01E%02d.1080p.WEB-DL.mkv".format(n),
+            )
+        }
+        val show = (SeriesShelf.arrange(episodes).first() as ShelfEntry.Show).series
+        var direction by mutableStateOf(LayoutDirection.Ltr)
+
+        compose.setContent {
+            TmMaterialTheme(dark = true) {
+                CompositionLocalProvider(
+                    LocalFloatingChromeOverride provides true,
+                    LocalLayoutDirection provides direction,
+                ) {
+                    Box(Modifier.size(360.dp, 640.dp)) {
+                        SeriesPanel(
+                            series = show,
+                            watch = SeriesWatch.None,
+                            onPlay = {},
+                            onBack = {},
+                            barInsets = WindowInsets(top = 24.dp),
+                            modifier = Modifier.fillMaxSize(),
+                        )
+                    }
+                }
+            }
+        }
+        compose.waitForIdle()
+
+        compose.onNodeWithTag(COLLAPSING_TOP_BAR_TAG).assertDoesNotExist()
+        val seriesBackBefore = compose.onNodeWithContentDescription(L.seriesBack).fetchSemanticsNode().boundsInRoot
+
+        scrollVerticallyByPx(800f)
+        compose.waitForIdle()
+
+        compose.onNodeWithTag(COLLAPSING_TOP_BAR_TAG).assertIsDisplayed()
+        val seriesBackAfter = compose.onNodeWithContentDescription(L.seriesBack).fetchSemanticsNode().boundsInRoot
+        val seriesTitle = compose.onNodeWithTag(COLLAPSING_TOP_BAR_TITLE_TAG).fetchSemanticsNode().boundsInRoot
+        assertEquals(seriesBackBefore, seriesBackAfter)
+        assertTrue(seriesTitle.top >= 24f)
+        assertFalse(seriesTitle.overlaps(seriesBackAfter))
+        assertTrue(seriesTitle.left >= seriesBackAfter.right + 11.5f)
+
+        direction = LayoutDirection.Rtl
+        compose.waitForIdle()
+        val rtlSeriesBack = compose.onNodeWithContentDescription(L.seriesBack).fetchSemanticsNode().boundsInRoot
+        val rtlSeriesTitle = compose.onNodeWithTag(COLLAPSING_TOP_BAR_TITLE_TAG).fetchSemanticsNode().boundsInRoot
+        assertFalse(rtlSeriesTitle.overlaps(rtlSeriesBack))
+        assertTrue(rtlSeriesTitle.right <= rtlSeriesBack.left - 11.5f)
+    }
+
+    @Test
+    fun wideDetailShowsCollapsingTopBarOnceScrolledPastHeroArt() {
+        val bookmarks = (1..12).map { n ->
+            com.tmplayer.data.Bookmark(
+                chatId = 11L,
+                messageId = 201L,
+                id = n.toLong(),
+                positionMs = n * 60_000L,
+                note = "Chapter $n harbour sequence",
+            )
+        }
+        compose.setContent {
+            TmMaterialTheme(dark = true) {
+                Box(Modifier.size(1000.dp, 500.dp)) {
+                    WideDetailPanel(
+                        item = sampleVideo("Harbour Chronicles Extended Cut"),
+                        chatTitle = "Film Club",
+                        watched = null,
+                        finished = false,
+                        rows = detailRows,
+                        onClose = {},
+                        bookmarks = bookmarks,
+                        onOpenBookmark = {},
+                        modifier = Modifier.fillMaxSize(),
+                    )
+                }
+            }
+        }
+        compose.waitForIdle()
+        compose.onNodeWithTag(COLLAPSING_TOP_BAR_TAG).assertDoesNotExist()
+        scrollVerticallyByPx(650f)
+        compose.waitForIdle()
+        compose.onNodeWithTag(COLLAPSING_TOP_BAR_TAG).assertIsDisplayed()
+        val backBounds = compose.onNodeWithContentDescription(L.commonBack).fetchSemanticsNode().boundsInRoot
+        val titleBounds = compose.onNodeWithTag(COLLAPSING_TOP_BAR_TITLE_TAG).fetchSemanticsNode().boundsInRoot
+        assertFalse(titleBounds.overlaps(backBounds))
+    }
+
+    @Test
+    fun televisionNeverShowsCollapsingTopBar() {
+        compose.setContent {
+            TmMaterialTheme(dark = true) {
+                CompositionLocalProvider(LocalFocusStyle provides FocusStyle.tv(highContrast = false)) {
+                    Box(Modifier.size(960.dp, 540.dp)) {
+                        MediaDetailScreen(
+                            item = sampleVideo("Television Evening Feature"),
+                            chatTitle = "Film Club",
+                            watched = null,
+                            finished = false,
+                            rows = detailRows,
+                            onClose = {},
+                            modifier = Modifier.fillMaxSize(),
+                        )
+                    }
+                }
+            }
+        }
+        compose.waitForIdle()
+        scrollVerticallyByPx(700f)
+        compose.waitForIdle()
+        compose.onNodeWithTag(COLLAPSING_TOP_BAR_TAG).assertDoesNotExist()
+    }
+}

@@ -124,6 +124,93 @@ object Scrims {
     )
 
     /**
+     * The one soft foot of the named scrims ([heroFoot], [detailFoot] and [cardFoot]): eight stops
+     * (position, alpha toward the ground colour) joined by [smooth], so no line shows where the
+     * fade meets the ground. The last tenth changes by no more than 0.05.
+     */
+    internal val SoftFootCurve: List<Pair<Float, Float>> = smooth(
+        listOf(
+            0f to 0f,
+            0.20f to 0.10f,
+            0.38f to 0.30f,
+            0.52f to 0.52f,
+            0.66f to 0.72f,
+            0.78f to 0.86f,
+            0.90f to 0.95f,
+            1f to 1f,
+        ),
+    )
+
+    /** Where [heroFoot] starts, as a share of the art's height. */
+    const val HERO_FOOT_START = 0.45f
+
+    /** How far past the art's foot a hero or detail foot runs, as a share of the art's height: the dots and the first row heading sit on the tail. */
+    const val FOOT_OVERHANG = 0.25f
+
+    /** The share of the art's height [detailFoot] covers, from the bottom edge up. */
+    const val DETAIL_FOOT_SHARE = 0.55f
+
+    /** The share of a 16:9 card's height [cardFoot] covers, from the bottom edge up. */
+    const val CARD_FOOT_SHARE = 0.45f
+
+    /** The most alpha [heroTop] reaches: the flat 0.55 band it replaces was darker than a light picture needs. */
+    const val HERO_TOP_CAP = 0.45f
+
+    /** The pixels a foot spans: [share] of the art plus [overhang] of it, drawn in a box that starts [share] up from the art's foot. */
+    internal fun footLength(artHeight: Float, share: Float, overhang: Float): Float = artHeight * (share + overhang)
+
+    private fun softFoot(color: Color, length: Float): Brush = Brush.verticalGradient(
+        colorStops = SoftFootCurve.map { (at, alpha) -> at to color.copy(alpha = alpha) }.toTypedArray(),
+        startY = 0f,
+        endY = length,
+    )
+
+    /**
+     * The foot of a hero's picture: draw it in a box of [heroFootLength] that starts
+     * [HERO_FOOT_START] of the way down the art, so it runs [FOOT_OVERHANG] of the art past its foot.
+     */
+    @Composable
+    @ReadOnlyComposable
+    fun heroFoot(artHeight: Float): Brush = softFoot(Tone.scrim, heroFootLength(artHeight))
+
+    /** The height of the box [heroFoot] is drawn in. */
+    fun heroFootLength(artHeight: Float): Float = footLength(artHeight, 1f - HERO_FOOT_START, FOOT_OVERHANG)
+
+    /** The foot of a detail page's art over its bottom [DETAIL_FOOT_SHARE], with the same overhang; the box is [detailFootLength] tall. */
+    @Composable
+    @ReadOnlyComposable
+    fun detailFoot(artHeight: Float): Brush = softFoot(Tone.scrim, detailFootLength(artHeight))
+
+    /** The height of the box [detailFoot] is drawn in. */
+    fun detailFootLength(artHeight: Float): Float = footLength(artHeight, DETAIL_FOOT_SHARE, FOOT_OVERHANG)
+
+    /** The foot of a 16:9 card (a logo or a text mark on it) over its bottom [CARD_FOOT_SHARE]: black, the card being all art. */
+    val cardFoot: Brush = Brush.verticalGradient(
+        colorStops = SoftFootCurve.map { (at, alpha) -> at to Color.Black.copy(alpha = alpha) }.toTypedArray(),
+    )
+
+    /** [headerTop] capped at [HERO_TOP_CAP], for a hero's top under the status bar, fixed at [height] px. */
+    fun heroTop(height: Float): Brush = Brush.verticalGradient(
+        colorStops = HeroTopCurve.map { (at, alpha) -> at to Color.Black.copy(alpha = alpha) }.toTypedArray(),
+        startY = 0f,
+        endY = height,
+    )
+
+    /**
+     * [SoftFootCurve] mirrored from top (`1f`) to bottom (`0f`), for a status-bar ground once a
+     * hero's art has scrolled away, so the bar's ground melts out with no hard line in the top 48 dp.
+     */
+    internal val StatusTopCurve: List<Pair<Float, Float>> =
+        SoftFootCurve.asReversed().map { (at, alpha) -> (1f - at) to alpha }
+
+    /** Soft status-bar ground in [color] fading smoothly to clear at [height] px. */
+    fun statusTop(color: Color, height: Float): Brush = Brush.verticalGradient(
+        colorStops = StatusTopCurve.map { (at, alpha) -> at to color.copy(alpha = alpha) }.toTypedArray(),
+        startY = 0f,
+        endY = height,
+    )
+
+    /**
      * The top of a hero's picture where a page header sits over it, as (position, alpha) pairs
      * of black from the top edge down. The header fills the first [HEADER_SHARE] of the height,
      * where the black never drops under 0.66: enough for [Tone.onArtMuted] at 4.5:1 over a white
@@ -140,6 +227,9 @@ object Scrims {
             1f to 0f,
         ),
     )
+
+    /** [TopCurve] held to [HERO_TOP_CAP]. */
+    internal val HeroTopCurve: List<Pair<Float, Float>> = TopCurve.map { (at, alpha) -> at to minOf(alpha, HERO_TOP_CAP) }
 
     /**
      * [TopCurve] down whatever it is drawn across: a header's own height stretched by

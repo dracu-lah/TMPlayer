@@ -42,6 +42,7 @@ import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.disabled
@@ -65,6 +66,7 @@ import com.tmplayer.ui.components.deviceForm
 import com.tmplayer.ui.components.IconTip
 import com.tmplayer.ui.components.SwapIcon
 import com.tmplayer.ui.components.TipSide
+import com.tmplayer.ui.components.detailTrailing
 import com.tmplayer.ui.components.pressScale
 import com.tmplayer.ui.components.rememberCover
 import com.tmplayer.ui.i18n.LocalStrings
@@ -83,7 +85,7 @@ import com.tmplayer.ui.theme.Corner
 import com.tmplayer.ui.theme.Danger
 import com.tmplayer.ui.theme.Tone
 import com.tmplayer.ui.theme.collectIsFocusVisibleAsState
-import com.tmplayer.ui.theme.rememberReducedMotion
+import com.tmplayer.ui.theme.rememberMotionAllowed
 import com.tmplayer.ui.theme.trackedFor
 
 /*
@@ -153,21 +155,24 @@ fun WideDetailPanel(
     val lookupsOn = online?.settings?.collectAsState()?.value?.enabled == true
     val metadataOff = online != null && !lookupsOn
     val scroll = rememberScrollState()
-    val reduced = rememberReducedMotion()
+    val motionAllowed = rememberMotionAllowed()
     val episodesAt = remember { BringIntoViewRequester() }
     val onEpisodes = episodesButton(item, meta, episodesAt)
 
     val primary = rows.firstOrNull()
-    // What the page holds places for, decided on its first frame (see DetailSlots.kt).
+    // What the page holds places for, decided on its first frame and released on a settled no-match or hold cap.
+    val expired = rememberHoldExpired(item.id)
+    val releaseMeta = (metaState.settled || expired) && meta == null
+    val releaseExtras = releaseMeta || (expired && !extrasState.settled && extras == null)
     val titleHold = logoMayCome(metaState)
-    val holdsTitle = remember(item.id, firstPaint) { titleHold }
-    val metaComing = !metaState.settled
-    val extrasComing = !extrasState.settled
-    val holdMetaLines = remember(item.id, firstPaint) { extrasComing }
-    val holdSynopsis = remember(item.id, firstPaint) { metaComing }
-    val holdTrailer = remember(item.id, firstPaint) { extras?.trailer != null || extrasComing }
-    val holdCast = remember(item.id, firstPaint) { extrasComing }
-    val yearInFacts = remember(item.id, firstPaint) { !metaComing }
+    val holdsTitle = remember(item.id, firstPaint) { titleHold } && !releaseMeta
+    val metaComing = !metaState.settled && !expired
+    val extrasComing = !extrasState.settled && !expired
+    val holdMetaLines = remember(item.id, firstPaint) { !extrasState.settled } && !releaseExtras
+    val holdSynopsis = remember(item.id, firstPaint) { !metaState.settled } && !releaseMeta
+    val holdTrailer = extras?.trailer != null || (remember(item.id, firstPaint) { !extrasState.settled } && !releaseExtras)
+    val holdCast = remember(item.id, firstPaint) { !extrasState.settled } && !releaseExtras
+    val yearInFacts = remember(item.id, firstPaint) { metaState.settled }
     val episodesFirst = remember(item.id, firstPaint) { parsed.episode != null || meta?.kind == com.tmplayer.online.MetaKind.Show }
     // Beside Play: the episodes, the everyday switches and the trailer, whose place is held
     // (unseen) while the extras are on their way.
@@ -326,12 +331,15 @@ fun WideDetailPanel(
             TelegramQualityLine(item)
             DetailBookmarks(bookmarks, onOpenBookmark)
         }
+        val tv = !com.tmplayer.ui.components.isTouch() ||
+            com.tmplayer.ui.theme.LocalFocusStyle.current.tv ||
+            com.tmplayer.ui.theme.Motion.television
+        val allowParallax = androidx.compose.runtime.rememberUpdatedState(motionAllowed && !tv)
         // The sheet's own ground and Close, for the moment the caches are asked.
         if (firstPaint) Column(Modifier.fillMaxSize().verticalScroll(scroll)) {
             Box(Modifier.fillMaxWidth().heightIn(min = heroHeight)) {
-                // Half the page's speed, so the picture drifts away under the title.
-                // The picture alone moves; its fades stay on the frame. The strip it leaves above
-                // is off screen: the frame scrolls up at 1x, the strip grows at 0.5x.
+                // Motion.Parallax of the page's speed, so the picture drifts away under the title.
+                // The picture alone moves; its fades stay on the frame.
                 // The same full-bleed hero as the Home carousel ([com.tmplayer.ui.components.EdgeBackdrop]):
                 // almost any desktop window is wider than 16:9 at this height, so a plain crop
                 // across the middle used to show only a slice of the picture; EdgeBackdrop instead
@@ -342,7 +350,9 @@ fun WideDetailPanel(
                     source,
                     Modifier.matchParentSize(),
                     overhang = DETAIL_OVERHANG,
-                    drift = { if (!reduced) translationY = scroll.value * PARALLAX },
+                    drift = {
+                        translationY = detailParallaxY(scroll.value, allowParallax.value, maxScrollPx = scroll.maxValue)
+                    },
                 )
                 // Laid from the hero's foot up, so what is held above Play (the logo, the genres
                 // line) never moves it; kept clear of the Back button at the top.
@@ -351,7 +361,8 @@ fun WideDetailPanel(
                         .align(Alignment.BottomStart)
                         .fillMaxWidth()
                         .padding(start = gutter, end = gutter, top = HERO_TOP, bottom = 12.dp)
-                        .widthIn(max = HERO_TEXT),
+                        .widthIn(max = HERO_TEXT)
+                        .detailTrailing(),
                     verticalArrangement = Arrangement.spacedBy(10.dp),
                 ) {
                     titleBlock()
@@ -363,7 +374,10 @@ fun WideDetailPanel(
             }
 
             Column(
-                Modifier.fillMaxWidth().padding(start = gutter, end = gutter, top = 24.dp, bottom = 40.dp),
+                Modifier
+                    .fillMaxWidth()
+                    .padding(start = gutter, end = gutter, top = 24.dp, bottom = 40.dp)
+                    .detailTrailing(),
                 verticalArrangement = Arrangement.spacedBy(36.dp),
             ) {
                 if (twoColumn) {
@@ -426,7 +440,30 @@ fun WideDetailPanel(
                 }
             }
         }
-        PageDiscButton(TmIcons.ArrowBack, s.commonBack, onClose, Modifier.align(Alignment.TopStart).padding(16.dp))
+        val density = LocalDensity.current
+        val barThresholdPx = (with(density) { (heroHeight - com.tmplayer.ui.components.FloatingChrome.Bar).roundToPx() }).coerceAtLeast(1)
+        val barVisible by remember(scroll, barThresholdPx, tv, firstPaint) {
+            androidx.compose.runtime.derivedStateOf {
+                !tv && firstPaint && scroll.value >= barThresholdPx
+            }
+        }
+        if (!tv) {
+            com.tmplayer.ui.components.CollapsingTopBar(
+                title = heading,
+                visible = barVisible,
+                applyStatusInsets = false,
+                endClearance = com.tmplayer.ui.components.FloatingChrome.Inset + com.tmplayer.ui.components.LocalWindowControlsInset.current,
+                modifier = Modifier.align(Alignment.TopCenter),
+            )
+        }
+        PageDiscButton(
+            TmIcons.ArrowBack,
+            s.commonBack,
+            onClose,
+            Modifier
+                .align(Alignment.TopStart)
+                .padding(start = com.tmplayer.ui.components.FloatingChrome.Inset, top = 4.dp),
+        )
     }
     // Play is composed once the first frame is drawn, which the caches may hold back a moment:
     // focus is asked for again then, so a held page still opens on Play.

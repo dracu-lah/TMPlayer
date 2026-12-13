@@ -272,6 +272,16 @@ characters of each script; nothing else in them is changed. The full licence tex
 copyright line travels beside the fonts as `fonts/OFL.txt` inside the app and as `OFL-Noto.txt`
 next to these notices in every desktop package.
 
+### Manrope (headings and text titles)
+
+Every client sets headings and the text title of a video without a logo in Manrope, weights 500 to
+800, cut to Latin, Latin Extended, Cyrillic, Greek and Vietnamese (other scripts use the system's
+face). SIL Open Font License 1.1, Copyright 2018 The Manrope Project Authors:
+<https://github.com/googlefonts/manrope>. The files are Google Fonts' variable Manrope with the
+weight axis fixed at each weight and the glyphs cut down; nothing else changed. The licence text is
+`OFL-Manrope.txt`: `assets/fonts/` in the Android app, `fonts/` inside the desktop app, in the iOS
+bundle's `assets/fonts/`, and the web player's `/licenses.txt`.
+
 ### Fonts for subtitles
 
 So a subtitle in any script draws where the system has no font for it, the players bundle Noto Sans

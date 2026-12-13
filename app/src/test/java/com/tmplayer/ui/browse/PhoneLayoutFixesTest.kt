@@ -250,19 +250,20 @@ class PhoneLayoutFixesTest {
     private fun list(
         count: Int,
         starMode: Boolean = false,
+        byName: Boolean = false,
         onStar: (ChatSummary) -> Unit = {},
         onOpen: (ChatSummary) -> Unit = {},
         onDone: () -> Unit = {},
-
     ) {
         Motion.reduced = true
         FormFactor.override(false)
         val all = chats(count)
+        val ordered = if (byName) all.reversed() else all
         rule.setContent {
             TMPlayerTheme {
                 Box(Modifier.fillMaxSize()) {
                     ChatSection(
-                        chats = all,
+                        chats = ordered,
                         favorites = emptySet(),
                         recentChats = all.take(8),
                         insets = TouchInsets,
@@ -284,11 +285,12 @@ class PhoneLayoutFixesTest {
 
     @Test
     @Config(sdk = [35], qualifiers = "w411dp-h891dp-port-night-xxhdpi")
-    fun `the strip is not worth its place over a short list`() {
-        assertFalse(jumpBackInShown(0))
-        assertFalse(jumpBackInShown(2))
-        assertFalse("a strip of all eight chats over a list of eight says everything twice", jumpBackInShown(8))
-        assertTrue(jumpBackInShown(9))
+    fun `the strip is not worth its place over a short list or a list whose first rows it repeats`() {
+        assertFalse(jumpBackInShown(emptyList(), emptyList()))
+        assertFalse(jumpBackInShown(chats(2), chats(2)))
+        assertFalse("a strip of all eight chats over a list of eight says everything twice", jumpBackInShown(chats(8), chats(8).reversed()))
+        assertFalse("repeating the first rows of a longer list says them twice", jumpBackInShown(chats(12), chats(12).take(8)))
+        assertTrue(jumpBackInShown(chats(9).reversed(), chats(9).take(8)))
     }
 
     @Test
@@ -302,8 +304,8 @@ class PhoneLayoutFixesTest {
 
     @Test
     @Config(sdk = [35], qualifiers = "w411dp-h891dp-port-night-xxhdpi")
-    fun `a long list keeps its strip`() {
-        list(12)
+    fun `a long list sorted differently keeps its strip`() {
+        list(12, byName = true)
         rule.onNodeWithText("Jump back in").assertIsDisplayed()
     }
 

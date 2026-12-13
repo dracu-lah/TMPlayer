@@ -4,6 +4,7 @@ import com.tmplayer.platform.stripCombiningMarks
 import com.tmplayer.data.MediaName
 import com.tmplayer.data.MediaText
 import com.tmplayer.json.JSONObject
+import kotlin.math.abs
 
 /** Where a poster and an overview came from. Each one is credited where its words appear. */
 enum class MetaProvider(val label: String) {
@@ -56,6 +57,12 @@ data class MetaQuery(
      * [cacheKey] when not empty, so a chat with no such word keeps the keys it had.
      */
     val hints: List<String> = emptyList(),
+    /**
+     * The guests the file names after "Ft." ([MediaName.guests]): a provider's episode N whose name
+     * holds none of them is another episode, so [OnlineMetadata] hides its words. Part of [cacheKey]
+     * when not empty.
+     */
+    val guests: List<String> = emptyList(),
 ) {
     /** The same question with the chat's language [hints] ([ChatLanguageHints.of]); this one when there are none. */
     fun withHints(hints: List<String>): MetaQuery = if (hints.isEmpty() || hints == this.hints) this else copy(hints = hints)
@@ -85,6 +92,7 @@ data class MetaQuery(
         imdbId?.let { "imdb:$it" },
         if (fromLink) "link" else null,
         hints.takeIf { it.isNotEmpty() }?.sorted()?.joinToString("-", prefix = "hint:"),
+        guests.takeIf { it.isNotEmpty() }?.map { MetaMatch.squash(it) }?.sorted()?.joinToString("-", prefix = "guests:"),
     ).joinToString("|")
 
     companion object {
@@ -143,6 +151,7 @@ data class MetaQuery(
                 languages = (MediaName.languages(name) + (caption?.let { MediaName.languages(it.replace(FORCED, " ")) } ?: emptyList())).distinct(),
                 imdbId = link.imdbId.takeIf { forced == null && link.tmdbId == null },
                 fromLink = forced == null && link.any,
+                guests = if (parsed.episode != null) MediaName.guests(name) else emptyList(),
             )
         }
     }
@@ -194,6 +203,8 @@ data class MetaInfo(
      * year to agree with.
      */
     val linked: Boolean = false,
+    /** TMDB's `original_language` of the title (ISO 639-1), for the logo languages to ask; empty when unknown or from another provider. */
+    val originalLanguage: String = "",
 ) {
     /** The best picture for a 16:9 tile: the episode's own still, the show's backdrop, its poster. */
     val wideUrl: String? get() = episode?.stillUrl ?: backdropUrl
@@ -210,6 +221,7 @@ data class MetaInfo(
         .put("language", language)
         .apply { if (aliases.isNotEmpty()) put("aliases", com.tmplayer.json.JSONArray(aliases)) }
         .apply { if (linked) put("linked", true) }
+        .apply { if (originalLanguage.isNotEmpty()) put("original", originalLanguage) }
         .apply {
             episode?.let {
                 put(
@@ -233,6 +245,7 @@ data class MetaInfo(
                 backdropUrl = json.optString("backdrop").ifBlank { null },
                 language = json.optString("language", "en"),
                 linked = json.optBoolean("linked", false),
+                originalLanguage = json.optString("original").lowercase().takeIf { it.length in 2..3 && it.all { c -> c in 'a'..'z' } }.orEmpty(),
                 aliases = json.optJSONArray("aliases")?.let { list -> (0 until minOf(list.length(), 16)).map { list.optString(it) }.filter { it.isNotBlank() } }.orEmpty(),
                 episode = json.optJSONObject("episode")?.let {
                     MetaEpisode(
@@ -269,9 +282,32 @@ sealed interface MetaResult {
  */
 object MetaMatch {
 
+    /**
+     * The matching rules' version, written into cached misses: a miss made by an older one is asked
+     * again, a found answer stays. Bump it with every change to what [accepts] or the name parsing
+     * lets through, and `MATCHER_VERSION` in `webapp/tmdb/match.ts` with it.
+     */
+    const val VERSION = 6
+
     private val MARKS = Regex("""\p{M}+""")
     private val NOT_WORD = Regex("""[^\p{L}\p{N}]+""")
     private val ARTICLE = Regex("""^(the|a|an) """)
+
+    private val SUBTITLE = Regex("""^(.+?)(?::\s|\s[-\u2013\u2014]\s)\s*\S.*$""")
+    private const val HEAD_MIN_WORDS = 2
+    private const val HEAD_MIN_LETTERS = 6
+
+    /**
+     * "A" of "A: B" or "A - B", for a second search when the whole title finds nothing; null when
+     * there is no subtitle or "A" is too short to stand alone (under [HEAD_MIN_WORDS] words or
+     * [HEAD_MIN_LETTERS] letters: "Star: Wars" must not become "Star").
+     */
+    fun titleBeforeSubtitle(title: String): String? {
+        val head = SUBTITLE.matchEntire(title.trim())?.groupValues?.get(1)?.trim() ?: return null
+        if (head.split(' ').count { it.isNotBlank() } < HEAD_MIN_WORDS) return null
+        if (head.count { it.isLetter() } < HEAD_MIN_LETTERS) return null
+        return head
+    }
 
     /** Lower case, accents and punctuation gone, "&" as "and", a leading article dropped. */
     fun normalise(title: String): String {
@@ -279,6 +315,22 @@ object MetaMatch {
         // Plain ASCII has no marks to strip: skips the platform normaliser and the regex pass.
         val plain = if (lower.all { it.code < 0x80 }) lower else stripCombiningMarks(lower).replace(MARKS, "")
         return plain.replace("&", " and ").replace(NOT_WORD, " ").trim().replace(ARTICLE, "")
+    }
+
+    /**
+     * [normalise] with the spaces gone too, so an apostrophe, a hyphen, dotted initials or a glued
+     * number ("Indias", "Spiderman", "KGF", "Stree2") read as the provider's spelling. U+02BC, the
+     * modifier apostrophe, is a letter to Unicode, so it goes here as well.
+     */
+    fun squash(title: String): String = normalise(title.replace("\u02BC", "")).replace(" ", "")
+
+    /**
+     * The same words once squashed. Short titles collide too easily ("Bat Man" and "Batman"), so
+     * it takes 7 letters and digits, or 6 when [yearAgrees].
+     */
+    fun sameSquashed(a: String, b: String, yearAgrees: Boolean): Boolean {
+        val x = squash(a)
+        return x.length >= (if (yearAgrees) 6 else 7) && x == squash(b)
     }
 
     /** Share of words the two titles have in common, 0 to 1. */
@@ -301,11 +353,11 @@ object MetaMatch {
     fun accepts(wanted: String, wantedYear: Int?, names: List<String>, year: Int?, show: Boolean = false): Boolean {
         val target = normalise(wanted)
         if (target.isEmpty()) return false
-        val yearAgrees = wantedYear != null && year != null && kotlin.math.abs(wantedYear - year) <= 1
+        val yearAgrees = wantedYear != null && year != null && abs(wantedYear - year) <= 1
         val laterSeason = show && wantedYear != null && year != null && wantedYear > year
         if (wantedYear != null && year != null && !yearAgrees && !laterSeason) return false
         return names.filter { it.isNotBlank() }.any { name ->
-            normalise(name) == target || (yearAgrees && overlap(wanted, name) >= 0.6)
+            normalise(name) == target || sameSquashed(wanted, name, yearAgrees) || (yearAgrees && overlap(wanted, name) >= 0.6)
         }
     }
 }
@@ -333,11 +385,12 @@ object MetaPick {
     fun score(query: MetaQuery, candidate: MetaCandidate): Int {
         val target = MetaMatch.normalise(query.title)
         var score = 0
-        if (candidate.names.any { it.isNotBlank() && MetaMatch.normalise(it) == target }) score += EXACT_WORDS
         val wanted = query.year
         val year = candidate.year
+        val yearAgrees = wanted != null && year != null && abs(wanted - year) <= 1
+        if (candidate.names.any { it.isNotBlank() && (MetaMatch.normalise(it) == target || MetaMatch.sameSquashed(query.title, it, yearAgrees)) }) score += EXACT_WORDS
         if (wanted != null && year != null) {
-            if (wanted == year) score += SAME_YEAR else if (kotlin.math.abs(wanted - year) <= 1) score += NEAR_YEAR
+            if (wanted == year) score += SAME_YEAR else if (abs(wanted - year) <= 1) score += NEAR_YEAR
         }
         val original = candidate.originalLanguage.lowercase()
         if (original.isNotEmpty()) {

@@ -20,6 +20,7 @@ import androidx.compose.ui.graphics.luminance
 import androidx.compose.runtime.ReadOnlyComposable
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.em
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 
@@ -467,6 +468,18 @@ val TmTouchTypography = Typography(
     labelSmall = TextStyle(fontSize = 11.sp, lineHeight = 16.sp, fontWeight = FontWeight.Medium),
 )
 
+/** Type roles the Material scale has no slot for. */
+object TmType {
+    /**
+     * The text title of a video that has no logo: the theme's display style (so the viewer's Serif or
+     * Typewriter choice still wins over Manrope) in ExtraBold, set 1 % tight. Size and line count are
+     * the caller's: see TitleMark.
+     */
+    val mark: TextStyle
+        @Composable @ReadOnlyComposable
+        get() = MaterialTheme.typography.displaySmall.copy(fontWeight = FontWeight.ExtraBold, letterSpacing = (-0.01).em)
+}
+
 /**
  * The Material 3 theme alone, for a tree that has no television half: the desktop app.
  *
@@ -490,7 +503,7 @@ fun TmMaterialTheme(
     ),
     content: @Composable () -> Unit,
 ) {
-    MaterialTheme(colorScheme = scheme, shapes = TmShapes, typography = TmTouchTypography.withFamily(typeface.family())) {
+    MaterialTheme(colorScheme = scheme, shapes = TmShapes, typography = TmTouchTypography.withDisplayFamily(displayFamily()).withFamily(typeface.family())) {
         CompositionLocalProvider(
             LocalContentColor provides scheme.onSurface,
             LocalDarkTheme provides dark,

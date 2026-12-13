@@ -1,7 +1,7 @@
 package com.tmplayer.ui.browse
 
 import com.tmplayer.ui.theme.collectIsFocusVisibleAsState
-import com.tmplayer.ui.components.riseIn
+import com.tmplayer.ui.components.detailTrailing
 import androidx.compose.foundation.background
 import com.tmplayer.ui.theme.trackedFor
 import androidx.compose.foundation.clickable
@@ -10,7 +10,6 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.statusBars
-import androidx.compose.foundation.layout.windowInsetsTopHeight
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
@@ -31,6 +30,7 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.relocation.BringIntoViewRequester
 import androidx.compose.foundation.relocation.bringIntoViewRequester
+import androidx.compose.foundation.ScrollState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -48,6 +48,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.clipToBounds
+import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
@@ -97,7 +98,7 @@ import com.tmplayer.ui.online.rememberTitleLogoReady
 import com.tmplayer.ui.online.rememberTrailerLauncher
 import com.tmplayer.ui.theme.Corner
 import com.tmplayer.ui.theme.Tone
-import com.tmplayer.ui.theme.rememberReducedMotion
+import com.tmplayer.ui.theme.rememberMotionAllowed
 import kotlinx.coroutines.launch
 
 /**
@@ -109,7 +110,8 @@ import kotlinx.coroutines.launch
  * title, the facts and the actions over the faded part. The backdrop stays where it is while the
  * page scrolls up over it to the cast, "More like this" and the file's facts, and dims as it goes.
  * A tall screen runs the backdrop across the top, under the status bar, with the title at its
- * foot, and the backdrop scrolls away at half the page's speed (pinned with animations off).
+ * foot, and the backdrop drifts away at [com.tmplayer.ui.theme.Motion.Parallax] of the page's speed
+ * (pinned when motion is off).
  *
  * The backdrop is the online picture when posters and overviews have one, else the Telegram
  * thumbnail as a soft field ([com.tmplayer.ui.components.ArtBackdrop]), else the video's
@@ -168,26 +170,40 @@ fun MediaDetailScreen(
     val page = DetailPage(item, chatTitle, watched, finished, rows, meta, extras, source, firstAction, onOpenItem, bookmarks, onOpenBookmark, onPickCopy, copyStarted, metaState, extrasState)
     // Decided on the first frame and kept for the visit, the phone turned included.
     val holds = rememberHolds(page, firstPaint)
+    val scroll = rememberScrollState()
+    com.tmplayer.ui.components.BindSlideUpAtTop { scroll.value == 0 }
+    val tv = !isTouch() || com.tmplayer.ui.theme.LocalFocusStyle.current.tv || com.tmplayer.ui.theme.Motion.television
     BoxWithConstraints(modifier.fillMaxSize().background(Tone.background)) {
         val wide = maxWidth > maxHeight
+        val density = LocalDensity.current
+        val chromeInsets = com.tmplayer.ui.components.topChromeInsets()
+        val topInsetPx = chromeInsets.getTop(density)
+        val barPx = with(density) { com.tmplayer.ui.components.FloatingChrome.Bar.roundToPx() }
+        val artHeight = if (wide) maxHeight * 0.68f else tallBackdropHeight(maxWidth, maxHeight, online = holds.onlineBackdrop)
+        val artThresholdPx = (with(density) { artHeight.roundToPx() } - topInsetPx - barPx).coerceAtLeast(1)
+        val barVisible by remember(scroll, artThresholdPx, tv, firstPaint) {
+            androidx.compose.runtime.derivedStateOf {
+                !tv && firstPaint && scroll.value >= artThresholdPx
+            }
+        }
+        val title = remember(page.item, page.meta) { headingOf(page.item, page.meta) }
         // Until the first frame only the page's own ground and its way out, while the caches are asked.
         if (firstPaint) {
-            if (wide) CinemaLayout(page, holds, maxHeight) else StackedLayout(page, holds, maxWidth, maxHeight)
+            if (wide) CinemaLayout(page, holds, maxHeight, scroll) else StackedLayout(page, holds, maxWidth, maxHeight, scroll)
         }
         if (com.tmplayer.ui.components.usesFloatingChrome()) {
-            // The page scrolls up under the status bar; a fade there keeps the clock and the
-            // text beneath it from being drawn over each other once the backdrop has gone by.
-            Box(
-                Modifier
-                    .align(Alignment.TopCenter)
-                    .fillMaxWidth()
-                    .windowInsetsTopHeight(WindowInsets.statusBars)
-                    .background(
-                        androidx.compose.ui.graphics.Brush.verticalGradient(
-                            listOf(Tone.background, Tone.background.copy(alpha = 0.6f)),
-                        ),
-                    ),
-            )
+            if (!tv) {
+                com.tmplayer.ui.components.CollapsingTopBar(
+                    title = title,
+                    visible = barVisible,
+                    endClearance = if (topEndAction != null) {
+                        com.tmplayer.ui.components.CollapsingTopBarDefaults.StartClearance
+                    } else {
+                        com.tmplayer.ui.components.FloatingChrome.Inset
+                    },
+                    modifier = Modifier.align(Alignment.TopCenter),
+                )
+            }
             // A phone's pages all leave by the round Back at the top start, so this one does too.
             // A size up here, the page's picture behind it, and matched by the action opposite.
             com.tmplayer.ui.components.FloatingBackButton(
@@ -202,15 +218,27 @@ fun MediaDetailScreen(
                 Box(
                     Modifier
                         .align(Alignment.TopEnd)
-                        .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Top + WindowInsetsSides.Horizontal))
+                        .windowInsetsPadding(chromeInsets)
                         .padding(end = com.tmplayer.ui.components.FloatingChrome.Inset, top = 10.dp),
                 ) { action() }
             }
         } else {
+            if (!tv) {
+                val closeEndClearance = com.tmplayer.ui.components.CollapsingTopBarDefaults.StartClearance +
+                    (if (topEndAction != null) 56.dp else 0.dp) +
+                    com.tmplayer.ui.components.LocalWindowControlsInset.current
+                com.tmplayer.ui.components.CollapsingTopBar(
+                    title = title,
+                    visible = barVisible,
+                    startClearance = com.tmplayer.ui.components.FloatingChrome.Inset,
+                    endClearance = closeEndClearance,
+                    modifier = Modifier.align(Alignment.TopCenter),
+                )
+            }
             Row(
                 Modifier
                     .align(Alignment.TopEnd)
-                    .windowInsetsPadding(WindowInsets.safeDrawing)
+                    .windowInsetsPadding(chromeInsets)
                     .padding(if (wide && !isTouch()) 24.dp else 12.dp),
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
                 verticalAlignment = Alignment.CenterVertically,
@@ -248,7 +276,7 @@ private class DetailPage(
  * The places a page holds from its first frame for what is still on its way, decided then and kept
  * for the visit: see DetailSlots.kt.
  */
-private class Holds(
+private data class Holds(
     /** The title area at the logo's height. */
     val title: Boolean,
     /** Two lines for the genres and the scores. */
@@ -265,13 +293,18 @@ private class Holds(
     val onlineBackdrop: Boolean,
     /** The cast row's placeholder below the first screen. */
     val cast: Boolean,
+    /** Whether the hold ceiling ([HOLD_CAP_MS]) has expired without an answer. */
+    val expired: Boolean = false,
 )
 
 @Composable
 private fun rememberHolds(page: DetailPage, firstPaint: Boolean): Holds {
+    val expired = rememberHoldExpired(page.item.id)
+    val releaseMeta = (page.metaState.settled || expired) && page.meta == null
+    val releaseExtras = releaseMeta || (expired && !page.extrasState.settled && page.extras == null)
     val titleHold = logoMayCome(page.metaState)
     val episode = remember(page.item.id) { SeriesShelf.episodeOf(page.item).episode != null }
-    return remember(page.item.id, firstPaint) {
+    val initial = remember(page.item.id, firstPaint) {
         val metaComing = !page.metaState.settled
         val extrasComing = !page.extrasState.settled
         Holds(
@@ -285,12 +318,25 @@ private fun rememberHolds(page: DetailPage, firstPaint: Boolean): Holds {
             cast = extrasComing,
         )
     }
+    return if (!releaseMeta && !releaseExtras && !expired) {
+        initial
+    } else {
+        initial.copy(
+            title = initial.title && !releaseMeta,
+            metaLines = initial.metaLines && !releaseExtras,
+            synopsis = initial.synopsis && !releaseMeta,
+            trailer = page.extras?.trailer != null || (initial.trailer && !releaseExtras),
+            cast = initial.cast && !releaseExtras,
+            expired = expired,
+        )
+    }
 }
 
 @Composable
-private fun CinemaLayout(page: DetailPage, holds: Holds, height: Dp) {
+private fun CinemaLayout(page: DetailPage, holds: Holds, height: Dp, scroll: ScrollState) {
     val tv = !isTouch()
-    val scroll = rememberScrollState()
+    val floatingChrome = com.tmplayer.ui.components.usesFloatingChrome()
+    val safeInsets = com.tmplayer.ui.components.LocalTopChromeInsetsOverride.current ?: WindowInsets.safeDrawing
     val episodes = remember { BringIntoViewRequester() }
     // A bit more than before (user, 2026-11-01): the backdrop now runs full width behind the
     // title and the buttons, where the old inset read as crowded against it.
@@ -314,36 +360,39 @@ private fun CinemaLayout(page: DetailPage, holds: Holds, height: Dp) {
             Modifier
                 .fillMaxSize()
                 .verticalScroll(scroll)
-                .windowInsetsPadding(WindowInsets.safeDrawing)
-                .padding(horizontal = side),
+                .windowInsetsPadding(safeInsets)
+                .padding(horizontal = side)
+                .detailTrailing(),
             verticalArrangement = Arrangement.spacedBy(20.dp),
         ) {
             // The title block fills the first screen and sits at its foot, under the picture's
-            // fade, so the picture has the top of the screen to itself. Focus landing on any of
-            // its buttons, coming back up from below the fold, shows all of it again: the
-            // picture and the title, not only the button at its foot.
+            // fade, so the picture has the top of the screen to itself; on a phone it always leaves
+            // FloatingChrome.TopClearance below the top inset so floating Back never overlaps the eyebrow.
             Column(
-                Modifier.fillMaxWidth().heightIn(min = height * 0.68f).revealFromTop(),
+                Modifier
+                    .fillMaxWidth()
+                    .heightIn(min = height * 0.68f)
+                    .padding(top = if (floatingChrome) com.tmplayer.ui.components.FloatingChrome.TopClearance else if (tv) 40.dp else 28.dp)
+                    .revealFromTop(),
                 verticalArrangement = Arrangement.spacedBy(16.dp, Alignment.Bottom),
             ) {
-                Spacer(Modifier.height(if (tv) 24.dp else 12.dp))
                 // The words keep to the faded half; the buttons may run on under the picture.
                 Column(Modifier.fillMaxWidth(0.55f), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                    Box(Modifier.riseIn(0, enabled = !tv)) { TitleBlock(page, holds) }
-                    Box(Modifier.riseIn(1, enabled = !tv)) { FactsBlock(page, holds) }
+                    TitleBlock(page, holds)
+                    FactsBlock(page, holds)
                     SynopsisSlot(
                         synopsisOf(page),
-                        waiting = !page.metaState.settled,
+                        waiting = !page.metaState.settled && !holds.expired,
                         hold = holds.synopsis,
                         style = MaterialTheme.typography.bodyLarge,
                         lines = if (tv) 3 else 2,
                     )
                     ProtectedNote(page.item)
                 }
-                Column(Modifier.riseIn(2, enabled = !tv), verticalArrangement = Arrangement.spacedBy(14.dp)) {
-                    // A television keeps the everyday buttons beside Play and the rest at the foot
-                    // of the page, as a phone does; Right walks along the first, Down reaches the rest.
-                    Actions(page, holds, onEpisodes = episodesButton(page.item, page.meta, episodes), headlineOnly = tv)
+                Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
+                    // Both TV and touch landscape keep the everyday buttons beside Play on one row
+                    // and place the rest at the foot of the page ([MoreActions]).
+                    Actions(page, holds, onEpisodes = episodesButton(page.item, page.meta, episodes), headlineOnly = true)
                     Versions(page.item, page.onPickCopy, page.chatTitle, page.copyStarted)
                     TelegramQualityLine(page.item)
                 }
@@ -352,7 +401,7 @@ private fun CinemaLayout(page: DetailPage, holds: Holds, height: Dp) {
             // Just under the first screen, so a long list never pushes the title off the top.
             Box(Modifier.widthIn(max = 720.dp)) { DetailBookmarks(page.bookmarks, page.onOpenBookmark) }
             BelowTheFold(page, holds, Modifier.bringIntoViewRequester(episodes))
-            if (tv) MoreActions(page)
+            MoreActions(page)
             Spacer(Modifier.height(24.dp))
         }
     }
@@ -372,11 +421,10 @@ private fun CinemaLayout(page: DetailPage, holds: Holds, height: Dp) {
 }
 
 @Composable
-private fun StackedLayout(page: DetailPage, holds: Holds, width: Dp, height: Dp) {
-    val scroll = rememberScrollState()
+private fun StackedLayout(page: DetailPage, holds: Holds, width: Dp, height: Dp, scroll: ScrollState) {
     val episodes = remember { BringIntoViewRequester() }
-    val reduced = rememberReducedMotion()
-    val touch = isTouch()
+    val tv = !isTouch() || com.tmplayer.ui.theme.LocalFocusStyle.current.tv || com.tmplayer.ui.theme.Motion.television
+    val allowParallax = androidx.compose.runtime.rememberUpdatedState(rememberMotionAllowed() && !tv)
     // The frame's height is chosen once: an online picture arriving fades into it rather than
     // making the frame taller and pushing the title, the facts and Play down.
     val backdrop = tallBackdropHeight(width, height, online = holds.onlineBackdrop)
@@ -386,17 +434,18 @@ private fun StackedLayout(page: DetailPage, holds: Holds, width: Dp, height: Dp)
             PageBackdrop(
                 page.source,
                 modifier = Modifier.matchParentSize(),
-                // Half the page's speed, so the picture drifts away under the title rather
-                // than leaving with it; the fade stays on the frame.
-                // The strip it leaves above stays off screen: the frame scrolls up at 1x, the strip grows at 0.5x.
-                art = Modifier.graphicsLayer { if (!reduced) translationY = scroll.value * PARALLAX },
+                // Motion.Parallax of the page's speed, so the picture drifts away under the title
+                // rather than leaving with it; the fade stays on the frame.
+                art = Modifier.graphicsLayer {
+                    translationY = detailParallaxY(scroll.value, allowParallax.value, maxScrollPx = scroll.maxValue)
+                },
             )
             Column(
                 Modifier
                     .align(Alignment.BottomStart)
-                    .windowInsetsPadding(WindowInsets.safeDrawing)
-                    .padding(start = 16.dp, end = 16.dp, top = backdrop * 0.4f)
-                    .riseIn(0, enabled = touch),
+                    .windowInsetsPadding(com.tmplayer.ui.components.LocalTopChromeInsetsOverride.current ?: WindowInsets.safeDrawing)
+                    .padding(start = 16.dp, end = 16.dp, top = maxOf(backdrop * 0.4f, com.tmplayer.ui.components.FloatingChrome.TopClearance))
+                    .detailTrailing(),
                 verticalArrangement = Arrangement.spacedBy(8.dp),
             ) {
                 TitleBlock(page, holds)
@@ -405,28 +454,21 @@ private fun StackedLayout(page: DetailPage, holds: Holds, width: Dp, height: Dp)
         Column(
             Modifier
                 .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal))
-                .padding(horizontal = 16.dp),
+                .padding(horizontal = 16.dp)
+                .detailTrailing(),
             verticalArrangement = Arrangement.spacedBy(16.dp),
         ) {
             Spacer(Modifier.height(0.dp))
             // Back up on the buttons from below with a remote or keys, the title above them shows too.
-            // The page arrives in reading order: the title, then the facts, Play and its buttons,
-            // the copies line and the overview, each a beat after the one above.
             Column(Modifier.revealFromTop(), verticalArrangement = Arrangement.spacedBy(16.dp)) {
-                Box(Modifier.riseIn(1, enabled = touch)) { FactsBlock(page, holds) }
-                Box(Modifier.riseIn(2, enabled = touch)) {
-                    Actions(page, holds, primaryFullWidth = true, onEpisodes = episodesButton(page.item, page.meta, episodes), headlineOnly = true)
-                }
-                Box(Modifier.riseIn(3, enabled = touch)) {
-                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                        Versions(page.item, page.onPickCopy, page.chatTitle, page.copyStarted)
-                        TelegramQualityLine(page.item)
-                    }
+                FactsBlock(page, holds)
+                Actions(page, holds, primaryFullWidth = true, onEpisodes = episodesButton(page.item, page.meta, episodes), headlineOnly = true)
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Versions(page.item, page.onPickCopy, page.chatTitle, page.copyStarted)
+                    TelegramQualityLine(page.item)
                 }
                 if (synopsisOf(page) != null || holds.synopsis) {
-                    Box(Modifier.riseIn(4, enabled = touch)) {
-                        SynopsisSlot(synopsisOf(page), waiting = !page.metaState.settled, hold = holds.synopsis)
-                    }
+                    SynopsisSlot(synopsisOf(page), waiting = !page.metaState.settled && !holds.expired, hold = holds.synopsis)
                 }
                 ProtectedNote(page.item)
                 DetailBookmarks(page.bookmarks, page.onOpenBookmark)
@@ -438,6 +480,12 @@ private fun StackedLayout(page: DetailPage, holds: Holds, width: Dp, height: Dp)
     }
 }
 
+private fun headingOf(item: MediaItem, meta: MetaInfo?): String {
+    val parsed = item.parsedName
+    return meta?.title?.takeIf { it.isNotBlank() }
+        ?: parsed.title.ifBlank { item.title }.let { if (' ' in it) it else it.replace(JOINERS, " ") }
+}
+
 /** The episode or part over the title in the accent, then the title in the page's display size. */
 @Composable
 private fun TitleBlock(page: DetailPage, holds: Holds) {
@@ -445,8 +493,7 @@ private fun TitleBlock(page: DetailPage, holds: Holds) {
     val meta = page.meta
     val parsed = remember(item) { item.parsedName }
     // A match's own title, in the UI language; else the name as read, its joiners made spaces.
-    val heading = meta?.title?.takeIf { it.isNotBlank() }
-        ?: parsed.title.ifBlank { item.title }.let { if (' ' in it) it else it.replace(JOINERS, " ") }
+    val heading = remember(item, meta) { headingOf(item, meta) }
     val eyebrow = listOfNotNull(
         parsed.episodeCode,
         meta?.episode?.name?.takeIf { it.isNotBlank() },
@@ -500,7 +547,7 @@ private fun FactsBlock(page: DetailPage, holds: Holds) {
             page.extrasState,
             year = matchYear.takeIf { !holds.yearInFacts },
             hold = holds.metaLines,
-            yearPending = !holds.yearInFacts && parsedYear == null && !page.metaState.settled,
+            yearPending = !holds.yearInFacts && parsedYear == null && !page.metaState.settled && !holds.expired,
             // The file's own length is on the facts line already.
             runtime = page.item.durationSec <= 0,
         )
@@ -594,18 +641,19 @@ private fun Actions(
         if (primary != null) HeroPill(primary.label, primary.icon, primary.onSelect, modifier, focusRequester = page.firstAction)
     }
     Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        val extrasWaiting = !page.extrasState.settled && !holds.expired
         if (tv) {
             FlowRow(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 hero(Modifier)
-                others.forEach { androidx.compose.runtime.key(slotOf(it)) { RoundAction(it.label, it.roundIcon, it.onSelect, destructive = it.destructive, detail = it.detail, short = roundLabel(it, s), toggles = togglesOn(it.action), on = it.on, progress = it.progress, enabled = it.enabled, ghost = it.placeholder, waiting = it.placeholder && !page.extrasState.settled) } }
+                others.forEach { androidx.compose.runtime.key(slotOf(it)) { RoundAction(it.label, it.roundIcon, it.onSelect, destructive = it.destructive, detail = it.detail, short = roundLabel(it, s), toggles = togglesOn(it.action), on = it.on, progress = it.progress, enabled = it.enabled, ghost = it.placeholder, waiting = it.placeholder && extrasWaiting) } }
             }
         } else if (!primaryFullWidth) {
             // A phone on its side: the round buttons in Play's row, after it, wrapping only when
             // they do not fit, rather than a row of their own under a short Play. Play comes
             // first at the start, so a trailer arriving later never moves it.
-            FlowRow(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                hero(Modifier)
-                others.forEach { androidx.compose.runtime.key(slotOf(it)) { RoundAction(it.label, it.roundIcon, it.onSelect, destructive = it.destructive, detail = it.detail, short = roundLabel(it, s), toggles = togglesOn(it.action), on = it.on, progress = it.progress, enabled = it.enabled, ghost = it.placeholder, waiting = it.placeholder && !page.extrasState.settled) } }
+            FlowRow(horizontalArrangement = Arrangement.spacedBy(4.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                hero(Modifier.padding(end = 8.dp))
+                others.forEach { androidx.compose.runtime.key(slotOf(it)) { RoundAction(it.label, it.roundIcon, it.onSelect, destructive = it.destructive, detail = it.detail, short = roundLabel(it, s), toggles = togglesOn(it.action), on = it.on, progress = it.progress, enabled = it.enabled, ghost = it.placeholder, waiting = it.placeholder && extrasWaiting) } }
             }
         } else {
             hero(Modifier.fillMaxWidth())
@@ -614,7 +662,7 @@ private fun Actions(
                 horizontalArrangement = Arrangement.spacedBy(4.dp, if (headlineOnly) Alignment.CenterHorizontally else Alignment.Start),
                 verticalArrangement = Arrangement.spacedBy(8.dp),
             ) {
-                others.forEach { androidx.compose.runtime.key(slotOf(it)) { RoundAction(it.label, it.roundIcon, it.onSelect, destructive = it.destructive, detail = it.detail, short = roundLabel(it, s), toggles = togglesOn(it.action), on = it.on, progress = it.progress, enabled = it.enabled, ghost = it.placeholder, waiting = it.placeholder && !page.extrasState.settled) } }
+                others.forEach { androidx.compose.runtime.key(slotOf(it)) { RoundAction(it.label, it.roundIcon, it.onSelect, destructive = it.destructive, detail = it.detail, short = roundLabel(it, s), toggles = togglesOn(it.action), on = it.on, progress = it.progress, enabled = it.enabled, ghost = it.placeholder, waiting = it.placeholder && extrasWaiting) } }
             }
         }
         // The live line of a download under way, under the buttons (Raju 5.2): a number, not only a ring.
@@ -720,7 +768,7 @@ private fun BelowTheFold(
     // the cast's place shows soft faces.
     when {
         meta != null && extras != null -> MetaCastRow(extras.cast)
-        holds.cast && !page.extrasState.settled -> com.tmplayer.ui.online.MetaCastPlaceholder()
+        holds.cast && !page.extrasState.settled && !holds.expired -> com.tmplayer.ui.online.MetaCastPlaceholder()
     }
     SeasonsSection(item, meta, extras, onOpenItem, episodesModifier)
     if (meta != null && extras != null) MoreLikeThisRow(meta, extras, onOpenItem)
