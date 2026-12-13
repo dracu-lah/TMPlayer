@@ -383,16 +383,6 @@ private fun FeaturedPage(
             overhang = com.tmplayer.ui.components.EDGE_OVERHANG,
             onPictured = HomeFirstPaint::markReady,
         )
-        // The top darkened under the status bar, light in either theme, capped at Scrims.HERO_TOP_CAP.
-        Box(
-            Modifier
-                .fillMaxWidth()
-                .height(under + TOP_SCRIM)
-                .drawWithCache {
-                    val brush = Scrims.heroTop(size.height)
-                    onDrawBehind { drawRect(brush) }
-                },
-        )
         // Close over the buttons: the title's logo where TMDB has one (the name in type until then
         // and otherwise), the facts line and two lines of the overview, centred; on its side at
         // the start, on the page's own ground where the picture has faded out.
@@ -616,9 +606,6 @@ private const val WIDE_WORDS_SHARE = 0.48f
 private val TALL_WIDE = 400.dp
 
 private val SKELETON_FADE = 160.dp
-
-/** The dark fade under the status bar. */
-private val TOP_SCRIM = 72.dp
 
 /** Between a page's name and Play. */
 private val TEXT_GAP = 10.dp

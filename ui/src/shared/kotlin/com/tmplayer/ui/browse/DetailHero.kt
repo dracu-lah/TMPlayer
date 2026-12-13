@@ -645,33 +645,6 @@ internal fun detailParallaxY(
 /** The Play pill's tag, for the tests that check it stays where it was first drawn. */
 const val PLAY_PILL_TAG = "play-pill"
 
-/** Soft top fade under the status bar while a detail or show page's art sits at the top. */
-@Composable
-internal fun DetailClockFade(
-    visible: Boolean,
-    topInset: Dp,
-    modifier: Modifier = Modifier,
-) {
-    val motionAllowed = com.tmplayer.ui.theme.rememberMotionAllowed()
-    val alpha by animateFloatAsState(
-        targetValue = if (visible) 1f else 0f,
-        animationSpec = if (motionAllowed) Motion.standard(Motion.Fast) else snap(),
-        label = "detailClockFade",
-    )
-    Box(
-        modifier
-            .fillMaxWidth()
-            .height(topInset + DETAIL_CLOCK_FADE)
-            .graphicsLayer { this.alpha = alpha }
-            .drawWithCache {
-                val brush = Scrims.heroTop(size.height)
-                onDrawBehind { drawRect(brush) }
-            },
-    )
-}
-
-private val DETAIL_CLOCK_FADE = 72.dp
-
 /** How wide the Play pill grows at most. */
 internal val HeroPillMax = 420.dp
 

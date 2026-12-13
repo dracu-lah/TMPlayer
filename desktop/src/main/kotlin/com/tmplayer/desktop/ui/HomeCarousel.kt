@@ -338,7 +338,7 @@ internal fun FeaturedCarousel(
                 modifier = Modifier.fillMaxSize(),
                 label = "featuredBackdrop",
             ) { shown ->
-                if (shown != null) FeaturedBackdrop(shown, chatTitle, topFade ?: TOP_FADE)
+                if (shown != null) FeaturedBackdrop(shown, chatTitle, topFade ?: 0.dp)
             }
             // The picture keeps its right side; its left side and its foot go into the page's colour
             // under the words, as Netflix's, Plex's and Disney+'s heroes do, so the words read on

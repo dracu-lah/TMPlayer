@@ -192,8 +192,8 @@ class TopScrimPixelTest {
         val x = map.width / 2
         val topLuminance = luminance(map[x, 2])
         assertTrue(
-            "expected light art through soft clock fade at top, not opaque dark band (got luminance $topLuminance)",
-            topLuminance >= 0.35f,
+            "expected clean unshaded art at top with no top shadow band (got luminance $topLuminance)",
+            topLuminance >= 0.85f,
         )
         assertNoHardAlphaStepInTopRows(map, rows = 48, x = x)
     }

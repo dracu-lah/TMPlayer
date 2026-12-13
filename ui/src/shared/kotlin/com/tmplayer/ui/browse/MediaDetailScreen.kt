@@ -192,11 +192,6 @@ fun MediaDetailScreen(
             if (wide) CinemaLayout(page, holds, maxHeight, scroll) else StackedLayout(page, holds, maxWidth, maxHeight, scroll)
         }
         if (com.tmplayer.ui.components.usesFloatingChrome()) {
-            DetailClockFade(
-                visible = !barVisible,
-                topInset = with(density) { topInsetPx.toDp() },
-                modifier = Modifier.align(Alignment.TopCenter),
-            )
             if (!tv) {
                 com.tmplayer.ui.components.CollapsingTopBar(
                     title = title,

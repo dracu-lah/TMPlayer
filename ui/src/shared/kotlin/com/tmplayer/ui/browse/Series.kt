@@ -1620,6 +1620,7 @@ fun SeriesPanel(
             1
         }
         SideEffect { episodeColumns.intValue = columns }
+        val trailingProgress = com.tmplayer.ui.components.rememberDetailTrailingProgress()
         // The page's ground, and the band's way back, for the moment the caches are asked.
         if (firstPaint) HeroStaysWhole(list) { LazyColumn(
             state = list,
@@ -1657,7 +1658,7 @@ fun SeriesPanel(
                                 .padding(top = heroHeight * 0.35f, bottom = if (wide) 8.dp else 0.dp)
                                 // A large window's words stop at a reading measure past the poster.
                                 .then(if (large) Modifier.widthIn(max = LARGE_HERO_TEXT) else Modifier)
-                                .detailTrailing(),
+                                .detailTrailing(trailingProgress),
                             horizontalArrangement = Arrangement.spacedBy(if (tv || large) 24.dp else 16.dp),
                             verticalAlignment = Alignment.Bottom,
                         ) {
@@ -1673,7 +1674,7 @@ fun SeriesPanel(
                         Box(Modifier.align(Alignment.TopEnd)) { trailing() }
                     }
                     Column(
-                        Modifier.detailTrailing(),
+                        Modifier.detailTrailing(trailingProgress),
                         verticalArrangement = Arrangement.spacedBy(if (large) 24.dp else 16.dp),
                     ) {
                         if (!wide) {
@@ -1690,7 +1691,7 @@ fun SeriesPanel(
                     Modifier
                         .fillMaxWidth()
                         .padding(pad)
-                        .detailTrailing(),
+                        .detailTrailing(trailingProgress),
                     verticalArrangement = Arrangement.spacedBy(8.dp),
                 ) {
                     seasonPicker(stops, shown.number, guide != null) { season = it }
@@ -1927,13 +1928,6 @@ private fun SeriesTopChrome(
         }
     }
     Box(modifier.fillMaxWidth()) {
-        if (!reallyTv && com.tmplayer.ui.components.usesFloatingChrome()) {
-            DetailClockFade(
-                visible = !barVisible,
-                topInset = with(density) { topInsetPx.toDp() },
-                modifier = Modifier.align(Alignment.TopCenter),
-            )
-        }
         if (!reallyTv) {
             com.tmplayer.ui.components.CollapsingTopBar(
                 title = title,
