@@ -232,6 +232,9 @@ fun main(args: Array<String>) {
         Background.scope.launch {
             settings.lowStorageMode.collect { low ->
                 com.tmplayer.player.StreamWarmup.lowStorage = { low }
+                com.tmplayer.player.StreamWarmup.unmetered = {
+                    !DesktopConnectivity.metered.value && DesktopConnectivity.canTryInternet()
+                }
                 com.tmplayer.player.StreamWarmup.allowed = { true }
             }
         }

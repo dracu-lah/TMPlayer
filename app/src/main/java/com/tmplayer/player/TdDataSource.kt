@@ -22,13 +22,15 @@ import java.io.InterruptedIOException
  * [streamType] knows it (`tdfile://<fileId>?type=video%2Fx-matroska`), which the source hands
  * the player as the stream's Content-Type.
  */
-fun tdFileUri(fileId: Int, type: String? = null): Uri {
+fun tdFileUri(fileId: Int, type: String? = null, canBeSaved: Boolean? = null): Uri {
     val builder = Uri.Builder().scheme("tdfile").authority(fileId.toString())
     if (type != null) builder.appendQueryParameter(TYPE_PARAM, type)
+    if (canBeSaved != null) builder.appendQueryParameter(SAVE_PARAM, if (canBeSaved) "1" else "0")
     return builder.build()
 }
 
 private const val TYPE_PARAM = "type"
+private const val SAVE_PARAM = "save"
 
 /**
  * The container type of a Telegram file for the player, from what Telegram says its type is and
@@ -101,10 +103,12 @@ class TdDataSource(td: TdlClient) : BaseDataSource(true) {
         aheadAt = -1L
 
         // Subscribed before the first getFile, so nothing arriving while it is in flight is
-        // missed: an update dropped there is a second of stall for no reason.
-        bytes.watch(fileId)
+        // missed; on a close/reopen hop during prepare(), reclaims the warm FileChannel and
+        // updateFile subscription without entering runBlocking or re-asking TDLib.
+        val canBeSaved = dataSpec.uri.getQueryParameter(SAVE_PARAM)?.let { it != "0" }
+        bytes.watch(fileId, canBeSaved)
 
-        val size = blocking(OPEN_TIMEOUT_MS) { bytes.lookUp() }
+        val size = bytes.knownSizeOrNull() ?: blocking(OPEN_TIMEOUT_MS) { bytes.lookUp() }
         // Not END_OF_INPUT (-1): Media3 reads the reason as the error code, which said "invalid error code".
         ReadPastEnd.check(position, size, "file $fileId")
 
@@ -114,9 +118,11 @@ class TdDataSource(td: TdlClient) : BaseDataSource(true) {
             minOf(dataSpec.length, size - position)
         }
 
-        // A finished file needs nothing from TDLib, not even a download request, which would
-        // only re-enter its scheduler for bytes that are already sitting on disk.
-        if (!bytes.completed) blocking(OPEN_TIMEOUT_MS) { bytes.requestUnlessOnDisk(position) }
+        // A finished file, or a hop already satisfied by the active window or HotSliceCache,
+        // needs nothing from TDLib.
+        if (!bytes.completed && !bytes.satisfiedForOpen(position)) {
+            blocking(OPEN_TIMEOUT_MS) { bytes.requestUnlessOnDisk(position) }
+        }
 
         opened = true
         transferStarted(dataSpec)
