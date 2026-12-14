@@ -350,7 +350,9 @@ internal fun BoxScope.SearchPalette(
             slow = true
         }
     }
-    val rows = remember(ui, chats, favourites, recents, allowed, allChats, allTopics, query.text, slow, offer) {
+    // The idle palette's title chips come from the videos listed so far: read again as more are.
+    val knownVersion by com.tmplayer.online.KnownMedia.version.collectAsState()
+    val rows = remember(ui, chats, favourites, recents, allowed, allChats, allTopics, query.text, slow, offer, knownVersion) {
         listOfNotNull(offer?.let { PaletteRow.Link(it) }) + buildRows(ui, chats.filter { KidsLock.allows(allowed, it.id) }, favourites, if (allowed != null) emptyList() else recents, allChats, search, onSearchWord = { word ->
             state.paletteQuery = TextFieldValue(word, TextRange(word.length))
             search.submit(word)
@@ -481,7 +483,8 @@ internal fun BoxScope.SearchPalette(
                                 if (text.text.isEmpty()) {
                                     val allowedChats by ChatGate.browsing.collectAsState()
                                     val kidsLocked = ChatGate.allowed.collectAsState().value != null
-                                    val knownSnapshot = remember(allowedChats) { com.tmplayer.online.KnownMedia.all() }
+                                    val knownVersion by com.tmplayer.online.KnownMedia.version.collectAsState()
+                                    val knownSnapshot = remember(allowedChats, knownVersion) { com.tmplayer.online.KnownMedia.all() }
                                     val matchedTitles = remember(knownSnapshot, allowedChats) {
                                         com.tmplayer.ui.browse.matchedPlaceholderTitles(knownSnapshot, allowedChats)
                                     }
@@ -520,6 +523,7 @@ internal fun BoxScope.SearchPalette(
                             progress = { watch.point(it)?.fraction },
                             onHover = { if (row.pickable) selectedKey = row.key },
                             onClick = { pick(row) },
+                            onPlay = { pick(row, play = true) },
                             onRemove = (row as? PaletteRow.Recent)?.let { r -> { scope.launch { state.settings.removeRecentSearch(r.query) } } },
                             onRetry = search::retry,
                             onRetryTopics = search::retryTopics,
@@ -703,6 +707,8 @@ private fun PaletteLine(
     progress: (com.tmplayer.data.MediaItem) -> Float?,
     onHover: () -> Unit,
     onClick: () -> Unit,
+    /** The top card's Play: plays at once, as Ctrl+Enter (Cmd+Enter) does. */
+    onPlay: () -> Unit,
     onRemove: (() -> Unit)?,
     onRetry: () -> Unit,
     onRetryTopics: () -> Unit = onRetry,
@@ -727,7 +733,7 @@ private fun PaletteLine(
             chats = ui.chats,
             progress = progress,
             onClick = onClick,
-            onPlay = onClick,
+            onPlay = onPlay,
             modifier = pickable.padding(horizontal = 4.dp, vertical = 2.dp),
         )
         is PaletteRow.Video -> SearchResultCard(

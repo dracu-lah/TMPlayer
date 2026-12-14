@@ -218,6 +218,24 @@ class TvSearchStreamingTest {
         rule.onNodeWithTag("search-field-row").assertIsDisplayed()
     }
 
+    /** The idle page's rows come from the videos listed so far, and fill in as more are (T3.52). */
+    @Test
+    fun `the idle rows fill in when videos are listed after the search opened`() {
+        com.tmplayer.online.KnownMedia.clear()
+        try {
+            text = ""
+            open()
+            rule.runOnUiThread { state = GlobalSearchState() }
+            rule.waitForIdle()
+            rule.onNodeWithTag("search-browse-recent").assertDoesNotExist()
+            rule.runOnUiThread { com.tmplayer.online.KnownMedia.note(listOf(card(1).lead)) }
+            rule.waitForIdle()
+            rule.onNodeWithTag("search-browse-recent").assertExists()
+        } finally {
+            com.tmplayer.online.KnownMedia.clear()
+        }
+    }
+
     /**
      * The result card named [title]: a poster says the title alone, the top card on a strong
      * title match (T3.49) the title, then its kind.

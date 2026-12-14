@@ -104,6 +104,17 @@ class SearchPageRulesTest {
     }
 
     @Test
+    fun `browse rows are none for nothing known, and list the newest first, once each, up to the limit`() {
+        val none = SearchSuggestions.browseRows(emptyList())
+        assertTrue(none.recentlyAdded.isEmpty() && none.shows.isEmpty() && none.films.isEmpty())
+        val many = (1L..30L).map { video(it, "Clip.$it.mkv") }
+        val rows = SearchSuggestions.browseRows(many + many.take(5), limit = 4)
+        assertEquals(listOf(30L, 29L, 28L, 27L).map { video(it, "Clip.$it.mkv").id }, rows.recentlyAdded.map { it.id })
+        assertTrue(rows.shows.size <= 4 && rows.films.size <= 4)
+        assertTrue(SearchSuggestions.browseRows(many, limit = 0).recentlyAdded.isEmpty())
+    }
+
+    @Test
     fun `a kind chip that hides everything is named for the empty state`() {
         val query = GlobalSearch.parse("harbour")
         assertEquals(listOf(HidingFilter.Kind), GlobalSearch.hiddenBy(listOf(film), SearchFilters(kind = SearchKind.Shows), query))

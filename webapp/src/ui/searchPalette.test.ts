@@ -2,7 +2,7 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import type { ChatItem, Tile } from '../tg/types.ts'
-import { buildSections, CHAT_PREVIEW, CLIP_MIN, DEFAULT_FILTERS, filterTiles, filtersAreDefault, flatten, keepKey, moveKey, PLACE_IDS, placeMatches, readFilters, RECENT_CHATS, RECENT_SHOWN, type RowsInput } from './searchPalette.ts'
+import { buildSections, CHAT_PREVIEW, CLIP_MIN, DEFAULT_FILTERS, filterTiles, filtersAreDefault, flatten, isFilmTile, keepKey, moveKey, PLACE_IDS, placeMatches, readFilters, RECENT_CHATS, RECENT_SHOWN, topMatchTile, type RowsInput } from './searchPalette.ts'
 
 const chat = (id: number): ChatItem => ({ id, title: `Chat ${id}`, photo: null, pinned: false, kind: 'group', forum: false, self: false })
 const tile = (n: number, kind: 'file' | 'show' = 'file', size = CLIP_MIN * 2): Tile =>
@@ -107,5 +107,41 @@ test('filters: kind and small clips screen the cards; a show is never small', ()
 
 test('stored filters: garbage reads as the defaults', () => {
     assert.deepEqual(readFilters('{"kind":"shows","hideSmall":true}'), { kind: 'shows', hideSmall: true })
+    assert.deepEqual(readFilters('{"kind":"films","hideSmall":false}'), { kind: 'films', hideSmall: false })
+    // Chats alone is not put back: a palette opened later would hide every video.
+    assert.deepEqual(readFilters('{"kind":"chats","hideSmall":true}'), { kind: 'all', hideSmall: true })
     for (const bad of [null, undefined, 'not json', '[]', '{"kind":"zzz","hideSmall":"yes"}', 42, '{"kind":{"a":1}}']) assert.deepEqual(readFilters(bad), DEFAULT_FILTERS)
+})
+
+const named = (n: number, title: string, more: Partial<Tile['item']> = {}, kind: 'file' | 'show' = 'file'): Tile =>
+    ({ ...tile(n, kind), title, item: { chatId: 1, messageId: n, size: CLIP_MIN * 2, duration: 0, ...more } as Tile['item'] }) as Tile
+
+test('top match: the first card when its title is the words or starts with them, with another card beside it', () => {
+    const tiles = [named(1, 'Night Harbour 2021'), named(2, 'Harbour Lights')]
+    assert.equal(topMatchTile(tiles, 'night harbour')?.key, 't1')
+    assert.equal(topMatchTile(tiles, 'Night.Harbour')?.key, 't1')
+    // Only a word shared, one card alone, or one letter: no top card.
+    assert.equal(topMatchTile(tiles, 'harbour'), null)
+    assert.equal(topMatchTile(tiles.slice(0, 1), 'night harbour'), null)
+    assert.equal(topMatchTile(tiles, 'n'), null)
+    assert.equal(topMatchTile([], 'night'), null)
+})
+
+test('films: a year, feature length or an unknown length that is no clip; never a show', () => {
+    assert.ok(isFilmTile(named(1, 'Night Harbour 2021')))
+    assert.ok(isFilmTile(named(2, 'Night Harbour', { duration: 90 * 60 })))
+    assert.ok(isFilmTile(named(3, 'Night Harbour', { duration: 0, size: CLIP_MIN * 2 })))
+    assert.ok(!isFilmTile(named(4, 'Night Harbour', { duration: 5 * 60 })))
+    assert.ok(!isFilmTile(named(5, 'Night Harbour', { duration: 0, size: 1000 })))
+    assert.ok(!isFilmTile(named(6, 'Harbour Lights 2021', {}, 'show')))
+})
+
+test('the top match is a line of its own first, and not listed again among the videos', () => {
+    const tiles = [named(1, 'Night Harbour 2021'), named(2, 'Harbour Lights'), named(3, 'Harbour Notes')]
+    const s = buildSections(input({ text: 'night harbour', matchingChats: [chat(1)], tiles, top: tiles[0] }))
+    assert.deepEqual(s.map((x) => x.id), ['top', 'chats', 'videos', 'goto'])
+    const rows = flatten(s)
+    assert.deepEqual(rows.filter((r) => r.kind === 'video').map((r) => r.key), ['v-t1', 'v-t2', 'v-t3'])
+    assert.equal(new Set(rows.map((r) => r.key)).size, rows.length)
+    assert.deepEqual(s[0].rows, [{ kind: 'video', key: 'v-t1', tile: tiles[0], top: true }])
 })

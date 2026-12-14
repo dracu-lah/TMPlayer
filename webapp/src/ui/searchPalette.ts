@@ -23,11 +23,11 @@ export type Row =
     | { kind: 'recent'; key: string; query: string }
     | { kind: 'chat'; key: string; chat: ChatItem }
     | { kind: 'more-chats'; key: string; count: number }
-    | { kind: 'video'; key: string; tile: Tile }
+    | { kind: 'video'; key: string; tile: Tile; top?: true }
     | { kind: 'action'; key: string; action: ActionId }
     | { kind: 'goto'; key: string; place: PlaceId }
 
-export type SectionId = 'recents' | 'chats' | 'videos' | 'actions' | 'goto'
+export type SectionId = 'top' | 'recents' | 'chats' | 'videos' | 'actions' | 'goto'
 export interface Section {
     id: SectionId
     rows: Row[]
@@ -63,6 +63,8 @@ export interface RowsInput {
     showAllChats: boolean
     /** The cards of the answer, after the kind and small-clip filters. */
     tiles: readonly Tile[]
+    /** The strong title match ([topMatchTile]): a line of its own over the rest, and not again among the videos. */
+    top?: Tile | null
     /** How many cards are drawn (VIDEOS_FIRST and what the end of the list asked for). */
     videosShown: number
     actions: readonly ActionId[]
@@ -85,8 +87,11 @@ export function buildSections(i: RowsInput): Section[] {
     }
     const chats: Row[] = (i.showAllChats ? i.matchingChats : i.matchingChats.slice(0, CHAT_PREVIEW)).map((chat) => ({ kind: 'chat', key: `c-${chat.id}`, chat }))
     if (chats.length && chats.length < i.matchingChats.length) chats.push({ kind: 'more-chats', key: 'more-chats', count: i.matchingChats.length })
+    const top = i.top ?? null
+    if (top) add('top', [{ kind: 'video', key: `v-${top.key}`, tile: top, top: true }])
     add('chats', chats)
-    add('videos', i.tiles.slice(0, Math.max(0, i.videosShown)).map((tile) => ({ kind: 'video', key: `v-${tile.key}`, tile })))
+    const rest = top ? i.tiles.filter((tile) => tile.key !== top.key) : i.tiles
+    add('videos', rest.slice(0, Math.max(0, i.videosShown)).map((tile) => ({ kind: 'video', key: `v-${tile.key}`, tile })))
     add('actions', i.actions.map((action) => ({ kind: 'action', key: `a-${action}`, action })))
     add('goto', places)
     return out
@@ -131,7 +136,8 @@ export const filtersAreDefault = (f: Filters) => f.kind === 'all' && !f.hideSmal
 export function readFilters(raw: unknown): Filters {
     try {
         const v = (typeof raw === 'string' ? JSON.parse(raw) : raw) as Partial<Filters> | null
-        const kind: KindFilter = KIND_FILTERS.find((k) => k === v?.kind) ?? 'all'
+        // Chats alone is for this search: a palette opened later with every video hidden would read as empty.
+        const kind: KindFilter = KIND_FILTERS.find((k) => k === v?.kind && k !== 'chats') ?? 'all'
         return { kind, hideSmall: v?.hideSmall === true }
     } catch {
         return DEFAULT_FILTERS

@@ -91,6 +91,31 @@ test.describe('the palette at the desktop layout', () => {
         await expect(page).toHaveURL(/\/watch\//)
     })
 
+    test('a strong title match is one line over the videos, not listed again; the arrows reach it, Enter opens it, Ctrl+Enter plays it', async ({ page }) => {
+        await page.goto('/search')
+        // Two clips start with the words: the first is the strong match.
+        await field(page).fill('Odd')
+        const top = page.locator('.palette-item .search-top-card')
+        await expect(top).toHaveCount(1, { timeout: 20_000 })
+        await expect(page.getByRole('heading', { name: 'Best match' })).toBeVisible()
+        const title = ((await top.locator('.search-top-title').textContent()) ?? '').trim()
+        expect(title.length).toBeGreaterThan(0)
+        // Not a second time among the video lines.
+        await expect(page.locator('.palette-row .palette-title').filter({ hasText: new RegExp(`^${title}$`) })).toHaveCount(0)
+        // It leads the list, so the highlight starts on it; Down leaves it, Up comes back.
+        await expect(page.locator('.palette-item.on .search-top-card')).toHaveCount(1)
+        await page.keyboard.press('ArrowDown')
+        await expect(page.locator('.palette-item.on .search-top-card')).toHaveCount(0)
+        await page.keyboard.press('ArrowUp')
+        await expect(page.locator('.palette-item.on .search-top-card')).toHaveCount(1)
+        await page.keyboard.press('Enter')
+        await expect(page).toHaveURL(/\/video\//)
+        await page.goBack()
+        await expect(page.locator('.palette-item.on .search-top-card')).toHaveCount(1)
+        await page.keyboard.press('Control+Enter')
+        await expect(page).toHaveURL(/\/watch\//)
+    })
+
     test('recent searches are lines under their heading: a click runs one again, its cross removes it, and Remember searches off lists none', async ({ page }) => {
         await page.goto('/search')
         await field(page).fill('Clip')

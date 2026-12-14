@@ -210,13 +210,21 @@ fun classifySearchError(error: Throwable): SearchErrorKind {
         return SearchErrorKind.Timeout
     }
     val msg = error.message.orEmpty().lowercase()
+    val code = ERROR_CODE.find(msg)?.groupValues?.get(1)
     return when {
-        "auth_key" in msg || "unauthorized" in msg || "session_revoked" in msg || "signed out" in msg || "logged out" in msg || "401" in msg -> SearchErrorKind.SignedOut
+        "auth_key" in msg || "unauthorized" in msg || "session_revoked" in msg || "signed out" in msg || "logged out" in msg || code == "401" -> SearchErrorKind.SignedOut
         "timeout" in msg || "timed out" in msg -> SearchErrorKind.Timeout
-        Failures.floodWaitSeconds(error.message) != null || "flood_wait" in msg || "too_many_requests" in msg || "429" in msg || "busy" in msg -> SearchErrorKind.Busy
+        Failures.floodWaitSeconds(error.message) != null || "flood_wait" in msg || "too_many_requests" in msg || code == "429" || "busy" in msg -> SearchErrorKind.Busy
         else -> SearchErrorKind.Other
     }
 }
+
+/**
+ * An error's status code where a code stands: at the start ("401 UNAUTHORIZED", "429: ..."), in
+ * brackets, or after "code", "error" or "http". Never three digits elsewhere in the text, such as
+ * a file's size or name.
+ */
+private val ERROR_CODE = Regex("""(?:^|\[|\b(?:code|error|http)\W{0,3})(\d{3})(?!\d)(?![.,]\d)""")
 
 /** The search across every chat, as the screens draw it. */
 data class GlobalSearchState(

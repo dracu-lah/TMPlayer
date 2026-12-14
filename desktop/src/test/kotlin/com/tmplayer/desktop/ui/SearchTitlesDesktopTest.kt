@@ -109,6 +109,21 @@ class SearchTitlesDesktopTest {
     }
 
     @Test
+    fun `Play on the top card plays the video at once, not its page`() = runComposeUiTest {
+        val other = copy.copy(messageId = 2, fileId = 2, title = "Night.Train.Express.2010.720p.mkv", fileName = "Night.Train.Express.2010.720p.mkv")
+        val model = model(emptyList(), listOf(copy, other))
+        shell.paletteQuery = TextFieldValue("night train", TextRange(11))
+        shell.paletteSubmit = true
+        setContent { TmMaterialTheme(dark = true) { Box(Modifier.size(1000.dp, 700.dp)) { SearchPalette(shell, model, emptyList(), onOpenSeries = {}) } } }
+        waitUntil(timeoutMillis = 5_000) { model.state.value.groups.size == 2 && !model.state.value.busy }
+        waitForIdle()
+        onNodeWithTag("search-top-play").performClick()
+        waitUntil(timeoutMillis = 5_000) { shell.playerUp }
+        assertEquals(copy.fileId, shell.nowPlaying?.item?.fileId)
+        assertNull(shell.detail)
+    }
+
+    @Test
     fun `Enter on a title not in the chats opens Where to watch and Close gives the field back`() = runComposeUiTest {
         val model = model(listOf(notIn), emptyList())
         shell.paletteQuery = TextFieldValue("night train home", TextRange(16))

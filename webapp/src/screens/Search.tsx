@@ -13,8 +13,8 @@ import { back, entryState } from '../session'
 import { dropsAddressSearch, keepsSearch, loadType } from '../ui/searchLifetime'
 import { SearchTopics } from './SearchTopics'
 import { SearchPalette } from './SearchPalette'
-import { CardArt, detailPath, stableCards, tileCard, VideoList, watchPath, type CardData } from './VideoList'
-import { askOf } from './posters'
+import { detailPath, stableCards, tileCard, VideoList, watchPath, type CardData } from './VideoList'
+import { SearchTopCard } from './SearchTopCard'
 import { DEFAULT_FILTERS, filterTiles, KIND_FILTERS, topMatchTile, type KindFilter } from '../ui/searchPalette'
 import { form } from '../form'
 import type { Tile } from '../tg/types'
@@ -149,13 +149,19 @@ export function Search() {
     createEffect(on(() => params.q, (q) => !typing && setText(q ?? ''), { defer: true }))
     const found = () => (params.q?.trim() && !results.error ? results.latest : undefined)
     const [kind, setKind] = createSignal<KindFilter>('all')
+    // New words start on All: a kind chosen for the last ones could hide everything these find.
+    createEffect(on(() => params.q?.trim(), () => setKind('all'), { defer: true }))
     const kindLabel = (k: KindFilter) =>
         k === 'all' ? t('browse.filter_all') : k === 'shows' ? t('grid.filter_shows') : k === 'films' ? t('search.films_heading') : k === 'videos' ? t('search.videos_heading') : t('search.chats_heading')
     const filteredTiles = createMemo(() => filterTiles(found()?.tiles ?? [], { ...DEFAULT_FILTERS, kind: kind() }))
     const topTile = createMemo(() => (kind() === 'chats' ? null : topMatchTile(filteredTiles(), params.q?.trim() ?? '')))
     const otherKinds = createMemo(() => kind() !== 'all' && filteredTiles().length === 0 && (found()?.tiles.length ?? 0) > 0)
     const toCards = stableCards<Tile, CardData>((tile) => tileCard(tile, true))
-    const searchCards = createMemo(() => toCards(filteredTiles()))
+    // The top match is the card over the list, not its first card again.
+    const searchCards = createMemo(() => {
+        const top = topTile()
+        return toCards(top ? filteredTiles().filter((tile) => tile.key !== top.key) : filteredTiles())
+    })
     /** The answer has come, nothing matched and every chat answered: the empty state, not Try again (that is for chats that did not answer in time). */
     const noMatch = () => !!found() && !results.loading && !found()!.tiles.length && !found()!.slowChats
     /** Searching only the added chats, and the viewer has not yet asked for the other chats this once. */
@@ -281,26 +287,13 @@ export function Search() {
                 </div>
             </Show>
             <Show when={topTile()}>
-                {(top) => {
-                    const card = () => tileCard(top(), true)
-                    return (
-                        <section class="search-top-card" aria-label={t('search.sort_best')}>
-                            <button type="button" class="search-top-main" onClick={() => navigate(detailPath(top().item), { state: { video: top().item } })}>
-                                <span class="search-top-art">
-                                    <CardArt own={top().item} storyboard={top().item.storyboard} thumb={top().item.thumb} cover={top().item.cover} title={top().title} poster={askOf(top().item)} badge={null} bare />
-                                </span>
-                                <span class="search-top-meta">
-                                    <span class="search-top-kind">{top().kind === 'show' ? t('grid.filter_shows') : t('search.videos_heading')}</span>
-                                    <span class="search-top-title">{card().title}</span>
-                                    <Show when={card().facts}><span class="search-top-facts">{card().facts}</span></Show>
-                                </span>
-                            </button>
-                            <button type="button" class="primary search-top-play" onClick={() => navigate(watchPath(top().item), { state: { video: top().item } })}>
-                                {t('common.play')}
-                            </button>
-                        </section>
-                    )
-                }}
+                {(top) => (
+                    <SearchTopCard
+                        tile={top()}
+                        onOpen={() => navigate(detailPath(top().item), { state: { video: top().item } })}
+                        onPlay={() => navigate(watchPath(top().item), { state: { video: top().item } })}
+                    />
+                )}
             </Show>
             <Show when={otherKinds()}>
                 <div class="search-other-kinds">

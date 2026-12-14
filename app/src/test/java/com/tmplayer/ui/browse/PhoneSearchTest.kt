@@ -210,6 +210,21 @@ class PhoneSearchTest {
     }
 
     @Test
+    fun `the idle rows fill in when videos are listed after the search opened`() {
+        com.tmplayer.online.KnownMedia.clear()
+        try {
+            open("")
+            rule.onNodeWithTag("search-browse-recent").assertDoesNotExist()
+            // Home's rows load after the page opened (T3.52): the same page shows them, no reopening.
+            rule.runOnUiThread { com.tmplayer.online.KnownMedia.note(listOf(video(1, "Harbour.2020.1080p.mkv"))) }
+            rule.waitForIdle()
+            rule.onNodeWithTag("search-browse-recent").assertExists()
+        } finally {
+            com.tmplayer.online.KnownMedia.clear()
+        }
+    }
+
+    @Test
     fun `the clear button empties the field at once and the page has no Close button of its own`() {
         open("night")
         // The page's own close button is gone: Back, or the gesture, is the way out.

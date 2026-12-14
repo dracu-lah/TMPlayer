@@ -15,6 +15,7 @@ import { isMac } from '../ui/shellKeys'
 import { askOf } from './posters'
 import { CardArt, detailPath, tileCard, watchPath } from './VideoList'
 import { ChatPicture } from './ChatPicture'
+import { SearchTopCard } from './SearchTopCard'
 import { chatName } from './Chats'
 import { buildSections, DEFAULT_FILTERS, filterTiles, filtersAreDefault, flatten, keepKey, KIND_FILTERS, kindKey, moveKey, PAGE, PLACE_IDS, PLACE_PATH, placeMatches, readFilters, topMatchTile, VIDEOS_FIRST, type ActionId, type Filters, type KindFilter, type PlaceId, type Row, type SectionId } from '../ui/searchPalette'
 import type { ChatItem, ChatsEvent, Tile } from '../tg/types'
@@ -135,6 +136,7 @@ export function SearchPalette(props: PaletteProps) {
             matchingChats: matchingChats(),
             showAllChats: showAllChats(),
             tiles: tiles(),
+            top: topTile(),
             videosShown: videosShown(),
             actions: actions(),
             places: places(),
@@ -243,7 +245,7 @@ export function SearchPalette(props: PaletteProps) {
     })
     const chipsShown = () => !!typed() && (props.tiles().length > 0 || !filtersAreDefault(filter()))
     const heading = (id: SectionId) =>
-        id === 'recents' ? t('browse.recent_searches') : id === 'chats' ? t('search.chats_heading') : id === 'videos' ? (tiles().length ? t('search.group_videos', { count: tiles().length }) : t('search.videos_heading')) : id === 'goto' ? t('search.go_to') : ''
+        id === 'top' ? t('search.sort_best') : id === 'recents' ? t('browse.recent_searches') : id === 'chats' ? t('search.chats_heading') : id === 'videos' ? (tiles().length ? t('search.group_videos', { count: tiles().length }) : t('search.videos_heading')) : id === 'goto' ? t('search.go_to') : ''
     const spoken = (row: Row | undefined) => {
         if (!row) return ''
         switch (row.kind) {
@@ -314,28 +316,6 @@ export function SearchPalette(props: PaletteProps) {
                     {props.error}
                     {props.progress}
                     {props.status}
-                    <Show when={topTile()}>
-                        {(top) => {
-                            const card = () => tileCard(top(), true)
-                            return (
-                                <section class="search-top-card" aria-label={t('search.sort_best')}>
-                                    <button type="button" class="search-top-main" onClick={() => { props.remember(typed()); navigate(detailPath(top().item), { state: { video: top().item } }) }}>
-                                        <span class="search-top-art">
-                                            <CardArt own={top().item} storyboard={top().item.storyboard} thumb={top().item.thumb} cover={top().item.cover} title={top().title} poster={askOf(top().item)} badge={null} bare />
-                                        </span>
-                                        <span class="search-top-meta">
-                                            <span class="search-top-kind">{top().kind === 'show' ? t('grid.filter_shows') : t('search.videos_heading')}</span>
-                                            <span class="search-top-title">{card().title}</span>
-                                            <Show when={card().facts}><span class="search-top-facts">{card().facts}</span></Show>
-                                        </span>
-                                    </button>
-                                    <button type="button" class="primary search-top-play" onClick={() => { props.remember(typed()); navigate(watchPath(top().item), { state: { video: top().item } }) }}>
-                                        {t('common.play')}
-                                    </button>
-                                </section>
-                            )
-                        }}
-                    </Show>
                     <Show when={otherKindsHaveResults()}>
                         <div class="search-other-kinds">
                             <span class="muted">{t('search.other_kinds')}</span>
@@ -350,7 +330,7 @@ export function SearchPalette(props: PaletteProps) {
                                     <h2 class="palette-head" id={`palette-h-${section.id}`}>{heading(section.id)}</h2>
                                 </Show>
                                 <ul class="palette-rows">
-                                    <For each={section.rows}>{(row) => <PaletteLine row={row} on={selected() === row.key} onHover={() => selected() !== row.key && select(row.key)} onPick={() => pick(row)} onForget={props.forget} />}</For>
+                                    <For each={section.rows}>{(row) => <PaletteLine row={row} on={selected() === row.key} onHover={() => selected() !== row.key && select(row.key)} onPick={() => pick(row)} onPlay={() => pick(row, true)} onForget={props.forget} />}</For>
                                 </ul>
                             </section>
                         )}
@@ -365,8 +345,12 @@ export function SearchPalette(props: PaletteProps) {
 
 const rowId = (key: string) => `palette-row-${key.replace(/[^a-zA-Z0-9_-]/g, '_')}`
 
-function PaletteLine(props: { row: Row; on: boolean; onHover: () => void; onPick: () => void; onForget: (q: string) => void }) {
+function PaletteLine(props: { row: Row; on: boolean; onHover: () => void; onPick: () => void; onPlay: () => void; onForget: (q: string) => void }) {
     const row = () => props.row
+    const top = () => {
+        const r = row()
+        return r.kind === 'video' && r.top ? r.tile : null
+    }
     const body = (): JSX.Element => {
         const r = row()
         switch (r.kind) {
@@ -426,10 +410,17 @@ function PaletteLine(props: { row: Row; on: boolean; onHover: () => void; onPick
     }
     return (
         <li class="palette-item" classList={{ on: props.on }} id={rowId(row().key)} onMouseMove={props.onHover}>
-            {/* The field keeps the keyboard (arrows pick, Enter opens): a line is no Tab stop. */}
-            <button type="button" class="palette-row" tabindex="-1" aria-current={props.on ? 'true' : undefined} onClick={props.onPick}>
-                {body()}
-            </button>
+            {/* The field keeps the keyboard (arrows pick, Enter opens, Ctrl+Enter plays): a line is no Tab stop. */}
+            <Show
+                when={top()}
+                fallback={
+                    <button type="button" class="palette-row" tabindex="-1" aria-current={props.on ? 'true' : undefined} onClick={props.onPick}>
+                        {body()}
+                    </button>
+                }
+            >
+                {(tile) => <SearchTopCard tile={tile()} on={props.on} onOpen={props.onPick} onPlay={props.onPlay} focusable={false} />}
+            </Show>
             <Show when={row().kind === 'recent'}>
                 {(() => {
                     const q = (row() as Extract<Row, { kind: 'recent' }>).query

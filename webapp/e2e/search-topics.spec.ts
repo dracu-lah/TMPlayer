@@ -201,6 +201,11 @@ test.describe('on the TV', () => {
         await page.keyboard.type('week')
         await expect(page).toHaveURL(/q=week/)
         await expect(rows(page)).toHaveCount(2)
+        // Down walks the kind tabs, then the top card (T3.54: both reached by the remote), then the topics.
+        await page.keyboard.press('ArrowDown')
+        await expect(page.locator('.search-kind-tabs button:focus')).toHaveCount(1)
+        await page.keyboard.press('ArrowDown')
+        await expect(page.locator('.search-top-main')).toBeFocused()
         await page.keyboard.press('ArrowDown')
         await expect(page.locator('.topic-row').first()).toBeFocused()
         await page.screenshot({ path: new URL(`tv-1920-search-topics.png`, SHOTS).pathname })
@@ -230,4 +235,13 @@ test('kind tabs filter the answer, the top card follows the words, and the words
     // The Chats kind has no top video card.
     await expect(page.locator('.search-top-card')).toHaveCount(0)
     await expect(page).toHaveURL(/[?&]q=Clip/)
+    // New words start on All again, and a strong title match is the card over the list, not its first card again.
+    await field(page).fill('Odd')
+    await expect(tabs.first()).toHaveAttribute('aria-pressed', 'true')
+    const top = page.locator('.search-top-card')
+    await expect(top).toHaveCount(1, { timeout: 20_000 })
+    const title = ((await top.locator('.search-top-title').textContent()) ?? '').trim()
+    expect(title.length).toBeGreaterThan(0)
+    await expect(page.locator('a.card').filter({ hasText: title })).toHaveCount(0)
+    await expect(page.locator('a.card')).not.toHaveCount(0)
 })

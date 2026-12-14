@@ -703,6 +703,9 @@ dialog.lock-cover::backdrop { background: var(--bg); }
 .search-top-title { font-size: 1rem; font-weight: 600; color: var(--fg); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .search-top-facts { font-size: 0.8125rem; color: var(--muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .search-top-play { flex: 0 0 auto; min-height: 40px; padding-inline: 16px; }
+/* In the palette the card is a line the arrows reach: the line's highlight edges it in the accent. */
+.palette-item > .search-top-card { flex: 1; min-width: 0; margin: 4px; }
+.palette-item.on > .search-top-card { border-color: var(--accent); }
 .search-other-kinds { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; margin: 12px 0; }
 
 /*

@@ -258,7 +258,9 @@ internal fun TvSearchScreen(
     val sections = resultSections(state)
     val allowedChats by com.tmplayer.data.ChatGate.browsing.collectAsState()
     val kidsLocked = com.tmplayer.data.ChatGate.allowed.collectAsState().value != null
-    val knownSnapshot = remember(allowedChats) { com.tmplayer.online.KnownMedia.all() }
+    // Read again as Home and the chats list more videos: a search opened before they loaded fills in.
+    val knownVersion by com.tmplayer.online.KnownMedia.version.collectAsState()
+    val knownSnapshot = remember(allowedChats, knownVersion) { com.tmplayer.online.KnownMedia.all() }
     val browse = remember(knownSnapshot, allowedChats) {
         com.tmplayer.data.SearchSuggestions.browseRows(knownSnapshot, allowedChats)
     }
