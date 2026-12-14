@@ -1,6 +1,5 @@
 package com.tmplayer.ui.about
 
-import com.tmplayer.data.SupportReminder
 import com.tmplayer.ui.about.About.Block
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
@@ -61,24 +60,10 @@ class AboutTest {
     }
 
     @Test
-    fun `the support group follows the one switch`() {
-        assertEquals(About.SUPPORT_TITLE, About.groups("1.22.1").last().title)
-        assertEquals(listOf(About.supportUrl("about")), About.groups("1.22.1").last().links.map { it.url })
-        assertEquals("https://tmplayer.org/support/?utm_source=about&utm_medium=app", About.supportUrl("about"))
-        assertTrue(About.groups("1.22.1", support = false).none { it.support })
-        try {
-            SupportReminder.enabled = false
-            assertTrue(About.groups("1.22.1").none { it.support })
-        } finally {
-            SupportReminder.enabled = true
+    fun `About offers no donation link`() {
+        val urls = About.groups("1.22.1").flatMap { it.links }.map { it.url.lowercase() }
+        for (banned in listOf("buymeacoffee", "upi://", "github.com/sponsors", "tmplayer.org/support")) {
+            assertTrue("$banned is offered", urls.none { it.contains(banned) })
         }
-    }
-
-    @Test
-    fun `a supporter is thanked in the heading`() {
-        val group = About.groups("1.22.1", supporter = true).last()
-        assertTrue(group.support)
-        assertEquals(About.SUPPORT_THANKS_TITLE, group.title)
-        assertEquals(About.SUPPORT_THANKS_NOTE, group.note)
     }
 }

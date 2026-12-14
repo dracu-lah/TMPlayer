@@ -1,6 +1,5 @@
 package com.tmplayer.ui.about
 
-import com.tmplayer.data.SupportReminder
 import com.tmplayer.i18n.L
 import com.tmplayer.online.OnlineSubtitles
 import com.tmplayer.online.OnlineMetadata
@@ -26,20 +25,8 @@ object About {
     const val PRIVACY = "https://tmplayer.org/privacy/"
     const val LEGAL = "https://tmplayer.org/legal/"
     const val EMAIL = "hello@tmplayer.org"
-    const val SPONSORS = "https://github.com/sponsors/dracu-lah"
-    const val COFFEE = "https://buymeacoffee.com/nevil.dev"
 
-    /**
-     * Paying by UPI, which Buy Me a Coffee cannot take (user, 2026-11-01): it takes cards and
-     * PayPal, and most of the people who use TMPlayer pay by UPI instead, so the way they would
-     * have chipped in was missing. [UPI_LINK] is what a UPI app answers and what the code on the
-     * television and the desktop holds, so GPay, PhonePe, Paytm, BHIM or a bank app all take it.
-     * A phone opens the link; anything without a UPI app shows the code and [UPI_ID] to copy.
-     */
-    const val UPI_ID = "nevilnicks4321@okaxis"
-    const val UPI_LINK = "upi://pay?pa=$UPI_ID&pn=TMPlayer&cu=INR&tn=TMPlayer%20support"
     const val SITE = "https://tmplayer.org/"
-    const val SUPPORT_PAGE = "https://tmplayer.org/support/"
     const val OPENSUBTITLES = "https://www.opensubtitles.com"
     const val SUBDL = "https://subdl.com"
     const val TMDB = "https://www.themoviedb.org"
@@ -48,20 +35,6 @@ object About {
     const val OMDB = "https://www.omdbapi.com"
     const val WIKIDATA = "https://www.wikidata.org"
     const val SENTRY = "https://sentry.io"
-
-    /**
-     * The support page, tagged with the place the viewer came from (`card1`, `card2`, `card3`,
-     * `settings`, `about`), as Vercel Web Analytics reads it: `utm_source` is the place and
-     * `utm_medium` is `app`. A custom `from` parameter would not be recorded, UTM ones are. The
-     * entry points are compared on the site, without the app sending anything anywhere.
-     */
-    fun supportUrl(from: String): String = "$SUPPORT_PAGE?utm_source=$from&utm_medium=app"
-
-    /** The heading, the Settings row and the card's title. */
-    val SUPPORT_TITLE: String get() = L.aboutSupportTitle
-
-    /** Under the support heading, wherever the links appear. */
-    val SUPPORT_NOTE: String get() = L.aboutSupportNote
 
     /** A link and the sentence under it. */
     data class Link(val title: String, val detail: String, val url: String, val service: Service? = null)
@@ -75,44 +48,7 @@ object About {
         val links: List<Link>,
         val note: String? = null,
         val tmdbLogo: Boolean = false,
-        /** The support group, which each screen gives its own QR row. */
-        val support: Boolean = false,
     )
-
-    /** The one link every screen offers: the support page, which lists both donate links. */
-    fun supportLinks(from: String): List<Link> =
-        listOf(Link(L.aboutSupportPage, L.aboutSupportPageDetail, supportUrl(from)))
-
-    /** The heading once the viewer has said they support the project, or finished the last ask. */
-    val SUPPORT_THANKS_TITLE: String get() = L.aboutSupportThanksTitle
-    val SUPPORT_THANKS_NOTE: String get() = L.aboutSupportThanksNote
-
-    /**
-     * The support card's words for [rung] (1 to 3): rare, short, voluntary, and honest that nothing
-     * is held back. The first rung says how long the viewer has watched. See [SupportReminder] for
-     * when it appears, and for [SupportReminder.COPY_VARIANT], which of the two wordings is shown.
-     */
-    fun reminderTitle(rung: Int, variant: String = SupportReminder.COPY_VARIANT): String = when (rung to variant) {
-        1 to "b" -> L.aboutReminder1TitleB
-        1 to "a" -> L.aboutReminder1TitleA
-        2 to "b" -> L.aboutReminder2TitleB
-        2 to "a" -> L.aboutReminder2TitleA
-        3 to "b" -> L.aboutReminder3TitleB
-        else -> L.aboutReminder3TitleA
-    }
-
-    fun reminderText(
-        rung: Int,
-        counters: SupportReminder.Counters,
-        variant: String = SupportReminder.COPY_VARIANT,
-    ): String = when (rung to variant) {
-        1 to "b" -> L.aboutReminder1TextB(counters.completedWatches.coerceAtLeast(1))
-        1 to "a" -> L.aboutReminder1TextA(SupportReminder.hoursWatched(counters))
-        2 to "b" -> L.aboutReminder2TextB
-        2 to "a" -> L.aboutReminder2TextA
-        3 to "b" -> L.aboutReminder3TextB
-        else -> L.aboutReminder3TextA
-    }
 
     /**
      * Where the corresponding source for this build is: the release it came from, whose notes link
@@ -123,8 +59,7 @@ object About {
 
     /**
      * Every link About offers, in order. The third-party notices are not among them: those are read
-     * inside the app, so each screen puts that row first under "Licence" itself. With
-     * [SupportReminder.enabled] off (the future Play build), the support group is left out. The
+     * inside the app, so each screen puts that row first under "Licence" itself. The
      * online extras group is the credit OpenSubtitles' terms ask for, shown in every build that
      * carries the feature ([OnlineSubtitles.available]). The
      * posters and details group is the attribution TMDB, TVmaze and AniList ask for, in every build
@@ -132,10 +67,8 @@ object About {
      */
     fun groups(
         version: String,
-        support: Boolean = SupportReminder.enabled,
         online: Boolean = OnlineSubtitles.available,
         metadata: Boolean = OnlineMetadata.current != null,
-        supporter: Boolean = false,
     ): List<Group> = listOfNotNull(
         Group(
             L.aboutLicence,
@@ -190,16 +123,6 @@ object About {
                 ),
                 note = L.metadataAboutNotice,
                 tmdbLogo = true,
-            )
-        } else {
-            null
-        },
-        if (support) {
-            Group(
-                if (supporter) SUPPORT_THANKS_TITLE else SUPPORT_TITLE,
-                supportLinks("about"),
-                note = if (supporter) SUPPORT_THANKS_NOTE else SUPPORT_NOTE,
-                support = true,
             )
         } else {
             null

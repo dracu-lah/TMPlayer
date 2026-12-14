@@ -301,13 +301,10 @@ val generateBuildInfo = tasks.register("generateBuildInfo") {
             |    const val TG_API_ID = $apiId
             |    const val TG_API_HASH = "$apiHash"
             |    // No updater of its own: AltStore or SideStore offers each update from the source
-            |    // (docs/IOS.md). The support links and their three reminders are on, as on
-            |    // Android, with the maintainer's own ways to give (gradle/ios-apple-variant.gradle.kts):
-            |    // the app is sideloaded, so the App Store's rule on donations does not apply.
+            |    // (docs/IOS.md). There are no donation links or reminders on any platform.
             |    const val UPDATE_CHECK = false
             |    // No store tells this app about updates either (Google Play's in-app updates are Android's).
             |    const val STORE_UPDATES = false
-            |    const val SUPPORT_LINKS = true
             $keyLines|}
             |""".trimMargin(),
         )
@@ -368,7 +365,7 @@ val androidScreensForIos = tasks.register<Sync>("androidScreensForIos") {
             "AndroidSizeText",
         ).forEach { exclude("com/tmplayer/data/$it.kt") }
     }
-    // The build flavour without a store: no Play updates, no Play billing (the same no-op providers).
+    // The build flavour without a store: no Play updates (the same no-op providers).
     from(rootProject.layout.projectDirectory.dir("app/src/noplay/java")) {
         // Android's self-installer (PackageInstaller); iOS has its own no-op SelfInstaller in src/iosMain.
         exclude("com/tmplayer/data/SelfInstaller.kt")
@@ -494,11 +491,11 @@ val androidPlayerForIos = tasks.register<Sync>("androidPlayerForIos") {
             "ExternalPlaybackVerdict",
             // Batch 6 (2026-12-08): the player files written after batch 5 that the activity names
             // (docs/IOS.md, "When the player copy breaks"): one scale for the volume swipe, the hidden
-            // button tap, the haptic edges, the sponsor card and end screen hosts, the picture colour codec,
+            // button tap, the haptic edges, the end screen host, the picture colour codec,
             // the audio speed path, the arrow's figure, the subtitle file browser. Left out, with a stand in
             // of the same name (src/iosStandIns/.../WebVttStandIns.kt): MatroskaWebVtt, a Media3 extractor
             // that never runs on iOS, where the video engine reads the container.
-            "VolumeSwipe", "HiddenTap", "LevelEdges", "PlayerSponsor", "PlayerEndHost", "PictureColourCodec",
+            "VolumeSwipe", "HiddenTap", "LevelEdges", "PlayerEndHost", "PictureColourCodec",
             "AudioSpeedPath", "SeekFigureView",
             // The engine chip's popover (Auto, HW, SW), which replaced the engine sheet (2026-12-12).
             "EnginePopover",

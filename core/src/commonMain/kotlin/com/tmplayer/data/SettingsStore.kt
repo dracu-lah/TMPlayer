@@ -252,50 +252,12 @@ private val UPDATE_AUTO_TRIED = stringPreferencesKey("update_auto_tried")
 private val UPDATE_SILENT_REFUSED = longPreferencesKey("update_silent_refused")
 private val UPDATE_INSTALLING = stringPreferencesKey("update_installing")
 
-// The support card's memory. See [SupportReminder]. About this device's viewer rather than the
-// Telegram account, so signing out keeps them: "I already support" must not come undone.
-private val SUPPORT_FIRST_SEEN = longPreferencesKey("support_first_seen")
-private val SUPPORT_SNOOZED_UNTIL = longPreferencesKey("support_snoozed_until")
-// Written by the window's "Don't show again", as it was by the old "Don't ask again".
-private val SUPPORT_NEVER = booleanPreferencesKey("support_never")
-private val SUPPORT_WATCHES = longPreferencesKey("support_watches")
-private val SUPPORT_WATCH_MS = longPreferencesKey("support_watch_ms")
-private val SUPPORT_ASKED = longPreferencesKey("support_asked")
-private val SUPPORT_SUPPORTER = booleanPreferencesKey("support_supporter")
-private val SUPPORT_RECENT = stringPreferencesKey("support_recent")
-// The Buy Me a Coffee window and the notification that replaced the ladder (2026-10-18).
-private val SUPPORT_ASKED_AT = longPreferencesKey("support_asked_at")
-private val SUPPORT_WINDOWS = longPreferencesKey("support_windows")
-private val SUPPORT_NUDGED_AT = longPreferencesKey("support_nudged_at")
-// The notification's star rung (CP76): when it asked for a star, and whether Star was pressed.
-private val SUPPORT_STAR_ASKED_AT = longPreferencesKey("support_star_asked_at")
-private val SUPPORT_STARRED = booleanPreferencesKey("support_starred")
 // "New videos in starred chats" (phone and desktop): the switch, whether the offer after a star
 // was made, and the newest video message each starred chat had at the last check. The account's,
 // so signing out clears them with everything else.
 private val NEW_VIDEO_ALERTS = booleanPreferencesKey("new_video_alerts")
 private val NEW_VIDEO_OFFERED = booleanPreferencesKey("new_video_offered")
 private val NEW_VIDEO_SEEN = stringPreferencesKey("new_video_seen")
-// "Sponsor reminders", the notification's switch. The device's, like the counters.
-private val SPONSOR_REMINDERS = booleanPreferencesKey("sponsor_reminders")
-// The sponsor flow's shared clock (2026-12-07), all the device's: which "Remind me" step the viewer
-// is at (7, 14, 30 days, then only Settings), the day the setup step moved the first ask to, when
-// the badge was earned, finished downloads, how often each place was shown, tapped and put off (one
-// encoded string, see [SponsorPrompt.encodePlaces]), and the clock's version: below 1 the old 14 day
-// snooze in SUPPORT_SNOOZED_UNTIL is cleared once.
-private val SUPPORT_SNOOZE_STEP = longPreferencesKey("support_snooze_step")
-private val SUPPORT_ARMED_AT = longPreferencesKey("support_armed_at")
-private val SUPPORT_SUPPORTER_SINCE = longPreferencesKey("support_supporter_since")
-private val SUPPORT_DOWNLOADS = longPreferencesKey("support_downloads")
-private val SUPPORT_PLACES = stringPreferencesKey("support_places")
-private val SUPPORT_CLOCK = longPreferencesKey("support_clock")
-private const val SPONSOR_CLOCK_VERSION = 1L
-private val SUPPORT_KEYS = listOf(
-    SUPPORT_FIRST_SEEN, SUPPORT_SNOOZED_UNTIL, SUPPORT_WATCHES, SUPPORT_WATCH_MS, SUPPORT_ASKED,
-    SUPPORT_ASKED_AT, SUPPORT_WINDOWS, SUPPORT_NUDGED_AT, SUPPORT_STAR_ASKED_AT,
-    SUPPORT_SNOOZE_STEP, SUPPORT_ARMED_AT, SUPPORT_SUPPORTER_SINCE, SUPPORT_DOWNLOADS, SUPPORT_CLOCK,
-)
-
 // The notifications that help (CP76), one switch each beside the two above, and what each one
 // remembers so it never says the same thing twice. The account's, so signing out clears them.
 private val NOTIFY_DOWNLOADS = booleanPreferencesKey("notify_downloads")
@@ -488,7 +450,8 @@ private const val CACHED_PREFIX = "wc_"
 private const val SETUP_PENDING = "pending"
 private const val SETUP_DONE = "done"
 private const val SETUP_REPLAY = "replay"
-private const val SETUP_CARD = "card"
+/** The value the removed sponsor card step stored: [retireOldKeys] turns it into done. */
+private const val SETUP_CARD_LEGACY = "card"
 private const val TOUR_PENDING = "pending"
 private const val TOUR_DONE = "done"
 
@@ -1222,13 +1185,6 @@ class SettingsStore(private val prefs: DataStore<Preferences>) : AllowedChatsSou
             val typeface = prefs[APP_TYPEFACE]
             val highContrast = prefs[HIGH_CONTRAST]
             val migrated = prefs[DOWNLOADS_MIGRATED]
-            val support = SUPPORT_KEYS.mapNotNull { key -> prefs[key]?.let { Pair(key, it) } }
-            val supportNever = prefs[SUPPORT_NEVER]
-            val supporter = prefs[SUPPORT_SUPPORTER]
-            val starred = prefs[SUPPORT_STARRED]
-            val reminders = prefs[SPONSOR_REMINDERS]
-            val recent = prefs[SUPPORT_RECENT]
-            val supportPlaces = prefs[SUPPORT_PLACES]
             val kept = if (keepDownloads) {
                 prefs.asMap().mapNotNull { (key, value) ->
                     val ids = key.name.removePrefixOrNull("dl_") ?: return@mapNotNull null
@@ -1254,13 +1210,6 @@ class SettingsStore(private val prefs: DataStore<Preferences>) : AllowedChatsSou
             for ((key, value) in device) prefs[key] = value
             keptMobileData?.let { prefs[MOBILE_DATA] = it }
             closedCards?.let { prefs[DISMISSED_CARDS] = it }
-            for ((key, value) in support) prefs[key] = value
-            supportNever?.let { prefs[SUPPORT_NEVER] = it }
-            supporter?.let { prefs[SUPPORT_SUPPORTER] = it }
-            starred?.let { prefs[SUPPORT_STARRED] = it }
-            reminders?.let { prefs[SPONSOR_REMINDERS] = it }
-            recent?.let { prefs[SUPPORT_RECENT] = it }
-            supportPlaces?.let { prefs[SUPPORT_PLACES] = it }
             if (keepDownloads) {
                 for ((key, value) in kept) prefs[key] = value
                 migrated?.let { prefs[DOWNLOADS_MIGRATED] = it }
@@ -2508,217 +2457,22 @@ class SettingsStore(private val prefs: DataStore<Preferences>) : AllowedChatsSou
         prefs.edit { it[HOME_STARRED_ROWS] = value }
     }
 
-    // ---- the support window ----------------------------------------------------------------
-
-    /** What [SupportReminder] decides from. */
-    val supportCounters: Flow<SupportReminder.Counters> = read(::supportCountersOf)
-
-    suspend fun supportCountersNow(): SupportReminder.Counters = supportCountersOf(prefs.data.first())
-
-    private fun supportCountersOf(prefs: Preferences) = SupportReminder.Counters(
-        firstSeenAt = prefs[SUPPORT_FIRST_SEEN] ?: 0L,
-        completedWatches = (prefs[SUPPORT_WATCHES] ?: 0L).coerceAtMost(Int.MAX_VALUE.toLong()).toInt(),
-        watchTimeMs = prefs[SUPPORT_WATCH_MS] ?: 0L,
-        asked = (prefs[SUPPORT_ASKED] ?: 0L).coerceIn(0L, SupportReminder.LADDER_ASKS.toLong()).toInt(),
-        // Before the shared clock a snooze was the old 14 days: ignored until the first edit clears it.
-        snoozedUntil = if ((prefs[SUPPORT_CLOCK] ?: 0L) >= SPONSOR_CLOCK_VERSION) prefs[SUPPORT_SNOOZED_UNTIL] ?: 0L else 0L,
-        neverAgain = prefs[SUPPORT_NEVER] ?: false,
-        supporter = prefs[SUPPORT_SUPPORTER] ?: false,
-        askedAt = prefs[SUPPORT_ASKED_AT] ?: 0L,
-        windows = (prefs[SUPPORT_WINDOWS] ?: 0L).coerceIn(0L, Int.MAX_VALUE.toLong()).toInt(),
-        nudgedAt = prefs[SUPPORT_NUDGED_AT] ?: 0L,
-        starAskedAt = prefs[SUPPORT_STAR_ASKED_AT] ?: 0L,
-        starred = prefs[SUPPORT_STARRED] ?: false,
-        snoozeStep = SponsorSnooze.clamp((prefs[SUPPORT_SNOOZE_STEP] ?: 0L).coerceIn(0L, SponsorSnooze.MAX_STEP.toLong()).toInt()),
-        armedAt = prefs[SUPPORT_ARMED_AT] ?: 0L,
-        supporterSince = prefs[SUPPORT_SUPPORTER_SINCE] ?: 0L,
-        downloads = (prefs[SUPPORT_DOWNLOADS] ?: 0L).coerceIn(0L, Int.MAX_VALUE.toLong()).toInt(),
-        places = SponsorPrompt.decodePlaces(prefs[SUPPORT_PLACES]),
-    )
-
-    /** The shared clock before 1: the old 14 day snooze is cleared, once. Inside an edit. */
-    private fun migrateSponsorClock(prefs: MutablePreferences) {
-        if ((prefs[SUPPORT_CLOCK] ?: 0L) >= SPONSOR_CLOCK_VERSION) return
-        prefs.remove(SUPPORT_SNOOZED_UNTIL)
-        prefs[SUPPORT_CLOCK] = SPONSOR_CLOCK_VERSION
-    }
-
-    /** What a decline or an undo changes, written back as it is. Inside an edit. */
-    private fun writeSponsorState(prefs: MutablePreferences, state: SponsorState) {
-        prefs[SUPPORT_SNOOZED_UNTIL] = state.snoozedUntil.coerceAtLeast(0L)
-        prefs[SUPPORT_SNOOZE_STEP] = SponsorSnooze.clamp(state.step).toLong()
-        prefs[SUPPORT_ARMED_AT] = state.armedAt.coerceAtLeast(0L)
-        prefs[SUPPORT_NEVER] = state.never
-        prefs[SUPPORT_PLACES] = SponsorPrompt.encodePlaces(state.places)
-    }
+    // ---- retired donation keys --------------------------------------------------------------
 
     /**
-     * The day the counting starts. Called on every launch; only the first call writes. An install
-     * that predates the card starts counting from its first launch with it. Also where the shared
-     * clock's migration runs on an existing install.
+     * Drops the settings the removed support flow left behind (every `support_*` key and
+     * `sponsor_reminders`), once on launch. Nothing reads them any more; the stored values are
+     * ignored until this edit deletes them. Also retires the old first-run and device-pick steps.
      */
-    suspend fun noteSupportFirstSeen(now: Long) {
+    suspend fun retireOldKeys() {
         prefs.edit {
-            migrateSponsorClock(it)
             retireFirstRunSteps(it)
             retireDevicePick(it)
-            if ((it[SUPPORT_FIRST_SEEN] ?: 0L) <= 0L) it[SUPPORT_FIRST_SEEN] = now
-        }
-    }
-
-    /** A download finished: [SponsorPlace.Download] waits for the third. */
-    suspend fun noteSupportDownloadFinished() {
-        prefs.edit { it[SUPPORT_DOWNLOADS] = ((it[SUPPORT_DOWNLOADS] ?: 0L) + 1).coerceAtMost(1_000_000L) }
-    }
-
-    /**
-     * Whether [place] may ask at [now], and if so it counts as shown, in ONE store edit: the rules
-     * run on what the edit reads, so two places (the player and the chat list, say) cannot both
-     * pass, and the winner has already started the gap for everyone. [nudge] and [star] record the
-     * notification and its star rung.
-     */
-    suspend fun claimSponsorAsk(
-        place: SponsorPlace,
-        now: Long,
-        gates: SponsorGates = SponsorGates(),
-        nudge: Boolean = false,
-        star: Boolean = false,
-    ): Boolean {
-        var won = false
-        prefs.edit {
-            won = false
-            migrateSponsorClock(it)
-            val state = supportCountersOf(it).sponsor
-            if (!SponsorPrompt.shouldAsk(place, now, state, gates)) return@edit
-            won = true
-            writeSponsorState(it, SponsorPrompt.shown(state, place, now))
-            if (place != SponsorPlace.Setup && place != SponsorPlace.Settings && place != SponsorPlace.Thanks) {
-                it[SUPPORT_ASKED_AT] = now
-                it[SUPPORT_WINDOWS] = ((it[SUPPORT_WINDOWS] ?: 0L) + 1).coerceAtMost(Int.MAX_VALUE.toLong())
+            if (it[SETUP] == SETUP_CARD_LEGACY) it[SETUP] = SETUP_DONE
+            for (key in it.asMap().keys.filter { key -> key.name.startsWith("support_") || key.name == "sponsor_reminders" }) {
+                it.remove(key)
             }
-            if (nudge) it[SUPPORT_NUDGED_AT] = now
-            if (star) it[SUPPORT_STAR_ASKED_AT] = now
         }
-        return won
-    }
-
-    /** A place's sheet was opened (the Sponsor button, or a tap on its card). Local counter only. */
-    suspend fun noteSponsorTapped(place: SponsorPlace) {
-        prefs.edit { writeSponsorState(it, SponsorPrompt.tapped(supportCountersOf(it).sponsor, place)) }
-    }
-
-    /**
-     * "Remind me in N days", Back, a close or a swipe. The result names the days (null once only
-     * the Settings row remains) and holds the state before, for [undoSponsorDecline].
-     */
-    suspend fun sponsorRemindLater(now: Long, place: SponsorPlace? = null): SponsorDecline {
-        var out: SponsorDecline? = null
-        prefs.edit {
-            migrateSponsorClock(it)
-            val decline = SponsorPrompt.remindLater(supportCountersOf(it).sponsor, now, place)
-            writeSponsorState(it, decline.state)
-            out = decline
-        }
-        return checkNotNull(out)
-    }
-
-    /** "Don't ask again" for every place; the result holds the state before, for the Undo. */
-    suspend fun sponsorDontAskAgain(): SponsorDecline {
-        var out: SponsorDecline? = null
-        prefs.edit {
-            migrateSponsorClock(it)
-            val decline = SponsorPrompt.dontAskAgain(supportCountersOf(it).sponsor)
-            writeSponsorState(it, decline.state)
-            out = decline
-        }
-        return checkNotNull(out)
-    }
-
-    /** The Undo within [SponsorPrompt.UNDO_MS]: puts the decline's state before back. */
-    suspend fun undoSponsorDecline(decline: SponsorDecline) {
-        prefs.edit {
-            val now = supportCountersOf(it).sponsor
-            // Only what the decline changed, so a badge earned in between stays.
-            writeSponsorState(it, now.copy(
-                snoozedUntil = decline.undo.snoozedUntil,
-                step = decline.undo.step,
-                never = decline.undo.never,
-                places = decline.undo.places,
-            ))
-        }
-    }
-
-    /**
-     * A video watched to the end ([SupportReminder.Finished]). Counts once per hour for the same
-     * video, however often it is opened again.
-     */
-    suspend fun noteSupportCompleted(key: String, now: Long) {
-        prefs.edit {
-            val (recent, counts) = SupportReminder.stepCompleted(SupportReminder.decodeRecent(it[SUPPORT_RECENT]), key, now)
-            it[SUPPORT_RECENT] = SupportReminder.encodeRecent(recent)
-            if (counts) it[SUPPORT_WATCHES] = (it[SUPPORT_WATCHES] ?: 0L) + 1
-        }
-    }
-
-    /** Adds the time watched since the last progress report of [key] to the running total. */
-    private fun noteSupportProgress(prefs: MutablePreferences, key: String, positionMs: Long, now: Long) {
-        val (recent, added) = SupportReminder.stepTime(SupportReminder.decodeRecent(prefs[SUPPORT_RECENT]), key, positionMs, now)
-        prefs[SUPPORT_RECENT] = SupportReminder.encodeRecent(recent)
-        if (added > 0L) prefs[SUPPORT_WATCH_MS] = (prefs[SUPPORT_WATCH_MS] ?: 0L) + added
-    }
-
-    /**
-     * The window was shown at [now], whatever the viewer did with it: the next one waits its gap
-     * (see [SupportReminder.snoozedUntil]).
-     */
-    suspend fun recordSupportAsk(now: Long) {
-        prefs.edit {
-            it[SUPPORT_ASKED_AT] = now
-            it[SUPPORT_WINDOWS] = (it[SUPPORT_WINDOWS] ?: 0L) + 1
-            it[SUPPORT_SNOOZED_UNTIL] = SupportReminder.snoozedUntil(now)
-            it[SUPPORT_CLOCK] = SPONSOR_CLOCK_VERSION
-        }
-    }
-
-    /**
-     * The notification went out at [now]: the "Don't forget to sponsor" one, or with [star] the
-     * rung before it that asks only for a star.
-     */
-    suspend fun recordSupportNudge(now: Long, star: Boolean = false) {
-        prefs.edit {
-            it[SUPPORT_NUDGED_AT] = now
-            if (star) it[SUPPORT_STAR_ASKED_AT] = now
-        }
-    }
-
-    /** Star on GitHub was pressed, on the notification or the window: no star is asked for again. */
-    suspend fun markSupportStarred() {
-        prefs.edit { it[SUPPORT_STARRED] = true }
-    }
-
-    /** The old "I already support", or the last card's "Done": no more asks, and About says thank you. */
-    suspend fun markSupporter(now: Long = System.currentTimeMillis()) {
-        prefs.edit {
-            it[SUPPORT_SUPPORTER] = true
-            if ((it[SUPPORT_SUPPORTER_SINCE] ?: 0L) <= 0L) it[SUPPORT_SUPPORTER_SINCE] = now
-        }
-    }
-
-    /** "Don't show again" on the window: no more windows or notifications, and no thank you. */
-    suspend fun markSupportNever() {
-        prefs.edit { it[SUPPORT_NEVER] = true }
-    }
-
-    /**
-     * "Sponsor reminders": the occasional notification. Off until the viewer turns it on, as
-     * every notification but the finished downloads is (CP76).
-     */
-    val sponsorReminders: Flow<Boolean> = read { it[SPONSOR_REMINDERS] ?: Notice.Support.defaultOn }
-
-    suspend fun sponsorRemindersNow(): Boolean = prefs.data.first()[SPONSOR_REMINDERS] ?: Notice.Support.defaultOn
-
-    suspend fun setSponsorReminders(value: Boolean) {
-        prefs.edit { it[SPONSOR_REMINDERS] = value }
     }
 
     // ---- new videos in starred chats --------------------------------------------------------
@@ -2760,7 +2514,6 @@ class SettingsStore(private val prefs: DataStore<Preferences>) : AllowedChatsSou
         Notice.LowStorage -> NOTIFY_LOW_STORAGE
         Notice.MissingPieces -> NOTIFY_PIECES
         Notice.UpdateReady -> NOTIFY_UPDATE
-        Notice.Support -> SPONSOR_REMINDERS
     }
 
     /** Whether [notice] may be posted: its own switch, at [Notice.defaultOn] until it is touched. */
@@ -3785,14 +3538,7 @@ class SettingsStore(private val prefs: DataStore<Preferences>) : AllowedChatsSou
      * arrived, and had gone through the old tour, is never walked through it; a fresh sign in,
      * including one after signing out, is. True while it waits to be shown or is on screen.
      */
-    val setupPending: Flow<Boolean> = read { it[SETUP] == SETUP_PENDING || it[SETUP] == SETUP_REPLAY || it[SETUP] == SETUP_CARD }
-
-    /**
-     * The first run's chats step is over and its last page, the sponsor card, is what is left
-     * ([finishChatsStep], [SetupFlow.Next.Card]). Still [setupPending], so nothing else of the shell
-     * shows while it is up; [markSetupDone] ends it, shown or skipped.
-     */
-    val setupCard: Flow<Boolean> = read { it[SETUP] == SETUP_CARD }
+    val setupPending: Flow<Boolean> = read { it[SETUP] == SETUP_PENDING || it[SETUP] == SETUP_REPLAY }
 
     /**
      * The setup is on screen because Settings ran it again ([replaySetup]) rather than because of
@@ -3850,12 +3596,6 @@ class SettingsStore(private val prefs: DataStore<Preferences>) : AllowedChatsSou
      */
     suspend fun markSetupDone() {
         prefs.edit {
-            // A first run (not a replay from Settings) keeps the sponsor flow's first ask off the first
-            // days: no ask before day [SponsorPrompt.SETUP_FIRST_ASK_DAY] of use.
-            if (it[SETUP] == SETUP_PENDING || it[SETUP] == SETUP_CARD) {
-                val first = SponsorPrompt.firstAskAt(System.currentTimeMillis())
-                if ((it[SUPPORT_ARMED_AT] ?: 0L) < first) it[SUPPORT_ARMED_AT] = first
-            }
             it[SETUP] = SETUP_DONE
             if (it[TOUR] != TOUR_DONE) it.remove(TOUR)
         }
@@ -3868,8 +3608,7 @@ class SettingsStore(private val prefs: DataStore<Preferences>) : AllowedChatsSou
      * unreadable in the mode counts as unanswered. The picks kept beside the switch are left alone, so
      * switching it off in Settings brings them back.
      *
-     * A first run goes on to the sponsor card ([setupCard]), which ends the setup with [markSetupDone];
-     * a replay from Settings is simply done. Anything else (the card already up, a setup that is not
+     * A first run and a replay from Settings are both done then. Anything else (a setup that is not
      * armed, one that is done) is left as it is, so a late call changes nothing.
      */
     suspend fun finishChatsStep(allChats: Boolean = false) {
@@ -3877,7 +3616,8 @@ class SettingsStore(private val prefs: DataStore<Preferences>) : AllowedChatsSou
             when (it[SETUP]) {
                 SETUP_PENDING -> {
                     if (allChats) allChatsIfUnanswered(it)
-                    it[SETUP] = SETUP_CARD
+                    it[SETUP] = SETUP_DONE
+                    if (it[TOUR] != TOUR_DONE) it.remove(TOUR)
                 }
                 SETUP_REPLAY -> {
                     it[SETUP] = SETUP_DONE
@@ -4728,8 +4468,6 @@ class SettingsStore(private val prefs: DataStore<Preferences>) : AllowedChatsSou
     ) {
         val key = resumeKey(chatId, messageId)
         val ids = progressKey(chatId, messageId)
-        // Watch time for the support ladder, read off the same heartbeat.
-        noteSupportProgress(prefs, ids, rawPositionMs, nowMs)
         // Still inside the few seconds the resume rewound: the place saved before stands, or
         // opening and closing a video would walk it back by the rewind every time.
         val prior = priorPositionOverride ?: prefs[key]
@@ -4783,7 +4521,6 @@ class SettingsStore(private val prefs: DataStore<Preferences>) : AllowedChatsSou
             prefs.edit { mutablePrefs ->
                 val key = resumeKey(record.chatId, record.messageId)
                 val ids = progressKey(record.chatId, record.messageId)
-                noteSupportProgress(mutablePrefs, ids, record.positionMs, modifiedAt)
                 val positionMs = ResumeRewind.kept(
                     mutablePrefs[key],
                     record.positionMs,

@@ -186,6 +186,13 @@ class TvFocusSettingsRenderTest {
         }
     }
 
+    /** The row's own surface: a pixel inside its left padding, level with its middle. */
+    private fun restingColour(frame: Bitmap, bounds: androidx.compose.ui.geometry.Rect): Color =
+        Color(frame.getPixel((bounds.left.toInt() + 16).coerceIn(0, frame.width - 1), bounds.center.y.toInt().coerceIn(0, frame.height - 1)))
+
+    private fun sameColour(a: Color, b: Color): Boolean =
+        kotlin.math.abs(a.red - b.red) < 0.02f && kotlin.math.abs(a.green - b.green) < 0.02f && kotlin.math.abs(a.blue - b.blue) < 0.02f
+
     private fun assertRing(activity: ComponentActivity, frame: Bitmap, what: String, high: Boolean) {
         val rows = rowsOf(activity)
         val focused = rows.filter { it.config.getOrNull(androidx.compose.ui.semantics.SemanticsProperties.Focused) == true }
@@ -194,11 +201,18 @@ class TvFocusSettingsRenderTest {
         assertTrue("$what: the focused row is filled ($fillColour)", focused.any { colourOnTopEdge(frame, it.boundsInWindow, fillColour) })
         // The ring is drawn only when the viewer asked for High contrast focus; in daylight the ring colour is the fill's own.
         if (high) {
+            // The ring is drawn on the focused row's own fill (the ink on it), so it is the fill it must stand out from.
+            if (ringColour != fillColour) assertTrue("$what: the ring stands out from the fill by 3:1", com.tmplayer.ui.theme.FocusContrast.againstSurface(ringColour, fillColour) >= com.tmplayer.ui.theme.FocusContrast.Minimum)
             assertTrue("$what: the focused row draws the ring ($ringColour)", focused.any { colourOnTopEdge(frame, it.boundsInWindow, ringColour) })
         } else if (ringColour != fillColour) {
             assertTrue("$what: the focused row is the fill alone, no ring ($ringColour)", focused.none { colourOnTopEdge(frame, it.boundsInWindow, ringColour) })
         }
-        assertTrue("$what: a row the remote is not on has no ring or fill", others.isNotEmpty() && others.none { colourOnTopEdge(frame, it.boundsInWindow, ringColour) || colourOnTopEdge(frame, it.boundsInWindow, fillColour) })
+        // The Monochrome default's dark ring is also the Dark card's own surface: on a row that rests in the
+        // ring's colour a ring pixel proves nothing (it is invisible there), so only the fill is looked for.
+        val ringShows: (androidx.compose.ui.semantics.SemanticsNode) -> Boolean = { row ->
+            !sameColour(restingColour(frame, row.boundsInWindow), ringColour) && colourOnTopEdge(frame, row.boundsInWindow, ringColour)
+        }
+        assertTrue("$what: a row the remote is not on has no ring or fill", others.isNotEmpty() && others.none { ringShows(it) || colourOnTopEdge(frame, it.boundsInWindow, fillColour) })
     }
 
     /** A window the remote works in: out of touch mode and holding focus, as on a television. */

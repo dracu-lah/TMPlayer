@@ -80,7 +80,6 @@ import com.tmplayer.ui.settings.seekable
 import com.tmplayer.data.DiskInfo
 import com.tmplayer.data.SettingsStore
 import com.tmplayer.data.StorageRelocationPlan
-import com.tmplayer.data.SupportReminder
 import com.tmplayer.data.ThemeChoice
 import com.tmplayer.data.UpdateWords
 import com.tmplayer.data.Updates
@@ -222,7 +221,6 @@ fun SettingsPage(
     // every other page, rather than in Settings' place.
     var aboutView by remember { mutableStateOf(initialAbout) }
     val settings = state.settings
-    val supportCounters by settings.supportCounters.collectAsState(initial = SupportReminder.Counters())
     val scope = rememberCoroutineScope()
     val toast = rememberToast()
     // The app lock (CP57): a PIN being set, changed or removed takes the page's place.
@@ -372,13 +370,7 @@ fun SettingsPage(
         val listed = open?.parent ?: open
         val aboutBack: () -> Unit = { aboutView = if (aboutView == AboutView.Notices) AboutView.Links else null }
         val aboutPage: @Composable (AboutView) -> Unit = { view ->
-            AboutContent(
-                view,
-                version,
-                supporter = supportCounters.supporter,
-                onRead = { aboutView = AboutView.Notices },
-                supporterSince = supportCounters.supporterSince,
-            )
+            AboutContent(view, version, onRead = { aboutView = AboutView.Notices })
         }
         val closePage: () -> Unit = {
             val back = cameFromStep

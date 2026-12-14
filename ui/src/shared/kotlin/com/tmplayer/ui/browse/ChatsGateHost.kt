@@ -157,8 +157,6 @@ fun rememberSetupFlow(
     setupPending: Boolean,
     replay: Boolean,
     signedIn: Boolean = true,
-    /** [com.tmplayer.data.SettingsStore.setupCard]: the chats step is over, the sponsor card is left. */
-    card: Boolean = false,
 ): SetupFlow.Next {
     val choice by AddedChats.choice.collectAsState()
     val loaded by AddedChats.loaded.collectAsState()
@@ -184,7 +182,6 @@ fun rememberSetupFlow(
             total = total,
             connected = connected,
             offlineSure = offlineSure,
-            card = card,
         ),
     )
 }

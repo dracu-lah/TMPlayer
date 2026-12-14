@@ -10,7 +10,7 @@ package com.tmplayer.data
  * on; never at launch.
  *
  * The rules live beside each one: [DownloadResults], [EpisodeAlerts], [NewVideoAlerts],
- * [StorageAlerts], [PieceAlerts], [UpdateAlerts] and [SupportReminder].
+ * [StorageAlerts], [PieceAlerts] and [UpdateAlerts].
  */
 enum class Notice(val defaultOn: Boolean) {
     /** A download, a whole season or every piece of a cut video finished, or did not. */
@@ -30,7 +30,4 @@ enum class Notice(val defaultOn: Boolean) {
 
     /** A new version, said while the app is closed (the popup covers an open one). */
     UpdateReady(defaultOn = true),
-
-    /** Now and then a star on GitHub, or a coffee. */
-    Support(defaultOn = true),
 }

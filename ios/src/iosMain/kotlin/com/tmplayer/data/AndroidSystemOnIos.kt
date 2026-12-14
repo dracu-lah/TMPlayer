@@ -104,7 +104,7 @@ object CrashReports {
     fun handled(error: Throwable) = Unit
 }
 
-/** Android's periodic checks (new videos, the sponsor reminder); iOS has no such job yet. */
+/** Android's periodic checks (new videos); iOS has no such job yet. */
 object BackgroundChecks {
     const val OPEN_SUPPORT = "support"
     const val EXTRA_OPEN_CHAT = "com.tmplayer.extra.OPEN_CHAT"

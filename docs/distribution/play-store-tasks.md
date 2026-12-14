@@ -7,9 +7,7 @@ Work split between the developer (console, legal, tester management) and Claude 
 These tasks must be done in Google Play Console by the account owner:
 - [ ] Create the app `TMPlayer: Video Player for TV` in the console.
 - [ ] Upload `app/build/outputs/bundle/release/app-release.aab` to Internal Testing.
-- [ ] Set up Merchant Account and Payments Profile for supporter purchases.
-- [ ] Create consumable in-app products: `supporter_49`, `supporter_99`, `supporter_199`, `supporter_499`.
-- [ ] Add license testers for testing Play Billing without real charges.
+- [ ] No merchant account, payments profile or in-app products are needed: the app sells nothing.
 - [ ] Fill App Content questionnaires: Data Safety, Ads (Yes), Target Audience (18+), Content Rating (IARC), EU Trader status.
 - [ ] Create Closed Testing track and invite 15 to 20 testers.
 - [ ] Maintain 12 active opted-in testers for 14 continuous days.

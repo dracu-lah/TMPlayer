@@ -140,9 +140,8 @@ class SettingsMapTest {
         assertEquals(SettingsGroup.Playback, SettingsMap.row("skip_buttons")!!.group)
         assertEquals(SettingsGroup.Library, SettingsMap.row("skip_times")!!.group)
         assertEquals(null, SettingsMap.row("skip_mode_intro"))
-        // One About row and one Support row.
+        // One About row.
         assertEquals(1, SettingsMap.rows.count { it.id == "about" })
-        assertEquals(1, SettingsMap.rows.count { it.id == "support" })
     }
 
     /** WP-08: every page name an earlier version stored reads as a page of this one. */

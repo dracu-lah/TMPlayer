@@ -9,42 +9,33 @@ confirmed against the console on the day of writing.
 
 ## What the Play build sells (and what it does not)
 
-- **Four sponsor steps and one grandfathered product** (S5, owner 2026-12-07): `supporter_49`,
-  `supporter_99`, `supporter_199` and `supporter_499` are one-time products the app consumes, so a
-  Supporter can give again any number of times; `supporter`, the earlier one-time product, is kept
-  only so whoever bought it keeps the badge (the app restores it and never sells it again). None
-  of them locks anything: every feature stays free in every build. A buyer gets a thank-you screen
-  and a small Supporter badge on their profile and in About. The prices are Play's: the app shows
-  Play's own formatted price in the buyer's currency for each step and has no price in code.
-- **Telegram's sponsored messages stay on for everyone, Supporters included.** The user asked
-  (2026-12-05) for Supporter to hide them. Telegram's API terms 3.3 say an app that shows channel
+- **Nothing is sold.** The Play build has no in-app products, no Play Billing and no donation link.
+  Every feature is free in every build. The Supporter purchase and every donation surface were
+  removed 2026-12-14 (user decision: no donations at all), so the console needs no merchant
+  setup and no products.
+- **Telegram's sponsored messages stay on for everyone.** The user once asked (2026-12-05) for a
+  paid way to hide them. Telegram's API terms 3.3 say an app that shows channel
   content "must include support for official sponsored messages" and "may not interfere with this
   functionality", and <https://core.telegram.org/api/sponsored-messages> says apps that do not
-  display them "will have to be disconnected". Hiding them for a payment to us is interfering, so
-  that part was not built (checked 2026-12-05). Telegram's own way to hide them is Telegram
+  display them "will have to be disconnected". Hiding them is interfering, so
+  that was never built (checked 2026-12-05). Telegram's own way to hide them is Telegram
   Premium, decided by Telegram's servers, not by TMPlayer.
-- **Nothing to buy anywhere else.** The GitHub, F-Droid and preview builds have no billing
-  library, no `com.android.vending.BILLING` permission and no Supporter row
-  (`ManifestCrashGuardsTest`); their Buy Me a Coffee and UPI support stays as it is. The Play build
-  has no donation links (`SUPPORT_LINKS` false).
+- **Check:** no build has a billing library, a `com.android.vending.BILLING` permission, a
+  Supporter row or a donation link (`ManifestCrashGuardsTest`).
 
 ## Order of work
 
-The console only lets you create an in-app product once a build that declares the BILLING
-permission is uploaded to a track, so the order is: account, app, first upload to internal
-testing, then the product, then testers.
+The order is: account, app, first upload to internal testing, then testers.
 
 ### 1. Account and app (once)
 
 1. Personal developer account (U07): the $25 fee and the identity check. Keep a second card for
    the fee. A personal account made after 2023-11-13 needs the closed test in step 6 before
    production opens.
-2. **Payments profile.** Selling the Supporter product needs a merchant (payments) profile linked
-   to the developer account: Setup, Payments profile. Add the bank account for payouts and the tax
-   details it asks for (for India: PAN; GST only if registered). Check: the console asks for this
-   the first time you open Monetize, Products.
+2. **No payments profile is needed.** The app sells nothing, so skip Setup, Payments profile and
+   Monetize.
 3. Create app: name `TMPlayer` (never with "Telegram" in it), default language English (United
-   States), App, Free. "Free" stays true: an app with in-app products is still a free app.
+   States), App, Free. "Free" is true: nothing is sold.
 4. **Play App Signing** is required for a new app that uploads AABs. Choose "Use Google-generated
    key" or upload the release key (U08 decides; using the GitHub release key keeps signatures the
    same, a Google key keeps the release key off Google's servers). The key in
@@ -60,9 +51,8 @@ scripts/check-16kb.sh app/build/outputs/bundle/release/app-release.aab
 bundletool dump manifest --bundle app/build/outputs/bundle/release/app-release.aab | grep -E 'targetSdkVersion|REQUEST_INSTALL_PACKAGES|vending.BILLING|AD_ID'
 ```
 
-- The first builds the Play bundle (no GitHub updater, no support links, Play's In-App Updates and
-  Play Billing). The second is the 16 KB page gate; it must print no `::error::`. The third must
-  show `targetSdkVersion` 36 and `com.android.vending.BILLING`, and no `REQUEST_INSTALL_PACKAGES`.
+- The first builds the Play bundle (no GitHub updater, Play's In-App Updates). The second is the 16 KB page gate; it must print no `::error::`. The third must
+  show `targetSdkVersion` 36, and no `com.android.vending.BILLING` and no `REQUEST_INSTALL_PACKAGES`.
   If `AD_ID` shows up, answer "Yes" to the advertising ID question in step 8 or remove it with a
   `tools:node="remove"` line in `app/src/play/AndroidManifest.xml` (TMPlayer itself never reads it).
 - Console: Testing, Internal testing, Create new release, upload `app-release.aab`, release name
@@ -70,81 +60,20 @@ bundletool dump manifest --bundle app/build/outputs/bundle/release/app-release.a
   list of testers (you, plus the licence testers of step 4) and open the opt-in link on each tester
   device.
 
-### 3. Create the sponsor products
+### 3. In-app products: none
 
-Monetize with Play, Products, One-time products, Create one-time product, once for each row. The
-ids are permanent: Play never lets an id be used again, and the app asks for exactly these.
+Create no product. If the console lists one from an earlier upload (`supporter`, `supporter_49`,
+`supporter_99`, `supporter_199` or `supporter_499`), leave it inactive: no build declares the
+BILLING permission or asks Play for it any more.
 
-| Product ID | Name | Kind in the app | India price |
-| --- | --- | --- | --- |
-| `supporter_49` | `Sponsor TMPlayer` | consumable step | ₹49, if the console allows it (see the floor below) |
-| `supporter_99` | `Sponsor TMPlayer` | consumable step, the default on the slider | ₹99 |
-| `supporter_199` | `Sponsor TMPlayer` | consumable step | ₹199 |
-| `supporter_499` | `Sponsor TMPlayer` | consumable step | ₹499 |
-| `supporter` | `Supporter` | grandfathered, non-consumable, never sold again | leave as it is |
-
-For each of the four steps (the name carries no amount: Play's sheet shows its own price in the
-buyer's currency beside it, and outside India that is not a rupee number):
-
-| Field | Value |
-| --- | --- |
-| Description | `A one-time thank you to the developer. Nothing is locked: every feature stays free. You get a small Supporter badge.` |
-| Tax and compliance | Digital content, not a subscription; leave "this is a donation" unticked unless the console's category list has an exact fit (check) |
-| Purchase option | One "Buy" option, no limited quantity. The console has no consumable switch: the app makes a step consumable by consuming it after the thank-you screen, which is what lets the same step be bought again |
-| Base price | Set it in INR as in the table and let Play convert the rest |
-| Other countries | Review Play's converted prices once; round the large markets if you like. Outside India the app shows Play's local price for each step |
-
-- **INR floor (check, not verified):** Play has a lowest price per country. When the console
-  refuses ₹49 for India, set `supporter_49` to the lowest price it allows, or leave it inactive:
-  the app then shows that step as not offered and keeps the others.
-- **The legacy `supporter`:** if it was created and sold before, keep it as it is: the app still
-  restores it on every start and after a reinstall, and a refund of it removes the badge. If it
-  was never created, do not create it now.
-- **What a consumed step means:** Play stops listing a consumed purchase, so the badge from a step
-  is a record on that device only. It does not come back after a reinstall or on another device,
-  and a refund of a step cannot be seen by the app (nothing is locked, so nothing needs taking
-  back). Only `supporter` restores.
-
-Then **Activate** the purchase option and the product. A product that is not active is answered as
-"not offered": a step without a price is drawn as not offered, and with no step offered (and the
-account not yet a Supporter) the app hides the Supporter row in Settings, Settings search and About,
-and shows it again as soon as a later ask finds a price. Network and service problems keep the row
-with Retry.
-
-Wording rules for the name and description (and any promo): "thank you", "one-time", "nothing is
-locked"; never "premium", "unlock", "ad-free", "remove ads", "limited", or a countdown. No word
-about UPI, GPay, Buy Me a Coffee or any outside way to pay anywhere in the Play build or its
-listing: Play allows only its own billing for this.
-
-### 4. Licence testers and test cards
+### 4. Licence testers
 
 1. Setup (All apps), License testing: add the Google accounts that will test (the same Gmail
    accounts as the internal test list). Licence response: RESPOND_NORMALLY.
 2. On a tester's device, signed in to Play with that account, install from the internal testing
-   link (never by adb or from GitHub: a copy not installed by Play cannot buy).
-3. Play's purchase sheet then offers test cards instead of real payment:
-   - **Test card, always approves**: the Supporter row turns into "Supporter: thank you", the
-     thank-you screen opens once, the badge shows in Settings (Account) and About.
-   - **Test card, always declines**: the row says Google Play could not finish the purchase and
-     that nothing was charged.
-   - **Slow test card, approves after a few minutes**: the row says "Waiting for payment" and
-     grants nothing; when Play approves, the row turns into the Supporter state (the thank-you
-     opens if TMPlayer is open on Settings).
-   - **Slow test card, declines after a few minutes**: back to the price.
-4. Give twice: buy the same step again after the thank-you closed; Play's sheet opens again (the
-   first purchase was consumed). Close the app while the thank-you is open, start it again: no
-   second thank-you, and the step can be bought again.
-5. Refund test: Order management (in the console), find the test order, Refund, tick "Remove
-   entitlement". For the legacy `supporter`, the badge goes on the next start or return to the
-   app. For a step, the badge stays (a consumed purchase cannot be checked).
-6. Test purchases are free and Play cancels them after a few minutes to days; buy again after
-   that, or refund as above to test again sooner.
-7. TV: install the internal test on a Google TV or Android TV with Play, press the Supporter row
-   with OK, and check that Play's sheet works with the remote. A TV without Play never shows the row.
-
-No emulator purchase is possible without a Google account signed in to the Play Store app in the
-image, so none of this was run by Claude; the app's states are covered by `SupporterBillingTest`
-(core, FakeBilling) and `SupporterSettingsTest` (app).
+   link (never by adb or from GitHub).
+3. TV: install the internal test on a Google TV or Android TV with Play and check that the app
+   opens, signs in and plays with the remote. Settings and About show no Supporter or donation row.
 
 ### 5. Store listing
 
@@ -153,10 +82,9 @@ image, so none of this was run by Claude; the app's states are covered by `Suppo
   emoji, no "best" or "free" claims in the title (Play metadata policy).
 - **Short description (80):** `Video player for your Telegram chats on Android TV, phone and PC. Unofficial.`
 - **Full description (4,000):** paste [play-full-description.txt](play-full-description.txt)
-  (3,990 characters). It is the F-Droid master with the last paragraph but one rewritten for Play:
-  the Telegram API statement (terms 2.2), every monetisation method (terms 3.1 and 3.2: the
-  optional one-time Supporter purchase, and Telegram's sponsored messages), and no Buy Me a
-  Coffee or UPI link (Play bans outside payment prompts). The last line keeps "unofficial ... not
+  (under 4,000 characters). It is the F-Droid master with the last paragraph but one rewritten for Play:
+  the Telegram API statement (terms 2.2), every monetisation method (terms 3.1 and 3.2: only
+  Telegram's sponsored messages), and no donation link of any kind. The last line keeps "unofficial ... not
   affiliated with Telegram" (terms 2.3 and 2.4).
 - **Wording:** "video", never "film" or "movie"; no real titles, posters or channel names in the
   text, the screenshots or the feature graphic; demo content only (see [play.md](play.md), Don't dos).
@@ -191,7 +119,7 @@ image, so none of this was run by Claude; the app's states are covered by `Suppo
 | Privacy policy | https://tmplayer.org/privacy/ |
 | App access | Restricted: a Telegram sign in, with a demo mode that needs no account. Paste the text under "App access text" below (play.md has the background). Required before the first review. |
 | Ads | **Yes, contains ads.** Telegram's own sponsored messages show in public channels (Telegram API terms 3.3). TMPlayer has no ad SDK of its own. The store page then shows "Contains ads". |
-| Content rating | IARC questionnaire, category "All other app types" (a utility, not a game or a social network). Answer: users can see content from other people (videos in Telegram chats and channels): Yes; users can interact or exchange content: Yes, through Telegram; shares the user's location: No; digital purchases: Yes (the optional Supporter product); unrestricted internet access: No browser (Yes only if the questionnaire counts the YouTube trailer player). Expect a teen or higher rating. |
+| Content rating | IARC questionnaire, category "All other app types" (a utility, not a game or a social network). Answer: users can see content from other people (videos in Telegram chats and channels): Yes; users can interact or exchange content: Yes, through Telegram; shares the user's location: No; digital purchases: No; unrestricted internet access: No browser (Yes only if the questionnaire counts the YouTube trailer player). Expect a teen or higher rating. |
 | Target audience | **18 and over** only. Not designed for children; nothing in the listing appeals to them. This keeps the app out of the Families policy. |
 | News app | No. |
 | Data safety | See step 8. |
@@ -260,12 +188,8 @@ both before every submission. "Collected" means it leaves the device.
 
 - **Not collected:** personal info, financial info, location, contacts, messages, files, audio,
   calendar, device or other IDs, web history, search history.
-- **Financial info / purchase history: not collected by the app.** Google Play takes the payment
-  and keeps the purchase; TMPlayer asks Play on the device which sponsor products this account
-  holds and keeps only a local record (the legacy purchase owned, a step given, pending, when Play
-  last said so, the date the badge started) in its private storage,
-  out of every backup, never sent anywhere. Play's own handling of payments is Google's, under
-  Google's privacy policy; check the form's help text on Play Billing when you fill it in.
+- **Financial info / purchase history: not collected by the app.** The app sells nothing and
+  has no billing library.
 - **Processed ephemerally:** No (crash reports up to 90 days, uploads 30 days).
 - **Telegram:** the session, chats and media go between the device and Telegram directly; the
   developer receives none of it, so it is not "collected" by the developer.
@@ -285,12 +209,11 @@ both before every submission. "Collected" means it leaves the device.
 
 ### 9. Trader status (EU Digital Services Act)
 
-Since 2024 Play asks every developer whether they are a trader. Selling an in-app product is a
-commercial activity, so the honest answer for the Play build is most likely **trader**, which
-shows a verified address, phone number and email to users in the EU on the store page. Declaring
-non-trader while selling the Supporter product is risky. Decide with this in mind (a business
-address or a virtual office avoids showing a home address); check the console's own guidance
-(Policy, Developer account, Trader status) before answering.
+Since 2024 Play asks every developer whether they are a trader. The app sells nothing, so the
+answer depends on whether the account is run as a business; check the console's own guidance
+(Policy, Developer account, Trader status) before answering. A trader's verified address, phone
+number and email show to users in the EU on the store page (a business address or a virtual
+office avoids showing a home address).
 
 ### 10. Release to production (after step 6)
 
@@ -300,15 +223,11 @@ changelog. Run the release cadence guard first (`gh release list --limit 10`,
 
 ## Checklist (tick in order)
 
-- [ ] Developer account verified, payments profile and tax details done
+- [ ] Developer account verified
 - [ ] App created as `TMPlayer`, free, Play App Signing set, upload key noted
-- [ ] AAB built with `-PtmPlay=true`, 16 KB check passed, manifest shows BILLING, targetSdk 36, no REQUEST_INSTALL_PACKAGES
+- [ ] AAB built with `-PtmPlay=true`, 16 KB check passed, manifest shows targetSdk 36 and no BILLING, no REQUEST_INSTALL_PACKAGES
 - [ ] Internal testing release uploaded, testers opted in
-- [ ] One-time products `supporter_49`, `supporter_99`, `supporter_199`, `supporter_499` created with the names and description above, INR floor checked, India prices set, activated; `supporter` left as it is
-- [ ] Licence testers added; approve, decline, slow approve and refund tested on a phone
-- [ ] Supporter row and Play's sheet tested on a TV with Play by remote
-- [ ] A device or TV without Play shows no Supporter row and no error
-- [ ] While no product is active (before step 3 is done) the Supporter row is hidden, not shown as "not offering"
+- [ ] Licence testers added; the app opened on a phone and a TV with Play
 - [ ] Store listing: title, short and full description (play-full-description.txt), graphics, TV banner
 - [ ] App content: privacy URL, app access steps, ads Yes, content rating, target audience 18+, foreground service videos
 - [ ] Data safety form filled as in step 8 and matching the privacy page
