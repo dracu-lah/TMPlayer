@@ -46,6 +46,8 @@ internal object MetaFixture {
         override suspend fun send(request: HttpRequest): HttpResponse {
             gate?.await()
             val url = URLDecoder.decode(request.url, "UTF-8")
+            // The fanart.tv route answers "configured, no logo", so a title with none is settled, not retried.
+            if ("/tmdb/fanart" in url) return HttpResponse(200, headers = mapOf("X-TMPlayer-Route" to "1"), body = """{"configured":true}""".toByteArray())
             if (url.endsWith("/render-bbb-logo.png")) return HttpResponse(200, body = LOGO_PNG)
             IMAGES.entries.firstOrNull { url.endsWith("/" + it.key) }?.let {
                 return HttpResponse(200, body = File(pictures, it.value).readBytes())
@@ -65,6 +67,11 @@ internal object MetaFixture {
                 "search/movie" in url && "Big Buck Bunny" in url -> """{"results":[$BUNNY]}"""
                 "search/tv" in url && "Harbour Lights" in url -> """{"results":[$HARBOUR]}"""
                 "/movie/10378/images" in url -> """{"logos":[{"file_path":"/render-bbb-logo.png","iso_639_1":"en","aspect_ratio":3.6,"width":900,"height":250,"vote_average":5.3,"vote_count":3}]}"""
+                // The details call with the posters appended (asked for every language since T1.22).
+                "/movie/10378?" in url && "include_image_language" in url -> BUNNY.removeSuffix("}") + ""","images":{"posters":[]}}"""
+                // The seasons' episodes, appended to the show's own page in one call.
+                "/tv/7002?" in url && "append_to_response=season/" in url -> seasonsBody(url)
+                "/tv/7002?" in url && "include_image_language" in url -> HARBOUR.removeSuffix("}") + ""","images":{"posters":[]}}"""
                 "/movie/10378?" in url -> BUNNY_EXTRAS
                 "/tv/7002?" in url -> HARBOUR_EXTRAS
                 "/tv/7002/season/" in url -> """{"name":"The Storm","overview":"The storm reaches the harbour, and Mara has to choose between the boat and the house.","still_path":null}"""
@@ -72,6 +79,15 @@ internal object MetaFixture {
             }
             return HttpResponse(200, body = body.toByteArray())
         }
+    }
+
+    /** `{"season/1":{"episodes":[...]},...}` for the seasons the url asks for: four episodes each, every one "The Storm". */
+    private fun seasonsBody(url: String): String {
+        val wanted = Regex("season/(\\d+)").findAll(url.substringAfter("append_to_response=")).map { it.groupValues[1] }.distinct()
+        val episodes = (1..4).joinToString(",") { n ->
+            """{"episode_number":$n,"name":"The Storm","overview":"The storm reaches the harbour, and Mara has to choose between the boat and the house.","still_path":null}"""
+        }
+        return wanted.joinToString(",", "{", "}") { n -> """"season/$n":{"episodes":[$episodes]}""" }
     }
 
     /**

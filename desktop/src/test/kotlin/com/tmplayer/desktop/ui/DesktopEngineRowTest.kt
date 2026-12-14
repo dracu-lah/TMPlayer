@@ -95,7 +95,7 @@ class DesktopEngineRowTest {
             CompositionLocalProvider(LocalLayoutDirection provides if (rtl) LayoutDirection.Rtl else LayoutDirection.Ltr) {
                 TmMaterialTheme(dark = true) {
                     Surface(Modifier.fillMaxSize(), color = Tone.background) {
-                        SettingsPage(shell, "2.0.0", initialCategory = SettingsCategory.Playback)
+                        SettingsPage(shell, "2.0.0", initialCategory = SettingsCategory.Playback, initialAdvancedOpen = true)
                     }
                 }
             }
