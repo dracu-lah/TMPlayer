@@ -694,6 +694,14 @@ object WarmPlayerPool {
         entry.attachedAnalyticsListener = null
     }
 
+    /**
+     * Clears a player for the pool. It never calls `setVideoEffects`, not even with an empty list:
+     * in Media3 any call, empty included, routes every later video through the effects pipeline
+     * for the player's whole life, and that pipeline keeps the colours of the first video it drew:
+     * after an SDR video an HDR10 one came out 8-bit SDR, after an HDR10 one an SDR video failed
+     * to play. A player that had the pipeline is not handed back ([returnOrRelease] with
+     * `reusable = false`).
+     */
     internal fun prepareEntryForStorage(entry: Entry) {
         detachListenersAndBinding(entry)
         val exo = entry.player
@@ -702,7 +710,6 @@ object WarmPlayerPool {
         val _ = runCatching { exo.stop() }
         val _ = runCatching { exo.clearMediaItems() }
         val _ = runCatching { exo.clearVideoSurface() }
-        val _ = runCatching { exo.setVideoEffects(emptyList()) }
         val _ = runCatching { exo.setPreloadConfiguration(ExoPlayer.PreloadConfiguration.DEFAULT) }
         entry.loadGate.resetForNewItem()
     }

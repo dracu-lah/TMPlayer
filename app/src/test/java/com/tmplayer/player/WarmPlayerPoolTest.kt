@@ -6,7 +6,6 @@ import android.content.ComponentCallbacks2
 import android.content.Context
 import android.net.Uri
 import androidx.media3.common.C
-import androidx.media3.common.Effect
 import androidx.media3.common.Player
 import androidx.media3.datasource.DataSource
 import androidx.media3.datasource.DataSpec
@@ -89,7 +88,7 @@ class WarmPlayerPoolTest {
         var clearMediaItemsCount = 0
         var clearVideoSurfaceCount = 0
         var playWhenReady = true
-        var videoEffects: List<Effect>? = null
+        var setVideoEffectsCount = 0
         var preloadConfig: ExoPlayer.PreloadConfiguration = ExoPlayer.PreloadConfiguration.DEFAULT
         val listeners = LinkedHashSet<Player.Listener>()
         val analyticsListeners = LinkedHashSet<AnalyticsListener>()
@@ -135,8 +134,7 @@ class WarmPlayerPoolTest {
                 "getPlayWhenReady" -> playWhenReady
                 "setVideoEffects" -> {
                     verifyMainThread()
-                    @Suppress("UNCHECKED_CAST")
-                    videoEffects = args[0] as? List<Effect>
+                    setVideoEffectsCount++
                     Unit
                 }
                 "setPreloadConfiguration" -> {
@@ -375,7 +373,7 @@ class WarmPlayerPoolTest {
         assertTrue(listener1 in state1.listeners)
         assertTrue(analytics1 in state1.analyticsListeners)
 
-        // Return to pool: media items, surface, effects, preload config, listeners, and host binding must all clear without release().
+        // Return to pool: media items, surface, preload config, listeners, and host binding must all clear without release().
         WarmPlayerPool.returnOrRelease(app, acquired1, reusable = true)
         assertTrue(WarmPlayerPool.hasWarmPlayer)
         assertFalse(state1.released)
@@ -383,7 +381,8 @@ class WarmPlayerPoolTest {
         assertTrue(state1.stopCount >= 2) // once on prewarm, once on return
         assertTrue(state1.clearMediaItemsCount >= 2)
         assertTrue(state1.clearVideoSurfaceCount >= 2)
-        assertEquals(emptyList<Effect>(), state1.videoEffects)
+        // Never touched: even an empty list turns the effects pipeline on for good, and HDR10 with it.
+        assertEquals(0, state1.setVideoEffectsCount)
         assertEquals(ExoPlayer.PreloadConfiguration.DEFAULT, state1.preloadConfig)
         assertFalse(state1.playWhenReady)
         assertTrue(state1.listeners.isEmpty())
