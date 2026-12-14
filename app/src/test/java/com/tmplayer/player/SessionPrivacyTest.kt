@@ -1,0 +1,56 @@
+package com.tmplayer.player
+
+import com.tmplayer.data.AccountSensitive
+import com.tmplayer.data.MediaItem
+import com.tmplayer.ui.components.SensitiveGate
+import org.junit.After
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
+import org.junit.Before
+import org.junit.Test
+
+/** The media session never carries an 18+ video's picture or name while it is hidden (LG7). */
+class SessionPrivacyTest {
+    @Before
+    fun before() = SensitiveGate.reset()
+
+    @After
+    fun after() = SensitiveGate.reset()
+
+    private fun video(sensitive: Boolean) = MediaItem(
+        chatId = 1, messageId = 2, fileId = 3, title = "Harbour Lights", sizeBytes = 1, durationSec = 1, mimeType = "video/mp4",
+        thumbnailFileId = 0, miniThumbnail = null, date = 0, fileName = "Harbour Lights.mp4", sensitive = sensitive,
+    )
+
+    @Test
+    fun hiddenVideoGetsTheNeutralSession() {
+        assertTrue(sessionNeutral(false, video(sensitive = true)))
+    }
+
+    @Test
+    fun plainVideoKeepsItsArtworkUnlessTheLockAsks() {
+        assertFalse(sessionNeutral(false, video(sensitive = false)))
+        assertTrue(sessionNeutral(true, video(sensitive = false)))
+    }
+
+    @Test
+    fun revealedOrAllowedVideoKeepsItsArtwork() {
+        val item = video(sensitive = true)
+        SensitiveGate.reveal(item)
+        assertFalse(sessionNeutral(false, item))
+        SensitiveGate.reset()
+        SensitiveGate.set(show = true, account = AccountSensitive(ignores = true, canIgnore = true))
+        assertFalse(sessionNeutral(false, item))
+    }
+
+    @Test
+    fun aRowsFirstPressRevealsAndTheSecondOpens() {
+        val item = video(sensitive = true)
+        var opened = 0
+        SensitiveGate.openOrReveal(item) { opened++ }
+        assertEquals(0, opened)
+        SensitiveGate.openOrReveal(item) { opened++ }
+        assertEquals(1, opened)
+    }
+}

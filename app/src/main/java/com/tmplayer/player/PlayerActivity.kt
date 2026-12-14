@@ -14,6 +14,7 @@ import android.util.Rational
 import android.view.Gravity
 import android.view.KeyEvent
 import android.view.View
+import com.tmplayer.ui.components.SensitiveGate
 import com.tmplayer.ui.components.haptic
 import android.view.WindowManager
 import android.widget.FrameLayout
@@ -277,6 +278,9 @@ class PlayerActivity : FragmentActivity(), TrackPickerHost {
 
     /** The file's type, as the chat gave it. */
     private var mediaMime = ""
+
+    /** Telegram marked the video 18+ (LG7): its pictures stay off the loader and the media session while [SensitiveGate] hides it. */
+    private var mediaSensitive = false
 
     /** The forum topic the post is in, or 0, for the speed remembered per topic. */
     private var mediaTopicId = 0
@@ -2857,6 +2861,7 @@ class PlayerActivity : FragmentActivity(), TrackPickerHost {
         mediaFileName = from.getStringExtra(EXTRA_FILE_NAME).orEmpty()
         mediaCaption = from.getStringExtra(EXTRA_CAPTION).orEmpty()
         mediaMime = from.getStringExtra(EXTRA_MIME).orEmpty()
+        mediaSensitive = from.getBooleanExtra(EXTRA_SENSITIVE, false)
         mediaTopicId = from.getIntExtra(EXTRA_TOPIC_ID, 0)
         chatTitle = from.getStringExtra(EXTRA_CHAT_TITLE).orEmpty()
         fileSizeBytes = from.getLongExtra(EXTRA_SIZE, 0)
@@ -4782,6 +4787,7 @@ class PlayerActivity : FragmentActivity(), TrackPickerHost {
         fileName = mediaFileName,
         caption = mediaCaption,
         topicId = mediaTopicId,
+        sensitive = mediaSensitive,
     )
 
     /**
@@ -6168,7 +6174,7 @@ class PlayerActivity : FragmentActivity(), TrackPickerHost {
     private fun sessionMetadata(): MediaMetadata {
         // Every field is set, blank where there is nothing to say: Media3 fills an unset one
         // from the file's own tags, which with the lock on is exactly what must not show.
-        if (sessionPrivate) {
+        if (sessionNeutral(sessionPrivate, currentItem())) {
             return MediaMetadata.Builder()
                 .setTitle(applicationInfo.loadLabel(packageManager))
                 .setDisplayTitle("")
@@ -11783,7 +11789,9 @@ class PlayerActivity : FragmentActivity(), TrackPickerHost {
             revealArtwork()
         }
 
-        if (thumbnailId <= 0) return
+        loaderHost?.gated = currentItem()
+        // An 18+ video that is still hidden keeps its sharp frame off the poster and the session.
+        if (thumbnailId <= 0 || SensitiveGate.hidden(currentItem())) return
         itemScope.launch {
             val frame = runCatching { Thumbnails.full(thumbnailId) }.getOrNull() ?: return@launch
             // The loader takes the thumbnail only when it is shaped like a frame of the film. A
@@ -13294,6 +13302,7 @@ class PlayerActivity : FragmentActivity(), TrackPickerHost {
         private const val EXTRA_THUMBNAIL_ID = "thumbnail_id"
         private const val EXTRA_MINI_THUMBNAIL = "mini_thumbnail"
         private const val EXTRA_CAN_BE_SAVED = "can_be_saved"
+        private const val EXTRA_SENSITIVE = "sensitive"
         private const val EXTRA_MIME = "mime_type"
         private const val EXTRA_QUALITY_FILES = "quality_files"
         private const val EXTRA_QUALITY_WIDTHS = "quality_widths"
@@ -13582,6 +13591,7 @@ class PlayerActivity : FragmentActivity(), TrackPickerHost {
                 putExtra(EXTRA_THUMBNAIL_ID, item.thumbnailFileId)
                 putExtra(EXTRA_MINI_THUMBNAIL, item.miniThumbnail)
                 putExtra(EXTRA_CAN_BE_SAVED, item.canBeSaved)
+                putExtra(EXTRA_SENSITIVE, item.sensitive)
                 putExtra(EXTRA_MIME, item.mimeType)
                 // Telegram's copies as the list read them, so the player need not read the message
                 // again before the first request to choose among them.
