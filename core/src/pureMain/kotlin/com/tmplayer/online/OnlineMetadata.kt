@@ -92,6 +92,8 @@ class OnlineMetadata(
     fun networkChanged() {
         health.networkChanged()
         net.networkChanged()
+        fanartPausedUntil = 0L
+        unsetLogoUntil.clear()
         epoch.bump()
     }
 
@@ -111,6 +113,7 @@ class OnlineMetadata(
     private val jikan = JikanApi(net, RateLimiter(JikanApi.GAP_MS, now, sleep), userAgent)
     private val omdb = OmdbApi(net, RateLimiter(OmdbApi.GAP_MS, now, sleep), userAgent, omdbProxyUrl)
     private val wikidata = WikidataApi(net, RateLimiter(WikidataApi.GAP_MS, now, sleep), userAgent)
+    private val fanart = FanartApi(net, RateLimiter(FanartApi.GAP_MS, now, sleep), userAgent, metaProxy)
     /**
      * Pictures fetched side by side. They come from the providers' image CDNs, which carry no
      * request limit of their own, so they are not queued behind one another as the API calls are:
@@ -494,13 +497,18 @@ class OnlineMetadata(
             // file named in English matches neither. So a search that finds nothing in the UI
             // language is asked once more in English.
             var found: MetaCandidate? = null
+            val altBudget = AltBudget()
+            val kinds = if (film) listOf(true, false) else listOf(false)
+            val searchLangs = listOf(lang, ENGLISH).distinct()
             // A name with no episode code is asked as a film first; a series posted whole or by
             // season with no S01E01 in its name ("Scam 1992 Complete Hindi") is found as a show
             // once no film matches. The year or the file's length still has to back it
             // ([MetaConfidence]) before it is shown.
-            for (asFilm in if (film) listOf(true, false) else listOf(false)) {
-                for (searchLang in listOf(lang, ENGLISH).distinct()) {
-                    when (val outcome = tmdbSearch(key, query, searchLang, asFilm)) {
+            for (asFilm in kinds) {
+                val lastLang = searchLangs.last()
+                for (searchLang in searchLangs) {
+                    val budget = if (searchLang == lastLang) altBudget else null
+                    when (val outcome = tmdbSearch(key, query, searchLang, asFilm, budget)) {
                         is SearchOutcome.Found -> {
                             found = outcome.candidate
                             if (searchLang != lang) inEnglish = outcome.candidate
@@ -515,11 +523,46 @@ class OnlineMetadata(
                     break
                 }
             }
+            // Dotted initialisms ("A.R.M", "S.W.A.T") that TMDB indexes closed ("ARM", "SWAT"), tried once on a miss (T1.3).
+            if (found == null) {
+                val undotted = MetaMatch.undottedAcronym(query.title)
+                if (undotted != null) {
+                    for (asFilm in kinds) {
+                        when (val outcome = tmdbSearch(key, query.copy(title = undotted), lang, asFilm, altBudget)) {
+                            is SearchOutcome.Found -> {
+                                found = outcome.candidate
+                                film = asFilm
+                                break
+                            }
+                            is SearchOutcome.Stopped -> return outcome.outcome
+                            SearchOutcome.None -> Unit
+                        }
+                    }
+                }
+            }
+            // A soft language word stripped from the end of a title ("Johnny English" -> "Johnny" + [en],
+            // "Bigg Boss Tamil" -> "Bigg Boss" + [ta]): retry "<title> <Language>" on a miss (T1.16).
+            if (found == null && query.languages.isNotEmpty()) {
+                val withLang = MetaMatch.withLanguageName(query.title, query.languages.first())
+                if (withLang != null) {
+                    for (asFilm in kinds) {
+                        when (val outcome = tmdbSearch(key, query.copy(title = withLang), lang, asFilm, altBudget, allowLanguageExpand = false)) {
+                            is SearchOutcome.Found -> {
+                                found = outcome.candidate
+                                film = asFilm
+                                break
+                            }
+                            is SearchOutcome.Stopped -> return outcome.outcome
+                            SearchOutcome.None -> Unit
+                        }
+                    }
+                }
+            }
             // "Title: Subtitle" that nobody lists whole: the title alone, once (T1.21).
             if (found == null) {
                 val head = MetaMatch.titleBeforeSubtitle(query.title)
                 if (head != null) {
-                    when (val outcome = tmdbSearch(key, query.copy(title = head), lang, film)) {
+                    when (val outcome = tmdbSearch(key, query.copy(title = head), lang, film, altBudget)) {
                         is SearchOutcome.Found -> found = outcome.candidate
                         is SearchOutcome.Stopped -> return outcome.outcome
                         SearchOutcome.None -> Unit
@@ -599,23 +642,137 @@ class OnlineMetadata(
         data class Stopped(val outcome: Outcome) : SearchOutcome
     }
 
-    /** TMDB's search in [searchLang] for the title that [MetaMatch] takes, with the year and then without it. */
-    private suspend fun tmdbSearch(key: String, query: MetaQuery, searchLang: String, film: Boolean = query.kind == MetaKind.Film): SearchOutcome {
-        suspend fun search(year: Int?): MetaReply<List<MetaCandidate>> = retrying {
-            if (film) tmdb.searchMovie(key, query.title, year, searchLang) else tmdb.searchTv(key, query.title, year, searchLang)
+    /** At most [MAX_ALT_CALLS] `alternative_titles` calls across a single lookup (T1.14). */
+    private class AltBudget(var remaining: Int = MAX_ALT_CALLS, val seen: HashSet<String> = HashSet())
+
+    private sealed interface RuntimeVerdictCheck {
+        class Ok(val agrees: Boolean) : RuntimeVerdictCheck
+        class Stopped(val outcome: Outcome) : RuntimeVerdictCheck
+    }
+
+    private suspend fun verifyFilmRuntime(key: String, durationSec: Int, candidate: MetaCandidate, lang: String): RuntimeVerdictCheck {
+        if (candidate.runtimeMin != null) {
+            return RuntimeVerdictCheck.Ok(MetaConfidence.runtimeAgrees(durationSec, candidate.runtimeMin))
         }
-        val first = search(query.year)
+        val detail = retrying { tmdb.movie(key, candidate.id, lang) }
+        val problem = trouble(MetaProvider.Tmdb, detail, key)
+        if (problem != null) {
+            return if (problem === Outcome.Nothing) RuntimeVerdictCheck.Ok(false) else RuntimeVerdictCheck.Stopped(problem)
+        }
+        return RuntimeVerdictCheck.Ok(MetaConfidence.runtimeAgrees(durationSec, (detail as MetaReply.Ok).value.runtimeMin))
+    }
+
+    private suspend fun pickVerified(
+        key: String,
+        query: MetaQuery,
+        candidates: List<MetaCandidate>,
+        searchLang: String,
+        film: Boolean,
+    ): SearchOutcome {
+        val direct = MetaPick.best(query, candidates, show = !film, runtimeBacked = false)
+        if (direct != null) {
+            if (film && query.usesDuration) {
+                return when (val check = verifyFilmRuntime(key, query.durationSec, direct, searchLang)) {
+                    is RuntimeVerdictCheck.Ok -> if (check.agrees) SearchOutcome.Found(direct) else SearchOutcome.None
+                    is RuntimeVerdictCheck.Stopped -> SearchOutcome.Stopped(check.outcome)
+                }
+            }
+            return SearchOutcome.Found(direct)
+        }
+        if (film && query.usesDuration) {
+            val fuzzy = MetaPick.best(query, candidates, show = false, runtimeBacked = true)
+            if (fuzzy != null) {
+                return when (val check = verifyFilmRuntime(key, query.durationSec, fuzzy, searchLang)) {
+                    is RuntimeVerdictCheck.Ok -> if (check.agrees) SearchOutcome.Found(fuzzy) else SearchOutcome.None
+                    is RuntimeVerdictCheck.Stopped -> SearchOutcome.Stopped(check.outcome)
+                }
+            }
+        }
+        return SearchOutcome.None
+    }
+
+    /** TMDB's search in [searchLang] for the title that [MetaMatch] takes, with the year and then without it. */
+    private suspend fun tmdbSearch(
+        key: String,
+        query: MetaQuery,
+        searchLang: String,
+        film: Boolean = query.kind == MetaKind.Film,
+        altBudget: AltBudget? = null,
+        allowLanguageExpand: Boolean = true,
+    ): SearchOutcome {
+        suspend fun searchTitle(title: String, year: Int?): MetaReply<List<MetaCandidate>> = retrying {
+            if (film) tmdb.searchMovie(key, title, year, searchLang) else tmdb.searchTv(key, title, year, searchLang)
+        }
+        val first = searchTitle(query.title, query.year)
         trouble(MetaProvider.Tmdb, first, key)?.let { return SearchOutcome.Stopped(it) }
-        var found = MetaPick.best(query, (first as MetaReply.Ok).value, show = !film)
+        val firstList = (first as MetaReply.Ok).value
+        var outcome = pickVerified(key, query, firstList, searchLang, film)
+        if (outcome is SearchOutcome.Stopped) return outcome
+
+        // Language-named shows ("Bigg Boss" + [ta] -> "Bigg Boss Tamil", T1.16): when a show's bare search
+        // matched only a show in another original language, also search "<title> <Language>" once and rank together.
+        if (
+            allowLanguageExpand && !film && query.kind == MetaKind.Show && query.languages.isNotEmpty() &&
+            outcome is SearchOutcome.Found &&
+            outcome.candidate.originalLanguage.isNotEmpty() &&
+            outcome.candidate.originalLanguage.lowercase() !in query.languages &&
+            outcome.candidate.names.none { MetaMatch.sameLanguageTitle(query.title, query.languages, it, yearAgrees = false) }
+        ) {
+            val langTitle = MetaMatch.withLanguageName(query.title, query.languages.first())
+            if (langTitle != null) {
+                val extra = searchTitle(langTitle, query.year)
+                trouble(MetaProvider.Tmdb, extra, key)?.let { return SearchOutcome.Stopped(it) }
+                val merged = (firstList + (extra as MetaReply.Ok).value).distinctBy { it.id }
+                outcome = pickVerified(key, query, merged, searchLang, film = false)
+                if (outcome is SearchOutcome.Stopped) return outcome
+            }
+        }
+
         // A year one off (a festival date, a late release) is filtered out by TMDB's own year,
         // so ask once more without it and let the match allow the difference. So is a show's
         // later season, whose file names carry the season's year rather than the premiere's.
-        if (found == null && query.year != null) {
-            val again = search(null)
+        var secondList: List<MetaCandidate> = emptyList()
+        if (outcome is SearchOutcome.None && query.year != null) {
+            val again = searchTitle(query.title, null)
             trouble(MetaProvider.Tmdb, again, key)?.let { return SearchOutcome.Stopped(it) }
-            found = MetaPick.best(query, (again as MetaReply.Ok).value, show = !film)
+            secondList = (again as MetaReply.Ok).value
+            outcome = pickVerified(key, query, secondList, searchLang, film)
+            if (outcome is SearchOutcome.Stopped) return outcome
         }
-        return found?.let { SearchOutcome.Found(it) } ?: SearchOutcome.None
+
+        // Page 1 had results, none accepted on primary names: check alternative_titles for at most top 2
+        // candidates whose year, show code or container runtime confirms (T1.14).
+        if (outcome is SearchOutcome.None && altBudget != null && altBudget.remaining > 0) {
+            val hasCode = !film && query.kind == MetaKind.Show
+            val combined = (firstList + secondList).distinctBy { it.id }
+            for (c in combined) {
+                if (altBudget.remaining <= 0) break
+                val wanted = query.year
+                val year = c.year
+                val yearAgrees = wanted != null && year != null && kotlin.math.abs(wanted - year) <= 1
+                val laterSeason = hasCode && wanted != null && year != null && wanted > year
+                if (wanted != null && year != null && !yearAgrees && !laterSeason) continue
+                val eligible = if (film) yearAgrees || query.usesDuration else (hasCode || yearAgrees)
+                if (!eligible) continue
+                if (!altBudget.seen.add("${if (film) "m" else "t"}:${c.id}")) continue
+                altBudget.remaining--
+                val altReply = retrying { tmdb.alternativeTitles(key, film, c.id) }
+                if (altReply is MetaReply.Failed && altReply.code == 404) continue
+                trouble(MetaProvider.Tmdb, altReply, key)?.let { return SearchOutcome.Stopped(it) }
+                val aliases = (altReply as MetaReply.Ok).value
+                if (aliases.any { MetaMatch.matchesAlias(query.title, query.year, it, c.year, show = !film, hasCode = hasCode) }) {
+                    if (film && query.usesDuration) {
+                        when (val check = verifyFilmRuntime(key, query.durationSec, c, searchLang)) {
+                            is RuntimeVerdictCheck.Ok -> if (check.agrees) return SearchOutcome.Found(c)
+                            is RuntimeVerdictCheck.Stopped -> return SearchOutcome.Stopped(check.outcome)
+                        }
+                    } else {
+                        return SearchOutcome.Found(c)
+                    }
+                }
+            }
+        }
+        return outcome
     }
 
     private suspend fun tvmazeLookup(query: MetaQuery, lang: String): Outcome {
@@ -623,7 +780,7 @@ class OnlineMetadata(
         val reply = retrying { tvmaze.show(query.title) }
         trouble(MetaProvider.TvMaze, reply)?.let { return it }
         val show = (reply as MetaReply.Ok).value ?: return Outcome.Nothing
-        if (!MetaMatch.accepts(query.title, query.year, show.names, show.year, show = true)) return Outcome.Nothing
+        if (!MetaMatch.accepts(query.title, query.year, show.names, show.year, show = true, hasCode = true, languages = query.languages)) return Outcome.Nothing
         tmdbBridge(query, show, lang)?.let { return Outcome.Found(it) }
         return Outcome.Found(
             MetaInfo(
@@ -665,7 +822,7 @@ class OnlineMetadata(
         val wantFilm = query.kind == MetaKind.Film
         val found = (reply as MetaReply.Ok).value
             .filter { (it.format == "MOVIE") == wantFilm }
-            .firstOrNull { MetaMatch.accepts(query.title, query.year, it.names, it.year, show = !wantFilm) }
+            .firstOrNull { MetaMatch.accepts(query.title, query.year, it.names, it.year, show = !wantFilm, hasCode = !wantFilm && query.kind == MetaKind.Show, languages = query.languages) }
             ?: return Outcome.Nothing
         return Outcome.Found(
             MetaInfo(
@@ -890,7 +1047,20 @@ class OnlineMetadata(
         val key = runtimeKey(item, name, info)
         runtimeVerdicts[key]?.let { return it.matched }
         val extras = providerExtras(info) ?: return null
-        val verdict = MetaConfidence.basis(name, info, item.durationSec, extras.runtimeMin)?.let { MatchedMeta(info, it) }
+        var verdict = MetaConfidence.basis(name, info, item.durationSec, extras.runtimeMin)?.let { MatchedMeta(info, it) }
+        // A soft language word stripped from a yearless film ("Johnny English 1080p.mkv" -> "Johnny" + [en])
+        // whose stripped title matched a film of a different length: retry "<title> <Language>" once (T1.16).
+        if (verdict == null && name.year == null && !name.isSeries && item.durationSec >= 60) {
+            val langs = com.tmplayer.data.MediaName.languages(item.nameForParsing)
+            val withLang = langs.firstOrNull()?.let { MetaMatch.withLanguageName(name.title, it) }
+            if (withLang != null) {
+                val retried = (lookup(MetaQuery(title = withLang, kind = MetaKind.Film, languages = langs, durationSec = item.durationSec)) as? MetaResult.Found)?.info
+                if (retried != null) {
+                    val retriedExtras = providerExtras(retried)
+                    verdict = MetaConfidence.basis(name.copy(title = withLang), retried, item.durationSec, retriedExtras?.runtimeMin)?.let { MatchedMeta(retried, it) }
+                }
+            }
+        }
         runtimeVerdicts[key] = RuntimeVerdict(verdict)
         return verdict
     }
@@ -1468,7 +1638,7 @@ class OnlineMetadata(
             id = null
             var answered = true
             for (name in names.filter { it.isNotBlank() }.distinct().take(TMDB_NAMES)) {
-                when (val outcome = tmdbSearch(key, MetaQuery(title = name, kind = MetaKind.Show), ENGLISH, film = false)) {
+                when (val outcome = tmdbSearch(key, MetaQuery(title = name, kind = MetaKind.Film), ENGLISH, film = false)) {
                     is SearchOutcome.Found -> {
                         id = outcome.candidate.id
                         break
@@ -1772,15 +1942,22 @@ class OnlineMetadata(
     /** IMDb ids whose Wikidata P154 fallback was already checked this run when TMDB had no logo. */
     private val wikidataLogoAsked = LruMap<String, Boolean>(MEMORY_ENTRIES)
 
+    /** Until when `/tmdb/fanart` is left alone (unconfigured server secret, throttle or transient failure). */
+    @Volatile
+    private var fanartPausedUntil = 0L
+
+    /** Short in-memory retry hold for titles whose logo lookup had no logo while fanart was unsettled. */
+    private val unsetLogoUntil = LruMap<String, Long>(MEMORY_ENTRIES)
+
     private fun logoKey(info: MetaInfo, lang: String): String =
         listOf("logo", info.provider.name, info.kind.name, info.id, lang).joinToString("|")
 
     /**
      * Where a title with no logo is kept on disk. Misses made before unfiltered retries, SVG-as-PNG,
-     * stacked logos, AniList bridging and Wikidata P154 sit under older keys and are ignored; hits
-     * keep [logoKey], so they stay valid.
+     * stacked logos, AniList bridging, Wikidata P154 and fanart.tv sit under older keys and are
+     * ignored; hits keep [logoKey], so they stay valid.
      */
-    private fun missKey(key: String): String = "logo3" + key.removePrefix("logo")
+    private fun missKey(key: String): String = "logo4" + key.removePrefix("logo")
 
     /** Whether [warmLogos] has run, so it reads the disk once a run. */
     private var logosWarm = false
@@ -1796,7 +1973,7 @@ class OnlineMetadata(
         logosWarm = true
         runCatching { cache.logos(MEMORY_ENTRIES) }.getOrNull()?.asReversed()?.forEach { (stored, answer) ->
             val key = when {
-                stored.startsWith("logo3|") -> if (answer.url == null) "logo" + stored.removePrefix("logo3") else return@forEach
+                stored.startsWith("logo4|") -> if (answer.url == null) "logo" + stored.removePrefix("logo4") else return@forEach
                 answer.url == null -> return@forEach
                 else -> stored
             }
@@ -1811,8 +1988,11 @@ class OnlineMetadata(
     fun peekLogo(info: MetaInfo): LogoAnswer? {
         if (!store.now.enabled) return LogoAnswer(null)
         val lang = tmdbLanguage()
-        if (info.provider == MetaProvider.TvMaze && extrasMemory[extrasKey(info, lang, region())]?.imdbId == null) {
-            return LogoAnswer(null)
+        if (info.provider == MetaProvider.TvMaze) {
+            val ext = extrasMemory[extrasKey(info, lang, region())]
+            if (ext?.imdbId == null && (ext?.tvdbId == null || !fanart.configured)) {
+                return LogoAnswer(null)
+            }
         }
         return logoMemory[logoKey(info, lang)]
     }
@@ -1820,8 +2000,9 @@ class OnlineMetadata(
     /**
      * The address of [info]'s title logo, the film's or show's name drawn as a picture with a
      * clear ground: TMDB's `logos` (bridging AniList matches to TMDB through cached `tmdbAnime`
-     * or [IdMapApi]), falling back to Wikidata's P154 logo when TMDB has none and the title's
-     * IMDb id is known. One answer per title, kept in [MetadataCache.logo].
+     * or [IdMapApi]), then fanart.tv (`hdmovielogo` / `hdtvlogo` behind TMPlayer's web proxy),
+     * falling back to Wikidata's P154 logo when neither has one and the title's IMDb id is known.
+     * One answer per title, kept in [MetadataCache.logo].
      */
     suspend fun logo(info: MetaInfo): String? {
         if (!store.now.enabled) return null
@@ -1837,12 +2018,21 @@ class OnlineMetadata(
                 logoMemory[key] = stored
                 return null
             }
+            unsetLogoUntil[key]?.let { until ->
+                if (now() < until) return null
+            }
         }
         return lockFor(key).withLock {
             logoMemory[key]?.let { return@withLock it.url }
+            if (storedExtras(info)?.wikidataLogo == null) {
+                unsetLogoUntil[key]?.let { until ->
+                    if (now() < until) return@withLock null
+                }
+            }
             val ui = lang.substringBefore('-').lowercase()
             val film = info.kind == MetaKind.Film
             var tmdbUrl: String? = null
+            var resolvedTmdbId: String? = if (info.provider == MetaProvider.Tmdb) info.id else null
             var tmdbSettled = info.provider == MetaProvider.TvMaze
             if (info.provider == MetaProvider.Tmdb || info.provider == MetaProvider.AniList) {
                 val s = store.now
@@ -1853,7 +2043,8 @@ class OnlineMetadata(
                     } else {
                         animeTmdbLogoId(info, apiKey)
                     }
-                    if (!idSettled) return@withLock wikidataLogoFor(info)
+                    resolvedTmdbId = tmdbId
+                    if (!idSettled) return@withLock fanartLogoFor(info, resolvedTmdbId, ui).first ?: wikidataLogoFor(info)
                     if (tmdbId == null) {
                         tmdbSettled = true
                     } else {
@@ -1878,19 +2069,87 @@ class OnlineMetadata(
                                 tmdbSettled = true
                             }
                             Outcome.Nothing -> tmdbSettled = true
-                            else -> return@withLock wikidataLogoFor(info)
+                            else -> return@withLock fanartLogoFor(info, resolvedTmdbId, ui).first ?: wikidataLogoFor(info)
                         }
                     }
+                } else if (info.provider == MetaProvider.AniList && fanart.configured && now() >= fanartPausedUntil) {
+                    // Keyless builds (F-Droid with no user TMDB key) can still bridge AniList -> TMDB via IdMapApi for fanart.tv.
+                    resolvedTmdbId = keylessAnimeTmdbId(info)
                 }
             }
-            val resolved = tmdbUrl ?: wikidataLogoFor(info)
+            var fanartSettled = true
+            val resolved = if (tmdbUrl != null) {
+                tmdbUrl
+            } else {
+                val (fanartUrl, faSettled) = fanartLogoFor(info, resolvedTmdbId, ui)
+                fanartSettled = faSettled
+                fanartUrl ?: wikidataLogoFor(info)
+            }
             if (resolved == null && !tmdbSettled) return@withLock null
+            if (resolved == null && !fanartSettled) {
+                unsetLogoUntil[key] = now() + FANART_FAIL_PAUSE_MS
+                return@withLock null
+            }
+            unsetLogoUntil.remove(key)
             val answer = LogoAnswer(resolved)
             if (resolved != null || info.provider != MetaProvider.TvMaze) {
                 cache.putLogo(if (answer.url == null) missKey(key) else key, answer)
             }
             logoMemory[key] = answer
             answer.url
+        }
+    }
+
+    private suspend fun keylessAnimeTmdbId(info: MetaInfo): String? {
+        val film = info.kind == MetaKind.Film
+        val idKey = if (film) "anime|tmdbfilm|${info.id}" else "anime|tmdbid|${info.id}"
+        val cached = AnimeStored.readId(cache.season(idKey))
+        if (cached !== AnimeStored.MISSING) return cached
+        idMaps[info.id]?.tmdb?.let { return it }
+        if (now() < idMapPausedUntil) return null
+        return when (val reply = idMap.forAniList(info.id)) {
+            is MetaReply.Ok -> {
+                idMaps[info.id] = reply.value
+                reply.value.tmdb
+            }
+            is MetaReply.Throttled -> {
+                idMapPausedUntil = now() + reply.retryAfterMs
+                null
+            }
+            else -> null
+        }
+    }
+
+    /**
+     * Asks `/tmdb/fanart` for a clearlogo. The boolean is `settled`: true only when no fanart route
+     * is configured on this client (`metaProxy` blank), no id exists to query, or the server
+     * definitively answered with `configured = true`; false when unconfigured on the server,
+     * paused, throttled or failed, so `LogoAnswer(null)` is not persisted to disk.
+     */
+    private suspend fun fanartLogoFor(info: MetaInfo, tmdbId: String?, ui: String): Pair<String?, Boolean> {
+        if (!fanart.configured) return null to true
+        if (now() < fanartPausedUntil) return null to false
+        val film = info.kind == MetaKind.Film
+        val tvdbId = if (film) null else storedExtras(info)?.tvdbId
+        if (film && tmdbId == null) return null to true
+        if (!film && tmdbId == null && tvdbId == null) return null to true
+        return when (val reply = fanart.logo(film, tmdbId, tvdbId, ui)) {
+            is MetaReply.Ok -> {
+                if (!reply.value.configured) {
+                    fanartPausedUntil = now() + FANART_UNCONFIGURED_MS
+                    null to false
+                } else {
+                    reply.value.url to true
+                }
+            }
+            is MetaReply.Throttled -> {
+                fanartPausedUntil = now() + reply.retryAfterMs
+                null to false
+            }
+            MetaReply.Refused, is MetaReply.Failed -> {
+                fanartPausedUntil = now() + FANART_FAIL_PAUSE_MS
+                null to false
+            }
         }
     }
 
@@ -1914,7 +2173,7 @@ class OnlineMetadata(
         var found: String? = null
         val names = (listOf(info.title) + info.aliases).filter { it.isNotBlank() }.distinct().take(TMDB_NAMES)
         for (name in names) {
-            when (val outcome = tmdbSearch(apiKey, MetaQuery(title = name, year = if (film) info.year else null, kind = info.kind), ENGLISH, film = film)) {
+            when (val outcome = tmdbSearch(apiKey, MetaQuery(title = name, year = if (film) info.year else null, kind = MetaKind.Film), ENGLISH, film = film)) {
                 is SearchOutcome.Found -> {
                     found = outcome.candidate.id
                     break
@@ -1983,6 +2242,8 @@ class OnlineMetadata(
         logoMemory.clear()
         unfilteredAsked.clear()
         wikidataLogoAsked.clear()
+        fanartPausedUntil = 0L
+        unsetLogoUntil.clear()
         runtimeVerdicts.clear()
     }
 
@@ -2036,7 +2297,13 @@ class OnlineMetadata(
             "img1.ak.crunchyroll.com",
             "commons.wikimedia.org",
             "upload.wikimedia.org",
+            FanartApi.ASSETS_HOST,
         )
+
+        /** At most two TMDB `alternative_titles` calls on a primary-title miss (T1.14). */
+        private const val MAX_ALT_CALLS = 2
+        private const val FANART_UNCONFIGURED_MS = 15L * 60_000L
+        private const val FANART_FAIL_PAUSE_MS = 60_000L
 
         /** An episode number past this that a TMDB show lacks is tried as an anime numbered straight through. */
         private const val ABSOLUTE_FROM = 24

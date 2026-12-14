@@ -18,17 +18,19 @@ class MetaExtrasTest {
 
     private class FakeHttp : HttpTransport {
         val requests = mutableListOf<HttpRequest>()
-        val rules = mutableListOf<Pair<String, String>>()
+        val rules = mutableListOf<Triple<String, Map<String, String>, String>>()
 
-        fun on(part: String, body: () -> String) {
-            rules += part to body()
+        fun on(part: String, headers: Map<String, String> = emptyMap(), body: () -> String) {
+            rules += Triple(part, headers, body())
         }
+
+        fun count(part: String): Int = requests.count { part in it.url || it.body?.contains(part) == true }
 
         override suspend fun send(request: HttpRequest): HttpResponse {
             requests += request
-            val body = rules.firstOrNull { (part, _) -> part in request.url || request.body?.contains(part) == true }?.second
+            val rule = rules.firstOrNull { (part, _, _) -> part in request.url || request.body?.contains(part) == true }
                 ?: return HttpResponse(404, body = "{}".toByteArray())
-            return HttpResponse(200, body = body.toByteArray())
+            return HttpResponse(200, headers = rule.second, body = rule.third.toByteArray())
         }
     }
 
@@ -528,5 +530,76 @@ class MetaExtrasTest {
         // Logo lookup hits TMDB (none), then uses the piggybacked Wikidata P154 logo with 0 extra Wikidata calls.
         assertEquals("https://commons.wikimedia.org/wiki/Special:FilePath/The_Matrix_logo.svg?width=500", online.logo(matrix))
         assertEquals(1, http.requests.count { "query.wikidata.org" in it.url })
+    }
+
+    @Test
+    fun fanartProxyResolvesClearlogosBehindWebRouteWorksKeylessAndDegradesWhenUnconfigured() = runBlocking {
+        assertTrue("assets.fanart.tv" in OnlineMetadata.IMAGE_HOSTS)
+        val proxyHttp = FakeHttp().apply {
+            on("movie/603/images") { """{"logos":[]}""" }
+            on("web.tmplayer.org/tmdb/fanart?k=film&id=603&lang=en", headers = mapOf(TmdbRoute.ROUTE_HEADER to "1")) {
+                """{"url":"https://assets.fanart.tv/fanart/movies/603/hdmovielogo/matrix-hd.png","configured":true}"""
+            }
+            on("assets.fanart.tv/fanart/movies/603/hdmovielogo/matrix-hd.png") { "png-data" }
+        }
+        val online = OnlineMetadata(
+            buildKey = "build-key",
+            store = MetadataStore(File(dir, "fa1.properties")).also { s -> s.update { it.copy(enabled = true) } },
+            cache = MetadataCache(File(dir, "cache-fa1"), now = { clock }),
+            appVersion = "test",
+            http = proxyHttp,
+            now = { clock },
+            sleep = { clock += it },
+            language = { "en" },
+            metaProxy = TmdbApi.ROUTE,
+        )
+        val filmInfo = MetaInfo(MetaProvider.Tmdb, "603", MetaKind.Film, "Matrix Sample", 1999)
+        val logoUrl = online.logo(filmInfo)
+        assertEquals("https://assets.fanart.tv/fanart/movies/603/hdmovielogo/matrix-hd.png", logoUrl)
+        assertEquals("png-data", online.image(logoUrl!!)?.readText())
+
+        // Keyless F-Droid build (buildKey = "") resolves AniList show clearlogos via IdMapApi + /tmdb/fanart.
+        val fdroidHttp = FakeHttp().apply {
+            on("arm.haglund.dev/api/v2/ids?source=anilist&id=154587") { """{"themoviedb":209867}""" }
+            on("web.tmplayer.org/tmdb/fanart?k=show&id=209867&lang=en", headers = mapOf(TmdbRoute.ROUTE_HEADER to "1")) {
+                """{"url":"https://assets.fanart.tv/fanart/tv/424536/hdtvlogo/frieren-hd.png","configured":true}"""
+            }
+        }
+        val fdroid = OnlineMetadata(
+            buildKey = "",
+            store = MetadataStore(File(dir, "fa-fdroid.properties")).also { s -> s.update { it.copy(enabled = true) } },
+            cache = MetadataCache(File(dir, "cache-fdroid"), now = { clock }),
+            appVersion = "test",
+            http = fdroidHttp,
+            now = { clock },
+            sleep = { clock += it },
+            language = { "en" },
+            metaProxy = TmdbApi.ROUTE,
+        )
+        val aniInfo = MetaInfo(MetaProvider.AniList, "154587", MetaKind.Show, "Sample Anime", 2023)
+        assertEquals("https://assets.fanart.tv/fanart/tv/424536/hdtvlogo/frieren-hd.png", fdroid.logo(aniInfo))
+
+        // Unconfigured FANART_API_KEY on server pauses fanart asks and degrades cleanly to null without crashing.
+        val unconfHttp = FakeHttp().apply {
+            on("movie/99/images") { """{"logos":[]}""" }
+            on("movie/100/images") { """{"logos":[]}""" }
+            on("web.tmplayer.org/tmdb/fanart", headers = mapOf(TmdbRoute.ROUTE_HEADER to "1")) {
+                """{"url":null,"configured":false}"""
+            }
+        }
+        val unconf = OnlineMetadata(
+            buildKey = "build-key",
+            store = MetadataStore(File(dir, "fa-unconf.properties")).also { s -> s.update { it.copy(enabled = true) } },
+            cache = MetadataCache(File(dir, "cache-unconf"), now = { clock }),
+            appVersion = "test",
+            http = unconfHttp,
+            now = { clock },
+            sleep = { clock += it },
+            language = { "en" },
+            metaProxy = TmdbApi.ROUTE,
+        )
+        assertNull(unconf.logo(MetaInfo(MetaProvider.Tmdb, "99", MetaKind.Film, "No Logo One", 2024)))
+        assertNull(unconf.logo(MetaInfo(MetaProvider.Tmdb, "100", MetaKind.Film, "No Logo Two", 2024)))
+        assertEquals("second title skips /tmdb/fanart while paused", 1, unconfHttp.count("web.tmplayer.org/tmdb/fanart"))
     }
 }

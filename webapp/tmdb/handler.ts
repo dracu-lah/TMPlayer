@@ -77,12 +77,13 @@
 // that leaves for TMDB: no chat, file or account.
 import { GROUP_ID, applySplit, buildSplit, chooseGroup, episodeGroups, extras, logo, splitEpisode, type Extras, type SeasonStop } from './extras.ts'
 import { mergeChoices } from './choices.ts'
-import { best, accepts, normalise, MATCHER_VERSION, parseHints, trusted, type Ask, type Candidate } from './match.ts'
+import { best, accepts, matchesAlias, normalise, sameLanguageTitle, undottedAcronym, withLanguageName, MATCHER_VERSION, parseHints, trusted, type Ask, type Candidate } from './match.ts'
 import * as guide from '../shared/animeGuide.ts'
 import * as src from './anime-sources.ts'
 import * as skipSrc from './skiptimes.ts'
 import { createOmdb, type OmdbKv } from './omdb.ts'
 import { createMetaProxy } from './metaproxy.ts'
+import { createFanart, FANART_ASSETS_HOST, FANART_TTL, FANART_UNCONFIGURED_TTL, fanartAddress, fanartLogoPath } from './fanart.ts'
 import { BASE as ANILIST, DEFAULT_WAIT_MS as ANILIST_WAIT, EXTRAS_QUERY, SEARCH_QUERY, candidates as aniCandidates, extrasOf as aniExtras, imageAddress } from './anilist.ts'
 
 export interface Env {
@@ -92,6 +93,8 @@ export interface Env {
     OMDB_API_KEY?: string
     /** KV namespace shared by every data centre. Optional: the edge cache works alone without it. */
     OMDB_CACHE?: OmdbKv
+    /** fanart.tv v3 project key, kept server side (fanart.ts). Absent: degrades to null logo / short negative skip. */
+    FANART_API_KEY?: string
 }
 
 /** What the handler needs from the platform, so a test can stand in for all of it. */
@@ -139,7 +142,7 @@ const COMMONS_PREFIXES = [
 const COMMONS_EXT = /\.(svg|png|webp)$/i
 
 /** Allowed upstream picture hosts (OnlineMetadata.IMAGE_HOSTS subset served by the worker). */
-export const IMAGE_HOSTS = new Set(['image.tmdb.org', 's4.anilist.co', 'commons.wikimedia.org', 'upload.wikimedia.org'])
+export const IMAGE_HOSTS = new Set(['image.tmdb.org', 's4.anilist.co', 'commons.wikimedia.org', 'upload.wikimedia.org', FANART_ASSETS_HOST])
 
 function encodeCommonsFile(file: string): string {
     return encodeURIComponent(file).replace(/[!'()*]/g, (c) => `%${c.charCodeAt(0).toString(16).toUpperCase()}`)
@@ -198,14 +201,14 @@ export const ROUTE_HEADER = 'X-TMPlayer-Route'
 const RAW_PATHS: readonly RegExp[] = [
     /^search\/(movie|tv)$/,
     /^(movie|tv)\/\d{1,9}$/,
-    /^(movie|tv)\/\d{1,9}\/(images|videos|external_ids|watch\/providers)$/,
+    /^(movie|tv)\/\d{1,9}\/(images|videos|external_ids|watch\/providers|alternative_titles)$/,
     /^tv\/\d{1,9}\/season\/\d{1,4}$/,
     /^tv\/\d{1,9}\/season\/\d{1,4}\/episode\/\d{1,5}$/,
     /^find\/(tt\d{5,10}|\d{1,10})$/,
     /^tv\/episode_group\/[A-Za-z0-9]{1,64}$/,
 ]
 const LANGUAGES = /^([a-z]{2,3}|null)(,([a-z]{2,3}|null)){0,7}$/
-const APPENDS = new Set(['images', 'credits', 'aggregate_credits', 'videos', 'release_dates', 'content_ratings', 'recommendations', 'similar', 'external_ids', 'episode_groups'])
+const APPENDS = new Set(['images', 'credits', 'aggregate_credits', 'videos', 'release_dates', 'content_ratings', 'recommendations', 'similar', 'external_ids', 'episode_groups', 'alternative_titles'])
 /** The parameters the apps send, each with what its value may be; any other is left out. */
 const RAW_PARAMS: Record<string, (v: string) => boolean> = {
     query: (v) => v.trim().length > 0 && v.length <= 200,
@@ -308,6 +311,8 @@ export function createHandler(deps: Deps) {
     let pausedUntil = 0
     let refusedAt = 0
     const omdb = createOmdb({ fetch: deps.fetch, cache: deps.cache, now, later: deps.later })
+    const fanartLimit = new RouteLimit(META_LIMIT.capacity, META_LIMIT.perSecond)
+    const fanart = createFanart({ fetch: deps.fetch, cache: deps.cache, now, sleep, later: deps.later, mark: ROUTE_HEADER })
     const metaLimit = new RouteLimit(META_LIMIT.capacity, META_LIMIT.perSecond)
     const meta = createMetaProxy({
         fetch: deps.fetch,
@@ -448,8 +453,22 @@ export function createHandler(deps: Deps) {
         return show !== null ? { film: false, id: show } : null
     }
 
+    type AltBudget = { remaining: number; seen: Set<string> }
+    const MAX_ALT_CALLS = 2
+
+    function readAltTitles(json: any): string[] {
+        const raw = [...(Array.isArray(json?.titles) ? json.titles : []), ...(Array.isArray(json?.results) ? json.results : [])]
+        const out: string[] = []
+        for (const item of raw) {
+            if (out.length >= 100) break
+            const t = typeof item?.title === 'string' ? item.title.trim().slice(0, 200) : ''
+            if (t && !out.includes(t)) out.push(t)
+        }
+        return out
+    }
+
     /** OnlineMetadata.tmdbLookup, in English. */
-    async function lookup(key: string | null, ask: Ask): Promise<Outcome> {
+    async function lookup(key: string | null, ask: Ask, altBudget: AltBudget = { remaining: MAX_ALT_CALLS, seen: new Set() }, allowLanguageExpand = true): Promise<Outcome> {
         const noKey: Outcome = { kind: 'blocked', reason: 'no key', waitS: 300 }
         const byImdb = key && ask.tmdbId === null && ask.imdbId ? await linked(key, ask.imdbId) : null
         if (byImdb && key) {
@@ -474,14 +493,18 @@ export function createHandler(deps: Deps) {
         // first and TMDB after it, a film TMDB first. The web has no TVmaze to ask third.
         if (ask.anime) {
             let blocked: Outcome | null = null
-            for (const step of ask.kind === 'film' ? [tmdbSearch, aniLookup] : [aniLookup, tmdbSearch]) {
+            const steps: ((k: string | null, a: Ask) => Promise<Outcome>)[] =
+                ask.kind === 'film'
+                    ? [(k, a) => tmdbSearch(k, a, altBudget, allowLanguageExpand), aniLookup]
+                    : [aniLookup, (k, a) => tmdbSearch(k, a, altBudget, allowLanguageExpand)]
+            for (const step of steps) {
                 const outcome = await step(key, ask)
                 if (outcome.kind === 'found') return outcome
                 if (outcome.kind === 'blocked') blocked = outcome
             }
             return blocked ?? { kind: 'none' }
         }
-        return tmdbSearch(key, ask)
+        return tmdbSearch(key, ask, altBudget, allowLanguageExpand)
     }
 
     /** OnlineMetadata.anilistLookup: AniList's titles of the kind asked, the first the name accepts. */
@@ -494,34 +517,108 @@ export function createHandler(deps: Deps) {
         const film = ask.kind === 'film'
         const found = aniCandidates((reply as { json: unknown }).json)
             .filter((c) => (c.format === 'MOVIE') === film)
-            .find((c) => accepts(ask.title, ask.year, c.names, c.year, !film))
+            .find((c) => accepts(ask.title, ask.year, c.names, c.year, !film, !film && ask.series, false, ask.languages))
         return found ? { kind: 'found', found: { film, candidate: found, source: 'anilist' } } : { kind: 'none' }
     }
 
     /** The TMDB half of OnlineMetadata.tmdbLookup: the name searched, and the pause and refusal that stop asking. */
-    async function tmdbSearch(key: string | null, ask: Ask): Promise<Outcome> {
+    async function tmdbSearch(
+        key: string | null,
+        ask: Ask,
+        altBudget: AltBudget = { remaining: MAX_ALT_CALLS, seen: new Set() },
+        allowLanguageExpand = true,
+    ): Promise<Outcome> {
         if (!key) return { kind: 'blocked', reason: 'no key', waitS: 300 }
         if (now() < pausedUntil) return { kind: 'blocked', reason: 'throttled', waitS: (pausedUntil - now()) / 1000 }
         if (refusedAt && now() - refusedAt < REFUSED_RETRY) return { kind: 'blocked', reason: 'refused', waitS: (REFUSED_RETRY - (now() - refusedAt)) / 1000 }
-        // A name with no episode code is asked as a film first and, once no film matches, as a
-        // show (a season posted whole as "Scam 1992 Complete"); trusted() still has to back it.
-        for (const film of ask.kind === 'film' ? [true, false] : [false]) {
-            const search = async (year: number | null) => {
-                const params = `query=${encodeURIComponent(ask.title)}&include_adult=false&language=en-US` + (year !== null ? `&${film ? 'year' : 'first_air_date_year'}=${year}` : '')
+        const kinds = ask.kind === 'film' ? [true, false] : [false]
+        const searchKind = async (queryAsk: Ask, film: boolean, expandLang: boolean): Promise<Outcome> => {
+            const runtimeBacked = film && usesDuration(queryAsk)
+            const pickFrom = (candidates: Candidate[]) => best(queryAsk, candidates, !film, false) ?? (runtimeBacked ? best(queryAsk, candidates, false, true) : null)
+            const searchTitle = async (title: string, year: number | null) => {
+                const params = `query=${encodeURIComponent(title)}&include_adult=false&language=en-US` + (year !== null ? `&${film ? 'year' : 'first_air_date_year'}=${year}` : '')
                 return retrying(key, `search/${film ? 'movie' : 'tv'}`, params)
             }
             const list = (reply: Reply): Candidate[] => ((reply as { json: any }).json.results ?? []).map((o: any) => candidate(film, o))
-            const first = await search(ask.year)
+            const first = await searchTitle(queryAsk.title, queryAsk.year)
             if (first.kind !== 'ok') return stopped(first)
-            let pick = best(ask, list(first), !film)
+            const firstList = list(first)
+            let pick = pickFrom(firstList)
+
+            // Language-named shows ("Bigg Boss" + [ta] -> "Bigg Boss Tamil", T1.16).
+            if (
+                expandLang &&
+                !film &&
+                queryAsk.series &&
+                queryAsk.languages.length > 0 &&
+                pick &&
+                pick.originalLanguage &&
+                !queryAsk.languages.includes(pick.originalLanguage.toLowerCase()) &&
+                !pick.names.some((n) => sameLanguageTitle(queryAsk.title, queryAsk.languages, n, false))
+            ) {
+                const langTitle = withLanguageName(queryAsk.title, queryAsk.languages[0])
+                if (langTitle) {
+                    const extra = await searchTitle(langTitle, queryAsk.year)
+                    if (extra.kind !== 'ok') return stopped(extra)
+                    const seenIds = new Set(firstList.map((c) => c.id))
+                    const merged = [...firstList, ...list(extra).filter((c) => !seenIds.has(c.id))]
+                    pick = pickFrom(merged)
+                }
+            }
+
             // A year one off (a festival date, a late release) is filtered out by TMDB's own year,
             // so ask once more without it and let the match allow the difference.
-            if (!pick && ask.year !== null) {
-                const again = await search(null)
+            let secondList: Candidate[] = []
+            if (!pick && queryAsk.year !== null) {
+                const again = await searchTitle(queryAsk.title, null)
                 if (again.kind !== 'ok') return stopped(again)
-                pick = best(ask, list(again), !film)
+                secondList = list(again)
+                pick = pickFrom(secondList)
             }
-            if (pick) return { kind: 'found', found: { film, candidate: pick } }
+
+            // Page 1 had results, none accepted on primary names: top-2 alternative_titles check (T1.14).
+            if (!pick && altBudget.remaining > 0) {
+                const hasCode = !film && queryAsk.series
+                const seenIds = new Set<string>()
+                const combined = [...firstList, ...secondList].filter((c) => (seenIds.has(c.id) ? false : (seenIds.add(c.id), true)))
+                for (const c of combined) {
+                    if (altBudget.remaining <= 0) break
+                    const yearAgrees = queryAsk.year !== null && c.year !== null && Math.abs(queryAsk.year - c.year) <= 1
+                    const laterSeason = hasCode && queryAsk.year !== null && c.year !== null && queryAsk.year > c.year
+                    if (queryAsk.year !== null && c.year !== null && !yearAgrees && !laterSeason) continue
+                    const eligible = film ? yearAgrees || runtimeBacked : hasCode || yearAgrees
+                    if (!eligible) continue
+                    const seenKey = `${film ? 'm' : 't'}:${c.id}`
+                    if (altBudget.seen.has(seenKey)) continue
+                    altBudget.seen.add(seenKey)
+                    altBudget.remaining--
+                    const altReply = await retrying(key, `${film ? 'movie' : 'tv'}/${c.id}/alternative_titles`, '')
+                    if (altReply.kind === 'missing') continue
+                    if (altReply.kind !== 'ok') return stopped(altReply)
+                    const aliases = readAltTitles(altReply.json)
+                    if (aliases.some((alias) => matchesAlias(queryAsk.title, queryAsk.year, alias, c.year, !film, hasCode))) {
+                        pick = c
+                        break
+                    }
+                }
+            }
+
+            return pick ? { kind: 'found', found: { film, candidate: pick } } : { kind: 'none' }
+        }
+
+        // A name with no episode code is asked as a film first and, once no film matches, as a
+        // show (a season posted whole as "Scam 1992 Complete"); trusted() still has to back it.
+        for (const film of kinds) {
+            const outcome = await searchKind(ask, film, allowLanguageExpand)
+            if (outcome.kind !== 'none') return outcome
+        }
+        // Dotted initialisms ("A.R.M", "S.W.A.T") that TMDB indexes closed ("ARM", "SWAT"), tried once on a miss (T1.3).
+        const undotted = undottedAcronym(ask.title)
+        if (undotted) {
+            for (const film of kinds) {
+                const outcome = await searchKind({ ...ask, title: undotted }, film, allowLanguageExpand)
+                if (outcome.kind !== 'none') return outcome
+            }
         }
         return { kind: 'none' }
     }
@@ -581,39 +678,86 @@ export function createHandler(deps: Deps) {
         }
         if (!ask.anime && now() < pausedUntil) return unavailable('throttled', (pausedUntil - now()) / 1000)
         if (!ask.anime && refusedAt && now() - refusedAt < REFUSED_RETRY) return unavailable('refused', (REFUSED_RETRY - (now() - refusedAt)) / 1000)
-        const outcome = await lookup(key, ask)
-        if (outcome.kind === 'blocked') return unavailable(outcome.reason, outcome.waitS)
-        if (!(outcome.kind === 'found' && outcome.found.source)) refusedAt = 0
-        let body: object = { match: false }
-        let ttl = MISS_TTL
-        if (outcome.kind === 'found') {
-            const { film, candidate: c, linked: byLink, source } = outcome.found
+
+        const verifyFound = async (
+            foundOutcome: Extract<Outcome, { kind: 'found' }>,
+            forAsk: Ask,
+        ): Promise<{ kind: 'ok'; ok: boolean; body?: object } | { kind: 'error'; response: Response }> => {
+            const { film, candidate: c, linked: byLink, source } = foundOutcome.found
             const kind = film ? 'film' : 'show'
-            let ok = Boolean(byLink) || trusted(ask, { kind, year: c.year, runtime: c.runtime })
-            if (!ok && (ask.year === null || c.year === null) && ask.durationMin && c.runtime === undefined) {
+            let ok = Boolean(byLink) || trusted(forAsk, { kind, year: c.year, runtime: c.runtime })
+            if (!ok && (forAsk.year === null || c.year === null) && forAsk.durationMin && c.runtime === undefined) {
                 if (!source && key) {
                     const detail = await retrying(key, `${film ? 'movie' : 'tv'}/${c.id}`, 'language=en-US')
                     if (detail.kind !== 'ok' && detail.kind !== 'missing') {
                         const out = stopped(detail)
-                        return unavailable(out.kind === 'blocked' ? out.reason : 'unavailable', out.kind === 'blocked' ? out.waitS : 30)
+                        return { kind: 'error', response: unavailable(out.kind === 'blocked' ? out.reason : 'unavailable', out.kind === 'blocked' ? out.waitS : 30) }
                     }
                     if (detail.kind === 'ok') {
                         const det = candidate(film, detail.json)
-                        ok = trusted(ask, { kind, year: c.year, runtime: det.runtime ?? null })
+                        ok = trusted(forAsk, { kind, year: c.year, runtime: det.runtime ?? null })
                     }
                 } else if (source === 'anilist') {
-                    if (now() < aniPausedUntil) return unavailable('throttled', (aniPausedUntil - now()) / 1000)
+                    if (now() < aniPausedUntil) return { kind: 'error', response: unavailable('throttled', (aniPausedUntil - now()) / 1000) }
                     const detail = await aniRetrying(EXTRAS_QUERY, { id: Number(c.id) })
-                    if (detail.kind === 'throttled') return unavailable('throttled', detail.waitMs / 1000)
-                    if (detail.kind === 'failed' || detail.kind === 'refused') return unavailable('unavailable')
+                    if (detail.kind === 'throttled') return { kind: 'error', response: unavailable('throttled', detail.waitMs / 1000) }
+                    if (detail.kind === 'failed' || detail.kind === 'refused') return { kind: 'error', response: unavailable('unavailable') }
                     if (detail.kind === 'ok') {
-                        ok = trusted(ask, { kind, year: c.year, runtime: aniExtras(detail.json)?.runtime ?? null })
+                        ok = trusted(forAsk, { kind, year: c.year, runtime: aniExtras(detail.json)?.runtime ?? null })
                     }
                 }
             }
-            if (ok) {
-                body = { match: true, id: c.id, kind, title: c.names.find((n) => n.trim()) ?? ask.title, year: c.year, poster: c.poster, backdrop: c.backdrop ?? null, overview: c.overview ?? '', ...(source ? { source } : {}) }
+            if (!ok) return { kind: 'ok', ok: false }
+            return {
+                kind: 'ok',
+                ok: true,
+                body: {
+                    match: true,
+                    id: c.id,
+                    kind,
+                    title: c.names.find((n) => n.trim()) ?? forAsk.title,
+                    year: c.year,
+                    poster: c.poster,
+                    backdrop: c.backdrop ?? null,
+                    overview: c.overview ?? '',
+                    ...(source ? { source } : {}),
+                },
+            }
+        }
+
+        const altBudget: AltBudget = { remaining: MAX_ALT_CALLS, seen: new Set() }
+        const outcome = await lookup(key, ask, altBudget, true)
+        if (outcome.kind === 'blocked') return unavailable(outcome.reason, outcome.waitS)
+        if (!(outcome.kind === 'found' && outcome.found.source)) refusedAt = 0
+        let body: object = { match: false }
+        let ttl = MISS_TTL
+        let matched = false
+        if (outcome.kind === 'found') {
+            const verified = await verifyFound(outcome, ask)
+            if (verified.kind === 'error') return verified.response
+            if (verified.ok && verified.body) {
+                body = verified.body
                 ttl = FOUND_TTL
+                matched = true
+            }
+        }
+        // Soft language word stripped from the end of a title ("Johnny English" -> "Johnny" + [en],
+        // "Bigg Boss Tamil" -> "Bigg Boss" + [ta]): retry "<title> <Language>" on miss or failed confidence (T1.16).
+        if (!matched && ask.tmdbId === null && !ask.imdbId && !ask.picked && ask.languages.length > 0) {
+            const withLang = withLanguageName(ask.title, ask.languages[0])
+            if (withLang) {
+                const retryAsk: Ask = { ...ask, title: withLang }
+                const retried = await lookup(key, retryAsk, altBudget, false)
+                if (retried.kind === 'blocked') return unavailable(retried.reason, retried.waitS)
+                if (!(retried.kind === 'found' && retried.found.source)) refusedAt = 0
+                if (retried.kind === 'found') {
+                    const verified = await verifyFound(retried, retryAsk)
+                    if (verified.kind === 'error') return verified.response
+                    if (verified.ok && verified.body) {
+                        body = verified.body
+                        ttl = FOUND_TTL
+                    }
+                }
             }
         }
         const response = json(body, 200, { 'Cache-Control': `public, max-age=3600, s-maxage=${ttl}`, 'X-Poster-Cache': 'miss' })
@@ -672,10 +816,35 @@ export function createHandler(deps: Deps) {
     }
 
     /** What the cache files an extras answer under. */
-    function extrasRequest(origin: string, q: { film: boolean; id: number; season: number | null; episode: number | null; region: string }): Request {
-        // v4: unfiltered multi-language, SVG-as-PNG and stacked logos (v3: season split, v2: title logo).
-        const p = new URLSearchParams({ v: '4', k: q.film ? 'film' : 'show', id: String(q.id), s: String(q.season ?? ''), e: String(q.episode ?? ''), r: q.region })
+    function extrasRequest(origin: string, q: { film: boolean; id: number; season: number | null; episode: number | null; region: string; fanart: boolean }): Request {
+        // v4: unfiltered multi-language, SVG-as-PNG and stacked logos (v3: season split, v2: title logo); f=1 once fanart.tv is configured.
+        const p = new URLSearchParams({ v: '4', k: q.film ? 'film' : 'show', id: String(q.id), s: String(q.season ?? ''), e: String(q.episode ?? ''), r: q.region, ...(q.fanart ? { f: '1' } : {}) })
         return new Request(`${origin}/tmdb/extras?${p}`)
+    }
+
+    /** Resolves a TMDB show id to its TheTVDB id via `tv/{id}/external_ids`, cached 30 days at the edge. */
+    async function resolveShowTvdb(origin: string, key: string | null, tmdbId: string): Promise<{ tvdbId: string | null; waitS?: number }> {
+        const cacheKey = new Request(`${origin}/tmdb/tvdb-map?${new URLSearchParams({ v: '1', id: tmdbId })}`)
+        const kept = await deps.cache?.match(cacheKey).catch(() => undefined)
+        if (kept) {
+            const stored = (await kept.json().catch(() => null)) as { tvdb?: string | null } | null
+            if (stored && 'tvdb' in stored) return { tvdbId: stored.tvdb ?? null }
+        }
+        if (!key) return { tvdbId: null }
+        if (now() < pausedUntil) return { tvdbId: null, waitS: Math.max(1, Math.ceil((pausedUntil - now()) / 1000)) }
+        if (refusedAt && now() - refusedAt < REFUSED_RETRY) return { tvdbId: null, waitS: Math.max(1, Math.ceil((REFUSED_RETRY - (now() - refusedAt)) / 1000)) }
+        const reply = await retrying(key, `tv/${encodeURIComponent(tmdbId)}/external_ids`, '')
+        if (reply.kind === 'missing') {
+            if (deps.cache) deps.later?.(deps.cache.put(cacheKey, json({ tvdb: null }, 200, { 'Cache-Control': `public, s-maxage=${FANART_TTL}` })).catch(() => {}))
+            return { tvdbId: null }
+        }
+        if (reply.kind !== 'ok') {
+            const out = stopped(reply)
+            return { tvdbId: null, waitS: out.kind === 'blocked' ? out.waitS : 30 }
+        }
+        const tvdbId = numericIdOf(reply.json?.tvdb_id)
+        if (deps.cache) deps.later?.(deps.cache.put(cacheKey, json({ tvdb: tvdbId }, 200, { 'Cache-Control': `public, s-maxage=${FANART_TTL}` })).catch(() => {}))
+        return { tvdbId }
     }
 
     function numericIdOf(v: unknown): string | null {
@@ -734,7 +903,7 @@ export function createHandler(deps: Deps) {
                     }
                     const results: unknown[] = Array.isArray(reply.json?.results) ? reply.json.results.slice(0, 40) : []
                     const list = results.filter((o) => o && typeof o === 'object').map((o) => candidate(film, o))
-                    const pick = best({ title: name, year: null, kind: film ? 'film' : 'show', tmdbId: null, series: !film, languages: [] }, list, !film)
+                    const pick = best({ title: name, year: null, kind: film ? 'film' : 'show', tmdbId: null, series: false, languages: [] }, list, !film)
                     if (pick) {
                         found = pick.id
                         break
@@ -752,7 +921,10 @@ export function createHandler(deps: Deps) {
      */
     async function aniDetails(url: URL, id: number, film: boolean, env: Env): Promise<Response> {
         const key = env.TMDB_API_KEY?.trim() || null
-        const cacheKey = new Request(`${url.origin}/tmdb/extras?${new URLSearchParams({ v: '3', a: '1', k: film ? 'film' : 'show', id: String(id), ...(key ? { t: '1' } : {}) })}`)
+        const fanartConfigured = Boolean(env.FANART_API_KEY?.trim())
+        const cacheKey = new Request(
+            `${url.origin}/tmdb/extras?${new URLSearchParams({ v: '3', a: '1', k: film ? 'film' : 'show', id: String(id), ...(key ? { t: '1' } : {}), ...(fanartConfigured ? { f: '1' } : {}) })}`,
+        )
         const kept = await deps.cache?.match(cacheKey).catch(() => undefined)
         if (kept) {
             const headers = new Headers(kept.headers)
@@ -765,6 +937,7 @@ export function createHandler(deps: Deps) {
         if (reply.kind === 'failed' || reply.kind === 'refused') return unavailable('unavailable')
         const found = reply.kind === 'ok' ? aniExtras(reply.json) : null
         let logoSettled = true
+        let bridgedId: string | null = null
         if (found && key) {
             const tmdbBlocked = now() < pausedUntil || (refusedAt !== 0 && now() - refusedAt < REFUSED_RETRY)
             if (tmdbBlocked) {
@@ -774,6 +947,7 @@ export function createHandler(deps: Deps) {
                 if (!bridged.complete) {
                     logoSettled = false
                 } else if (bridged.id && /^\d{1,9}$/.test(bridged.id)) {
+                    bridgedId = bridged.id
                     const imgReply = await retrying(key, `${film ? 'movie' : 'tv'}/${bridged.id}/images`, '')
                     if (imgReply.kind === 'ok') {
                         found.logo = logo(Array.isArray(imgReply.json?.logos) ? imgReply.json.logos : [])
@@ -784,8 +958,23 @@ export function createHandler(deps: Deps) {
                 }
             }
         }
+        if (found && !found.logo && fanartConfigured && bridgedId) {
+            const fa = await fanart.lookupLogo({
+                film,
+                tmdbId: bridgedId,
+                origin: url.origin,
+                env,
+                resolveTvdb: (tid) => resolveShowTvdb(url.origin, key, tid),
+            })
+            if (fa.kind === 'ok') {
+                if (fa.url) found.logo = fanartLogoPath(fa.url)
+            } else {
+                logoSettled = false
+            }
+        }
+        const maxAge = found && !found.logo && bridgedId && !fanartConfigured ? FANART_UNCONFIGURED_TTL : 3600
         const headers: Record<string, string> = logoSettled
-            ? { 'Cache-Control': `public, max-age=3600, s-maxage=${found ? FOUND_TTL : MISS_TTL}`, 'X-Poster-Cache': 'miss' }
+            ? { 'Cache-Control': `public, max-age=${maxAge}, s-maxage=${found ? FOUND_TTL : MISS_TTL}`, 'X-Poster-Cache': 'miss' }
             : { 'Cache-Control': 'no-store', 'X-Poster-Cache': 'miss' }
         const response = json(found ?? { found: false }, 200, headers)
         if (deps.cache && logoSettled) deps.later?.(deps.cache.put(cacheKey, response.clone()).catch(() => {}))
@@ -903,7 +1092,8 @@ export function createHandler(deps: Deps) {
         const key = env.TMDB_API_KEY?.trim()
         if (!key) return unavailable('no key', 300)
         const film = kind === 'film'
-        const cacheKey = extrasRequest(url.origin, { film, id, season: film ? null : season, episode: film ? null : episode, region })
+        const fanartConfigured = Boolean(env.FANART_API_KEY?.trim())
+        const cacheKey = extrasRequest(url.origin, { film, id, season: film ? null : season, episode: film ? null : episode, region, fanart: fanartConfigured })
         const kept = await deps.cache?.match(cacheKey).catch(() => undefined)
         if (kept) {
             const headers = new Headers(kept.headers)
@@ -921,8 +1111,28 @@ export function createHandler(deps: Deps) {
         }
         let body: { found: false } | Extras = { found: false }
         let ttl = MISS_TTL
+        let logoSettled = true
         if (reply.kind === 'ok') {
             let found = extras(reply.json, film, region)
+            if (!found.logo) {
+                const tvdbId = film ? null : numericIdOf(reply.json?.external_ids?.tvdb_id)
+                if (film || tvdbId) {
+                    if (fanartConfigured) {
+                        const fa = await fanart.lookupLogo({
+                            film,
+                            tmdbId: film ? String(id) : null,
+                            tvdbId,
+                            origin: url.origin,
+                            env,
+                        })
+                        if (fa.kind === 'ok') {
+                            if (fa.url) found.logo = fanartLogoPath(fa.url)
+                        } else {
+                            logoSettled = false
+                        }
+                    }
+                }
+            }
             body = found
             ttl = FOUND_TTL
             // A show TMDB lists as one season that an episode group splits (SeasonSplit): one more call, its answer kept a day.
@@ -956,7 +1166,11 @@ export function createHandler(deps: Deps) {
             return blocked(reply)
         }
         refusedAt = 0
-        const response = json(body, 200, { 'Cache-Control': `public, max-age=3600, s-maxage=${ttl}`, 'X-Poster-Cache': 'miss' })
+        if (!logoSettled) {
+            return json(body, 200, { 'Cache-Control': 'no-store', 'X-Poster-Cache': 'miss' })
+        }
+        const maxAge = 'logo' in body && !body.logo && !fanartConfigured ? FANART_UNCONFIGURED_TTL : 3600
+        const response = json(body, 200, { 'Cache-Control': `public, max-age=${maxAge}, s-maxage=${ttl}`, 'X-Poster-Cache': 'miss' })
         if (deps.cache) {
             const put = deps.cache.put(cacheKey, response.clone()).catch(() => {})
             deps.later?.(put)
@@ -1193,7 +1407,7 @@ export function createHandler(deps: Deps) {
                 }
                 const results: unknown[] = Array.isArray(reply.json?.results) ? reply.json.results.slice(0, 40) : []
                 const list = results.filter((o) => o && typeof o === 'object').map((o) => candidate(false, o))
-                const pick = best({ title: name, year: null, kind: 'show', tmdbId: null, series: true, languages: [] }, list, true)
+                const pick = best({ title: name, year: null, kind: 'show', tmdbId: null, series: false, languages: [] }, list, true)
                 if (pick) {
                     found = pick.id
                     break
@@ -1349,11 +1563,12 @@ export function createHandler(deps: Deps) {
     async function image(request: Request, url: URL): Promise<Response> {
         const [, , , size, ...rest] = url.pathname.split('/')
         const file = '/' + rest.join('/')
-        // "/al/<tail>" is an AniList picture; "/wm/<tail>" (at w500) is a Wikimedia Commons P154 logo.
+        // "/al/<tail>" is an AniList picture; "/wm/<tail>" (at w500) is a Wikimedia Commons P154 logo; "/fa/<tail>" (at w500) is a fanart.tv clearlogo.
         const aniAddress = rest[0] === 'al' ? imageAddress(rest.slice(1).join('/')) : null
         const wmAddress = rest[0] === 'wm' && size === 'w500' ? commonsAddress(rest.slice(1).join('/')) : null
-        const externalAddress = aniAddress ?? wmAddress
-        if (!SIZES.has(size) || (rest[0] === 'al' || rest[0] === 'wm' ? !externalAddress : !FILE.test(file))) {
+        const faAddress = rest[0] === 'fa' && size === 'w500' ? fanartAddress(rest.slice(1).join('/')) : null
+        const externalAddress = aniAddress ?? wmAddress ?? faAddress
+        if (!SIZES.has(size) || (rest[0] === 'al' || rest[0] === 'wm' || rest[0] === 'fa' ? !externalAddress : !FILE.test(file))) {
             return new Response('Not found', { status: 404 })
         }
         const wait = imageLimit.take(clientOf(request), now())
@@ -1481,6 +1696,15 @@ export function createHandler(deps: Deps) {
         if (url.pathname === '/tmdb/poster') return poster(request, url, env)
         if (url.pathname === '/tmdb/search') return search(url, env)
         if (url.pathname === '/tmdb/extras') return details(url, env)
+        if (url.pathname === '/tmdb/fanart') {
+            return fanart.route(
+                request,
+                url,
+                env,
+                (req) => fanartLimit.take(clientOf(req), now()),
+                (tid) => resolveShowTvdb(url.origin, env.TMDB_API_KEY?.trim() || null, tid),
+            )
+        }
         if (url.pathname === '/tmdb/season') return seasonAnswer(request, url, env)
         if (url.pathname === '/tmdb/anime') return anime(url, env)
         if (url.pathname === '/tmdb/skip') return skip(url)

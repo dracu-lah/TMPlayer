@@ -48,6 +48,7 @@ class OnlineMetadataTest {
         lang: String = "en",
         enabled: Boolean = true,
         cache: MetadataCache = MetadataCache(File(dir, "cache"), now = { clock }),
+        metaProxy: String = "",
     ): OnlineMetadata {
         val store = MetadataStore(File(dir, "metadata.properties"))
         store.update { it.copy(enabled = enabled) }
@@ -61,7 +62,7 @@ class OnlineMetadataTest {
             sleep = { clock += it },
             language = { lang },
             // The APIs' own answers here; MetaProxyTest covers the cache in front of them.
-            metaProxy = "",
+            metaProxy = metaProxy,
         )
     }
 
@@ -841,6 +842,144 @@ class OnlineMetadataTest {
         val info = (metadata().lookup(query("Scam 1992 (2020) Complete Hindi 720p WEB-DL.mkv")) as MetaResult.Found).info
         assertEquals(MetaKind.Show, info.kind)
         assertEquals("96648", info.id)
+    }
+
+    @Test
+    fun alternativeTitlesResolveTopTwoCandidatesOnPrimaryMissAndRejectWrongYears() = runBlocking {
+        http.on("search/tv") {
+            """{"results":[
+                {"id":67915,"name":"Guardian: The Lonely and Great God","original_name":"쓸쓸하고 찬란하神","first_air_date":"2016-12-02","original_language":"ko"},
+                {"id":2,"name":"Other Show","original_name":"Other Show","first_air_date":"2020-01-01","original_language":"en"}
+            ]}"""
+        }
+        http.on("tv/67915/alternative_titles") { """{"id":67915,"results":[{"iso_3166_1":"KR","title":"Goblin"}]}""" }
+        http.on("tv/67915/season/1/episode/1") { """{"name":"Episode 1","overview":"First."}""" }
+        val goblin = (metadata().lookup(query("Goblin.S01E01.720p.mkv")) as MetaResult.Found).info
+        assertEquals("67915", goblin.id)
+        assertEquals("Guardian: The Lonely and Great God", goblin.title)
+        assertEquals(1, http.count("alternative_titles"))
+
+        // An alias on a film of another year is skipped, and at most 2 alternative_titles calls run across 5 candidates.
+        http.requests.clear()
+        http.rules.clear()
+        http.on("search/movie") {
+            """{"results":[
+                {"id":10,"title":"Wrong Year","original_title":"Wrong Year","release_date":"2015-01-01"},
+                {"id":11,"title":"First Candidate","original_title":"First Candidate","release_date":"2024-01-01"},
+                {"id":12,"title":"Second Candidate","original_title":"Second Candidate","release_date":"2024-02-01"},
+                {"id":13,"title":"Third Candidate","original_title":"Third Candidate","release_date":"2024-03-01"}
+            ]}"""
+        }
+        http.on("movie/11/alternative_titles") { """{"id":11,"titles":[{"title":"Unrelated"}]}""" }
+        http.on("movie/12/alternative_titles") { """{"id":12,"titles":[{"title":"Unrelated Two"}]}""" }
+        http.on("movie/13/alternative_titles") { """{"id":13,"titles":[{"title":"Secret Alias"}]}""" }
+        http.on("search/tv") { """{"results":[]}""" }
+        val miss = metadata(cache = MetadataCache(File(dir, "alt-cap"), now = { clock })).lookup(query("Secret.Alias.2024.1080p.mkv"))
+        assertEquals(MetaResult.NoMatch, miss)
+        assertEquals("never more than 2 extra calls", 2, http.count("alternative_titles"))
+        assertEquals("wrong year candidate 10 never asked", 0, http.count("movie/10/alternative_titles"))
+    }
+
+    @Test
+    fun strippedLanguageWordRetriesWithLanguageAppendedOnMissOrFailedRuntimeConfidence() = runBlocking {
+        // Film whose title ends in "English", stripped by MediaName to "Johnny" + [en].
+        http.on("query=Johnny&") { """{"results":[]}""" }
+        http.on("query=Johnny+English") {
+            """{"results":[{"id":9486,"title":"Johnny English","original_title":"Johnny English","release_date":"2003-04-06","original_language":"en"}]}"""
+        }
+        val johnny = (metadata().lookup(query("Johnny.English.2003.1080p.BluRay.mkv")) as MetaResult.Found).info
+        assertEquals("9486", johnny.id)
+        assertEquals("Johnny English", johnny.title)
+
+        // Yearless film with container duration: "Johnny" (130 min) fails confidence for an 88 min file, retrying "Johnny English" (88 min).
+        http.requests.clear()
+        http.rules.clear()
+        http.on("query=Johnny&") {
+            """{"results":[{"id":500,"title":"Johnny","original_title":"Johnny","release_date":"2010-01-01","original_language":"en"}]}"""
+        }
+        http.on("movie/500") { """{"id":500,"title":"Johnny","runtime":130,"genres":[]}""" }
+        http.on("query=Johnny+English") {
+            """{"results":[{"id":9486,"title":"Johnny English","original_title":"Johnny English","release_date":"2003-04-06","original_language":"en"}]}"""
+        }
+        http.on("movie/9486") { """{"id":9486,"title":"Johnny English","runtime":88,"genres":[]}""" }
+        val online = metadata(cache = MetadataCache(File(dir, "lang-runtime"), now = { clock }))
+        val yearlessWithDur = query("Johnny.English.1080p.BluRay.mkv").copy(durationSec = 88 * 60)
+        val byQueryDur = (online.lookup(yearlessWithDur) as MetaResult.Found).info
+        assertEquals("9486", byQueryDur.id)
+
+        // Language-named show: bare search returns Hindi original, extra "<title> Tamil" search wins.
+        http.requests.clear()
+        http.rules.clear()
+        http.on("query=Bigg+Boss&") {
+            """{"results":[{"id":100,"name":"Bigg Boss","original_name":"Bigg Boss","first_air_date":"2006-11-03","original_language":"hi"}]}"""
+        }
+        http.on("query=Bigg+Boss+Tamil") {
+            """{"results":[{"id":200,"name":"Bigg Boss Tamil","original_name":"Bigg Boss Tamil","first_air_date":"2017-06-25","original_language":"ta"}]}"""
+        }
+        val bb = (metadata(cache = MetadataCache(File(dir, "bb-ta"), now = { clock })).lookup(query("Bigg.Boss.S08E01.Tamil.mkv").showOnly()) as MetaResult.Found).info
+        assertEquals("200", bb.id)
+        assertEquals("Bigg Boss Tamil", bb.title)
+    }
+
+    @Test
+    fun runtimeBackedYearlessFilmAcceptsSpellingVariantOnlyWhenRuntimeAgrees() = runBlocking {
+        http.on("search/movie") {
+            """{"results":[{"id":1122,"title":"Manjummel Boys","original_title":"Manjummel Boys","release_date":"2024-02-22","original_language":"ml"}]}"""
+        }
+        http.on("movie/1122") { """{"id":1122,"title":"Manjummel Boys","runtime":135}""" }
+        val online = metadata(cache = MetadataCache(File(dir, "spell-dur"), now = { clock }))
+        val base = query("Manjumel.Boys.Malayalam.1080p.WEB-DL.mkv")
+        assertEquals(MetaResult.NoMatch, online.lookup(base))
+        assertEquals(MetaResult.NoMatch, online.lookup(base.copy(durationSec = 70 * 60)))
+        val matched = online.lookup(base.copy(durationSec = 135 * 60))
+        assertEquals("1122", (matched as MetaResult.Found).info.id)
+    }
+
+    @Test
+    fun unconfiguredFanartDoesNotPersistNullLogoToDiskCache() = runBlocking {
+        var fanartConfigured = false
+        val routeHeaders = mapOf(TmdbRoute.ROUTE_HEADER to "1")
+        http.on("movie/10378/images") { """{"logos":[]}""" }
+        http.on("movie/10379/images") { """{"logos":[]}""" }
+        http.on("/tmdb/fanart", headers = routeHeaders) {
+            if (!fanartConfigured) {
+                """{"url":null,"configured":false}"""
+            } else {
+                """{"url":"https://assets.fanart.tv/fanart/movies/10378/hdmovielogo/bbb.png","configured":true}"""
+            }
+        }
+        val disk = MetadataCache(File(dir, "fanart-unconf"), now = { clock })
+        val online = metadata(cache = disk, metaProxy = "https://proxy.example/tmdb")
+        val film = MetaInfo(
+            provider = MetaProvider.Tmdb,
+            kind = MetaKind.Film,
+            id = "10378",
+            title = "Big Buck Bunny",
+            year = 2008,
+            overview = "",
+            posterUrl = null,
+            backdropUrl = null,
+        )
+
+        assertNull(online.logo(film))
+        assertNull("unconfigured fanart must not poison disk miss cache", disk.logo("logo4|Tmdb|Film|10378|en-US"))
+        assertNull("unconfigured fanart must not poison memory cache", online.peekLogo(film))
+
+        // Once FANART_API_KEY is configured on the server, a fresh restart sharing disk cache resolves immediately,
+        // and the live instance resolves after its 15-minute unconfigured pause passes.
+        fanartConfigured = true
+        val restarted = metadata(cache = disk, metaProxy = "https://proxy.example/tmdb")
+        assertEquals("https://assets.fanart.tv/fanart/movies/10378/hdmovielogo/bbb.png", restarted.logo(film))
+        clock += 16 * 60_000L
+        assertEquals("https://assets.fanart.tv/fanart/movies/10378/hdmovielogo/bbb.png", online.logo(film))
+
+        // Conversely, when fanart IS configured and definitively answers null, the miss is persisted to disk.
+        http.rules.clear()
+        http.on("movie/10379/images") { """{"logos":[]}""" }
+        http.on("/tmdb/fanart", headers = routeHeaders) { """{"url":null,"configured":true}""" }
+        val noLogoFilm = film.copy(id = "10379")
+        assertNull(online.logo(noLogoFilm))
+        assertEquals(LogoAnswer(null), disk.logo("logo4|Tmdb|Film|10379|en-US"))
     }
 
     private companion object {

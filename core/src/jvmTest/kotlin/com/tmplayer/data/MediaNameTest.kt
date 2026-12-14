@@ -694,4 +694,119 @@ class MediaNameTest {
         }
         assertEquals(2, MediaName.parse("Indias Got Latent Episode 9.mp4", "Indias.Got.Latent.S02E09").season)
     }
+
+    @Test
+    fun `dotted acronyms keep their dots and year while bare short or camera initials stay out of queries`() {
+        val armBare = parse("A.R.M.2024")
+        assertEquals("A.R.M", armBare.title)
+        assertEquals(2024, armBare.year)
+        assertEquals("A.R.M", com.tmplayer.online.MetaQuery.of("A.R.M.2024")?.title)
+
+        val armMkv = parse("A.R.M.2024.Malayalam.1080p.WEB-DL.mkv")
+        assertEquals("A.R.M", armMkv.title)
+        assertEquals(2024, armMkv.year)
+
+        val swat = parse("S.W.A.T.S01E01.1080p.WEB-DL.mkv")
+        assertEquals("S.W.A.T", swat.title)
+        assertEquals(1, swat.season)
+        assertEquals(1, swat.episode)
+        assertEquals("S.W.A.T", com.tmplayer.online.MetaQuery.of("S.W.A.T.S01E01.1080p.WEB-DL.mkv")?.title)
+
+        val mash = parse("M.A.S.H.1970.1080p.BluRay.mkv")
+        assertEquals("M.A.S.H", mash.title)
+        assertEquals(1970, mash.year)
+
+        assertNull(com.tmplayer.online.MetaQuery.of("A.B.mp4"))
+        assertNull(com.tmplayer.online.MetaQuery.of("I.M.G.mp4"))
+
+        // Dot-separated ordinary words ("Episode.I.A.Phantom") must not join "I" and "A" into an acronym.
+        val nonAcronym = parse("Space.Saga.Part.I.A.New.Dawn.1999.1080p.mkv")
+        assertEquals("Space Saga Part I A New Dawn", nonAcronym.title)
+        assertEquals(1999, nonAcronym.year)
+    }
+
+    @Test
+    fun `four digit episodes after Episode or Ep and daily show dates read without misparsing years`() {
+        val ep1045 = parse("One.Piece.Episode.1045.1080p.WEB-DL.mkv")
+        assertEquals("One Piece", ep1045.title)
+        assertEquals(1045, ep1045.episode)
+        assertNull(ep1045.year)
+
+        val ep1122 = parse("One Piece Ep. 1122 720p.mkv")
+        assertEquals("One Piece", ep1122.title)
+        assertEquals(1122, ep1122.episode)
+        assertNull(ep1122.year)
+
+        // "Episode 2026" is episode 2026 after the explicit word, never year 2026.
+        val ep2026 = parse("Daily Chronicle Episode 2026 720p.mkv")
+        assertEquals("Daily Chronicle", ep2026.title)
+        assertEquals(2026, ep2026.episode)
+        assertNull(ep2026.year)
+
+        // Without "Episode" or "Ep", 1050 stays part of the title and 2024 stays a release year.
+        val lecture = parse("Lecture 1050.mp4")
+        assertEquals("Lecture 1050", lecture.title)
+        assertNull(lecture.episode)
+        assertNull(lecture.year)
+
+        val datedFilm = parse("Harbour Archive 2024 1080p.mkv")
+        assertEquals("Harbour Archive", datedFilm.title)
+        assertNull(datedFilm.episode)
+        assertEquals(2024, datedFilm.year)
+
+        val epNo = parse("Harbour Notes Episode No. 9 720p.mkv")
+        assertEquals("Harbour Notes", epNo.title)
+        assertEquals(9, epNo.episode)
+
+        val dayAfterSeason = parse("Reality House S08 Day 50 720p.mkv")
+        assertEquals("Reality House", dayAfterSeason.title)
+        assertEquals(8, dayAfterSeason.season)
+        assertEquals(50, dayAfterSeason.episode)
+
+        val dmy = parse("Evening Report 12th June 2024 720p.mkv")
+        assertEquals("Evening Report", dmy.title)
+        assertEquals("2024-06-12", dmy.airDate)
+        assertEquals(2024, dmy.year)
+        assertNull(dmy.episode)
+
+        val mdy = parse("Evening Report June 12, 2024 720p.mkv")
+        assertEquals("Evening Report", mdy.title)
+        assertEquals("2024-06-12", mdy.airDate)
+
+        val shortDot = parse("Evening.Report.14.10.24.720p.mkv")
+        assertEquals("Evening Report", shortDot.title)
+        assertEquals("2024-10-14", shortDot.airDate)
+        assertEquals(2024, shortDot.year)
+
+        // Regression: EPISODE_RANGE must not swallow resolution tags ("1080p") or release years ("2024"),
+        // while still parsing genuine 4-digit episode ranges and preserving a year between season and episode.
+        val epWithRes = parse("Show Ep 01 - 1080p.mkv")
+        assertEquals("Show", epWithRes.title)
+        assertEquals(1, epWithRes.episode)
+        assertNull(epWithRes.lastEpisode)
+
+        val epWithYear = parse("Show Ep 01 - 2024.mkv")
+        assertEquals("Show", epWithYear.title)
+        assertEquals(1, epWithYear.episode)
+        assertNull(epWithYear.lastEpisode)
+        assertEquals(2024, epWithYear.year)
+
+        val fourDigitRange = parse("One Piece Ep 1045-1046.mkv")
+        assertEquals("One Piece", fourDigitRange.title)
+        assertEquals(1045, fourDigitRange.episode)
+        assertEquals(1046, fourDigitRange.lastEpisode)
+        assertNull(fourDigitRange.year)
+
+        val yearBetween = parse("Show S02 (2023) Episode 1045.mkv")
+        assertEquals("Show", yearBetween.title)
+        assertEquals(2, yearBetween.season)
+        assertEquals(1045, yearBetween.episode)
+        assertEquals(2023, yearBetween.year)
+
+        val yearBetween2024Ep = parse("Show S02 (2023) Episode 2024.mkv")
+        assertEquals("Show", yearBetween2024Ep.title)
+        assertEquals(2, yearBetween2024Ep.season)
+        assertEquals(2024, yearBetween2024Ep.episode)
+        assertEquals(2023, yearBetween2024Ep.year)
+    }
 }

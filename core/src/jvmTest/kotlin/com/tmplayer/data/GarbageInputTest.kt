@@ -44,6 +44,8 @@ import com.tmplayer.online.HttpResponse
 import com.tmplayer.online.HttpTransport
 import com.tmplayer.online.MetaExtras
 import com.tmplayer.online.MetaInfo
+import com.tmplayer.online.MetaMatch
+import com.tmplayer.online.FanartApi
 import com.tmplayer.online.MsoneApi
 import com.tmplayer.online.OmdbApi
 import com.tmplayer.online.RateLimiter
@@ -910,6 +912,28 @@ class GarbageInputTest {
                 MsoneApi.parseHealth(text, 0)
                 MsoneApi.parseHits(text)
                 MsoneApi.parseHits("{\"hits\":[{\"id\":$text,\"title\":$text,\"year\":$text,\"translator\":$text,\"downloadUrl\":$text}]}")
+            }
+            survive("MetaMatch and FanartApi", text) {
+                MetaMatch.foldInitials(text, allowShortPair = true)
+                MetaMatch.undottedAcronym(text)
+                MetaMatch.subtitleHeads(text)
+                MetaMatch.sameHead(text, "Bouma: $text", yearAgrees = true)
+                MetaMatch.sameSpelling(text, text)
+                MetaMatch.sorensenDice(text, "Manjummel $text")
+                MetaMatch.withLanguageName(text, text)
+                MetaMatch.matchesAlias(text, 2024, text, 2024, show = true)
+                FanartApi.validLogoUrl(text)
+                runCatching { JSONObject(text) }.getOrNull()?.let { obj ->
+                    TmdbApi.readAlternativeTitles(obj)
+                    FanartApi.readAnswer(obj)
+                }
+            }
+            survive("MediaName T1.3 and T1.10 shapes", text) {
+                MediaName.parse("A.R.M.$text")
+                MediaName.parse("$text Episode 1045.mkv")
+                MediaName.parse("$text 12th June 2024.mkv")
+                MediaName.parse("$text.14.10.24.mkv")
+                MediaName.parse("$text S02 Day 50.mkv")
             }
         }
         assertNoFailures()
