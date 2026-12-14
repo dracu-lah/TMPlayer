@@ -101,6 +101,13 @@ abstract class Context {
     open fun getString(id: Int): String = ""
     open fun getString(id: Int, vararg args: Any?): String = ""
 
+    open fun obtainStyledAttributes(
+        set: android.util.AttributeSet?,
+        attrs: IntArray,
+        defStyleAttr: Int = 0,
+        defStyleRes: Int = 0,
+    ): android.content.res.TypedArray = android.content.res.TypedArray()
+
     open fun getSystemService(name: String): Any? = when (name) {
         CLIPBOARD_SERVICE -> ClipboardManager.Shared
         CONNECTIVITY_SERVICE -> android.net.ConnectivityManager.Shared
@@ -260,6 +267,7 @@ open class Intent(var action: String? = null, var data: Uri? = null) {
     fun putExtra(name: String, value: Float): Intent = apply { extras[name] = value }
     fun putExtra(name: String, value: Array<String>?): Intent = apply { extras[name] = value }
     fun putExtra(name: String, value: Array<Uri>?): Intent = apply { extras[name] = value }
+    fun putExtra(name: String, value: Array<ComponentName>?): Intent = apply { extras[name] = value }
     fun putExtra(name: String, value: IntArray?): Intent = apply { extras[name] = value }
     fun putExtra(name: String, value: LongArray?): Intent = apply { extras[name] = value }
     fun putExtra(name: String, value: Uri?): Intent = apply { extras[name] = value }
@@ -319,6 +327,7 @@ open class Intent(var action: String? = null, var data: Uri? = null) {
         const val EXTRA_TITLE = "android.intent.extra.TITLE"
         const val EXTRA_MIME_TYPES = "android.intent.extra.MIME_TYPES"
         const val EXTRA_INTENT = "android.intent.extra.INTENT"
+        const val EXTRA_EXCLUDE_COMPONENTS = "android.intent.extra.EXCLUDE_COMPONENTS"
         const val EXTRA_LOCAL_ONLY = "android.intent.extra.LOCAL_ONLY"
         const val CATEGORY_DEFAULT = "android.intent.category.DEFAULT"
         const val CATEGORY_BROWSABLE = "android.intent.category.BROWSABLE"

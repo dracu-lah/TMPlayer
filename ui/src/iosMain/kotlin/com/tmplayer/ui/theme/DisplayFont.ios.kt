@@ -12,7 +12,7 @@ import platform.Foundation.dataWithContentsOfFile
 import platform.posix.memcpy
 
 @OptIn(ExperimentalForeignApi::class)
-private fun NSData.bytes(): ByteArray {
+private fun NSData.toByteArray(): ByteArray {
     val out = ByteArray(length.toInt())
     if (out.isNotEmpty()) out.usePinned { memcpy(it.addressOf(0), bytes, length) }
     return out
@@ -25,7 +25,7 @@ private object Display {
             val name = DisplayFonts.file(weight).removeSuffix(".ttf")
             NSBundle.mainBundle.pathForResource(name, "ttf", "assets/fonts")
                 ?.let { NSData.dataWithContentsOfFile(it) }
-                ?.let { Font("Manrope-${weight.weight}", it.bytes(), weight) }
+                ?.let { Font("Manrope-${weight.weight}", it.toByteArray(), weight) }
         }
         if (fonts.isEmpty()) FontFamily.Default else FontFamily(fonts)
     }

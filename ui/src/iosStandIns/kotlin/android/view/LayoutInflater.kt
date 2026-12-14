@@ -42,7 +42,7 @@ open class LayoutInflater(val context: Context) {
         if (root != null) {
             val params = root.generateLayoutParams(XmlAttributes(node))
             if (attachToRoot) root.addView(view, params) else view.layoutParams = params
-        } else if (view.layoutParams == null) {
+        } else if (!view.hasLayoutParams) {
             view.layoutParams = ViewGroup.LayoutParams(
                 ViewGroup.LayoutParams.size(node.attribute("layout_width")),
                 ViewGroup.LayoutParams.size(node.attribute("layout_height")),

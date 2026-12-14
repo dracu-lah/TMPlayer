@@ -30,6 +30,19 @@ object R {
         val exo_subtitles: Int get() = ResourceFiles.idOf("exo_subtitles")
         val exo_overlay: Int get() = ResourceFiles.idOf("exo_overlay")
     }
+
+    object styleable {
+        const val DefaultTimeBar_bar_height = 0
+        const val DefaultTimeBar_scrubber_enabled_size = 1
+        const val DefaultTimeBar_scrubber_dragged_size = 2
+        const val DefaultTimeBar_scrubber_disabled_size = 3
+        val DefaultTimeBar: IntArray = intArrayOf(
+            DefaultTimeBar_bar_height,
+            DefaultTimeBar_scrubber_enabled_size,
+            DefaultTimeBar_scrubber_dragged_size,
+            DefaultTimeBar_scrubber_disabled_size,
+        )
+    }
 }
 
 /**

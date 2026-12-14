@@ -196,9 +196,15 @@ open class View(context: Context?, attrs: AttributeSet?, @Suppress("UNUSED_PARAM
     val measuredHeightAndState: Int get() = measuredHeight
     var minimumWidth: Int = 0
     var minimumHeight: Int = 0
-    var layoutParams: ViewGroup.LayoutParams? = null
+    internal var hasLayoutParams: Boolean = false
+        private set
+    var layoutParams: ViewGroup.LayoutParams = ViewGroup.LayoutParams(
+        ViewGroup.LayoutParams.WRAP_CONTENT,
+        ViewGroup.LayoutParams.WRAP_CONTENT,
+    )
         set(value) {
             field = value
+            hasLayoutParams = true
             requestLayout()
         }
     private val layoutListeners = ArrayList<OnLayoutChangeListener>()
@@ -233,6 +239,12 @@ open class View(context: Context?, attrs: AttributeSet?, @Suppress("UNUSED_PARAM
         set(value) {
             field = value
             requestLayout()
+        }
+
+    var textAlignment: Int = TEXT_ALIGNMENT_INHERIT
+        set(value) {
+            field = value
+            invalidate()
         }
 
     /** Right to left, from this View or the nearest one above that says. */
@@ -895,6 +907,14 @@ open class View(context: Context?, attrs: AttributeSet?, @Suppress("UNUSED_PARAM
         const val TEXT_DIRECTION_LTR = 3
         const val TEXT_DIRECTION_RTL = 4
         const val TEXT_DIRECTION_LOCALE = 5
+
+        const val TEXT_ALIGNMENT_INHERIT = 0
+        const val TEXT_ALIGNMENT_GRAVITY = 1
+        const val TEXT_ALIGNMENT_TEXT_START = 2
+        const val TEXT_ALIGNMENT_TEXT_END = 3
+        const val TEXT_ALIGNMENT_CENTER = 4
+        const val TEXT_ALIGNMENT_VIEW_START = 5
+        const val TEXT_ALIGNMENT_VIEW_END = 6
 
         const val IMPORTANT_FOR_ACCESSIBILITY_AUTO = 0
         const val IMPORTANT_FOR_ACCESSIBILITY_YES = 1

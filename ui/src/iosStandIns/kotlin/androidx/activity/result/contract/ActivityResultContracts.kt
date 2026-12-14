@@ -19,12 +19,12 @@ object ActivityResultContracts {
         override fun parseResult(resultCode: Int, intent: Intent?): Uri? = null
     }
 
-    class OpenDocument : ActivityResultContract<Array<String>, Uri?>() {
+    open class OpenDocument : ActivityResultContract<Array<String>, Uri?>() {
         override fun createIntent(context: Context, input: Array<String>): Intent = Intent(Intent.ACTION_OPEN_DOCUMENT)
         override fun parseResult(resultCode: Int, intent: Intent?): Uri? = null
     }
 
-    class CreateDocument(private val mimeType: String = "*/*") : ActivityResultContract<String, Uri?>() {
+    open class CreateDocument(private val mimeType: String = "*/*") : ActivityResultContract<String, Uri?>() {
         override fun createIntent(context: Context, input: String): Intent = Intent(Intent.ACTION_CREATE_DOCUMENT)
         override fun parseResult(resultCode: Int, intent: Intent?): Uri? = null
     }

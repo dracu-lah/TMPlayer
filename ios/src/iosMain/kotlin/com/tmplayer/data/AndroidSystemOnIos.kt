@@ -388,3 +388,12 @@ fun videoFollowsTransforms(videoView: android.view.View?): Boolean = true
 
 /** VoiceOver has its own timing; the row keeps its own (WP-64 reads VoiceOver). */
 fun android.view.accessibility.AccessibilityManager.recommendedControlsTimeout(timeoutMs: Long): Long = timeoutMs
+
+/**
+ * Storage size formatting on Android installs `Formatter.formatShortFileSize` into [com.tmplayer.i18n.SizeText.platform].
+ * On iOS that stays unset so [com.tmplayer.i18n.LocaleFormatter] formats sizes in the app's chosen language.
+ */
+object AndroidSizeText {
+    @Suppress("UNUSED_PARAMETER")
+    fun install(context: Context) = Unit
+}

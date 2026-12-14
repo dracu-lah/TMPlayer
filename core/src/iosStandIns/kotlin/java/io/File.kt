@@ -257,13 +257,18 @@ class FileTreeWalk internal constructor(
     private val start: File,
     private val topDown: Boolean,
     private val depthLimit: Int = Int.MAX_VALUE,
+    private val onEnter: ((File) -> Boolean)? = null,
 ) : Sequence<File> {
-    fun maxDepth(depth: Int): FileTreeWalk = FileTreeWalk(start, topDown, depth)
+    fun maxDepth(depth: Int): FileTreeWalk = FileTreeWalk(start, topDown, depth, onEnter)
+
+    fun onEnter(function: (File) -> Boolean): FileTreeWalk = FileTreeWalk(start, topDown, depthLimit, function)
 
     override fun iterator(): Iterator<File> = sequence {
         suspend fun SequenceScope<File>.visit(file: File, depth: Int) {
+            val isDir = file.isDirectory
+            if (isDir && onEnter != null && !onEnter.invoke(file)) return
             if (topDown) yield(file)
-            if (depth < depthLimit && file.isDirectory) file.listFiles()?.sortedBy { it.name }?.forEach { visit(it, depth + 1) }
+            if (depth < depthLimit && isDir) file.listFiles()?.sortedBy { it.name }?.forEach { visit(it, depth + 1) }
             if (!topDown) yield(file)
         }
         if (start.exists()) visit(start, 0)

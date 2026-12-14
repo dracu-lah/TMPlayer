@@ -95,3 +95,12 @@ const val ADD_TV_ENTRY_AVAILABLE: Boolean = false
 /** The row's press: never reached on iOS, where [ADD_TV_ENTRY_AVAILABLE] hides the row. */
 @Composable
 fun rememberAddTvEntry(): () -> Unit = {}
+
+/** Android's foreground keep-alive for casting; casting is not on iOS, so foreground notifications are no-ops. */
+object AndroidKeepAlive {
+    object Holders {
+        fun onForeground() = Unit
+    }
+
+    val holders: Holders = Holders
+}
