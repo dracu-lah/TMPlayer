@@ -97,7 +97,7 @@ class DemoLibraryTest {
     }
 
     @Test
-    fun `browse only cards have plain names and the promo fixture keeps its own`() {
+    fun `browse only cards and promo fixture use personal video names with no release tags`() {
         val plain = library.all.filterNot(library::isPlayable)
         assertEquals(PromoCatalog.Library(DemoPictures.reader(context)).all.size, plain.size)
         val release = Regex("""\b(19|20)\d\d\b|\b\d{3,4}p\b|\b4k\b|\bS\d\d?E\d\d?\b|x26[45]|bluray|web-?dl|\.mkv|\bfilms?\b|\bmovies?\b""", RegexOption.IGNORE_CASE)
@@ -108,7 +108,10 @@ class DemoLibraryTest {
             assertTrue(item.fileName.endsWith(".mp4"))
         }
         assertEquals(plain.size, plain.map { it.fileName }.toSet().size)
-        assertTrue(PromoCatalog.films.first().copies.first().fileName.contains("2024"))
+        for (film in PromoCatalog.films) {
+            assertEquals(film.title, 1, film.copies.size)
+            assertFalse(film.copies.first().fileName, release.containsMatchIn(film.copies.first().fileName))
+        }
         for (record in library.continueWatching) {
             assertFalse(record.title, release.containsMatchIn(record.title))
         }

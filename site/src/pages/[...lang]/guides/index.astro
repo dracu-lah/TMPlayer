@@ -16,7 +16,6 @@ import { breadcrumb } from '../../../components/breadcrumb';
 import Band from '../../../components/Band.astro';
 import Cards from '../../../components/Cards.astro';
 import LinkCard from '../../../components/LinkCard.astro';
-import GiveBand from '../../../components/GiveBand.astro';
 import Action from '../../../components/guides/Action.astro';
 import { artName } from '../../../components/article/art';
 import { GUIDES as ARTICLES } from '../../../data/articles/guides';
@@ -146,7 +145,6 @@ const description = english
     <p class="muted small section-note" data-reveal><T k="guides.looking_at_other_apps"><a href={l('/alternatives/')} slot="a1">{t('common.telegram_tv_apps_compared')}</a></T></p>
   </Band>
 
-  <GiveBand />
 
 </main>
 

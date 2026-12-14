@@ -15,7 +15,6 @@ import FaqItem from '../FaqItem.astro';
 import Icon from '../Icon.astro';
 import Cards from '../Cards.astro';
 import LinkCard from '../LinkCard.astro';
-import GiveBand from '../GiveBand.astro';
 import Blocks from './Blocks.astro';
 import { articleLd } from './ld';
 import { artName } from './art';
@@ -97,8 +96,6 @@ const toc = [...a.sections.map((s) => ({ id: s.id, h: s.h })), ...(a.faq.length 
         </Cards>
       </div>
     </section>
-
-    <GiveBand />
   </main>
 
   <ToTop />
