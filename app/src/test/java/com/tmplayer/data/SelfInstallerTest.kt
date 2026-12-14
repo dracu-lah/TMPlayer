@@ -1,11 +1,16 @@
 package com.tmplayer.data
 
+import android.app.PendingIntent
 import android.content.Context
+import android.content.Intent
+import android.content.pm.PackageManager
 import androidx.test.core.app.ApplicationProvider
 import com.tmplayer.BuildConfig
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Assume.assumeFalse
 import org.junit.Assume.assumeTrue
@@ -16,6 +21,7 @@ import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 import java.io.File
+import java.io.IOException
 
 /**
  * Behavioral and source-set isolation tests for [SelfInstaller].
@@ -93,10 +99,51 @@ class SelfInstallerTest {
     }
 
     @Test
+    fun `Play build manifest does not declare SelfInstallReceiver`() {
+        assumeTrue("only applies to -PtmPlay=true builds", BuildConfig.STORE_UPDATES)
+        val info = context.packageManager.getPackageInfo(context.packageName, PackageManager.GET_RECEIVERS)
+        assertTrue(info.receivers.orEmpty().none { it.name == "com.tmplayer.data.SelfInstallReceiver" })
+    }
+
+    @Test
     fun `default build rejects missing APK file cleanly`() = runTest {
         assumeFalse("default build only", BuildConfig.STORE_UPDATES)
         val missing = File(tempDir.root, "does-not-exist.apk")
         val result = SelfInstaller.install(context, missing, sampleRelease, foreground = true)
         assertTrue("expected Failed, got $result", result is SelfInstaller.Result.Failed)
+    }
+
+    @Test
+    fun `default build uses explicit ComponentName PendingIntent and non-exported static receiver`() {
+        assumeFalse("default build only", BuildConfig.STORE_UPDATES)
+        val info = context.packageManager.getPackageInfo(context.packageName, PackageManager.GET_RECEIVERS)
+        val receiver = info.receivers.orEmpty().firstOrNull { it.name == "com.tmplayer.data.SelfInstallReceiver" }
+        assertNotNull("SelfInstallReceiver must be declared in non-Play manifest", receiver)
+        assertFalse("SelfInstallReceiver must not be exported", receiver!!.exported)
+
+        val method = SelfInstaller::class.java.declaredMethods.first { it.name.startsWith("statusCallbackIntent") }
+        method.isAccessible = true
+        val intent = method.invoke(SelfInstaller, context, 42) as Intent
+        assertNotNull("Android 14+ FLAG_MUTABLE requires an explicit ComponentName", intent.component)
+        assertEquals("com.tmplayer.data.SelfInstallReceiver", intent.component!!.className)
+
+        val pending = PendingIntent.getBroadcast(
+            context,
+            42,
+            intent,
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_MUTABLE,
+        )
+        assertNotNull(pending)
+    }
+
+    @Test
+    fun `dex metadata stream write IOException triggers retry without profile`() {
+        assumeFalse("default build only", BuildConfig.STORE_UPDATES)
+        val method = SelfInstaller::class.java.declaredMethods.first { it.name.startsWith("dmWriteFailureMessage") }
+        method.isAccessible = true
+        val message = method.invoke(SelfInstaller, IOException("Broken pipe")) as String
+        assertTrue(message, UpdateDexMetadata.retryWithout(SessionSteps.Step.Failed, message))
+        val profile = byteArrayOf('P'.code.toByte(), 'K'.code.toByte(), 3, 4)
+        assertNull(UpdateDexMetadata.next(profile, SessionSteps.Step.Failed, message))
     }
 }

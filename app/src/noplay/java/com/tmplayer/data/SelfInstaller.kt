@@ -6,14 +6,12 @@ import android.content.ActivityNotFoundException
 import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
-import android.content.IntentFilter
 import android.content.pm.PackageInfo
 import android.content.pm.PackageInstaller
 import android.content.pm.PackageManager
 import android.content.pm.Signature
 import android.os.Build
 import androidx.annotation.RequiresApi
-import androidx.core.content.ContextCompat
 import androidx.core.content.FileProvider
 import com.tmplayer.i18n.L
 import com.tmplayer.i18n.Translator
@@ -25,8 +23,21 @@ import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
 import java.io.File
 import java.security.MessageDigest
+import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.CopyOnWriteArrayList
 import java.util.concurrent.atomic.AtomicBoolean
+
+/**
+ * Explicit static receiver for `PackageInstaller` session status callbacks.
+ *
+ * Android 14+ (`targetSdk >= 34`) rejects implicit `Intent`s with `PendingIntent.FLAG_MUTABLE`,
+ * so callbacks target this explicit `ComponentName` and are dispatched by `EXTRA_SESSION_ID`.
+ */
+class SelfInstallReceiver : BroadcastReceiver() {
+    override fun onReceive(context: Context, intent: Intent) {
+        SelfInstaller.onStatusBroadcast(intent)
+    }
+}
 
 /**
  * Installs a downloaded TMPlayer APK on Android 6 through 16+.
@@ -34,7 +45,7 @@ import java.util.concurrent.atomic.AtomicBoolean
  * On Android 6 to 11 (API 23 to 30), verified APKs are handed off to the system installer through
  * `FileProvider`. On Android 12 and later (API 31+), installation uses Android's
  * `PackageInstaller` session API with optional baseline-profile dex metadata (`base.dm`),
- * dynamically registered status callbacks, and clean fallback from silent mode or dead sessions.
+ * explicit `ComponentName` status callbacks, and clean fallback from silent mode or dead sessions.
  */
 object SelfInstaller {
 
@@ -55,6 +66,7 @@ object SelfInstaller {
     }
 
     private val beforeInstallHooks = CopyOnWriteArrayList<suspend () -> Unit>()
+    private val activeSessions = ConcurrentHashMap<Int, (Intent) -> Unit>()
 
     fun addBeforeInstall(hook: suspend () -> Unit) {
         beforeInstallHooks.addIfAbsent(hook)
@@ -63,6 +75,21 @@ object SelfInstaller {
     fun removeBeforeInstall(hook: suspend () -> Unit) {
         beforeInstallHooks.remove(hook)
     }
+
+    internal fun onStatusBroadcast(intent: Intent) {
+        val sessionId = intent.getIntExtra(PackageInstaller.EXTRA_SESSION_ID, -1)
+        if (sessionId < 0) return
+        activeSessions[sessionId]?.invoke(intent)
+    }
+
+    internal fun statusCallbackIntent(context: Context, sessionId: Int): Intent =
+        Intent(context, SelfInstallReceiver::class.java).apply {
+            action = "${context.packageName}.SELF_INSTALL_STATUS.$sessionId"
+            putExtra(PackageInstaller.EXTRA_SESSION_ID, sessionId)
+        }
+
+    internal fun dmWriteFailureMessage(cause: Throwable?): String =
+        "${UpdateDexMetadata.SESSION_NAME}: ${cause?.message ?: "write failed"}"
 
     suspend fun canUpdateSilently(context: Context): Boolean {
         if (!Updates.enabled) return false
@@ -252,6 +279,8 @@ object SelfInstaller {
         return Result.Failed(L.updateDidNotFinish)
     }
 
+    private class DexMetadataWriteException(cause: Throwable) : Exception(cause)
+
     private data class SessionOutcome(
         val step: SessionSteps.Step,
         val message: String? = null,
@@ -289,11 +318,12 @@ object SelfInstaller {
             return SessionOutcome(SessionSteps.Step.Failed, e.message ?: "Unable to create session")
         }
 
-        val action = "${app.packageName}.SELF_INSTALL_STATUS.$sessionId.${System.nanoTime()}"
         val outcome = CompletableDeferred<SessionOutcome>()
         val promptShown = AtomicBoolean(false)
-        val receiver = object : BroadcastReceiver() {
-            override fun onReceive(context: Context, intent: Intent) {
+
+        var committed = false
+        return try {
+            activeSessions[sessionId] = { intent ->
                 val status = intent.getIntExtra(PackageInstaller.EXTRA_STATUS, PackageInstaller.STATUS_FAILURE)
                 val message = intent.getStringExtra(PackageInstaller.EXTRA_STATUS_MESSAGE)
                 val step = SessionSteps.step(
@@ -306,46 +336,34 @@ object SelfInstaller {
                     if (!foreground) {
                         abandonQuietly(installer, sessionId)
                         outcome.complete(SessionOutcome(SessionSteps.Step.Confirm, message))
-                        return
-                    }
-                    val confirmIntent = extractConfirmIntent(intent)
-                    if (confirmIntent == null) {
-                        abandonQuietly(installer, sessionId)
-                        outcome.complete(
-                            SessionOutcome(
-                                SessionSteps.Step.Failed,
-                                "Install pending without a confirmation intent",
-                            ),
-                        )
-                        return
-                    }
-                    promptShown.set(true)
-                    confirmIntent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-                    try {
-                        app.startActivity(confirmIntent)
-                    } catch (e: Throwable) {
-                        Logger.w(TAG, "Unable to start PackageInstaller confirmation UI", e)
-                        abandonQuietly(installer, sessionId)
-                        outcome.complete(SessionOutcome(SessionSteps.Step.Failed, e.message))
+                    } else {
+                        val confirmIntent = extractConfirmIntent(intent)
+                        if (confirmIntent == null) {
+                            abandonQuietly(installer, sessionId)
+                            outcome.complete(
+                                SessionOutcome(
+                                    SessionSteps.Step.Failed,
+                                    "Install pending without a confirmation intent",
+                                ),
+                            )
+                        } else {
+                            promptShown.set(true)
+                            confirmIntent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                            try {
+                                app.startActivity(confirmIntent)
+                            } catch (e: Throwable) {
+                                Logger.w(TAG, "Unable to start PackageInstaller confirmation UI", e)
+                                abandonQuietly(installer, sessionId)
+                                outcome.complete(SessionOutcome(SessionSteps.Step.Failed, e.message))
+                            }
+                        }
                     }
                 } else {
                     outcome.complete(SessionOutcome(step, message))
                 }
             }
-        }
 
-        var committed = false
-        var registered = false
-        return try {
-            ContextCompat.registerReceiver(
-                app,
-                receiver,
-                IntentFilter(action),
-                ContextCompat.RECEIVER_NOT_EXPORTED,
-            )
-            registered = true
-
-            val callbackIntent = Intent(action).setPackage(app.packageName)
+            val callbackIntent = statusCallbackIntent(app, sessionId)
             val pendingIntent = PendingIntent.getBroadcast(
                 app,
                 sessionId,
@@ -357,7 +375,13 @@ object SelfInstaller {
                 installer.openSession(sessionId).use { session ->
                     streamFileToSession(session, BASE_APK_SESSION_NAME, file)
                     if (profile != null) {
-                        streamBytesToSession(session, UpdateDexMetadata.SESSION_NAME, profile)
+                        try {
+                            streamBytesToSession(session, UpdateDexMetadata.SESSION_NAME, profile)
+                        } catch (e: CancellationException) {
+                            throw e
+                        } catch (e: Throwable) {
+                            throw DexMetadataWriteException(e)
+                        }
                     }
                     session.commit(pendingIntent.intentSender)
                     committed = true
@@ -371,14 +395,16 @@ object SelfInstaller {
         } catch (e: CancellationException) {
             abandonQuietly(installer, sessionId)
             throw e
+        } catch (e: DexMetadataWriteException) {
+            Logger.w(TAG, "Failed to write dex metadata to install session", e.cause)
+            abandonQuietly(installer, sessionId)
+            SessionOutcome(SessionSteps.Step.Failed, dmWriteFailureMessage(e.cause))
         } catch (e: Throwable) {
             Logger.w(TAG, "PackageInstaller session failed", e)
             abandonQuietly(installer, sessionId)
             SessionOutcome(SessionSteps.Step.Failed, e.message)
         } finally {
-            if (registered) {
-                ignoreErrors { app.unregisterReceiver(receiver) }
-            }
+            activeSessions.remove(sessionId)
             if (!committed) {
                 abandonQuietly(installer, sessionId)
             }
