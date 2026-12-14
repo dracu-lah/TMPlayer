@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- The round icon on Android 7.1, using the circular radial-inset foreground layer. -->
+<!-- The round icon on Android 7.1, the same tile as ic_launcher.xml beside it, which says why. -->
 <layer-list xmlns:android="http://schemas.android.com/apk/res/android">
     <item android:drawable="@drawable/ic_launcher_background" />
-    <item android:drawable="@drawable/ic_launcher_round_foreground" />
+    <item android:drawable="@drawable/ic_launcher_foreground" />
 </layer-list>

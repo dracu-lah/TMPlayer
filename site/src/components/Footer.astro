@@ -2,8 +2,7 @@
 // The site footer, on every page (FooterPlain and ChangelogFooter render this one). The brand with
 // the app's mark, its one line and the profiles on the start side; the pages in labelled columns
 // (four in every language; on English pages six, with the English-only formats, guides and
-// comparisons, U3 2026-12-10); and a bottom row with the licence line and the policy pages. The Community column ends with one
-// "Sponsor me" link to the support page, which holds the coffee, UPI and GitHub Sponsors options.
+// comparisons, U3 2026-12-10); and a bottom row with the licence line and the policy pages.
 import Icon from './Icon.astro';
 import T from './T.astro';
 import { text } from '../i18n/t';
@@ -36,7 +35,7 @@ const compare = [
   <div class="wrap">
     <div class="footer-top">
       <div class="footer-about">
-        <a class="footer-brand" href={l(lang, '/')} aria-label={t('common.tmplayer_home')}><Icon name="footer-mark" /> TMPlayer</a>
+        <a class="footer-brand" href={l(lang, '/')} aria-label={t('common.tmplayer_home')}><Icon name="brand-mark" /> TMPlayer</a>
         <p class="footer-tagline">{t('home.hero_lede')}</p>
         <div class="footer-social">
           <a class="footer-icon" href="https://github.com/dracu-lah/TMPlayer" rel="noopener" aria-label={t('common.tmplayer_on_github')} title={t('common.tmplayer_on_github')}><Icon name="github" /></a>
@@ -47,8 +46,6 @@ const compare = [
           <a class="footer-icon" href="https://x.com/tmplayerapp" rel="noopener" aria-label="X" title="X"><Icon name="x" /></a>
           <a class="footer-icon" href="mailto:hello@tmplayer.org" aria-label="hello@tmplayer.org" title="hello@tmplayer.org"><Icon name="mail-btn" /></a>
         </div>
-        {/* The support sheet, one press from every page's foot (W3, 2026-12-07), beside the profiles. */}
-        <a class="footer-support" href={l(lang, '/support/')}><Icon name="hand-heart" /> {t('sponsor.title')}</a>
       </div>
 
       <nav class={english ? 'footer-cols footer-cols-6' : 'footer-cols'} aria-label={t('common.footer')}>
@@ -110,7 +107,6 @@ const compare = [
             <li><a href="https://x.com/tmplayerapp" rel="noopener">X</a></li>
             <li><a href="https://github.com/dracu-lah/TMPlayer/discussions" rel="noopener"><T k="common.discussions" /></a></li>
             <li><a href={l(lang, '/translate/')}><T k="common.translate" /></a></li>
-            <li><a href={l(lang, '/support/')}><T k="common.sponsor" /></a></li>
           </ul>
         </div>
       </nav>

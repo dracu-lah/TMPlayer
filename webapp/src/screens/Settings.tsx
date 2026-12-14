@@ -163,25 +163,42 @@ function BackButton(props: { onClick: () => void }) {
     )
 }
 
-/** The account, one row for each page, and Sign out last: under the card, as the apps have it. */
+const PAGE_GROUPS: { title?: () => string; ids: PageId[] }[] = [
+    { ids: ['account'] },
+    { title: () => t('settings.playback'), ids: ['playback', 'subtitles'] },
+    { title: () => t('settings.page_home_library'), ids: ['storage', 'home'] },
+    { title: () => t('settings.appearance'), ids: ['appearance', 'help', 'about'] },
+]
+
+/** The account, grouped rows for each page, and Sign out last: under the card, as the apps have it. */
 function PageList(props: { selected: PageId | null }) {
+    const byId = Object.fromEntries(PAGES.map((p) => [p.id, p])) as Record<PageId, (typeof PAGES)[number]>
     return (
         <nav class="set-list" aria-label={t('nav.settings')}>
             <AccountHeader />
             <SettingsSearch context={rowContext} icons={PAGE_ICONS} />
             <Show when={!showingResults()}>
-                <div class="set-card">
-                    <For each={PAGES}>
-                        {(p) => (
-                            <A class="set-row" href={`/settings/${p.id}`} aria-current={props.selected === p.id ? 'page' : undefined}>
-                                <RowBody icon={p.icon} title={p.title()} subtitle={p.summary()} />
-                                <Show when={props.selected === null}>
-                                    <Chevron />
-                                </Show>
-                            </A>
-                        )}
-                    </For>
-                </div>
+                <For each={PAGE_GROUPS}>
+                    {(group) => (
+                        <>
+                            <Show when={group.title}>
+                                <h2 class="set-group-title">{group.title!()}</h2>
+                            </Show>
+                            <div class="set-card">
+                                <For each={group.ids.map((id) => byId[id]).filter(Boolean)}>
+                                    {(p) => (
+                                        <A class="set-row" href={`/settings/${p.id}`} aria-current={props.selected === p.id ? 'page' : undefined}>
+                                            <RowBody icon={p.icon} cat={p.id} title={p.title()} subtitle={p.summary()} />
+                                            <Show when={props.selected === null}>
+                                                <Chevron />
+                                            </Show>
+                                        </A>
+                                    )}
+                                </For>
+                            </div>
+                        </>
+                    )}
+                </For>
             </Show>
             <SignOut />
             <RemoveAllButton />

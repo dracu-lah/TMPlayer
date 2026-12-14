@@ -2977,23 +2977,28 @@ fun SettingsScreen(
                         }
                     }
                 } else {
-                    // The pages in the shared order (WP-08, SettingsMap.pages): Account first, then what plays,
-                    // what is on screen, what is kept, and the help last. Redo setup choices and Troubleshooting
-                    // are rows of Help, not pages of this list; Launcher is a section of Home and library.
+                    // The pages in the shared order (WP-08, SettingsMap.pages), grouped cleanly under
+                    // Account, Playback, Library and App (T3.55), each with a distinct semantic colored
+                    // icon badge and a single-line summary.
                     item {
                         ActionRow(
                             title = titleOf(SettingsPage.Accounts),
                             subtitle = s.settingsGroupAccountSummary,
                             icon = TmIcons.Account,
+                            tint = categoryTone(SettingsPage.Accounts),
+                            subtitleMaxLines = 1,
                             modifier = Modifier.focusRequester(categoryFocus.getValue(SettingsPage.Accounts)).selectedInPane(twoPane && paneOpen == SettingsPage.Accounts),
                             onClick = { showPage(SettingsPage.Accounts) },
                         )
                     }
+                    sectionTitle { s.settingsPlayback }
                     item {
                         ActionRow(
                             title = titleOf(SettingsPage.Playback),
                             subtitle = if (touch) s.settingsGroupPlaybackSummaryTouch else s.settingsGroupPlaybackSummary,
                             icon = TmIcons.Play,
+                            tint = categoryTone(SettingsPage.Playback),
+                            subtitleMaxLines = 1,
                             modifier = Modifier.focusRequester(categoryFocus.getValue(SettingsPage.Playback)).selectedInPane(twoPane && paneOpen == SettingsPage.Playback),
                             onClick = { showPage(SettingsPage.Playback) },
                         )
@@ -3009,10 +3014,13 @@ fun SettingsScreen(
                                 s.settingsGroupSubtitlesAudioSummary(style)
                             },
                             icon = ImageVector.vectorResource(R.drawable.ic_subtitles),
+                            tint = categoryTone(SettingsPage.Subtitles),
+                            subtitleMaxLines = 1,
                             modifier = Modifier.focusRequester(categoryFocus.getValue(SettingsPage.Subtitles)).selectedInPane(twoPane && paneOpen == SettingsPage.Subtitles),
                             onClick = { showPage(SettingsPage.Subtitles) },
                         )
                     }
+                    sectionTitle { s.settingsGroupLibrary }
                     item {
                         ActionRow(
                             title = titleOf(SettingsPage.Storage),
@@ -3024,6 +3032,8 @@ fun SettingsScreen(
                                 s.settingsGroupStorageBackupSummary
                             },
                             icon = TmIcons.Download,
+                            tint = categoryTone(SettingsPage.Storage),
+                            subtitleMaxLines = 1,
                             modifier = Modifier.focusRequester(categoryFocus.getValue(SettingsPage.Storage)).selectedInPane(twoPane && paneOpen == SettingsPage.Storage),
                             onClick = { showPage(SettingsPage.Storage) },
                         )
@@ -3038,6 +3048,8 @@ fun SettingsScreen(
                                 language = com.tmplayer.ui.i18n.languageShortName(language),
                             ),
                             icon = TmIcons.Palette,
+                            tint = categoryTone(SettingsPage.Appearance),
+                            subtitleMaxLines = 1,
                             modifier = Modifier.focusRequester(categoryFocus.getValue(SettingsPage.Appearance)).selectedInPane(twoPane && paneOpen == SettingsPage.Appearance),
                             onClick = { showPage(SettingsPage.Appearance) },
                         )
@@ -3047,16 +3059,21 @@ fun SettingsScreen(
                             title = titleOf(SettingsPage.Library),
                             subtitle = s.settingsPageHomeLibrarySummary,
                             icon = TmIcons.Home,
+                            tint = categoryTone(SettingsPage.Library),
+                            subtitleMaxLines = 1,
                             modifier = Modifier.focusRequester(categoryFocus.getValue(SettingsPage.Library)).selectedInPane(twoPane && paneOpen == SettingsPage.Library),
                             onClick = { showPage(SettingsPage.Library) },
                         )
                     }
+                    sectionTitle { s.settingsGroupApp }
                     item {
                         ActionRow(
                             title = titleOf(SettingsPage.Privacy),
                             // The lock's state when it is set, which is the thing worth knowing at a glance.
                             subtitle = if (appLock.pinSet) AppLockWords.summary(appLock) else s.settingsGroupPrivacySummary,
                             icon = TmIcons.Lock,
+                            tint = categoryTone(SettingsPage.Privacy),
+                            subtitleMaxLines = 1,
                             modifier = Modifier.focusRequester(categoryFocus.getValue(SettingsPage.Privacy)).selectedInPane(twoPane && paneOpen == SettingsPage.Privacy),
                             onClick = { showPage(SettingsPage.Privacy) },
                         )
@@ -3068,6 +3085,8 @@ fun SettingsScreen(
                                 title = titleOf(SettingsPage.Notifications),
                                 subtitle = s.settingsPageNotificationsSummaryShort,
                                 icon = TmIcons.Bell,
+                                tint = categoryTone(SettingsPage.Notifications),
+                                subtitleMaxLines = 1,
                                 modifier = Modifier.focusRequester(categoryFocus.getValue(SettingsPage.Notifications)).selectedInPane(twoPane && paneOpen == SettingsPage.Notifications),
                                 onClick = { showPage(SettingsPage.Notifications) },
                             )
@@ -3077,7 +3096,9 @@ fun SettingsScreen(
                         ActionRow(
                             title = titleOf(SettingsPage.Help),
                             subtitle = s.settingsGroupHelpSummary,
-                            icon = TmIcons.Info,
+                            icon = TmIcons.Help,
+                            tint = categoryTone(SettingsPage.Help),
+                            subtitleMaxLines = 1,
                             modifier = Modifier.focusRequester(categoryFocus.getValue(SettingsPage.Help)).selectedInPane(twoPane && paneOpen == SettingsPage.Help),
                             onClick = { showPage(SettingsPage.Help) },
                         )
@@ -3094,7 +3115,8 @@ fun SettingsScreen(
                                 s.settingsGroupAboutPageSummary(Updates.installedVersion)
                             },
                             icon = TmIcons.Info,
-                            tint = if (offered != null) Tone.caution else Color.Unspecified,
+                            tint = if (offered != null) Tone.caution else categoryTone(SettingsPage.About),
+                            subtitleMaxLines = 1,
                             modifier = Modifier.focusRequester(categoryFocus.getValue(SettingsPage.About)).selectedInPane(twoPane && paneOpen == SettingsPage.About),
                             onClick = { showPage(SettingsPage.About) },
                         )
@@ -3574,6 +3596,24 @@ fun SettingsScreen(
 
     if (showUpdate) {
         UpdateDialog(onDismiss = { showUpdate = false; Updates.dismiss() })
+    }
+}
+
+/** Distinct semantic badge colors for root Settings categories, colorful even in Monochrome theme. */
+@Composable
+internal fun categoryTone(page: SettingsPage): Color {
+    val dark = com.tmplayer.ui.theme.LocalDarkTheme.current
+    return when (page) {
+        SettingsPage.Accounts -> if (dark) Color(0xFF38BDF8) else Color(0xFF0284C7)
+        SettingsPage.Playback -> if (dark) Color(0xFFFB7185) else Color(0xFFE11D48)
+        SettingsPage.Subtitles -> if (dark) Color(0xFFA78BFA) else Color(0xFF7C3AED)
+        SettingsPage.Storage -> if (dark) Color(0xFF34D399) else Color(0xFF059669)
+        SettingsPage.Appearance -> if (dark) Color(0xFFFBBF24) else Color(0xFFD97706)
+        SettingsPage.Library -> if (dark) Color(0xFF2DD4BF) else Color(0xFF0D9488)
+        SettingsPage.Privacy -> if (dark) Color(0xFF818CF8) else Color(0xFF4F46E5)
+        SettingsPage.Notifications -> if (dark) Color(0xFFF472B6) else Color(0xFFDB2777)
+        SettingsPage.Help, SettingsPage.Troubleshooting, SettingsPage.SetupChoices -> if (dark) Color(0xFFFACC15) else Color(0xFFCA8A04)
+        SettingsPage.About -> if (dark) Color(0xFF60A5FA) else Color(0xFF2563EB)
     }
 }
 
@@ -4114,6 +4154,8 @@ internal fun ActionRow(
     busy: String? = null,
     /** False where the subtitle must show once: the television's strip would repeat it (the demo's Sign in row). */
     stripEcho: Boolean = true,
+    /** Line cap for the supporting subtitle (1 on root category rows). */
+    subtitleMaxLines: Int = SUPPORTING_LINES,
     onClick: () -> Unit,
 ) {
     val iconTint = if (tint == Color.Unspecified) Tone.accent else tint
@@ -4126,7 +4168,7 @@ internal fun ActionRow(
             M3Text(title, maxLines = TITLE_LINES, overflow = TextOverflow.Ellipsis)
         },
         supporting = {
-            M3Text(subtitle, maxLines = SUPPORTING_LINES, overflow = TextOverflow.Ellipsis, modifier = if (busy != null) Modifier.liveMessage() else Modifier)
+            M3Text(subtitle, maxLines = subtitleMaxLines, overflow = TextOverflow.Ellipsis, modifier = if (busy != null) Modifier.liveMessage() else Modifier)
         },
         leading = { if (mark != null) mark() else SettingIconChip(icon, tint = iconTint, service = service) },
     ) { focused ->
@@ -4144,7 +4186,7 @@ internal fun ActionRow(
                 subtitle,
                 style = MaterialTheme.typography.bodyMedium,
                 color = if (focused) Tone.onFocusFill.copy(alpha = 0.85f) else Tone.muted,
-                maxLines = if (LocalSettingsDetail.current != null) 1 else 2,
+                maxLines = if (LocalSettingsDetail.current != null || subtitleMaxLines == 1) 1 else 2,
                 overflow = TextOverflow.Ellipsis,
                 modifier = if (busy != null) Modifier.liveMessage() else Modifier,
             )
