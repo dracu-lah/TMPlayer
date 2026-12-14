@@ -33,8 +33,7 @@ import kotlinx.coroutines.withTimeoutOrNull
  * - [JOB_NEW_VIDEOS], every [NEW_VIDEOS_EVERY_MS] while online with the battery not low: the chats.
  *   New videos in the starred chats ([NewVideoAlerts]), new episodes of shows under way
  *   ([EpisodeAlerts]) and the missing pieces of cut videos ([PieceAlerts]).
- * - [JOB_SPONSOR], once a day: the support ask ([SupportReminder.nudgeDue]) and low storage
- *   ([StorageAlerts]), neither of which needs a connection.
+ * - [JOB_DAILY], once a day: low storage ([StorageAlerts]), which needs no connection.
  * - [JOB_UPDATES], twice a day while online: a new version, said while the app is closed
  *   ([UpdateAlerts]), or installed by itself with "Install updates by itself" on ([AutoUpdater]).
  *
@@ -58,10 +57,7 @@ class BackgroundChecks : JobService() {
             runCatching {
                 when (params.jobId) {
                     JOB_NEW_VIDEOS -> checkChats(applicationContext)
-                    JOB_SPONSOR -> {
-                        checkSponsorNudge(applicationContext)
-                        checkStorage(applicationContext)
-                    }
+                    JOB_DAILY -> checkStorage(applicationContext)
                     JOB_UPDATES -> checkUpdate(applicationContext)
                 }
             }.onFailure { Logger.w(TAG, "background check failed", it) }
@@ -80,30 +76,27 @@ class BackgroundChecks : JobService() {
         private const val TAG = "BackgroundChecks"
 
         const val JOB_NEW_VIDEOS = 4301
-        const val JOB_SPONSOR = 4302
+        const val JOB_DAILY = 4302
         const val JOB_UPDATES = 4303
 
-        const val CHANNEL_NEWS = "news"
+        /** The channel the removed support notification used: deleted where it is still there. */
+        private const val CHANNEL_NEWS_RETIRED = "news"
         const val CHANNEL_NEW_VIDEOS = "new_videos"
 
         private const val NOTIFY_NEW_VIDEOS = 0x200001
-        private const val NOTIFY_SPONSOR = 0x200002
 
         /** Every three hours, which the system may stretch to suit the battery. */
         const val NEW_VIDEOS_EVERY_MS = 3L * 60 * 60 * 1000
-        private const val SPONSOR_EVERY_MS = 24L * 60 * 60 * 1000
+        private const val DAILY_EVERY_MS = 24L * 60 * 60 * 1000
         private const val UPDATES_EVERY_MS = 12L * 60 * 60 * 1000
         private const val CONNECT_WAIT_MS = 90_000L
-
-        /** A launch from the sponsor reminder: the shell opens the Buy Me a Coffee window. */
-        const val OPEN_SUPPORT = "support"
 
         /** A launch from a new videos notification: the chat to open, or 0 for the chat list. */
         const val EXTRA_OPEN_CHAT = "com.tmplayer.extra.OPEN_CHAT"
 
         /**
          * Makes the jobs match the settings: called when the app starts and whenever a switch
-         * changes. Nothing at all on a TV, and no support job in a build without donation links.
+         * changes. Nothing at all on a TV.
          */
         suspend fun schedule(context: Context) {
             val scheduler = context.getSystemService(JobScheduler::class.java) ?: return
@@ -114,9 +107,7 @@ class BackgroundChecks : JobService() {
                     settings.noticeOnNow(Notice.NewEpisodes) ||
                     settings.noticeOnNow(Notice.MissingPieces)
                 )
-            val sponsor = SupportReminder.asking && SupportReminder.notify && settings.sponsorRemindersNow() &&
-                !settings.supportCountersNow().finished
-            val daily = !tv && (sponsor || settings.noticeOnNow(Notice.LowStorage))
+            val daily = !tv && settings.noticeOnNow(Notice.LowStorage)
             val updates = !tv && Updates.enabled &&
                 (settings.noticeOnNow(Notice.UpdateReady) || (AutoUpdater.supported && settings.updateAutoInstallNow()))
             // Waiting for the battery is Android 8's; on 6 and 7 the checks run on schedule, which
@@ -129,9 +120,9 @@ class BackgroundChecks : JobService() {
                     .setPersisted(true)
                     .build()
             }
-            ensure(context, scheduler, JOB_SPONSOR, daily) { component ->
-                JobInfo.Builder(JOB_SPONSOR, component)
-                    .setPeriodic(SPONSOR_EVERY_MS)
+            ensure(context, scheduler, JOB_DAILY, daily) { component ->
+                JobInfo.Builder(JOB_DAILY, component)
+                    .setPeriodic(DAILY_EVERY_MS)
                     .apply { if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.O) setRequiresBatteryNotLow(true) }
                     .setPersisted(true)
                     .build()
@@ -249,56 +240,6 @@ class BackgroundChecks : JobService() {
             AppNotices.postUpdate(context, release)
         }
 
-        /**
-         * The support notification, if it is due and would be seen: first a star on its own, then
-         * "Don't forget to sponsor", with Buy me a coffee, Star on GitHub (until pressed) and Not
-         * now. Pressing it opens the window.
-         */
-        suspend fun checkSponsorNudge(context: Context) {
-            if (FormFactor.isTv(context) || App.inFront || !canNotify(context)) return
-            val settings = SettingsStore(context)
-            val rung = SupportReminder.claimNudgeRung(settings, System.currentTimeMillis()) ?: return
-            val counters = settings.supportCountersNow()
-            ensureChannels(context)
-            val star = rung == SupportReminder.NudgeRung.Star
-            val title = if (star) L.notifyStarTitle else L.notifySponsorTitle
-            val body = if (star) L.notifyStarBody else L.notifySponsorBody
-            val builder = notificationBuilder(context, CHANNEL_NEWS, OldAndroid.IMPORTANCE_LOW)
-                .setSmallIcon(R.drawable.ic_stat_support)
-                .setContentTitle(title)
-                .setContentText(body)
-                .setStyle(Notification.BigTextStyle().bigText(body))
-                .setContentIntent(AppNotices.open(context, NOTIFY_SPONSOR) { it.putExtra(MainActivity.EXTRA_OPEN, OPEN_SUPPORT) })
-                .setAutoCancel(true)
-            if (!star) {
-                // By region (SupportRegion): in India the first button is Pay by UPI and opens the
-                // support window, which is where UPI is paid from; elsewhere Buy me a coffee opens
-                // its page. Nothing is paid until the viewer presses something in the window.
-                val upiFirst = DeviceCountry.supportOrder(context).first == SupportRegion.Method.Upi
-                builder.addAction(
-                    if (upiFirst) {
-                        AppNotices.action(
-                            context,
-                            R.drawable.ic_stat_support,
-                            L.supportPayUpi,
-                            AppNotices.open(context, NOTIFY_SPONSOR) { it.putExtra(MainActivity.EXTRA_OPEN, OPEN_SUPPORT) },
-                        )
-                    } else {
-                        AppNotices.action(context, R.drawable.ic_stat_support, L.supportBuyCoffee, NoticeActions.link(context, NoticeActions.LINK_COFFEE, NOTIFY_SPONSOR))
-                    },
-                )
-            }
-            if (SupportReminder.offersStar(counters, rung)) {
-                builder.addAction(
-                    AppNotices.action(context, R.drawable.ic_stat_support, L.supportStarGithub, NoticeActions.link(context, NoticeActions.LINK_STAR, NOTIFY_SPONSOR)),
-                )
-            }
-            builder.addAction(
-                AppNotices.action(context, R.drawable.ic_notify_cancel, L.notifyActionNotNow, NoticeActions.dismiss(context, NOTIFY_SPONSOR)),
-            )
-            val _ = runCatching { com.tmplayer.data.ProfileNotifications.post(context, NOTIFY_SPONSOR, builder.build(), com.tmplayer.data.ProfileNotifications.Kind.Device) }
-        }
-
         private fun postNewVideos(context: Context, alert: NewVideoAlerts.Alert) {
             if (!canNotify(context)) return
             ensureChannels(context)
@@ -319,18 +260,17 @@ class BackgroundChecks : JobService() {
             val _ = runCatching { com.tmplayer.data.ProfileNotifications.post(context, NOTIFY_NEW_VIDEOS, builder.build(), com.tmplayer.data.ProfileNotifications.Kind.Result) }
         }
 
-        /** "TMPlayer news", quiet, "New videos", which may make a sound, and the CP76 channels. */
+        /** "New videos", which may make a sound, and the CP76 channels. */
         fun ensureChannels(context: Context) {
             // Android 7 and older have no channels: each notification carries its own priority there.
             if (android.os.Build.VERSION.SDK_INT < android.os.Build.VERSION_CODES.O) return
-            val news = NotificationChannel(CHANNEL_NEWS, L.notifyChannelNews, NotificationManager.IMPORTANCE_LOW).apply {
-                description = L.notifyChannelNewsDescription
-                setShowBadge(false)
-            }
             val videos = NotificationChannel(CHANNEL_NEW_VIDEOS, L.notifyChannelNewVideos, NotificationManager.IMPORTANCE_DEFAULT).apply {
                 description = L.notifyChannelNewVideosDescription
             }
-            manager(context).createNotificationChannels(listOf(news, videos))
+            manager(context).apply {
+                deleteNotificationChannel(CHANNEL_NEWS_RETIRED)
+                createNotificationChannels(listOf(videos))
+            }
             AppNotices.ensureChannels(context)
         }
 

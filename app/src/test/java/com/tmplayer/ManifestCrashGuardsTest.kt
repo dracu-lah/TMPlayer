@@ -24,28 +24,11 @@ import androidx.compose.ui.graphics.toArgb
 import com.tmplayer.ui.theme.TmSchemes
 import org.junit.Assert.assertFalse
 import java.io.File
-import com.tmplayer.data.BillingCode
-import com.tmplayer.data.NoStoreBilling
-import com.tmplayer.data.PlayBillingPort
-import com.tmplayer.data.PurchaseKind
 import com.tmplayer.data.Store
-import com.tmplayer.data.createStoreBilling
 import org.junit.Assert.assertSame
 import org.junit.Assume.assumeFalse
 import org.junit.Assume.assumeTrue
 import org.junit.Assert.assertNull
-import com.tmplayer.data.BillingPort
-import com.tmplayer.data.PortStoreBilling
-import com.tmplayer.data.ProductsAnswer
-import com.tmplayer.data.PurchasesAnswer
-import com.tmplayer.data.StorePurchase
-import com.tmplayer.data.SupporterBilling
-import com.tmplayer.data.SupporterRecord
-import com.tmplayer.data.SupporterRecordStore
-import com.tmplayer.data.SupporterStatus
-import kotlinx.coroutines.test.StandardTestDispatcher
-import kotlinx.coroutines.test.advanceUntilIdle
-import kotlinx.coroutines.test.runTest
 
 /**
  * Crashes Sentry saw that the merged manifest and the foreground services must keep ending.
@@ -171,18 +154,13 @@ class ManifestCrashGuardsTest {
         assertFalse(File("../ui/src/shared/kotlin/com/tmplayer/ui/components/BrandLoader.kt").readText().contains("splash_icon"))
     }
 
-    // Moved from StoreBillingFlavorTest: same tests, same assertions.
     /**
-     * The open source builds (GitHub, F-Droid, preview) sell nothing (T10b): no BILLING permission and
-     * no Play Billing activity in the merged manifest, the stand-in that offers nothing, and no
-     * Supporter row. Run without -PtmPlay, which is every build but Google Play's. Also Play's codes
-     * read in our names, from the adapter the Play build ships (compiled into every build's tests).
+     * No build sells anything: no BILLING permission and no Play Billing activity in the merged
+     * manifest, in the Google Play build too (the donation surfaces were removed 2026-12-14).
      */
-
     @Test
     @Config(sdk = [34])
-    fun `a build without Play declares no billing permission and no billing activity`() {
-        assumeFalse("the Google Play build carries billing on purpose", BuildConfig.STORE_UPDATES)
+    fun `no build declares a billing permission or a billing activity`() {
         val info = context.packageManager.getPackageInfo(
             context.packageName,
             PackageManager.GET_PERMISSIONS or PackageManager.GET_ACTIVITIES,
@@ -191,141 +169,6 @@ class ManifestCrashGuardsTest {
         assertFalse(permissions.toString(), permissions.any { it == "com.android.vending.BILLING" })
         val activities = info.activities.orEmpty().map { it.name }
         assertTrue(activities.toString(), activities.none { it.startsWith("com.android.billingclient") })
-    }
-
-    @Test
-    @Config(sdk = [34])
-    fun `a build without Play gets the stand-in, which offers nothing`() {
-        assumeFalse(BuildConfig.STORE_UPDATES)
-        assertSame(NoStoreBilling, createStoreBilling(context))
-        assertFalse(Store.billing.active)
-        assertFalse(Store.billing.state.value.offered)
-        // Pressing anything on it does nothing and never throws.
-        Store.billing.buy()
-        Store.billing.retry()
-        Store.billing.onResume()
-        assertFalse(com.tmplayer.data.Entitlements.supporter)
-    }
-
-    @Test
-    @Config(sdk = [34])
-    fun `Play's answer codes and purchase states read in our names, an unknown one as an error`() {
-        assertEquals(BillingCode.Ok, PlayBillingPort.codeOf(0))
-        assertEquals(BillingCode.UserCanceled, PlayBillingPort.codeOf(1))
-        assertEquals(BillingCode.ServiceUnavailable, PlayBillingPort.codeOf(2))
-        assertEquals(BillingCode.BillingUnavailable, PlayBillingPort.codeOf(3))
-        assertEquals(BillingCode.ItemUnavailable, PlayBillingPort.codeOf(4))
-        assertEquals(BillingCode.DeveloperError, PlayBillingPort.codeOf(5))
-        assertEquals(BillingCode.Error, PlayBillingPort.codeOf(6))
-        assertEquals(BillingCode.ItemAlreadyOwned, PlayBillingPort.codeOf(7))
-        assertEquals(BillingCode.ItemNotOwned, PlayBillingPort.codeOf(8))
-        assertEquals(BillingCode.NetworkError, PlayBillingPort.codeOf(12))
-        assertEquals(BillingCode.ServiceDisconnected, PlayBillingPort.codeOf(-1))
-        assertEquals(BillingCode.FeatureNotSupported, PlayBillingPort.codeOf(-2))
-        assertEquals(BillingCode.ServiceTimeout, PlayBillingPort.codeOf(-3))
-        assertEquals(BillingCode.Error, PlayBillingPort.codeOf(9_999))
-        assertEquals(PurchaseKind.Purchased, PlayBillingPort.kindOf(1))
-        assertEquals(PurchaseKind.Pending, PlayBillingPort.kindOf(2))
-        assertEquals(PurchaseKind.Unspecified, PlayBillingPort.kindOf(0))
-        assertEquals(PurchaseKind.Unspecified, PlayBillingPort.kindOf(77))
-    }
-
-    @Test
-    @Config(sdk = [34])
-    fun `a purchase Play reports becomes ours, pending included`() {
-        val paid = com.android.billingclient.api.Purchase(
-            """{"productIds":["supporter"],"purchaseState":0,"purchaseToken":"tok","acknowledged":false}""",
-            "",
-        )
-        val store = PlayBillingPort.toStore(paid)
-        assertEquals(listOf("supporter"), store.products)
-        assertEquals(PurchaseKind.Purchased, store.kind)
-        assertEquals("tok", store.token)
-        assertFalse(store.acknowledged)
-        val waiting = com.android.billingclient.api.Purchase(
-            """{"productIds":["supporter"],"purchaseState":4,"purchaseToken":"tok2","acknowledged":false}""",
-            "",
-        )
-        assertEquals(PurchaseKind.Pending, PlayBillingPort.toStore(waiting).kind)
-    }
-
-    @Test
-    @Config(sdk = [34])
-    fun `the shipped sources outside Play's own folders name no billing class`() {
-        // src/play and src/playlib are the Play build's; every other build compiles main and noplay.
-        val shipped = listOf(File("src/main/java"), File("src/noplay/java"), File("src/fdroid"))
-            .filter { it.isDirectory }
-            .flatMap { dir -> dir.walk().filter { it.isFile && (it.extension == "kt" || it.extension == "java" || it.extension == "xml") }.toList() }
-        assertTrue("found the sources", shipped.size > 100)
-        val offenders = shipped.filter { file ->
-            val text = file.readText()
-            "com.android.billingclient" in text || "PlayBillingPort(" in text || "vending.BILLING" in text
-        }
-        assertTrue(offenders.toString(), offenders.isEmpty())
-    }
-
-    @Test
-    @Config(sdk = [34])
-    fun `a sponsor step purchase Play reports becomes ours`() {
-        val step = com.android.billingclient.api.Purchase(
-            """{"productIds":["supporter_199"],"purchaseState":0,"purchaseToken":"t199","acknowledged":true}""",
-            "",
-        )
-        val store = PlayBillingPort.toStore(step)
-        assertEquals(listOf("supporter_199"), store.products)
-        assertEquals("t199", store.token)
-        assertTrue(store.acknowledged)
-    }
-
-    /** A store in memory for the Play build's [PortStoreBilling], which every build's tests compile. */
-    private class MemoryPort : BillingPort {
-        val calls = mutableListOf<String>()
-        var heard: ((BillingCode, List<StorePurchase>) -> Unit)? = null
-        override suspend fun connect() = BillingCode.Ok
-        override suspend fun products(ids: List<String>) = ProductsAnswer(BillingCode.Ok, ids.associateWith { "price of $it" })
-        override suspend fun purchases() = PurchasesAnswer(BillingCode.Ok, emptyList())
-        override suspend fun acknowledge(token: String) = BillingCode.Ok.also { calls += "ack:$token" }
-        override suspend fun consume(token: String) = BillingCode.Ok.also { calls += "consume:$token" }
-        override fun launch(id: String) = BillingCode.Ok.also { calls += "launch:$id" }
-        override fun setListener(listener: (BillingCode, List<StorePurchase>) -> Unit) {
-            heard = listener
-        }
-    }
-
-    @Test
-    @Config(sdk = [34])
-    fun `the Play build's billing buys the chosen step, thanks, and consumes after the thank-you`() = runTest {
-        val port = MemoryPort()
-        val records = object : SupporterRecordStore {
-            var record: SupporterRecord? = null
-            override fun read() = record
-            override fun write(record: SupporterRecord) {
-                this.record = record
-            }
-        }
-        val logic = SupporterBilling(port, records, this, now = { 1_800_000_000_000L }, pause = { }, io = StandardTestDispatcher(testScheduler))
-        val billing = PortStoreBilling(logic) { }
-        try {
-            billing.start()
-            advanceUntilIdle()
-            assertEquals(SupporterBilling.STEPS, billing.state.value.steps.map { it.id })
-            assertEquals("price of supporter_99", billing.state.value.price)
-            billing.buy("supporter_199")
-            advanceUntilIdle()
-            assertEquals(listOf("launch:supporter_199"), port.calls)
-            port.heard?.invoke(BillingCode.Ok, listOf(StorePurchase(listOf("supporter_199"), PurchaseKind.Purchased, "t", false)))
-            advanceUntilIdle()
-            assertEquals(SupporterStatus.Supporter, billing.state.value.status)
-            assertEquals("t", billing.state.value.thanksToken)
-            assertFalse("consume:t" in port.calls)
-            billing.consumeAfterThanks("t")
-            advanceUntilIdle()
-            assertEquals(listOf("launch:supporter_199", "ack:t", "consume:t"), port.calls)
-            assertFalse(billing.state.value.thanks)
-            assertTrue(records.record?.gave == true)
-        } finally {
-            com.tmplayer.data.Entitlements.reset()
-        }
     }
 
     /**

@@ -2146,10 +2146,7 @@ class PlayerActivity : FragmentActivity(), TrackPickerHost {
     private var nextUpShown = false
     private var nextUpDismissed = false
 
-    /** The sponsor card in the same corner once the last video has ended (place 5, S3b). See [PlayerSponsor]. */
-    private var playerSponsor: PlayerSponsor? = null
-
-    /** The end screen ("The end", Watch again) is up: what the sponsor card waits for and stands beside. */
+    /** The end screen ("The end", Watch again) is up. */
     private var finishedShown = false
 
     /** The next episode was started from the credits, so the real end of the file does not start it again. */
@@ -4126,10 +4123,6 @@ class PlayerActivity : FragmentActivity(), TrackPickerHost {
             val side = SideInsets.of(safe.left, safe.right, root.layoutDirection == View.LAYOUT_DIRECTION_RTL)
             corner?.updatePaddingRelative(end = side.end, top = safe.top + underTheBar)
             nextUpCard?.view?.updateLayoutParams<FrameLayout.LayoutParams> {
-                SideInsets.atEnd(this, side.end + NextUpCard.marginPx(root))
-                bottomMargin = safe.bottom + NextUpCard.bottomPx(root)
-            }
-            playerSponsor?.view?.updateLayoutParams<FrameLayout.LayoutParams> {
                 SideInsets.atEnd(this, side.end + NextUpCard.marginPx(root))
                 bottomMargin = safe.bottom + NextUpCard.bottomPx(root)
             }
@@ -7996,7 +7989,6 @@ class PlayerActivity : FragmentActivity(), TrackPickerHost {
                 }
                 BackgroundPlayback.AtTheEnd.Finished -> {
                     showFinished()
-                    offerSponsor(hasNext = next != null, autoplay = autoplay)
                     return@launch
                 }
                 BackgroundPlayback.AtTheEnd.AskFirst -> {
@@ -8065,55 +8057,6 @@ class PlayerActivity : FragmentActivity(), TrackPickerHost {
         }
         openedByAutoplay = true
         playEpisode(next)
-    }
-
-    /**
-     * The sponsor card beside the end screen (place 5, S3b), once the end has settled: only after a
-     * real end with nothing starting by itself, seen, and with nothing else up. The shared rule then
-     * decides (real use, the 7 day clock, the ladder, the badge, the kids lock, a PIN profile).
-     */
-    private fun offerSponsor(hasNext: Boolean, autoplay: Boolean) {
-        val sponsor = playerSponsor ?: return
-        val playAll = playAllMode != com.tmplayer.data.PlayAll.Mode.Off
-        lifecycleScope.launch {
-            delay(SPONSOR_CARD_DELAY_MS)
-            val moment = PlayerSponsorRule.Moment(
-                finished = finishedShown && statusOverlay.visibility == View.VISIBLE,
-                hasNext = hasNext,
-                autoplay = autoplay,
-                playAll = playAll,
-                piecesMissing = piecesIncomplete,
-                unseen = inBackgroundAudio,
-                pictureInPicture = inPictureInPicture,
-                casting = cast?.casting == true,
-                locked = locked,
-                // On a television the shared end screen (HX107) keeps the D-pad for its rows: the card's
-                // Right or Down would take it from them, so it waits for a plain end there.
-                otherUp = sheets?.isOpen == true || morePanel?.isOpen == true || pickerOpen || episodesOpen ||
-                    menuOpen || detailsOpen || TrackPickerFragment.isOpen(supportFragmentManager) ||
-                    (FormFactor.isTv(this@PlayerActivity) && endHost?.shown == true),
-                supporter = com.tmplayer.data.Entitlements.status.value == com.tmplayer.data.SupporterStatus.Supporter,
-            )
-            val shown = sponsor.offer(moment) { finishedShown && !isFinishing && !locked && !inPictureInPicture }
-            // Over the shared end screen (HX107) on a phone or tablet, which is drawn above the corner it stands in.
-            if (shown && endHost?.shown == true) sponsor.view.bringToFront()
-        }
-    }
-
-    /** A decline from the sponsor card or its sheet: the warm line, with Undo for 10 s. */
-    private fun sponsorDeclined(decline: com.tmplayer.data.SponsorDecline) {
-        // Answered from the store's write, off the main thread.
-        runOnUiThread {
-            val host = playerSponsor?.host ?: return@runOnUiThread
-            if (isFinishing || isDestroyed) return@runOnUiThread
-            feedback?.offer(
-                com.tmplayer.ui.about.SponsorCopy.decline(Translator.messages, decline),
-                Translator.messages.supportDeclineUndo,
-                holdMs = com.tmplayer.data.SponsorPrompt.UNDO_MS,
-                // A television's remote reaches Undo at once; it goes back to Watch again with the line.
-                focus = FormFactor.isTv(this),
-            ) { host.undo(decline) }
-        }
     }
 
     /** The end of the last video there is: the picture stays, with a way to watch it again. */
@@ -8681,29 +8624,6 @@ class PlayerActivity : FragmentActivity(), TrackPickerHost {
                 PlayerRemoteKeys.NextUpKey.Pass -> return super.dispatchKeyEvent(event)
                 PlayerRemoteKeys.NextUpKey.Release -> nextUpEngaged = false
                 PlayerRemoteKeys.NextUpKey.Ignore -> Unit
-            }
-        }
-
-        // The sponsor card beside the end screen on a television (S3b) does not take the remote as
-        // it appears: Watch again keeps the focus and OK. Right or Down walks onto it, then OK is its
-        // Sponsor; Left or Up walks back. Back puts it away, counted as Remind me; the next Back leaves.
-        playerSponsor?.takeIf { FormFactor.isTv(this) && it.isShown && finishedShown }?.let { card ->
-            when (PlayerSponsorRule.key(event.keyCode, card.engaged)) {
-                PlayerSponsorRule.Key.Dismiss -> {
-                    if (event.repeatCount == 0) card.dismiss()
-                    return true
-                }
-                PlayerSponsorRule.Key.Engage -> {
-                    if (event.repeatCount == 0) card.engage()
-                    return true
-                }
-                PlayerSponsorRule.Key.Release -> {
-                    card.release()
-                    return true
-                }
-                PlayerSponsorRule.Key.Stay -> return true
-                PlayerSponsorRule.Key.Pass -> return super.dispatchKeyEvent(event)
-                PlayerSponsorRule.Key.Ignore -> Unit
             }
         }
 
@@ -11156,14 +11076,6 @@ class PlayerActivity : FragmentActivity(), TrackPickerHost {
             tv = FormFactor.isTv(this),
             onAction = { suggestAction?.invoke() },
         )
-        playerSponsor = PlayerSponsor(
-            activity = this,
-            root = findViewById(R.id.player_root),
-            below = findViewById(R.id.overlay_container),
-            tv = FormFactor.isTv(this),
-            onFocusBack = { if (finishedShown) statusRetry?.requestFocus() },
-            onDeclined = ::sponsorDeclined,
-        )
         watchForTheEnd()
     }
 
@@ -12645,10 +12557,9 @@ class PlayerActivity : FragmentActivity(), TrackPickerHost {
         finish()
     }
 
-    /** Watch again, another video, a question or a failure: the end screen goes (HX107), and its sponsor card with it. */
+    /** Watch again, another video, a question or a failure: the end screen goes (HX107). */
     private fun leaveEndScreen() {
         finishedShown = false
-        playerSponsor?.hide()
         endHost?.hide()
     }
 
@@ -13382,9 +13293,6 @@ class PlayerActivity : FragmentActivity(), TrackPickerHost {
 
         /** Long enough to read the next title and to stop it; short enough not to be a wait. */
         private const val AUTOPLAY_COUNTDOWN_SEC = 8
-
-        /** The end screen is read first; the sponsor card comes after it, never with the last frame. */
-        private const val SPONSOR_CARD_DELAY_MS = 1_500L
 
         /**
          * Four attempts over roughly twelve seconds. Enough to ride out a moved download window or

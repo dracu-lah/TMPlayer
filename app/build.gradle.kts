@@ -52,12 +52,8 @@ val fdroidBuild: Boolean = (findProperty("tmFdroid") as String?)?.trim()?.toBool
 //
 //     ./gradlew :app:bundleRelease -PtmPlay=true
 //
-// Play does not allow donation links or payment prompts that bypass its billing
-// (docs/distribution/play.md), so that build has no UPI, no Buy Me a Coffee, no support page link,
-// no About support group and no reminder notification: BuildConfig.SUPPORT_LINKS is false, which App
-// reads into SupportReminder.links and .notify. It still asks (SupportReminder.asking): its sponsor
-// sheet sells Play's own sponsor steps through Play Billing.
-// Every other build keeps them (F-Droid and Amazon allow voluntary links that unlock nothing).
+// No build sells anything or links to a donation page (2026-12-14): the Play build has no Play
+// Billing library and no BILLING permission either.
 //
 // Play also bans an app updating itself any other way than through Play, and
 // REQUEST_INSTALL_PACKAGES without a declared core use. So in this build UPDATE_CHECK is false (no
@@ -241,11 +237,6 @@ android {
             ?: System.getenv("OMDB_PROXY_URL")
             ?: "https://web.tmplayer.org/tmdb/omdb"
         buildConfigField("String", "OMDB_PROXY_URL", "\"${omdbProxyUrl.trim()}\"")
-
-        // Donation links, the support window and the reminder notification (SupportReminder.links, .notify).
-        // The Google Play build (-PtmPlay=true, see playBuild above) sets this to false: Play does
-        // not allow donation links that bypass its billing.
-        buildConfigField("boolean", "SUPPORT_LINKS", "${!playBuild}")
 
         // The update check and the APK install that follows it, off in the F-Droid build (see
         // fdroidBuild above): F-Droid is what updates that build. Off in the Play build too (see
@@ -606,12 +597,6 @@ dependencies {
                 testImplementation(update.get())
                 testImplementation(updateKtx.get())
             }
-        }
-        // Google Play Billing for the one-time Supporter thank-you (T10b, StoreBilling): the same
-        // rule, so the open source builds ship no billing code and no BILLING permission.
-        val billing = catalog.findLibrary("play-billing-ktx")
-        if (billing.isPresent) {
-            if (playBuild) implementation(billing.get()) else testImplementation(billing.get())
         }
     }
 
