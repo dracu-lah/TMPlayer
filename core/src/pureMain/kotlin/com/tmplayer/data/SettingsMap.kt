@@ -204,8 +204,10 @@ object SettingsMap {
         row("detail_first", g, "settings.detail_first", PTD, onOff("settings.detail_first") + onOff("settings.detail_first_click"))
         row("background_audio", g, "settings.background_audio", P, onOff("settings.background_audio"))
         row("picture_in_picture", g, "settings.picture_in_picture_leave", P, onOff("settings.picture_in_picture_leave"), SettingsNeed.PictureInPicture)
-        // Preview pictures (TP1): real frames over the seek bar, the same switch on a phone, a television and the desktop.
-        row("preview_pictures", g, "settings.trickplay", PTD, listOf("settings.trickplay_on", "settings.trickplay_off", "settings.trickplay_low_memory"))
+        // Preview pictures (TP1): real frames over the seek bar. Hidden on Android while
+        // Trickplay.ANDROID_PICTURES_SHOWN is false; desktop keeps its switch.
+        val previewForms = if (Trickplay.ANDROID_PICTURES_SHOWN) PTD else D
+        row("preview_pictures", g, "settings.trickplay", previewForms, listOf("settings.trickplay_on", "settings.trickplay_off", "settings.trickplay_low_memory"))
         row("controls_timeout", g, "settings.controls_timeout", PTD, listOf("settings.controls_timeout_detail"), desktopTitle = "settings.hide_controls")
         row("resume_rewind", g, "settings.resume_rewind", PTD, listOf("settings.resume_rewind_detail"))
         // A held Left or Right scans a position and seeks once when let go (WP-79); a television's, off by default.
