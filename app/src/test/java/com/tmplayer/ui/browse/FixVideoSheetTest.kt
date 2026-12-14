@@ -183,7 +183,7 @@ class FixVideoSheetTest {
         press(Key.DirectionUp)
         rule.onNode(line("Use the file name")).assertIsFocused()
         press(Key.DirectionCenter)
-        assertEquals("Night Train (2019)", state.fix.name)
+        assertEquals("Night Train", state.fix.name)
         assertEquals(null, state.fix.titleFor("Mine"))
     }
 

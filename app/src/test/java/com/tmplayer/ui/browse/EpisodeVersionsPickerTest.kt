@@ -263,8 +263,9 @@ class EpisodeVersionsPickerTest {
         chip().requestFocus()
         press(Key.DirectionCenter)
         remoteMode(true)
-        // Before any tick the request has not been made: nothing in the list holds the focus yet.
-        assertTrue("no ask before the clock turns", !optionFocused("1080p"))
+        // The dialog's window is handed its focus on its own now (the playing version is the first stop the
+        // framework finds), so the clock's first turn is no longer the one that lands it. What the retry still
+        // guards: whatever the order, the focus ends on the version playing.
         repeat(6) {
             if (optionFocused("1080p")) return@repeat
             clock.tick()
