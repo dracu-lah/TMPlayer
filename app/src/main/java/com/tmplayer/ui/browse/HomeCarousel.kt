@@ -6,9 +6,12 @@ import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.FiniteAnimationSpec
 import androidx.compose.animation.core.snap
 import androidx.compose.animation.core.tween
+import androidx.compose.foundation.ExperimentalFoundationApi
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.background
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsDraggedAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -262,6 +265,7 @@ internal fun FeaturedCarousel(
                     offset = { (page - pager.currentPage) - pager.currentPageOffsetFraction },
                     moving = moving,
                     onPlay = onPlay,
+                    onDetails = onDetails,
                     onHold = onHold,
                 )
             }
@@ -365,6 +369,7 @@ private fun FeaturedPage(
     offset: () -> Float,
     moving: Boolean,
     onPlay: (MediaItem, String) -> Unit,
+    onDetails: (FeaturedPick) -> Unit,
     onHold: (FeaturedPick) -> Unit,
 ) {
     val s = LocalStrings.current
@@ -401,6 +406,14 @@ private fun FeaturedPage(
     Box(
         Modifier
             .fillMaxSize()
+            // The body of the page opens the title's page (Play inside it still plays); a hold opens the quick actions.
+            .combinedClickable(
+                interactionSource = remember { MutableInteractionSource() },
+                indication = null,
+                onClickLabel = s.detailOpenDetails,
+                onClick = { onDetails(pick) },
+                onLongClick = { onHold(pick) },
+            )
             // Keep an adjacent off-screen page's parallax-shifted backdrop inside its own page
             // horizontally while letting a wide frame's EDGE_OVERHANG run below the foot.
             .drawWithContent {
