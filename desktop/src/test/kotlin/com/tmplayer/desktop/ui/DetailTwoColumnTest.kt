@@ -14,6 +14,9 @@ import androidx.compose.ui.test.ComposeUiTest
 import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.getBoundsInRoot
 import androidx.compose.ui.test.hasContentDescription
+import androidx.compose.ui.test.hasTestTag
+import androidx.compose.ui.test.onLast
+import androidx.compose.ui.test.isRoot
 import androidx.compose.ui.test.isFocused
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithTag
@@ -111,7 +114,14 @@ class DetailTwoColumnTest {
 
     @Test
     fun `Play and the round actions are reachable by keyboard in one and two columns`() {
-        val labels = listOf("Mark as watched", "Add to Watch later", "Download")
+        // The round Download beside Play is named by its description; the bar under Play by its tags.
+        val prefix = com.tmplayer.ui.browse.PRIORITY_ACTION_TAG_PREFIX
+        val actions = linkedMapOf(
+            "Download" to hasContentDescription("Download"),
+            "Watch later" to hasTestTag(prefix + "AddWatchLater"),
+            "Watched" to hasTestTag(prefix + "MarkWatched"),
+            "More" to hasTestTag(prefix + "more-overflow"),
+        )
         for (width in listOf(900, 1920)) {
             page(width, 900) {
                 onNodeWithTag(PLAY_PILL_TAG).requestFocus()
@@ -119,22 +129,44 @@ class DetailTwoColumnTest {
                 repeat(16) {
                     onRoot().performKeyInput { pressKey(Key.Tab) }
                     waitForIdle()
-                    for (label in labels) {
-                        if (onAllNodes(hasContentDescription(label) and isFocused()).fetchSemanticsNodes().isNotEmpty()) seen += label
+                    for ((label, matcher) in actions) {
+                        if (onAllNodes(matcher and isFocused()).fetchSemanticsNodes().isNotEmpty()) seen += label
                     }
                 }
-                assertEquals("Tab reaches every action at $width", labels.toSet(), seen)
+                assertEquals("Tab reaches every action at $width", actions.keys, seen)
                 // The shell turns an arrow into a move of focus in that direction (ShellState.onKey):
-                // Right from Play walks the round actions in order, as it does in the hero.
+                // Right from Play reaches the round Download beside it, and Down reaches the bar.
                 onNodeWithTag(PLAY_PILL_TAG).requestFocus()
-                val along = mutableListOf<String>()
-                repeat(4) {
-                    runOnUiThread { focusManager.moveFocus(FocusDirection.Right) }
-                    waitForIdle()
-                    labels.firstOrNull { onAllNodes(hasContentDescription(it) and isFocused()).fetchSemanticsNodes().isNotEmpty() }?.let { along += it }
-                }
-                assertEquals("Right from Play walks the actions at $width", labels, along.distinct())
+                runOnUiThread { focusManager.moveFocus(FocusDirection.Right) }
+                waitForIdle()
+                assertTrue("Right from Play reaches Download at $width", onAllNodes(actions.getValue("Download") and isFocused()).fetchSemanticsNodes().isNotEmpty())
+                onNodeWithTag(PLAY_PILL_TAG).requestFocus()
+                runOnUiThread { focusManager.moveFocus(FocusDirection.Down) }
+                waitForIdle()
+                assertTrue(
+                    "Down from Play reaches the bar at $width",
+                    actions.filterKeys { it != "Download" }.values.any { onAllNodes(it and isFocused()).fetchSemanticsNodes().isNotEmpty() },
+                )
             }
+        }
+    }
+
+    @Test
+    fun `More opens from the keyboard, takes focus into its dialog, and Escape returns focus to More`() {
+        val more = hasTestTag(com.tmplayer.ui.browse.PRIORITY_ACTION_TAG_PREFIX + "more-overflow")
+        page(1920, 900) {
+            onNode(more).requestFocus()
+            onRoot().performKeyInput { pressKey(Key.Enter) }
+            waitForIdle()
+            // The dialog is a scene of its own: its first line (the file's details) has focus there.
+            assertTrue(
+                "the dialog's first line has the focus",
+                onAllNodes(hasContentDescription("Details") and isFocused()).fetchSemanticsNodes().isNotEmpty(),
+            )
+            // Two roots now: the page and the dialog over it, whose keys these are.
+            onAllNodes(isRoot()).onLast().performKeyInput { pressKey(Key.Escape) }
+            waitForIdle()
+            assertTrue("Escape returns focus to More", onAllNodes(more and isFocused()).fetchSemanticsNodes().isNotEmpty())
         }
     }
 

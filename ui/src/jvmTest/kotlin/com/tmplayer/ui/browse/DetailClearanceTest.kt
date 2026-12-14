@@ -36,7 +36,7 @@ import kotlin.math.abs
 /**
  * Floating Back top clearance (T2.2, I8.1) and one-row headline actions in touch landscape
  * (T2.3, I8.3): Back never intersects the episode eyebrow, and every headline round button shares
- * Play's top edge while secondary corrections move to [MoreActions] at the foot.
+ * Play's top edge while secondary corrections move to the More sheet.
  */
 class DetailClearanceTest {
 
@@ -123,19 +123,19 @@ class DetailClearanceTest {
         )
 
         val playBounds = compose.onNodeWithTag(PLAY_PILL_TAG).fetchSemanticsNode().boundsInRoot
-        val headlineDescriptions = listOf(
-            L.detailEpisodes,
-            L.gridMarkWatched,
-            L.detailWatchLaterAdd,
-            L.gridDownload,
+        // The round Download shares Play's top edge; the capped bar (Watch later, Watched, More) sits under Play.
+        val downloadBounds = compose.onNodeWithContentDescription(L.gridDownload).fetchSemanticsNode().boundsInRoot
+        assertEquals(
+            "$tag: Download round centre (${downloadBounds.center.y}) is on Play's row centre (${playBounds.center.y})",
+            playBounds.center.y,
+            downloadBounds.center.y,
+            2.5f,
         )
-        for (desc in headlineDescriptions) {
-            val roundBounds = compose.onNodeWithContentDescription(desc).fetchSemanticsNode().boundsInRoot
-            assertEquals(
-                "$tag: headline round button '$desc' top (${roundBounds.top}) equals Play top (${playBounds.top})",
-                playBounds.top,
-                roundBounds.top,
-                1f,
+        for (key in listOf("AddWatchLater", "MarkWatched", "more-overflow")) {
+            val bounds = compose.onNodeWithTag(PRIORITY_ACTION_TAG_PREFIX + key).fetchSemanticsNode().boundsInRoot
+            assertTrue(
+                "$tag: bar action '$key' top (${bounds.top}) is under Play (bottom ${playBounds.bottom})",
+                bounds.top >= playBounds.bottom - 1f,
             )
         }
 
@@ -143,12 +143,6 @@ class DetailClearanceTest {
         assertTrue(
             "$tag: Fix match is tucked into More rather than drawn beside Play",
             compose.onAllNodes(androidx.compose.ui.test.hasContentDescription(L.fixTitle)).fetchSemanticsNodes().isEmpty(),
-        )
-        val moreBounds = compose.onNodeWithContentDescription(L.commonMore).fetchSemanticsNode().boundsInRoot
-        // On a narrow window at a large font the actions row wraps, so More may sit below Play.
-        assertTrue(
-            "$tag: More button top (${moreBounds.top}) is on the Play row or wrapped below it (${playBounds.top})",
-            moreBounds.top >= playBounds.top - 1f,
         )
     }
 

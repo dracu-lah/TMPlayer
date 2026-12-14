@@ -22,6 +22,7 @@ import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.text.TextLayoutResult
@@ -255,7 +256,7 @@ class DetailStage3Test {
     }
 
     @Test
-    fun `version chips switch active copy and compact versions row opens lazy sheet within one frame for 300 copies`() {
+    fun `one compact versions row replaces the chips and opens lazy sheet within one frame for 300 copies`() {
         val copies = (1..300).map { idx ->
             val h = when (idx % 3) {
                 0 -> 2160
@@ -271,6 +272,7 @@ class DetailStage3Test {
             )
         }
         var current by mutableStateOf(copies[0].copy(versions = copies))
+        var picks = 0
 
         compose.setContent {
             CompositionLocalProvider(LocalFloatingChromeOverride provides true) {
@@ -283,7 +285,7 @@ class DetailStage3Test {
                             finished = false,
                             rows = fullRows(resumed = false).take(4),
                             onClose = {},
-                            onPickCopy = { picked -> current = picked.copy(versions = copies) },
+                            onPickCopy = { picked -> picks++; current = picked.copy(versions = copies) },
                         )
                     }
                 }
@@ -291,11 +293,10 @@ class DetailStage3Test {
         }
         compose.waitForIdle()
 
-        // Quality chips (4K, 1080p, 720p) and language chips (English, Malayalam) render, active chip selected.
-        compose.onNodeWithTag("${DETAIL_VERSION_CHIP_PREFIX}1080p").assertIsDisplayed().assertIsSelected()
-        compose.onNodeWithTag("${DETAIL_VERSION_CHIP_PREFIX}4K").assertIsDisplayed().performClick()
-        compose.waitForIdle()
-        compose.onNodeWithTag("${DETAIL_VERSION_CHIP_PREFIX}4K").assertIsSelected()
+        // One compact row says how many versions, the quality and the size; no chips beside it.
+        compose.onNodeWithTag(DETAIL_VERSIONS_ROW_TAG).assertIsDisplayed()
+        compose.onNodeWithText("300 versions", substring = true).assertIsDisplayed()
+        assertEquals(0, compose.onAllNodesWithTag("detail-version-chip-1080p").fetchSemanticsNodes().size)
 
         // Compact versions row ("300 versions · 4K · ...") opens the lazy sheet within 1 frame without composing all 300 rows.
         compose.mainClock.autoAdvance = false
@@ -307,6 +308,13 @@ class DetailStage3Test {
         ).fetchSemanticsNodes()
         assertTrue("versions sheet opens within 1 frame with lazy rows (got ${radioRows.size})", radioRows.size in 1..25)
         compose.mainClock.autoAdvance = true
+        // Picking another copy in the sheet turns the page to that copy.
+        compose.onAllNodes(
+            androidx.compose.ui.test.SemanticsMatcher.expectValue(SemanticsProperties.Role, androidx.compose.ui.semantics.Role.RadioButton),
+        )[radioRows.size - 1].performClick()
+        compose.mainClock.advanceTimeBy(1_000L)
+        compose.waitForIdle()
+        assertEquals("a copy picked in the sheet reaches the page", 1, picks)
     }
 
     @Test
@@ -348,5 +356,40 @@ class DetailStage3Test {
         compose.waitForIdle()
         compose.onNodeWithText("Episode 3").assertIsDisplayed()
         assertTrue(compose.onAllNodesWithText("Episode 2").fetchSemanticsNodes().isEmpty())
+    }
+
+    @Test
+    fun `series More holds Fix match, no Watched and no Only mine for a show with no gaps`() {
+        val epItems = (1..3).map { n -> copy(300L + n, "Harbour.Notes.S01E0$n.1080p.mkv", sizeMb = 550) }
+        val series = SeriesShelf.arrange(epItems).filterIsInstance<ShelfEntry.Show>().single().series
+        var fixed = 0
+        compose.setContent {
+            TmMaterialTheme(dark = true) {
+                Box(Modifier.size(411.dp, 891.dp)) {
+                    SeriesPanel(
+                        series = series,
+                        watch = SeriesWatch(point = { null }, finished = { false }),
+                        onPlay = {},
+                        onOnlyMine = {},
+                        onFixMatch = { fixed++ },
+                        modifier = Modifier.fillMaxSize(),
+                        contentPadding = PaddingValues(horizontal = 16.dp),
+                    )
+                }
+            }
+        }
+        compose.waitForIdle()
+        // The bar is Watch later / Watched / Trailer or Share / More: four actions at most.
+        val bar = compose.onAllNodes(androidx.compose.ui.test.hasTestTag(PRIORITY_ACTION_TAG_PREFIX + "more-overflow")).fetchSemanticsNodes()
+        assertEquals(1, bar.size)
+        compose.onNodeWithTag(PRIORITY_ACTION_TAG_PREFIX + "more-overflow").performClick()
+        compose.waitForIdle()
+        compose.onNodeWithText(L.fixTitle).assertIsDisplayed()
+        assertTrue("no Only mine without a gap", compose.onAllNodesWithText(L.seriesOnlyMine).fetchSemanticsNodes().isEmpty())
+        // Watched is the bar's, not a second line of More.
+        assertTrue("Watched is not repeated in More", compose.onAllNodesWithText(L.gridMarkWatched).fetchSemanticsNodes().isEmpty())
+        compose.onNodeWithText(L.fixTitle).performClick()
+        compose.waitForIdle()
+        assertEquals(1, fixed)
     }
 }

@@ -153,16 +153,10 @@ class SeriesEpisodeRowsRenderTest {
         // The gaps are read as one line each, and nothing in them takes the focus.
         val spoken = all.mapNotNull { it.config.getOrNull(SemanticsProperties.ContentDescription)?.firstOrNull() }
         assertTrue(spoken.toString(), "Episode 3, not in this chat" in spoken)
-        // The cards are taller now (a bigger picture): a short screen (a television, a phone on its side) shows
-        // the first rows, the second gap only where the screen is tall enough.
-        val tall = activity.resources.configuration.screenHeightDp >= 700
-        if (tall) assertTrue(spoken.toString(), spoken.any { it.startsWith("Episode 4, airs ") })
+        // The rows are flat and slim now, so even a short screen (a television, a phone on its side) shows both gaps.
+        assertTrue(spoken.toString(), spoken.any { it.startsWith("Episode 4, airs ") })
         val gaps = all.filter { n -> n.config.getOrNull(SemanticsProperties.ContentDescription)?.any { it.startsWith("Episode ") } == true }
-        if (tall) {
-            assertEquals(2, gaps.size)
-        } else {
-            assertTrue("at least the first gap is visible, got ${gaps.size}", gaps.size in 1..2)
-        }
+        assertEquals(2, gaps.size)
         gaps.forEach { assertNull("a gap is not focusable", it.config.getOrNull(SemanticsProperties.Focused)) }
         // The held episodes carry the provider's title and the running time first in the line of facts, the day
         // only where there is room for it (a television, a large window), and never the file's size.

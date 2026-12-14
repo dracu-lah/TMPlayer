@@ -17,6 +17,8 @@ import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
@@ -106,9 +108,8 @@ class DetailCollapsingTopBarTest {
                     LocalFloatingChromeOverride provides true,
                     LocalTopChromeInsetsOverride provides WindowInsets(top = statusBarHeight),
                     LocalLayoutDirection provides direction,
-                    // Short window: the clamped synopsis leaves the page only a little taller than a phone, so the art must be scrolled past.
                 ) {
-                    Box(Modifier.size(360.dp, 420.dp)) {
+                    Box(Modifier.size(360.dp, 640.dp)) {
                         MediaDetailScreen(
                             item = video,
                             chatTitle = "Film Club",
@@ -136,6 +137,10 @@ class DetailCollapsingTopBarTest {
         compose.onNodeWithTag(COLLAPSING_TOP_BAR_TAG).assertDoesNotExist()
         val initialBackBounds = compose.onNodeWithContentDescription(L.commonBack).fetchSemanticsNode().boundsInRoot
         assertTrue("floating Back (${initialBackBounds.top}) sits below 28 dp status bar", initialBackBounds.top >= 28f)
+
+        // The synopsis is clamped to a few lines: opening it (as a viewer does) gives the page its length.
+        compose.onNodeWithText("Line 0", substring = true).performClick()
+        compose.waitForIdle()
 
         // Scroll past the art: CollapsingTopBar fades in while Back stays at the exact same bounds.
         scrollVerticallyByPx(700f)
