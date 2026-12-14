@@ -1,10 +1,10 @@
 package com.tmplayer.ui.components
 
-import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.size
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
@@ -29,40 +29,44 @@ import androidx.compose.ui.unit.LayoutDirection
  */
 @Composable
 fun LogoMark(size: Dp, modifier: Modifier = Modifier, progress: () -> Float = { RESTING }) {
-    val tilePath = remember { Path() }
-    val cardPath = remember { Path() }
-    val playPath = remember { Path() }
-    Canvas(modifier.size(size).semantics { contentDescription = BRAND_NAME }) {
-        val u = this.size.width / VIEWPORT
-        val v = this.size.height / VIEWPORT
-        fun at(x: Float, y: Float) = Offset(x * u, y * v)
+    Spacer(
+        modifier
+            .size(size)
+            .semantics { contentDescription = BRAND_NAME }
+            .drawWithCache {
+                val u = this.size.width / VIEWPORT
+                val v = this.size.height / VIEWPORT
+                val tilePath = Path().apply { buildOuterSquircle(u, v) }
+                val cardPath = Path().apply { buildInnerSquircleCard(u, v) }
+                val playPath = Path().apply { buildHugePlay(u, v) }
+                val tileBrush = Brush.linearGradient(
+                    colors = TILE_COLORS,
+                    start = Offset.Zero,
+                    end = Offset(this.size.width, this.size.height),
+                )
+                val bar = BAR_STROKE * u
+                val dotRadius = DOT_RADIUS * u
+                val barY = BAR_Y * v
+                val startOffset = Offset(BAR_START * u, barY)
+                val endOffset = Offset(BAR_END * u, barY)
 
-        tilePath.buildOuterSquircle(u, v)
-        drawPath(
-            path = tilePath,
-            brush = Brush.linearGradient(
-                colors = listOf(TILE_TOP, TILE_BOTTOM),
-                start = Offset.Zero,
-                end = Offset(this.size.width, this.size.height),
-            ),
-        )
+                onDrawBehind {
+                    drawPath(path = tilePath, brush = tileBrush)
+                    drawPath(path = cardPath, color = SCREEN)
+                    drawPath(path = playPath, color = INK)
 
-        cardPath.buildInnerSquircleCard(u, v)
-        drawPath(path = cardPath, color = SCREEN)
-
-        playPath.buildHugePlay(u, v)
-        drawPath(path = playPath, color = INK)
-
-        val bar = BAR_STROKE * u
-        val headX = BAR_START + (BAR_END - BAR_START) * progress().coerceIn(0f, 1f)
-        if (headX < BAR_END) {
-            drawLine(TRACK, at(headX, BAR_Y), at(BAR_END, BAR_Y), strokeWidth = bar, cap = StrokeCap.Round)
-        }
-        if (headX > BAR_START) {
-            drawLine(PROGRESS, at(BAR_START, BAR_Y), at(headX, BAR_Y), strokeWidth = bar, cap = StrokeCap.Round)
-        }
-        drawCircle(INK, radius = DOT_RADIUS * u, center = at(headX, BAR_Y))
-    }
+                    val headX = BAR_START + (BAR_END - BAR_START) * progress().coerceIn(0f, 1f)
+                    val headOffset = Offset(headX * u, barY)
+                    if (headX < BAR_END) {
+                        drawLine(TRACK, headOffset, endOffset, strokeWidth = bar, cap = StrokeCap.Round)
+                    }
+                    if (headX > BAR_START) {
+                        drawLine(PROGRESS, startOffset, headOffset, strokeWidth = bar, cap = StrokeCap.Round)
+                    }
+                    drawCircle(INK, radius = dotRadius, center = headOffset)
+                }
+            },
+    )
 }
 
 /** Continuous superellipse clip matching the outer 1024-unit squircle of the app mark. */
@@ -134,6 +138,7 @@ private const val DOT_RADIUS = 72f
 
 private val TILE_TOP = Color(0xFF3B4256)
 private val TILE_BOTTOM = Color(0xFF2A3040)
+private val TILE_COLORS = listOf(TILE_TOP, TILE_BOTTOM)
 private val SCREEN = Color(0xFF0E1016)
 private val TRACK = Color(0x3BFFFFFF)
 private val PROGRESS = Color(0xFF38B6FF)
