@@ -383,18 +383,20 @@ fun ResultPoster(item: MediaItem, modifier: Modifier = Modifier, fraction: Float
             .aspectRatio(16f / 9f)
             .clip(RoundedCornerShape(Corner.Small)),
     ) {
-        PosterArt(
-            miniThumbnail = item.miniThumbnail,
-            thumbnailFileId = item.thumbnailFileId,
-            cover = rememberCover(item),
-            posterUrl = lockedUrl,
-            modifier = Modifier
-                .fillMaxSize()
-                .then(if (pending && !Motion.television) Modifier.blur(6.dp) else Modifier)
-                .alpha(if (pending) 0.72f else 1f),
-            compactCover = true,
-            showCoverTitle = false,
-        )
+        com.tmplayer.ui.components.SensitiveShield(item) {
+            PosterArt(
+                miniThumbnail = item.miniThumbnail,
+                thumbnailFileId = item.thumbnailFileId,
+                cover = rememberCover(item),
+                posterUrl = lockedUrl,
+                modifier = Modifier
+                    .fillMaxSize()
+                    .then(if (pending && !Motion.television) Modifier.blur(6.dp) else Modifier)
+                    .alpha(if (pending) 0.72f else 1f),
+                compactCover = true,
+                showCoverTitle = false,
+            )
+        }
         if (fraction != null && fraction > 0f) {
             ProgressLine(fraction, Modifier.align(Alignment.BottomCenter).fillMaxWidth())
         }

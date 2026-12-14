@@ -758,10 +758,12 @@ private fun KnownPoster(known: KnownTitle, onClick: () -> Unit, modifier: Modifi
                 .clip(shape)
                 .background(Tone.surfaceHigh)
                 .focusEdge(focused, shape)
-                .clickable(interactionSource = interactions, indication = if (tv) null else androidx.compose.foundation.LocalIndication.current, onClick = onClick),
+                .clickable(interactionSource = interactions, indication = if (tv) null else androidx.compose.foundation.LocalIndication.current, onClick = { com.tmplayer.ui.components.SensitiveGate.openOrReveal(known.item, onClick) }),
         ) {
-            MediaArt(known.item.miniThumbnail, known.item.thumbnailFileId, Modifier.fillMaxSize()) {}
-            MetaPicture(known.info.posterUrl, Modifier.fillMaxSize(), maxWidth = 240)
+            com.tmplayer.ui.components.SensitiveShield(known.item) {
+                MediaArt(known.item.miniThumbnail, known.item.thumbnailFileId, Modifier.fillMaxSize()) {}
+                MetaPicture(known.info.posterUrl, Modifier.fillMaxSize(), maxWidth = 240)
+            }
         }
         Text(
             known.info.title + (known.info.year?.takeIf { known.info.kind == MetaKind.Film }?.let { " ($it)" } ?: ""),
