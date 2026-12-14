@@ -127,4 +127,56 @@ class PlayerWindowSteadyTest {
         assertEquals(0, SteadyRefreshRate.pick(mode(1, 60f), junk))
         assertEquals(1, SteadyRefreshRate.pick(mode(1, 60f), junk + mode(1, 60f)))
     }
+
+    @Test
+    fun `never faster than the viewer's own peak refresh rate`() {
+        val modes = listOf(mode(4, 60.000004f), mode(5, 120.00001f), mode(6, 90f))
+        val now = mode(4, 60.000004f)
+        assertEquals(4, SteadyRefreshRate.pick(now, modes, peak = 60f))
+        assertEquals(6, SteadyRefreshRate.pick(now, modes, peak = 90f))
+        assertEquals(5, SteadyRefreshRate.pick(now, modes, peak = 120f))
+        assertEquals("a cap under every mode asks for nothing", 0, SteadyRefreshRate.pick(now, modes, peak = 30f))
+        for (none in listOf(null, Float.NaN, Float.POSITIVE_INFINITY, 0f, -60f)) {
+            assertEquals("cap $none is no cap", 5, SteadyRefreshRate.pick(now, modes, peak = none))
+        }
+    }
+
+    // ---- PlayerActivity's side, read from the source (the activity cannot start under Robolectric) ----
+
+    private val source: String by lazy {
+        val here = java.io.File("src/main/java/com/tmplayer/player/PlayerActivity.kt")
+        (if (here.exists()) here else java.io.File("app/${here.path}")).readText()
+    }
+
+    private fun body(start: String): String {
+        org.junit.Assert.assertTrue("$start is in PlayerActivity", start in source)
+        return source.substringAfter(start).substringBefore("\n    }\n")
+    }
+
+    @Test
+    fun `the hold goes with a stopped player, the corner window, a split screen and casting, and comes back on resume`() {
+        val rule = body("private fun steadyRate() {")
+        for (part in listOf("Lifecycle.State.RESUMED", "!inPictureInPicture", "isInPictureInPictureMode", "isInMultiWindowMode", "cast?.casting != true")) {
+            org.junit.Assert.assertTrue(part, part in rule)
+        }
+        for (hook in listOf(
+            "override fun onResume() {",
+            "override fun onStop() {",
+            "override fun onMultiWindowModeChanged(",
+            "override fun onConfigurationChanged(newConfig: Configuration) {",
+            "override fun onCasting(casting: Boolean) {",
+        )) {
+            org.junit.Assert.assertTrue("$hook asks steadyRate()", "steadyRate()" in body(hook))
+        }
+        org.junit.Assert.assertTrue("steadyRate()" in source.substringAfter("override fun onPictureInPictureModeChanged(").substringBefore("\n    }\n"))
+        org.junit.Assert.assertFalse("nothing holds the rate around the rule", "SteadyRefreshRate.hold(this)" in source.replace(rule, ""))
+    }
+
+    @Test
+    fun `the remembered brightness never overwrites a carried or dragged level`() {
+        val remembered = source.substringAfter("if (touchPrefs.rememberBrightness").substringBefore("renderControlsTitle()")
+        org.junit.Assert.assertTrue("saved >= TouchPrefs.BRIGHTNESS_MIN && window.attributes.screenBrightness < 0f" in remembered)
+        val create = source.substringAfter("override fun onCreate(savedInstanceState: Bundle?) {").substringBefore("setContentView(R.layout.activity_player)")
+        org.junit.Assert.assertTrue("restored before the first frame", "BrightnessCarry.restore(window, savedInstanceState)" in create)
+    }
 }

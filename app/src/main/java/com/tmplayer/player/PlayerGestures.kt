@@ -156,6 +156,11 @@ class PlayerGestures(
     /** Where the brightness drag under the finger has got to, 0 to 1; negative between drags. */
     private var finalBrightness = -1f
 
+    /** The window's brightness (negative: the system's) and the device's volume steps and boost as the level drag began. */
+    private var brightnessBefore = -1f
+    private var volumeBefore = 0
+    private var boostBefore = VolumeSwipe.BOOST_OFF
+
     /** Which stops this drag has already told about. */
     private val levelEdges = LevelEdges()
 
@@ -429,7 +434,10 @@ class PlayerGestures(
             if (finished) onChrome = false
             return false
         }
-        if (event.actionMasked == MotionEvent.ACTION_POINTER_DOWN) twoFingers = true
+        if (event.actionMasked == MotionEvent.ACTION_POINTER_DOWN) {
+            twoFingers = true
+            undoLevelDrag()
+        }
         trackHold(event)
         pinch.onTouchEvent(event)
         detector.onTouchEvent(event)
@@ -572,12 +580,15 @@ class PlayerGestures(
             TapZone.Left -> {
                 if (!prefs.brightnessGesture) return false
                 dragKind = DRAG_BRIGHTNESS
+                brightnessBefore = window.attributes.screenBrightness
                 dragFrom = currentBrightness()
                 levelEdges.reset()
             }
             TapZone.Right -> {
                 if (!prefs.volumeGesture) return false
                 dragKind = DRAG_VOLUME
+                volumeBefore = audio.getStreamVolume(AudioManager.STREAM_MUSIC)
+                boostBefore = boostPercent()
                 dragFrom = currentVolume()
                 levelEdges.reset()
                 onVolumeBegin(VolumeSwipe.spotAt(dragFrom, boostAllowed()).level)
@@ -627,6 +638,23 @@ class PlayerGestures(
         window.attributes = window.attributes.also { it.screenBrightness = level }
         onLevel(true, level, true)
         levelEdges.observe(value, top = 1f, floorAt = MIN_BRIGHTNESS)?.let(onLevelEdge)
+    }
+
+    /**
+     * A second finger on a brightness or volume drag makes it the start of a pinch, not a level
+     * the viewer chose: the level goes back to where the drag found it and the drag ends unsaved.
+     */
+    private fun undoLevelDrag() {
+        when (dragKind) {
+            DRAG_BRIGHTNESS -> window.attributes = window.attributes.also { it.screenBrightness = brightnessBefore }
+            DRAG_VOLUME -> {
+                audio.setStreamVolume(AudioManager.STREAM_MUSIC, volumeBefore, 0)
+                if (boostAllowed() && boostPercent() != boostBefore) onBoost(boostBefore)
+            }
+            else -> return
+        }
+        finalBrightness = -1f
+        dragKind = DRAG_NONE
     }
 
     /** Where the volume drag starts on [VolumeSwipe]'s scale: the device's fraction, or the boost zone above it. */

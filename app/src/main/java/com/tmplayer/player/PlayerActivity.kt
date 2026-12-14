@@ -2382,8 +2382,6 @@ class PlayerActivity : FragmentActivity(), TrackPickerHost {
         // lurch the viewer sees. Almost every video is landscape, so landscape is what the loader
         // opens in, and a portrait clip turns once, later.
         applyOrientation()
-        // One refresh rate through every turn: the switch at a turn was the flash the viewer saw.
-        SteadyRefreshRate.hold(this)
         BrightnessCarry.restore(window, savedInstanceState)
         openOnTheTap()
         setContentView(R.layout.activity_player)
@@ -2616,7 +2614,9 @@ class PlayerActivity : FragmentActivity(), TrackPickerHost {
             // "Remember brightness" (WP-27): this video starts where the last one was left. Off by default.
             if (touchPrefs.rememberBrightness && !FormFactor.isTv(this@PlayerActivity)) {
                 val saved = runCatching { settings.playerBrightnessNow() }.getOrDefault(TouchPrefs.BRIGHTNESS_SYSTEM)
-                if (saved >= TouchPrefs.BRIGHTNESS_MIN) {
+                // Only on a window still at the system's level: a level carried across a rebuild
+                // ([BrightnessCarry]) or dragged while the disk was read is newer than the saved one.
+                if (saved >= TouchPrefs.BRIGHTNESS_MIN && window.attributes.screenBrightness < 0f) {
                     window.attributes = window.attributes.also { it.screenBrightness = saved / 100f }
                 }
             }
@@ -2772,6 +2772,7 @@ class PlayerActivity : FragmentActivity(), TrackPickerHost {
 
         override fun onCasting(casting: Boolean) {
             reportWatching()
+            steadyRate()
             if (casting) {
                 hideStatus()
                 controls?.hideNow()
@@ -5025,6 +5026,30 @@ class PlayerActivity : FragmentActivity(), TrackPickerHost {
     private fun effectiveOrientation(): ScreenOrientation =
         if (orientationHonoured()) orientation else ScreenOrientation.Follow
 
+    /**
+     * One refresh rate through every turn ([SteadyRefreshRate]): the switch at a turn was the flash
+     * the viewer saw. Held only while this player fills a screen the viewer sees with its own
+     * picture, paused or playing; let go when stopped, in the corner window, in a split screen and
+     * while casting.
+     */
+    private fun steadyRate() {
+        val n = android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.N
+        val hold = lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED) &&
+            !inPictureInPicture && !(n && (isInPictureInPictureMode || isInMultiWindowMode)) &&
+            cast?.casting != true
+        if (hold) SteadyRefreshRate.hold(this) else SteadyRefreshRate.release(window)
+    }
+
+    override fun onResume() {
+        super.onResume()
+        steadyRate()
+    }
+
+    override fun onMultiWindowModeChanged(isInMultiWindowMode: Boolean, newConfig: Configuration) {
+        super.onMultiWindowModeChanged(isInMultiWindowMode, newConfig)
+        steadyRate()
+    }
+
     override fun onSaveInstanceState(outState: Bundle) {
         super.onSaveInstanceState(outState)
         BrightnessCarry.save(window, outState)
@@ -5033,6 +5058,8 @@ class PlayerActivity : FragmentActivity(), TrackPickerHost {
     /** The rotate button comes and goes with the window: a fold, a split screen, a resize. */
     override fun onConfigurationChanged(newConfig: Configuration) {
         super.onConfigurationChanged(newConfig)
+        // A fold or unfold is another panel with other modes: asked again for this one.
+        steadyRate()
         // A player closing behind its turn back ([turnBackFirst]) closes on it, with nothing redone for the upright window.
         if (turningToLeave) {
             if (newConfig.orientation == Configuration.ORIENTATION_PORTRAIT) finish()
@@ -9673,7 +9700,7 @@ class PlayerActivity : FragmentActivity(), TrackPickerHost {
             hideSkipPill()
             undoChip?.hide()
         }
-        if (isInPictureInPictureMode) SteadyRefreshRate.release(window) else SteadyRefreshRate.hold(this)
+        steadyRate()
         subtitleView.visibility = if (isInPictureInPictureMode) View.GONE else View.VISIBLE
         subtitleTwin?.visibility = subtitleView.visibility
         downloadChip.visibility = View.GONE
@@ -12820,6 +12847,7 @@ class PlayerActivity : FragmentActivity(), TrackPickerHost {
 
     override fun onStop() {
         super.onStop()
+        steadyRate()
         controls?.cancelLiveScrub()
         // The pause mark's timers never run in the background (WP-21), and a scan that was not let go
         // lands nowhere: nothing was sought, so there is nothing to save (WP-79).

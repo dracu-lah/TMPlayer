@@ -668,6 +668,38 @@ class PlayerGesturesZoomTest {
         brightnessUntouched("repeated pinches")
     }
 
+    @Test
+    fun `a second finger on a brightness drag puts the brightness back and the drag is not saved`() {
+        for (before in listOf(-1f, 0.4f)) {
+            window.attributes = window.attributes.also { it.screenBrightness = before }
+            levels.clear()
+            down(0, 200f, 800f)
+            move(20, path(0, 200f, 800f, 200f, 300f))
+            assertTrue("the drag moved the level", window.attributes.screenBrightness != before)
+            fingers[1] = 1500f to 540f
+            send(MotionEvent.ACTION_POINTER_DOWN, 1)
+            assertEquals("back to where the drag found it", before, window.attributes.screenBrightness, 0f)
+            move(10, path(0, 200f, 300f, 150f, 200f), path(1, 1500f, 540f, 1700f, 600f))
+            liftBoth()
+            assertEquals(before, window.attributes.screenBrightness, 0f)
+        }
+    }
+
+    @Test
+    fun `a second finger on a volume drag puts the volume back`() {
+        val audio = window.context.getSystemService(android.content.Context.AUDIO_SERVICE) as android.media.AudioManager
+        val max = audio.getStreamMaxVolume(android.media.AudioManager.STREAM_MUSIC)
+        audio.setStreamVolume(android.media.AudioManager.STREAM_MUSIC, max / 3, 0)
+        down(0, 2200f, 900f)
+        move(20, path(0, 2200f, 900f, 2200f, 200f))
+        assertTrue("the drag raised the volume", audio.getStreamVolume(android.media.AudioManager.STREAM_MUSIC) > max / 3)
+        fingers[1] = 900f to 540f
+        send(MotionEvent.ACTION_POINTER_DOWN, 1)
+        assertEquals(max / 3, audio.getStreamVolume(android.media.AudioManager.STREAM_MUSIC))
+        liftBoth()
+        assertEquals(max / 3, audio.getStreamVolume(android.media.AudioManager.STREAM_MUSIC))
+    }
+
     // ---- the end of a touch ------------------------------------------------------------------
 
     @Test
