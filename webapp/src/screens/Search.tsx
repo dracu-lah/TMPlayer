@@ -1,4 +1,4 @@
-import { createEffect, createResource, createSignal, For, on, onCleanup, onMount, Show } from 'solid-js'
+import { createEffect, createMemo, createResource, createSignal, For, on, onCleanup, onMount, Show } from 'solid-js'
 import { A, useNavigate, useSearchParams } from '@solidjs/router'
 import { call, errorText } from '../tg/rpc'
 import { onBackOnline } from '../net'
@@ -13,8 +13,9 @@ import { back, entryState } from '../session'
 import { dropsAddressSearch, keepsSearch, loadType } from '../ui/searchLifetime'
 import { SearchTopics } from './SearchTopics'
 import { SearchPalette } from './SearchPalette'
-import { tileCard, VideoList } from './VideoList'
+import { stableCards, tileCard, VideoList, type CardData } from './VideoList'
 import { form } from '../form'
+import type { Tile } from '../tg/types'
 
 /** Whether this page load has already shown the search: a reload or a new tab starts with an empty box, though the address may still carry `?q=`. The app's own link to it ("Find in other chats") brings its words (dropsAddressSearch). */
 let shownThisLoad = false
@@ -145,6 +146,8 @@ export function Search() {
     // Back or Forward to other words puts them in the box, unless the box is being typed in.
     createEffect(on(() => params.q, (q) => !typing && setText(q ?? ''), { defer: true }))
     const found = () => (params.q?.trim() && !results.error ? results.latest : undefined)
+    const toCards = stableCards<Tile, CardData>((tile) => tileCard(tile, true))
+    const searchCards = createMemo(() => toCards(found()?.tiles ?? []))
     /** The answer has come, nothing matched and every chat answered: the empty state, not Try again (that is for chats that did not answer in time). */
     const noMatch = () => !!found() && !results.loading && !found()!.tiles.length && !found()!.slowChats
     /** Searching only the added chats, and the viewer has not yet asked for the other chats this once. */
@@ -267,7 +270,7 @@ export function Search() {
                     <For each={[0, 1, 2]}>{() => <div class="search-skeleton-row"><i /><span><i /><i /></span></div>}</For>
                 </div>
             </Show>
-            <VideoList cards={found()?.tiles.map((tile) => tileCard(tile, true)) ?? []} label={t('common.search')} />
+            <VideoList cards={searchCards()} label={t('common.search')} />
             {/* The ways to search further come after the results, so Down from the field reaches the first video on a
                 remote and nothing that can take the focus stands between them (tv.spec, Search). */}
             <Show when={offerOthers() && !noMatch()}>

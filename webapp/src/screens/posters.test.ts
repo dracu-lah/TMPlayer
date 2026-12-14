@@ -31,10 +31,11 @@ test('posters.ts passes &d=<durationMin> on yearless films, keeps askOf identity
         .slice(0, src.indexOf('export interface Choice'))
         .replace(/^import .*$/gm, '')
         .replace(/^export /gm, '')
-    const js = `${stripTypeScriptTypes(cut)}\nconst noMatchOf = () => false; const pickOf = () => null; const withPick = (a) => a;\nreturn { askOf, query };`
-    const { askOf, query } = new Function(js)() as {
+    const js = `${stripTypeScriptTypes(cut)}\nconst noMatchOf = () => false; const pickOf = () => null; const withPick = (a) => a;\nreturn { askOf, query, posterKey };`
+    const { askOf, query, posterKey } = new Function(js)() as {
         askOf: (item: any) => any
         query: (ask: any) => string
+        posterKey: (ask: any) => string
     }
 
     const yearlessPoster = { title: 'Premalu', year: null, kind: 'film', tmdbId: null, imdbId: null, series: false, anime: false, languages: ['ml'], hints: [], episode: null }
@@ -44,6 +45,9 @@ test('posters.ts passes &d=<durationMin> on yearless films, keeps askOf identity
     assert.equal(a1, a2, 'WeakMap keeps the exact same object identity across reactive reads')
     assert.equal(a1.durationMin, 156)
     assert.match(query(a1), /(^|&)d=156(&|$)/)
+    assert.equal(posterKey(a1), query(a1))
+    assert.equal(posterKey({ ...a1 }), posterKey(a1))
+    assert.equal(posterKey(null), '')
 
     const datedPoster = { ...yearlessPoster, year: 2024 }
     const dated = askOf({ ...item, poster: datedPoster })

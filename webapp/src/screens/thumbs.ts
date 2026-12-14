@@ -13,6 +13,8 @@ import { createThumbLoader } from '../ui/thumbJobs'
 const THUMB_SLOTS = 4
 const slots = createSlots(THUMB_SLOTS)
 
+const resolved = new Map<string, string>()
+
 const loader = createThumbLoader({
     slots,
     // The slot guards the ask to Telegram only: a picture already on this device needs none.
@@ -24,8 +26,17 @@ const loader = createThumbLoader({
             } finally {
                 release()
             }
-        }).then((blob) => URL.createObjectURL(blob)),
+        }).then((blob) => {
+            const url = URL.createObjectURL(blob)
+            resolved.set(key, url)
+            return url
+        }),
 })
+
+/** Synchronous hit for a thumbnail already resolved this session, or null when not yet in memory. */
+export function peekThumb(key: string | null | undefined): string | null {
+    return key ? (resolved.get(key) ?? null) : null
+}
 
 /** The thumbnail's object URL. With `signal`, aborting it takes this ask back (rejects with an AbortError). */
 export const loadThumb = loader.load

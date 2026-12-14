@@ -97,6 +97,11 @@ function query(a: DatedAsk): string {
     return q.toString()
 }
 
+/** Stable string key for a poster ask, empty when there is none. */
+export function posterKey(a: PosterAsk | null | undefined): string {
+    return a ? query(a as DatedAsk) : ''
+}
+
 /** One title the picker lists, as /tmdb/search answers it (tmdb/choices.ts). */
 export interface Choice {
     id: number
@@ -261,6 +266,7 @@ async function picture(path: string, size: string): Promise<Blob> {
 }
 
 const known = new Map<string, Promise<string | null>>()
+const resolvedPosters = new Map<string, string | null>()
 let active = 0
 const waiting: (() => void)[] = []
 
@@ -294,11 +300,21 @@ function once<T>(key: string, store: Map<string, Promise<T>>, work: () => Promis
  * Rejects when the lookup could not be made; the card then keeps its thumbnail.
  */
 export function loadPoster(a: PosterAsk, size: PosterSize = 'w342', want: Want = {}): Promise<string | null> {
-    return once(`${size}:${query(a)}`, known, async () => {
+    const key = `${size}:${query(a)}`
+    return once(key, known, async () => {
         const found = await answer(a)
-        if (!found.match || !found.poster) return null
-        return URL.createObjectURL(await picture(found.poster, size))
+        const url = !found.match || !found.poster ? null : URL.createObjectURL(await picture(found.poster, size))
+        resolvedPosters.set(key, url)
+        return url
     }, want.priority)
+}
+
+/** Synchronous hit for a poster already resolved this session; undefined when not yet resolved. */
+export function peekPoster(a: PosterAsk | null | undefined, size?: PosterSize): string | null | undefined {
+    if (!a) return undefined
+    const q = query(a)
+    if (size) return resolvedPosters.get(`${size}:${q}`)
+    return resolvedPosters.get(`w342:${q}`) ?? resolvedPosters.get(`w185:${q}`)
 }
 
 /** The poster size for a card `width` CSS pixels wide: w185 unless the screen's pixels need more (2x at most). */
@@ -307,14 +323,23 @@ export function posterSizeFor(width: number): PosterSize {
 }
 
 const wide = new Map<string, Promise<string | null>>()
+const resolvedBackdrops = new Map<string, string | null>()
 
 /** An address for `a`'s wide picture (MetaInfo.backdropUrl) at `size`, or null when it has none. */
 export function loadBackdrop(a: PosterAsk, size: BackdropSize = 'w780', want: Want = {}): Promise<string | null> {
-    return once(`${size}:${query(a)}`, wide, async () => {
+    const key = `${size}:${query(a)}`
+    return once(key, wide, async () => {
         const found = await answer(a)
-        if (!found.match || !found.backdrop) return null
-        return URL.createObjectURL(await picture(found.backdrop, size))
+        const url = !found.match || !found.backdrop ? null : URL.createObjectURL(await picture(found.backdrop, size))
+        resolvedBackdrops.set(key, url)
+        return url
     }, want.priority)
+}
+
+/** Synchronous hit for a backdrop already resolved this session; undefined when not yet resolved. */
+export function peekBackdrop(a: PosterAsk | null | undefined, size: BackdropSize = 'w780'): string | null | undefined {
+    if (!a) return undefined
+    return resolvedBackdrops.get(`${size}:${query(a)}`)
 }
 
 /**

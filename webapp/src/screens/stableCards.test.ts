@@ -1,6 +1,6 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { stableCards, type StableCard } from './stableCards.ts'
+import { mergePendingRows, sameKeys, stableCards, type StableCard } from './stableCards.ts'
 
 const card = (key: string, facts = '1 GB', poster: unknown = { t: key }): StableCard => ({
     key,
@@ -41,4 +41,43 @@ test('2,000 cards are compared in well under a frame budget', () => {
     const at = performance.now()
     cards(tiles)
     assert.ok(performance.now() - at < 100)
+})
+
+test('sameKeys compares primitive key lists by value', () => {
+    assert.equal(sameKeys(['a', 'b'], ['a', 'b']), true)
+    assert.equal(sameKeys(['a', 'b'], ['a', 'c']), false)
+    assert.equal(sameKeys(['a'], ['a', 'b']), false)
+})
+
+test('mergePendingRows keeps drawn snapshot rows while a progressive update still reports them unloaded', () => {
+    const prev = {
+        settled: false,
+        rows: [
+            { key: 'recent', loaded: true, tiles: [{ key: 't1' }], hasMore: true },
+            { key: 'chat:1', loaded: true, tiles: [{ key: 't2' }], hasMore: false },
+        ],
+    }
+    const next = {
+        settled: false,
+        rows: [
+            { key: 'recent', loaded: true, tiles: [{ key: 't1-live' }], hasMore: true },
+            { key: 'chat:1', loaded: false, tiles: [], hasMore: false },
+        ],
+    }
+    const merged = mergePendingRows(prev, next)
+    assert.equal(merged.rows[0].tiles[0].key, 't1-live')
+    assert.equal(merged.rows[1].loaded, true)
+    assert.deepEqual(merged.rows[1].tiles, [{ key: 't2' }])
+})
+
+test('mergePendingRows stops preserving stale rows once the page settles', () => {
+    const prev = {
+        settled: false,
+        rows: [{ key: 'chat:1', loaded: true, tiles: [{ key: 't2' }], hasMore: false }],
+    }
+    const settled = {
+        settled: true,
+        rows: [{ key: 'chat:1', loaded: false, tiles: [], hasMore: false }],
+    }
+    assert.equal(mergePendingRows(prev, settled), settled)
 })

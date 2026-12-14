@@ -24,6 +24,7 @@ import { AskGate } from './cardAsk'
 import { createDwell } from '../ui/dwell'
 import { useObservedCovers } from './promo'
 import { Card, ContinueCard, tileCard, useLeft, useProgress, useWarmDataCentres, videoCard, stableCards, type CardData } from './VideoList'
+import { mergePendingRows, sameKeys } from './stableCards'
 import { form } from '../form'
 import type { HomePage, HomeRow, HomeView, Tile } from '../tg/types'
 
@@ -83,15 +84,16 @@ export function Home() {
             .catch(() => {})
     })
     const apply = (page: HomePage) => {
-        setFromDisk(false)
-        if (page.settled && page.rows.length) keepSnapshot(page)
-        setLast(page)
+        const merged = mergePendingRows(last(), page)
+        if (page.settled || merged === page) setFromDisk(false)
+        if (merged.settled && merged.rows.length) keepSnapshot(merged)
+        setLast(merged)
         setKeptAt(Date.now())
         setError(null)
         // Named in Settings > Home's order list, which does not ask Telegram for them.
-        rememberHomeChats(page.rows.flatMap((row) => (row.kind === 'chat' && row.chatId !== null && row.title ? [{ chatId: row.chatId, title: row.title }] : [])))
+        rememberHomeChats(merged.rows.flatMap((row) => (row.kind === 'chat' && row.chatId !== null && row.title ? [{ chatId: row.chatId, title: row.title }] : [])))
         // A video part way whose message is gone for good leaves the lists, and the page says so (HX21).
-        if (page.gone.length) void forgetGone(page.gone)
+        if (merged.gone.length) void forgetGone(merged.gone)
     }
 
     let abort: AbortController | null = null
@@ -155,7 +157,7 @@ export function Home() {
         return arrangeOrder(all.map((r) => r.key), parseOrder(settings().homeOrder)).flatMap((k) => byKey.get(k) ?? [])
     })
     // Row keys and rows apart: the list of keys is the same while the rows' answers change under them.
-    const rowKeys = createMemo(() => rows().map((r) => r.key))
+    const rowKeys = createMemo(() => rows().map((r) => r.key), [] as string[], { equals: sameKeys })
     const rowByKey = createMemo(() => new Map(rows().map((r) => [r.key, r])))
     const firstRun = () => !allOff() && page()?.settled && !page()!.rows.length && !listRows().length && !listsLoading()
     return (
@@ -379,6 +381,8 @@ function Row(props: { row: HomeRow; index: number; selfId: number | null }) {
     const progressOf = useProgress()
     const leftOf = useLeft()
     const cards = useRowCards(() => props.row)
+    const cardKeys = createMemo(() => cards().map((c) => c.key), [] as string[], { equals: sameKeys })
+    const cardByKey = createMemo(() => new Map(cards().map((c) => [c.key, c])))
     useWarmDataCentres(() => cards().map((c) => c.item))
     useObservedCovers(() => cards().map((c) => c.item))
     const edges = () => {
@@ -419,15 +423,19 @@ function Row(props: { row: HomeRow; index: number; selfId: number | null }) {
             <AskGate.Provider value={asks}>
                 <Show when={props.row.loaded} fallback={<Strip continues={props.row.kind === 'continue' && form() !== 'tv'} />}>
                     <ul class="strip" classList={{ continues: props.row.kind === 'continue' && form() !== 'tv' }} ref={strip} onScroll={edges}>
-                        <For each={cards()}>
-                            {(c) => (
-                                <li>
-                                    {/* Continue watching: a landscape card with how long is left, which plays at once. */}
-                                    <Show when={props.row.kind === 'continue' && form() !== 'tv'} fallback={<Card card={c} progress={progressOf(c.item)} direct={props.row.kind === 'continue'} />}>
-                                        <ContinueCard item={c.item} left={leftOf(c.item)} />
-                                    </Show>
-                                </li>
-                            )}
+                        <For each={cardKeys()}>
+                            {(key) => {
+                                let kept: CardData
+                                const card = () => (kept = cardByKey().get(key) ?? kept)
+                                return (
+                                    <li>
+                                        {/* Continue watching: a landscape card with how long is left, which plays at once. */}
+                                        <Show when={props.row.kind === 'continue' && form() !== 'tv'} fallback={<Card card={card()} progress={progressOf(card().item)} direct={props.row.kind === 'continue'} />}>
+                                            <ContinueCard item={card().item} left={leftOf(card().item)} />
+                                        </Show>
+                                    </li>
+                                )
+                            }}
                         </For>
                         <Show when={form() === 'tv' && seeAll()}>
                             <li>

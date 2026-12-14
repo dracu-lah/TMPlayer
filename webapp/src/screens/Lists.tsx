@@ -2,7 +2,7 @@
 // menu or a video's or a show's page (ListPicker), and the lists' page at /lists[/id]: a chip per
 // list, Rename, Show on Home, Delete (asked first), and the list's cards grouped as a chat's grid
 // (a show is one card), in the order added, each with Remove from list under it.
-import { createEffect, createResource, createSignal, For, on, Show } from 'solid-js'
+import { createEffect, createMemo, createResource, createSignal, For, on, Show } from 'solid-js'
 import { A, useNavigate, useParams } from '@solidjs/router'
 import { Add01Icon, CheckmarkCircle02Icon, Delete02Icon, LeftToRightListBulletIcon, PlayIcon, ShuffleIcon } from '@hugeicons/core-free-icons'
 import { api, call, errorText } from '../tg/rpc'
@@ -16,7 +16,8 @@ import { cleanName, lineKey, MAX_LISTS, NAME_MAX, type AddResult } from '../ui/l
 import { randomScope } from '../ui/videoFilter'
 import { playRandomOf } from './randomPlay'
 import { startListRun } from './playAllRun'
-import { Card, tileCard, useProgress, watchPath } from './VideoList'
+import { Card, stableCards, tileCard, useProgress, watchPath, type CardData } from './VideoList'
+import { sameKeys } from './stableCards'
 import type { Tile, VideoItem } from '../tg/types'
 
 interface Picking {
@@ -143,6 +144,11 @@ export function ListsPage() {
         (lines): Promise<Tile[]> => (lines.length ? call('listTiles', [lines.map((l) => ({ item: l.item, show: l.show }))]) : Promise.resolve([])),
     )
     const progress = useProgress()
+    const toCards = stableCards<Tile, CardData>((tile) => tileCard(tile, true))
+    const listCards = createMemo(() => toCards(tiles.latest ?? []))
+    const listCardKeys = createMemo(() => listCards().map((c) => c.key), [] as string[], { equals: sameKeys })
+    const listCardByKey = createMemo(() => new Map(listCards().map((c) => [c.key, c])))
+    const listTileByKey = createMemo(() => new Map((tiles.latest ?? []).map((tile) => [tile.key, tile])))
     let renaming!: HTMLDialogElement
     let making!: HTMLDialogElement
     const [name, setName] = createSignal('')
@@ -258,13 +264,19 @@ export function ListsPage() {
                         </div>
                         <Show when={list().lines.length} fallback={<p class="muted">{t('lists.empty')}</p>}>
                             <div class="cards">
-                                <For each={tiles.latest ?? []}>
-                                    {(tile) => (
-                                        <div class="list-card">
-                                            <Card card={tileCard(tile, true)} progress={progress(tile.item)} />
-                                            <button class="link small" type="button" onClick={() => remove(tile)}>{t('lists.remove')}</button>
-                                        </div>
-                                    )}
+                                <For each={listCardKeys()}>
+                                    {(key) => {
+                                        let keptCard: CardData
+                                        let keptTile: Tile
+                                        const card = () => (keptCard = listCardByKey().get(key) ?? keptCard)
+                                        const tile = () => (keptTile = listTileByKey().get(key) ?? keptTile)
+                                        return (
+                                            <div class="list-card">
+                                                <Card card={card()} progress={progress(card().item)} />
+                                                <button class="link small" type="button" onClick={() => remove(tile())}>{t('lists.remove')}</button>
+                                            </div>
+                                        )
+                                    }}
                                 </For>
                             </div>
                         </Show>

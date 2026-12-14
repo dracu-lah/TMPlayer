@@ -148,3 +148,107 @@ test('the chat title names a language: the question carries it as h= (HX24)', as
     expect(seen.asks[0].get('t')).toBe('Harbour Notes')
     expect(seen.others).toEqual([])
 })
+
+test('Poster 1 never remounts, blinks, replays fade, or shifts when Poster 2 stalls and Home refreshes', async ({ page }) => {
+    await noSizeFloor(page)
+    let firstTitle = ''
+    let secondTitle = ''
+    let releaseSecond!: () => void
+    const secondReady = new Promise<void>((resolve) => {
+        releaseSecond = resolve
+    })
+    let markSecondStalled!: () => void
+    const secondStalled = new Promise<void>((resolve) => {
+        markSecondStalled = resolve
+    })
+
+    await page.route('**/*', async (route) => {
+        const url = new URL(route.request().url())
+        if (!url.protocol.startsWith('http') || url.hostname !== '127.0.0.1') return route.continue()
+        if (url.pathname === '/tmdb/poster') {
+            const title = url.searchParams.get('t') ?? ''
+            if (!firstTitle) firstTitle = title
+            else if (!secondTitle && title !== firstTitle) secondTitle = title
+            if (title === secondTitle) {
+                markSecondStalled()
+                await secondReady
+            }
+            const id = title === firstTitle ? '101' : title === secondTitle ? '202' : '303'
+            return route.fulfill({
+                json: { match: true, id, kind: 'film', title, year: 2020, poster: `/p${id}.jpg`, backdrop: null, overview: '' },
+            })
+        }
+        if (url.pathname.startsWith('/tmdb/img/')) {
+            return route.fulfill({ contentType: 'image/jpeg', body: PICTURE })
+        }
+        return route.continue()
+    })
+
+    await page.goto('/')
+    const row = page.locator('.home-row .strip').first()
+    await expect.poll(() => row.locator('.card').count()).toBeGreaterThanOrEqual(2)
+    await secondStalled
+
+    const card1 = row.locator('.card', { has: page.locator('.card-poster') }).first()
+    const card1Name = (await card1.locator('.card-name').textContent()) ?? ''
+    const img1 = card1.locator('.card-poster')
+    await expect(img1).toHaveCount(1)
+    await expect.poll(() => img1.evaluate((el: HTMLImageElement) => el.naturalWidth)).toBeGreaterThan(0)
+    // Wait past the initial 200ms fade so any replay after this point is caught.
+    await page.waitForTimeout(260)
+
+    const initial = await img1.evaluate((el: HTMLImageElement) => {
+        const art = el.closest('.card-art')!
+        const w = window as unknown as Record<string, unknown>
+        w.__p1Img = el
+        w.__p1Mutations = 0
+        w.__p1Fades = 0
+        const mo = new MutationObserver((records) => {
+            for (const r of records) {
+                if (r.type === 'attributes' && r.target === el && r.attributeName === 'src') {
+                    w.__p1Mutations = (w.__p1Mutations as number) + 1
+                }
+                for (const removed of r.removedNodes) {
+                    if (removed === el || (removed instanceof Element && removed.contains(el))) {
+                        w.__p1Mutations = (w.__p1Mutations as number) + 1
+                    }
+                }
+            }
+        })
+        mo.observe(art, { childList: true, subtree: true, attributes: true, attributeFilter: ['src'] })
+        w.__p1Observer = mo
+        art.addEventListener('animationstart', (e) => {
+            if (e.target === el) w.__p1Fades = (w.__p1Fades as number) + 1
+        })
+        return { src: el.src, y: el.getBoundingClientRect().y }
+    })
+
+    // Trigger a progressive Home reload while Poster 2 is still stalled.
+    await page.getByRole('button', { name: 'Refresh' }).click()
+    await page.waitForTimeout(200)
+
+    // Release Poster 2 so it loads into the same row.
+    releaseSecond()
+    await expect.poll(() => row.locator('.card-poster').count()).toBeGreaterThanOrEqual(2)
+    await expect.poll(() => row.locator('.card-poster').nth(1).evaluate((el: HTMLImageElement) => el.naturalWidth)).toBeGreaterThan(0)
+    await page.waitForTimeout(260)
+
+    const img1After = row.locator('.card', { hasText: card1Name }).first().locator('.card-poster')
+    const after = await img1After.evaluate((el: HTMLImageElement) => {
+        const w = window as unknown as Record<string, unknown>
+        ;(w.__p1Observer as MutationObserver | undefined)?.disconnect()
+        return {
+            sameNode: el === w.__p1Img,
+            src: el.src,
+            y: el.getBoundingClientRect().y,
+            mutations: w.__p1Mutations as number,
+            fades: w.__p1Fades as number,
+        }
+    })
+
+    expect(after.sameNode).toBe(true)
+    expect(after.src).toBe(initial.src)
+    expect(after.mutations).toBe(0)
+    expect(after.fades).toBe(0)
+    expect(Math.abs(after.y - initial.y)).toBeLessThan(0.5)
+})

@@ -34,23 +34,27 @@ export function VirtualGrid<T>(props: {
     const [top, setTop] = createSignal(0)
     const layout = () => props.layout(width() || el?.clientWidth || window.innerWidth)
     // Each row's first item and the one after its last: full rows of `cols`, a wide item alone.
-    const ranges = createMemo(() => {
-        const cols = layout().cols
-        const out: [number, number][] = []
-        let start = 0
-        props.items.forEach((item, i) => {
-            if (props.wide?.(item)) {
-                if (i > start) out.push([start, i])
-                out.push([i, i + 1])
-                start = i + 1
-            } else if (i + 1 - start === cols) {
-                out.push([start, i + 1])
-                start = i + 1
-            }
-        })
-        if (start < props.items.length) out.push([start, props.items.length])
-        return out
-    })
+    const ranges = createMemo(
+        () => {
+            const cols = layout().cols
+            const out: [number, number][] = []
+            let start = 0
+            props.items.forEach((item, i) => {
+                if (props.wide?.(item)) {
+                    if (i > start) out.push([start, i])
+                    out.push([i, i + 1])
+                    start = i + 1
+                } else if (i + 1 - start === cols) {
+                    out.push([start, i + 1])
+                    start = i + 1
+                }
+            })
+            if (start < props.items.length) out.push([start, props.items.length])
+            return out
+        },
+        [] as [number, number][],
+        { equals: (a, b) => a.length === b.length && a.every((r, i) => r[0] === b[i][0] && r[1] === b[i][1]) },
+    )
     const rows = () => ranges().length
     const measureTop = () => setTop(el.getBoundingClientRect().top + window.scrollY)
     onMount(() => {
@@ -144,10 +148,14 @@ export function VirtualGrid<T>(props: {
                 {(index) => {
                     const row = () => v.getVirtualItems().find((r) => r.index === index)
                     const first = () => ranges()[index]?.[0] ?? 0
-                    const cells = () => {
-                        const [a, b] = ranges()[index] ?? [0, 0]
-                        return props.items.slice(a, b)
-                    }
+                    const cells = createMemo(
+                        () => {
+                            const [a, b] = ranges()[index] ?? [0, 0]
+                            return props.items.slice(a, b)
+                        },
+                        [] as T[],
+                        { equals: (a, b) => a.length === b.length && a.every((x, i) => x === b[i]) },
+                    )
                     return (
                         <ul
                             class={`vrow ${props.rowClass}`}

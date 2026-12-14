@@ -17,6 +17,38 @@ export interface StableCard {
     }
 }
 
+/** Shallow equality for primitive key lists, so a SolidJS memo keeps the same array when only card data changed. */
+export function sameKeys(a: readonly string[], b: readonly string[]): boolean {
+    return a.length === b.length && a.every((k, i) => k === b[i])
+}
+
+/** Row shape needed to preserve stale-while-revalidate rows across progressive Home updates. */
+export interface PendingHomeRow {
+    key: string
+    loaded: boolean
+    tiles: readonly unknown[]
+    hasMore: boolean
+}
+
+/**
+ * Keeps already-drawn rows from `prev` (e.g. from the disk snapshot or an earlier load) while a
+ * progressive worker update still reports them as unfinished (`loaded: false` and no tiles), so
+ * `<Show when={row.loaded}>` does not tear down painted cards to skeletons while other rows load.
+ */
+export function mergePendingRows<R extends PendingHomeRow, P extends { settled: boolean; rows: R[] }>(prev: P | null, next: P): P {
+    if (!prev || next.settled) return next
+    const prevByKey = new Map(prev.rows.map((r) => [r.key, r]))
+    let changed = false
+    const rows = next.rows.map((row) => {
+        if (row.loaded || row.tiles.length > 0) return row
+        const kept = prevByKey.get(row.key)
+        if (!kept || !kept.loaded || !kept.tiles.length) return row
+        changed = true
+        return { ...row, loaded: true, tiles: kept.tiles, hasMore: kept.hasMore }
+    })
+    return changed ? { ...next, rows } : next
+}
+
 /**
  * Maps tiles to cards, handing back the SAME card object for a tile whose card did not change since
  * the last call. The worker answers with new objects on every page and every re-arrangement, and the

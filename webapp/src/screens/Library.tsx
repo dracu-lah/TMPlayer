@@ -10,7 +10,8 @@ import { laterIds, laterKey, laterList, resumes, starredIds, watchedIds, watched
 import { Icon, type IconData } from '../ui/Icon'
 import { EmptyState } from '../ui/EmptyState'
 import { useObservedCovers } from './promo'
-import { Card, ContinueCard, useLeft, useProgress, videoCard } from './VideoList'
+import { Card, ContinueCard, stableCards, useLeft, useProgress, videoCard, type CardData } from './VideoList'
+import { sameKeys } from './stableCards'
 import { ChatRow } from './Chats'
 import { form } from '../form'
 import { clearHistoryWithUndo } from '../clearHistory'
@@ -119,7 +120,13 @@ export function HistoryPage() {
     const tally = () => (tallies() ? t('profile.summary', { ...tallies()!, starred: starredIds().size }) : '')
     const progress = useProgress()
     const leftOf = useLeft()
-    const days = () => byDay(entries.latest ?? [])
+    const days = createMemo(() => byDay(entries.latest ?? []))
+    const dayLabels = createMemo(() => days().map((d) => d.label), [] as string[], { equals: sameKeys })
+    const dayByLabel = createMemo(() => new Map(days().map((d) => [d.label, d])))
+    const toCards = stableCards<Entry, CardData>((e) => ({ ...videoCard(e.item), key: e.key }))
+    const historyCards = createMemo(() => toCards(entries.latest ?? []))
+    const cardByKey = createMemo(() => new Map(historyCards().map((c) => [c.key, c])))
+    const entryByKey = createMemo(() => new Map((entries.latest ?? []).map((e) => [e.key, e])))
     useObservedCovers(() => (entries.latest ?? []).map((e) => e.item))
 
     // Select mode: ticks, Select all, Remove (n). On Watch later the ticked lines leave Watch later
@@ -272,60 +279,66 @@ export function HistoryPage() {
                     </EmptyState>
                 </Match>
                 <Match when={days().length}>
-                    <For each={days()}>
-                        {(d) => (
-                            <section class="history-day">
-                                <h2 class="history-day-title">{d.label}</h2>
-                                <div class="cards" classList={{ 'continue-cards': tab() === 'continue' && form() !== 'tv' }}>
-                                    <For each={d.entries}>
-                                        {(e) => {
-                                            const id = e.key
-                                            const card = (
-                                                <Show when={tab() === 'continue' && form() !== 'tv'} fallback={<Card card={videoCard(e.item)} progress={progress(e.item)} direct={tab() === 'continue'} history={tab() !== 'later' && !tv()} />}>
-                                                    <ContinueCard item={e.item} left={leftOf(e.item)} />
-                                                </Show>
-                                            )
-                                            return (
-                                                <Show
-                                                    when={selecting()}
-                                                    fallback={
-                                                        <Show when={desktop()} fallback={card}>
-                                                            <div
-                                                                class="hist-cell"
-                                                                ref={(el) =>
-                                                                    // Caught on the way down, before the card's own link or menu sees the click.
-                                                                    el.addEventListener(
-                                                                        'click',
-                                                                        (ev) => {
-                                                                            if (!(ev.ctrlKey || ev.metaKey || ev.shiftKey)) return
-                                                                            ev.preventDefault()
-                                                                            ev.stopPropagation()
-                                                                            startWith(id, ev.shiftKey)
-                                                                        },
-                                                                        true,
-                                                                    )
-                                                                }
-                                                            >
-                                                                {card}
-                                                                <button class="hover-tick pick-box" type="button" aria-label={`${t('browse.select')}: ${e.item.name}`} title={`${t('browse.select')}: ${e.item.name}`} onClick={() => startWith(id, false)}>
-                                                                    <Icon icon={Tick02Icon} size={16} />
-                                                                </button>
-                                                            </div>
-                                                        </Show>
-                                                    }
-                                                >
-                                                    <label class="pick" classList={{ on: picked().has(id) }}>
-                                                        <input type="checkbox" checked={picked().has(id)} onClick={(ev) => tick(id, ev.shiftKey)} onChange={(ev) => (ev.currentTarget.checked = picked().has(id))} aria-label={e.item.name} />
-                                                        <span class="pick-box" aria-hidden="true"><Icon icon={Tick02Icon} size={16} /></span>
-                                                        <div class="pick-card" inert>{card}</div>
-                                                    </label>
-                                                </Show>
-                                            )
-                                        }}
-                                    </For>
-                                </div>
-                            </section>
-                        )}
+                    <For each={dayLabels()}>
+                        {(label) => {
+                            const dayKeys = createMemo(() => dayByLabel().get(label)?.entries.map((e) => e.key) ?? [], [] as string[], { equals: sameKeys })
+                            return (
+                                <section class="history-day">
+                                    <h2 class="history-day-title">{label}</h2>
+                                    <div class="cards" classList={{ 'continue-cards': tab() === 'continue' && form() !== 'tv' }}>
+                                        <For each={dayKeys()}>
+                                            {(id) => {
+                                                let keptEntry: Entry
+                                                let keptCard: CardData
+                                                const entry = () => (keptEntry = entryByKey().get(id) ?? keptEntry)
+                                                const cardData = () => (keptCard = cardByKey().get(id) ?? keptCard)
+                                                const card = (
+                                                    <Show when={tab() === 'continue' && form() !== 'tv'} fallback={<Card card={cardData()} progress={progress(cardData().item)} direct={tab() === 'continue'} history={tab() !== 'later' && !tv()} />}>
+                                                        <ContinueCard item={entry().item} left={leftOf(entry().item)} />
+                                                    </Show>
+                                                )
+                                                return (
+                                                    <Show
+                                                        when={selecting()}
+                                                        fallback={
+                                                            <Show when={desktop()} fallback={card}>
+                                                                <div
+                                                                    class="hist-cell"
+                                                                    ref={(el) =>
+                                                                        // Caught on the way down, before the card's own link or menu sees the click.
+                                                                        el.addEventListener(
+                                                                            'click',
+                                                                            (ev) => {
+                                                                                if (!(ev.ctrlKey || ev.metaKey || ev.shiftKey)) return
+                                                                                ev.preventDefault()
+                                                                                ev.stopPropagation()
+                                                                                startWith(id, ev.shiftKey)
+                                                                            },
+                                                                            true,
+                                                                        )
+                                                                    }
+                                                                >
+                                                                    {card}
+                                                                    <button class="hover-tick pick-box" type="button" aria-label={`${t('browse.select')}: ${entry().item.name}`} title={`${t('browse.select')}: ${entry().item.name}`} onClick={() => startWith(id, false)}>
+                                                                        <Icon icon={Tick02Icon} size={16} />
+                                                                    </button>
+                                                                </div>
+                                                            </Show>
+                                                        }
+                                                    >
+                                                        <label class="pick" classList={{ on: picked().has(id) }}>
+                                                            <input type="checkbox" checked={picked().has(id)} onClick={(ev) => tick(id, ev.shiftKey)} onChange={(ev) => (ev.currentTarget.checked = picked().has(id))} aria-label={entry().item.name} />
+                                                            <span class="pick-box" aria-hidden="true"><Icon icon={Tick02Icon} size={16} /></span>
+                                                            <div class="pick-card" inert>{card}</div>
+                                                        </label>
+                                                    </Show>
+                                                )
+                                            }}
+                                        </For>
+                                    </div>
+                                </section>
+                            )
+                        }}
                     </For>
                 </Match>
             </Switch>
