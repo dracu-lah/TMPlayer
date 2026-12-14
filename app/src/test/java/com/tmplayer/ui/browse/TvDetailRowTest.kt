@@ -36,10 +36,9 @@ import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
 
 /**
- * WP-14: every hold-only video action has a visible button on the television's details page, one OK
- * away. The page already draws Play and every other action (Mark as watched, Add to list, Download,
- * Share, ...) as pills in one row, so the check is that the remote walks that row with Right and
- * reaches each one by name, and that OK on one runs its own action.
+ * WP-14: every hold-only video action is one OK away on the television's details page: the round
+ * Download beside Play, the bar under it (Watch later, Watched, Trailer or Share, More) and the
+ * rest in the More dialog. The check is that the remote reaches each and that OK runs its action.
  */
 @OptIn(ExperimentalTestApi::class)
 @RunWith(RobolectricTestRunner::class)
@@ -81,13 +80,49 @@ class TvDetailRowTest {
         .firstOrNull { it.config.getOrNull(androidx.compose.ui.semantics.SemanticsProperties.Focused) == true }
         ?.config?.getOrNull(androidx.compose.ui.semantics.SemanticsProperties.Text)?.joinToString { it.text }
 
+    private fun focusedTag(): String? = rule.onAllNodes(androidx.compose.ui.test.isFocusable()).fetchSemanticsNodes()
+        .firstOrNull { it.config.getOrNull(androidx.compose.ui.semantics.SemanticsProperties.Focused) == true }
+        ?.config?.getOrNull(androidx.compose.ui.semantics.SemanticsProperties.TestTag)
+
+    private fun focusedDescription(): String? = rule.onAllNodes(androidx.compose.ui.test.isFocusable()).fetchSemanticsNodes()
+        .firstOrNull { it.config.getOrNull(androidx.compose.ui.semantics.SemanticsProperties.Focused) == true }
+        ?.config?.getOrNull(androidx.compose.ui.semantics.SemanticsProperties.ContentDescription)?.firstOrNull()
+
+    /** A key to the window opened last (the More dialog over the page), as a remote's press would reach it. */
+    private fun pressInNewestWindow(keyCode: Int) {
+        val global = Class.forName("android.view.WindowManagerGlobal").getMethod("getInstance").invoke(null)
+        val roots = org.robolectric.util.ReflectionHelpers.getField<List<Any>>(global, "mRoots").toList()
+        val view = org.robolectric.util.ReflectionHelpers.callInstanceMethod<android.view.View>(roots.last(), "getView")
+        val now = android.os.SystemClock.uptimeMillis()
+        view.dispatchKeyEvent(android.view.KeyEvent(now, now, android.view.KeyEvent.ACTION_DOWN, keyCode, 0))
+        view.dispatchKeyEvent(android.view.KeyEvent(now, now, android.view.KeyEvent.ACTION_UP, keyCode, 0))
+        rule.waitForIdle()
+    }
+
+    /** Remote mode and window focus for the newest window (the dialog), as a remote leaves them. */
+    private fun remoteMode() {
+        val global = Class.forName("android.view.WindowManagerGlobal").getMethod("getInstance").invoke(null)
+        val roots = org.robolectric.util.ReflectionHelpers.getField<List<Any>>(global, "mRoots").toList()
+        for (viewRoot in roots) {
+            org.robolectric.util.ReflectionHelpers.callInstanceMethod<Any>(
+                viewRoot, "ensureTouchMode",
+                org.robolectric.util.ReflectionHelpers.ClassParameter.from(Boolean::class.javaPrimitiveType, false),
+            )
+            org.robolectric.util.ReflectionHelpers.callInstanceMethod<Any>(
+                viewRoot, "windowFocusChanged",
+                org.robolectric.util.ReflectionHelpers.ClassParameter.from(Boolean::class.javaPrimitiveType, roots.last() === viewRoot),
+            )
+        }
+        rule.waitForIdle()
+    }
+
     private fun press(key: Key) {
         rule.onAllNodes(isRoot())[0].performKeyInput { pressKey(key) }
         rule.waitForIdle()
     }
 
     @Test
-    fun `Right walks from Play along Mark as watched, Add to a list and Download, and OK runs each`() {
+    fun `Right from Play reaches Download, Down reaches the bar, and More reaches Add to a list, OK running each`() {
         FormFactor.override(true)
         Motion.reduced = true
         val rows = listOf(
@@ -121,24 +156,25 @@ class TvDetailRowTest {
 
         rule.onNode(named("Play")).requestFocus()
         rule.onNode(named("Play")).assertIsFocused()
-        // Play and the other actions are one wrapping row of pills: Right moves along it and, where the
-        // column is narrow and it wraps, Down reaches the next line. Walk it, press OK on each name.
-        val wanted = mutableMapOf("Watched" to DetailAction.MarkWatched, "List" to DetailAction.AddToList, "Download" to DetailAction.Download)
-        var presses = 0
-        while (wanted.isNotEmpty() && presses < 6) {
-            val before = focusedLabel()
-            press(Key.DirectionRight)
-            presses++
-            if (focusedLabel() == before) {
-                press(Key.DirectionDown)
-                presses++
-            }
-            val now = focusedLabel()
-            val action = wanted.remove(now) ?: continue
-            press(Key.DirectionCenter)
-            assertEquals("OK on $now ran its action", action, ran.last())
-        }
-        assertEquals("every action was reached within $presses presses: ${focusedAny()}", emptyMap<String, DetailAction>(), wanted)
-        assertEquals(3, ran.size)
+        // Right from Play reaches the round Download beside it (and stays in the row, never the top bar).
+        press(Key.DirectionRight)
+        assertEquals("Download", focusedDescription())
+        press(Key.DirectionCenter)
+        assertEquals(DetailAction.Download, ran.last())
+        press(Key.DirectionLeft)
+        rule.onNode(named("Play")).assertIsFocused()
+        // Down reaches the bar under Play: Watched in the middle, More at its end.
+        press(Key.DirectionDown)
+        assertEquals(PRIORITY_ACTION_TAG_PREFIX + "MarkWatched", focusedTag())
+        press(Key.DirectionCenter)
+        assertEquals(DetailAction.MarkWatched, ran.last())
+        press(Key.DirectionRight)
+        assertEquals(PRIORITY_ACTION_TAG_PREFIX + "more-overflow", focusedTag())
+        // OK opens More on its first line (Add to list), and OK there runs it.
+        press(Key.DirectionCenter)
+        remoteMode()
+        pressInNewestWindow(android.view.KeyEvent.KEYCODE_DPAD_CENTER)
+        assertEquals(DetailAction.AddToList, ran.last())
+        assertEquals(listOf(DetailAction.Download, DetailAction.MarkWatched, DetailAction.AddToList), ran.toList())
     }
 }
