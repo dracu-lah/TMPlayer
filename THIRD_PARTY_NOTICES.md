@@ -410,8 +410,11 @@ and credited in About.
   OMDb's data is CC BY-NC 4.0 (<https://creativecommons.org/licenses/by-nc/4.0/>); TMPlayer is
   free and non-commercial.
 - Wikidata (<https://www.wikidata.org>): the Rotten Tomatoes and Metacritic scores on a detail
-  page when OMDb cannot answer, asked by IMDb id on the Wikidata Query Service. Wikidata's data
-  is CC0 1.0 (<https://creativecommons.org/publicdomain/zero/1.0/>).
+  page when OMDb cannot answer, and a title's logo when TMDB and fanart.tv have none, asked by
+  IMDb id on the Wikidata Query Service. Wikidata's data is CC0 1.0
+  (<https://creativecommons.org/publicdomain/zero/1.0/>).
+- fanart.tv (<https://fanart.tv>): community title logos when TMDB has none, asked by TMDB or
+  TheTVDB id through TMPlayer's web helper with the project's key.
 
 ## Visual assets
 

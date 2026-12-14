@@ -195,4 +195,90 @@ class MetaPickTest {
         assertTrue(com.tmplayer.online.ChatLanguageHints.of(1L).isEmpty() || com.tmplayer.online.ChatLanguageHints.knows(1L))
         com.tmplayer.online.ChatLanguageHints.clear()
     }
+
+    @Test
+    fun dottedAcronymsMatchBothDottedAndUndottedTitles() {
+        val arm = of("A.R.M.2024")
+        assertEquals("A.R.M", arm.title)
+        assertEquals(2024, arm.year)
+        assertNull(MetaQuery.of("A.B.mp4"))
+        assertNull(MetaQuery.of("I.M.G.mp4"))
+
+        assertEquals("1", MetaPick.best(arm, listOf(candidate("1", "ARM", 2024, "ml")), show = false)?.id)
+        assertEquals("2", MetaPick.best(arm, listOf(candidate("2", "A.R.M.", 2024, "ml")), show = false)?.id)
+
+        val swat = of("S.W.A.T.S01E01.720p.mkv")
+        assertEquals("S.W.A.T", swat.title)
+        assertEquals("swat", MetaPick.best(swat, listOf(candidate("swat", "SWAT", 2017, "en")), show = true)?.id)
+        assertEquals("swat2", MetaPick.best(of("SWAT.S01E01.mkv"), listOf(candidate("swat2", "S.W.A.T.", 2017, "en")), show = true)?.id)
+
+        val mash = of("M.A.S.H.1970.1080p.mkv")
+        assertEquals("mash", MetaPick.best(mash, listOf(candidate("mash", "M*A*S*H", 1970, "en")), show = false)?.id)
+        assertEquals("mash2", MetaPick.best(mash, listOf(candidate("mash2", "MASH", 1970, "en")), show = false)?.id)
+    }
+
+    @Test
+    fun headBeforeSubtitleMatchesOnlyWhenYearOrEpisodeCodeConfirmsAndRanksBelowExact() {
+        assertEquals("b1", MetaPick.best(of("Bouma.2025.1080p.mkv"), listOf(candidate("b1", "Bouma: The Beginning", 2025)), show = false)?.id)
+        assertEquals("b2", MetaPick.best(of("Bouma.S01E01.mkv"), listOf(candidate("b2", "Bouma: The Beginning", 2025)), show = true)?.id)
+        assertEquals("p2", MetaPick.best(of("Pushpa 2 2024.mkv"), listOf(candidate("p2", "Pushpa 2: The Rule", 2024)), show = false)?.id)
+        assertEquals("s2", MetaPick.best(of("Stree 2 2024.mkv"), listOf(candidate("s2", "Stree 2: Sarkate Ka Aatank", 2024)), show = false)?.id)
+        assertEquals("656908", MetaPick.best(of("Ramayana 2026.mkv"), listOf(candidate("656908", "Ramayana: Part One", 2026)), show = false)?.id)
+        assertEquals(
+            "kcf",
+            MetaPick.best(
+                of("Kerala Crime Files S01E06.mkv"),
+                listOf(candidate("kcf", "Kerala Crime Files: Shiju, Parayil Veedu, Neendakara", 2023)),
+                show = true,
+            )?.id,
+        )
+
+        // False-positive guards: wrong sequel number, years 3 apart, yearless one-word film, short/generic heads, subtitle-only.
+        assertNull(MetaPick.best(of("Pushpa 2024.mkv"), listOf(candidate("p2", "Pushpa 2: The Rule", 2024)), show = false))
+        assertNull(MetaPick.best(of("Ramayana 2023.mkv"), listOf(candidate("656908", "Ramayana: Part One", 2026)), show = false))
+        assertNull(MetaPick.best(of("Kalki.1080p.mkv"), listOf(candidate("k", "Kalki: Part One", 2024)), show = false))
+        assertNull(MetaPick.best(of("Star 1977.mkv"), listOf(candidate("sw", "Star: Wars", 1977)), show = false))
+        assertNull(MetaPick.best(of("Part 1 2024.mkv"), listOf(candidate("pt", "Part 1: The Dark Origin", 2024)), show = false))
+        assertNull(MetaPick.best(of("The Rule 2024.mkv"), listOf(candidate("p2", "Pushpa 2: The Rule", 2024)), show = false))
+
+        // Exact words outrank head-before-subtitle.
+        val both = listOf(candidate("sub", "Pushpa 2: The Rule", 2024, "te"), candidate("exact", "Pushpa 2", 2024, "en"))
+        assertEquals("exact", MetaPick.best(of("Pushpa 2 2024 Telugu.mkv"), both, show = false)?.id)
+    }
+
+    @Test
+    fun romanisedSpellingAndSorensenDiceMatchOnlyWhenBackedByYearCodeOrRuntime() {
+        assertEquals("mb", MetaPick.best(of("Manjumel Boys 2024.mkv"), listOf(candidate("mb", "Manjummel Boys", 2024)), show = false)?.id)
+        assertEquals("av", MetaPick.best(of("Avesham 2024.mkv"), listOf(candidate("av", "Aavesham", 2024)), show = false)?.id)
+        assertEquals("bb2", MetaPick.best(of("Bahubali 2 2017.mkv"), listOf(candidate("bb2", "Baahubali 2: The Conclusion", 2017)), show = false)?.id)
+        assertEquals("rm", MetaPick.best(of("Romancham 2023.mkv"), listOf(candidate("rm", "Romaancham", 2023)), show = false)?.id)
+        assertEquals("ps", MetaPick.best(of("Ponniyin Selvam 2022.mkv"), listOf(candidate("ps", "Ponniyin Selvan", 2022)), show = false)?.id)
+        assertEquals("show", MetaPick.best(of("Manjumel Boys S01E02.mkv"), listOf(candidate("show", "Manjummel Boys", 2024)), show = true)?.id)
+
+        // Without year, episode code or verified runtime, spelling and Dice variants are rejected.
+        assertNull(MetaPick.best(of("Manjumel Boys 1080p.mkv"), listOf(candidate("mb", "Manjummel Boys", 2024)), show = false))
+        assertNull(MetaPick.best(of("Avesham 1080p.mkv"), listOf(candidate("av", "Aavesham", 2024)), show = false))
+        assertNull(MetaPick.best(of("Bahubali 2 1080p.mkv"), listOf(candidate("bb2", "Baahubali 2", 2017)), show = false))
+
+        // Short titles and sequel number mismatches never match by spellingKey or Sorensen-Dice.
+        assertNull(MetaPick.best(of("Bad 2020.mkv"), listOf(candidate("p", "Pad", 2020)), show = false))
+        assertNull(MetaPick.best(of("Thor 2011.mkv"), listOf(candidate("t", "Tor", 2011)), show = false))
+        assertNull(MetaPick.best(of("Ponniyin Selvan 1 2022.mkv"), listOf(candidate("ps2", "Ponniyin Selvan 2", 2023)), show = false))
+    }
+
+    @Test
+    fun languageNamedShowsBeatBareShowOfAnotherLanguageWhileFilmsKeepStrippedTitle() {
+        val shows = listOf(
+            candidate("hi", "Bigg Boss", 2006, "hi"),
+            candidate("ta", "Bigg Boss Tamil", 2017, "ta"),
+        )
+        assertEquals("ta", MetaPick.best(of("Bigg Boss S08E01 Tamil.mkv"), shows, show = true)?.id)
+        assertEquals("hi", MetaPick.best(of("Bigg Boss S08E01.mkv"), shows, show = true)?.id)
+
+        val films = listOf(
+            candidate("plain", "Harbour Notes", 2022, "ta"),
+            candidate("suffixed", "Harbour Notes Tamil", 2022, "ta"),
+        )
+        assertEquals("plain", MetaPick.best(of("Harbour Notes Tamil 2022 1080p.mkv"), films, show = false)?.id)
+    }
 }

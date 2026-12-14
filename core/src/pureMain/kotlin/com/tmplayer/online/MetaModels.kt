@@ -63,6 +63,11 @@ data class MetaQuery(
      * when not empty.
      */
     val guests: List<String> = emptyList(),
+    /**
+     * The video's container length in seconds when known (0 otherwise): used only to back a
+     * yearless film query against TMDB's runtime ([MetaConfidence.runtimeAgrees]).
+     */
+    val durationSec: Int = 0,
 ) {
     /** The same question with the chat's language [hints] ([ChatLanguageHints.of]); this one when there are none. */
     fun withHints(hints: List<String>): MetaQuery = if (hints.isEmpty() || hints == this.hints) this else copy(hints = hints)
@@ -72,6 +77,10 @@ data class MetaQuery(
 
     /** The same question for the show alone, which is all a tile needs. */
     fun showOnly(): MetaQuery = copy(season = null, episode = null)
+
+    /** True when [durationSec] can change a yearless film's match verdict. */
+    val usesDuration: Boolean
+        get() = year == null && kind == MetaKind.Film && tmdbId == null && imdbId == null && durationSec >= 60
 
     /**
      * What the cache files the answer under: the cleaned title, never the file's own name. In a
@@ -93,6 +102,7 @@ data class MetaQuery(
         if (fromLink) "link" else null,
         hints.takeIf { it.isNotEmpty() }?.sorted()?.joinToString("-", prefix = "hint:"),
         guests.takeIf { it.isNotEmpty() }?.map { MetaMatch.squash(it) }?.sorted()?.joinToString("-", prefix = "guests:"),
+        if (usesDuration) "dur:${(durationSec + 30) / 60}" else null,
     ).joinToString("|")
 
     companion object {
@@ -101,9 +111,10 @@ data class MetaQuery(
         private val DASH_EPISODE = Regex("""\s-\s\d{1,4}(?:v\d)?(?:\s|\(|\[|$)""")
         private val WORDY = Regex("""^\p{L}{2,}""")
         private val TAG_WORDS = setOf("hevc", "web", "webrip", "bluray", "brrip", "hdrip", "dvdrip", "hdr", "remux", "mkv", "mp4", "avi", "x264", "x265", "h264", "h265")
+        private val GENERIC_INITIALS = setOf("img", "vid", "dsc", "pxl", "mov", "cam", "rec")
 
-        /** A title with a word in it, or a number standing for a film with its year ("1917 (2019)"). */
-        private fun meaningful(title: String, year: Int?): Boolean {
+        /** A title with a word in it, a dotted acronym ("A.R.M", "S.W.A.T"), or a number standing for a film with its year ("1917 (2019)"). */
+        private fun meaningful(title: String, year: Int?, isSeries: Boolean = false): Boolean {
             val words = MetaMatch.normalise(title).split(' ').filter { it.isNotEmpty() }
             // A post's id ("AQN4kJ2x...") or a caption cut into a title is no film: asking TMDB about it
             // costs a call and can come back with some other video's poster.
@@ -111,6 +122,11 @@ data class MetaQuery(
             // "video.mp4": the name a phone or a messenger gave a file, not a film called Video.
             if (MediaText.isGenericTitleWord(title, year)) return false
             if (words.any { WORDY.containsMatchIn(it) && it !in TAG_WORDS }) return true
+            val folded = MetaMatch.foldInitials(title, allowShortPair = year != null || isSeries)
+                .split(' ').filter { it.isNotEmpty() }
+            if (folded.any { WORDY.containsMatchIn(it) && it !in TAG_WORDS && (year != null || isSeries || (it.length >= 3 && it !in GENERIC_INITIALS)) }) {
+                return true
+            }
             return year != null && words.size == 1 && words[0].all { it.isDigit() }
         }
 
@@ -135,7 +151,7 @@ data class MetaQuery(
             // A film's link on a file that names an episode is somebody else's title: not taken.
             val link = if (read.tmdbId != null && !read.show && parsed.isSeries) MetaLinks.Found() else read
             val title = parsed.title.trim()
-            if (forced == null && !link.any && !meaningful(title, parsed.year)) return null
+            if (forced == null && !link.any && !meaningful(title, parsed.year, parsed.isSeries)) return null
             val anime = parsed.season == null && parsed.episode != null &&
                 (FANSUB_GROUP.containsMatchIn(name) || DASH_EPISODE.containsMatchIn(name)) && !SXXEXX.containsMatchIn(name)
             return MetaQuery(
@@ -287,15 +303,45 @@ object MetaMatch {
      * again, a found answer stays. Bump it with every change to what [accepts] or the name parsing
      * lets through, and `MATCHER_VERSION` in `webapp/tmdb/match.ts` with it.
      */
-    const val VERSION = 6
+    const val VERSION = 7
+
+    /** Sorensen-Dice bigram similarity threshold when a year, episode code or runtime backs the match. */
+    const val DICE_THRESHOLD = 0.88
+    private const val MIN_DICE_CHARS = 8
 
     private val MARKS = Regex("""\p{M}+""")
     private val NOT_WORD = Regex("""[^\p{L}\p{N}]+""")
     private val ARTICLE = Regex("""^(the|a|an) """)
 
     private val SUBTITLE = Regex("""^(.+?)(?::\s|\s[-\u2013\u2014]\s)\s*\S.*$""")
+    private val DASH_SPLIT = Regex("""\s[-\u2013\u2014]\s""")
     private const val HEAD_MIN_WORDS = 2
     private const val HEAD_MIN_LETTERS = 6
+    private const val SUBTITLE_HEAD_MIN_LETTERS = 5
+
+    private val DOTTED_THREE_PLUS = Regex("""(?<![\p{L}\p{N}])\p{L}(?:[.*]\p{L}){2,}\.?(?![\p{L}\p{N}])""")
+    private val DOTTED_PAIR = Regex("""(?<![\p{L}\p{N}])\p{L}[.*]\p{L}\.?(?![\p{L}\p{N}])""")
+    private val SPACED_THREE_PLUS = Regex("""\b\p{L}(?: \p{L}){2,}\b""")
+    private val DIGITS = Regex("""\d+""")
+
+    private val GENERIC_HEADS = setOf(
+        "movie", "movies", "video", "videos", "film", "films", "story", "stories",
+        "episode", "season", "chapter", "volume", "part", "trailer", "teaser", "sample", "promo",
+    )
+    private val GENERIC_HEAD_OPENERS = setOf("part", "chapter", "episode", "ep", "season", "volume", "vol", "act", "book")
+    private val NUMBER_WORDS = mapOf(
+        "one" to "1", "two" to "2", "three" to "3", "four" to "4", "five" to "5",
+        "six" to "6", "seven" to "7", "eight" to "8", "nine" to "9", "ten" to "10",
+        "ii" to "2", "iii" to "3", "iv" to "4", "v" to "5", "vi" to "6",
+        "vii" to "7", "viii" to "8", "ix" to "9", "x" to "10",
+    )
+
+    val LANGUAGE_NAMES = mapOf(
+        "ta" to "Tamil", "te" to "Telugu", "hi" to "Hindi", "ml" to "Malayalam", "kn" to "Kannada",
+        "mr" to "Marathi", "bn" to "Bengali", "pa" to "Punjabi", "en" to "English", "ko" to "Korean",
+        "ja" to "Japanese", "zh" to "Chinese", "es" to "Spanish", "fr" to "French", "ru" to "Russian",
+        "de" to "German", "it" to "Italian", "tr" to "Turkish", "ar" to "Arabic",
+    )
 
     /**
      * "A" of "A: B" or "A - B", for a second search when the whole title finds nothing; null when
@@ -318,6 +364,40 @@ object MetaMatch {
     }
 
     /**
+     * [normalise] with dotted/asterisked acronyms ("A.R.M.", "S.W.A.T.", "M*A*S*H") and runs of
+     * three or more spaced single letters closed into one word, so "A.R.M." and "ARM" agree while
+     * two spaced letters ("A B") stay apart.
+     */
+    fun foldInitials(title: String, allowShortPair: Boolean = false): String {
+        val bounded = title.take(600).replace("\u02BC", "")
+        var collapsed = DOTTED_THREE_PLUS.replace(bounded) { m -> m.value.filter(Char::isLetter) }
+        if (DOTTED_PAIR.containsMatchIn(collapsed)) {
+            val restHasWord = normalise(DOTTED_PAIR.replace(collapsed, " ")).split(' ').any { it.count(Char::isLetter) >= 2 }
+            if (allowShortPair || restHasWord) {
+                collapsed = DOTTED_PAIR.replace(collapsed) { m -> m.value.filter(Char::isLetter) }
+            }
+        }
+        return SPACED_THREE_PLUS.replace(normalise(collapsed)) { m -> m.value.replace(" ", "") }
+    }
+
+    /** [title] with dotted acronyms closed ("A.R.M" -> "ARM") for a fallback search on a miss, or null when unchanged. */
+    fun undottedAcronym(title: String): String? {
+        val bounded = title.trim().take(300)
+        var collapsed = DOTTED_THREE_PLUS.replace(bounded) { m -> m.value.filter(Char::isLetter) }
+        collapsed = DOTTED_PAIR.replace(collapsed) { m -> m.value.filter(Char::isLetter) }
+        return collapsed.takeIf { it != bounded && it.isNotBlank() }
+    }
+
+    /** True when at least one side writes an acronym as initials and both fold to the same words. */
+    fun sameInitials(a: String, b: String, backed: Boolean = false): Boolean {
+        val fa = foldInitials(a, backed)
+        if (fa.isEmpty()) return false
+        val fb = foldInitials(b, backed)
+        if (fa != fb) return false
+        return fa != normalise(a) || fb != normalise(b)
+    }
+
+    /**
      * [normalise] with the spaces gone too, so an apostrophe, a hyphen, dotted initials or a glued
      * number ("Indias", "Spiderman", "KGF", "Stree2") read as the provider's spelling. U+02BC, the
      * modifier apostrophe, is a letter to Unicode, so it goes here as well.
@@ -333,6 +413,146 @@ object MetaMatch {
         return x.length >= (if (yearAgrees) 6 else 7) && x == squash(b)
     }
 
+    /**
+     * Valid candidate heads before `:` or ` - ` ("Bouma" of "Bouma: The Beginning", "Pushpa 2" of
+     * "Pushpa 2: The Rule"), rejecting short or generic prefixes ("Star: Wars", "Part 1: ...").
+     */
+    fun subtitleHeads(title: String): List<String> {
+        val trimmed = title.trim().take(300)
+        if (trimmed.isEmpty()) return emptyList()
+        var colonAt = -1
+        for (i in 1 until trimmed.lastIndex) {
+            if (trimmed[i] == ':' && !(trimmed[i - 1].isDigit() && trimmed[i + 1].isDigit())) {
+                if (trimmed.substring(0, i).isNotBlank() && trimmed.substring(i + 1).isNotBlank()) {
+                    colonAt = i
+                    break
+                }
+            }
+        }
+        val dash = DASH_SPLIT.find(trimmed)?.takeIf {
+            trimmed.substring(0, it.range.first).isNotBlank() && trimmed.substring(it.range.last + 1).isNotBlank()
+        }
+        val dashAt = dash?.range?.first ?: -1
+        val raw = ArrayList<String>(2)
+        val firstAt = listOf(colonAt, dashAt).filter { it > 0 }.minOrNull() ?: return emptyList()
+        raw += trimmed.substring(0, firstAt).trim()
+        if (colonAt > 0 && dashAt > colonAt) {
+            raw += trimmed.substring(0, dashAt).trim()
+        }
+        return raw.filter(::validSubtitleHead).distinct()
+    }
+
+    private fun validSubtitleHead(head: String): Boolean {
+        val folded = foldInitials(head, allowShortPair = false)
+        if (folded.isEmpty() || folded in GENERIC_HEADS) return false
+        val words = folded.split(' ').filter { it.isNotEmpty() }
+        if (words.size == 2 && words[0] in GENERIC_HEAD_OPENERS && (words[1].all(Char::isDigit) || words[1] in NUMBER_WORDS)) return false
+        val letters = folded.count(Char::isLetter)
+        return letters >= SUBTITLE_HEAD_MIN_LETTERS ||
+            (words.size >= 2 && letters >= 3 && words.count { it.length >= 2 || it.all(Char::isDigit) } >= 2)
+    }
+
+    /** True when one title equals the other's head before its subtitle (gated on year or show code by the caller). */
+    fun sameHead(a: String, b: String, yearAgrees: Boolean): Boolean {
+        fun matchesHeadOf(whole: String, other: String): Boolean {
+            val target = normalise(other)
+            if (target.isEmpty()) return false
+            return subtitleHeads(whole).any { h ->
+                normalise(h) == target || sameInitials(h, other, true) || sameSquashed(h, other, yearAgrees) || sameSpelling(h, other)
+            }
+        }
+        return matchesHeadOf(b, a) || matchesHeadOf(a, b)
+    }
+
+    /** Equal romanised [MediaName.spellingKey] for Latin titles of at least [MediaName.MIN_FOLDED_LETTERS] letters. */
+    fun sameSpelling(a: String, b: String): Boolean {
+        if (a.count { it in 'a'..'z' || it in 'A'..'Z' } < MediaName.MIN_FOLDED_LETTERS) return false
+        if (b.count { it in 'a'..'z' || it in 'A'..'Z' } < MediaName.MIN_FOLDED_LETTERS) return false
+        val ka = MediaName.spellingKey(a)
+        return ka.isNotEmpty() && ka == MediaName.spellingKey(b)
+    }
+
+    private fun numberTokens(folded: String): List<String> {
+        val out = ArrayList<String>(2)
+        for (word in folded.split(' ')) {
+            if (word.isEmpty()) continue
+            val mapped = NUMBER_WORDS[word]
+            if (mapped != null) {
+                out += mapped
+            } else {
+                for (m in DIGITS.findAll(word)) out += m.value
+            }
+        }
+        return out
+    }
+
+    /**
+     * Sorensen-Dice multiset character bigram similarity (0 to 1) over squashed titles of at least
+     * [MIN_DICE_CHARS] characters whose number tokens agree, so sequels ("Part 1" vs "Part 2") and
+     * short names ("Bad" vs "Pad") score 0.
+     */
+    fun sorensenDice(a: String, b: String): Double {
+        val fa = foldInitials(a.take(300))
+        val fb = foldInitials(b.take(300))
+        if (fa.isEmpty() || fb.isEmpty()) return 0.0
+        if (numberTokens(fa) != numberTokens(fb)) return 0.0
+        val sa = fa.replace(" ", "")
+        val sb = fb.replace(" ", "")
+        if (sa.length < MIN_DICE_CHARS || sb.length < MIN_DICE_CHARS) return 0.0
+        if (sa == sb) return 1.0
+        val counts = HashMap<Int, Int>(sa.length)
+        for (i in 0 until sa.length - 1) {
+            val bg = (sa[i].code shl 16) or sa[i + 1].code
+            counts[bg] = (counts[bg] ?: 0) + 1
+        }
+        var shared = 0
+        for (i in 0 until sb.length - 1) {
+            val bg = (sb[i].code shl 16) or sb[i + 1].code
+            val left = counts[bg] ?: 0
+            if (left > 0) {
+                shared++
+                counts[bg] = left - 1
+            }
+        }
+        return (2.0 * shared) / ((sa.length - 1) + (sb.length - 1))
+    }
+
+    /** "`<title> <Language>`" for ISO 639-1 [code], or null when unknown or already ending in that language word. */
+    fun withLanguageName(title: String, code: String): String? {
+        val word = LANGUAGE_NAMES[code.lowercase()] ?: return null
+        val clean = title.trim()
+        if (clean.isEmpty()) return null
+        val norm = normalise(clean)
+        val lower = word.lowercase()
+        if (norm == lower || norm.endsWith(" $lower")) return null
+        return "$clean $word"
+    }
+
+    /** True when [candidateName] is "`<wanted> <Language>`" for one of [languages] ("Bigg Boss Tamil"). */
+    fun sameLanguageTitle(wanted: String, languages: List<String>, candidateName: String, yearAgrees: Boolean): Boolean =
+        languages.any { code ->
+            val titled = withLanguageName(wanted, code) ?: return@any false
+            normalise(candidateName) == normalise(titled) || sameSquashed(titled, candidateName, yearAgrees)
+        }
+
+    /** Exact, initialism or squashed match against an alternative title, gated on year agreement or show code. */
+    fun matchesAlias(
+        wanted: String,
+        wantedYear: Int?,
+        alias: String,
+        year: Int?,
+        show: Boolean = false,
+        hasCode: Boolean = show,
+    ): Boolean {
+        val target = normalise(wanted)
+        if (target.isEmpty() || alias.isBlank()) return false
+        val yearAgrees = wantedYear != null && year != null && abs(wantedYear - year) <= 1
+        val laterSeason = show && hasCode && wantedYear != null && year != null && wantedYear > year
+        if (wantedYear != null && year != null && !yearAgrees && !laterSeason) return false
+        val backed = yearAgrees || (show && hasCode)
+        return normalise(alias) == target || sameInitials(wanted, alias, backed) || sameSquashed(wanted, alias, yearAgrees)
+    }
+
     /** Share of words the two titles have in common, 0 to 1. */
     fun overlap(a: String, b: String): Double {
         val x = normalise(a).split(' ').filter { it.isNotEmpty() }.toSet()
@@ -344,20 +564,38 @@ object MetaMatch {
     /**
      * True when one of [names] is [wanted]: the same words, or most of them with the year agreeing
      * (within a year, since festival and release dates differ). With no year on either side only
-     * the same words will do.
+     * the same words will do, unless [hasCode] (an episode code on a show) or [runtimeBacked]
+     * (a container runtime verified against the provider) backs a head, spelling or bigram match.
      *
      * For a [show], the year in an episode's file name is often its season's, not the premiere's
      * ("Loki 2023 S02E01" for a show from 2021), so a later year does not rule out the same words.
      * It still takes a year within one for most of the words to do.
      */
-    fun accepts(wanted: String, wantedYear: Int?, names: List<String>, year: Int?, show: Boolean = false): Boolean {
+    fun accepts(
+        wanted: String,
+        wantedYear: Int?,
+        names: List<String>,
+        year: Int?,
+        show: Boolean = false,
+        hasCode: Boolean = show,
+        runtimeBacked: Boolean = false,
+        languages: List<String> = emptyList(),
+    ): Boolean {
         val target = normalise(wanted)
         if (target.isEmpty()) return false
         val yearAgrees = wantedYear != null && year != null && abs(wantedYear - year) <= 1
-        val laterSeason = show && wantedYear != null && year != null && wantedYear > year
+        val laterSeason = show && hasCode && wantedYear != null && year != null && wantedYear > year
         if (wantedYear != null && year != null && !yearAgrees && !laterSeason) return false
+        val headBacked = yearAgrees || (show && hasCode)
+        val fuzzyBacked = headBacked || runtimeBacked
         return names.filter { it.isNotBlank() }.any { name ->
-            normalise(name) == target || sameSquashed(wanted, name, yearAgrees) || (yearAgrees && overlap(wanted, name) >= 0.6)
+            normalise(name) == target ||
+                sameInitials(wanted, name, headBacked) ||
+                sameSquashed(wanted, name, yearAgrees) ||
+                (show && hasCode && sameLanguageTitle(wanted, languages, name, yearAgrees)) ||
+                (fuzzyBacked && (sameSpelling(wanted, name) || sorensenDice(wanted, name) >= DICE_THRESHOLD)) ||
+                (headBacked && sameHead(wanted, name, yearAgrees)) ||
+                (yearAgrees && overlap(wanted, name) >= 0.6)
         }
     }
 }
@@ -371,24 +609,43 @@ object MetaMatch {
  */
 object MetaPick {
 
-    fun best(query: MetaQuery, candidates: List<MetaCandidate>, show: Boolean): MetaCandidate? =
-        candidates.withIndex()
-            .filter { MetaMatch.accepts(query.title, query.year, it.value.names, it.value.year, show) }
-            .maxWithOrNull(compareBy<IndexedValue<MetaCandidate>> { score(query, it.value) }.thenByDescending { it.index })
+    fun best(query: MetaQuery, candidates: List<MetaCandidate>, show: Boolean, runtimeBacked: Boolean = false): MetaCandidate? {
+        val hasCode = show && query.kind == MetaKind.Show
+        return candidates.withIndex()
+            .filter { MetaMatch.accepts(query.title, query.year, it.value.names, it.value.year, show, hasCode, runtimeBacked, query.languages) }
+            .maxWithOrNull(compareBy<IndexedValue<MetaCandidate>> { score(query, it.value, show, runtimeBacked) }.thenByDescending { it.index })
             ?.value
+    }
 
     /**
      * Higher is closer. The weights keep the order above: words, then year, then language. The
      * chat's hint is a tie break only: it is 1 and every other step is 2 or more, so it decides
      * only between candidates equal on words, year and language.
      */
-    fun score(query: MetaQuery, candidate: MetaCandidate): Int {
+    fun score(query: MetaQuery, candidate: MetaCandidate, show: Boolean = query.kind == MetaKind.Show, runtimeBacked: Boolean = false): Int {
         val target = MetaMatch.normalise(query.title)
         var score = 0
         val wanted = query.year
         val year = candidate.year
         val yearAgrees = wanted != null && year != null && abs(wanted - year) <= 1
-        if (candidate.names.any { it.isNotBlank() && (MetaMatch.normalise(it) == target || MetaMatch.sameSquashed(query.title, it, yearAgrees)) }) score += EXACT_WORDS
+        val hasCode = show && query.kind == MetaKind.Show
+        val headBacked = yearAgrees || hasCode
+        val fuzzyBacked = headBacked || runtimeBacked
+        val cleanNames = candidate.names.filter { it.isNotBlank() }
+        val languageNamed = hasCode && cleanNames.any { MetaMatch.sameLanguageTitle(query.title, query.languages, it, yearAgrees) }
+        val exact = cleanNames.any {
+            MetaMatch.normalise(it) == target || MetaMatch.sameInitials(query.title, it, headBacked) || MetaMatch.sameSquashed(query.title, it, yearAgrees)
+        }
+        val spellingOrFuzzy = !exact && fuzzyBacked && cleanNames.any {
+            MetaMatch.sameSpelling(query.title, it) || MetaMatch.sorensenDice(query.title, it) >= MetaMatch.DICE_THRESHOLD
+        }
+        val head = !exact && !spellingOrFuzzy && headBacked && cleanNames.any { MetaMatch.sameHead(query.title, it, yearAgrees) }
+        when {
+            languageNamed -> score += EXACT_WORDS + NAMED_LANGUAGE
+            exact -> score += EXACT_WORDS
+            spellingOrFuzzy -> score += SPELLING_WORDS
+            head -> score += HEAD_WORDS
+        }
         if (wanted != null && year != null) {
             if (wanted == year) score += SAME_YEAR else if (abs(wanted - year) <= 1) score += NEAR_YEAR
         }
@@ -402,9 +659,12 @@ object MetaPick {
     }
 
     private const val EXACT_WORDS = 16
+    private const val SPELLING_WORDS = 14
+    private const val HEAD_WORDS = 10
     private const val SAME_YEAR = 8
-    private const val NEAR_YEAR = 2
     private const val LANGUAGE = 4
+    private const val NAMED_LANGUAGE = 2
+    private const val NEAR_YEAR = 2
     private const val HINT = 1
 }
 

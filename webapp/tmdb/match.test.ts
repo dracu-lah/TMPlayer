@@ -2,7 +2,24 @@
 // `pnpm test:tmdb` (node's own runner).
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { accepts, best, normalise, overlap, parseHints, runtimeAgrees, score, trusted, type Ask, type Candidate } from './match.ts'
+import {
+    accepts,
+    best,
+    MATCHER_VERSION,
+    matchesAlias,
+    normalise,
+    overlap,
+    parseHints,
+    runtimeAgrees,
+    score,
+    sorensenDice,
+    spellingKey,
+    trusted,
+    undottedAcronym,
+    withLanguageName,
+    type Ask,
+    type Candidate,
+} from './match.ts'
 
 const ask = (title: string, year: number | null, over: Partial<Ask> = {}): Ask => ({ title, year, kind: 'film', tmdbId: null, series: false, languages: [], ...over })
 const cand = (id: string, title: string, year: number | null, language = ''): Candidate => ({ id, names: [title, title], year, poster: `/${id}.jpg`, originalLanguage: language })
@@ -131,4 +148,79 @@ test('runtimeAgrees and trusted back yearless films within 5% or 5 minutes and r
     assert.ok(!trusted(ask('Night Train', null, { durationMin: 80 }), { kind: 'film', year: 2019, runtime: 116 }))
     // A contradicted explicit year is never overridden by a matching runtime.
     assert.ok(!trusted(ask('Night Train', 2015, { durationMin: 116 }), { kind: 'film', year: 2019, runtime: 116 }))
+})
+
+test('T1.3: dotted acronyms match both dotted and undotted titles without matching bare A B -> AB', () => {
+    assert.ok(MATCHER_VERSION >= 7)
+    assert.equal(undottedAcronym('A.R.M'), 'ARM')
+    assert.equal(undottedAcronym('S.W.A.T.'), 'SWAT')
+    assert.equal(undottedAcronym('Night Train'), null)
+    assert.ok(accepts('A.R.M', 2024, ['ARM'], 2024, false))
+    assert.ok(accepts('A.R.M.', 2024, ['A.R.M'], 2024, false))
+    assert.ok(accepts('S.W.A.T.', null, ['SWAT'], 2017, true))
+    assert.ok(accepts('SWAT', null, ['S.W.A.T.'], 2017, true))
+    assert.ok(accepts('M.A.S.H.', 1970, ['M*A*S*H'], 1970, false))
+    assert.ok(accepts('M.A.S.H.', 1970, ['MASH'], 1970, false))
+    assert.ok(!accepts('A B', null, ['AB'], null, false))
+})
+
+test('T1.4: head before colon or dash matches when year or episode code confirms and scores below exact', () => {
+    assert.equal(best(ask('Bouma', 2025), [cand('b1', 'Bouma: The Beginning', 2025)], false)?.id, 'b1')
+    assert.equal(best(ask('Bouma', null, { kind: 'show', series: true }), [cand('b2', 'Bouma: The Beginning', 2025)], true)?.id, 'b2')
+    assert.equal(best(ask('Pushpa 2', 2024), [cand('p2', 'Pushpa 2: The Rule', 2024)], false)?.id, 'p2')
+    assert.equal(best(ask('Stree 2', 2024), [cand('s2', 'Stree 2: Sarkate Ka Aatank', 2024)], false)?.id, 's2')
+    assert.equal(best(ask('Ramayana', 2026), [cand('656908', 'Ramayana: Part One', 2026)], false)?.id, '656908')
+    assert.equal(
+        best(ask('Kerala Crime Files', null, { kind: 'show', series: true }), [cand('kcf', 'Kerala Crime Files: Shiju, Parayil Veedu, Neendakara', 2023)], true)?.id,
+        'kcf',
+    )
+    // False-positive guards.
+    assert.equal(best(ask('Pushpa', 2024), [cand('p2', 'Pushpa 2: The Rule', 2024)], false), null)
+    assert.equal(best(ask('Ramayana', 2023), [cand('656908', 'Ramayana: Part One', 2026)], false), null)
+    assert.equal(best(ask('Kalki', null), [cand('k', 'Kalki: Part One', 2024)], false), null)
+    // A yearless film searched against search/tv (`show = true`, `ask.series = false`) must NOT match a show head.
+    assert.equal(best(ask('Kalki', null, { kind: 'film', series: false }), [cand('k', 'Kalki: The Series', 2024)], true), null)
+    assert.equal(best(ask('Star', 1977), [cand('sw', 'Star: Wars', 1977)], false), null)
+    assert.equal(best(ask('Part 1', 2024), [cand('pt', 'Part 1: The Dark Origin', 2024)], false), null)
+    assert.equal(best(ask('The Rule', 2024), [cand('p2', 'Pushpa 2: The Rule', 2024)], false), null)
+
+    // Exact Pushpa 2 beats Pushpa 2: The Rule.
+    const q = ask('Pushpa 2', 2024, { languages: ['te'] })
+    assert.equal(best(q, [cand('sub', 'Pushpa 2: The Rule', 2024, 'te'), cand('exact', 'Pushpa 2', 2024, 'en')], false)?.id, 'exact')
+})
+
+test('T1.5: spellingKey and Sorensen-Dice >= 0.88 match only when backed by year, code or runtime', () => {
+    assert.equal(spellingKey('Manjumel Boys'), spellingKey('Manjummel Boys'))
+    assert.equal(spellingKey('Avesham'), spellingKey('Aavesham'))
+    assert.equal(spellingKey('Kathanayakan'), spellingKey('Katha Nayagan'))
+    assert.notEqual(spellingKey('Bad'), spellingKey('Pad'))
+    assert.ok(sorensenDice('Romancham', 'Romaancham') >= 0.88)
+    assert.equal(sorensenDice('Ponniyin Selvan 1', 'Ponniyin Selvan 2'), 0)
+
+    assert.equal(best(ask('Manjumel Boys', 2024), [cand('mb', 'Manjummel Boys', 2024)], false)?.id, 'mb')
+    assert.equal(best(ask('Avesham', 2024), [cand('av', 'Aavesham', 2024)], false)?.id, 'av')
+    assert.equal(best(ask('Bahubali 2', 2017), [cand('bb2', 'Baahubali 2: The Conclusion', 2017)], false)?.id, 'bb2')
+    assert.equal(best(ask('Romancham', 2023), [cand('rm', 'Romaancham', 2023)], false)?.id, 'rm')
+    assert.equal(best(ask('Manjumel Boys', null, { kind: 'show', series: true }), [cand('mb', 'Manjummel Boys', 2024)], true)?.id, 'mb')
+    assert.equal(best(ask('Manjumel Boys', null, { durationMin: 135 }), [cand('mb', 'Manjummel Boys', 2024)], false, true)?.id, 'mb')
+
+    // False without year, code or runtime.
+    assert.equal(best(ask('Manjumel Boys', null), [cand('mb', 'Manjummel Boys', 2024)], false), null)
+    assert.equal(best(ask('Avesham', null), [cand('av', 'Aavesham', 2024)], false), null)
+    assert.equal(best(ask('Bad', 2020), [cand('p', 'Pad', 2020)], false), null)
+    assert.equal(best(ask('Ponniyin Selvan 1', 2022), [cand('ps2', 'Ponniyin Selvan 2', 2023)], false), null)
+})
+
+test('T1.14 and T1.16: matchesAlias and language-named shows', () => {
+    assert.ok(matchesAlias('Goblin', null, 'Goblin', 2016, true, true))
+    assert.ok(!matchesAlias('Goblin', 2022, 'Goblin', 2016, false, false))
+    assert.equal(withLanguageName('Bigg Boss', 'ta'), 'Bigg Boss Tamil')
+    assert.equal(withLanguageName('Bigg Boss Tamil', 'ta'), null)
+
+    const shows = [cand('hi', 'Bigg Boss', 2006, 'hi'), cand('ta', 'Bigg Boss Tamil', 2017, 'ta')]
+    assert.equal(best(ask('Bigg Boss', null, { kind: 'show', series: true, languages: ['ta'] }), shows, true)?.id, 'ta')
+    assert.equal(best(ask('Bigg Boss', null, { kind: 'show', series: true }), shows, true)?.id, 'hi')
+
+    const films = [cand('plain', 'Harbour Notes', 2022, 'ta'), cand('suffixed', 'Harbour Notes Tamil', 2022, 'ta')]
+    assert.equal(best(ask('Harbour Notes', 2022, { languages: ['ta'] }), films, false)?.id, 'plain')
 })

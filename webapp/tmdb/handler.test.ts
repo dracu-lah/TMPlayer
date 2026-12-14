@@ -486,3 +486,108 @@ test('extras leaves include_image_language unfiltered, bridges AniList to TMDB c
     assert.equal((await get(wmHandle, '/tmdb/img/w342/wm/The_Matrix_logo.svg')).status, 404)
     assert.equal((await get(wmHandle, '/tmdb/img/w500/wm/..%2F..%2Fetc.png')).status, 404)
 })
+
+test('T1.14, T1.16 and T1.5 in handler: alternative_titles cap, stripped language retry, and runtime-backed spelling', async () => {
+    // T1.14: Goblin S01E01 matches Guardian via tv/67915/alternative_titles, and raw route allows alternative_titles.
+    const goblinMock = mock((u) => {
+        if (u.pathname.endsWith('/search/tv')) return j({ results: [show(67915, 'Guardian: The Lonely and Great God', 2016)] })
+        if (u.pathname.endsWith('/tv/67915/alternative_titles')) return j({ id: 67915, results: [{ iso_3166_1: 'KR', title: 'Goblin' }] })
+        return j({}, 404)
+    })
+    const goblinHandle = createHandler(goblinMock.deps)
+    const goblinBody = await (await get(goblinHandle, '/tmdb/poster?k=show&t=Goblin&s=1')).json()
+    assert.equal(goblinBody.match, true)
+    assert.equal(goblinBody.id, '67915')
+    assert.equal((await get(goblinHandle, '/tmdb/raw/3/tv/67915/alternative_titles')).status, 200)
+
+    // T1.14 cap: never more than 2 alternative_titles calls across 4 same-year candidates, and wrong year skipped.
+    const capMock = mock((u) => {
+        if (u.pathname.endsWith('/search/movie')) {
+            return j({
+                results: [
+                    film(10, 'Wrong Year', 2012),
+                    film(11, 'First', 2024),
+                    film(12, 'Second', 2024),
+                    film(13, 'Third', 2024),
+                ],
+            })
+        }
+        if (u.pathname.endsWith('/search/tv')) return j({ results: [] })
+        if (u.pathname.endsWith('/alternative_titles')) return j({ titles: [{ title: u.pathname.includes('/13/') ? 'Secret Alias' : 'Other' }] })
+        return j({}, 404)
+    })
+    const capBody = await (await get(createHandler(capMock.deps), '/tmdb/poster?k=film&t=Secret+Alias&y=2024')).json()
+    assert.equal(capBody.match, false)
+    assert.equal(capMock.calls.filter((u) => u.pathname.endsWith('/alternative_titles')).length, 2)
+    assert.equal(capMock.calls.some((u) => u.pathname.includes('/10/alternative_titles')), false)
+
+    // T1.16: stripped soft language word ("Johnny" + l=en, d=88) fails runtime on "Johnny" (130m) and retries "Johnny English" (88m).
+    const langMock = mock((u) => {
+        if (u.pathname.endsWith('/search/movie')) {
+            const q = u.searchParams.get('query')
+            if (q === 'Johnny') return j({ results: [film(500, 'Johnny', 2010)] })
+            if (q === 'Johnny English') return j({ results: [film(9486, 'Johnny English', 2003)] })
+            return j({ results: [] })
+        }
+        if (u.pathname.endsWith('/movie/500')) return j({ ...film(500, 'Johnny', 2010), runtime: 130 })
+        if (u.pathname.endsWith('/movie/9486')) return j({ ...film(9486, 'Johnny English', 2003), runtime: 88 })
+        if (u.pathname.endsWith('/search/tv')) return j({ results: [] })
+        return j({}, 404)
+    })
+    const langBody = await (await get(createHandler(langMock.deps), '/tmdb/poster?k=film&t=Johnny&l=en&d=88')).json()
+    assert.equal(langBody.match, true)
+    assert.equal(langBody.id, '9486')
+
+    // T1.5: yearless spelling variant ("Manjumel Boys") matches with d=135 and rejects with d=60 or no d=.
+    const spellMock = mock((u) => {
+        if (u.pathname.endsWith('/search/movie')) return j({ results: [film(1122, 'Manjummel Boys', 2024, '/mb12345678.jpg', 'ml')] })
+        if (u.pathname.endsWith('/movie/1122')) return j({ ...film(1122, 'Manjummel Boys', 2024), runtime: 135 })
+        if (u.pathname.endsWith('/search/tv')) return j({ results: [] })
+        return j({}, 404)
+    })
+    const spellHandle = createHandler(spellMock.deps)
+    assert.equal((await (await get(spellHandle, '/tmdb/poster?k=film&t=Manjumel+Boys')).json()).match, false)
+    assert.equal((await (await get(spellHandle, '/tmdb/poster?k=film&t=Manjumel+Boys&d=60')).json()).match, false)
+    assert.equal((await (await get(spellHandle, '/tmdb/poster?k=film&t=Manjumel+Boys&d=135')).json()).match, true)
+})
+
+test('fanart.tv route, extras clearlogo fallback for films and TVDB shows, image proxy and unconfigured degradation', async () => {
+    assert.ok(IMAGE_HOSTS.has('assets.fanart.tv'))
+    const FA_KEY = 'fa-secret-999'
+    const m = mock((u) => {
+        if (u.pathname.endsWith('/tv/1396')) {
+            return j({ id: 1396, genres: [], external_ids: { tvdb_id: 81189 }, images: { logos: [] } })
+        }
+        if (u.pathname.endsWith('/tv/1396/external_ids')) {
+            return j({ id: 1396, tvdb_id: 81189 })
+        }
+        if (u.hostname === 'webservice.fanart.tv' && u.pathname.endsWith('/v3/tv/81189')) {
+            return j({ hdtvlogo: [{ url: 'https://assets.fanart.tv/fanart/tv/81189/hdtvlogo/show-clear.png', lang: 'en', likes: '10' }] })
+        }
+        if (u.href === 'https://assets.fanart.tv/fanart/tv/81189/hdtvlogo/show-clear.png') {
+            return new Response('fanart-png', { headers: { 'content-type': 'image/png' } })
+        }
+        return new Response('', { status: 404 })
+    })
+    const handle = createHandler(m.deps)
+
+    // Without FANART_API_KEY: /tmdb/extras still succeeds with logo: null, and /tmdb/fanart answers configured: false.
+    const unconfExtras = await (await handle(new Request(ORIGIN + '/tmdb/extras?k=show&id=1396'), { TMDB_API_KEY: KEY })).json()
+    assert.equal(unconfExtras.logo, null)
+    const unconfRoute = await (await handle(new Request(ORIGIN + '/tmdb/fanart?k=show&id=1396'), { TMDB_API_KEY: KEY })).json()
+    assert.deepEqual(unconfRoute, { url: null, configured: false })
+
+    // With FANART_API_KEY: /tmdb/extras resolves external_ids.tvdb_id -> fanart hdtvlogo -> /fa/... path, served by /tmdb/img/w500/fa/...
+    const withFa = await (await handle(new Request(ORIGIN + '/tmdb/extras?k=show&id=1396'), { TMDB_API_KEY: KEY, FANART_API_KEY: FA_KEY })).json()
+    assert.equal(withFa.logo, '/fa/tv/81189/hdtvlogo/show-clear.png')
+    const imgRes = await handle(new Request(ORIGIN + `/tmdb/img/w500${withFa.logo}`), {})
+    assert.equal(imgRes.status, 200)
+    assert.equal(await imgRes.text(), 'fanart-png')
+    assert.equal((await handle(new Request(ORIGIN + `/tmdb/img/w342${withFa.logo}`), {})).status, 404)
+
+    // Direct /tmdb/fanart route for Kotlin apps bridges show TMDB id -> TVDB id -> fanart URL and never leaks FA_KEY.
+    const directRes = await handle(new Request(ORIGIN + '/tmdb/fanart?k=show&id=1396&lang=en'), { TMDB_API_KEY: KEY, FANART_API_KEY: FA_KEY })
+    const directText = await directRes.text()
+    assert.ok(!directText.includes(FA_KEY))
+    assert.deepEqual(JSON.parse(directText), { url: 'https://assets.fanart.tv/fanart/tv/81189/hdtvlogo/show-clear.png', configured: true })
+})

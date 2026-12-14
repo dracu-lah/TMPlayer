@@ -65,6 +65,8 @@ data class MetaCandidate(
     /** The ids TVmaze lists for a show, for a bridge to TMDB (`tt0096697`, TheTVDB's number); null when absent or malformed. */
     val imdbId: String? = null,
     val tvdbId: String? = null,
+    /** The title's runtime in minutes when read off its own page (`movie/{id}` or `tv/{id}`), else null. */
+    val runtimeMin: Int? = null,
 )
 
 private fun enc(text: String): String = formEncode(text)
@@ -202,6 +204,12 @@ class TmdbApi(
                     voteCount = p.optInt("vote_count"),
                 )
             }
+        }
+
+    /** The other titles TMDB lists for a film (`titles`) or show (`results`), capped at [MAX_ALT_TITLES]. */
+    suspend fun alternativeTitles(key: String, film: Boolean, id: String): MetaReply<List<String>> =
+        get(key, if (film) "movie/${enc(id)}/alternative_titles" else "tv/${enc(id)}/alternative_titles", "") { json ->
+            readAlternativeTitles(json)
         }
 
     /** [logo]'s address at the size the carousel draws it. */
@@ -457,17 +465,23 @@ class TmdbApi(
         posterUrl = image(it, "poster_path", POSTER_SIZE),
         backdropUrl = image(it, "backdrop_path", BACKDROP_SIZE),
         originalLanguage = it.optString("original_language"),
+        runtimeMin = it.optInt("runtime").takeIf { r -> r > 0 },
     )
 
-    private fun tvCandidate(it: JSONObject) = MetaCandidate(
-        id = it.get("id").toString(),
-        names = listOf(it.optString("name"), it.optString("original_name")),
-        year = yearOf(it.optString("first_air_date")),
-        overview = it.optString("overview"),
-        posterUrl = image(it, "poster_path", POSTER_SIZE),
-        backdropUrl = image(it, "backdrop_path", BACKDROP_SIZE),
-        originalLanguage = it.optString("original_language"),
-    )
+    private fun tvCandidate(it: JSONObject): MetaCandidate {
+        val usual = it.optJSONArray("episode_run_time")?.let { list -> (0 until list.length()).map { i -> list.optInt(i) }.firstOrNull { r -> r > 0 } }
+        val runtime = usual ?: it.optJSONObject("last_episode_to_air")?.optInt("runtime")?.takeIf { r -> r > 0 }
+        return MetaCandidate(
+            id = it.get("id").toString(),
+            names = listOf(it.optString("name"), it.optString("original_name")),
+            year = yearOf(it.optString("first_air_date")),
+            overview = it.optString("overview"),
+            posterUrl = image(it, "poster_path", POSTER_SIZE),
+            backdropUrl = image(it, "backdrop_path", BACKDROP_SIZE),
+            originalLanguage = it.optString("original_language"),
+            runtimeMin = runtime,
+        )
+    }
 
     private fun image(json: JSONObject, field: String, size: String): String? =
         json.optString(field).takeIf { it.startsWith("/") }?.let { "$IMAGES/$size$it" }
@@ -531,6 +545,17 @@ class TmdbApi(
         const val MAX_GROUPS = 100
         const val MAX_GROUP_ID = 64
         const val MAX_GROUP_NAME = 200
+        const val MAX_ALT_TITLES = 100
+        const val MAX_ALT_TITLE_LEN = 200
+
+        fun readAlternativeTitles(json: JSONObject): List<String> =
+            (objects(json.optJSONArray("titles")) + objects(json.optJSONArray("results")))
+                .asSequence()
+                .map { it.optString("title").trim().take(MAX_ALT_TITLE_LEN) }
+                .filter { it.isNotEmpty() }
+                .distinct()
+                .take(MAX_ALT_TITLES)
+                .toList()
     }
 }
 
@@ -1390,5 +1415,88 @@ class SkipTimesApi(
         /** AniSkip allows 120 a minute. */
         const val ANISKIP_GAP_MS = 500L
         const val DEFAULT_WAIT_MS = 10_000L
+    }
+}
+
+/**
+ * fanart.tv clearlogos (`hdmovielogo` / `movielogo`, `hdtvlogo` / `clearlogo`), asked through
+ * TMPlayer's web proxy (`web.tmplayer.org/tmdb/fanart`) so `FANART_API_KEY` stays server-side and
+ * every build (including F-Droid) behaves identically. Answers are kept 30 days at the edge.
+ */
+class FanartApi(
+    private val http: HttpTransport,
+    private val limiter: RateLimiter,
+    private val userAgent: String,
+    private val proxyBase: String = "",
+) {
+    data class Answer(val url: String?, val configured: Boolean = true)
+
+    val configured: Boolean get() = proxyBase.isNotBlank()
+
+    suspend fun logo(film: Boolean, tmdbId: String?, tvdbId: String?, uiLanguage: String): MetaReply<Answer> {
+        if (!configured) return MetaReply.Ok(Answer(null, configured = false))
+        val cleanTmdb = tmdbId?.trim()?.takeIf { NUMERIC_ID.matches(it) && it != "0" }
+        val cleanTvdb = tvdbId?.trim()?.takeIf { NUMERIC_ID.matches(it) && it != "0" }
+        if (film && cleanTmdb == null) return MetaReply.Ok(Answer(null))
+        if (!film && cleanTmdb == null && cleanTvdb == null) return MetaReply.Ok(Answer(null))
+        val ui = uiLanguage.substringBefore('-').lowercase().takeIf { LANG_TAG.matches(it) } ?: "en"
+        val params = buildString {
+            append("k=").append(if (film) "film" else "show")
+            if (cleanTmdb != null) append("&id=").append(enc(cleanTmdb))
+            if (!film && cleanTvdb != null) append("&tvdb=").append(enc(cleanTvdb))
+            append("&lang=").append(enc(ui))
+        }
+        limiter.acquire()
+        val request = HttpRequest(
+            method = "GET",
+            url = "${proxyBase.trimEnd('/')}/fanart?$params",
+            headers = mapOf("Accept" to "application/json", "User-Agent" to userAgent),
+            connectTimeoutMs = CONNECT_MS,
+            readTimeoutMs = READ_MS,
+        )
+        val response = try {
+            http.send(request)
+        } catch (e: IOException) {
+            return MetaReply.Failed(0)
+        }
+        if (response.header(TmdbRoute.ROUTE_HEADER) != "1") return MetaReply.Failed(response.code)
+        return when (response.code) {
+            in 200..299 -> runCatching { MetaReply.Ok(readAnswer(JSONObject(response.text))) }.getOrElse { MetaReply.Failed(response.code) }
+            429 -> MetaReply.Throttled(retryAfter(response) ?: DEFAULT_WAIT_MS)
+            else -> MetaReply.Failed(response.code)
+        }
+    }
+
+    companion object {
+        const val ASSETS_HOST = "assets.fanart.tv"
+        const val GAP_MS = 100L
+        const val DEFAULT_WAIT_MS = 30_000L
+        private const val CONNECT_MS = 4_000
+        private const val READ_MS = 6_000
+        private const val MAX_URL_LEN = 260
+        private val NUMERIC_ID = Regex("""^\d{1,10}$""")
+        private val LANG_TAG = Regex("""^[a-z]{2,3}$""")
+        private val ASSET_URL = Regex(
+            """^https://assets\.fanart\.tv/fanart/(movies|tv)/\d{1,10}/(hdmovielogo|movielogo|hdtvlogo|clearlogo)/[A-Za-z0-9._-]{1,160}\.png$""",
+            RegexOption.IGNORE_CASE,
+        )
+
+        fun validLogoUrl(raw: String?): String? {
+            if (raw.isNullOrBlank()) return null
+            val trimmed = raw.trim()
+            if (trimmed.length > MAX_URL_LEN || ".." in trimmed) return null
+            val https = if (trimmed.startsWith("http://assets.fanart.tv/", ignoreCase = true)) {
+                "https://" + trimmed.drop(7)
+            } else {
+                trimmed
+            }
+            return https.takeIf { ASSET_URL.matches(it) }
+        }
+
+        fun readAnswer(json: JSONObject): Answer {
+            val configured = json.optBoolean("configured", true)
+            val url = if (json.isNull("url")) null else validLogoUrl(json.optString("url"))
+            return Answer(url = url, configured = configured)
+        }
     }
 }
