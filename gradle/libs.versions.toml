@@ -24,7 +24,7 @@ composeBom = "2026.09.00"
 tvMaterial = "1.1.0"
 lifecycle = "2.11.1"
 coroutines = "1.11.0"
-tdl = "18.0.0"
+tdl = "19.0.0"
 zxing = "3.5.4"
 # 1.8.0 was the release that began surfacing transient AudioTrack underruns as visible
 # freeze-then-resume buffering; 1.9.1 added the 100 ms grace period that debounces them, which is
