@@ -11,13 +11,11 @@ import {
     VideoSampleSource,
     type AudioCodec,
 } from 'mediabunny'
-import type { MediaFile } from '../stream/reader'
-
 import type * as LibAVTypes from '../../libav/libav.types'
-import { H264Order } from './h264'
-import { codecName, encoderFor, FeedEngine, Unplayable, type EngineEvents, type SoundTrack } from './engines'
-import { joinSound, SAMPLE_FORMATS, softwarePixels, toI420 } from './libavframes'
-import { startLibav, type LibAV } from './libavload'
+import type { MediaFile } from '../stream/reader.ts'
+import { codecName, encoderFor, FeedEngine, Unplayable, type EngineEvents, type SoundTrack } from './engines.ts'
+import { joinSound, SAMPLE_FORMATS, softwarePixels, toI420 } from './libavframes.ts'
+import { startLibav, type LibAV } from './libavload.ts'
 
 type Frame = LibAVTypes.Frame
 type Packet = LibAVTypes.Packet
@@ -25,8 +23,8 @@ type Packet = LibAVTypes.Packet
 /** The containers (as `sniff` names them) mediabunny cannot open and this engine does. */
 export const LIBAV_FORMATS = new Set(['AVI', 'FLV', 'WMV', 'RealMedia', 'MPEG-PS (VOB)'])
 
-export const debug = location.hostname === 'localhost'
-export const phone = matchMedia('(pointer: coarse)').matches
+export const debug = typeof location !== 'undefined' && location.hostname === 'localhost'
+export const phone = typeof matchMedia === 'function' && matchMedia('(pointer: coarse)').matches
 
 /** FFmpeg's picture codec names in plain words, for "needs the app" and the readout. */
 export const VIDEO_NAMES: Record<string, string> = {
@@ -150,11 +148,52 @@ function avcCodec(data: Uint8Array, avcc: Uint8Array | null = null): string | nu
 
 /** The browser's encoder for decoded pictures: H.264 everywhere it is offered, else VP9 in MP4. */
 async function pictureEncoder(width: number, height: number): Promise<'avc' | 'vp9' | null> {
-    const MS = window.ManagedMediaSource ?? window.MediaSource
+    const MS = typeof window !== 'undefined' ? (window.ManagedMediaSource ?? window.MediaSource) : undefined
     if (!MS) return null
     if (MS.isTypeSupported('video/mp4; codecs="avc1.4d401f"') && (await canEncodeVideo('avc', { width, height, bitrate: QUALITY_HIGH }))) return 'avc'
     if (MS.isTypeSupported('video/mp4; codecs="vp09.00.31.08"') && (await canEncodeVideo('vp9', { width, height, bitrate: QUALITY_HIGH }))) return 'vp9'
     return null
+}
+
+/**
+ * Drops a libav.js worker cleanly: detaches block-read and worker callbacks first so late reads
+ * never post into a dead worker, terminates the worker, and rejects any in-flight numeric RPC
+ * handlers that `libav.js`'s own `terminate()` leaves pending forever.
+ */
+export function terminateLibav(L: LibAV | null | undefined) {
+    if (!L) return
+    const internal = L as LibAV & {
+        onread?: unknown
+        onwrite?: unknown
+        worker?: { onmessage: unknown; onerror: unknown }
+        handlers?: Record<string, [((v: unknown) => void) | null, ((e: unknown) => void) | null]>
+    }
+    L.onblockread = undefined
+    internal.onread = undefined
+    internal.onwrite = undefined
+    if (internal.worker) {
+        internal.worker.onmessage = null
+        internal.worker.onerror = null
+    }
+    try {
+        L.terminate()
+    } catch {
+        /* already terminated */
+    }
+    const handlers = internal.handlers
+    if (handlers) {
+        const closed = new Error('libav terminated')
+        for (const key of Object.keys(handlers)) {
+            if (!/^\d+$/.test(key)) continue
+            const entry = handlers[key]
+            delete handlers[key]
+            try {
+                entry?.[1]?.(closed)
+            } catch {
+                /* caller already settled */
+            }
+        }
+    }
 }
 
 /** What FFmpeg's demuxer says about a file: its picture, its sound tracks and where it starts. */
@@ -180,20 +219,24 @@ export interface Header {
  */
 export async function readHeader(L: LibAV, file: MediaFile, container: string, durationHint: number, failure: { error: unknown }): Promise<Header> {
     const name = `in-${file.key.replace(/[^\w.-]/g, '_')}`
-    L.onblockread = async (n: string, pos: number, len: number) => {
+    const onRead = async (n: string, pos: number, len: number) => {
+        if (L.onblockread !== onRead) return
         const end = Math.min(file.size, pos + len)
         let data: Uint8Array = new Uint8Array(0)
         if (pos < file.size) {
             try {
                 data = await file.read(pos, end)
             } catch (e) {
+                if (L.onblockread !== onRead) return
                 // Passed through libav's read, so the run fails with it (the player waits for the connection).
                 failure.error = e
                 throw e
             }
         }
+        if (L.onblockread !== onRead) return
         await L.ff_block_reader_dev_send(n, pos, data)
     }
+    L.onblockread = onRead
     await L.mkblockreaderdev(name, file.size)
     const [fmt, streams] = await L.ff_init_demuxer_file(name)
     const v = streams.find((s) => s.codec_type === L.AVMEDIA_TYPE_VIDEO)
@@ -260,18 +303,33 @@ export class LibavEngine extends FeedEngine {
     /** Each sound stream's decoder inputs, by stream index. */
     private streams = new Map<number, { codecId: number; codecpar: number; tb: [number, number] }>()
 
+    private readonly L: LibAV
+    private readonly fmt: number
+    private readonly pic: Picture
+    readonly sounds: LibavSound[]
+    private sound: LibavSound | null
+    readonly duration: number
+    readonly container: string
+
     private constructor(
         video: HTMLVideoElement,
-        private L: LibAV,
-        private fmt: number,
-        private pic: Picture,
-        readonly sounds: LibavSound[],
-        private sound: LibavSound | null,
-        readonly duration: number,
-        readonly container: string,
+        L: LibAV,
+        fmt: number,
+        pic: Picture,
+        sounds: LibavSound[],
+        sound: LibavSound | null,
+        duration: number,
+        container: string,
         ev: EngineEvents,
     ) {
         super(video, duration, ev)
+        this.L = L
+        this.fmt = fmt
+        this.pic = pic
+        this.sounds = sounds
+        this.sound = sound
+        this.duration = duration
+        this.container = container
     }
 
     /** The picture codec in plain words. */
@@ -300,6 +358,7 @@ export class LibavEngine extends FeedEngine {
                 throw new Unplayable({ kind: 'too-heavy', codec: `${codecWords}, ${pic.width} x ${pic.height}` })
             }
             const engine = new LibavEngine(video, L, h.fmt, pic, sounds, null, h.duration, container, ev)
+            engine.readFailure = failure
             engine.streams = h.inputs
             engine.size = file.size
             // AVI keeps no showing times, so they are rebuilt from the picture's own counts.
@@ -315,7 +374,7 @@ export class LibavEngine extends FeedEngine {
             if (start !== null) engine.begin(start)
             return engine
         } catch (e) {
-            L.terminate()
+            terminateLibav(L)
             if (failure.error || e instanceof Unplayable) throw failure.error ?? e
             // FFmpeg could not make sense of it: a damaged or unusual file.
             if (debug) console.debug('[libav] could not open', e)
@@ -335,14 +394,14 @@ export class LibavEngine extends FeedEngine {
     destroy() {
         super.destroy()
         // Whatever libav.js was doing is dropped with its worker.
-        this.L.terminate()
+        terminateLibav(this.L)
     }
 
     /** The old output is let go without waiting (its encoder's flush took up to a second); its run sees `gen` and ends. */
     protected async stop() {
         const output = this.output
         this.output = null
-        if (output && output.state !== 'finalized' && output.state !== 'canceled') output.cancel().catch(() => {})
+        if (output && output.state === 'started') output.cancel().catch(() => {})
     }
 
     /** The picture's decoder once, and the chosen sound's (another track frees the last one's). */
@@ -423,8 +482,10 @@ export class LibavEngine extends FeedEngine {
         let pictures = null as VideoSampleSource | EncodedVideoPacketSource | null
         let soundSource = null as AudioSampleSource | null
         let nextSound = 0
+        let lastSoundAt = -1
+        let lastVideoAt = -1
         let keyed = false
-        const order = new H264Order(frameLength)
+        const order = pic.copy ? new (await import('./h264.ts')).H264Order(frameLength) : null
         /** Sound decoded before the picture's first kept frame, which may still belong after it. */
         let early: Frame[] = []
 
@@ -460,24 +521,35 @@ export class LibavEngine extends FeedEngine {
             await output.start()
         }
 
-        const addSound = async (frames: Frame[]) => {
+        const addSound = async (frames: Frame[], atStreamEnd = false) => {
             for (const f of frames) {
-                const at = (f.pts != null ? seconds(f.pts, f.ptshi ?? 0, audioTb, L) : null) ?? nextSound
+                const rawAt = (f.pts != null ? seconds(f.pts, f.ptshi ?? 0, audioTb, L) : null) ?? nextSound
+                const at = lastSoundAt >= 0 && rawAt < lastSoundAt ? lastSoundAt : rawAt
                 const rate = f.sample_rate ?? 48000
-                nextSound = at + (f.nb_samples ?? 0) / rate
+                const duration = (f.nb_samples ?? 0) / rate
+                nextSound = at + duration
                 if (from === null || at < from) continue
+                if (atStreamEnd && lastVideoAt >= 0 && at > lastVideoAt + frameLength * 2) break
                 const sample = audioSample(f, at - from)
                 if (!sample || !soundSource) continue
+                lastSoundAt = at + duration
                 await soundSource.add(sample).finally(() => sample.close())
-                if (gen !== this.gen) return
+                if (gen !== this.gen || this.destroyed) return
             }
         }
 
         for (;;) {
-            if (gen !== this.gen) return
+            if (gen !== this.gen || this.destroyed) return
+            this.readFailure.error = null
             const [res, packets] = await L.ff_read_frame_multi(this.fmt, this.pkt, { limit: 256 * 1024 })
-            if (gen !== this.gen) return
-            const end = res === L.AVERROR_EOF
+            if (gen !== this.gen || this.destroyed) return
+            if (this.readFailure.error) {
+                const readErr = this.readFailure.error
+                this.readFailure.error = null
+                throw readErr
+            }
+            // A container cut off part way after valid frames were already emitted drains what is buffered and ends cleanly.
+            const end = res === L.AVERROR_EOF || (res < 0 && res !== -L.EAGAIN && from !== null)
             if (res < 0 && !end && res !== -L.EAGAIN) throw new Error(`libav read ${res}`)
             const vp: Packet[] = packets[pic.index] ?? []
             const ap: Packet[] = sound ? (packets[sound.index] ?? []) : []
@@ -491,26 +563,29 @@ export class LibavEngine extends FeedEngine {
                     keyed = true
                     const pts = this.ordered || p.pts == null ? null : seconds(p.pts, p.ptshi ?? 0, pic.tb, L)
                     if (pts !== null) ready.push([p.data, key, pts])
-                    else ready.push(...order.push(p.data, key, dts))
+                    else if (order) ready.push(...order.push(p.data, key, dts))
                 }
-                if (end) ready.push(...order.flush())
-                for (const [data, key, at] of ready) {
+                if (end && order) ready.push(...order.flush())
+                for (const [data, key, rawAt] of ready) {
                     if (from === null) {
-                        from = at
+                        from = rawAt
+                        lastVideoAt = rawAt
                         const codec = avcCodec(data, pic.avcc)
                         if (!codec) throw new Unplayable({ kind: 'picture', codec: this.videoCodec })
                         await startOutput({ width: pic.width, height: pic.height })
-                        if (gen !== this.gen) return
+                        if (gen !== this.gen || this.destroyed) return
                         await (pictures as unknown as EncodedVideoPacketSource).add(new EncodedPacket(data, 'key', 0, frameLength), {
                             decoderConfig: { codec, codedWidth: pic.width, codedHeight: pic.height, ...(pic.avcc ? { description: pic.avcc } : {}) },
                         })
-                        await addSound(early)
+                        await addSound(early, end)
                         early = []
                         continue
                     }
-                    if (at < from) continue
+                    if (rawAt < from) continue
+                    const at = lastVideoAt >= 0 && rawAt <= lastVideoAt ? lastVideoAt + 0.001 : rawAt
+                    lastVideoAt = at
                     await (pictures as unknown as EncodedVideoPacketSource).add(new EncodedPacket(data, key ? 'key' : 'delta', at - from, frameLength))
-                    if (gen !== this.gen) return
+                    if (gen !== this.gen || this.destroyed) return
                 }
             } else if (this.vdec) {
                 let input = vp
@@ -521,26 +596,31 @@ export class LibavEngine extends FeedEngine {
                     keyed = k >= 0
                 }
                 const frames: Frame[] = input.length || end ? await L.ff_decode_multi(this.vdec.c, this.vdec.pkt, this.vdec.frame, input, { fin: end, ignoreErrors: true, copyoutFrame: 'video_packed' }) : []
-                if (gen !== this.gen) return
+                if (gen !== this.gen || this.destroyed) return
                 for (const f of frames) {
                     const i420 = toI420({ format: f.format, width: f.width ?? 0, height: f.height ?? 0, data: f.data as Uint8Array, layout: f.layout }, L)
                     // A layout not converted here (a palette, 10 bit): the app plays it.
                     if (!i420) throw new Unplayable({ kind: 'picture', codec: this.videoCodec })
-                    const at =
+                    let at =
                         (f.pts != null ? seconds(f.pts, f.ptshi ?? 0, pic.tb, L) : null) ??
                         (f.best_effort_timestamp != null ? seconds(f.best_effort_timestamp, f.best_effort_timestamphi ?? 0, pic.tb, L) : null)
+                    if (at === null) at = lastVideoAt >= 0 ? lastVideoAt + frameLength : null
                     if (at === null) continue
+                    if (lastVideoAt >= 0 && at <= lastVideoAt) at = lastVideoAt + 0.001
                     if (from === null) {
                         // Frames before the second asked for are decoded (they lead to it) but not
                         // encoded again: the encoder starts its own key frame on the first one kept.
                         if (at < t - frameLength / 2) continue
                         from = at
+                        lastVideoAt = at
                         await startOutput({ width: i420.width, height: i420.height, sar: f.sample_aspect_ratio })
-                        if (gen !== this.gen) return
-                        await addSound(early)
+                        if (gen !== this.gen || this.destroyed) return
+                        await addSound(early, end)
                         early = []
+                    } else {
+                        if (at < from) continue
+                        lastVideoAt = at
                     }
-                    if (at < from) continue
                     const sample = new VideoSample(i420.data, {
                         format: 'I420',
                         codedWidth: i420.width,
@@ -549,22 +629,33 @@ export class LibavEngine extends FeedEngine {
                         duration: frameLength,
                     })
                     await (pictures as unknown as VideoSampleSource).add(sample).finally(() => sample.close())
-                    if (gen !== this.gen) return
+                    if (gen !== this.gen || this.destroyed) return
                 }
             }
 
             if (this.adec && enc && (ap.length || end)) {
                 const frames: Frame[] = await L.ff_decode_multi(this.adec.c, this.adec.pkt, this.adec.frame, ap, { fin: end, ignoreErrors: true })
-                if (gen !== this.gen) return
+                if (gen !== this.gen || this.destroyed) return
                 if (from === null) early = [...early, ...frames].slice(-200)
-                else await addSound(frames)
+                else await addSound(frames, end)
             }
             if (end) break
         }
-        if (gen !== this.gen || !output) return
-        await (output as Output).finalize()
+        if (gen !== this.gen || this.destroyed) return
+        if (!output) {
+            if (t === 0) throw new Unplayable({ kind: 'picture', codec: this.videoCodec })
+            return
+        }
+        if (this.output === output && (output as Output).state === 'started') {
+            try {
+                await (output as Output).finalize()
+            } finally {
+                if (this.output === output) this.output = null
+            }
+        }
     }
 
+    private readFailure: { error: unknown } = { error: null }
     private audioTb: [number, number] = [1, 1]
     /** The copied H.264's showing times are rebuilt (AVI) rather than read from the packets. */
     private ordered = true
