@@ -158,4 +158,25 @@ class CountryPrefetchTest {
         assertEquals(Source.Device, p.state.value.source)
         assertEquals(gb, p.state.value.country)
     }
+
+    @Test
+    fun `a list with no match keeps the offline guess`() = runTest {
+        val p = prefetcher(countries = { listOf(gb) }, iso = { "" })
+        p.start { "IN" }
+        runCurrent()
+        assertEquals("IN", p.state.value.country?.iso)
+        assertTrue(p.state.value.ready)
+    }
+
+    @Test
+    fun `the offline guess is named, not coded`() = runTest {
+        val before = java.util.Locale.getDefault()
+        java.util.Locale.setDefault(java.util.Locale.ENGLISH)
+        try {
+            assertEquals("India", offlineCountry("in")?.name)
+            assertNull(offlineCountry("xx"))
+        } finally {
+            java.util.Locale.setDefault(before)
+        }
+    }
 }

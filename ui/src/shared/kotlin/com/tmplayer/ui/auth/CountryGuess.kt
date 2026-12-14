@@ -15,6 +15,7 @@ import com.tmplayer.data.DialCodes
 import com.tmplayer.data.PhoneCountries
 import com.tmplayer.data.Td
 import com.tmplayer.data.from
+import com.tmplayer.ui.browse.regionName
 import com.tmplayer.platform.JobFailures
 import com.tmplayer.platform.Logger
 import kotlinx.coroutines.CancellationException
@@ -26,6 +27,7 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.launch
+import kotlin.concurrent.Volatile
 import kotlin.time.TimeSource
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.withTimeoutOrNull
@@ -83,6 +85,9 @@ object CountryGuess {
     }.orEmpty()
 }
 
+/** A country from the built in table, named in the viewer's language ("India", not "IN"). */
+fun offlineCountry(iso: String): Country? = DialCodes.country(iso)?.let { it.copy(name = regionName(it.iso)) }
+
 /** What a country prefetch has found so far, and how much it can be trusted. */
 data class PrefetchedCountry(
     /** Telegram's country list, in the picker's shape; empty until it arrived. */
@@ -123,6 +128,7 @@ class CountryPrefetcher(
 ) {
     private val _state = MutableStateFlow(PrefetchedCountry())
     val state: StateFlow<PrefetchedCountry> = _state.asStateFlow()
+    @Volatile
     private var job: Job? = null
 
     fun start(localIso: () -> String) {
@@ -145,7 +151,7 @@ class CountryPrefetcher(
     private suspend fun run(localIso: () -> String) {
         val began = TimeSource.Monotonic.markNow()
         val local = runCatching(localIso).getOrDefault("")
-        DialCodes.country(local)?.let { offline ->
+        offlineCountry(local)?.let { offline ->
             if (_state.value.country == null) _state.value = PrefetchedCountry(country = offline, source = PrefetchedCountry.Source.Offline)
         }
         val found = withTimeoutOrNull(budgetMs) {
@@ -165,8 +171,11 @@ class CountryPrefetcher(
             Logger.i(TAG, "country guess not found within ${began.elapsedNow().inWholeMilliseconds} ms, kept ${_state.value.source}")
             return
         }
-        _state.value = found
-        Logger.i(TAG, "country guess ready in ${began.elapsedNow().inWholeMilliseconds} ms (${found.source})")
+        // Telegram's list is in but names no country for the device: the offline guess stands.
+        val kept = _state.value.country
+        val result = if (found.country == null && kept != null) found.copy(country = kept, source = PrefetchedCountry.Source.Device) else found
+        _state.value = result
+        Logger.i(TAG, "country guess ready in ${began.elapsedNow().inWholeMilliseconds} ms (${result.source})")
     }
 
     companion object {
@@ -232,6 +241,7 @@ fun rememberCountryGuess(
     val ready = remember { if (wanted) CountryPrefetch.state.value.takeIf { it.ready }?.country else null }
     val latest by rememberUpdatedState(countries)
     val found by rememberUpdatedState(onFound)
+    val stillWanted by rememberUpdatedState(wanted)
     val local by rememberUpdatedState(localIso)
     LaunchedEffect(Unit) {
         if (finished) return@LaunchedEffect
@@ -239,9 +249,10 @@ fun rememberCountryGuess(
             CountryPrefetch.start { local() }
             withTimeoutOrNull(CountryGuess.LIMIT_MS) { CountryPrefetch.awaitFinished() }
             CountryPrefetch.state.value.country
-                ?: runCatching(local).getOrDefault("").let { PhoneCountries.byIso(latest, it.trim()) ?: DialCodes.country(it) }
+                ?: runCatching(local).getOrDefault("").let { PhoneCountries.byIso(latest, it.trim()) ?: offlineCountry(it) }
         }
-        guess?.let { found(it) }
+        // Nothing is put into a field the viewer has typed in while the guess was on its way.
+        if (stillWanted) guess?.let { found(it) }
         finished = true
     }
     return !finished && ready == null
