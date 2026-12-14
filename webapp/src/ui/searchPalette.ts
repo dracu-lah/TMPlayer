@@ -131,7 +131,7 @@ export const filtersAreDefault = (f: Filters) => f.kind === 'all' && !f.hideSmal
 export function readFilters(raw: unknown): Filters {
     try {
         const v = (typeof raw === 'string' ? JSON.parse(raw) : raw) as Partial<Filters> | null
-        const kind: KindFilter = v?.kind === 'shows' || v?.kind === 'films' || v?.kind === 'videos' || v?.kind === 'chats' ? v.kind : 'all'
+        const kind: KindFilter = KIND_FILTERS.find((k) => k === v?.kind) ?? 'all'
         return { kind, hideSmall: v?.hideSmall === true }
     } catch {
         return DEFAULT_FILTERS
@@ -164,8 +164,7 @@ export function topMatchTile(tiles: readonly Tile[], query: string): Tile | null
     const q = fold(query)
     if (q.length < 2) return null
     const first = tiles[0]
-    const title = fold(first.title)
-    return title === q || title.startsWith(`${q} `) || title.startsWith(q) ? first : null
+    return fold(first.title).startsWith(q) ? first : null
 }
 
 /** The words after a chat's name, as the desktop's row says them: its kind. */

@@ -322,15 +322,8 @@ private fun scoreSiteName(source: ScoreSource): String = when (source) {
     ScoreSource.TvMaze -> "TVmaze"
 }
 
-private fun scoreLogo(score: MetaScore): ImageVector? = when (score.source) {
-    ScoreSource.Tmdb -> com.tmplayer.ui.about.TmdbLogo
-    ScoreSource.Imdb,
-    ScoreSource.RottenTomatoes,
-    ScoreSource.Metacritic,
-    ScoreSource.AniList,
-    ScoreSource.TvMaze,
-    -> null
-}
+private fun scoreLogo(score: MetaScore): ImageVector? =
+    if (score.source == ScoreSource.Tmdb) com.tmplayer.ui.about.TmdbLogo else null
 
 /** How long a show's page holds its first paint for the anime episode guide (T11), before it lists what it has. */
 private const val ANIME_GUIDE_WAIT_MS = 2_500L
