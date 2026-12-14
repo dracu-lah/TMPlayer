@@ -72,7 +72,6 @@ import com.tmplayer.ui.online.scanLogo
 import com.tmplayer.ui.theme.CardSize
 import com.tmplayer.ui.theme.LocalDarkTheme
 import com.tmplayer.ui.theme.LocalFocusStyle
-import com.tmplayer.ui.theme.LocalPureBlack
 import com.tmplayer.ui.theme.Motion
 import com.tmplayer.ui.theme.OnArt
 import com.tmplayer.ui.theme.Scrims
@@ -377,15 +376,21 @@ private fun WideCardBitmapLayer(
     }
 
     val dark = LocalDarkTheme.current
-    val pureBlack = LocalPureBlack.current
     val baseSurface = Tone.surface
-    val flatTint = remember(bitmap, cover.pair, dark, pureBlack, baseSurface, blurAllowed) {
+    val fallbackTint = CoverArt.Pairs[cover.pair.mod(CoverArt.Pairs.size)].second
+    var sampled by remember(bitmap, blurAllowed) { mutableStateOf<Color?>(null) }
+    LaunchedEffect(bitmap, blurAllowed) {
+        if (blurAllowed) {
+            sampled = null
+            return@LaunchedEffect
+        }
+        sampled = withContext(Dispatchers.Default) { averageArtBitmap(bitmap) }
+    }
+    val flatTint = remember(sampled, fallbackTint, dark, baseSurface, blurAllowed) {
         if (blurAllowed) {
             baseSurface
         } else {
-            val sampled = averageArtBitmap(bitmap)
-            if (sampled != null) artTint(sampled, baseSurface, dark = dark, pureBlack = false)
-            else CoverArt.Pairs[cover.pair.mod(CoverArt.Pairs.size)].second
+            sampled?.let { artTint(it, baseSurface, dark = dark, pureBlack = false) } ?: fallbackTint
         }
     }
 

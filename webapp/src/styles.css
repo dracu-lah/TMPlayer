@@ -138,9 +138,9 @@
   --press-layer: color-mix(in srgb, var(--fg) var(--press-pct), transparent);
   --hover-layer: color-mix(in srgb, var(--fg) var(--hover-pct), transparent);
 }
-/* A TV is dark by default (plan 8.5): System there means Dark, as the TV app has it. */
+/* A TV is dark by default (plan 8.5), and first visits default to Dark (T0.5): OS light mode applies only when System is active. */
 @media (prefers-color-scheme: light) {
-  :root:not([data-theme="dark"]):not([data-theme="black"]):not([data-form="tv"]) {
+  :root[data-theme="system"]:not([data-form="tv"]) {
     --bg: #f6fafd;
     --surface: #f0f4f8;
     --surface-high: #e4e9ec;
@@ -1678,7 +1678,7 @@ html[data-motion="reduce"] .hero-wait, html[data-motion="reduce"] .hero-fill, ht
 }
 :root[data-theme="light"] .title-logo.bright { filter: brightness(0); opacity: .88; }
 @media (prefers-color-scheme: light) {
-  :root:not([data-theme="dark"]):not([data-theme="black"]):not([data-form="tv"]) .title-logo.bright { filter: brightness(0); opacity: .88; }
+  :root[data-theme="system"]:not([data-form="tv"]) .title-logo.bright { filter: brightness(0); opacity: .88; }
 }
 @media (prefers-reduced-motion: reduce) {
   html:not([data-motion="full"]) .title-logo-skeleton, html:not([data-motion="full"]) .title-logo { animation: none; }
@@ -1895,6 +1895,7 @@ html[data-motion="reduce"] .wide-card:hover .wide-card-img, html[data-motion="re
 }
 .wide-card-art {
   position: relative;
+  container-type: inline-size;
   inline-size: 100%;
   aspect-ratio: 16 / 9;
   border-radius: var(--r-poster);
@@ -1963,18 +1964,20 @@ html[data-motion="reduce"] .wide-card:hover .wide-card-img, html[data-motion="re
   inset-inline-start: var(--space-3);
   inset-inline-end: var(--space-3);
   inset-block-end: var(--space-3);
+  max-block-size: calc(100% - 24px);
   display: flex;
   align-items: flex-end;
   justify-content: flex-start;
   color: #fff;
   pointer-events: none;
 }
+.wide-card-mark.has-logo { block-size: 36%; }
 .wide-card-art.progressed .wide-card-mark { inset-block-end: var(--space-4); }
 .wide-card-art.has-versions .wide-card-mark { inset-inline-end: 36%; }
 .wide-card-logo {
   display: block;
   max-inline-size: 60%;
-  max-block-size: 36%;
+  max-block-size: 100%;
   inline-size: auto;
   block-size: auto;
   object-fit: contain;

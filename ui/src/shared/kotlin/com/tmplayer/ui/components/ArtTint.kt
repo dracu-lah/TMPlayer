@@ -13,6 +13,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.isSpecified
 import androidx.compose.ui.graphics.lerp
+import com.tmplayer.data.asSoftware
 import com.tmplayer.ui.theme.LocalDarkTheme
 import com.tmplayer.ui.theme.LocalFocusStyle
 import com.tmplayer.ui.theme.LocalPureBlack
@@ -128,11 +129,13 @@ fun averageArtPixels(pixels: IntArray, count: Int = pixels.size): Color? {
 fun averageArtBitmap(bitmap: ImageBitmap?): Color? {
     if (bitmap == null || bitmap.width <= 0 || bitmap.height <= 0) return null
     return runCatching {
-        val w = bitmap.width
-        val h = bitmap.height
+        val readable = bitmap.asSoftware()
+        val w = readable.width
+        val h = readable.height
+        if (w <= 0 || h <= 0) return@runCatching null
         if (w.toLong() * h.toLong() <= MAX_DIRECT_PIXELS) {
             val buf = IntArray(w * h)
-            bitmap.readPixels(buf)
+            readable.readPixels(buf)
             averageArtPixels(buf)
         } else {
             val rows = minOf(SAMPLE_GRID, h)
@@ -142,7 +145,7 @@ fun averageArtBitmap(bitmap: ImageBitmap?): Color? {
             var out = 0
             for (ry in 0 until rows) {
                 val y = ((ry + 0.5f) * h / rows).toInt().coerceIn(0, h - 1)
-                bitmap.readPixels(rowBuf, startX = 0, startY = y, width = w, height = 1)
+                readable.readPixels(rowBuf, startX = 0, startY = y, width = w, height = 1)
                 for (cx in 0 until cols) {
                     val x = ((cx + 0.5f) * w / cols).toInt().coerceIn(0, w - 1)
                     samples[out++] = rowBuf[x]
@@ -173,7 +176,7 @@ fun rememberArtTint(
     var settledForPage by remember(pageKey) { mutableStateOf(false) }
 
     val candidate = art?.field ?: art?.picture
-    LaunchedEffect(pageKey, if (tv) settledForPage else candidate, pureBlack) {
+    LaunchedEffect(pageKey, if (tv && settledForPage) Unit else candidate, pureBlack) {
         if (pureBlack) {
             sampled = null
             return@LaunchedEffect

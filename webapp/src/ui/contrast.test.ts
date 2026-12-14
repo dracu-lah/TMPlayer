@@ -19,7 +19,7 @@ function block(selector: string, from = 0): Record<string, string> {
     return out
 }
 
-const light = block('  :root:not([data-theme="dark"]):not([data-theme="black"])', css.indexOf('@media (prefers-color-scheme: light)'))
+const light = block('  :root[data-theme="system"]', css.indexOf('@media (prefers-color-scheme: light)'))
 const themes = {
     dark: block(':root {'),
     light: block(':root[data-theme="light"] {'),

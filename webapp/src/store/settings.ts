@@ -111,9 +111,7 @@ export function applyLook(s: { reduceMotion: Settings['reduceMotion']; contrast:
 
 export function applyTheme(theme: Theme) {
     if (typeof document !== 'undefined') {
-        const root = document.documentElement
-        if (theme === 'system') delete root.dataset.theme
-        else root.dataset.theme = theme
+        document.documentElement.dataset.theme = theme
         // The browser's own bars take the page's ground: index.html's pair follow the device, a chosen theme pins both.
         const ground = { dark: '#0c0e10', light: '#f6fafd', black: '#000000' }
         document.querySelectorAll<HTMLMetaElement>('meta[name=theme-color]').forEach((m) => {

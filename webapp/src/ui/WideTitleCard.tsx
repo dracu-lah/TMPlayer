@@ -264,7 +264,7 @@ export function WideTitleCard(props: WideTitleCardProps) {
                 <span class="wide-card-chip versions">{versions()}</span>
             </Show>
 
-            <div class="wide-card-mark">
+            <div class="wide-card-mark" classList={{ 'has-logo': Boolean(activeLogo()) }}>
                 <Show
                     when={activeLogo()}
                     fallback={

@@ -98,11 +98,11 @@ class ArtTintTest {
     }
 
     @Test
-    fun rememberArtTintSnapsWhenMotionReducedAndComputesOncePerPageOnTv() {
+    fun rememberArtTintSnapsWhenMotionReducedAndComputesOncePerPageOnTvIncludingAsyncArrival() {
         Motion.television = true
         val redField = BackdropArt(field = solidBitmap(32, 32, Color(0xFFD32F2F)))
         val blueField = BackdropArt(field = solidBitmap(32, 32, Color(0xFF1976D2)))
-        var currentArt by mutableStateOf<BackdropArt?>(redField)
+        var currentArt by mutableStateOf<BackdropArt?>(null)
         var currentKey by mutableStateOf("page-1")
         var observed = Color.Unspecified
 
@@ -112,17 +112,22 @@ class ArtTintTest {
             }
         }
         compose.waitForIdle()
-        val firstPageTint = observed
-        assertTrue("first page tinted warm: $firstPageTint", firstPageTint.red > firstPageTint.blue)
+        assertEquals(TmSchemes.Dark.background, observed)
 
-        // Updating art within the same pageKey on TV does not recompute the tint.
+        // Async art arrival for the same pageKey on TV triggers the single computation.
+        currentArt = redField
+        compose.waitUntil(timeoutMillis = 3_000) { observed != TmSchemes.Dark.background }
+        val firstPageTint = observed
+        assertTrue("first page tinted warm after async arrival: $firstPageTint", firstPageTint.red > firstPageTint.blue)
+
+        // Updating art again within the same pageKey on TV does not recompute the tint.
         currentArt = blueField
         compose.waitForIdle()
         assertEquals(firstPageTint, observed)
 
         // Navigating to a new pageKey computes once for the new page.
         currentKey = "page-2"
-        compose.waitForIdle()
+        compose.waitUntil(timeoutMillis = 3_000) { observed != firstPageTint }
         assertTrue("second page tinted cool: $observed", observed.blue > observed.red)
     }
 
