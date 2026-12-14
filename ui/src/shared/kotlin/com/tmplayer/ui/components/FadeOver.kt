@@ -12,21 +12,22 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.graphicsLayer
+import com.tmplayer.ui.theme.LocalFocusStyle
 import com.tmplayer.ui.theme.Motion
-import com.tmplayer.ui.theme.rememberReducedMotion
+import com.tmplayer.ui.theme.rememberMotionAllowed
 
 /**
  * A picture replaced by a better one: the new one fades in over the old, which stays fully drawn
  * under it until the fade ends. A cross-fade lowers both at once, so a card dipped to the surface
  * half way from its blurred preview to its picture and read as a flash (user, 2026-10-22: "the
  * blurred cards swapping to the good image does not look good"). The first [target] is drawn at
- * once, without a fade; with reduced motion every later one is too.
+ * once, without a fade; with reduced motion or on a television every later one is too.
  */
 @Composable
 fun <T : Any> FadeOver(
     target: T,
     modifier: Modifier = Modifier,
-    durationMs: Int = Motion.Slow,
+    durationMs: Int = Motion.Normal,
     content: @Composable (T) -> Unit,
 ) {
     // None on a television: the better picture replaces the preview at once, with no second
@@ -37,7 +38,7 @@ fun <T : Any> FadeOver(
         Box(modifier, propagateMinConstraints = true) { key(target) { content(target) } }
         return
     }
-    val still = rememberReducedMotion() || Motion.reduced
+    val still = !rememberMotionAllowed() || LocalFocusStyle.current.tv || !isTouch()
     var top by remember { mutableStateOf(target) }
     var under by remember { mutableStateOf<T?>(null) }
     val alpha = remember { Animatable(1f) }
@@ -49,15 +50,15 @@ fun <T : Any> FadeOver(
             alpha.snapTo(1f)
         } else {
             alpha.snapTo(0f)
-            alpha.animateTo(1f, tween(durationMs))
+            alpha.animateTo(1f, tween(durationMs, easing = Motion.Decelerate))
         }
         under = null
     }
     Box(modifier) {
         under?.let { old -> key(old) { content(old) } }
         key(top) {
-            // still (reduced motion): no graphicsLayer and no Animatable read, so the draw pass
-            // records no layer per tile for a fade that never runs.
+            // still (reduced motion / TV focus style): no graphicsLayer and no Animatable read, so
+            // the draw pass records no layer per tile for a fade that never runs.
             if (still) {
                 Box(Modifier.matchParentSize()) { content(top) }
             } else {

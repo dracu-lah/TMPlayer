@@ -60,14 +60,22 @@ import com.tmplayer.ui.theme.Tone
  */
 
 /**
+ * Provided as `true` inside hosts that animate the whole detail surface in on the click/tap frame
+ * (such as [com.tmplayer.ui.components.SlideUpPage] and the desktop's `DetailPaneHost`), so the
+ * page paints its cached art and held slots immediately instead of waiting on [FIRST_PAINT_HOLD_MS].
+ */
+val LocalImmediateFirstPaint = androidx.compose.runtime.compositionLocalOf { false }
+
+/**
  * Whether a title page draws its first frame yet: once [ready] (everything the caches can give is
- * in hand), or after [FIRST_PAINT_HOLD_MS] whatever has come, so a slow lookup never keeps the page
- * from opening. Keyed by [key]; once open it stays open.
+ * in hand), immediately inside an animated sheet/panel host, or after [FIRST_PAINT_HOLD_MS] whatever
+ * has come, so a slow lookup never keeps the page from opening. Keyed by [key]; once open it stays open.
  */
 @Composable
 internal fun rememberFirstPaint(key: Any, ready: Boolean): Boolean {
-    var open by remember(key) { mutableStateOf(ready) }
-    if (ready && !open) open = true
+    val immediate = ready || LocalImmediateFirstPaint.current || com.tmplayer.ui.components.LocalSlideUpScope.current != null
+    var open by remember(key) { mutableStateOf(immediate) }
+    if (immediate && !open) open = true
     LaunchedEffect(key, open) {
         if (open) return@LaunchedEffect
         kotlinx.coroutines.delay(FIRST_PAINT_HOLD_MS)
@@ -83,7 +91,7 @@ internal fun rememberFirstPaint(key: Any, ready: Boolean): Boolean {
  * backdrop), else at its top. A new width (a phone turned) starts afresh.
  */
 @Composable
-internal fun Modifier.neverShrink(bottom: Boolean = false, key: Any? = Unit): Modifier {
+internal fun Modifier.neverShrink(bottom: Boolean = false, key: Any? = Unit, centered: Boolean = false): Modifier {
     val held = remember(key) { HeldHeight() }
     return this.layout { measurable, constraints ->
         val placeable = measurable.measure(constraints)
@@ -93,8 +101,10 @@ internal fun Modifier.neverShrink(bottom: Boolean = false, key: Any? = Unit): Mo
         }
         held.tallest = maxOf(held.tallest, placeable.height)
         val height = held.tallest.coerceIn(constraints.minHeight, constraints.maxHeight)
-        layout(placeable.width, height) {
-            placeable.placeRelative(0, if (bottom) height - placeable.height else 0)
+        val width = if (centered && constraints.hasBoundedWidth) maxOf(placeable.width, constraints.minWidth) else placeable.width
+        layout(width, height) {
+            val x = if (centered) ((width - placeable.width) / 2).coerceAtLeast(0) else 0
+            placeable.placeRelative(x, if (bottom) height - placeable.height else 0)
         }
     }
 }
@@ -128,12 +138,19 @@ internal fun rememberHoldExpired(key: Any): Boolean {
  * name giving way to the logo (or a second line of the name) moves nothing else.
  */
 @Composable
-internal fun TitleSlot(height: Dp, hold: Boolean, modifier: Modifier = Modifier, content: @Composable () -> Unit) {
+internal fun TitleSlot(
+    height: Dp,
+    hold: Boolean,
+    modifier: Modifier = Modifier,
+    alignment: Alignment = Alignment.BottomStart,
+    content: @Composable () -> Unit,
+) {
+    val centered = alignment == Alignment.BottomCenter || alignment == Alignment.Center
     Box(
         modifier
             .fillMaxWidth()
-            .then(if (hold) Modifier.heightIn(min = height).neverShrink(bottom = true) else Modifier),
-        contentAlignment = Alignment.BottomStart,
+            .then(if (hold) Modifier.heightIn(min = height).neverShrink(bottom = true, centered = centered) else Modifier),
+        contentAlignment = alignment,
     ) { content() }
 }
 

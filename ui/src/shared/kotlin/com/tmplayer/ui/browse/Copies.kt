@@ -10,20 +10,29 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsHoveredAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
+import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -35,6 +44,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.compositeOver
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.selected
@@ -47,6 +58,7 @@ import com.tmplayer.data.MediaFacts
 import com.tmplayer.data.MediaItem
 import com.tmplayer.data.MediaMapper
 import com.tmplayer.data.SeriesShelf
+import com.tmplayer.data.VersionChoices
 import com.tmplayer.data.VideoCopies
 import com.tmplayer.data.copyQuality
 import androidx.compose.ui.draw.clipToBounds
@@ -172,6 +184,17 @@ fun copyChat(copy: MediaItem, item: MediaItem, chatTitle: String): String? =
  * Choosing a row hands the copy to [onPick], which remembers it for the video and turns the page to
  * it, so Play, the download line and the facts all speak of that copy.
  */
+internal const val DETAIL_VERSIONS_ROW_TAG = "detail-versions-row"
+internal const val DETAIL_VERSION_CHIP_PREFIX = "detail-version-chip-"
+
+private fun displayLanguageOf(code: String, locale: java.util.Locale = java.util.Locale.getDefault()): String =
+    java.util.Locale.forLanguageTag(code).getDisplayLanguage(locale).replaceFirstChar { it.titlecase(locale) }
+
+/**
+ * Detail page versions block (T3.42, T3.43): quality and audio-language chips with [Tone.selectedFill]
+ * on the active choice, plus a compact `"N versions · 1080p · 3.2 GB >"` row opening the half-height
+ * expandable versions sheet (or [TvCopiesPage] on a television). Hidden when there is only one copy.
+ */
 @Composable
 internal fun Versions(
     item: MediaItem,
@@ -180,27 +203,25 @@ internal fun Versions(
     started: (MediaItem) -> Boolean = { false },
 ) {
     if (item.versions.size <= 1 || onPick == null) return
-    // The same file posted twice is one choice, not two identical rows.
-    val files = remember(item.versions) { VideoCopies.distinctFiles(item.versions) }
-    if (files.size <= 1) return
+    val choices = remember(item.versions, item.id) { VersionChoices.of(item.versions, currentId = item.id) }
+    if (choices.rows.size <= 1) return
     val s = LocalStrings.current
     var open by rememberSaveable(item.id) { mutableStateOf(false) }
-    val summary = remember(item, chatTitle, s) {
+    val currentHeight = remember(item) { VideoCopies.heightOf(item) }
+    val currentLanguages = remember(item) { VideoCopies.languagesOf(item) }
+    val compactLine = remember(item, choices.rows.size, s) {
         listOfNotNull(
-            copyHeading(item),
+            s.detailVersions(choices.rows.size),
+            VideoCopies.qualityLabel(item) ?: copyHeading(item).takeIf { it.isNotBlank() },
             item.sizeBytes.takeIf { it > 0 && VideoCopies.heightOf(item) != null }?.let { s.formatter.size(it) },
-            copyChat(item, item, chatTitle)?.let { s.detailCopyFrom(it) },
-        ).joinToString("  ·  ")
+        ).distinct().joinToString("  ·  ")
     }
-    // A phone lists the copies in its bottom sheet, over the page, and a television on a page of
-    // their own over it; the desktop in a centred card (its own SheetHost).
     val tv = !isTouch()
-    val sheet = com.tmplayer.ui.components.LocalSheetHost.current?.takeIf { !tv }
     val list: @Composable (Boolean, androidx.compose.ui.focus.FocusRequester?) -> Unit = { withHeader, chosenFocus ->
         CopyChooser(
             header = withHeader,
             item = item,
-            files = files,
+            choices = choices,
             chatTitle = chatTitle,
             started = started,
             chosenFocus = chosenFocus,
@@ -210,31 +231,191 @@ internal fun Versions(
             },
         )
     }
-    Column(Modifier.widthIn(max = 640.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        CopySummary(
-            summary = summary,
-            count = s.detailVersions(files.size),
-            action = if (open && sheet == null && !tv) s.detailCopyDone else s.detailCopyChange,
-            onClick = { open = !open },
-        )
-        if (sheet == null && !tv) {
-            AnimatedVisibility(open) { list(true, null) }
+    val hasQualityChips = choices.tiles.size >= 2
+    val hasLanguageChips = choices.languages.size >= 2
+    Column(Modifier.widthIn(max = 640.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        if (hasQualityChips || hasLanguageChips) {
+            Row(
+                Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                if (hasQualityChips) {
+                    choices.tiles.forEach { tile ->
+                        val active = currentHeight == tile.height
+                        VersionSelectChip(
+                            label = tile.label,
+                            chosen = active,
+                            description = s.seriesQualityPick(tile.label),
+                            tag = "$DETAIL_VERSION_CHIP_PREFIX${tile.label}",
+                            onClick = {
+                                val next = choices.pickQuality(tile.height, current = item) ?: tile.best
+                                if (next.id != item.id) onPick(next.asVersion(item))
+                            },
+                        )
+                    }
+                }
+                if (hasLanguageChips) {
+                    choices.languages.forEach { code ->
+                        val name = remember(code) { displayLanguageOf(code) }
+                        val active = code in currentLanguages
+                        VersionSelectChip(
+                            label = name,
+                            chosen = active,
+                            description = name,
+                            tag = "$DETAIL_VERSION_CHIP_PREFIX$code",
+                            onClick = {
+                                choices.pickLanguage(code, current = item)?.let { next ->
+                                    if (next.id != item.id) onPick(next.asVersion(item))
+                                }
+                            },
+                        )
+                    }
+                }
+            }
         }
+        CompactVersionsRow(
+            line = compactLine,
+            onClick = { open = true },
+        )
     }
-    if ((sheet != null || tv) && open) {
-        CopiesOverlay(item, files, chatTitle, tv, onClose = { open = false }, list = list)
+    if (open) {
+        CopiesOverlay(item, choices, chatTitle, tv, onClose = { open = false }, list = list)
+    }
+}
+
+@Composable
+internal fun VersionSelectChip(
+    label: String,
+    chosen: Boolean,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+    description: String = label,
+    tag: String? = null,
+    leadingIcon: androidx.compose.ui.graphics.vector.ImageVector? = null,
+) {
+    val tv = !isTouch()
+    val interactions = remember { MutableInteractionSource() }
+    val focused by interactions.collectIsFocusVisibleAsState()
+    val hovered by interactions.collectIsHoveredAsState()
+    val shape = CircleShape
+    val restFill = if (chosen) Tone.selectedFill else Tone.surfaceHigh
+    val fill = when {
+        focused -> Tone.focusFill
+        hovered && !tv -> Tone.hoverOverlay.compositeOver(restFill)
+        else -> restFill
+    }
+    val ink = when {
+        focused -> Tone.onFocusFill
+        chosen -> Tone.onSelected
+        else -> Tone.text
+    }
+    Row(
+        modifier
+            .then(if (tag != null) Modifier.testTag(tag) else Modifier)
+            .widthIn(max = 240.dp)
+            .semantics {
+                contentDescription = description
+                selected = chosen
+            }
+            .clickable(
+                interactionSource = interactions,
+                indication = if (tv) null else androidx.compose.foundation.LocalIndication.current,
+                role = Role.Button,
+                onClick = onClick,
+            )
+            .minimumInteractiveComponentSize()
+            .clip(shape)
+            .background(fill)
+            .focusRing(focused, shape)
+            .border(1.dp, if (chosen || focused) Color.Transparent else Tone.outline, shape)
+            .padding(horizontal = 14.dp, vertical = if (tv) 8.dp else 6.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(6.dp),
+    ) {
+        if (leadingIcon != null) {
+            Icon(leadingIcon, contentDescription = null, tint = ink, modifier = Modifier.size(16.dp))
+        }
+        Text(
+            label,
+            style = if (tv) MaterialTheme.typography.labelLarge else MaterialTheme.typography.labelMedium,
+            fontWeight = if (chosen) FontWeight.SemiBold else FontWeight.Medium,
+            color = ink,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+        )
+    }
+}
+
+@Composable
+private fun CompactVersionsRow(
+    line: String,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val tv = !isTouch()
+    val interactions = remember { MutableInteractionSource() }
+    val focused by interactions.collectIsFocusVisibleAsState()
+    val hovered by interactions.collectIsHoveredAsState()
+    val shape = RoundedCornerShape(Corner.Medium)
+    val restFill = Tone.surface
+    val fill = when {
+        focused -> Tone.focusFill
+        hovered && !tv -> Tone.hoverOverlay.compositeOver(restFill)
+        else -> restFill
+    }
+    val ink = if (focused) Tone.onFocusFill else Tone.text
+    Row(
+        modifier
+            .testTag(DETAIL_VERSIONS_ROW_TAG)
+            .fillMaxWidth()
+            .heightIn(min = 48.dp)
+            .clip(shape)
+            .background(fill)
+            .then(if (focused) Modifier else Modifier.border(1.dp, Tone.outline.copy(alpha = 0.55f), shape))
+            .focusRing(focused, shape)
+            .clickable(
+                interactionSource = interactions,
+                indication = if (tv) null else androidx.compose.foundation.LocalIndication.current,
+                role = Role.Button,
+                onClick = onClick,
+            )
+            .padding(horizontal = 14.dp, vertical = 12.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(12.dp),
+    ) {
+        Icon(
+            TmIcons.Audio,
+            contentDescription = null,
+            tint = if (focused) ink else Tone.muted,
+            modifier = Modifier.size(20.dp),
+        )
+        Text(
+            line,
+            style = MaterialTheme.typography.bodyMedium,
+            fontWeight = FontWeight.SemiBold,
+            color = ink,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+            modifier = Modifier.weight(1f),
+        )
+        Icon(
+            TmIcons.ChevronRight,
+            contentDescription = null,
+            tint = if (focused) ink else Tone.muted,
+            modifier = Modifier.size(18.dp),
+        )
     }
 }
 
 /**
- * The copies list over the page: a phone's and the desktop's full screen sheet, a television's page
- * of its own, the video's picture and title at its top. Shared by [Versions] (a film's page) and
- * [VersionsPicker] (an episode's chip). Without a sheet host to put the list in, the page is used.
+ * The copies list over the page (T3.43): a half-height expandable bottom sheet on a phone (capped
+ * at 90 per cent height on landscape), a centred card on the desktop, or [TvCopiesPage] on a TV.
  */
 @Composable
 private fun CopiesOverlay(
     item: MediaItem,
-    files: List<Pair<MediaItem, List<MediaItem>>>,
+    choices: VersionChoices,
     chatTitle: String,
     tv: Boolean,
     onClose: () -> Unit,
@@ -242,33 +423,90 @@ private fun CopiesOverlay(
 ) {
     val s = LocalStrings.current
     val sheet = com.tmplayer.ui.components.LocalSheetHost.current?.takeIf { !tv }
-    val cover = rememberCover(item)
-    val wide = com.tmplayer.ui.online.rememberMeta(item, showOnly = true)?.wideUrl
-    val art = rememberArtItem(item)
-    val source = remember(item.id, art, cover, wide) {
-        com.tmplayer.ui.components.BackdropSource(art.miniThumbnail, art.thumbnailFileId, cover, wide)
+    val subtitle = remember(item, choices.rows, chatTitle, s) {
+        copiesSubtitle(item, choices.rows, chatTitle, s)
     }
-    if (sheet == null) {
+    if (tv) {
+        val cover = rememberCover(item)
+        val wide = com.tmplayer.ui.online.rememberMeta(item, showOnly = true)?.wideUrl
+        val art = rememberArtItem(item)
+        val source = remember(item.id, art, cover, wide) {
+            com.tmplayer.ui.components.BackdropSource(art.miniThumbnail, art.thumbnailFileId, cover, wide)
+        }
         TvCopiesPage(
             source = source,
             title = SeriesShelf.tileTitle(item),
-            subtitle = copiesSubtitle(item, files, chatTitle, s),
+            subtitle = subtitle,
             onClose = onClose,
             list = { focus -> list(false, focus) },
         )
         return
     }
-    sheet.Sheet(onDismiss = onClose, fullScreen = true) {
-        // As tall as the list, so a host that is not the whole screen (the desktop's centred
-        // card) is no taller than it needs to be; a full screen sheet fills the rest itself.
-        Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState())) {
-            CopiesHeader(
-                source = source,
-                title = SeriesShelf.tileTitle(item),
-                subtitle = copiesSubtitle(item, files, chatTitle, s),
-                onClose = onClose,
-            )
-            Column(Modifier.padding(horizontal = 16.dp).padding(bottom = 24.dp)) { list(false, null) }
+    val content: @Composable () -> Unit = {
+        Column(Modifier.fillMaxWidth()) {
+            Row(
+                Modifier
+                    .fillMaxWidth()
+                    .padding(start = 20.dp, end = 12.dp, top = 8.dp, bottom = 8.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(12.dp),
+            ) {
+                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                    Text(
+                        SeriesShelf.tileTitle(item),
+                        style = MaterialTheme.typography.titleLarge,
+                        fontWeight = FontWeight.SemiBold,
+                        color = Tone.text,
+                        maxLines = 2,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                    Text(
+                        subtitle,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = Tone.muted,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
+                com.tmplayer.ui.components.FloatingRoundButton(
+                    TmIcons.Close,
+                    s.commonClose,
+                    onClose,
+                )
+            }
+            Box(Modifier.fillMaxWidth().weight(1f, fill = false)) {
+                list(false, null)
+            }
+        }
+    }
+    if (sheet != null) {
+        sheet.Sheet(onDismiss = onClose, fullScreen = false) {
+            BoxWithConstraints(Modifier.fillMaxWidth()) {
+                val cap = if (maxHeight.value.isFinite() && maxHeight > 0.dp) maxHeight * 0.90f else 640.dp
+                Box(Modifier.fillMaxWidth().heightIn(max = cap)) {
+                    content()
+                }
+            }
+        }
+    } else {
+        androidx.compose.ui.window.Dialog(
+            onDismissRequest = onClose,
+            properties = androidx.compose.ui.window.DialogProperties(usePlatformDefaultWidth = false),
+        ) {
+            BoxWithConstraints(Modifier.fillMaxSize(), contentAlignment = Alignment.BottomCenter) {
+                val cap = (maxHeight * 0.90f).coerceAtLeast(240.dp)
+                Column(
+                    Modifier
+                        .widthIn(max = 560.dp)
+                        .fillMaxWidth()
+                        .heightIn(max = cap)
+                        .clip(com.tmplayer.ui.theme.Floating.SheetShape)
+                        .background(com.tmplayer.ui.theme.FloatingTone.sheet)
+                        .border(com.tmplayer.ui.theme.floatingBorder(), com.tmplayer.ui.theme.Floating.SheetShape),
+                ) {
+                    content()
+                }
+            }
         }
     }
 }
@@ -276,7 +514,7 @@ private fun CopiesOverlay(
 /**
  * An episode's versions, chosen from its chip (issue #43): [item] is the version now playing, with
  * the episode's other versions in [MediaItem.versions]. The same list as a film's page
- * ([CopyChooser]: quality groups, the one playing marked): a sheet on a phone, a page on a
+ * ([CopyChooser]: quality groups, the one playing marked): a half-height sheet on a phone, a page on a
  * television (focus on the chosen one, Back closes) and a card on the desktop. [onPick] is handed
  * the version chosen, once; choosing the one already playing only closes.
  */
@@ -290,13 +528,13 @@ fun VersionsPicker(
     /** The episode is watched (in any version): every version row says Watched. */
     watched: Boolean = false,
 ) {
-    val files = remember(item.versions) { VideoCopies.distinctFiles(item.versions) }
-    if (files.size <= 1) return
-    CopiesOverlay(item, files, chatTitle, tv = !isTouch(), onClose = onDismiss) { withHeader, focus ->
+    val choices = remember(item.versions, item.id) { VersionChoices.of(item.versions, currentId = item.id) }
+    if (choices.rows.size <= 1) return
+    CopiesOverlay(item, choices, chatTitle, tv = !isTouch(), onClose = onDismiss) { withHeader, focus ->
         CopyChooser(
             header = withHeader,
             item = item,
-            files = files,
+            choices = choices,
             chatTitle = chatTitle,
             started = started,
             watched = watched,
@@ -327,18 +565,19 @@ private fun TvCopiesPage(
         onDismissRequest = onClose,
         properties = androidx.compose.ui.window.DialogProperties(usePlatformDefaultWidth = false),
     ) {
-        // The picture and the title stay put and the copies scroll under them, so the remote
+        // The picture and the title stay put and the copies scroll lazily under them, so the remote
         // walking down a long list never loses what the list is of.
         Column(Modifier.fillMaxSize().background(com.tmplayer.ui.theme.FloatingTone.sheet)) {
             CopiesHeader(source = source, title = title, subtitle = subtitle, onClose = onClose, tv = true)
-            Column(
+            Box(
                 Modifier
                     .weight(1f)
                     .fillMaxWidth()
-                    .verticalScroll(rememberScrollState())
                     .padding(horizontal = com.tmplayer.ui.theme.Tv.SafeH)
                     .padding(bottom = com.tmplayer.ui.theme.Tv.SafeV),
-            ) { Column(Modifier.widthIn(max = 760.dp)) { list(chosen) } }
+            ) {
+                Box(Modifier.widthIn(max = 760.dp)) { list(chosen) }
+            }
         }
     }
     val pause = com.tmplayer.ui.components.LocalFocusPause.current
@@ -350,9 +589,8 @@ private fun TvCopiesPage(
 }
 
 /**
- * The top of the full screen copies sheet: the video's picture (the provider's backdrop, else the
- * Telegram thumbnail, else its generated cover) fading into the sheet, the title and the count on
- * its foot, and a round close at the top end, the sheet having no handle to drag.
+ * The top of the television copies page: the video's picture fading into the sheet, the title and
+ * the count on its foot, and a focusable Close disc at the top end inside overscan.
  */
 @Composable
 private fun CopiesHeader(
@@ -360,7 +598,6 @@ private fun CopiesHeader(
     title: String,
     subtitle: String,
     onClose: () -> Unit,
-    /** A television's: shorter, its words and Close inside the overscan, Close a focusable disc. */
     tv: Boolean = false,
 ) {
     val sheetColour = com.tmplayer.ui.theme.FloatingTone.sheet
@@ -406,59 +643,45 @@ private fun CopiesHeader(
     }
 }
 
-/** How tall the copies sheet's picture is. */
 private val COPIES_HEADER = 220.dp
-
-/** A television's: a third of its 540dp height, so the first copies show under it. */
 private val COPIES_HEADER_TV = 190.dp
 
 /** "7 versions  ·  Film Club", or "7 versions  ·  in 3 chats". */
-private fun copiesSubtitle(item: MediaItem, files: List<Pair<MediaItem, List<MediaItem>>>, chatTitle: String, s: Messages): String {
-    val chats = files.mapNotNull { (lead, _) -> copyChat(lead, item, chatTitle) }.distinct()
+private fun copiesSubtitle(item: MediaItem, rows: List<VersionChoices.VersionRow>, chatTitle: String, s: Messages): String {
+    val chats = rows.mapNotNull { row -> copyChat(row.lead, item, chatTitle) }.distinct()
     return listOfNotNull(
-        s.detailVersions(files.size),
+        s.detailVersions(rows.size),
         if (chats.size > 1) s.detailCopyInChats(chats.size) else chats.firstOrNull(),
     ).joinToString("  ·  ")
 }
 
 /**
- * Every copy of [item] to choose from, each thing said once: the title and "7 versions" and the
- * chat over the list (or "in 3 chats"), then the copies grouped under their quality, best first,
- * "1080p", "720p", then the ones whose name states none. A row is only what sets it apart: its size,
- * then what it is (source, codec, languages, audio), its length, its date where the dates differ,
- * and its chat where they span several. No box round a row; the one that plays is tinted. The
- * file's whole name stays on the page's About.
+ * Every copy of [item] to choose from (T3.43), rendered lazily via [LazyColumn] so even 300 copies
+ * open within one frame: row title `quality · codec · source`, line under it
+ * `language · subtitles · size · chat` (plus fit, length, posted date when dates differ, and state).
  */
 @Composable
 private fun CopyChooser(
-    /** False under [CopiesHeader], which already says the title and the count. */
     header: Boolean,
     item: MediaItem,
-    files: List<Pair<MediaItem, List<MediaItem>>>,
+    choices: VersionChoices,
     chatTitle: String,
     started: (MediaItem) -> Boolean,
-    /** Every row says Watched (an episode watched in any version is watched in all). */
     watched: Boolean = false,
-    /** Put on the copy that plays, for a remote to land on when the list opens. */
     chosenFocus: androidx.compose.ui.focus.FocusRequester? = null,
     onChoose: (MediaItem) -> Unit,
 ) {
     val s = LocalStrings.current
-    val rows = remember(files, item.id) {
-        // Best first by the one rule the versions list in core shares: height, bitrate, size ([EpisodeVersions.byQuality]).
-        files.map { (lead, same) -> (same.firstOrNull { it.id == item.id } ?: lead) to same }
-            .sortedWith { a, b -> com.tmplayer.data.EpisodeVersions.byQuality.compare(a.first, b.first) }
-    }
-    val datesDiffer = remember(rows) { rows.map { it.first.date / 86_400 }.distinct().size > 1 }
+    val rows = choices.rows
+    val allLeads = remember(rows) { rows.map { it.lead } }
     val chatOf: (MediaItem) -> String? = { copyChat(it, item, chatTitle) }
-    val chats = remember(rows) { rows.mapNotNull { chatOf(it.first) }.distinct() }
-    // Quality first, as the group's one heading; the copies whose name states none come last.
-    val groups = remember(rows) {
-        rows.groupBy { (copy, _) -> VideoCopies.heightOf(copy)?.let { copy.copyQuality() } }.entries
-            .sortedBy { it.key == null }
+    val chats = remember(rows, item.id, chatTitle) { rows.mapNotNull { chatOf(it.lead) }.distinct() }
+    val chosenIndex = remember(rows, item.id) {
+        rows.indexOfFirst { row -> row.same.any { it.id == item.id } }.coerceAtLeast(0)
     }
-    // A choice made by a finger is shown before the list goes: the tint and the mark move to the
-    // copy picked, and the sheet closes a moment later, so the hand sees what it chose.
+    val listState = rememberLazyListState(
+        initialFirstVisibleItemIndex = if (chosenIndex > 2) chosenIndex - 1 else 0,
+    )
     val touch = isTouch()
     val still = com.tmplayer.ui.components.rememberLessMotion()
     val tick = com.tmplayer.ui.components.rememberStepTick()
@@ -478,67 +701,84 @@ private fun CopyChooser(
             }
         }
     }
-    var row = 0
-    Column {
-        if (header) Text(
-            SeriesShelf.tileTitle(item),
-            style = MaterialTheme.typography.titleLarge,
-            fontWeight = FontWeight.SemiBold,
-            color = Tone.text,
-            maxLines = 2,
-            overflow = TextOverflow.Ellipsis,
-        )
-        if (header) Text(
-            copiesSubtitle(item, files, chatTitle, s),
-            style = MaterialTheme.typography.bodyMedium,
-            color = Tone.muted,
-            modifier = Modifier.padding(top = 2.dp, bottom = 8.dp),
-        )
-        groups.forEach { (quality, group) ->
-            Text(
-                quality ?: s.detailCopyOther,
-                style = MaterialTheme.typography.labelLarge,
-                fontWeight = FontWeight.SemiBold,
-                color = Tone.accent,
-                modifier = Modifier.padding(start = 4.dp, top = 16.dp, bottom = 4.dp),
-            )
-            group.forEach { (copy, same) ->
-                val facts = MediaFacts.of(copy)
-                CopyOption(
-                    copy = copy,
-                    title = copy.sizeBytes.takeIf { it > 0 }?.let { com.tmplayer.data.SplitPieces.sizeFact(copy, s.formatter.size(it)) } ?: copyHeading(copy),
-                    what = listOfNotNull(
-                        facts.source,
-                        facts.videoCodec,
-                        facts.dynamicRange,
-                        copySound(copy),
-                    ).joinToString("  ·  "),
-                    facts = listOfNotNull(
-                        copyFit(copy, s, rows.map { it.first }),
-                        copy.durationSec.takeIf { it > 0 }?.let { s.formatter.duration(it.toLong()) },
-                        copy.date.takeIf { datesDiffer && it > 0 }?.let { s.detailCopyPosted(s.formatter.date(it * 1000L)) },
-                        chatOf(copy)?.takeIf { chats.size > 1 }?.let { s.detailCopyFrom(it) },
-                        when (copy.locality) {
-                            MediaItem.Locality.Downloaded -> s.gridBadgeDownloaded
-                            MediaItem.Locality.Cached -> s.detailCopyOnDevice
-                            MediaItem.Locality.Remote -> null
-                        },
-                        s.seriesWatchedLabel.takeIf { watched },
-                        s.detailCopyStarted.takeIf { same.any(started) && !watched },
-                        postedAgain(same, s),
-                    ).joinToString("  ·  "),
-                    chosen = picked?.let { id -> same.any { it.id == id } } ?: same.any { it.id == item.id },
-                    onClick = { choose(copy) },
-                    // The rows arrive one after another, top first, as the sheet comes up.
-                    modifier = Modifier.riseIn(row++, enabled = touch),
-                    focusRequester = chosenFocus?.takeIf { same.any { it.id == item.id } },
-                )
+    LazyColumn(
+        state = listState,
+        modifier = Modifier.fillMaxWidth(),
+        contentPadding = PaddingValues(
+            start = if (touch) 12.dp else 0.dp,
+            end = if (touch) 12.dp else 0.dp,
+            bottom = 20.dp,
+        ),
+        verticalArrangement = Arrangement.spacedBy(2.dp),
+    ) {
+        if (header) {
+            item(key = "copies-header") {
+                Column(Modifier.padding(horizontal = 4.dp, vertical = 4.dp)) {
+                    Text(
+                        SeriesShelf.tileTitle(item),
+                        style = MaterialTheme.typography.titleLarge,
+                        fontWeight = FontWeight.SemiBold,
+                        color = Tone.text,
+                        maxLines = 2,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                    Text(
+                        copiesSubtitle(item, rows, chatTitle, s),
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = Tone.muted,
+                        modifier = Modifier.padding(top = 2.dp, bottom = 8.dp),
+                    )
+                }
             }
+        }
+        itemsIndexed(rows, key = { _, row -> row.lead.id }) { index, row ->
+            val copy = row.lead
+            val same = row.same
+            val rowTitle = listOfNotNull(
+                row.quality ?: MediaMapper.formatSize(row.sizeBytes).ifEmpty { null } ?: copyHeading(copy),
+                com.tmplayer.data.SplitPieces.countLabel(copy),
+                row.videoCodec,
+                row.dynamicRange,
+                row.source,
+            ).distinct().joinToString("  ·  ")
+            val languageLine = row.languages.map { displayLanguageOf(it) }.let { langs ->
+                (langs + listOfNotNull(row.audio)).distinct().joinToString("  ·  ").ifBlank { null }
+            }
+            val subLine = listOfNotNull(
+                languageLine,
+                s.detailTrackSubtitles.takeIf { row.hasSubtitles },
+                row.sizeBytes.takeIf { it > 0 }?.let { com.tmplayer.data.SplitPieces.sizeFact(copy, s.formatter.size(it)) },
+                chatOf(copy)?.takeIf { chats.size > 1 || chatTitle.isNotBlank() }?.let { s.detailCopyFrom(it) },
+                copyBest(copy, s, allLeads),
+                copyFit(copy, s, allLeads),
+                copy.durationSec.takeIf { it > 0 }?.let { s.formatter.duration(it.toLong()) },
+                copy.date.takeIf { choices.datesDiffer && it > 0 }?.let { s.detailCopyPosted(s.formatter.date(it * 1000L)) },
+                when (copy.locality) {
+                    MediaItem.Locality.Downloaded -> s.gridBadgeDownloaded
+                    MediaItem.Locality.Cached -> s.detailCopyOnDevice
+                    MediaItem.Locality.Remote -> null
+                },
+                s.seriesWatchedLabel.takeIf { watched },
+                s.detailCopyStarted.takeIf { same.any(started) && !watched },
+                postedAgain(same, s),
+            ).distinct().joinToString("  ·  ")
+            val spokenName = listOfNotNull(rowTitle, languageLine).joinToString("  ·  ").ifBlank { copyHeading(copy) }
+            CopyOption(
+                copy = copy,
+                title = rowTitle,
+                what = "",
+                facts = subLine,
+                chosen = picked?.let { id -> same.any { it.id == id } } ?: same.any { it.id == item.id },
+                onClick = { choose(copy) },
+                modifier = Modifier.riseIn(index, enabled = touch && index < 8),
+                focusRequester = chosenFocus?.takeIf { same.any { it.id == item.id } },
+                name = spokenName,
+            )
         }
     }
 }
 
-/** One copy in [CopyChooser]: a radio, its size as the title, and what it is under that. */
+/** One copy in [CopyChooser]: a radio, `quality · codec · source` as the title, and its details under that. */
 @Composable
 private fun CopyOption(
     copy: MediaItem,
@@ -556,10 +796,10 @@ private fun CopyOption(
     val tv = !isTouch()
     val interactions = remember { MutableInteractionSource() }
     val focused by interactions.collectIsFocusVisibleAsState()
+    val hovered by interactions.collectIsHoveredAsState()
     val shape = RoundedCornerShape(Corner.Medium)
-    // The chosen tint fades from the old copy to the new one rather than switching rows.
     val tint by androidx.compose.animation.animateColorAsState(
-        if (chosen) Tone.accent.copy(alpha = 0.12f) else Color.Transparent,
+        if (chosen) Tone.selectedFill.copy(alpha = 0.12f) else Color.Transparent,
         com.tmplayer.ui.theme.Motion.standard(com.tmplayer.ui.theme.Motion.Fast),
         label = "copyTint",
     )
@@ -568,7 +808,13 @@ private fun CopyOption(
             .then(if (focusRequester != null) Modifier.focusRequester(focusRequester) else Modifier)
             .fillMaxWidth()
             .clip(shape)
-            .background(if (focused) Tone.focusFill else tint)
+            .background(
+                when {
+                    focused -> Tone.focusFill
+                    hovered && !tv -> Tone.hoverOverlay.compositeOver(tint)
+                    else -> tint
+                },
+            )
             .focusRing(focused, shape)
             .semantics {
                 selected = chosen
@@ -582,7 +828,7 @@ private fun CopyOption(
         val ink = if (focused) Tone.onFocusFill else Tone.text
         RadioMark(chosen, focused)
         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-            Text(title, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold, color = ink)
+            Text(title, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold, color = ink, maxLines = 1, overflow = TextOverflow.Ellipsis)
             if (what.isNotEmpty()) Text(what, style = MaterialTheme.typography.bodySmall, color = if (focused) ink else Tone.muted, maxLines = 1, overflow = TextOverflow.Ellipsis)
             if (facts.isNotEmpty()) Text(facts, style = MaterialTheme.typography.bodySmall, color = if (focused) ink.copy(alpha = 0.8f) else Tone.muted, maxLines = 2, overflow = TextOverflow.Ellipsis)
         }

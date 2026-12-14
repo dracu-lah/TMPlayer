@@ -379,7 +379,8 @@ fun MediaDetailPanel(
             com.tmplayer.ui.components.FormatBadgeRow(com.tmplayer.ui.components.rememberFormatTags(item), explain = true)
             // The file's own length is on the facts line already.
             MetaFactsLines(extras, runtime = item.durationSec <= 0)
-            ResumeLine(watched, finished, item.durationSec)
+            val startOverRow = rows.firstOrNull { it.action == DetailAction.StartOver }
+            ResumeLine(watched, finished, item.durationSec, onStartOver = startOverRow?.onSelect)
             PiecesMissingLine(item)
         }
 
@@ -397,7 +398,7 @@ fun MediaDetailPanel(
 
         // One bright pill for Play or Resume, then every other action as a round button.
         rows.firstOrNull()?.let { primary ->
-            HeroPill(primary.label, primary.icon, primary.onSelect, Modifier.fillMaxWidth(), focusRequester = firstAction)
+            HeroPill(detailPrimaryLabel(primary, watched, finished, s), primary.icon, primary.onSelect, Modifier.fillMaxWidth(), focusRequester = firstAction)
         }
         val others = buildList {
             addAll(rows.drop(1).filter { !actionsAtFoot || it.action in HEADLINE_ACTIONS })

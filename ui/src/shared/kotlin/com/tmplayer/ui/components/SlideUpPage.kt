@@ -69,12 +69,15 @@ object SlideUpDefaults {
     const val ScrimAlpha = 0.5f
 
     /** Fraction of the sheet's height past which releasing a downward drag closes the page. */
-    const val CloseDragFraction = 0.25f
+    const val CloseDragFraction = 0.30f
 
     /** Downward fling speed past which releasing a pull closes the page even above [CloseDragFraction]. */
     val CloseFlingVelocity = 800.dp
 
-    /** Pull fraction at which the top corners reach the full [Corner.ExtraLarge] radius. */
+    /** Maximum top corner radius reached while pulling the sheet downward. */
+    val MaxCornerRadius = 24.dp
+
+    /** Pull fraction at which the top corners reach the full [MaxCornerRadius]. */
     internal const val FullCornerAtFraction = 0.10f
 }
 
@@ -486,6 +489,7 @@ fun SlideUpPage(
     val latestAtTop by rememberUpdatedState(atTop)
     val density = LocalDensity.current
     val closeFlingVelocityPx = with(density) { SlideUpDefaults.CloseFlingVelocity.toPx() }
+    val touchSlopPx = androidx.compose.ui.platform.LocalViewConfiguration.current.touchSlop
 
     LaunchedEffect(state) {
         state.runEntrance()
@@ -493,7 +497,7 @@ fun SlideUpPage(
 
     // Track the primary pointer and finger velocity in the stationary outer frame: an inner
     // scrollable sits inside the moving sheet layer, and pull-to-close may only start when the
-    // gesture began at the top of the inner list with no prior inner scroll consumption.
+    // gesture began at the top of the inner list with no sustained inner scroll consumption.
     val velocityTracker = remember { VelocityTracker() }
     val dragGate = remember(state) { SlideUpDragGate() }
     val slideScope = remember(state) { SlideUpScopeImpl(state) }
@@ -512,13 +516,13 @@ fun SlideUpPage(
         return if (kotlin.math.abs(tracked) > kotlin.math.abs(reportedVelocityY)) tracked else reportedVelocityY
     }
 
-    val nestedScroll = remember(state, canDrag, closeFlingVelocityPx) {
+    val nestedScroll = remember(state, canDrag, closeFlingVelocityPx, touchSlopPx) {
         object : NestedScrollConnection {
             override fun onPreScroll(available: Offset, source: NestedScrollSource): Offset {
                 if (!canDrag || source != NestedScrollSource.UserInput) return Offset.Zero
-                // While the sheet is pulled down, upward movement pushes the sheet back to 0 before
-                // the inner list scrolls.
-                if (available.y < 0f && state.dragOffsetPx > 0f) {
+                // Once the sheet is pulled down, keep 100% of vertical finger motion on the sheet
+                // until it returns to 0, so neither the inner list nor EdgeEffect overscroll steals pixels.
+                if (state.dragOffsetPx > 0f && available.y != 0f) {
                     return Offset(0f, state.onDragDelta(available.y))
                 }
                 return Offset.Zero
@@ -530,10 +534,14 @@ fun SlideUpPage(
                 source: NestedScrollSource,
             ): Offset {
                 if (!canDrag || source != NestedScrollSource.UserInput) return Offset.Zero
-                if (state.dragOffsetPx == 0f && (consumed.y != 0f || consumed.x != 0f)) {
-                    dragGate.innerScrolled = true
+                if (state.dragOffsetPx == 0f) {
+                    if (consumed.y < 0f) dragGate.upwardScrolledPx += -consumed.y
+                    if (consumed.x != 0f) dragGate.horizontalScrolledPx += kotlin.math.abs(consumed.x)
+                    if (dragGate.upwardScrolledPx > touchSlopPx || dragGate.horizontalScrolledPx > touchSlopPx) {
+                        dragGate.innerScrolled = true
+                    }
                 }
-                // Only pull the sheet when the touch started at the top without scrolling the list.
+                // Only pull the sheet when the touch started at the top without scrolling into the list.
                 if (available.y > 0f && canPullSheetDown()) {
                     return Offset(0f, state.onDragDelta(available.y))
                 }
@@ -541,6 +549,12 @@ fun SlideUpPage(
             }
 
             override suspend fun onPreFling(available: Velocity): Velocity {
+                if (!canDrag || state.dragOffsetPx <= 0f) return Velocity.Zero
+                state.settleDrag(resolveVerticalVelocity(available.y), closeFlingVelocityPx)
+                return Velocity(0f, available.y)
+            }
+
+            override suspend fun onPostFling(consumed: Velocity, available: Velocity): Velocity {
                 if (!canDrag || state.dragOffsetPx <= 0f) return Velocity.Zero
                 state.settleDrag(resolveVerticalVelocity(available.y), closeFlingVelocityPx)
                 return Velocity(0f, available.y)
@@ -572,6 +586,8 @@ fun SlideUpPage(
                             dragGate.activePointerId = firstPressed.id
                             dragGate.startedAtTop = isCurrentlyAtTop() || state.dragOffsetPx > 0f
                             dragGate.innerScrolled = false
+                            dragGate.upwardScrolledPx = 0f
+                            dragGate.horizontalScrolledPx = 0f
                             velocityTracker.resetTracking()
                             velocityTracker.addPointerInputChange(firstPressed)
                         } else {
@@ -625,6 +641,12 @@ fun SlideUpPage(
                     }
                 },
         )
+        val maxSheetCorner = remember {
+            RoundedCornerShape(
+                topStart = SlideUpDefaults.MaxCornerRadius,
+                topEnd = SlideUpDefaults.MaxCornerRadius,
+            )
+        }
         Box(
             Modifier
                 .fillMaxSize()
@@ -639,11 +661,11 @@ fun SlideUpPage(
                             clip = false
                         }
                         cornerFraction >= 1f -> {
-                            shape = Floating.SheetShape
+                            shape = maxSheetCorner
                             clip = true
                         }
                         else -> {
-                            val r = Corner.ExtraLarge * cornerFraction
+                            val r = SlideUpDefaults.MaxCornerRadius * cornerFraction
                             shape = RoundedCornerShape(topStart = r, topEnd = r)
                             clip = true
                         }
@@ -668,6 +690,8 @@ private class SlideUpDragGate {
     var activePointerId: PointerId? = null
     var startedAtTop: Boolean = true
     var innerScrolled: Boolean = false
+    var upwardScrolledPx: Float = 0f
+    var horizontalScrolledPx: Float = 0f
 }
 
 private class SlideUpScopeImpl(

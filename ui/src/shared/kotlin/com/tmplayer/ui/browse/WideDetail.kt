@@ -5,6 +5,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsHoveredAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -40,6 +41,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.compositeOver
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalDensity
@@ -49,6 +51,7 @@ import androidx.compose.ui.semantics.disabled
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
@@ -160,9 +163,12 @@ fun WideDetailPanel(
     val onEpisodes = episodesButton(item, meta, episodesAt)
 
     val primary = rows.firstOrNull()
+    val startOverRow = rows.firstOrNull { it.action == DetailAction.StartOver }
+    val hasResumeLine = !finished && watched != null && watched.positionMs > 0L
     // What the page holds places for, decided on its first frame and released on a settled no-match or hold cap.
     val expired = rememberHoldExpired(item.id)
     val releaseMeta = (metaState.settled || expired) && meta == null
+    val unmatched = releaseMeta
     val releaseExtras = releaseMeta || (expired && !extrasState.settled && extras == null)
     val titleHold = logoMayCome(metaState)
     val holdsTitle = remember(item.id, firstPaint) { titleHold } && !releaseMeta
@@ -170,20 +176,24 @@ fun WideDetailPanel(
     val extrasComing = !extrasState.settled && !expired
     val holdMetaLines = remember(item.id, firstPaint) { !extrasState.settled } && !releaseExtras
     val holdSynopsis = remember(item.id, firstPaint) { !metaState.settled } && !releaseMeta
-    val holdTrailer = extras?.trailer != null || (remember(item.id, firstPaint) { !extrasState.settled } && !releaseExtras)
-    val holdCast = remember(item.id, firstPaint) { !extrasState.settled } && !releaseExtras
+    val holdTrailer = !unmatched && (extras?.trailer != null || (remember(item.id, firstPaint) { !extrasState.settled } && !releaseExtras))
+    val holdCast = !unmatched && remember(item.id, firstPaint) { !extrasState.settled } && !releaseExtras
     val yearInFacts = remember(item.id, firstPaint) { metaState.settled }
     val episodesFirst = remember(item.id, firstPaint) { parsed.episode != null || meta?.kind == com.tmplayer.online.MetaKind.Show }
     // Beside Play: the episodes, the everyday switches and the trailer, whose place is held
-    // (unseen) while the extras are on their way.
+    // (unseen) while the extras are on their way. Start over sits in ResumeLine when resuming.
     val quick = buildList {
-        addAll(rows.drop(1).filter { it.action in WIDE_HEADLINE })
+        addAll(
+            rows.drop(1).filter { row ->
+                row.action in WIDE_HEADLINE && !(hasResumeLine && row.action == DetailAction.StartOver)
+            },
+        )
         if (onEpisodes != null) {
             val row = DetailRow(DetailAction.Play, s.detailEpisodes, TmIcons.Episodes, onSelect = onEpisodes)
             if (episodesFirst) add(0, row) else add(row)
         }
         val trailer = extras?.trailer
-        if (trailer != null || holdTrailer) {
+        if (!unmatched && (trailer != null || holdTrailer)) {
             add(DetailRow(DetailAction.Play, s.metadataTrailer, TrailerIcon, onSelect = { trailer?.let(trailers::open) }, placeholder = trailer == null))
         }
     }
@@ -194,23 +204,16 @@ fun WideDetailPanel(
 
     BoxWithConstraints(modifier.fillMaxSize()) {
         val roomy = maxWidth >= ROOMY
-        // The platform's margin for a title page (the desktop's is twice a page's own), else one
-        // drawn to the window: the hero's words and the sections under it start on one line.
         val side = margin ?: if (roomy) 56.dp else 36.dp
-        // A window wider than the content column keeps the words in a centred column of
-        // [TitlePageContentMax], with equal gutters at both sides; the picture still runs full bleed.
         val gutter = maxOf(side, (maxWidth - TitlePageContentMax) / 2)
-        // From this width the body is two balanced columns (the video's words and the About
-        // block), top aligned; below it, one column, as before.
         val twoColumn = maxWidth >= TWO_COLUMN
-        // The hero holds the title, the facts and the actions over the picture (user, 2026-11-01:
-        // its band used to hold the title alone, with everything else squeezed in under it). It
-        // is at least this tall, and taller where its words need it. In two columns it holds the
-        // title alone, and the facts and the actions open the main column under it.
-        val heroHeight = if (twoColumn) {
-            (maxHeight * TWO_COLUMN_HERO_SHARE).coerceIn(TWO_COLUMN_HERO_MIN, TWO_COLUMN_HERO_MAX)
-        } else {
-            (maxHeight * HERO_SHARE).coerceIn(HERO_MIN, HERO_MAX)
+        val heroHeight = when {
+            twoColumn && maxWidth >= EXPANDED_ART ->
+                (maxHeight * EXPANDED_HERO_SHARE).coerceIn(TWO_COLUMN_HERO_MIN, TWO_COLUMN_HERO_MAX)
+            twoColumn ->
+                (maxHeight * TWO_COLUMN_HERO_SHARE).coerceIn(TWO_COLUMN_HERO_MIN, TWO_COLUMN_HERO_MAX)
+            else ->
+                (maxHeight * HERO_SHARE).coerceIn(HERO_MIN, HERO_MAX)
         }
         // A short window keeps the title logo smaller, so Play stays on the first screen.
         val logoHeight = if (roomy && maxHeight >= TALL_WINDOW) 150.dp else 120.dp
@@ -226,42 +229,45 @@ fun WideDetailPanel(
                     maxHeight = logoHeight,
                     settled = metaState.settled,
                     skeletonHeight = logoHeight * 0.62f,
-                    modifier = Modifier.clearAndSetSemantics {
+                    name = heading,
+                    modifier = Modifier.semantics {
                         heading()
                         contentDescription = heading
                     },
-                ) {
-                    val style = if (roomy) MaterialTheme.typography.displayMedium else MaterialTheme.typography.displaySmall
-                    Text(heading, style = style.trackedFor(heading), fontWeight = FontWeight.Bold, color = Tone.text, maxLines = 3, overflow = TextOverflow.Ellipsis)
-                }
+                )
             }
         }
         val factsBlock: @Composable () -> Unit = {
             Column(Modifier.padding(top = 4.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                // The match's year on the facts line only when it was there on the first
-                // frame; later it opens the genres line, in its held place.
                 val matchYear = meta?.year.takeIf { parsed.year == null }
-                FactLine(
+                val wideFacts = if (unmatched) {
+                    listOfNotNull(
+                        chatTitle.takeIf { it.isNotBlank() }?.let { Fact(it) },
+                        item.sizeBytes.takeIf { it > 0 && item.versions.size <= 1 }?.let { Fact(com.tmplayer.data.SplitPieces.sizeFact(item, s.formatter.size(it))) },
+                        item.durationSec.takeIf { it > 0 }?.let { Fact(s.formatter.duration(it.toLong())) },
+                        Fact(s.detailWatchedLine, accent = true).takeIf { finished },
+                    )
+                } else {
                     listOfNotNull(
                         (parsed.year ?: matchYear.takeIf { yearInFacts })?.let { Fact(it.toString()) },
                         item.durationSec.takeIf { it > 0 }?.let { Fact(s.formatter.duration(it.toLong())) },
-                        item.sizeBytes.takeIf { it > 0 }?.let { Fact(com.tmplayer.data.SplitPieces.sizeFact(item, s.formatter.size(it))) },
+                        item.sizeBytes.takeIf { it > 0 && item.versions.size <= 1 }?.let { Fact(com.tmplayer.data.SplitPieces.sizeFact(item, s.formatter.size(it))) },
                         chatTitle.takeIf { it.isNotBlank() }?.let { Fact(it) },
                         Fact(s.detailWatchedLine, accent = true).takeIf { finished },
-                    ),
-                    style = MaterialTheme.typography.titleSmall,
-                )
-                // The picture and the sound the file declares (resolution first, then what a player saw): FormatFacts.
+                    )
+                }
+                FactLine(wideFacts, style = MaterialTheme.typography.titleSmall)
                 com.tmplayer.ui.components.FormatBadgeRow(com.tmplayer.ui.components.rememberFormatTags(item), explain = true)
-                DetailMetaLines(
-                    extrasState,
-                    year = matchYear.takeIf { !yearInFacts },
-                    hold = holdMetaLines,
-                    yearPending = !yearInFacts && parsed.year == null && metaComing,
-                    // The file's own length is on the facts line already.
-                    runtime = item.durationSec <= 0,
-                )
-                ResumeLine(watched, finished, item.durationSec)
+                if (!unmatched) {
+                    DetailMetaLines(
+                        extrasState,
+                        year = matchYear.takeIf { !yearInFacts },
+                        hold = holdMetaLines,
+                        yearPending = !yearInFacts && parsed.year == null && metaComing,
+                        runtime = item.durationSec <= 0,
+                    )
+                }
+                ResumeLine(watched, finished, item.durationSec, onStartOver = startOverRow?.onSelect)
                 PiecesMissingLine(item)
             }
         }
@@ -277,15 +283,20 @@ fun WideDetailPanel(
                         .padding(horizontal = 12.dp, vertical = 8.dp),
                 )
             }
-            // Play and the round buttons share one top line: the pill is as tall as a
-            // button's circle, so a word under one button running to two lines never
-            // lowers that circle against the others.
             Row(
                 Modifier.padding(top = 10.dp),
                 horizontalArrangement = Arrangement.spacedBy(12.dp),
                 verticalAlignment = Alignment.Top,
             ) {
-                primary?.let { HeroPill(it.label, it.icon, it.onSelect, focusRequester = firstAction, large = true) }
+                primary?.let {
+                    HeroPill(
+                        detailPrimaryLabel(it, watched, finished, s),
+                        it.icon,
+                        it.onSelect,
+                        focusRequester = firstAction,
+                        large = true,
+                    )
+                }
                 FlowRow(
                     Modifier.weight(1f, fill = false),
                     horizontalArrangement = Arrangement.spacedBy(10.dp),
@@ -294,11 +305,12 @@ fun WideDetailPanel(
                     quick.forEach {
                         WideIconAction(
                             it.label,
-                            it.icon,
+                            it.roundIcon,
                             it.onSelect,
                             destructive = it.destructive,
                             progress = it.progress,
                             enabled = it.enabled,
+                            on = it.on,
                             ghost = it.placeholder,
                             waiting = it.placeholder && extrasComing,
                             short = roundLabel(it, s),
@@ -309,21 +321,21 @@ fun WideDetailPanel(
             trailers.unopened?.let { TrailerQr(it, Modifier.padding(vertical = 4.dp)) }
         }
         val overviewBlock: @Composable () -> Unit = {
-            if (overview != null || holdSynopsis) {
+            if (overview != null || (holdSynopsis && !unmatched)) {
                 Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                    SynopsisSlot(overview, waiting = metaComing, hold = holdSynopsis, style = MaterialTheme.typography.bodyLarge, lines = SYNOPSIS_LINES)
-                    if (metaOverview != null && meta != null) MetaCredit(meta)
-                    // In two columns the credit line opens the About block instead.
-                    if (!twoColumn) MetaPeopleLine(extras)
+                    SynopsisSlot(overview, waiting = metaComing, hold = holdSynopsis && !unmatched, style = MaterialTheme.typography.bodyLarge, lines = SYNOPSIS_LINES)
+                    if (!twoColumn && !unmatched) MetaPeopleLine(extras)
                 }
-            } else if (!twoColumn) {
+            } else if (!twoColumn && !unmatched) {
                 MetaPeopleLine(extras)
             }
         }
         val castBlock: @Composable () -> Unit = {
-            when {
-                meta != null && extras != null -> MetaCastRow(extras.cast)
-                holdCast && extrasComing -> com.tmplayer.ui.online.MetaCastPlaceholder()
+            if (!unmatched) {
+                when {
+                    meta != null && extras != null -> MetaCastRow(extras.cast)
+                    holdCast && extrasComing -> com.tmplayer.ui.online.MetaCastPlaceholder()
+                }
             }
         }
         val copiesBlock: @Composable () -> Unit = {
@@ -430,13 +442,15 @@ fun WideDetailPanel(
                     }
                 }
                 posterWhy?.takeIf { meta == null }?.let { PosterWhyLine(it, onTurnOn = { online?.setEnabled(true) }, onFix = fixMatchOf(rows)) }
-                // Where the name came from: the provider's match and what backed it, or the file.
-                if (lookupsOn) {
-                    Text(
-                        meta?.let { m -> m.year?.let { s.detailMatchedAs(m.title, it.toString()) } ?: s.detailMatchedAsNoYear(m.title) } ?: s.detailFromFileName,
-                        style = MaterialTheme.typography.labelMedium,
-                        color = Tone.muted,
-                    )
+                Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                    meta?.let { MetaCredit(it) }
+                    if (lookupsOn) {
+                        Text(
+                            meta?.let { m -> m.year?.let { s.detailMatchedAs(m.title, it.toString()) } ?: s.detailMatchedAsNoYear(m.title) } ?: s.detailFromFileName,
+                            style = MaterialTheme.typography.labelMedium,
+                            color = Tone.muted,
+                        )
+                    }
                 }
             }
         }
@@ -495,19 +509,16 @@ internal fun WideIconAction(
     icon: ImageVector,
     onClick: () -> Unit,
     destructive: Boolean = false,
-    /** A place held for a button still on its way (the trailer): laid out, unseen, unreachable; it fades in there. */
     ghost: Boolean = false,
-    /** With [ghost]: still on its way, so a soft placeholder of the button stands in its place. */
     waiting: Boolean = false,
-    /** A download under way, 0 to 1, for the ring round the button; see [RoundAction]. */
     progress: Float? = null,
-    /** False for a button that only says how things stand (Downloaded): dimmed, a press does nothing. */
     enabled: Boolean = true,
-    /** The word or two under the button, as [RoundAction]'s own [roundLabel]; falls back to [label]. */
+    on: Boolean = false,
     short: String = label,
 ) {
     val interactions = remember { MutableInteractionSource() }
     val focused by interactions.collectIsFocusVisibleAsState()
+    val hovered by interactions.collectIsHoveredAsState()
     val shown by androidx.compose.animation.core.animateFloatAsState(if (ghost) 0f else 1f, com.tmplayer.ui.theme.Motion.standard(), label = "wideActionShown")
     if (ghost) {
         Column(Modifier.width(RoundActionWidth).clearAndSetSemantics {}, horizontalAlignment = Alignment.CenterHorizontally) {
@@ -517,11 +528,27 @@ internal fun WideIconAction(
         }
         return
     }
+    val rest = if (on) Tone.selectedFill else Tone.surfaceHigh
+    val fill by androidx.compose.animation.animateColorAsState(
+        when {
+            focused && destructive -> Danger
+            focused -> com.tmplayer.ui.theme.focusFillOver(rest)
+            hovered && enabled -> Tone.hoverOverlay.compositeOver(rest)
+            else -> rest
+        },
+        com.tmplayer.ui.theme.Motion.standard(com.tmplayer.ui.theme.Motion.Fast),
+        label = "wideActionFill",
+    )
     val ink = when {
         focused -> Tone.onFocusFill
         !enabled -> Tone.muted
         destructive -> Tone.danger
         else -> Tone.text
+    }
+    val iconInk = when {
+        focused -> Tone.onFocusFill
+        on -> Tone.onSelected
+        else -> ink
     }
     Column(
         Modifier.graphicsLayer { alpha = shown }.width(RoundActionWidth),
@@ -535,17 +562,18 @@ internal fun WideIconAction(
                     .size(WIDE_ACTION)
                     .downloadRing(progress)
                     .clip(CircleShape)
-                    .background(if (focused) (if (destructive) Danger else Tone.focusFill) else Tone.surfaceHigh)
-                    .border(1.dp, if (focused) Color.Transparent else Tone.outline, CircleShape)
+                    .background(fill)
+                    .border(1.dp, if (focused || on) Color.Transparent else Tone.outline, CircleShape)
                     .clickable(interactionSource = interactions, indication = if (enabled) LocalIndication.current else null, onClick = if (enabled) onClick else ({}))
                     .semantics {
                         contentDescription = label
                         role = Role.Button
+                        if (on) selected = true
                         if (!enabled) disabled()
                     },
                 contentAlignment = Alignment.Center,
             ) {
-                SwapIcon(icon, ink, size = 24.dp)
+                SwapIcon(icon, iconInk, size = 24.dp)
             }
         }
         CapFontScale(ROUND_CAPTION_MAX_SCALE) {
@@ -567,18 +595,24 @@ internal fun WideIconAction(
 fun WideTextAction(label: String, icon: ImageVector, onClick: () -> Unit, destructive: Boolean = false) {
     val interactions = remember { MutableInteractionSource() }
     val focused by interactions.collectIsFocusVisibleAsState()
+    val hovered by interactions.collectIsHoveredAsState()
     val ink = when {
         focused -> Tone.onFocusFill
         destructive -> Tone.danger
         else -> Tone.text
     }
+    val fill = when {
+        focused && destructive -> Danger
+        focused -> Tone.focusFill
+        hovered -> Tone.hoverOverlay
+        else -> Color.Transparent
+    }
     Row(
         Modifier
             .pressScale(interactions, com.tmplayer.ui.components.Micro.PillPressScale)
-            // A finger needs 48 dp; a pointer or a remote keeps the slimmer pill.
             .heightIn(min = if (deviceForm() == DeviceForm.Phone) 48.dp else 40.dp)
             .clip(CircleShape)
-            .background(if (focused) (if (destructive) Danger else Tone.focusFill) else Color.Transparent)
+            .background(fill)
             .border(1.dp, if (focused) Color.Transparent else Tone.outline, CircleShape)
             .clickable(interactionSource = interactions, indication = LocalIndication.current, role = Role.Button, onClick = onClick)
             .padding(start = 14.dp, end = 18.dp),
@@ -683,10 +717,12 @@ private const val MAIN_SHARE = 0.6f
 /** Between the main column and the About block. */
 private val COLUMN_GAP_WIDE = 32.dp
 
-/** The hero over the two columns holds the title alone: shorter, so the facts and Play follow it at once. */
-private const val TWO_COLUMN_HERO_SHARE = 0.46f
-private val TWO_COLUMN_HERO_MIN = 320.dp
-private val TWO_COLUMN_HERO_MAX = 560.dp
+/** The hero over the two columns holds the title and backdrop larger on expanded windows (T3.34). */
+private val EXPANDED_ART = 1520.dp
+private const val EXPANDED_HERO_SHARE = 0.60f
+private const val TWO_COLUMN_HERO_SHARE = 0.54f
+private val TWO_COLUMN_HERO_MIN = 360.dp
+private val TWO_COLUMN_HERO_MAX = 720.dp
 
 /** The episode list's widest on a window too narrow for two columns. */
 private val SEASONS_LIST_MAX = 860.dp

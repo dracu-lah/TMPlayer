@@ -139,11 +139,17 @@ class DetailClearanceTest {
             )
         }
 
-        // Secondary actions (Not same, Fix, Open with, List, Chat) live in MoreActions below the fold, not beside Play.
-        val fixNode = compose.onNodeWithContentDescription(L.fixTitle).fetchSemanticsNode()
+        // Secondary actions (Not same, Fix, Open with, List, Chat) live inside the More sheet, not beside Play.
         assertTrue(
-            "$tag: Fix match moved to MoreActions below Play (${fixNode.positionInRoot.y} > ${playBounds.bottom})",
-            fixNode.positionInRoot.y > playBounds.bottom,
+            "$tag: Fix match is tucked into More rather than drawn beside Play",
+            compose.onAllNodes(androidx.compose.ui.test.hasContentDescription(L.fixTitle)).fetchSemanticsNodes().isEmpty(),
+        )
+        val moreBounds = compose.onNodeWithContentDescription(L.commonMore).fetchSemanticsNode().boundsInRoot
+        assertEquals(
+            "$tag: More button top (${moreBounds.top}) aligns with Play top (${playBounds.top})",
+            playBounds.top,
+            moreBounds.top,
+            1f,
         )
     }
 
